@@ -4,7 +4,7 @@
 # paragraphizer.py: reformat a single paragraph into multiple paragraphs using LLM API
 # Author: Gwern Branwen
 # Date: 2022-02-18
-# When:  Time-stamp: "2026-11-22 18:46:25 gwern"
+# When:  Time-stamp: "2026-11-27 11:16:51 gwern"
 # License: CC-0
 #
 # Usage: $ OPENAI_API_KEY="sk-XXX" echo [...] | python paragraphizer.py
@@ -807,6 +807,14 @@ Finally, we discuss the appropriateness of the Nash solution concept.
 Kitamura Kigin’s <em>Kogetsushō</em> was published in 1673. It soon became the standard edition of the <em>Tale of Genji</em>, and continued in active use well into the 20<sup>th</sup> century.
 I compare Kigin’s work to other woodblock printed editions, focusing on page layout and choice of annotation. I also analyze why <em>Kogetsushō</em> remained the standard scholarly edition of <em>Genji</em> despite the challenges of the late-Edo Nativist scholars and the large societal changes of the Meiji period.
 The result illuminates Kigin’s accomplishment while also analyzing the difficulty of producing an annotated edition of such a long work.
+- <abstract>Economics papers increasingly report balance, pretrend, placebo, and other “sniff tests”, rejection of which is bad news for authors, undermining the credibility of their main results. We derive nonparametric bounds on the latent proportion of significant sniff tests removed by the publication process (whether by p-hacking or relegation to the file drawer) and the proportion whose significance was due to true misspecification, not bad luck. Using a hand-collected sample of nearly 30,000 sniff tests, we estimate a removal rate of more than 30% for balance tests in randomized controlled trials and a misspecification rate of more than 40% for other tests.</abstract>
+Economics papers increasingly report balance, pretrend, placebo, and other “sniff tests”, rejection of which is bad news for authors, undermining the credibility of their main results.
+We derive nonparametric bounds on the latent proportion of significant sniff tests removed by the publication process (whether by p-hacking or relegation to the file drawer) and the proportion whose significance was due to true misspecification, not bad luck.
+Using a hand-collected sample of nearly 30,000 sniff tests, we estimate a removal rate of more than 30% for balance tests in randomized controlled trials and a misspecification rate of more than 40% for other tests.
+- <abstract>In this paper we give an overview of the quantum computational complexity class QMA and a description of known QMA-complete problems to date. Such problems are believed to be difficult to solve, even with a quantum computer, but have the property that if a purported solution to the problem is given, a quantum computer would easily be able to verify whether it is correct. An attempt has been made to make this paper as self-contained as possible so that it can be accessible to computer scientists, physicists, mathematicians, and quantum chemists. Problems of interest to all of these professions can be found here.</abstract>
+In this paper we give an overview of the quantum computational complexity class QMA and a description of known QMA-complete problems to date.
+Such problems are believed to be difficult to solve, even with a quantum computer, but have the property that if a purported solution to the problem is given, a quantum computer would easily be able to verify whether it is correct.
+An attempt has been made to make this paper as self-contained as possible so that it can be accessible to computer scientists, physicists, mathematicians, and quantum chemists. Problems of interest to all of these professions can be found here.
 
 [End of examples. Reminder: your primary task is to split into multiple logical paragraphs by topic.]
 

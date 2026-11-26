@@ -1009,6 +1009,7 @@ canonicals = setLike
   , ("deanwball", "Dean W. Ball")
   , ("Nic Cammarata", "Nick Cammarata")
   , ("Richard Posner", "Richard A. Posner")
+  , ("Situational Awareness LP", "Leopold Aschenbrenner")
   ]
 
 -- tests: unique; none are URLs
@@ -1200,7 +1201,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Jonathan Krause", "https://scholar.google.com/citations?user=7DwDYzkAAAAJ")
     , ("Michael J. Bernstein", "https://scholar.google.com/citations?user=9CDiC-gAAAAJ")
     , ("Michael S. Bernstein", "https://hci.stanford.edu/msb/")
-    , ("Leopold Aschenbrenner", "https://situational-awareness.ai/")
+    , ("Leopold Aschenbrenner", "https://en.wikipedia.org/wiki/Leopold_Aschenbrenner")
     , ("Hao Su", "https://cseweb.ucsd.edu/~haosu/")
     , ("Alexander C. Berg", "https://en.wikipedia.org/wiki/Alexander_Berg")
     , ("Zhiheng Huang", "https://scholar.google.com/citations?user=uW8JaBsAAAAJ")
@@ -2399,6 +2400,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Kalyan Chatterjee", "https://en.wikipedia.org/wiki/Kalyan_Chatterjee_(economist)")
     , ("William Samuelson", "https://scholar.google.com/citations?user=KHB44KEAAAAJ")
     , ("William Tobin", "https://en.wikipedia.org/wiki/William_Tobin_(astronomer)")
+    , ("Dan Roberts", "https://danintheory.com/")
     ]
 
 -- Config tests: none, tested via `authorLinkDB` as a whole
@@ -3711,4 +3713,4 @@ authorWpLinkDB = setLike
     , "Matt Thomson", "Kathleen McKeown", "Eric Rasmusen", "Chi Wang", "Jensen Huang", "Cassandra Cybele Raver"
     , "A. Douglas Stone", "Steven Girvin", "Logan Wright", "Edward Adelson", "Pawan Sinha", "Michelle Monje"
     , "Michael Freedman", "Paul L. McEuen", "Don Norman", "Liang Zhao", "Jane C. Ginsburg", "Martyn Amos"
-    , "David Eisenberg", "Michael Kubovy", "Dean W. Ball", "Suchir Balaji", "Margaret Mead", "Lillian Schlissel"]
+    , "David Eisenberg", "Michael Kubovy", "Dean W. Ball", "Suchir Balaji", "Margaret Mead", "Lillian Schlissel", "Antonia Lloyd-Jones", "Edward C. Tolman"]
