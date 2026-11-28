@@ -200,7 +200,7 @@ updateGwernEntry x@(path,(title,author,date,dc,kvs,tags,_)) = if False then retu
             case newEntry of
               Left Temporary -> return x
               Left Permanent -> return (path,(title,author,date,dc,kvs,tags,"")) -- zero out the abstract but preserve the other metadata; if we mistakenly scraped a page before and generated a pseudo-abstract, and have fixed that mistake so now it returns an error rather than pseudo-abstract, we want to erase that pseudo-abstract until such time as it returns a 'Right' (a successful real-abstract)
-              Right (path', (title',author',date',dc',kvs',_,abstract')) -> return (path', (title',author',date',dc',kvs',tags,abstract'))
+              Right (path', (title',author',date',dc',_,_,abstract')) -> return (path', (title',author',date',dc',kvs,tags,abstract'))
 
 -- read the annotation base (no checks, >8× faster)
 readLinkMetadata :: IO Metadata
