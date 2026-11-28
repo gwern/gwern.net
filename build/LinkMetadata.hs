@@ -262,6 +262,7 @@ readLinkMetadataAndCheck = do
              let (fullPaths,halfPaths) = (map fst full, map fst half)
              let redundantHalfs = fullPaths `intersect` halfPaths
              unless (null redundantHalfs) (printRed "Redundant entries in half.gtx & me/full.gtx: " >> printGreen (show redundantHalfs))
+             when (length (nubOrd halfPaths) /= length halfPaths) $ printRed "Duplicate URLs in half.gtx: " >> printGreen (show (halfPaths \\ nubOrd halfPaths))
              duplicateAbstracts (filter (\(p,_) -> not (isLocal (T.pack p))) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO: fix that.
 
              let urlsCP = map fst (full ++ half)
