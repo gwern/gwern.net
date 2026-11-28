@@ -130,7 +130,8 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
 -- Odd author names which look like a typo or error, but are real or the best that can be done. Used in `LinkMetadata.readLinkMetadataAndCheck`.
 -- Config tests: unique list
 authorWhitelist :: [String]
-authorWhitelist = setLike ["K. U.", "6510#HN", "N. K.", "0xType", "3D_DLW"]
+authorWhitelist = setLike ["K. U.", "6510#HN", "N. K.", "0xType", "3D_DLW"
+                         , "1owroller", "4xCaliban", "6ixxtar", "_JohnnyJones", "cocoloba_", "hugo_edwards_"]
 
 -- list of rewrites for 'alternative name' → 'canonical name'. This is a simple mapping which doesn't attempt to handle variants like initializations. For that, see `canonicalsWithInitials`.
 -- Config tests: unique keys, no loops; none are URLs
@@ -1010,6 +1011,10 @@ canonicals = setLike
   , ("Nic Cammarata", "Nick Cammarata")
   , ("Richard Posner", "Richard A. Posner")
   , ("Situational Awareness LP", "Leopold Aschenbrenner")
+  , ("0x0SojalSec", "Md Ismail Sojal")
+  , ("0xZergs", "David Choi")
+  , ("_Mira___Mira_", "Mira")
+  , ("dylan_ebert_", "Dylan Ebert")
   ]
 
 -- tests: unique; none are URLs
@@ -2401,6 +2406,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("William Samuelson", "https://scholar.google.com/citations?user=KHB44KEAAAAJ")
     , ("William Tobin", "https://en.wikipedia.org/wiki/William_Tobin_(astronomer)")
     , ("Dan Roberts", "https://danintheory.com/")
+    , ("Andreas Krause", "https://en.wikipedia.org/wiki/Andreas_Krause_(computer_scientist)")
     ]
 
 -- Config tests: none, tested via `authorLinkDB` as a whole

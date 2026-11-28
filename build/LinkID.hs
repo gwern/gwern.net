@@ -38,7 +38,7 @@ import qualified Config.LinkID as C (linkIDOverrides)
 -- It ensures we can always define backlinks for URLs (eg. in link-bibliographies) as the targets of `<a>` links, as the IDs will always be safe to use as a hash like '#ID'.
 --
 -- Implementation: We use a Web Crypto browser-available hash (SHA-1, like LinkArchive), encoded into URL-safe Base64 (eg. 'https://example.com' → '_Mnw_2ofO'), which we truncate to a short length (9 characters) which is readable & will not bloat the HTML *too* much, but which is long enough that it should have near-zero collision probability over the expected scale of Gwern.net for the foreseeable future (<1m metadata-less URL paths).
--- Collisions are not necessarily *too* harmful, but if they happen, the author is expected to resolve them by either adding metadata to offending links or manually overriding link IDs in `Config.LinkID`.
+-- Resolve collisions by adding an `id` K-V to the GTX annotation, or using `Config.LinkID` if no suitable annotation exists. See <https://gwern.net/style-guide#link-ids>.
 url2ID :: T.Text -> T.Text
 url2ID "" = error "LinkID.url2ID: passed empty string as a URL/path to hash into an ID, which should never happen."
 url2ID url = T.append "_" $ T.take 8 $ TE.decodeUtf8 $ B64URL.encode $ BS.take 6 hash -- 6 bytes / 48 bits
@@ -155,7 +155,7 @@ authorsToCite url author date =
 citeToID :: String -> String
 citeToID = filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . map toLower . replace " " "-" . replace " & " "-"
 
--- find all ambiguous link IDs in the current metadata database, and print out along with a '-n' disambiguation for adding to the link ID overrides in `Config.LinkID`:
+-- Find ambiguous link IDs and print provisional '-n' suggestions. These are not applied or checked against unrelated IDs: curate meaningful, globally unique GTX IDs instead (see <https://gwern.net/style-guide#link-ids>).
 getDisambiguatedPairs :: Metadata -> [(Path, String)]
 getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easier to see what URLs are disambiguated from each other
     concatMap processDuplicates $
