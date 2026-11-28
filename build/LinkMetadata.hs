@@ -187,9 +187,9 @@ rescrapeItem :: Path -> MetadataList -> Path -> IO MetadataList
 rescrapeItem gtx dblist path =
   case lookup path dblist of
    Just old -> do new <- updateGwernEntry (path,old)
-                  if (path,old) /= new then do let dblist' = map (\entry -> if fst entry == path then new else entry) dblist
-                                               writeGTX gtx dblist'
-                                               readGTXFast gtx
+                  if untupleize "" (path,old) /= untupleize "" new then do let dblist' = map (\entry -> if fst entry == path then new else entry) dblist
+                                                                           writeGTX gtx dblist'
+                                                                           readGTXFast gtx
                    else return dblist
    Nothing -> return dblist
 
