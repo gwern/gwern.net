@@ -91,6 +91,8 @@ gwern md p
                         let title = cleanAbstractsHTML $ concatMap safeTitle metas
                         let date = let dateTmp = concatMap safeDateIssued metas
                                        in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then "" else dateTmp
+                        -- GTX field 5 intentionally tracks page modification, not annotation addition, for Gwern.net pages.
+                        -- Keep this separate from the first-public-release date above; see GTX.hs for the source-dependent semantics.
                         let dateModified = let dateTmp = concatMap safeDateModified metas
                                        in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then date else dateTmp
                         let description = concatMap safeDescription metas

@@ -17,25 +17,46 @@ A GTX is a newline-delimited format of records delimited by '---\n' separators. 
 1. a naked URL (valid URI, text); this is the only mandatory field, all others can be left blank.
 2. a title (UTF-8 HTML string)
 3. comma-separated list of authors (UTF-8 HTML string)
-4. date (YYYY[-MM[-DD]] digit-hyphen ASCII)
+4. first public release date of the work (YYYY[-MM[-DD]] digit-hyphen ASCII)
+
+    Keep the first public release date when a preprint is revised or published in a journal, even if its title, abstract, authors, or DOI are updated.
+    Use the precision actually known; do not invent a month/day for a year-only date. Correcting a mistaken date or adding verified precision is allowed.
+    This is a curation/scraper policy, not something the GTX parser can infer or enforce from a date string.
 
     - OPTIONAL: a GTX implementation must guarantee that date values are either valid ISO 8601 dates or the empty string; it may however attempt to heuristically parse invalid dates into valid ones, for user convenience (eg. accepting 'September 1st, 1981' and rewriting it to '1981-09-01').
       If a GTX implementation does this, and a pseudo-date field cannot be successfully parsed, it should error out rather than return an empty string, as that indicates a serious error in the GTX metadata which needs to be fixed by hand.
-5. a 'naked DOI' or a 'naked ID' or a Haskell key-value dictionary
+5. date added or modified (YYYY[-MM[-DD]] digit-hyphen ASCII): the date used for recency sorting and highlighting
 
-    A line for key-value dictionaries (association-lists), for storing miscellaneous information. The most common case is a DOI global identifier. This line must parse by GHC Haskell as a `[(String, String)]` list. It is written out as a blank line for empty lists `[]`, and as a sorted, unique, key-value association list otherwise.
+    For ordinary annotations, including local archived documents, this is the annotation's creation/addition date; preserve it on refresh and keep the earliest known addition date when merging duplicates.
+    For scraped Gwern.net pages, it is instead the page's modification date (falling back to its publication date). Refresh it from the page; do not apply the earliest-addition-date merge rule to it.
+    This distinction is intentional: updated essays should appear as recent, while merely rescraping an external annotation should not make it newly added.
+    Writers fill a blank value with the annotation-recording date. This field is separate from the work's first public release date in field 4.
+6. a 'naked DOI' or a 'naked ID' or a Haskell key-value dictionary
+
+    A line for key-value dictionaries (association-lists), for storing miscellaneous information. The most common case is a DOI global identifier. This line must parse by GHC Haskell as a `[(String, String)]` list. It is written out as a blank line for empty lists `[]`, and as a list with identical pairs removed otherwise. Keys should be unique: conflicting values for the same key require review; removing identical pairs does not resolve such conflicts.
 
     A naked DOI must be: UTF-8 text, no white-space, must contain one '/' forward slash. It must not start with a LEFT SQUARE BRACKET character (which may be technically allowed by the DOI standard), or it will be misparsed as a K-V. Naked DOIs can be read, but will be written out as a key-value list. Similarly, a naked ID must be a valid text ID which is the only contents of that line. (IDs cannot have '/', while DOIs must have it, and so there is no possible ambiguity about which a line might be if it does not start with '[' & end with ']'.) There can only be 0, 1, or 2 naked values.
 
     The purpose of this is to allow convenient writing, without having to generate all of the wrapper like `[("doi", "...")]`; it is then converted to the canonical list at some point later to enable easier editing, like inserting an additional entry.
-6. tags (space-separated alpha-numerical strings, which *must* correspond to on-disk directories in `doc/*`); parses into a list of strings. (Tags are semi-mandatory on Gwern.net: ideally every URL would have at least one tag.)
-7. an 'abstract': an 'abstract' is all HTML (TODO: permit Markdown as well, as defined by whether the abstract begins with '<' or not) text after the tags and until the next '---\n' separator; it, and no other field, may contain arbitrarily many lines.
+7. tags (space-separated tag paths, which *must* correspond to on-disk directories in `doc/*`); parses into a list of strings. (Tags are semi-mandatory on Gwern.net: ideally every URL would have at least one tag.)
+8. an 'abstract': an 'abstract' is all HTML (TODO: permit Markdown as well, as defined by whether the abstract begins with '<' or not) text after the tags and until the next '---\n' separator; it, and no other field, may contain arbitrarily many lines.
+
+Empty fields still occupy their lines; do not omit the date-added/modified or K-V line.
+
+Metadata ownership and duplicate URLs:
+
+- Existing tags and K-Vs may be hand-curated. `LinkMetadata.updateGwernEntry` preserves them on rescrape, while refreshing source title, authors, publication date and abstract, plus the page-modification date described above. An empty scraper K-V list is not an instruction to erase existing metadata.
+- `rescrapeGTX` replaces entries at their existing positions. It must not reorder records merely because their contents changed.
+- `me.gtx`, `full.gtx`, and `half.gtx` should contain unique URL keys. `readLinkMetadataAndCheck` rejects duplicates across me/full after HTTP/HTTPS normalization, warns about exact duplicate keys within half, and warns about exact overlap between half and me/full.
+- Curated duplicates require field-by-field reconciliation: union tags, preserve complementary notes and K-Vs, and resolve conflicting titles, authors, DOIs and abstract versions explicitly. Neither first/last occurrence nor abstract length is a merge policy. Keep the merged entry at its first occurrence.
+- The GTX parser preserves duplicate records. Conversion to a `Map` silently keeps the last value, so validation/reconciliation must precede conversion. `rewriteLinkMetadata` intentionally uses this behavior only to sort/deduplicate the auto.gtx cache after removing entries already in me/full/half; it is not a merger for curated records.
 
 An example GTX file with 3 entries of increasing completeness:
 
 ```
 ---
 https://jackcook.com/2024/02/23/mamba.html
+
 
 
 
@@ -48,20 +69,22 @@ Computational Complexity of Air Travel Planning
 Carl de Marcken
 2003
 
+
 cs/computable
 
 ---
 https://arxiv.org/abs/1003.0358#schmidhuber
 Deep Big Simple Neural Nets Excel on Handwritten Digit Recognition
 Dan Claudiu Ciresan, Ueli Meier, Luca Maria Gambardella, Jürgen Schmidhuber
-1 March 2010
+2010-03-01
+
 10.1162/NECO_a_00052
 ai/nn/fully-connected ai/scaling/hardware
 <p>Good old on-line back-propagation for plain multi-layer perceptrons yields
 a very low 0.35% error rate on the famous <a href="https://en.wikipedia.org/wiki/MNIST_database">MNIST</a>
 handwritten digits benchmark.</p> <p>All we need to achieve this best result so
 far are many hidden layers, many neurons per layer, numerous deformed training
-images, and [Nvidia] graphics cards to greatly speed up learning.</p
+images, and [Nvidia] graphics cards to greatly speed up learning.</p>
 ```
 
 Note that this format is intended to be extremely inflexible and tailored to the exact use case of writing annotations for Gwern.net, which avoids any need to care about newlines, quote marks, colons, indentation depth lining up, complex parsing etc., that were constant papercuts in writing annotations in more powerful formats like YAML.
@@ -147,7 +170,7 @@ fixDate x@(p,(t,a,d,dd,doi,tags,abstract)) = if isDate d then return x else
                    else error $ "GTX.readGTXSlow.fixDate: attempted to parse a malformed date but the result was also malformed; original 'date': " ++ d ++ "; parsed 'date': " ++ d' ++ "; original metadata item: " ++ show x
 
 parseGTX :: T.Text -> MetadataList
-parseGTX content = let subContent = T.splitOn "\n---\n" $ T.drop 4 content -- delete the first 4 characters, which are the mandatory '---\n' header, then split at the '---' separators into sublists of "title\nauthor\ndate\ndoi\ntags\nabstract..."
+parseGTX content = let subContent = T.splitOn "\n---\n" $ T.drop 4 content -- delete the mandatory '---\n' header, then split into "url\ntitle\nauthor\npublished\nadded-or-modified\nkvs\ntags\nabstract..."
                        sublists   = map T.lines subContent
                        sublists'  = map tupleize sublists
                    in filter (\(f,_) -> f /= "---") sublists' -- guard against off-by-one & misparsing
@@ -165,7 +188,7 @@ tupleize [] = error   "GTX.tuplize: empty list"
 tupleize x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
 
 writeGTX :: FilePath -> MetadataList -> IO ()
-writeGTX f ml = do today <- C.todayDayString -- 'writeGTX' is usually used interactively, so missing-dates are going to be 'today'
+writeGTX f ml = do today <- C.todayDayString -- fill missing added/modified dates, not publication dates
                    let lists = concatMap (untupleize today) ml
                    void $ GL.lock $ writeUpdatedFile "gtx" f $ T.unlines lists
 
@@ -221,7 +244,7 @@ doiOrIDorKV mi s
          then kvs
          else error $ "GTX.doiOrIDorKV: invalid ID in key-value list: " ++ show invalidIDs ++ " : " ++ show mi
 
--- clean a YAML metadata file by sorting & unique-ing it (this cleans up the various appends or duplicates):
+-- Clean the auto.gtx cache by sorting/deduplicating; not a merger for curated GTX records (see format documentation above).
 rewriteLinkMetadata :: MetadataList -> MetadataList -> Path -> IO ()
 rewriteLinkMetadata half full gtx
   = do old <- readGTXFast gtx

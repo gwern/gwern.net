@@ -193,6 +193,8 @@ rescrapeItem gtx dblist path =
                    else return dblist
    Nothing -> return dblist
 
+-- Preserve curated K-Vs/tags; refresh source fields, including page modification time (not annotation creation time).
+-- The scraped publication date must remain the work's first public release date; see GTX.hs for field/merge semantics.
 updateGwernEntry :: (Path, MetadataItem) -> IO (Path, MetadataItem)
 updateGwernEntry x@(path,(title,author,date,dc,kvs,tags,_)) = if False then return x -- || not ("index"`isInfixOf` path)
     else do printGreen path
@@ -234,7 +236,7 @@ readLinkMetadataAndCheck = do
 
              -- Quality checks:
              -- requirements:
-             -- - URLs/keys must exist, be unique, and either be a remote URL (starting with 'h') or a local filepath (starting with '/') which exists on disk (auto.gtx may have stale entries, but me/full.gtx should never! This indicates a stale annotation, possibly due to a renamed or accidentally-missing file, which means the annotation can never be used and the true URL/filepath will be missing the hard-earned annotation). We strip http/https because so many websites now redirect and that's an easy way for duplicate annotations to exist.
+             -- - URLs/keys must exist, be unique, and either be a remote URL (starting with 'h') or a local filepath (starting with '/') which exists on disk (auto.gtx may have stale entries, but me/full.gtx should never! This indicates a stale annotation, possibly due to a renamed or accidentally-missing file, which means the annotation can never be used and the true URL/filepath will be missing the hard-earned annotation). The me/full duplicate check normalizes http/https; half checks exact keys. See GTX.hs for reconciliation rules.
              -- - titles must exist & be unique (overlapping annotations to pages are disambiguated by adding the section title or some other description)
              -- - authors must exist (if only as 'Anonymous' or 'N/A'), but are non-unique
              -- - dates are non-unique & optional/NA for always-updated things like Wikipedia. If they exist, they should be of the format 'YYYY[-MM[-DD]]'.

@@ -15,7 +15,9 @@ type ArchiveMetadataList= [(Path, -- URL: original raw URL of an external link
 type ArchiveMetadata = M.Map Path ArchiveMetadataItem
 
 type Metadata = M.Map Path MetadataItem
-type MetadataItem = (String, String, String, String, [(String,String)], [String], String) -- (Title, Author, Date, Date-MetadataItem-Created, K-Vs, Tags, Abstract)
+-- See GTX.hs for the on-disk schema and curation rules. Publication date means first public release, not latest revision.
+-- The fourth field is annotation addition time for ordinary links, but page modification time for scraped Gwern.net pages.
+type MetadataItem = (String, String, String, String, [(String,String)], [String], String) -- (Title, Author, Date-Published, Date-Added-Or-Modified, K-Vs, Tags, Abstract)
 type MetadataList = [(Path, MetadataItem)]
 type Path = String
 
