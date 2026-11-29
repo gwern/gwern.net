@@ -6,7 +6,7 @@ module Test where
 import Control.Monad (unless)
 import Data.Either (lefts)
 import Data.List (intersect, isInfixOf, isPrefixOf)
-import qualified Data.Map.Strict as M (keys)
+import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
 import Text.Read (readMaybe)
 import qualified Data.Text as T (unpack, elem, head, pack)
@@ -35,7 +35,7 @@ import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLivePrioritize)
 import Tags (testTags)
 import Typography (titleCaseTest, abstractBlockquotesTest, completionProgressInline)
-import Metadata.Author (authorCollapseTest, cleanAuthorsTest, extractTwitterUsername, authorDB)
+import Metadata.Author (authorCollapseTest, cleanAuthorsTest, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
 
@@ -89,6 +89,25 @@ testXOTD = do s <- XOTD.readTTDB Config.XOfTheDay.siteDBPath
                           , length $ ensure "Test.testXOTD.quotes" "not-isURLAny" (\(qt,a,_) -> not (null qt || isURLAny qt) && (null a || not (isURLAny a))) q
                           , length $ isUniqueKeys3 q
                           ]
+
+-- Cover both handwritten aliases and generated abbreviations, including chains between them.
+testAuthorCanonicalization :: Int
+testAuthorCanonicalization =
+    length (ensure "Test.authorCanonicalize" "idempotent and a fixed point of the alias map" fixed
+                   (M.keys authorDB ++ M.elems authorDB)) +
+    length (ensure "Test.authorsCanonicalize" "expected names, order, and idempotence"
+                   (\(input, expected) -> authorsCanonicalize input == expected &&
+                                          authorsCanonicalize expected == expected) cases)
+  where
+    fixed name = let canonical = authorCanonicalize name
+                 in authorCanonicalize canonical == canonical &&
+                    maybe True (== canonical) (M.lookup canonical authorDB)
+    cases = [("", ""), ("Unmapped test author", "Unmapped test author")
+            , ("_Ryobot", "Ryo Nakamura")
+            , ("JP Aumasson", "Jean-Philippe Aumasson")
+            , ("D. C. Liewald", "David C. M. Liewald")
+            , ("_Ryobot, JP Aumasson, D. C. Liewald, _Ryobot",
+               "Ryo Nakamura, Jean-Philippe Aumasson, David C. M. Liewald, Ryo Nakamura")]
 
 {- Run pure config sanity checks in one place rather than in the hot paths that consume each config.
 Many checks scan whole lists or maps. Embedding them in link conversion, filtering, or cleanup
@@ -144,6 +163,7 @@ testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBa
                 Config.LinkID.linkIDOverrides
                , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAny u && not (isURLT ident)) Config.LinkID.linkIDOverrides
                , length $ Metadata.Author.authorDB
+               , testAuthorCanonicalization
               , length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsFixedRewrites, length $ isUniqueKeys Config.Misc.cycleTestCases, length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsRegexps, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpBefore, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpAfter, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteFixed, length $ isUniqueKeys Config.Metadata.Author.extractTwitterUsernameTestSuite
               , length $ filter (\(input,output) -> Metadata.Format.balanced input /= output) $ isUniqueKeys Config.Metadata.Format.balancedBracketTestCases
               , length $ isUniqueKeys Config.Metadata.Author.authorCollapseTestCases, length $ isUnique Config.Metadata.Author.authorCollapseTestCases,

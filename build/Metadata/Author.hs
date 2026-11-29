@@ -17,7 +17,7 @@ This requires multiple logically-separate phases:
 
     So we get 'author bibliographies' for free in the form of backlinks: if author X is defined as URL Y, then the backlinks for URL Y are now a list of every URL with author X in the author list.
 2. author names are unambiguously comma-separated, so we can parse author fields into lists of authors, and automatically link each one individually by a string match (using a database of name → URL) & rewrite. The author name is truncated at the '#' character to allow disambiguation.
-3. further, we can canonicalize author names, by rewriting the original annotation and updating the GTX
+3. canonicalize author names when loading metadata, following alias chains to a fixed point; writing annotations also persists the canonical names in GTX
 4. the canonicalization & link rewrite can be overridden by the original annotation, and can themselves include black/whitelists as necessary.
 
 So let's take a case like "Eliezer Yudkowsky".
@@ -50,7 +50,7 @@ import Network.HTTP (urlEncode)
 import Data.FileStore.Utils (runShellCommand)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata)
-import Utils (split, frequency, trim, replaceMany, sedMany, printRed, printGreen)
+import Utils (split, frequency, trim, replaceMany, sedMany, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
 import Cycle (testInfixRewriteLoops)
@@ -196,7 +196,8 @@ authorsCanonicalize :: String -> String
 authorsCanonicalize = intercalate ", " . map authorCanonicalize . split ", "
 
 authorCanonicalize :: String -> String
-authorCanonicalize a = fromMaybe a $ M.lookup a authorDB
+-- Alias targets may themselves be aliases; fixedPoint also detects cycles.
+authorCanonicalize = fixedPoint $ \a -> fromMaybe a $ M.lookup a authorDB
 
 isAuthor :: String -> Bool
 isAuthor "" = False

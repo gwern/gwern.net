@@ -38,6 +38,9 @@ A GTX is a newline-delimited format of records delimited by '---\n' separators. 
     A naked DOI must be: UTF-8 text, no white-space, must contain one '/' forward slash. It must not start with a LEFT SQUARE BRACKET character (which may be technically allowed by the DOI standard), or it will be misparsed as a K-V. Naked DOIs can be read, but will be written out as a key-value list. Similarly, a naked ID must be a valid text ID which is the only contents of that line. (IDs cannot have '/', while DOIs must have it, and so there is no possible ambiguity about which a line might be if it does not start with '[' & end with ']'.) There can only be 0, 1, or 2 naked values.
 
     The purpose of this is to allow convenient writing, without having to generate all of the wrapper like `[("doi", "...")]`; it is then converted to the canonical list at some point later to enable easier editing, like inserting an additional entry.
+
+    On Gwern.net, prefer storing a link ID here, preserving other K-Vs, rather than in `Config.LinkID.linkIDOverrides` (which takes precedence if both are set).
+    IDs must be unique across metadata URL keys. Prefer stable, lowercase hyphen-separated title/topic/model shorthands, such as `smith-2020-replication`, over arbitrary numbered disambiguations; distinguish separately annotated papers, code, project pages, mirrors, and sections. Reserve a leading underscore for generated hash IDs. See <https://gwern.net/style-guide#link-ids>.
 7. tags (space-separated tag paths, which *must* correspond to on-disk directories in `doc/*`); parses into a list of strings. (Tags are semi-mandatory on Gwern.net: ideally every URL would have at least one tag.)
 8. an 'abstract': an 'abstract' is all HTML (TODO: permit Markdown as well, as defined by whether the abstract begins with '<' or not) text after the tags and until the next '---\n' separator; it, and no other field, may contain arbitrarily many lines.
 
@@ -120,6 +123,8 @@ import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
 import Utils (sed, printGreen, printRed, replace, writeUpdatedFile)
 import LinkID (isValidID)
 
+-- Resolve author aliases for both fast and slow readers without rewriting the file.
+-- Keep parseGTX as the raw format parser.
 readGTX :: FilePath -> IO MetadataList
 readGTX      f = do f' <- do filep <- doesFileExist f
                              if filep then return f
@@ -127,7 +132,7 @@ readGTX      f = do f' <- do filep <- doesFileExist f
                                        if not fileAbsoluteP then printRed ("GTX path does not exist: " ++ f ++ "; refusing to continue. Create an empty or otherwise initialize the file to retry.") >> return f
                                          else return (C.root ++ f)
                     content <- TIO.readFile f'
-                    return $ parseGTX content
+                    return $ map (\(u,(t,a,d,dc,kvs,ts,s)) -> (u,(t,authorsCanonicalize a,d,dc,kvs,ts,s))) $ parseGTX content
 
 readGTXFast :: FilePath -> IO MetadataList
 readGTXFast = readGTX
@@ -142,7 +147,7 @@ readGTXSlow path = do C.cd
                       return results'
      where postprocessing :: [FilePath] -> ((FilePath, MetadataItem) -> (FilePath, MetadataItem))
            postprocessing allTags' (u, (t, a, d, dc, kvs, ts, s)) = (stripUnicodeWhitespace u,
-                                                     (reformatTitle t, cleanAuthors a,guessDateFromLocalSchema u d, dc, sort kvs,
+                                                     (reformatTitle t, authorsCanonicalize (cleanAuthors a),guessDateFromLocalSchema u d, dc, sort kvs,
                                                       uniqTags $ map (guessTagFromShort ts allTags') $ pages2Tags u $ tag2TagsWithDefault u (unwords ts), s))
            stripUnicodeWhitespace, reformatTitle :: String -> String
            stripUnicodeWhitespace = replace "⁄" "/" . filter (not . isSpace)
