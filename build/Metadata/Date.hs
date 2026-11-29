@@ -85,20 +85,26 @@ dateRangeDuration _ x = x
 
 dateRangeDurationRaw :: Int -> Inline -> T.Text -> Inline
 dateRangeDurationRaw todayYear x s =
- let yearMatch       = match dateRangeRegex     s :: [[T.Text]]
-     fullDateMatch   = match dateFullRangeRegex s :: [[T.Text]]
-     singleYearMatch = match singleYearRegex    s :: [[T.Text]]
-     dateMatch = if yearMatch /= [] then yearMatch else fullDateMatch
+ -- The exclusion classes can leave text outside the match (eg. '~'/'#' in /danbooru, '×' in /math-error).
+ -- Preserve that text as well as the captured context when rebuilding the Inline.
+ let matchDate :: Regex -> (T.Text, T.Text, T.Text, [T.Text])
+     matchDate r = match r s
+     yearMatch       = matchDate dateRangeRegex
+     fullDateMatch   = matchDate dateFullRangeRegex
+     singleYearMatch = matchDate singleYearRegex
+     dateMatch = case yearMatch of
+                   (_,_,_,[]) -> fullDateMatch
+                   _ -> yearMatch
  in if '$' `T.elem` s then x else -- HACK: patch over the regexps not doing a full job of excluding comma-less currencies
   case singleYearMatch of
-   [[_original,before,year,after]] -> let oldYearInt = read (T.unpack year) :: Int
+   (prefix,_,suffix,[before,year,after]) -> let oldYearInt = read (T.unpack year) :: Int
                                           in if oldYearInt < C.minDateFirst then x else
-                                          Span nullAttr [dateRangeDurationRaw todayYear (Str before) before,
+                                          Span nullAttr [dateRangeDuration todayYear $ Str (prefix `T.append` before),
                                                      dateDurationSingle todayYear oldYearInt,
-                                                     dateRangeDurationRaw todayYear (Str after) after]
+                                                     dateRangeDuration todayYear $ Str (after `T.append` suffix)]
    _ -> case dateMatch of
-         [] -> x
-         [[_original, before,dateFirst,_,_separator,dateSecond,_,after]] ->
+         (_,_,_,[]) -> x
+         (prefix,_,suffix,[before,dateFirst,_,_separator,dateSecond,_,after]) ->
            let dateFirstS  = take 4 $ T.unpack dateFirst -- 'YYYY-MM-DD' → 'YYYY'
                dateSecondS = take 4 $ T.unpack dateSecond
                dateLongP     = T.length dateFirst > 4 && T.length dateSecond > 4 -- is full date-pair?
@@ -120,7 +126,7 @@ dateRangeDurationRaw todayYear x s =
                durationP = todayYear < dateSecondInt || dateDuration < C.minDuration || dateSecondInt > C.maxDateSecond
            in if rangeP && durationP || dateFirstInt > dateSecondInt || dateFirstInt < C.minDateFirst || dateSecondInt > C.maxDateSecond then x
               else Span nullAttr $ [ -- usual anonymous Span trick for Inline type-safety; the redundant Spans are cleaned up in later passes
-                    dateRangeDuration todayYear $ Str before, -- workaround Text.Regex.TDFA lack of lazy/non-greedy matches like `(.*?)`, which means it always matches the *last* date-range
+                    dateRangeDuration todayYear $ Str (prefix `T.append` before), -- workaround Text.Regex.TDFA lack of lazy/non-greedy matches like `(.*?)`, which means it always matches the *last* date-range
                       Span ("", ["date-range"], [("title", description)]) -- overall wrapper
                       ([Str dateFirst,
                        if rangeP then Str "–" else
@@ -131,7 +137,7 @@ dateRangeDurationRaw todayYear x s =
                                                  [Span ("", [], [("title", dateSecond`T.append`" was "`T.append`dateDurationT`T.append`" years ago.")]) [Str (dateDurationT`T.append`"ya")]]]
                       )
                     ] ++
-                   if T.null after then [] else [dateRangeDuration todayYear $ Str after]
+                   if T.null after && T.null suffix then [] else [dateRangeDuration todayYear $ Str (after `T.append` suffix)]
          z -> error $ "Typography:dateRangeDuration: dateRangeRegex matched an unexpected number of results: " ++ show z
 
 dateDurationSingle :: Int -> Int -> Inline

@@ -261,7 +261,7 @@ dateRangeDurationTestCases = setLike [
     )
   , (2025, Str "2020-09-27–2022-11-10", Str "2020-09-27–2022-11-10")
 -- Arity regression: exercises dateRangeRegex (year-only) with trailing `after` text,
-  -- confirming the two padding () groups still align with the 8-element destructure.
+  -- confirming the two padding () groups still align with the seven captures.
   , (2024, Str "(36) arity check 1960-1980 end"
     , Span ("",[],[]) [Str "(36) arity check ",Span ("",["date-range"],[("title","The date range 1960\8211\&1980 lasted 20 years, ending 44 years ago.")]) [Str "1960",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "20"]],Str "1980",Subscript [Span ("",[],[("title","1980 was 44 years ago.")]) [Str "44ya"]]],Str " end"]
     )
@@ -278,6 +278,27 @@ dateRangeDurationTestCases = setLike [
   -- (was accepted by old regex because [0-9]?[0-9]? greedily grabbed the DD digits).
   , (2024, Str "(39) nohyphen 1984-0101\8211\&1987-0101 end"
     , Str "(39) nohyphen 1984-0101\8211\&1987-0101 end"
+    )
+  -- Preserve text outside bounded matches: /danbooru lost both its quantities and final image ID.
+  , (2026, Str "Danbooru2021 ~4.5T of 4.9m images with 162m tag instances (of 498k defined tags, ~32⧸image) covering Danbooru uploads 2005-05-24–2021-12-31 (final ID: #5,020,995), providing the image files & a JSONL export of the metadata."
+    , Span ("",[],[]) [Str "Danbooru",Str "2021",Span ("",[],[]) [Str " ~4.5T of 4.9m images with 162m tag instances (of 498k defined tags, ~32⧸image) covering Danbooru uploads ",Span ("",["date-range"],[("title","The date range 2005-05-24–2021-12-31 lasted 16 years (6,066 days), ending 5 years ago.")]) [Str "2005-05-24",Span ("",["subsup"],[]) [Superscript [Str "–"],Subscript [Str "16y"]],Str "2021-12-31"],Str " (final ID: #5,020,995), providing the image files & a JSONL export of the metadata."]]
+    )
+  , (2024, Str "Released in 2001. ID #2002."
+    , Span ("",[],[]) [Str "Released in ",Span ("",["date-range"],[]) [Str "2001",Subscript [Span ("",[],[("title","2001 was 23 years ago.")]) [Str "23ya"]]],Str ". ID #2002."]
+    )
+  , (2000, Str "Dates 1984-01-01–1987-01-01 provide context."
+    , Span ("",[],[]) [Str "Dates ",Span ("",["date-range"],[("title","The date range 1984-01-01–1987-01-01 lasted 3 years (1,097 days), ending 13 years ago.")]) [Str "1984-01-01",Str "–",Str "1987-01-01",Subscript [Span ("",[],[("title","1987-01-01 was 13 years ago.")]) [Str "13ya"]]],Str " provide context."]
+    )
+  -- Multiple partial matches must recurse over their retained suffix instead of failing the arity check.
+  , (2000, Str "~first 1984-01-01–1987-01-01 ~ second 1984-01-01–1987-01-01 #end"
+    , Span ("",[],[]) [Str "~first ",Span ("",["date-range"],[("title","The date range 1984-01-01–1987-01-01 lasted 3 years (1,097 days), ending 13 years ago.")]) [Str "1984-01-01",Str "–",Str "1987-01-01",Subscript [Span ("",[],[("title","1987-01-01 was 13 years ago.")]) [Str "13ya"]]],Span ("",[],[]) [Str " ~ second ",Span ("",["date-range"],[("title","The date range 1984-01-01–1987-01-01 lasted 3 years (1,097 days), ending 13 years ago.")]) [Str "1984-01-01",Str "–",Str "1987-01-01",Subscript [Span ("",[],[("title","1987-01-01 was 13 years ago.")]) [Str "13ya"]]],Str " #end"]]
+    )
+  , (2024, Str "~2000 samples, #2001, 1600px, €2002."
+    , Str "~2000 samples, #2001, 1600px, €2002."
+    )
+  -- /math-error: a multiplication sign between years must not truncate the intervening text.
+  , (2026, Str "In 1951, [193,707,721 × 761,838,257,287.] See 1979, pg269–270."
+    , Span ("",[],[]) [Span ("",[],[]) [Str "In ",Span ("",["date-range"],[]) [Str "1951",Subscript [Span ("",[],[("title","1951 was 75 years ago.")]) [Str "75ya"]]],Str ", [193,707,721 × 761,838,257,287.] See "],Span ("",["date-range"],[]) [Str "1979",Subscript [Span ("",[],[("title","1979 was 47 years ago.")]) [Str "47ya"]]],Str ", pg269–270."]
     )
 --  , (2025, Str "when they were captured and learned of the successful bombing of Hiroshima on 1945-08 ", Str "when they were captured and learned of the successful bombing of Hiroshima on 1945-08 ") -- TODO: should be fully date-adjusted
   ]
