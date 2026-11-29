@@ -61,7 +61,7 @@ main = do C.cd
           -- Special-case directories:
           -- 'newest': the _n_ newest link annotations created
           -- Optimization: if there are only a few arguments, that means we are doing tag-directory development/debugging, and we should skip doing `/doc/newest` since we aren't going to look at it & it would increase runtime.
-          when (length dirs > 5 || newestp) $
+          when (fast || length dirs > 5 || newestp) $
             generateDirectory True am meta ldb sortDB [] ["doc/", "doc/newest/", "/"] "doc/newest/"
           -- /blog/, for off-site writings which get generated Markdown file stubs to transclude their annotation, is unique enough that we won't try to make the regular generateDirectory cover that case too; see Blog.hs
 
@@ -159,7 +159,7 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
   let thumbnailText = delete "fig:" $ if null imageFirst then "" else "thumbnail-text: '" ++ replace "'" "''" (T.unpack (safeImageExtractCaption (head imageFirst))) ++ "'"
   let thumbnailCSS = if null thumbnail then "" else "thumbnail-css: \"outline\"" -- the thumbnails of tag-directories are usually screenshots of graphs/figures/software, so we will default to `.outline` for them
 
-  let header = generateYAMLHeader parentDirectory' previous next tagSelf (minimum $ getDatesModified linksAll) (maximum $ getDatesModified linksAll) (length (dirsChildren++dirsSeeAlsos), length titledLinks, length untitledLinks) thumbnail thumbnailText thumbnailCSS
+  let header = generateYAMLHeader parentDirectory' previous next tagSelf (minimum $ getDatesModified linksAll) (maximum $ getDatesModified (linksSelf ++ linksAll)) (length (dirsChildren++dirsSeeAlsos), length titledLinks, length untitledLinks) thumbnail thumbnailText thumbnailCSS
   let sectionDirectoryChildren = generateDirectoryItems (Just parentDirectory') dir'' dirsChildren
   let sectionDirectorySeeAlsos = generateDirectoryItems Nothing dir'' dirsSeeAlsos
   let sectionDirectory = Div ("see-alsos", ["directory-indexes", "columns"], []) [BulletList $ sectionDirectoryChildren ++ sectionDirectorySeeAlsos]
@@ -225,15 +225,18 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
 
 -- we have 3 kinds of entries for a tag-directory: entries written by me, annotations, and partials/links; for /doc/newest, we want to take the 'newest' but set different limits: I don't write new essays nearly as often as I add new annotations or links, so we can't just take _n_ of each.
 -- And for new essays, but not annotations/links, we want to use a broader definition of 'new' to include *modified*: as modified >= created, we just use modification time instead
+-- Own works need a title for their section heading, but not an abstract (eg. reports and comics).
+-- Keep them out of the general link quota so the three limits remain independent.
 filterDbNewest :: Int -> Int -> Int -> Metadata -> Metadata
 filterDbNewest selfN annotationN linkN md = let -- ml = M.toList md
-                                                mdAnnotated = M.filterWithKey (\p (_,_,_,_,_,_,abst) -> abst /= "" && not ("/index" `isSuffixOf` p || "/newsletter/" `isPrefixOf` p || "/lorem" `isPrefixOf` p || "/changelog" `isPrefixOf` p)) md
-                                                selfs      = take selfN $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (_,aut,_,_,_,_,_) -> aut `anyInfix` ["Gwern", "gwern"] && not ('#' `elem` p)) mdAnnotated
+                                                mdEligible = M.filterWithKey (\p _ -> not ("/index" `isSuffixOf` p || "/newsletter/" `isPrefixOf` p || "/lorem" `isPrefixOf` p || "/changelog" `isPrefixOf` p)) md
+                                                mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> abst /= "") mdEligible
+                                                selfs      = take selfN $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (t,aut,_,_,_,_,_) -> t /= "" && aut `anyInfix` ["Gwern", "gwern"] && not ('#' `elem` p)) mdEligible
 
                                                 annotations = take annotationN $ sortItemPathDateCreated $ M.toList $
                                                               M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfix` ["Gwern", "gwern"])) mdAnnotated
                                                 links       = take linkN $ sortItemPathDateCreated $ M.toList $
-                                                              M.filter (\(_,_,_,_,_,_,abst) -> abst == "") md
+                                                              M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfix` ["Gwern", "gwern"])) md
                                              in M.fromList $ selfs ++ annotations ++ links
 
 generateLinkBibliographyItems :: [(String,MetadataItem,FilePath)] -> [Block]
