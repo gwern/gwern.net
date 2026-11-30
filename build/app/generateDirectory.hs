@@ -13,10 +13,10 @@ module Main where
 
 import Control.Monad (filterM, void, unless, when)
 import qualified Control.Monad.Parallel as Par (mapM_)
-import Data.List (elemIndex, isPrefixOf, isInfixOf, isSuffixOf, sort, (\\))
+import Data.List (elemIndex, isPrefixOf, isInfixOf, isSuffixOf, partition, sort, (\\))
 import Data.Containers.ListUtils (nubOrd)
 import Data.List.Split (chunksOf)
-import qualified Data.Map as M (keys, lookup, filter, filterWithKey, fromList, toList)
+import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
 import Data.Maybe (fromJust)
 import qualified Data.Text as T (append, isInfixOf, pack, unpack, Text)
 import System.Directory (listDirectory, doesFileExist)
@@ -48,28 +48,28 @@ main = do C.cd
 
           dirs <- getArgs
           -- result: '["doc/","doc/ai/","doc/ai/anime/","doc/ai/anime/danbooru/","doc/ai/dataset/", ..., "newsletter/2022/","nootropic/","note/","review/","zeo/"]'
-          let fast = dirs == ["--fast"] -- skip all regular directories (ie. do only 'newest' & 'blog')
+          let fast = dirs == ["--fast"] -- skip all regular directories (ie. do only 'newest')
 
           let newestp = any ("newest" `isInfixOf`) dirs
           let dirs' = filter (\d -> d/="doc/newest/" && d/="blog/") $ sort $ map (\dir -> sed "/index$" "" $ delete "/index.md" $ replace "//" "/" ((if "./" `isPrefixOf` dir then drop 2 dir else dir) ++ "/")) dirs
 
           meta <- readLinkMetadataSlow
           am <- readArchiveMetadata
-          ldb <- GS.readListName
-          sortDB <- GS.readListSortedMagic
 
           -- Special-case directories:
           -- 'newest': the _n_ newest link annotations created
           -- Optimization: if there are only a few arguments, that means we are doing tag-directory development/debugging, and we should skip doing `/doc/newest` since we aren't going to look at it & it would increase runtime.
           when (fast || length dirs > 5 || newestp) $
-            generateDirectory True am meta ldb sortDB [] ["doc/", "doc/newest/", "/"] "doc/newest/"
+            generateDirectory True am meta M.empty M.empty [] ["doc/", "doc/newest/", "/"] "doc/newest/"
           -- /blog/, for off-site writings which get generated Markdown file stubs to transclude their annotation, is unique enough that we won't try to make the regular generateDirectory cover that case too; see Blog.hs
 
           let directoryParallelism = 10
           let dirChunks = chunksOf directoryParallelism dirs'
 
           -- Run bounded parallel batches: at most 'directoryParallelism' directories at once.
-          unless fast $ do
+          unless (fast || null dirs') $ do
+            ldb <- GS.readListName
+            sortDB <- GS.readListSortedMagic
             edb <- GS.readEmbeddings
             length edb `seq`
               Prelude.mapM_
@@ -77,7 +77,11 @@ main = do C.cd
                 dirChunks
 
 generateDirectory :: Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
-generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
+generateDirectory = generateDirectoryWith getLinkBibLinkCheck
+
+-- Inject the bibliography lookup so fixtures can run outside the site's ~/wiki root.
+generateDirectoryWith :: (FilePath -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
+generateDirectoryWith linkBibLookup newestp am md ldb sortDB edb dirs dir'' = do
 
   -- remove the tag for *this* directory; it is redundant to display 'cat/psychology/drug/catnip' on every doc/link inside '/doc/cat/psychology/drug/catnip/index.md', after all.
   let tagSelf = if dir'' == "doc/" then "" else init $ delete "doc/" dir'' -- "doc/cat/psychology/drug/catnip/" → 'cat/psychology/drug/catnip'
@@ -87,8 +91,8 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
   let i = fromJust $ elemIndex dir'' dirs
   let (before,after) = splitAt i dirs
   let (previous,next) = if length dirs < 2 || before==after then ("","") else
-                            (if null before || last before == dir'' then "" else "previous: /"++last before++"index",
-                              if length after < 2 || (after !! 1) == dir'' then "" else "next: /"++(after !! 1)++"index")
+                            (if null before || last before == dir'' then "" else "previous: " ++ indexPath (last before),
+                              if length after < 2 || (after !! 1) == dir'' then "" else "next: " ++ indexPath (after !! 1))
 
   -- actual subdirectories:
   let parentDirectory = takeDirectory $ takeDirectory dir''
@@ -100,7 +104,7 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
   -- subset the Metadata database down to just the relevant entries for this particular tag-directory
   -- handle the special-case of 'newest', which is a meta-tag-directory, so we need to process it down before passing it to `listTagged` (which needs to do a ton of I/O work)
   let md' = if not newestp then md else filterDbNewest 10 50 50 md
-  tagged <- listTagged newestp md' (init dir'')
+  tagged <- listTagged linkBibLookup newestp md' (init dir'')
 
   -- We allow tags to be cross-listed, not just children.
   -- So '/doc/exercise/index' can be tagged with 'longevity', and it'll show up in the Directory section (not the Files/me section!) of '/doc/longevity/index'.
@@ -109,17 +113,18 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
 
   -- we suppress what would be duplicate entries in the File/me section
   let taggedAll  = filter (\(f,_,_) -> not ("/doc/"`isPrefixOf`f && "/index"`isSuffixOf`f)) tagged
-  let taggedSelf = filter (\(_,(_,aut,_,_,_,_,_),_) -> aut `anyInfix` ["Gwern", "gwern"]) taggedAll -- we include multiple-authored annotations as long as the author list includes me
-  let tagged'    = taggedAll \\ taggedSelf
 
   dirsChildren   <- listTagDirectoriesAll [dir'']
-  dirsSeeAlsos   <- listTagDirectories False taggedDirs
+  dirsSeeAlsos   <- fmap (filter (`notElem` dirsChildren)) $ listTagDirectories False taggedDirs
 
-  triplets  <- listFiles md' direntries'
+  triplets  <- listFiles linkBibLookup md' direntries'
 
-  let linksSelf = sortByDateModified taggedSelf  -- newest first, to show recent additions
+  -- Classify physical files and cross-tagged entries together. Untitled own works
+  -- remain in the ordinary list so they reach Miscellaneous instead of disappearing.
+  let (own, others) = partition (\(_, (t,aut,_,_,_,_,_), _) -> t /= "" && aut `anyInfix` ["Gwern", "gwern"]) (triplets ++ taggedAll)
+  let linksSelf = sortByDateModified own  -- newest first, to show recent additions
   let sorter = if newestp then sortByDateModified else sortByDatePublished
-  let linksAll  = sorter $ triplets++tagged'
+  let linksAll  = sorter others
   -- split into WP vs non-WP:
   let links = filter (\(f,_,_) -> not ("wikipedia.org/wiki/" `isInfixOf` f)) linksAll -- TODO: isWikipedia?
   let linksWP = linksAll \\ links
@@ -150,7 +155,7 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
   -- take the first image as the 'thumbnail', and preserve any caption/alt text and use as 'thumbnail-text'
   let imageFirst = take 1 $ filter safeSVGNot $ -- SVGs break as page thumbnails in many previews, so we exclude them
         concatMap (\(p,(_,_,_,_,_,_,abstract),_) ->
-                     if isImageFilename p then [Image nullAttr [] (T.pack p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ links ++ triplets
+                     if isImageFilename p then [Image nullAttr [] (T.pack p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
 
   let thumbnailPath = if null imageFirst then [] else T.unpack (safeImageExtractURL (head imageFirst))
   let thumbnail = if null imageFirst then "" else "thumbnail: " ++ thumbnailPath
@@ -159,7 +164,8 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
   let thumbnailText = delete "fig:" $ if null imageFirst then "" else "thumbnail-text: '" ++ replace "'" "''" (T.unpack (safeImageExtractCaption (head imageFirst))) ++ "'"
   let thumbnailCSS = if null thumbnail then "" else "thumbnail-css: \"outline\"" -- the thumbnails of tag-directories are usually screenshots of graphs/figures/software, so we will default to `.outline` for them
 
-  let header = generateYAMLHeader parentDirectory' previous next tagSelf (minimum $ getDatesModified linksAll) (maximum $ getDatesModified (linksSelf ++ linksAll)) (length (dirsChildren++dirsSeeAlsos), length titledLinks, length untitledLinks) thumbnail thumbnailText thumbnailCSS
+  let dates = getDatesModified (linksSelf ++ linksAll)
+  let header = generateYAMLHeader dir'' parentDirectory' previous next tagSelf (minimum dates) (maximum dates) (length (dirsChildren++dirsSeeAlsos), length titledLinks, length untitledLinks) thumbnail thumbnailText thumbnailCSS
   let sectionDirectoryChildren = generateDirectoryItems (Just parentDirectory') dir'' dirsChildren
   let sectionDirectorySeeAlsos = generateDirectoryItems Nothing dir'' dirsSeeAlsos
   let sectionDirectory = Div ("see-alsos", ["directory-indexes", "columns"], []) [BulletList $ sectionDirectoryChildren ++ sectionDirectorySeeAlsos]
@@ -187,7 +193,7 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
                  [Header 1 ("", ["display-pop-not"], []) [Str "Gwern"]] ++
                  selfLinksSection) ++
 
-             (if null titledLinks then [] else
+             (if null titledLinksSections then [] else
                  -- NOTE: we need a <h1> for proper hierarchical tree, but that <h1> uses up a lot of visual space in popups/popovers, and we can't just suppress *all* first-<h1>s, we only want to suppress the ones on directory/tag pages. So we define a new class 'display-pop-not', and the CSS (in default.css's popups section) will suppress that in popups/popovers.
                  [Para []] ++
                  [Header 1 ("", ["display-pop-not"], []) [Str "Links"]] ++
@@ -211,7 +217,10 @@ generateDirectory newestp am md ldb sortDB edb dirs dir'' = do
     Right p' -> do let contentsNew = T.pack header `T.append` p'
                    writeUpdatedFile "directory" (dir'' ++ "index.md") contentsNew
   -- putStrLn $ "dir'' done: " ++ dir''
-  where safeSVGNot :: Inline -> Bool
+  where indexPath :: FilePath -> FilePath
+        indexPath d = "/" ++ dropWhile (=='/') d ++ "index"
+
+        safeSVGNot :: Inline -> Bool
         safeSVGNot (Image _ _ (f,_)) = not (".svg" `T.isInfixOf` f)
         safeSVGNot x = error $ "generateDirectory.hs:generateDirectory: safeSVGNot: passed an Inline which was not an Image, which should be impossble. Original: " ++ show x
 
@@ -260,8 +269,8 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
                else Code nullAttr (T.pack f') : Str ":" : Space : Link nullAttr [RawInline (Format "html") (T.pack $ Typography.titleWrap t)] (T.pack f, "") : author
     in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (T.pack lb,"Directory-tag link-bibliography for link " `T.append` T.pack f)]]]
 
-generateYAMLHeader :: FilePath -> FilePath -> FilePath -> FilePath -> String -> String -> (Int,Int,Int) -> String -> String -> String -> String
-generateYAMLHeader parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
+generateYAMLHeader :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> String -> String -> (Int,Int,Int) -> String -> String -> String -> String
+generateYAMLHeader current parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
   = unlines $ filter (not . null) [ "---"
              , "title: '‘" ++ (if d=="" then "docs" else T.unpack (abbreviateTag (T.pack (delete "doc/" d)))) ++ "’ "++directoryType++"'" -- using double quotes is tricky because sometimes we substitute in complex formatting using <span>s.
              , "description: \"Bibliography for "++directoryType++" <code>" ++ (if d=="" then "docs" else d) ++ "</code>, most recent first: " ++
@@ -287,15 +296,15 @@ generateYAMLHeader parent previous next d dateCreated dateModified (directoryN,a
   where pl :: Int -> String
         pl n = if n > 1 || n == 0 then "s" else "" -- pluralization helper: "2 links", "1 link", "0 links".
         directoryType :: String
-        directoryType = if "/doc/" `isPrefixOf` next then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.
+        directoryType = if "doc/" `isPrefixOf` current then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.
 
-listFiles :: Metadata -> [FilePath] -> IO [(FilePath,MetadataItem,FilePath)]
-listFiles m direntries' = do
+listFiles :: (FilePath -> IO (FilePath, FilePath)) -> Metadata -> [FilePath] -> IO [(FilePath,MetadataItem,FilePath)]
+listFiles linkBibLookup m direntries' = do
                    files <- filterM (doesFileExist . tail) direntries'
                    let files'          = (sort . filter (\f -> not $ anySuffix f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (sed "\\.md$" "") . filter ('#' `notElem`)) files
                    let fileAnnotationsMi = map (lookupFallback m) files'
                    -- NOTE: files may be annotated only under a hash, eg. '/doc/ai/scaling/hardware/2021-norrie.pdf#google'; so we can't look for their backlinks/similar-links under '/doc/ai/scaling/hardware/2021-norrie.pdf', but we ask 'lookupFallback' for the best reference; 'lookupFallback' will tell us that '/doc/ai/scaling/hardware/2021-norrie.pdf' → `('/doc/ai/scaling/hardware/2021-norrie.pdf#google',_)`. This is also true of PDF page-anchors.
-                   linkbiblios  <- mapM (fmap snd . getLinkBibLinkCheck . fst) fileAnnotationsMi
+                   linkbiblios  <- mapM (fmap snd . linkBibLookup . fst) fileAnnotationsMi
 
                    return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
 
@@ -303,12 +312,13 @@ listFiles m direntries' = do
 --
 -- tags are only in "doc/*", so "haskell/" etc. is out. Tags drop the doc/ prefix, and we want to avoid
 -- the actual files inside the current directory, because they'll be covered by the `listFiles` version, of course.
-listTagged :: Bool -> Metadata -> FilePath -> IO [(FilePath,MetadataItem,FilePath)]
-listTagged newestp m dir = if not ("doc/" `isPrefixOf` dir) then return [] else
+-- Only immediate files are covered there; sibling prefixes and explicitly tagged descendants must remain.
+listTagged :: (FilePath -> IO (FilePath, FilePath)) -> Bool -> Metadata -> FilePath -> IO [(FilePath,MetadataItem,FilePath)]
+listTagged linkBibLookup newestp m dir = if not ("doc/" `isPrefixOf` dir) then return [] else
                    let dirTag = delete "doc/" dir in
-                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> not (dir `isInfixOf` u) && dirTag `elem` tgs) m in
+                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> takeDirectory (takeWhile (/='#') u) /= ("/" ++ dir) && dirTag `elem` tgs) m in
                        do let files = nubOrd $ map truncateAnchors $ M.keys tagged
-                          linkbiblios  <- mapM (fmap snd . getLinkBibLinkCheck) files
+                          linkbiblios  <- mapM (fmap snd . linkBibLookup) files
                           let fileAnnotationsMi = map (lookupFallback m) files
                           return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
   where
