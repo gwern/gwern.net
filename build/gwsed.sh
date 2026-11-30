@@ -3,17 +3,32 @@
 # Do fixed-string rewrites across the Gwern.net source corpus, inclusive of both code & generated snippets & GTX & Markdown.
 # Needs to handle a number of special cases like affiliation anchors.
 
+# Accept one quoted TSV pair as equivalent to two separate arguments.
+if (( $# == 1 )) && [[ "$1" == *$'\t'* ]]; then
+    BEFORE=${1%%$'\t'*}
+    AFTER=${1#*$'\t'}
+
+    if [[ -z "$BEFORE" || -z "$AFTER" ||
+          "$AFTER" == *$'\t'* ||
+          "$1" == *$'\n'* || "$1" == *$'\r'* ]]; then
+        printf '%s\n' \
+            'Expected exactly two nonempty tab-separated fields on one line.' >&2
+        exit 2
+    fi
+
+    set -- "$BEFORE" "$AFTER"
+fi
+
 if (( $# == 4 )) && [[ "$2" == "redirected" && "$3" == "to" ]]; then
     # special-case https://validator.w3.org output of the form
     # "http://haskell.org/haskellwiki/Xmonad/Config_archive/Gwern's_xmonad.hs redirected to https://wiki.haskell.org/Xmonad/Config_archive/Gwern's_xmonad.hs"
     gwsed "$1" "$4"
 else
     if (( $# == 2 )) && [ "$1" != "$2" ]; then
-        LENGTH1=$(echo -e "$1" | wc --lines)
-        LENGTH2=$(echo -e "$2" | wc --lines)
-        if [ "$LENGTH1" != "1" ] || [ "$LENGTH2" != "1" ]; then
-            echo "Either $1 or $2 appears to be multiple lines, which is probably a mistake, so not rewriting."
-            exit 2;
+        if [[ "$1" == *$'\n'* || "$2" == *$'\n'* ||
+              "$1" == *$'\r'* || "$2" == *$'\r'* ]]; then
+            printf '%s\n' 'Arguments contain line breaks; not rewriting.' >&2
+            exit 2
         fi
         if [ "$1" == 'http://https://' ] && [ "$2" == 'https://' ]; then
             echo "Unsafe rewrite specified, erroring out."
