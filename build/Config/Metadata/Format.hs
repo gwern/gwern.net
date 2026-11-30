@@ -1932,6 +1932,7 @@ htmlRewriteFixed =
          , ("\8234", "") -- LEFT-TO-RIGHT EMBEDDING
          , ("\160", " ") -- NO BREAK SPACE
          , ("�", "") -- REPLACEMENT CHARACTER
+         , ("‘’", "")
          , ("“”", "") -- never valid
          ]
 
