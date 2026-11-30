@@ -2,7 +2,7 @@
 
 # Author: Gwern Branwen
 # Date: 2016-10-01
-# When:  Time-stamp: "2026-09-26 13:21:47 gwern"
+# When:  Time-stamp: "2026-11-30 10:28:31 gwern"
 # License: CC-0
 #
 # Bash helper functions for Gwern.net wiki use.
@@ -1988,7 +1988,7 @@ SNAPSHOT_DIR="./metadata/snapshot"
 CONTENT_DIR="$HOME/wiki/"
 
 get_lorem_pages () {
-    find "$CONTENT_DIR" -name "lorem*.md" -printf "%f\n" | sed 's/\.md$//' | sort
+    find "$CONTENT_DIR" -not -path "*/_site/*" -name "lorem*.md" -printf "%f\n" | sed 's/\.md$//' | sort
 }
 
 lorem_download () {
