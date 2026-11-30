@@ -2064,7 +2064,15 @@ cleanClasses () {
              gfv -e ' secs,' -e 'it :: [T.Text]' -e '[]' || true; }
     wrap λ "Site-of-the-day: check for recommendations?" &
 
-    λ() { (cd ./static/build/ && find ./ -type f -name "*.hs" -exec ghc -package random -package parallel -O0 -Wall -Werror -fno-code {} \; ) >/dev/null; }
+    # The directory fixture imports Main from generateDirectory.hs, which GHC cannot discover as Main.hs.
+    # Typecheck it with that explicit source; all other Haskell files retain their standalone checks.
+    λ() {
+        (cd ./static/build/ &&
+         find ./ -type f -name "*.hs" ! -path "./test/GenerateDirectoryTest.hs" \
+             -exec ghc -package random -package parallel -O0 -Wall -Werror -fno-code {} \; &&
+         ghc -package random -package parallel -O0 -Wall -Werror -fno-code \
+             app/generateDirectory.hs test/GenerateDirectoryTest.hs) >/dev/null
+    }
     wrap λ "Test-compilation of all Haskell files in static/build: something fail?" &
 
     λ() { find . -type f -name "*.hs" | gfv -e 'static/' -e 'metadata/' | xargs hlint | gfv 'No hints'; }
