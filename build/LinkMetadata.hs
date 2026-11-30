@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 
@@ -412,6 +412,12 @@ duplicateAbstracts mdl = do
                                 unlines (map ("  - " ++) offendingPaths)
                  error errorMsg
 
+-- Title/author/date fit in a tooltip; tags and other displayed content need an annotation fragment.
+annotationWorthWriting :: MetadataItem -> Bool -> Int -> Int -> Bool
+annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars =
+  not (null (drop C.partialAnnotationIgnoredTagCount tags)) || not (null abstract) || hasFilesize ||
+  backlinks > C.partialAnnotationBacklinkThreshold || similars > C.partialAnnotationSimilarThreshold
+
 writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()
 writeAnnotationFragments am md sizes writeOnlyMissing =
   do let ml = M.toList md
@@ -443,13 +449,7 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
                   blN    <- getBackLinkCount u'
                   slN    <- getSimilarLinkCount u'
                   let filesize = filesizeSpan sdb u'
-                  let partialScoring = 0 < sum [length (drop C.partialAnnotationIgnoredTagCount ts),
-                                                 length abst,
-                                                 if null filesize then 0 else 1,
-                                                 if blN > C.partialAnnotationBacklinkThreshold then 1 else 0,
-                                                 if slN > C.partialAnnotationSimilarThreshold then 1 else 0]
-
-                  when partialScoring $ do
+                  when (annotationWorthWriting i (not $ null filesize) blN slN) $ do
                       let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
                       let authorHtml   = typesetHtmlField b
                       -- obviously no point in trying to reformatting date/DOI, so skip those

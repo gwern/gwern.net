@@ -59,7 +59,7 @@ import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cl
 import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete)
-import LinkMetadata (readLinkMetadata, generateFileTransclusionBlock)
+import LinkMetadata (readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
 
 import Utext (rawMarkdown2Utext, rawMarkdown2UtextStyled)
@@ -89,6 +89,25 @@ testXOTD = do s <- XOTD.readTTDB Config.XOfTheDay.siteDBPath
                           , length $ ensure "Test.testXOTD.quotes" "not-isURLAny" (\(qt,a,_) -> not (null qt || isURLAny qt) && (null a || not (isURLAny a))) q
                           , length $ isUniqueKeys3 q
                           ]
+
+-- Fragment eligibility must not leave tagged directory entries as bare title links.
+annotationWorthWritingTest :: [String]
+annotationWorthWritingTest =
+  [label | (label, item, filesize, backlinks, similars, expected) <- cases,
+           annotationWorthWriting item filesize backlinks similars /= expected]
+  where
+    metadata tags abstract = ("Title", "Author", "2020-01-01", "2020-02-01", [], tags, abstract)
+    cases = [("empty metadata", ("","","","",[],[],""), False, 0, 0, False)
+            , ("title/author/date only", metadata [] "", False, 0, 0, False)
+            , ("one tag", metadata ["ai"] "", False, 0, 0, True)
+            , ("two tags", metadata ["ai", "cs"] "", False, 0, 0, True)
+            , ("three tags", metadata ["ai", "cs", "psychology"] "", False, 0, 0, True)
+            , ("short abstract", metadata [] "x", False, 0, 0, True)
+            , ("filesize", metadata [] "", True, 0, 0, True)
+            , ("one backlink", metadata [] "", False, 1, 0, False)
+            , ("two backlinks", metadata [] "", False, 2, 0, True)
+            , ("six similars", metadata [] "", False, 0, 6, False)
+            , ("seven similars", metadata [] "", False, 0, 7, True)]
 
 -- Cover both handwritten aliases and generated abbreviations, including chains between them.
 testAuthorCanonicalization :: Int
@@ -228,6 +247,8 @@ completionProgressExpected status progress =
 
 testAll :: IO ()
 testAll = do Config.Misc.cd
+
+             unless (null annotationWorthWritingTest) $ printRed ("Annotation fragment eligibility has errors in: " ++ show annotationWorthWritingTest)
 
              printGreen ("Testing link icon matches…" :: String)
              unless (null linkIconTest) $ printRed ("Link icon rules have errors in: " ++ show linkIconTest)
