@@ -30,7 +30,7 @@ import Annotation (tooltipToMetadata, testGuessAuthorDate)
 import qualified Cycle (testCycleDetection)
 import Inflation (inflationDollarTestSuite)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
-import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites)
+import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLivePrioritize)
 import Tags (testTags)
@@ -240,6 +240,8 @@ testAll = do Config.Misc.cd
 
              archives <- testLinkRewrites
              unless (null archives) $ printRed ("Link-archive rewrite test suite has errors in: " ++ show archives)
+             archiveHTML <- testLinkRewritesHTML
+             unless (null archiveHTML) $ printRed ("Link-archive HTML roundtrip test suite has errors in: " ++ show archiveHTML)
              printGreen ("Testing regexps for regex validity…" :: String)
              testRegexPatterns $
                [footnoteRegex, sectionAnonymousRegex, badUrlRegex] ++

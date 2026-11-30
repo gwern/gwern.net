@@ -100,7 +100,7 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (localizeLink, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (localizeLink, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless)
 import Data.Either (isLeft)
@@ -116,7 +116,8 @@ import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import System.Posix.Files (getFileStatus, fileSize)
 import Data.FileStore.Utils (runShellCommand)
 import Network.URI.TLD (parseTLD) -- tld
-import Text.Pandoc (Inline(Link), nullAttr)
+import Text.Pandoc (Inline(Link, Str), Block(Para), Pandoc(Pandoc), nullAttr, nullMeta, runPure, writeHtml5String)
+import Text.Pandoc.Walk (walkM)
 import Text.Show.Pretty (ppShow)
 import Data.ByteString.Base16 (encode) -- base16-bytestring
 import Crypto.Hash.SHA1 (hash) -- cryptohash
@@ -129,7 +130,7 @@ import qualified Control.Monad.Parallel as Par (mapM)
 import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetadata, Path, SizeDB)
 
 import qualified Config.Misc as CM (cd, todayDay)
-import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap)
+import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, archiveDelay, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
 -- | Calculate file size and percentile rank for each entry in the archive database.
@@ -238,7 +239,13 @@ localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescript
       allAttributes = archiveAttributes ++
                           (if mobileURL == targetURL then [] else [("data-href-mobile", mobileURL)]) ++
                           (if liveURL  == targetURL then [] else [("data-url-iframe",    liveURL)])
-  let archiveAnnotatedLink = Link (identifier, nubOrd classes, nubOrd (sort (pairs++allAttributes)))
+  -- Pandoc reads HTML data-* attributes without the prefix, but writes both spellings as data-*.
+  -- Merge by canonical key: fresh archive provenance wins; existing iframe/mobile overrides beat defaults.
+  let canonicalize (key, value) = (if key `elem` ["url-archive", "url-original", "href-mobile", "url-iframe"]
+                                     then "data-" `T.append` key else key, value)
+      attributes = M.toAscList $ M.fromList archiveAttributes `M.union`
+                                  M.fromList (reverse $ map canonicalize pairs) `M.union` M.fromList allAttributes
+      archiveAnnotatedLink = Link (identifier, nubOrd classes, attributes)
                                   b
                                   (if null archiveAttributes then targetURL else ("/"`T.append`targetURL'),
                                     targetDescription)
@@ -256,7 +263,7 @@ localizeLinkURL adb url = do (Link (_,_,kvs) _ _) <- localizeLink adb (Link null
 
 testLinkRewrites :: IO [(Inline, Inline)]
 testLinkRewrites = filterNotEqual $ mapM (\(u, results) -> do
-                            linkActual <- localizeLink C.localizeLinkTestDB (l u)
+                            linkActual <- localizeLink linkRewriteTestDB (l u)
                             return (l' u results, linkActual)
     ) C.localizeLinktestCases
 
@@ -271,6 +278,57 @@ testLinkRewrites = filterNotEqual $ mapM (\(u, results) -> do
         l' url (archive, mobile, html, classes) = Link ("", classes,
                                                         filter (\(_,b) -> b/="") (sort [("data-url-archive", archive), ("data-href-mobile", mobile), ("data-url-iframe", html), ("data-url-original", url)]))
                                                   [] (archive, "")
+
+-- Missing no-archive fixtures must never cause a test to write to metadata/archive.hs.
+linkRewriteTestDB :: ArchiveMetadata
+linkRewriteTestDB = C.localizeLinkTestDB `M.union`
+  M.fromList [(T.unpack url, Right Nothing) | (url, _) <- C.localizeLinktestCases]
+
+-- Exercise the HTML reader/writer boundary too: Pandoc changes the spelling of data-* keys.
+-- Compare rendered HTML, since unequal AST keys can still produce duplicate HTML attributes.
+testLinkRewritesHTML :: IO [(T.Text, T.Text)]
+testLinkRewritesHTML = do
+  fixtures <- fmap concat $ mapM check cases
+  rules <- mapM (\(url, _) -> do
+      first <- localizeLink linkRewriteTestDB (link url [] [])
+      second <- rewriteHTML linkRewriteTestDB (renderLink first)
+      return (renderLink first, second)) C.localizeLinktestCases
+  return $ filter (uncurry (/=)) (fixtures ++ rules)
+  where
+    render doc = either (error . show) id $ runPure $ writeHtml5String safeHtmlWriterOptions doc
+    renderLink inline = render $ Pandoc nullMeta [Para [inline]]
+    rewriteHTML archiveDB html = fmap render $ walkM (localizeLink archiveDB) $ toPandoc $ T.unpack html
+    check (before, expected) = do
+      first <- localizeLink db before
+      nativeAgain <- localizeLink db first
+      htmlAgain <- rewriteHTML db (renderLink first)
+      return [(renderLink expected, actual) | actual <-
+                [renderLink first, renderLink nativeAgain, htmlAgain]]
+    link url classes attrs = Link ("citation", classes, attrs) [Str "citation"] (url, "citation title")
+    wanted url classes attrs = link url classes (sort attrs)
+    wiki = "https://en.wikipedia.org/wiki/Gene_Wolfe"
+    iframe = "https://en.m.wikipedia.org/wiki/Gene_Wolfe#bodyContent"
+    arxiv = "https://arxiv.org/abs/1909.05858#salesforce"
+    archive = "/doc/www/arxiv.org/test.pdf"
+    db = M.fromList [(T.unpack arxiv, Right (Just "doc/www/arxiv.org/test.pdf"))] `M.union` linkRewriteTestDB
+    unrelated = [("aria-label", "keep this"), ("foo", "keep this too")]
+    cases =
+      [ (link wiki [] [("data-url-iframe", iframe)], wanted wiki [] [("data-url-iframe", iframe)])
+      , (link wiki [] [("url-iframe", "/custom-iframe"), ("data-url-iframe", iframe)],
+         wanted wiki [] [("data-url-iframe", "/custom-iframe")])
+      , (link arxiv [] [("url-archive", "/stale-archive"), ("data-url-original", "/stale-original"),
+                        ("href-mobile", "/custom-mobile")],
+         wanted archive [] [("data-url-archive", archive), ("data-url-original", arxiv),
+                            ("data-href-mobile", "/custom-mobile")])
+      , (link arxiv ["archive-not"] [("href-mobile", "/custom-mobile"), ("url-iframe", "/custom-iframe")],
+         wanted arxiv ["archive-not"] [("data-href-mobile", "/custom-mobile"), ("data-url-iframe", "/custom-iframe")])
+      ] ++
+      -- All four aliases, both orders, with equal and conflicting values; first explicit value wins.
+      [ (link archive [] ([(firstKey, "/kept"), (secondKey, other)] ++ unrelated),
+         wanted archive [] (("data-" `T.append` key, "/kept") : unrelated))
+      | key <- ["url-archive", "url-original", "href-mobile", "url-iframe"]
+      , (firstKey, secondKey) <- [(key, "data-" `T.append` key), ("data-" `T.append` key, key)]
+      , other <- ["/kept", "/stale"] ]
 
 -- archive the first _n_ links which are due, and all pending 'cheap' archives.
 -- Can be scripted like `$ cd ~/wiki/ && ghci -istatic/build/ ./static/build/LinkArchive.hs -e 'manualArchive 10'`
