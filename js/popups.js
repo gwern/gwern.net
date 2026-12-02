@@ -1318,8 +1318,8 @@ Popups = {
             "zoom-bottom-left": "[z]: Place this popup in the bottom-left quarter of the screen",
             "zoom-bottom": "[s]: Place this popup on the bottom half of the screen",
             "zoom-bottom-right": "[x]: Place this popup in the bottom-right quarter of the screen",
-            "minimize": "[t]: Minimize this button to the bottom of the screen (hold [⌥/Alt] to minimize all)",
-            "unminimize": "[t]: Un-minimize this button, restoring it to its previous position (hold [⌥/Alt] to un-minimize all)"
+            "minimize": "[t]: Minimize this popup to the bottom of the screen (hold [⌥/Alt] to minimize all)",
+            "unminimize": "[t]: Un-minimize this popup, restoring it to its previous position (hold [⌥/Alt] to un-minimize all)"
         },
 
         //  A generic button, with no icon or tooltip text.
@@ -1511,7 +1511,7 @@ Popups = {
                 let popup = Popups.containingPopFrame(button);
 
                 if (event.altKey == true) {
-                    let action = Popups.popupIsMinimized(popup) ? "minimizePopup" : "pinPopup";
+                    let action = Popups.popupIsMinimized(popup) ? "unminimizePopup" : "minimizePopup";
                     Popups.allSpawnedPopups().forEach(Popups[action]);
                 } else {
                     Popups.minimizeOrUnminimizePopup(popup);
