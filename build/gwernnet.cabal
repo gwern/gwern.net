@@ -121,6 +121,7 @@ library
       RedirectGuesser
       Tags
       Test
+      TestHost
       Text.Regex
       Typography
       Unique

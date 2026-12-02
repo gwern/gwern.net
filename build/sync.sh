@@ -911,9 +911,10 @@ cleanClasses () {
          [ "$SIMILARLINKS_FILES_N" -le 11000 ] && echo "$SIMILARLINKS_FILES_N"; }
     wrap λ "Similar-links files are missing?"
 
-    ## NOTE: transclude.js supports some special 'range' syntax for transclusions, so a link like '/note/lion#history#'/'/note/lion##history'/'/note/lion##'/'/note/lion#history:foo' is in fact valid
-    λ(){ ge -e '#[[:alnum:]-]+#' -e '[[:alnum:]-]+##[[:alnum:]-]+' metadata/*.gtx metadata/*.hs | gev -e '#[[:alnum:]-]+#$'; }
-    wrap λ "Broken double-hash anchors in links somewhere?"
+    ## Range transcludes use #start:end, #start:, #:end, or #:. Warn on obsolete double hashes in local URLs, not prose headings or external fragments.
+    LEGACY_RANGE_RE="(^|[[:space:]\"'(])(https://gwern[.]net)?/([^/#[:space:]\"'<>)]([^#[:space:]\"'<>)]*)?)?#[^[:space:]\"'<>)]*#"
+    λ(){ ge -- "$LEGACY_RANGE_RE" metadata/*.gtx metadata/*.hs; }
+    wrap λ "Obsolete double-hash range links in metadata (use #start:end)?"
 
     λ(){ ge -- '^http.*/[[:graph:]]+[0-9]–[0-9]' ./metadata/*.gtx ./metadata/*.hs || true;
          gf -- '–' ./metadata/*.hs || true; }
@@ -1111,8 +1112,8 @@ cleanClasses () {
     λ(){ find ./ -type f -name "*.md" | gfv -e '_site/' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --jobs "$N" --max-args=500 ge --with-filename --color=always -e 'pdf#page[0-9]' -e 'pdf#pg[0-9]'; }
     wrap λ "Incorrect PDF page links in Markdown."
 
-    λ(){ echo "$PAGES_ALL" | xargs grep --extended-regexp -e '\#[a-z]+\#[a-z]+' | gfv -e '/index#newest#statistics'; }
-    wrap λ "Broken HTML: double-anchor hash links? While valid HTML5, this is likely an error; if it's intentional range-transclusion, whitelist it."
+    λ(){ echo "$PAGES_ALL" | xargs grep --extended-regexp -- "$LEGACY_RANGE_RE"; }
+    wrap λ "Broken HTML: obsolete double-hash local links (use #start:end)?"
 
     λ(){ find ./ -type f -name "*.md" -type f -exec grep --basic-regexp -e '^css-extension: ' {} \; | \
        gfv -e 'css-extension: dropcaps-cheshire' -e 'css-extension: dropcaps-cheshire reader-mode' -e 'css-extension: dropcaps-de-zs' -e 'css-extension: dropcaps-goudy' -e 'css-extension: dropcaps-goudy reader-mode' -e 'css-extension: dropcaps-kanzlei' -e 'css-extension: "dropcaps-kanzlei reader-mode"' -e 'css-extension: dropcaps-yinit' -e 'css-extension: dropcaps-dropcat' -e 'css-extension: dropcaps-gene-wolfe' -e 'css-extension: dropcaps-not' -e 'css-extension: "dropcaps-not'; }
@@ -2048,6 +2049,14 @@ cleanClasses () {
     wrap λ "png2JPGQualityCheck: Converting PNGs that should have been JPGs" &
 
     bold "Running site functionality checks…"
+    # Run regressions, not just the standalone Haskell typechecks below.
+    λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/TestHost.hs -e 'TestHost.testHost'; }
+    wrap λ "Utils.host result/warning regressions?"
+    λ() { python3 ./static/build/test/range-lints.py; }
+    wrap λ "Range-lint regressions?"
+    λ() { python3 ./static/build/test/content-fixtures.py .; }
+    wrap λ "Lorem/Help content regressions?"
+
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]'; }
     wrap λ "Need link icons?" &

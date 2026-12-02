@@ -39,6 +39,7 @@ import Typography (titleCaseTest, abstractBlockquotesTest, completionProgressInl
 import Metadata.Author (authorCollapseTest, cleanAuthorsTest, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
+import TestHost (testHost)
 
 -- test the tests as configuration files for duplicates etc.:
 import qualified Config.GenerateSimilar (blackListURLs)
@@ -253,6 +254,9 @@ completionProgressExpected status progress =
 
 testAll :: IO ()
 testAll = do Config.Misc.cd
+
+             printGreen ("Testing URL host diagnostics…" :: String)
+             testHost
 
              unless (null annotationWorthWritingTest) $ printRed ("Annotation fragment eligibility has errors in: " ++ show annotationWorthWritingTest)
 

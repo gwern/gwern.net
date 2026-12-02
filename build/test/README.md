@@ -1,0 +1,47 @@
+# Backend/content regression checks
+
+These checks run in the slow `sync.sh` functionality checks, alongside its
+existing standalone Haskell typechecks. `Test.testAll` also runs `TestHost`.
+Each check is quiet on success and prints diagnostics on failure; the focused
+commands exit nonzero, while `sync.sh` reports them through its usual `wrap`.
+
+Run them independently without building or deploying the site:
+
+```bash
+set -e
+cd ~/wiki/static/build
+cabal exec -- ghc -Wall -Werror -i. TestHost.hs -e TestHost.testHost
+python3 test/range-lints.py --verbose
+python3 test/content-fixtures.py ../.. --verbose
+```
+
+The Python checks require only Python 3's standard library, plus Bash and grep
+for the range lints. The content root (`../..` above) must contain the website's
+Markdown, which is maintained outside this code repository. Missing required
+files fail the content check rather than silently skipping it.
+
+- **`TestHost.hs`** calls the real `Utils.host`, forcing its result while
+  capturing stderr. It checks malformed range warnings, quiet valid ranges and
+  fragments, host extraction, Unicode, and the nonfatal missing-slash warning
+  for `https://rauno.me`. Checking only the return value would miss the original
+  bug: both valid relative URLs and silently rejected URLs return empty text.
+  The named module can also be compiled independently by `sync.sh`.
+- **`range-lints.py`** reads the production regex, both lint commands, and
+  `wrap` from the build scripts, then executes those definitions against
+  temporary fixtures. It never sources or executes the complete build script.
+  Cases cover all four legacy range forms, current colon syntax, escaped
+  hashes, prose headings, external/deceptive hosts, both metadata extensions,
+  and the former `/index#newest#statistics` exception. Definition extraction
+  fails explicitly if the production commands move or change shape.
+- **`content-fixtures.py`** checks that the three range demonstrations remain
+  present and use current syntax; that the master Lorem includes cover the
+  sibling header, block and list suites; and that other local Lorem include
+  links contain no obsolete double hashes. It also checks the mobile-only Help
+  instruction's close-all → toolbar gear → disable-popovers route and icons.
+  Full-page suite includes and prose paraphrases are accepted. Intentional
+  fixture restructuring or UI changes should update these contracts too.
+
+The content check validates source inputs and editorial instructions. It does
+not execute JavaScript, verify computed styling, or prove the popovers work.
+Browser testing of the rendered Lorem pages and mobile Help remains necessary
+for frontend changes.
