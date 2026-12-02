@@ -362,13 +362,13 @@ escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" .
 
 -- for 'title' metadata, they can have formatting like <em></em> italics; this would break when substituted into <title> or <meta> tags.
 -- So we render a simplified ASCII version of every 'title' field, '$title-plain$', and use that in default.html when we need a non-display
--- title.
+-- title. The value is still HTML-escaped because every template use is an HTML text/attribute context.
 titlePlainField :: String -> Context String
 titlePlainField d = field d $ \item -> do
                   metadataMaybe <- getMetadataField (itemIdentifier item) "title"
                   case metadataMaybe of
                     Nothing -> noResult "no title field"
-                    Just t -> return (simplifiedHTMLString t)
+                    Just t -> return (escapeHtml $ simplifiedHTMLString t)
 
 progressField :: String -> String -> Context String
 progressField d d' = field d' $ \item -> do
