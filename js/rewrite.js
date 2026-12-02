@@ -1848,18 +1848,28 @@ addContentInjectHandler("enableVideoClickToPlay", (eventInfo) => {
 /*  Account for interaction between image-focus.js and popups.js.
  */
 if (Extracts.popFrameProvider == Popups) {
-    GW.notificationCenter.addHandlerForEvent("ImageFocus.imageOverlayDidAppear", (info) => {
+	//	Ensure that popup container does not interfere with image focus overlay.
+    GW.notificationCenter.addHandlerForEvent("ImageFocus.imageOverlayWillAppear", (info) => {
         Popups.hidePopupContainer();
     });
     GW.notificationCenter.addHandlerForEvent("ImageFocus.imageOverlayDidDisappear", (info) => {
         Popups.unhidePopupContainer();
     });
+
+	/*	If the user somehow (well, probably via the accesskey) disables popups
+		while an image is focused, this will incorrectly re-enable page 
+		scrolling; so we must re-disable it.
+	 */
+	GW.notificationCenter.addHandlerForEvent("Popups.cleanupDidComplete", (info) => {
+		if (ImageFocus.imageInFocus != null)
+			togglePageScrolling(false);
+	});
+
+	/*  Pin a popup when clicking to image-focus an image within it (unless it’s
+		a popup that contains *only* the image, and nothing else - no metadata, 
+		no other content, nothing - in which case, pinning is unnecessary).
+	 */
     GW.notificationCenter.addHandlerForEvent("ImageFocus.imageDidFocus", (info) => {
-        /*  Pin a popup when clicking to image-focus an image within it
-            (unless it’s a popup that contains *only* the image, and nothing
-             else - no metadata, no other content, nothing - in which case,
-             pinning is unnecessary).
-         */
         let popup = Popups.containingPopFrame(info.image);
         if (   popup
             && (   popup.classList.contains("object")
