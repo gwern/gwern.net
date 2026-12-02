@@ -734,8 +734,9 @@ else
     # So until they get native support, we will be relying on JS/CSS to restyle the fractions. To do so, we need to mark it up with a `span.fraction`.
     # However, there are so many uses, and spans are so verbose, that it's too much of a PITA to add them all manually forever or keep the search-and-replaces in sync, and ensure no duplicates etc. But we also prefer not to overload the browser client with yet another JS rewrite pass. So we instead just rewrite the HTML after compilation to put FRACTION SLASH users inside a span.fraction.
     bold "Adding '.fraction' span to FRACTION SLASH uses for better styling…"
-    # sed regexp details: conservatively skip lines with any .fraction already; limit it to 4-digit short integers to avoid accidental breakage; and anchor on word boundaries to avoid under-markup & splitting longer numbers.
-    fraction () { sed -i --regexp-extended '/class=["'\'']fraction["'\'']/! s/\b([0-9]{1,4})⁄([0-9]{1,4})\b/<span class=fraction>\1⁄\2<\/span>/g' -- "$@"; }
+    # Only rewrite text nodes: a global substitution also inserts markup into alt/title attributes.
+    # Limit fractions to 4-digit integers; preserve existing wrappers and literal/code text.
+    fraction () { python3 ./static/build/html_text_typography.py fraction "$@"; }
     export -f fraction
     echo "$PAGES_ALL" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 fraction
 
@@ -743,7 +744,7 @@ else
     # Specifically, we use BULLET instead of MIDDLE DOT because MIDDLE DOT is overloaded by its use in dot-product multiplication, multiplied-units, proper nouns like 'WALL·E'/'DALL·E'...
     # This is then marked up with a <span> class, similar to FRACTION SLASH, for JS/CSS styling as appropriate.
     bold "Adding '.separator-inline' span to BULLET (•) uses for better inline-list styling…"
-    separator () { sed -i 's/ • / <span class=separator-inline>•<\/span> /g' -- "$@"; }
+    separator () { python3 ./static/build/html_text_typography.py separator "$@"; }
     export -f separator
     echo "$PAGES_ALL" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 separator
 
