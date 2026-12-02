@@ -62,6 +62,9 @@ Popups = {
         Popups.popupContainer?.remove();
         Popups.popupContainer = null;
 
+        //  Enable/disable main document scrolling.
+        Popups.updatePageScrollState();
+
         //  Remove Escape key event listener.
         document.removeEventListener("keyup", Popups.keyUp);
         //  Remove scroll listener.
@@ -184,7 +187,8 @@ Popups = {
      */
 
     popupContainerIsVisible: () => {
-        return (Popups.popupContainer.style.visibility != "hidden");
+        return (   Popups.popupContainer != null
+        		&& Popups.popupContainer.style.visibility != "hidden");
     },
 
     //  Called by: extracts-options.js
@@ -196,8 +200,11 @@ Popups = {
             Popups.allSpawnedPopups().forEach(popup => {
                 Popups.addClassesToPopFrame(popup, "hidden");
             });
+
+			//	Enable main document scrolling.
+			Popups.updatePageScrollState();
         } else {
-            GW.notificationCenter.addHandlerForEvent("Popups.setDidComplete", (info) => {
+            GW.notificationCenter.addHandlerForEvent("Popups.setupDidComplete", (info) => {
                 Popups.hidePopupContainer();
             });
         }
@@ -212,8 +219,11 @@ Popups = {
             Popups.allSpawnedPopups().forEach(popup => {
                 Popups.removeClassesFromPopFrame(popup, "hidden");
             });
+
+	        //  Disable main document scrolling, if need be.
+			Popups.updatePageScrollState();
         } else {
-            GW.notificationCenter.addHandlerForEvent("Popups.setDidComplete", (info) => {
+            GW.notificationCenter.addHandlerForEvent("Popups.setupDidComplete", (info) => {
                 Popups.unhidePopupContainer();
             });
         }
@@ -222,13 +232,15 @@ Popups = {
     updatePageScrollState: () => {
         GWLog("Popups.updatePageScrollState", "popups.js", 2);
 
-        if (Popups.allSpawnedPopups().findIndex(popup =>
-        		(   Popups.popupIsMaximized(popup) == true
-        		 && Popups.popupIsMinimized(popup) == false)
-        	) == -1)
+        if (   Popups.popupContainerIsVisible() == false
+        	|| Popups.allSpawnedPopups().findIndex(popup =>
+        			(   Popups.popupIsMaximized(popup) == true
+        			 && Popups.popupIsMinimized(popup) == false)
+        		) == -1) {
             togglePageScrolling(true);
-        else
+        } else {
             togglePageScrolling(false);
+        }
     },
 
     containingDocumentForTarget: (target) => {

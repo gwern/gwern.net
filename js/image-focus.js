@@ -471,19 +471,14 @@ ImageFocus = {
         if (ImageFocus.overlay.classList.contains("engaged"))
             return;
 
+        //  Fire event.
+        GW.notificationCenter.fireEvent("ImageFocus.imageOverlayWillAppear");
+
         //  Show overlay.
         ImageFocus.overlay.classList.add("engaged");
 
         //  Add listener to zoom image with scroll wheel.
         window.addEventListener("wheel", ImageFocus.scrollEvent, { passive: false });
-
-        //  Escape key unfocuses, spacebar resets.
-        document.addEventListener("keyup", ImageFocus.keyUp);
-
-        //  Prevent spacebar or arrow keys from scrolling page when image focused.
-        requestAnimationFrame(() => {
-            togglePageScrolling(false);
-        });
 
         //  Moving mouse unhides image focus UI.
         if (GW.isMobile() == false)
@@ -492,12 +487,21 @@ ImageFocus = {
         //  Drag-end event; also, click to unfocus.
         window.addEventListener("mouseup", ImageFocus.mouseUp);
 
+        //  Escape key unfocuses, spacebar resets.
+        document.addEventListener("keyup", ImageFocus.keyUp);
+
+        //  Prevent spacebar or arrow keys from scrolling page when image focused.
+		togglePageScrolling(false);
+
         //  Fire event.
         GW.notificationCenter.fireEvent("ImageFocus.imageOverlayDidAppear");
     },
 
     exitImageFocus: () => {
         GWLog("ImageFocus.exitImageFocus", "image-focus.js", 1);
+
+        //  Fire event.
+        GW.notificationCenter.fireEvent("ImageFocus.imageOverlayWillDisappear");
 
         /*  If currently focused image is part of the main image gallery,
             preserve state.
@@ -537,10 +541,8 @@ ImageFocus = {
         //  Hide overlay.
         ImageFocus.overlay.classList.remove("engaged");
 
-        requestAnimationFrame(() => {
-            //  Re-enable page scrolling.
-            togglePageScrolling(true);
-        });
+		//  Re-enable page scrolling.
+		togglePageScrolling(true);
 
         //  Fire event.
         GW.notificationCenter.fireEvent("ImageFocus.imageOverlayDidDisappear");

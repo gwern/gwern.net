@@ -2872,6 +2872,9 @@ Popups = {
         Popups.popupContainer?.remove();
         Popups.popupContainer = null;
 
+        //  Enable/disable main document scrolling.
+        Popups.updatePageScrollState();
+
         //  Remove Escape key event listener.
         document.removeEventListener("keyup", Popups.keyUp);
         //  Remove scroll listener.
@@ -2994,7 +2997,8 @@ Popups = {
      */
 
     popupContainerIsVisible: () => {
-        return (Popups.popupContainer.style.visibility != "hidden");
+        return (   Popups.popupContainer != null
+        		&& Popups.popupContainer.style.visibility != "hidden");
     },
 
     //  Called by: extracts-options.js
@@ -3006,8 +3010,11 @@ Popups = {
             Popups.allSpawnedPopups().forEach(popup => {
                 Popups.addClassesToPopFrame(popup, "hidden");
             });
+
+			//	Enable main document scrolling.
+			Popups.updatePageScrollState();
         } else {
-            GW.notificationCenter.addHandlerForEvent("Popups.setDidComplete", (info) => {
+            GW.notificationCenter.addHandlerForEvent("Popups.setupDidComplete", (info) => {
                 Popups.hidePopupContainer();
             });
         }
@@ -3022,8 +3029,11 @@ Popups = {
             Popups.allSpawnedPopups().forEach(popup => {
                 Popups.removeClassesFromPopFrame(popup, "hidden");
             });
+
+	        //  Disable main document scrolling, if need be.
+			Popups.updatePageScrollState();
         } else {
-            GW.notificationCenter.addHandlerForEvent("Popups.setDidComplete", (info) => {
+            GW.notificationCenter.addHandlerForEvent("Popups.setupDidComplete", (info) => {
                 Popups.unhidePopupContainer();
             });
         }
@@ -3032,13 +3042,15 @@ Popups = {
     updatePageScrollState: () => {
         GWLog("Popups.updatePageScrollState", "popups.js", 2);
 
-        if (Popups.allSpawnedPopups().findIndex(popup =>
-        		(   Popups.popupIsMaximized(popup) == true
-        		 && Popups.popupIsMinimized(popup) == false)
-        	) == -1)
+        if (   Popups.popupContainerIsVisible() == false
+        	|| Popups.allSpawnedPopups().findIndex(popup =>
+        			(   Popups.popupIsMaximized(popup) == true
+        			 && Popups.popupIsMinimized(popup) == false)
+        		) == -1) {
             togglePageScrolling(true);
-        else
+        } else {
             togglePageScrolling(false);
+        }
     },
 
     containingDocumentForTarget: (target) => {
@@ -16835,18 +16847,28 @@ addContentInjectHandler("enableVideoClickToPlay", (eventInfo) => {
 /*  Account for interaction between image-focus.js and popups.js.
  */
 if (Extracts.popFrameProvider == Popups) {
-    GW.notificationCenter.addHandlerForEvent("ImageFocus.imageOverlayDidAppear", (info) => {
+	//	Ensure that popup container does not interfere with image focus overlay.
+    GW.notificationCenter.addHandlerForEvent("ImageFocus.imageOverlayWillAppear", (info) => {
         Popups.hidePopupContainer();
     });
     GW.notificationCenter.addHandlerForEvent("ImageFocus.imageOverlayDidDisappear", (info) => {
         Popups.unhidePopupContainer();
     });
+
+	/*	If the user somehow (well, probably via the accesskey) disables popups
+		while an image is focused, this will incorrectly re-enable page 
+		scrolling; so we must re-disable it.
+	 */
+	GW.notificationCenter.addHandlerForEvent("Popups.cleanupDidComplete", (info) => {
+		if (ImageFocus.imageInFocus != null)
+			togglePageScrolling(false);
+	});
+
+	/*  Pin a popup when clicking to image-focus an image within it (unless it’s
+		a popup that contains *only* the image, and nothing else - no metadata, 
+		no other content, nothing - in which case, pinning is unnecessary).
+	 */
     GW.notificationCenter.addHandlerForEvent("ImageFocus.imageDidFocus", (info) => {
-        /*  Pin a popup when clicking to image-focus an image within it
-            (unless it’s a popup that contains *only* the image, and nothing
-             else - no metadata, no other content, nothing - in which case,
-             pinning is unnecessary).
-         */
         let popup = Popups.containingPopFrame(info.image);
         if (   popup
             && (   popup.classList.contains("object")
@@ -22848,19 +22870,14 @@ ImageFocus = {
         if (ImageFocus.overlay.classList.contains("engaged"))
             return;
 
+        //  Fire event.
+        GW.notificationCenter.fireEvent("ImageFocus.imageOverlayWillAppear");
+
         //  Show overlay.
         ImageFocus.overlay.classList.add("engaged");
 
         //  Add listener to zoom image with scroll wheel.
         window.addEventListener("wheel", ImageFocus.scrollEvent, { passive: false });
-
-        //  Escape key unfocuses, spacebar resets.
-        document.addEventListener("keyup", ImageFocus.keyUp);
-
-        //  Prevent spacebar or arrow keys from scrolling page when image focused.
-        requestAnimationFrame(() => {
-            togglePageScrolling(false);
-        });
 
         //  Moving mouse unhides image focus UI.
         if (GW.isMobile() == false)
@@ -22869,12 +22886,21 @@ ImageFocus = {
         //  Drag-end event; also, click to unfocus.
         window.addEventListener("mouseup", ImageFocus.mouseUp);
 
+        //  Escape key unfocuses, spacebar resets.
+        document.addEventListener("keyup", ImageFocus.keyUp);
+
+        //  Prevent spacebar or arrow keys from scrolling page when image focused.
+		togglePageScrolling(false);
+
         //  Fire event.
         GW.notificationCenter.fireEvent("ImageFocus.imageOverlayDidAppear");
     },
 
     exitImageFocus: () => {
         GWLog("ImageFocus.exitImageFocus", "image-focus.js", 1);
+
+        //  Fire event.
+        GW.notificationCenter.fireEvent("ImageFocus.imageOverlayWillDisappear");
 
         /*  If currently focused image is part of the main image gallery,
             preserve state.
@@ -22914,10 +22940,8 @@ ImageFocus = {
         //  Hide overlay.
         ImageFocus.overlay.classList.remove("engaged");
 
-        requestAnimationFrame(() => {
-            //  Re-enable page scrolling.
-            togglePageScrolling(true);
-        });
+		//  Re-enable page scrolling.
+		togglePageScrolling(true);
 
         //  Fire event.
         GW.notificationCenter.fireEvent("ImageFocus.imageOverlayDidDisappear");
