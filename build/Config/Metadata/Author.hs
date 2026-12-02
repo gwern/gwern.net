@@ -2177,7 +2177,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("DaystarEld", "https://www.lesswrong.com/users/daystareld")
     , ("Jack Houck", "https://journalofscientificexploration.org/index.php/jse/article/download/641/424#pdf")
     , ("Alan Newell", "https://en.wikipedia.org/wiki/Alan_Newell_(English_computer_scientist)")
-    , ("Rauno Freiberg", "https://rauno.me")
+    , ("Rauno Freiberg", "https://rauno.me/")
     , ("Steve Lawrence", "https://en.wikipedia.org/wiki/Steve_Lawrence_(computer_scientist)")
     , ("414design", "https://github.com/414design")
     , ("David L. G. Arnold", "https://www3.uwsp.edu/english/Documents/Arnold_CV.pdf")

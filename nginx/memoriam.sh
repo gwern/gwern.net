@@ -3,7 +3,7 @@
 # memoriam.sh: generate a `X-Clacks-Overhead` HTTP header nginx configuration line based on day-of-year & list of deceased.
 # Author: Gwern Branwen
 # Date: 2024-02-24
-# When:  Time-stamp: "2026-11-11 19:02:50 gwern"
+# When:  Time-stamp: "2026-12-01 15:26:26 gwern"
 # License: CC-0
 #
 # memoriam.sh is intended for generating HTTP headers (<https://en.wikipedia.org/wiki/List_of_HTTP_header_fields>) which memorialize a dead person.
@@ -138,6 +138,7 @@ declare -A memorials=(
     ["11-17"]="Fred Brooks"
     ["11-28"]="Matsuo Bashō"
     ["11-29"]="Tom Stoppard"
+    ["12-01"]="Warren Buffett"
     ["12-07"]="Ray Solomonoff"
     ["12-13"]="Thomas Schelling"
     ["12-26"]="Charles Babbage"
