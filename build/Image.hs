@@ -18,7 +18,7 @@ import System.Exit (ExitCode(ExitFailure))
 import System.FilePath (takeExtension)
 import System.IO.Temp (emptySystemTempFile)
 import System.Posix.Temp (mkstemp)
-import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optRawTag, Tag(TagOpen)) -- optMinimize,
+import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
 import qualified Data.Text as T (isSuffixOf, pack, takeWhile, unpack, Text, replace, head)
 
@@ -27,7 +27,7 @@ import Data.FileStore.Utils (runShellCommand)
 import Text.Pandoc (Inline(Image, Link))
 
 import LinkMetadataTypes (Metadata)
-import Utils (addClass, printRed, anySuffix, isLocal, kvLookup, delete, trim)
+import Utils (addClass, printRed, anySuffix, isLocal, kvLookup, delete, trim, isHTMLVoidTag)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -209,12 +209,13 @@ addImgDimensions html =
   if not ("<img " `isInfixOf` html) then return html
   else do let stream  = parseTags html
           dimensionized <- mapM staticImg stream
-          -- posterized    <- addVideoPoster dimensionized
-          let stream' = renderTagsOptions renderOptions{ -- optMinimize= const False, -- don't minimize anything at all, this seems to just cause a lot of problems later on
+          -- TagSoup expands self-closing tags into open/close pairs, but its default
+          -- renderer minimizes only <br>. HTML void elements must not gain end tags
+          -- (eg. Pandoc's <col ... /> must not become <col ...></col>).
+          let stream' = renderTagsOptions renderOptions{ optMinimize = isHTMLVoidTag,
                                                         optRawTag = (`elem` ["script", "style"]) . map toLower}
                         dimensionized
           return stream'
-          -- fmap (renderTagsOptions renderOptions{optMinimize=whitelist, optRawTag = (`elem` ["script", "style"]) . map toLower}) . mapM staticImg <=< addVideoPoster . parseTags
 
 {- example illustration:
  TagOpen "img" [("src","/doc/traffic/2012-01-02-2012-07-02-gwern-gwern-traffic-history.png")

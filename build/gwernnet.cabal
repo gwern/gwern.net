@@ -191,3 +191,17 @@ executable linkExtractor
   import: exe-common
   main-is: linkExtractor.hs
   ghc-options: -threaded -rtsopts
+
+test-suite html-structure-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: HTMLStructureTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite html-serialization-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: ImageHTMLTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
