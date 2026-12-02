@@ -1481,12 +1481,14 @@ cleanClasses () {
             if [ ! -f "$HTML" ]; then red "Tidy validation pass: file ($PAGE → $HTML) not readable?"; fi
             # we do not reformat HTML files with Tidy, because it has caused too many subtle bugs in the long run.
             # however, we still want to use Tidy to lint and look for HTML validation problems.
-            ## WARNING/TODO [currently testing disabling]: "But if we do that on the original unmodified HTML, we get a ton of apparently spurious warnings we don't care about and which are Tidy-isms, especially with closing tags.
-            ## So we compromise by running Tidy first, which defaults to printing to stdout, and then linting that:"
-            TIDY=$(tidy -quiet -errors --fix-style-tags no --doctype html5 "$HTML" 2>&1 | \
+            # Empty elements are valid HTML and can carry layout, anchors, or JS hooks.
+            # In particular, MathJax's empty mjx-line/mjx-vsize spans draw fraction bars
+            # and reserve vertical space. Disable this cleanup, not structural diagnostics.
+            # Likewise, valid Unicode IRIs need no URI-escaping repair; illegal URI
+            # characters (eg. spaces) are still diagnosed with fix-uri disabled.
+            TIDY=$(tidy -quiet -errors --fix-style-tags no --drop-empty-elements no --fix-uri no --doctype html5 "$HTML" 2>&1 | \
                        gfv \
                                   -e '<link> proprietary attribute ' \
-                                  `# -e 'Warning: trimming empty <span>'` \
                                   -e "Error: missing quote mark for attribute value" \
                                   -e 'Warning: <img> proprietary attribute "loading"' \
                                   -e 'Warning: <svg> proprietary attribute "alt"' \
@@ -1495,7 +1497,6 @@ cleanClasses () {
                                   -e 'Warning: inserting implicit <body>' \
                                   -e "Warning: inserting missing 'title' element" \
                                   -e 'Warning: <img> proprietary attribute "decoding"' \
-                                  `# -e 'Warning: <a> escaping malformed URI reference'` \
                                   -e 'Warning: <script> proprietary attribute "fetchpriority"' \
                                   -e 'Warning: <img> lacks "alt" attribute' \
                                   -e 'fix-style-tags: yes to move' \
