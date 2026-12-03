@@ -2,7 +2,7 @@
 
 # Author: Gwern Branwen
 # Date: 2016-10-01
-# When:  Time-stamp: "2026-11-22 17:53:34 gwern"
+# When:  Time-stamp: "2026-12-01 22:40:46 gwern"
 # License: CC-0
 #
 # sync-gwern.net.sh: shell script which automates a full build and sync of Gwern.net. A full build is intricate, and requires several passes like generating link-bibliographies/tag-directories, running two kinds of syntax-highlighting, stripping cruft etc.
@@ -734,8 +734,9 @@ else
     # So until they get native support, we will be relying on JS/CSS to restyle the fractions. To do so, we need to mark it up with a `span.fraction`.
     # However, there are so many uses, and spans are so verbose, that it's too much of a PITA to add them all manually forever or keep the search-and-replaces in sync, and ensure no duplicates etc. But we also prefer not to overload the browser client with yet another JS rewrite pass. So we instead just rewrite the HTML after compilation to put FRACTION SLASH users inside a span.fraction.
     bold "Adding '.fraction' span to FRACTION SLASH uses for better styling…"
-    # sed regexp details: conservatively skip lines with any .fraction already; limit it to 4-digit short integers to avoid accidental breakage; and anchor on word boundaries to avoid under-markup & splitting longer numbers.
-    fraction () { sed -i --regexp-extended '/class=["'\'']fraction["'\'']/! s/\b([0-9]{1,4})⁄([0-9]{1,4})\b/<span class=fraction>\1⁄\2<\/span>/g' -- "$@"; }
+    # Only rewrite text nodes: a global substitution also inserts markup into alt/title attributes.
+    # Limit fractions to 4-digit integers; preserve existing wrappers and literal/code text.
+    fraction () { python3 ./static/build/html_text_typography.py fraction "$@"; }
     export -f fraction
     echo "$PAGES_ALL" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 fraction
 
@@ -743,7 +744,7 @@ else
     # Specifically, we use BULLET instead of MIDDLE DOT because MIDDLE DOT is overloaded by its use in dot-product multiplication, multiplied-units, proper nouns like 'WALL·E'/'DALL·E'...
     # This is then marked up with a <span> class, similar to FRACTION SLASH, for JS/CSS styling as appropriate.
     bold "Adding '.separator-inline' span to BULLET (•) uses for better inline-list styling…"
-    separator () { sed -i 's/ • / <span class=separator-inline>•<\/span> /g' -- "$@"; }
+    separator () { python3 ./static/build/html_text_typography.py separator "$@"; }
     export -f separator
     echo "$PAGES_ALL" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 separator
 
@@ -911,9 +912,10 @@ cleanClasses () {
          [ "$SIMILARLINKS_FILES_N" -le 11000 ] && echo "$SIMILARLINKS_FILES_N"; }
     wrap λ "Similar-links files are missing?"
 
-    ## NOTE: transclude.js supports some special 'range' syntax for transclusions, so a link like '/note/lion#history#'/'/note/lion##history'/'/note/lion##'/'/note/lion#history:foo' is in fact valid
-    λ(){ ge -e '#[[:alnum:]-]+#' -e '[[:alnum:]-]+##[[:alnum:]-]+' metadata/*.gtx metadata/*.hs | gev -e '#[[:alnum:]-]+#$'; }
-    wrap λ "Broken double-hash anchors in links somewhere?"
+    ## Range transcludes use #start:end, #start:, #:end, or #:. Warn on obsolete double hashes in local URLs, not prose headings or external fragments.
+    LEGACY_RANGE_RE="(^|[[:space:]\"'(])(https://gwern[.]net)?/([^/#[:space:]\"'<>)]([^#[:space:]\"'<>)]*)?)?#[^[:space:]\"'<>)]*#"
+    λ(){ ge -- "$LEGACY_RANGE_RE" metadata/*.gtx metadata/*.hs; }
+    wrap λ "Obsolete double-hash range links in metadata (use #start:end)?"
 
     λ(){ ge -- '^http.*/[[:graph:]]+[0-9]–[0-9]' ./metadata/*.gtx ./metadata/*.hs || true;
          gf -- '–' ./metadata/*.hs || true; }
@@ -1097,11 +1099,11 @@ cleanClasses () {
              `## blacklist of fraudsters or bad papers:` \
              gf \
                   `### authors:` \
-                  -e 'Francesca Gino' -e 'Dan Ariely' -e 'Michael LaCour' -e 'David Rosenhan' -e 'Diederik Stapel' -e 'Didier Raoult' -e 'Brian Wansink' -e 'Marc Hauser' -e 'Robert Rosenthal' -e 'J. Hendrik Schön' -e 'Matthew Walker' -e 'Guéguen' -e 'Gueguen' -e 'Stephan Lewandowsky' -e 'Sander van der Linden' -e 'Bharat B. Aggarwal' -e 'Bharat Aggarwal' -e 'Changhwan Yoon' -e 'Sam Yoon' -e 'Juan Manuel Corchado' -e 'Adrien Matray' -e 'Ping Dong' -e 'Sylvain Lesné' -e 'Aidan Toner-Rodgers' \
+                  -e 'Francesca Gino' -e 'Dan Ariely' -e 'Michael LaCour' -e 'David Rosenhan' -e 'Diederik Stapel' -e 'Didier Raoult' -e 'Brian Wansink' -e 'Marc Hauser' -e 'Robert Rosenthal' -e 'J. Hendrik Schön' -e 'Matthew Walker' -e 'Guéguen' -e 'Gueguen' -e 'Stephan Lewandowsky' -e 'Sander van der Linden' -e 'Bharat B. Aggarwal' -e 'Bharat Aggarwal' -e 'Changhwan Yoon' -e 'Sam Yoon' -e 'Juan Manuel Corchado' -e 'Adrien Matray' -e 'Ping Dong' -e 'Sylvain Lesné' -e 'Aidan Toner-Rodgers' -e 'Auré' -e 'Michela Giorcelli' \
                   `### papers:` \
                   -e "A Fine is a Price" -e 'Artificial Intelligence, Scientific Discovery, and Product Innovation' | \
              ## whitelist of papers to not warn about, because not dangerous or have appropriate warnings/caveats:
-             gfv -e '/doc/economics/experience-curve/2020-kc.pdf' -e '/doc/food/2002-wansink.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2244801/' -e 'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0069258' -e '/doc/statistics/bias/2012-levelt.pdf' -e 'https://en.wikipedia.org/wiki/' -e 'https://guzey.com/books/why-we-sleep/' -e 'https://statmodeling.stat.columbia.edu/2019/11/' -e '/doc/psychiatry/schizophrenia/rosenhan/2020-01-25-andrewscull-howafraudulentexperimentsetpsychiatrybackdecades.html' -e 'https://osf.io/preprints/psyarxiv/m6s28/' -e '/doc/statistics/bias/1968-rosenthal-pygmalionintheclassroom.pdf' -e '/doc/statistics/bias/1976-rosenthal-experimenterexpectancyeffects.pdf' -e '/doc/statistics/bias/2023-amabile.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7615113/' -e 'https://www.nytimes.com/2013/04/28/magazine/diederik-stapels-audacious-academic-fraud.html' -e '/doc/psychology/novelty/2017-huang.pdf' -e '/doc/psychology/cognitive-bias/2020-ruggeri.pdf' -e 'https://www.buzzfeednews.com/article/stephaniemlee/brian-wansink-cornell-p-hacking' -e 'https://economics.mit.edu/news/assuring-accurate-research-record';
+             gfv -e '/doc/economics/experience-curve/2020-kc.pdf' -e '/doc/food/2002-wansink.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2244801/' -e 'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0069258' -e '/doc/statistics/bias/2012-levelt.pdf' -e 'https://en.wikipedia.org/wiki/' -e 'https://guzey.com/books/why-we-sleep/' -e 'https://statmodeling.stat.columbia.edu/2019/11/' -e '/doc/psychiatry/schizophrenia/rosenhan/2020-01-25-andrewscull-howafraudulentexperimentsetpsychiatrybackdecades.html' -e 'https://osf.io/preprints/psyarxiv/m6s28/' -e '/doc/statistics/bias/1968-rosenthal-pygmalionintheclassroom.pdf' -e '/doc/statistics/bias/1976-rosenthal-experimenterexpectancyeffects.pdf' -e '/doc/statistics/bias/2023-amabile.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7615113/' -e 'https://www.nytimes.com/2013/04/28/magazine/diederik-stapels-audacious-academic-fraud.html' -e '/doc/psychology/novelty/2017-huang.pdf' -e '/doc/psychology/cognitive-bias/2020-ruggeri.pdf' -e 'https://www.buzzfeednews.com/article/stephaniemlee/brian-wansink-cornell-p-hacking' -e 'https://economics.mit.edu/news/assuring-accurate-research-record' -e '/doc/economics/2024-giorcelli.pdf';
        }
     wrap λ "Dishonest or serial fabricators detected as authors? (If a fraudulent publication should be annotated anyway, add a warning to the annotation & whitelist it.)" &
 
@@ -1111,8 +1113,8 @@ cleanClasses () {
     λ(){ find ./ -type f -name "*.md" | gfv -e '_site/' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --jobs "$N" --max-args=500 ge --with-filename --color=always -e 'pdf#page[0-9]' -e 'pdf#pg[0-9]'; }
     wrap λ "Incorrect PDF page links in Markdown."
 
-    λ(){ echo "$PAGES_ALL" | xargs grep --extended-regexp -e '\#[a-z]+\#[a-z]+' | gfv -e '/index#newest#statistics'; }
-    wrap λ "Broken HTML: double-anchor hash links? While valid HTML5, this is likely an error; if it's intentional range-transclusion, whitelist it."
+    λ(){ echo "$PAGES_ALL" | xargs grep --extended-regexp -- "$LEGACY_RANGE_RE"; }
+    wrap λ "Broken HTML: obsolete double-hash local links (use #start:end)?"
 
     λ(){ find ./ -type f -name "*.md" -type f -exec grep --basic-regexp -e '^css-extension: ' {} \; | \
        gfv -e 'css-extension: dropcaps-cheshire' -e 'css-extension: dropcaps-cheshire reader-mode' -e 'css-extension: dropcaps-de-zs' -e 'css-extension: dropcaps-goudy' -e 'css-extension: dropcaps-goudy reader-mode' -e 'css-extension: dropcaps-kanzlei' -e 'css-extension: "dropcaps-kanzlei reader-mode"' -e 'css-extension: dropcaps-yinit' -e 'css-extension: dropcaps-dropcat' -e 'css-extension: dropcaps-gene-wolfe' -e 'css-extension: dropcaps-not' -e 'css-extension: "dropcaps-not'; }
@@ -1480,12 +1482,14 @@ cleanClasses () {
             if [ ! -f "$HTML" ]; then red "Tidy validation pass: file ($PAGE → $HTML) not readable?"; fi
             # we do not reformat HTML files with Tidy, because it has caused too many subtle bugs in the long run.
             # however, we still want to use Tidy to lint and look for HTML validation problems.
-            ## WARNING/TODO [currently testing disabling]: "But if we do that on the original unmodified HTML, we get a ton of apparently spurious warnings we don't care about and which are Tidy-isms, especially with closing tags.
-            ## So we compromise by running Tidy first, which defaults to printing to stdout, and then linting that:"
-            TIDY=$(tidy -quiet -errors --fix-style-tags no --doctype html5 "$HTML" 2>&1 | \
+            # Empty elements are valid HTML and can carry layout, anchors, or JS hooks.
+            # In particular, MathJax's empty mjx-line/mjx-vsize spans draw fraction bars
+            # and reserve vertical space. Disable this cleanup, not structural diagnostics.
+            # Likewise, valid Unicode IRIs need no URI-escaping repair; illegal URI
+            # characters (eg. spaces) are still diagnosed with fix-uri disabled.
+            TIDY=$(tidy -quiet -errors --fix-style-tags no --drop-empty-elements no --fix-uri no --doctype html5 "$HTML" 2>&1 | \
                        gfv \
                                   -e '<link> proprietary attribute ' \
-                                  `# -e 'Warning: trimming empty <span>'` \
                                   -e "Error: missing quote mark for attribute value" \
                                   -e 'Warning: <img> proprietary attribute "loading"' \
                                   -e 'Warning: <svg> proprietary attribute "alt"' \
@@ -1494,7 +1498,6 @@ cleanClasses () {
                                   -e 'Warning: inserting implicit <body>' \
                                   -e "Warning: inserting missing 'title' element" \
                                   -e 'Warning: <img> proprietary attribute "decoding"' \
-                                  `# -e 'Warning: <a> escaping malformed URI reference'` \
                                   -e 'Warning: <script> proprietary attribute "fetchpriority"' \
                                   -e 'Warning: <img> lacks "alt" attribute' \
                                   -e 'fix-style-tags: yes to move' \
@@ -2048,6 +2051,14 @@ cleanClasses () {
     wrap λ "png2JPGQualityCheck: Converting PNGs that should have been JPGs" &
 
     bold "Running site functionality checks…"
+    # Run regressions, not just the standalone Haskell typechecks below.
+    λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/TestHost.hs -e 'TestHost.testHost'; }
+    wrap λ "Utils.host result/warning regressions?"
+    λ() { python3 ./static/build/test/range-lints.py; }
+    wrap λ "Range-lint regressions?"
+    λ() { python3 ./static/build/test/content-fixtures.py .; }
+    wrap λ "Lorem/Help content regressions?"
+
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]'; }
     wrap λ "Need link icons?" &

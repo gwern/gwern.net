@@ -16,12 +16,13 @@ import Text.Regex (Regex)
 import Control.Exception (try, SomeException)
 
 import Text.Pandoc (Inline(Link, Span, Str))
+import Network.URI (parseURIReference, uriPath, uriScheme)
 
 import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure)
+import Utils (printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
 
@@ -38,6 +39,7 @@ import Typography (titleCaseTest, abstractBlockquotesTest, completionProgressInl
 import Metadata.Author (authorCollapseTest, cleanAuthorsTest, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
+import TestHost (testHost)
 
 -- test the tests as configuration files for duplicates etc.:
 import qualified Config.GenerateSimilar (blackListURLs)
@@ -193,6 +195,11 @@ testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBa
               , length $ isUniqueAll Config.Metadata.Format.htmlRewriteTestCases
               , length $ isUniqueList Config.Typography.dateRangeDurationTestCases
               , length $ ensure "Test.authorLink" "isURLAny (URL of second)" (all isURLAnyT) Config.Metadata.Author.authorLink
+              -- Valid URL syntax alone does not enforce the root slash required by Utils.host.
+              , length $ ensure "Test.authorLink" "HTTP(S) root URL has a slash before any query or fragment"
+                (\(_,u) -> case parseURIReference (T.unpack $ escapeUnicode u) of
+                             Just uri -> uriScheme uri `notElem` ["http:", "https:"] || not (null $ uriPath uri)
+                             Nothing -> False) Config.Metadata.Author.authorLink
               , length $ ensure "Test.authorLink" "no broken HTML entities indicated by a '&'" (\name -> not ('&' `T.elem` name)) (map fst Config.Metadata.Author.authorLink)
               , length $ isCycleLess Config.Metadata.Author.canonicals, length $ isCycleLess Config.Metadata.Author.authorLink
               , length $ (map T.unpack $ map fst Config.Metadata.Author.authorLink) `intersect` (map fst Config.Metadata.Author.canonicals)
@@ -247,6 +254,9 @@ completionProgressExpected status progress =
 
 testAll :: IO ()
 testAll = do Config.Misc.cd
+
+             printGreen ("Testing URL host diagnostics…" :: String)
+             testHost
 
              unless (null annotationWorthWritingTest) $ printRed ("Annotation fragment eligibility has errors in: " ++ show annotationWorthWritingTest)
 

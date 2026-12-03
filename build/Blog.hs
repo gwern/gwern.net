@@ -36,7 +36,7 @@ import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Typography (titlecase')
 import Unique (isUniqueList)
-import Utils (writeUpdatedFile, printRed, replace, delete, printGreen, truncateString, toMarkdownFromMarkdown)
+import Utils (writeUpdatedFile, printRed, replace, delete, printGreen, truncateString, toMarkdownFromHTML)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
 prefix, authorU, authorID :: String
@@ -162,8 +162,9 @@ annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst)
        , if head url == '/' then "backlink: True" else "backlink: False"
        , "..."
        , ""
-       -- double-parsing like `xclip -o | pandoc -f markdown -w html | pandoc -f html -w markdown` *seems* to fully convert our HTML GTX annotations into reasonably clean Markdown that gets our full AST compilation workflow...
-       ] ++ lines (toMarkdownFromMarkdown abst) ++ [
+       -- GTX abstracts are HTML. Reading them as Markdown first treats indented
+       -- list/blockquote content as code, and literal asterisks as emphasis.
+       ] ++ lines (toMarkdownFromHTML abst) ++ [
        "```{=HTML}"
        , "<div class='text-center' id='return-to-blog-index-link'>[<a href='/blog/index' class='link-page link-tag directory-indexes-upwards link-annotated-not' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to blog directory'>Return to blog index</a>]</div>"
        , "```"

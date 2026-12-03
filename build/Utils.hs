@@ -2,7 +2,7 @@
 module Utils where
 
 import Control.Monad (when, forM, foldM)
-import Data.Char (isSpace)
+import Data.Char (isSpace, toLower)
 import Data.List (group, intercalate, sort, isInfixOf, isPrefixOf, isSuffixOf, tails, elemIndices)
 import Data.Maybe (fromMaybe, listToMaybe)
 import qualified Data.Map as M (keys, filter, fromListWith, empty, fromList, map, Map)
@@ -32,6 +32,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import Text.Pandoc (def, nullAttr, nullMeta, runPure,
                     writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, readMarkdown, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), topDown, writeHtml5String)
 import Text.Pandoc.Walk (walk)
+import Text.HTML.TagSoup (Tag(..), parseTags)
 import Unique (isUniqueList)
 
 import System.Random (randomRIO)
@@ -254,11 +255,59 @@ parseRawAllCleanAndInline = topDown cleanUpDivsEmpty .
                    walk (parseRawBlock nullAttr) .
                    walk (parseRawInline nullAttr)
 
+-- HTML void elements have no closing tag (including when TagSoup sees XHTML syntax).
+isHTMLVoidTag :: String -> Bool
+isHTMLVoidTag name = map toLower name `elem`
+  ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
+
+-- Markdown's HTML extension can split one HTML element across several RawBlock or
+-- RawInline nodes. Reading an opening tag in isolation lets Pandoc close it early:
+-- <figure> becomes an empty Figure, followed later by an orphan </figure>. Preserve
+-- partial fragments so the writer can join them around the intervening AST nodes.
+-- This is deliberately conservative: leave optional-end-tag HTML raw as well.
+balancedHTMLFragment :: T.Text -> Bool
+balancedHTMLFragment = balanced [] . parseTags . T.unpack
+  where
+    balanced [] [] = True
+    balanced _  [] = False
+    balanced stack (TagOpen name _ : tags)
+      | isHTMLVoidTag name || take 1 name `elem` ["!", "?"] = balanced stack tags
+      | otherwise = balanced (map toLower name : stack) tags
+    -- TagSoup represents XHTML <br /> as an open/close pair.
+    balanced stack (TagClose close : tags)
+      | isHTMLVoidTag close = balanced stack tags
+    balanced (name : stack) (TagClose close : tags)
+      | name == map toLower close = balanced stack tags
+    balanced _ (TagClose _ : _) = False
+    balanced stack (_ : tags) = balanced stack tags
+
+-- Keep the site's paragraph wrappers (including captions and table cells), but
+-- do not nest <p> inside an explicit raw HTML paragraph. Markdown puts the
+-- contents of those split raw <p> wrappers in Plain blocks too.
+wrapInParagraphs :: Pandoc -> Pandoc
+wrapInParagraphs = walk wrapBlocks
+  where
+    wrapBlocks :: [Block] -> [Block]
+    wrapBlocks = go (0 :: Int)
+    go _ [] = []
+    go depth (block@(RawBlock (Format "html") html) : blocks) =
+      block : go (foldl paragraphDepth depth (parseTags $ T.unpack html)) blocks
+    go depth (Plain inlines : blocks)
+      | depth == 0 = Para inlines : go depth blocks
+    go depth (block : blocks) = block : go depth blocks
+    paragraphDepth depth (TagOpen name _)
+      | map toLower name == "p" = depth + 1
+    paragraphDepth depth (TagClose name)
+      | map toLower name == "p" = max 0 (depth - 1)
+    paragraphDepth depth _ = depth
+
 -- WARNING: this is deliberately `readHtml`, even though that will erase some forms of HTML constructs when Pandoc reads it,
 -- because `readMarkdown`, while more permissive in that respect, results in *other* forms of breakage, apparently linked to lingering Raw* blocks
 -- which then disable most downstream rewrites (eg. if you switch, the inflation-adjustments will all spontaneously stop working).
 parseRawBlock :: Attr -> Block -> Block
-parseRawBlock attr x@(RawBlock (Format "html") h) = let pandoc = runPure $ readHtml def{readerExtensions = pandocExtensions} h in
+parseRawBlock attr x@(RawBlock (Format "html") h)
+  | not (balancedHTMLFragment h) = x
+  | otherwise = let pandoc = runPure $ readHtml def{readerExtensions = pandocExtensions} h in
                                           case pandoc of
                                             Left e -> error (show x ++ " : " ++ show e)
                                             Right (Pandoc _ blocks) -> Div attr blocks
@@ -266,7 +315,9 @@ parseRawBlock _ x = x
 
 -- WARNING: appears to break some instances of inline HTML, especially subsup instances. I was unable to debug why. Be careful!
 parseRawInline :: Attr -> Inline -> Inline
-parseRawInline attr x@(RawInline (Format "html") h) = let pandoc = runPure $ readHtml def{readerExtensions = pandocExtensions} h in
+parseRawInline attr x@(RawInline (Format "html") h)
+  | not (balancedHTMLFragment h) = x
+  | otherwise = let pandoc = runPure $ readHtml def{readerExtensions = pandocExtensions} h in
                                           case pandoc of
                                             Left e -> error (show x ++ " : " ++ show e)
                                             Right (Pandoc _ [Para inlines]) -> Span attr inlines
@@ -647,16 +698,14 @@ pairs :: [b] -> [(b, b)]
 pairs l = [(x,y) | (x:ys) <- tails l, y <- ys]
 
 -- Network.URI-based function to extract the 'host' domain of a URL. Return empty string if not sensible.
--- This additionally enforces the Gwern.net style guide that host root domains (in absolute, rather than relative, URLs) must have the optional trailing slash, and fatally error out if not (ie. "https://example.com" *must* be written "https://example.com/", as that is the root; however this doesn't apply to any URLs with additional paths, because the slash can mean entirely different things).
+-- This additionally warns when an absolute HTTP(S) root URL lacks the trailing slash required by the Gwern.net style guide (ie. "https://example.com" must be written "https://example.com/"; this does not require a trailing slash on non-root paths, where it can change the URL's meaning). The warning still returns the hostname; it is not a failing test. Test.testConfigs checks this convention separately for author links.
 -- URIs may have a whitelist of known schemes (mailto:, irc:) or may be an anchor fragment ('#foo') but then those are skipped. (Others are assumed to be malformed and fatally error.)
 -- WARNING: due to the difficulty of getting Network.URI to accept unescaped Unicode, we attempt to escape it before processing, so `host` is operating on a somewhat different URL than you assume if it contains raw Unicode.
 -- (With HTML5, it is valid to have unescaped Unicode in URLs, and Pandoc generates these rather than percent-encode them. However, with older standards, which Network.URI was written against, they are required to be percent-encoded.)
 host :: T.Text -> T.Text
 host p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
   case parseURIReference (T.unpack $ escapeUnicode p) of
-    Nothing -> let anchor = T.dropWhile (/='#') p in
-                 if '#' `T.elem` anchor then "" else -- we skip this 'bad' URL because it may just be us using the PmWiki range syntax for transcludes, like `/lorem-link#internal-page-links#` or `/doc/fiction/poetry/1963-valek-killingrabbits##`; but if there is no hash in what appears to be the anchor, then we may have a real issue and should complain about it:
-                   DT.trace ("Utils.host: Invalid URL; input was: " ++ show p) ""
+    Nothing -> DT.trace ("Utils.host: Invalid URL; input was: " ++ show p) ""
     Just uri' ->
         let scheme = uriScheme uri'
         in if null scheme || scheme == "mailto:" || scheme == "irc:" then "" -- skip anchor fragments, emails, IRC

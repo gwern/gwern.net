@@ -48,7 +48,7 @@ import LinkMetadata (addPageLinkWalk, readLinkMetadataSlow, writeAnnotationFragm
 import LinkMetadataTypes (Metadata, SizeDB)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
-import Utils (printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, simplifiedHTMLString, inlinesToText, flattenLinksInInlines, delete, toHTML, getMostRecentlyModifiedDir)
+import Utils (wrapInParagraphs, printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, simplifiedHTMLString, inlinesToText, flattenLinksInInlines, delete, toHTML, getMostRecentlyModifiedDir)
 import Test (testAll)
 import qualified Config.Misc as C (cd, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays, pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, root)
 import Metadata.Date (dateRangeDuration, isDate, isDatePossibleGwernnet)
@@ -362,13 +362,13 @@ escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" .
 
 -- for 'title' metadata, they can have formatting like <em></em> italics; this would break when substituted into <title> or <meta> tags.
 -- So we render a simplified ASCII version of every 'title' field, '$title-plain$', and use that in default.html when we need a non-display
--- title.
+-- title. The value is still HTML-escaped because every template use is an HTML text/attribute context.
 titlePlainField :: String -> Context String
 titlePlainField d = field d $ \item -> do
                   metadataMaybe <- getMetadataField (itemIdentifier item) "title"
                   case metadataMaybe of
                     Nothing -> noResult "no title field"
-                    Just t -> return (simplifiedHTMLString t)
+                    Just t -> return (escapeHtml $ simplifiedHTMLString t)
 
 progressField :: String -> String -> Context String
 progressField d d' = field d' $ \item -> do
@@ -562,14 +562,6 @@ headerSelflinkAndSanitize x = x
 footnoteAnchorChecker :: Inline -> Inline
 footnoteAnchorChecker n@(Note [Para [Str s]]) = if " " `T.isInfixOf` s || T.length s > 10 then n else error ("Warning: a short spaceless footnote! May be a broken anchor (ie. swapping the intended '[^abc]:' for '^[abc]:'): " ++ show n)
 footnoteAnchorChecker n = n
-
--- HACK: especially in list items, we wind up with odd situations like '<li>text</li>' instead of '<li><p>text</p></li>'. This *seems* to be due to the HTML/Markdown AST roundtripping resulting in 'loose' elements which Pandoc defaults to 'Plain'. I do not use 'Plain' anywhere wittingly, so it should be safe to blindly rewrite all instances of Plain to Para?
-wrapInParagraphs :: Pandoc -> Pandoc
-wrapInParagraphs = walk go
-  where
-    go :: Block -> Block
-    go (Plain strs) = Para strs
-    go x = x
 
 -- Look for duplicated top-level headers, which are almost always an error.
 --
