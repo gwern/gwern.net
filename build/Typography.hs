@@ -14,7 +14,7 @@
 module Typography (linebreakingTransform, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline) where
 
 import Control.Monad.State.Lazy (evalState, get, modify, put, State)
-import Data.Char (isPunctuation, isSpace, toUpper)
+import Data.Char (isPunctuation, isSpace, toLower, toUpper)
 import Data.List (isPrefixOf, isSuffixOf)
 import qualified Data.Text as T (append, concat, pack, unpack, replace, splitOn, strip, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
@@ -24,8 +24,9 @@ import Text.Read (readMaybe)
 
 import Data.Text.Titlecase (titlecase)
 
-import Text.Pandoc (Inline(..), Block(..), Pandoc(Pandoc), nullAttr, readerExtensions, runPure, readHtml, def, runPure, writeHtml5String, pandocExtensions, nullMeta) -- Caption(Caption),
-import Text.Pandoc.Walk (walk, walkM)
+import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
+import Text.Pandoc (Format(Format), Inline(..), Block(..), Caption(Caption), Pandoc(Pandoc), nullAttr, readerExtensions, runPure, readHtml, def, runPure, writeHtml5String, pandocExtensions, nullMeta)
+import Text.Pandoc.Walk (walk, walkM, query)
 
 import Debug.Trace (trace)
 import Text.Pandoc.Shared (stringify)
@@ -62,7 +63,7 @@ typographyTransformTemporary = let year = CM.currentYear in parseRawAllClean . w
 -- subset of transforms which are safe to store permanently eg. in the metadata database, and which won't change (this excludes primarily the date-range duration adjuster, which by definition will change every year; this doesn't need to exclude the inflation adjuster, because it is not included in the set of typography transforms, although perhaps it should be?)
 typographyTransformPermanent :: Pandoc -> Pandoc
 typographyTransformPermanent = let year = CM.currentYear in
-                        walk imageCaptionLinebreak .
+                        walk figureCaptionLinebreak .
                         parseRawAllClean . -- clean up all spans/divs introduced by the finished rewrites
                         walk (linkLive . linkIcon) .
                         walk mergeSpaces .
@@ -71,7 +72,7 @@ typographyTransformPermanent = let year = CM.currentYear in
                         walk abstractBlockquotes .
                         rulersCycle C.cycleCount .
                         walk (citefyInline year) .
-                        walk imageCaptionLinebreak .
+                        walk figureCaptionLinebreak .
                         walk mergeSpaces .
                         parseRawAllClean -- clean up all anonymous or empty spans/divs so we have a clean AST to rewrite
 
@@ -405,85 +406,75 @@ titleWrap :: String -> String
 titleWrap "" = error "Typography.titleWrap: called on an empty title, this should never happen!"
 titleWrap t = let t' = titlecase' t in if "<em>" `isPrefixOf` t && "</em>" `isSuffixOf` t then t' else "“" ++ t' ++ "”"
 
-{-
-Figure figcaption style:
-the Gwern.net house style for images with captions, particularly images from research papers, is similar to that of abstracts: break up the giant blocks endemic to scientific papers into more readable paragraphs.
-So a figure like `![**Figure 1**: _Short summary._ Long more detailed description, which should possibly be split into multiple paragraphs, particularly if it is a multi-panel image.](/doc/foo.jpg)` should linebreak between 'Figure 1: Short summary' and 'Long more detailed description'.
-We encode the 3 types by putting the figure ID into bold, the short summary into italics, and then the long description is everything afterwards (possibly split up internally using linebreaks, eg. if it has multiple sub-descriptions like '(a–f)').
-
-To avoid the toil of adding linebreaks manually everywhere, we try to detect & add the linebreak automatically.
-I can't find a way to make this work reliably in CSS-only because breaking at italics is unreliable (eg. '**Figure 1**: n= 10.'), can't match on a structure like '<figcaption>first-of(<strong>+text+<em>)'.
-Editing in a <br> by hand is doable and I've done it a few times but not sure this is the best way or I want to go back and edit it into them all when the rule seems reasonably clear: 'if a figcaption starts with <strong> then text then <em>, and then has additional text not starting with <strong>/<em>, wrap the additional text in a new paragraph.'
-So we implement this as a Pandoc AST rewrite on the 'Figure' element that that `![]()` compiles to.
-
-> imageCaptionLinebreak $ Image nullAttr [Strong [Str "Figure 1"],Str ": ",Emph [Str "figure short description."],Str "Figure long description after a linebreak."] ("","")
-→ Image ("",[],[]) [Strong [Str "Figure 1"],Str ": ",Emph [Str "figure short description."],
-                    LineBreak,
-                    Str "Figure long description after a linebreak."]
-        ("","")
--}
--- Relevant Pandoc types:
--- `Figure = Figure !Attr !Caption ![Block]`
--- `Caption = Caption !(Maybe ShortCaption) ![Block]`
--- `ShortCaption = [Inline]`
-imageCaptionLinebreak :: Inline -> Inline
--- special-case: 'Figure 1: (a) foo. (b) bar. Baz.' We don't want to linebreak there using the usual logic because it yields brokenness like 'Figure 1: (a\n) ...'. So detect & skip.
-imageCaptionLinebreak x@(Image _ (Strong _ : Str ": (" : Emph _ : _) _) = x
-imageCaptionLinebreak x@(Image _ (_ : _ : LineBreak : _) _) = x
-imageCaptionLinebreak x@(Image _ (_ : _ : _ : LineBreak : _) _) = x
-imageCaptionLinebreak x@(Image _ (_ : _ : _ : _ : LineBreak : _) _) = x
-imageCaptionLinebreak x@(Image _ (_ : _ : _ : _ : _ : LineBreak : _) _) = x
-imageCaptionLinebreak (Image y (Strong a : Str b : Space : Emph c : d) z) =
-  Image y
-  (Strong a : Str b : Emph c : LineBreak : d)
-  z
-imageCaptionLinebreak (Image y (Strong a : Str b :         Emph c : d) z) =
-  Image y
-  (Strong a : Str b : Emph c : LineBreak : d)
-  z
-imageCaptionLinebreak x = x
-
-{-
+-- Split house-style figure captions: **Figure 1**: _Summary._ Explanation.
+-- Pandoc 3 stores the visible caption in Caption's [Block], independently of
+-- its optional short caption and the Image's alternative text. HTML figures
+-- usually have Caption Nothing [Plain ...]; other stages may use Para.
+-- Use real paragraphs: a <br> inside a <p> leaves the explanation in the
+-- first paragraph, which the site's CSS renders in bold.
 figureCaptionLinebreak :: Block -> Block
--- Figures have few semantics we can enforce or error out on (eg. a Figure is not guaranteed to have any caption, nor any attributes, nor any alt text), other than requiring an image with a URL; however, we don't need to check for those, because that is enforced in `Image.invertFile`.
-figureCaptionLinebreak x@(Figure _ (Caption Nothing  _) _) = x
-figureCaptionLinebreak   (Figure a (Caption (Just c) d) e) =
-                          Figure a (Caption (Just $ captionLinebreak c) d) e
-  where captionLinebreak :: [Inline] -> [Inline]
-         -- special-case: `**Figure 1**: (_a_) Foo. (_b_) Bar. (_c_) Baz.` We don't want to linebreak there using the usual logic because it yields brokenness like `Figure 1: (a\n) ...`. So detect & skip:
-        captionLinebreak y@(Strong _ : Str ": (" : Emph _ : _) = y
-        captionLinebreak y@(_ : _ : LineBreak : _)             = y
-        captionLinebreak y@(_ : _ : _ : LineBreak : _)         = y
-        captionLinebreak y@(_ : _ : _ : _ : LineBreak : _)     = y
-        captionLinebreak y@(_ : _ : _ : _ : _ : LineBreak : _) = y
-        captionLinebreak (Strong f : Str g : Space : Emph h : i) = Strong f : Str g : Emph h : LineBreak : i
-        captionLinebreak (Strong f : Str g :         Emph h : i) = Strong f : Str g : Emph h : LineBreak : i
-        captionLinebreak y = y
+figureCaptionLinebreak (Figure attr (Caption short blocks) body) =
+  Figure attr (Caption short (splitFirst blocks)) body
+  where
+    splitFirst (Plain xs : rest) = splitCaption (Plain xs) xs ++ rest
+    splitFirst (Para  xs : rest) = splitCaption (Para  xs) xs ++ rest
+    splitFirst blocks' = blocks'
+
+    splitCaption _ xs@(label@(Strong _) : following)
+      | null (query captionBreak xs)
+      , (separator, summary@(Emph _) : after) <- span captionSeparator following
+      , (punctuation, remainder) <- captionPunctuation after
+      , sentenceEnd (summary : punctuation)
+      , startsWithSpace remainder
+      , description@(_ : _) <- trimSpace remainder
+      , not (startsWithEmphasis description) =
+          [Para (label : separator ++ [summary] ++ punctuation), Para description]
+    splitCaption original _ = [original]
+
+    -- Do not mistake **Figure 1**: (_a_) ... for a summary.
+    captionSeparator Space = True
+    captionSeparator SoftBreak = True
+    captionSeparator (Str text) = all (\c -> isSpace c || c == ':') (T.unpack text)
+    captionSeparator _ = False
+
+    -- Keep external sentence punctuation with the summary, even after
+    -- mergeSpaces has coalesced it with the following description.
+    captionPunctuation (Str text : rest) =
+      let (punctuation, remainder) = span (`elem` (".!?…’”)]}" :: String)) (T.unpack text)
+      in ([Str (T.pack punctuation) | not (null punctuation)],
+          [Str (T.pack remainder) | not (null remainder)] ++ rest)
+    captionPunctuation rest = ([], rest)
+
+    -- Italicized panel labels and work titles are not sentence summaries:
+    -- **Figure 4**: _People's Daily_ Reports on ... must stay together.
+    sentenceEnd = endsSentence . reverse . T.unpack . stringify
+      where
+        endsSentence text = case dropWhile (`elem` ("’”)]}" :: String)) text of
+          c : _ -> c `elem` (".!?…" :: String)
+          [] -> False
+
+    captionBreak :: Inline -> [()]
+    captionBreak LineBreak = [()]
+    captionBreak (RawInline (Format "html") html) =
+      [() | TagOpen tag _ <- parseTags (T.unpack html), map toLower tag == "br"]
+    captionBreak _ = []
+
+    startsWithSpace (Space : _) = True
+    startsWithSpace (SoftBreak : _) = True
+    startsWithSpace (Str text : _) = not (T.null text) && isSpace (T.head text)
+    startsWithSpace _ = False
+
+    trimSpace (Space : rest) = trimSpace rest
+    trimSpace (SoftBreak : rest) = trimSpace rest
+    trimSpace (Str text : rest) = case dropWhile isSpace (T.unpack text) of
+      [] -> trimSpace rest
+      text' -> Str (T.pack text') : rest
+    trimSpace rest = rest
+
+    startsWithEmphasis (Strong _ : _) = True
+    startsWithEmphasis (Emph _ : _) = True
+    startsWithEmphasis _ = False
 figureCaptionLinebreak x = x
--}
-{-
--- skeleton: `Figure nullAttr (Caption (Just []) []) []`
-figureCaptionLinebreakTestcases :: [(Block, Block)]
-figureCaptionLinebreakTestcases = [ (Figure nullAttr (Caption (Just [Strong [Str "Figure 1"],Str ": ",Emph [Str "figure short description."],Str "Figure long description after a linebreak."]) []) []
-                                    , Figure ("",[],[]) (Caption (Just [Strong [Str "Figure 1"],Str ": ",Emph [Str "figure short description."],LineBreak,Str "Figure long description after a linebreak."]) []) [])
-                                  , (Plain [], Plain [])
-                                  , (Figure nullAttr (Caption (Just []) []) [], Figure nullAttr (Caption (Just []) []) [])
-                                  , (Figure nullAttr (Caption Nothing []) [], Figure nullAttr (Caption Nothing []) []), (Figure nullAttr (Caption (Just [Strong [Str "Figure 2"], Str ": (", Emph [Str "a"], Str ")"]) []) []
-                                                                                                                        , Figure ("",[],[]) (Caption (Just [Strong [Str "Figure 2"],Str ": (",Emph [Str "a"],Str ")"]) []) [])
-                                  , (Figure nullAttr (Caption (Just [Strong [Str "Figure 3"], Emph [Str ": expansion"], LineBreak, Str "Rest of caption"]) []) []
-                                    , Figure ("",[],[]) (Caption (Just [Strong [Str "Figure 3"],Emph [Str ": expansion"],LineBreak,Str "Rest of caption"]) []) [])
-                                  , (Figure nullAttr (Caption (Just [Strong [Str "Figure 4"], Emph [Str ": expansion"], Str "expansion #2", LineBreak, Str "Rest of caption"]) []) []
-                                    , Figure ("",[],[]) (Caption (Just [Strong [Str "Figure 4"],Emph [Str ": expansion"],Str "expansion #2",LineBreak,Str "Rest of caption"]) []) [])
-                                  , (Figure nullAttr (Caption (Just [Strong [Str "Figure 5"], Emph [Str ": expansion"], Str "expansion #2", Str "expansion #3", LineBreak, Str "Rest of caption"]) []) []
-                                    , Figure ("",[],[]) (Caption (Just [Strong [Str "Figure 5"],Emph [Str ": expansion"],Str "expansion #2",Str "expansion #3",LineBreak,Str "Rest of caption"]) []) [])
-                                  , (Figure nullAttr (Caption (Just [Strong [Str "Figure 6"], Emph [Str ": expansion"], Str "expansion #2", Str "expansion #3", Str "expansion #4", LineBreak, Str "Rest of caption"]) []) []
-                                    , Figure ("",[],[]) (Caption (Just [Strong [Str "Figure 6"],Emph [Str ": expansion"],Str "expansion #2",Str "expansion #3",Str "expansion #4",LineBreak,Str "Rest of caption"]) []) [])
-                                  , (Figure nullAttr (Caption (Just [Strong [Str "Figure 7"], Str "str", Space, Emph [Str ": expansion"], Str "rest of caption", Str "expansion #3", Str "expansion #4", LineBreak, Str "Rest of caption"]) []) []
-                                    , Figure ("",[],[]) (Caption (Just [Strong [Str "Figure 7"],Str "str",Emph [Str ": expansion"],LineBreak,Str "rest of caption",Str "expansion #3",Str "expansion #4",LineBreak,Str "Rest of caption"]) []) [])
-                                  , (Figure nullAttr (Caption (Just [Strong [Str "Figure 8"], Str "str", Emph [Str ": expansion"], Str "rest of caption", Str "expansion #3", Str "expansion #4", LineBreak, Str "Rest of caption"]) []) [],
-                                     Figure ("",[],[]) (Caption (Just [Strong [Str "Figure 8"],Str "str",Emph [Str ": expansion"],LineBreak,Str "rest of caption",Str "expansion #3",Str "expansion #4",LineBreak,Str "Rest of caption"]) []) [])
-                                  ]
--}
 
 ----
 

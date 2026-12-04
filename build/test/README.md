@@ -45,3 +45,39 @@ The content check validates source inputs and editorial instructions. It does
 not execute JavaScript, verify computed styling, or prove the popovers work.
 Browser testing of the rendered Lorem pages and mobile Help remains necessary
 for frontend changes.
+
+## Figure captions
+
+`FigureCaptionTest.hs` exercises the production typography transform through
+Pandoc's HTML and Markdown readers and HTML writer. Its fixtures are the three
+original figures in the `half.gtx` entry for
+<https://arxiv.org/abs/2301.10309#google>, retrieved on 2026-12-03. Figures 2 and 3
+must separate the italic summary from the explanation; Figure 1 stays unchanged.
+The tests also cover real paragraphs, preserved alt text and short captions,
+manual breaks, panel labels, italicized work titles, external sentence
+punctuation, and repeated transformations. The slow sync checks run this suite.
+
+From the `static` repository, run without a Cabal build directory:
+
+```bash
+set -e
+ghc -package random -Wall -Werror -ibuild build/test/FigureCaptionTest.hs -e 'main'
+```
+
+The transform edits native Pandoc `Figure` captions, including HTML annotations
+and Markdown images. It splits only an initial bold label and italic sentence
+summary followed by an explanation. Existing manual line breaks remain intact.
+Raw HTML figure wrappers embedded in Markdown can remain separate raw nodes;
+this rewrite does not join those boundaries.
+
+After installing the rebuilt `hakyll` executable, regenerate existing snippets:
+
+```bash
+set -e
+cd ~/wiki
+hakyll build --annotation-rebuild
+```
+
+Ordinary builds only generate missing annotation snippets, so changing the
+transform alone will not update cached captions. Run the normal site build/sync
+after regeneration. No GTX edits are needed.
