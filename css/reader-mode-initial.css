@@ -11,7 +11,6 @@ body.reader-mode-active #page-metadata .page-similars,
 body.reader-mode-active #page-metadata .page-date-range::after,
 body.reader-mode-active #page-metadata .page-metadata-fields::after,
 body.reader-mode-active #TOC ul li::before,
-body.reader-mode-active #TOC .toc-collapse-toggle-button,
 body.reader-mode-active #sidenote-column-left,
 body.reader-mode-active #sidenote-column-right,
 body.reader-mode-active #navigation,
@@ -142,6 +141,13 @@ body.reader-mode-active .reader-mode-disable-when-clicked {
 body.reader-mode-active #page-metadata .page-date-range {
 	width: 4ch;
 	overflow: hidden;
+}
+
+body.reader-mode-active #TOC .toc-collapse-toggle-button {
+	visibility: hidden;
+}
+body.reader-mode-active #TOC:hover .toc-collapse-toggle-button {
+	visibility: visible;
 }
 
 /*  Anti-style zone.
