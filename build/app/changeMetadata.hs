@@ -1,0 +1,121 @@
+#!/usr/bin/env runghc
+-- Set miscellaneous GTX metadata without scraping or normalizing unrelated fields.
+-- From ~/wiki: changeMetadata invert=true /doc/example.png
+--             changeMetadata --batch inversion.tsv
+-- TSV rows are URL<TAB>KEY<TAB>VALUE (no header). See changeMetadata.md.
+{-# LANGUAGE OverloadedStrings #-}
+module Main where
+
+import Control.Exception (bracket, onException)
+import Control.Monad (forM, forM_, unless, when)
+import Data.List (isPrefixOf)
+import qualified Data.Text.IO as TIO
+import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
+import System.Directory (copyFile, createDirectory, doesDirectoryExist, doesFileExist,
+                         getCurrentDirectory, getHomeDirectory, makeAbsolute, removeDirectory,
+                         removeFile, renameFile)
+import System.Environment (getArgs)
+import System.Exit (die)
+import System.FilePath ((</>), dropTrailingPathSeparator, takeFileName)
+import System.IO (hClose, openTempFile)
+
+import Metadata.Edit
+
+data Options = Options { optRoot :: Maybe FilePath, optDryRun :: Bool,
+                         optBatch :: Maybe FilePath, optDelete :: Maybe String,
+                         optArgs :: [String] }
+
+usage :: String
+usage = unlines
+  [ "Usage: changeMetadata [--root WIKI] [--dry-run] KEY=VALUE URL..."
+  , "       changeMetadata [--root WIKI] [--dry-run] --batch FILE"
+  , "       changeMetadata [--root WIKI] [--dry-run] --delete KEY URL..."
+  , "FILE is headerless TSV: URL<TAB>KEY<TAB>VALUE; use - for stdin."
+  , "Run from the wiki root, or supply --root. Falls back to ~/wiki."
+  , "Examples: changeMetadata invert=true /doc/diagram.png"
+  , "          changeMetadata invert=false https://gwern.net/doc/photo.jpg"
+  ]
+
+parseOptions :: [String] -> Either String Options
+parseOptions = go $ Options Nothing False Nothing Nothing []
+  where
+    go o [] = Right o
+    go o ("--root":p:xs) = go o { optRoot = Just p } xs
+    go o ("--dry-run":xs) = go o { optDryRun = True } xs
+    go o ("--batch":p:xs) = go o { optBatch = Just p } xs
+    go o ("--delete":k:xs) = go o { optDelete = Just k } xs
+    go o ("--":xs) = Right o { optArgs = optArgs o ++ xs }
+    go o (x:xs)
+      | "--" `isPrefixOf` x = Left $ "Unknown or incomplete option: " ++ x
+      | otherwise = go o { optArgs = optArgs o ++ [x] } xs
+
+main :: IO ()
+main = do
+  args <- getArgs
+  if args == ["--help"] || args == ["-h"] then putStr usage else run args
+
+run :: [String] -> IO ()
+run args = do
+  o <- either (die . (++ "\n" ++ usage)) pure $ parseOptions args
+  cwd <- getCurrentDirectory
+  home <- getHomeDirectory
+  local <- doesDirectoryExist (cwd </> "metadata")
+  root <- fmap dropTrailingPathSeparator $ makeAbsolute $ maybe (if local then cwd else home </> "wiki") id $ optRoot o
+  edits <- case (optBatch o, optDelete o) of
+    (Just file, Nothing) | null (optArgs o) -> do
+      raw <- if file == "-" then TIO.getContents else TIO.readFile file
+      either die pure $ parseBatch root raw
+    (Nothing, Just key) -> either die pure $ mapM (urlEdit root key Nothing) (optArgs o)
+    (Nothing, Nothing) -> do
+      let assignments = [a | a <- optArgs o, '=' `elem` a, not (isURL a)]
+          urls = filter (`notElem` assignments) $ optArgs o
+      when (null assignments || null urls) $ die usage
+      let parseAssignment a = case break (== '=') a of
+            (key,'=':value) -> Right (key,value)
+            _ -> Left $ "Invalid assignment: " ++ a
+      kvs <- either die pure $ mapM parseAssignment assignments
+      either die pure $ sequence [urlEdit root key (Just value) u | u <- urls, (key,value) <- kvs]
+    _ -> die $ "--batch, --delete and positional assignments cannot be combined.\n" ++ usage
+  when (null edits) $ die "No metadata edits supplied"
+  let directory = root </> "metadata"
+      paths = map (directory </>) ["me.gtx", "full.gtx", "half.gtx", "auto.gtx"]
+  forM_ paths $ \p -> do
+    exists <- doesFileExist p
+    unless exists $ die $ "Missing GTX file: " ++ p
+  bracket (createDirectory $ directory </> ".changeMetadata.lock")
+          (const $ removeDirectory $ directory </> ".changeMetadata.lock") $ \_ -> do
+    originals <- mapM TIO.readFile paths
+    docs <- either die pure $ mapM parseDocument originals
+    now <- getCurrentTime
+    let today = formatTime defaultTimeLocale "%F" now
+    changed <- either die pure $ planEdits today edits docs
+    let updates = [(p,old,new) | (p,old,new) <- zip3 paths originals (map renderDocument changed), old /= new]
+    forM_ edits $ \(Edit u k v) -> putStrLn $ u ++ "\t" ++ k ++ "\t" ++ maybe "<delete>" id v
+    putStrLn $ show (length updates) ++ " GTX file(s) changed" ++ if optDryRun o then " (dry run)" else ""
+    unless (optDryRun o || null updates) $ do
+      -- All parsing and validation finished before any write. Stage every file,
+      -- retain originals for recovery, and check for changes by another writer.
+      let backup = directory </> ("changeMetadata-backup-" ++ formatTime defaultTimeLocale "%Y%m%dT%H%M%S%q" now)
+      createDirectory backup
+      forM_ updates $ \(p,_,_) -> copyFile p (backup </> takeFileName p)
+      staged <- forM updates $ \(p,_,new) -> do
+        (temporary,handle) <- openTempFile directory (takeFileName p ++ ".changeMetadata-")
+        hClose handle
+        (do copyFile p temporary
+            TIO.writeFile temporary new) `onException` removeFile temporary
+        pure (p,temporary)
+      let cleanup = forM_ staged $ \(_,temporary) -> do
+            exists <- doesFileExist temporary
+            when exists $ removeFile temporary
+      (do current <- mapM TIO.readFile paths
+          unless (current == originals) $ die "GTX changed while preparing edits; no edits installed. Retry after the other writer exits."
+          -- half is installed before auto: interrupted promotion leaves a safe
+          -- duplicate, never a lost annotation. Every replacement is atomic.
+          forM_ staged $ \(p,temporary) -> renameFile temporary p
+        ) `onException` cleanup
+      putStrLn $ "Originals: " ++ backup
+  where
+    isURL s = any (`isPrefixOf` s) ["/", "./", "doc/", "static/", "http://", "https://"]
+    urlEdit root key value input = do
+      url <- canonicalizeURL root input
+      validateEdit $ Edit url key value

@@ -2062,6 +2062,8 @@ cleanClasses () {
     wrap λ "Range-lint regressions?"
     λ() { python3 ./static/build/test/content-fixtures.py .; }
     wrap λ "Lorem/Help content regressions?"
+    λ() { ghc -Wall -Werror -istatic/build/ ./static/build/test/MetadataEditTest.hs -e 'main'; }
+    wrap λ "GTX miscellaneous metadata editing regressions?"
 
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]'; }

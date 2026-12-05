@@ -46,6 +46,27 @@ not execute JavaScript, verify computed styling, or prove the popovers work.
 Browser testing of the rendered Lorem pages and mobile Help remains necessary
 for frontend changes.
 
+## Miscellaneous metadata editing
+
+`MetadataEditTest.hs` checks the production lossless GTX edit implementation,
+including case-insensitive Boolean input with canonical `True`/`False` storage,
+batch updates, key replacement, missing-image stubs, malformed input,
+metadata precedence and byte preservation of unrelated records. Run it without
+site content or network access:
+
+```bash
+set -e
+runghc -ibuild build/test/MetadataEditTest.hs
+```
+
+After compiling `changeMetadata`, exercise its CLI against temporary GTX files:
+
+```bash
+set -e
+python3 build/test/test_change_metadata_cli.py /path/to/changeMetadata
+```
+
+
 ## Figure captions
 
 `FigureCaptionTest.hs` exercises the production typography transform through

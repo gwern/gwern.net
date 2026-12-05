@@ -114,6 +114,7 @@ library
       LinkMetadataTypes
       Metadata.Author
       Metadata.Date
+      Metadata.Edit
       Metadata.Format
       Metadata.Title
       Paragraph
@@ -166,6 +167,11 @@ executable changeTag
   main-is: changeTag.hs
   ghc-options: -threaded -rtsopts
 
+executable changeMetadata
+  import: exe-common
+  main-is: changeMetadata.hs
+  ghc-options: -threaded -rtsopts
+
 executable generateSimilarLinks
   import: exe-common
   main-is: generateSimilarLinks.hs
@@ -203,5 +209,12 @@ test-suite html-serialization-tests
   import: gwern-common
   type: exitcode-stdio-1.0
   main-is: ImageHTMLTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite metadata-edit-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: MetadataEditTest.hs
   hs-source-dirs: test
   build-depends: gwernnet
