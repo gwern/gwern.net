@@ -14,7 +14,7 @@ import System.FilePath (takeDirectory, takeExtension)
 import Text.Regex.TDFA ((=~))
 
 import Annotation.PDF (pdf)
-import Image (invertImage)
+import Image (imageMagickDimensions, imageInversionClasses)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
@@ -108,11 +108,12 @@ gwern md p
                         when (null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " ++ p)
                         let thumbnailCSS = words $ safeContent $ head $ filter filterThumbnailCSS metas
 
-                        (color,h,w) <- if thumbnail' == "" then return (False,"","") else invertImage thumbnail'
-                        let color' = if "invert" `elem` thumbnailCSS || "invert-not" `elem` thumbnailCSS then ""
-                                         else if color then "invert-auto" else "invert-not"
+                        (h,w) <- if thumbnail' == "" then return ("","") else imageMagickDimensions thumbnail'
+                        -- Do not turn an unreviewed color heuristic into a manual
+                        -- invert-not override: leave unknown thumbnails unclassified.
+                        let thumbnailClasses = imageInversionClasses md ('/':thumbnail') $ map T.pack thumbnailCSS
                         let thumbnailFigure = if thumbnail'=="" then "" else
-                              let imgClass =  "class=\"float-right page-thumbnail " ++ color' ++ " " ++ unwords thumbnailCSS ++ "\""
+                              let imgClass =  "class=\"float-right page-thumbnail " ++ unwords (map T.unpack thumbnailClasses) ++ "\""
                               in ("<figure><img " ++ imgClass ++ " height=\"" ++ h ++ "\" width=\"" ++ w ++ "\" src=\"/" ++ thumbnail' ++ "\" title=\"" ++ thumbnailText ++ "\" alt=\"\"></figure>")
 
                         let doi = [] -- I explored the idea but DOIs are too expensive & ultimately do little useful

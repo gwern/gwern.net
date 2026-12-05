@@ -39,7 +39,7 @@ import System.Directory (doesFileExist, createFileLink)
 import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip)
 
 -- local custom modules:
-import Image (imageMagickDimensions, addImgDimensions, imageLinkHeightWidthSet, isImageFilename)
+import Image (imageMagickDimensions, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename)
 import Inflation (nominalToRealInflationAdjuster)
 import Interwiki (convertInterwikiLinks)
 import LinkArchive (localizeLink, readArchiveMetadataAndCheck, ArchiveMetadata)
@@ -124,7 +124,7 @@ main =
                                 unsafeCompiler $ validateYAMLMetadata hakyllMeta (toFilePath ident)
                                 pandocCompilerWithTransformM readerOptions woptions (unsafeCompiler . pandocTransform meta am indexp)
                                   >>= loadAndApplyTemplate "static/template/default.html" (postCtx meta am indexp timestamp)
-                                  >>= imgUrls
+                                  >>= imgUrls meta
 
                  let static        = route idRoute >> compile copyFileCompiler
                  when (null args') $ version "static" $ mapM_ (`match` static) ["metadata/**"] -- we want to overwrite annotations in-place with various post-processing things
@@ -206,12 +206,12 @@ woptions = defaultHakyllWriterOptions{ writerSectionDivs = True,
         compileTemplate "" $ T.pack $ "<div id=\"TOC\" class=\"TOC\">$toc$</div> <div id=\"markdownBody\" class=\"markdownBody\">" ++
                               "$body$" -- we do the main $body$ substitution inside default.html so we can inject stuff inside the #markdownBody wrapper; the div is closed there
 
-imgUrls :: Item String -> Compiler (Item String)
-imgUrls item = do
+imgUrls :: Metadata -> Item String -> Compiler (Item String)
+imgUrls md item = do
     rte <- getRoute $ itemIdentifier item
     case rte of
         Nothing -> return item
-        Just _  -> traverse (unsafeCompiler . addImgDimensions) item
+        Just _  -> traverse (unsafeCompiler . addImgDimensions . applyImageInversionHTML md) item
 lookupAuthorCanonical :: Item a -> Compiler String
 lookupAuthorCanonical item = do
  metadataMaybe <- getMetadataField (itemIdentifier item) "author"
@@ -442,7 +442,7 @@ pandocTransform md adb indexp' p =
               $ if indexp then pb else
                 walk (map nominalToRealInflationAdjuster) pb
      let pbth = wrapInParagraphs $ addPageLinkWalk $ walk headerSelflinkAndSanitize pbt
-     walkM (addCanPrefetch <=< imageLinkHeightWidthSet) pbth
+     walkM (addCanPrefetch <=< imageLinkHeightWidthSet) $ walk (applyImageInversion md) pbth
 
 -- | Validate YAML metadata for Gwern.net essays.
 -- Checks: mandatory fields present, field value constraints, no unknown fields.

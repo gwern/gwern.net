@@ -6,9 +6,9 @@ module Image where
 import Control.Exception (onException)
 import Control.Monad (void, when, unless)
 import Data.ByteString.Lazy.Char8 as B8 (unpack)
-import Data.Char (toLower)
-import Data.List (isInfixOf, isPrefixOf, nubBy, sort)
-import Data.Maybe (isJust, isNothing)
+import Data.Char (isDigit, toLower)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub, nubBy, sort)
+import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
 import qualified Data.Map as M
 import Data.Ratio as R (denominator, numerator, (%))
 import Data.Time.Clock (diffUTCTime, getCurrentTime, nominalDay)
@@ -20,14 +20,14 @@ import System.IO.Temp (emptySystemTempFile)
 import System.Posix.Temp (mkstemp)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
-import qualified Data.Text as T (isSuffixOf, pack, takeWhile, unpack, Text, replace, head)
+import qualified Data.Text as T (pack, takeWhile, unpack, Text, replace, head)
 
 import Data.FileStore.Utils (runShellCommand)
 
 import Text.Pandoc (Inline(Image, Link))
 
 import LinkMetadataTypes (Metadata)
-import Utils (addClass, printRed, anySuffix, isLocal, kvLookup, delete, trim, isHTMLVoidTag)
+import Utils (addClass, printRed, anySuffix, isLocal, delete, trim, isHTMLVoidTag)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -43,40 +43,139 @@ isVideoFilename i  = not ("http" `isPrefixOf` i) && anySuffix (takeWhile (/='#')
 -------------------------------------------
 -- Dark-mode
 
--- Look at mean color of image, 0-1: if it's close to 0, then it's a monochrome-ish white-heavy
--- image. Such images look better in HTML/CSS dark mode when inverted, so we can use this to check
--- every image for color, and set an 'invert-auto' HTML class on the ones which are low. We can
--- manually specify a 'invert' class on images which don't pass the heuristic but should.
---
--- TODO: the long-term plan is to remove the ImageMagick heuristic in favor of Invertornot.com, but to cache the ION calls in the LinkMetadata DB inside the 'miscellaneous' field; then all images without a manual .invert/.invert-not simply get a lookup or local ION call. This removes as much work from runtime browsers as possible and reduces load on ION, as well as robustness for when ION inevitably goes offline someday. (We cannot remove ION completely from the runtime, because we still need it for dynamic sources like Wikipedia. But most images are static.)
+-- Persisted GTX judgments bypass both the old build-time color heuristic and the
+-- browser API. Explicit per-use classes win: an image can be deliberately shown
+-- differently in different contexts. Unknown images retain the existing runtime
+-- behavior; this pass never calls a classifier or downloads a file.
+applyImageInversion :: Metadata -> Inline -> Inline
+applyImageInversion md (Image (htmlid, classes, kvs) xs target@(p,_)) =
+  Image (htmlid, imageInversionClasses md (T.unpack p) classes, kvs) xs target
+applyImageInversion md x@(Link (htmlid, classes, kvs) xs target@(p,_))
+  | isImageInversionURL (T.unpack p) =
+      Link (htmlid, imageInversionClasses md (T.unpack p) classes, kvs) xs target
+  | otherwise = x
+applyImageInversion _ x = x
+
+imageInversionClasses :: Metadata -> FilePath -> [T.Text] -> [T.Text]
+imageInversionClasses md path = imageInversionClassesForPaths md [path]
+
+imageInversionClassesForPaths :: Metadata -> [FilePath] -> [T.Text] -> [T.Text]
+imageInversionClassesForPaths md paths classes
+  | any (`elem` classes) ["invert", "invert-not"] = withoutAutomatic
+  | otherwise = case listToMaybe $ mapMaybe (invertGlobalOverride md) paths of
+      Nothing -> classes
+      Just invert -> (if invert then "invert" else "invert-not") : withoutAutomatic
+  where
+    withoutAutomatic = filter (`notElem` ["invert-auto", "invert-not-auto"]) classes
+
+-- Image links become <img> elements in popups; their classes are inherited by
+-- Content.contentTypes.localImage. Keep this test independent of local-file IO.
+isImageInversionURL :: FilePath -> Bool
+isImageInversionURL path = anySuffix (map toLower $ takeWhile (`notElem` ("?#" :: String)) path)
+  [".avif", ".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".webp", ".xcf"]
+
+-- Prefer an exact metadata key (including a deliberately specific fragment),
+-- then the canonical image URL. Local query strings and fragments identify the
+-- same file; external query strings can select different image content.
+invertGlobalOverride :: Metadata -> FilePath -> Maybe Bool
+invertGlobalOverride md path = lookupKeys $ imageInversionPaths path
+  where
+    lookupKeys [] = Nothing
+    lookupKeys (key:keys) = case M.lookup key md of
+      Nothing -> lookupKeys keys
+      Just (_,_,_,_,kvs,_,_) -> case lookup "invert" kvs of
+        Nothing -> lookupKeys keys
+        Just value -> case map toLower value of
+          "true" -> Just True
+          "false" -> Just False
+          _ -> error $ "Image.invertGlobalOverride: expected invert=True/False for " ++ show key ++ "; got " ++ show value
+
+canonicalImagePath :: FilePath -> FilePath
+canonicalImagePath path =
+  let withoutOrigin
+        | "https://gwern.net/" `isPrefixOf` path = drop 17 path
+        | "http://gwern.net/" `isPrefixOf` path = drop 16 path
+        | "//gwern.net/" `isPrefixOf` path = drop 11 path
+        | "./" `isPrefixOf` path = drop 1 path
+        | "doc/" `isPrefixOf` path || "static/" `isPrefixOf` path || "metadata/" `isPrefixOf` path = '/':path
+        | otherwise = path
+  in if "/" `isPrefixOf` withoutOrigin && not ("//" `isPrefixOf` withoutOrigin)
+     then takeWhile (`notElem` ("?#" :: String)) withoutOrigin
+     else takeWhile (/='#') withoutOrigin
+
+-- Preserve the exact/encoded key first, then try a decoded local path. Never
+-- decode an external URL: reserved characters and query parameters can change
+-- the fetched image. Gwern thumbnails encode the original pathname twice;
+-- keep both that pathname and its once-decoded filename as fallback keys.
+imageInversionPaths :: FilePath -> [FilePath]
+imageInversionPaths path = nub $ [path, canonical] ++ decoded ++ thumbnail
+  where
+    canonical = canonicalImagePath path
+    local = "/" `isPrefixOf` canonical && not ("//" `isPrefixOf` canonical)
+    decoded = [urlDecode canonical | local]
+    thumbnail
+      | "/metadata/thumbnail/" `isPrefixOf` canonical =
+          let (size, encoded) = break (=='/') $ drop (length ("/metadata/thumbnail/" :: String)) canonical
+              digits = take (length size - 2) size
+              original = urlDecode $ urlDecode $ drop 1 encoded
+          in if "px" `isSuffixOf` size && not (null digits) && all isDigit digits &&
+                "/" `isPrefixOf` original && not ("//" `isPrefixOf` original)
+             then [original, urlDecode original]
+             else []
+      | otherwise = []
+
+-- Apply the same rules after HTML rendering, including raw HTML in annotations
+-- and images introduced by the page template. Preserve raw script/style text and
+-- HTML void tags, just as addImgDimensions does.
+applyImageInversionHTML :: Metadata -> String -> String
+applyImageInversionHTML md html =
+  let tags = parseTags html
+      updated = map applyTag tags
+  in if tags == updated then html else
+     renderTagsOptions renderOptions{
+       optMinimize = isHTMLVoidTag,
+       optRawTag = (`elem` ["script", "style"]) . map toLower} updated
+  where
+    applyTag tag@(TagOpen name attributes)
+      | map toLower name == "img" = applyPath tag name attributes "src" False
+      | map toLower name == "a" = applyPath tag name attributes "href" True
+      | otherwise = tag
+    applyTag tag = tag
+    applyPath tag name attributes attribute imageLink =
+      case lookupAttribute attribute attributes of
+        Nothing -> tag
+        Just path
+          | imageLink && not (isImageInversionURL path) -> tag
+          | otherwise ->
+              let oldClasses = maybe [] (map T.pack . words) $ lookupAttribute "class" attributes
+                  paths = path : (if imageLink then [] else maybeToList $ lookupAttribute "data-src-size-full" attributes)
+                  newClasses = imageInversionClassesForPaths md paths oldClasses
+              in if oldClasses == newClasses then tag
+                 else TagOpen name $ replaceClasses (unwords $ map T.unpack newClasses) attributes
+    lookupAttribute attribute = lookup attribute . map (\(name,value) -> (map toLower name, value))
+    replaceClasses value [] = [("class", value)]
+    replaceClasses value ((name,value'):attributes)
+      | map toLower name == "class" = (name,value) : filter ((/= "class") . map toLower . fst) attributes
+      | otherwise = (name,value') : replaceClasses value attributes
+
+-- Legacy heuristic entry point, retained for callers outside the current build.
+-- The normal build uses applyImageInversion and leaves unknowns to the browser.
 invertImageInline :: Metadata -> Inline -> IO Inline
 invertImageInline _ x@(Image _ _ ("",_)) = error $ "Image.invertImageInline called with a malformed image with no filename; this should never happen. Argument: " ++ show x
-invertImageInline md x@(Image (htmlid, classes, kvs) xs (p,t)) =
-  do let inverted = addLazyLoadingImage $ Image (htmlid, "invert-auto":classes, kvs) xs (p,t)
-     case invertGlobalOverride md (T.unpack p) of
-       Just True -> return inverted
-       Just False -> return x
-       Nothing -> if notInvertP classes then
-                      return x else do
-                                     (color,_,_) <- invertFile p
-                                     if not color then return x else
-                                       return inverted
-invertImageInline _ x@(Link (htmlid, classes, kvs) xs (p, t)) =
-  if notInvertP classes || not (".png" `T.isSuffixOf` p || ".jpg" `T.isSuffixOf` p)  then
-                                                          return x else
-                                                            do (color,_,_) <- invertFile p
-                                                               if not color then return x else
-                                                                 return $ addClass "invert-auto" $ Link (htmlid, classes, kvs) xs (p, t)
+invertImageInline md x@(Image (_, classes, _) _ (path,_))
+  | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md $ T.unpack path) =
+      return $ applyImageInversion md x
+  | otherwise = do
+      (invert,_,_) <- invertFile path
+      return $ if invert then addClass "invert-auto" $ addLazyLoadingImage x else x
+invertImageInline md x@(Link (_, classes, _) _ (path,_))
+  | not (isImageInversionURL $ T.unpack path) = return x
+  | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md $ T.unpack path) =
+      return $ applyImageInversion md x
+  | otherwise = do
+      (invert,_,_) <- invertFile path
+      return $ if invert then addClass "invert-auto" x else x
 invertImageInline _ x = return x
-
-invertGlobalOverride :: Metadata -> FilePath -> Maybe Bool
-invertGlobalOverride md p = case M.lookup p md of
-  Nothing -> Nothing
-  Just (_,_,_,_,kvs,_,_) -> case kvLookup "invert" kvs  of
-               "" -> Nothing
-               "True" -> Just True
-               "False" -> Just False
-               _ -> error $ "Image.invertGlobalOverride: impossible pattern match result for: " ++ show p ++ " : " ++ show kvs
 
 invertFile :: T.Text -> IO (Bool, String, String)
 invertFile "" = error "Image.invertFile called with empty filename; that should never happen."

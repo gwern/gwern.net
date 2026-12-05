@@ -81,3 +81,26 @@ hakyll build --annotation-rebuild
 Ordinary builds only generate missing annotation snippets, so changing the
 transform alone will not update cached captions. Run the normal site build/sync
 after regeneration. No GTX edits are needed.
+
+
+## Persisted image inversion
+
+`ImageHTMLTest.hs` tests both the HTML serializer and production GTX inversion
+lookups. It covers canonical `True`/`False` and case-insensitive reading, false judgments
+blocking runtime classification, explicit per-use class precedence, replacement
+of automatic classes, canonical local URLs, external query identity, inline
+images, popup image links, raw annotation HTML, and repeated transformations.
+Unknown images remain available for runtime classification. No image files,
+ImageMagick processes, or API requests are needed. The slow sync checks run it.
+
+```bash
+set -e
+ghc -package random -Wall -Werror -ibuild build/test/ImageHTMLTest.hs -e 'main'
+```
+
+After recording judgments and rebuilding the tools, regenerate annotation
+fragments (`hakyll build --annotation-rebuild`) and rebuild the pages so their
+rendered images and image links receive the stored classes. Existing manual
+`invert`/`invert-not` classes remain authoritative. Old scraped thumbnails may
+contain `invert-not` from the former color heuristic; those classes have no
+provenance and require review or a fresh scrape rather than blind replacement.
