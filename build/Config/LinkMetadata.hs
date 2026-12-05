@@ -1,7 +1,7 @@
 {- Config.LinkMetadata: config data, unit-tests, for LinkMetadata
 Author: Gwern Branwen
 Date: 2019-08-20
-When:  Time-stamp: "2026-04-23 11:27:52 gwern"
+When:  Time-stamp: "2026-12-05 20:45:34 gwern"
 License: CC-0
 -}
 
@@ -46,7 +46,7 @@ wikipediaArticleInfix = "wikipedia.org/wiki/"
 -- all below: test: unique list
 documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions :: [String]
 documentPreviewableExtensions = [".json", ".jsonl", ".opml", ".md", ".pdf", ".txt", ".xml"]
-codePreviewableExtensions = [".R", ".css", ".hs", ".js", ".patch", ".sh", ".php", ".conf"]
+codePreviewableExtensions = [".R", ".css", ".hs", ".js", ".patch", ".sh", ".php", ".conf", ".lean"]
 fileViewableExtensions = [".html", ".pdf", ".txt"]
 
 -- Metadata fields checking

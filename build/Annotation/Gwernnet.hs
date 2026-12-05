@@ -56,13 +56,14 @@ gwern md p
         | ext == ".pdf"  = pdf md p
         -- skip potentially very large archives or files which cannot be parsed as HTML later on
         -- REMINDER: add new formats to LinkIcon!
+        -- TODO: figure out somewhere sensible to factor out all the redundant lists of file extensions.
         | ext `elem` ["avi", "bmp", "conf", "css", "csv", "doc", "docx", "ebt", "epub"
                      , "gif", "hi", "hs", "htm", "html", "ico", "idx", "img"
                      , "jpeg", "jpg", "js", "json", "jsonl", "maff", "mdb", "mht"
                      , "mp3", "mp4", "mkv", "o", "ods", "opml", "pack", "md", "patch"
                      , "php", "png", "r", "rm", "sh", "svg", "swf", "tar", "ttf", "txt"
                      , "wav", "webm", "xcf", "xls", "xlsx", "xml", "xz", "zip", "sqlite"
-                     , "par2", "pkl", "h5", "t7", "weights", "el", "py"
+                     , "par2", "pkl", "h5", "t7", "weights", "el", "py", "lean"
                      ] = return (Left Permanent)
         | anyPrefix p ["metadata", "/metadata", "/blog/2", "blog/2"] ||
           anySuffix p ["#external-links", "#see-also", "#see-also", "#see-alsos", "#see-also-1"

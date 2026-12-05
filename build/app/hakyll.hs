@@ -4,7 +4,7 @@
 {- Hakyll file for building Gwern.net
 Author: gwern
 Date: 2010-10-01
-When: Time-stamp: "2026-06-10 19:30:40 gwern"
+When: Time-stamp: "2026-12-05 20:47:13 gwern"
 License: CC-0
 
 Debian dependencies:
@@ -145,6 +145,7 @@ main =
                                          "**.svg",
                                          "**.png",
                                          "**.jpg",
+                                         "**.lean",
                                          -- skip "static/build/**" because of the temporary files
                                          "static/css/**",
                                          "static/font/**",
