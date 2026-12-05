@@ -2407,6 +2407,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("William Tobin", "https://en.wikipedia.org/wiki/William_Tobin_(astronomer)")
     , ("Dan Roberts", "https://danintheory.com/")
     , ("Andreas Krause", "https://en.wikipedia.org/wiki/Andreas_Krause_(computer_scientist)")
+    , ("Eneasz Brodski", "https://lifeboat.com/ex/bios.eneasz.brodski")
     ]
 
 -- Config tests: none, tested via `authorLinkDB` as a whole
@@ -3719,4 +3720,4 @@ authorWpLinkDB = setLike
     , "Matt Thomson", "Kathleen McKeown", "Eric Rasmusen", "Chi Wang", "Jensen Huang", "Cassandra Cybele Raver"
     , "A. Douglas Stone", "Steven Girvin", "Logan Wright", "Edward Adelson", "Pawan Sinha", "Michelle Monje"
     , "Michael Freedman", "Paul L. McEuen", "Don Norman", "Liang Zhao", "Jane C. Ginsburg", "Martyn Amos"
-    , "David Eisenberg", "Michael Kubovy", "Dean W. Ball", "Suchir Balaji", "Margaret Mead", "Lillian Schlissel", "Antonia Lloyd-Jones", "Edward C. Tolman"]
+    , "David Eisenberg", "Michael Kubovy", "Dean W. Ball", "Suchir Balaji", "Margaret Mead", "Lillian Schlissel", "Antonia Lloyd-Jones", "Edward C. Tolman", "Lance Fortnow"]

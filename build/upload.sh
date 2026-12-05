@@ -3,7 +3,7 @@
 # upload: convenience script for uploading PDFs, images, and other files to gwern.net. Handles naming & reformatting.
 # Author: Gwern Branwen
 # Date: 2021-01-01
-# When:  Time-stamp: "2026-09-12 14:49:26 gwern"
+# When:  Time-stamp: "2026-12-04 16:33:20 gwern"
 # License: CC-0
 #
 # Upload files to Gwern.net conveniently, either temporary working files or permanent additions.
@@ -105,9 +105,9 @@ _upload() {
     exit 3
   fi
 
-  # we don't want to try to compile random Markdown snippets, so rename to `.txt` which will be treated as a static asset:
+  # we don't want to try to compile random Markdown snippets, so rename to `.md.txt` which will be treated as a static asset:
   if [[ $FILENAME == *.md ]]; then
-    NEW_FILENAME="${FILENAME%.md}.txt"
+    NEW_FILENAME="${FILENAME%.md}.md.txt"
     mv "$FILENAME" "$NEW_FILENAME"
     echo "Renamed: $FILENAME to $NEW_FILENAME"
     FILENAME="$NEW_FILENAME"

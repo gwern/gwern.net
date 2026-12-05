@@ -2054,6 +2054,8 @@ cleanClasses () {
     # Run regressions, not just the standalone Haskell typechecks below.
     λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/TestHost.hs -e 'TestHost.testHost'; }
     wrap λ "Utils.host result/warning regressions?"
+    λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/test/FigureCaptionTest.hs -e 'main'; }
+    wrap λ "Visible figure-caption paragraph regressions?"
     λ() { python3 ./static/build/test/range-lints.py; }
     wrap λ "Range-lint regressions?"
     λ() { python3 ./static/build/test/content-fixtures.py .; }

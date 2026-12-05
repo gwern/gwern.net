@@ -587,6 +587,7 @@ linkIconRulesFiletypes u
  | iE u ["mht"] = ("misc", "svg", "") -- TODO: Microsoft
  | iE u ["epub"] = ("EPUB", "text,quad,sans", "#87ba11") -- color: neon green <https://commons.wikimedia.org/wiki/File:Epub_logo.svg>
  | iE u ["el"] = ("emacs", "svg", "#c04c39") -- Elisp/Emacs Lisp
+ | iE u ["lean"] = ("code", "svg", "#2D5FCE") -- Lean4, royal blue
  | "/static/" `T.isPrefixOf` u && hasExtension ".html" u  = ("code", "svg", "")
  | isLocal u && hasExtension ".php" u                     = ("code", "svg", "#787cb4") -- color: light purple <https://commons.wikimedia.org/wiki/File:PHP-logo.svg>
  | aU' u [".pdf", ".PDF", "/pdf", "type=pdf", "pdfs.semanticscholar.org", "citeseerx.ist.psu.edu", "pdfs.semanticscholar.org", "www.semanticscholar.org"] = ("pdf", "svg", redAdobe) -- color: red (Adobe); NOTE: we do not attempt to check for PDFs very thoroughly because we assume that there are no treacherous URLs or that they are covered by LinkArchive mirroring PDFs locally by default to a '/doc/www/.../$HASH.pdf' URL which will match this reliably.
@@ -1384,6 +1385,7 @@ linkIconTestUnitsText = setLike
          , ("https://yuxi.ml/essays/posts/cyc/", "Yuxi", "text,mono,quad", "#2c3e50")
          , ("https://3quarksdaily.com/3quarksdaily/2020/03/freeman-dyson-the-last-great-contrarian.html", "3", "text", "#e80004")
          , ("https://theonion.com/study-wolf-attacks-still-leading-cause-of-death-in-u-s-1819574862/", "the-onion", "svg", "#006b3a")
+         , ("/doc/philosophy/logic/2026-12-04-gemini4neon-booleanreductioninnsteps-leanproof.lean", "code", "svg", "#2D5FCE")
   ]
 -- TODO: more complex link-icon testing: suppression of redundant link-icons
 -- linkIcon $ Link nullAttr [Str "WSJ"] ("https://www.wsj.com/articles/world-chess-championship-magnus-carlsen-ian-nepomniachtchi-seconds-11638167905", "", "") →
