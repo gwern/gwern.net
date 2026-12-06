@@ -123,6 +123,7 @@ library
       Tags
       Test
       TestHost
+      TestIdentUniquefy
       Text.Regex
       Typography
       Unique

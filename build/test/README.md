@@ -154,3 +154,36 @@ rendered images and image links receive the stored classes. Existing manual
 `invert`/`invert-not` classes remain authoritative. Old scraped thumbnails may
 contain `invert-not` from the former color heuristic; those classes have no
 provenance and require review or a fresh scrape rather than blind replacement.
+
+## Annotation HTML regression repairs
+
+Three quiet suites guard annotation-generation defects found by Tidy:
+
+- `TestIdentUniquefy.hs` checks repeated citations, reserved suffixes, Unicode
+  IDs, and collisions with block/inline/table/raw-HTML anchors. It preserves
+  link targets and non-ID content and checks idempotence over 1,024 small
+  sequences. Both `Test.testAll` and slow sync run it. Annotation IDs are made
+  unique after the final ID-producing transforms; ordinary page citations
+  retain their editorial duplicate-ID checks.
+- `TeXLogotypeTest.hs` checks the real c82/LessWrong title-corruption pattern:
+  formatting TeX/LaTeX must not insert HTML into quoted attributes. Typography
+  now styles native text nodes, while title/alt/path values and code remain
+  intact. The suite also covers punctuation and repeated formatting.
+- `AnnotationBlockTest.hs` checks that a poem beginning with `<pre>` and other
+  block HTML are never wrapped in `<p>`. The wrapper classifies tags without
+  rewriting source bytes; inline-only abstracts still receive a paragraph.
+
+Run from the static repository without a Cabal build directory:
+
+```bash
+set -e
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/TestIdentUniquefy.hs -e testIdentUniquefy
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/TeXLogotypeTest.hs -e main
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/AnnotationBlockTest.hs -e main
+```
+
+The companion GTX patch repairs malformed source HTML. These code changes do
+not attempt to guess the intended structure of crossed tags, missing closers,
+or raw markup inside quoted attributes. After applying code and GTX repairs,
+install the rebuilt executable and run `hakyll build --annotation-rebuild` from
+`~/wiki`, followed by the usual build/sync to refresh cached annotation files.

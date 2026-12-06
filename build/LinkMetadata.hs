@@ -42,7 +42,7 @@ import System.IO.Unsafe (unsafePerformIO)
 
 import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, isInflationURL)
 import Interwiki (convertInterwikiLinks, isWPAPI)
-import Typography (titlecase', typesetHtmlField, titleWrap)
+import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, isVideoFilename)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
 import LinkBacklink (getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
@@ -53,7 +53,7 @@ import Query (extractLinksInlines)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced) -- authorsInitialize,
 import Metadata.Date (dateTruncateBad, isDate)
-import Utils (writeUpdatedFile, printGreen, printRed, anyInfix, anyPrefix, anySuffix, replace, anyPrefixT, hasAny, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtensionS, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfix, anyPrefix, anySuffix, replace, anyPrefixT, hasAny, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtensionS, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
@@ -467,7 +467,9 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
                                                   walk addPageLinkWalk $
                                                   parseRawAllClean pandoc
                                     walkM (imageLinkHeightWidthSet <=< addCanPrefetch <=< localizeLink am) $ walk (applyImageInversion md) p
-                      let finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions pandoc'
+                      -- Repeated citations in generated fragments receive the same metadata ID.
+                      -- Disambiguate after all ID-producing transforms, including the header.
+                      let finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions $ identUniquefy pandoc'
 
                       when (length (urlEncode u') > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
                                                           putStrLn ("Was: " ++ urlEncode u' ++ " but truncated to: " ++ take C.annotationURLPreviewLength u' ++ "; (check that the truncated file name is still unique, otherwise some popups will be wrong)"))
@@ -703,8 +705,8 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
            link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK: force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
              -- NOTE: 'data-id-ref' is no longer used to provide '/ref/$ID' URLs in popup title-bars due to confusion and bad mobile UX, and currently has no function. I do still want to expose the /ref/ functionality to the reader *somehow*, just don't yet know how...
              Link (lid', [if null abst then "link-annotated-partial" else "link-annotated"], ("id-ref",lid):values) [RawInline (Format "html") (T.pack tle')] (T.pack f,"")
-           -- make sure every abstract is wrapped in paragraph tags for proper rendering:
-           abst' = if null abst || anyPrefix abst ["<p>", "<ul", "<ol", "<h2", "<h3", "<bl", "<figure", "<div"] then abst else "<p>" ++ abst ++ "</p>"
+           -- Wrap inline abstracts without nesting block HTML inside a paragraph.
+           abst' = wrapInlineHTMLInParagraph abst
        in
          map Para
           ([[link]

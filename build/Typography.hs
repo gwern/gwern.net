@@ -16,16 +16,17 @@ module Typography (linebreakingTransform, typographyTransformTemporary, typesetH
 import Control.Monad.State.Lazy (evalState, get, modify, put, State)
 import Data.Char (isPunctuation, isSpace, toLower, toUpper)
 import Data.List (isPrefixOf, isSuffixOf)
-import qualified Data.Text as T (append, concat, pack, unpack, replace, splitOn, strip, Text, head, null, take, takeEnd)
+import qualified Data.Text as T (append, concat, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import qualified Data.Map.Strict as M (empty, insert, lookup, Map)
+import qualified Data.Set as Set (fromList, insert, member, union, Set)
 import Text.Read (readMaybe)
 
 import Data.Text.Titlecase (titlecase)
 
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
-import Text.Pandoc (Format(Format), Inline(..), Block(..), Caption(Caption), Pandoc(Pandoc), nullAttr, readerExtensions, runPure, readHtml, def, runPure, writeHtml5String, pandocExtensions, nullMeta)
+import Text.Pandoc (Format(Format), Inline(..), Block(..), Attr, Caption(Caption), TableHead(..), TableBody(..), TableFoot(..), Row(..), Cell(..), Pandoc(Pandoc), nullAttr, readerExtensions, runPure, readHtml, def, runPure, writeHtml5String, pandocExtensions, nullMeta)
 import Text.Pandoc.Walk (walk, walkM, query)
 
 import Debug.Trace (trace)
@@ -74,6 +75,7 @@ typographyTransformPermanent = let year = CM.currentYear in
                         walk (citefyInline year) .
                         walk figureCaptionLinebreak .
                         walk mergeSpaces .
+                        walk texLogotypeInline . -- before mergeSpaces combines words; never rewrite HTML attributes or Code
                         parseRawAllClean -- clean up all anonymous or empty spans/divs so we have a clean AST to rewrite
 
 
@@ -94,6 +96,26 @@ mergeBlockquotes (x : rest)                           = x : mergeBlockquotes res
 
 linebreakingTransform :: Pandoc -> Pandoc
 linebreakingTransform = walk (breakSlashes . breakEquals)
+
+-- Mark up TeX names in ordinary text, not raw HTML strings: the latter corrupts
+-- quoted title/alt attributes. Retain surrounding punctuation (eg. "TeX," or
+-- "(LaTeX)") without matching unrelated words such as "TeXbook".
+texLogotypeInline :: Inline -> Inline
+texLogotypeInline original@(Str text) = findLogo logos
+ where
+  (leading, word) = T.span isPunctuation text
+  logos = [("LaTeX", Span ("", ["logotype-latex"], [])
+              [Str "L", Span ("", ["logotype-latex-a"], []) [Str "a"],
+               Str "T", Span ("", ["logotype-latex-e"], []) [Str "e"], Str "X"]),
+           ("TeX", Span ("", ["logotype-tex"], []) [Str "T", Subscript [Str "e"], Str "X"])]
+  findLogo [] = original
+  findLogo ((name, logo):rest) = case T.stripPrefix name word of
+    Just suffix | T.null suffix || isPunctuation (T.head suffix) ->
+      case [Str leading | not $ T.null leading] ++ [logo] ++ [Str suffix | not $ T.null suffix] of
+        [inline] -> inline
+        inlines  -> Span nullAttr inlines
+    _ -> findLogo rest
+texLogotypeInline original = original
 
 -- Allow the source Markdown for abstracts to be written as ordinary block content:
 --
@@ -311,20 +333,58 @@ rulersCycle modulus doc = evalState (walkM addHrNth doc) 0
          return $ Div ("", [nthClass], []) [HorizontalRule]
        addHrNth x = return x
 
--- Walk a document, and de-duplicate overlapping IDs by appending "-n" for the nth use. This should not be used on regular content pages, where duplicate links should either be de-linked (replaced by a within-page anchor link, say) or given unique IDs by hand. This is useful for auto-generated pages like link-bibliographies or tags, where arbitrarily many different annotations will be inserted and it would be difficult or impossible to remove duplicates or override. So, somewhat analogous to `gensym`, we walk the doc and simply assign new IDs on demand.
+-- Give repeated link IDs unused "-n" suffixes in generated annotations, directories,
+-- and bibliographies. Reserve all original IDs before walking: [foo, foo, foo-2]
+-- must become [foo, foo-3, foo-2]. Non-link anchors take precedence, so a citation
+-- cannot steal a heading/image/span/table ID. Keep the first link ID otherwise;
+-- leave destinations, other attributes, and non-link anchors unchanged.
+-- Do not use this on ordinary content pages, whose duplicate citations should
+-- still be reported for editorial repair. Raw HTML IDs are reserved, not rewritten.
 identUniquefy :: Pandoc -> Pandoc
-identUniquefy doc = evalState (walkM addIdentNth doc) M.empty
- where addIdentNth :: Inline -> State (M.Map T.Text Int) Inline
+identUniquefy doc = evalState (walkM addIdentNth doc) (protected, M.empty)
+ where protected = Set.fromList $ query nonLinkInlineIDs doc ++ query blockIDs doc
+       reserved = Set.union protected $ Set.fromList $ query linkIDs doc
+       addIdentNth :: Inline -> State (Set.Set T.Text, M.Map T.Text Int) Inline
        addIdentNth x@(Link ("",_,_) _ _) = return x
-       addIdentNth x@(Link (ident,b,c) d (e,f)) = do
-         db <- get
-         case M.lookup ident db of
-           Nothing    -> do put (M.insert ident 1 db)
-                            return x
-           Just count -> do put (M.insert ident (count + 1) db)
-                            return $ Link (ident `T.append` "-" `T.append` T.pack (show (count + 1)),
-                                            b,c) d (e,f)
+       addIdentNth x@(Link (ident,classes,kvs) label target) = do
+         (used, next) <- get
+         if not (ident `Set.member` used)
+           then do put (Set.insert ident used, next)
+                   return x
+           else do let start = maybe 2 id $ M.lookup ident next
+                       available n = let candidate = ident `T.append` "-" `T.append` T.pack (show n)
+                                     in if candidate `Set.member` reserved || candidate `Set.member` used
+                                          then available (n + 1)
+                                          else (candidate, n + 1)
+                       (fresh, following) = available start
+                   put (Set.insert fresh used, M.insert ident following next)
+                   return $ Link (fresh,classes,kvs) label target
        addIdentNth x = return x
+
+       attrIDs :: Attr -> [T.Text]
+       attrIDs (ident,_,_) = [ident | not (T.null ident)]
+       linkIDs :: Inline -> [T.Text]
+       linkIDs (Link attr _ _) = attrIDs attr
+       linkIDs _ = []
+       nonLinkInlineIDs :: Inline -> [T.Text]
+       nonLinkInlineIDs (Code attr _) = attrIDs attr
+       nonLinkInlineIDs (Image attr _ _) = attrIDs attr
+       nonLinkInlineIDs (Span attr _) = attrIDs attr
+       nonLinkInlineIDs (RawInline (Format "html") html) = rawIDs html
+       nonLinkInlineIDs _ = []
+       blockIDs :: Block -> [T.Text]
+       blockIDs (Header _ attr _) = attrIDs attr
+       blockIDs (CodeBlock attr _) = attrIDs attr
+       blockIDs (Div attr _) = attrIDs attr
+       blockIDs (Figure attr _ _) = attrIDs attr
+       blockIDs (Table attr _ _ (TableHead headAttr headRows) bodies (TableFoot footAttr footRows)) =
+         concatMap attrIDs [attr,headAttr,footAttr] ++ concatMap rowIDs (headRows ++ footRows) ++
+         concatMap (\(TableBody bodyAttr _ rows cells) -> attrIDs bodyAttr ++ concatMap rowIDs (rows ++ cells)) bodies
+       blockIDs (RawBlock (Format "html") html) = rawIDs html
+       blockIDs _ = []
+       rowIDs (Row attr cells) = attrIDs attr ++ concatMap (\(Cell cellAttr _ _ _ _) -> attrIDs cellAttr) cells
+       rawIDs html = [ident | TagOpen _ attrs <- parseTags html,
+                             (key,ident) <- attrs, map toLower (T.unpack key) == "id", not (T.null ident)]
 
 -- rewrite a string (presumably an annotation title) into a mixed-case 'title case'
 -- https://en.wikipedia.org/wiki/Title_case as we expect from headlines/titles

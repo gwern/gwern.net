@@ -33,16 +33,18 @@ def check(root):
     executions = [(command, label) for command, label in checks
                   if re.search(r'\bghc\s', command) and re.search(r'\s-e\s', command)]
     expected_suites = {'TestHost.hs', 'FigureCaptionTest.hs', 'ImageHTMLTest.hs',
-                       'ImageDimensionsTest.hs', 'MetadataEditTest.hs'}
+                       'ImageDimensionsTest.hs', 'MetadataEditTest.hs', 'TestIdentUniquefy.hs',
+                       'TeXLogotypeTest.hs', 'AnnotationBlockTest.hs'}
     suites = [re.findall(r'([A-Za-z]+\.hs)\b', command) for command, _ in executions]
-    require(len(executions) == 5 and all(len(files) == 1 for files in suites) and
+    require(len(executions) == len(expected_suites) and all(len(files) == 1 for files in suites) and
             {files[0] for files in suites} == expected_suites,
             f'Functionality regression coverage changed: {suites!r}')
     typechecks = [(command, label) for command, label in checks if '-fno-code' in command]
     require(len(typechecks) == 1, 'Expected one standalone Haskell typecheck command')
     require('GenerateDirectoryTest.hs' not in source, 'Stale missing GenerateDirectoryTest reference')
-    for name in sorted(expected_suites - {'TestHost.hs'}):
-        test = (root / 'build/test' / name).read_text()
+    top_level = {'TestHost.hs', 'TestIdentUniquefy.hs'}
+    for name in sorted(expected_suites):
+        test = (root / ('build' if name in top_level else 'build/test') / name).read_text()
         require(not re.search(r'\bputStrLn\s+"[^"\n]*\b(?:passed|success)[^"\n]*"', test, re.I),
                 f'{name} still prints a success banner')
 
@@ -66,8 +68,8 @@ if mode != 'success':
 sys.exit({'success': 0, 'warning': 0, 'assertion': 7, 'compiler': 8}[mode])
 ''')
         fake.chmod(0o755)
-        fixtures = ['static/build/TestHost.hs'] + [f'static/build/test/{name}'
-                    for name in sorted(expected_suites - {'TestHost.hs'})]
+        fixtures = [f'static/build/{name}' for name in sorted(top_level)] + [f'static/build/test/{name}'
+                    for name in sorted(expected_suites - top_level)]
         fixtures.append('static/build/test/odd name [literal]*.hs')
         for name in fixtures:
             path = here / name

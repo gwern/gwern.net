@@ -260,6 +260,25 @@ isHTMLVoidTag :: String -> Bool
 isHTMLVoidTag name = map toLower name `elem`
   ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
 
+-- Add the paragraph required by annotation styling only to bare inline content.
+-- Classify tags without reserializing: poem indentation, attributes, entities,
+-- and other raw source bytes must survive unchanged. Check the whole fragment,
+-- since an inline introduction can precede a block. This conservative list
+-- includes block containers and list/table children; it is not an HTML validator.
+wrapInlineHTMLInParagraph :: String -> String
+wrapInlineHTMLInParagraph html
+  | all isSpace html || any blockElement (parseTags html) = html
+  | otherwise = "<p>" ++ html ++ "</p>"
+  where
+    blockElement (TagOpen name _) = map toLower name `elem`
+      [ "address", "article", "aside", "blockquote", "caption", "col", "colgroup"
+      , "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption"
+      , "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6"
+      , "header", "hgroup", "hr", "li", "main", "menu", "nav", "ol", "p", "pre"
+      , "search", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul"
+      ]
+    blockElement _ = False
+
 -- Markdown's HTML extension can split one HTML element across several RawBlock or
 -- RawInline nodes. Reading an opening tag in isolation lets Pandoc close it early:
 -- <figure> becomes an empty Figure, followed later by an orphan </figure>. Preserve

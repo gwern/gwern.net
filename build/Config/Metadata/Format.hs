@@ -1425,10 +1425,8 @@ htmlRewriteFixed =
          , (" level-k", " level-<em>k</em>")
          , ("<em>b</em> = ", "β = ")
          , (" ", " ")
-         , (" LaTeX", " <span class=\"logotype-latex\">L<span class=\"logotype-latex-a\">a</span>T<span class=\"logotype-latex-e\">e</span>X</span>")
-         , (">LaTeX</a>", "><span class=\"logotype-latex\">L<span class=\"logotype-latex-a\">a</span>T<span class=\"logotype-latex-e\">e</span>X</span></a>")
-         , (" TeX", " <span class=\"logotype-tex\">T<sub>e</sub>X</span>")
-         , (">TeX</a>", "><span class=\"logotype-tex\">T<sub>e</sub>X</span></a>")
+         -- TeX/LaTeX logos are added to text in Typography.texLogotypeInline.
+         -- HTML-wide replacements here also inserted unescaped markup into title/alt attributes.
          , ("DALL-E", "DALL·E")
          -- many uses of 'approximately' are weasel-wordy which add nothing whatsoever semantically, so we can drop the '~':
          , ("~linearly", "linearly")

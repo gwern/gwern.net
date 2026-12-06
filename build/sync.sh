@@ -2069,6 +2069,13 @@ cleanClasses () {
     λ() { ghc -ignore-dot-ghci -v0 -Wall -Werror -istatic/build/ ./static/build/test/MetadataEditTest.hs -e 'main'; }
     wrap λ "GTX miscellaneous metadata editing regressions?"
 
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/TestIdentUniquefy.hs -e 'TestIdentUniquefy.testIdentUniquefy'; }
+    wrap λ "Generated annotation identifier regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/TeXLogotypeTest.hs -e 'main'; }
+    wrap λ "TeX typography and HTML attribute regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/AnnotationBlockTest.hs -e 'main'; }
+    wrap λ "Annotation block wrapper regressions?"
+
     λ() { python3 ./static/build/test/quiet-sync.py; }
     wrap λ "Quiet regression-runner output?"
 

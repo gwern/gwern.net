@@ -40,6 +40,7 @@ import Metadata.Author (authorCollapseTest, cleanAuthorsTest, extractTwitterUser
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
 import TestHost (testHost)
+import TestIdentUniquefy (testIdentUniquefy)
 
 -- test the tests as configuration files for duplicates etc.:
 import qualified Config.GenerateSimilar (blackListURLs)
@@ -257,6 +258,7 @@ testAll = do Config.Misc.cd
 
              printGreen ("Testing URL host diagnostics…" :: String)
              testHost
+             testIdentUniquefy
 
              unless (null annotationWorthWritingTest) $ printRed ("Annotation fragment eligibility has errors in: " ++ show annotationWorthWritingTest)
 
