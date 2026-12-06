@@ -111,7 +111,8 @@ keep a positive display height and their exact source aspect ratio; invalid or
 missing image dimensions fail with the image path and ImageMagick output.
 It exercises both HTML images and Pandoc links, including lazy serialization,
 using temporary local fixtures and a fake `identify` executable. No network or
-ImageMagick installation is needed. Run it from the static repository:
+ImageMagick installation is needed. The real `img/icon/yud.svg` also checks
+fractional viewBoxes and exact SVG aspect ratios. Run it from the static repository:
 
 ```bash
 set -e

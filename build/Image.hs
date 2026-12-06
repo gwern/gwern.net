@@ -3,7 +3,7 @@
 -- TODO: warn on image filenames with whitespace in them!
 module Image where
 
-import Control.Monad (void, when, unless)
+import Control.Monad (void, when, unless, guard)
 import Data.ByteString.Lazy.Char8 as B8 (unpack)
 import Data.Char (isDigit, toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub, nubBy, sort)
@@ -12,6 +12,7 @@ import qualified Data.Map as M
 import Data.Ratio as R (denominator, numerator, (%))
 import Data.Time.Clock (diffUTCTime, getCurrentTime, nominalDay)
 import Network.HTTP (urlDecode)
+import Numeric (readFloat)
 import System.Directory (doesFileExist, getModificationTime, removeFile)
 import System.Exit (ExitCode(ExitFailure))
 import System.FilePath (takeExtension)
@@ -274,8 +275,9 @@ outlineImageInline x = return x
 -- Note that for animated GIFs, 'identify' returns width/height for each frame of the GIF, which in
 -- most cases will all be the same, so we take the first line of whatever dimensions 'identify' returns.
 --
--- For an SVG, there is in fact a 'width' and 'height', set in the 'viewbox', like `<svg xmlns="https://www.w3.org/2000/svg" viewBox="0 0 1200 830">`.
--- This doesn't mean the same thing as in a raster image because that's the point of vector graphics, but this does still tell us useful things like the aspect ratio (in this case, 1200 / 830 = 1.44578).
+-- SVG viewBox coordinates are arbitrary user units, not raster pixels. Read a
+-- viewBox-only SVG directly: identify can round valid subunit extents to 0x0
+-- (or 1x1), losing the aspect ratio. Explicit viewport sizes still use identify.
 imageMagickDimensions :: FilePath -> IO (String,String)
 imageMagickDimensions f = do
   (height,width) <- imageMagickDimensionsInt f
@@ -295,18 +297,67 @@ imageMagickDimensionsInt f =
   in do
     exists <- doesFileExist f''
     unless exists $ failDimensions "file does not exist"
-    (status,err,bs) <- runShellCommand "./" Nothing "identify" ["-ping", "-format", "%h %w\n", f'']
-    let raw = B8.unpack bs
-        details = "; stdout=" ++ show raw ++ "; stderr=" ++ show (B8.unpack err)
-    case status of
-      ExitFailure exit -> failDimensions $ "identify exited " ++ show exit ++ details
-      _ -> case mapM readMaybe (words $ takeWhile (/='\n') raw) :: Maybe [Integer] of
-        Just [height,width] | all (\n -> n > 0 && n <= toInteger (maxBound :: Int)) [height,width] -> do
-          when (width >= 2800 * height) $
-            hPutStrLn stderr $ context ++ "; dimensions " ++ show width ++ "x" ++ show height ++
-              "; resizing to 1400px would round height to zero; keeping at least one display pixel"
-          return (fromInteger height,fromInteger width)
-        _ -> failDimensions $ "expected two positive Int-sized dimensions (height width)" ++ details
+    svg <- if map toLower (takeExtension f'') == ".svg"
+           then svgViewBoxDimensions <$> readFile f'' else return Nothing
+    case svg of
+      Just dimensions -> return dimensions
+      Nothing -> do
+        (status,err,bs) <- runShellCommand "./" Nothing "identify" ["-ping", "-format", "%h %w\n", f'']
+        let raw = B8.unpack bs
+            details = "; stdout=" ++ show raw ++ "; stderr=" ++ show (B8.unpack err)
+        case status of
+          ExitFailure exit -> failDimensions $ "identify exited " ++ show exit ++ details
+          _ -> case mapM readMaybe (words $ takeWhile (/='\n') raw) :: Maybe [Integer] of
+            Just [height,width] | all (\n -> n > 0 && n <= toInteger (maxBound :: Int)) [height,width] -> do
+              when (width >= 2800 * height) $
+                hPutStrLn stderr $ context ++ "; dimensions " ++ show width ++ "x" ++ show height ++
+                  "; resizing to 1400px would round height to zero; keeping at least one display pixel"
+              return (fromInteger height,fromInteger width)
+            _ -> failDimensions $ "expected two positive Int-sized dimensions (height width)" ++ details
+
+-- Return (height,width), preserving ordinary integral viewBoxes. Fractional
+-- viewBoxes get exact proportional integers for the existing sizing API and
+-- frontend's integer data-aspect-ratio syntax, not invented raster dimensions.
+-- For example, yud.svg's 0.16976x0.26755 becomes 16976x26755.
+-- Do not replace an explicit viewport (which may letterbox the viewBox), or
+-- attempt to resolve CSS sizes here. Those cases retain the identify path.
+svgViewBoxDimensions :: String -> Maybe (Int,Int)
+svgViewBoxDimensions source = do
+  (name,attributes) <- listToMaybe [(n,as) | TagOpen n as <- parseTags source,
+                                           not (any (`isPrefixOf` n) ["?","!"])]
+  guard $ name == "svg" && all (\key -> isNothing $ lookup key attributes) ["width","height","style"]
+  box <- lookup "viewBox" attributes
+  [_,_,width,height] <- mapM svgNumber $ words $ map (\c -> if c == ',' then ' ' else c) box
+  guard $ width > 0 && height > 0
+  let integral = R.denominator width == 1 && R.denominator height == 1
+      ratio = width / height
+      w = if integral then R.numerator width else R.numerator ratio
+      h = if integral then R.numerator height else R.denominator ratio
+  guard $ all (<= toInteger (maxBound :: Int)) [h,w]
+  return (fromInteger h,fromInteger w)
+
+-- SVG numbers allow .5, 1., leading signs and scientific notation. Parse as
+-- Rational directly, avoiding binary floating-point rounding. Bound numeric
+-- input before exponentiation; absurd exponents fall back to identify.
+svgNumber :: String -> Maybe Rational
+svgNumber token = do
+  guard $ length token <= 256
+  let (sign,unsigned) = case token of
+        '-':rest -> (-1,rest)
+        '+':rest -> (1,rest)
+        _ -> (1,token)
+      (mantissa,exponentPart) = break (`elem` ("eE" :: String)) unsigned
+      leading = if "." `isPrefixOf` mantissa then '0':mantissa else mantissa
+      normalized = if "." `isSuffixOf` leading then leading ++ "0" else leading
+  guard $ any isDigit mantissa
+  case exponentPart of
+    [] -> return ()
+    _:exponentText -> do
+      exponentValue <- readMaybe $ case exponentText of '+':rest -> rest; _ -> exponentText
+      guard $ abs (exponentValue :: Integer) <= 1024
+  case readFloat (normalized ++ exponentPart) of
+    [(value,"")] -> return $ sign * value
+    _ -> Nothing
 
 -- FASTER HTML RENDERING BY STATICLY SPECIFYING ALL IMAGE DIMENSIONS
 -- read HTML string with TagSoup, process `<img>` tags to read the file's dimensions, and hardwire them;

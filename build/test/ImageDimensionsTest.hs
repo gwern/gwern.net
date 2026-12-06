@@ -5,10 +5,10 @@
 module Main (main) where
 
 import Control.Exception (SomeException, bracket, bracket_, evaluate, try)
-import Control.Monad (forM_, unless, void)
+import Control.Monad (filterM, forM_, unless, void)
 import Data.List (isInfixOf)
 import qualified Data.Text as T
-import System.Directory (createDirectory, getPermissions, setPermissions,
+import System.Directory (createDirectory, doesFileExist, getPermissions, setPermissions,
                          executable, withCurrentDirectory)
 import System.Environment (getEnv, setEnv)
 import System.FilePath ((</>))
@@ -19,7 +19,7 @@ import Text.HTML.TagSoup (Tag(..))
 import Text.Pandoc (Inline(..))
 
 import Image (addImgDimensions, imageLinkHeightWidthSet, imageMagickDimensions,
-              imageMagickDimensionsInt, sizeAspectRatioKV, staticImg)
+              imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
 
 assert :: String -> Bool -> IO ()
 assert label ok = unless ok $ error ("FAIL: " ++ label)
@@ -51,6 +51,16 @@ expectFailure label pieces action = do
 main :: IO ()
 main = do
   pureDimensions
+  pureSVGDimensions
+  -- Keep the real regression asset in the test: its valid fractional coordinate
+  -- system has produced both 0x0 and 1x1 from different identify installations.
+  -- Standalone tests, sync.sh and Cabal run from static/, wiki/ and static/build/.
+  assetPaths <- filterM doesFileExist ["img/icon/yud.svg", "static/img/icon/yud.svg", "../img/icon/yud.svg"]
+  yudSVG <- case assetPaths of
+    path:_ -> readFile path
+    [] -> error "Cannot find the real yud.svg regression asset from this working directory"
+  assert "real yud asset retains its exact viewBox ratio" $
+    svgViewBoxDimensions yudSVG == Just (26755,16976)
   withSystemTempDirectory "image-dimensions-test" $ \directory -> do
     let bin = directory </> "bin"
         identify = bin </> "identify"
@@ -63,10 +73,13 @@ main = do
            "zero.png", "negative.png", "empty.png", "malformed.png", "overflow.png",
            "identify-fail.png", "movie.mp4", "movie.mp4-poster.jpg", "no-poster.mp4"] $ \name ->
       writeFile (directory </> "doc" </> name) ""
+    writeFile (directory </> "doc" </> "yud.svg") yudSVG
+    writeFile (directory </> "doc" </> "explicit.svg")
+      "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100px\" height=\"50px\" viewBox=\"0 0 1 1\"></svg>"
     oldPath <- getEnv "PATH"
     (_,warnings) <- captureStderr $
       bracket_ (setEnv "PATH" (bin ++ ":" ++ oldPath)) (setEnv "PATH" oldPath) $
-        withCurrentDirectory directory ioDimensions
+        withCurrentDirectory directory (ioDimensions >> ioSVGDimensions)
     forM_ ["doc/wide.png", "2800x1", "doc/wider.png", "3000x1"] $ \piece ->
       assert ("thin-image warning identifies " ++ piece) $ piece `isInfixOf` warnings
   putStrLn "Image dimension and path-diagnostic regression tests passed."
@@ -106,6 +119,66 @@ pureDimensions = do
   forM_ [(0,200),(100,0),(-1,200),(100,-1)] $ \(width,height) ->
     expectFailure "invalid pure dimensions" ["sizeAspectRatioKV",show width,show height] $
       pure $ sizeAspectRatioKV width height
+
+pureSVGDimensions :: IO ()
+pureSVGDimensions = do
+  forM_ [("0 0 0.16976 0.26755", (26755,16976)),
+         ("0 0 1200 830", (830,1200)),
+         ("-1.5,+2,1e-4,2.5E-4", (5,2)),
+         ("0 0 .5 .25", (1,2)),
+         ("0 0 +2. 3.", (3,2)),
+         ("0 0 +.5E+1 2.5", (1,2)),
+         ("0 0 2.e-1 3.e-1", (3,2)),
+         ("0 0 1e-400 2e-400", (2,1))] $ \(viewBox,dimensions) ->
+    assert ("exact SVG viewBox: " ++ viewBox) $
+      svgViewBoxDimensions ("<svg viewBox=\"" ++ viewBox ++ "\"></svg>") == Just dimensions
+  assert "XML declaration and comment precede the SVG root" $
+    svgViewBoxDimensions "<?xml version=\"1.0\"?><!-- icon --><svg viewBox=\"0 0 3 4\"/>" == Just (4,3)
+  assert "nested SVG does not replace outer dimensions" $
+    svgViewBoxDimensions "<svg viewBox=\"0 0 10 20\"><svg viewBox=\"0 0 1 1\"/></svg>" == Just (20,10)
+  assert "nested viewBox is not an outer viewport" $
+    svgViewBoxDimensions "<svg><svg viewBox=\"0 0 1 1\"/></svg>" == Nothing
+  assert "non-SVG document root is not an SVG viewport" $
+    svgViewBoxDimensions "<div><svg viewBox=\"0 0 1 1\"/></div>" == Nothing
+  forM_ ["width=\"100\" height=\"50\"", "width=\"1in\"", "height=\"50%\"",
+         "width=\"0\" height=\"0\"", "style=\"width: 100px; height: 50px\""] $ \viewport ->
+    assert ("explicit SVG viewport defers to identify: " ++ viewport) $
+      svgViewBoxDimensions ("<svg " ++ viewport ++ " viewBox=\"0 0 1 1\"/>") == Nothing
+  let tooLarge = show (toInteger (maxBound :: Int) + 1)
+  forM_ ["", "0 0 1", "0 0 1 2 3", "0 0 0 1", "0 0 1 0", "0 0 -1 2",
+         ". 0 1 2", "0 .e1 1 2",
+         "0 0 NaN 1", "0 0 1 Infinity", "0 0 2px 1", "0 0 1e1025 2e1025",
+         "0 0 " ++ tooLarge ++ " 1", "0 0 1e-30 1.1"] $ \viewBox ->
+    assert ("invalid or unrepresentable SVG viewBox is rejected: " ++ viewBox) $
+      svgViewBoxDimensions ("<svg viewBox=\"" ++ viewBox ++ "\"/>") == Nothing
+
+ioSVGDimensions :: IO ()
+ioSVGDimensions = do
+  -- The fake identify rejects yud.svg, so these calls prove that SVG coordinate
+  -- dimensions bypass raster probing instead of depending on its 0x0/1x1 result.
+  dimensions <- imageMagickDimensions "/doc/yud.svg"
+  assert "real fractional SVG gets positive proportional dimensions" $
+    dimensions == ("26755","16976")
+  html <- addImgDimensions "<figure><img src=\"/doc/yud.svg\"></figure>"
+  forceShown html
+  assert "SVG HTML preserves exact non-square viewBox ratio" $
+    "data-aspect-ratio=\"16976 / 26755\"" `isInfixOf` html
+  link <- imageLinkHeightWidthSet $ Link ("",[],[]) [Str "yud"] ("/doc/yud.svg","")
+  forceShown link
+  case link of
+    Link (_,_,attributes) _ _ -> do
+      assert "SVG popup link preserves exact viewBox ratio" $
+        lookup "data-aspect-ratio" attributes == Just "16976 / 26755"
+      assert "SVG popup link uses positive proxy dimensions" $
+        lookup "image-width" attributes == Just "16976" && lookup "image-height" attributes == Just "26755"
+    _ -> error "imageLinkHeightWidthSet changed the SVG inline type"
+  explicit <- imageMagickDimensions "/doc/explicit.svg"
+  assert "explicit SVG viewport dimensions take precedence over square viewBox" $
+    explicit == ("50","100")
+  explicitHTML <- addImgDimensions "<img src=\"/doc/explicit.svg\">"
+  forceShown explicitHTML
+  assert "explicit SVG viewport ratio survives HTML rendering" $
+    "data-aspect-ratio=\"2 / 1\"" `isInfixOf` explicitHTML
 
 ioDimensions :: IO ()
 ioDimensions = do
@@ -170,6 +243,7 @@ fakeIdentify = unlines
   , "  */tall.png) printf '3000 1\\n' ;;"
   , "  */animated.gif) printf '10 20\\n5 7\\n' ;;"
   , "  */movie.mp4-poster.jpg) printf '90 160\\n' ;;"
+  , "  */explicit.svg) printf '50 100\\n' ;;"
   , "  */zero.png) printf '0 1200\\n' ;;"
   , "  */negative.png) printf '1 -7\\n' ;;"
   , "  */empty.png) printf 'empty diagnostic\\n' >&2 ;;"
