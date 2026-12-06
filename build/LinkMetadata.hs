@@ -13,6 +13,7 @@ License: CC-0
 module LinkMetadata (addPageLinkWalk, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
+import Control.Exception (onException)
 
 import Data.Char (isPunctuation, isNumber)
 import Data.Maybe (fromMaybe)
@@ -27,6 +28,7 @@ import Network.HTTP (urlEncode)
 import Network.URI (isURIReference)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
 import System.FilePath (takeDirectory, takeFileName, takeExtension)
+import System.IO (hPutStrLn, stderr)
 import Text.Pandoc (Inline(Link, Span),
                     writeHtml5String, runPure,
                     nullAttr, nullMeta, Attr, Target,
@@ -421,10 +423,12 @@ annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars 
 writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()
 writeAnnotationFragments am md sizes writeOnlyMissing =
   do let ml = M.toList md
+         writeFragment (url,item) = writeAnnotationFragment am md sizes writeOnlyMissing url item
+           `onException` hPutStrLn stderr ("LinkMetadata.writeAnnotationFragment: while writing annotation for " ++ show url)
      -- first pass: process all possible partials, so they are written out & on-disk for the` getAnnotationLinkCheck` in `addHasAnnotation`
-     mapM_ (uncurry $ writeAnnotationFragment am md sizes writeOnlyMissing) $ filter (\(_,(_,_,_,_,_,_,abst)) -> length abst <= CM.minimumAnnotationLength) ml
+     mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> length abst <= CM.minimumAnnotationLength) ml
      -- second pass: process all possible annotations. (This is awkward but without building in a whole dependency system or a global database or keeping the per-annotation processing, it's hard to see how to ensure no race condition with the annotation checking.)
-     mapM_ (uncurry $ writeAnnotationFragment am md sizes writeOnlyMissing) ml
+     mapM_ writeFragment ml
 writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> Path -> MetadataItem -> IO ()
 writeAnnotationFragment _ _ sdb _ u ("","","",_,[],[],"")
   | M.lookup (linkCanonicalize u) sdb == Nothing = return ()

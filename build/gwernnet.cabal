@@ -212,6 +212,13 @@ test-suite html-serialization-tests
   hs-source-dirs: test
   build-depends: gwernnet
 
+test-suite image-dimension-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: ImageDimensionsTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
 test-suite metadata-edit-tests
   import: gwern-common
   type: exitcode-stdio-1.0

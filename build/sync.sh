@@ -2058,6 +2058,8 @@ cleanClasses () {
     wrap λ "Visible figure-caption paragraph regressions?"
     λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageHTMLTest.hs -e 'main'; }
     wrap λ "Image HTML serialization and persisted inversion regressions?"
+    λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageDimensionsTest.hs -e 'main'; }
+    wrap λ "Image dimension validation and extreme aspect-ratio regressions?"
     λ() { python3 ./static/build/test/range-lints.py; }
     wrap λ "Range-lint regressions?"
     λ() { python3 ./static/build/test/content-fixtures.py .; }

@@ -106,6 +106,18 @@ after regeneration. No GTX edits are needed.
 
 ## Persisted image inversion
 
+`ImageDimensionsTest.hs` checks image sizing separately: valid narrow strips
+keep a positive display height and their exact source aspect ratio; invalid or
+missing image dimensions fail with the image path and ImageMagick output.
+It exercises both HTML images and Pandoc links, including lazy serialization,
+using temporary local fixtures and a fake `identify` executable. No network or
+ImageMagick installation is needed. Run it from the static repository:
+
+```bash
+set -e
+ghc -package random -Wall -Werror -ibuild build/test/ImageDimensionsTest.hs -e 'main'
+```
+
 `ImageHTMLTest.hs` tests both the HTML serializer and production GTX inversion
 lookups. It covers canonical `True`/`False` and case-insensitive reading, false judgments
 blocking runtime classification, explicit per-use class precedence, replacement
