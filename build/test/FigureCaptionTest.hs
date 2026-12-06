@@ -13,7 +13,7 @@ import Text.Pandoc.Walk (query)
 import Typography (typesetHtmlFieldPermanent, typographyTransformTemporary)
 import Utils (safeHtmlWriterOptions)
 
--- Run from static: ghc -package random -Wall -Werror -ibuild build/test/FigureCaptionTest.hs -e 'main'
+-- Run from static: ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/FigureCaptionTest.hs -e 'main'
 -- Fixtures are the original GTX figures from arxiv.org/abs/2301.10309#google,
 -- retrieved from metadata/half.gtx on 2026-12-03; no live requests are needed.
 assert :: String -> Bool -> IO ()
@@ -167,4 +167,3 @@ main = do
   assert "ordinary inline images are untouched" $ typographyTransformTemporary inlineImage == inlineImage
   let ordinary = Pandoc nullMeta [Para complete]
   assert "ordinary prose with caption-like formatting is untouched" $ typographyTransformTemporary ordinary == ordinary
-  putStrLn "Figure caption regression tests passed."

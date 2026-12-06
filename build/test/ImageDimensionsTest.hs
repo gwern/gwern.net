@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
--- Run from static: ghc -package random -Wall -Werror -ibuild build/test/ImageDimensionsTest.hs -e 'main'
+-- Run from static: ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/ImageDimensionsTest.hs -e 'main'
 -- Fake identify responses exercise the production IO paths without real images
 -- or network requests. Fully render the results: the old ratio failure was lazy.
 module Main (main) where
@@ -82,7 +82,6 @@ main = do
         withCurrentDirectory directory (ioDimensions >> ioSVGDimensions)
     forM_ ["doc/wide.png", "2800x1", "doc/wider.png", "3000x1"] $ \piece ->
       assert ("thin-image warning identifies " ++ piece) $ piece `isInfixOf` warnings
-  putStrLn "Image dimension and path-diagnostic regression tests passed."
 
 pureDimensions :: IO ()
 pureDimensions = do

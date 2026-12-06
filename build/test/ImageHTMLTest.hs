@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
--- Run from the static repository: runghc -ibuild build/test/ImageHTMLTest.hs
+-- Run from static: ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/ImageHTMLTest.hs -e 'main'
 -- No image files, ImageMagick processes, or network requests are needed.
 module Main where
 
@@ -52,7 +52,6 @@ main = do
   outputText <- addImgDimensions $ "<p title=\"A &amp; B\">&lt;col&gt; &amp; text</p>" ++ image
   assert "text and attribute entities remain escaped" $ "<p title=\"A &amp; B\">&lt;col&gt; &amp; text</p>" `isInfixOf` outputText
   inversionTests
-  putStrLn "HTML image serialization and metadata inversion regression tests passed."
 
 inversionTests :: IO ()
 inversionTests = do

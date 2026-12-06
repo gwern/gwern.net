@@ -5,12 +5,28 @@ existing standalone Haskell typechecks. `Test.testAll` also runs `TestHost`.
 Each check is quiet on success and prints diagnostics on failure; the focused
 commands exit nonzero, while `sync.sh` reports them through its usual `wrap`.
 
+Haskell expression checks use `-ignore-dot-ghci -v0`: local/user GHCi startup
+settings such as `:set +s +t` must not add timings or inferred types to sync
+logs. The suites print no success banners. Neither output stream is discarded
+or filtered, so warnings and failures (including assertions on stdout) still
+reach `wrap`. Standalone typechecks discover existing `.hs` files without
+requiring the removed `GenerateDirectoryTest.hs` fixture.
+
+`quiet-sync.py` executes the actual check commands and `wrap` against controlled
+compiler outcomes, checking silent success and visible diagnostics. It runs in
+slow sync and needs only Python 3 and Bash. To run it independently:
+
+```bash
+set -e
+python3 build/test/quiet-sync.py --verbose
+```
+
 Run them independently without building or deploying the site:
 
 ```bash
 set -e
 cd ~/wiki/static/build
-cabal exec -- ghc -Wall -Werror -i. TestHost.hs -e TestHost.testHost
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -i. TestHost.hs -e TestHost.testHost
 python3 test/range-lints.py --verbose
 python3 test/content-fixtures.py ../.. --verbose
 ```
@@ -82,7 +98,7 @@ From the `static` repository, run without a Cabal build directory:
 
 ```bash
 set -e
-ghc -package random -Wall -Werror -ibuild build/test/FigureCaptionTest.hs -e 'main'
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/FigureCaptionTest.hs -e 'main'
 ```
 
 The transform edits native Pandoc `Figure` captions, including HTML annotations
@@ -116,7 +132,7 @@ fractional viewBoxes and exact SVG aspect ratios. Run it from the static reposit
 
 ```bash
 set -e
-ghc -package random -Wall -Werror -ibuild build/test/ImageDimensionsTest.hs -e 'main'
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/ImageDimensionsTest.hs -e 'main'
 ```
 
 `ImageHTMLTest.hs` tests both the HTML serializer and production GTX inversion
@@ -129,7 +145,7 @@ ImageMagick processes, or API requests are needed. The slow sync checks run it.
 
 ```bash
 set -e
-ghc -package random -Wall -Werror -ibuild build/test/ImageHTMLTest.hs -e 'main'
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/ImageHTMLTest.hs -e 'main'
 ```
 
 After recording judgments and rebuilding the tools, regenerate annotation

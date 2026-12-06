@@ -3,7 +3,7 @@ module TestHost (testHost) where
 
 -- Exercise the real parser and its diagnostics, not just the empty result shared
 -- by valid relative URLs and malformed URLs. Run from build/:
---   cabal exec -- ghc -Wall -i. -e TestHost.testHost TestHost.hs
+--   ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -i. -e TestHost.testHost TestHost.hs
 -- Also run by Test.testAll. This named module compiles independently in sync.sh.
 
 import Control.DeepSeq (force)

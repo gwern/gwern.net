@@ -96,4 +96,3 @@ main = do
   mapM_ (\path -> assert ("invalid local path rejected: " ++ path) $
     isLeft $ localInvertFiles "/site" (Edit path "invert" (Just "True")))
     ["/doc/../other.png", "/doc/control\0.png"]
-  putStrLn "Metadata field edit regression tests passed."

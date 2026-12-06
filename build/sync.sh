@@ -2052,20 +2052,25 @@ cleanClasses () {
 
     bold "Running site functionality checks…"
     # Run regressions, not just the standalone Haskell typechecks below.
-    λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/TestHost.hs -e 'TestHost.testHost'; }
+    # Ignore interactive GHCi settings (+s/+t) and keep successful checks silent;
+    # leave both output streams intact so wrap reports all diagnostics.
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/TestHost.hs -e 'TestHost.testHost'; }
     wrap λ "Utils.host result/warning regressions?"
-    λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/test/FigureCaptionTest.hs -e 'main'; }
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/FigureCaptionTest.hs -e 'main'; }
     wrap λ "Visible figure-caption paragraph regressions?"
-    λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageHTMLTest.hs -e 'main'; }
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageHTMLTest.hs -e 'main'; }
     wrap λ "Image HTML serialization and persisted inversion regressions?"
-    λ() { ghc -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageDimensionsTest.hs -e 'main'; }
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageDimensionsTest.hs -e 'main'; }
     wrap λ "Image dimension validation and extreme aspect-ratio regressions?"
     λ() { python3 ./static/build/test/range-lints.py; }
     wrap λ "Range-lint regressions?"
     λ() { python3 ./static/build/test/content-fixtures.py .; }
     wrap λ "Lorem/Help content regressions?"
-    λ() { ghc -Wall -Werror -istatic/build/ ./static/build/test/MetadataEditTest.hs -e 'main'; }
+    λ() { ghc -ignore-dot-ghci -v0 -Wall -Werror -istatic/build/ ./static/build/test/MetadataEditTest.hs -e 'main'; }
     wrap λ "GTX miscellaneous metadata editing regressions?"
+
+    λ() { python3 ./static/build/test/quiet-sync.py; }
+    wrap λ "Quiet regression-runner output?"
 
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]'; }
@@ -2083,14 +2088,11 @@ cleanClasses () {
              gfv -e ' secs,' -e 'it :: [T.Text]' -e '[]' || true; }
     wrap λ "Site-of-the-day: check for recommendations?" &
 
-    # The directory fixture imports Main from generateDirectory.hs, which GHC cannot discover as Main.hs.
-    # Typecheck it with that explicit source; all other Haskell files retain their standalone checks.
+    # Typecheck the source files actually present; -v0 suppresses progress only.
     λ() {
         (cd ./static/build/ &&
-         find ./ -type f -name "*.hs" ! -path "./test/GenerateDirectoryTest.hs" \
-             -exec ghc -package random -package parallel -O0 -Wall -Werror -fno-code {} \; &&
-         ghc -package random -package parallel -O0 -Wall -Werror -fno-code \
-             app/generateDirectory.hs test/GenerateDirectoryTest.hs) >/dev/null
+         find ./ -type f -name "*.hs" \
+             -exec ghc -v0 -package random -package parallel -O0 -Wall -Werror -fno-code {} \;)
     }
     wrap λ "Test-compilation of all Haskell files in static/build: something fail?" &
 
