@@ -9,6 +9,25 @@
 
 set -e
 
+# 0. Skip digitally-signed PDFs entirely (eg. Docusign/Adobe Sign): any rewrite by ocrmypdf/Ghostscript/exiftool invalidates the embedded signature.
+# A real signature always has an uncompressed `/ByteRange` entry; `pdfsig` (Poppler) is a second opinion which also catches oddly-serialized ones.
+# Empty, not-yet-signed signature form fields do not count.
+is_signed_pdf () {
+    if grep --text --quiet --fixed-strings -e '/ByteRange' -- "$1"; then return 0; fi
+    if command -v pdfsig > /dev/null; then
+        local SIGS FIELDS UNSIGNED
+        SIGS=$(pdfsig -nocert "$1" 2> /dev/null || true)
+        FIELDS=$(echo "$SIGS"   | grep --count '^Signature #' || true)
+        UNSIGNED=$(echo "$SIGS" | grep --count 'is not signed' || true)
+        if (( FIELDS > UNSIGNED )); then return 0; fi
+    fi
+    return 1
+}
+if is_signed_pdf "$1"; then
+    echo "Skipping digitally-signed PDF (compression would invalidate the signature): $1" >&2
+    exit 0
+fi
+
 NORMALIZED="${1%.*}.pdf"
 if [ "$1" != "$NORMALIZED" ]; then
     mv --no-clobber --no-target-directory -- "$1" "$NORMALIZED" || exit 2
@@ -21,6 +40,9 @@ fi
 
 # 1. check PDFs for PDFs which could use `ocrmypdf` to save space: read in on stdin, read smaller or original back out on stdout
 ## custom installation of JBIG2 & ocrmypdf
+PDF=""; TMP=""
+# always remove the temporary copies, including on early exits (eg. when `ocrmypdf` fails & the size check aborts):
+trap 'rm -f -- "$PDF" "$TMP"' EXIT
 PDF=$(mktemp /tmp/XXXXXX-original.pdf)
 cp "$1" "$PDF"
 TMP=$(mktemp /tmp/XXXXXX-small.pdf)
@@ -40,7 +62,7 @@ fi
 if (( $(echo "$RATIO > 1.5" | bc --mathlib) ));
 then
     # overwrite original with compressed
-    exiftool -TagsFromFile "$PDF" "$TMP" || true # copy over all the metadata that ocrmypdf/Ghostscript erases by default: <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>
+    exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || true # copy over all the metadata that ocrmypdf/Ghostscript erases by default: <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>
     mv "$TMP" "$1"
 else
     # Perhaps we didn't ocrmypdf because it didn't save space, but we may want to for OCR anyway.
@@ -54,9 +76,8 @@ else
         pdftotext "$TMP" - | head
         echo "----"
         ocrmypdf --force-ocr --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || true
-        exiftool -TagsFromFile "$PDF" "$TMP" || true
+        exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || true
         mv "$TMP" "$1"
     fi
 fi
-# cleanup
-rm "$PDF" "$TMP" &> /dev/null || true
+# cleanup: handled by the EXIT trap above
