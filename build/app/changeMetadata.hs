@@ -7,8 +7,9 @@
 module Main where
 
 import Control.Exception (bracket, onException)
-import Control.Monad (forM, forM_, unless, when)
+import Control.Monad (filterM, forM, forM_, unless, when)
 import Data.List (isPrefixOf)
+import qualified Data.Set as S
 import qualified Data.Text.IO as TIO
 import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
 import System.Directory (copyFile, createDirectory, doesDirectoryExist, doesFileExist,
@@ -77,6 +78,11 @@ run args = do
       either die pure $ sequence [urlEdit root key (Just value) u | u <- urls, (key,value) <- kvs]
     _ -> die $ "--batch, --delete and positional assignments cannot be combined.\n" ++ usage
   when (null edits) $ die "No metadata edits supplied"
+  localFiles <- either die (pure . S.toList . S.fromList . filter (not . null)) $ mapM (localInvertFiles root) edits
+  missing <- filterM (\candidates -> not . or <$> mapM doesFileExist candidates) localFiles
+  unless (null missing) $ die $ unlines $
+    "Cannot set local image inversion: files do not exist with the requested filename/case:" :
+    map ("  " ++) (concat missing) ++ ["No GTX changes made."]
   let directory = root </> "metadata"
       paths = map (directory </>) ["me.gtx", "full.gtx", "half.gtx", "auto.gtx"]
   forM_ paths $ \p -> do

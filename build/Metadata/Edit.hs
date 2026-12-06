@@ -4,15 +4,17 @@
 -- inversion must not rewrite authors, dates, tags, abstracts, or other records.
 module Metadata.Edit
   ( Edit(..), Document, parseDocument, renderDocument, planEdits
-  , canonicalizeURL, parseBatch, validateEdit, setKV, parseKV
+  , canonicalizeURL, parseBatch, validateEdit, localInvertFiles, setKV, parseKV
   ) where
 
 import Control.Monad (foldM, unless, when)
-import Data.Char (isControl, isSpace, toLower)
-import Data.List (isPrefixOf, stripPrefix)
+import qualified Data.ByteString as B
+import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
+import Data.List (isPrefixOf, nub, stripPrefix)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
-import System.FilePath (takeExtension)
+import qualified Data.Text.Encoding as TE
+import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
 import Text.Read (readEither)
 
 data Edit = Edit { editURL :: String, editKey :: String, editValue :: Maybe String }
@@ -93,7 +95,7 @@ canonicalizeURL root input = do
         Just p -> '/' : p
         Nothing -> input
       host = foldl (\p prefix -> maybe p ('/':) (stripPrefix prefix p)) local
-                   ["https://gwern.net/", "http://gwern.net/"]
+                   ["https://gwern.net/", "http://gwern.net/", "//gwern.net/"]
       relative = case stripPrefix "./" host of
         Just p -> '/' : p
         Nothing | "doc/" `isPrefixOf` host || "static/" `isPrefixOf` host -> '/' : host
@@ -106,6 +108,31 @@ canonicalizeURL root input = do
                 | otherwise = relative
   _ <- validateEdit (Edit canonical "_validation" (Just "value"))
   pure canonical
+
+-- GTX keys may already contain literal percent signs or hashes. Check the exact
+-- filename first, then a URL-decoded alternative, without changing the key/case.
+-- Only safe paths inside root are candidates; deletion needs no existing file.
+localInvertFiles :: FilePath -> Edit -> Either String [FilePath]
+localInvertFiles root (Edit url "invert" (Just _))
+  | "/" `isPrefixOf` url && not ("//" `isPrefixOf` url) = do
+      let literal = drop 1 url
+          safe candidate = not (null candidate || isAbsolute candidate || ".." `elem` splitDirectories candidate || any isControl candidate)
+          path = takeWhile (`notElem` ("?#" :: String)) literal
+          bytes = B.unpack $ TE.encodeUtf8 $ T.pack path
+          decode [] = Right []
+          decode (37:a:b:rest)
+            | all (isHexDigit . chr . fromIntegral) [a,b] =
+                let digit = digitToInt . chr . fromIntegral
+                in (fromIntegral (16 * digit a + digit b) :) <$> decode rest
+          decode (37:_) = Left ()
+          decode (c:rest) = (c :) <$> decode rest
+          decoded = do
+            decodedBytes <- decode bytes
+            either (const $ Left ()) (Right . T.unpack) $ TE.decodeUtf8' $ B.pack decodedBytes
+          alternatives = either (const []) (\p -> [p | safe p]) decoded
+      unless (safe literal) $ Left $ "Invalid local image path: " ++ url
+      pure $ map (root </>) $ nub $ literal : alternatives
+localInvertFiles _ _ = Right []
 
 parseBatch :: FilePath -> T.Text -> Either String [Edit]
 parseBatch root raw = mapM parseLine $ filter significant $ zip [(1 :: Int)..] $ T.lines raw

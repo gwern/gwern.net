@@ -26,6 +26,15 @@ use `--delete` to remove a key. Other keys retain their values' case and follow
 the existing GTX metadata conventions; the normal metadata checker remains
 responsible for key-specific rules such as ID uniqueness.
 
+Setting `invert` for a local path requires the image to exist under `--root`,
+with exactly the requested filename and case. This check also runs during
+`--dry-run` and rejects the entire batch before GTX writes if any local image
+is missing. It checks the exact filename first (including literal percent signs
+or hashes), then a safely rooted URL-decoded alternative, without changing the
+stored key. It never guesses a replacement filename or lowercases it.
+External image URLs are not fetched or checked. `--delete invert` remains
+available for stale entries, and other metadata keys do not require a file.
+
 Existing entries use the same precedence as `readLinkMetadata`:
 `me.gtx`, `full.gtx`, `half.gtx`, then `auto.gtx`. A targeted URL duplicated within
 its winning file causes an error rather than a lossy merge. Lower-precedence

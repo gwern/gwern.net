@@ -79,4 +79,21 @@ main = do
   assert "nonimage anchors retained" $ canonicalizeURL "" "https://example.org/paper#figure1" == Right "https://example.org/paper#figure1"
   assert "absolute local path normalized" $ canonicalizeURL "/home/gwern/wiki" "/home/gwern/wiki/doc/a.png" == Right "/doc/a.png"
   assert "relative doc path normalized" $ canonicalizeURL "" "./doc/a.png" == Right "/doc/a.png"
+  assert "scheme-relative site path normalized" $ canonicalizeURL "" "//gwern.net/doc/A.PNG" == Right "/doc/A.PNG"
+  assert "local inversion path retains case" $ localInvertFiles "/site" (Edit "/doc/A.PNG" "invert" (Just "True")) == Right ["/site/doc/A.PNG"]
+  assert "local inversion path decodes UTF-8 and preserves plus" $
+    localInvertFiles "/site" (Edit "/doc/a+%20%C3%A9%20%23.png" "invert" (Just "True")) == Right ["/site/doc/a+%20%C3%A9%20%23.png", "/site/doc/a+ é #.png"]
+  assert "local inversion path removes URL query and anchor before decoding" $
+    localInvertFiles "/site" (Edit "/doc/a.png?width=30#zoom" "invert" (Just "True")) == Right ["/site/doc/a.png?width=30#zoom", "/site/doc/a.png"]
+  assert "external inversion URL has no local path" $ localInvertFiles "/site" (Edit "https://example.org/A.PNG" "invert" (Just "True")) == Right []
+  assert "scheme-relative external image has no local path" $ localInvertFiles "/site" (Edit "//example.org/A.PNG" "invert" (Just "True")) == Right []
+  assert "inversion deletion needs no local file" $ localInvertFiles "/site" (Edit "/doc/missing.png" "invert" Nothing) == Right []
+  assert "other keys need no local file" $ localInvertFiles "/site" (Edit "/doc/missing.png" "note" (Just "keep")) == Right []
+  assert "literal percent filename remains a candidate" $
+    localInvertFiles "/site" (Edit "/doc/100%.png" "invert" (Just "True")) == Right ["/site/doc/100%.png"]
+  assert "decoded traversal never leaves root" $
+    localInvertFiles "/site" (Edit "/doc/%2e%2e/other.png" "invert" (Just "True")) == Right ["/site/doc/%2e%2e/other.png"]
+  mapM_ (\path -> assert ("invalid local path rejected: " ++ path) $
+    isLeft $ localInvertFiles "/site" (Edit path "invert" (Just "True")))
+    ["/doc/../other.png", "/doc/control\0.png"]
   putStrLn "Metadata field edit regression tests passed."

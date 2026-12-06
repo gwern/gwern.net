@@ -25,6 +25,9 @@ class ChangeMetadataTest(unittest.TestCase):
         self.write('full', '')
         self.write('half', entry('/doc/half.jpg', '10.1000/xyz'))
         self.write('auto', entry('/doc/auto.svg', 'stable-link-id'))
+        (self.root / 'doc').mkdir()
+        for name in ['curated.png', 'half.jpg', 'auto.svg', 'new.png']:
+            (self.root / 'doc' / name).write_bytes(b'image fixture')
 
     def write(self, name, content):
         (self.metadata / (name + '.gtx')).write_text(content)
@@ -126,6 +129,80 @@ class ChangeMetadataTest(unittest.TestCase):
         before = self.snapshot()
         self.run_cli('invert=true', '/doc/curated.png', succeeds=False)
         self.assertEqual(before, self.snapshot())
+
+    def test_missing_local_images_reject_entire_batch_before_writes(self):
+        (self.root / 'doc' / 'curated.png').unlink()
+        before = self.snapshot()
+        batch = self.root / 'edits.tsv'
+        batch.write_text('/doc/new.png\tinvert\ttrue\n'
+                         '/doc/curated.png\tinvert\tfalse\n'
+                         '/doc/absent.png\tinvert\ttrue\n')
+        for arguments in [('--dry-run',), ()]:
+            with self.subTest(arguments=arguments):
+                result = self.run_cli(*arguments, '--batch', str(batch), succeeds=False)
+                self.assertIn(str(self.root / 'doc' / 'curated.png'), result.stderr)
+                self.assertIn(str(self.root / 'doc' / 'absent.png'), result.stderr)
+                self.assertEqual(before, self.snapshot())
+                self.assertEqual(list(self.metadata.glob('changeMetadata-backup-*')), [])
+                self.assertFalse((self.metadata / '.changeMetadata.lock').exists())
+
+    def test_filename_case_is_preserved_not_guessed(self):
+        (self.root / 'doc' / 'Upper.PNG').write_bytes(b'image fixture')
+        before = self.snapshot()
+        result = self.run_cli('invert=true', '/doc/Upper.png', succeeds=False)
+        self.assertIn('filename/case', result.stderr)
+        self.assertIn(str(self.root / 'doc' / 'Upper.png'), result.stderr)
+        self.assertEqual(before, self.snapshot())
+        self.run_cli('invert=true', '/doc/Upper.PNG')
+        self.assertIn(b'/doc/Upper.PNG\n', self.read('half'))
+        self.assertNotIn(b'/doc/Upper.png\n', self.read('half'))
+
+    def test_url_escaped_local_path_is_checked_without_changing_key(self):
+        filename = 'space + é #.png'
+        (self.root / 'doc' / filename).write_bytes(b'image fixture')
+        key = '/doc/space%20+%20%C3%A9%20%23.png'
+        self.run_cli('invert=true', 'https://gwern.net' + key + '?size=3#zoom')
+        self.assertIn(key.encode() + b'\n', self.read('half'))
+
+    def test_deleting_invert_from_missing_file_is_allowed(self):
+        (self.root / 'doc' / 'curated.png').unlink()
+        self.write('me', entry('/doc/curated.png', '[("note","preserve"),("invert","True")]'))
+        self.run_cli('--delete', 'invert', '/doc/curated.png')
+        self.assertEqual(self.read('me'), entry('/doc/curated.png', '[("note","preserve")]').encode())
+
+    def test_literal_percent_and_hash_filenames_remain_usable(self):
+        for filename in ['100%.png', 'literal%20.png', 'hash#inside.png']:
+            with self.subTest(filename=filename):
+                (self.root / 'doc' / filename).write_bytes(b'image fixture')
+                key = '/doc/' + filename
+                self.run_cli('invert=true', key)
+                self.assertIn(key.encode() + b'\n', self.read('half'))
+        self.run_cli('invert=false', '/doc/100%25.png')
+        self.assertIn(b'/doc/100%25.png\n', self.read('half'))
+
+    def test_encoded_escape_never_checks_outside_root(self):
+        outside = self.root.parent / (self.root.name + '-outside.png')
+        outside.write_bytes(b'image fixture')
+        self.addCleanup(outside.unlink)
+        key = '/%2e%2e/' + outside.name
+        before = self.snapshot()
+        self.run_cli('invert=true', key, succeeds=False)
+        self.assertEqual(before, self.snapshot())
+
+    def test_external_and_other_metadata_do_not_require_local_files(self):
+        external = 'https://example.invalid/image.png?crop=1'
+        self.run_cli('invert=false', external)
+        self.assertIn(external.encode() + b'\n', self.read('half'))
+        self.run_cli('note=preserve', '/doc/no-such-image.png')
+        self.assertIn(b'/doc/no-such-image.png\n', self.read('half'))
+
+    def test_invalid_encoded_local_paths_fail_without_writes(self):
+        before = self.snapshot()
+        for path in ['/doc/bad%FF.png', '/doc/bad%GG.png', '/doc/%2e%2e/../escape.png']:
+            with self.subTest(path=path):
+                result = self.run_cli('invert=true', path, succeeds=False)
+                self.assertIn(path, result.stderr)
+                self.assertEqual(before, self.snapshot())
 
 
 if __name__ == '__main__':
