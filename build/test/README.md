@@ -1,5 +1,51 @@
 # Backend/content regression checks
 
+## HTML recurrence prevention
+
+`MetadataFormatTest.hs` exercises the real cleanup pipeline and the HTML text
+scanner. Native `title`/`alt` values survive the complete fixed-point cleanup;
+inline markup rules preserve their order while running only in prose; trial and
+URL autolinks leave existing anchors, attributes, and literal contexts alone.
+The tests include the original nested ClinicalTrials link and malformed math
+replacement outputs, native attribute boundary cases, and idempotence.
+
+`HTMLParagraphBoundaryTest.hs` guards the removal of the unconditional
+`<br><br>` to `</p><p>` replacement. Double breaks remain breaks in bare
+fragments, titles, links, code, poems, and ordinary paragraphs.
+
+`FigureCaptionClosureTest.hs` runs seven real annotation bodies through the
+source-preserving caption closer and production typesetting. The repair only
+closes a direct caption at its figure boundary when the entire remaining
+structure is unambiguous; it refuses crossed wrappers, nested figures, or a
+later extra closer. Fixtures cover the two original failures and five further
+records from the December 7 live GTX snapshot.
+
+`test_html_text_typography.py` guards the rendered `prose`, `fraction`, and
+`separator` passes, including all 24 former source-wide typography replacements.
+It verifies protected attributes/code/raw text/foreign content, repeated passes,
+quiet file updates, and rejects future raw prose-to-HTML substitutions in sync.
+`TidyLintTest.py` checks both the actual Tidy options and its diagnostic filter:
+missing attribute quotes and structural errors must remain visible.
+
+All these checks run in slow sync and are silent on success. Run directly from
+the static repository:
+
+```bash
+set -e
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/MetadataFormatTest.hs -e main
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/HTMLParagraphBoundaryTest.hs -e main
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/FigureCaptionClosureTest.hs -e main
+python3 build/test/test_html_text_typography.py --quiet-success
+python3 build/test/TidyLintTest.py --quiet-success
+python3 build/test/quiet-sync.py
+```
+
+After rebuilding the Haskell tools, use `hakyll build --annotation-rebuild`
+from the wiki root to regenerate cached snippets, then run the normal sync.
+The rendered prose pass also covers cached output without editing GTX source.
+
+## Existing checks
+
 These checks run in the slow `sync.sh` functionality checks, alongside its
 existing standalone Haskell typechecks. `Test.testAll` also runs `TestHost`.
 Each check is quiet on success and prints diagnostics on failure; the focused

@@ -2,7 +2,11 @@
 """Run with: python3 -m unittest discover -s build/test -p 'test_html_text_typography.py'."""
 
 import importlib.util
+import io
+import os
 from pathlib import Path
+import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -16,7 +20,81 @@ SPEC.loader.exec_module(MODULE)
 transform = MODULE.transform
 
 
+def unsafe_source_rewrites(source):
+    lexer = shlex.shlex(source, posix=True, punctuation_chars=";|&()")
+    lexer.whitespace_split = True
+    tokens = list(lexer)
+    # This repairs a misspelled closing tag; it is not a prose formatter.
+    repairs = {(">/a>", "</a>")}
+    return [(tokens[i + 1], tokens[i + 2]) for i, command in enumerate(tokens[:-2])
+            if command in {"s", "stringReplace"}
+            and "<" not in tokens[i + 1]
+            and re.search(r"</?[A-Za-z][^>]*>", tokens[i + 2])
+            and (tokens[i + 1], tokens[i + 2]) not in repairs]
+
+
 class TextTypographyTest(unittest.TestCase):
+    def test_sync_has_no_unscoped_prose_to_html_rewrites(self):
+        source = SCRIPT.with_name("sync.sh").read_text()
+        self.assertEqual(unsafe_source_rewrites(source), [])
+        self.assertIn('html_text_typography.py prose "$@"', source)
+        self.assertEqual(unsafe_source_rewrites("s ' 20th' ' 20<sup>th</sup>'; stringReplace ' PCSK9' ' <em>PCSK9</em>' x.gtx"),
+                         [(" 20th", " 20<sup>th</sup>"), (" PCSK9", " <em>PCSK9</em>")])
+        self.assertEqual(unsafe_source_rewrites("s '>/a>' '</a>'; s '<Sub>' '<sub>'; s 'http:' 'https:'"), [])
+
+    def test_prose_replaces_all_previous_source_wide_markup_pairs(self):
+        pairs = [
+            (" 20th", " 20<sup>th</sup>"), (" 21st", " 21<sup>st</sup>"),
+            (" Best-Of-N ", " Best-of-<em>n</em> "),
+            ("Best-of-n ", "Best-of-<em>n</em> "),
+            (" best-of-n", " best-of-<em>n</em>"), (" best-of-N", " best-of-<em>n</em>"),
+            (" 1st ", " 1<sup>st</sup> "), (" 2nd", " 2<sup>nd</sup>"),
+            (" 3rd", " 3<sup>rd</sup>"), (" 4th", " 4<sup>th</sup>"),
+            (" _n_s", " <em>n</em>s"), (" (n = ", " (<em>n</em> = "),
+            (" (N = ", " (<em>n</em> = "), (" de novo ", " <em>de novo</em> "),
+            (" De Novo ", " <em>De Novo</em> "), (". De novo ", ". <em>De novo</em> "),
+            ("_X_s", "<em>X</em>s"), (" _r_s", " <em>r</em>s"),
+            ("_n_th", "<em>n</em>th"), (" n-dimensional", " <em>n</em>-dimensional"),
+            ("kg/m(2)", "kg⧸m<sup>2</sup>"), ("g/cm2", "g⧸cm<sup>2</sup>"),
+            ("𝛽", "<em>β</em>"), (" PCSK9", " <em>PCSK9</em>"),
+        ]
+        for source, expected in pairs:
+            with self.subTest(source=source):
+                self.assertEqual(transform(f"<p>{source}</p>", "prose"), f"<p>{expected}</p>")
+
+    def test_prose_preserves_attributes_comments_and_literal_contexts(self):
+        text = "20th 21st 1st 2nd 3rd 4th best-of-N _n_s (N = 7) de novo _X_s _r_s _n_th n-dimensional kg/m(2) g/cm2 𝛽 PCSK9"
+        source = f'<!DOCTYPE html><!-- {text} --><img alt="{text}" src="/20th/PCSK9">'
+        source += f"<a\r\n title='{text}'>unchanged</a>"
+        source += "".join(f"<{tag}>{text}</{tag}>" for tag in ("script", "style", "title", "textarea", "pre", "code", "xmp", "iframe"))
+        source += f'<span class="math inline">{text}</span>'
+        self.assertEqual(transform(source, "prose"), source)
+
+    def test_prose_boundaries_and_existing_markup_are_idempotent(self):
+        source = '<p>20th, (21st) Best-of-N best-of-novel PCSK9ase x21st 1stRate /20th 20st <em>de novo PCSK9 𝛽 20th</em> <sup>21st</sup> <i>best-of-n</i> &amp; 4th</p>'
+        expected = '<p>20<sup>th</sup>, (21<sup>st</sup>) Best-of-<em>n</em> best-of-novel PCSK9ase x21st 1stRate /20th 20st <em>de novo PCSK9 β 20<sup>th</sup></em> <sup>21st</sup> <i>best-of-n</i> &amp; 4<sup>th</sup></p>'
+        self.assertEqual(transform(source, "prose"), expected)
+        self.assertEqual(transform(expected, "prose"), expected)
+
+    def test_raw_text_cannot_pop_outer_stack_or_end_plaintext(self):
+        for mode in ("prose", "fraction", "separator"):
+            for tag in ("script", "style", "title", "textarea", "xmp", "iframe", "noembed", "noframes"):
+                for opening in (f"<{tag}>", f"<{tag}/>"):
+                    source = f'<div>{opening}</div>20th 1⁄2 A • B</{tag}></div>'
+                    with self.subTest(mode=mode, tag=opening):
+                        self.assertEqual(transform(source, mode), source)
+            source = '<plaintext></plaintext>20th 1⁄2 A • B'
+            self.assertEqual(transform(source, mode), source)
+
+    def test_foreign_elements_options_and_self_closing_html_are_protected(self):
+        text = "20th PCSK9 1⁄2 A • B"
+        source = f'<svg><text>{text}</text></svg><math><mi>{text}</mi></math>'
+        source += f'<select><option>{text}</option></select><span class="math"/>{text}</span>'
+        for mode in ("prose", "fraction", "separator"):
+            self.assertEqual(transform(source, mode), source)
+        self.assertEqual(transform('<svg/><math/><p>20th</p>', "prose"),
+                         '<svg/><math/><p>20<sup>th</sup></p>')
+
     def test_separator_keeps_attributes_and_wraps_visible_text(self):
         # Murakami image alts and attention-overview title tooltips triggered Tidy.
         source = '<p><img alt="Caption • Figure 1a.6" src="x"><a title="Attention • Transformer">A • B</a></p>'
@@ -60,6 +138,30 @@ class TextTypographyTest(unittest.TestCase):
             for path in paths:
                 self.assertEqual(path.read_bytes(), '<p title="raw">A <span class="separator-inline">•</span> B</p>\r\n'.encode())
 
+    def test_prose_cli_is_silent_and_leaves_unchanged_files_untouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / f"{i}.html" for i in range(2)]
+            for path in paths:
+                path.write_bytes(b'<p title="20th PCSK9">20th PCSK9</p>\r\n')
+            command = [sys.executable, str(SCRIPT), "prose", *map(str, paths)]
+            first = subprocess.run(command, check=True, capture_output=True)
+            self.assertEqual((first.stdout, first.stderr), (b"", b""))
+            for path in paths:
+                self.assertEqual(path.read_bytes(), b'<p title="20th PCSK9">20<sup>th</sup> <em>PCSK9</em></p>\r\n')
+                os.utime(path, ns=(1_000_000_000, 1_000_000_000))
+            before = [path.stat().st_mtime_ns for path in paths]
+            second = subprocess.run(command, check=True, capture_output=True)
+            self.assertEqual((second.stdout, second.stderr), (b"", b""))
+            self.assertEqual([path.stat().st_mtime_ns for path in paths], before)
+
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--quiet-success"]:
+        stream = io.StringIO()
+        result = unittest.main(argv=[sys.argv[0]], exit=False,
+                               testRunner=unittest.TextTestRunner(stream=stream)).result
+        if not result.wasSuccessful():
+            sys.stderr.write(stream.getvalue())
+            sys.exit(1)
+    else:
+        unittest.main()

@@ -1,0 +1,35 @@
+[
+  {
+    "fixture": "previous-07",
+    "source": "previous audit ID07"
+  },
+  {
+    "fixture": "previous-17",
+    "source": "previous audit ID17"
+  },
+  {
+    "fixture": "current-01",
+    "owner": "full.gtx",
+    "key": "/doc/ai/nn/rnn/2022-grand.pdf"
+  },
+  {
+    "fixture": "current-02",
+    "owner": "full.gtx",
+    "key": "https://arxiv.org/abs/2112.00861#anthropic"
+  },
+  {
+    "fixture": "current-03",
+    "owner": "full.gtx",
+    "key": "https://osf.io/preprints/psyarxiv/dwg9v/"
+  },
+  {
+    "fixture": "current-04",
+    "owner": "full.gtx",
+    "key": "/doc/exercise/2022-marcus.pdf"
+  },
+  {
+    "fixture": "current-05",
+    "owner": "full.gtx",
+    "key": "/doc/psychology/writing/1992-sassone.pdf"
+  }
+]

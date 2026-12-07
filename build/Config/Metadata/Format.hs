@@ -195,15 +195,29 @@ htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 
                        , ("or strokes (n = 7). Both presurgical and", "or strokes (<em>n</em> = 7). Both presurgical and")
                        ]
 
+-- Run only on prose text outside anchors. In particular, a trial number in an
+-- existing ClinicalTrials.gov label must not acquire a second, nested anchor.
+-- Keep the deliberately limited URL alphabet: unsupported query strings and
+-- entities remain unchanged rather than acquiring a truncated link target.
+htmlAutolinkRegexps :: [(String, String)]
+htmlAutolinkRegexps =
+  [ (" (NCT[0-9]+)([^[:alnum:]_]|$)", " <a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>\\2")
+  , ("(at:?) (github.com/[a-zA-Z0-9_.?/-]*[a-zA-Z0-9_?/-])(\\.?)$", "\\1 <a href=\"https://\\2\">\\2</a>\\3")
+  , (" (" ++ url ++ ")(\\.?)$", " <a href=\"\\1\">\\1</a>\\2")
+  , (" (" ++ url ++ ")\\)", " <a href=\"\\1\">\\1</a>)")
+  , (" (" ++ url ++ ") \\.", " <a href=\"\\1\">\\1</a>.")
+  ]
+  where url = "https?://[a-zA-Z0-9_.?/-]*[a-zA-Z0-9_?/-]"
+
 -- Testing: unique keys, valid regex keys; used with `sedMany`
 htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteFixed :: [(String, String)]
 htmlRewriteRegexpAfter = [
          ("from ([0-9\\.]+) to ([0-9\\.]+)", "\\1 → \\2") -- "when moving from 8 to 256 GPUs" → "when moving 8 → 256 GPUs"
          , ("\\(-([0-9])", "(−\\1") -- "5.5 (-10 to +10)" → "5.5 (−10 to +10)"
-         , ("^(<p>\\[<strong>Keywords</strong>: .+\\]</p>)$", "<!--  \\1  -->\n")
+         , ("^(<p>\\[<strong>Keywords</strong>: [^<>]+\\]</p>)$", "<!--  \\1  -->\n")
          -- NOTE: we do *not* do `("<span>(.*)</span.","\\1")` to strip attribute-less Spans (which are useless) because they often denote some sort of missing formatting or error, and suppressing them would mask problems & make debugging much harder. We leave them in for manual examination.
-         , ("<li>([a-zA-Z0-9].*[^>])</li>", "<li><p>\\1</p></li>") -- work around Pandoc generating naked-text list items, which causes perennial downstream errors in the JS
-         , ("([0-9.]+)E10[-−–—]([0-9]+)", "\\1 × 10<sup>−\\2")
+         , ("<li>([a-zA-Z0-9][^<>]*)</li>", "<li><p>\\1</p></li>") -- wrap plain-text items only; never span inline markup or sibling list items
+         , ("([0-9.]+)E10[-−–—]([0-9]+)", "\\1 × 10<sup>−\\2</sup>")
          , ("([0-9])- (millisecond|second|minute|hour|day|week|month|year)", "\\1-\\2") -- line-break errors like 'we observed the mice for 2- minutes or 10-minutes afterwards'
          , ("\\\\emph\\{([a-zA-Z0-9-]+)\\}", "<em>\\1</em>")
          , ("\\\\textit\\{([a-zA-Z0-9-]+)\\}", "<em>\\1</em>")
@@ -217,17 +231,8 @@ htmlRewriteRegexpAfter = [
          , (" Experiment ([0-9][a-z]?)", " <strong>Experiment \\1</strong>")
          , ("<strong>Section ([a-zA-Z0-9.-]+)</strong>", "§\\1")
          , ("\\*\\*Section ([a-zA-Z0-9.-]+)\\*\\*", "§\\1")
-         -- <https://en.wikipedia.org/wiki/ClinicalTrials.gov>
-         , (" (NCT[0-9]+)", "<a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>")
-         , (" (NCT[0-9]+)</p>", "<a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>.</p>")
-         -- cleanup bare URLs (particularly common in Arxiv abstracts when linking to Github):
-         , (" (https?://[a-zA-Z0-9_\\.\\?/-]+)$", " <a href=\"\\1\">\\1</a>$")
-         , (" (https?://[a-zA-Z0-9_\\.\\?/-]+)</p>", " <a href=\"\\1\">\\1</a></p>")
-         , (" (https?://[a-zA-Z0-9_\\.\\?/-]+)\\)", " <a href=\"\\1\">\\1</a> )")
-         , (" (https?://[a-zA-Z0-9_\\.\\?/-]+) \\.", " <a href=\"\\1\">\\1</a>.")
-         , (" (https?://[a-zA-Z0-9_\\.\\?/-]+) ?\\.</p>", " <a href=\"\\1\">\\1</a>.</p>")
-         , ("at:? (github.com/.*).</p>", "at <a href=\"https://\\1\">\\1</a>.</p>") -- "Code is available at github.com/microsoft/SPACH.</p>" / "Code will be released at: github.com/NVlabs/SegFormer.</p>"
-         , (" (https://github.com/[a-zA-Z0-9_\\.\\?/-]+) ?\\.</p>", " <a href=\"\\1\">Github</a>.</p>")
+         -- Autolinking is separate: these substitutions must not run in
+         -- attributes, code, or the visible contents of existing links.
          -- citations: eg '...biochemical programs (preconditioning)2,3,4. Under...'; we require 2 because 1 number is ambiguous & collides with chemistry/genetics.
          , ("([a-z[:punct:]])([0-9]+,[0-9]+)\\.", "\\1<sup>\\2</sup>.")
          , ("([a-z[:punct:]])([0-9]+,[0-9]+,[0-9]+)\\.", "\\1<sup>\\2</sup>.") -- '2,3,4.'
@@ -391,7 +396,7 @@ htmlRewriteFixed =
            -- math substitutions:
          , ("$e=mc^2$", "<em>e</em> = <em>mc</em><sup>2</sup>")
          , ("$\frac{4}{3} \\cdot \\pi \\cdot r^3$", "4⁄3 × π × _r_^3^")
-         , ("$f(x; x_0,\\gamma)$", "<em>f(x; x<sub>0</sub>,γ")
+         , ("$f(x; x_0,\\gamma)$", "<em>f(x; x<sub>0</sub>,γ)</em>")
          , ("$\\mathcal{O}(log n)$", "𝒪(log <em>n</em>)")
          , ("$\\mathrm{sinc}(0)=1$", "sinc(0) = 1")
          , ("$\\mathrm{sinc}(ax)$", "sinc(<em>ax</em>)")
@@ -479,10 +484,10 @@ htmlRewriteFixed =
          , ("<span class=\"math inline\">\\9<em>r</em> &gt; 1</span>", "<em>r</em> &gt; 1")
          , ("<span class=\"math inline\">\\(\\alpha &gt; 0\\)</span>", "α > 0")
          , ("<span class=\"math inline\">\\(\\alpha\\)</span>", "α")
-         , ("<span class=\"math inline\">\\(a^nb^{2n}\\)</span>", "<em>a<sup>n</sup>b<sup>2n</sup>")
-         , ("<span class=\"math inline\">\\(a^nb^mc^{n+m}\\)</span>", "<em>a<sup>n</sup>b<sup>m</sup>c<sup>n+m</sup>")
-         , ("<span class=\"math inline\">\\(a^nb^nc^n\\)</span>", "<em>a<sup>n</sup>b<sup>n</sup>c<sup>n</sup>")
-         , ("<span class=\"math inline\">\\(a^nb^n\\)</span>", "<em>a<sup>n</sup>b<sup>n</sup>")
+         , ("<span class=\"math inline\">\\(a^nb^{2n}\\)</span>", "<em>a<sup>n</sup>b<sup>2n</sup></em>")
+         , ("<span class=\"math inline\">\\(a^nb^mc^{n+m}\\)</span>", "<em>a<sup>n</sup>b<sup>m</sup>c<sup>n+m</sup></em>")
+         , ("<span class=\"math inline\">\\(a^nb^nc^n\\)</span>", "<em>a<sup>n</sup>b<sup>n</sup>c<sup>n</sup></em>")
+         , ("<span class=\"math inline\">\\(a^nb^n\\)</span>", "<em>a<sup>n</sup>b<sup>n</sup></em>")
          , ("<span class=\"math inline\">\\(\\approx\\)</span>", "~")
          , ("<span class=\"math inline\">\\(\\beta&gt;0\\)</span>", "<em>β</em> > 0")
          , ("<span class=\"math inline\">\\(\\boldsymbol{sponge} \\sim\\boldsymbol{examples}\\)</span>", "<strong>sponge examples</strong>")
@@ -607,15 +612,15 @@ htmlRewriteFixed =
          , ("<span class=\"math inline\">\\(O(n^2 \\log T)\\)</span>", "𝒪(<em>n</em><sup>2</sup> log<em>T</em>")
          , ("<span class=\"math inline\">\\(O(n^2)\\)</span>", "𝒪(<em>n</em><sup>2</sup>)")
          , ("<span class=\"math inline\">\\(O(N^2)\\)</span>", "𝒪(<em>n</em><sup>2</sup>)")
-         , ("𝒪(n^2)", "𝒪(<em>n</em><sup>2)")
+         , ("𝒪(n^2)", "𝒪(<em>n</em><sup>2</sup>)")
          , ("<span class=\"math inline\">\\(O(n \\sqrt{n})\\)</span>", "𝒪(<em>n</em> √<em>n</em>)")
-         , ("<span class=\"math inline\">\\(\\operatorname{bessel0}(10)\\approx \\frac{\\sin(10)+\\cos(10)}{\\sqrt{\\pi x}}\\)</span>", "<code>bessel0(<em>x</em>) ≈ sin(<em>x</em>)+cos(<em>x</em>) / √π<em>x</em>")
+         , ("<span class=\"math inline\">\\(\\operatorname{bessel0}(10)\\approx \\frac{\\sin(10)+\\cos(10)}{\\sqrt{\\pi x}}\\)</span>", "<code>bessel0(<em>x</em>) ≈ sin(<em>x</em>)+cos(<em>x</em>) / √π<em>x</em></code>")
          , ("<span class=\"math inline\">\\(O\\sqrt{n})\\)</span>", "𝒪(√<em>n</em>)")
          , ("<span class=\\\"math inline\\\">\\\\(O(\\\\sqrt{n})\\\\)</span>", "𝒪(√<em>n</em>)")
          , ("<span class=\"math inline\">\\(O(\\sqrt{nT})\\)</span>", "𝒪(√<em>nT</em>)")
          , ("<span class=\"math inline\">\\(O(\\sqrt{T})\\)</span>", "𝒪(√<em>T</em>)")
          , ("<span class=\"math inline\">\\(O(l)\\)</span>", "𝒪(<em>l</em>)")
-         , ("<span class=\"math inline\">\\(O(l^2)\\)</span>", "𝒪(<em>l</em><sup>2</sup></em>")
+         , ("<span class=\"math inline\">\\(O(l^2)\\)</span>", "𝒪(<em>l</em><sup>2</sup>)")
          , ("<span class=\"math inline\">\\(O(l \\log_{2} l)\\)</span>", "𝒪(<em>l</em> log<sub>2</sub> <em>l</em>")
          , ("<span class=\"math inline\">\\(o(T)\\)</span>", "<em>o</em>(<em>T</em>)")
          , ("<span class=\"math inline\">\\(\\partial_t u = \\Delta u + B(u,u)\\)</span>", "∂<sub><em>t</em></sub><em>u</em> = Δ<em>u</em> + <em>B</em>(<em>u</em>, <em>u</em>)")
@@ -754,7 +759,6 @@ htmlRewriteFixed =
          , ("</h3>", "</strong></p>")
          , ("<h3>", "<p><strong>")
          , ("</p>\\n<p>", "</p> <p>")
-         , ("<br><br>", "</p> <p>")
          , ("Alzheimer9", "Alzheimer'")
          , ("<br> <br>", "<br>")
          , ("1.<p>", "<p>")
@@ -1363,7 +1367,7 @@ htmlRewriteFixed =
          , (" k > ", " <em>k</em> > ")
          , (" N &gt; ", " <em>n</em> &gt; ")
          , (" N > ", " <em>n</em> > ")
-         , (" N<sub>effective</sub>", " <em>N<sub>effective</sub>")
+         , (" N<sub>effective</sub>", " <em>N<sub>effective</sub></em>")
          , (" N-weighted", " <em>N</em>-weighted")
          , (" n-back", " <em>n</em>-back")
          , ("N-back", "<em>N</em>-back")

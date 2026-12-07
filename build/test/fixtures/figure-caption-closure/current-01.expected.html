@@ -1,0 +1,22 @@
+<p>How is knowledge about word meaning represented in the mental lexicon? Current computational models infer word meanings from lexical co-occurrence patterns. They learn to represent words as vectors in a multidimensional space, wherein words that are used in more similar linguistic contexts—that is, are more semantically related—are located closer together. However, whereas inter-word proximity captures only overall relatedness, human judgements are highly context dependent. For example, dolphins and alligators are similar in size but differ in danger.</p>
+<p>Here, we use a domain-general method to extract context-dependent relationships from <a href="https://en.wikipedia.org/wiki/Word_embedding">word embeddings</a> [<a href="https://en.wikipedia.org/wiki/GloVe">GloVe</a>]: ‘semantic projection’ of word-vectors onto lines that represent features such as size (the line connecting the words ‘small’ and ‘big’) or danger (‘safe’ to ‘dangerous’), analogous to ‘mental scales’.</p>
+<p>This method recovers human judgements across various object categories and properties.</p>
+<p>Thus, the geometry of word embeddings explicitly represents a wealth of context-dependent world knowledge.</p>
+<figure>
+<img src="/doc/ai/nn/2022-grand-figure2-semanticprojectionpredictionshumanjudgmentsexamplesofdangersizewitnessanimalscitiesmythologicalcreatures.jpg" alt="Figure 2: Semantic projection predicts human judgements: sample cases. a, Examples of 3 features for the same category (animals). Notice that the items—for instance, dolphin versus tiger—change their similarities to one another depending on context (feature), and semantic projection recovers these cross-feature differences. In other words, the model does not recover the same relationships across features. b, Examples of 3 categories for the same feature (danger). Sample items are highlighted in red for illustrative purposes. For descriptive and inferential statistics, see Table 1: Each panel is based on data from 𝑛 = 25 participants.">
+<figcaption aria-hidden="true">
+<p><strong>Figure 2</strong>: <em>Semantic projection predicts human judgements: sample cases.</em> (<em>a</em>)<br>Examples of 3 features for the same category (animals). Notice that the items—for instance, dolphin versus tiger—change their similarities to one another depending on context (feature), and semantic projection recovers these cross-feature differences. In other words, the model does not recover the same relationships across features.<br>(<em>b</em>) Examples of 3 categories for the same feature (danger). Sample items are highlighted in <span class="smallcaps">red</span> for illustrative purposes. For descriptive and inferential statistics, see <a href="/doc/ai/nn/rnn/2022-grand.pdf#page=6"><strong>Table 1</strong></a>: Each panel is based on data from <em>n</em> = 25 participants.</p>
+</figcaption></figure>
+<div class="aux-links-append see-also-append collapse">
+<p><strong>See Also</strong>:</p>
+<ul>
+<li><p><a href="/doc/psychology/neuroscience/2021-nieh.pdf" class="backlink-not id-not">Geometry of abstract learned knowledge in the hippocampus</a></p></li>
+<li><p><a href="https://www.biorxiv.org/content/10.1101/2020.06.26.174482.full" class="backlink-not id-not">The neural architecture of language: Integrative reverse-engineering converges on a model for predictive processing</a></p></li>
+<li><p><a href="https://www.pnas.org/doi/10.1073/pnas.1820226116" class="backlink-not id-not">A mathematical theory of semantic development in deep neural networks</a></p></li>
+<li><p><a href="https://arxiv.org/abs/2109.06129" class="backlink-not id-not">Can Language Models Encode Perceptual Structure Without Grounding? A Case Study in Color</a></p></li>
+<li><p><a href="https://arxiv.org/abs/2106.00737" class="backlink-not id-not">Implicit Representations of Meaning in Neural Language Models</a></p></li>
+<li><p><a href="https://arxiv.org/abs/1702.05068#deepmind" class="backlink-not id-not">Discovering objects and their relations from entangled scene representations</a></p></li>
+<li><p><a href="https://www.nature.com/articles/s41593-022-01026-4" class="backlink-not id-not">Shared computational principles for language processing in humans and deep language models</a></p></li>
+<li><p><a href="https://arxiv.org/abs/1802.05365#allen" class="backlink-not id-not">Deep contextualized word representations</a></p></li>
+</ul>
+</div>

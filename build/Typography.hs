@@ -33,6 +33,7 @@ import Debug.Trace (trace)
 import Text.Pandoc.Shared (stringify)
 
 import Metadata.Date (dateRangeDuration)
+import Metadata.HTMLStructure (closeFigureCaptions)
 import LinkIcon (linkIcon)
 import LinkLive (linkLive)
 import Utils (sed, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML)
@@ -47,7 +48,7 @@ typesetHtmlField arg = typesetHtmlFieldPermanent False arg
 
 typesetHtmlFieldPermanent :: Bool -> String -> String
 typesetHtmlFieldPermanent _        "" = ""
-typesetHtmlFieldPermanent permanent t = let fieldPandocMaybe = runPure $ readHtml def{readerExtensions = pandocExtensions} (T.pack t) in
+typesetHtmlFieldPermanent permanent t = let fieldPandocMaybe = runPure $ readHtml def{readerExtensions = pandocExtensions} (T.pack $ closeFigureCaptions t) in
                         case fieldPandocMaybe of
                           Left errr -> error $ "Typography.typesetHtmlField: string failed to read as Pandoc AST from HTML via Pandoc, erroring out! : " ++ t ++ show errr
                           Right fieldPandoc -> let (Pandoc _ fieldPandoc') = (if permanent then typographyTransformPermanent else typographyTransformTemporary) fieldPandoc in

@@ -116,6 +116,8 @@ library
       Metadata.Date
       Metadata.Edit
       Metadata.Format
+      Metadata.HTML
+      Metadata.HTMLStructure
       Metadata.Title
       Paragraph
       Query

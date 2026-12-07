@@ -3,13 +3,15 @@
 
 module Metadata.Format where
 
-import Data.List (isPrefixOf, intercalate, unfoldr)
+import Data.List (isPrefixOf, isInfixOf, intercalate, unfoldr)
 import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
 
 import Cycle (testInfixRewriteLoops)
+import Metadata.HTML (mapHTMLText, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import Utils (anyInfix, fixedPoint, replace, replaceMany, sed, sedMany, trim, delete)
+import Unique (isUniqueList)
 import qualified Config.Metadata.Format as C
 
 -- | Check if brackets & quotes in a string are balanced.
@@ -108,9 +110,41 @@ cleanAbstractsHTMLTest = testInfixRewriteLoops C.htmlRewriteFixed cleanAbstracts
 
 -- run all necessary rewrites on a string to clean up malformation, inconsistent formatting, errors, convert to house style, etc
 cleanAbstractsHTML :: String -> String
-cleanAbstractsHTML = fixedPoint cleanAbstractsHTML'
+cleanAbstractsHTML = protectNativeHTMLAttributes ruleStrings (fixedPoint cleanAbstractsHTML')
  where cleanAbstractsHTML' :: String -> String
-       cleanAbstractsHTML' = trim . sedMany C.htmlRewriteRegexpAfter . replaceMany C.htmlRewriteFixed . sedMany C.htmlRewriteRegexpBefore
+       cleanAbstractsHTML' = trim . mapHTMLTextOutsideLinks (sedMany C.htmlAutolinkRegexps) .
+                            htmlRegexRewrites C.htmlRewriteRegexpAfter .
+                            htmlFixedRewrites C.htmlRewriteFixed . htmlRegexRewrites C.htmlRewriteRegexpBefore
+       ruleStrings = concatMap (\(before, after) -> [before, after]) $
+         C.htmlRewriteRegexpBefore ++ C.htmlRewriteFixed ++ C.htmlRewriteRegexpAfter ++ C.htmlAutolinkRegexps
+
+-- Retain replaceMany/sedMany's right-to-left rule ordering. Only plain-prose
+-- patterns producing balanced inline markup are restricted to text tokens;
+-- explicit HTML repairs and plain-text URL canonicalization retain their scope.
+-- A no-match shortcut avoids reparsing HTML for every configured fixed rule.
+htmlFixedRewrites :: [(String, String)] -> String -> String
+htmlFixedRewrites rules = apply
+  where
+    rewrites = map scoped (isUniqueList rules)
+    apply input = foldr ($) input rewrites
+    scoped (before, after)
+      | not (containsHTMLTag before) && balancedInlineHTMLReplacement after = \input ->
+          if before `isInfixOf` input then mapHTMLText (replace before after) input else input
+      | otherwise = replace before after
+
+-- Regex '<' can encode HTML matching in ways a literal tag scanner cannot
+-- classify. Leave those rules structural; the native title/alt guard still
+-- protects their attributes. Avoid a second regex pass when nothing matched.
+htmlRegexRewrites :: [(String, String)] -> String -> String
+htmlRegexRewrites rules = apply
+  where
+    rewrites = map scoped (isUniqueList rules)
+    apply input = foldr ($) input rewrites
+    scoped (before, after)
+      | '<' `notElem` before && balancedInlineHTMLReplacement after = \input ->
+          let result = sed before after input
+          in if result == input then input else mapHTMLText (sed before after) input
+      | otherwise = sed before after
 
 linkCanonicalize :: String -> String
 linkCanonicalize l | "https://gwern.net/" `isPrefixOf` l = replace "https://gwern.net/" "/" l

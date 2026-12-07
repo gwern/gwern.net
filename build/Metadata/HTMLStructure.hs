@@ -1,0 +1,49 @@
+-- Narrow structural repairs before Pandoc consumes annotation HTML.
+module Metadata.HTMLStructure (closeFigureCaptions) where
+
+import Data.Char (toLower)
+import Text.HTML.TagSoup (Tag(..), ParseOptions(..), parseOptions, parseTagsOptions)
+import Utils (isHTMLVoidTag)
+
+-- A caption is the sole remaining child at these figure end tags. Add its
+-- missing closer without reserializing any original HTML. Do not guess at
+-- crossed wrappers, unclosed inline formatting, nested figures, or other
+-- malformed structure. A later unmatched closer cancels the whole repair too.
+closeFigureCaptions :: String -> String
+closeFigureCaptions source = case scan [] (1, 1) [] tags of
+  Nothing -> source
+  Just positions -> insertAt (reverse positions) (1, 1) source
+  where
+    tags = parseTagsOptions parseOptions{optTagPosition = True} source
+
+    scan :: [String] -> (Int, Int) -> [(Int, Int)] -> [Tag String] -> Maybe [(Int, Int)]
+    scan [] _ found [] = Just found
+    scan _ _ _ [] = Nothing
+    scan stack _ found (TagPosition row column : rest) = scan stack (row, column) found rest
+    scan stack position found (TagOpen name _ : rest)
+      | isHTMLVoidTag name || take 1 name `elem` ["!", "?"] = scan stack position found rest
+      | otherwise = scan (map toLower name : stack) position found rest
+    scan stack position found (TagClose name : rest)
+      | isHTMLVoidTag name = scan stack position found rest
+      | otherwise = case stack of
+          "figcaption" : "figure" : parents
+            | map toLower name == "figure"
+            , not (any (`elem` protected) parents) -> scan parents position (position : found) rest
+          top : parents | top == map toLower name -> scan parents position found rest
+          _ -> Nothing
+    scan stack position found (_ : rest) = scan stack position found rest
+
+    protected = ["figure", "code", "pre", "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "plaintext", "noscript", "template", "svg", "math"]
+
+    insertAt :: [(Int, Int)] -> (Int, Int) -> String -> String
+    insertAt [] _ input = input
+    insertAt (target : rest) position input
+      | target == position = "</figcaption>" ++ insertAt rest position input
+    insertAt targets (row, column) (character : rest) =
+      character : insertAt targets (advance row column character) rest
+    insertAt _ _ [] = []
+
+    -- TagSoup positions use one-based columns and eight-column tab stops.
+    advance row _ '\n' = (row + 1, 1)
+    advance row column '\t' = (row, column + 8 - (column - 1) `mod` 8)
+    advance row column _ = (row, column + 1)

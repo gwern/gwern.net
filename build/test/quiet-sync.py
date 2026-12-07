@@ -34,7 +34,8 @@ def check(root):
                   if re.search(r'\bghc\s', command) and re.search(r'\s-e\s', command)]
     expected_suites = {'TestHost.hs', 'FigureCaptionTest.hs', 'ImageHTMLTest.hs',
                        'ImageDimensionsTest.hs', 'MetadataEditTest.hs', 'TestIdentUniquefy.hs',
-                       'TeXLogotypeTest.hs', 'AnnotationBlockTest.hs'}
+                       'TeXLogotypeTest.hs', 'AnnotationBlockTest.hs', 'MetadataFormatTest.hs',
+                       'HTMLParagraphBoundaryTest.hs', 'FigureCaptionClosureTest.hs'}
     suites = [re.findall(r'([A-Za-z]+\.hs)\b', command) for command, _ in executions]
     require(len(executions) == len(expected_suites) and all(len(files) == 1 for files in suites) and
             {files[0] for files in suites} == expected_suites,
