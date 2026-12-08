@@ -199,7 +199,7 @@ isValidIconType li lit
 -- (Note that we allow uppercase 'A–F' but we emit only lowercase 'a–f' for consistency/readability.)
 isValidCssHexColor :: T.Text -> T.Text
 isValidCssHexColor ""    = ""
-isValidCssHexColor color = case T.unpack color of
+isValidCssHexColor originalColor = case T.unpack color of
     '#':rest -> if length rest /= 3 && length rest /= 6 then error $ "LinkIcon.isValidCssHexColor: hex value was an invalid length, neither 3 nor 6? Original input was: " ++ show color
                 else if not (all isHexDigit rest) then
                        if length rest == 8 then
@@ -210,6 +210,7 @@ isValidCssHexColor color = case T.unpack color of
                              else if not (isDistinctColor $ T.unpack color) then error $ "too gray: " ++ show color
                                     else color
     _  -> error $ "LinkIcon.isValidCssHexColor: input CSS hex color failed hex check; did not start with a hash? Original input was: " ++ show color
+  where color = T.toLower originalColor -- match addIcon and the lowercase channel decoder below
 
 -- try to detect 'gray'/black/white colors, which have no distinct color as link-icon colors.
 -- To implement this, we try a threshold on the channel differences. If all three channels are very close to each other, it’s effectively a grayish color. For example, define a tolerance and check if the difference between the max and min channel values is small. If it’s below a certain threshold, consider it gray. This considers a color “distinct” only if the range between its darkest and brightest channel is greater than 30. You can adjust the threshold to taste.
