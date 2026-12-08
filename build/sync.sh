@@ -2083,7 +2083,8 @@ cleanClasses () {
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/AnnotationBlockTest.hs -e 'main'; }
     wrap λ "Annotation block wrapper regressions?"
 
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/MetadataFormatTest.hs -e 'main'; }
+    # Also exercise imported modules under the global extension used by interactive testAll sessions.
+    λ() { ghc -ignore-dot-ghci -v0 -XOverloadedStrings -package random -Wall -Werror -istatic/build/ ./static/build/test/MetadataFormatTest.hs -e 'main'; }
     wrap λ "Context-aware metadata formatting regressions?"
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/HTMLParagraphBoundaryTest.hs -e 'main'; }
     wrap λ "HTML paragraph boundary regressions?"

@@ -55,7 +55,7 @@ nativeValues tag =
     attributes [] = []
     attributes input =
       let (space, afterSpace) = span isSpace input
-          (name, afterName) = span (\c -> not (isSpace c) && c `notElem` "=/>\"'") afterSpace
+          (name, afterName) = span (\c -> not (isSpace c) && c `notElem` ("=/>\"'" :: String)) afterSpace
           (gap, afterGap) = span isSpace afterName
       in if null name
          then [Left input]
@@ -160,10 +160,10 @@ scanTag input
       _ -> NotTag
   where
     ordinary closing chars =
-      let (name, afterName) = span (\c -> isAlphaNum c || c `elem` ":-_") chars
+      let (name, afterName) = span (\c -> isAlphaNum c || c `elem` (":-_" :: String)) chars
       in case afterName of
         [] -> Incomplete
-        c : _ | isSpace c || c `elem` "/>" ->
+        c : _ | isSpace c || c `elem` ("/>" :: String) ->
           quotedTag ("<" ++ [ '/' | closing ] ++ name) (map toLower name) closing afterName
         _ -> NotTag
 
