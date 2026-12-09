@@ -31,10 +31,47 @@ get_image_files () {
                             | sort --version-sort)
 }
 
-args=("$@")
+# Usage: compressJPG [--force] [FILE...]
+# `--force`: compress even files which embed GPS coordinates (see the GPS check below).
+FORCE=0
+args=()
+for ARG in "$@"; do
+    case "$ARG" in
+        --force) FORCE=1 ;;
+        *) args+=("$ARG") ;;
+    esac
+done
 if [ ${#args[@]} -eq 0 ]; then
     get_image_files args
     green "Attempting to use implied arguments: ${args[@]}"
+fi
+
+# GPS check: we preserve all EXIF metadata (see `-copy all` below), which includes any GPS coordinates a
+# phone camera embedded; a compressed image is usually about to be published, which would leak a location.
+# So embedded coordinates are a fatal error, checked for all files before any is modified, unless
+# `--force` is passed (eg. for a private photo archive, where the coordinates are wanted).
+# To remove them: `exiftool -overwrite_original '-gps*=' FILE`.
+gps_files () {
+    local -a paths=()
+    local F
+    for F in "$@"; do
+        case "$F" in -*) paths+=("./$F") ;; *) paths+=("$F") ;; esac # avoid filenames being parsed as exiftool options
+    done
+    exiftool -quiet -quiet -m -if '$GPSLatitude or $GPSLongitude or $GPSPosition' \
+             -printFormat '$Directory/$FileName' "${paths[@]}" 2>/dev/null || true
+}
+if [ ${#args[@]} -gt 0 ] && [ "$FORCE" -eq 0 ]; then
+    if ! command -v exiftool > /dev/null; then
+        red "Error: 'exiftool' not found, so cannot check images for embedded GPS coordinates; install it, or pass '--force' to skip the check." >&2
+        exit 3
+    fi
+    GPS_FILES="$(gps_files "${args[@]}")"
+    if [ -n "$GPS_FILES" ]; then
+        red "Error: embedded GPS coordinates found; refusing to compress anything:" >&2
+        printf '%s\n' "$GPS_FILES" >&2
+        red "Strip them with \`exiftool -overwrite_original '-gps*=' FILE\`, or pass '--force' to keep them." >&2
+        exit 3
+    fi
 fi
 
 if [ ${#args[@]} -eq 0 ]; then
@@ -77,7 +114,10 @@ else
         JPG_OLD="$(mktemp /tmp/XXXXXX-original.jpg)"
         TMP_NEW="$(mktemp /tmp/XXXXXX-temp.jpg)"
         cp "$FILE" "$JPG_OLD"
-        jpegtran -copy none -progressive -optimize -outfile "$TMP_NEW" "$JPG_OLD"
+        # NOTE: `-copy all` keeps EXIF (capture date, camera, orientation, GPS); `mogrify -quality` also preserves it.
+        # (GPS coordinates are refused above unless `--force`.)
+        # Stripping it (`-copy none`) silently destroyed the dates of archived photos.
+        jpegtran -copy all -progressive -optimize -outfile "$TMP_NEW" "$JPG_OLD"
         mogrify -quality 60 "$TMP_NEW"
         ORIGINAL=$(wc -c < "$JPG_OLD") # NOTE: '-c' instead of '--bytes' for portability
         SMALL=$(wc -c < "$TMP_NEW")

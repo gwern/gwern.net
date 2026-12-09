@@ -2008,6 +2008,12 @@ cleanClasses () {
     wrap λ "Legacy DjVu detected (convert to JBIG2 PDF; see <https://gwern.net/design-graveyard#djvu-files>)."
 
     bold "Checking for image anomalies…"
+    ## Privacy: no image should embed GPS coordinates (phone cameras add them; `compressJPG` preserves EXIF, and refuses such files without `--force`).
+    ## We check *all* images every time, not just recent ones, because a leaked location is not something to discover a month late (~40s for ~53k images).
+    λ(){ find ./doc/ ./static/ -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.gif" -o -iname "*.webp" -o -iname "*.avif" -o -iname "*.heic" -o -iname "*.tif" -o -iname "*.tiff" \) | \
+             parallel --jobs "$N" --max-args=500 exiftool -quiet -quiet -m -if "'\$GPSLatitude or \$GPSLongitude or \$GPSPosition'" -printFormat "'\$Directory/\$FileName'"; }
+    wrap λ "Images with embedded GPS coordinates (privacy leak! strip with \`exiftool -overwrite_original '-gps*=' FILE\`)" &
+
     λ(){ CORRUPT=$(find ./doc/ -type f -mtime -31 -name "*.jpg" | parallel --jobs "$N" --max-args=500 file | gf -e 'PNG image data' -e 'GIF image data' | cut --delimiter=':' --fields=1)
      if [ -n "$CORRUPT" ]; then
          echo "Found JPGs with PNG/GIF data: $CORRUPT"
