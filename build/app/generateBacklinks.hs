@@ -23,7 +23,6 @@ import Control.Monad (forM_, unless)
 import qualified Control.Monad.Parallel as Par (mapM)
 
 -- import Columns as C (listLength)
-import LinkID (generateID)
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
 import LinkMetadataTypes (Metadata, MetadataItem)
 import LinkBacklink (readBacklinksDB, writeBacklinksDB)
@@ -104,14 +103,14 @@ writeOutCallers md target callerPairs
                                        writeUpdatedFile "backlink" f backLinksHtmlFragment
 
 generateCaller :: Metadata -> T.Text -> (T.Text, [T.Text]) -> [[Block]]
-generateCaller md target (caller, callers) =
- let selfIdent = case M.lookup (T.unpack target) md of
-                       Nothing -> ""
-                       -- if we link to a top-level essay, then we want to insert the anchor to jump to the link use.
-                       -- if the backlink caller is actually another annotation (and so has a '.' in it), we want to add no anchor because that will break the annotation lookup:
-                       -- it'll look at '/metadata/annotation/$FOO.html#$ID' instead2 of the actual '/metadata/annotation/$FOO.html'.
-                       -- (eg. for Boehm et al 1993's "backlinks", there will be a 'Hierarchy in the Library' backlink which would point at 'https://gwern.net/doc/culture/2008-johnson.pdf#boehm-et-al-1993' , which has no annotation, because it's annotated as '/doc/culture/2008-johnson.pdf').
-                       Just (_,aut,dt,_,_,_,_) -> generateID md (T.unpack caller) aut dt
+generateCaller md _ (caller, callers) =
+ -- Use the same exact-target lookup and ID policy as the source citation.
+ -- Grouping backlink rows by a base URL must not substitute the base's author,
+ -- date, or ID for a separately annotated fragment. Missing metadata still gets
+ -- the ordinary URL-hash fallback; targets skipped by the annotator get no ID.
+ let selfIdent = case hasAnnotationOrIDInline md $ Link ("", [], []) [] (caller, "") of
+                       Link (ident, _, _) _ _ -> ident
+                       other -> error $ "generateBacklinks: link annotator returned a non-Link: " ++ show other
      callerDatesTitles = map (\url -> let u = if isPagePath url then T.takeWhile (/='#') url else url
                                           filepathTitle = if T.head u == '/' then "<code>" `T.append` T.tail u `T.append`  "</code>" else u
                                       in

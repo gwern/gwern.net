@@ -2141,6 +2141,9 @@ cleanClasses () {
     λ() { python3 ./static/build/test/TidyLintTest.py --quiet-success; }
     wrap λ "Tidy structural diagnostics?"
 
+    λ() { python3 ./static/build/test/test_backlink_target_id.py; }
+    wrap λ "Exact-target backlink context identifiers?"
+
     λ() { python3 ./static/build/test/quiet-sync.py; }
     wrap λ "Quiet regression-runner output?"
     λ() { python3 ./static/build/test/test_conversion_failure.py; }
