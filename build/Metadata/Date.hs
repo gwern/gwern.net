@@ -108,6 +108,7 @@ dateRangeDurationRaw todayYear x s =
            let dateFirstS  = take 4 $ T.unpack dateFirst -- 'YYYY-MM-DD' → 'YYYY'
                dateSecondS = take 4 $ T.unpack dateSecond
                dateLongP     = T.length dateFirst > 4 && T.length dateSecond > 4 -- is full date-pair?
+               datesValid    = isDate (T.unpack dateFirst) && isDate (T.unpack dateSecond)
                dateRangeDaysInt = calculateDateSpan (T.unpack dateFirst) (T.unpack dateSecond) -- eg. '170' days
                dateRangeDays = formatIntWithCommas dateRangeDaysInt -- eg. '1,000 days'
                dateRangeDaysRounded = T.pack $ formatDaysInLargestUnit $ calculateDateSpan (T.unpack dateFirst) (T.unpack dateSecond) -- eg. '9' → "9d" '170' -> "6m" (6 months)
@@ -124,7 +125,10 @@ dateRangeDurationRaw todayYear x s =
                                         ]
                rangeP    = (dateFirst == dateSecond || dateRangeInt < C.minRange)
                durationP = todayYear < dateSecondInt || dateDuration < C.minDuration || dateSecondInt > C.maxDateSecond
-           in if rangeP && durationP || dateFirstInt > dateSecondInt || dateFirstInt < C.minDateFirst || dateSecondInt > C.maxDateSecond then x
+           -- parseDate accepts partial dates by falling back to month/year;
+           -- validate first so an impossible day cannot silently lose precision.
+           -- The inclusive span must also be positive, even within one year.
+           in if not datesValid || dateRangeDaysInt <= 0 || rangeP && durationP || dateFirstInt > dateSecondInt || dateFirstInt < C.minDateFirst || dateSecondInt > C.maxDateSecond then x
               else Span nullAttr $ [ -- usual anonymous Span trick for Inline type-safety; the redundant Spans are cleaned up in later passes
                     dateRangeDuration todayYear $ Str (prefix `T.append` before), -- workaround Text.Regex.TDFA lack of lazy/non-greedy matches like `(.*?)`, which means it always matches the *last* date-range
                       Span ("", ["date-range"], [("title", description)]) -- overall wrapper
