@@ -12,6 +12,7 @@ import qualified Data.ByteString as B
 import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
 import Data.List (isPrefixOf, nub, partition, stripPrefix)
 import qualified Data.Map.Strict as M
+import Data.Maybe (isJust)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
@@ -167,9 +168,9 @@ planEdits today edits docs = do
   let half = modified !! 2
       promoted = [r | r <- documentRecords (modified !! 3), maybe False ((== 3) . fst) (M.lookup (recordURL r) changes)]
       auto = (modified !! 3) { documentRecords = filter (\r -> maybe True ((/= 3) . fst) (M.lookup (recordURL r) changes)) $ documentRecords (modified !! 3) }
-      new = [newRecord today u kvs | (u,i,kvs) <- destinations, i == 4, any (maybe False (const True) . snd) kvs]
+      new = [newRecord today u kvs | (u,i,kvs) <- destinations, i == 4, any (isJust . snd) kvs]
       half' = half { documentRecords = documentRecords half ++ promoted ++ new }
-  pure [modified !! 0, modified !! 1, half', auto]
+  pure [head modified, modified !! 1, half', auto]
   where
     insertEdit m (Edit u k v) = case M.lookup (u,k) m of
       Just old | old /= v -> Left $ "Conflicting batch values for " ++ u ++ " / " ++ k

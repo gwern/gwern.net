@@ -2,6 +2,7 @@
 module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleClean, processItalicizer, testGuessAuthorDate) where
 
 import Data.List (isPrefixOf, isInfixOf, intercalate)
+import Data.Maybe (fromMaybe)
 import Data.Char (isDigit)
 import System.FilePath (takeBaseName)
 import qualified Data.Text as T (unpack)
@@ -206,9 +207,7 @@ safeLast xs = last xs
 --------------------------------------------------------------------------------
 pickAuthor :: String -> [String] -> String
 pickAuthor dateCandidate tokens =
-  let idx = case locateDateInTokens dateCandidate tokens of
-              Nothing -> 0
-              Just idx' -> idx'
+  let idx = fromMaybe 0 (locateDateInTokens dateCandidate tokens)
    in
       case drop (idx + numTokens dateCandidate) tokens of
         (t:_) ->

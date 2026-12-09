@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module TestIdentUniquefy (testIdentUniquefy) where
 
-import Control.Monad (unless)
+import Control.Monad (replicateM, unless)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import Text.Pandoc
@@ -17,7 +17,7 @@ testIdentUniquefy = do
     mapM_ check cases
     -- A range of overlapping bases/suffixes catches interactions among allocators.
     mapM_ checkProperties
-      [page [Para $ map link ids] | ids <- sequence $ replicate 5 ["", "x", "x-2", "x-3"]]
+      [page [Para $ map link ids] | ids <- replicateM 5 ["", "x", "x-2", "x-3"]]
   where
     attr ident = (ident, [], [])
     link ident = Link (ident, ["citation"], [("data-custom", "kept")])

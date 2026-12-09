@@ -173,8 +173,8 @@ authorCollapse aut
   let authors = intersperse (Str ", ") $ map (linkify . -- removes '#' disambiguation as well
                                                T.pack) $ split ", " aut
 
-      authorSpan = if length authors <= 2 then Span ("", ["author", "cite-author"], []) authors
-                                               else if length authors < 8 then
+      authorSpan | length authors <= 2 = Span ("", ["author", "cite-author"], []) authors
+                 | length authors < 8 =
                                                       Span ("", ["author"], []) authors
         -- at >4, we give up trying to display them all & show just the first 3 by default
         -- (so we 'snap back' to default 3 authors max, after allowing a bit of elasticity
@@ -182,7 +182,7 @@ authorCollapse aut
         -- just 1 author tucked away in it—which is annoying because
         -- it means cognitive / visual overhead & effort, who is then disappointed to see
         -- just 1 author hidden—make it worth the reader's while to bother to uncollapse it!)
-                                                    else let authorsInitial = take 5 authors
+                                           | otherwise = let authorsInitial = take 5 authors
                                                              authorsRest = drop 5 authors
                                                          in Span ("", ["author"], [])
                                                             (authorsInitial ++

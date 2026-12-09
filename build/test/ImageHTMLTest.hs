@@ -7,6 +7,7 @@ import Control.Monad (forM_, unless)
 import Control.Exception (evaluate, try, SomeException)
 import Data.Char (toUpper)
 import Data.List (isInfixOf)
+import Data.Maybe (isNothing)
 import System.Exit (exitFailure)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
@@ -99,7 +100,7 @@ inversionTests = do
     =<< invertImageInline md (mkImage [] "/doc/photo.jpg")
   assert "legacy positives bypass classifier" . (== mkLink ["invert"] "/doc/graph.png")
     =<< invertImageInline md (mkLink [] "/doc/graph.png")
-  assert "external query is part of identity" $ invertGlobalOverride md "https://example.org/plot.png?crop=2" == Nothing
+  assert "external query is part of identity" $ isNothing (invertGlobalOverride md "https://example.org/plot.png?crop=2")
   let bad = M.singleton "/doc/bad.jpg" $ item "maybe"
   invalid <- try (evaluate $ invertGlobalOverride bad "/doc/bad.jpg") :: IO (Either SomeException (Maybe Bool))
   assert "invalid metadata fails visibly" $ case invalid of Left _ -> True; Right _ -> False
@@ -125,4 +126,4 @@ inversionTests = do
   assert "exact thumbnail metadata wins over original fallback" $
     invertGlobalOverride exactMD "/metadata/thumbnail/256px/%252Fdoc%252Fphoto.jpg" == Just True
   assert "external percent encoding is preserved" $
-    invertGlobalOverride md "https://example.org/plot.png?crop=%31" == Nothing
+    isNothing (invertGlobalOverride md "https://example.org/plot.png?crop=%31")

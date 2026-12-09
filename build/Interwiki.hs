@@ -34,7 +34,7 @@ isWPDisambig articleName = do
   request0 <- parseRequest (T.unpack url)
   let request = addRequestHeader hUserAgent "gwern.net interwiki checker (+https://gwern.net/; mailto:gwern@gwern.net)"
               $ addRequestHeader hAccept     "application/json"
-              $ request0
+                request0
   result <- catch (Right <$> httpLBS request) handleException :: IO (Either String (Response U.ByteString))
   case result of
     Left _ -> return Nothing  -- On any exception, ignore error message & return Nothing
@@ -87,7 +87,7 @@ toWikipediaEnURLSearch title = "https://en.wikipedia.org/w/index.php?fulltext=1&
 
 escapeWikiArticleTitle :: T.Text -> T.Text
 escapeWikiArticleTitle ""    = error "Interwiki.escapeWikiArticleTitle: called with an empty string! This should never happen."
-escapeWikiArticleTitle title = E.encodeTextWith (\c -> (E.isAllowed c || c `elem` [':','/', '(', ')', ',', '#'])) $
+escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `elem` [':','/', '(', ')', ',', '#']) $
                                replaceManyT [(" ", "_"), ("<span class=\"smallcaps\"", ""), ("</span>", "")] $
                                deunicode title
     where deunicode :: T.Text -> T.Text
@@ -104,9 +104,9 @@ convertInterwikiLinks doc = walk (convertInterwikiLinksInline doc) doc
 convertInterwikiLinksInline :: Pandoc -> Inline -> Inline
 convertInterwikiLinksInline doc x@(Link _ []           _) = error $ "Link error (Interwiki.convertInterwikiLinksInline): no anchor text‽ " ++ show x ++ " :\n" ++ show doc
 convertInterwikiLinksInline _ x@(Link _ _ ("", _))        = x
-convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (interwiki, article)) =
-  if not (T.null article) && T.head article == ' ' then error $ "Link error (convertInterwikiLinksInline): tooltip malformed with excess whitespace? " ++ show x else
-  if T.head interwiki == '!' then if article/="" && isInflationURL article then error $ "Interwiki.convertInterwikiLinksInline called with accidental inflation-adjustment amount instead? " ++ show x else
+convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (interwiki, article))
+  | not (T.null article) && T.head article == ' ' = error $ "Link error (convertInterwikiLinksInline): tooltip malformed with excess whitespace? " ++ show x
+  | T.head interwiki == '!' = if article/="" && isInflationURL article then error $ "Interwiki.convertInterwikiLinksInline called with accidental inflation-adjustment amount instead? " ++ show x else
         case M.lookup (T.tail interwiki) interwikiMap of
                 Just url  ->
                   let targetArticle = if article=="" then wpURLRewrites (inlinesToText ref) else article
@@ -135,7 +135,7 @@ convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (interwiki, arti
                         -- TODO: someday, when the entire Gwern.net corpus is clean, we can convert this to a fatal error
                   in if null warnings then converted else printGreenIO (intercalate "\n" warnings) converted
                 Nothing -> error $ "Attempted to use an interwiki link with no defined interwiki: " ++ show x
-  else let classes' = nubOrd (wpPopupClasses interwiki ++ classes) in
+  | otherwise = let classes' = nubOrd (wpPopupClasses interwiki ++ classes) in
          if ".wikipedia.org/wiki/" `T.isInfixOf` interwiki || ".wikipedia.org/w/index.php" `T.isInfixOf` interwiki then
            Link (ident, classes', kvs) ref (wpURLRedirectRewrites interwiki, article)
               else x
@@ -211,7 +211,7 @@ interwikiTestSuite = let redirectsCircular = map fst C.redirectDB `intersect` ma
   in if not (null redirectsCircular) then error ("Interwiki.hs: circular redirects detected: " ++ show redirectsCircular)
      else if redirectsDuplicate then error "Interwiki.hs: duplicate redirects detected (in either original or destination)"
   else
-            map (\(a,b) -> (a, (convertInterwikiLinksInline undefined) a, b)) (filter (\(link1, link2) -> (convertInterwikiLinksInline undefined) link1 /= link2) C.testCases)
+            map (\(a,b) -> (a, convertInterwikiLinksInline undefined a, b)) (filter (\(link1, link2) -> convertInterwikiLinksInline undefined link1 /= link2) C.testCases)
 
 interwikiCycleTestSuite :: [(T.Text, T.Text)]
 interwikiCycleTestSuite = if null (isCycleLess C.redirectDB) then [] else findCycles C.redirectDB

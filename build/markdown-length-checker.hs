@@ -19,8 +19,8 @@ processLint :: FilePath -> T.Text -> T.Text
 processLint f x = do let parsed = runPure $ readMarkdown def{readerExtensions = pandocExtensions } x
                      case parsed of
                       Right x' -> let matches = lineCheck x' in
-                        if length matches > 0 then T.pack $ unlines $ map (\b -> f++": " ++ show b) matches else T.empty
-                      Left err -> "Could not parse: " `T.append` (T.pack f) `T.append` (T.pack $ show err)
+                        if not (null matches) then T.pack $ unlines $ map (\b -> f++": " ++ show b) matches else T.empty
+                      Left err -> "Could not parse: " `T.append` T.pack f `T.append` T.pack (show err)
 
 lineCheck :: Pandoc -> [Block]
 lineCheck = queryWith clean . topDown longCodeLines

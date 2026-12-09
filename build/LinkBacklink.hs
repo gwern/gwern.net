@@ -128,7 +128,7 @@ getSimilarLinkCount p = do (file,_) <- getSimilarLinkCheck p
 
 -- a backlinks database implicitly defines all the forward links as well. It's not efficient compared to converting it to a 'forwardlinks database', but we can support one-off searches easily:
 getForwardLinks :: Backlinks -> T.Text -> [T.Text]
-getForwardLinks _  "" = error $ "LinkBacklink.getForwardLinks: queried for an empty URL, that should never happen."
+getForwardLinks _  "" = error "LinkBacklink.getForwardLinks: queried for an empty URL, that should never happen."
 getForwardLinks bdb p = M.keys $ M.filter (any (any matches . snd)) bdb
   where
     matches caller = p `elem` forwardCallerKeys caller

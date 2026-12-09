@@ -7,6 +7,7 @@ module Main (main) where
 import Control.Exception (SomeException, bracket, bracket_, evaluate, try)
 import Control.Monad (filterM, forM_, unless, void)
 import Data.List (isInfixOf)
+import Data.Maybe (isNothing)
 import qualified Data.Text as T
 import System.Directory (createDirectory, doesFileExist, getPermissions, setPermissions,
                          executable, withCurrentDirectory)
@@ -136,20 +137,20 @@ pureSVGDimensions = do
   assert "nested SVG does not replace outer dimensions" $
     svgViewBoxDimensions "<svg viewBox=\"0 0 10 20\"><svg viewBox=\"0 0 1 1\"/></svg>" == Just (20,10)
   assert "nested viewBox is not an outer viewport" $
-    svgViewBoxDimensions "<svg><svg viewBox=\"0 0 1 1\"/></svg>" == Nothing
+    isNothing (svgViewBoxDimensions "<svg><svg viewBox=\"0 0 1 1\"/></svg>")
   assert "non-SVG document root is not an SVG viewport" $
-    svgViewBoxDimensions "<div><svg viewBox=\"0 0 1 1\"/></div>" == Nothing
+    isNothing (svgViewBoxDimensions "<div><svg viewBox=\"0 0 1 1\"/></div>")
   forM_ ["width=\"100\" height=\"50\"", "width=\"1in\"", "height=\"50%\"",
          "width=\"0\" height=\"0\"", "style=\"width: 100px; height: 50px\""] $ \viewport ->
     assert ("explicit SVG viewport defers to identify: " ++ viewport) $
-      svgViewBoxDimensions ("<svg " ++ viewport ++ " viewBox=\"0 0 1 1\"/>") == Nothing
+      isNothing (svgViewBoxDimensions ("<svg " ++ viewport ++ " viewBox=\"0 0 1 1\"/>"))
   let tooLarge = show (toInteger (maxBound :: Int) + 1)
   forM_ ["", "0 0 1", "0 0 1 2 3", "0 0 0 1", "0 0 1 0", "0 0 -1 2",
          ". 0 1 2", "0 .e1 1 2",
          "0 0 NaN 1", "0 0 1 Infinity", "0 0 2px 1", "0 0 1e1025 2e1025",
          "0 0 " ++ tooLarge ++ " 1", "0 0 1e-30 1.1"] $ \viewBox ->
     assert ("invalid or unrepresentable SVG viewBox is rejected: " ++ viewBox) $
-      svgViewBoxDimensions ("<svg viewBox=\"" ++ viewBox ++ "\"/>") == Nothing
+      isNothing (svgViewBoxDimensions ("<svg viewBox=\"" ++ viewBox ++ "\"/>"))
 
 ioSVGDimensions :: IO ()
 ioSVGDimensions = do

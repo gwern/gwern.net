@@ -2,6 +2,7 @@
 module Config.Misc where
 
 import Data.Char (toLower)
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (head, takeWhile, Text)
 import System.Directory (setCurrentDirectory, getHomeDirectory)
 import System.IO.Unsafe (unsafePerformIO)
@@ -50,6 +51,7 @@ yamlValidCssExtensions = setLike ["dark-mode", "dropcaps-not" -- "dropcap-not" i
                          , "test-halloween", "toc-not", "interview"]
 
 -- NOTE: all time operations are done in the local timezone, unless otherwise specified.
+{-# NOINLINE currentYear #-}
 currentYear :: Int
 currentYear = unsafePerformIO $ do
     now <- getCurrentTime
@@ -70,6 +72,7 @@ todayDay = do
     tz <- getCurrentTimeZone
     return $ toModifiedJulianDay . localDay . utcToLocalTime tz $ now
 
+{-# NOINLINE currentMonthAgo #-}
 currentMonthAgo :: String
 currentMonthAgo = unsafePerformIO $ do
     now <- getCurrentTime
@@ -92,12 +95,14 @@ dayStringFromToday offset = do
 todayDayString :: IO String
 todayDayString = dayStringFromToday 0
 
+{-# NOINLINE todayDayStringUnsafe #-}
 todayDayStringUnsafe :: String
 todayDayStringUnsafe = unsafePerformIO $ dayStringFromToday 0
 
 yesterdayDayString :: IO String
 yesterdayDayString = dayStringFromToday (-1)
 
+{-# NOINLINE tomorrowDayStringUnsafe #-}
 tomorrowDayStringUnsafe :: String
 tomorrowDayStringUnsafe = unsafePerformIO $ dayStringFromToday 1
 
@@ -212,9 +217,7 @@ cycleTestCases = [ ([], False) -- no rules, no cycles
 
 -- convert a file extension like 'webm' to a human-readable name like 'WebM' (not always simply an upcase).
 fileExtensionToEnglish :: String -> String
-fileExtensionToEnglish ext = case lookup (takeWhile (/= '#') ext) extensionMapping of
-                               Just name -> name
-                               Nothing   -> ""
+fileExtensionToEnglish ext = fromMaybe "" (lookup (takeWhile (/= '#') ext) extensionMapping)
   where extensionMapping = map (\(a,b) -> ("."++a,b)) $ setLike [("json", "JSON"), ("jsonl", "JSON Lines"), ("opml", "OPML"), ("md", "Markdown")
                            , ("pdf", "PDF"), ("txt", "text"), ("xml", "XML"), ("R", "R code"), ("css", "CSS")
                            , ("hs", "Haskell"), ("js", "JavaScript"), ("patch", "patch"), ("sh", "Bash")

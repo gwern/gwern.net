@@ -1,7 +1,7 @@
 module Main where
 
 import Control.Exception (bracket, bracket_)
-import Control.Monad (forM, forM_, unless)
+import Control.Monad (forM, forM_, unless, void)
 import qualified Data.Binary as DB
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BSC
@@ -150,7 +150,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   createDirectory "metadata"
   -- Independent processes populate an initially absent cache concurrently.
   let keys = map show [1..12 :: Int]
-  workers <- forM keys $ \k -> forkProcess (storeSeriation k [k] >> return ())
+  workers <- forM keys $ \k -> forkProcess (void (storeSeriation k [k]))
   statuses <- mapM (getProcessStatus True False) workers
   check "concurrent seriation worker failed" (all (== Just (Exited ExitSuccess)) statuses)
   cache <- readSeriationCache

@@ -1,6 +1,6 @@
 module GenerateSimilar.Rankings (refreshRankings) where
 
-import Control.Monad (forM, when)
+import Control.Monad (forM, unless, when)
 import qualified Data.Binary as DB
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Map.Strict as M
@@ -74,7 +74,7 @@ refreshRankings rewriteAll md bdb corpus targets = do
       title p = case M.lookup p md of
         Just (t,_,_,_,_,_,a) | not (null a) -> t
         _ -> ""
-  when (not $ M.null collisions) $
+  unless (M.null collisions) $
     printRed $ "Ambiguous similarity files; preserving files and skipping owners: " ++
       show (M.toList $ M.map S.toList collisions)
   createDirectoryIfMissing True C.cacheDirectory

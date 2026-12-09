@@ -73,10 +73,7 @@ supportedTests = concat
 -- | Cases that exercise ligature substitution. Run with
 -- @defaultStyle { sLigature = True }@ to actually fire the substitution.
 ligatureSupportedTests :: [(T.Text, T.Text)]
-ligatureSupportedTests = concat
-  [ ligatureTests
-  , ligatureIntegrationTests
-  ]
+ligatureSupportedTests = ligatureTests ++ ligatureIntegrationTests
 
 -- Plain text and empty input
 identityTests :: [(T.Text, T.Text)]

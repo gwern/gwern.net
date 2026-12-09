@@ -16,7 +16,7 @@ import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
 
 import Data.Char (isPunctuation, isNumber)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, size, member, keysSet, Map) -- traverseWithKey, union, Map
 import qualified Data.Set as Set (member, null)
 import qualified Data.Text as T (append, isInfixOf, isPrefixOf, pack, unpack, replace, Text, unlines)
@@ -74,17 +74,15 @@ annotationSizeDB md am =
 
      let localFiles = (filter (\u -> '.' `elem` u && isLocal (T.pack u)) $ M.keys md) :: [FilePath]
      fileSizesRaw <- Par.mapM (\u -> do let u' = takeWhile (/='#') $ tail u
-                                        size <- fromIntegral <$> safeGetFileSize u'
-                                        return size
+                                        fromIntegral <$> safeGetFileSize u'
                           ) localFiles
      let fileHistogram = calculateSizeToPercentileMap fileSizesRaw
      let filePercentiles = zipWith (\u s -> (u, (s, fromMaybe 0 $ M.lookup s fileHistogram))) localFiles fileSizesRaw :: [(FilePath, (Int,Int))]
      let fileSizes = M.fromList filePercentiles :: SizeDB
 
      let localEssays = (filter (\u -> '.' `notElem` u && isLocal (T.pack u)) $ M.keys md) :: [FilePath]
-     essaySizesRaw <- Par.mapM (\u -> do let u' = (takeWhile (/='#') $ tail u) ++ ".md"
-                                         size <- fromIntegral <$> safeGetFileSize u'
-                                         return size
+     essaySizesRaw <- Par.mapM (\u -> do let u' = takeWhile (/='#') (tail u) ++ ".md"
+                                         fromIntegral <$> safeGetFileSize u'
                           ) localEssays
      let essayHistogram = calculateSizeToPercentileMap essaySizesRaw
      let essayPercentiles = zipWith (\u s -> (u, (s, fromMaybe 0 $ M.lookup s essayHistogram))) localEssays essaySizesRaw :: [(FilePath, (Int,Int))]
@@ -277,7 +275,7 @@ readLinkMetadataAndCheck = do
              let checkFile f = fmap not $ doesFileExist $ ensureExtension f
              fileChecks <- Par.mapM checkFile files
              let missingFiles = map fst $ filter snd $ zip files fileChecks
-             let printError f = printRed ("Full+half annotation error: file does not exist? " ++ f ++ " (checked file name: " ++ (ensureExtension f) ++ ")")
+             let printError f = printRed ("Full+half annotation error: file does not exist? " ++ f ++ " (checked file name: " ++ ensureExtension f ++ ")")
              mapM_ printError missingFiles
 
              -- auto-generated cached definitions; can be deleted if gone stale
@@ -296,7 +294,7 @@ readLinkMetadataAndCheck = do
              -- <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.3> "The DOI syntax shall be made up of a DOI prefix and a DOI suffix separated by a forward slash. There is no defined limit on the length of the DOI name, or of the DOI prefix or DOI suffix. The DOI name is case-insensitive and can incorporate any printable characters from the legal graphic characters of Unicode." <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.1>
              -- Thus far, I have not run into any real DOIs which omit numbers, so we'll include that as a check for accidental tags inserted into the DOI field.
              -- One of the most common errors with DOIs is swapping them for another metadata field like date or tag, so we can check for those. (DOIs may be confused with authors but authors never have a '/' in them and so checking for those handles that case.)
-             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOI kvs in if (doi == "") then False else doi `elem` tagsAllC || head doi `elem` ['a'..'z'] || '/' `notElem` doi || null ("0123456789" `intersect` doi) || "https" `isPrefixOf` doi || isDate doi) finalL
+             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOI kvs in if doi == "" then False else doi `elem` tagsAllC || head doi `elem` ['a'..'z'] || '/' `notElem` doi || null ("0123456789" `intersect` doi) || "https" `isPrefixOf` doi || isDate doi) finalL
              unless (null badDois) $ error $ "GTXes: Invalid DOI (missing mandatory forward slash or a number): " ++ show badDois
 
              -- NOTE: titles can validly begin/end with a forward-slash if they are, say, a subreddit. Titles also often end in colons for Twitter, where it is about an implied attached screenshot or image or retweet. And '+' ends a number of technology-related titles ('Google+', 'DC++', 'C++').
@@ -353,7 +351,7 @@ readLinkMetadataAndCheck = do
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (ppShow authorsBadChars))
 
              let yearLimit = show (CM.currentYear + C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
-             let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> (not (isDate dt || null dt)) || (not (isDate dc || null dc)) ||
+             let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> not (isDate dt || null dt) || not (isDate dc || null dc) ||
                                                               (dt /= "" && (let y = take 4 dt
                                                                                 y' = take 4 dc
                                                                             in y > yearLimit || y' > yearLimit))
@@ -432,7 +430,7 @@ writeAnnotationFragments am md sizes writeOnlyMissing =
      mapM_ writeFragment ml
 writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> Path -> MetadataItem -> IO ()
 writeAnnotationFragment _ _ sdb _ u ("","","",_,[],[],"")
-  | M.lookup (linkCanonicalize u) sdb == Nothing = return ()
+  | isNothing (M.lookup (linkCanonicalize u) sdb) = return ()
 writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
       if (("/index#" `isInfixOf` u && "/index#abstract" /= u) && ("#section" `isInfixOf` u || "-section" `isSuffixOf` u)) ||
          anyInfix u ["/index#see-also", "/index#links", "/index#miscellaneous"] then return ()
@@ -495,7 +493,7 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
   | otherwise =
   do let target = T.unpack targetT
      when (null target) $ error (show x)
-     when ((reverse $ take 3 $ reverse target) == "%20" || last target == ' ') $ error $ "URL ends in space? " ++ target ++ " (" ++ show x ++ ")"
+     when (reverse (take 3 $ reverse target) == "%20" || last target == ' ') $ error $ "URL ends in space? " ++ target ++ " (" ++ show x ++ ")"
      -- normalize: convert 'https://gwern.net/doc/foo.pdf' to '/doc/foo.pdf' and './doc/foo.pdf' to '/doc/foo.pdf'
      -- the leading '/' indicates this is a local Gwern.net file
      let target' = replace "https://gwern.net/" "/" target
@@ -710,12 +708,12 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
            date = if dt'=="" || not (isDate dt) then [] else [Span ("", ["date", "cite-date"],
                                                  if length dt' > 4 then [("title",T.pack dt')] else []) -- don't set a redundant title
                                            [Str (T.pack $ take 4 dt')]]
-           tags = if ts==[] then [] else [tagsToLinksSpan $ map T.pack ts]
-           backlink = if blp=="" then [] else (if tags==[] then [] else [Str ";", Space]) ++  [Span ("", ["backlinks"], []) [Link ("",["aux-links", "link-page", "id-not", "backlinks"],[]) [Str "backlinks"] (T.pack blp, "Reverse citations for this page.")]]
-           similarlinkPadding = if (blp=="" && tags==[]) || lb=="" then [] else [Str ";", Space]
+           tags = if null ts then [] else [tagsToLinksSpan $ map T.pack ts]
+           backlink = if blp=="" then [] else (if null tags then [] else [Str ";", Space]) ++  [Span ("", ["backlinks"], []) [Link ("",["aux-links", "link-page", "id-not", "backlinks"],[]) [Str "backlinks"] (T.pack blp, "Reverse citations for this page.")]]
+           similarlinkPadding = if (blp=="" && null tags) || lb=="" then [] else [Str ";", Space]
            similarlink =  if slp=="" then [] else
-                            similarlinkPadding++[Span ("", ["similars"], []) ([Link ("",["aux-links", "link-page", "id-not", "similars"],[]) [Str "similar"] (T.pack slp, "Similar links for this link (by text embedding).")])]
-           linkBibliography = if lb=="" then [] else (if blp=="" && slp=="" && tags==[] then []
+                            similarlinkPadding++[Span ("", ["similars"], []) [Link ("",["aux-links", "link-page", "id-not", "similars"],[]) [Str "similar"] (T.pack slp, "Similar links for this link (by text embedding).")]]
+           linkBibliography = if lb=="" then [] else (if blp=="" && slp=="" && null tags then []
                                                        else [Str ";", Space]) ++ [Span ("", ["link-bibliography"], [])
                                                                                    [Link ("",["aux-links", "link-page", "id-not", "link-bibliography"],[]) [Str "bibliography"] (T.pack lb, "Link-bibliography for this annotation (list of references/sources/links it cites).")]]
            doi = kvDOI kvs
@@ -739,9 +737,9 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
                   else [BlockQuote [RawBlock (Format "html") (rewriteAnchors f (T.pack abst') `T.append`
                                                    if (blp++slp++lb)=="" then ""
                                                    else
-                                                        ((if blp=="" then "" else ("<div class=\"backlinks-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidBacklinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack blp `T.append` "\"><strong>Backlinks</strong>:</a></p>\n</div>")) `T.append`
-                                                         (if slp=="" then "" else ("<div class=\"similars-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidSimilarLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack slp `T.append` "\"><strong>Similar Links:</strong></a></p>\n</div>")) `T.append`
-                                                          (if lb=="" then "" else ("<div class=\"link-bibliography-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidLinkBibLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack lb `T.append` "\"><strong>Bibliography:</strong></a></p>\n</div>")))
+                                                        (if blp=="" then "" else "<div class=\"backlinks-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidBacklinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack blp `T.append` "\"><strong>Backlinks</strong>:</a></p>\n</div>") `T.append`
+                                                         (if slp=="" then "" else "<div class=\"similars-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidSimilarLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack slp `T.append` "\"><strong>Similar Links:</strong></a></p>\n</div>") `T.append`
+                                                          (if lb=="" then "" else "<div class=\"link-bibliography-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidLinkBibLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack lb `T.append` "\"><strong>Bibliography:</strong></a></p>\n</div>")
                                                               )]
                        ]) ++
                 generateFileTransclusionBlock am (f, x)
@@ -762,9 +760,9 @@ generateAnnotationTransclusionBlock am (f, x@(tle,_,_,_,_,_,_)) =
                                       [RawInline (Format "html") (T.pack tle')] (T.pack f,"")
 
                                     fileTransclude = if wasAnnotated link then [] else generateFileTransclusionBlock am (f, ("",undefined,undefined,undefined,undefined,undefined,undefined))
-                                    linkColon = if wasAnnotated link || null fileTransclude then [] else
-                                                  if ".pdf" `isInfixOf` f && not (wasAnnotated link) then [Span ("",["mobile-not"],[]) [Str " \8202:"]] -- if there is nothing like a bl/sl/abstract and it's a PDF, then the transcluded PDF will be invisible on mobile, and we will see a weird section like 'PDF title:\n[blank space]', because the PDF transclude will be hidden as useless on mobile but the colon will still be implying it's there
-                                                  else [] -- TODO: might be causing link chomping now? -- [Str " \8202:"] -- HAIR SPACE to avoid link chomping
+                                    linkColon | wasAnnotated link || null fileTransclude = []
+                                              | ".pdf" `isInfixOf` f && not (wasAnnotated link) = [Span ("",["mobile-not"],[]) [Str " \8202:"]] -- if there is nothing like a bl/sl/abstract and it's a PDF, then the transcluded PDF will be invisible on mobile, and we will see a weird section like 'PDF title:\n[blank space]', because the PDF transclude will be hidden as useless on mobile but the colon will still be implying it's there
+                                              | otherwise = [] -- TODO: might be causing link chomping now? -- [Str " \8202:"] -- HAIR SPACE to avoid link chomping
                                 in Para [Strong (link:linkColon)] : fileTransclude
 
 -- transclude a *file* (or possibly a URL) directly, if possible. For example, an image will be displayed by `generateAnnotationTransclusionBlock` as a normal list item with its name & metadata as text, but then the image itself will be displayed immediately following it. `generateFileTransclusionBlock` handles the logic of transcluding each supported file type, as each file will require a different approach. (Image files are supported directly by Pandoc, but video files require raw HTML to be generated, while CSV files must be rendered to HTML etc.)
@@ -786,9 +784,9 @@ generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFile
    fileSizeMB       = if not localP then 0 else
                         round (fromIntegral (unsafePerformIO $ getFileSize $ takeWhile (/='#') $ tail f') / (1000000::Double)) :: Int
    fileSizeMBString = if fileSizeMB < CM.minFileSizeWarning then "" else show fileSizeMB++"MB"
-   fileTypeDescription = if C.youtubeWatchPrefix `isPrefixOf` f then "YouTube video"
-                         else if C.twitterHostPrefix `isPrefixOf` f && C.twitterStatusInfix `isInfixOf` f then "Tweet"
-                              else CM.fileExtensionToEnglish $ takeExtension f'
+   fileTypeDescription | C.youtubeWatchPrefix `isPrefixOf` f = "YouTube video"
+                       | C.twitterHostPrefix `isPrefixOf` f && C.twitterStatusInfix `isInfixOf` f = "Tweet"
+                       | otherwise = CM.fileExtensionToEnglish $ takeExtension f'
    fileTypeDescriptionString  | fileTypeDescription/="" = fileTypeDescription
                               | liveP && not localP     = "External Link"
                               | otherwise               = "page"
@@ -816,7 +814,7 @@ generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFile
 
 -- document types excluded: ebt, epub, mdb, mht, ttf, docs.google.com; cannot be viewed easily in-browser (yet?)
 isDocumentPreviewable, isCodePreviewable, isMediaViewable, isFileViewable :: FilePath -> Bool
-isDocumentPreviewable f = (isLocal $ T.pack f) &&
+isDocumentPreviewable f = isLocal (T.pack f) &&
                        (hasExtensionS ".html" f ||
                         anyInfix f C.documentPreviewableExtensions || -- Pandoc syntax-highlighted or native-browser
                         hasHTMLSubstitute f) -- these are converted by LibreOffice to clean HTML versions for preview
@@ -833,11 +831,11 @@ rewriteAnchors f = T.pack . replace "href=\"#" ("href=\""++f++"#") . T.unpack
 
 -- find all instances where I link "https://arxiv.org/abs/1410.5401" when it should be "https://arxiv.org/abs/1410.5401#deepmind", where they are inconsistent and the hash matches a whitelist of orgs.
 findDuplicatesURLsByAffiliation :: Metadata -> [(String, [String])]
-findDuplicatesURLsByAffiliation md = let urls  = nubOrd . filter ('.' `elem`) $ map (\(u,_) -> u) $ M.toList md
+findDuplicatesURLsByAffiliation md = let urls  = nubOrd . filter ('.' `elem`) $ map fst $ M.toList md
                                          urlDB = M.fromListWith (++) $ map (\u -> (takeWhile (/= '#') u, [u])) urls
-                                         affiliationURLPatterns = (map (\org -> "#"++org) CLID.affiliationAnchors) ++
-                                                                   (map (\org -> "org="++org) CLID.affiliationAnchors)
-                                         affiliationURLs = M.filter (\vs -> any (\v -> anyInfix v affiliationURLPatterns) vs) urlDB
+                                         affiliationURLPatterns = map ("#"++) CLID.affiliationAnchors ++
+                                                                   map ("org="++) CLID.affiliationAnchors
+                                         affiliationURLs = M.filter (any (`anyInfix` affiliationURLPatterns)) urlDB
                                      in M.toList $ M.filter (\v -> length (filter (\v' -> not (anyInfix v' C.duplicateAffiliationWhitelist)) v) > 1) affiliationURLs
 
 -- how do we handle files with appended data, which are linked like '/doc/reinforcement-learning/model-free/2020-bellemare.pdf#google' but exist as files as '/doc/reinforcement-learning/model-free/2020-bellemare.pdf'? We can't just look up the *filename* because it's missing the # fragment, and the annotation is usually for the full path including the fragment. If a lookup fails, we fallback to looking for any annotation with the file as a *prefix*, and accept the first match.

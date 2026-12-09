@@ -77,7 +77,7 @@ addTitlesToFile md filepath = do
                                let authorCite = authorsToCite (T.unpack u) aut dt in
                                  (u, T.pack $
                                      if textSimplifier t' == textSimplifier (T.pack authorCite) then t
-                                     else "‘" ++ (replace "\"" "'" $ replace "’’" "’" t) ++ "’, " ++ authorCite)
+                                     else "‘" ++ replace "\"" "'" (replace "’’" "’" t) ++ "’, " ++ authorCite)
                       ) untitled :: [(T.Text, T.Text)]
 
  let updatedFile = foldr (\(url,titleNew) text -> T.replace (url `T.append` ")") -- TODO: `replaceCheckedT`
@@ -109,7 +109,7 @@ addTitlesToHTML md (path,(title,author,date,dc,kvs,tags,abstract))
                                                     let authorCite = authorsToCite (T.unpack u) aut dt in
                                                       (u, T.pack $
                                                         if textSimplifier t' == textSimplifier (T.pack authorCite) then ""
-                                                        else "‘" ++ (replace "\"" "'" t) ++ "’, " ++ authorCite)
+                                                        else "‘" ++ replace "\"" "'" t ++ "’, " ++ authorCite)
                          ) untitled :: [(T.Text, T.Text)]
 
         updatedAbstract = foldr (\(url,titleNew) text -> T.replace (url `T.append` "\"") -- TODO: `replaceCheckedT`

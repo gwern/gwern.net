@@ -183,7 +183,7 @@ writeOutCallers md target callerPairs
                                        -- variant overrides...)
 
                                        let blN = length (concatMap snd callerPairs)
-                                       let preface = [Para [Link ("",["icon-special"], []) [Strong [Str (if blN > 1 then ("Backlinks (" `T.append` T.pack (show blN) `T.append` ")") else "Backlink"), Str ":"]] ("/design#backlink", "")]] -- we need .icon-special to avoid arrow-up-rewrites from rewrite.js
+                                       let preface = [Para [Link ("",["icon-special"], []) [Strong [Str (if blN > 1 then "Backlinks (" `T.append` T.pack (show blN) `T.append` ")" else "Backlink"), Str ":"]] ("/design#backlink", "")]] -- we need .icon-special to avoid arrow-up-rewrites from rewrite.js
                                        let content = BulletList $ concatMap (generateCaller md target) callerPairs
 
                                        let pandoc = walk typographyTransformTemporary $ walk (hasAnnotation md) $ Pandoc nullMeta $ preface++[content]
@@ -234,13 +234,13 @@ generateCallerSublist md selfIdent backlinkContextP titles =
      callers' = zipWith (\a (b,c) -> (c,a,b)) callerClasses callerTitles
 
      content =  -- WARNING: critical to insert '.backlink-not' or we might get weird recursive blowup!
-       map (\(u,c,t) -> [Para ([hasAnnotationOrIDInline md $ Link ("", "backlink-not":"id-not":c, [])
+       map (\(u,c,t) -> Para ([hasAnnotationOrIDInline md $ Link ("", "backlink-not":"id-not":c, [])
                                [RawInline (Format "html") t]
                                (if isCallerPage u then truncateAnchors u else u, "")] ++
                                -- for top-level pages, we need a second link, like 'Foo (context)', because 'Foo' will popup the scraped abstract/annotation, but it will not pop up the reverse citation context displayed right below; this leads to a UI trap: the reader might be interested in navigating to the context, but they can't! The transclusion has replaced itself, so it doesn't provide any way to navigate to the actual page, and the provided annotation link doesn't know anything about the reverse citation because it is about the entire page. So we provide a backup non-transcluding link to the actual context.
                                -- (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++
                                (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++ -- TODO: do we actually need .link-annotated-not on either of these links?
-                               (if not backlinkContextP then [] else [Str ":"]))] ++
+                               (if not backlinkContextP then [] else [Str ":"])) :
                         (if not backlinkContextP then [] else
                          -- use transclusion to default to display inline the context of the reverse citation, akin to how it would display if the reader popped the link up as a live cross-page transclusion, but without needing to hover over each one.
                          -- NOTE: we skip this for 'author' backlinks, because when the backlink is from the author list, there is nowhere 'inside' the annotation or page to pop up, and indeed, may not even be an annotation. For example, if I create an image file, there will usually not be a description in which my name is linked; there will simply be an 'author: Gwern' metadata field which triggers a link.
@@ -260,17 +260,17 @@ generateCallerSublist md selfIdent backlinkContextP titles =
 
 -- TODO: This is very clumsy. There ought to be a better way to check for authorship than compiling & extracting URLs. But I'm not confident in matching on title either... We only have the caller URL here, not the original anchor text. Do we want to allow the author DB to be *bi-directional*? That would mean we couldn't procedurally-generate author URLs.
 filterIfAuthored :: Metadata -> T.Text -> [(String,T.Text,T.Text)] -> [(String,T.Text,T.Text)]
-filterIfAuthored md caller titleCallers = filter (\(_,_,url) -> f (T.unpack url)) titleCallers
+filterIfAuthored md caller = filter (\(_,_,url) -> f (T.unpack url))
    where f u = case M.lookup (if isCallerPage (T.pack u) then takeWhile (/='#') u else u) md of
                  Nothing -> False
-                 Just (_,authors,_,_,_,_,_) -> caller `elem` (map (\(a,_,_) -> a) $ concatMap Query.extractURL $ Metadata.Author.authorsLinkify (T.pack authors))
+                 Just (_,authors,_,_,_,_,_) -> caller `elem` map (\(a,_,_) -> a) (concatMap Query.extractURL $ Metadata.Author.authorsLinkify (T.pack authors))
 
 parseAnnotationForLinks :: T.Text -> MetadataItem -> [(T.Text,T.Text)]
 parseAnnotationForLinks caller (_,aut,_,_,_,_,abstract) =
   let source = sourcePath caller
       authorURLs = authorsLinkifyAndExtractURLs (T.pack aut)
       targets = map fst $ extractLinkIDsWith backLinksNot source (parseMarkdownOrHTML False $ T.pack abstract)
-  in mapMaybe (\target -> backlinkEdge source target) (authorURLs ++ targets)
+  in mapMaybe (backlinkEdge source) (authorURLs ++ targets)
 
 parseFileForLinks :: Bool -> FilePath -> IO [(T.Text,T.Text)]
 parseFileForLinks mdp file = do

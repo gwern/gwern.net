@@ -175,7 +175,7 @@ gwern md p
 -- skip the complex gwernAbstract logic: /doc/index is special because it has only subdirectories, is not tagged, and is the entry point. We just generate the ToC directly from a recursive tree of subdirectories with 'index.md' entries:
 gwerntoplevelDocAbstract :: IO (Either Failure (Path, MetadataItem))
 gwerntoplevelDocAbstract = do allDirs <- listTagDirectoriesAll ["doc/"]
-                              let allDirLinks = unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" ++ d ++ "\">" ++ (T.unpack $ abbreviateTag (T.pack (delete "/doc/" $ takeDirectory d))) ++ "</a></li>") allDirs
+                              let allDirLinks = unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" ++ d ++ "\">" ++ T.unpack (abbreviateTag (T.pack (delete "/doc/" $ takeDirectory d))) ++ "</a></li>") allDirs
                               return $ Right ("/doc/index", ("doc tag","N/A","","",[],[],"<p>Bibliography for tag <em>doc</em>, most recent first: " ++ show (length allDirs) ++ " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" ++ allDirLinks ++ "</ul> </div>"))
 
 gwernAbstract :: Bool -> String -> String -> String -> [Tag String] -> (String,String)
@@ -197,15 +197,15 @@ gwernAbstract _ p' description toc f =
       abstrct'  = (if anyPrefix abstrct ["<p>", "<p>", "<figure>"] then abstrct
                     else if null abstrct then "" else "<p>"++abstrct++"</p>") ++ " " ++ toc
       -- combine description + abstract; if there's no abstract, settle for the description:
-      abstrct'' = if description /= "" && abstrct' /= "" then "<div class=\"page-description-annotation\"><p>"++description++"</p></div>"++
+      abstrct'' | description /= "" && abstrct' /= "" = "<div class=\"page-description-annotation\"><p>"++description++"</p></div>"++
                                                               abstrct'
-                                      else if description == "" && abstrct' /= "" then abstrct'
-                                           else if description /= "" && abstrct' == "" then "<p>"++description++"</p>"
-                                                else ""
+                | description == "" && abstrct' /= "" = abstrct'
+                | description /= "" && abstrct' == "" = "<p>"++description++"</p>"
+                | otherwise = ""
       abstrct''' = delete "<p><span class=\"print-mode-not reader-mode-not\"><strong>Note</strong>: to hide apparatus like the links, you can use reader-mode (<span class=\"reader-mode-selector-inline\"><!-- non-empty span placeholder --></span>).</div></p>" $
                    trim $ replace "href=\"#" ("href=\"/"++baseURL++"#") abstrct'' -- turn relative anchor paths into absolute paths
       abstrct'''' = sed " id=\"fnref[0-9]+\"" "" abstrct''' -- rm footnote IDs - cause problems when transcluded
-  in if (("#" `isInfixOf` p') && null abstrct) then (t,"") else
+  in if ("#" `isInfixOf` p') && null abstrct then (t,"") else
        if "scrape-abstract-not" `isInfixOf` renderTags abstrctRw then (t,"") else
          (t,abstrct'''') -- if shortAllowed then (t,abstrct'''') else (t,abstrct'''')
 
@@ -215,7 +215,7 @@ dropToClass    i (TagOpen "div" attrs) = case lookup "class" attrs of
                                              Nothing -> True
                                              Just classes -> not (i `isInfixOf` classes)
 dropToClass _ _                               = True
-dropToAbstract t = dropToClass "abstract" t -- || dropToClass "abstract-small" t
+dropToAbstract = dropToClass "abstract" -- || dropToClass "abstract-small" t
 dropToID    i (TagOpen _ attrs) = case lookup "id" attrs of
                                              Nothing -> True
                                              Just id' -> i /= id'

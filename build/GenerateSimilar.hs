@@ -374,10 +374,10 @@ import GHC.Float (castDoubleToWord64)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Binary as DB (Binary, decodeFileOrFail, encode, encodeFile)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import Data.List (foldl', intercalate, sort, sortBy, stripPrefix, (\\))
+import Data.List (foldl', intercalate, sort, sortBy, sortOn, stripPrefix, (\\))
 import qualified Data.Map.Strict as M (null, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
-import Data.Maybe (catMaybes, fromJust, mapMaybe)
-import Data.Ord (comparing)
+import Data.Maybe (catMaybes, fromJust, isNothing, mapMaybe)
+import Data.Ord (Down(..))
 import qualified Data.Set as S (fromList, member, notMember, Set, union)
 import qualified Data.Vector as V (empty, foldl', fromList, imap, length, null, toList, (!), Vector)
 import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
@@ -1096,7 +1096,7 @@ generateMatches :: Metadata -> Backlinks -> Bool -> String -> String -> [String]
 generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandidate bdb p) singleShot p
 
 linkedCandidate :: Backlinks -> FilePath -> FilePath -> Bool
-linkedCandidate bdb p = (\candidate -> S.member (T.pack candidate) linked)
+linkedCandidate bdb p = \candidate -> S.member (T.pack candidate) linked
  where
   target = T.pack p
   forward = if null p then [] else getForwardLinks bdb target
@@ -1501,7 +1501,7 @@ clusterIntoSublist es list =
          let wanted = S.fromList list
              edbLocal = filter (\(p, _, _, _, _) -> p `S.member` wanted) es
              ix = embeddings2Index edbLocal
-             gapsDescending = sortBy (flip $ comparing fst) $ adjacentDistances ix list
+             gapsDescending = sortOn (Down . fst) $ adjacentDistances ix list
              splitPoints = sort $ map snd $ take k gapsDescending
          in mergeSingletons $ splitAtIndices splitPoints list
 
@@ -1549,10 +1549,10 @@ generateSimilarTest =
         [(toyB, 0.2), (toyC, 1.0)])
 
   , ("'lookupPathK' with 𝑘 ≤ 0 returns no results",
-      lookupPathK toyIndex 0 toyA == [])
+      null (lookupPathK toyIndex 0 toyA))
 
   , ("'lookupPathK' missing query path returns no results",
-      lookupPathK toyIndex 10 toyMissing == [])
+      null (lookupPathK toyIndex 10 toyMissing))
 
   , ("'lookupEmbeddingK' supports anonymous query embeddings",
       neighborsNear
@@ -1582,20 +1582,20 @@ generateSimilarTest =
       topKToList
         (insertTopK 2 (toyC, 3.0) $
          insertTopK 2 (toyA, 1.0) $
-         insertTopK 2 (toyB, 2.0) $
+         insertTopK 2 (toyB, 2.0)
          emptyTopK)
       == [(toyA, 1.0), (toyB, 2.0)])
 
   , ("TopK tie-breaks deterministically by path",
       topKToList
         (insertTopK 2 (toyB, 1.0) $
-         insertTopK 2 (toyA, 1.0) $
+         insertTopK 2 (toyA, 1.0)
          emptyTopK)
       == [(toyA, 1.0), (toyB, 1.0)])
 
   , ("mixed model rows are not compared",
       case (rowByPath toyMixedModelIndex toyA, rowByPath toyMixedModelIndex toyOtherModel) of
-        (Just a, Just b) -> rowDistance a b == Nothing
+        (Just a, Just b) -> isNothing (rowDistance a b)
         _                -> False)
 
   , ("'lookupPathK' excludes candidates from other embedding models",
@@ -1612,7 +1612,7 @@ generateSimilarTest =
         [(toyB, 0.2)])
 
   , ("'lookupLocalK' missing local path returns no results",
-      lookupLocalK toyLocalDistances 10 toyMissing == [])
+      null (lookupLocalK toyLocalDistances 10 toyMissing))
 
   , ("seriation key distinguishes seeds and unembedded input order",
       let key seed ps = fst $ seriationInputs (prepareSeriation toyEmbeddings) seed ps

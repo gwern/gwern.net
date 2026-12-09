@@ -16,6 +16,7 @@ module Typography (linebreakingTransform, typographyTransformTemporary, typesetH
 import Control.Monad.State.Lazy (evalState, get, modify, put, State)
 import Data.Char (isPunctuation, isSpace, toLower, toUpper)
 import Data.List (isPrefixOf, isSuffixOf)
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (append, concat, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
 import Text.Regex.TDFA (Regex, makeRegex, match)
@@ -232,7 +233,7 @@ citefyInline year x@(Str s) = let rewrite = go s in if [Str s] == rewrite then x
                                                                  -- the easy single/double author case (we only mess with the date, nothing else)
                                                                  [Span ("", ["cite-author"], []) [Str $ T.replace " " " " first]] -- condense with NARROW NO-BREAK SPACE; this is like using THIN SPACE + WORD JOINER?
                                                                  -- et-al case: different span class to select on, stash the et al joiner in a span to suppress:
-                                                                 else [Span ("", ["cite-author-plural"], [("title","et al")]) [Str first]] ++
+                                                                 else Span ("", ["cite-author-plural"], [("title","et al")]) [Str first] :
                                                                        [Span ("", ["cite-joiner"], []) [Str $ " " `T.append` T.replace " " " " (T.strip second) `T.append` " "]]) ++
                                                               [Span ("", ["cite-date"], []) [Str third]])
                                     ] ++
@@ -352,7 +353,7 @@ identUniquefy doc = evalState (walkM addIdentNth doc) (protected, M.empty)
          if not (ident `Set.member` used)
            then do put (Set.insert ident used, next)
                    return x
-           else do let start = maybe 2 id $ M.lookup ident next
+           else do let start = fromMaybe 2 $ M.lookup ident next
                        available n = let candidate = ident `T.append` "-" `T.append` T.pack (show n)
                                      in if candidate `Set.member` reserved || candidate `Set.member` used
                                           then available (n + 1)

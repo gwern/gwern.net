@@ -247,7 +247,7 @@ filterDbNewest :: Int -> Int -> Int -> Metadata -> Metadata
 filterDbNewest selfN annotationN linkN md = let -- ml = M.toList md
                                                 mdEligible = M.filterWithKey (\p _ -> not ("/index" `isSuffixOf` p || "/newsletter/" `isPrefixOf` p || "/lorem" `isPrefixOf` p || "/changelog" `isPrefixOf` p)) md
                                                 mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> abst /= "") mdEligible
-                                                selfs      = take selfN $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (t,aut,_,_,_,_,_) -> t /= "" && aut `anyInfix` ["Gwern", "gwern"] && not ('#' `elem` p)) mdEligible
+                                                selfs      = take selfN $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (t,aut,_,_,_,_,_) -> t /= "" && aut `anyInfix` ["Gwern", "gwern"] && '#' `notElem` p) mdEligible
 
                                                 annotations = take annotationN $ sortItemPathDateCreated $ M.toList $
                                                               M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfix` ["Gwern", "gwern"])) mdAnnotated
@@ -281,9 +281,9 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
   = unlines $ filter (not . null) [ "---"
              , "title: '‘" ++ (if d=="" then "docs" else T.unpack (abbreviateTag (T.pack (delete "doc/" d)))) ++ "’ "++directoryType++"'" -- using double quotes is tricky because sometimes we substitute in complex formatting using <span>s.
              , "description: \"Bibliography for "++directoryType++" <code>" ++ (if d=="" then "docs" else d) ++ "</code>, most recent first: " ++
-              (if directoryN == 0 then ""  else "" ++ show directoryN ++ " <a class='icon-not' href='/doc/" ++ (if d=="" then "" else d++"/") ++ "index#see-alsos'>related tag" ++ pl directoryN ++ "</a>") ++
+              (if directoryN == 0 then ""  else show directoryN ++ " <a class='icon-not' href='/doc/" ++ (if d=="" then "" else d++"/") ++ "index#see-alsos'>related tag" ++ pl directoryN ++ "</a>") ++
               (if annotationN == 0 then "" else (if directoryN==0 then "" else ", ") ++ show annotationN ++ " <a class='icon-not' href='/doc/" ++ d ++ "/index#links'>annotation" ++ pl annotationN ++ "</a>") ++
-              (if linkN == 0 then ""       else (if (directoryN/=0 && annotationN/=0 && linkN/=0) then ", & " else " & ") ++ show linkN ++ " <a class='icon-not' href='/doc/" ++ d ++ "/index#miscellaneous'>link" ++ pl linkN ++ "</a>") ++
+              (if linkN == 0 then ""       else (if directoryN/=0 && annotationN/=0 && linkN/=0 then ", & " else " & ") ++ show linkN ++ " <a class='icon-not' href='/doc/" ++ d ++ "/index#miscellaneous'>link" ++ pl linkN ++ "</a>") ++
               " (<a href='" ++ parent ++ "' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>)" ++
                ".\""
              , thumbnail
@@ -347,15 +347,15 @@ generateDirectoryItems parent current ds =
  where
        parent'' = case parent of
                      Nothing -> []
-                     Just p -> let parentName = if p == "/index" then [Str " (homepage)"] else
-                                                  if p == "/doc/index" then [Str " (all tags)"] else
-                                                    [Str " (‘", Emph [RawInline (Format "html") (abbreviateTag (T.pack (drop 5 (takeDirectory p))))], Str "’ tag)"]
+                     Just p -> let parentName | p == "/index" = [Str " (homepage)"]
+                                              | p == "/doc/index" = [Str " (all tags)"]
+                                              | otherwise = [Str " (‘", Emph [RawInline (Format "html") (abbreviateTag (T.pack (drop 5 (takeDirectory p))))], Str "’ tag)"]
                                 in
                                                   [[Para [Span nullAttr [Link ("",
                                                                ["link-tag", "directory-indexes-upwards"],
                                                                [("rel","tag")]
                                                              )
-                                                               ([Str "Parent"]++parentName) (T.pack p, "Link to parent directory '" `T.append` (T.pack $ tail $ takeDirectory p) `T.append` "/' (ascending)")]]]]
+                                                               (Str "Parent":parentName) (T.pack p, "Link to parent directory '" `T.append` T.pack (tail $ takeDirectory p) `T.append` "/' (ascending)")]]]]
 
        generateDirectoryItem :: FilePath -> [Block]
        -- arrow symbolism: subdirectories are 'down' (prefix because it's 'inside'), while the parent directory is 'up' (handled above); cross-linked directories (due to tags) are then 'out and to the right' (suffix because it's 'across')
@@ -363,12 +363,12 @@ generateDirectoryItems parent current ds =
                                      nameShort = T.pack $ delete "/doc/" $ takeDirectory d
                                      (nameDisplayed,parenthetical) = if parent == Just "/index" then abbreviateTagLongForm nameShort else (abbreviateTag nameShort, [])
                                  in
-                                   [Para ([Link ("",
+                                   [Para (Link ("",
                                                ["link-tag", if downP then "directory-indexes-downwards" else "directory-indexes-sideways"],
                                                [("rel","tag")]
                                              )
-                                               [Emph [RawInline (Format "html") nameDisplayed]] (T.pack d, "")]
-                                           ++ parenthetical)
+                                               [Emph [RawInline (Format "html") nameDisplayed]] (T.pack d, "")
+                                           : parenthetical)
                                  ]
        directoryPrefixDown :: FilePath -> FilePath -> Bool
        directoryPrefixDown currentd d' = ("/"++currentd) `isPrefixOf` d'
@@ -403,7 +403,7 @@ generateSections sectionIDs am links linksSorted linkswp = (if null links then [
 
 -- for the sorted-by-magic links, they all are by definition already generated as a section; so instead of bloating the page & ToC with even more sections, let's just generate a transclude of the original section!
 generateReferenceToPreviousSection :: SectionIDs -> (String, [(FilePath, MetadataItem)]) -> [Block]
-generateReferenceToPreviousSection sectionIDs (tag,items) = [Header 3 ("", ["collapse"], [("title","Machine-generated tag name for the following cluster of links.")]) [Code nullAttr (T.pack $ if tag == "" then "N/A" else tag)]] ++
+generateReferenceToPreviousSection sectionIDs (tag,items) = Header 3 ("", ["collapse"], [("title","Machine-generated tag name for the following cluster of links.")]) [Code nullAttr (T.pack $ if tag == "" then "N/A" else tag)] :
                                              concatMap (\(f,_) ->
                                                       let sectionID = "#" `T.append` sectionIDFor sectionIDs f
                                                       in [Para [Link ("", ["include", "include-even-when-collapsed"], []) [Str "[see previous entry]"] (sectionID, "")]]

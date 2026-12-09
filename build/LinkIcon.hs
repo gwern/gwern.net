@@ -5,7 +5,7 @@ module LinkIcon (addIcon, linkIcon, linkIconTest, linkIconPrioritize) where
 import Data.Char (isDigit, isHexDigit)
 import Data.List (sort)
 import qualified Data.Map.Strict as M (toList, fromListWith, map)
-import Data.Maybe (fromJust)
+import Data.Maybe (fromJust, fromMaybe)
 import qualified Data.Text as T (isInfixOf, isPrefixOf, Text, splitOn, unpack, null, toLower, head, length)
 import Text.Pandoc (Inline(Link), nullAttr)
 
@@ -82,9 +82,7 @@ linkIcon x@(Link (_,cl,attributes) _ (u, _))
                then error $ "LinkIcon.linkIcon: input was not a valid URL? " ++ show x
                else removeIconDuplicate $ addIcon x $ C.linkIconRules originalURL
  where originalURL :: T.Text -- NOTE: all rules are defined in terms of the original canonical URL, without local archives in mind. So to cooperate with LinkArchive, we must swap the target if LA swapped it first:
-       originalURL = case lookup "data-url-original" attributes of
-                       Nothing   -> u
-                       Just url -> url
+       originalURL = fromMaybe u (lookup "data-url-original" attributes)
 linkIcon x = x
 
 -- Periodically like newspapers are often referenced by their abbreviation, which may also be their text link-icon;
@@ -177,9 +175,9 @@ linkIconTest = filter (\(url, li, lit, litc) ->
                          (linkIcon . linkIcon . linkIcon . -- idempotent test: that it is correct even after multiple passes
                            linkIcon) (Link nullAttr [] (url,""))
                                           /=
-                                          Link ("",[], ((if T.null li then [] else [("link-icon",li)]) ++
+                                          Link ("",[], (if T.null li then [] else [("link-icon",li)]) ++
                                                         (if T.null lit then [] else [("link-icon-type", isValidIconType li lit)]) ++
-                                                        (if T.null litc then [] else [("link-icon-color",isValidCssHexColor litc)])) -- note: we only call this in `linkIconTest` to avoid runtime overhead.
+                                                        (if T.null litc then [] else [("link-icon-color",isValidCssHexColor litc)]) -- note: we only call this in `linkIconTest` to avoid runtime overhead.
                                                ) [] (url,"")
                       )
                C.linkIconTestUnitsText

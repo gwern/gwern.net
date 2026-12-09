@@ -247,7 +247,7 @@ localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescript
                                   M.fromList (reverse $ map canonicalize pairs) `M.union` M.fromList allAttributes
       archiveAnnotatedLink = Link (identifier, nubOrd classes, attributes)
                                   b
-                                  (if null archiveAttributes then targetURL else ("/"`T.append`targetURL'),
+                                  (if null archiveAttributes then targetURL else "/"`T.append`targetURL',
                                     targetDescription)
   return archiveAnnotatedLink
 localizeLink _ x = return x

@@ -47,7 +47,7 @@ main = do
           -- read the regular CLI arguments
           args <- fmap (map $ (\a -> let a' = if "//"`isPrefixOf`a then tail a else a in if "doc/"`isPrefixOf`a' then "/"++a' else a') . sed "\\.md$" "" . replace C.root "/" . linkCanonicalize) getArgs
 
-          when (length args == 0) $ printRed "Error: 0 arguments (need 2)." >> error ""
+          when (null args) $ printRed "Error: 0 arguments (need 2)." >> error ""
           when (length args == 1) $ printRed $ "Error: only 1 argument (need ≥2): " >> error (show (head args))
           when ("gwt" `elem` args || "gwtag" `elem` args || "t" `elem` args) $ error "Invalid tag/URL 'gwt'/'gwtag'/'t' detected! Is this entire command malformed? Exiting immediately."
 

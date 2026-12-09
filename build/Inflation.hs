@@ -48,6 +48,7 @@ module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjuster
 import Control.Monad (unless)
 import Data.Array ((!), bounds)
 import Data.List (isInfixOf)
+import Data.Maybe (isNothing)
 import Data.Time (Day, defaultTimeLocale, diffDays, parseTimeM, toGregorian)
 import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
 import Text.Read (readMaybe)
@@ -123,7 +124,7 @@ testInflation = do
         _ -> Nothing
   unless (displayed "$1929" 1933 == Just "75.38" &&
           displayed "$2023" 1960 == Just "12.9" &&
-          displayed "$2023" 2022 == Nothing) $
+          isNothing (displayed "$2023" 2022)) $
     error "Inflation: large decreases must be displayed and small decreases suppressed"
   -- ₿10,000 × $0.003 × (120.505 / 90.514) = $39.94 in 2023 dollars.
   let rendered = bitcoinAdjuster 2023 (Link nullAttr [Str "₿10,000"] ("₿2010-05-22", ""))
@@ -139,13 +140,13 @@ testInflation = do
 
 dollarAdjuster :: Int -> Inline -> Inline
 dollarAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation.hs: dollarAdjuster: Inflation adjustment failed on malformed link (no old-date specified): " ++ show l
-dollarAdjuster currentyear l@(Link _ text (oldYears, _)) =
+dollarAdjuster currentyear l@(Link _ text (oldYears, _))
+  | text' == "" || head text' /= '$' = error $ "Inflation.hs: dollarAdjuster: amount text must begin with a dollar sign: " ++ show l
   -- if the adjustment is <X%, don't bother, it's not misleading enough yet to need adjusting:
-  if text' == "" || head text' /= '$' then error $ "Inflation.hs: dollarAdjuster: amount text must begin with a dollar sign: " ++ show l
-  else
-   if oldDollar == 0 || abs (adjustedDollar - oldDollar) < C.minRelativeChange * abs oldDollar
-   then Span nullAttr text -- just strip out the inflation annotation & do nothing
-   else Span ("", -- no unique identifier available
+  | oldDollar == 0 || abs (adjustedDollar - oldDollar) < C.minRelativeChange * abs oldDollar
+  = Span nullAttr text -- just strip out the inflation annotation & do nothing
+  | otherwise
+   =    Span ("", -- no unique identifier available
               ["inflation-adjusted"], -- CSS/HTML class for styling
               -- provide all 4 variables as metadata the <span> tags for possible CSS/JS processing
               [("year-original",oldYear),("amount-original",T.pack oldDollarString),
@@ -206,7 +207,7 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
         oldBitcoinString = filter (/= '\8383') $ T.unpack $ inlinesToText text
         oldBitcoin = case (readMaybe (filter (/=',') oldBitcoinString) :: Maybe Double) of
                        Just ob -> ob
-                       Nothing -> error $ "Inflation.bitcoinAdjuster: 'oldBitcoin' failed at reading 'oldBitcoingString' into a double; 'oldBitcoinString' was: " ++ show oldBitcoinString ++ "; Inline input was: " ++ (show l)
+                       Nothing -> error $ "Inflation.bitcoinAdjuster: 'oldBitcoin' failed at reading 'oldBitcoingString' into a double; 'oldBitcoinString' was: " ++ show oldBitcoinString ++ "; Inline input was: " ++ show l
         oldYear = take 4 $ T.unpack oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip
         date = bitcoinDay (T.unpack oldDate)
         (year, _, _) = toGregorian date

@@ -345,7 +345,7 @@ notNewsletterOrIndex :: String -> Bool
 notNewsletterOrIndex p = not ("newsletter/" `isInfixOf` p || "index" `isSuffixOf` p)
 
 pageIdentifierToPath :: Item a -> String
-pageIdentifierToPath i = "/" ++ (delete "." (delete ".md" (toFilePath (itemIdentifier i))))
+pageIdentifierToPath i = "/" ++ delete "." (delete ".md" (toFilePath (itemIdentifier i)))
 
 imageDimensionWidth :: String -> Context String
 imageDimensionWidth d = field d $ \item ->

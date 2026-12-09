@@ -12,6 +12,14 @@
 - ignore: {name: "Use list comprehension"}
 - ignore: {name: "Use first"} # requires importing 'Data.Bifunctor'
 - ignore: {name: "Use second"} # *
+- ignore: {name: "Redundant if"} # rewrites `if x then False else a || b` into less readable `not x && (a || b)`; also misfires in HLint 3.5 on `if c then "\r\n" else "\n"` (treats the 2 literals as equal)
+- ignore: {name: "Use fmap"} # point-free obfuscation
+- ignore: {name: "Hoist not"} # `all (not . f)` is clearer than `not . any f`
+- ignore: {name: "Use zipWith"} # suggests wrapping lambdas in `curry`
+- ignore: {name: "Use map"} # requires TupleSections (cf. "Use tuple-section")
+- ignore: {name: "Avoid reverse"} # changes the order of ties in sorts ('stabilizes sort order'), which would reorder generated listings
+- ignore: {name: "Move reverse out"} # *
+- ignore: {name: "Use =="} # fires on 1-entry config lists (`x `elem` [y]`) which are meant to grow
 
 # Specify additional command line arguments
 #

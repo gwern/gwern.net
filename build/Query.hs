@@ -80,7 +80,7 @@ extractURLsAndAnchorTooltips = queryWith extractURLSquashed . convertInterwikiLi
  where
    extractURLSquashed :: Inline -> [(T.Text,[T.Text])]
    extractURLSquashed (Link _ il (u,""))     = [(u, [cleanURL $ inlinesToText il])]
-   extractURLSquashed (Link _ il (u,tooltip)) = [(u, (cleanURL $ inlinesToText il) : [tooltip])]
+   extractURLSquashed (Link _ il (u,tooltip)) = [(u, cleanURL (inlinesToText il) : [tooltip])]
    extractURLSquashed _ = []
 
    -- NOTE: apparently due to nested Spans (from the smallcaps) and the RawInline issue (yet again), some link suggestions look like ">ADHD<". Very undesirable replacement targets. So we special-case clean those:

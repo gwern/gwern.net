@@ -138,5 +138,5 @@ fileTranscludesTest f md am =
     ]
   where
         fromJustWithError :: (Show k, Ord k) => k -> Maybe v -> v
-        fromJustWithError key maybeVal =
-          fromMaybe (error $ "fromJust: Key not found: " ++ show key) maybeVal
+        fromJustWithError key =
+          fromMaybe (error $ "fromJust: Key not found: " ++ show key)

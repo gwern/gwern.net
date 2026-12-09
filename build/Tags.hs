@@ -5,6 +5,7 @@ import Data.Char (toLower, isLower, isAlpha, isAlphaNum)
 import Control.Monad (filterM, unless)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (isSuffixOf, isInfixOf, isPrefixOf, sort, intersperse)
+import Data.Maybe (fromMaybe)
 import System.Directory (doesFileExist, doesDirectoryExist, listDirectory)
 import System.FilePath (takeDirectory, (</>))
 import Text.Pandoc (Inline(Str, RawInline, Link, Span), Format(..), Block(Para, Div), nullAttr)
@@ -124,7 +125,7 @@ abbreviateTag = T.pack . sedMany C.wholeTagRewritesRegexes . replaceMany C.tagsL
 -- Syntactically, a 'tag' is a lowercase alnum string with hyphens & forward-slashes (with dots grudgingly permitted for easier domain-mirroring), which semantically also exists as a valid tag-directory in the /doc/ hierarchy on disk.
 -- Here we just cheaply check the former property (which is good for quickly verifying that the tag field didn't collide with the DOI or the abstract):
 validateTagSyntax :: String -> Bool
-validateTagSyntax = all (\c -> if isAlpha c then isLower c else (isAlphaNum c || c == '/' || c == '-' || c == '.'))
+validateTagSyntax = all (\c -> if isAlpha c then isLower c else isAlphaNum c || c == '/' || c == '-' || c == '.')
 validateTagsSyntax :: [String] -> Bool
 validateTagsSyntax = all validateTagSyntax
 
@@ -169,9 +170,9 @@ guessTagFromShort raw l s = fixedPoint (f l) (replace "=" "-" s)
                  case lookup t C.tagsShort2Long of
                    Just tl -> tl -- is an existing short/petname
                    Nothing -> let shortFallbacks =
-                                    (map (\a->(a,"")) $ filter (\tag -> ("/"++ t) `isSuffixOf` tag) allTags) ++
-                                    (map (\a->(a,"")) $ filter (\tag -> ("/"++ t++"/") `isInfixOf` tag) allTags) ++ -- look for matches by path segment eg. 'transformer' → 'ai/nn/transformer' (but not 'ai/nn/transformer/alphafold' or 'ai/nn/transformer/gpt')
-                                    (map (\a->(a,"")) $ filter (\tag -> ("/"++t) `isSuffixOf` tag || (t++"/") `isInfixOf` tag) allTags) ++ -- look for matches by partial path segment eg. 'bias' → ' psychology/cognitive-bias/illusion-of-depth'
+                                    map (\a->(a,"")) (filter (\tag -> ("/"++ t) `isSuffixOf` tag) allTags) ++
+                                    map (\a->(a,"")) (filter (\tag -> ("/"++ t++"/") `isInfixOf` tag) allTags) ++ -- look for matches by path segment eg. 'transformer' → 'ai/nn/transformer' (but not 'ai/nn/transformer/alphafold' or 'ai/nn/transformer/gpt')
+                                    map (\a->(a,"")) (filter (\tag -> ("/"++t) `isSuffixOf` tag || (t++"/") `isInfixOf` tag) allTags) ++ -- look for matches by partial path segment eg. 'bias' → ' psychology/cognitive-bias/illusion-of-depth'
                                     filter (\(short,_) -> t `isSuffixOf` short) C.tagsShort2Long ++
                                     filter (\(short,_) -> t `isPrefixOf` short) C.tagsShort2Long ++
                                     filter (\(short,_) -> t `isInfixOf` short) C.tagsShort2Long
@@ -184,9 +185,7 @@ guessTagFromShort raw l s = fixedPoint (f l) (replace "=" "-" s)
                                                                -- add more rewrites here
                                                                ]
                                             tryRewrites :: [String -> String] -> String
-                                            tryRewrites []             = case findClosestTagByDistance C.tagTypoMaxDistance (allTags ++ map fst C.tagsShort2Long) t of
-                                                                           Just closestTag -> closestTag
-                                                                           Nothing -> s
+                                            tryRewrites []             = fromMaybe s (findClosestTagByDistance C.tagTypoMaxDistance (allTags ++ map fst C.tagsShort2Long) t)
                                             tryRewrites (rewrite:rest) = let rewritten = rewrite s in
                                                                            if s == rewritten
                                                                            then tryRewrites rest

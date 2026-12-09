@@ -24,6 +24,6 @@ footNoteCheck :: FilePath -> Inline -> IO Inline
 footNoteCheck f x@(Note cntnts) = do let md = runPure $ writePlain def (Pandoc nullMeta cntnts)
                                      case md of
                                        Left _ -> return x
-                                       Right md' -> do when (T.length md' > 2400) $ TIO.putStrLn ((T.pack f) `T.append` ": " `T.append` md')
+                                       Right md' -> do when (T.length md' > 2400) $ TIO.putStrLn (T.pack f `T.append` ": " `T.append` md')
                                                        return x
 footNoteCheck _ x = return x

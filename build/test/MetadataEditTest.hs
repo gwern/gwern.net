@@ -57,7 +57,7 @@ main = do
   assert "old half file remains prefix" $ untouched `T.isPrefixOf` promotedText
   let precedence = right $ planEdits "2026-12-05" [Edit "/doc/auto.jpg" "invert" (Just "true")] [auto,auto,half,auto]
   assert "only highest precedence record edited" $ precedence !! 1 == auto && precedence !! 2 == half && precedence !! 3 == auto
-  assert "higher precedence record changed" $ precedence !! 0 /= auto
+  assert "higher precedence record changed" $ head precedence /= auto
   let fresh = right $ planEdits "2026-12-05" [Edit "/doc/new.png" "invert" (Just "true")] emptyDocs
   assert "new stub stored in half" $ renderDocument (fresh !! 2) == "---\n/doc/new.png\n\n\n\n2026-12-05\n[(\"invert\",\"True\")]\n\n"
   assert "delete absent URL creates nothing" $ right (planEdits "2026-12-05" [Edit "/doc/new.png" "invert" Nothing] emptyDocs) == emptyDocs

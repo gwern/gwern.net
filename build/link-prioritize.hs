@@ -77,7 +77,7 @@ main = do printN:_ <- getArgs
 
           let urls = M.toList $ M.map length $ M.fromListWith (++) $ concat $ M.elems bdb
 
-          let urls' = filter (\(url,_) -> not (isAnnotated db (T.unpack url)) && "." `T.isInfixOf` url && not ("wikipedia.org/wiki/" `T.isInfixOf` url) && not (url `elem` authorURLs)) urls
+          let urls' = filter (\(url,_) -> not (isAnnotated db (T.unpack url)) && "." `T.isInfixOf` url && not ("wikipedia.org/wiki/" `T.isInfixOf` url) && url `notElem` authorURLs) urls
 
           let uses = reverse $ sort $ map (\(a,b) -> (b,a)) urls'
 

@@ -56,9 +56,7 @@ import Text.Regex.TDFA as R (makeRegex, match, matchTest, Regex) -- regex-tdfa s
 
 import Data.List (sortBy)
 
-import Utils (setLike)
-
-import Utils (addClass, frequency, simplifiedDoc, safeHtmlWriterOptions, cleanUpDivsEmpty, cleanUpSpans, inlinesToText)
+import Utils (setLike, addClass,frequency, simplifiedDoc, safeHtmlWriterOptions, cleanUpDivsEmpty, cleanUpSpans, inlinesToText)
 import Query (extractURLs)
 import Typography (mergeSpaces)
 -- import qualified Config.LinkAuto as C (customSorted, linkAutoTests)

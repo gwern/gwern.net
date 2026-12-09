@@ -271,9 +271,10 @@ outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (
 
 outlineImageInline :: Inline -> IO Inline
 outlineImageInline x@(Image _ _ ("",_)) = error $ "Image.outlineImageInline called with a malformed image with no filename; this should never happen. Argument: " ++ show x
-outlineImageInline x@(Image (htmlid, classes, kvs) xs (p,t)) =
-  if "outline" `elem` classes || "outline-not" `elem` classes then return x else
-       if T.head p /= '/' then return x else
+outlineImageInline x@(Image (htmlid, classes, kvs) xs (p,t))
+  | "outline" `elem` classes || "outline-not" `elem` classes = return x
+  | T.head p /= '/' = return x
+  | otherwise =
          do outline <- outlineImage (T.unpack p)
             let outlineClass = if outline then "outline" else "outline-not"
             return $ Image (htmlid, outlineClass:classes, kvs) xs (p,t)

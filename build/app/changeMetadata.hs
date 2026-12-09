@@ -9,6 +9,7 @@ module Main where
 import Control.Exception (bracket, onException)
 import Control.Monad (filterM, forM, forM_, unless, when)
 import Data.List (isPrefixOf)
+import Data.Maybe (fromMaybe)
 import qualified Data.Set as S
 import qualified Data.Text.IO as TIO
 import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
@@ -61,7 +62,7 @@ run args = do
   cwd <- getCurrentDirectory
   home <- getHomeDirectory
   local <- doesDirectoryExist (cwd </> "metadata")
-  root <- fmap dropTrailingPathSeparator $ makeAbsolute $ maybe (if local then cwd else home </> "wiki") id $ optRoot o
+  root <- fmap dropTrailingPathSeparator $ makeAbsolute $ fromMaybe (if local then cwd else home </> "wiki") $ optRoot o
   edits <- case (optBatch o, optDelete o) of
     (Just file, Nothing) | null (optArgs o) -> do
       raw <- if file == "-" then TIO.getContents else TIO.readFile file
@@ -96,7 +97,7 @@ run args = do
     let today = formatTime defaultTimeLocale "%F" now
     changed <- either die pure $ planEdits today edits docs
     let updates = [(p,old,new) | (p,old,new) <- zip3 paths originals (map renderDocument changed), old /= new]
-    forM_ edits $ \(Edit u k v) -> putStrLn $ u ++ "\t" ++ k ++ "\t" ++ maybe "<delete>" id v
+    forM_ edits $ \(Edit u k v) -> putStrLn $ u ++ "\t" ++ k ++ "\t" ++ fromMaybe "<delete>" v
     putStrLn $ show (length updates) ++ " GTX file(s) changed" ++ if optDryRun o then " (dry run)" else ""
     unless (optDryRun o || null updates) $ do
       -- All parsing and validation finished before any write. Stage every file,

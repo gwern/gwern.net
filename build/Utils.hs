@@ -168,10 +168,9 @@ writeUpdatedFile template target contentsNew
        createDirectoryIfMissing True (takeDirectory target)
        TIO.writeFile target contentsNew
        else do contentsOld <- TIO.readFile target
-               if contentsNew /= contentsOld then do tempPath <- emptySystemTempFile ("hakyll-"++template)
-                                                     TIO.writeFile tempPath contentsNew
-                                                     renameFile tempPath target
-               else return ()
+               when (contentsNew /= contentsOld) $ do tempPath <- emptySystemTempFile ("hakyll-"++template)
+                                                      TIO.writeFile tempPath contentsNew
+                                                      renameFile tempPath target
 
 trim :: String -> String
 trim = reverse . dropWhile badChars . reverse . dropWhile badChars -- . filter (/='\n')
@@ -810,12 +809,12 @@ anySuffixT p = any (`T.isSuffixOf` p)
 hasAny :: Eq a => [a]           -- ^ List of elements to look for
        -> [a]                   -- ^ List to search
        -> Bool                  -- ^ Result
-hasAny search xs = any (`elem` setLike search) xs
+hasAny search = any (`elem` setLike search)
 
 -- Data.Text equivalent of `System.FilePath.takeExtension`
 takeExtension :: T.Text -> T.Text
 takeExtension f = T.reverse $
-                  T.takeWhile ((/=) '.') $
+                  T.takeWhile ('.' /=) $
                   (if '#' `T.elem` f then T.dropWhile (/='#') else id) $
                   T.reverse f
 

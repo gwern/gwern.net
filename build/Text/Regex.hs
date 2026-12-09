@@ -43,7 +43,7 @@ import Text.Regex.TDFA(Regex,caseSensitive,multiline,newSyntax)
 -- otherwise that of @egrep@ (ie. POSIX \"extended\" regular
 -- expressions).
 mkRegex :: String -> Regex
-mkRegex s = makeRegexOpts opt defaultExecOpt s
+mkRegex = makeRegexOpts opt defaultExecOpt
   where opt = defaultCompOpt { newSyntax = True, multiline = True }
 
 -- | Makes a regular expression, where the multi-line and
@@ -58,8 +58,8 @@ mkRegexWithOpts
 
 mkRegexWithOpts s single_line case_sensitive
   = let opt = defaultCompOpt
-                { multiline    = (if single_line then True else False)
-                , caseSensitive = (if case_sensitive then True else False)
+                { multiline    = single_line
+                , caseSensitive = case_sensitive
                 , newSyntax     = True }
     in makeRegexOpts opt defaultExecOpt s
 
@@ -85,7 +85,7 @@ matchRegexAll
                 -- >         everything after the match,
                 -- >         subexpression matches )
 
-matchRegexAll p str = matchM p str
+matchRegexAll = matchM
 
 {- | Replaces every occurance of the given regexp with the replacement string.
 
@@ -104,7 +104,7 @@ subRegex :: Regex                          -- ^ Search pattern
          -> String                         -- ^ Output string
 subRegex _ "" _ = ""
 subRegex regexp inp repl =
-  let compile _i str [] = \ _m ->  (str++)
+  let compile _i str [] = const (str++)
       compile i str (("\\",(off,len)):rest) =
         let i' = off+len
             pre = take (off-i) str
@@ -116,8 +116,8 @@ subRegex regexp inp repl =
             pre = take (off-i) str
             str' = drop (i'-i) str
             x = read xstr
-        in if null str' then \ m -> (pre++) . ((fst (m!x))++)
-             else \ m -> (pre++) . ((fst (m!x))++) . compile i' str' rest m
+        in if null str' then \ m -> (pre++) . (fst (m!x)++)
+             else \ m -> (pre++) . (fst (m!x)++) . compile i' str' rest m
       compiled :: MatchText String -> String -> String
       compiled = compile 0 repl findrefs where
         -- bre matches a backslash then capture either a backslash or some digits
@@ -129,8 +129,8 @@ subRegex regexp inp repl =
             i' = off+len
             pre = take (off-i) str
             str' = drop (i'-i) str
-        in if null str' then pre ++ (compiled m "")
-             else pre ++ (compiled m (go i' str' ms))
+        in if null str' then pre ++ compiled m ""
+             else pre ++ compiled m (go i' str' ms)
   in go 0 inp (matchAllText regexp inp)
 
 {- | Splits a string based on a regular expression.  The regular expression
@@ -145,7 +145,7 @@ splitRegex :: Regex -> String -> [String]
 splitRegex _ [] = []
 splitRegex delim strIn =
   let matches = map (! 0) (matchAll delim strIn)
-      go _i str [] = str : []
+      go _i str [] = [str]
       go i str ((off,len):rest) =
         let i' = off+len
             firstline = take (off-i) str

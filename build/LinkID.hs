@@ -5,7 +5,7 @@ module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), ge
 import Control.Monad (replicateM)
 import Data.Char (isAlphaNum, isPunctuation, toLower, isDigit, isLetter, isAsciiLower, isAsciiUpper, ord)
 import Data.List (isInfixOf, isPrefixOf, sortOn, elemIndex, sort, isSuffixOf)
-import Data.Maybe (fromJust, mapMaybe)
+import Data.Maybe (fromJust, fromMaybe, mapMaybe)
 import Network.URI (uriFragment, parseURIReference)
 import qualified Data.Text as T (append, null, pack, unpack, take, Text)
 import qualified Data.Map.Strict as M (toList, fromListWith, (!), mapWithKey, lookup)
@@ -61,8 +61,8 @@ isValidID s
     -- Structured ID validation
     isStructuredID str =
         let nonEmpty = not (null str)
-            noLeadingHyphen = not (isPrefixOf "-" str)
-            noTrailingHyphen = not (isSuffixOf "-" str)
+            noLeadingHyphen = not ("-" `isPrefixOf` str)
+            noTrailingHyphen = not ("-" `isSuffixOf` str)
             validChars = all isValidStructuredChar str
             nonHashPrefixed = head str /= '_'
         in nonEmpty && validChars && noLeadingHyphen && noTrailingHyphen && nonHashPrefixed
@@ -107,9 +107,9 @@ generateIDWithOrigin md url author date
   -- otherwise, the annotation may include an ID key-value which overrides the hash or surname-date
   | otherwise = case M.lookup url md of
                  Just (_,_,_,_,kvs,_,_) -> case lookup "id" kvs of
-                                             Nothing    -> blacklistIDs $ generateID'
+                                             Nothing    -> blacklistIDs generateID'
                                              Just ident -> blacklistIDs (T.pack ident, NonFallbackID)
-                 _ -> blacklistIDs $ generateID'
+                 _ -> blacklistIDs generateID'
  where
   url' :: String
   -- The bare hostname and trailing-slash homepage have the same local path.
@@ -164,7 +164,7 @@ authorsToCite url author date =
                                firstAuthorSurname ++ " " ++ year ++ suffix'
   where -- lazily generate all alphabetical concatenations in order: 'a'...'aa'...'zz'...'aaa' etc.; this ensures we never run out of suffixes
      acronymGenerator :: [String]
-     acronymGenerator = (concatMap (flip replicateM ['a'..'z']) [1..])
+     acronymGenerator = concatMap (`replicateM` ['a'..'z']) [1..]
 citeToID :: String -> String
 citeToID = filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . map toLower . replace " " "-" . replace " & " "-"
 
@@ -214,13 +214,9 @@ shardByCharPrefix xs = [ (alphabet !! i, group) | (i, group) <- assocs arr ]
     index :: String -> Int
     index []     = error "Key is empty"
     -- hash-IDs are always prefixed with underscore, so detect those and strip '_' when looking it up:
-    index ('_':c:_) = case elemIndex c alphabet of
-                        Nothing -> 63  -- dump Unicode-prefix IDs into final fallback entry, '-'
-                        Just i  -> i
+    index ('_':c:_) = fromMaybe 63 (elemIndex c alphabet)  -- dump Unicode-prefix IDs into final fallback entry, '-'
     -- otherwise just look it up normally:
-    index (c:_) = case elemIndex c alphabet of
-                      Nothing -> 63
-                      Just i  -> i
+    index (c:_) = fromMaybe 63 (elemIndex c alphabet)
 
 tupleList2JSONString :: [(String, Path)] -> T.Text
 tupleList2JSONString xs =
@@ -231,7 +227,7 @@ tupleList2JSONString xs =
 writeOutID2URLdb :: Metadata -> IO ()
 writeOutID2URLdb md = do let dbl = id2URLdb md
                          let sharded = shardByCharPrefix dbl
-                         let allReversed = sort $ map (\(a,b)->(b,a)) $ dbl
+                         let allReversed = sort $ map (\(a,b)->(b,a)) dbl
                          CM.cd
                          writeUpdatedFile "id-all" "metadata/annotation/id/all.json" (tupleList2JSONString allReversed)
                          mapM_ (\(char,shard) -> writeUpdatedFile "id-shard" ("metadata/annotation/id/" ++ [char] ++ ".json") (tupleList2JSONString shard)) sharded

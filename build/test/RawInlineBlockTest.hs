@@ -23,8 +23,8 @@ main :: IO ()
 main = do
   let audio = "<figure><audio controls preload=\"none\" src=\"/music.mp3\"></audio> <figcaption><p>Track &amp; source <a href=\"/source\">link</a>.</p></figcaption></figure>"
       video = "<figure><video controls src='/movie.webm'><source src='/movie.mp4'></video><figcaption>Movie</figcaption></figure>"
-      raw h = RawInline (Format "HTML") h
-      block h = RawBlock (Format "HTML") h
+      raw = RawInline (Format "HTML")
+      block = RawBlock (Format "HTML")
       compile = wrapInParagraphs . typographyTransformTemporary . parse
   forM_ [audio, video, "<div><p>Block.</p></div>", "<table><tr><td>Cell.</td></tr></table>"] $ \html -> do
     let list = Pandoc nullMeta [BulletList [[Plain [raw html]]]]
