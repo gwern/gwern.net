@@ -817,6 +817,14 @@ else
     gwsed "<hr />" "<hr>" &>/dev/null &
     gwsed "<hr><hr>" "<hr>" &>/dev/null &
 
+    bold "Adding micro-typographic spacing around links, parentheses, quotes, ellipses & citations…"
+    # Replaces the old `nonbreakSpace` sed pass (left commented out below; <https://github.com/gwern/gwern.net/issues/55>).
+    # Unlike it, this edits only visible text nodes (never attributes, code, math, or comments), and is idempotent,
+    # which matters because the cached annotation HTML in PAGES_ALL is rewritten in place on every sync.
+    spacing () { python3 ./static/build/html_text_typography.py spacing "$@"; }
+    export -f spacing
+    printf '%s\n' "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 spacing
+
     # 1. turn "As per Foo et al 2020, we can see." → "<p>As per Foo et al 2020, we can see.</p>" (&nbsp;); likewise for 'Foo 2020' or 'Foo & Bar 2020'
     # 2. add non-breaking character to punctuation after links to avoid issues with links like '[Foo](/bar);' where ';' gets broken onto the next line (this doesn't happen in regular text, but only after links, so I guess browsers have that builtin but only for regular text handling?), (U+2060 WORD JOINER (HTML &#8288; • &NoBreak; • WJ))
     # 3. add hair space ( U+200A   HAIR SPACE (HTML &#8202; • &hairsp;)) in slash-separated links or quotes, to avoid overlap of '/' with curly-quote

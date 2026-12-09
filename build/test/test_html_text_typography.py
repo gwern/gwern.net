@@ -124,7 +124,7 @@ class TextTypographyTest(unittest.TestCase):
         self.assertEqual(transform(expected, "prose"), expected)
 
     def test_raw_text_cannot_pop_outer_stack_or_end_plaintext(self):
-        for mode in ("prose", "fraction", "separator"):
+        for mode in ("prose", "fraction", "separator", "spacing"):
             for tag in ("script", "style", "title", "textarea", "xmp", "iframe", "noembed", "noframes"):
                 for opening in (f"<{tag}>", f"<{tag}/>"):
                     source = f'<div>{opening}</div>20th 1⁄2 A • B</{tag}></div>'
@@ -175,6 +175,74 @@ class TextTypographyTest(unittest.TestCase):
         twice = transform(transform(once, "fraction"), "separator")
         self.assertEqual(twice, once)
         self.assertIn('<span class="fraction">3⁄4</span>', once)
+
+    def test_spacing_rules_replace_the_old_nonbreakspace_sed_pass(self):
+        WJ, HAIR, THIN, ZWSP, CITE = "\u2060", "\u200a", "\u2009", "\u200b", "\u2005"
+        link = '<a href="/x">x</a>'
+        pairs = [
+            # Punctuation after a link, including through closing inline formatting.
+            (f"<p>{link}, {link}; {link}.</p>", f"<p>{link}{WJ}, {link}{WJ}; {link}{WJ}.</p>"),
+            ('<p><a href="/x"><em>x</em></a>. <em><a href="/x">x</a></em>, y</p>',
+             f'<p><a href="/x"><em>x</em></a>{WJ}. <em><a href="/x">x</a></em>{WJ}, y</p>'),
+            # Slash separators after links, and <wbr> before them.
+            (f"<p>{link}/{link} {link}/y {link}/ y</p>",
+             f"<p>{link}{WJ}{HAIR}{WJ}/{HAIR}{link} {link}{WJ}{HAIR}{WJ}/{HAIR}y {link}{WJ}{HAIR}{WJ}/ y</p>"),
+            (f'<p>a/<wbr>{link} b/<wbr>"c" d/<wbr>e</p>', f'<p>a/{HAIR}{link} b/{HAIR}"c" d/<wbr>e</p>'),
+            # Parenthetical links, with formatting outside the link.
+            (f'<p>a ({link}) (<strong>{link}</strong>) (<em>{link}</em>) (<span class="smallcaps">{link}</span>)</p>',
+             f'<p>a ({HAIR}{link}) ({HAIR}<strong>{link}</strong>) ({HAIR}<em>{link}</em>) ({HAIR}<span class="smallcaps">{link}</span>)</p>'),
+            (f"<p>({link})</p>", f"<p>({HAIR}{link})</p>"),
+            # Variable-ellipsis-index compounds, across <sub> boundaries.
+            ("<p>x…9 a⋯<sub>3</sub> b<sub>…7</sub> c<sub>⋱</sub>2</p>",
+             f"<p>x{WJ}…{WJ}9 a{WJ}⋯{WJ}<sub>3</sub> b<sub>{WJ}…{WJ}7</sub> c<sub>{WJ}⋱{WJ}</sub>2</p>"),
+            ("<p>“““a””” 𝒪(n)</p>", f"<p>“{HAIR}“{HAIR}“a”{HAIR}”{HAIR}” 𝒪{THIN}(n)</p>"),
+            # Citations, including an entity ampersand & a year wrapped by the date-range pass.
+            ("<p>Smith et al 2020; Smith &amp; Jones 2020a, O’Brien et al 1999.</p>",
+             f"<p>Smith{CITE}et{CITE}al{CITE}2020; Smith{CITE}&amp;{CITE}Jones{CITE}2020a, O’Brien{CITE}et{CITE}al{CITE}1999.</p>"),
+            # A single author is only unambiguous as the whole text of a link.
+            ('<p><a href="/x">Smith 2020</a> <a href="/x">Smith <span class="date-range">2020<sub><span title="x">6ya</span></sub></span></a></p>',
+             f'<p><a href="/x">Smith{CITE}2020</a> <a href="/x">Smith{CITE}<span class="date-range">2020<sub><span title="x">6ya</span></sub></span></a></p>'),
+            ('<p>DeGutis et al <span class="date-range">2014<sub><span title="x">12ya</span></sub></span></p>',
+             f'<p>DeGutis{CITE}et{CITE}al{CITE}<span class="date-range">2014<sub><span title="x">12ya</span></sub></span></p>'),
+            # Invisible-space clusters collapse; a cluster with a HAIR SPACE stays visible.
+            (f"<p>a{HAIR}{HAIR}{HAIR}b{ZWSP}{ZWSP}c{ZWSP}{HAIR}{ZWSP}d</p>", f"<p>a{HAIR}b{ZWSP}c{HAIR}d</p>"),
+        ]
+        for source, expected in pairs:
+            with self.subTest(source=source):
+                self.assertEqual(transform(source, "spacing"), expected)
+                self.assertEqual(transform(expected, "spacing"), expected)
+
+    def test_spacing_leaves_non_matches_and_protected_contexts_alone(self):
+        link = '<a href="/x">x</a>'
+        text = "x…9 ““a”” 𝒪(n) Smith et al 2020 Smith 2020"
+        unchanged = [
+            # Not citations: ordinary words before years, ranges, decimals, non-years.
+            "<p>In 1999, March 2020 and Windows 2000; Smith 2020, Copyright 2014, NeurIPS 2019, Smith’s 2020 paper.</p>",
+            '<p><a href="/x">March 2020</a> <a href="/x">see Smith 2020</a> <a href="/x">Smith 2020 paper</a></p>',
+            "<p>Foo et al 2020-2021, Foo et al 2020–2021, Foo et al 2020.5, Foo et al 1234, Foo et al 20201.</p>",
+            # Not parenthetical links, not link punctuation.
+            f"<p>f({link}) ( {link}) {link} , {link}: {link}</p>",
+            f'<p><a href="/x"><img src="/i.png"></a>, <a href="/x">x<sup>1</sup></a>, {link}<sup>2</sup>. {link}<code>,</code></p>',
+            # Interrupted runs: the ellipsis is not adjacent to both a letter & a digit.
+            "<p>x… 9 x<em>…</em>9 x<code>…</code>9 X…9 x…y</p>",
+            # Attributes, comments, raw text, code, and math are never edited.
+            f'<!-- {text} {link}, --><a href="/x" title="{text}">x</a> <img alt="{text}" src="/y">',
+            "".join(f"<{tag}>{text} </a>, (<a>x</a>)</{tag}>" for tag in ("script", "style", "title", "textarea", "pre", "code")),
+            f'<span class="math inline">{text}</span><svg><text>{text}</text></svg>',
+            f"<pre><code>{link}, ({link})</code></pre>",
+        ]
+        for source in unchanged:
+            with self.subTest(source=source):
+                self.assertEqual(transform(source, "spacing"), source)
+
+    def test_spacing_changes_only_spacing_characters(self):
+        source = ('<!DOCTYPE html>\r\n<p\r\n class="a">Smith &amp; Jones 2020 (<a\r\n href="/x?a=1&amp;b=2">x</a>),'
+                  ' <a href="/y">y</a>/<a href="/z">z</a>; a…1 &lt;b&gt; &#8226; ““q””.</p>\r\n')
+        output = transform(source, "spacing")
+        self.assertNotEqual(output, source)
+        strip = lambda html: re.sub("[\u2060\u200a\u2009\u200b\u2005 ]", "", html)
+        self.assertEqual(strip(output), strip(source))
+        self.assertEqual(transform(output, "spacing"), output)
 
     def test_cli_processes_multiple_files_without_changing_newlines(self):
         with tempfile.TemporaryDirectory() as directory:
