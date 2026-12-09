@@ -57,6 +57,7 @@ annotateUniqueFallbackLinksWith annotate finish doc = do
                     return $ Link (marker, classes, kvs) label target
     tag x = return x
 
+    allocateFinished :: Pandoc -> Pandoc
     allocateFinished finished =
         let protected = Set.fromList $ query nonLinkIDs finished ++ query blockIDs finished ++
                             filter (`M.notMember` origins) (query linkIDs finished)

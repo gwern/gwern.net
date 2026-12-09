@@ -2240,10 +2240,12 @@ cleanClasses () {
     wrap λ "Site-of-the-day: check for recommendations?" &
 
     # Typecheck the source files actually present; -v0 suppresses progress only.
+    # -XHaskell2010 matches `default-language` in gwernnet.cabal: bare GHC defaults to GHC2021,
+    # which accepts code (eg. inferred FlexibleContexts constraints) that the Cabal build rejects.
     λ() {
         (cd ./static/build/ &&
          find ./ -type f -name "*.hs" \
-             -exec ghc -v0 -package random -package parallel -O0 -Wall -Werror -fno-code {} \;)
+             -exec ghc -v0 -XHaskell2010 -package random -package parallel -O0 -Wall -Werror -fno-code {} \;)
     }
     wrap λ "Test-compilation of all Haskell files in static/build: something fail?" &
 
