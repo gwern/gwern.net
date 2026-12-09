@@ -1,0 +1,168 @@
+request_uri	status	location	reason
+/doc/cat/psychology/2007-pozza.pdf	204		canonical path must not redirect
+/robots.txt	204		canonical path must not redirect
+/no-such-redirect-regression-path	204		canonical path must not redirect
+/doc/cat/2007-pozza.pdf	301	/doc/cat/psychology/2007-pozza.pdf	Pozza rename must terminate
+/doc/cat/psychology/2008-pozza.pdf	301	/doc/cat/psychology/2007-pozza.pdf	Pozza rename must terminate
+/robots.txt.	301	/robots.txt	strip one or more literal trailing dots
+/robots.txt...	301	/robots.txt	strip one or more literal trailing dots
+/doc/ai/nn/index.	301	/doc/ai/nn/index	rooted nested strip; never a network-path Location
+/doc/ai/nn/index/trackback	301	/doc/ai/nn/index	rooted nested strip; never a network-path Location
+/doc/ai/nn/index/trackback/	301	/doc/ai/nn/index	rooted nested strip; never a network-path Location
+/doc/ai/nn/index'	301	/doc/ai/nn/index	rooted nested strip; never a network-path Location
+//doc/ai/nn/index.	301	/doc/ai/nn/index	rooted nested strip; never a network-path Location
+///doc/ai/nn/index.	301	/doc/ai/nn/index	rooted nested strip; never a network-path Location
+/haskell.	301	/haskell/index	specific exception precedes generic strip
+/MLScaling?original=discard	301	https://old.reddit.com/r/mlscaling/	return does not append query parameters
+/me/favicon.ico	301	/static/img/logo/logo-favicon.png	favicon fallback must not feed /404
+/Spaced%20repetition	301	/spaced-repetition	match percent-encoded space
+/doc/economics/2010-schuh.pdf	204		correcting an impossible pattern must not introduce a self-loop
+/images/2019-11-26-gwern-deeplearning-kaibadeafeatmeme-tensorflowupgrading.png-768px.png	301	/doc/ai/2019-11-26-gwern-deeplearning-kaibadeafeatmeme-tensorflowupgrading.png	repair whitespace-corrupted destination
+/images/gan/2019-aydao-stylegan-transferlearning-westernportraitfaces-1.png-768px.png	301	/doc/ai/nn/gan/stylegan/anime/2019-aydao-stylegan-transferlearning-westernportraitfaces-1.png	repair whitespace-corrupted destination
+/images/gan/2019-aydao-stylegan-transferlearning-westernportraitfaces-2.png-768px.png	301	/doc/ai/nn/gan/stylegan/anime/2019-aydao-stylegan-transferlearning-westernportraitfaces-2.png	repair whitespace-corrupted destination
+/images/genetics/2018-wray-figure1-betweenindividualpolygenicdifferences.jpg-768px.jpg	301	/doc/genetics/heritable/2018-wray-figure1-betweenindividualpolygenicdifferences.jpg	repair whitespace-corrupted destination
+/static/font/jetbrains-mono/JetBrainsMono-BoldItalic	301	https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono/web/woff2/JetBrainsMono-BoldItalic.woff2	longer specific name before shorter prefix
+/static/font/jetbrains-mono/jetbrainsmono-bolditalic	301	https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono/web/woff2/JetBrainsMono-BoldItalic.woff2	longer specific name before shorter prefix
+/tags/CSS	301	/doc/cs/css/index	longer specific name before shorter prefix
+/tags/meta-analysis	301	/doc/statistics/meta-analysis/index	longer specific name before shorter prefix
+/.cmg	301	/404#06639	root relative Location; identify previously untagged 404
+/.cymru	301	/404#06640	root relative Location; identify previously untagged 404
+/%f0%9f%94%a4	301	/404#06641	root relative Location; identify previously untagged 404
+/jewess/index.html	301	/404#06642	root relative Location; identify previously untagged 404
+/.nai	301	/404#06643	root relative Location; identify previously untagged 404
+/wiki/Claris	301	/404#06644	root relative Location; identify previously untagged 404
+/Catnip-survey/	301	/catnip-survey	specific content repair before broad article/prefix fallback
+/Catnip-surveys	301	/catnip-survey	specific content repair before broad article/prefix fallback
+/Causality/Choosing-Software	301	/choosing-software	specific content repair before broad article/prefix fallback
+/About/./Culture-is-not-about-Esthetics	301	/culture-is-not-about-esthetics	specific content repair before broad article/prefix fallback
+/About:Gwern.net	301	/design	specific content repair before broad article/prefix fallback
+/Black-market&hx0025;20survival	301	/dnm-survival	specific content repair before broad article/prefix fallback
+/Danbooru2018/docs/anime/2019-lee.pdfx	301	/doc/ai/anime/danbooru/2019-lee-2.pdf	specific content repair before broad article/prefix fallback
+/doc/2008-gardner.pdfx	301	/doc/culture/2008-gardner.pdf	repair whitespace-corrupted destination
+/DNM-arrests/docs/sr/2013-07-09-germany.mht	301	/doc/darknet-market/silk-road/1/2013-07-09-germany.mht	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/sr/caligirl-profile.htm	301	/doc/darknet-market/silk-road/1/caligirl-profile.html	specific content repair before broad article/prefix fallback
+/2012-election-predictions/static/img/ads-triplebyte-banner.png	301	/doc/economics/advertising/gwern-ads-triplebyte-banner.jpg	specific content repair before broad article/prefix fallback
+/economics/automation/metcalfes-law/abstract.md	301	/doc/economics/automation/metcalfes-law/abstract.md	specific content repair before broad article/prefix fallback
+/Complement/tags/insight-porn	301	/doc/insight-porn/index	specific content repair before broad article/prefix fallback
+/Conscientiousness-and-online-education/tags/meta-analysis	301	/doc/meta/index	specific content repair before broad article/prefix fallback
+/doc/2011-june-mulberry-branch-frontal.jpg	301	/doc/personal/mulberry-tree/2011-gwern-june-branch-frontal.jpg	specific content repair before broad article/prefix fallback
+/doc/2011-june-mulberry-full-side.jpg	301	/doc/personal/mulberry-tree/2011-gwern-june-full-side.jpg	specific content repair before broad article/prefix fallback
+/doc/-1989-lewis.pdfx	301	/doc/philosophy/ethics/1989-lewis.pdf	specific content repair before broad article/prefix fallback
+/doc/iq/1992-jensen-3.pdfx	301	/doc/psychology/1992-jensen-3.pdf	repair whitespace-corrupted destination
+/doc/science/1986-hamming/science/2009-kaiser-2.pdfx	301	/doc/science/2009-kaiser-2.pdf	specific content repair before broad article/prefix fallback
+/doc/science/1986-hamming/science/1975-bowden.pdfx	301	/doc/science/physics/1975-bowden.pdf	specific content repair before broad article/prefix fallback
+/doc/science/1986-hamming/technology/1952-morgan.pdfx	301	/doc/technology/1952-morgan.pdf	specific content repair before broad article/prefix fallback
+/AB-testing/images/ab/2013-10-27-ulfontsize.png	301	/doc/traffic/ab-testing/2013-10-27-gwern-ulfontsize.png	specific content repair before broad article/prefix fallback
+/AB-testing/images/ab/2013-11-25-blockquotehighlighting.png	301	/doc/traffic/ab-testing/2013-11-25-gwern-blockquotehighlighting.png	specific content repair before broad article/prefix fallback
+/AB-testing/images/ab/2014-06-08-blr-byweek.png	301	/doc/traffic/ab-testing/2014-06-08-gwern-blr-byweek.png	specific content repair before broad article/prefix fallback
+/AB-testing/images/ab/2014-11-19-indentation.png	301	/doc/traffic/ab-testing/2014-11-19-gwern-indentation.png	specific content repair before broad article/prefix fallback
+/AB-testing/images/ab/2015-08-05-css-charrnn-trainingloss.png	301	/doc/traffic/ab-testing/2015-08-05-gwern-css-charrnn-trainingloss.jpg	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/antilop.cc/f68188ab500ffa1e84072cde37bb0f6480fbe858.pdfx	301	/doc/www/antilop.cc/f68188ab500ffa1e84072cde37bb0f6480fbe858.pdf	specific content repair before broad article/prefix fallback
+/backstop/doc/www/arxiv.org/3d236c983049fc7785b55fb61c3e42aee5103c15.pdfx	301	/doc/www/arxiv.org/3d236c983049fc7785b55fb61c3e42aee5103c15.pdf	specific content repair before broad article/prefix fallback
+/danbooru2021/doc/www/citeseerx.ist.psu.edu/f85d70bcb700287ac726efbb339c62fae222ae91.pdfx	301	/doc/www/citeseerx.ist.psu.edu/f85d70bcb700287ac726efbb339c62fae222ae91.pdf	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/ekstrabladet.dk/ebce215eee6954f16bd23d5019a8042252721a80.html	301	/doc/www/ekstrabladet.dk/ebce215eee6954f16bd23d5019a8042252721a80.html	specific content repair before broad article/prefix fallback
+/Complement/docs/www/home.mcom.com/27ad8eb2407a7f589ebe8a8e61c01c35d22a7966.html	301	/doc/www/home.mcom.com/27ad8eb2407a7f589ebe8a8e61c01c35d22a7966.html	specific content repair before broad article/prefix fallback
+/Complement/docs/www/marco.org/381401a36ae1095ca984e69df7cd9b4a5cc1c514.html	301	/doc/www/marco.org/381401a36ae1095ca984e69df7cd9b4a5cc1c514.html	specific content repair before broad article/prefix fallback
+/Complement/docs/www/minimaxir.com/14b608b16be1af0e9280f2cd7cd9a378abd55c49.html	301	/doc/www/minimaxir.com/14b608b16be1af0e9280f2cd7cd9a378abd55c49.html	specific content repair before broad article/prefix fallback
+/Conscientiousness-and-online-education/docs/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdfx	301	/doc/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdf	specific content repair before broad article/prefix fallback
+/Complement/docs/www/queue.acm.org/88e5fe2fa2952006e62641204b8481b3c3c4dad0.html	301	/doc/www/queue.acm.org/88e5fe2fa2952006e62641204b8481b3c3c4dad0.html	specific content repair before broad article/prefix fallback
+/Complement/docs/www/scholarship.law.upenn.edu/346cc027a8c2896eb7348ebab19c09cd0464f921.pdfx	301	/doc/www/scholarship.law.upenn.edu/346cc027a8c2896eb7348ebab19c09cd0464f921.pdf	specific content repair before broad article/prefix fallback
+/Complement/docs/www/techcrunch.com/9c5f51af6b413c77e8ffd852adf4739da51f8eca.html	301	/doc/www/techcrunch.com/9c5f51af6b413c77e8ffd852adf4739da51f8eca.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/www.baltimoresun.com/be8a49b3066b26bec1b0753c1670b44e3d402a6a.html	301	/doc/www/www.baltimoresun.com/be8a49b3066b26bec1b0753c1670b44e3d402a6a.html	specific content repair before broad article/prefix fallback
+/Complement/docs/www/www.blender.org/5821ff4c4029090760c1f450ee5591cdbd8baf5a.html	301	/doc/www/www.blender.org/5821ff4c4029090760c1f450ee5591cdbd8baf5a.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/www.manchestereveningnews.co.uk/65c03155930ca9402ff4dfeb85193a34abca8f4e.html	301	/doc/www/www.manchestereveningnews.co.uk/65c03155930ca9402ff4dfeb85193a34abca8f4e.html	specific content repair before broad article/prefix fallback
+/Complement/docs/www/www.nextplatform.com/4fea745b72789f9cd607a5b2d76e57669b00f650.html	301	/doc/www/www.nextplatform.com/4fea745b72789f9cd607a5b2d76e57669b00f650.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/www.nzherald.co.nz/fa1dcfc057e93f6a632054c1e89f703d87e3934e.html	301	/doc/www/www.nzherald.co.nz/fa1dcfc057e93f6a632054c1e89f703d87e3934e.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/www.rechtslexikon.net/c5d6b1cf5739f628cb03ea8f1c0e069d4e0af66b.html	301	/doc/www/www.rechtslexikon.net/c5d6b1cf5739f628cb03ea8f1c0e069d4e0af66b.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/www.reuters.com/6ed28e241a050ab1026b71a7bcab6778d72e7f76.html	301	/doc/www/www.reuters.com/6ed28e241a050ab1026b71a7bcab6778d72e7f76.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/www.stuff.co.nz/70fad0ec6264122b9b4ecd5ff650cd2334f49af6.html	301	/doc/www/www.stuff.co.nz/70fad0ec6264122b9b4ecd5ff650cd2334f49af6.html	specific content repair before broad article/prefix fallback
+/Danbooru2018/docs/www/www.vision.ee.ethz.ch/3d80dc66ecdd08b0fc0ef6d4ce2ded0c00630a02.html	301	/doc/www/www.vision.ee.ethz.ch/3d80dc66ecdd08b0fc0ef6d4ce2ded0c00630a02.html	specific content repair before broad article/prefix fallback
+/Complement/docs/www/www.wired.com/1251866ece5ccb0edde319aca56627c9e36850df.html	301	/doc/www/www.wired.com/1251866ece5ccb0edde319aca56627c9e36850df.html	specific content repair before broad article/prefix fallback
+/doc/rl/tags/experiments	301	/experiments	specific content repair before broad article/prefix fallback
+/AI-generated-anime-character-illustrations	301	/face	specific content repair before broad article/prefix fallback
+/AI-generated-anime-characters	301	/face	specific content repair before broad article/prefix fallback
+/fiction/Genshiken	301	/fiction/genshiken	root relative Location
+/.gitignore?x	301	/.gitignore	root relative Location
+/gpt-2/midnight-drawings	301	/gpt-3-nonfiction#ascii-art	specific content repair before broad article/prefix fallback
+/GPT-3/movies	301	/gpt-3-nonfiction#moviebook-plot-summaries	specific content repair before broad article/prefix fallback
+/Active-Wikipedians:-Actual-versus-Strategy;-continued-declines-charted-against-original-optimistic-WMF-projections;-http:/commons.wikimedia.org/wiki/File:ActiveWikipedians.PNG	301	http://commons.wikimedia.org/wiki/File:ActiveWikipedians.PNG	restore scheme separator
+/doc/www/neomarxisme.com/.http:/neomarxisme.com/wdmwordpress/p=88	301	http://neomarxisme.com/wdmwordpress/?p=88	restore scheme separator
+/http:/purl.org/dc/terms/	301	http://purl.org/dc/terms/	restore scheme separator; repair unmatchable request-URI pattern
+/doc/cs/&quot;https:/archive.org/details/MakingBo1947&amp;amp;start=348&quot	301	https://archive.org/details/MakingBo1947	restore scheme separator
+/https:/creativecommons.org/publicdomain/zero/1.0/	301	https://creativecommons.org/publicdomain/zero/1.0/	restore scheme separator; repair unmatchable request-URI pattern
+/Longevityhttps:/en.wikipedia.org/wiki/Hal_Finney	301	https://en.wikipedia.org/wiki/Hal_Finney	restore scheme separator
+/wiki/Wikipedia_talk:WikiProject_Baseball/Popular.md	301	https://en.wikipedia.org/wiki/Wikipedia_talk:WikiProject_Baseball	specific content repair before broad article/prefix fallback
+/doc/darknet-markets/https:/forum.bitcoin.org/index.php?topic=29737.0	301	https://forum.bitcoin.org/index.php?topic=29737.0	restore scheme separator; match literal query separator
+/danmaz74/ABalytics/commit/02801d9ff309c163ec2c877d8479b7541f956e4d	301	https://github.com/danmaz74/ABalytics/commit/02801d9ff309c163ec2c877d8479b7541f956e4d	specific content repair before broad article/prefix fallback
+/danmaz74/ABalytics/commit/1e3a393d114809d4334340f9f6e97c47df87d6d7	301	https://github.com/danmaz74/ABalytics/commit/1e3a393d114809d4334340f9f6e97c47df87d6d7	specific content repair before broad article/prefix fallback
+/danmaz74/ABalytics/graphs/contributors	301	https://github.com/danmaz74/ABalytics/graphs/contributors	specific content repair before broad article/prefix fallback
+/danmaz74/ABalytics/issues	301	https://github.com/danmaz74/ABalytics/issues	specific content repair before broad article/prefix fallback
+/danmaz74/ABalytics/network/members	301	https://github.com/danmaz74/ABalytics/network/members	specific content repair before broad article/prefix fallback
+/danmaz74/ABalytics/releases	301	https://github.com/danmaz74/ABalytics/releases	specific content repair before broad article/prefix fallback
+/danmaz74/ABalytics/wiki	301	https://github.com/danmaz74/ABalytics/wiki	specific content repair before broad article/prefix fallback
+/jgm/gitit/blob/master/plugins/Interwiki.hs	301	https://github.com/jgm/gitit/blob/master/plugins/Interwiki.hs	specific content repair before broad article/prefix fallback
+/jgm/gitit/issues/new	301	https://github.com/jgm/gitit/issues/new	specific content repair before broad article/prefix fallback
+/jgm/gitit/tree/master/src/Network	301	https://github.com/jgm/gitit/tree/master/src/Network	specific content repair before broad article/prefix fallback
+/doc/ai/gpt/dall-e/h20ttps:/github.com/sberbank-ai/ru-dolph	301	https://github.com/sberbank-ai/ru-dolph	restore scheme separator; specific content repair before broad article/prefix fallback
+/jgm/gitit/blame/master/src/Network/Gitit/Feed.hs	301	https://hackage.haskell.org/package/gitit-0.8/docs/src/Network-Gitit-Feed.html	specific content repair before broad article/prefix fallback
+/jgm/gitit/blob/11a18b034cc49ddaca652ac745fd308405a1fdad/src/network/gitit/feed.hs	301	https://hackage.haskell.org/package/gitit-0.8/docs/src/Network-Gitit-Feed.html	specific content repair before broad article/prefix fallback
+/doc/darknet-markets/https:/journals.plos.org/plosone/article?id=10.1371/journal.pone.0238019	301	https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0238019	restore scheme separator; match literal query separator
+/doc/psychology/okcupid/weexperimentonhumanbeings.html-https:/medium.com/@okcupid/the-case-for-an-older-woman-99d8cabacdf5	301	https://medium.com/@okcupid/the-case-for-an-older-woman-99d8cabacdf5	restore scheme separator
+/MLScaling	301	https://old.reddit.com/r/mlscaling/	restore scheme separator
+/doc/silk-road/https:/plus.google.com/102978618401401268828	301	https://plus.google.com/102978618401401268828	restore scheme separator
+/correlate_heart.png	301	https://slatestarcodex.com/blog_images/correlate_heart.png	repair whitespace-corrupted destination
+/doc/rotten/https/www.edge.org/conversation/-the-book-of-revelation-prophecy-and-politicsedge-master-class-2011	301	https://www.edge.org/conversation/-the-book-of-revelation-prophecy-and-politicsedge-master-class-2011	restore scheme separator
+/posts/iTzvJ7kKK2TYJhYHB/solved-problems-repository?commentId=iziGrEzqvqkMkScjE	301	https://www.lesswrong.com/posts/iTzvJ7kKK2TYJhYHB/solved-problems-repository?commentId=iziGrEzqvqkMkScjE	specific content repair before broad article/prefix fallback
+/posts/YdfpDyRpNyypivgdu/aalwa-ask-any-lesswronger-anything?commentId=kro6CDWaeQojqZnvb	301	https://www.lesswrong.com/posts/YdfpDyRpNyypivgdu/aalwa-ask-any-lesswronger-anything?commentId=kro6CDWaeQojqZnvb#apb5	match literal query separator; specific content repair before broad article/prefix fallback
+/http:/www.thiswaifudoesnotexist.net/index.html	301	http://www.thiswaifudoesnotexist.net/	restore scheme separator
+/Faces/images/gan/2019-03-17-stylegan-animeface-interpolation-circular.mp4	301	/doc/ai/nn/gan/stylegan/anime/2019-03-17-gwern-stylegan-animeface-interpolation-circular.mp4	use current image location, as adjacent move rules do; specific content repair before broad article/prefix fallback
+/resort	301	/resorter	root relative Location
+/Anime-reviews/Movie-reviews	301	/review/movie	specific content repair before broad article/prefix fallback
+/mailing-list	301	https://gwern.substack.com/feed	root relative Location
+/newsletter-signup	301	https://gwern.substack.com/feed	root relative Location
+/doc/genetics/selection/www.mountimprobable.com/haskell/Run-Length-Encoding	301	/run-length-encoding	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+005A;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-A.ttf	301	/static/font/dropcap/yinit/Yinit-A.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0041;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-B.ttf	301	/static/font/dropcap/yinit/Yinit-B.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0042;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-C.ttf	301	/static/font/dropcap/yinit/Yinit-C.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0043;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-D.ttf	301	/static/font/dropcap/yinit/Yinit-D.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0044;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-E.ttf	301	/static/font/dropcap/yinit/Yinit-E.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0045;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-F.ttf	301	/static/font/dropcap/yinit/Yinit-F.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0046;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-G.ttf	301	/static/font/dropcap/yinit/Yinit-G.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0047;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-H.ttf	301	/static/font/dropcap/yinit/Yinit-H.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0048;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-I.ttf	301	/static/font/dropcap/yinit/Yinit-I.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0049;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-J.ttf	301	/static/font/dropcap/yinit/Yinit-J.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+004A;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-K.ttf	301	/static/font/dropcap/yinit/Yinit-K.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+004B;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-L.ttf	301	/static/font/dropcap/yinit/Yinit-L.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+004C;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-M.ttf	301	/static/font/dropcap/yinit/Yinit-M.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+004D;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-N.ttf	301	/static/font/dropcap/yinit/Yinit-N.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+004E;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-O.ttf	301	/static/font/dropcap/yinit/Yinit-O.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+004F;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-P.ttf	301	/static/font/dropcap/yinit/Yinit-P.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0050;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-Q.ttf	301	/static/font/dropcap/yinit/Yinit-Q.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0051;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-R.ttf	301	/static/font/dropcap/yinit/Yinit-R.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0052;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-S.ttf	301	/static/font/dropcap/yinit/Yinit-S.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0053;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-T.ttf	301	/static/font/dropcap/yinit/Yinit-T.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0054;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-U.ttf	301	/static/font/dropcap/yinit/Yinit-U.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0055;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-V.ttf	301	/static/font/dropcap/yinit/Yinit-V.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0056;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-W.ttf	301	/static/font/dropcap/yinit/Yinit-W.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0057;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-X.ttf	301	/static/font/dropcap/yinit/Yinit-X.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0058;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-Y.ttf	301	/static/font/dropcap/yinit/Yinit-Y.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes/);unicode-range:U+0059;font-display:swap}@font-face{font-family:yinit;src:url(/static/font/Yinit-Z.ttf	301	/static/font/dropcap/yinit/Yinit-Z.ttf	specific content repair before broad article/prefix fallback
+/Sidenotes//static/font/SourceSansPro-BASIC-Bold.ttf	301	/static/font/ss3/SourceSans3-BASIC-Bold.otf	specific content repair before broad article/prefix fallback
+/2012-election-predictions/static/img/favicon.ico	301	/static/img/favicon.ico	specific content repair before broad article/prefix fallback
+/2012-election-predictions/images/logo.png	301	/static/img/logo/logo.png	specific content repair before broad article/prefix fallback
+/Sidenotes.setup	301	/static/js/sidenotes.js	specific content repair before broad article/prefix fallback
+/twiter	301	/twitter	root relative Location
+/twitr	301	/twitter	root relative Location
+/twittr	301	/twitter	root relative Location
+/twtter	301	/twitter	root relative Location
+/doc/rl/2021-shameem.pdfx	301	/doc/reinforcement-learning/index	correct /do/ directory typo
+/doc/cat/favicon.ico	301	/static/img/logo/logo-favicon.png	nested favicon does not feed retired root favicon
+/\redirect-regression.invalid.	204		do not turn a leading backslash into a network-path Location
+/Melatonin.md	301	/melatonin.md	specific source format or stylesheet precedes article fallback
+/lorem-transcludes.md	301	/lorem-transclude.md	specific source format or stylesheet precedes article fallback
+/hakyll.hs.html	301	/static/build/app/hakyll.hs.html	specific source format or stylesheet precedes article fallback
+/haskell/markdown-footnote-length.hs.html	301	/static/build/markdown-footnote-length.hs.html	specific source format or stylesheet precedes article fallback
+/ethicists/index.md	301	/doc/philosophy/ethics/ethicists/index.md	specific source format or stylesheet precedes article fallback
+/competence.md	301	/note/competence.md	specific source format or stylesheet precedes article fallback
+/drop-caps-de-zs.css	301	/static/css/fonts.css	specific source format or stylesheet precedes article fallback
+/economics/automation/metcalfes-law/abstract.md	301	/doc/economics/automation/metcalfes-law/abstract.md	specific source format or stylesheet precedes article fallback
