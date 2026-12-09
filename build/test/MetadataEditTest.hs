@@ -76,6 +76,8 @@ main = do
   assert "batch normalizes URL, Boolean case, and CRLF" $ parseBatch "/home/gwern/wiki" "# a comment\nhttps://gwern.net/doc/a.png?x=1#zoom\tinvert\ttRuE\r\n" == Right [Edit "/doc/a.png" "invert" (Just "True")]
   assert "batch rejects missing field" $ isLeft $ parseBatch "" "/doc/a.png\ttrue\n"
   assert "external query retained" $ canonicalizeURL "" "https://example.org/a.png?width=100#zoom" == Right "https://example.org/a.png?width=100"
+  assert "scheme-relative external query retained" $ canonicalizeURL "" "//example.org/a.png?width=100#zoom" == Right "//example.org/a.png?width=100"
+  assert "scheme-relative local image remains local" $ canonicalizeURL "" "//gwern.net/doc/a.png?width=100#zoom" == Right "/doc/a.png"
   assert "nonimage anchors retained" $ canonicalizeURL "" "https://example.org/paper#figure1" == Right "https://example.org/paper#figure1"
   assert "absolute local path normalized" $ canonicalizeURL "/home/gwern/wiki" "/home/gwern/wiki/doc/a.png" == Right "/doc/a.png"
   assert "relative doc path normalized" $ canonicalizeURL "" "./doc/a.png" == Right "/doc/a.png"

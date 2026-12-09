@@ -2075,6 +2075,8 @@ cleanClasses () {
     wrap λ "Lorem/Help content regressions?"
     λ() { ghc -ignore-dot-ghci -v0 -Wall -Werror -istatic/build/ ./static/build/test/MetadataEditTest.hs -e 'main'; }
     wrap λ "GTX miscellaneous metadata editing regressions?"
+    λ() { python3 ./static/build/test/test_metadata_url_boundary.py; }
+    wrap λ "External image query metadata editing regressions?"
 
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/TestIdentUniquefy.hs -e 'TestIdentUniquefy.testIdentUniquefy'; }
     wrap λ "Generated annotation identifier regressions?"

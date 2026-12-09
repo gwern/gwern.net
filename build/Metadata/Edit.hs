@@ -103,7 +103,9 @@ canonicalizeURL root input = do
       path = takeWhile (\c -> c /= '?' && c /= '#') relative
       image = map toLower (takeExtension path) `elem`
                 [".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".avif", ".bmp", ".ico", ".tif", ".tiff"]
-      canonical | image && "/" `isPrefixOf` relative = path
+      -- A network-path reference starts with // but is still external: its
+      -- query can identify a different image, just as in an HTTPS URL.
+      canonical | image && "/" `isPrefixOf` relative && not ("//" `isPrefixOf` relative) = path
                 | image = takeWhile (/= '#') relative
                 | otherwise = relative
   _ <- validateEdit (Edit canonical "_validation" (Just "value"))
