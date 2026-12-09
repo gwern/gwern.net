@@ -576,46 +576,69 @@ else
         fi
     }
     convert_file() {
-        local -r EMBED_IMAGES="$1"
-        local -r FILE="$2"
-        if [ ! -f "_site/${FILE}.html" ]; then
-            # HTML versions are located at "$FILE.html"; we do not strip the extensions
-            local OUTDIR
-            OUTDIR="$(dirname "_site/${FILE}.html")"
-            local CONVERSION_OPTION="html"
-
-            # Create output directory if it doesn't exist
-            mkdir -p "$OUTDIR"
-
-            # Handle file path properly, especially with spaces
-            if [[ "$EMBED_IMAGES" == "true" ]]; then
-                CONVERSION_OPTION="html:HTML:EmbedImages"
-            fi
-
-            # Use quotes around paths and create a clean temporary user profile.
-            # NOTE: We give each invocation its own `UserInstallation` directory (rather than a shared `/tmp/LibO_Conversion`) because LibreOffice locks its profile dir on startup, so concurrent invocations sharing one profile fight over the lockfile --- this is the real cause of the "race conditions" and the spurious GUI "another instance is running" dialog leaking through `--headless`. With per-invocation profiles, conversions parallelize safely.
-            # WARNING: Libreoffice `--convert-to` will replace the original suffix, like '$FILE.ods' → '$FILE.html'. But we need to preserve the original extension to allow other use-cases like syntax-highlighting HTML (so we can load '$FILE.html.html' to get the presentable version of '$FILE.html'). We have to work around this by restoring the original filename afterwards.
-            local USERDIR
-            USERDIR="$(mktemp -d)"
-            timeout 5m libreoffice --headless --norestore --nologo --nofirststartwizard \
-                --convert-to "$CONVERSION_OPTION" \
-                "-env:UserInstallation=file://$USERDIR" \
-                --outdir "$OUTDIR" \
-                "$FILE" >/dev/null 2>&1 || echo "$FILE failed LibreOffice conversion?"
-            rm -rf "$USERDIR"
-
-            # If file wasn't created directly in outdir, try to find it
-            if [ ! -f "$OUTDIR/$(basename "${FILE}").html" ]; then
-                # Try to find the generated HTML file in current directory
-                local GENERATED_HTML
-                GENERATED_HTML="$(find _site/ -name "$(basename "${FILE%.*}").html" -print -quit)"
-                if [ -n "$GENERATED_HTML" ]; then
-                    mv "$GENERATED_HTML" "$OUTDIR/$(basename "${FILE}").html" || echo "$FILE failed to move HTML file?"
-                else
-                    echo "$FILE conversion result not found?"
-                fi
-            fi
+      (
+        local -r EMBED_IMAGES="$1" FILE="$2"
+        local OUTDIR WORKDIR PROFILE_URI CONVERSION_DIR GENERATED_HTML ARTIFACT DESTINATION
+        local CONVERSION_OPTION="html"
+        [[ -f "_site/${FILE}.html" ]] && exit 0
+        OUTDIR="$(dirname -- "_site/${FILE}.html")"
+        mkdir --parents -- "$OUTDIR" || exit 1
+        OUTDIR="$(cd -- "$OUTDIR" && pwd -P)" || exit 1
+        WORKDIR="$(mktemp --directory --tmpdir="$OUTDIR" .libreoffice.XXXXXX)" || exit 1
+        trap 'rm --recursive --force -- "$WORKDIR"' EXIT
+        PROFILE_URI=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$WORKDIR/profile") || exit 1
+        CONVERSION_DIR="$WORKDIR/output"
+        mkdir --parents -- "$CONVERSION_DIR" || exit 1
+        if [[ "$EMBED_IMAGES" == "true" ]]; then
+            CONVERSION_OPTION="html:HTML:EmbedImages"
         fi
+
+        # Isolate both the profile and output: concurrent same-stem inputs must not
+        # share LibreOffice's extension-stripped output filename or reuse stale HTML.
+        GENERATED_HTML="$CONVERSION_DIR/$(basename -- "${FILE%.*}").html"
+        if ! timeout 5m libreoffice --headless --norestore --nologo --nofirststartwizard \
+                --convert-to "$CONVERSION_OPTION" \
+                "-env:UserInstallation=$PROFILE_URI" \
+                --outdir "$CONVERSION_DIR" "$FILE" > "$WORKDIR/conversion.log" 2>&1 ||
+           [[ ! -s "$GENERATED_HTML" ]]; then
+            printf 'LibreOffice conversion failed or produced no HTML: %s\n' "$FILE" >&2
+            cat -- "$WORKDIR/conversion.log" >&2
+            exit 1
+        fi
+
+        # Non-embedded spreadsheet images retain their relative filenames. Reuse
+        # identical sidecars, but refuse to overwrite unrelated existing artifacts.
+        shopt -s nullglob dotglob
+        for ARTIFACT in "$CONVERSION_DIR"/*; do
+            [[ "$ARTIFACT" == "$GENERATED_HTML" ]] && continue
+            DESTINATION="$OUTDIR/$(basename -- "$ARTIFACT")"
+            if [[ -e "$DESTINATION" || -L "$DESTINATION" ]]; then
+                if [[ -f "$ARTIFACT" && -f "$DESTINATION" ]] && cmp --silent -- "$ARTIFACT" "$DESTINATION"; then
+                    continue
+                fi
+                printf 'LibreOffice sidecar collision: %s (%s)\n' "$DESTINATION" "$FILE" >&2
+                exit 1
+            fi
+        done
+        for ARTIFACT in "$CONVERSION_DIR"/*; do
+            [[ "$ARTIFACT" == "$GENERATED_HTML" ]] && continue
+            DESTINATION="$OUTDIR/$(basename -- "$ARTIFACT")"
+            if ! mv --no-clobber --no-target-directory -- "$ARTIFACT" "$DESTINATION"; then
+                printf 'LibreOffice sidecar publication failed: %s\n' "$DESTINATION" >&2
+                exit 1
+            fi
+            # Another conversion may have published this name after the preflight.
+            if [[ -e "$ARTIFACT" || -L "$ARTIFACT" ]] &&
+               ! { [[ -f "$ARTIFACT" && -f "$DESTINATION" ]] && cmp --silent -- "$ARTIFACT" "$DESTINATION"; }; then
+                printf 'LibreOffice sidecar collision: %s (%s)\n' "$DESTINATION" "$FILE" >&2
+                exit 1
+            fi
+        done
+        if ! mv --no-clobber --no-target-directory -- "$GENERATED_HTML" "_site/${FILE}.html" || [[ -e "$GENERATED_HTML" ]]; then
+            printf 'LibreOffice HTML publication failed: %s\n' "$FILE" >&2
+            exit 1
+        fi
+      )
     }
     export -f convert_file
 
@@ -712,17 +735,31 @@ else
     ## background: https://joashc.github.io/posts/2015-09-14-prerender-mathjax.html installation: `npm install --prefix ~/src/ mathjax-node-page`
     bold "Compiling LaTeX JS+HTML into static CSS+HTML…"
     staticCompileMathJax () {
-      TARGET=$(mktemp /tmp/XXXXXXX.html)
-      cat "$@" | ~/src/mathjax-node-page/bin/mjpage --output CommonHTML --fontURL '/static/font/mathjax' | \
-      ## WARNING: experimental CSS optimization: can't figure out where MathJax generates its CSS which is compiled,
-      ## but it potentially blocks rendering without a 'font-display: swap;' parameter (which is perfectly safe since the user won't see any math early on)
-          sed -e 's/^\@font-face {/\@font-face {font-display: swap; /' \
-              -e 's/<style type="text\/css">\.mjx-chtml/<style id="mathjax-styles" type="text\/css">.mjx-chtml/' >> "$TARGET";
-
-      if [[ -s "$TARGET" ]]; then
-          mv "$TARGET" "$@" && echo "$* succeeded";
-      else red "$* failed MathJax compilation";
-      fi
+      (
+        set -o pipefail
+        if (( $# != 1 )); then
+            printf 'MathJax compilation requires exactly one file.\n' >&2
+            exit 1
+        fi
+        local FILE="$1" TARGET
+        TARGET=$(mktemp --tmpdir="$(dirname -- "$FILE")" .mathjax.XXXXXX) || exit 1
+        trap 'rm --force -- "$TARGET"' EXIT
+        if ! ~/src/mathjax-node-page/bin/mjpage --output CommonHTML --fontURL '/static/font/mathjax' < "$FILE" |
+            # MathJax's generated font CSS must not block display while its font loads.
+            sed -e 's/^\@font-face {/\@font-face {font-display: swap; /' \
+                -e 's/<style type="text\/css">\.mjx-chtml/<style id="mathjax-styles" type="text\/css">.mjx-chtml/' > "$TARGET"; then
+            printf 'MathJax compilation failed: %s\n' "$FILE" >&2
+            exit 1
+        fi
+        if [[ ! -s "$TARGET" ]]; then
+            printf 'MathJax compilation produced empty output: %s\n' "$FILE" >&2
+            exit 1
+        fi
+        if ! chmod --reference="$FILE" -- "$TARGET" || ! mv --force --no-target-directory -- "$TARGET" "$FILE"; then
+            printf 'MathJax output publication failed: %s\n' "$FILE" >&2
+            exit 1
+        fi
+      )
     }
     export -f staticCompileMathJax
     (find ./ -path ./_site -prune -type f -o -name "*.md" | gfv -e 'doc/www/' -e '#' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/';
@@ -2106,6 +2143,8 @@ cleanClasses () {
 
     λ() { python3 ./static/build/test/quiet-sync.py; }
     wrap λ "Quiet regression-runner output?"
+    λ() { python3 ./static/build/test/test_conversion_failure.py; }
+    wrap λ "Conversion output preservation regressions?"
 
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]'; }
