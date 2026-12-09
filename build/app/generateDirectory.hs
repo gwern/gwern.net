@@ -28,7 +28,8 @@ import Text.Pandoc (def, nullAttr, nullMeta, pandocExtensions, runPure, writeMar
 import Text.Pandoc.Walk (walk)
 
 import LinkArchive (readArchiveMetadata, ArchiveMetadata)
-import LinkID (generateID, authorsToCite)
+import LinkID (authorsToCite)
+import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
 import LinkMetadata as LM (readLinkMetadataSlow, generateAnnotationTransclusionBlock, hasAnnotation, annotateLink, lookupFallback, sortItemPathDateCreated, sortItemDateModified, sortByDateModified, sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataItem)
 import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
@@ -38,7 +39,7 @@ import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
 import Utils (inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandoc, anySuffix, delete, anyInfix)
 import qualified Config.Misc as C (cd)
-import qualified GenerateSimilar as GS (sortSimilarsStartingWithNewestWithTagEdb, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
+import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
 import Image (isImageFilename)
 -- import Text.Show.Pretty (ppShow)
@@ -71,17 +72,21 @@ main = do C.cd
             ldb <- GS.readListName
             sortDB <- GS.readListSortedMagic
             edb <- GS.readEmbeddings
-            length edb `seq`
-              Prelude.mapM_
-                (Par.mapM_ (generateDirectory False am meta ldb sortDB edb dirs'))
-                dirChunks
+            let index = GS.prepareSeriation edb
+            index `seq` Prelude.mapM_
+              (Par.mapM_ (generateDirectoryIndexed getLinkBibLinkCheck False am meta ldb sortDB index dirs'))
+              dirChunks
 
 generateDirectory :: Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
 generateDirectory = generateDirectoryWith getLinkBibLinkCheck
 
 -- Inject the bibliography lookup so fixtures can run outside the site's ~/wiki root.
 generateDirectoryWith :: (FilePath -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
-generateDirectoryWith linkBibLookup newestp am md ldb sortDB edb dirs dir'' = do
+generateDirectoryWith lookupBib newestp am md ldb sortDB edb =
+  generateDirectoryIndexed lookupBib newestp am md ldb sortDB (GS.prepareSeriation edb)
+
+generateDirectoryIndexed :: (FilePath -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> [FilePath] -> FilePath -> IO ()
+generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir'' = do
 
   -- remove the tag for *this* directory; it is redundant to display 'cat/psychology/drug/catnip' on every doc/link inside '/doc/cat/psychology/drug/catnip/index.md', after all.
   let tagSelf = if dir'' == "doc/" then "" else init $ delete "doc/" dir'' -- "doc/cat/psychology/drug/catnip/" → 'cat/psychology/drug/catnip'
@@ -121,7 +126,8 @@ generateDirectoryWith linkBibLookup newestp am md ldb sortDB edb dirs dir'' = do
 
   -- Classify physical files and cross-tagged entries together. Untitled own works
   -- remain in the ordinary list so they reach Miscellaneous instead of disappearing.
-  let (own, others) = partition (\(_, (t,aut,_,_,_,_,_), _) -> t /= "" && aut `anyInfix` ["Gwern", "gwern"]) (triplets ++ taggedAll)
+  let (own, others) = partition (\(_, (t,aut,_,_,_,_,_), _) -> t /= "" && aut `anyInfix` ["Gwern", "gwern"]) $
+        uniqueDirectoryEntries (triplets ++ taggedAll)
   let linksSelf = sortByDateModified own  -- newest first, to show recent additions
   let sorter = if newestp then sortByDateModified else sortByDatePublished
   let linksAll  = sorter others
@@ -146,10 +152,11 @@ generateDirectoryWith linkBibLookup newestp am md ldb sortDB edb dirs dir'' = do
     if newestp || length titledLinks < CGS.minTagAuto
     then return []
     -- sort-by-magic: NOTE: we skip clustering on the /doc/newest virtual-tag because by being so heterogeneous, the clusters are garbage compared to clustering within a regular tag, and can't be handled heuristically reasonably.
-    else GS.sortSimilarsStartingWithNewestWithTagEdb edb ldb sortDB md' tagSelf titledLinks
+    else GS.sortWithTagPrepared index ldb sortDB md' tagSelf titledLinks
 
-  let selfLinksSection = generateSections' md am 2 selfTitledLinks
-  let titledLinksSections   = generateSections md am titledLinks titledLinksSorted (map (\(f,a,_) -> (f,a)) linksWP)
+  let sectionIDs = allocateSectionIDs md (selfTitledLinks ++ titledLinks)
+  let selfLinksSection = generateSections' sectionIDs am 2 selfTitledLinks
+  let titledLinksSections   = generateSections sectionIDs am titledLinks titledLinksSorted (map (\(f,a,_) -> (f,a)) linksWP)
   let untitledLinksSection  = generateListItems am untitledLinks
 
   -- take the first image as the 'thumbnail', and preserve any caption/alt text and use as 'thumbnail-text'
@@ -374,11 +381,11 @@ generateDirectoryItems parent current ds =
 generateListItems :: ArchiveMetadata -> [(FilePath, MetadataItem)] -> Block
 generateListItems am p = BulletList (map (\(f,a) -> LM.generateAnnotationTransclusionBlock am (f,a)) p)
 
-generateSections :: Metadata -> ArchiveMetadata -> [(FilePath, MetadataItem)] -> [(String,[(FilePath, MetadataItem)])] -> [(FilePath, MetadataItem)] -> [Block]
-generateSections md am links linksSorted linkswp = (if null links then [] else annotated) ++
+generateSections :: SectionIDs -> ArchiveMetadata -> [(FilePath, MetadataItem)] -> [(String,[(FilePath, MetadataItem)])] -> [(FilePath, MetadataItem)] -> [Block]
+generateSections sectionIDs am links linksSorted linkswp = (if null links then [] else annotated) ++
                                                 (if length linksSorted < CGS.minTagAuto then [] else sorted) ++
                                                 (if null linkswp then [] else wp)
-    where annotated = generateSections' md am 2 links
+    where annotated = generateSections' sectionIDs am 2 links
           sorted
             = [Header 2 nullAttr
                  [Str "Sort By Magic"]] ++
@@ -387,7 +394,7 @@ generateSections md am links linksSorted linkswp = (if null links then [] else a
                     Para [Str "Beginning with the newest annotation, it uses the embedding of each annotation to attempt to create a list of nearest-neighbor annotations, creating a progression of topics. For more details, see the link."]
                    ]
                  ] ++
-                 concatMap (generateReferenceToPreviousSection md) linksSorted
+                 concatMap (generateReferenceToPreviousSection sectionIDs) linksSorted
           wp
             = [Header 2 ("titled-links-wikipedia", ["collapse"], []) -- even 1 WP article transclude can be gigantic (especially with all the tables/infoboxes), so we won't use a heuristic like 'collapse if >3 entries'; we will always collapse them. We will instead tell the user how many there are, similar to lb/bl/sl, so they can better decide if they want to browse tagged WP articles or not.
                  [Str $ T.pack ("Wikipedia" ++ " (" ++ show (length linkswp) ++ ")")],
@@ -395,18 +402,15 @@ generateSections md am links linksSorted linkswp = (if null links then [] else a
                  (map (LM.generateAnnotationTransclusionBlock am) linkswp)]
 
 -- for the sorted-by-magic links, they all are by definition already generated as a section; so instead of bloating the page & ToC with even more sections, let's just generate a transclude of the original section!
-generateReferenceToPreviousSection :: Metadata -> (String, [(FilePath, MetadataItem)]) -> [Block]
-generateReferenceToPreviousSection md (tag,items) = [Header 3 ("", ["collapse"], [("title","Machine-generated tag name for the following cluster of links.")]) [Code nullAttr (T.pack $ if tag == "" then "N/A" else tag)]] ++
-                                             concatMap (\(f,(_,aut,dt,_,_,_,_)) ->
-                                                  let linkId = generateID md f aut dt in
-                                                    if linkId=="" then [] else
-                                                      let sectionID = "#" `T.append` linkId `T.append` "-section"
+generateReferenceToPreviousSection :: SectionIDs -> (String, [(FilePath, MetadataItem)]) -> [Block]
+generateReferenceToPreviousSection sectionIDs (tag,items) = [Header 3 ("", ["collapse"], [("title","Machine-generated tag name for the following cluster of links.")]) [Code nullAttr (T.pack $ if tag == "" then "N/A" else tag)]] ++
+                                             concatMap (\(f,_) ->
+                                                      let sectionID = "#" `T.append` sectionIDFor sectionIDs f
                                                       in [Para [Link ("", ["include", "include-even-when-collapsed"], []) [Str "[see previous entry]"] (sectionID, "")]]
                                                        ) items
-generateSections' :: Metadata -> ArchiveMetadata -> Int -> [(FilePath, MetadataItem)] -> [Block]
-generateSections' md am headerLevel = concatMap (\(f,a@(t,aut,dt,_,_,_,_)) ->
-                                let sectionID = let linkId = generateID md f aut dt in
-                                                  if linkId=="" then error ("generateDirectory.generateSection': generateID generated empty ID, even though IDs should always exist now; crashed on: " ++ show f ++ "; " ++ show a) else linkId `T.append` "-section"
+generateSections' :: SectionIDs -> ArchiveMetadata -> Int -> [(FilePath, MetadataItem)] -> [Block]
+generateSections' sectionIDs am headerLevel = concatMap (\(f,a@(t,aut,dt,_,_,_,_)) ->
+                                let sectionID = sectionIDFor sectionIDs f
                                     authorShort = authorsToCite f aut dt
                                     -- for tag-directory purposes (but nowhere else), we simplify tweet titles to just 'USER @ DATE' if possible.
                                     sectionTitle = if "https://x.com/" `isPrefixOf` f then T.pack $ twitterTitle f dt else

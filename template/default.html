@@ -42,13 +42,13 @@
   $if(description-escaped)$<meta name="description" content="$description-escaped$">
   <meta name="og:description" content="$description-escaped$">$endif$
   <!-- $if(description)$<meta name="description-raw" content="$description$">$endif$ -->
-  $if(thumbnail)$<meta property="og:image" content="https://gwern.net$thumbnail$">
-  $if(thumbnail-text)$<meta property="og:image:alt" content="$thumbnail-text$">$endif$
+  $if(thumbnail)$<meta property="og:image" content="https://gwern.net$thumbnail-escaped$">
+  $if(thumbnail-text)$<meta property="og:image:alt" content="$thumbnail-text-escaped$">$endif$
   $else$<meta property="og:image" content="https://gwern.net/static/img/logo/logo-whitebg-large-border.png">
   <meta property="og:image:alt" content="Default thumbnail text: the Gwern.net site logo, a logotype of a large blackletter fraktur capital letter 'G' on a white background.">$endif$
   <meta property="og:image:height" content="$thumbnail-height$">
   <meta property="og:image:width" content="$thumbnail-width$">
-  <meta property="gwern:thumbnail:css-classes" content="$thumbnail-css$">
+  <meta property="gwern:thumbnail:css-classes" content="$thumbnail-css-escaped$">
   $if(tags-plain)$<meta name="keywords" content="$tags-plain$">$endif$
   <meta name="dc.date.issued" content="$created$">
   $if(error404)$<meta name="robots" content="noindex, nofollow, nosnippet, nocache, noarchive">$endif$
@@ -75,6 +75,12 @@
   <link id="favicon-dark" rel="icon" type="image/png" href="/static/img/logo/logo-favicon-small-dark.png" media="all and (prefers-color-scheme: dark)">
   <link id="favicon-apple-touch" rel="apple-touch-icon" type="image/png" href="/static/img/logo/logo-favicon-appletouch.png">
   <link id="favicon-apple-touch-dark" rel="apple-touch-icon" type="image/png" href="/static/img/logo/logo-favicon-appletouch-dark.png" media="all and (prefers-color-scheme: dark)">
+  <noscript>
+    <style>
+      #navbar { margin-top: 7em; }
+      @media all and (max-width: 649px) { #navbar { margin-top: 10em; } }
+    </style>
+  </noscript>
 </head>
 
 <body class="$page-body-classes$">
@@ -87,10 +93,6 @@
     <a id="skip-to-content-link" href="#markdownBody">Skip to main content</a>
 
     <noscript>
-    <style>
-      #navbar { margin-top: 7em; }
-      @media all and (max-width: 649px) { #navbar { margin-top: 10em; } }
-    </style>
     <div id="noscript-warning-header" class="markdownBody noscript-container">
       <details open>
         <summary><wbr></summary>

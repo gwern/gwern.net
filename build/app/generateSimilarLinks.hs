@@ -4,21 +4,23 @@
 
 module Main where
 
-import Control.Monad (filterM, when)
-import Data.Containers.ListUtils (nubOrd)
 import Data.List (isSuffixOf)
-import qualified Data.Map.Strict as M (elems, filter, fromList, lookup, toList)
-import qualified Data.Set as S (empty, fromList, member, notMember, Set)
+import qualified Data.Map.Strict as M
+import qualified Data.Set as S
+import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
+import System.Directory (createDirectoryIfMissing)
+import System.FilePath ((</>))
 import System.Environment (getArgs)
-
+import System.IO (IOMode(AppendMode), withFile)
 
 import LinkBacklink (Backlinks, readBacklinksDB)
 import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
 import LinkMetadataTypes (Metadata, MetadataItem)
 import Utils (printGreen)
 
-import qualified GenerateSimilar as GS (Embeddings, EmbeddingIndex, embed, expireMatches, embeddings2Index, lookupPathK, missingEmbeddings, pruneEmbeddings, readEmbeddings, seriateGreedy, similaritemExistsP, stripEmbedding, writeEmbeddings, writeOutMatch)
-import qualified Config.GenerateSimilar as C (bestNEmbeddings, maxDistance, maxEmbedAtOnce)
+import GenerateSimilar.Rankings (refreshRankings)
+import qualified GenerateSimilar as GS
+import qualified Config.GenerateSimilar as C (cacheDirectory, maxEmbedAtOnce)
 import qualified Config.Misc as CM (cd)
 
 data Mode = MissingOnly | EmbedOnly | RewriteAll deriving (Eq, Show)
@@ -37,6 +39,13 @@ main :: IO ()
 main = do
   CM.cd
 
+  createDirectoryIfMissing True C.cacheDirectory
+  withFile (C.cacheDirectory </> "worker.lock") AppendMode $ \lockHandle -> do
+    hLock lockHandle ExclusiveLock
+    run
+
+run :: IO ()
+run = do
   args <- getArgs
   let !mode = parseMode args
 
@@ -48,54 +57,15 @@ main = do
   printGreen $ "Read databases. Mode: " ++ show mode
 
   let todo = take C.maxEmbedAtOnce $ missingEmbeddingsByRecency md edb annotatedPaths
-      todoLinks = map fst todo
-      newlyEmbedded = S.fromList todoLinks
 
   edbUpdated <- updateEmbeddings md bdb edb todo
-  let compactEmbeddings = map GS.stripEmbedding $ GS.pruneEmbeddings md edbUpdated
-      embeddedPaths = embeddingPathSet compactEmbeddings
-
   case mode of
-    EmbedOnly ->
-      printGreen "Updated embeddings only."
-
-    MissingOnly -> do
-      let !ix = GS.embeddings2Index compactEmbeddings
-      pathsMissingSimilar <- filterM (fmap not . GS.similaritemExistsP) annotatedPaths
-
-      let pathsRequested = nubOrd (todoLinks ++ pathsMissingSimilar)
-          pathsToWrite = filter (`S.member` embeddedPaths) pathsRequested
-          pathsToWriteSet = S.fromList pathsToWrite
-          skipped = length pathsRequested - length pathsToWrite
-
-      printGreen $
-        "Begin computing & writing out " ++ show (length pathsToWrite) ++
-        " missing or newly-embedded similarity-rankings" ++
-        (if skipped == 0 then "" else " (skipping " ++ show skipped ++ " without embeddings)") ++
-        "…"
-
-      expired <- fmap concat $
-        mapM (writeSimilarForPath md bdb ix newlyEmbedded pathsToWriteSet) pathsToWrite
-
-      let reciprocalPaths = nubOrd $
-            filter (\p -> p `S.member` embeddedPaths && p `S.notMember` pathsToWriteSet) expired
-
-      when (not $ null reciprocalPaths) $
-        printGreen $ "Rewriting " ++ show (length reciprocalPaths) ++
-                     " reciprocal similarity-rankings expired by new embeddings…"
-
-      mapM_ (writeSimilarForPath_ md bdb ix S.empty) reciprocalPaths
-      printGreen "Done."
-
-    RewriteAll -> do
-      let !ix = GS.embeddings2Index compactEmbeddings
-          targets = filter (`S.member` embeddedPaths) annotatedPaths
-
-      printGreen $
-        "Rewriting all similarity-rankings with exact linear-scan lookup: " ++ show (length targets)
-
-      mapM_ (writeSimilarForPath_ md bdb ix S.empty) targets
-      printGreen "Done."
+    EmbedOnly -> printGreen "Updated embeddings only."
+    _ -> do
+      let corpus = map GS.stripEmbedding $ GS.pruneEmbeddings md edbUpdated
+          embedded = S.fromList [p | (p,_,_,_,xs) <- corpus, p /= "", not (null xs)]
+          targets = filter (`S.member` embedded) annotatedPaths
+      refreshRankings (mode == RewriteAll) md bdb corpus targets
 
 annotatedMetadataPaths :: Metadata -> [FilePath]
 annotatedMetadataPaths md =
@@ -136,51 +106,3 @@ updateEmbeddings md bdb edb todo = do
 mergeEmbeddingsByPath :: GS.Embeddings -> GS.Embeddings
 mergeEmbeddingsByPath es =
   M.elems $ M.fromList [(p, e) | e@(p, _, _, _, _) <- es]
-
-embeddingPathSet :: GS.Embeddings -> S.Set FilePath
-embeddingPathSet es =
-  S.fromList [p | (p, _, _, _, vec) <- es, p /= "", not (null vec)]
-
-writeSimilarForPath_ :: Metadata -> Backlinks -> GS.EmbeddingIndex -> S.Set FilePath -> FilePath -> IO ()
-writeSimilarForPath_ md bdb ix newlyEmbedded path = do
-  _ <- writeSimilarForPath md bdb ix newlyEmbedded S.empty path
-  return ()
-
-writeSimilarForPath :: Metadata -> Backlinks -> GS.EmbeddingIndex -> S.Set FilePath -> S.Set FilePath -> FilePath -> IO [FilePath]
-writeSimilarForPath md bdb ix newlyEmbedded protectedTargets path =
-  case similarMatches ix path of
-    Nothing ->
-      return []
-
-    Just nmatches@(_, hitsSorted) -> do
-      expired <-
-        if path `S.member` newlyEmbedded
-          then do
-            let reciprocalHits = filter (`S.notMember` protectedTargets) hitsSorted
-            expireExistingMatches reciprocalHits
-            return reciprocalHits
-          else return []
-
-      putStrLn $ "gSL.nmatchesSorted: " ++ show nmatches
-      GS.writeOutMatch md bdb nmatches
-      return expired
-
-expireExistingMatches :: [FilePath] -> IO ()
-expireExistingMatches paths = do
-  existing <- filterM GS.similaritemExistsP paths
-  GS.expireMatches existing
-
-similarMatches :: GS.EmbeddingIndex -> FilePath -> Maybe (FilePath, [FilePath])
-similarMatches ix path =
-  let hits =
-        map fst $
-        filter ((< C.maxDistance) . snd) $
-        GS.lookupPathK ix C.bestNEmbeddings path
-
-      hitsSorted =
-        case hits of
-          []    -> []
-          h : _ -> GS.seriateGreedy ix hits h
-  in if null hitsSorted
-       then Nothing
-       else Just (path, hitsSorted)

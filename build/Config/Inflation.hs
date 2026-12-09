@@ -1,110 +1,92 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.Inflation where
 
+import Data.Array (Array, listArray)
 import qualified Data.Text as T (Text)
 import Text.Pandoc (nullAttr, Inline(Span, Str, Superscript, Subscript))
 
 -- we avoid the overhead of inflation-adjusting until we hit 20% slippage, which feels roughly where the error is serious enough to matter, and also happens faster than you intuitively expect because of compounding.
-minPercentage :: Double
-minPercentage = 1 + 0.20
+minRelativeChange :: Double
+minRelativeChange = 0.20
 
---
--- 0th: 1913 ... 104th: 2017; repeat last inflation rate indefinitely to project forward for 2018+
--- CPI: 1913-1958
--- PCE: 1959
--- https://en.wikipedia.org/wiki/Personal_consumption_expenditures_price_index
--- "When gauging inflation and the overall economic stability of the United States, the Federal Reserve prefers to use the PCE Index. The CPI is the most well-known economic indicator, and the PCE is largely forgotten. However, the Federal Reserve prefers the PCE index when reviewing economic conditions and fiscal policy, inflation, and employment. The PCE is preferred because it is composed of a broad range of expenditures. While the CPI helps to depict shifts or changes in consumer expenditures, it only reveals changes in those expenditures that fall within the pre-established fixed basket. The PCE, on the other hand, includes a broad range of household expenses. The PCE is also weighted by data acquired through business surveys, which tend to be more reliable than the consumer surveys used by the CPI." <https://www.investopedia.com/terms/p/pce.asp> <https://www.forbes.com/sites/scottwinship/2015/06/15/debunking-disagreement-over-cost-of-living-adjustment/>
-inflationRatesUSD :: [Double]
-inflationRatesUSD = let -- CPI: http://www.usinflationcalculator.com/inflation/consumer-price-index-and-annual-percent-changes-from-1913-to-2008/ 1913--1958
-    cpi19131958 = [0.0,1.0,2.0,12.6,18.1,20.4,14.5,2.6,-10.8,-2.3,2.4,0.0,3.5,-1.1,-2.3,-1.2,0.6,-6.4,-9.3,-10.3,0.8,1.5,3.0,1.4,2.9,-2.8,0.0,0.7,9.9,9.0,3.0,2.3,2.2,18.1,8.8,3.0,-2.1,5.9,6.0,0.8,0.7,-0.7,0.4,3.0,2.9,1.8] -- [1.7,1.4,0.7,1.3,1.6,1.0,1.9,3.5,3.0,4.7,6.2,5.6,3.3,3.4,8.7,12.3,6.9,4.9,6.7,9.0,13.3,12.5,8.9,3.8,3.8,3.9,3.8,1.1,4.4,4.4,4.6,6.1,3.1,2.9,2.7,2.7,2.5,3.3,1.7,1.6,2.7,3.4,1.6,2.4,1.9,3.3,3.4,2.5,4.1,0.1,2.7,1.5,3.0,1.7,1.5,0.8,0.7,2.1,2.1,]
-    -- <https://www.bea.gov/system/files/2019-08/pi0719_hist.pdf#page=3> "Annual Personal Income, DPI, PCE And Personal Saving: Levels And Percent Changes" 1959--2018
-    pce19592018 = [5.7,2.7,2.1,4.9,4.1,6.0,6.3,5.7,3.0,5.8,3.7,2.4,3.8,6.1,4.9,-0.8,2.3,5.6,4.2,4.4,2.4,-0.3,1.4,1.5,5.7,5.3,5.2,4.1,3.4,4.2,2.9,2.0,0.2,3.7,3.5,3.9,3.0,3.5,3.8,5.3,5.3,5.1,2.5,2.6,3.2,3.8,3.6,3.1,2.2,-0.2,-1.3,1.7,1.9,1.5,1.5,3.0,3.7,2.7,2.6,3.0]
-    -- <https://fred.stlouisfed.org/series/DPCERG3A086NBEA> downloaded CSV to diff 2019–2018, 2020–2019, and 2021–2020 by hand; percentages seem to be found by using 'Edit Graph' to select 'Percent Change from Year Ago'?
-    pce20192023 = [1.43, 1.09, 4.13, 6.55, 3.77]
-    pce2024     = [2.62]
-    in (cpi19131958 ++ pce19592018 ++ pce20192023) ++ repeat (last pce2024)
+-- Annual US price levels, as downloaded 2026-12-07. CPIAUCNS is the BLS
+-- all-items CPI-U (1982–84 = 100), averaged over all 12 months by FRED.
+-- DPCERG3A086NBEA is BEA's annual PCE chain-type price index (2017 = 100).
+-- Keep 1958 in both series so the first PCE change is 1958 → 1959.
+-- https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS&cosd=1913-01-01&coed=1958-12-31&fq=Annual&fam=avg
+-- https://fred.stlouisfed.org/graph/fredgraph.csv?id=DPCERG3A086NBEA
+cpiLevels, pceLevels :: Array Int Double
+cpiLevels = annualLevels 1913
+    [ 9.883, 10.017, 10.108, 10.883, 12.825, 15.042, 17.333, 20.042 -- 1913–1920
+    , 17.850, 16.750, 17.050, 17.125, 17.542, 17.700, 17.358, 17.158 -- 1921–1928
+    , 17.158, 16.700, 15.208, 13.642, 12.933, 13.383, 13.725, 13.867 -- 1929–1936
+    , 14.383, 14.092, 13.908, 14.008, 14.725, 16.333, 17.308, 17.592 -- 1937–1944
+    , 17.992, 19.517, 22.325, 24.042, 23.808, 24.067, 25.958, 26.550 -- 1945–1952
+    , 26.767, 26.850, 26.775, 27.183, 28.092, 28.858 -- 1953–1958
+    ]
+pceLevels = annualLevels 1958
+    [ 15.066, 15.290, 15.541, 15.702, 15.886, 16.077, 16.309, 16.544 -- 1958–1965
+    , 16.962, 17.389, 18.069, 18.883, 19.766, 20.605, 21.308, 22.455 -- 1966–1973
+    , 24.793, 26.860, 28.333, 30.176, 32.276, 35.143, 38.928, 42.415 -- 1974–1981
+    , 44.771, 46.676, 48.439, 50.128, 51.219, 52.802, 54.865, 57.261 -- 1982–1989
+    , 59.775, 61.774, 63.420, 65.000, 66.356, 67.754, 69.203, 70.407 -- 1990–1997
+    , 70.967, 72.001, 73.822, 75.302, 76.291, 77.894, 79.827, 82.127 -- 1998–2005
+    , 84.440, 86.607, 89.170, 88.921, 90.514, 92.804, 94.534, 95.781 -- 2006–2013
+    , 97.121, 97.299, 98.284, 100.000, 102.047, 103.509, 104.666, 108.895 -- 2014–2021
+    , 116.038, 120.505, 123.662, 126.866 -- 2022–2025
+    ]
+
+annualLevels :: Int -> [Double] -> Array Int Double
+annualLevels first levels = listArray (first, first + length levels - 1) levels
 
 inflationDollarLinkTestCases :: [((T.Text,T.Text), Inline)]
 inflationDollarLinkTestCases =
-  [(("$0.01","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","0.01"),("year-current","2023"),("amount-current","0.24"),("title","CPI inflation-adjusted US dollar: from nominal $0.01 in 1913 \8594 real $0.24 in 2023")]) [Str "$0.24",Span ("",["subsup"],[]) [Superscript [Str "$0.01"],Subscript [Str "1913"]]])
-    , (("$0.1","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","0.1"),("year-current","2023"),("amount-current","2.39"),("title","CPI inflation-adjusted US dollar: from nominal $0.1 in 1913 \8594 real $2.39 in 2023")]) [Str "$2.39",Span ("",["subsup"],[]) [Superscript [Str "$0.1"],Subscript [Str "1913"]]])
-    , (("$1","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","1"),("year-current","2023"),("amount-current","23.95"),("title","CPI inflation-adjusted US dollar: from nominal $1 in 1913 \8594 real $23.95 in 2023")]) [Str "$23.95",Span ("",["subsup"],[]) [Superscript [Str "$1"],Subscript [Str "1913"]]])
-    , (("$1.2345","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","1.2345"),("year-current","2023"),("amount-current","29.56"),("title","CPI inflation-adjusted US dollar: from nominal $1.23 in 1913 \8594 real $29.56 in 2023")]) [Str "$29.56",Span ("",["subsup"],[]) [Superscript [Str "$1.23"],Subscript [Str "1913"]]])
-    ,(("$10.00","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","10.00"),("year-current","2023"),("amount-current","239.47"),("title","CPI inflation-adjusted US dollar: from nominal $10 in 1913 \8594 real $239.47 in 2023")]) [Str "$239.47",Span ("",["subsup"],[]) [Superscript [Str "$10"],Subscript [Str "1913"]]])
-    ,(("$10,000,000,000","$1913"), Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","10,000,000,000"),("year-current","2023"),("amount-current","239,471,869,094.86"),("title","CPI inflation-adjusted US dollar: from nominal $10,000,000,000 in 1913 \8594 real $239,471,869,094.86 in 2023")]) [Str "$239,471,869,094.86",Span ("",["subsup"],[]) [Superscript [Str "$10,000,000,000"],Subscript [Str "1913"]]])
-    ,(("$10000000000","$1913"), Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","10000000000"),("year-current","2023"),("amount-current","239,471,869,094.86"),("title","CPI inflation-adjusted US dollar: from nominal $10,000,000,000 in 1913 \8594 real $239,471,869,094.86 in 2023")]) [Str "$239,471,869,094.86",Span ("",["subsup"],[]) [Superscript [Str "$10,000,000,000"],Subscript [Str "1913"]]])
-    ,(("$0.04","$1960"),Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","0.04"),("year-current","2023"),("amount-current","0.31"),("title","CPI inflation-adjusted US dollar: from nominal $0.04 in 1960 \8594 real $0.31 in 2023")]) [Str "$0.31",Span ("",["subsup"],[]) [Superscript [Str "$0.04"],Subscript [Str "1960"]]])
-    ,(("$0.4","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","0.4"),("year-current","2023"),("amount-current","3.14"),("title","CPI inflation-adjusted US dollar: from nominal $0.4 in 1960 \8594 real $3.14 in 2023")]) [Str "$3.14",Span ("",["subsup"],[]) [Superscript [Str "$0.4"],Subscript [Str "1960"]]])
-    ,(("$4","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","4"),("year-current","2023"),("amount-current","31.4"),("title","CPI inflation-adjusted US dollar: from nominal $4 in 1960 \8594 real $31.4 in 2023")]) [Str "$31.4",Span ("",["subsup"],[]) [Superscript [Str "$4"],Subscript [Str "1960"]]])
-    ,(("$4.23","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","4.23"),("year-current","2023"),("amount-current","33.21"),("title","CPI inflation-adjusted US dollar: from nominal $4.23 in 1960 \8594 real $33.21 in 2023")]) [Str "$33.21",Span ("",["subsup"],[]) [Superscript [Str "$4.23"],Subscript [Str "1960"]]])
-    ,(("$40.00","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","40.00"),("year-current","2023"),("amount-current","314.02"),("title","CPI inflation-adjusted US dollar: from nominal $40 in 1960 \8594 real $314.02 in 2023")]) [Str "$314.02",Span ("",["subsup"],[]) [Superscript [Str "$40"],Subscript [Str "1960"]]])
-    ,(("$40,000,000,000","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","40,000,000,000"),("year-current","2023"),("amount-current","314,018,019,879.91"),("title","CPI inflation-adjusted US dollar: from nominal $40,000,000,000 in 1960 \8594 real $314,018,019,879.91 in 2023")]) [Str "$314,018,019,879.91",Span ("",["subsup"],[]) [Superscript [Str "$40,000,000,000"],Subscript [Str "1960"]]])
-    ,(("$40000000000","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","40000000000"),("year-current","2023"),("amount-current","314,018,019,879.91"),("title","CPI inflation-adjusted US dollar: from nominal $40,000,000,000 in 1960 \8594 real $314,018,019,879.91 in 2023")]) [Str "$314,018,019,879.91",Span ("",["subsup"],[]) [Superscript [Str "$40,000,000,000"],Subscript [Str "1960"]]])
-    -- ,(("$18,000","$2010"),Span ("",["inflation-adjusted"],[("year-original","2010"),("amount-original","18,000"),("year-current","2023"),("amount-current","24,612.82"),("title","CPI inflation-adjusted US dollar: from nominal $18,000 in 2010 \8594 real $24,612.82 in 2023")]) [Str "$24,612.82",Span ("",["subsup"],[]) [Superscript [Str "$18,000"],Subscript [Str "2010"]]])
-    -- ,(("$100","$2013"),Span ("",["inflation-adjusted"],[("year-original","2013"),("amount-original","100"),("year-current","2023"),("amount-current","130"),("title","CPI inflation-adjusted US dollar: from nominal $100 in 2013 \8594 real $130 in 2023")]) [Str "$130",Span ("",["subsup"],[]) [Superscript [Str "$100"],Subscript [Str "2013"]]])
-    -- ,(("$3.12","$1984"),Span ("",["inflation-adjusted"],[("year-original","1984"),("amount-original","3.12"),("year-current","2023"),("amount-current","9.71"),("title","CPI inflation-adjusted US dollar: from nominal $3.12 in 1984 \8594 real $9.71 in 2023")]) [Str "$9.71",Span ("",["subsup"],[]) [Superscript [Str "$3.12"],Subscript [Str "1984"]]])
-    -- ,(("$21.95","$2002"),Span ("",["inflation-adjusted"],[("year-original","2002"),("amount-original","21.95"),("year-current","2023"),("amount-current","35.47"),("title","CPI inflation-adjusted US dollar: from nominal $21.95 in 2002 \8594 real $35.47 in 2023")]) [Str "$35.47",Span ("",["subsup"],[]) [Superscript [Str "$21.95"],Subscript [Str "2002"]]])
-    -- ,(("$26","$2015"),Span ("",["inflation-adjusted"],[("year-original","2015"),("amount-original","26"),("year-current","2023"),("amount-current","32.33"),("title","CPI inflation-adjusted US dollar: from nominal $26 in 2015 \8594 real $32.33 in 2023")]) [Str "$32.33",Span ("",["subsup"],[]) [Superscript [Str "$26"],Subscript [Str "2015"]]])
-    -- ,(("$9,100","$1986"),Span ("",["inflation-adjusted"],[("year-original","1986"),("amount-original","9,100"),("year-current","2023"),("amount-current","25,567.42"),("title","CPI inflation-adjusted US dollar: from nominal $9,100 in 1986 \8594 real $25,567.42 in 2023")]) [Str "$25,567.42",Span ("",["subsup"],[]) [Superscript [Str "$9,100"],Subscript [Str "1986"]]])
-    -- ,(("$19.95","$2002"),Span ("",["inflation-adjusted"],[("year-original","2002"),("amount-original","19.95"),("year-current","2023"),("amount-current","32.24"),("title","CPI inflation-adjusted US dollar: from nominal $19.95 in 2002 \8594 real $32.24 in 2023")]) [Str "$32.24",Span ("",["subsup"],[]) [Superscript [Str "$19.95"],Subscript [Str "2002"]]])
-    -- ,(("$100","$2000"),Span ("",["inflation-adjusted"],[("year-original","2000"),("amount-original","100"),("year-current","2023"),("amount-current","174.08"),("title","CPI inflation-adjusted US dollar: from nominal $100 in 2000 \8594 real $174.08 in 2023")]) [Str "$174.08",Span ("",["subsup"],[]) [Superscript [Str "$100"],Subscript [Str "2000"]]])
-    -- ,(("$0.65","$2015"),Span ("",["inflation-adjusted"],[("year-original","2015"),("amount-original","0.65"),("year-current","2023"),("amount-current","0.81"),("title","CPI inflation-adjusted US dollar: from nominal $0.65 in 2015 \8594 real $0.81 in 2023")]) [Str "$0.81",Span ("",["subsup"],[]) [Superscript [Str "$0.65"],Subscript [Str "2015"]]])
-    -- ,(("$800,000","$2011"),Span ("",["inflation-adjusted"],[("year-original","2011"),("amount-original","800,000"),("year-current","2023"),("amount-current","1,075,617.55"),("title","CPI inflation-adjusted US dollar: from nominal $800,000 in 2011 \8594 real $1,075,617.55 in 2023")]) [Str "$1,075,617.55",Span ("",["subsup"],[]) [Superscript [Str "$800,000"],Subscript [Str "2011"]]])
-    -- ,(("$14,000","$2002"),Span ("",["inflation-adjusted"],[("year-original","2002"),("amount-original","14,000"),("year-current","2023"),("amount-current","22,623.42"),("title","CPI inflation-adjusted US dollar: from nominal $14,000 in 2002 \8594 real $22,623.42 in 2023")]) [Str "$22,623.42",Span ("",["subsup"],[]) [Superscript [Str "$14,000"],Subscript [Str "2002"]]])
-    -- ,(("$232","$2012"),Span ("",["inflation-adjusted"],[("year-original","2012"),("amount-original","232"),("year-current","2023"),("amount-current","306.11"),("title","CPI inflation-adjusted US dollar: from nominal $232 in 2012 \8594 real $306.11 in 2023")]) [Str "$306.11",Span ("",["subsup"],[]) [Superscript [Str "$232"],Subscript [Str "2012"]]])
-    -- , (("$100 000","$1950"), Span ("",["inflation-adjusted"],[("year-original","1950"),("amount-original","100,000"),("year-current","2023"),("amount-current","951,830.43"),("title","CPI inflation-adjusted US dollar: from nominal $100,000 in 1950 \8594 real $951,830.43 in 2023")]) [Str "$951,830.43",Span ("",["subsup"],[]) [Superscript [Str "$100,000"],Subscript [Str "1950"]]]) -- NON BREAKING SPACE
-    -- , (("$200\8201\&000","$1950"), Span ("",["inflation-adjusted"],[("year-original","1950"),("amount-original","200000"),("year-current","2023"),("amount-current","1,903,660.87"),("title","CPI inflation-adjusted US dollar: from nominal $200,000 in 1950 \8594 real $1,903,660.87 in 2023")]) [Str "$1,903,660.87",Span ("",["subsup"],[]) [Superscript [Str "$200,000"],Subscript [Str "1950"]]]) -- THIN SPACE
+  [(("$0.01","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","0.01"),("year-current","2023"),("amount-current","0.23"),("title","Inflation-adjusted US dollar: from nominal $0.01 in 1913 \8594 real $0.23 in 2023")]) [Str "$0.23",Span ("",["subsup"],[]) [Superscript [Str "$0.01"],Subscript [Str "1913"]]])
+    , (("$0.1","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","0.1"),("year-current","2023"),("amount-current","2.34"),("title","Inflation-adjusted US dollar: from nominal $0.1 in 1913 \8594 real $2.34 in 2023")]) [Str "$2.34",Span ("",["subsup"],[]) [Superscript [Str "$0.1"],Subscript [Str "1913"]]])
+    , (("$1","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","1"),("year-current","2023"),("amount-current","23.36"),("title","Inflation-adjusted US dollar: from nominal $1 in 1913 \8594 real $23.36 in 2023")]) [Str "$23.36",Span ("",["subsup"],[]) [Superscript [Str "$1"],Subscript [Str "1913"]]])
+    , (("$1.2345","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","1.2345"),("year-current","2023"),("amount-current","28.83"),("title","Inflation-adjusted US dollar: from nominal $1.23 in 1913 \8594 real $28.83 in 2023")]) [Str "$28.83",Span ("",["subsup"],[]) [Superscript [Str "$1.23"],Subscript [Str "1913"]]])
+    ,(("$10.00","$1913"),Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","10.00"),("year-current","2023"),("amount-current","233.55"),("title","Inflation-adjusted US dollar: from nominal $10 in 1913 \8594 real $233.55 in 2023")]) [Str "$233.55",Span ("",["subsup"],[]) [Superscript [Str "$10"],Subscript [Str "1913"]]])
+    ,(("$10,000,000,000","$1913"), Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","10,000,000,000"),("year-current","2023"),("amount-current","233,552,509,267.5"),("title","Inflation-adjusted US dollar: from nominal $10,000,000,000 in 1913 \8594 real $233,552,509,267.5 in 2023")]) [Str "$233,552,509,267.5",Span ("",["subsup"],[]) [Superscript [Str "$10,000,000,000"],Subscript [Str "1913"]]])
+    ,(("$10000000000","$1913"), Span ("",["inflation-adjusted"],[("year-original","1913"),("amount-original","10000000000"),("year-current","2023"),("amount-current","233,552,509,267.5"),("title","Inflation-adjusted US dollar: from nominal $10,000,000,000 in 1913 \8594 real $233,552,509,267.5 in 2023")]) [Str "$233,552,509,267.5",Span ("",["subsup"],[]) [Superscript [Str "$10,000,000,000"],Subscript [Str "1913"]]])
+    ,(("$0.04","$1960"),Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","0.04"),("year-current","2023"),("amount-current","0.31"),("title","Inflation-adjusted US dollar: from nominal $0.04 in 1960 \8594 real $0.31 in 2023")]) [Str "$0.31",Span ("",["subsup"],[]) [Superscript [Str "$0.04"],Subscript [Str "1960"]]])
+    ,(("$0.4","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","0.4"),("year-current","2023"),("amount-current","3.1"),("title","Inflation-adjusted US dollar: from nominal $0.4 in 1960 \8594 real $3.1 in 2023")]) [Str "$3.1",Span ("",["subsup"],[]) [Superscript [Str "$0.4"],Subscript [Str "1960"]]])
+    ,(("$4","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","4"),("year-current","2023"),("amount-current","31.02"),("title","Inflation-adjusted US dollar: from nominal $4 in 1960 \8594 real $31.02 in 2023")]) [Str "$31.02",Span ("",["subsup"],[]) [Superscript [Str "$4"],Subscript [Str "1960"]]])
+    ,(("$4.23","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","4.23"),("year-current","2023"),("amount-current","32.8"),("title","Inflation-adjusted US dollar: from nominal $4.23 in 1960 \8594 real $32.8 in 2023")]) [Str "$32.8",Span ("",["subsup"],[]) [Superscript [Str "$4.23"],Subscript [Str "1960"]]])
+    ,(("$40.00","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","40.00"),("year-current","2023"),("amount-current","310.16"),("title","Inflation-adjusted US dollar: from nominal $40 in 1960 \8594 real $310.16 in 2023")]) [Str "$310.16",Span ("",["subsup"],[]) [Superscript [Str "$40"],Subscript [Str "1960"]]])
+    ,(("$40,000,000,000","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","40,000,000,000"),("year-current","2023"),("amount-current","310,160,221,349.98"),("title","Inflation-adjusted US dollar: from nominal $40,000,000,000 in 1960 \8594 real $310,160,221,349.98 in 2023")]) [Str "$310,160,221,349.98",Span ("",["subsup"],[]) [Superscript [Str "$40,000,000,000"],Subscript [Str "1960"]]])
+    ,(("$40000000000","$1960"), Span ("",["inflation-adjusted"],[("year-original","1960"),("amount-original","40000000000"),("year-current","2023"),("amount-current","310,160,221,349.98"),("title","Inflation-adjusted US dollar: from nominal $40,000,000,000 in 1960 \8594 real $310,160,221,349.98 in 2023")]) [Str "$310,160,221,349.98",Span ("",["subsup"],[]) [Superscript [Str "$40,000,000,000"],Subscript [Str "1960"]]])
 
-    -- , (("$0.06","$2016"),          Span nullAttr [Str "$0.06"])
-    -- , (("$0.6","$2016"),           Span nullAttr [Str "$0.6"])
-    -- , (("$6","$2016"),             Span nullAttr [Str "$6"])
-    -- , (("$6.23","$2016"),          Span nullAttr [Str "$6.23"])
-    -- , (("$60.00","$2016"),         Span nullAttr [Str "$60.00"])
-    -- , (("$60,000,000,000","$2016"),Span nullAttr [Str "$60,000,000,000"])
-    -- , (("$60000000000","$2016"),   Span nullAttr [Str "$60000000000"])
-    -- , (("$6k","$2016"),            Span nullAttr [Str "$6k"])
-    -- , (("$6m","$2016"),            Span nullAttr [Str "$6m"])
-    -- , (("$6b","$2016"),            Span nullAttr [Str "$6b"])
-    -- , (("$6t","$2016"),            Span nullAttr [Str "$6t"])
-    -- , (("$6.6k","$2016"),          Span nullAttr [Str "$6.6k"])
-    -- , (("$6.6m","$2016"),          Span nullAttr [Str "$6.6m"])
-    -- , (("$6.6b","$2016"),          Span nullAttr [Str "$6.6b"])
-    -- , (("$6.6t","$2016"),          Span nullAttr [Str "$6.6t"])
-    -- , (("$600k","$2016"),          Span nullAttr [Str "$600k"])
-    -- , (("$600m","$2016"),          Span nullAttr [Str "$600m"])
-    -- , (("$600b","$2016"),          Span nullAttr [Str "$600b"])
-    -- , (("$600t","$2016"),          Span nullAttr [Str "$600t"])
-    , (("$600,000t","$2016"),      Span ("",["inflation-adjusted"],[("year-original","2016"),("amount-original","6.0e17"),("year-current","2023"),("amount-current","768,744,533,706,473,300"),("title","CPI inflation-adjusted US dollar: from nominal $600,000,000,000,000,000 in 2016 \8594 real $768,744,533,706,473,300 in 2023")]) [Str "$768,744,533,706,473,300",Span ("",["subsup"],[]) [Superscript [Str "$600,000,000,000,000,000"],Subscript [Str "2016"]]])
-    , (("$0.05","$2023"),          Span nullAttr [Str "$0.05"])
-    , (("$0.5","$2023"),           Span nullAttr [Str "$0.5"])
-    , (("$5","$2023"),             Span nullAttr [Str "$5"])
-    , (("$5.2345","$2023"),        Span nullAttr [Str "$5.2345"])
-    , (("$50.00","$2023"),         Span nullAttr [Str "$50.00"])
-    , (("$50,000,000,000","$2023"),Span nullAttr [Str "$50,000,000,000"])
-    , (("$50000000000","$2023"),   Span nullAttr [Str "$50000000000"])
-    , (("$985,000","$2022"),       Span nullAttr [Str "$985,000"])
-    , (("$670","$2018"),           Span ("",["inflation-adjusted"],[("year-original","2018"),("amount-original","670"),("year-current","2023"),("amount-current","814.68"),("title","CPI inflation-adjusted US dollar: from nominal $670 in 2018 \8594 real $814.68 in 2023")]) [Str "$814.68",Span ("",["subsup"],[]) [Superscript [Str "$670"],Subscript [Str "2018"]]])
-    , (("$25","$2019"),            Span nullAttr [Str "$25"])
-    , (("$100","$2021"),           Span nullAttr [Str "$100"])
-    , (("$1500","$2016"),          Span ("",["inflation-adjusted"],[("year-original","2016"),("amount-original","1500"),("year-current","2023"),("amount-current","1,921.86"),("title","CPI inflation-adjusted US dollar: from nominal $1,500 in 2016 \8594 real $1,921.86 in 2023")]) [Str "$1,921.86",Span ("",["subsup"],[]) [Superscript [Str "$1,500"],Subscript [Str "2016"]]])
-    , (("$242","$2018"),           Span ("",["inflation-adjusted"],[("year-original","2018"),("amount-original","242"),("year-current","2023"),("amount-current","294.26"),("title","CPI inflation-adjusted US dollar: from nominal $242 in 2018 \8594 real $294.26 in 2023")]) [Str "$294.26",Span ("",["subsup"],[]) [Superscript [Str "$242"],Subscript [Str "2018"]]])
-    , (("$58","$2019"),            Span nullAttr [Str "$58"])
-    , (("$2","$2021"),             Span nullAttr [Str "$2"])
-    , (("$25.00","$2019"),         Span nullAttr [Str "$25.00"])
-    , (("$0.38","$2017"),          Span ("",["inflation-adjusted"],[("year-original","2017"),("amount-original","0.38"),("year-current","2023"),("amount-current","0.47"),("title","CPI inflation-adjusted US dollar: from nominal $0.38 in 2017 \8594 real $0.47 in 2023")]) [Str "$0.47",Span ("",["subsup"],[]) [Superscript [Str "$0.38"],Subscript [Str "2017"]]])
-    , (("$144,000","$2019"),       Span nullAttr [Str "$144,000"])
-    , (("$700","$2021"),           Span nullAttr [Str "$700"])
-    , (("$25,000","$2019"),        Span nullAttr [Str "$25,000"])
-    , (("$811","$2020"),           Span nullAttr [Str "$811"])
-    , (("$43","$2023"),            Span nullAttr [Str "$43"])
-    , (("$0.10","$2018"),          Span ("",["inflation-adjusted"],[("year-original","2018"),("amount-original","0.10"),("year-current","2023"),("amount-current","0.12"),("title","CPI inflation-adjusted US dollar: from nominal $0.1 in 2018 \8594 real $0.12 in 2023")]) [Str "$0.12",Span ("",["subsup"],[]) [Superscript [Str "$0.1"],Subscript [Str "2018"]]])
-    , (("$240","$2021"),           Span nullAttr [Str "$240"])
-    , (("$0.24","$2017"),          Span ("",["inflation-adjusted"],[("year-original","2017"),("amount-original","0.24"),("year-current","2023"),("amount-current","0.3"),("title","CPI inflation-adjusted US dollar: from nominal $0.24 in 2017 \8594 real $0.3 in 2023")]) [Str "$0.3",Span ("",["subsup"],[]) [Superscript [Str "$0.24"],Subscript [Str "2017"]]])
-    , (("$100 000","$2023"),       Span nullAttr [Str "$100 000"]) -- NON BREAKING SPACE: null-op, do nothing to the formatting
-    , (("$200 000","$2023"),        Span nullAttr [Str "$200 000"]) -- THIN SPACE: null-op, do nothing to the formatting
-    , (("$0","$2017"),             Span nullAttr [Str "$0"])
-    , (("$0.0","$2018"),           Span nullAttr [Str "$0.0"])
-    , (("$0.00","$2019"),          Span nullAttr [Str "$0.00"])
+    , (("$600,000t","$2016"),      Span ("",["inflation-adjusted"],[("year-original","2016"),("amount-original","6.0e17"),("year-current","2023"),("amount-current","735,653,819,543,364,100"),("title","Inflation-adjusted US dollar: from nominal $600,000,000,000,000,000 in 2016 \8594 real $735,653,819,543,364,100 in 2023")]) [Str "$735,653,819,543,364,100",Span ("",["subsup"],[]) [Superscript [Str "$600,000,000,000,000,000"],Subscript [Str "2016"]]])
+    , (("$0.05","$2023"), Span nullAttr [Str "$0.05"])
+    , (("$0.5","$2023"), Span nullAttr [Str "$0.5"])
+    , (("$5","$2023"), Span nullAttr [Str "$5"])
+    , (("$5.2345","$2023"), Span nullAttr [Str "$5.2345"])
+    , (("$50.00","$2023"), Span nullAttr [Str "$50.00"])
+    , (("$50,000,000,000","$2023"), Span nullAttr [Str "$50,000,000,000"])
+    , (("$50000000000","$2023"), Span nullAttr [Str "$50000000000"])
+    , (("$985,000","$2022"), Span nullAttr [Str "$985,000"])
+    , (("$670","$2018"), Span nullAttr [Str "$670"])
+    , (("$25","$2019"), Span nullAttr [Str "$25"])
+    , (("$100","$2021"), Span nullAttr [Str "$100"])
+    , (("$1500","$2016"),          Span ("",["inflation-adjusted"],[("year-original","2016"),("amount-original","1500"),("year-current","2023"),("amount-current","1,839.13"),("title","Inflation-adjusted US dollar: from nominal $1,500 in 2016 \8594 real $1,839.13 in 2023")]) [Str "$1,839.13",Span ("",["subsup"],[]) [Superscript [Str "$1,500"],Subscript [Str "2016"]]])
+    , (("$242","$2018"), Span nullAttr [Str "$242"])
+    , (("$58","$2019"), Span nullAttr [Str "$58"])
+    , (("$2","$2021"), Span nullAttr [Str "$2"])
+    , (("$25.00","$2019"), Span nullAttr [Str "$25.00"])
+    , (("$0.38","$2017"),          Span ("",["inflation-adjusted"],[("year-original","2017"),("amount-original","0.38"),("year-current","2023"),("amount-current","0.46"),("title","Inflation-adjusted US dollar: from nominal $0.38 in 2017 \8594 real $0.46 in 2023")]) [Str "$0.46",Span ("",["subsup"],[]) [Superscript [Str "$0.38"],Subscript [Str "2017"]]])
+    , (("$144,000","$2019"), Span nullAttr [Str "$144,000"])
+    , (("$700","$2021"), Span nullAttr [Str "$700"])
+    , (("$25,000","$2019"), Span nullAttr [Str "$25,000"])
+    , (("$811","$2020"), Span nullAttr [Str "$811"])
+    , (("$43","$2023"), Span nullAttr [Str "$43"])
+    , (("$0.10","$2018"), Span nullAttr [Str "$0.10"])
+    , (("$240","$2021"), Span nullAttr [Str "$240"])
+    , (("$0.24","$2017"),          Span ("",["inflation-adjusted"],[("year-original","2017"),("amount-original","0.24"),("year-current","2023"),("amount-current","0.29"),("title","Inflation-adjusted US dollar: from nominal $0.24 in 2017 \8594 real $0.29 in 2023")]) [Str "$0.29",Span ("",["subsup"],[]) [Superscript [Str "$0.24"],Subscript [Str "2017"]]])
+    , (("$100 000","$2023"), Span nullAttr [Str "$100 000"])
+    , (("$200 000","$2023"), Span nullAttr [Str "$200 000"])
+    , (("$0","$2017"), Span nullAttr [Str "$0"])
+    , (("$0.0","$2018"), Span nullAttr [Str "$0.0"])
+    , (("$0.00","$2019"), Span nullAttr [Str "$0.00"])
     ]
 
 -- Testing: unique keys

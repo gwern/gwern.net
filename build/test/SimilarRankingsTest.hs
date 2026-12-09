@@ -1,0 +1,217 @@
+module Main where
+
+import Control.Exception (bracket, bracket_)
+import Control.Monad (forM, forM_, unless)
+import qualified Data.Binary as DB
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Char8 as BSC
+import qualified Data.Map.Strict as M
+import qualified Data.Text as T
+import Data.List (sort)
+import System.Directory (createDirectory, createDirectoryIfMissing, doesFileExist, getModificationTime, listDirectory, withCurrentDirectory)
+import System.Exit (ExitCode(ExitSuccess))
+import System.Posix.Process (ProcessStatus(Exited), forkProcess, getProcessStatus)
+import System.FilePath ((</>))
+import System.IO (SeekMode(AbsoluteSeek), hClose, hFlush, hSeek, stderr, stdout)
+import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
+import GHC.IO.Handle (hDuplicate, hDuplicateTo)
+
+import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
+import GenerateSimilar.Rankings (refreshRankings)
+import LinkBacklink (getSimilarLink)
+
+check :: String -> Bool -> IO ()
+check label ok = unless ok (error label)
+
+main :: IO ()
+main = quietStdout $ do
+  testBacklinkIdentities
+  testCollisions
+  testRankings
+
+-- The production writer reports each fixture it changes; failures still reach
+-- stderr after stdout is restored, and compiler diagnostics remain visible.
+quietStdout :: IO a -> IO a
+quietStdout action = withSystemTempFile "similar-rankings-stdout" $ \_ handle ->
+  bracket (hDuplicate stdout) hClose $ \saved ->
+    bracket_ (hFlush stdout >> hDuplicateTo handle stdout)
+             (hFlush stdout >> hDuplicateTo saved stdout) action
+
+captureStderr :: IO a -> IO (a, BS.ByteString)
+captureStderr action = withSystemTempFile "similar-rankings-stderr" $ \_ handle ->
+  bracket (hDuplicate stderr) hClose $ \saved -> do
+    result <- bracket_ (hFlush stderr >> hDuplicateTo handle stderr)
+                       (hFlush stderr >> hDuplicateTo saved stderr) action
+    hSeek handle AbsoluteSeek 0
+    output <- BS.hGetContents handle
+    return (result, output)
+
+testCollisions :: IO ()
+testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> withCurrentDirectory tmp $ do
+  let short = "/doc/" ++ replicate 232 'x'
+      first = short ++ ".html#first"
+      second = short ++ ".html#second"
+      ordinary = ["/unique-" ++ show i | i <- [0..3 :: Int]]
+      colliders = [first, second, short]
+      file = fst . getSimilarLink
+      shared = file first
+      alias = file short
+      sentinel = BSC.pack "Existing shared similarity fragment"
+      aliasSentinel = BSC.pack "Existing legacy alias fragment"
+      md suffix ps = M.fromList [(p,(p ++ suffix,"","","",[],[],"Example abstract.")) | p <- ps]
+      build suffix ps = refreshRankings False (md suffix ps) M.empty
+        [toyEmbedding p toyModel [1,0] | p <- ps] ps
+      preserved = do
+        actual <- BS.readFile shared
+        actualAlias <- BS.readFile alias
+        check "shared collision file changed" (actual == sentinel)
+        check "legacy alias collision file changed" (actualAlias == aliasSentinel)
+      withCollision ps = do
+        (_, diagnostics) <- captureStderr $ build " changed" ps
+        check "collisions were not reported" (BSC.pack "Ambiguous similarity files" `BS.isInfixOf` diagnostics)
+        forM_ colliders $ \p ->
+          check "collision report omitted an owner" (BSC.pack p `BS.isInfixOf` diagnostics)
+  check "fixture has canonical collision" (shared == file second)
+  build "" (first : ordinary)
+  oldUnique <- BS.readFile (file $ head ordinary)
+  BS.writeFile shared sentinel
+  BS.writeFile alias aliasSentinel
+  withCollision (colliders ++ ordinary)
+  preserved
+  newUnique <- BS.readFile (file $ head ordinary)
+  check "collision prevented an unrelated refresh" (newUnique /= oldUnique)
+  (_,_,_,rows) <- DB.decodeFile ".similar-rankings/rankings.bin" ::
+    IO (Int, Int, CorpusStamp, M.Map FilePath (Neighbors, String))
+  check "colliding owners retained ranking rows" (all (`M.notMember` rows) colliders)
+  check "unique owners lost ranking rows" (all (`M.member` rows) ordinary)
+  withCollision (colliders ++ take 3 ordinary)
+  preserved
+  retired <- doesFileExist (file $ last ordinary)
+  check "collision prevented unrelated retirement" (not retired)
+  -- Removing every colliding target cannot make the old shared files safe to
+  -- delete. Nor can a reintroduced sole owner below the rendering threshold.
+  build "" (take 3 ordinary)
+  preserved
+  build "" [first]
+  preserved
+  -- A sole owner can regenerate its current file. Historical collision
+  -- protection still forbids deleting it during a later retirement.
+  build "" (first : ordinary)
+  regenerated <- BS.readFile shared
+  check "sole surviving owner failed to regenerate" (regenerated /= sentinel)
+  build "" []
+  retiredShared <- BS.readFile shared
+  retiredAlias <- BS.readFile alias
+  check "retirement deleted regenerated protected content" (retiredShared == regenerated)
+  check "retirement deleted the protected legacy alias" (retiredAlias == aliasSentinel)
+  forM_ ordinary $ \p -> do
+    exists <- doesFileExist (file p)
+    check "protected paths prevented unrelated cleanup" (not exists)
+  dirty <- doesFileExist ".similar-rankings/rankings.bin.pending"
+  check "successful collision refresh left a pending journal" (not dirty)
+
+testBacklinkIdentities :: IO ()
+testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
+  withSystemTempDirectory "gwern-similar-backlinks" $ \tmp -> withCurrentDirectory tmp $ do
+    let target = "/target"
+        paths = [target, caller, owner, "/unrelated-a", "/unrelated-b"]
+        md = M.fromList [(p,(p,"","","",[],[],"Example abstract.")) | p <- paths]
+        corpus = [toyEmbedding p toyModel [1,0] | p <- paths]
+        bdb = M.singleton (T.pack target) [(T.pack target, [T.pack caller])]
+        hasLink candidate = T.isInfixOf (T.pack $ "href=\"" ++ candidate ++ "\"")
+        direct p = generateMatches md bdb True p "Example abstract." paths
+        checks = [(target, owner, not ownerLinked), (owner, target, not ownerLinked),
+                  (target, caller, False), (caller, target, False),
+                  (target, "/unrelated-a", True)]
+        checkLinks source render = forM_ checks $ \(p, candidate, expected) -> do
+          html <- render p
+          check (label ++ ": " ++ source ++ " link " ++ show (p,candidate))
+                (hasLink candidate html == expected)
+        readFragment p = T.pack . BSC.unpack <$> BS.readFile (fst $ getSimilarLink p)
+    checkLinks "direct" (return . direct)
+    refreshRankings False md M.empty corpus paths
+    original <- mapM readFragment paths
+    -- The backlink-only edit must invalidate a warm ranking in both directions.
+    refreshRankings False md bdb corpus paths
+    checkLinks "cached" readFragment
+    refreshRankings True md bdb corpus paths
+    checkLinks "full" readFragment
+    refreshRankings False md M.empty corpus paths
+    restored <- mapM readFragment paths
+    check (label ++ ": removing backlinks restores all fragments") (restored == original)
+ where
+  cases = [("local essay", "/essay#citation", "/essay", True),
+           ("PDF fragment", "/doc/paper.pdf#page=2", "/doc/paper.pdf", False),
+           ("external fragment", "https://example.org/article#section", "https://example.org/article", False)]
+
+testRankings :: IO ()
+testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurrentDirectory tmp $ do
+  check (show generateSimilarTestFailures) (null generateSimilarTestFailures)
+  createDirectory "metadata"
+  -- Independent processes populate an initially absent cache concurrently.
+  let keys = map show [1..12 :: Int]
+  workers <- forM keys $ \k -> forkProcess (storeSeriation k [k] >> return ())
+  statuses <- mapM (getProcessStatus True False) workers
+  check "concurrent seriation worker failed" (all (== Just (Exited ExitSuccess)) statuses)
+  cache <- readSeriationCache
+  check "lost a concurrent seriation update" (cache == M.fromList [(k,[k]) | k <- keys])
+  let directory = "metadata/annotation/similar"
+      path i = "/test/" ++ show (i :: Int)
+      base = map path [0..24]
+      new = path 25
+      allPaths = base ++ [new]
+      -- More than k candidates. The newcomer becomes /test/0's first hit.
+      vec p | p == new = [1,0.00001]
+            | otherwise = [1, read (drop 6 p) / 100]
+      es ps = [toyEmbedding p toyModel (vec p) | p <- ps]
+      md ps = M.fromList [(p,(p,"","","",[],[],"Example abstract.")) | p <- ps]
+      build full ps = refreshRankings full (md ps) M.empty (es ps) ps
+      files = do
+        names <- sort <$> listDirectory directory
+        forM names $ \n -> (,) n <$> BS.readFile (directory </> n)
+      equalToFull ps = do
+        incremental <- files
+        build True ps
+        clean <- files
+        check "incremental fragments differ from clean results" (incremental == clean)
+      sample = fst $ getSimilarLink (head base)
+  createDirectoryIfMissing True directory
+  writeFile sample "legacy stale fragment without a ranking snapshot"
+  build False base
+  equalToFull base
+  build False allPaths -- catches inserts from separate --only-embed invocations
+  inserted <- BS.readFile sample
+  check "new nearest candidate missing from existing fragment" (BSC.pack new `BS.isInfixOf` inserted)
+  equalToFull allPaths
+  -- Explicit per-link IDs in a local page still suppress its forward links.
+  -- Updating only backlink state must update the file, even on a ranking hit.
+  let bdb = M.singleton (T.pack new) [(T.pack new,[T.pack $ head base ++ "#citation"])]
+  refreshRankings False (md allPaths) bdb (es allPaths) allPaths
+  suppressed <- BS.readFile sample
+  check "explicit-ID backlink edit left a stale recommendation"
+        (not $ BSC.pack ("href=\"" ++ new ++ "\"") `BS.isInfixOf` suppressed)
+  -- Take the inverse edit through the same incremental entry point.
+  build False allPaths
+  recovered <- BS.readFile sample
+  check "removed backlink failed to restore the recommendation" (recovered == inserted)
+  let titles = M.adjust (\(_,a,b,c,d,e,f) -> ("Changed candidate title",a,b,c,d,e,f)) new (md allPaths)
+  refreshRankings False titles M.empty (es allPaths) allPaths
+  updated <- BS.readFile sample
+  check "candidate title edit failed to invalidate renderer" (BSC.pack "Changed candidate title" `BS.isInfixOf` updated)
+  build False allPaths
+  before <- getModificationTime sample
+  build False allPaths
+  after <- getModificationTime sample
+  check "warm no-change altered the fragment" (after == before)
+  writeFile sample "unfinished rewrite"
+  DB.encodeFile ".similar-rankings/rankings.bin.pending" allPaths
+  build False allPaths
+  equalToFull allPaths
+  let surviving = take 2 base
+  build False surviving
+  equalToFull surviving
+  remains <- doesFileExist sample
+  check "retained an old fragment below the minimum suggestion count" (not remains)
+  names <- listDirectory directory
+  check "retained fragments for deleted targets" (null names)
+  build False []

@@ -1,5 +1,7 @@
 module Main where
 
+import Control.Exception (ErrorCall, displayException, evaluate, try)
+import Cycle (testInfixRewriteLoops)
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
 import Text.HTML.TagSoup (Tag(..), parseTags)
@@ -10,6 +12,15 @@ import Utils (replace, sedMany)
 
 main :: IO ()
 main = do
+  -- Test.testAll consumes exactly the list length. A lazy result field used
+  -- to make a failing rewrite appear among the successfully tested rules.
+  let count step = length (testInfixRewriteLoops [(False, True)] step)
+  loop <- try (evaluate (count not)) :: IO (Either ErrorCall Int)
+  case loop of
+    Left err -> check "reported actual rewrite cycle" ("Cycle detected!" `isInfixOf` displayException err)
+    Right _ -> fail "Counted a cyclic rewrite as verified"
+  check "counted convergent rewrite" (count (const True) == 1)
+
   forM_ C.htmlRewriteTestCases $ \(before, expected) ->
     equal ("existing rewrite: " ++ before) expected (cleanAbstractsHTML before)
 

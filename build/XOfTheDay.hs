@@ -26,6 +26,7 @@ import System.Directory (doesFileExist)
 import Text.Show.Pretty (ppShow)
 import qualified Data.Text as T (isInfixOf, pack, unpack, Text)
 import qualified Data.Map.Strict as M (toList, filterWithKey, map, fromListWith)
+import qualified Data.Text.IO as TIO (readFile)
 import Data.List (isPrefixOf, isSuffixOf, sortOn, sort)
 import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nullMeta, Block(Div,Para))
 import System.IO.Unsafe as Unsafe (unsafePerformIO)
@@ -112,7 +113,7 @@ annotated a url = Unsafe.unsafePerformIO $ do
 
 readAnnotDayDB :: FilePath -> IO AotD
 readAnnotDayDB path = do exists <- doesFileExist path
-                         if not exists then return [] else fmap read $ readFile path
+                         if not exists then return [] else read . T.unpack <$> TIO.readFile path
 writeAnnotDayDB :: FilePath -> AotD -> IO ()
 writeAnnotDayDB path = writeFile path . ppShow
 
@@ -126,7 +127,7 @@ generateAnnotationOfTheDay md dbpath annotpath formatter =
                                               k `notElem` db &&
                                               not ("/index" `isSuffixOf` k)) md
      let lengthList = sortOn (\(_, (_,_,_,_,_,_,abstract2)) -> length abstract2) md' -- ascending order (ie. largest last)
-     if null lengthList then writeFile [] dbpath else
+     if null lengthList then writeAnnotDayDB dbpath [] else
        do let (url,_) = last lengthList -- grab the largest
           let db' = db ++ [url]
           writeFile annotpath (formatter url)

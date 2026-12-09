@@ -17,9 +17,9 @@
 -- For multi-user websites, the obvious extension is to split by author-ID (cf. <https://gwern.net/blog/2024/multiuser-wiki>).
 
 {-# LANGUAGE OverloadedStrings #-}
-module Blog (writeOutBlogEntries) where
+module Blog (writeOutBlogEntries, generateBlogLink) where
 
-import Data.Char (isAlphaNum)
+import Data.Char (isAlphaNum, toLower)
 import Control.Monad (when, unless)
 import Data.List (isPrefixOf, isSuffixOf)
 import Data.Containers.ListUtils (nubOrd)
@@ -27,6 +27,8 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (toList, filterWithKey)
 import qualified Data.Text as T (append, pack, unpack)
 import Text.Pandoc (pandocExtensions, writerExtensions, writeMarkdown, def, nullMeta, runPure, Block(BulletList, Header, Para, Div), Inline(Link, Str, Strong, RawInline), Format(Format), Pandoc(Pandoc))
+import Text.HTML.TagSoup (Tag(TagOpen, TagClose, TagText), parseTags, innerText, renderTagsOptions, renderOptions, optMinimize)
+import Text.HTML.TagSoup.Tree (TagTree(TagBranch, TagLeaf), tagTree, flattenTree)
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 
@@ -36,7 +38,7 @@ import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Typography (titlecase')
 import Unique (isUniqueList)
-import Utils (writeUpdatedFile, printRed, replace, delete, printGreen, truncateString, toMarkdownFromHTML)
+import Utils (writeUpdatedFile, printRed, replace, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
 prefix, authorU, authorID :: String
@@ -218,12 +220,63 @@ generateBlogLinksByYears sortedPosts = let years = nubOrd $ map (\(_, (_,_,dc,_,
 generateBlogLink :: (FilePath, MetadataItem, Path) -> [Block]
 generateBlogLink (urlPath, (tle,_,dc,_,_,_,_), _) =
   let link = Link (T.pack dc, ["icon-not"], [("data-include-selector-not", "#return-to-blog-index-link")]) -- "link-annotated-not",
-                                      [RawInline (Format "html") (T.pack $ truncateString 70 $ titlecase' tle)] (T.pack urlPath,"")
+                                      [RawInline (Format "html") (T.pack $ truncateBlogTitle $ titlecase' tle)] (T.pack urlPath,"")
       mm = take 2 $ drop 5 dc --- "YYYY-MM-DD" → "MM-DD" → "MM"
       dd = drop 8 dc --- "YYYY-MM-DD" → "DD"
   in [Para [Strong [link],
             -- append the MM-DD dates as low-priority parentheticals (since YYYY is covered in the section headers); include WORD JOINER for nicer line-breaking of the MM-DD as a whole.
             Str (T.pack (" (" ++ mm ++ "\8288-" ++ dd ++ ")"))]]
+
+-- A title is HTML, so neither tag bytes nor entity spellings belong in the
+-- length budget. Keep the old plain-text cutoff, but cut only text leaves;
+-- retained formatting branches always keep their closing tags. Title links
+-- lose their anchor wrapper because this label already sits inside a link.
+truncateBlogTitle :: String -> String
+truncateBlogTitle title
+  -- Do not let a permissive HTML parser discard an angle-wrapped URL or an
+  -- unfinished tag. Ambiguous fragments are displayed as literal text.
+  | not (balancedHTMLFragment $ T.pack title) || any ambiguousName tags =
+      render [TagLeaf (TagText (if length title <= 70 then title else truncateString 70 title))]
+  | length visible <= 70 && not hasLink = title
+  | length visible <= 70 = render tree
+  | otherwise = render (snd (takeText (length shortened - 1) tree)) ++ "…"
+  where
+    -- HTML tag names are case-insensitive; TagSoup.Tree pairing is not.
+    tags = parseTags title
+    original = tagTree $ map lowerTag tags
+    lowerTag (TagOpen name attrs) = TagOpen (map toLower name) attrs
+    lowerTag (TagClose name) = TagClose (map toLower name)
+    lowerTag tag = tag
+    -- TagSoup can balance <https://example.org/> as a self-closing "https:"
+    -- element. Colons in these names are URI syntax, not title formatting.
+    ambiguousName (TagOpen name _) = ':' `elem` name
+    ambiguousName _ = False
+    visible = innerText $ flattenTree original
+    shortened = truncateString 70 visible
+    hasLink = any isLink $ flattenTree original
+    isLink (TagOpen name _) = map toLower name == "a"
+    isLink _ = False
+    tree = concatMap unlink original
+    unlink (TagBranch name attrs children)
+      | map toLower name == "a" = concatMap unlink children
+      | otherwise = [TagBranch name attrs (concatMap unlink children)]
+    unlink leaf = [leaf]
+    render = renderTagsOptions renderOptions{optMinimize = isHTMLVoidTag} . flattenTree
+
+    takeText :: Int -> [TagTree String] -> (Int, [TagTree String])
+    takeText remaining [] = (remaining, [])
+    takeText remaining _ | remaining <= 0 = (0, [])
+    takeText remaining (TagLeaf (TagText text) : rest) =
+      let prefixText = take remaining text
+          (left, following) = takeText (remaining - length prefixText) rest
+      in (left, TagLeaf (TagText prefixText) : following)
+    takeText remaining (TagBranch name attrs children : rest) =
+      let (afterChildren, keptChildren) = takeText remaining children
+          (left, following) = takeText afterChildren rest
+      in (left, TagBranch name attrs keptChildren : following)
+    takeText remaining (leaf : rest) =
+      let (left, following) = takeText remaining rest
+      in (left, leaf : following)
 
 generateBlogTranscludes :: [(Bool, (FilePath, MetadataItem, Path))] -> [Block]
 generateBlogTranscludes sortedPostsWithBool = let years = nubOrd $ map (\(_, (_, (_,_,dc,_,_,_,_), _)) -> take 4 dc) sortedPostsWithBool

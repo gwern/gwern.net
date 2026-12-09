@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings, ScopedTypeVariables #-}
 
-module LinkID (authorsToCite, generateID, generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, writeOutID2URLdb, isValidID) where
+module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, writeOutID2URLdb, isValidID) where
 
 import Control.Monad (replicateM)
 import Data.Char (isAlphaNum, isPunctuation, toLower, isDigit, isLetter, isAsciiLower, isAsciiUpper, ord)
@@ -89,42 +89,52 @@ metadataItem2ID md u (_,author,date,_,_,_,_) = generateID md u author date
 -- memorize the previous use in the page, independent instances of links remain independent while back/forward
 -- references pop up the relevant section with the annotated link in context, htmltidy automatically detects links that need to be updated, and a
 -- regexp can warn about citation-text which needs to be linkified.
+-- This editorial policy applies to readable and explicit IDs. Ordinary pages
+-- allocate new hash-fallback occurrences separately in LinkMetadata.hasAnnotationPage;
+-- their global URL IDs and the first unreserved occurrence keep the value below.
 generateID :: Metadata -> String -> String -> String -> T.Text
-generateID md url author date
+generateID md url author date = fst $ generateIDWithOrigin md url author date
+
+-- Preserve provenance rather than guessing from the underscore/hash syntax:
+-- even an explicit override equal to url2ID is not an automatic fallback.
+data IDOrigin = FallbackID | NonFallbackID deriving (Eq, Show)
+
+generateIDWithOrigin :: Metadata -> String -> String -> String -> (T.Text, IDOrigin)
+generateIDWithOrigin md url author date
   | null url = error $ "LinkID.generateID: passed an empty URL; author/date were: " ++ show [author, date]
   -- hardwire tricky cases where unique IDs can't easily be derived from the URL/metadata:
-  | any (\(u,_) -> u == url) C.linkIDOverrides = blacklistIDs $ fromJust $ lookup url C.linkIDOverrides
+  | any (\(u,_) -> u == url) C.linkIDOverrides = blacklistIDs (fromJust $ lookup url C.linkIDOverrides, NonFallbackID)
   -- otherwise, the annotation may include an ID key-value which overrides the hash or surname-date
   | otherwise = case M.lookup url md of
                  Just (_,_,_,_,kvs,_,_) -> case lookup "id" kvs of
                                              Nothing    -> blacklistIDs $ generateID'
-                                             Just ident -> blacklistIDs $ T.pack ident
+                                             Just ident -> blacklistIDs (T.pack ident, NonFallbackID)
                  _ -> blacklistIDs $ generateID'
  where
   url' :: String
   -- The bare hostname and trailing-slash homepage have the same local path.
   -- Preserve the existing homepage ID instead of taking head of an empty slug.
   url' = let local = delete "https://gwern.net" url in if null local then "/" else local
-  blacklistIDs i = if i `notElem` (["9jvwHKDX","CgaXg9w7","CrWYuUGd","J4QE_Ni0","NOJxosKS","Nt-HgfVu","TdyKOIAM","YffqVj7A","abojh9Co","dF10QFII","jJtPk-Ln","kM7gdAh1","krywxZcd","vpFpfPxe","zVk76M9i"]::[T.Text]) then i else error ("LinkID.generateID.blacklistIDs: forbidden ID generated! Inputs were: " ++ show [url, author, date]) -- indicate interwiki or inflation gone wrong
-  generateID' :: T.Text
+  blacklistIDs result@(i,_) = if i `notElem` (["9jvwHKDX","CgaXg9w7","CrWYuUGd","J4QE_Ni0","NOJxosKS","Nt-HgfVu","TdyKOIAM","YffqVj7A","abojh9Co","dF10QFII","jJtPk-Ln","kM7gdAh1","krywxZcd","vpFpfPxe","zVk76M9i"]::[T.Text]) then result else error ("LinkID.generateID.blacklistIDs: forbidden ID generated! Inputs were: " ++ show [url, author, date]) -- indicate interwiki or inflation gone wrong
+  generateID' :: (T.Text, IDOrigin)
   generateID'
     | head url' `elem` ['!', '$', '₿'] = error $ "LinkID.generateID.generateID': invalid pseudo-URL passed in. Inputs were: "  ++ show [url, author, date]
     -- is it a /blog/ self-post? If so, we can infer the ID immediately from the slug, avoiding needing to add a manual ID to its annotation, reducing friction; eg. '/blog/2025/large-files' → 'gwern-2025-large-files'
-    | "/blog/2" `isPrefixOf` url' = T.pack (CM.authorL ++ "-" ++ replaceMany [("/", "-"), ("#", "--")] (delete "/blog/" url'))
+    | "/blog/2" `isPrefixOf` url' = (T.pack (CM.authorL ++ "-" ++ replaceMany [("/", "-"), ("#", "--")] (delete "/blog/" url')), NonFallbackID)
   -- indexes or tag-directories shouldn't be cited as they would be often linked many times on a page due to transcludes:
   -- | ("https://gwern.net" `isPrefixOf` url || "/" `isPrefixOf` url) && ("/index" `isSuffixOf` url) = ""
   -- eg. '/face' = '#gwern-face'; `generateID "https://gwern.net/font" "Gwern Branwen" "2021-01-01"` → "gwern-font" (since we are using the short URL/slug, we don't need a year/date to disambiguate, and those are often meaningless on Gwern.net anyway).
   -- NOTE: we have hitherto not set IDs on *section* or *anchor* links like '/improvement#microsoft'. Those got no ID, because no authorship metadata is available (unless metadata had been manually added via an annotation for that URL specifically). If we *assume*, no contrary metadata being available, that they were written by me, then they would get an ID like 'gwern-improvement-microsoft'. (Tacking on the hash to the baseline ID of '/improvement' → 'gwern-improvement'.)
     | ("Gwern Branwen" == author || "gwern" == author || "Gwern" == author || "" == author) &&
       (("/" `isPrefixOf` url') && notElem '.' url' && not ("/index"`isInfixOf`url'))
-    = T.pack (trim $ replaceMany [(".", "-"), ("/", "-"), ("#", "--"), ("'", ""), ("https://", "")] $ map toLower $ "gwern-"++tail url')
+    = (T.pack (trim $ replaceMany [(".", "-"), ("/", "-"), ("#", "--"), ("'", ""), ("https://", "")] $ map toLower $ "gwern-"++tail url'), NonFallbackID)
     -- skip the ubiquitous WP links: I don't repeat WP refs, and the identical author/dates impedes easy cites/links anyway (forcing use of hashes).
     -- | "https://en.wikipedia.org/wiki/" `isPrefixOf` url = ""
-    | "#" `isPrefixOf` url = "" -- HACK/TODO: skip self-links: often there's a bunch of them because we may repeatedly refer to a particular section on a page (is this safe? do we actually need self-links to have unique IDs per use?)
+    | "#" `isPrefixOf` url = ("", NonFallbackID) -- HACK/TODO: skip self-links: often there's a bunch of them because we may repeatedly refer to a particular section on a page (is this safe? do we actually need self-links to have unique IDs per use?)
     -- _shikata ga nai_, not enough metadata; we use the hash ID fallback:
-    | author == "" || date == "" = url2ID (T.pack url)
+    | author == "" || date == "" = (url2ID (T.pack url), FallbackID)
     -- 'Foo 2020' → '#foo-2020'; 'Foo & Bar 2020' → '#foo-bar-2020'; 'foo et al 2020' → 'foo-et-al-2020'
-    | otherwise = T.pack $ citeToID $ authorsToCite url author date
+    | otherwise = (T.pack $ citeToID $ authorsToCite url author date, NonFallbackID)
 
 authorsToCite :: String -> String -> String -> String
 authorsToCite url author date =

@@ -16,21 +16,25 @@ Because every used link necessarily has a backlink (the document in which it is 
 is also a convenient way to get a list of all URLs. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkBacklink (getBackLinkCount, getSimilarLinkCount, Backlinks, readBacklinksDB, writeBacklinksDB, getForwardLinks,
+module LinkBacklink (getBackLinkCount, getSimilarLinkCount, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
                     getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
 import Data.List (sort)
-import qualified Data.Map.Strict as M (empty, filter, fromList, fromListWith, mapWithKey, keys, map, toList, Map) -- fromListWith,
-import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
-import Data.Text.IO as TIO (readFile)
+import qualified Data.Map.Strict as M (empty, filter, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
+import qualified Data.Text as T (count, isInfixOf, pack, unpack, takeWhile, Text)
+import Data.Text.IO as TIO (readFile, hPutStr)
+import Control.Monad (unless)
+import System.IO (hClose)
+import System.Posix.Files (setFileMode)
+import System.IO.Temp (withTempFile)
+import qualified Data.Set as S
 import Text.Read (readMaybe)
 import Network.HTTP (urlEncode)
 import Text.Show.Pretty (ppShow)
-import System.Directory (doesFileExist)
+import System.Directory (doesFileExist, renameFile, copyPermissions)
 
 import LinkMetadataTypes (isPagePath)
-import Utils (writeUpdatedFile)
 import qualified Config.Misc as C (sectionizeWhiteList, sectionizeMinN, cd)
 
 -- base URL, then fragment+links. eg. "/improvement" has links from "/note/note" etc., but those links may target anchors like "#microsoft", and those are conceptually distinct from the page as a whole - they are sub-pages. So to preserve that, we nest.
@@ -40,6 +44,14 @@ import qualified Config.Misc as C (sectionizeWhiteList, sectionizeMinN, cd)
 --     )
 type Backlinks = M.Map T.Text [(T.Text, [T.Text])]
 
+-- Old DBs can repeat both the outer target and the exact fragment. Each
+-- occurrence contributes independent edges; a repeated caller is one edge.
+mergeBacklinkRows :: [(T.Text, [(T.Text, [T.Text])])] -> Backlinks
+mergeBacklinkRows rows = M.map (M.toAscList . M.map S.toAscList) $
+  M.fromListWith (M.unionWith S.union)
+    [(target, M.fromListWith S.union [(fragment, S.fromList callers) | (fragment, callers) <- groups])
+    | (target, groups) <- rows]
+
 readBacklinksDB :: IO Backlinks
 readBacklinksDB = do C.cd
                      exists <- doesFileExist "metadata/backlinks.hs"
@@ -48,11 +60,20 @@ readBacklinksDB = do C.cd
                        let bllM = readMaybe (T.unpack bll) :: Maybe [(T.Text,[(T.Text,[T.Text])])]
                        in case bllM of
                          Nothing   -> error ("Failed to parse backlinks.hs; read string: " ++ show bll)
-                         Just bldb -> return $ M.mapWithKey (\_ -> M.toList . M.fromListWith (++)) $ M.fromList bldb
+                         Just bldb -> return $ mergeBacklinkRows bldb
 writeBacklinksDB :: Backlinks -> IO ()
-writeBacklinksDB bldb = do let bll = M.toList bldb :: [(T.Text,[(T.Text, [T.Text])])]
-                           let bll' = sort $ map (\(a,b) -> (T.unpack a, map (\(c,d) -> (T.unpack c, sort $ map T.unpack d)) b)) bll
-                           writeUpdatedFile "hakyll-backlinks" "metadata/backlinks.hs" (T.pack $ ppShow bll')
+writeBacklinksDB bldb = do
+  let path = "metadata/backlinks.hs"
+      rows = [(T.unpack base, [(T.unpack target, sort $ map T.unpack callers) | (target, callers) <- groups])
+             | (base, groups) <- M.toAscList bldb]
+      contents = T.pack $ ppShow rows
+  exists <- doesFileExist path
+  unchanged <- if exists then (== contents) <$> TIO.readFile path else pure False
+  unless unchanged $ withTempFile "metadata" ".backlinks.tmp" $ \tmp handle -> do
+    TIO.hPutStr handle contents
+    hClose handle
+    if exists then copyPermissions path tmp else setFileMode tmp 0o644
+    renameFile tmp path
 
 -- return the raw FilePath of an x-link, and also the URL-encoded version safe to substitute into HTML:
 getXLink :: String -> FilePath -> (FilePath, -- raw on-disk relative link like 'metatata/.../foo.html'
@@ -108,7 +129,16 @@ getSimilarLinkCount p = do (file,_) <- getSimilarLinkCheck p
 -- a backlinks database implicitly defines all the forward links as well. It's not efficient compared to converting it to a 'forwardlinks database', but we can support one-off searches easily:
 getForwardLinks :: Backlinks -> T.Text -> [T.Text]
 getForwardLinks _  "" = error $ "LinkBacklink.getForwardLinks: queried for an empty URL, that should never happen."
-getForwardLinks bdb p = M.keys $  M.filter (p `elem`) $ M.map (concatMap snd) bdb
+getForwardLinks bdb p = M.keys $ M.filter (any (any matches . snd)) bdb
+  where
+    matches caller = p `elem` forwardCallerKeys caller
+
+-- Citing an explicit location on an essay also counts as a citation from the
+-- essay. External/file fragments can be separate annotations in the database.
+forwardCallerKeys :: T.Text -> [T.Text]
+forwardCallerKeys caller =
+  let base = T.takeWhile (/= '#') caller
+  in if base /= caller && isPagePath base then [caller, base] else [caller]
 
 -- look for candidates to refactor into standalone pages, by reading the backlinks database to get internal frequency use, and ranking.
 suggestAnchorsToSplitOut :: IO [(Int,T.Text)]

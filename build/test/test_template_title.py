@@ -9,10 +9,12 @@ See https://github.com/jaspervdj/hakyll/blob/master/lib/Hakyll/Web/Html.hs.
 """
 
 from html.parser import HTMLParser
+import io
 import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -42,7 +44,7 @@ class TemplateTitleTest(unittest.TestCase):
         field = source.split('titlePlainField ::', 1)[1].split('\nprogressField ::', 1)[0]
         expression = re.search(r'Just t -> return \((.+)\)', field)[1]
         program = '''module Main where
-import Utils (simplifiedHTMLString)
+import Utils (plainHTMLMetadata)
 import Text.Blaze.Html (toHtml)
 import Text.Blaze.Html.Renderer.String (renderHtml)
 import Data.Aeson (encode)
@@ -56,16 +58,24 @@ main = mapM_ (B.putStrLn . encode . renderTitle)
   [ "Conferences As D&amp;D Tabletops"
   , "<code>A \\"quoted\\" title</code> &amp; &lt;literal&gt;"
   , "<code>plain code</code> &amp; <em>plain emphasis</em>"
+  , "Credit <https://example.com/a?x=1&amp;y=2>"
+  , "Local </doc/example.pdf>"
+  , "Literal &amp;lt;tag&amp;gt;"
   ]
 '''
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory) / 'TitleFixture.hs'
             fixture.write_text(program)
             result = subprocess.run(['runghc', '-i' + str(ROOT / 'build'), str(fixture)],
-                                    check=True, text=True, capture_output=True)
+                                    check=False, text=True, capture_output=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr or result.stdout)
+        if result.stderr:
+            sys.stderr.write(result.stderr)
         rendered_titles = [json.loads(line) for line in result.stdout.splitlines()]
         plain_titles = ['Conferences As D&D Tabletops', 'A “quoted” title & <literal>',
-                        'plain code & plain emphasis']
+                        'plain code & plain emphasis', 'Credit <https://example.com/a?x=1&y=2>',
+                        'Local </doc/example.pdf>', 'Literal &lt;tag&gt;']
         for title, rendered_title in zip(plain_titles, rendered_titles, strict=True):
             context = {"title-plain": rendered_title,
                        "author-escaped": "Gwern", "url": "/blog/2025/conference"}
@@ -85,4 +95,9 @@ main = mapM_ (B.putStrLn . encode . renderTitle)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    output = io.StringIO()
+    result = unittest.TextTestRunner(stream=output).run(
+        unittest.defaultTestLoader.loadTestsFromTestCase(TemplateTitleTest))
+    if not result.wasSuccessful():
+        sys.stderr.write(output.getvalue())
+        sys.exit(1)

@@ -29,7 +29,7 @@ import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUnique
 -- module self-tests:
 import Annotation (tooltipToMetadata, testGuessAuthorDate)
 import qualified Cycle (testCycleDetection)
-import Inflation (inflationDollarTestSuite)
+import Inflation (testInflation)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
 import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
@@ -329,7 +329,7 @@ testAll = do Config.Misc.cd
              _ <- linkLivePrioritize -- generate testcases for new live-link targets
              -- NOTE: we skip `linkLiveTestHeaders` due to requiring too much time & IO & bandwidth, and instead do it once in a while post-sync
 
-             unless (null inflationDollarTestSuite) $ printRed ("Inflation-adjustment rules have errors in: " ++ show inflationDollarTestSuite)
+             testInflation
 
              let tooltipResults = filter (\((t1, t2), goodResult) -> Annotation.tooltipToMetadata t1 t2 /= goodResult) Config.Misc.tooltipToMetadataTestcases
              unless (null tooltipResults) $ printRed ("Tooltip-parsing rules have errors in: " ++ show tooltipResults)

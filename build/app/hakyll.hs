@@ -19,11 +19,11 @@ import Data.List (intercalate, isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup)
 import Data.Maybe (isNothing, fromMaybe)
 import System.Environment (getArgs, withArgs, lookupEnv)
-import Hakyll (compile, composeRoutes, constField, fromGlob, -- symlinkFileCompiler,
+import Hakyll (compile, customRoute, constField, fromGlob, -- symlinkFileCompiler,
                copyFileCompiler, dateField, defaultContext, defaultHakyllReaderOptions, field, getMetadata, getMetadataField, lookupString,
-               defaultHakyllWriterOptions, getRoute, gsubRoute, hakyll, idRoute, itemIdentifier,
+               defaultHakyllWriterOptions, getRoute, hakyll, idRoute, itemIdentifier,
                loadAndApplyTemplate, match, modificationTimeField, mapContext,
-               pandocCompilerWithTransformM, route, setExtension, pathField, preprocess, boolField, toFilePath,
+               pandocCompilerWithTransformM, route, pathField, preprocess, boolField, toFilePath,
                templateCompiler, version, Compiler, Context, Item, unsafeCompiler, noResult, getUnderlying, escapeHtml, (.&&.), complement)
 import qualified Hakyll (Metadata)
 import Text.Pandoc (nullAttr, runPure, runWithDefaultPartials, compileTemplate,
@@ -39,16 +39,16 @@ import System.Directory (doesFileExist, createFileLink)
 import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip)
 
 -- local custom modules:
-import Image (imageMagickDimensions, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename)
+import Image (imageMagickDimensions, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, thumbnailFilePath)
 import Inflation (nominalToRealInflationAdjuster)
 import Interwiki (convertInterwikiLinks)
 import LinkArchive (localizeLink, readArchiveMetadataAndCheck, ArchiveMetadata)
 import LinkBacklink (getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck)
-import LinkMetadata (addPageLinkWalk, readLinkMetadataSlow, writeAnnotationFragments, createAnnotations, hasAnnotation, addCanPrefetch, annotationSizeDB)
-import LinkMetadataTypes (Metadata, SizeDB)
+import LinkMetadata (addPageLinkWalk, readLinkMetadataSlow, writeAnnotationFragments, createAnnotations, hasAnnotationPageWith, addCanPrefetch, annotationSizeDB)
+import LinkMetadataTypes (Metadata, SizeDB, markdownRoute)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
-import Utils (wrapInParagraphs, printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, simplifiedHTMLString, inlinesToText, flattenLinksInInlines, delete, toHTML, getMostRecentlyModifiedDir)
+import Utils (wrapInParagraphs, printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, plainHTMLMetadata, preserveHTMLMetadata, inlinesToText, flattenLinksInInlines, delete, toHTML, getMostRecentlyModifiedDir)
 import Test (testAll)
 import qualified Config.Misc as C (cd, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays, pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, root)
 import Metadata.Date (dateRangeDuration, isDate, isDatePossibleGwernnet)
@@ -112,8 +112,7 @@ main =
                  match targets $ do
                      -- strip extension since users shouldn't care if HTML3-5/XHTML/etc (cool URLs); delete apostrophes/commas & replace spaces with hyphens
                      -- as people keep screwing them up endlessly: (and in nginx, we auto-replace all EN DASH & EM DASH in URLs with hyphens)
-                     route $ gsubRoute "," (const "") `composeRoutes` gsubRoute "'" (const "") `composeRoutes` gsubRoute " " (const "-") `composeRoutes`
-                              setExtension ""
+                     route $ customRoute (markdownRoute . toFilePath)
                      -- <https://groups.google.com/forum/#!topic/pandoc-discuss/HVHY7-IOLSs>
                      let readerOptions = defaultHakyllReaderOptions
                      compile $ do
@@ -226,7 +225,7 @@ authorPlainField d = field d lookupAuthorCanonical
 
 authorEscapedField :: String -> Context String
 authorEscapedField d = field d $ \item ->
- escapeHtml . T.unpack . rawMarkdown2Utext . T.pack <$> lookupAuthorCanonical item
+ escapeHtml . unicodeHTMLMetadata <$> lookupAuthorCanonical item
 
 authorHTMLField :: Metadata -> ArchiveMetadata -> String -> String -> Context String
 authorHTMLField md am indexp d = field d $ \item -> do
@@ -246,6 +245,9 @@ postCtx md am indexp rts =
     authorEscapedField "author-escaped" <>
     authorHTMLField md am indexp "author-HTML" <>
     titlePlainField "title-plain" <>
+    thumbnailTextField "thumbnail-text-escaped" <>
+    escapedMetadataField "thumbnail" "thumbnail-escaped" <>
+    escapedMetadataField "thumbnail-css" "thumbnail-css-escaped" <>
     descField True "title" "title-escaped" <>
     descField False "title" "title" <>
     descField True "description" "description-escaped" <>
@@ -272,7 +274,7 @@ postCtx md am indexp rts =
     knownImportanceField "importance-display" <>
     pageBodyClassesField     <> -- CSS classes shared by <body> and metadata
     constField "css-extension" defaultCssExtension <>
-    constField "thumbnail-css" "" <> -- constField "thumbnail-css" "outline-not" <> -- TODO: all uses of `thumbnail-css` should be migrated to GTX
+    constField "thumbnail-css-escaped" "" <> -- TODO: all uses of `thumbnail-css` should be migrated to GTX
     imageDimensionWidth "thumbnail-height" <>
     imageDimensionWidth "thumbnail-width" <>
     -- for use in templating, `<body class="page-$safe-url$">`, allowing page-specific CSS like `.page-sidenote` or `.page-slowing-moores-law`:
@@ -331,7 +333,7 @@ fieldsTagPlain m = field "tags-plain" $ \item -> do
     maybeTags <- lookupTags m item
     case maybeTags of
       Nothing -> return "" -- noResult "no tag field"
-      Just tags -> return $ intercalate ", " tags
+      Just tags -> return $ escapeHtml $ intercalate ", " tags
 
 -- should backlinks be in the metadata? We skip backlinks for newsletters & indexes (excluded from the backlink generation process as well) due to lack of any value of looking for backlinks to hose.
 -- HACK: uses unsafePerformIO. Not sure how to check up front without IO... Read the backlinks DB and thread it all the way through `postCtx`, and `main`?
@@ -353,7 +355,7 @@ imageDimensionWidth d = field d $ \item ->
          Nothing -> ("530","441")
          Just thumbnailPath -> if null thumbnailPath || head thumbnailPath /= '/'
            then error ("hakyll.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show thumbnailPath)
-           else let x@(result,_) = unsafePerformIO $ imageMagickDimensions $ tail thumbnailPath in
+           else let x@(result,_) = unsafePerformIO $ imageMagickDimensions $ thumbnailFilePath $ tail thumbnailPath in
                   if result/="" then x
                   else error ("hakyll.imageDimensionWidth: Image.imageMagickDimensions failed to read dimensions of an image‽ " ++ show (tail thumbnailPath) ++ " : " ++ show x)
    if d == "thumbnail-width" then return w else return h
@@ -369,7 +371,26 @@ titlePlainField d = field d $ \item -> do
                   metadataMaybe <- getMetadataField (itemIdentifier item) "title"
                   case metadataMaybe of
                     Nothing -> noResult "no title field"
-                    Just t -> return (escapeHtml $ simplifiedHTMLString t)
+                    Just t -> return (escapeHtml $ plainHTMLMetadata t)
+
+-- Thumbnail descriptions may contain rich HTML, but og:image:alt is plain text
+-- in a quoted attribute. Flatten complete HTML; preserve ambiguous literal
+-- angle-bracket text such as Markdown autolinks. Escape either result.
+thumbnailTextField :: String -> Context String
+thumbnailTextField d = field d $ \item -> do
+                  metadataMaybe <- getMetadataField (itemIdentifier item) "thumbnail-text"
+                  case metadataMaybe of
+                    Nothing -> noResult "no thumbnail-text field"
+                    Just t -> return (escapeHtml $ plainHTMLMetadata t)
+
+-- Literal attribute-only fields are not HTML prose: do not parse or decode
+-- them. Escaping preserves filenames, CSS class strings, and literal entities.
+escapedMetadataField :: String -> String -> Context String
+escapedMetadataField source destination = field destination $ \item -> do
+                  metadataMaybe <- getMetadataField (itemIdentifier item) source
+                  case metadataMaybe of
+                    Nothing -> noResult ("no " ++ source ++ " field")
+                    Just value -> return (escapeHtml value)
 
 progressField :: String -> String -> Context String
 progressField d d' = field d' $ \item -> do
@@ -404,6 +425,11 @@ dateRangeHTMLField d = field d $ \item -> do
                                     in return (toHTML range)
    (_,_) -> noResult "missing created and/or modified field, so could not adjust the date range subscript."
 
+-- Preserve literal angle-bracket text in native metadata when it cannot safely
+-- be parsed as HTML. Complete HTML/Markdown retains the usual Utext styling.
+unicodeHTMLMetadata :: String -> String
+unicodeHTMLMetadata = preserveHTMLMetadata (T.unpack . rawMarkdown2Utext . T.pack)
+
 descField :: Bool -> String -> String -> Context String
 descField escape d d' = field d' $ \item -> do
                   metadata <- getMetadata (itemIdentifier item)
@@ -414,7 +440,7 @@ descField escape d d' = field d' $ \item -> do
                       | escape ->
                           -- For <meta> tags (og:description, etc.): render to plain Unicode text
                           -- via Utext, stripping all HTML/Markdown formatting like <span> wrappers.
-                          return $ escapeHtml $ T.unpack $ rawMarkdown2Utext (T.pack desc)
+                          return $ escapeHtml $ unicodeHTMLMetadata desc
                       | otherwise ->
                           let cleanedDesc = runPure $ do
                                 pandocDesc <- readMarkdown def{readerExtensions=pandocExtensions} (T.pack desc)
@@ -439,10 +465,12 @@ pandocTransform md adb indexp' p =
                walk footnoteAnchorChecker $ convertInterwikiLinks p
      unless indexp $ createAnnotations md pw
      let pb = addPageLinkWalk pw  -- we walk local link twice: we need to run it before 'hasAnnotation' so essays don't get overridden, and then we need to add it later after all of the archives have been rewritten, as they will then be local links
-     pbt <- fmap typographyTransformTemporary . walkM (localizeLink adb) $ walk (hasAnnotation md)
-              $ if indexp then pb else
-                walk (map nominalToRealInflationAdjuster) pb
-     let pbth = wrapInParagraphs $ addPageLinkWalk $ walk headerSelflinkAndSanitize pbt
+     -- Allocate fallback occurrences after heading cleanup removes its discarded
+     -- links, so the first surviving occurrence keeps the established base ID.
+     pbth <- hasAnnotationPageWith md (\annotated -> do
+               pbt <- fmap typographyTransformTemporary $ walkM (localizeLink adb) annotated
+               return $ wrapInParagraphs $ addPageLinkWalk $ walk headerSelflinkAndSanitize pbt)
+             $ if indexp then pb else walk (map nominalToRealInflationAdjuster) pb
      walkM (addCanPrefetch <=< imageLinkHeightWidthSet) $ walk (applyImageInversion md) pbth
 
 -- | Validate YAML metadata for Gwern.net essays.
@@ -466,7 +494,7 @@ validateYAMLMetadata hakyllMeta filepath = do
   case getString "title" of
     Nothing -> return ()
     Just title -> do
-      let wordCount = length $ words $ simplifiedHTMLString title
+      let wordCount = length $ words $ plainHTMLMetadata title
       when (wordCount >= C.pageTitleMaxWords) $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'title' must be <"++ show C.pageTitleMaxWords++" words, got " ++ show wordCount ++ ": " ++ title
 
@@ -527,7 +555,7 @@ validateYAMLMetadata hakyllMeta filepath = do
     Just thumb -> do
       unless (not (null thumb) && head thumb == '/') $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'thumbnail' must start with /, got: " ++ thumb
-      existsp <- System.Directory.doesFileExist (tail thumb)
+      existsp <- System.Directory.doesFileExist (thumbnailFilePath $ tail thumb)
       unless (existsp && Image.isImageFilename thumb) $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'thumbnail' filename either not an image filename or doesn't exist, got: " ++ thumb
 

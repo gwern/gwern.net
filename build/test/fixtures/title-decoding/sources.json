@@ -1,0 +1,20 @@
+[
+  {
+    "fixture": "story25.shift_jis.html",
+    "source_url": "https://web.archive.org/web/20071011032649id_/http://homepage3.nifty.com/kyrie/story25.html",
+    "source_sha256": "c7428d16427ebf4784fd526f0e0d66e7ccb199030da1444524786c85a58ae0dc",
+    "note": "Exact title element bytes; surrounding minimal HTML is fixture scaffolding. Original archived Japanese responses declared no charset."
+  },
+  {
+    "fixture": "story26.shift_jis.html",
+    "source_url": "https://web.archive.org/web/20070301005837id_/http://homepage3.nifty.com/kyrie/story26.html",
+    "source_sha256": "cde6a3986db82addf19419b5dfcbcef23e431c7e7a25154c7bb420cf7cbceb44",
+    "note": "Exact title element bytes; surrounding minimal HTML is fixture scaffolding. Original archived Japanese responses declared no charset."
+  },
+  {
+    "fixture": "evamonkey-title.html",
+    "source_url": "https://www.evamonkey.com/writings/horn-carl-editors-note-manga-volume-1.php",
+    "source_sha256": "8fb9d49be76f8c9eb6e337b2aa7281fa1d172603e21b7fc2dbb949fd570d23d3",
+    "note": "Exact title element includes legacy numeric HTML entity &#146;."
+  }
+]

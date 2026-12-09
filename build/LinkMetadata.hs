@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
@@ -46,7 +46,8 @@ import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, isVideoFilename)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
 import LinkBacklink (getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
-import LinkID (authorsToCite, generateID, getDisambiguatedPairs)
+import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs)
+import LinkID.Unique (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
 import LinkMetadataTypes (Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
 import Query (extractLinksInlines)
@@ -532,48 +533,65 @@ annotateLink _ x = error ("LM.annotateLink was passed an Inline which was not a 
 hasAnnotation :: Metadata -> Block -> Block
 hasAnnotation md = walk (hasAnnotationOrIDInline md)
 
+-- Ordinary essays keep readable/explicit duplicate IDs for editorial linting.
+-- Only new IDs from the URL-hash fallback are allocated uniquely per document.
+hasAnnotationPage :: Metadata -> Pandoc -> Pandoc
+hasAnnotationPage md = annotateUniqueFallbackLinks (hasAnnotationOrIDInlineWithOrigin md)
+
+-- Defer occurrence allocation until transforms such as heading self-linking
+-- have removed their discarded links; otherwise a deleted first occurrence
+-- could take the unsuffixed ID needed by a later surviving link.
+hasAnnotationPageWith :: Monad m => Metadata -> (Pandoc -> m Pandoc) -> Pandoc -> m Pandoc
+hasAnnotationPageWith md = annotateUniqueFallbackLinksWith (hasAnnotationOrIDInlineWithOrigin md)
+
 hasAnnotationOrIDInline :: Metadata -> Inline -> Inline
-hasAnnotationOrIDInline md inline = case inline of
+hasAnnotationOrIDInline md = fst . hasAnnotationOrIDInlineWithOrigin md
+
+hasAnnotationOrIDInlineWithOrigin :: Metadata -> Inline -> (Inline, Bool)
+hasAnnotationOrIDInlineWithOrigin md inline = case inline of
     link@(Link  (_, classes, _) _ (url, _)) -> process classes url link
     img@(Image (_, classes, _) _ (url, _))  -> process classes url img
-    _ -> inline
+    _ -> (inline, False)
   where
     hasAnyAnnotatedClass :: [T.Text] -> Bool
     hasAnyAnnotatedClass = hasAny C.annotationClasses
 
-    process :: [T.Text] -> T.Text -> Inline -> Inline
+    process :: [T.Text] -> T.Text -> Inline -> (Inline, Bool)
     process classes url x
-      | hasAnyAnnotatedClass classes = x
+      | hasAnyAnnotatedClass classes = (x, False)
       | otherwise = processLink md url x
 
-    processLink :: Metadata -> T.Text -> Inline -> Inline
+    processLink :: Metadata -> T.Text -> Inline -> (Inline, Bool)
     processLink metadatadb url x =
         let canonicalUrl = linkCanonicalize $ T.unpack url
          -- NOTE: we do not implement any blacklists or exclusion here, but defer it to the Metadata database, which will or will not have a Nothing vs Just entry; so all that logic is handled by `linkDispatcherURL` creating them in the first place.
-        in if "/blog/" `isPrefixOf` canonicalUrl then x else
+        in if "/blog/" `isPrefixOf` canonicalUrl then (x, False) else
              case M.lookup canonicalUrl metadatadb of
                Nothing                     -> addID metadatadb Nothing x
                Just ("","","","",[],[],"") -> addID metadatadb Nothing x
                Just metadataItem           -> addID metadatadb (Just metadataItem)
                                                (addRecentlyChanged metadataItem $ addHasAnnotation metadataItem x)
-addID :: Metadata -> Maybe MetadataItem -> Inline -> Inline
+addID :: Metadata -> Maybe MetadataItem -> Inline -> (Inline, Bool)
 addID md maybeMetadataItem inline = case inline of
     (Link x@(anchor, classes, _) e (url, title)) ->
         if anchor == "" && "id-not" `notElem` classes
-            then Link (generateLinkID x maybeMetadataItem url) e (url, title)
-            else inline
+            then let (attr, origin) = generateLinkID x maybeMetadataItem url
+                 in (Link attr e (url, title), origin == FallbackID)
+            else (inline, False)
     (Image x@(anchor, classes, _) e (url, title)) ->
         if anchor == "" && "id-not" `notElem` classes
-            then Image (generateLinkID x maybeMetadataItem url) e (url, title)
-            else inline
+            then (Image (fst $ generateLinkID x maybeMetadataItem url) e (url, title), False)
+            else (inline, False)
     _ -> handleInvalidAddIDCall maybeMetadataItem inline
  where
-        generateLinkID :: (T.Text, [T.Text], [(T.Text, T.Text)]) -> Maybe MetadataItem -> T.Text -> (T.Text, [T.Text], [(T.Text, T.Text)])
-        generateLinkID ("", classs, kvs) maybeMetadataItem' url = case maybeMetadataItem' of
-            Nothing                            -> (generateID md (T.unpack url) "" "",       classs, kvs)
-            Just (_, author, date, _, _, _, _) -> (generateID md (T.unpack url) author date, classs, kvs)
+        generateLinkID :: Attr -> Maybe MetadataItem -> T.Text -> (Attr, IDOrigin)
+        generateLinkID ("", classs, kvs) maybeMetadataItem' url =
+            let (ident, origin) = case maybeMetadataItem' of
+                    Nothing                            -> generateIDWithOrigin md (T.unpack url) "" ""
+                    Just (_, author, date, _, _, _, _) -> generateIDWithOrigin md (T.unpack url) author date
+            in ((ident, classs, kvs), origin)
         -- if it has an ID already, avoid overriding?
-        generateLinkID a _ _ = a
+        generateLinkID a _ _ = (a, NonFallbackID)
 
         handleInvalidAddIDCall :: Maybe MetadataItem -> Inline -> a
         handleInvalidAddIDCall maybeMetadataItemBad inlineBad = error $

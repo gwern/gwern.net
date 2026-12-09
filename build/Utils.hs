@@ -32,7 +32,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import Text.Pandoc (def, nullAttr, nullMeta, runPure,
                     writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, readMarkdown, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), topDown, writeHtml5String)
 import Text.Pandoc.Walk (walk)
-import Text.HTML.TagSoup (Tag(..), parseTags)
+import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
 import Unique (isUniqueList)
 
 import System.Random (randomRIO)
@@ -218,6 +218,20 @@ toMarkdownFromMarkdown abst = let clean = runPure $ do
 simplifiedHTMLString :: String -> String
 simplifiedHTMLString arg = trim $ T.unpack $ simplified $ parseRawBlock nullAttr (RawBlock (Text.Pandoc.Format "html") (T.pack arg))
 
+-- Native metadata can mix rich HTML with literal angle-bracket URLs. Only
+-- flatten complete HTML: the raw-block guard would otherwise discard the whole
+-- value. For ambiguous fragments, preserve their text (including angle brackets)
+-- and decode entities once; the caller still must escape the resulting value.
+plainHTMLMetadata :: String -> String
+plainHTMLMetadata = preserveHTMLMetadata simplifiedHTMLString
+
+-- Apply the same preservation rule to other native metadata renderers (eg.
+-- Unicode-styled Markdown) without changing their handling of complete markup.
+preserveHTMLMetadata :: (String -> String) -> String -> String
+preserveHTMLMetadata render html
+  | balancedHTMLFragment (T.pack html) = render html
+  | otherwise = innerText $ parseTags $ replace "<" "&lt;" html
+
 -- HACK: this is a workaround for an edge-case: Pandoc reads complex tables as 'grid tables', which then, when written using the default writer options, will break elements arbitrarily at newlines (breaking links in particular). We set the column width *so* wide that it should never need to break, and also enable 'reference links' to shield links by sticking their definition 'outside' the table. See <https://github.com/jgm/pandoc/issues/7641>.
 -- This also gives us somewhat cleaner HTML by making Pandoc not insert '\n'.
 safeHtmlWriterOptions :: Text.Pandoc.WriterOptions
@@ -267,8 +281,11 @@ isHTMLVoidTag name = map toLower name `elem`
 -- includes block containers and list/table children; it is not an HTML validator.
 wrapInlineHTMLInParagraph :: String -> String
 wrapInlineHTMLInParagraph html
-  | all isSpace html || any blockElement (parseTags html) = html
+  | all isSpace html || containsHTMLBlockElement html = html
   | otherwise = "<p>" ++ html ++ "</p>"
+
+containsHTMLBlockElement :: String -> Bool
+containsHTMLBlockElement = any blockElement . parseTags
   where
     blockElement (TagOpen name _) = map toLower name `elem`
       [ "address", "article", "aside", "blockquote", "caption", "col", "colgroup"
@@ -312,13 +329,43 @@ wrapInParagraphs = walk wrapBlocks
     go depth (block@(RawBlock (Format "html") html) : blocks) =
       block : go (foldl paragraphDepth depth (parseTags $ T.unpack html)) blocks
     go depth (Plain inlines : blocks)
-      | depth == 0 = Para inlines : go depth blocks
+      | depth == 0 = promoteRawBlocks Para inlines ++ go depth blocks
+    go depth (Para inlines : blocks)
+      | depth == 0 = promoteRawBlocks Para inlines ++ go depth blocks
     go depth (block : blocks) = block : go depth blocks
     paragraphDepth depth (TagOpen name _)
       | map toLower name == "p" = depth + 1
     paragraphDepth depth (TagClose name)
       | map toLower name == "p" = max 0 (depth - 1)
     paragraphDepth depth _ = depth
+
+    -- Raw-inline syntax (`<figure>...</figure>`{=HTML}) does not make a flow
+    -- element legal inside <p>. Promote only complete direct fragments, without
+    -- parsing/re-serializing their audio/video elements or crossing inline
+    -- formatting boundaries. Split any surrounding prose into sibling paragraphs.
+    promoteRawBlocks constructor inlines
+      | not (all completeRawHTML inlines) = [constructor inlines]
+      | otherwise = case break isRawBlock inlines of
+          (_, []) -> [constructor inlines]
+          (before, RawInline format html : after) ->
+            paragraph before ++ [RawBlock format html] ++
+            if all inlineSpace after then [] else promoteRawBlocks constructor after
+          _ -> error "Utils.wrapInParagraphs: expected RawInline after isRawBlock"
+      where
+        paragraph [] = []
+        paragraph xs | all inlineSpace xs = []
+                     | otherwise = [constructor xs]
+        inlineSpace Space = True
+        inlineSpace SoftBreak = True
+        inlineSpace LineBreak = True
+        inlineSpace _ = False
+    completeRawHTML (RawInline (Format format) html)
+      | map toLower (T.unpack format) == "html" = balancedHTMLFragment html
+    completeRawHTML _ = True
+    isRawBlock (RawInline (Format format) html) =
+      map toLower (T.unpack format) == "html" &&
+      containsHTMLBlockElement (T.unpack html) && balancedHTMLFragment html
+    isRawBlock _ = False
 
 -- WARNING: this is deliberately `readHtml`, even though that will erase some forms of HTML constructs when Pandoc reads it,
 -- because `readMarkdown`, while more permissive in that respect, results in *other* forms of breakage, apparently linked to lingering Raw* blocks
@@ -568,8 +615,9 @@ putStrStdErr :: String -> IO ()
 putStrStdErr = hPutStr stderr
 
 -- Repeatedly apply `f` to an input until the input stops changing. 'Show' constraint is required for better error reporting on the occasional infinite loop, and 'Ord' constraint is required for easy duplicate-checking via Sets. (If necessary, this could be removed with the Floyd tortoise-and-hare cycle detector <https://en.wikipedia.org/wiki/Cycle_detection#Floyd%27s_tortoise_and_hare>, although that is more complicated & probably a bit slower for our uses.)
--- Note: set to 5000 iterations by default. However, if you are using a list of _n_ simple rewrite rules, the limit can be set a priori to _n_+1 rewrites
--- as any more than that implies a cycle/infinite-loop.
+-- A deterministic lookup in a finite table of n whole keys needs at most n
+-- substitutions before it stabilizes or repeats a key. Infix rewrites have no
+-- such bound: aa → a may take many passes even with only one rule.
 fixedPoint :: (Show a, Eq a, Ord a) => (a -> a) -> a -> a
 fixedPoint = fixedPoint' 5000 S.empty
  where

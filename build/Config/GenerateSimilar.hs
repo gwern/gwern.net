@@ -18,6 +18,10 @@ maximumLength = 32700
 minimumSuggestions :: Int
 minimumSuggestions = 3
 
+-- Private derived data; Hakyll copies metadata/** to the public site.
+cacheDirectory :: FilePath
+cacheDirectory = ".similar-rankings"
+
 embeddingsPath :: String
 embeddingsPath = "metadata/embeddings.bin"
 

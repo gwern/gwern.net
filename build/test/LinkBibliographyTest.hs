@@ -1,0 +1,90 @@
+module Main (main) where
+
+import Control.Exception (bracket, bracket_)
+import GHC.IO.Handle (hDuplicate, hDuplicateTo)
+import System.IO (SeekMode(AbsoluteSeek), hClose, hFlush, hSeek, stderr)
+import Control.Monad (forM_, unless)
+import Data.List (isInfixOf)
+import Data.Time.Clock (addUTCTime)
+import qualified Data.Map.Strict as M
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
+import System.Directory (createDirectoryIfMissing, doesFileExist, getModificationTime, setModificationTime, removeFile, withCurrentDirectory)
+import Network.HTTP (urlEncode)
+import System.FilePath ((</>), takeDirectory)
+import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
+
+import LinkBacklink (getLinkBibLink)
+import qualified LinkBibliography as Bib
+
+main :: IO ()
+main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir $ do
+  let page = "/x/foo"
+      item abstract = ("", "", "", "", [], [], abstract)
+      source = "x/foo.md"
+      file = fst $ getLinkBibLink page
+      run = Bib.writeBibliographies True M.empty
+      md = M.singleton page (item "")
+      self = ["#notes", "/x/foo#notes.1", "foo", "./foo", "../x/foo", "?v=2",
+              "https://gwern.net/x/foo", "//gwern.net/x/foo#notes", "http://gwern.net:80/x/foo"]
+      other = ["/x/foobar", "/x/foo/bar", "/x/file.pdf#part", "https://gwern.net.example/x/foo"]
+      parser = Bib.isEssaySelfLink (Bib.essayReference page)
+      assert ok msg = unless ok (fail msg)
+      checkFile path wanted = doesFileExist path >>= \v -> assert (v == wanted) path
+  forM_ self $ \u -> assert (parser u) ("self: " ++ u)
+  forM_ other $ \u -> assert (not (parser u)) ("distinct: " ++ u)
+  forM_ ["/file.pdf#one", "https://example.org/foo"] $ \u ->
+    assert (not (Bib.isEssaySelfLink (Bib.essayReference u) (takeWhile (/= '#') u ++ "#two"))) u
+  assert (Bib.essaySourcePath "https://gwern.net/x/café#section" == "x/café.md") "Unicode source"
+  createDirectoryIfMissing True (takeDirectory source)
+  writeFile source $ unlines ["[a](/x/foobar) [b](foo/bar) [c](/x/file.pdf#part)",
+                              "[s](./foo#notes) [s](https://gwern.net/x/foo#one)"]
+  run md
+  html <- T.unpack <$> TIO.readFile file
+  forM_ (take 3 other) $ \u -> assert (("href=\"" ++ u ++ "\"") `isInfixOf` html) ("missing link " ++ u)
+  assert (not ("foo#notes" `isInfixOf` html || "foo#one" `isInfixOf` html)) "retained self"
+  writeFile source "[a](/x/foobar)"
+  -- A newly installed generator can rebuild older inputs on demand.
+  modified <- getModificationTime source
+  setModificationTime file (addUTCTime 86400 modified)
+  Bib.writeBibliographies False M.empty md
+  checkFile file True
+  run md
+  checkFile file False
+  let pdf = "/file.pdf#one"
+      pdfFile = fst $ getLinkBibLink pdf
+      full = "<p><a href='/file.pdf#two'>a</a> <a href='/x/b'>b</a> <a href='/x/c'>c</a></p>"
+  run (M.singleton pdf (item full))
+  checkFile pdfFile True
+  run (M.singleton pdf (item ""))
+  checkFile pdfFile False
+  writeFile file "last known bibliography"
+  removeFile source
+  warns "missing essay source" (run md)
+  checkFile file True
+  -- Two annotations collide under the old 246-character truncation.
+  -- A leftover from that format has no recoverable owner.
+  let prefix = "https://example.org/" ++ replicate 250 'q'
+      keyA = prefix ++ "1"
+      keyB = prefix ++ "2"
+      fileA = fst $ getLinkBibLink keyA
+      fileB = fst $ getLinkBibLink keyB
+      legacy = takeDirectory fileA </> (take 246 (urlEncode keyA) ++ ".html")
+      markerA = "/marker-a"
+      markerB = "/marker-b"
+      bibliography marker = item ("<p><a href='/x/b'>b</a> <a href='/x/c'>c</a> <a href='" ++ marker ++ "'>marker</a></p>")
+      both = M.fromList [(keyA, bibliography markerA), (keyB, bibliography markerB)]
+  writeFile legacy "ambiguous historical fragment"
+  assert (fileA == legacy && fileB == legacy) "Expected the unchanged shared filename protocol"
+  warns "Ambiguous bibliography file" (run both)
+  warns "Ambiguous bibliography file" (run (M.insert keyA (item "") both))
+  saved <- readFile legacy
+  assert (saved == "ambiguous historical fragment") "Modified an unowned, truncated output"
+
+warns :: String -> IO () -> IO ()
+warns message action = withSystemTempFile "bibliography-stderr" $ \_ handle ->
+  bracket (hDuplicate stderr) hClose $ \original -> do
+    bracket_ (hDuplicateTo handle stderr) (hFlush stderr >> hDuplicateTo original stderr) action
+    hSeek handle AbsoluteSeek 0
+    diagnostic <- TIO.hGetContents handle
+    unless (T.pack message `T.isInfixOf` diagnostic) $ fail ("Missing diagnostic: " ++ message)

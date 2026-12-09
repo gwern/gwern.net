@@ -364,31 +364,37 @@ import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline,
 import Text.Pandoc.Walk (walk)
 
 import qualified Data.Text as T (Text, append, intercalate, isPrefixOf, length, pack, strip, take, unlines, unpack)
-import qualified Data.Text.IO as TIO (readFile)
+import qualified Data.Text.IO as TIO (hPutStr, readFile)
 
 import Control.Monad (foldM)
+import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
+import qualified Data.ByteString.Base16 as Base16 (encode)
+import qualified Data.ByteString.Char8 as BS8 (unpack)
+import GHC.Float (castDoubleToWord64)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Binary as DB (decodeFileOrFail, encodeFile)
+import qualified Data.Binary as DB (Binary, decodeFileOrFail, encode, encodeFile)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import Data.List (foldl', intercalate, sort, sortBy, (\\))
-import qualified Data.Map.Strict as M (difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
+import Data.List (foldl', intercalate, sort, sortBy, stripPrefix, (\\))
+import qualified Data.Map.Strict as M (null, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
 import Data.Maybe (catMaybes, fromJust, mapMaybe)
 import Data.Ord (comparing)
-import qualified Data.Set as S (fromList, member, notMember, Set)
+import qualified Data.Set as S (fromList, member, notMember, Set, union)
 import qualified Data.Vector as V (empty, foldl', fromList, imap, length, null, toList, (!), Vector)
-import qualified Data.Vector.Unboxed as VU (ifoldl', fromList, length, map, null, unsafeIndex, Vector)
+import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
 import Network.HTTP (urlEncode)
-import System.Directory (doesFileExist, removeFile, renameFile)
+import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
+import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile, renameFile)
 import System.Exit (ExitCode(ExitFailure))
-import System.FilePath (takeBaseName)
-import System.IO.Temp (emptySystemTempFile)
+import System.FilePath (takeBaseName, (</>))
+import System.IO (IOMode(AppendMode), hClose, withFile)
+import System.IO.Temp (emptySystemTempFile, withTempFile)
 import Text.Read (readMaybe)
 import Text.Show.Pretty (ppShow)
 
 import Data.FileStore.Utils (runShellCommand)
 import System.GlobalLock as GL (lock)
 
-import LinkBacklink (Backlinks, getForwardLinks, getSimilarLink)
+import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLink)
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
@@ -398,7 +404,7 @@ import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
 import Utils (anyPrefixT, deleteMany, kvDOI, printRed, replace, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
-import qualified Config.GenerateSimilar as C (bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
+import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
 
 --------------------------------------------------------------------------------
@@ -801,18 +807,42 @@ nearestRowKWith pathOK ix k q
   | k <= 0 = []
   | otherwise = topKToList $ V.foldl' step emptyTopK (eiRows ix)
  where
-  step !acc r =
-    case scoreRow r of
-      Nothing  -> acc
-      Just hit -> insertTopK k hit acc
+  step !acc r = maybe acc (\hit -> insertTopK k hit acc) (scoreNeighbor pathOK q r)
 
-  scoreRow r
-    | erPath r == erPath q = Nothing
-    | not (pathOK $ erPath r) = Nothing
-    | otherwise =
-        case rowDistance q r of
-          Nothing -> Nothing
-          Just d  -> Just (erPath r, d)
+scoreNeighbor :: (FilePath -> Bool) -> EmbeddingRow -> EmbeddingRow -> Maybe (FilePath, Double)
+scoreNeighbor pathOK q r
+  | erPath r == erPath q || not (pathOK $ erPath r) = Nothing
+  | otherwise = (erPath r,) <$> rowDistance q r
+
+type Neighbors = [(FilePath, Double)]
+type CorpusStamp = M.Map FilePath String
+
+-- Track exactly the normalized vector, model and candidate eligibility used
+-- in scoring. An embedding edited by a separate --only-embed run is visible.
+corpusStamp :: EmbeddingIndex -> CorpusStamp
+corpusStamp ix = M.fromList
+  [(erPath r, sha256 (erModel r, C.blackList (erPath r), map castDoubleToWord64 (VU.toList $ erVec r)))
+  | r <- V.toList $ eiRows ix]
+
+-- Prepare the changes once for the whole batch. A changed winner may reveal
+-- any previously discarded runner-up. If every old winner is intact, only
+-- added/modified candidates can displace one of them. Symmetric distances
+-- do not imply symmetric top-k membership.
+incrementalLookups :: Int -> EmbeddingIndex -> CorpusStamp -> CorpusStamp
+                   -> FilePath -> Maybe Neighbors -> Neighbors
+incrementalLookups k ix old new = lookupOne
+ where
+  additions = M.keysSet $ M.differenceWith changed new old
+  affected = S.union additions (M.keysSet $ M.difference old new)
+  changed a b = if a == b then Nothing else Just a
+  candidates = filter (\r -> S.member (erPath r) additions) (V.toList $ eiRows ix)
+  lookupOne p (Just prev)
+    | S.notMember p affected && all ((`S.notMember` affected) . fst) prev =
+      case rowByPath ix p of
+        Nothing -> []
+        Just q -> let added = mapMaybe (scoreNeighbor (not . C.blackList) q) candidates
+                  in take k (sortNeighbors $ prev ++ added)
+  lookupOne p _ = lookupPathK ix k p
 
 data TopK = TopK
   { tkSize  :: !Int
@@ -1038,7 +1068,7 @@ singleShotRecommendations html = do
 similaritemExistsP :: String -> IO Bool
 similaritemExistsP = doesFileExist . fst . getSimilarLink
 
--- opposite of writeOutMatch: we delete the on-disk version to force a rebuild. This may be to clean up in general, or it may be because a new item got embedded & turned out to be a similar-hit, and since distance is reciprocal, we want to rebuild *both*. Deleting on-disk is an easy way to force a rebuild using the existing logic.
+-- Explicitly drop the named fragments; the next ranking run restores eligible outputs.
 expireMatches :: [String] -> IO ()
 expireMatches = mapM_ (removeFile . fst . getSimilarLink)
 
@@ -1046,7 +1076,10 @@ expireMatches = mapM_ (removeFile . fst . getSimilarLink)
 --
 -- The input paths should already be selected and, if desired, seriated.
 writeOutMatch :: Metadata -> Backlinks -> (String, [String]) -> IO ()
-writeOutMatch md bdb (p, matches) =
+writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
+
+writeOutMatchWithLinks :: Metadata -> (FilePath -> Bool) -> (String, [String]) -> IO ()
+writeOutMatchWithLinks md linked (p, matches) =
   if length matches < C.minimumSuggestions
     then printGreen ("GS.writeOutMatch: skipping " ++ p)
     else case M.lookup p md of
@@ -1054,21 +1087,29 @@ writeOutMatch md bdb (p, matches) =
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst) -> do
-        let similarLinksHtmlFragment = generateMatches md bdb False p abst matches
-            f = take 274 $ "metadata/annotation/similar/" ++ urlEncode p ++ ".html"
+        let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
+            f = fst $ getSimilarLink p
         writeUpdatedFile "similar" f similarLinksHtmlFragment
         putStrLn $ "Wrote: " ++ p ++ " (" ++ f ++ ")"
 
 generateMatches :: Metadata -> Backlinks -> Bool -> String -> String -> [String] -> T.Text
-generateMatches _  _   _          _ _    []      = ""
-generateMatches md bdb singleShot p abst matches =
-  let p' = T.pack p
-      -- we don't want to provide as a 'see also' a link already in the annotation, of course, so we need to pull them out & filter by:
-      alreadyLinkedAbstract  = extractLinks False $ T.pack abst
-      alreadyLinkedBody      = if p == "" then [] else getForwardLinks bdb p'
-      alreadyLinkedBacklinks = maybe [] (concatMap snd) (M.lookup p' bdb)
-      alreadyLinked = [p'] ++ alreadyLinkedAbstract ++ alreadyLinkedBody ++ alreadyLinkedBacklinks
-      matchesPruned = filter (\p2 -> T.pack p2 `notElem` alreadyLinked) matches
+generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandidate bdb p) singleShot p
+
+linkedCandidate :: Backlinks -> FilePath -> FilePath -> Bool
+linkedCandidate bdb p = (\candidate -> S.member (T.pack candidate) linked)
+ where
+  target = T.pack p
+  forward = if null p then [] else getForwardLinks bdb target
+  -- Local essay anchors also identify their source page; external/file
+  -- fragments retain their separate annotation identities.
+  reverseLinks = maybe [] (concatMap (concatMap forwardCallerKeys . snd)) (M.lookup target bdb)
+  linked = S.fromList (forward ++ reverseLinks)
+
+generateMatchesWithLinks :: Metadata -> (FilePath -> Bool) -> Bool -> String -> String -> [String] -> T.Text
+generateMatchesWithLinks _ _ _ _ _ [] = ""
+generateMatchesWithLinks md linked singleShot p abst matches =
+  let inAbstract = S.fromList $ extractLinks False (T.pack abst)
+      matchesPruned = [h | h <- matches, h /= p, not (linked h), S.notMember (T.pack h) inAbstract]
 
       similarItems = filter (not . null) $ map (generateItem md) matchesPruned
       googleScholar = case M.lookup p md of
@@ -1158,24 +1199,66 @@ writeListName :: ListName -> IO ()
 writeListName = writeUpdatedFile "listname" "metadata/listname.hs" . T.pack . ppShow .
   map (\(fs, nick) -> (sort fs, nick)) . filter (\(_, nick) -> nick /= "") . M.toList
 
--- what was the sort-by-magic list generated previously for a list of URLs? quick DB letting us look up cached magic-sorts:
-type ListSortedMagicList = [(S.Set FilePath, [FilePath])]
-type ListSortedMagic = M.Map (S.Set FilePath) [FilePath]
+-- A seriation depends on the seed, the order of unembedded URLs, and the
+-- actual vectors of all embedded candidates. Dates and embedded prose do not
+-- enter the distance calculation. Invalidate on algorithm changes via version.
+type ListSortedMagic = M.Map String [FilePath]
+
+sha256 :: DB.Binary a => a -> String
+sha256 = BS8.unpack . Base16.encode . SHA256.hashlazy . DB.encode
+
+-- Share model/vector fingerprints and path lookup across directory workers.
+-- Tuple fields stay lazy, so vectors unused by every request are not hashed.
+type SeriationIndex = M.Map FilePath (Embedding, String)
+
+prepareSeriation :: Embeddings -> SeriationIndex
+prepareSeriation es = M.fromList
+  [(p, (e, sha256 (model, map castDoubleToWord64 xs))) | e@(p,_,_,model,xs) <- es]
+
+seriationInputs :: SeriationIndex -> FilePath -> [FilePath] -> (String, Embeddings)
+seriationInputs index seed paths = (key, local)
+ where
+  ordered = nubOrd (seed : paths)
+  found = [(p, M.lookup p index) | p <- ordered]
+  key = sha256 [(p, snd <$> entry) | (p,entry) <- found]
+  local = [e | (_,Just (e,_)) <- found]
+
+seriationVersion :: String
+seriationVersion = "SeriationCacheV2\n"
+
+decodeListSortedMagic :: String -> ListSortedMagic
+decodeListSortedMagic "" = M.empty
+decodeListSortedMagic ls = case stripPrefix seriationVersion ls of
+  Just rows -> M.fromList (read rows)
+  Nothing -> case readMaybe ls :: Maybe [(S.Set FilePath, [FilePath])] of
+    Just _ -> M.empty -- v1 stored only the unordered set. No safe hits to migrate.
+    Nothing -> error "GenerateSimilar.readListSortedMagic: unrecognized cache format"
 
 readListSortedMagic :: IO ListSortedMagic
-readListSortedMagic = do
-  CM.cd
+readListSortedMagic = CM.cd >> readSeriationCache
+
+-- Relative to the site's root. Keep paths relative here so independent
+-- processes can exercise the real read/merge/replace protocol in a fixture.
+readSeriationCache :: IO ListSortedMagic
+readSeriationCache = do
   let p = "metadata/listsortedmagic.hs"
   exists <- doesFileExist p
-  if not exists
-    then return M.empty
-    else do
-      ls <- fmap T.unpack $ TIO.readFile p
-      return $ if ls == "" then M.empty else M.fromList (read ls :: ListSortedMagicList)
+  if exists then decodeListSortedMagic . T.unpack <$> TIO.readFile p else return M.empty
 
-writeListSortedMagic :: ListSortedMagic -> IO ()
-writeListSortedMagic x = CM.cd >>
-  writeUpdatedFile "listsortedmagic" "metadata/listsortedmagic.hs" (T.pack $ ppShow $ nubOrd $ M.toList x)
+storeSeriation :: String -> [FilePath] -> IO [FilePath]
+storeSeriation key paths = withCacheLock $ do
+  createDirectoryIfMissing True C.cacheDirectory
+  withFile (C.cacheDirectory </> "seriation.lock") AppendMode $ \lockHandle -> do
+    hLock lockHandle ExclusiveLock
+    cache <- readSeriationCache
+    case M.lookup key cache of
+      Just cached -> return cached
+      Nothing -> withTempFile "metadata" "listsortedmagic.tmp" $ \tmp handle -> do
+        let updated = M.insert key paths cache
+        TIO.hPutStr handle (T.pack $ seriationVersion ++ ppShow (M.toList updated))
+        hClose handle
+        renameFile tmp "metadata/listsortedmagic.hs"
+        return paths
 
 sortTagByTopic :: Metadata -> String -> IO [FilePath]
 sortTagByTopic md tag = do
@@ -1209,11 +1292,15 @@ sortSimilarsStartingWithNewestWithTagEdb
   -> String
   -> [(FilePath, MetadataItem)]
   -> IO [(String, [(FilePath, MetadataItem)])]
-sortSimilarsStartingWithNewestWithTagEdb _   _   _      _  _         []     = return []
-sortSimilarsStartingWithNewestWithTagEdb _   _   _      _  _         [a]    = return [("", [a])]
-sortSimilarsStartingWithNewestWithTagEdb _   _   _      _  _         [a, b] = return [("", [a]), ("", [b])]
-sortSimilarsStartingWithNewestWithTagEdb edb ldb sortDB md parentTag items = do
-  lists <- sortSimilarsStartingWithNewestEdb edb md sortDB items
+sortSimilarsStartingWithNewestWithTagEdb = sortWithTagPrepared . prepareSeriation
+
+sortWithTagPrepared :: SeriationIndex -> ListName -> ListSortedMagic -> Metadata -> String
+                    -> [(FilePath, MetadataItem)] -> IO [(String, [(FilePath, MetadataItem)])]
+sortWithTagPrepared _ _ _ _ _ [] = return []
+sortWithTagPrepared _ _ _ _ _ [a] = return [("", [a])]
+sortWithTagPrepared _ _ _ _ _ [a, b] = return [("", [a]), ("", [b])]
+sortWithTagPrepared index ldb sortDB md parentTag items = do
+  lists <- sortNewestPrepared index md sortDB items
   (result, _) <- foldM (processWithBlacklistAccumulator ldb) ([], []) lists
   return result
  where
@@ -1266,18 +1353,15 @@ sortSimilarsStartingWithNewestEdb
   -> ListSortedMagic
   -> [(FilePath, MetadataItem)]
   -> IO [[(FilePath, MetadataItem)]]
-sortSimilarsStartingWithNewestEdb _   _  _      []     = return []
-sortSimilarsStartingWithNewestEdb _   _  _      [a]    = return [[a]]
-sortSimilarsStartingWithNewestEdb _   _  _      [a, b] = return [[a, b]]
-sortSimilarsStartingWithNewestEdb edb md sortDB items = do
-  let edbDB = M.fromList $
-        map ((\ (a, b, c, d, e) -> (a, (b, c, d, e))) . stripEmbedding) edb
+sortSimilarsStartingWithNewestEdb = sortNewestPrepared . prepareSeriation
 
-      md' = M.restrictKeys md $
-        S.fromList $
-        filter (`M.member` edbDB) $
-        map fst items
-
+sortNewestPrepared :: SeriationIndex -> Metadata -> ListSortedMagic -> [(FilePath, MetadataItem)]
+                   -> IO [[(FilePath, MetadataItem)]]
+sortNewestPrepared _ _ _ [] = return []
+sortNewestPrepared _ _ _ [a] = return [[a]]
+sortNewestPrepared _ _ _ [a,b] = return [[a,b]]
+sortNewestPrepared index md sortDB items = do
+  let md' = M.restrictKeys md $ S.fromList [p | (p,_) <- items, M.member p index]
       mdlSorted =
         LinkMetadata.sortItemPathDate $
         map (\(f, i) -> (f, (i, ""))) $
@@ -1288,8 +1372,9 @@ sortSimilarsStartingWithNewestEdb edb md sortDB items = do
     else do
       let paths = M.keys md'
           newest = fst $ head mdlSorted
-      pathsSorted <- sortSimilars edb sortDB newest paths
-      let pathsSorted' = clusterIntoSublist edb pathsSorted
+      pathsSorted <- sortPrepared index sortDB newest paths
+      let local = [e | p <- pathsSorted, Just (e,_) <- [M.lookup p index]]
+          pathsSorted' = clusterIntoSublist local pathsSorted
       return $ map (`restoreAssoc` items) pathsSorted'
  where
   restoreAssoc :: Eq a => [a] -> [(a, b)] -> [(a, b)]
@@ -1318,34 +1403,26 @@ withCacheLock :: IO a -> IO a
 withCacheLock = GL.lock
 
 sortSimilars :: Embeddings -> ListSortedMagic -> FilePath -> [FilePath] -> IO [FilePath]
-sortSimilars _ _ _ []    = return []
-sortSimilars _ _ _ [a]   = return [a]
-sortSimilars _ _ "" _    = error "sortSimilars given an invalid seed!"
-sortSimilars [] _ _ _    = error "sortSimilars given empty embeddings database!"
-sortSimilars edb sortDB seed paths = do
+sortSimilars = sortPrepared . prepareSeriation
+
+sortPrepared :: SeriationIndex -> ListSortedMagic -> FilePath -> [FilePath] -> IO [FilePath]
+sortPrepared _ _ _ []    = return []
+sortPrepared _ _ _ [a]   = return [a]
+sortPrepared _ _ "" _    = error "sortSimilars given an invalid seed!"
+sortPrepared index _ _ _ | M.null index = error "sortSimilars given empty embeddings database!"
+sortPrepared index sortDB seed paths = do
   let paths' = filter (/= seed) paths
-      newKey = S.fromList (seed : paths')
+      (newKey, edbLocal) = seriationInputs index seed paths'
 
   case M.lookup newKey sortDB of
     Just cached ->
       return cached
 
     Nothing -> do
-      let edbDB = M.fromList $ map (\e@(a, _, _, _, _) -> (a, e)) edb
-          edbLocal = map snd $ M.toList $ M.restrictKeys edbDB newKey
-          ix = embeddings2Index edbLocal
+      let ix = embeddings2Index edbLocal
           paths'' = seriateGreedy ix paths' seed
 
-      withCacheLock $ do
-        sortDB' <- readListSortedMagic
-        case M.lookup newKey sortDB' of
-          Just cached ->
-            return cached
-
-          Nothing -> do
-            let sortDB'' = M.insert newKey paths'' sortDB'
-            writeListSortedMagic sortDB''
-            return paths''
+      CM.cd >> storeSeriation newKey paths''
 
 -- | Some lists, like backlinks, may contain URLs without embeddings. Sort only
 -- embedded hits; append unembedded hits in their input order. The seed/target is
@@ -1536,6 +1613,40 @@ generateSimilarTest =
 
   , ("'lookupLocalK' missing local path returns no results",
       lookupLocalK toyLocalDistances 10 toyMissing == [])
+
+  , ("seriation key distinguishes seeds and unembedded input order",
+      let key seed ps = fst $ seriationInputs (prepareSeriation toyEmbeddings) seed ps
+      in key toyA [toyB, toyMissing, toyQuery] /= key toyB [toyA, toyMissing, toyQuery]
+         && key toyA [toyB, toyMissing, toyQuery] /= key toyA [toyB, toyQuery, toyMissing])
+
+  , ("seriation key includes model, vector changes and newly embedded candidates",
+      let key extra = fst $ seriationInputs (prepareSeriation $ toyEmbeddings ++ extra) toyA [toyB, toyMissing]
+          row p m xs = [toyEmbedding p m xs]
+      in all ((/= key []) . key) [row toyB toyOtherModelName [0.8,0.6],
+                                  row toyB toyModel [0.1,0.9], row toyMissing toyModel [1,0]]
+         && key [] == key (row toyQuery toyModel [1,0]))
+
+  , ("legacy seriation keys are cold; current keys round-trip",
+      M.null (decodeListSortedMagic $ show [(S.fromList [toyA,toyB], [toyB,toyA])]) &&
+      decodeListSortedMagic (seriationVersion ++ show [("abc" :: String, [toyB,toyA])])
+        == M.fromList [("abc", [toyB,toyA])])
+
+  , ("incremental top-k equals full lookup after non-reciprocal insert, move, delete and model change",
+      let unit deg = [cos (deg*pi/180), sin (deg*pi/180)]
+          base = [toyEmbedding p toyModel (unit d) | (p,d) <- [(toyA,22),(toyB,-1),(toyD,90)]]
+          insert = toyEmbedding toyC toyModel (unit 0) : base
+          moved = insert ++ [toyEmbedding toyC toyModel (unit 89)]
+          removed = filter (\(p,_,_,_,_) -> p /= toyB) insert
+          otherModel = insert ++ [toyEmbedding toyC toyOtherModelName (unit 0)]
+          compareBatch (prev, next) =
+            let ix = embeddings2Index prev
+                ix' = embeddings2Index next
+                refresh = incrementalLookups 1 ix' (corpusStamp ix) (corpusStamp ix')
+            in all (\q -> refresh q (lookupPathK ix 1 q <$ rowByPath ix q) == lookupPathK ix' 1 q)
+                   (M.keys $ eiByPath ix')
+          fresh = embeddings2Index insert
+      in map fst (lookupPathK fresh 1 toyA) == [toyC] && map fst (lookupPathK fresh 1 toyC) == [toyB]
+          && all compareBatch [(base,insert), (insert,moved), (insert,removed), (insert,otherModel)])
 
   , ("'seriateGreedy' starts with seed, walks nearest local neighbors, deduplicates, and appends unembedded paths",
       seriateGreedy toyIndex [toyD, toyMissing, toyC, toyB, toyA, toyB] toyA ==

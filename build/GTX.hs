@@ -118,6 +118,7 @@ import System.GlobalLock as GL (lock) -- global-lock
 import qualified Config.Misc as C (cd, root, todayDayString, yesterdayDayString, lateNight)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
+import Metadata.Edit (parseNakedKV)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
 import Utils (sed, printGreen, printRed, replace, writeUpdatedFile)
@@ -218,28 +219,9 @@ doiOrIDorKV mi s
              | head s == '[' = if last s == ']'
                                then validateKVList (read s)
                                else error $ "GTX.doiOrIDorKV: key-value parsing failed, field started with '[' like a valid KV, but did not end with ']' like it must. Input was: " ++ s ++ " : " ++ show mi
-             | otherwise     = let parts = words s
-                                   isDOI part = '/' `elem` part
-
-                                   -- Categorize each part
-                                   dois = filter isDOI parts
-                                   ids = filter isValidID parts
-
-                                   -- Check constraints
-                                   _ = if length parts > 2
-                                       then error $ "GTX.doiOrIDorKV: too many parts, expected at most 2 (one DOI and/or one ID): " ++ s ++ " : " ++ show mi
-                                       else ()
-                                   _ = if length dois > 1
-                                       then error $ "GTX.doiOrIDorKV: multiple DOIs found: " ++ s ++ " : " ++ show mi
-                                       else ()
-                                   _ = if length ids > 1
-                                       then error $ "GTX.doiOrIDorKV: multiple IDs found: " ++ s ++ " : " ++ show mi
-                                       else ()
-
-                                   -- Build the result
-                                   doiKVs = if null dois then [] else [("doi", head dois)]
-                                   idKVs = if null ids then [] else [("id", head ids)]
-                               in doiKVs ++ idKVs
+             | otherwise     = case parseNakedKV s of
+                                 Left message -> error $ "GTX.doiOrIDorKV: " ++ message ++ " : " ++ show mi
+                                 Right kvs -> validateKVList kvs
   where
     validateKVList :: [(String, String)] -> [(String, String)]
     validateKVList kvs =

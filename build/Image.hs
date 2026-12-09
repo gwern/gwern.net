@@ -38,6 +38,13 @@ isImageFilename "" = error "Image.isImageFilename: passed empty string as filepa
 isImageFilename i  = not ("http" `isPrefixOf` i) && -- we need to avoid doppelganger URLs like Wikimedia Commons where a '.jpg' or '.png' suffix is the HTML page *for* a file, but we also don't want to do IO to check arbitrary paths like 'doc/foo.jpg' for validity, so we just ignore anything starting with 'http' as that would have to be a hotlink and we avoid those to begin with
                      anySuffix (takeWhile (/='#') i) [".bmp", ".gif", ".ico", ".jpg", ".png", ".svg", ".xcf"]
 
+-- Resolve a raw thumbnail URL's filename without changing its metadata key or
+-- rendered URL. Strip the fragment before decoding: %23 can be a literal file
+-- character. Call only at URL-to-file boundaries, never on a decoded filename.
+-- Site-origin/leading-slash handling remains with the caller.
+thumbnailFilePath :: FilePath -> FilePath
+thumbnailFilePath = urlDecode . takeWhile (/='#')
+
 isVideoFilename :: FilePath -> Bool
 isVideoFilename "" = error "Image.isVideoFilename: passed empty string as filepath!"
 isVideoFilename i  = not ("http" `isPrefixOf` i) && anySuffix (takeWhile (/='#') i) [".mp4", ".webm", ".avi"] -- we support only 2 types of video on Gwern.net at present

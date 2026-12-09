@@ -10,71 +10,165 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool),
                     runPure, writeHtml5String,
                     Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
 import Text.Pandoc.Walk (walk)
-import qualified Data.Text as T (append, isInfixOf, head, pack, replace, unpack, tail, takeWhile, stripSuffix, Text)
+import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (readFile)
-import Data.List (isPrefixOf, isSuffixOf, sort, (\\))
-import Data.Maybe (fromMaybe)
-import qualified Data.Map.Strict as M (lookup, keys, elems, mapWithKey, traverseWithKey, fromListWith, union, filter) -- filterWithKey
-import System.Directory (createDirectoryIfMissing, doesFileExist, listDirectory)
+import Data.List (isSuffixOf, sort, (\\))
+import Data.Maybe (catMaybes, fromMaybe, mapMaybe)
+import qualified Data.Map.Strict as M
+import qualified Data.Set as S
+import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile, renameFile)
+import System.FilePath (normalise, (</>))
+import System.Environment (getArgs)
+import System.Exit (die)
+import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, hClose, openTempFile)
+import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
+import Control.Exception (bracket, onException)
+import Control.Monad (forM_, unless, when)
+import qualified Data.Binary as Binary
 import Network.HTTP (urlEncode)
 import Data.Containers.ListUtils (nubOrd)
-import Control.Monad (forM_, unless)
 
 import qualified Control.Monad.Parallel as Par (mapM)
 
 -- import Columns as C (listLength)
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
-import LinkMetadataTypes (Metadata, MetadataItem)
-import LinkBacklink (readBacklinksDB, writeBacklinksDB)
+import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute)
+import LinkBacklink (mergeBacklinkRows, getBackLink, readBacklinksDB, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
-import Utils (writeUpdatedFile, sed, anyPrefixT, anyInfix, anyPrefix, printGreen, printRed, safeHtmlWriterOptions)
+import Utils (writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
 
+-- stdin lists site-root-relative Markdown/HTML source filenames. The default
+-- replaces the listed files; a missing listed file is a deletion. --full takes
+-- a complete file list (omissions are deletions). GTX is always a full snapshot.
+-- A source page and its GTX entry can contribute the same edge. Keep only the
+-- file half in the private cache; deriving it from the combined DB is lossy.
+type FileEdges = M.Map FilePath [(T.Text, T.Text)]
+
+stateDir, fileCache :: FilePath
+stateDir = ".backlinks"
+fileCache = stateDir </> "file-edges-v1"
+
+pendingTargets :: FilePath
+pendingTargets = stateDir </> "pending-targets"
+
+-- Truncated filenames cannot identify which of several targets owns old HTML.
+-- Retain that uncertainty across graph/cache retirement until the filename
+-- protocol is migrated; never infer ownership from a remaining prefix match.
+protectedFragments :: FilePath
+protectedFragments = stateDir </> "protected-fragments"
+
 main :: IO ()
-main = do -- we read arguments from stdin using `getContents` in main'
+main = do
+  args <- getArgs
+  full <- case args of
+    [] -> pure False
+    ["--full"] -> pure True
+    _ -> die "usage: generateBacklinks [--full] < source-filenames"
   C.cd
-  createDirectoryIfMissing False "metadata/annotation/backlink/"
-  priorBacklinksN <- fmap length $ listDirectory "metadata/annotation/backlink/"
-  -- for uninteresting reasons probably due to a bad architecture, when the existing set of backlinks is deleted for a clean start, apparently you have to run generateBacklinks.hs twice...? So if we appear to be at a clean start, we run twice:
-  if priorBacklinksN > 0 then main' else (putStrLn ("Running main' twice due to clean start") >> main' >> main')
+  createDirectoryIfMissing True "metadata/annotation/backlink"
+  createDirectoryIfMissing True stateDir
+  -- The OS releases the lock on exit. Keep the file so writers lock the same inode.
+  bracket (openFile (stateDir </> "lock") AppendMode >>= handleToFd) closeFd $ \fd -> do
+    waitToSetLock fd (WriteLock, AbsoluteSeek, 0, 0)
+    generate full
 
-main' :: IO ()
-main' = do
-  bldb <- readBacklinksDB
+generate :: Bool -> IO ()
+generate full = do
+  old <- readBacklinksDB
   md <- readLinkMetadata
-  printGreen "Read databases."
-  -- check that all backlink targets/callers are valid:
-  let dotPageFy f = if '.' `elem` f then f else f++".md" -- all files have at least 1 period in them (for file extensions); a file missing periods must be a `.md` Markdown file, with the exception of tag pages which are auto-generated
-  let filesCheck = map (dotPageFy . takeWhile (/='#') . tail) $ nubOrd $
-        filter (\f -> not (anyInfix f ["/index","/link-bibliography/"])) $
-        filter ("/"`isPrefixOf`) $ map T.unpack $
-        M.keys bldb ++ concatMap snd (concat $ M.elems bldb)
-  forM_ filesCheck (\f -> do exist <- doesFileExist f
-                             unless exist $ printRed ("Backlinks: files annotation error: file does not exist? " ++ f))
-  printGreen "Finished checking that all targets/callers are valid & files exist."
+  fs <- fmap (nubOrd . filter sourceFile . map normalise . lines) getContents
+  cached <- doesFileExist fileCache
+  previous <- if full || not cached then pure M.empty else readCache fileCache
+  pending <- doesFileExist pendingTargets
+  interrupted <- if pending then readCache pendingTargets else pure S.empty
+  protectedExists <- doesFileExist protectedFragments
+  previouslyProtected <- if protectedExists then readCache protectedFragments else pure S.empty
+  changes <- Par.mapM scan fs
+  -- An existing file with no outgoing links still owns its public route. Only
+  -- a missing listed file should lose its entry in the source manifest.
+  let files = M.union (M.fromList $ catMaybes changes) (M.withoutKeys previous $ S.fromList fs)
+      annotations = concat [parseAnnotationForLinks (T.pack url) item | (url,item) <- M.toList md]
+      exact = full || cached || M.null old
+      touched = S.fromList [url | file <- fs, url <- [sourcePath (T.pack file), fileSourcePath file]]
+      -- The old reverse DB doesn't identify whether a local page/HTML edge was
+      -- contributed by a file or by its annotation. Until the first --full,
+      -- retain the unlisted local file candidates and refresh the other sources.
+      legacy = [(target, caller) | groups <- M.elems old, (target, callers) <- groups,
+                        caller <- callers, let path = truncateAnchors caller,
+                        "/" `T.isPrefixOf` path,
+                        S.notMember path touched]
+      edges = annotations ++ concat (M.elems files) ++ (if exact then [] else legacy)
+      graph = mergeBacklinkRows [(truncateAnchors t, [(t,[c])]) | (t,c) <- edges]
+      owners = M.fromListWith S.union [(path, S.singleton key) | key <- M.keys graph, path <- backlinkNames key]
+      collisions = M.filter ((> 1) . S.size) owners
+      colliding = S.unions $ M.elems collisions
+      protected = S.union previouslyProtected $ S.fromList [path | key <- S.toList colliding, path <- backlinkNames key]
+  unless (M.null collisions) $ printRed ("Ambiguous backlink fragment paths; preserving existing files and skipping owners: " ++ show (M.toList collisions))
+  -- Save protection before writing fragments or advancing their input cache.
+  -- A later run may no longer contain either owner of an ambiguous old file.
+  unless (protected == previouslyProtected) $ saveCache protectedFragments protected
+  unless exact $ printRed "Legacy backlinks: run generateBacklinks --full with the complete file list once to track file and GTX contributions independently."
+  -- Persist inputs before emitting derived artifacts. A retry can replay a
+  -- committed input change even if a renderer failed halfway through. Keep the
+  -- old public DB until cleanup succeeds, so obsolete paths are discoverable.
+  let sourcesByRoute = M.fromList [(fileSourcePath file, file) | file <- M.keys files]
+      localFiles = nubOrd [M.findWithDefault (if '.' `elem` file then file else file ++ ".md")
+                                             route sourcesByRoute
+                          | url <- M.keys graph ++ concatMap snd (concat $ M.elems graph)
+                          , let route = truncateAnchors url
+                          , Just relative <- [T.stripPrefix "/" route]
+                          , let file = T.unpack relative
+                          , not (anyInfix file ["/index","/link-bibliography/"])]
+  forM_ localFiles $ \file -> do
+    exists <- doesFileExist file
+    unless exists $ printRed ("Backlinks: local file does not exist: " ++ file)
+  let oldKeys = M.keysSet old
+      newKeys = M.keysSet graph
+      prior = S.union oldKeys interrupted
+      started = S.union interrupted (S.difference newKeys oldKeys)
+  unless (S.null started) $ saveCache pendingTargets started
+  when exact $ saveCache fileCache (files :: FileEdges)
+  mapM_ (uncurry $ writeOutCallers md) (M.toList $ M.withoutKeys graph colliding)
+  -- Some existing deployments used a different truncated writer filename.
+  -- Compare ownership by filename before removing either spelling.
+  let names keys = S.fromList [path | key <- S.toList keys, path <- backlinkNames key]
+  forM_ (S.toList $ names (S.difference prior newKeys) `S.difference` names newKeys `S.difference` protected) $ \file -> do
+    exists <- doesFileExist file
+    when exists $ removeFile file
+  writeBacklinksDB graph
+  when (pending || not (S.null started)) $ removeFile pendingTargets
+  where
+    sourceFile f = not (anyPrefix f ["/backlink/","#",".#"]) &&
+                   (".md" `isSuffixOf` f || ".html" `isSuffixOf` f)
+    scan f = do
+      exists <- doesFileExist f
+      if exists then do
+        edges <- parseFileForLinks (".md" `isSuffixOf` f) f
+        pure $ Just (f, edges)
+      else pure Nothing
 
-  -- if all are valid, write out:
-  _ <- M.traverseWithKey (writeOutCallers md) bldb -- traverseWithKey may cause a memory leak here
-  printGreen "Finished writeOutcallers."
+backlinkNames :: T.Text -> [FilePath]
+backlinkNames key =
+  [ fst $ getBackLink (T.unpack key)
+  , take 274 $ "metadata/annotation/backlink/" ++ urlEncode (T.unpack key) ++ ".html"
+  ]
 
-  -- parse all arguments & update backlink database:
-  fs <- fmap (filter (\f -> not (anyPrefix f ["/backlink/","#",".#"])) .  map (sed "^\\.\\/" "") . lines) Prelude.getContents
-  -- eg. ["2012-election.md","2014-spirulina.md","3-grenades.md","404.md","abortion.md","about.md","ab-test-indent.md","ab-test.md"]
+readCache :: Binary.Binary a => FilePath -> IO a
+readCache path = do
+  result <- Binary.decodeFileOrFail path
+  case result of
+    Left (_, reason) -> die $ "Invalid " ++ path ++ ": " ++ reason
+    Right value -> pure value
 
-  let markdown = filter (".md" `isSuffixOf`) fs
-  links1 <- Par.mapM (parseFileForLinks True) markdown
-  let html     = filter (".html" `isSuffixOf` ) fs
-  links2 <- Par.mapM (parseFileForLinks False) html
-
-  let links3 = M.elems $ M.filter (not . null) $ M.mapWithKey (parseAnnotationForLinks . T.pack) md
-  printGreen ("Total target URLs to parse for backlinks: " ++ show (length links3))
-
-  let linksdb = M.fromListWith (++) $ map (\(a,b) -> (truncateAnchors a,[(a,[b])])) $ nubOrd $ concat (links1++links2++links3)
-  let bldb' = linksdb `M.union` bldb
-  writeBacklinksDB bldb'
+saveCache :: Binary.Binary a => FilePath -> a -> IO ()
+saveCache path value = do
+  (tmp, handle) <- openTempFile stateDir ".cache.tmp"
+  hClose handle
+  (Binary.encodeFile tmp value >> renameFile tmp path) `onException` removeFile tmp
 
 writeOutCallers :: Metadata -> T.Text -> [(T.Text, [T.Text])] -> IO ()
 writeOutCallers _      _               [] = return ()
@@ -111,14 +205,14 @@ generateCaller md _ (caller, callers) =
  let selfIdent = case hasAnnotationOrIDInline md $ Link ("", [], []) [] (caller, "") of
                        Link (ident, _, _) _ _ -> ident
                        other -> error $ "generateBacklinks: link annotator returned a non-Link: " ++ show other
-     callerDatesTitles = map (\url -> let u = if isPagePath url then T.takeWhile (/='#') url else url
+     callerDatesTitles = map (\url -> let u = if isCallerPage url then T.takeWhile (/='#') url else url
                                           filepathTitle = if T.head u == '/' then "<code>" `T.append` T.tail u `T.append`  "</code>" else u
                                       in
                                case M.lookup (T.unpack u) md of
-                                Nothing                -> ("",filepathTitle,u)
-                                Just ("",_,"",_,_,_,_) -> ("",filepathTitle,u)
-                                Just ("",_,_,_,_,_,_)  -> ("",filepathTitle,u)
-                                Just (t,_,dtc,_,_,_,_) -> (dtc,T.pack t,    u)
+                                Nothing                -> ("",filepathTitle,url)
+                                Just ("",_,"",_,_,_,_) -> ("",filepathTitle,url)
+                                Just ("",_,_,_,_,_,_)  -> ("",filepathTitle,url)
+                                Just (t,_,dtc,_,_,_,_) -> (dtc,T.pack t,    url)
                              )
                     callers
      -- a backlink can be triggered by an ordinary link, or it can be triggered by an *author* metadata field which gets turned into a link; if the latter is the case, the backlink means that an annotation was written by the author, and we are creating an author bibliography.
@@ -136,23 +230,23 @@ generateCallerSublist md selfIdent backlinkContextP titles =
      -- sort backlinks in descending order (most-recent first) as a simple way to prioritize within author/non-author category:
  let sortDescending = map (\(_,b,c) -> (b,c)) . reverse . sort
      callerTitles = sortDescending titles
-     callerClasses = map (\(_,u) -> if isPagePath u then ["link-page"] else ["link-annotated"]) callerTitles
+     callerClasses = map (\(_,u) -> if isCallerPage u then ["link-page"] else ["link-annotated"]) callerTitles
      callers' = zipWith (\a (b,c) -> (c,a,b)) callerClasses callerTitles
 
      content =  -- WARNING: critical to insert '.backlink-not' or we might get weird recursive blowup!
        map (\(u,c,t) -> [Para ([hasAnnotationOrIDInline md $ Link ("", "backlink-not":"id-not":c, [])
                                [RawInline (Format "html") t]
-                               (u, "")] ++
+                               (if isCallerPage u then truncateAnchors u else u, "")] ++
                                -- for top-level pages, we need a second link, like 'Foo (context)', because 'Foo' will popup the scraped abstract/annotation, but it will not pop up the reverse citation context displayed right below; this leads to a UI trap: the reader might be interested in navigating to the context, but they can't! The transclusion has replaced itself, so it doesn't provide any way to navigate to the actual page, and the provided annotation link doesn't know anything about the reverse citation because it is about the entire page. So we provide a backup non-transcluding link to the actual context.
-                               -- (if isPagePath u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isPagePath u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++
-                               (if isPagePath u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isPagePath u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++ -- TODO: do we actually need .link-annotated-not on either of these links?
+                               -- (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++
+                               (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++ -- TODO: do we actually need .link-annotated-not on either of these links?
                                (if not backlinkContextP then [] else [Str ":"]))] ++
                         (if not backlinkContextP then [] else
                          -- use transclusion to default to display inline the context of the reverse citation, akin to how it would display if the reader popped the link up as a live cross-page transclusion, but without needing to hover over each one.
                          -- NOTE: we skip this for 'author' backlinks, because when the backlink is from the author list, there is nowhere 'inside' the annotation or page to pop up, and indeed, may not even be an annotation. For example, if I create an image file, there will usually not be a description in which my name is linked; there will simply be an 'author: Gwern' metadata field which triggers a link.
                          [BlockQuote [Para [Link ("",
-                                                  ["backlink-not", "include-block-context-expanded", "collapsible"]++(if isPagePath u then ["link-annotated-not"] else ["link-annotated"]),
-                                                  if selfIdent=="" then [] else [("target-id",selfIdent)]
+                                                  ["backlink-not", "include-block-context-expanded", "collapsible"]++(if isCallerPage u then ["link-annotated-not"] else ["link-annotated"]),
+                                                  let ident = if isCallerPage u && "#" `T.isInfixOf` u then T.drop 1 (T.dropWhile (/='#') u) else selfIdent in if T.null ident then [] else [("target-id",ident)]
                                                 )
                                                 [Str "[backlink context]"] -- NOTE: matched on by `LinkBacklink.getBackLinkCount`; if this is modified or rendered not 1-per-backlink, update that too.
                                                 (u, "")
@@ -167,38 +261,55 @@ generateCallerSublist md selfIdent backlinkContextP titles =
 -- TODO: This is very clumsy. There ought to be a better way to check for authorship than compiling & extracting URLs. But I'm not confident in matching on title either... We only have the caller URL here, not the original anchor text. Do we want to allow the author DB to be *bi-directional*? That would mean we couldn't procedurally-generate author URLs.
 filterIfAuthored :: Metadata -> T.Text -> [(String,T.Text,T.Text)] -> [(String,T.Text,T.Text)]
 filterIfAuthored md caller titleCallers = filter (\(_,_,url) -> f (T.unpack url)) titleCallers
-   where f u = case M.lookup u md of
+   where f u = case M.lookup (if isCallerPage (T.pack u) then takeWhile (/='#') u else u) md of
                  Nothing -> False
                  Just (_,authors,_,_,_,_,_) -> caller `elem` (map (\(a,_,_) -> a) $ concatMap Query.extractURL $ Metadata.Author.authorsLinkify (T.pack authors))
 
 parseAnnotationForLinks :: T.Text -> MetadataItem -> [(T.Text,T.Text)]
 parseAnnotationForLinks caller (_,aut,_,_,_,_,abstract) =
-                            let authorURLs = zip (authorsLinkifyAndExtractURLs $ T.pack aut) $ repeat caller
-                                doc = parseMarkdownOrHTML False (T.pack abstract)
-                                linkPairs = authorURLs ++ (map (\(a,b) -> (localize a, localize b)) $ extractLinkIDsWith backLinksNot path doc)
-                                linkPairs' = filter (\(a,b) -> not (C.backlinkBlackList a || C.backlinkBlackList b || truncateAnchors a == truncateAnchors b)) linkPairs
-                            in
-                            linkPairs'
-                               where m' = localize caller
-                                     path = if not (anyPrefixT m' ["/", "https://", "http://"]) then "/" `T.append` m' else m'
+  let source = sourcePath caller
+      authorURLs = authorsLinkifyAndExtractURLs (T.pack aut)
+      targets = map fst $ extractLinkIDsWith backLinksNot source (parseMarkdownOrHTML False $ T.pack abstract)
+  in mapMaybe (\target -> backlinkEdge source target) (authorURLs ++ targets)
 
 parseFileForLinks :: Bool -> FilePath -> IO [(T.Text,T.Text)]
-parseFileForLinks mdp m = do text <- TIO.readFile m
-                             let pndc@(Pandoc metadata _) = parseMarkdownOrHTML mdp text
-                             -- YAML metadata override: `backlink: False`: whether a page should create backlinks. eg. index pages & newsletter pages should not because they are usually big dumps of links. Should one want them, one can set `backlink: True`. Page-level version of `.backlink-not` <a> link attribute.
-                             case M.lookup "backlink" (unMeta metadata) of
-                               Just (MetaBool False) -> return []
-                               -- we default to 'True' if not explicitly stated to be disabled
-                               _ -> do
-                                 let linkPairs = map (\(a,b) -> (localize a, localize b)) $ extractLinkIDsWith backLinksNot path pndc
-                                 let linkPairs' = filter (\(a,b) -> not (C.backlinkBlackList a || C.backlinkBlackList b || truncateAnchors a == truncateAnchors b)) linkPairs
-                                 return linkPairs'
+parseFileForLinks mdp file = do
+  text <- TIO.readFile file
+  let source = fileSourcePath file
+      doc@(Pandoc metadata _) = parseMarkdownOrHTML mdp text
+      edge (target, ident) = backlinkEdge
+        (if mdp && not (T.null ident) then source <> "#" <> ident else source) target
+  pure $ case M.lookup "backlink" (unMeta metadata) of
+    Just (MetaBool False) -> []
+    _ -> mapMaybe edge $ extractLinkIDsWith backLinksNot source doc
 
-                               where m' = localize $ T.pack m
-                                     path = if not (anyPrefixT m' ["/", "https://", "http://"]) then "/" `T.append` m' else m'
+-- Query returns (target URL, optional link ID), not (target URL, caller URL).
+-- A fragment-only href is a within-document link. Never feed an empty URL to
+-- the blacklist, and preserve annotation source fragments such as .pdf#org.
+backlinkEdge :: T.Text -> T.Text -> Maybe (T.Text,T.Text)
+backlinkEdge caller raw
+  | T.null target || T.null caller || T.null (truncateAnchors target) = Nothing
+  | C.backlinkBlackList target || C.backlinkBlackList caller = Nothing
+  | truncateAnchors target == truncateAnchors caller = Nothing
+  | otherwise = Just (target, caller)
+  where target = localize raw
+
+fileSourcePath :: FilePath -> T.Text
+fileSourcePath file
+  | ".md" `isSuffixOf` file = "/" <> T.pack (markdownRoute file)
+  | otherwise = sourcePath (T.pack file)
+
+sourcePath :: T.Text -> T.Text
+sourcePath raw = let path = localize raw in
+  if T.null path || anyPrefixT path ["/", "https://", "http://"] then path else "/" <> path
 
 localize :: T.Text -> T.Text
-localize text = T.replace "https://gwern.net/" "/" $ fromMaybe text $ T.stripSuffix ".md" text
+localize text =
+  let path = case T.stripPrefix "https://gwern.net/" text of
+               Just relative -> "/" <> relative
+               Nothing -> text
+      (base, suffix) = T.break (\c -> c == '#' || c == '?') path
+  in if "://" `T.isInfixOf` base then path else fromMaybe base (T.stripSuffix ".md" base) <> suffix
 
 -- filter out links with the 'backlink-not' class. This is for when we want to insert a link, but not have it 'count' as a backlink for the purpose of linking the reader. eg. the 'similar links' which are put into a 'See Also' in annotations - they're not really 'backlinks' even if they are semi-automatically approved as relevant.
 backLinksNot :: Inline -> Bool
@@ -206,5 +317,8 @@ backLinksNot (Link (_, classes, _) _ _) = "backlink-not" `notElem` classes
 backLinksNot _ = True
 
 -- -- for URLs like 'arxiv.org/123#google' or 'doc/reinforcement-learning/2021-foo.pdf#deepmind', we want to preserve anchors; for on-site pages like '/gpt-3#prompt-programming' we want to merge all such anchor links into just callers of '/gpt-3'
+isCallerPage :: T.Text -> Bool
+isCallerPage = isPagePath . truncateAnchors
+
 truncateAnchors :: T.Text -> T.Text
 truncateAnchors = T.takeWhile (/='#')

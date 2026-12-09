@@ -2,6 +2,7 @@
 """Run with: python3 -m unittest discover -s build/test -p 'test_html_text_typography.py'."""
 
 import importlib.util
+from html.parser import HTMLParser
 import io
 import os
 from pathlib import Path
@@ -34,6 +35,52 @@ def unsafe_source_rewrites(source):
 
 
 class TextTypographyTest(unittest.TestCase):
+    def test_mathjax_postprocessing_keeps_labels_and_supplies_math_role(self):
+        source = SCRIPT.with_name("sync.sh").read_text()
+        function = source.split("staticCompileMathJax () {", 1)[1].split("export -f staticCompileMathJax", 1)[0]
+        match = re.search(r'\n\s*(sed -e [\s\S]*?) > "\$TARGET";', function)
+        self.assertIsNotNone(match, "Cannot locate the MathJax output rewrites")
+        tokens = shlex.split(match[1].replace("\\\n", ""))
+        boundary = tokens.index("|")
+        commands = [tokens[:boundary], tokens[boundary + 1:]]
+        def rewrite(html):
+            for command in commands:
+                result = subprocess.run(command, input=html, text=True, capture_output=True, check=True)
+                self.assertEqual(result.stderr, "")
+                html = result.stdout
+            return html
+        fixture = ('<span class="math inline"><span class="mjx-math" aria-label="x &amp; y &lt; z">'
+                   '<span class="mjx-mrow" aria-hidden="true">x</span></span></span>\n'
+                   '<span class="math display"><span class="mjx-math" aria-label="\\frac{1}{2}">y</span></span>\n'
+                   '<span class="mjx-math" role="img" aria-label="existing role">z</span>\n'
+                   '<span class="mjx-math" aria-label="existing later role" role="img">z</span>\n'
+                   '<span class="mjx-math" aria-label="\nx + y\n">multiline</span>\n'
+                   '<span class="mjx-math">unlabelled</span><span aria-label="unrelated">text</span>\n'
+                   '<code>&lt;span class="mjx-math" aria-label="example"&gt;</code>')
+        class Spans(HTMLParser):
+            def __init__(self, html):
+                super().__init__(convert_charrefs=True)
+                self.attrs = []
+                self.text = []
+                self.feed(html)
+            def handle_starttag(self, tag, attrs):
+                if tag == "span":
+                    self.attrs.append(dict(attrs))
+            def handle_data(self, data):
+                self.text.append(data)
+        output = rewrite(fixture)
+        before, after = Spans(fixture), Spans(output)
+        self.assertEqual(before.text, after.text)
+        self.assertEqual(len(before.attrs), len(after.attrs))
+        for old, new in zip(before.attrs, after.attrs):
+            if old.get("class") == "mjx-math" and "aria-label" in old and "role" not in old:
+                self.assertEqual(new.pop("role", None), "math")
+            self.assertEqual(new, old)
+        self.assertEqual(rewrite(output), output)
+        # Keep the old font pass line-based while matching multiline TeX labels.
+        css = "@font-face {font-family: first;}\n@font-face {font-family: second;}\n"
+        self.assertEqual(rewrite(css).count("font-display: swap;"), 2)
+
     def test_sync_has_no_unscoped_prose_to_html_rewrites(self):
         source = SCRIPT.with_name("sync.sh").read_text()
         self.assertEqual(unsafe_source_rewrites(source), [])

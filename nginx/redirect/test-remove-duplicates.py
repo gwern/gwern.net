@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for the map parser and non-destructive duplicate pruning."""
 import importlib.util
+import io
 from pathlib import Path
 import subprocess
 import sys
@@ -34,6 +35,34 @@ class MapParserTests(unittest.TestCase):
     def test_nginx_escape_equivalence(self):
         entries = duplicates.parse(r'''"~^/a\.pdf$" "/a"; "~^/a\\.pdf$" "/b";''')
         self.assertEqual(entries[0].key, entries[1].key)
+
+    def test_destination_validation(self):
+        for value in ('404', 'fiction/genshiken', '.gitignore', 'https:/example.org/view',
+                      'https/www.example.org/page', 'http:example.org', 'HTTPS:/example.org'):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, r'fixture.conf:2:.*destination'):
+                duplicates.parse('# first line\n"~^/old$" "' + value + '";', 'fixture.conf')
+        for value in ('', '/404', '/rss#feed', '//example.org/path', 'https://example.org/view',
+                      'HTTP://example.org', 'ftp://example.org/file', 'irc://example.org/channel',
+                      'rsync://example.org/archive', '$1', '/$1', '${destination}',
+                      'https://$host/path'):
+            with self.subTest(value=value):
+                self.assertEqual(duplicates.parse('"~^/old$" "' + value + '";')[0].value, value)
+
+    def test_bad_destination_prevents_pruning_any_file(self):
+        for value in ('404', 'https:/example.org/path'):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as d:
+                good, bad = Path(d)/'good.conf', Path(d)/'bad.conf'
+                original = '"~^/a$" "/a"; "~^/a$" "/b";\n'
+                malformed = '"~^/bad$" "' + value + '";\n'
+                good.write_text(original)
+                bad.write_text(malformed)
+                result = subprocess.run([sys.executable, str(SCRIPT), '--prune-shadowed',
+                                         '--in-place', str(good), str(bad)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('destination', result.stderr)
+                self.assertEqual(good.read_text(), original)
+                self.assertEqual(bad.read_text(), malformed)
+                self.assertFalse(good.with_suffix('.conf.bak').exists())
 
     def test_malformed_input_is_not_silently_skipped(self):
         for text in ('+"~^/robots.txt$" "/robots.txt";', '"a" "b";',
@@ -71,4 +100,9 @@ class MapParserTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    output = io.StringIO()
+    result = unittest.TextTestRunner(stream=output, verbosity=2).run(
+        unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__]))
+    if not result.wasSuccessful():
+        sys.stderr.write(output.getvalue())
+        sys.exit(1)

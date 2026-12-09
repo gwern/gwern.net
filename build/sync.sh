@@ -654,47 +654,60 @@ else
     wait
     set -e
 
-    ## generate a syntax-highlighted HTML fragment (not whole standalone page) version of source code files for popup usage:
-    ### We skip full conversion of .json/.jsonl because they are too large & Pandoc will choke; and we truncate at 1000 lines because such
+    ## generate standalone syntax-highlighted source-code previews for popup usage:
+    ### We skip full conversion of .json/.jsonl because they are too large & Pandoc will choke; and we truncate at 2000 lines because such
     ### long source files are not readable as popups and their complexity makes browsers choke while rendering them.
     ### (We include plain text files in this in order to get truncated versions of them.)
     ###
     #### NOTE: for each new extension, add a `find` name, and an entry in `content.js`/`LinkMetadata.is{Doc,Code}Viewable`
     bold "Generating syntax-highlighted versions of source code files…"
     syntaxHighlight () {
-        declare -A extensionToLanguage=( ["R"]="R" ["c"]="C" ["py"]="Python" ["css"]="CSS" ["hs"]="Haskell" ["js"]="Javascript" ["patch"]="Diff" ["diff"]="Diff" ["sh"]="Bash" ["bash"]="Bash" ["html"]="HTML" ["conf"]="Bash" ["php"]="PHP" ["opml"]="Xml" ["xml"]="Xml" ["md"]="Markdown"
+        local LENGTH=2000 FILE FILEORIGINAL FILENAME EXTENSION LANGUAGE OUTPUT DIAGNOSTIC
+        local -A extensionToLanguage=( ["R"]="R" ["c"]="C" ["py"]="Python" ["css"]="CSS" ["hs"]="Haskell" ["js"]="Javascript" ["patch"]="Diff" ["diff"]="Diff" ["sh"]="Bash" ["bash"]="Bash" ["html"]="HTML" ["conf"]="Bash" ["php"]="PHP" ["opml"]="Xml" ["xml"]="Xml" ["md"]="Markdown"
                                          # NOTE: we do 'text' to get a 'syntax-highlighted' version which has wrapped columns etc.
                                          # NOTE: CSV is unsupported by Pandoc skylighting, so we convert to HTML instead
                                          ["txt"]="default" ["jsonl"]="JSON" ["json"]="JSON" )
-        LENGTH="2000"
         for FILE in "$@"; do
-
             if ! iconv -f utf-8 -t utf-8 "$FILE" >/dev/null 2>&1; then
-                red "Non-UTF-8 input: $FILE ($(file -bi "$FILE"))" >&2
+                red "Non-UTF-8 or unreadable input: $FILE ($(file -bi -- "$FILE"))" >&2
+                return 1
             fi
-            FILEORIGINAL=$(echo "$FILE" | sed -e 's/_site//')
+            FILEORIGINAL="${FILE/_site/}"
             FILENAME=$(basename -- "$FILE")
             EXTENSION="${FILENAME##*.}"
-            LANGUAGE=${extensionToLanguage[$EXTENSION]}
+            LANGUAGE=${extensionToLanguage[$EXTENSION]:-}
             # Highlight .md.txt as Markdown without treating it as an essay or changing its URL.
             if [[ "$FILENAME" == *.md.txt ]]; then
                 LANGUAGE="${extensionToLanguage[md]}"
             fi
-            FILELENGTH=$(cat "$FILE" | wc --lines)
-            (echo -e "~~~~~~~~~~~~~~~~~~~~~{.$LANGUAGE}"; # NOTE: excessively long tilde-line is necessary to override/escape any tilde-blocks inside Markdown files: <https://pandoc.org/MANUAL.html#fenced-code-blocks>
-            if [ $EXTENSION == "md" ] || [ $EXTENSION == "txt" ] ; then # TODO: the very long lines would look bad in narrow popups, which should be handled by CSS.
-                cat "$FILE" | sed -e 's/~~~/∼∼∼/g' | head "-$LENGTH";
-            else
-                cat "$FILE" | head "-$LENGTH";
+            OUTPUT=$(mktemp --tmpdir="$(dirname -- "$FILE")" .source-preview.XXXXXX) || return 1
+            # Choose a fence from the actual preview text; never interpret source as Markdown/HTML.
+            # Publish only a complete successful pipeline, preserving an existing preview on failure.
+            if ! (set -o pipefail
+                  python3 ./static/build/source-code-markdown.py "$FILE" "$LANGUAGE" "$LENGTH" "$FILEORIGINAL" |
+                    pandoc --from=markdown+smart --preserve-tabs --write=html5 --standalone \
+                           --template=./static/template/pandoc/sourcecode.html5 \
+                           --metadata title="${FILE//_site\//}" |
+                    ## delete annoying self-link links: Pandoc/skylighting doesn't make this configurable
+                    sed -e 's/<span id="cb[0-9]\+-[0-9]\+"><a href="#cb[0-9]\+-[0-9]\+" aria-hidden="true" tabindex="-1"><\/a>/<span>/' -e 's/id="mathjax-styles" type="text\/css"/id="mathjax-styles"/'
+                 ) > "$OUTPUT" 2> >(while IFS= read -r DIAGNOSTIC || [[ -n "$DIAGNOSTIC" ]]; do
+                     printf '[%s] %s\n' "$FILE" "$DIAGNOSTIC" >&2
+                 done); then
+                rm --force -- "$OUTPUT"
+                red "Source-code preview failed: $FILE" >&2
+                return 1
             fi
-             echo -e "\n~~~~~~~~~~~~~~~~~~~~~"
-             if (( $FILELENGTH >= "$LENGTH" )); then echo -e "\n\n…[File truncated due to length; see <a class=\"link-page\" href=\"$FILEORIGINAL\">original file</a>]…"; fi;
-            ) | iconv -f utf-8 -t utf8 -c | pandoc --from=markdown+smart --write=html5 --standalone \
-                       --template=./static/template/pandoc/sourcecode.html5 \
-                       --metadata title="$(echo $FILE | sed -e 's/_site\///g')" \
-                       2> >(sed "s|^|[$FILE] |" >&2) | \
-                ## delete annoying self-link links: Pandoc/skylighting doesn't make this configurable
-                sed -e 's/<span id="cb[0-9]\+-[0-9]\+"><a href="#cb[0-9]\+-[0-9]\+" aria-hidden="true" tabindex="-1"><\/a>/<span>/' -e 's/id="mathjax-styles" type="text\/css"/id="mathjax-styles"/' >> $FILE.html || red "Pandoc syntax-highlighting failed on: $FILE $FILEORIGINAL $FILENAME $EXTENSION $LANGUAGE $FILELENGTH"
+            # mktemp starts at 0600. Keep existing permissions, or publish readable new web output.
+            if ! {
+                if [[ -e "$FILE.html" ]]; then
+                    chmod --reference="$FILE.html" -- "$OUTPUT"
+                else
+                    chmod 644 -- "$OUTPUT"
+                fi
+            } || ! mv --force --no-target-directory -- "$OUTPUT" "$FILE.html"; then
+                rm --force -- "$OUTPUT"
+                return 1
+            fi
         done
     }
     export -f syntaxHighlight
@@ -746,8 +759,10 @@ else
         trap 'rm --force -- "$TARGET"' EXIT
         if ! ~/src/mathjax-node-page/bin/mjpage --output CommonHTML --fontURL '/static/font/mathjax' < "$FILE" |
             # MathJax's generated font CSS must not block display while its font loads.
+            # Labelled CommonHTML spans need a semantic math role for aria-label.
             sed -e 's/^\@font-face {/\@font-face {font-display: swap; /' \
-                -e 's/<style type="text\/css">\.mjx-chtml/<style id="mathjax-styles" type="text\/css">.mjx-chtml/' > "$TARGET"; then
+                -e 's/<style type="text\/css">\.mjx-chtml/<style id="mathjax-styles" type="text\/css">.mjx-chtml/' | \
+            sed --null-data -e 's/<span class="mjx-math" aria-label="\([^"]*\)">/<span class="mjx-math" role="math" aria-label="\1">/g' > "$TARGET"; then
             printf 'MathJax compilation failed: %s\n' "$FILE" >&2
             exit 1
         fi
@@ -2095,6 +2110,10 @@ cleanClasses () {
     wrap λ "png2JPGQualityCheck: Converting PNGs that should have been JPGs" &
 
     bold "Running site functionality checks…"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/ArchiveScheduleTest.hs -e 'main'; }
+    wrap λ "Manual archive delay regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/AnnotationOfTheDayTest.hs -e 'main'; }
+    wrap λ "Annotation-of-the-day history regressions?"
     # Run regressions, not just the standalone Haskell typechecks below.
     # Ignore interactive GHCi settings (+s/+t) and keep successful checks silent;
     # leave both output streams intact so wrap reports all diagnostics.
@@ -2106,6 +2125,8 @@ cleanClasses () {
     wrap λ "Image HTML serialization and persisted inversion regressions?"
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageDimensionsTest.hs -e 'main'; }
     wrap λ "Image dimension validation and extreme aspect-ratio regressions?"
+    λ() { python3 ./static/build/test/test_thumbnail_anchors.py; }
+    wrap λ "Thumbnail affiliation fragments and file lookup regressions?"
     λ() { python3 ./static/build/test/range-lints.py; }
     wrap λ "Range-lint regressions?"
     λ() { python3 ./static/build/test/redirect-patterns.py; }
@@ -2116,6 +2137,17 @@ cleanClasses () {
     wrap λ "GTX miscellaneous metadata editing regressions?"
     λ() { python3 ./static/build/test/test_metadata_url_boundary.py; }
     wrap λ "External image query metadata editing regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/GTXShorthandTest.hs -e 'main'; }
+    wrap λ "GTX shorthand parsing regressions?"
+
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/BacklinkGraphTest.hs -e 'main'; }
+    wrap λ "Backlink graph identity regressions?"
+    λ() { python3 ./static/build/test/test_backlinks_cli_build.py; }
+    wrap λ "Backlink CLI publication regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/LinkBibliographyTest.hs -e 'main'; }
+    wrap λ "Link bibliography identity and refresh regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/SimilarRankingsTest.hs -e 'main'; }
+    wrap λ "Similar-link ranking and cache regressions?"
 
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/TestIdentUniquefy.hs -e 'TestIdentUniquefy.testIdentUniquefy'; }
     wrap λ "Generated annotation identifier regressions?"
@@ -2133,10 +2165,31 @@ cleanClasses () {
     wrap λ "Context-aware metadata formatting regressions?"
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/HTMLParagraphBoundaryTest.hs -e 'main'; }
     wrap λ "HTML paragraph boundary regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/FallbackLinkIDTest.hs -e 'main'; }
+    wrap λ "Generated fallback link identifier regressions?"
+    λ() { python3 ./static/build/test/test_fallback_link_id_pipeline.py --quiet-success; }
+    wrap λ "Fallback identifier pipeline ordering regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/RawInlineBlockTest.hs -e 'main'; }
+    wrap λ "Raw inline media block regressions?"
+    λ() { python3 ./static/build/test/test_template_html.py --quiet-success; }
+    wrap λ "Page template HTML context regressions?"
+    λ() { python3 ./static/build/test/test_native_metadata.py; }
+    wrap λ "Native page metadata preservation regressions?"
+    λ() { python3 ./static/build/test/test_download_title.py --quiet-success; }
+    wrap λ "Downloaded title encoding and entity regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/TitleControlsTest.hs -e 'main'; }
+    wrap λ "Title cache control-character regressions?"
+    λ() { python3 ./static/build/test/test_directory_sections.py; }
+    wrap λ "Generated directory section identifiers?"
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/FigureCaptionClosureTest.hs -e 'main'; }
     wrap λ "Figure caption closure regressions?"
     λ() { python3 ./static/build/test/test_html_text_typography.py --quiet-success; }
     wrap λ "Rendered text typography regressions?"
+
+    λ() { python3 ./static/build/test/test_source_preview.py; }
+    wrap λ "Source preview literal-content regressions?"
+    λ() { python3 ./static/build/test/test_blog_title.py; }
+    wrap λ "Blog title HTML truncation regressions?"
 
     λ() { python3 ./static/build/test/TidyLintTest.py --quiet-success; }
     wrap λ "Tidy structural diagnostics?"

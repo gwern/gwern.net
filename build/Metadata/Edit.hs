@@ -4,13 +4,13 @@
 -- inversion must not rewrite authors, dates, tags, abstracts, or other records.
 module Metadata.Edit
   ( Edit(..), Document, parseDocument, renderDocument, planEdits
-  , canonicalizeURL, parseBatch, validateEdit, localInvertFiles, setKV, parseKV
+  , canonicalizeURL, parseBatch, validateEdit, localInvertFiles, setKV, parseKV, parseNakedKV
   ) where
 
 import Control.Monad (foldM, unless, when)
 import qualified Data.ByteString as B
 import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
-import Data.List (isPrefixOf, nub, stripPrefix)
+import Data.List (isPrefixOf, nub, partition, stripPrefix)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -56,13 +56,17 @@ parseKV raw
       kvs <- readEither (T.unpack s)
       unless (all (\(k,v) -> not (null k || null v)) kvs) $ Left "Empty GTX key/value"
       pure kvs
-  | otherwise = do
-      let parts = words $ T.unpack s
-          dois = filter (elem '/') parts
-          ids = filter (notElem '/') parts
-      unless (length dois <= 1 && length ids <= 1) $ Left $ "Ambiguous naked DOI/ID field: " ++ T.unpack raw
-      pure $ map ((,) "doi") dois ++ map ((,) "id") ids
+  | otherwise = parseNakedKV $ T.unpack s
   where s = T.strip raw
+
+-- A shorthand line accounts for every token: at most one slash-bearing DOI
+-- and one candidate ID. The GTX reader also validates the site's ID grammar.
+parseNakedKV :: String -> Either String [(String, String)]
+parseNakedKV field =
+  let (dois, ids) = partition (elem '/') $ words field
+  in if length dois <= 1 && length ids <= 1
+     then Right $ map ((,) "doi") dois ++ map ((,) "id") ids
+     else Left $ "Ambiguous naked DOI/ID field: " ++ field
 
 -- Keep the first occurrence's position and remove only further copies of the
 -- edited key. Unrelated entries, including questionable duplicates, survive.

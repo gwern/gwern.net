@@ -101,13 +101,17 @@ library
       Config.XOfTheDay
       Cycle
       GTX
+      GenerateDirectory.Section
       GenerateSimilar
+      GenerateSimilar.Rankings
       Image
       Inflation
       Interwiki
       LinkArchive
       LinkBacklink
+      LinkBibliography
       LinkID
+      LinkID.Unique
       LinkIcon
       LinkLive
       LinkMetadata
@@ -226,5 +230,33 @@ test-suite metadata-edit-tests
   import: gwern-common
   type: exitcode-stdio-1.0
   main-is: MetadataEditTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite gtx-shorthand-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: GTXShorthandTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite backlink-graph-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: BacklinkGraphTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite link-bibliography-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: LinkBibliographyTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite similar-rankings-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: SimilarRankingsTest.hs
   hs-source-dirs: test
   build-depends: gwernnet

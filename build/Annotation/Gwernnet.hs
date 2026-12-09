@@ -14,7 +14,7 @@ import System.FilePath (takeDirectory, takeExtension)
 import Text.Regex.TDFA ((=~))
 
 import Annotation.PDF (pdf)
-import Image (imageMagickDimensions, imageInversionClasses)
+import Image (imageMagickDimensions, imageInversionClasses, thumbnailFilePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
@@ -109,7 +109,7 @@ gwern md p
                         when (null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " ++ p)
                         let thumbnailCSS = words $ safeContent $ head $ filter filterThumbnailCSS metas
 
-                        (h,w) <- if thumbnail' == "" then return ("","") else imageMagickDimensions thumbnail'
+                        (h,w) <- if thumbnail' == "" then return ("","") else imageMagickDimensions $ thumbnailFilePath thumbnail'
                         -- Do not turn an unreviewed color heuristic into a manual
                         -- invert-not override: leave unknown thumbnails unclassified.
                         let thumbnailClasses = imageInversionClasses md ('/':thumbnail') $ map T.pack thumbnailCSS

@@ -119,6 +119,15 @@ testCases = setLike [
   , (Link nullAttr [Str "Robots exclusion standard"] ("https://en.wikipedia.org/wiki/Robots_exclusion_standard",""),
     Link ("", ["link-live"], []) [Str "Robots exclusion standard"] ("https://en.wikipedia.org/wiki/Robots.txt", ""))
 
+  -- The link's explicit fragment overrides the default section of a redirect.
+  , (Link nullAttr [Str "San Francisco fire"] ("!W","1906 San Francisco Fire#Casualties"),
+     Link ("", ["link-live"], []) [Str "San Francisco fire"] ("https://en.wikipedia.org/wiki/1906_San_Francisco_earthquake#Casualties", ""))
+  , fireRedirect "" "#Fires"
+  , fireRedirect "#Casualties" "#Casualties"
+  , fireRedirect "#" "#"
+  , fireRedirect "#https://en.wikipedia.org/wiki/1906_San_Francisco_Fire"
+                 "#https://en.wikipedia.org/wiki/1906_San_Francisco_Fire"
+
   -- /lorem testcases: Should popup (as an **annotation**):
   , (Link nullAttr [Emph [Str "Liber Figurarum"]] ("https://it.wikipedia.org/wiki/Liber_Figurarum",""),
      Link ("", ["link-live"], []) [Emph [Str "Liber Figurarum"]] ("https://it.wikipedia.org/wiki/Liber_Figurarum", ""))
@@ -183,6 +192,10 @@ testCases = setLike [
      Link ("", ["link-live"], []) [Str "foo"]
       ("https://en.wikipedia.org/wiki/Blood%E2%80%93brain_barrier", ""))
   ]
+  where
+    fireRedirect sourceFragment expectedFragment =
+      (Link nullAttr [Str "fire"] ("https://en.wikipedia.org/wiki/1906_San_Francisco_Fire" <> sourceFragment, ""),
+       Link ("", ["link-live"], []) [Str "fire"] ("https://en.wikipedia.org/wiki/1906_San_Francisco_earthquake" <> expectedFragment, ""))
 
 quoteOverrides :: [T.Text]
 quoteOverrides =  setLike ["Antoine's", "Bloomingdale's", "Collier's", "Kinko's", "Mzoli's", "Denny's", "Denny’s",

@@ -76,6 +76,12 @@ def parse(text, path='<input>'):
         key, value = tokens
         if key != 'default' and not key.startswith(('~', '/')):
             error(start, f'unsupported map key {key!r} (pasted diff marker?)')
+        # These values become Location headers. A missing authority delimiter or
+        # leading slash can send nested requests to a different relative path.
+        if re.match(r'(?i)^https?[:/]', value) and not re.match(r'(?i)^https?://', value):
+            error(start, f'malformed HTTP(S) redirect destination {value!r}')
+        if value and '$' not in value and not value.startswith('/') and not re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', value):
+            error(start, f'static relative redirect destination {value!r}; use a leading slash or URI scheme')
         entries.append(Entry(key, value, bisect_right(newlines, start) + 1, start, pos))
     return entries
 

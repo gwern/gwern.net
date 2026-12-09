@@ -67,4 +67,3 @@ main = do
   assert "literal stars do not become emphasis" ("Q*</a> and Q* again." `T.isInfixOf` blogHTML)
   assert "nested quote is real blockquote" (count "blockquote" (parseTags $ T.unpack blogHTML) == 1)
   assert "highlighted inline code content survives" (T.concat (query inlineCodes blogDoc) == "3+4")
-  putStrLn "HTML structure regression tests passed (23 checks)."

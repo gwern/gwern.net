@@ -4,8 +4,8 @@ module Interwiki (convertInterwikiLinks, convertInterwikiLinksInline, wpPopupCla
 import Control.Monad (when)
 import Data.List (isInfixOf, intercalate, intersect)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map as M (fromList, lookup, Map)
-import qualified Data.Text as T (append, head, isInfixOf, null, tail, take, toUpper, pack, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
+import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
+import qualified Data.Text as T (append, breakOn, head, isInfixOf, null, tail, take, toUpper, pack, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
 import Network.URI (parseURIReference, uriPath, uriAuthority, uriRegName)
 import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
 
@@ -177,7 +177,7 @@ balancedParentheses = go (0 :: Int) . T.unpack
 
 
 -- special case rewrites: for example, automatically rewrite anchor texts ending in "'s" to delete it (eg. "George Washington's" to "George Washington") if it is not a special-case where that is part of the official name (eg. "Antoine's"). This makes writing much easier because you can simply write '[George Washington's](!W) first act as president was' instead of ''[George Washington's](!W "George Washington") first act...'. This sort of possessive rewriting gets especially annoying in long runs of "$CREATOR's $MEDIA" like in reviews.
-wpURLRewrites, wpURLRedirectRewrites :: T.Text -> T.Text
+wpURLRewrites :: T.Text -> T.Text
 wpURLRewrites ref
   | ref == ""                                          = error "Interwiki.wpURLRewrites called with empty string; this should never happen."
   | "**" `T.isPrefixOf` ref                            = error "Interwiki.wpURLRewrites called with what looks like mistaken bolding/<strong> (a prefixed '**'); this should never happen and needs to be fixed in-place (it cannot be repaired by ignoring the '**' because the original formatting will still be broken)."
@@ -189,12 +189,21 @@ wpURLRewrites ref
   | otherwise                                          = ref
     where overrides' = C.quoteOverrides ++ map (T.replace "'" "‘") C.quoteOverrides ++ map (T.replace "'" "’") C.quoteOverrides
 
--- bypass WP redirects to make links slightly faster, more consistent (important for link-suggester), and avoid noise in linkchecker runs warning about redirects:
--- NOTE: we match by prefix due to hash-anchors.
-wpURLRedirectRewrites ""  = error "Interwiki.wpURLRedirectRewrites: called with an empty string! This should never happen."
-wpURLRedirectRewrites url = let baseURL = T.takeWhile (/='#') url
-                                hits = take 1 $ filter (\(t,_) -> (T.takeWhile (/='#') t) == baseURL) C.redirectDB in
-                              if null hits then url else T.replace baseURL (snd $ head hits) url -- TODO: T.replace could be checked further, with a hypothetical `replaceCheckedT`
+-- Redirect rules match the source page, ignoring its fragment. Preserve the
+-- list's first-match precedence if rules share a page, and build the index once.
+wpRedirectsByPage :: M.Map T.Text T.Text
+wpRedirectsByPage = M.fromListWith (\_ earlier -> earlier)
+  [(T.takeWhile (/= '#') source, target) | (source, target) <- C.redirectDB]
+
+wpURLRedirectRewrites :: T.Text -> T.Text
+wpURLRedirectRewrites "" = error "Interwiki.wpURLRedirectRewrites: called with an empty string! This should never happen."
+wpURLRedirectRewrites url =
+  let (page, fragment) = T.breakOn "#" url
+  in case M.lookup page wpRedirectsByPage of
+       Nothing -> url
+       Just target
+         | T.null fragment -> target
+         | otherwise       -> T.takeWhile (/= '#') target <> fragment
 
 interwikiTestSuite :: [(Inline, Inline, Inline)]
 interwikiTestSuite = let redirectsCircular = map fst C.redirectDB `intersect` map snd C.redirectDB

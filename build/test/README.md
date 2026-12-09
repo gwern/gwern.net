@@ -1,5 +1,72 @@
 # Backend/content regression checks
 
+## Native metadata ingestion and directory identifiers
+
+`test_download_title.py` exercises the real shell entry point with offline
+HTTP fixtures: final-response headers, compression, failures, cleanup, BOM and
+charset precedence, Japanese encodings, title RCDATA, and exactly one HTML5
+entity decode. The decoder deliberately rejects undeclared non-UTF-8 input
+instead of guessing. `TitleControlsTest.hs` verifies that bad downloaded or
+cleaned titles are reported with their URL and code points, then rejected
+without aborting the site build. Valid titles remain byte-identical and quiet.
+
+`test_native_metadata.py` renders the complete template through its production
+field expressions. It checks literal angle-bracket descriptions, plain and
+Unicode-styled titles, author text, and attribute escaping for thumbnail paths,
+thumbnail classes, and keywords. Rich visible metadata remains separate.
+
+`test_directory_sections.py` calls the actual directory producers. Resolved
+duplicate URLs appear once; distinct entries receive unique section IDs shared
+by their headings and Sort By Magic links. First IDs and reserved natural
+suffixes are retained across own-work and ordinary sections.
+
+These focused checks run in slow sync and are silent on success. From static:
+
+```bash
+set -e
+python3 build/test/test_download_title.py --quiet-success
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/TitleControlsTest.hs -e main
+python3 build/test/test_native_metadata.py
+python3 build/test/test_directory_sections.py
+```
+
+## Regular-page HTML
+
+`FallbackLinkIDTest.hs` exercises actual annotation and ID generation. Only
+new fallback IDs receive unique suffixes; authored IDs, metadata overrides,
+and readable citation duplicates retain their existing behavior. Reservations
+include later links, raw HTML, headings, images, tables, and other block IDs.
+The test also checks idempotence and preservation of every non-ID AST field.
+`test_fallback_link_id_pipeline.py` exercises the actual page-transform tail
+and heading rewrite. Provenance travels through those passes in memory; final
+allocation considers only surviving links, so a removed heading link cannot
+take the base ID from the first surviving occurrence. Temporary identifiers
+never reach the returned document.
+
+`RawInlineBlockTest.hs` runs raw inline media figures through the Markdown,
+typography, and paragraph-wrapping path. Complete direct block fragments become
+block siblings without changing their HTML bytes. Surrounding prose stays in
+paragraphs; inline formatting, partial/crossed tags, and explicit paragraph
+boundaries are left alone.
+
+`test_template_html.py` renders the complete template using its shared template
+syntax and the production metadata conversion expression. It checks native
+thumbnail attributes and keeps no-script navbar CSS in the document head.
+`test_html_text_typography.py` also executes the actual MathJax output rewrites:
+labelled math receives its semantic role, multiline labels survive, existing
+roles remain untouched, and the font rule still operates on individual lines.
+
+These tests are quiet on success and run in slow sync. From the static checkout:
+
+```bash
+set -e
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/FallbackLinkIDTest.hs -e main
+python3 build/test/test_fallback_link_id_pipeline.py --quiet-success
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/RawInlineBlockTest.hs -e main
+python3 build/test/test_template_html.py --quiet-success
+python3 build/test/test_html_text_typography.py --quiet-success
+```
+
 ## HTML recurrence prevention
 
 `MetadataFormatTest.hs` exercises the real cleanup pipeline and the HTML text
@@ -250,3 +317,87 @@ python3 test/redirect-patterns.py
 The test requires the project's GHC packages and nginx on PATH; `--nginx` can
 select another executable. It is silent on success and runs in the slow sync
 checks independently of the existing full-map redirect regression.
+
+## Source previews and blog-title truncation
+
+`test_source_preview.py` executes the actual `syntaxHighlight` Bash function
+with Pandoc and the production template. Source text must stay inside one code
+block even when it contains tilde/backtick fences or raw HTML. Markdown/text
+tildes are preserved, unmapped extensions such as Lean/GTX still produce code
+blocks, native paths are escaped, and failed conversions preserve the previous
+preview. Tests cover tabs, line endings, line-limit boundaries, repeated runs,
+output permissions, and helper/Pandoc/filter failures.
+
+`test_blog_title.py` compiles `BlogTitleFixture.hs` against the real `Blog`
+module and checks `generateBlogLink`, including the Markdown-to-HTML roundtrip.
+Long labels are shortened by visible text while retaining complete formatting;
+entities count as their decoded characters and embedded title links lose their
+anchor wrappers inside the outer blog link. Short valid titles without embedded
+links are unchanged.
+Ambiguous angle-bracket text is escaped instead of silently disappearing.
+
+Both tests run during slow sync and are silent on success. From static:
+
+```bash
+set -e
+python3 build/test/test_source_preview.py
+python3 build/test/test_blog_title.py
+```
+
+The source-preview test needs the normal Pandoc CLI; the blog test needs GHC
+and the normal project Haskell packages. Neither depends on Cabal's
+`dist-newstyle` package database or makes network requests. Existing CRLF and
+syntax-highlighter final-newline normalization remain; this is a rendered
+preview, not a byte-for-byte file download. Invalid UTF-8 is reported rather
+than silently discarded, and its previous preview is retained.
+
+## Backlink graph
+
+Run `python3 build/test/test_backlinks_cli_build.py` to compile the current
+backlink executable and run its lifecycle checks. To use an existing build, run
+`python3 build/test/test_generate_backlinks_cli.py /path/to/generateBacklinks`. The test builds miniature sites in temporary
+directories. Run `ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/BacklinkGraphTest.hs -e main`
+to check graph import and forward-link queries.
+
+For an existing site, pass the normal **complete** list of Markdown and HTML
+source filenames on stdin to `generateBacklinks --full` once. Subsequent default
+runs replace listed files (including deleted filenames) and read all GTX
+annotations. The private `.backlinks/` directory is outside the published
+`metadata/**` tree. Its file-edge cache distinguishes citations in a page from
+citations in its own annotation. Without that initial full snapshot, the legacy
+database cannot distinguish those contributions for unlisted local files.
+Replay the same stdin list when retrying a legacy partial build.
+Ambiguous truncated fragment paths are reported and skipped while unrelated
+backlinks still refresh. Their existing current and legacy files are recorded
+in `.backlinks/protected-fragments` and preserved even if all owners disappear
+later. A sole remaining owner can regenerate its output; automatic cleanup
+still preserves historically ambiguous filenames.
+
+## Link bibliographies
+
+After installing the updated generator, run `generateLinkBibliography --rebuild`
+from the wiki root once. This reconsiders existing fragments even if their
+Markdown or annotation has an older timestamp. Subsequent normal runs keep
+the timestamp shortcut.
+
+`LinkBibliographyTest.hs` checks the generated HTML for neighboring essays,
+relative self-links, and file fragments. It also checks retirement below the
+minimum link count, empty abstracts, and preservation of output when a source
+is unavailable. Long keys retain the current truncated filename mapping. If multiple records
+share one filename, the generator reports the ambiguity and preserves that
+file. A new filename/browser decoding protocol is not included.
+
+## Thumbnail URL fragments
+
+`test_thumbnail_anchors.py` exercises the private Hakyll metadata validator and
+thumbnail dimension contexts, plus the real Gwern.net annotation scraper.
+It generates PNG fixtures and uses ImageMagick for dimension reads; only curl
+is replaced with an offline fixture. The original `#openai` URL and inversion
+metadata key must survive rendering while filesystem access strips the fragment
+before decoding once. Encoded literal hashes, percent signs, Unicode, spaces,
+and `+` are covered, as are missing files and invalid image extensions.
+
+Run `python3 build/test/test_thumbnail_anchors.py`. It is silent on success,
+requires the normal GHC packages and ImageMagick, and runs in slow sync.
+The low-level dimension reader still accepts literal filesystem names; it must
+not strip hashes from paths already decoded by a caller.

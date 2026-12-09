@@ -9,7 +9,13 @@ import Utils (fixedPoint)
 -- simple test for infinite loops in infix string rewrites: we take the list of before → after rewrites, and we try to rewrite the 'before'
 -- using some given function. If it infinite-loops...
 testInfixRewriteLoops :: (Show a, Eq a, Ord a) => [(a,a)] -> (a -> a) -> [(a,a,a)]
-testInfixRewriteLoops rewrites f = map (\(a,b) -> (a,b,fixedPoint f a)) $ reverse rewrites
+testInfixRewriteLoops rewrites f = foldr check [] (reverse rewrites)
+  where
+    -- Test.testAll counts the results. Yield each list cell only after the
+    -- normalizer has reached a fixed point or reported non-convergence.
+    check (before, after) rest =
+      let result = fixedPoint f before
+      in result `seq` ((before, after, result) : rest)
 
 assertCycleLess :: (Ord a, Show a) => String -> [(a,a)] -> IO ()
 assertCycleLess label xs =

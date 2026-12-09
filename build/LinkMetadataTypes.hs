@@ -3,7 +3,7 @@ module LinkMetadataTypes where
 import Data.List (isPrefixOf)
 import qualified Data.Map.Strict as M (Map)
 import qualified Data.Text as T (pack, unpack, Text)
-import System.FilePath (takeExtension)
+import System.FilePath (dropExtension, takeExtension)
 
 import Utils (isLocal, anyInfix, delete)
 
@@ -28,6 +28,14 @@ type SizeDB = M.Map FilePath (Int,Int)
 data Failure = Temporary | Permanent deriving Show
 
 -- local essays: this excludes locally-hosted files such as PDFs.
+-- Hakyll's public path for a Markdown source, relative to the site root.
+-- File scanners constructing caller URLs must use the same route as the writer.
+markdownRoute :: FilePath -> FilePath
+markdownRoute = map replaceSpace . filter (\c -> c /= ',' && c /= '\'') . dropExtension
+  where
+    replaceSpace ' ' = '-'
+    replaceSpace c = c
+
 -- We define a local essay as a local page, not in /static/, which also has no file extension. All files are guaranteed to have an extension, and extensions are stripped from Markdown pages after compilation ('/foo.md' → '/foo'), so therefore a local filepath with no extension = a Markdown-compiled essay page.
 isPagePath :: T.Text -> Bool
 isPagePath f = let f' = delete "https://gwern.net" $ T.unpack f in

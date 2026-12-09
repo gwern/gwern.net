@@ -1,6 +1,9 @@
 module Metadata.Title where
 
+import Data.Char (isControl, ord, toUpper)
+import Data.Containers.ListUtils (nubOrd)
 import Data.List (intercalate)
+import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
@@ -42,7 +45,7 @@ htmlDownloadAndParseTitle url =
     (status,stderr,mb) <- runShellCommand "./" Nothing "bash" args
     case status of
         ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [url, show status, show err, show mb, show stderr]) >> return ""
-        _ -> return $ U.toString mb
+        _ -> checkTitleForCache url $ U.toString mb
 
 htmlDownloadAndParseTitleClean :: String -> IO String
 htmlDownloadAndParseTitleClean "" = error "Metadata.Title.htmlDownloadAndParseTitleClean: passed an empty string argument, which should never happen!"
@@ -55,8 +58,30 @@ htmlDownloadAndParseTitleClean u  = if not (isURL u) then error $ "Metadata.Titl
                  else title
   if title' `elem` C.badStrings || anyInfix title' C.badStringPatterns || length title' < 5 || length title' > 500
   then return "" -- no need to shell out to an LLM for cleaning if it is a known-bad title
-  else
-        cleanAbstractsHTML <$> cleanTitleWithAI title'
+  else do
+        cleaned <- cleanTitleWithAI title'
+        checkTitleForCache u $ cleanAbstractsHTML cleaned
+
+-- A failed title is reported and discarded, not allowed to contaminate cached
+-- metadata/tooltips. Check again after the external cleaner and HTML rewrites.
+-- HTML whitespace is allowed; C1 controls such as a misdecoded U+0092 are not.
+invalidTitleControls :: String -> [Char]
+invalidTitleControls = nubOrd . filter (\c -> isControl c && c `notElem` ("\t\n\r\f" :: String))
+
+checkTitleForCache :: String -> String -> IO String
+checkTitleForCache = checkTitleForCacheWith printRed
+
+checkTitleForCacheWith :: (String -> IO ()) -> String -> String -> IO String
+checkTitleForCacheWith report source title =
+  case invalidTitleControls title of
+    [] -> return title
+    controls -> do
+      report $ "Metadata.Title: refusing title for " ++ show source ++
+               "; forbidden controls: " ++ intercalate ", " (map codePoint controls)
+      return ""
+  where
+    codePoint c = let digits = map toUpper $ showHex (ord c) ""
+                  in "U+" ++ replicate (4 - length digits) '0' ++ digits
 
 -- shell out to `title-cleaner.py` to clean a title using LLMs:
 cleanTitleWithAI :: String -> IO String

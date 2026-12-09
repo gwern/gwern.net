@@ -12,40 +12,29 @@
 # $ ./download-title.sh  https://blog.nationalmuseum.ch/en/2024/06/the-dream-of-an-alpine-waterway/
 # The dream of an alpine waterway – Swiss National Museum - Swiss history blog
 #
-# dependencies: curl, xmllint, timeout, file, iconv, perl
+# dependencies: curl, python3
 
 set -euo pipefail
 
-if (( $# < 1 )); then echo "download-title.sh: Error: Not enough arguments" && exit 1; fi
+if (( $# < 1 )); then echo "download-title.sh: Error: Not enough arguments" >&2; exit 1; fi
 
-# make sure xmllint is available for HTML parsing:
-if ! command -v xmllint > /dev/null; then
-    echo "download-title.sh: Error: xmllint is not installed. Please install the 'libxml2-utils'/'libxml2' package"
-    exit 2
-fi
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+TITLE_TEMP=$(mktemp --directory)
+trap 'rm --recursive --force -- "$TITLE_TEMP"' EXIT
 
 # Function to extract the title from HTML
 extract_title() {
-    local URL="$1"
-    local TEMP_FILE
-    TEMP_FILE=$(mktemp) || { echo "Failed to create temp file" >&2; return 1; }
-
-    # Fetch the URL content and save to a temporary file
-    timeout 20s curl --max-filesize 100000000 --silent --location "$URL" > "$TEMP_FILE"
-
-    # Use perl to decode the HTML entities and extract the title
-    perl -MHTML::Entities -MHTML::TreeBuilder -e '
-        my $tree = HTML::TreeBuilder->new;
-        $tree->parse_file(shift);
-        my $title = $tree->look_down(_tag => "title");
-        if ($title) {
-            print decode_entities($title->as_text);
-        }
-        $tree->delete;
-    ' "$TEMP_FILE" | tr -d '\n' | sed 's/^[[:space:]]*//' | sed 's/[[:space:]]*$//'
-
-    # Clean up
-    rm "$TEMP_FILE"
+    local url="$1"
+    # curl decompresses the body. Keep all response headers so the decoder can
+    # select the final response's charset, not a redirect/proxy response's.
+    if ! curl --max-time 20 --max-filesize 100000000 --fail --show-error --silent \
+         --location --compressed --dump-header "$TITLE_TEMP/headers" \
+         --output "$TITLE_TEMP/body" --url "$url"; then
+        printf 'download-title.sh: download failed for %q\n' "$url" >&2
+        return 1
+    fi
+    python3 "$SCRIPT_DIR/download_title.py" --url "$url" \
+        "$TITLE_TEMP/headers" "$TITLE_TEMP/body"
 }
 
 for PAGE in "$@"; do

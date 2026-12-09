@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, inflationDollarTestSuite, isInflationURL, isInflationLink) where
+module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, inflationDollarTestSuite, testInflation, isInflationURL, isInflationLink) where
 
 -- InflationAdjuster
 -- Author: gwern
@@ -11,8 +11,8 @@ module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjuster
 -- implementing automatic inflation adjustment of nominal date-stamped dollar or Bitcoin amounts to
 -- provide real prices; Bitcoin's exchange rate has moved by multiple orders of magnitude over its
 -- early years (rendering nominal amounts deeply unintuitive), and this is particularly critical in
--- any economics or technology discussion where a nominal price from 1950 is 11× the 2019 real
--- price! (Misunderstanding of inflation may be getting worse over time:
+-- any economics or technology discussion where $1 in 1950 corresponds to about $8.24 in 2019
+-- under this series. (Misunderstanding of inflation may be getting worse over time:
 -- <https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3469008> )
 --
 -- Prior typographic art: minimal. Most nominal amounts are never inflation-adjusted, and where they are, the author
@@ -23,9 +23,9 @@ module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjuster
 -- Years/dates are specified in a variant of my interwiki link syntax (see Interwiki.hs); for example: '[$50]($2000)'
 -- or '[₿0.5](₿2017-01-01)'.
 -- As a backup syntax (eg. for use inside link anchor texts), one can write it as a span
--- like '[$50]{inflation=$2000)' (ie. `<span data-inflation="$2000">$50</span>`).
+-- like '[$50]{inflation=$2000}' (ie. `<span data-inflation="$2000">$50</span>`).
 -- Dollar amounts use year, and Bitcoins use full dates, as the greater
--- temporal resolution is necessary. Inflation rates/exchange rates are specified in Inflation.hs
+-- temporal resolution is necessary. Price indices and exchange rates are specified in Config.Inflation
 -- and need to be manually updated every once in a while; if out of date, the last available rate is
 -- carried forward for future adjustments.
 -- Note that in the interests of simplicity and predictability, we do *not* attempt to parse and adjust more complicated number statements like ranges; a link like '[$1-$10]($2000)' or '[$1–10]($2000)' will throw a fatal error. This must be written with separate amounts, like '[$1]($2000)–[$10]($2000)'. (We require a currency symbol, even if arguably redundant with the link, for explicitness and to ensure an inflation-adjustment really is desired, since it is unavoidably visually obtrusive.)
@@ -42,55 +42,23 @@ module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjuster
 --
 -- For discussion of other possible ways to adjust currency amounts or stocks, see <https://gwern.net/subscript#inflation>.
 
-{- Examples:
-Markdown → HTML:
+-- Examples: '[$50.50]($1970)', '[₿50.50](₿2017-01-01)', or
+-- '[$100]{inflation=$2024}' inside an existing link.
 
-'[$50.50]($1970)'
- →
-'<span class="inflation-adjusted" data-year-original="1970" data-amount-original="50.50" data-year-current="2019" data-amount-current="343.83">$50.50<sub>1970</sub><sup>$343.83</sup></span>'
-
-Testbed:
-
-Dollar inflation example:
-
-$ echo '[$50.50]($1970)' | pandoc -w native
-[Para [Link ("",[],[]) [Str "$50.50"] ("$1970","")]]
-
-> nominalToRealInflationAdjuster $ Link ("",[],[]) [Str "$50.50"] ("$1970","")
-Span ("",["inflation-adjusted"],[("year-original","1970"),("amount-original","50.50"),("year-current","2020"),("amount-current","231.18"),("title","CPI inflation-adjusted US dollar: from nominal $50.50 in 1970 \8594 real $231.18 in 2020")]) [Str "$231.18",Span ("",["subsup"],[]) [Superscript [Str "$50.50"],Subscript [Str "1970"]]]
-
-$ echo '' | pandoc -f native -w html
-<span class="inflation-adjusted" data-year-original="1970" data-amount-original="50.50" data-year-current="2020" data-amount-current="231.18" title="CPI inflation-adjusted US dollar: from nominal $50.50 in 1970 → real $231.18 in 2020">$231.18<span class="subsup"><sub>1970</sub><sup>$50.50</sup></span></span>
-
-Bitcoin deflation example:
-
-$ echo '[₿50.50](₿2017-01-1)' | pandoc -w native
-[Para [Link ("",[],[]) [Str "\8383\&50.50"] ("\8383\&2017-01-1","")]]
-
-> :set -XOverloadedStrings
-> bitcoinAdjuster (Link ("",[],[]) [Str "\8383\&50.50"] ("\8383\&2017-01-01",""))
-Span ("",["inflation-adjusted"],[("year-original","2017-01-01"),("amount-original","50.50"),("year-current","2020"),("amount-current","56,617"),("title","Exchange-rate-adjusted currency: \8383\&50.50 in 2017-01-01 \8594 $56,617")]) [Str "$56,617",Span ("",["subsup"],[]) [Superscript [Str "\8383\&50.50"],Subscript [Str "2017"]]]
-
-$ echo 'Span ("",["inflation-adjusted"],[("year-original","2017-01-01"),("amount-original","50.50"),("year-current","2020"),("amount-current","56,617"),("title","Inflation-adjusted currency: from \8383\&50.50 in 2017-01-01 \8594 $56,617 in 2020")]) [Str "\\$56,617",Math InlineMath "_{\\text{2017}}^{\\text{\8383\&50.50}}"]' | pandoc -f native -w html
-<span class="inflation-adjusted" data-year-original="2017-01-01" data-amount-original="50.50" data-year-current="2020" data-amount-current="56,617" title="Exchange-rate-adjusted currency: ₿50.50 in 2017-01-01 → $56,617">$56,617<span class="subsup"><sub>2017</sub><sup>₿50.50</sup></span></span>
-
-$ echo '[$100]{inflation=$2024}' | pandoc -w native
-[ Para [ Span ( "" , [] , [ ( "inflation" , "$2024" ) ] ) [ Str "$100" ] ] ]
-$ echo '[$100]{inflation=$2024}' | pandoc -w html
-<p><span data-inflation="$2024">$100</span></p>
--}
-
+import Control.Monad (unless)
+import Data.Array ((!), bounds)
 import Data.List (isInfixOf)
+import Data.Time (Day, defaultTimeLocale, diffDays, parseTimeM, toGregorian)
 import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
 import Text.Read (readMaybe)
-import qualified Data.Map.Strict as M (findMax, findMin, fromList, lookup, lookupGE, lookupLE, mapWithKey, Map)
+import qualified Data.Map.Strict as M (fromList, lookupGE, lookupLE, Map)
 import qualified Data.Text as T (head, length, pack, unpack, tail, Text)
 
 import qualified Config.Misc as CM (currentYear)
 import Metadata.Format (printDouble)
 import Metadata.Date (isDate)
 import Utils (inlinesToText, replace, replaceChecked, sed, toHTML, delete, isInflationURL, isInflationLink)
-import qualified Config.Inflation as C (inflationRatesUSD, bitcoinUSDExchangeRateHistory, minPercentage, inflationDollarLinkTestCases)
+import qualified Config.Inflation as C (cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
 
 -- ad hoc dollar-only string-munging version of `nominalToRealInflationAdjuster`, which attempts to parse out an amount and adjust it to a specified date.
 -- Intended for use with titles of annotations where dates are available.
@@ -129,21 +97,60 @@ inflationDollarTestSuite :: [((T.Text, -- test-case: Amount
                                Inline)] -- Actual result (which ≠ Expected)
 inflationDollarTestSuite = filter (\(_,expect,result) -> expect/=result) $ map (\((t,y), expected) -> ((t,y), expected, dollarAdjuster 2023 (Link ("",[],[]) [Str t] (y, "")))) C.inflationDollarLinkTestCases
 
--- TODO: refactor dollarAdjuster/bitcoinAdjuster - they do *almost* the same thing, aside from handling year vs dates
+-- Run through Test.testAll; the independent ratios are published price levels.
+testInflation :: IO ()
+testInflation = do
+  unless (null inflationDollarTestSuite) $ error $ "Dollar rendering: " ++ show inflationDollarTestSuite
+  mapM_ check
+    [ ("CPI", inflationAdjustUSD 100 1913 1958, 100 * 28.858 / 9.883)
+    , ("CPI/PCE splice", inflationAdjustUSD 100 1958 1959, 100 * 15.290 / 15.066)
+    , ("PCE", inflationAdjustUSD 100 1960 2023, 100 * 120.505 / 15.541)
+    , ("same year", inflationAdjustUSD 100 2022 2022, 100)
+    , ("backwards", inflationAdjustUSD 100 2023 2022, 100 * 116.038 / 120.505)
+    , ("before series", inflationAdjustUSD 100 1900 2023, 100)
+    , ("project last change", inflationAdjustUSD 100 latest (latest+2), 100 * lastRatio * lastRatio)
+    , ("non-midpoint missing bitcoin quote", nominalBitcoinQuote bitcoinQuotes (bitcoinDay "2015-01-08"), 296 + (219-296)/6)
+    , ("bitcoin interpolation crosses year", quote "2021-01-01", 120)
+    , ("bitcoin lower bound", quote "2019-01-01", 100)
+    , ("bitcoin upper bound", quote "2022-01-01", 130)
+    , ("bitcoin exact quote", quote "2021-01-02", 130)
+    ]
+  -- Large downward adjustments also matter. The Depression-era drop is
+  -- observed historical CPI; the reverse comparison uses actual PCE levels.
+  let renderUSD fromYear toYear = dollarAdjuster toYear (Link nullAttr [Str "$100"] (fromYear, ""))
+      displayed fromYear toYear = case renderUSD fromYear toYear of
+        Span (_, _, attrs) _ -> lookup "amount-current" attrs
+        _ -> Nothing
+  unless (displayed "$1929" 1933 == Just "75.38" &&
+          displayed "$2023" 1960 == Just "12.9" &&
+          displayed "$2023" 2022 == Nothing) $
+    error "Inflation: large decreases must be displayed and small decreases suppressed"
+  -- ₿10,000 × $0.003 × (120.505 / 90.514) = $39.94 in 2023 dollars.
+  let rendered = bitcoinAdjuster 2023 (Link nullAttr [Str "₿10,000"] ("₿2010-05-22", ""))
+  case rendered of
+    Span (_, ["inflation-adjusted"], attrs) [Str "$39.94", _]
+      | lookup "amount-current" attrs == Just "39.94" && lookup "year-current" attrs == Just "2023" -> return ()
+    _ -> error $ "Bitcoin rendering: " ++ show rendered
+  where quote = nominalBitcoinQuote (M.fromList [(bitcoinDay "2020-12-30", 100), (bitcoinDay "2021-01-02", 130)]) . bitcoinDay
+        latest = snd (bounds C.pceLevels)
+        lastRatio = C.pceLevels ! latest / C.pceLevels ! (latest-1)
+        check (name, actual, expected) = unless (abs (actual - expected) < 1e-8) $
+          error $ "Inflation: " ++ name ++ ": got " ++ show actual ++ ", expected " ++ show expected
+
 dollarAdjuster :: Int -> Inline -> Inline
 dollarAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation.hs: dollarAdjuster: Inflation adjustment failed on malformed link (no old-date specified): " ++ show l
 dollarAdjuster currentyear l@(Link _ text (oldYears, _)) =
   -- if the adjustment is <X%, don't bother, it's not misleading enough yet to need adjusting:
   if text' == "" || head text' /= '$' then error $ "Inflation.hs: dollarAdjuster: amount text must begin with a dollar sign: " ++ show l
   else
-   if (adjustedDollar / oldDollar) < C.minPercentage || oldDollar == 0 -- (0/0) yields NaN which fails comparison so we would try to inflation-adjust $0
+   if oldDollar == 0 || abs (adjustedDollar - oldDollar) < C.minRelativeChange * abs oldDollar
    then Span nullAttr text -- just strip out the inflation annotation & do nothing
    else Span ("", -- no unique identifier available
               ["inflation-adjusted"], -- CSS/HTML class for styling
               -- provide all 4 variables as metadata the <span> tags for possible CSS/JS processing
               [("year-original",oldYear),("amount-original",T.pack oldDollarString),
                ("year-current",T.pack $ show currentyear),("amount-current",T.pack adjustedDollarString),
-               ("title", T.pack ("CPI inflation-adjusted US dollar: from nominal $"++oldDollarString'++" in "++T.unpack oldYear++" → real $"++adjustedDollarString++" in "++show currentyear)) ])
+               ("title", T.pack ("Inflation-adjusted US dollar: from nominal $"++oldDollarString'++" in "++T.unpack oldYear++" → real $"++adjustedDollarString++" in "++show currentyear)) ])
         -- [Str ("$" ++ oldDollarString), Subscript [Str oldYear, Superscript [Str ("$"++adjustedDollarString)]]]
         [Str (T.pack $ "$"++adjustedDollarString),  Span ("",["subsup"],[]) [Superscript [Str $ T.pack $ "$" ++ oldDollarString'], Subscript [Str oldYear]]]
     where text' = delete " " $ replace " " "," $ T.unpack $ inlinesToText text
@@ -167,20 +174,24 @@ multiplyByUnits l amount = let (unit, rest) = (last amount, read (init $ filter 
                                                                               't' -> rest*1000000000000
                                                                               e -> error $ "Inflation.hs (dollarAdjuster:multiplyByUnits): a malformed unit multiplier appeared in 'text' variable. Attempted unit multiplication by '" ++ show e ++ "'; original: " ++ show l
 
--- dollarAdjust "5.50" "1950" → "59.84"
 dollarAdjust :: Int -> Double -> String -> Double
 dollarAdjust cy amount year = case (readMaybe year :: Maybe Int) of
                                 Just oldYear -> inflationAdjustUSD amount oldYear cy
                                 Nothing -> error (show amount ++ " " ++ year)
 
--- inflationAdjustUSD 1 1950 2019 → 10.88084
--- inflationAdjustUSD 5.50 1950 2019 → 59.84462
+-- Price levels are on the PCE scale. Ratios count each intervening year once,
+-- support reverse conversion, and project the last observed annual change.
+priceLevel :: Int -> Double
+priceLevel year
+  | year < splice = (C.cpiLevels ! year / C.cpiLevels ! splice) * (C.pceLevels ! splice)
+  | year <= latest = C.pceLevels ! year
+  | otherwise = (C.pceLevels ! latest) * (C.pceLevels ! latest / C.pceLevels ! (latest - 1)) ^ (year - latest)
+  where (splice, latest) = bounds C.pceLevels
+
 inflationAdjustUSD :: Double -> Int -> Int -> Double
-inflationAdjustUSD d yOld yCurrent = if yOld>=1913 && yCurrent>=1913 then d * totalFactor else d
-  where slice from to xs = take (to - from + 1) (drop from xs)
-        percents = slice (yOld-1913) (yCurrent-1913) C.inflationRatesUSD
-        rates = map (\r -> 1 + (r/100)) percents
-        totalFactor = product rates
+inflationAdjustUSD amount fromYear toYear
+  | fromYear == toYear || min fromYear toYear < fst (bounds C.cpiLevels) = amount
+  | otherwise = amount * (priceLevel toYear / priceLevel fromYear)
 
 bitcoinAdjuster :: Int -> Inline -> Inline
 bitcoinAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation adjustment (bitcoinAdjuster) failed on malformed link: " ++ show l
@@ -189,7 +200,7 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
             ["inflation-adjusted"],
             [("year-original",oldDate),         ("amount-original",T.pack oldBitcoinString),
              ("year-current",T.pack $ show currentyear), ("amount-current", T.pack adjustedBitcoinString),
-             ("title", T.pack ("Exchange-rate-adjusted currency: \8383"++oldBitcoinString++" in "++T.unpack oldDate++" → $"++adjustedBitcoinString)) ])
+             ("title", T.pack ("Bitcoin converted to US dollars: ₿" ++ oldBitcoinString ++ " on " ++ T.unpack oldDate ++ " → $" ++ adjustedBitcoinString ++ " in " ++ show currentyear)) ])
       [Str (T.pack $ "$"++adjustedBitcoinString),  Span ("",["subsup"],[]) [Superscript text, Subscript [Str (T.pack oldYear)]]]
   where oldDate = if T.length oldDates /= 11 || T.head oldDates /= '\8383' then error (show l) else T.tail oldDates
         oldBitcoinString = filter (/= '\8383') $ T.unpack $ inlinesToText text
@@ -197,43 +208,27 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
                        Just ob -> ob
                        Nothing -> error $ "Inflation.bitcoinAdjuster: 'oldBitcoin' failed at reading 'oldBitcoingString' into a double; 'oldBitcoinString' was: " ++ show oldBitcoinString ++ "; Inline input was: " ++ (show l)
         oldYear = take 4 $ T.unpack oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip
-        oldDollar = bitcoinAdjust currentyear oldBitcoin (T.unpack oldDate)
-        adjustedDollar = dollarAdjust currentyear oldDollar oldYear
-        adjustedBitcoinString = printDouble 2 adjustedDollar
-
-      -- oldYear = if T.length oldYears /= 5 || T.head oldYears /= '$' then error (show l) else T.tail oldYears
-      -- oldDollarString = multiplyByUnits l $ filter (/= '$') $ T.unpack $ inlinesToText text -- '$50.50' → '50.50'; '$50.50k' → '50500.0'; '$50.50m' → 5.05e7; '$50.50b' → 5.05e10; '$50.50t' → 5.05e13
-      -- oldDollar = case (readMaybe (filter (/=',') oldDollarString) :: Maybe Double) of
-      --               Just d -> d
-      --               Nothing -> error (show l)
-      -- oldDollarString' = show oldDollar
-      -- adjustedDollar = dollarAdjust oldDollar (T.unpack oldYear)
-      -- adjustedDollarString = show adjustedDollar
+        date = bitcoinDay (T.unpack oldDate)
+        (year, _, _) = toGregorian date
+        nominalUSD = oldBitcoin * nominalBitcoinQuote bitcoinQuotes date
+        adjustedBitcoinString = printDouble 2 (inflationAdjustUSD nominalUSD (fromInteger year) currentyear)
 bitcoinAdjuster _ x = x
 
--- convert to historical USD, and then inflation-adjust the then-exchange rate to the present day for a real value
-bitcoinAdjust :: Int -> Double -> String -> Double
-bitcoinAdjust cy oldBitcoinAmount oldDate = let oldExchangeRate = bitcoinQuery cy oldDate in oldBitcoinAmount * oldExchangeRate
+-- Quotes are nominal dollars per bitcoin. Interpolate or carry the nominal
+-- quote first, then convert dollars of the requested year to the display year.
+bitcoinQuotes :: M.Map Day Double
+bitcoinQuotes = M.fromList [(bitcoinDay date, quote) | (date, quote) <- C.bitcoinUSDExchangeRateHistory]
 
--- Look up USD/₿ daily exchange rate for a given day using a hardwired exchange rate database; due to the extreme volatility of Bitcoin, yearly exchange rates are not precise enough.
--- If the requested date is after the last available date, the last exchange rate is carried forward indefinitely; if the date is inside the database range but not available (due to spotty time-series), linearly interpolate (average) the two nearest rates before & after; if the date is before the first well-known Bitcoin purchase (Pizza Day), carry that backwards indefinitely.
-bitcoinQuery :: Int -> String -> Double
-bitcoinQuery cy date = case M.lookup date db of
-                        Just rate -> rate
-                        -- like inflation rates, we carry forward the last available exchange rate
-                        Nothing -> let (lastDate,lastRate) = M.findMax db in
-                                     let (firstDate,firstRate) = M.findMin db in
-                                         if date > lastDate then lastRate else
-                                           if date < firstDate then firstRate else
-                                             let afterTuple = M.lookupGE date db
-                                                 beforeTuple = M.lookupLE date db in
-                                               case (afterTuple, beforeTuple) of
-                                                 (Nothing, _) -> error $ "Inflation.bitcoinQuery: after-date lookup failed, this should never happen: " ++ show cy ++ show date ++ show afterTuple ++ show beforeTuple
-                                                 (_, Nothing) -> error $ "Inflation.bitcoinQuery: before-date lookup failed, this should never happen:" ++ show cy ++ show date ++ show afterTuple ++ show beforeTuple
-                                                 (Just (_,after), Just(_,before)) -> (after + before) / 2
-  where db = bitcoinUSDExchangeRate cy
+bitcoinDay :: String -> Day
+bitcoinDay date = case parseTimeM False defaultTimeLocale "%F" date of
+  Just day | show day == date -> day
+  _ -> error $ "Inflation: expected a valid YYYY-MM-DD bitcoin date, got " ++ show date
 
--- the exchange rates are, of course, historical: a 2013 USD/Bitcoin exchange rate is for a *2013* dollar, not a current dollar. So we update to a current dollar.
-bitcoinUSDExchangeRate :: Int -> M.Map String Double
-bitcoinUSDExchangeRate cy = M.mapWithKey (\dt amt -> inflationAdjustUSD amt (read (take 4 dt)::Int) cy) (M.fromList C.bitcoinUSDExchangeRateHistory)
-
+nominalBitcoinQuote :: M.Map Day Double -> Day -> Double
+nominalBitcoinQuote quotes date = case (M.lookupLE date quotes, M.lookupGE date quotes) of
+  (Just (before, lo), Just (after, hi))
+    | before == after -> lo
+    | otherwise -> lo + (hi - lo) * fromInteger (diffDays date before) / fromInteger (diffDays after before)
+  (Just (_, lo), Nothing) -> lo
+  (Nothing, Just (_, hi)) -> hi
+  (Nothing, Nothing) -> error "Inflation: empty bitcoin quote table"

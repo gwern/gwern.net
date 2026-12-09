@@ -100,7 +100,7 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (localizeLink, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (localizeLink, manualArchive, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless)
 import Data.Either (isLeft)
@@ -357,7 +357,7 @@ manualArchive n | n < 1 = error $ "manualArchive called with no work to do (𝑛
 
 archiveItemDue :: Integer -> ArchiveMetadataItem -> Bool
 archiveItemDue _    (Right _)        = False -- already been tried
-archiveItemDue date (Left firstSeen) = (date - firstSeen) < C.archiveDelay
+archiveItemDue date (Left firstSeen) = date - firstSeen >= C.archiveDelay
 
 archiveItem :: String -> IO ArchiveMetadataItem
 archiveItem url =
