@@ -41,7 +41,7 @@ import Control.Parallel.Strategies (parBuffer, rdeepseq, using)
 
 import RedirectGuesser (bestMatch, buildIndex)
 import qualified Config.Misc as C (root)
-import Utils (replaceChecked, replaceMany)
+import Utils (replaceChecked)
 
 -- Trim leading/trailing whitespace (kills CRLF issues too).
 strip :: String -> String
@@ -120,25 +120,16 @@ mkPattern err =
         then escapeRegex (take ((length path :: Int) - (length (".pdf"::String) :: Int)) path) ++ "\\.pdf.*$"
         else escapeRegex err ++ "$"
 
--- Escape a string so it is a literal PCRE regex fragment.
--- (We also escape "~" just in case; it’s not a regex metacharacter but harmless.)
+-- Escape a literal PCRE fragment, then encode it for a quoted nginx map key.
+-- nginx parses the quoted argument before PCRE sees it: a literal backslash
+-- therefore needs both layers, whereas a quote needs only nginx escaping.
 escapeRegex :: String -> String
-escapeRegex = replaceMany
-  [ ("\\", "\\\\")
---  , (".",  "\.")
-  , ("?",  "\\?")
-  , ("*",  "\\*")
-  , ("+",  "\\+")
-  , ("|",  "\\|")
-  , ("(",  "\\(")
-  , (")",  "\\)")
-  , ("[",  "\\[")
-  , ("]",  "\\]")
-  , ("{",  "\\{")
-  , ("}",  "\\}")
-  , ("^",  "\\^")
-  , ("$",  "\\$")
-  , ("~",  "\\~")
-  , ("\"", "\\\"")
-  ]
+escapeRegex = concatMap nginxQuoted . concatMap pcreLiteral
+  where
+    pcreLiteral c
+      | c `elem` ("\\.?*+|()[]{}^$~" :: String) = ['\\', c]
+      | otherwise = [c]
+    nginxQuoted '\\' = "\\\\"
+    nginxQuoted '"'  = "\\\""
+    nginxQuoted c    = [c]
 

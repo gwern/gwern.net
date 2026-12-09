@@ -233,3 +233,20 @@ not attempt to guess the intended structure of crossed tags, missing closers,
 or raw markup inside quoted attributes. After applying code and GTX repairs,
 install the rebuilt executable and run `hakyll build --annotation-rebuild` from
 `~/wiki`, followed by the usual build/sync to refresh cached annotation files.
+
+## Redirect pattern generation
+
+`redirect-patterns.py` evaluates `mkPattern` in the real `app/redirectGuesser.hs`
+with GHC, then loads those patterns into a temporary loopback-only nginx map.
+It checks literal periods, backslashes, quotes, other PCRE metacharacters,
+case-sensitive percent encodings, and the existing PDF suffix/query behavior.
+Both malformed configuration and unintended near-match redirects fail the test.
+It does not run the application's filesystem scan or change any redirect map.
+
+```bash
+python3 test/redirect-patterns.py
+```
+
+The test requires the project's GHC packages and nginx on PATH; `--nginx` can
+select another executable. It is silent on success and runs in the slow sync
+checks independently of the existing full-map redirect regression.

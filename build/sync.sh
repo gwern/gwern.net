@@ -2071,6 +2071,8 @@ cleanClasses () {
     wrap λ "Image dimension validation and extreme aspect-ratio regressions?"
     λ() { python3 ./static/build/test/range-lints.py; }
     wrap λ "Range-lint regressions?"
+    λ() { python3 ./static/build/test/redirect-patterns.py; }
+    wrap λ "Redirect-guesser literal pattern regressions?"
     λ() { python3 ./static/build/test/content-fixtures.py .; }
     wrap λ "Lorem/Help content regressions?"
     λ() { ghc -ignore-dot-ghci -v0 -Wall -Werror -istatic/build/ ./static/build/test/MetadataEditTest.hs -e 'main'; }
