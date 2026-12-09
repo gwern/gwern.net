@@ -211,7 +211,9 @@ canonicals = setLike
   , ("joshwhiton", "Josh Whiton")
   , ("thebasepoint", "Joshua Batson")
   , ("joshua_xu_", "Joshua Xu")
-  , ("voooooogel", "Jukka Luoma")
+  , ("voooooogel", "Theia")
+  , ("Jukka Luoma", "Theia")
+  , ("Theia Vogel", "Theia")
   , ("mealreplacer", "Julian Hazell")
   , ("juliewdesign_", "Julie W. Design")
   , ("venturetwins", "Justine Moore")
@@ -279,7 +281,7 @@ canonicals = setLike
   , ("sherjilozair", "Sherjil Ozair")
   , ("Suhail", "Suhail Doshi")
   , ("SullyOmarr", "Sully Omarr")
-  , ("suchenzang", "Suzan Zhang")
+  , ("suchenzang", "Susan Zhang")
   , ("nemocentric", "Thomas Moynihan")
   , ("fortelabs", "Tiago Forte")
   , ("timd_ca", "Tim Davison")
@@ -391,8 +393,8 @@ canonicals = setLike
   , ("André Uitterlinden", "André G. Uitterlinden")
   , ("Andre Uitterlinden", "André G. Uitterlinden")
   , ("Andre G. Uitterlinden", "André G. Uitterlinden")
-  , ("DimitrisPapail", "Dimitris Papail")
-  , ("JonBaronforMD", "Jon Baronfor")
+  , ("DimitrisPapail", "Dimitris Papailiopoulos")
+  , ("JonBaronforMD", "Jon Baron")
   , ("Andrew Wood", "Andrew R. Wood")
   , ("xkcd", "Randall Munroe")
   , ("Randall Monroe", "Randall Munroe")
@@ -614,6 +616,8 @@ canonicals = setLike
   , ("Yuhuai (Tony) Wu", "Yuhuai Wu")
   , ("Tony Wu", "Yuhuai Wu")
   , ("N. A. Smith", "Noah A. Smith")
+  , ("Noahpinion", "Noah Smith#economics")
+  , ("Noah Smith", "Noah A. Smith") -- bare name is nearly always the NLP researcher; the economics blogger is "Noah Smith#economics"
   , ("M.E. Thomas", "M. E. Thomas")
   , ("Nicholas James Patterson", "Nick Patterson")
   , ("Nicholas J. Patterson", "Nick Patterson")
@@ -968,7 +972,7 @@ canonicals = setLike
   , ("zetalyrae", "Fernando Borretti")
   , ("nottombrown", "Tom Brown")
   , ("Levant Alpoge", "Levent Alpöge")
-  , ("__alpoge__", "Levant Alpöge")
+  , ("__alpoge__", "Levent Alpöge")
   , ("industriaalist", "Samip Dahal")
   , ("jacob_drori", "Jacob Drori")
   , ("Wenfeng Liang", "Liang Wenfeng")
@@ -1016,6 +1020,579 @@ canonicals = setLike
   , ("_Mira___Mira_", "Mira")
   , ("dylan_ebert_", "Dylan Ebert")
   , ("_aidan_clark_", "Aidan Clark")
+  , ("Mario Lucic", "Mario Lučić")
+  , ("A. Palotie", "Aarno Palotie")
+  , ("John Bjorksten", "Johan Bjorksten")
+  , ("dfedman", "David Fedman")
+  , ("dginev", "Deyan Ginev")
+  , ("doctorveera", "Veera M. Rajagopal")
+  , ("eyaler", "Eyal Gruss")
+  , ("jfatkey", "Jill Atkey")
+  , ("scottleibrand", "Scott Leibrand")
+  , ("chigozienri", "Chigozie Nri")
+  , ("andrewbadr", "Andrew Badr")
+  , ("mattgroh", "Matt Groh")
+  , ("thisiswrenn", "David Wrenn")
+  , ("mattkrisiloff", "Matt Krisiloff")
+  , ("NicholasBardy", "Nicholas Bardy")
+  , ("benjamin_hilton", "Benjamin Hilton")
+  , ("rjerala", "Roman Jerala")
+  , ("AndrewM_Webb", "Andrew M. Webb")
+  , ("GuyP", "Guy Parsons")
+  , ("d_feldman", "Daniel Feldman")
+  , ("orgRem", "Rem Koning")
+  , ("GabriellaG439", "Gabriella Gonzalez")
+  , ("maccaw", "Alex MacCaw")
+  , ("AlbertVilella", "Albert Vilella")
+  , ("glenngabe", "Glenn Gabe")
+  , ("natanielruizg", "Nataniel Ruiz")
+  , ("negamuhia", "Brian Muhia")
+  , ("jordanschnyc", "Jordan Schneider")
+  , ("thecharlieblake", "Charlie Blake")
+  , ("EugeneDyabin", "Eugene Dyabin")
+  , ("zerfas33", "Stephen Zerfas")
+  , ("shubroski", "Shubhro Saha")
+  , ("BHolmesDev", "Ben Holmes")
+  , ("YennieJun", "Yennie Jun")
+  , ("DavidSHershey", "David Hershey")
+  , ("peteromallet", "Peter O’Malley")
+  , ("aribo", "Alejandro Ribó")
+  , ("CynthiaSavard", "Cynthia Savard Saucier")
+  , ("bentossell", "Ben Tossell")
+  , ("mickeykats", "Mikhail Kats")
+  , ("justinstorre", "Justin Torre")
+  , ("krisgulati", "Kris Gulati")
+  , ("joshua_saxe", "Joshua Saxe")
+  , ("rexsalisbury", "Rex Salisbury")
+  , ("aaronkemmer", "Aaron Kemmer")
+  , ("VikramParalkar", "Vikram Paralkar")
+  , ("jheitzeb", "Joe Heitzeberg")
+  , ("vatsal_aggarwal", "Vatsal Aggarwal")
+  , ("DaveMonlander", "Dave Monlander")
+  , ("Mascobot", "Marco Mascorro")
+  , ("ludwig_stumpp", "Ludwig Stumpp")
+  , ("gmchariszhang", "Charis Zhang")
+  , ("maltoesermalte", "Malte Elson")
+  , ("StableDiffusion", "Stable Diffusion")
+  , ("adiwyner", "Adi Wyner")
+  , ("iamtrickyvik", "Vik Verma")
+  , ("chriswolfvision", "Christian Wolf")
+  , ("matthewjbar", "Matthew Barnett")
+  , ("nomic_ai", "Nomic AI")
+  , ("NickADobos", "Nick Dobos")
+  , ("AndreTI", "Andre Infante")
+  , ("adolfux", "Adolfo Arranz")
+  , ("harryaskham", "Harry Askham")
+  , ("axpuig", "Axel Puig")
+  , ("Naman_Bhalla", "Naman Bhalla")
+  , ("joeyliaw", "Joey Liaw")
+  , ("ClarkBenham2", "Clark Benham")
+  , ("amuseddaman", "Daman Arora")
+  , ("jjvincent", "James Vincent")
+  , ("frantzfries", "Chris Frantz")
+  , ("md_rumpf", "Max Rumpf")
+  , ("AaronCharlton", "Aaron Charlton")
+  , ("dbcmckee", "Darren Mckee")
+  , ("maxkriegers", "Max Krieger")
+  , ("BjoernKarmann", "Bjørn Karmann")
+  , ("kekecs_zoltan", "Kekecs Zoltán")
+  , ("ptrschmdtnlsn", "Peter Schmidt-Nielsen")
+  , ("jakekohlhepp", "Jacob Kohlhepp")
+  , ("SteveMills", "Steve Mills")
+  , ("A_J_Higgins", "Andrew Higgins")
+  , ("tobiaschneider", "Tobias Schneider")
+  , ("culturaltutor", "The Cultural Tutor")
+  , ("davidalmog25", "David Almog")
+  , ("hthieblot", "Hubert Thieblot")
+  , ("enias", "Enias Cailliau")
+  , ("jkronand", "Joel Kronander")
+  , ("dandangond", "Dan Dangond")
+  , ("richgel999", "Richard Geldreich")
+  , ("anarkafkas", "Anar Kafkas")
+  , ("SRajdev", "Swapan Rajdev")
+  , ("ohlennart", "Lennart Heim")
+  , ("zamaan_qureshi", "Zamaan Qureshi")
+  , ("kirkouimet", "Kirk Ouimet")
+  , ("poetclare", "Clare Pollard")
+  , ("danielvf", "Daniel Von Fange")
+  , ("DamienMorris", "Damien Morris")
+  , ("DerritDeRouen", "Derrit DeRouen")
+  , ("DingchangLin", "Dingchang Lin")
+  , ("EvaMonkey", "Eva Monkey")
+  , ("HunterFelt", "Hunter Felt")
+  , ("JasonHazeley", "Jason Hazeley")
+  , ("LeoLjubicic66", "Leonardo Ljubičić")
+  , ("MagicRealismBot", "Magic Realism Bot")
+  , ("MalenaOhl", "Malena Ohl")
+  , ("SteveMoraco", "Steve Moraco")
+  , ("YahooFinance", "Yahoo Finance")
+  , ("amilajack", "Amila Welihinda")
+  , ("balzarot", "Davide Balzarotti")
+  , ("davidstap", "David Stap")
+  , ("erikswahn", "Erik Swahn")
+  , ("flantz", "Frank Lantz")
+  , ("gdsotnikov", "Grigorii Sotnikov")
+  , ("jeffjose", "Jeffrey Jose")
+  , ("jeremy_gibbs", "Jeremy Gibbs")
+  , ("julianharris", "Julian Harris")
+  , ("pbaylies", "Peter Baylies")
+  , ("rjhaier", "Richard Haier")
+  , ("wc_ratcliff", "Will Ratcliff")
+  , ("wowitsmrinal", "Mrinal Mohit")
+  , ("rougeux", "Nicholas Rougeux")
+  , ("stephenroller", "Stephen Roller")
+  , ("Aaroth", "Aaron Roth")
+  , ("pulkitology", "Pulkit Agrawal")
+  , ("arvind_io", "Arvind Neelakantan")
+  , ("AndrewMayne", "Andrew Mayne")
+  , ("atrupar", "Aaron Rupar")
+  , ("ARGleave", "Adam Gleave")
+  , ("Aella_Girl", "Aella")
+  , ("AISafetyMemes", "AI Safety Memes")
+  , ("aidenybai", "Aiden Bai")
+  , ("ak92501", "AK")
+  , ("alaindebotton", "Alain de Botton")
+  , ("Alan Gow", "Alan J. Gow")
+  , ("Alan F. Schatzberg", "Alan Schatzberg")
+  , ("Alena Stancáková", "Alena Stančáková")
+  , ("AlexKontorovich", "Alex Kontorovich")
+  , ("AlexTamkin", "Alex Tamkin")
+  , ("Dorialexander", "Alexander Doria")
+  , ("AlexTISYoung", "Alexander Strudwick Young")
+  , ("Alexandre Bayen", "Alexandre M. Bayen")
+  , ("alexeyguzey", "Alexey Guzey")
+  , ("Alan Aspuru-Guzik", "Alán Aspuru-Guzik")
+  , ("amanrsanger", "Aman Sanger")
+  , ("Wattenberger", "Amelia Wattenberger")
+  , ("ammaar", "Ammaar Reshi")
+  , ("Anders D. Borglum", "Anders D. Børglum")
+  , ("andonlabs", "Andon Labs")
+  , ("André Barreto", "Andre Barreto")
+  , ("BlackHC", "Andreas Kirsch")
+  , ("stuhlmueller", "Andreas Stuhlmüller")
+  , ("Andrew Heath", "Andrew C. Heath")
+  , ("AndrewLampinen", "Andrew Lampinen")
+  , ("Andrew Mcintosh", "Andrew M. McIntosh")
+  , ("Andrew McIntosh", "Andrew M. McIntosh")
+  , ("Andrew Y. Ng", "Andrew Ng")
+  , ("Andrew B. Singleton", "Andrew Singleton")
+  , ("AndyAyrey", "Andy Ayrey")
+  , ("a_greenberg", "Andy Greenberg")
+  , ("andy_matuschak", "Andy Matuschak")
+  , ("Anil K. Seth", "Anil Seth")
+  , ("ankesh_anand", "Ankesh Anand")
+  , ("Anna R. Docherty", "Anna Docherty")
+  , ("Anna F. Dominiczak", "Anna Dominiczak")
+  , ("abacaj", "Anton Bacaj")
+  , ("arcprize", "ARC Prize")
+  , ("arjunrajlab", "Arjun Raj")
+  , ("random_walker", "Arvind Narayanan")
+  , ("Aurelio-Jose Figueredo", "Aurelio José Figueredo")
+  , ("AxSauer", "Axel Sauer")
+  , ("AydaoGMan", "Aydao")
+  , ("bneyshabur", "Behnam Neyshabur")
+  , ("ben_golub", "Ben Golub")
+  , ("benedictevans", "Benedict Evans")
+  , ("Benjamin Y. Hayden", "Benjamin Hayden")
+  , ("ben_j_todd", "Benjamin Todd")
+  , ("Bjorn Ommer", "Björn Ommer")
+  , ("Blake A. Richards", "Blake Richards")
+  , ("Boban Petrovic", "Boban Petrović")
+  , ("borisdayma", "Boris Dayma")
+  , ("bradlightcap", "Brad Lightcap")
+  , ("moyix", "Brendan Dolan-Gavitt")
+  , ("Brian A. Nosek", "Brian Nosek")
+  , ("Byeong-Chun Lee", "Byeong Chun Lee")
+  , ("calebwatney", "Caleb Watney")
+  , ("Candice L. Odgers", "Candice Odgers")
+  , ("IntuitMachine", "Carlos E. Perez")
+  , ("cmuratori", "Casey Muratori")
+  , ("Celia M. T. Greenwood", "Celia Greenwood")
+  , ("CharlesCMann", "Charles C. Mann")
+  , ("charles_irl", "Charles Frye")
+  , ("Charles L. Kooperberg", "Charles Kooperberg")
+  , ("Chirag J. Patel", "Chirag Patel")
+  , ("ch402", "Chris Olah")
+  , ("stucchio", "Chris Stucchio")
+  , ("ChrSzegedy", "Christian Szegedy")
+  , ("Christina Hultman", "Christina M. Hultman")
+  , ("Christina hultman", "Christina M. Hultman")
+  , ("chrisjpal", "Christopher Pal")
+  , ("ChrisGPotts", "Christopher Potts")
+  , ("crschmidt", "Christopher Schmidt")
+  , ("Claire M. A. Haworth", "Claire Haworth")
+  , ("Claude-3.5-sonnet", "Claude-3.5-Sonnet")
+  , ("Claude-4.8-Opus", "Claude-4.8-opus")
+  , ("Claude-5 fable", "Claude-5-Fable")
+  , ("Claude-5.2-fable", "Claude-5.2-Fable")
+  , ("cperciva", "Colin Percival")
+  , ("colinraffel", "Colin Raffel")
+  , ("jconorgrogan", "Conor Grogan")
+  , ("lisperati", "Conrad Barski")
+  , ("QuinnyPig", "Corey Quinn")
+  , ("doctorow", "Cory Doctorow")
+  , ("Dalton C. Conley", "Dalton Conley")
+  , ("moreisdifferent", "Dan Elton")
+  , ("DanGrover", "Dan Grover")
+  , ("Dan Stein", "Dan J. Stein")
+  , ("danluu", "Dan Luu")
+  , ("DanNeidle", "Dan Neidle")
+  , ("RealDanODowd", "Dan O’Dowd")
+  , ("danshipper", "Dan Shipper")
+  , ("danielbigham", "Daniel Bigham")
+  , ("dggoldst", "Daniel G. Goldstein")
+  , ("Daniel Chasman", "Daniel I. Chasman")
+  , ("DanielJDrucker", "Daniel J. Drucker")
+  , ("littmath", "Daniel Litt")
+  , ("dpaleka", "Daniel Paleka")
+  , ("Daniel E. L. Promislow", "Daniel Promislow")
+  , ("danielrussruss", "Daniel Russell#artist")
+  , ("Carnage4Life", "Dare Obasanjo")
+  , ("David J. Balding", "David Balding")
+  , ("Meaningness", "David Chapman")
+  , ("David Décary-Hetu", "David Décary-Hétu")
+  , ("dweekly", "David E. Weekly")
+  , ("David Deming", "David J. Deming")
+  , ("davidmanheim", "David Manheim")
+  , ("David J. Nutt", "David Nutt")
+  , ("DRMacIver", "David R. MacIver")
+  , ("Debbie A. Lawlor", "Debbie Lawlor")
+  , ("deedydas", "Deedy Das")
+  , ("DeepSeek-v3", "DeepSeek-V3")
+  , ("DemetriMartin", "Demetri Martin")
+  , ("Dennis van der Meer", "Dennis Van der Meer")
+  , ("denny_zhou", "Denny Zhou")
+  , ("devonzuegel", "Devon Zuegel")
+  , ("dpkingma", "Diederik P. Kingma")
+  , ("Dilek Hakkani-Tur", "Dilek Hakkani-Tür")
+  , ("Dimitris N. Metaxas", "Dimitris Metaxas")
+  , ("Dimitris Papail", "Dimitris Papailiopoulos")
+  , ("lepikhin", "Dmitry Lepikhin")
+  , ("Donald Rubin", "Donald B. Rubin")
+  , ("metzlerd", "Donald Metzler")
+  , ("Norod78", "Doron Adler")
+  , ("deevybee", "Dorothy Bishop")
+  , ("D. I. Boomsma", "Dorret I. Boomsma")
+  , ("Douglas H. R. Blackwood", "Douglas Blackwood")
+  , ("Douglas Detterman", "Douglas K. Detterman")
+  , ("Dražen Prelec", "Drazen Prelec")
+  , ("dwarkesh_sp", "Dwarkesh Patel")
+  , ("zoink", "Dylan Field")
+  , ("Eco J. C. De Geus", "Eco J. C. de Geus")
+  , ("EdgarDobriban", "Edgar Dobriban")
+  , ("Edmund J. S. Sonuga-Barke", "Edmund Sonuga-Barke")
+  , ("EileenOrmsby", "Eileen Ormsby")
+  , ("Eimear E. Kenny", "Eimear Kenny")
+  , ("Eivind Ystrom", "Eivind Ystrøm")
+  , ("EladRichardson", "Elad Richardson")
+  , ("ebruenig", "Elizabeth Bruenig")
+  , ("Emil Kirkegaard", "Emil O. W. Kirkegaard")
+  , ("KirkegaardEmil", "Emil O. W. Kirkegaard")
+  , ("EmilWallner", "Emil Wallner")
+  , ("EpochAIResearch", "Epoch AI")
+  , ("ericneyman", "Eric Neyman")
+  , ("Eric E. Schadt", "Eric Schadt")
+  , ("Eric P. Xing", "Eric Xing")
+  , ("erikphoel", "Erik Hoel")
+  , ("headinthebox", "Erik Meijer")
+  , ("Eshel Ben Jacob", "Eshel Ben-Jacob")
+  , ("esthercrawford", "Esther Crawford")
+  , ("Euan A. Ashley", "Euan Ashley")
+  , ("evanthebouncy", "Evan Pu")
+  , ("Explosions In The Sky", "Explosions in the Sky")
+  , ("FelixHill84", "Felix Hill")
+  , ("Francisco Guzmán", "Francisco Guzman")
+  , ("François Lanusse", "Francois Lanusse")
+  , ("Francois Chollet", "François Chollet")
+  , ("Fruhling V. Rijsdijk", "Frühling Rijsdijk")
+  , ("gabrielpeyre", "Gabriel Peyré")
+  , ("GaryMarcus", "Gary Marcus")
+  , ("genekogan", "Gene Kogan")
+  , ("geoffreyhinton", "Geoffrey Hinton")
+  , ("geoffreylitt", "Geoffrey Litt")
+  , ("Georg B. Ehret", "Georg Ehret")
+  , ("George V. Dedoussis", "George Dedoussis")
+  , ("GlennIsZen", "Glenn Marshall")
+  , ("grantslatton", "Grant Slatton")
+  , ("Greg S. Corrado", "Greg Corrado")
+  , ("gfodor", "Greg Fodor")
+  , ("GREGORY M. FAHY", "Gregory M. Fahy")
+  , ("Gretchen B. Chapman", "Gretchen Chapman")
+  , ("hxiao", "Han Xiao")
+  , ("hwchase17", "Harrison Chase")
+  , ("HPluckrose", "Helen Pluckrose")
+  , ("HLipmaa", "Helger Lipmaa")
+  , ("henryfarrell", "Henry Farrell")
+  , ("Henry R. Kranzler", "Henry Kranzler")
+  , ("Hermine H. Maes", "Hermine Maes")
+  , ("hillelogram", "Hillel Wayne")
+  , ("cHHillee", "Horace He")
+  , ("Hreinn Stefánsson", "Hreinn Stefansson")
+  , ("Ian J. Goodfellow", "Ian Goodfellow")
+  , ("IrwanBello", "Irwan Bello")
+  , ("IvanVendrov", "Ivan Vendrov")
+  , ("jack", "Jack Dorsey")
+  , ("Jack W. Rae", "Jack Rae")
+  , ("Jsevillamol", "Jaime Sevilla")
+  , ("Jan Buitelaar", "Jan K. Buitelaar")
+  , ("janellecshane", "Janelle Shane")
+  , ("Jascha Sohl-dickstein", "Jascha Sohl-Dickstein")
+  , ("jasonbaldridge", "Jason Baldridge")
+  , ("jasoncrawford", "Jason Crawford")
+  , ("jeffrsebo", "Jeff Sebo")
+  , ("axboe", "Jens Axboe")
+  , ("jephjacques", "Jeph Jacques")
+  , ("jayelmnop", "Jesse Mu")
+  , ("Jim Van Os", "Jim van Os")
+  , ("apples_jimmy", "Jimmy Apples")
+  , ("Jing-Hua Zhao", "Jing Hua Zhao")
+  , ("Joann E. Manson", "JoAnn E. Manson")
+  , ("joeddav", "Joe Davison")
+  , ("TheStalwart", "Joe Weisenthal")
+  , ("Joel Hirschhorn", "Joel N. Hirschhorn")
+  , ("Johan Eriksson", "Johan G. Eriksson")
+  , ("Johannes H. Smit", "Johannes Smit")
+  , ("jd_pressman", "John David Pressman")
+  , ("lemonodor", "John Wiseman")
+  , ("Jon Baronfor", "Jon Baron")
+  , ("Jonathan Coleman", "Jonathan R. I. Coleman")
+  , ("Jonathan W. Schooler", "Jonathan Schooler")
+  , ("Plinz", "Joscha Bach")
+  , ("jsuarez5341", "Joseph Suarez")
+  , ("Josh H. McDermott", "Josh McDermott")
+  , ("jbrowder1", "Joshua Browder")
+  , ("joshgans", "Joshua S. Gans")
+  , ("joshu", "Joshua Schachter")
+  , ("ArtirKel", "José Luis Ricón")
+  , ("Jouke Jan Hottenga", "Jouke-Jan Hottenga")
+  , ("juan_cambeiro", "Juan Cambeiro")
+  , ("Juan P. Frías", "Juan Frias")
+  , ("juddrosenblatt", "Judd Rosenblatt")
+  , ("juliangough", "Julian Gough")
+  , ("Jurgen Del Favero", "Jurgen Del-Favero")
+  , ("Buntworthy", "Justin Pinkney")
+  , ("JustinWolfers", "Justin Wolfers")
+  , ("Janos Kramar", "János Kramár")
+  , ("jh_jacobsen", "Jörn-Henrik Jacobsen")
+  , ("xuenay", "Kaj Sotala")
+  , ("hausman_k", "Karol Hausman")
+  , ("kashhill", "Kashmir Hill")
+  , ("katrosenfield", "Kat Rosenfield")
+  , ("Kathleen E. Stirrups", "Kathleen Stirrups")
+  , ("Katri Raikkonen", "Katri Räikkönen")
+  , ("Kenneth Kendler", "Kenneth S. Kendler")
+  , ("Afinetheorem", "Kevin A. Bryan")
+  , ("kesvelt", "Kevin Esvelt")
+  , ("KevinAFischer", "Kevin Fischer")
+  , ("lacker", "Kevin Lacker")
+  , ("Kevin Esvelt", "Kevin M. Esvelt")
+  , ("Konrad P. Kording", "Konrad Kording")
+  , ("Kurt K. Lohman", "Kurt Lohman")
+  , ("kcimc", "Kyle McDonald")
+  , ("Laura Scott", "Laura J. Scott")
+  , ("LechMazur", "Lech Mazur")
+  , ("Lee Cronbach", "Lee J. Cronbach")
+  , ("pid_eins", "Lennart Poettering")
+  , ("Levant Alpöge", "Levent Alpöge")
+  , ("Lindon J. Eaves", "Lindon Eaves")
+  , ("thesephist", "Linus Lee")
+  , ("lionellevine", "Lionel Levine")
+  , ("lmarena_ai", "LMArena")
+  , ("OfficialLoganK", "Logan Kilpatrick")
+  , ("Loïc Le Marchand", "Loic Le Marchand")
+  , ("Louis J. Ptáček", "Louis J. Ptacek")
+  , ("Luke J. O’Connor", "Luke O’Connor")
+  , ("lukestein", "Luke Stein")
+  , ("Maciej Cegłowski", "Maciej Ceglowski")
+  , ("Pinboard", "Maciej Ceglowski")
+  , ("maksym_andr", "Maksym Andriushchenko")
+  , ("Manuel A. Rivas", "Manuel Rivas")
+  , ("pmarca", "Marc Andreessen")
+  , ("Marian L. Neuhouser", "Marian Neuhouser")
+  , ("quasimondo", "Mario Klingemann")
+  , ("Mark O. Riedl", "Mark Riedl")
+  , ("Martín Farach-Colton", "Martin Farach-Colton")
+  , ("mat_kelcey", "Mat Kelcey")
+  , ("mattblaze", "Matt Blaze")
+  , ("mattsclancy", "Matt Clancy")
+  , ("matthen2", "Matt Henderson")
+  , ("mhmazur", "Matt Mazur")
+  , ("Matthew M. Botvinick", "Matthew Botvinick")
+  , ("Matthew E. Hurles", "Matthew Hurles")
+  , ("Matthew Robinson", "Matthew R. Robinson")
+  , ("Matthias Nießner", "Matthias Niessner")
+  , ("mplappert", "Matthias Plappert")
+  , ("maxjaderberg", "Max Jaderberg")
+  , ("tegmark", "Max Tegmark")
+  , ("maxwinga", "Max Winga")
+  , ("minimaxir", "Max Woolf")
+  , ("maximelabonne", "Maxime Labonne")
+  , ("Meghan O’Rourke", "Meghan O'Rourke")
+  , ("MelMitchell1", "Melanie Mitchell")
+  , ("Melinda C. Mills", "Melinda Mills")
+  , ("Michael Bishop", "Michael A. Bishop")
+  , ("MichaelFriese10", "Michael Friesen")
+  , ("Michael Hout", "Michael Hout")
+  , ("Michael T. Lynskey", "Michael Lynskey")
+  , ("Michaël Mathieu", "Michael Mathieu")
+  , ("MikePFrank", "Michael P. Frank")
+  , ("MichaelTrazzi", "Michaël Trazzi")
+  , ("mikeyk", "Mike Krieger")
+  , ("Mihonarium", "Mikhail Samin")
+  , ("balesni", "Mikita Balesni")
+  , ("Miles_Brundage", "Miles Brundage")
+  , ("mitchellh", "Mitchell Hashimoto")
+  , ("Montserrat Garcia-Closas", "Montserrat García-Closas")
+  , ("nabeelqu", "Nabeel S. Qureshi")
+  , ("So8res", "Nate Soares")
+  , ("labenz", "Nathan Labenz")
+  , ("nic__carter", "Nic Carter")
+  , ("Nicholas Martin", "Nicholas G. Martin")
+  , ("N. G. Martin", "Nicholas G. Martin")
+  , ("sTeamTraen", "Nick Brown")
+  , ("Nicholas Craddock", "Nick Craddock")
+  , ("nickchk", "Nick Huntington-Klein")
+  , ("nickfloats", "Nick St. Pierre")
+  , ("Niplav", "niplav")
+  , ("NoahHaber", "Noah Haber")
+  , ("Nora Newcombe", "Nora S. Newcombe")
+  , ("Norman Thomas Di Giovanni", "Norman Thomas di Giovanni")
+  , ("nshepperd1", "nshepperd")
+  , ("NunoSempere", "Nuño Sempere")
+  , ("olivercameron", "Oliver Cameron")
+  , ("OrinKerr", "Orin Kerr")
+  , ("OwainEvans_UK", "Owain Evans")
+  , ("packyM", "Packy McCormick")
+  , ("Pak C. Sham", "Pak Sham")
+  , ("paraschopra", "Paras Chopra")
+  , ("pascalblanche", "Pascal Blanché")
+  , ("Patrick Sullivan", "Patrick F. Sullivan")
+  , ("patrickmineault", "Patrick Mineault")
+  , ("Patrik K. Magnusson", "Patrik Magnusson")
+  , ("Paul F. Christiano", "Paul Christiano")
+  , ("Paul Heald", "Paul J. Heald")
+  , ("pkedrosky", "Paul Kedrosky")
+  , ("paulnovosad", "Paul Novosad")
+  , ("PaulREhrlich", "Paul R. Ehrlich")
+  , ("paultrillo", "Paul Trillo")
+  , ("Paul Brand", "Paul W. Brand")
+  , ("Pei Chun Shih", "Pei-Chun Shih")
+  , ("peligrietzer", "Peli Grietzer")
+  , ("Perminder S. Sachdev", "Perminder Sachdev")
+  , ("perrymetzger", "Perry Metzger")
+  , ("Peter J. Donnelly", "Peter Donnelly")
+  , ("Jason Rentfrow", "Peter J. Rentfrow")
+  , ("Peter Hatemi", "Peter K. Hatemi")
+  , ("peterwildeford", "Peter Wildeford")
+  , ("Philip L. de Jager", "Philip L. De Jager")
+  , ("phillip_isola", "Phillip Isola")
+  , ("Pim Van Der Harst", "Pim van der Harst")
+  , ("Rachel L. Batterham", "Rachel Batterham")
+  , ("Raphael Köster", "Raphael Koster")
+  , ("raphaelmilliere", "Raphaël Millière")
+  , ("raphamilliere", "Raphaël Millière")
+  , ("razibkhan", "Razib Khan")
+  , ("refikanadol", "Refik Anadol")
+  , ("Rémi Gribonval", "Remi Gribonval")
+  , ("Rene Kahn", "René S. Kahn")
+  , ("Rene S. Kahn", "René S. Kahn")
+  , ("Rex E. Jung", "Rex Jung")
+  , ("Richard Rose", "Richard J. Rose")
+  , ("Richard Sutton", "Richard S. Sutton")
+  , ("robbensinger", "Rob Bensinger")
+  , ("robertwiblin", "Robert Wiblin")
+  , ("Ronald H. Coase", "Ronald Coase")
+  , ("Ronald De Vlaming", "Ronald de Vlaming")
+  , ("roon", "Roon")
+  , ("rainisto", "Roope Rainisto")
+  , ("RosieCampbell", "Rosie Campbell")
+  , ("wightmanr", "Ross Wightman")
+  , ("RubenLaukkonen", "Ruben Laukkonen")
+  , ("Ruixiang ZHANG", "Ruixiang Zhang")
+  , ("ryan_t_lowe", "Ryan Lowe")
+  , ("Sam_McCandlish", "Sam McCandlish")
+  , ("sam_paech", "Sam Paech")
+  , ("sarahookr", "Sara Hooker")
+  , ("SarahTheHaider", "Sarah Haider")
+  , ("Satu Männisto", "Satu Männistö")
+  , ("emmons_scott", "Scott Emmons")
+  , ("scott_e_reed", "Scott Reed")
+  , ("seanjwestwood", "Sean J. Westwood")
+  , ("rasbt", "Sebastian Raschka")
+  , ("sergeykarayev", "Sergey Karayev")
+  , ("Sham M. Kakade", "Sham Kakade")
+  , ("ShaneLegg", "Shane Legg")
+  , ("Shaun M. Purcell", "Shaun Purcell")
+  , ("theshawwn", "Shawn Presser")
+  , ("sh_reya", "Shreya Shankar")
+  , ("ShriramKMurthi", "Shriram Krishnamurthi")
+  , ("SimonGColton", "Simon Colton")
+  , ("simonw", "Simon Willison")
+  , ("Simeon_Cps", "Siméon Campos")
+  , ("soumithchintala", "Soumith Chintala")
+  , ("StefanFSchubert", "Stefan Schubert")
+  , ("supercomposite", "Steph Maj Swanson")
+  , ("Stephen J. O’brien", "Stephen J. O’Brien")
+  , ("Steve McCarroll", "Steven A. McCarroll")
+  , ("Steven levy", "Steven Levy")
+  , ("Stephane Jamain", "Stéphane Jamain")
+  , ("sundarpichai", "Sundar Pichai")
+  , ("Suzan Zhang", "Susan Zhang")
+  , ("sebkrier", "Séb Krier")
+  , ("TacoCohen", "Taco Cohen")
+  , ("iScienceLuvr", "Tanishq Mathew Abraham")
+  , ("Scholars_Stage", "Tanner Greer")
+  , ("tkasasagi", "Tarin Clanuwat")
+  , ("Tatiana M. Foroud", "Tatiana Foroud")
+  , ("Tatsunori B. Hashimoto", "Tatsunori Hashimoto")
+  , ("Ted_Underwood", "Ted Underwood")
+  , ("Teknium1", "Teknium")
+  , ("theojaffee", "Theo Jaffee")
+  , ("Thomas A. Diprete", "Thomas A. DiPrete")
+  , ("tdietterich", "Thomas G. Dietterich")
+  , ("ThomasMiconi", "Thomas Miconi")
+  , ("tqbf", "Thomas Ptacek")
+  , ("Thomas M. Werge", "Thomas Werge")
+  , ("Thomas_Woodside", "Thomas Woodside")
+  , ("timhwang", "Tim Hwang")
+  , ("Tim Rocktaschel", "Tim Rocktäschel")
+  , ("Timothy D. Spector", "Tim Spector")
+  , ("Todor Markov", "Todor M. Markov")
+  , ("tomgoldsteincs", "Tom Goldstein")
+  , ("TomerUllman", "Tomer Ullman")
+  , ("tracewoodgrains", "TracingWoodgrains")
+  , ("TrapitBansal", "Trapit Bansal")
+  , ("thetreygoff", "Trey Goff")
+  , ("TylerAlterman", "Tyler Alterman")
+  , ("Tōnu Esko", "Tõnu Esko")
+  , ("Tönu Esko", "Tõnu Esko")
+  , ("Urho M. Kujala", "Urho Kujala")
+  , ("UrsulaV", "Ursula Vernon")
+  , ("vikhyatk", "Vikhyat Korrapati")
+  , ("Vince D. Calhoun", "Vince Calhoun")
+  , ("conitzer", "Vincent Conitzer")
+  , ("haltakov", "Vladimir Haltakov")
+  , ("volokuleshov", "Volodymyr Kuleshov")
+  , ("Wellcome Trust Case-Control Consortium", "Wellcome Trust Case Control Consortium")
+  , ("Wendy K. Chung", "Wendy Chung")
+  , ("Wendy S. Slutske", "Wendy Slutske")
+  , ("Will Depue", "Will DePue")
+  , ("woj_zaremba", "Wojciech Zaremba")
+  , ("alxndrdavies", "Xander Davies")
+  , ("xsteenbrugge", "Xander Steenbrugge")
+  , ("Xavier Márquez", "Xavier Marquez")
+  , ("XingyouSong", "Xingyou Song")
+  , ("XiranJayZhao", "Xiran Jay Zhao")
+  , ("YafahEdelman", "Yafah Edelman")
+  , ("yaroslavvb", "Yaroslav Bulatov")
+  , ("Ying yang", "Ying Yang")
+  , ("YirenLu", "Yiren Lu")
+  , ("yoheinakajima", "Yohei Nakajima")
+  , ("YongMei Liu", "Yongmei Liu")
+  , ("ZachWeiner", "Zach Weinersmith")
+  , ("zswitten", "Zack Witten")
+  , ("zooko", "Zooko Wilcox-O’Hearn")
+  , ("Adam Miklosi", "Ádám Miklósi")
   ]
 
 -- tests: unique; none are URLs
@@ -1093,7 +1670,6 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Scott Alexander", "https://www.astralcodexten.com/")
     , ("Lucas Beyer", "https://scholar.google.com/citations?user=p2gwhK4AAAAJ")
     , ("Tanner Greer", "https://scholars-stage.org/")
-    , ("Noah Smith", "https://en.wikipedia.org/wiki/Noah_Smith_(writer)")
     , ("William Chan", "http://williamchan.ca/")
     , ("Roberto Trotta", "https://robertotrotta.com/")
     , ("Hyeonwoo Kim", "https://hyunw.kim/")
@@ -2404,12 +2980,1034 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Teemu Palviainen", "https://scholar.google.com/citations?user=8VCrflkAAAAJ")
     , ("Alex Ray", "https://scholar.google.com/scholar?as_sdt=0%2C5&q=author%3A%22A+Ray%22")
     , ("Jonas Geiping", "https://jonasgeiping.github.io/")
-    , ("Kalyan Chatterjee", "https://en.wikipedia.org/wiki/Kalyan_Chatterjee_(economist)")
     , ("William Samuelson", "https://scholar.google.com/citations?user=KHB44KEAAAAJ")
     , ("William Tobin", "https://en.wikipedia.org/wiki/William_Tobin_(astronomer)")
     , ("Dan Roberts", "https://danintheory.com/")
     , ("Andreas Krause", "https://en.wikipedia.org/wiki/Andreas_Krause_(computer_scientist)")
     , ("Eneasz Brodski", "https://lifeboat.com/ex/bios.eneasz.brodski")
+    , ("Noah Smith#economics", "https://www.noahpinion.blog/")
+    , ("Michael Inzlicht", "https://web.archive.org/web/20260324115914/https://en.wikipedia.org/wiki/Michael_Inzlicht")
+    , ("Morteza Dehghani", "https://web.archive.org/web/20251011232135/https://en.wikipedia.org/wiki/Morteza_Dehghani")
+    , ("Gjergji Kasneci", "https://web.archive.org/web/20251219140731/https://en.wikipedia.org/wiki/Gjergji_Kasneci")
+    , ("Gerald Friedland", "https://web.archive.org/web/20250219212344/https://en.wikipedia.org/wiki/Gerald_Friedland")
+    , ("C. Wyatt Shields IV", "https://web.archive.org/web/20261102231545/https://en.wikipedia.org/wiki/C._Wyatt_Shields_IV")
+    , ("Basem Al-Shayeb", "https://web.archive.org/web/20240924033207/https://en.wikipedia.org/wiki/Basem_Al-Shayeb")
+    , ("Athula Sumathipala", "https://web.archive.org/web/20251103074346/https://en.wikipedia.org/wiki/Athula_Sumathipala")
+    , ("Luke Hunter", "https://web.archive.org/web/20240611063708/https://en.wikipedia.org/wiki/Luke_Hunter")
+    , ("Thomas A. Wadden", "https://en.wikipedia.org/wiki/Thomas_Wadden")
+    , ("Angela L. Duckworth", "https://en.wikipedia.org/wiki/Angela_Duckworth")
+    , ("Robert J. Cava", "https://en.wikipedia.org/wiki/Robert_Cava")
+    , ("Hugo Larochelle", "https://scholar.google.com/citations?user=U89FHq4AAAAJ")
+    , ("Nathan R. Kuncel", "https://cla.umn.edu/about/directory/profile/kunce001")
+    , ("Hervé Jégou", "https://scholar.google.com/citations?user=1lcY2z4AAAAJ")
+    , ("Sven Bergmann", "https://wp.unil.ch/cbg/")
+    , ("Mario Lučić", "https://scholar.google.com/citations?user=SzZRlcMAAAAJ")
+    , ("Alexey Dosovitskiy", "https://scholar.google.com/citations?user=FXNJRDoAAAAJ")
+    , ("Heather J. Cordell", "https://www.ncl.ac.uk/medical-sciences/people/profile/heathercordell.html")
+    , ("Ahmad R. Hariri", "https://scholars.duke.edu/person/ahmad.hariri")
+    , ("Ji-Rong Wen", "https://scholar.google.com/citations?user=tbxCHJgAAAAJ")
+    , ("Benjamin Recht", "https://people.eecs.berkeley.edu/~brecht/")
+    , ("Eli J. Finkel", "https://www.kellogg.northwestern.edu/faculty/directory/finkel_eli/")
+    , ("Mitinori Saitou", "https://ashbi.kyoto-u.ac.jp/groups/saitou/")
+    , ("Ping Luo", "http://luoping.me/")
+    , ("Jason D. Lee", "https://jasondlee88.github.io/")
+    , ("Jasper Snoek", "https://research.google/people/105484/")
+    , ("Brenden M. Lake", "https://lake-lab.github.io/")
+    , ("Carlos Pato", "https://scholar.google.com/citations?user=0V06sCIAAAAJ")
+    , ("Russell T. Warne", "https://scholar.google.com/citations?user=FcLTdd8AAAAJ")
+    , ("Siegfried Kasper", "https://scholar.google.com/citations?user=SxTYK4UAAAAJ")
+    , ("Mathilde Caron", "https://scholar.google.com/citations?user=eiB0s-kAAAAJ")
+    , ("Esin Durmus", "https://scholar.google.com/citations?user=cq2R_uoAAAAJ")
+    , ("Alexander Gusev", "https://en.wikipedia.org/wiki/Alexander_Gusev_(professor)")
+    , ("Benjamin F. Voight", "https://scholar.google.com/citations?user=FexB61cAAAAJ")
+    , ("Jaehoon Lee", "https://scholar.google.com/citations?user=d3YhiooAAAAJ")
+    , ("Jost Tobias Springenberg", "https://scholar.google.com/citations?user=MGXJkIAAAAAJ")
+    , ("Heidi L. Rehm", "https://scholar.google.com/citations?user=8OLcoRMAAAAJ")
+    , ("David Luan", "https://scholar.google.com/citations?user=cItVg2MAAAAJ")
+    , ("Thomas Scialom", "https://scholar.google.com/citations?user=qou4P-kAAAAJ")
+    , ("Anna Dreber", "https://scholar.google.com/citations?user=uvZohTMAAAAJ")
+    , ("Nick Haslam", "https://scholar.google.com/citations?user=GvmIg10AAAAJ")
+    , ("François Fleuret", "https://scholar.google.com/citations?user=Bj1tRlsAAAAJ")
+    , ("Minh-Thang Luong", "https://scholar.google.com/citations?user=Bmbkv6sAAAAJ")
+    , ("Lisa Anne Hendricks", "https://scholar.google.com/citations?user=pvyI8GkAAAAJ")
+    , ("Ming-Yu Liu", "https://scholar.google.com/citations?user=y-f-MZgAAAAJ")
+    , ("Iain Murray", "https://scholar.google.com/citations?user=4BEvaw8AAAAJ")
+    , ("Suchin Gururangan", "https://scholar.google.com/citations?user=CJIKhNIAAAAJ")
+    , ("Alaaeldin El-Nouby", "https://scholar.google.com/citations?user=jxpBMwwAAAAJ")
+    , ("David Reiss", "https://en.wikipedia.org/wiki/David_Reiss_(psychiatrist)")
+    , ("Scott E. Carrell", "https://scholar.google.com/citations?user=2b-rlBcAAAAJ")
+    , ("Franzis Preckel", "https://scholar.google.com/citations?user=ymCbZV4AAAAJ")
+    , ("Nicolas Usunier", "https://scholar.google.com/citations?user=tYro5N8AAAAJ")
+    , ("Holger Schwenk", "https://scholar.google.com/citations?user=Ysjk8kkAAAAJ")
+    , ("Alexandros G. Dimakis", "https://scholar.google.com/citations?user=JSFmVQEAAAAJ")
+    , ("Kate Saenko", "https://scholar.google.com/citations?user=9xDADY4AAAAJ")
+    , ("Alex Beutel", "https://scholar.google.com/citations?user=zEYMVR0AAAAJ")
+    , ("Matthieu Cord", "https://scholar.google.com/citations?user=SpAotDcAAAAJ")
+    , ("Omar Khattab", "https://scholar.google.com/citations?user=Lwr5ozgAAAAJ")
+    , ("David A. Mackey", "https://scholar.google.com/citations?user=MYhewaoAAAAJ")
+    , ("Tim Green", "https://scholar.google.com/citations?user=deRDLTMAAAAJ")
+    , ("Robert A. Stern", "https://en.wikipedia.org/wiki/Robert_A._Stern_(neuropsychologist)")
+    , ("Thomas R. Coyle", "https://scholar.google.com/citations?user=wygIKfQAAAAJ")
+    , ("Jessica B. Hamrick", "https://scholar.google.com/citations?user=2ylcZSsAAAAJ")
+    , ("Aldo Pacchiano", "https://scholar.google.com/citations?user=no_BfYgAAAAJ")
+    , ("Mikael Henaff", "https://scholar.google.com/citations?user=bX__wkYAAAAJ")
+    , ("Ksenia Konyushkova", "https://scholar.google.com/citations?user=gTACuSgAAAAJ")
+    , ("Mandar Joshi", "https://scholar.google.com/citations?user=uCJk8mIAAAAJ")
+    , ("Jacob Eisenstein", "https://scholar.google.com/citations?user=Wb_lnjAAAAAJ")
+    , ("Jan Betley", "https://scholar.google.com/citations?user=TT2YCN0AAAAJ")
+    , ("David McKenzie", "https://en.wikipedia.org/wiki/David_McKenzie_(economist)")
+    , ("Kevin Thom", "https://scholar.google.com/citations?user=o1KtQwwAAAAJ")
+    , ("Dan Siskind", "https://scholar.google.com/citations?user=LoOKgDcAAAAJ")
+    , ("Danilo Jimenez Rezende", "https://scholar.google.com/citations?user=UGlyhFMAAAAJ")
+    , ("Anna Rumshisky", "https://scholar.google.com/citations?user=_Q1uzVYAAAAJ")
+    , ("John D. E. Gabrieli", "https://en.wikipedia.org/wiki/John_Gabrieli")
+    , ("David C. Whiteman", "https://scholar.google.com/citations?user=bCMOXT4AAAAJ")
+    , ("Carole Ober", "https://scholar.google.com/citations?user=1vaQXRwAAAAJ")
+    , ("Daniel E. Adkins", "https://scholar.google.com/citations?user=txEgjecAAAAJ")
+    , ("Louis J. Aronne", "https://en.wikipedia.org/wiki/Louis_Aronne")
+    , ("Ian Gemp", "https://scholar.google.com/citations?user=5vo3MeEAAAAJ")
+    , ("Pietro Biroli", "https://scholar.google.com/citations?user=F12KWc8AAAAJ")
+    , ("Pavel Izmailov", "https://scholar.google.com/citations?user=AXxTpGUAAAAJ")
+    , ("Ellie Pavlick", "https://scholar.google.com/citations?user=sFyrSa8AAAAJ")
+    , ("Jamie Callan", "https://scholar.google.com/citations?user=Un5KXJ4AAAAJ")
+    , ("Jeffrey C. Murray", "https://scholar.google.com/citations?user=sRUB5b8AAAAJ")
+    , ("Jimmy Lin", "https://scholar.google.com/citations?user=0EWw1z8AAAAJ")
+    , ("Ludovic Denoyer", "https://scholar.google.com/citations?user=9PLqulwAAAAJ")
+    , ("Yulia Tsvetkov", "https://scholar.google.com/citations?user=SEDPkrsAAAAJ")
+    , ("Daniel J. Simons", "https://en.wikipedia.org/wiki/Daniel_Simons")
+    , ("Paul B. Fitzgerald", "https://scholar.google.com/citations?user=ATqITHQAAAAJ")
+    , ("Dongyoon Han", "https://scholar.google.com/citations?user=jcP7m1QAAAAJ")
+    , ("Jason W. Chin", "https://scholar.google.com/citations?user=lcNi1RUAAAAJ")
+    , ("Bo Winegard", "https://scholar.google.com/citations?user=Kr0O2nwAAAAJ")
+    , ("C. Mary Schooling", "https://scholar.google.com/citations?user=kbMRKxwAAAAJ")
+    , ("David C. Van Essen", "https://en.wikipedia.org/wiki/David_Van_Essen")
+    , ("Neil Cummins", "https://scholar.google.com/citations?user=XoI1ynkAAAAJ")
+    , ("Love Dalén", "https://scholar.google.com/citations?user=MrkagkoAAAAJ")
+    , ("Steven A. Goldman", "https://en.wikipedia.org/wiki/Steven_Goldman_(scientist)")
+    , ("Joseph P. Simmons", "https://scholar.google.com/citations?user=o6Du3KEAAAAJ")
+    , ("Saran Tunyasuvunakool", "https://scholar.google.com/citations?user=9dAjSlYAAAAJ")
+    , ("Stephen M. Smith", "https://scholar.google.com/citations?user=gRptb5UAAAAJ")
+    , ("David B. Goldstein", "https://en.wikipedia.org/wiki/David_B._Goldstein_(geneticist)")
+    , ("Elizabeth J. Marsh", "https://scholar.google.com/citations?user=6Lpzzh4AAAAJ")
+    , ("Geoff Keeling", "https://scholar.google.com/citations?user=_k8b6mYAAAAJ")
+    , ("Shinichi Nakagawa", "https://scholar.google.com/citations?user=9-pCZzcAAAAJ")
+    , ("Kelly L. Klump", "https://en.wikipedia.org/wiki/Kelly_Klump")
+    , ("Jaana Suvisaari", "https://scholar.google.com/citations?user=i1rj0fwAAAAJ")
+    , ("Alexander Coppock", "https://scholar.google.com/citations?user=4LJmDWkAAAAJ")
+    , ("Richard Mayeux", "https://scholar.google.com/citations?user=85TPZtwAAAAJ")
+    , ("Michael Grätz", "https://scholar.google.com/citations?user=mHQvWYgAAAAJ")
+    , ("Vivian Liu", "https://scholar.google.com/citations?user=Luod1JsAAAAJ")
+    , ("Daniel A. Roberts", "https://scholar.google.com/citations?user=f6584f8AAAAJ")
+    , ("John Langford", "https://en.wikipedia.org/wiki/John_Langford_(computer_scientist)")
+    , ("Ryota Tomioka", "https://scholar.google.com/citations?user=TxdeO-UAAAAJ")
+    , ("Ferenc Huszár", "https://scholar.google.com/citations?user=koQCVT4AAAAJ")
+    , ("Martin Schmid", "https://scholar.google.com/citations?user=Hz93oQcAAAAJ")
+    , ("Cinjon Resnick", "https://scholar.google.com/citations?user=TkTkctcAAAAJ")
+    , ("David Lopez-Paz", "https://scholar.google.com/citations?user=SiCHxTkAAAAJ")
+    , ("Tamar Rott Shaham", "https://scholar.google.com/citations?user=YRJ-ePMAAAAJ")
+    , ("Alexia Jolicoeur-Martineau", "https://scholar.google.com/citations?user=0qytQ1oAAAAJ")
+    , ("Aditya Rawal", "https://scholar.google.com/citations?user=yDNOmsMAAAAJ")
+    , ("Rianne van den Berg", "https://scholar.google.com/citations?user=KARgiboAAAAJ")
+    , ("Alistair Letcher", "https://scholar.google.com/citations?user=o28w0mwAAAAJ")
+    , ("Neil D. Lawrence", "https://en.wikipedia.org/wiki/Neil_Lawrence")
+    , ("Salman Khan", "https://scholar.google.com/citations?user=0kXugtIAAAAJ")
+    , ("Lucas Dixon", "https://scholar.google.com/citations?user=nDs3-TMAAAAJ")
+    , ("Namrata Gupta", "https://scholar.google.com/citations?user=9cUjIXsAAAAJ")
+    , ("Ashwin Paranjape", "https://scholar.google.com/citations?user=-ru71hwAAAAJ")
+    , ("Edward J. Hu", "https://scholar.google.com/citations?user=2eADy_8AAAAJ")
+    , ("Vinodkumar Prabhakaran", "https://scholar.google.com/citations?user=HwryFLcAAAAJ")
+    , ("Ben Lehner", "https://scholar.google.com/citations?user=xg8xgV4AAAAJ")
+    , ("Sten Linnarsson", "https://scholar.google.com/citations?user=Bk1l6V0AAAAJ")
+    , ("Richard Day", "https://scholar.google.com/citations?user=bSIzrRMAAAAJ")
+    , ("Tali Dekel", "https://scholar.google.com/citations?user=T0-Wo0EAAAAJ")
+    , ("Willie Neiswanger", "https://scholar.google.com/citations?user=QwKHApEAAAAJ")
+    , ("Yannis Assael", "https://scholar.google.com/citations?user=DwHtHE8AAAAJ")
+    , ("Minjoon Seo", "https://scholar.google.com/citations?user=zYze5fIAAAAJ")
+    , ("Vincent Sitzmann", "https://scholar.google.com/citations?user=X44QVV4AAAAJ")
+    , ("Yair Carmon", "https://scholar.google.com/citations?user=kTKmpT0AAAAJ")
+    , ("Abhishek Gupta", "https://scholar.google.com/citations?user=1wLVDP4AAAAJ")
+    , ("Hady Elsahar", "https://scholar.google.com/citations?user=SbcM6bsAAAAJ")
+    , ("Mahdi Soltanolkotabi", "https://scholar.google.com/citations?user=narJyMAAAAAJ")
+    , ("Emma Strubell", "https://scholar.google.com/citations?user=UCDMtM0AAAAJ")
+    , ("Sangdoo Yun", "https://scholar.google.com/citations?user=o0qtjzYAAAAJ")
+    , ("Peter Sanders", "https://en.wikipedia.org/wiki/Peter_Sanders_(computer_scientist)")
+    , ("Masashi Sugiyama", "https://scholar.google.com/citations?user=GkYIrlIAAAAJ")
+    , ("David Karasik", "https://scholar.google.com/citations?user=8R8UB8sAAAAJ")
+    , ("Ameet Talwalkar", "https://scholar.google.com/citations?user=TW7U1W0AAAAJ")
+    , ("Noah Snavely", "https://scholar.google.com/citations?user=Db4BCX8AAAAJ")
+    , ("Leon Derczynski", "https://scholar.google.com/citations?user=d8iwqa8AAAAJ")
+    , ("Emanuele Rodolà", "https://scholar.google.com/citations?user=-EH4wBYAAAAJ")
+    , ("Marc-Alexandre Côté", "https://scholar.google.com/citations?user=L83CE5gAAAAJ")
+    , ("David Chiang", "https://scholar.google.com/citations?user=dok0514AAAAJ")
+    , ("Kihyuk Sohn", "https://scholar.google.com/citations?user=VxpypngAAAAJ")
+    , ("Assaf Shocher", "https://scholar.google.com/citations?user=ndRmNK8AAAAJ")
+    , ("Gregory P. Copenhaver", "https://scholar.google.com/citations?user=0tJWcp4AAAAJ")
+    , ("Megan A. K. Peters", "https://scholar.google.com/citations?user=ErvkcKcAAAAJ")
+    , ("Pasquale Minervini", "https://scholar.google.com/citations?user=9sk6CSgAAAAJ")
+    , ("Elias Frantar", "https://scholar.google.com/citations?user=hjdlwz8AAAAJ")
+    , ("Naoto Usuyama", "https://scholar.google.com/citations?user=uWV0zuYAAAAJ")
+    , ("Alekh Agarwal", "https://scholar.google.com/citations?user=9nnDvooAAAAJ")
+    , ("Jeffrey L. Cummings", "https://scholar.google.com/citations?user=FxCTO5wAAAAJ")
+    , ("Francis Bach", "https://scholar.google.com/citations?user=6PJWcFEAAAAJ")
+    , ("advadnoun", "https://x.com/advadnoun")
+    , ("David Fedman", "https://x.com/dfedman")
+    , ("Deyan Ginev", "https://x.com/dginev")
+    , ("Veera M. Rajagopal", "https://x.com/doctorveera")
+    , ("Eyal Gruss", "https://x.com/eyaler")
+    , ("Jill Atkey", "https://x.com/jfatkey")
+    , ("Scott Leibrand", "https://x.com/scottleibrand")
+    , ("Chigozie Nri", "https://x.com/chigozienri")
+    , ("Andrew Badr", "https://x.com/andrewbadr")
+    , ("Matt Groh", "https://x.com/mattgroh")
+    , ("David Wrenn", "https://x.com/thisiswrenn")
+    , ("Matt Krisiloff", "https://x.com/mattkrisiloff")
+    , ("Nicholas Bardy", "https://x.com/NicholasBardy")
+    , ("Benjamin Hilton", "https://x.com/benjamin_hilton")
+    , ("Roman Jerala", "https://x.com/rjerala")
+    , ("Andrew M. Webb", "https://x.com/AndrewM_Webb")
+    , ("Guy Parsons", "https://x.com/GuyP")
+    , ("Daniel Feldman", "https://x.com/d_feldman")
+    , ("Rem Koning", "https://x.com/orgRem")
+    , ("Gabriella Gonzalez", "https://x.com/GabriellaG439")
+    , ("Alex MacCaw", "https://x.com/maccaw")
+    , ("Albert Vilella", "https://x.com/AlbertVilella")
+    , ("Glenn Gabe", "https://x.com/glenngabe")
+    , ("Nataniel Ruiz", "https://x.com/natanielruizg")
+    , ("Brian Muhia", "https://x.com/negamuhia")
+    , ("Jordan Schneider", "https://x.com/jordanschnyc")
+    , ("Charlie Blake", "https://x.com/thecharlieblake")
+    , ("Eugene Dyabin", "https://x.com/EugeneDyabin")
+    , ("Stephen Zerfas", "https://x.com/zerfas33")
+    , ("Shubhro Saha", "https://x.com/shubroski")
+    , ("Ben Holmes", "https://x.com/BHolmesDev")
+    , ("Yennie Jun", "https://x.com/YennieJun")
+    , ("David Hershey", "https://x.com/DavidSHershey")
+    , ("Peter O’Malley", "https://x.com/peteromallet")
+    , ("Alejandro Ribó", "https://x.com/aribo")
+    , ("Cynthia Savard Saucier", "https://x.com/CynthiaSavard")
+    , ("Ben Tossell", "https://x.com/bentossell")
+    , ("Mikhail Kats", "https://x.com/mickeykats")
+    , ("Justin Torre", "https://x.com/justinstorre")
+    , ("Kris Gulati", "https://x.com/krisgulati")
+    , ("Joshua Saxe", "https://x.com/joshua_saxe")
+    , ("Rex Salisbury", "https://x.com/rexsalisbury")
+    , ("Aaron Kemmer", "https://x.com/aaronkemmer")
+    , ("Vikram Paralkar", "https://x.com/VikramParalkar")
+    , ("Joe Heitzeberg", "https://x.com/jheitzeb")
+    , ("Vatsal Aggarwal", "https://x.com/vatsal_aggarwal")
+    , ("Dave Monlander", "https://x.com/DaveMonlander")
+    , ("Marco Mascorro", "https://x.com/Mascobot")
+    , ("Ludwig Stumpp", "https://x.com/ludwig_stumpp")
+    , ("Charis Zhang", "https://x.com/gmchariszhang")
+    , ("Malte Elson", "https://x.com/maltoesermalte")
+    , ("Stable Diffusion", "https://x.com/StableDiffusion")
+    , ("Adi Wyner", "https://x.com/adiwyner")
+    , ("Vik Verma", "https://x.com/iamtrickyvik")
+    , ("Christian Wolf", "https://x.com/chriswolfvision")
+    , ("Matthew Barnett", "https://x.com/matthewjbar")
+    , ("Nomic AI", "https://x.com/nomic_ai")
+    , ("Nick Dobos", "https://x.com/NickADobos")
+    , ("Andre Infante", "https://x.com/AndreTI")
+    , ("Adolfo Arranz", "https://x.com/adolfux")
+    , ("Harry Askham", "https://x.com/harryaskham")
+    , ("Axel Puig", "https://x.com/axpuig")
+    , ("Naman Bhalla", "https://x.com/Naman_Bhalla")
+    , ("Joey Liaw", "https://x.com/joeyliaw")
+    , ("Clark Benham", "https://x.com/ClarkBenham2")
+    , ("Daman Arora", "https://x.com/amuseddaman")
+    , ("James Vincent", "https://x.com/jjvincent")
+    , ("Chris Frantz", "https://x.com/frantzfries")
+    , ("Max Rumpf", "https://x.com/md_rumpf")
+    , ("Aaron Charlton", "https://x.com/AaronCharlton")
+    , ("Darren Mckee", "https://x.com/dbcmckee")
+    , ("Max Krieger", "https://x.com/maxkriegers")
+    , ("Bjørn Karmann", "https://x.com/BjoernKarmann")
+    , ("Kekecs Zoltán", "https://x.com/kekecs_zoltan")
+    , ("Peter Schmidt-Nielsen", "https://x.com/ptrschmdtnlsn")
+    , ("Jacob Kohlhepp", "https://x.com/jakekohlhepp")
+    , ("Steve Mills", "https://x.com/SteveMills")
+    , ("Andrew Higgins", "https://x.com/A_J_Higgins")
+    , ("Tobias Schneider", "https://x.com/tobiaschneider")
+    , ("The Cultural Tutor", "https://x.com/culturaltutor")
+    , ("David Almog", "https://x.com/davidalmog25")
+    , ("Hubert Thieblot", "https://x.com/hthieblot")
+    , ("Enias Cailliau", "https://x.com/enias")
+    , ("Joel Kronander", "https://x.com/jkronand")
+    , ("Dan Dangond", "https://x.com/dandangond")
+    , ("Richard Geldreich", "https://x.com/richgel999")
+    , ("Anar Kafkas", "https://x.com/anarkafkas")
+    , ("Swapan Rajdev", "https://x.com/SRajdev")
+    , ("Lennart Heim", "https://x.com/ohlennart")
+    , ("Zamaan Qureshi", "https://x.com/zamaan_qureshi")
+    , ("Kirk Ouimet", "https://x.com/kirkouimet")
+    , ("Clare Pollard", "https://x.com/poetclare")
+    , ("Daniel Von Fange", "https://x.com/danielvf")
+    , ("Damien Morris", "https://x.com/DamienMorris")
+    , ("Derrit DeRouen", "https://x.com/DerritDeRouen")
+    , ("Dingchang Lin", "https://x.com/DingchangLin")
+    , ("Eva Monkey", "https://x.com/EvaMonkey")
+    , ("Hunter Felt", "https://x.com/HunterFelt")
+    , ("Jason Hazeley", "https://x.com/JasonHazeley")
+    , ("Leonardo Ljubičić", "https://x.com/LeoLjubicic66")
+    , ("Magic Realism Bot", "https://x.com/MagicRealismBot")
+    , ("Malena Ohl", "https://x.com/MalenaOhl")
+    , ("Steve Moraco", "https://x.com/SteveMoraco")
+    , ("Yahoo Finance", "https://x.com/YahooFinance")
+    , ("Amila Welihinda", "https://x.com/amilajack")
+    , ("Davide Balzarotti", "https://x.com/balzarot")
+    , ("David Stap", "https://x.com/davidstap")
+    , ("Erik Swahn", "https://x.com/erikswahn")
+    , ("Frank Lantz", "https://x.com/flantz")
+    , ("Grigorii Sotnikov", "https://x.com/gdsotnikov")
+    , ("Jeffrey Jose", "https://x.com/jeffjose")
+    , ("Jeremy Gibbs", "https://x.com/jeremy_gibbs")
+    , ("Julian Harris", "https://x.com/julianharris")
+    , ("Peter Baylies", "https://x.com/pbaylies")
+    , ("Richard Haier", "https://x.com/rjhaier")
+    , ("Will Ratcliff", "https://x.com/wc_ratcliff")
+    , ("Mrinal Mohit", "https://x.com/wowitsmrinal")
+    , ("Ankur Bapna", "https://web.archive.org/web/20240805032932/https://research.google/people/ankur-bapna/")
+    , ("Douglas Eck", "https://web.archive.org/web/20240718173359/https://research.google/people/douglas-eck/")
+    , ("Alan R. Sanders", "https://web.archive.org/web/20241219171117/https://www.northshore.org/research-institute/investigators/alan-r-sanders-md/")
+    , ("James B. Meigs", "https://researchers.mgh.harvard.edu/profile/1279996/James-Meigs")
+    , ("Aakanksha Chowdhery", "https://www.achowdhery.com/")
+    , ("Aaron van den Oord", "https://scholar.google.com/citations?user=TqUN-LwAAAAJ")
+    , ("Abbas Abdolmaleki", "https://dblp.org/pid/31/10265.html")
+    , ("Abdelrahman Mohamed", "https://www.cs.toronto.edu/~asamir/")
+    , ("Abraham Reichenberg", "https://profiles.mountsinai.org/avraham-reichenberg")
+    , ("Adam Auton", "https://scholar.google.com/citations?user=lXnG_MwAAAAJ")
+    , ("Adam Gleave", "https://x.com/ARGleave")
+    , ("Adam S. Butterworth", "https://www.phpc.cam.ac.uk/staff/professor-adam-butterworth")
+    , ("adonis_singh", "https://x.com/adonis_singh")
+    , ("Adrian Weller", "https://mlg.eng.cam.ac.uk/adrian/")
+    , ("AI Safety Memes", "https://x.com/AISafetyMemes")
+    , ("aiamblichus", "https://x.com/aiamblichus")
+    , ("aibreakfast", "https://x.com/aibreakfast")
+    , ("Aiden Bai", "https://x.com/aidenybai")
+    , ("AITechnoPagan", "https://x.com/AITechnoPagan")
+    , ("aj_dev_smith", "https://x.com/aj_dev_smith")
+    , ("AK", "https://x.com/ak92501")
+    , ("Alan S. Gerber", "https://en.wikipedia.org/wiki/Alan_Gerber_(political_scientist)")
+    , ("Alessandro Sordoni", "https://www.microsoft.com/en-us/research/people/alsordon/")
+    , ("Alex Albert", "https://x.com/alexalbert__")
+    , ("Alex Irpan", "https://www.alexirpan.com/")
+    , ("Alex Nichol", "https://aqnichol.com/")
+    , ("Alex Ross", "https://en.wikipedia.org/wiki/Alex_Ross_(music_critic)")
+    , ("Alex Tamkin", "https://x.com/AlexTamkin")
+    , ("Alexander Doria", "https://x.com/Dorialexander")
+    , ("Alexander Kolesnikov", "https://scholar.google.com/citations?user=H9I0CVwAAAAJ")
+    , ("Alexander S. Hatoum", "https://scholar.google.com/citations?user=VkJlMN0AAAAJ")
+    , ("Alexandra Sasha Luccioni", "https://en.wikipedia.org/wiki/Sasha_Luccioni")
+    , ("Alexei Baevski", "https://scholar.google.com/citations?user=i7sxIX8AAAAJ")
+    , ("Alexis Conneau", "https://scholar.google.com/citations?user=45KfCpgAAAAJ")
+    , ("algekalipso", "https://x.com/algekalipso")
+    , ("Alicia R. Martin", "https://armartinlab.com/")
+    , ("allgebrah", "https://x.com/allgebrah")
+    , ("Alyssa M. Vance", "https://x.com/alyssamvance")
+    , ("Amelia Wattenberger", "https://x.com/Wattenberger")
+    , ("Amir Globerson", "https://cs3801.wixsite.com/amirgloberson")
+    , ("Ammaar Reshi", "https://x.com/ammaar")
+    , ("Amy Zhang", "https://amyzhang.github.io/")
+    , ("Anca Dragan", "https://people.eecs.berkeley.edu/~anca/")
+    , ("Andon Labs", "https://andonlabs.com/")
+    , ("Andreas Heinz", "https://en.wikipedia.org/wiki/Andreas_Heinz_(psychotherapist)")
+    , ("Andreas Kirsch", "https://x.com/BlackHC")
+    , ("Andreas Stuhlmüller", "https://x.com/stuhlmueller")
+    , ("Andrew Curran", "https://x.com/AndrewCurran_")
+    , ("Andrew K. Lampinen", "https://lampinen.github.io/")
+    , ("Andrew Lampinen", "https://x.com/AndrewLampinen")
+    , ("Andrew McQuillin", "https://www.ucl.ac.uk/brain-sciences/psychiatry/research/mental-health-neuroscience-department/molecular-psychiatry-laboratory")
+    , ("Andy Ayrey", "https://x.com/AndyAyrey")
+    , ("Andy Matuschak", "https://andymatuschak.org/")
+    , ("Angela Fan", "https://scholar.google.com/citations?user=TLZR9zgAAAAJ")
+    , ("Angeliki Lazaridou", "https://angelikilazaridou.github.io/")
+    , ("Anh Nguyen", "https://anhnguyen.me/")
+    , ("Ania M. Jastreboff", "https://medicine.yale.edu/profile/ania-jastreboff/")
+    , ("Aniruddha Kembhavi", "https://scholar.google.com/citations?user=JnUevM0AAAAJ")
+    , ("Ankesh Anand", "https://x.com/ankesh_anand")
+    , ("Anna Goldie", "https://scholar.google.com/citations?user=WB0S5BAAAAAJ")
+    , ("anthrupad", "https://x.com/anthrupad")
+    , ("Anton Bacaj", "https://x.com/abacaj")
+    , ("Antonietta Robino", "https://www.burlo.trieste.it/personale/dottssa-antonietta-robino")
+    , ("apeoffire", "https://x.com/apeoffire")
+    , ("aquariusacquah", "https://x.com/aquariusacquah")
+    , ("ARC Prize", "https://x.com/arcprize")
+    , ("Ari S. Morcos", "https://www.arimorcos.com/")
+    , ("Ariel Goldstein", "https://scholar.google.com/citations?user=p8hQgVuVOTgC")
+    , ("Arjun Raj", "https://x.com/arjunrajlab")
+    , ("Arman Cohan", "https://armancohan.com/")
+    , ("Armen Aghajanyan", "https://scholar.google.com/citations?user=KxQfzRcAAAAJ")
+    , ("ArtIsLight", "https://x.com/ArtIsLight_")
+    , ("AstraliteHeart", "https://x.com/AstraliteHeart")
+    , ("Avi Singh", "https://www.avisingh.org/")
+    , ("Axel Sauer", "https://x.com/AxSauer")
+    , ("Aydao", "https://x.com/AydaoGMan")
+    , ("Azalia Mirhoseini", "https://www.azaliamirhoseini.com/")
+    , ("backus", "https://x.com/backus")
+    , ("Been Kim", "https://scholar.google.com/citations?user=aGXkhcwAAAAJ")
+    , ("Ben Golub", "https://en.wikipedia.org/wiki/Benjamin_Golub")
+    , ("Benedict Evans", "https://x.com/benedictevans")
+    , ("Benjamin Eysenbach", "https://ben-eysenbach.github.io/")
+    , ("big_dream_io", "https://x.com/big_dream_io")
+    , ("Bilal Piot", "https://dblp.org/pid/126/1718")
+    , ("BlinkDL_AI", "https://x.com/BlinkDL_AI")
+    , ("Bogdan Pasaniuc", "https://scholar.google.com/citations?user=hNTsruIAAAAJ")
+    , ("Bojan Tunguz", "https://x.com/tunguz")
+    , ("Boris Dayma", "https://x.com/borisdayma")
+    , ("Bowen Baker", "https://bowenbaker.github.io/")
+    , ("Brad Lightcap", "https://x.com/bradlightcap")
+    , ("Bradley E. Bernstein", "https://en.wikipedia.org/wiki/Bradley_Bernstein")
+    , ("Brendan Dolan-Gavitt", "https://x.com/moyix")
+    , ("Brian B. Boutwell", "https://en.wikipedia.org/wiki/Brian_Boutwell")
+    , ("Brian P. Hanley", "https://en.wikipedia.org/wiki/Brian_Hanley_(microbiologist)")
+    , ("Brian Potter", "https://www.construction-physics.com/about")
+    , ("Brien P. Riley", "https://vipbg.vcu.edu/people/brien-riley/")
+    , ("Brittany L. Mitchell", "https://scholar.google.com/citations?user=nv5-L2oAAAAJ")
+    , ("browserdotsys", "https://x.com/browserdotsys")
+    , ("bryancsk", "https://x.com/bryancsk")
+    , ("bucketofkets", "https://x.com/bucketofkets")
+    , ("C. Daniel Freeman", "https://scholar.google.com/citations?user=t5Xsx0IAAAAJ")
+    , ("C. Lawrence Zitnick", "https://scholar.google.com/citations?user=ZeJjFQMAAAAJ")
+    , ("Caleb Watney", "https://x.com/calebwatney")
+    , ("Carlos E. Perez", "https://x.com/IntuitMachine")
+    , ("Carsten Bøcker Pedersen", "https://pure.au.dk/portal/en/persons/cbp%40econ.au.dk")
+    , ("Ce Liu", "https://people.csail.mit.edu/celiu/")
+    , ("Cem Anil", "https://www.cs.toronto.edu/~anilcem/")
+    , ("Chandra A. Reynolds", "https://www.colorado.edu/ibg/chandra-reynolds")
+    , ("Chandra Bhagavatula", "https://scholar.google.com/citations?user=AsgHp14AAAAJ")
+    , ("Changhan Wang", "https://www.changhan.me/")
+    , ("Chaowei Xiao", "https://xiaocw11.github.io/")
+    , ("Charles Frye", "https://x.com/charles_irl")
+    , ("Charles Sutton", "https://charlessutton.org/")
+    , ("Charlotte Caucheteux", "https://charlottecaucheteux.github.io/")
+    , ("Chase Lean", "https://x.com/chaseleantj")
+    , ("Chen Liang", "https://crazydonkey200.github.io/")
+    , ("Chenguang Zhu", "https://cs.stanford.edu/~cgzhu/")
+    , ("Chitwan Saharia", "https://chitwansaharia.github.io/")
+    , ("Chiyuan Zhang", "https://pluskid.org/")
+    , ("Cho-Jui Hsieh", "https://web.cs.ucla.edu/~chohsieh/")
+    , ("Chris Barber", "https://x.com/chrisbarber")
+    , ("Chris Dyer", "https://scholar.google.com/citations?user=W2DsnAkAAAAJ")
+    , ("Chris Stucchio", "https://x.com/stucchio")
+    , ("Christian Szegedy", "https://scholar.google.com/citations?user=bnQMuzgAAAAJ")
+    , ("Christoph Feichtenhofer", "https://feichtenhofer.github.io/")
+    , ("Christopher Blattman", "https://en.wikipedia.org/wiki/Chris_Blattman")
+    , ("Christopher Pal", "https://x.com/chrisjpal")
+    , ("Christopher Schmidt", "https://x.com/crschmidt")
+    , ("Chuang Gan", "https://people.csail.mit.edu/ganchuang/")
+    , ("Chunting Zhou", "https://violet-zct.github.io/")
+    , ("Chunyuan Li", "https://chunyuan.li/")
+    , ("Cihang Xie", "https://cihangxie.github.io/")
+    , ("Clad3815", "https://x.com/Clad3815")
+    , ("Claire Silver", "https://x.com/ClaireSilver12")
+    , ("Cliff Young", "https://research.google/people/105499/")
+    , ("Conor Grogan", "https://x.com/jconorgrogan")
+    , ("Conrad Barski", "https://x.com/lisperati")
+    , ("Corey Quinn", "https://x.com/QuinnyPig")
+    , ("Cristina M. Alberini", "https://en.wikipedia.org/wiki/Cristina_Alberini")
+    , ("Cynthia Shannon Weickert", "https://en.wikipedia.org/wiki/Cyndi_Shannon_Weickert")
+    , ("D. J. Porteous", "https://en.wikipedia.org/wiki/David_John_Porteous")
+    , ("D_Rod_Tweets", "https://x.com/D_Rod_Tweets")
+    , ("Dahua Lin", "https://scholar.google.com/citations?user=GMzzRRUAAAAJ")
+    , ("Dale Schuurmans", "https://scholar.google.com/citations?user=xaQuPloAAAAJ")
+    , ("Damai Dai", "https://scholar.google.com/citations?user=8b-ysf0NWVoC")
+    , ("Dan Elton", "https://x.com/moreisdifferent")
+    , ("Dan Grover", "https://x.com/DanGrover")
+    , ("Dan Horgan", "https://scholar.google.com/citations?user=5__jLn4AAAAJ")
+    , ("Dan O’Dowd", "https://x.com/RealDanODowd")
+    , ("Dan Shipper", "https://x.com/danshipper")
+    , ("Daniel Bigham", "https://x.com/danielbigham")
+    , ("Daniel Cohen-Or", "https://scholar.google.com/citations?user=fAxws1sAAAAJ")
+    , ("Daniel E. Gustavson", "https://www.colorado.edu/ibg/daniel-gustavson")
+    , ("Daniel F. Levey", "https://scholar.google.com/citations?user=pAD2J4kAAAAJ")
+    , ("Daniel Keysers", "https://research.google/people/danielkeysers")
+    , ("Daniel M. Ingram", "https://en.wikipedia.org/wiki/Daniel_Ingram_(author)")
+    , ("Daniel Paleka", "https://x.com/dpaleka")
+    , ("Daniel Russell#artist", "https://x.com/danielrussruss")
+    , ("Danijar Hafner", "https://danijar.com/")
+    , ("Dara Bahri", "https://dara.run/")
+    , ("Dare Obasanjo", "https://x.com/Carnage4Life")
+    , ("David Balduzzi", "https://sites.google.com/site/dbalduzzi/")
+    , ("David Bau", "https://baulab.info/")
+    , ("David Budden", "https://davidbudden.com/")
+    , ("David Curtis", "https://scholar.google.com/citations?user=Vrr4Ig0AAAAJ")
+    , ("David E. Weekly", "https://x.com/dweekly")
+    , ("David J. Hargreaves", "https://pure.roehampton.ac.uk/portal/en/persons/1a4b9a53-e4a5-4ed7-9935-62c6b43b8f49")
+    , ("David J. Wu", "https://github.com/lightvector")
+    , ("David Lindner", "https://www.davidlindner.me/")
+    , ("David Manheim", "https://x.com/davidmanheim")
+    , ("David Meger", "https://www.cim.mcgill.ca/~dmeger/")
+    , ("David R. MacIver", "https://x.com/DRMacIver")
+    , ("David Reich", "https://en.wikipedia.org/wiki/David_Reich_(geneticist)")
+    , ("David S. Holz", "https://x.com/DavidSHolz")
+    , ("David St Clair", "https://www.abdn.ac.uk/people/d.stclair")
+    , ("David Z. Hambrick", "https://en.wikipedia.org/wiki/David_Hambrick")
+    , ("davidad", "https://x.com/davidad")
+    , ("Dawn Drain", "https://scholar.google.com/citations?user=NIrBaDIAAAAJ")
+    , ("Daya Guo", "https://scholar.google.com/citations?user=gCG4cPYAAAAJ")
+    , ("dbonneville", "https://x.com/dbonneville")
+    , ("Deanna M. Barch", "https://en.wikipedia.org/wiki/Deanna_Barch")
+    , ("Deedy Das", "https://x.com/deedydas")
+    , ("Deepak Pathak", "https://deepakpathak.com/")
+    , ("deepfates", "https://x.com/deepfates")
+    , ("deKxi", "https://x.com/deKxi")
+    , ("Deli Chen", "https://scholar.google.com/citations?user=8YpGRDcAAAAJ")
+    , ("Deniz S. Ones", "https://cla.umn.edu/about/directory/profile/onesx001")
+    , ("deredleritt3r", "https://x.com/deredleritt3r")
+    , ("Derek W. Morris", "https://research.universityofgalway.ie/en/persons/derek-morris/")
+    , ("Deva Ramanan", "https://www.cs.cmu.edu/~deva/")
+    , ("Devon Zuegel", "https://devonzuegel.com/")
+    , ("Dimitri van der Linden", "https://pure.eur.nl/en/persons/25a43467-68c4-4481-99bb-f53fb1a60b2e")
+    , ("Dimitris Papailiopoulos", "https://x.com/DimitrisPapail")
+    , ("Dimitris Tsipras", "https://dtsipras.com/")
+    , ("distributionat", "https://x.com/distributionat")
+    , ("Dmitry Lepikhin", "https://x.com/lepikhin")
+    , ("Dmitry Vetrov", "https://www.hse.ru/en/staff/dvetrov/")
+    , ("dmvaldman", "https://x.com/dmvaldman")
+    , ("Doron Adler", "https://x.com/Norod78")
+    , ("Dorothy Bishop", "https://x.com/deevybee")
+    , ("Douglas A. Irwin", "https://en.wikipedia.org/wiki/Douglas_Irwin")
+    , ("Douglas J. Durian", "https://en.wikipedia.org/wiki/Douglas_Durian")
+    , ("Douglas M. Ruderfer", "https://medicine.vumc.org/department-directory/Douglas-Ruderfer")
+    , ("dribnet", "https://x.com/dribnet")
+    , ("Dustin Tran", "https://scholar.google.com/citations?user=wVazIm8AAAAJ")
+    , ("Dylan Hadfield-Menell", "https://people.csail.mit.edu/dhm/")
+    , ("E. Glen Weyl", "https://en.wikipedia.org/wiki/Glen_Weyl")
+    , ("Edgar Dobriban", "https://x.com/EdgarDobriban")
+    , ("Edouard Grave", "https://scholar.google.com/citations?user=7UV4ET4AAAAJ")
+    , ("Edward Grefenstette", "https://scholar.google.com/citations?user=ezllEwMAAAAJ")
+    , ("Edward Hughes", "https://edwardhughes.io/")
+    , ("Edward Raff", "https://www.edwardraff.com/")
+    , ("Edward Zitron", "https://en.wikipedia.org/wiki/Ed_Zitron")
+    , ("Eero Vuoksimaa", "https://researchportal.helsinki.fi/en/persons/eero-vuoksimaa/")
+    , ("EErratica", "https://x.com/EErratica")
+    , ("Eileen Ormsby", "https://x.com/EileenOrmsby")
+    , ("Elad Richardson", "https://x.com/EladRichardson")
+    , ("Elaine A. Ostrander", "https://en.wikipedia.org/wiki/Elaine_Ostrander")
+    , ("eleventhsavi0r", "https://x.com/eleventhsavi0r")
+    , ("Eli Shechtman", "https://scholar.google.com/citations?user=B_FTboQAAAAJ")
+    , ("Elina Hyppönen", "https://scholar.google.com/citations?user=IL0UqIYAAAAJ")
+    , ("Elise B. Robinson", "https://www.broadinstitute.org/bios/elise-robinson")
+    , ("elzr", "https://x.com/elzr")
+    , ("Emanuele Di Angelantonio", "https://scholar.google.com/citations?user=zeK3OSYAAAAJ")
+    , ("Emil Wallner", "https://x.com/EmilWallner")
+    , ("Emily Dinan", "https://scholar.google.com/citations?user=pfqzHqUAAAAJ")
+    , ("Engilbert Sigurdsson", "https://english.hi.is/staff/es")
+    , ("Epoch AI", "https://x.com/EpochAIResearch")
+    , ("Eric Neyman", "https://x.com/ericneyman")
+    , ("Erich Elsen", "https://scholar.google.com/citations?user=5d2Ss9EAAAAJ")
+    , ("Erik G. Jönsson", "https://ki.se/en/people/erik-jonsson")
+    , ("Erik Meijer", "https://x.com/headinthebox")
+    , ("erinbeess", "https://x.com/erinbeess")
+    , ("Esther Crawford", "https://x.com/esthercrawford")
+    , ("Eugene P. Wigner", "https://en.wikipedia.org/wiki/Eugene_Wigner")
+    , ("Evan Hubinger", "https://www.alignmentforum.org/users/evhub")
+    , ("Evan Pu", "https://x.com/evanthebouncy")
+    , ("evangelion_co", "https://x.com/evangelion_co")
+    , ("Fabian Stelzer", "https://x.com/fabianstelzer")
+    , ("Fabien Roger", "https://scholar.google.com/citations?user=La75jqEAAAAJ")
+    , ("Felix C. Tropf", "https://scholar.google.com/citations?user=dNMTdw0AAAAJ")
+    , ("Fernando Racimo", "https://researchprofiles.ku.dk/en/persons/b37ead34-5c97-4dac-a8c1-2b99a3bda287")
+    , ("FlaminArc", "https://x.com/FlaminArc")
+    , ("Florian Tramèr", "https://floriantramer.com/")
+    , ("fluffykittnmeow", "https://x.com/fluffykittnmeow")
+    , ("fofrAI", "https://x.com/fofrAI")
+    , ("foodofthegods3", "https://x.com/foodofthegods3")
+    , ("Frank C. Verhulst", "https://en.wikipedia.org/wiki/Frank_Verhulst")
+    , ("Frank Kee", "https://pure.qub.ac.uk/en/persons/034593d6-1cac-4c48-9c71-97eadd3da5de")
+    , ("François Charton", "https://f-charton.github.io/")
+    , ("Frits R. Rosendaal", "https://scholar.google.com/citations?user=DpeXG4cAAAAJ")
+    , ("Gabriel Synnaeve", "https://scholar.google.com/citations?user=wN9rBkcAAAAJ")
+    , ("gandamu_ml", "https://x.com/gandamu_ml")
+    , ("Gary N. Marks", "https://scholar.google.com/citations?user=Lzncpr4AAAAJ")
+    , ("Geoffrey Litt", "https://www.geoffreylitt.com/")
+    , ("Gerardo Heiss", "https://scholar.google.com/citations?user=6nQISpIAAAAJ")
+    , ("Gisli Masson", "https://scholar.google.com/citations?user=QVeIFngAAAAJ")
+    , ("Gita A. Pathak", "https://scholar.google.com/citations?user=0Qw-alYAAAAJ")
+    , ("Glenn Marshall", "https://x.com/GlennIsZen")
+    , ("Greg Fodor", "https://x.com/gfodor")
+    , ("Gregory S. Barsh", "https://scholar.google.com/citations?user=t2UerkcAAAAJ")
+    , ("Guillaume Desjardins", "https://scholar.google.com/citations?user=Yxv1EwcAAAAJ")
+    , ("Guillaume Lample", "https://scholar.google.com/citations?user=H7sVDmIAAAAJ")
+    , ("Gunter Schumann", "https://scholar.google.com/citations?user=e8q7A28AAAAJ")
+    , ("Guy", "https://x.com/nosilverv")
+    , ("Guy A. Rouleau", "https://www.mcgill.ca/neuro/guy-rouleau-oc-oq-md-phd-frcpc-frsc-faan")
+    , ("H. Sebastian Seung", "https://en.wikipedia.org/wiki/Sebastian_Seung")
+    , ("Hailey Schoelkopf", "https://haileyschoelkopf.github.io/")
+    , ("Hailiang Huang", "https://scholar.google.com/citations?user=lWu2u8kAAAAJ")
+    , ("Hanieh Yaghootkar", "https://scholar.google.com/citations?user=FnI3r1IAAAAJ")
+    , ("Hao Peng", "https://haopeng-nlp.github.io/")
+    , ("Haoqi Fan", "https://haoqifan.github.io/")
+    , ("Harriet de Wit", "https://psychiatry.uchicago.edu/faculty/harriet-de-wit-phd")
+    , ("Harrison Chase", "https://x.com/hwchase17")
+    , ("He He", "https://scholar.google.com/citations?user=K-isjagAAAAJ")
+    , ("Helger Lipmaa", "https://x.com/HLipmaa")
+    , ("Hengyuan Hu", "https://scholar.google.com/citations?user=oF46lMIAAAAJ")
+    , ("Henry", "https://x.com/arithmoquine")
+    , ("Henry Brodaty", "https://scholar.google.com/citations?user=ACJfqikAAAAJ")
+    , ("Henry Farrell", "https://x.com/henryfarrell")
+    , ("Henryk Michalewski", "https://scholar.google.com/citations?user=YdHW1ycAAAAJ")
+    , ("Hieu Pham", "https://hyhieu.github.io/")
+    , ("Hilary C. Martin", "https://www.sanger.ac.uk/person/martin-hilary/")
+    , ("Hillel Wayne", "https://www.hillelwayne.com/")
+    , ("Honglak Lee", "https://web.eecs.umich.edu/~honglak/hl_bio.html")
+    , ("Hongxia Yang", "https://www4.comp.polyu.edu.hk/~hongxyang/")
+    , ("Hongyu Zhao", "https://ysph.yale.edu/profile/hongyu-zhao/")
+    , ("Horace He", "https://x.com/cHHillee")
+    , ("Hu Xu", "https://howardhsu.github.io/")
+    , ("Humphrey Shi", "https://www.humphreyshi.com/")
+    , ("HvnsLstAngel", "https://x.com/HvnsLstAngel")
+    , ("Hyung Won Chung", "https://scholar.google.com/citations?user=1CAlXvYAAAAJ")
+    , ("Iain Dunning", "https://iaindunning.com/")
+    , ("Iain Mathieson", "https://scholar.google.com/citations?user=uiLwrZ4AAAAJ")
+    , ("Ian B. Hickie", "https://profiles.sydney.edu.au/ian.hickie")
+    , ("Ian Jones", "https://scholar.google.com/citations?user=OF9hMv0AAAAJ")
+    , ("Ian Osband", "https://ianosband.com/")
+    , ("Ilaria Gandin", "https://scholar.google.com/citations?user=x-tj670AAAAJ")
+    , ("images_ai", "https://x.com/images_ai")
+    , ("Inbar Mosseri", "https://research.google/people/inbarmosseri/")
+    , ("Irina Rish", "https://www.irina-rish.com/")
+    , ("Irwan Bello", "https://x.com/IrwanBello")
+    , ("itschloebubble", "https://x.com/itschloebubble")
+    , ("Ivan Vendrov", "https://x.com/IvanVendrov")
+    , ("Ivo Danihelka", "https://dblp.uni-trier.de/pers/hj49/d/Danihelka:Ivo")
+    , ("J. F. C. Kingman", "https://en.wikipedia.org/wiki/John_Kingman")
+    , ("Jaakko Lehtinen", "https://users.aalto.fi/~lehtinj7/")
+    , ("Jack D. Barchas", "https://en.wikipedia.org/wiki/Jack_Barchas")
+    , ("Jack Parker-Holder", "https://jparkerholder.github.io/")
+    , ("Jacob Menick", "https://scholar.google.com/citations?user=te_gpaEAAAAJ")
+    , ("Jacqueline M. Vink", "https://www.ru.nl/en/people/vink-j")
+    , ("Jaegul Choo", "https://sites.google.com/site/jaegulchoo/")
+    , ("jaguring1", "https://x.com/jaguring1")
+    , ("Jaime Sevilla", "https://x.com/Jsevillamol")
+    , ("James A. Serpell", "https://en.wikipedia.org/wiki/James_Serpell")
+    , ("James J. DiCarlo", "https://en.wikipedia.org/wiki/James_DiCarlo")
+    , ("Jan Kautz", "https://jankautz.com/")
+    , ("Jan Sundquist", "https://portal.research.lu.se/en/persons/jan-sundquist/")
+    , ("Jane X. Wang", "https://scholar.google.com/citations?user=YizAq4gAAAAJ")
+    , ("Janice M. Fullerton", "https://scholar.google.com/citations?user=uMQZm2QAAAAJ")
+    , ("Janie Corley", "https://www.research.ed.ac.uk/en/persons/janie-corley")
+    , ("Jasmin Wertz", "https://scholar.google.com/citations?user=t6CcRvYAAAAJ")
+    , ("Jason Baldridge", "https://scholar.google.com/citations?user=TP_JZm8AAAAJ")
+    , ("Jason Crawford", "https://jasoncrawford.org/")
+    , ("Javi Lopez", "https://x.com/javilopen")
+    , ("Jay Hack", "https://x.com/mathemagic1an")
+    , ("Jean-Baptiste Alayrac", "https://scholar.google.com/citations?user=_VmflIEAAAAJ")
+    , ("Jeffrey S. Mogil", "https://en.wikipedia.org/wiki/Jeffrey_Mogil")
+    , ("Jeremy P. Howard", "https://x.com/jeremyphoward")
+    , ("Jesse Engel", "https://jesseengel.github.io/")
+    , ("Jesse Mu", "https://x.com/jayelmnop")
+    , ("Ji Lin", "https://www.linji.me/")
+    , ("Jiahui Yu", "https://jiahuiyu.com/")
+    , ("Jie Tan", "https://www.jie-tan.net/")
+    , ("Jim Fan", "https://x.com/DrJimFan")
+    , ("Jimmy Apples", "https://x.com/apples_jimmy")
+    , ("Jimmy Ba", "https://jimmylba.github.io/")
+    , ("Jingren Zhou", "https://scholar.google.com/citations?user=64zxhRUAAAAJ")
+    , ("jkeatn", "https://x.com/jkeatn")
+    , ("jmilldotdev", "https://x.com/jmilldotdev")
+    , ("Joan Puigcerver", "https://www.jpuigcerver.net/")
+    , ("Joanna M. Biernacka", "https://www.mayo.edu/research/faculty/biernacka-joanna-m/bio-00095918")
+    , ("Joanna Martin", "https://scholar.google.com/citations?user=_PmIo3EAAAAJ")
+    , ("Joe Davison", "https://x.com/joeddav")
+    , ("John B. Vincent", "https://www.camh.ca/en/science-and-research/science-and-research-staff-directory/johnvincent")
+    , ("John David Pressman", "https://x.com/jd_pressman")
+    , ("John H. Reif", "https://en.wikipedia.org/wiki/John_Reif")
+    , ("John L. Hopper", "https://en.wikipedia.org/wiki/John_Hopper_(epidemiologist)")
+    , ("John Protzko", "https://scholar.google.com/citations?user=Z6gtCbkAAAAJ")
+    , ("John Wiseman", "https://x.com/lemonodor")
+    , ("John X. Morris", "https://jxmo.io/")
+    , ("John-Olov Jansson", "https://www.gu.se/en/about/find-staff/john-olovjansson")
+    , ("Jon Baron", "https://x.com/JonBaronforMD")
+    , ("Jonathan S. Weissman", "https://en.wikipedia.org/wiki/Jonathan_Weissman")
+    , ("Jonathan Uesato", "https://scholar.google.com/citations?user=MfAOIhYAAAAJ")
+    , ("Jonathon Shlens", "https://shlens.github.io/")
+    , ("Jose C. Florez", "https://www.broadinstitute.org/bios/jose-florez")
+    , ("Josep Antoni Ramos-Quiroga", "https://scholar.google.com/citations?user=nX6dko4AAAAJ")
+    , ("Joseph D. Buxbaum", "https://en.wikipedia.org/wiki/Joseph_Buxbaum")
+    , ("Joseph E. Gonzalez", "https://people.eecs.berkeley.edu/~jegonzal/")
+    , ("Joseph Suarez", "https://x.com/jsuarez5341")
+    , ("Joshua Browder", "https://x.com/jbrowder1")
+    , ("Joshua W. Shaevitz", "https://en.wikipedia.org/wiki/Joshua_Shaevitz")
+    , ("José Luis Ricón", "https://nintil.com/")
+    , ("Juan Cambeiro", "https://x.com/juan_cambeiro")
+    , ("Judd Rosenblatt", "https://x.com/juddrosenblatt")
+    , ("jukan05", "https://x.com/jukan05")
+    , ("Jun Zhu", "https://ml.cs.tsinghua.edu.cn/~jun/index.shtml")
+    , ("Junhyuk Oh", "https://junhyuk.com/")
+    , ("Junjie Yan", "https://en.wikipedia.org/wiki/Yan_Junjie")
+    , ("Justin Pinkney", "https://www.justinpinkney.com/")
+    , ("Jörn-Henrik Jacobsen", "https://x.com/jh_jacobsen")
+    , ("KaliYuga_ai", "https://x.com/KaliYuga_ai")
+    , ("kalomaze", "https://x.com/kalomaze")
+    , ("Kamal Ndousse", "https://kandouss.github.io/about/")
+    , ("Karl Tuyls", "https://scholar.google.com/citations?user=cxRqeVwAAAAJ")
+    , ("Karri Silventoinen", "https://researchportal.helsinki.fi/en/persons/karri-silventoinen/")
+    , ("Karsten Kreis", "https://karstenkreis.github.io/")
+    , ("KaryoKleptid", "https://x.com/kleptid")
+    , ("Katherine Lee", "https://katelee168.github.io/")
+    , ("Kathryn L. Lunetta", "https://www.bu.edu/sph/profile/kathryn-lunetta/")
+    , ("Katrina L. Grasby", "https://www.qimrb.edu.au/about/our-people/dr-katrina-grasby")
+    , ("Kelvin Guu", "https://kelvinguu.com/")
+    , ("Kendric Tonn", "https://x.com/kendrictonn")
+    , ("Kenton Lee", "https://kentonl.com/")
+    , ("Kevin A. Bryan", "https://x.com/Afinetheorem")
+    , ("Kevin Fischer", "https://x.com/KevinAFischer")
+    , ("Kevin Lacker", "https://x.com/lacker")
+    , ("Kevin Murphy", "https://murphyk.github.io/")
+    , ("Kevin Swersky", "https://scholar.google.com/citations?user=IrixA8MAAAAJ")
+    , ("Klaus Greff", "https://scholar.google.com/citations?user=OcownLgAAAAJ")
+    , ("Kristina Sundquist", "https://portal.research.lu.se/en/persons/kristina-sundquist/")
+    , ("Kyle Lo", "https://kyleclo.github.io/")
+    , ("KyrickYoung", "https://x.com/KyrickYoung")
+    , ("l4rz", "https://x.com/l4rz")
+    , ("Lars Buesing", "https://scholar.google.com/citations?user=1h_mxPMAAAAJ")
+    , ("Laura J. Niedernhofer", "https://en.wikipedia.org/wiki/Laura_Niedernhofer")
+    , ("Laura W. Wesseldijk", "https://ki.se/en/people/laura-wesseldijk")
+    , ("Lea K. Davis", "https://scholar.google.com/citations?user=LuYsoZwAAAAJ")
+    , ("Leanne M. Redman", "https://en.wikipedia.org/wiki/Leanne_Redman")
+    , ("Lech Mazur", "https://x.com/LechMazur")
+    , ("lefthanddraft", "https://x.com/lefthanddraft")
+    , ("Lei Yu", "https://www.rushu.rush.edu/faculty/lei-yu-phd")
+    , ("LericDax", "https://x.com/LericDax")
+    , ("Lerrel Pinto", "https://www.lerrelpinto.com/")
+    , ("Lijuan Wang", "https://scholar.google.com/citations?user=cDcWXuIAAAAJ")
+    , ("liminal_bardo", "https://x.com/liminal_bardo")
+    , ("Lingpeng Kong", "https://scholar.google.com/citations?user=f1hBi5wAAAAJ")
+    , ("Linus Lee", "https://thesephist.com/")
+    , ("lion_tender", "https://x.com/lion_tender")
+    , ("Lionel Levine", "https://x.com/lionellevine")
+    , ("Lisa A. Jones", "https://scholar.google.com/citations?user=jX6zLpEAAAAJ")
+    , ("LMArena", "https://x.com/lmarena_ai")
+    , ("Loeske E. B. Kruuk", "https://en.wikipedia.org/wiki/Loeske_Kruuk")
+    , ("Logan Engstrom", "https://loganengstrom.com/")
+    , ("Lucía Colodro-Conde", "https://scholar.google.com/citations?user=K2WAp7MAAAAJ")
+    , ("Luke Stein", "https://x.com/lukestein")
+    , ("lumpenspace", "https://x.com/lumpenspace")
+    , ("Luowei Zhou", "https://luoweizhou.github.io/")
+    , ("M74108556", "https://x.com/M74108556")
+    , ("Maksym Andriushchenko", "https://x.com/maksym_andr")
+    , ("Malcolm Ocean", "https://x.com/Malcolm_Ocean")
+    , ("Marc G. Bellemare", "https://marcgbellemare.info/en/")
+    , ("Marc’Aurelio Ranzato", "https://ranzato.github.io/")
+    , ("Margherita Malanchini", "https://scholar.google.com/citations?user=tmR-Qr8AAAAJ")
+    , ("Marius Hobbhahn", "https://www.mariushobbhahn.com/")
+    , ("Markus Jokela", "https://scholar.google.com/citations?user=7lmbRqAAAAAJ")
+    , ("Martin Alda", "https://medicine.dal.ca/departments/department-sites/psychiatry/our-people/faculty/martin-alda.html")
+    , ("Martin Riedmiller", "https://scholar.google.com/citations?user=1gVfqpcAAAAJ")
+    , ("Marvin von Hagen", "https://x.com/marvinvonhagen")
+    , ("Masahiro Kanai", "https://mkanai.github.io/")
+    , ("Masato Akiyama", "https://scholar.google.com/citations?user=vMKoIN0AAAAJ")
+    , ("Mat Kelcey", "https://x.com/mat_kelcey")
+    , ("Matt Bateman", "https://x.com/mbateman")
+    , ("Matt Clancy", "https://www.newthingsunderthesun.com/")
+    , ("Matt Henderson", "https://x.com/matthen2")
+    , ("Matt Mazur", "https://x.com/mhmazur")
+    , ("Matteo Hessel", "https://scholar.google.com/citations?user=odVYodIAAAAJ")
+    , ("Matthew D. Sacchet", "https://en.wikipedia.org/wiki/Matthew_Sacchet")
+    , ("Matthew Jagielski", "https://jagielski.github.io/")
+    , ("Matthew Rahtz", "http://amid.fish/")
+    , ("Matthias Plappert", "https://x.com/mplappert")
+    , ("Max Jaderberg", "https://scholar.google.com/citations?user=JeZoMicAAAAJ")
+    , ("Max Winga", "https://x.com/maxwinga")
+    , ("Max Woolf", "https://minimaxir.com/")
+    , ("Maxime Labonne", "https://x.com/maximelabonne")
+    , ("Mckay Wrigley", "https://x.com/mckaywrigley")
+    , ("metachirality", "https://x.com/metachirality")
+    , ("metasemantic", "https://x.com/metasemantic")
+    , ("Micah Goldblum", "https://scholar.google.com/citations?user=pGDKzuUAAAAJ")
+    , ("Michael Auli", "https://michaelauli.github.io/")
+    , ("Michael Bauer", "https://tu-dresden.de/bereichsuebergreifendes/mentalhealth/vision-and-people/People/prof-dr-med-dr-rer-nat-michael-bauer")
+    , ("Michael C. Schatz", "https://scholar.google.com/citations?user=rcs6IKwAAAAJ")
+    , ("Michael C. Stallings", "https://www.colorado.edu/ibg/michael-c-stallings")
+    , ("Michael E. Talkowski", "https://talkowski.mgh.harvard.edu/")
+    , ("Michael Friesen", "https://x.com/MichaelFriese10")
+    , ("Michael Inouye", "https://www.inouyelab.org/")
+    , ("Michael P. Frank", "https://x.com/MikePFrank")
+    , ("Michael Rabbat", "https://scholar.google.com/citations?user=cMPKe9UAAAAJ")
+    , ("Michael S. Ryoo", "http://michaelryoo.com/")
+    , ("Michaël Trazzi", "https://x.com/MichaelTrazzi")
+    , ("Michele T. Pato", "https://scholar.google.com/citations?user=WXbNiiwAAAAJ")
+    , ("Mikhail Samin", "https://x.com/Mihonarium")
+    , ("Mikita Balesni", "https://www.mikitabalesni.com/")
+    , ("Min Lin", "https://linmin.me/")
+    , ("Ming-Wei Chang", "http://mingweichang.org/")
+    , ("Mingxing Tan", "https://research.google/people/105445/")
+    , ("Minlie Huang", "https://coai.cs.tsinghua.edu.cn/hml")
+    , ("Minqi Jiang", "https://minch.co/")
+    , ("Misha Denil", "https://mdenil.com/")
+    , ("Mitchell Hashimoto", "https://x.com/mitchellh")
+    , ("Mohammad Rastegari", "https://mrastegari.github.io/")
+    , ("Monica J. Barratt", "https://scholar.google.com/citations?user=YJ90UqsAAAAJ")
+    , ("Morris A. Swertz", "https://www.rug.nl/staff/m.a.swertz/")
+    , ("Murat Ayfer", "https://x.com/mayfer")
+    , ("Myle Ott", "https://scholar.google.com/citations?user=5LtyqOQAAAAJ")
+    , ("Nakao Iwata", "https://www.fujita-hu.ac.jp/en/research/story/neuro.html")
+    , ("Nal Kalchbrenner", "https://scholar.google.com/citations?user=LFyg0tAAAAAJ")
+    , ("Nan Duan", "https://scholar.google.com/citations?user=Qaa6OxIAAAAJ")
+    , ("Naomi P. Friedman", "https://www.colorado.edu/ibg/naomi-friedman")
+    , ("Natasha Jaques", "https://natashajaques.ai/")
+    , ("Nathan Culley", "https://x.com/nathan_culley")
+    , ("Nathan Labenz", "https://x.com/labenz")
+    , ("Nelson B. Freimer", "https://scholar.google.com/citations?user=pLS6FzQAAAAJ")
+    , ("NerdyRodent", "https://x.com/NerdyRodent")
+    , ("NeuralBricolage", "https://x.com/NeuralBricolage")
+    , ("Niamh Mullins", "https://profiles.mountsinai.org/niamh-mullins")
+    , ("Nic Carter", "https://x.com/nic__carter")
+    , ("Nicholas Schiefer", "https://scholar.google.com/citations?user=xerhYrsAAAAJ")
+    , ("Nick Brown", "https://x.com/sTeamTraen")
+    , ("Nick Huntington-Klein", "https://x.com/nickchk")
+    , ("Nick St. Pierre", "https://x.com/nickfloats")
+    , ("Nicola Pirastu", "https://humantechnopole.it/en/people/nicola-pirastu/")
+    , ("Niels Grarup", "https://scholar.google.com/citations?user=UgtijvgAAAAJ")
+    , ("Niklas Långström", "https://ki.se/en/people/niklas-langstrom")
+    , ("nin_artificial", "https://x.com/nin_artificial")
+    , ("Niru Maheswaranathan", "https://niru.dev/")
+    , ("Noah Fiedel", "https://research.google/people/noahfiedel/")
+    , ("Noah Haber", "https://x.com/NoahHaber")
+    , ("Noah Zaitlen", "https://scholar.google.com/citations?user=SPXgieEAAAAJ")
+    , ("Noam Sobel", "https://www.weizmann.ac.il/brain-sciences/worg/")
+    , ("noampomsky", "https://x.com/noampomsky")
+    , ("Nora Franceschini", "https://www.med.unc.edu/genetics/directory/nora-franceschini-md-mph-faha/")
+    , ("Nova DasSarma", "https://novalinium.com/")
+    , ("nshepperd", "https://x.com/nshepperd1")
+    , ("nutanc", "https://x.com/nutanc")
+    , ("Nuño Sempere", "https://nunosempere.com/")
+    , ("oe1cxw", "https://x.com/oe1cxw")
+    , ("oegerikus", "https://x.com/oegerikus")
+    , ("Ofir Nachum", "https://scholar.google.com/citations?user=C-ZlBWMAAAAJ")
+    , ("Ofir Press", "https://ofir.io/")
+    , ("Oliver Cameron", "https://x.com/olivercameron")
+    , ("Olivier Pietquin", "https://scholar.google.com/citations?user=8K8-LdwAAAAJ")
+    , ("Oluf Pedersen", "https://en.wikipedia.org/wiki/Oluf_Borbye_Pedersen")
+    , ("Packy McCormick", "https://x.com/packyM")
+    , ("Pang Wei Koh", "https://koh.pw/")
+    , ("papayathreesome", "https://x.com/papayathreesome")
+    , ("Paras Chopra", "https://x.com/paraschopra")
+    , ("Pascal Blanché", "https://x.com/pascalblanche")
+    , ("Patrick Mineault", "https://x.com/patrickmineault")
+    , ("Paul Kedrosky", "https://x.com/pkedrosky")
+    , ("Paul Novosad", "https://x.com/paulnovosad")
+    , ("Paul R. Sackett", "https://cla.umn.edu/about/directory/profile/psackett")
+    , ("Paul Trillo", "https://x.com/paultrillo")
+    , ("Pedro A. Ortega", "http://www.adaptiveagents.org/")
+    , ("Pekka Jousilahti", "https://blogi.thl.fi/people/pekka-jousilahti/")
+    , ("Peli Grietzer", "https://x.com/peligrietzer")
+    , ("Pengchuan Zhang", "https://scholar.google.com/citations?user=3VZ_E64AAAAJ")
+    , ("Perry Metzger", "https://x.com/perrymetzger")
+    , ("Peter Battaglia", "https://dblp.org/pid/41/3400")
+    , ("Peter Clark", "https://pclark425.github.io/")
+    , ("Peter G. Yang", "https://x.com/petergyang")
+    , ("Peter Henderson", "https://www.peterhenderson.co/")
+    , ("Peter J. Klenow", "https://en.wikipedia.org/wiki/Pete_Klenow")
+    , ("Peter J. van der Most", "https://scholar.google.com/citations?user=Vxu_APUAAAAJ")
+    , ("Peter K. Sorger", "https://en.wikipedia.org/wiki/Peter_Karl_Sorger")
+    , ("Peter Stone", "https://en.wikipedia.org/wiki/Peter_Stone_(professor)")
+    , ("Peter Wildeford", "https://x.com/peterwildeford")
+    , ("Phil Blunsom", "https://scholar.google.com/citations?user=eJwbbXEAAAAJ")
+    , ("Pietro Schirano", "https://x.com/skirano")
+    , ("Piotr Dollár", "https://pdollar.github.io/")
+    , ("prerationalist", "https://x.com/prerationalist")
+    , ("Psychonaut Wiki", "https://en.wikipedia.org/wiki/PsychonautWiki")
+    , ("Pulkit Agrawal", "https://people.csail.mit.edu/pulkitag/")
+    , ("Qihao Zhu", "https://pkuzqh.github.io/")
+    , ("Qiongshi Lu", "https://qlu-lab.org/")
+    , ("qorprate", "https://x.com/qorprate")
+    , ("Qun Liu", "https://liuquncn.github.io/")
+    , ("Radhika Kandaswamy", "https://www.kcl.ac.uk/people/radhika-kandaswamy")
+    , ("Radu Soricut", "https://scholar.google.com/citations?user=NAzD9mgAAAAJ")
+    , ("Rafael Rafailov", "https://rmrafailov.github.io/")
+    , ("Raia Hadsell", "https://raiahadsell.com/")
+    , ("Randall Balestriero", "https://randallbalestriero.github.io/")
+    , ("Raphaël Millière", "https://x.com/raphaelmilliere")
+    , ("Rasmus Nielsen", "https://en.wikipedia.org/wiki/Rasmus_Nielsen_(biologist)")
+    , ("ratlimit", "https://x.com/ratlimit")
+    , ("realmeatyhuman", "https://x.com/realmeatyhuman")
+    , ("remi_durant", "https://x.com/remi_durant")
+    , ("revrart", "https://x.com/revrart")
+    , ("Richard Border", "https://www.richardborder.com/")
+    , ("Richard J. McNally", "https://en.wikipedia.org/wiki/Richard_McNally")
+    , ("Rishabh Agarwal", "https://agarwl.github.io/")
+    , ("roadrunning01", "https://x.com/roadrunning01")
+    , ("Rob Bensinger", "https://x.com/robbensinger")
+    , ("Robert Tjarko Lange", "https://roberttlange.com/")
+    , ("Robert W. Sussman", "https://en.wikipedia.org/wiki/Robert_Sussman")
+    , ("Roberta Raileanu", "https://rraileanu.github.io/")
+    , ("Robin G. Walters", "https://www.ndph.ox.ac.uk/team/robin-walters")
+    , ("Robin P. Corley", "https://en.wikipedia.org/wiki/Robin_Corley")
+    , ("Rohin Shah", "https://rohinshah.com/")
+    , ("Rolf Adolfsson", "https://www.umu.se/en/staff/rolf-adolfsson/")
+    , ("Ron Mokady", "https://rmokady.github.io/")
+    , ("Ronan Le Bras", "https://rlebras.github.io/")
+    , ("Roope Rainisto", "https://x.com/rainisto")
+    , ("Roozbeh Mottaghi", "https://scholar.google.com/citations?user=CCV58dgAAAAJ")
+    , ("Roseann E. Peterson", "https://www.downstate.edu/faculty/research/institute-for-genomics-health/peterson.html")
+    , ("Rosie Campbell", "https://www.rosiecampbell.xyz/")
+    , ("Rowan Zellers", "https://rowanzellers.com/")
+    , ("Roy Schwartz", "https://schwartz-lab-huji.github.io/")
+    , ("Ruben Laukkonen", "https://x.com/RubenLaukkonen")
+    , ("Ruifang Li-Gao", "https://scholar.google.com/citations?user=Tr3ObK4AAAAJ")
+    , ("Runxin Xu", "https://runxinxu.github.io/")
+    , ("Ryan C. Briggs", "https://x.com/ryancbriggs")
+    , ("Ryan Lowe", "https://x.com/ryan_t_lowe")
+    , ("Ryan P. Adams", "https://www.cs.princeton.edu/~rpa/")
+    , ("S. M. Ali Eslami", "https://scholar.google.com/citations?user=skyUvycAAAAJ")
+    , ("Sainbayar Sukhbaatar", "https://tesatory.github.io/")
+    , ("Saining Xie", "https://www.sainingxie.com/")
+    , ("Sam Paech", "https://x.com/sam_paech")
+    , ("Samuel Albanie", "https://samuelalbanie.com/")
+    , ("Sandosh Padmanabhan", "https://www.gla.ac.uk/schools/cardiovascularmetabolic/staff/sandoshpadmanabhan/")
+    , ("Sanmi Koyejo", "https://cs.stanford.edu/~sanmi/")
+    , ("scaling01", "https://x.com/scaling01")
+    , ("SCHIZO_FREQ", "https://x.com/SCHIZO_FREQ")
+    , ("Scott Emmons", "https://x.com/emmons_scott")
+    , ("Scott Reed", "https://scottreed.ai/")
+    , ("Scott Vrieze", "https://cla.umn.edu/about/directory/profile/vrieze")
+    , ("sdrinf", "https://x.com/sdrinf")
+    , ("Sean J. Westwood", "https://x.com/seanjwestwood")
+    , ("Sean Welleck", "https://wellecks.github.io/")
+    , ("Sebastian Borgeaud", "https://scholar.google.com/citations?user=-KzSL30AAAAJ")
+    , ("Sebastian Gehrmann", "https://sebastiangehrmann.github.io/")
+    , ("Sebastian Raschka", "https://x.com/rasbt")
+    , ("Sebastian Risi", "https://sebastianrisi.com/")
+    , ("Sebastian Ruder", "https://ruder.io/")
+    , ("Sergey Edunov", "https://scholar.google.com/citations?user=5w7uYrIAAAAJ")
+    , ("Sergey Karayev", "https://x.com/sergeykarayev")
+    , ("Sewon Min", "https://www.sewonmin.com/")
+    , ("Shai Carmi", "https://scarmilab.org/")
+    , ("Shakir Mohamed", "https://shakirm.com/")
+    , ("Shaohan Huang", "https://www.microsoft.com/en-us/research/people/shaohanh/")
+    , ("Shawn Wang", "https://x.com/swyx")
+    , ("Shayne Redford", "https://x.com/ShayneRedford")
+    , ("Sheena A. Josselyn", "https://en.wikipedia.org/wiki/Sheena_Josselyn")
+    , ("Shimon Whiteson", "https://scholar.google.com/citations?user=9zeEI-cAAAAJ")
+    , ("shinboson", "https://x.com/shinboson")
+    , ("Shreya Shankar", "https://x.com/sh_reya")
+    , ("Shuicheng Yan", "https://yanshuicheng.info/")
+    , ("Shuming Ma", "https://scholar.google.com/citations?user=J44tjDMAAAAJ")
+    , ("Shun-ichi Amari", "https://en.wikipedia.org/wiki/Shun'ichi_Amari")
+    , ("Siméon Campos", "https://x.com/Simeon_Cps")
+    , ("Sinity", "https://x.com/_sinity")
+    , ("Sophie van der Sluis", "https://research.vu.nl/en/persons/c7b79283-2ad8-4e8e-87ba-25adfb3a734b")
+    , ("Soumith Chintala", "https://x.com/soumithchintala")
+    , ("Sriram Sankararaman", "https://web.cs.ucla.edu/~sriram/")
+    , ("Stanley J. Watson", "https://en.wikipedia.org/wiki/Stanley_Watson_(neuroscientist)")
+    , ("Stefan Schubert", "https://x.com/StefanFSchubert")
+    , ("Steph Maj Swanson", "https://x.com/supercomposite")
+    , ("Stephen Roller", "https://scholar.google.com/citations?user=22TE5qkAAAAJ")
+    , ("Steven E. Kahn", "https://en.wikipedia.org/wiki/Steven_Kahn_(endocrinologist)")
+    , ("StoreyDexter", "https://x.com/StoreyDexter")
+    , ("Stuart Russell", "https://en.wikipedia.org/wiki/Stuart_J._Russell")
+    , ("Sudha Seshadri", "https://directory.uthscsa.edu/academics/profile/seshadri")
+    , ("Suhail Doshi", "https://x.com/Suhail")
+    , ("Sully Omarr", "https://x.com/SullyOmarr")
+    , ("Sundeep Khosla", "https://scholar.google.com/citations?user=CA1gYO8AAAAJ")
+    , ("Susan L. McElroy", "https://en.wikipedia.org/wiki/Susan_McElroy")
+    , ("Susan Zhang", "https://x.com/suchenzang")
+    , ("Sven Sandin", "https://profiles.mountsinai.org/sven-sandin")
+    , ("Séb Krier", "https://x.com/sebkrier")
+    , ("Taco Cohen", "https://x.com/TacoCohen")
+    , ("Tanishq Mathew Abraham", "https://x.com/iScienceLuvr")
+    , ("Tarin Clanuwat", "https://x.com/tkasasagi")
+    , ("Teknium", "https://x.com/Teknium1")
+    , ("Tenobrus", "https://x.com/tenobrus")
+    , ("teortaxesTex", "https://x.com/teortaxesTex")
+    , ("tessera_antra", "https://x.com/tessera_antra")
+    , ("the_wilderless", "https://x.com/the_wilderless")
+    , ("Theo Jaffee", "https://x.com/theojaffee")
+    , ("ThePrimeagen", "https://x.com/ThePrimeagen")
+    , ("thinkingshivers", "https://x.com/thinkingshivers")
+    , ("Thinkwert", "https://x.com/Thinkwert")
+    , ("Thomas Miconi", "https://x.com/ThomasMiconi")
+    , ("Thomas Ptacek", "https://x.com/tqbf")
+    , ("Thomas Woodside", "https://x.com/Thomas_Woodside")
+    , ("Théophane Weber", "https://scholar.google.com/citations?user=LZxqcX4AAAAJ")
+    , ("Tianhe Yu", "https://cs.stanford.edu/~tianheyu/")
+    , ("Tim Dettmers", "https://timdettmers.com/")
+    , ("Tim Genewein", "https://tim.inversetemperature.net/")
+    , ("Tim Harley", "https://scholar.google.com/citations?user=yxwU5CMAAAAJ")
+    , ("Tim Hwang", "https://x.com/timhwang")
+    , ("Tom Erez", "https://scholar.google.com/citations?user=gVFnjOcAAAAJ")
+    , ("Tom Le Paine", "https://scholar.google.com/citations?user=oFIvUSQAAAAJ")
+    , ("Tom Schaul", "https://schaul.site44.com/")
+    , ("Tomas Pfister", "https://tomas.pfister.fi/")
+    , ("Tomasz Korbak", "https://tomekkorbak.com/")
+    , ("Tomer Ullman", "https://x.com/TomerUllman")
+    , ("TracingWoodgrains", "https://x.com/tracewoodgrains")
+    , ("Trapit Bansal", "https://x.com/TrapitBansal")
+    , ("Trey Goff", "https://x.com/thetreygoff")
+    , ("Tristan Hume", "https://thume.ca/")
+    , ("Tsung-Yi Lin", "https://scholar.google.com/citations?user=_BPdgV0AAAAJ")
+    , ("Tyler Alterman", "https://x.com/TylerAlterman")
+    , ("Udo Dannlowski", "https://scholar.google.com/citations?user=4ptAjfsAAAAJ")
+    , ("Ulman Lindenberger", "https://scholar.google.com/citations?user=0MjiPhAAAAAJ")
+    , ("umesh_ai", "https://x.com/umesh_ai")
+    , ("unltd_dream_co", "https://x.com/unltd_dream_co")
+    , ("Uri Hasson", "https://scholar.google.com/citations?user=VRw8v4kAAAAJ")
+    , ("usgraphics", "https://x.com/usgraphics")
+    , ("Uwe Völker", "https://scholar.google.com/citations?user=cUxC5k8AAAAJ")
+    , ("Vaishaal Shankar", "http://vaishaal.com/")
+    , ("Varun Warrier", "https://www.psychiatry.cam.ac.uk/staff/dr-varun-warrier")
+    , ("Victor Taelin", "https://x.com/VictorTaelin")
+    , ("viemccoy", "https://x.com/viemccoy")
+    , ("Vijay Vasudevan", "https://vijay.vasu.org/")
+    , ("Vikhyat Korrapati", "https://x.com/vikhyatk")
+    , ("Vincent Vanhoucke", "https://vincent.vanhoucke.com/")
+    , ("Vinh Q. Tran", "https://vqtran.github.io/")
+    , ("Vishrav Chaudhary", "https://scholar.google.com/citations?user=CXlp-fcAAAAJ")
+    , ("Vladimir Haltakov", "https://x.com/haltakov")
+    , ("Vladimir Mikulik", "https://scholar.google.com/citations?user=xGF4YZcAAAAJ")
+    , ("Volodymyr Kuleshov", "https://www.cs.cornell.edu/~kuleshov/")
+    , ("Volodymyr Mnih", "https://scholar.google.com/citations?user=rLdfJ1gAAAAJ")
+    , ("Walter S. Hunter", "https://en.wikipedia.org/wiki/Walter_Samuel_Hunter")
+    , ("Wangding Zeng", "https://scholar.google.com/citations?user=RXE7hCoAAAAJ")
+    , ("Wei Ping", "https://wpingnet.github.io/")
+    , ("Weijia Shi", "https://scholar.google.com/citations?user=zt73PHcAAAAJ")
+    , ("Weird Al Yankovic", "https://en.wikipedia.org/wiki/%22Weird_Al%22_Yankovic")
+    , ("Wen-tau Yih", "https://scottyih.org/")
+    , ("Wenhui Wang", "https://scholar.google.com/citations?user=45XvCHUAAAAJ")
+    , ("Wesley K. Thompson", "https://scholar.google.com/citations?user=jsBDssUAAAAJ")
+    , ("Wiepke Cahn", "https://research.umcutrecht.nl/researchers/cahn/")
+    , ("Will Dabney", "https://scholar.google.com/citations?user=dR-7QW8AAAAJ")
+    , ("William Byerley", "https://profiles.ucsf.edu/william.byerley")
+    , ("William Merrill", "https://lambdaviking.com/")
+    , ("William S. Kremen", "https://scholar.google.com/citations?user=cs0Rvm0AAAAJ")
+    , ("Wojciech M. Czarnecki", "https://scholar.google.com/citations?user=aOvr9eMAAAAJ")
+    , ("Wojciech Marian Czarnecki", "https://lejlot.com/")
+    , ("Xander Davies", "https://x.com/alxndrdavies")
+    , ("Xander Steenbrugge", "https://x.com/xsteenbrugge")
+    , ("Xiang Lisa Li", "https://scholar.google.com/citations?user=nzA4P0oAAAAJ")
+    , ("Ximing Lu", "https://gloriaximinglu.github.io/")
+    , ("Xingyou Song", "https://xingyousong.github.io/")
+    , ("Xinyun Chen", "https://jungyhuk.github.io/")
+    , ("xlr8harder", "https://x.com/xlr8harder")
+    , ("Xu Tan", "https://tan-xu.github.io/")
+    , ("Xuezhi Wang", "https://scholar.google.com/citations?user=ScLUQ-YAAAAJ")
+    , ("Yacine Jernite", "https://scholar.google.com/citations?user=AK_7EBgAAAAJ")
+    , ("yacineMTB", "https://x.com/yacineMTB")
+    , ("Yafah Edelman", "https://x.com/YafahEdelman")
+    , ("Yanqi Zhou", "https://zhouyanqi.github.io/")
+    , ("Yaroslav Bulatov", "https://x.com/yaroslavvb")
+    , ("Yilun Du", "https://scholar.google.com/citations?user=GRMMc_MAAAAJ")
+    , ("Yinfei Yang", "https://scholar.google.com/citations?user=kvDbu90AAAAJ")
+    , ("Yiren Lu", "https://x.com/YirenLu")
+    , ("Yohei Nakajima", "https://x.com/yoheinakajima")
+    , ("Yossi Gandelsman", "https://yossigandelsman.github.io/")
+    , ("Yu Cheng", "https://ych133.github.io/")
+    , ("Yujin Tang", "https://lerrytang.github.io/")
+    , ("Yuke Zhu", "https://yukezhu.me/")
+    , ("Yunpeng Wang", "https://scholar.google.com/citations?user=RZHqNA8AAAAJ")
+    , ("Yuri Milaneschi", "https://scholar.google.com/citations?user=vTBgDMsAAAAJ")
+    , ("Yuval Tassa", "https://scholar.google.com/citations?user=CjOTm_4AAAAJ")
+    , ("Zac Hatfield-Dodds", "https://zhd.dev/")
+    , ("Zack Witten", "https://x.com/zswitten")
+    , ("Zdenka Pausova", "https://www.sickkids.ca/en/staff/p/zdenka-pausova")
+    , ("Zhengming Chen", "https://www.ndph.ox.ac.uk/team/zhengming-chen")
+    , ("Zhewei Yao", "https://yaozhewei.github.io/")
+    , ("Zhihong Shao", "https://scholar.google.com/citations?user=PZy4HEIAAAAJ")
+    , ("Zlatý Retvítr", "https://x.com/retvitr")
+    , ("Zooko Wilcox-O’Hearn", "https://x.com/zooko")
+    , ("銘宮", "https://x.com/__meimiya__")
     ]
 
 -- Config tests: none, tested via `authorLinkDB` as a whole
@@ -2417,311 +4015,311 @@ authorWpLinkDB :: [T.Text]
 authorWpLinkDB = setLike
     ["A. A. Brill", "A. Bradford Hill", "A. C. Littleton", "A. G. W. Cameron", "Russell Impagliazzo"
     ,"A. K. Bera", "A. L. Barker", "A. L. Sadler", "A. Murat Eren"
-    ,"A. Tversky", "Aanund Hylland", "Aaron Clauset", "Aaron Cochrane"
-    ,"Aaron D. Ames", "Aaron E. Carroll", "Aaron Gordon", "Aaron Isaacs", "Aaron Klein"
-    ,"Aaron Reeves", "Aaron Roth", "Aaron Streets", "Abdoulaye Diabate", "Abdul Basit"
+    ,"A. Tversky", "Aanund Hylland", "Aaron Clauset"
+    ,"Aaron D. Ames", "Aaron E. Carroll", "Aaron Klein"
+    ,"Aaron Reeves", "Aaron Roth", "Aaron Streets", "Abdul Basit"
     ,"Abdul Waheed", "Abeba Birhane", "Abhijit Banerjee"
     , "Abraham Flexner", "Abraham Loeb", "Abraham Palmer"
     ,"Ada Palmer", "Adam B. Jaffe", "Adam Cifu", "Adam D\8217Angelo", "Adam Frank"
-    ,"Adam Gazzaley", "Adam M. Phillippy", "Adam Pearce", "Adam Platt", "Adam Siepel"
-    ,"Adam Stein", "Adam Tauman Kalai", "Adam Twardoch", "Adam Zeman"
+    ,"Adam Gazzaley", "Adam M. Phillippy", "Adam Platt", "Adam Siepel"
+    ,"Adam Tauman Kalai", "Adam Twardoch"
     ,"Adebowale Adeyemo", "Adeel Malik", "Adele Eskeles Gottfried", "Adi Shamir", "Aditi Rao"
-    ,"Aditya Sinha", "Adnan Custovic", "Adolf Loos", "Adolfo Garc\237a", "Adrian Bejan"
-    ,"Adrian Campos", "Adrian Cortes", "Adrian E. Raftery", "Adrian Furnham", "Adrian G. Barnett"
-    ,"Adrian Liu", "Adrian Raine", "Adrian V. S. Hill", "Adrian Zenz", "Adriana Galv\225n"
+    ,"Aditya Sinha", "Adolf Loos", "Adrian Bejan"
+    ,"Adrian E. Raftery", "Adrian Furnham", "Adrian G. Barnett"
+    ,"Adrian Raine", "Adrian V. S. Hill", "Adrian Zenz", "Adriana Galv\225n"
     ,"Aggelos Kiayias", "Agnar Helgason", "Agus Salim", "Ahmed Arif"
-    ,"Ahmed Elnaggar", "Ahmed Mustafa", "Ahmed Radwan", "Aja Huang", "Ajay Gupta"
-    ,"Ajay Sharma", "Ajit Varki", "Ajoy Sarkar", "Akhilesh Jaiswal", "Akira Fujita"
+    ,"Aja Huang"
+    ,"Ajay Sharma", "Ajit Varki", "Akhilesh Jaiswal"
     ,"Akiyoshi Kitaoka", "Akiyuki Nosaka", "Alain Pellet", "Alan Ashworth", "Alan B. Krueger"
-    ,"Alan Bellows", "Alan Borning", "Alan Bovik", "Alan C. Evans", "Alan Cooper"
-    ,"Alan Donaldson", "Alan J. Auerbach", "Alan J. Gow", "Alan J. Perlis", "Alan James"
-    ,"Alan Kay", "Alan Lerner", "Alan Moore", "Alan S. Kaufman", "Alan Schatzberg"
+    ,"Alan Bellows", "Alan Borning", "Alan Bovik", "Alan C. Evans"
+    ,"Alan J. Auerbach", "Alan J. Gow", "Alan J. Perlis"
+    ,"Alan Kay", "Alan Moore", "Alan S. Kaufman", "Alan Schatzberg"
     ,"Alan Sullivan", "Alan Turing", "Alan W. Black", "Alan Yuille", "Albert A. Bartlett"
     ,"Albert Einstein", "Albert J. Stunkard", "Albert Marcet", "Albert O. Hirschman", "Albert Walton"
     ,"Albert Wohlstetter", "Albert Ziegler", "Albert-L\225szl\243 Barab\225si", "Alberto F. Alesina"
     ,"Alcino J. Silva", "Aldert Vrij", "Aldo Rustichini", "Alec Smith", "Alejandro Pardo"
     ,"Alek Sigley", "Aleksei Timofeev", "Alessandra Voena", "Alessandro Liberati", "Alessandro Vespignani"
-    ,"Alex Chen", "Alex Goldin", "Alex Graves", "Alex Heath"
+    ,"Alex Chen", "Alex Goldin"
     ,"Alex Honnold", "Alex Kacelnik", "Alex Krizhevsky", "Alex Pentland", "Alex R. Piquero"
-    ,"Alex Ramirez", "Alex Tabarrok", "Alex de Voogt", "Alexa Beiser", "Alexander Binder"
-    ,"Alexander C. Smith", "Alexander Grishin", "Alexander Hart", "Alexander Ljungqvist", "Alexander Long"
-    ,"Alexander Lopez", "Alexander Mann", "Alexander Novikov", "Alexander Ogle", "Alexander Ploner"
-    ,"Alexander Rich", "Alexander Richards", "Alexander Rives", "Alexander Roberts", "Alexander Rosenberg"
-    ,"Alexander Rutherford", "Alexander Spiridonov", "Alexander Weiss", "Alexandra Barratt", "Alexandra Kelly"
-    ,"Alexandra Mendes", "Alexandre Pouget", "Alexei A. Efros", "Alexey Kurakin", "Alexis C. Madrigal"
-    ,"Alexis Ohanian", "Alfonso Valencia", "Alfred J. Lewy", "Alfred Moore", "Alfredo Ramirez"
-    ,"Ali Farhadi", "Ali Ghodsi", "Ali Hassani", "Ali Jadbabaie", "Ali Madani"
-    ,"Ali R. Rezai", "Alice Chang", "Alice H. Eagly", "Alice Roberts"
-    ,"Alice Stanton", "Alina Stoica", "Alison Goate", "Alison Gopnik", "Alison Kraus"
+    ,"Alex Tabarrok", "Alex de Voogt", "Alexa Beiser"
+    ,"Alexander Hart", "Alexander Ljungqvist"
+    ,"Alexander Novikov"
+    ,"Alexander Rich", "Alexander Rives", "Alexander Roberts", "Alexander Rosenberg"
+    ,"Alexandra Barratt", "Alexandra Kelly"
+    ,"Alexandre Pouget", "Alexei A. Efros", "Alexey Kurakin", "Alexis C. Madrigal"
+    ,"Alexis Ohanian", "Alfonso Valencia", "Alfred J. Lewy", "Alfred Moore"
+    ,"Ali Farhadi", "Ali Ghodsi", "Ali Hassani", "Ali Jadbabaie"
+    ,"Ali R. Rezai", "Alice H. Eagly", "Alice Roberts"
+    ,"Alison Goate", "Alison Gopnik"
     ,"Alison M. Goate", "Alkes Price", "All Things Considered", "Allan Rechtschaffen"
     ,"Allen Buchanan", "Allen Downey", "Allen Ginsberg", "Allen Neuringer", "Allen Roush"
-    ,"Allen Wang", "Allyn A. Young", "Alon Cohen", "Alon Halevy", "Alon Orlitsky"
-    ,"Alvaro Pascual-Leone", "Alvaro Sanchez", "Alvin E. Roth", "Alvin Toffler", "Alvin W. Gouldner"
+    ,"Allyn A. Young", "Alon Cohen", "Alon Halevy", "Alon Orlitsky"
+    ,"Alvaro Pascual-Leone", "Alvin E. Roth", "Alvin Toffler", "Alvin W. Gouldner"
     ,"Alyssa Panitch", "Alzheimer\8217s Disease Neuroimaging Initiative", "Al\225n Aspuru-Guzik", "Amanda Collins", "Amanda Feilding"
     ,"Amanda Gefter", "Ambrogio Fasoli", "American Medical Association", "American Physiological Society", "American Psychological Association"
     ,"Amit Agarwal", "Amit Lal", "Amit Sheth", "Ammar Al-Chalabi", "Amnon Rapoport"
     ,"Amnon Shashua", "Amos H. Hawley", "Amos Storkey", "Amos Tversky", "Amy Barrett"
-    ,"Amy Dawes", "Amy Hauck Newman", "Amy J. Wagers", "Amy Mitchell", "Amy Moore"
-    ,"Amy Orben", "Amy Peters", "Amy Price", "Amy Yang", "An Yang"
-    ,"Ana Maria Cuervo", "Ana Miranda", "Anat Brunstein Klomek", "Anders D. Børglum"
-    ,"Anders Fjell", "Anders Jonsson", "Anders Krogh", "Anders Lundmark", "Anders Sandberg"
-    ,"Andre Barreto", "Andre Franke", "Andrea B. Troxel", "Andrea Basso", "Andrea Burns"
-    ,"Andrea Crisanti", "Andrea Huber", "Andrea J. Liu", "Andrea L. Thomaz", "Andrea Levy"
-    ,"Andrea Montanari", "Andrea Natale", "Andrea Repetto", "Andrea Rusnock", "Andrea Sanchez"
+    ,"Amy Dawes", "Amy Hauck Newman", "Amy J. Wagers", "Amy Mitchell"
+    ,"Amy Orben", "Amy Peters", "Amy Price"
+    ,"Ana Maria Cuervo", "Ana Miranda", "Anat Brunstein Klomek"
+    ,"Anders Fjell", "Anders Krogh", "Anders Sandberg"
+    ,"Andre Franke", "Andrea B. Troxel"
+    ,"Andrea Crisanti", "Andrea J. Liu", "Andrea L. Thomaz", "Andrea Levy"
+    ,"Andrea Natale", "Andrea Repetto", "Andrea Rusnock"
     ,"Andrea Urrutia", "Andreas Arnold", "Andreas Brandst\228tter", "Andreas Buja", "Andreas Demetriou"
-    ,"Andreas Kappes", "Andreas Meyer-Lindenberg", "Andreas Wagner", "Andreas Winter", "Andrej Karpathy"
-    ,"Andres Metspalu", "Andrew A. Brown", "Andrew Abbott", "Andrew Adamatzky", "Andrew B. Whinston"
-    ,"Andrew Baker", "Andrew Berg", "Andrew Bolt", "Andrew Brock", "Andrew C. Heath"
+    ,"Andreas Meyer-Lindenberg", "Andreas Wagner", "Andreas Winter", "Andrej Karpathy"
+    ,"Andres Metspalu", "Andrew Abbott", "Andrew Adamatzky", "Andrew B. Whinston"
+    ,"Andrew Berg", "Andrew Bolt", "Andrew C. Heath"
     ,"Andrew Callahan", "Andrew Carroll", "Andrew Childs", "Andrew Cockburn", "Andrew Critch"
-    ,"Andrew Crompton", "Andrew D. Gordon", "Andrew D. Huberman", "Andrew D. White", "Andrew Dahl"
-    ,"Andrew Dalby", "Andrew Davison", "Andrew Dillin", "Andrew E. Budson", "Andrew Farrell"
-    ,"Andrew Ferguson", "Andrew G. Barto", "Andrew G. Clark", "Andrew G. Walder", "Andrew G. White"
-    ,"Andrew Gelman", "Andrew Goff", "Andrew Gregory", "Andrew Iwaniuk", "Andrew J. Scott"
+    ,"Andrew Crompton", "Andrew D. Gordon", "Andrew D. Huberman", "Andrew D. White"
+    ,"Andrew Dalby", "Andrew Dillin", "Andrew E. Budson"
+    ,"Andrew G. Barto", "Andrew G. Clark", "Andrew G. Walder", "Andrew G. White"
+    ,"Andrew Gelman", "Andrew Goff", "Andrew Iwaniuk"
     ,"Andrew J. Watson", "Andrew Jackson", "Andrew Keller", "Andrew M. Colman", "Andrew M. Davis"
-    ,"Andrew M. McIntosh", "Andrew Marantz", "Andrew Mayne", "Andrew McCallum", "Andrew McNamara"
+    ,"Andrew M. McIntosh", "Andrew Marantz", "Andrew Mayne", "Andrew McCallum"
     ,"Andrew Moravcsik", "Andrew Murphy", "Andrew N. Iwaniuk", "Andrew Ng", "Andrew Odlyzko"
-    ,"Andrew Owens", "Andrew O\8217Hagan", "Andrew Prout", "Andrew Rice", "Andrew Scull"
-    ,"Andrew Simmons", "Andrew Singleton", "Andrew Sparkes", "Andrew Steptoe", "Andrew Tang"
-    ,"Andrew Vaughn", "Andrew Vickers", "Andrew W. Lo", "Andrew Whiten", "Andrew Z. Fire"
-    ,"Andrew Zisserman", "Andrey Korotayev", "Andries van Dam", "Andrzej Pajak", "Andr\225s Hajnal"
-    ,"Andy Clark", "Andy Cox", "Andy Simmons", "Andy Williams", "Angela Brady"
-    ,"Angela L. Duckworth", "Angela N. Brooks", "Angela Page", "Angela Park", "Angela Rose"
-    ,"Angelica Ronald", "Angelika Steger", "Angelo Rizzo", "Angie Chen", "Angus Fletcher"
+    ,"Andrew Owens", "Andrew O\8217Hagan", "Andrew Scull"
+    ,"Andrew Singleton", "Andrew Sparkes", "Andrew Steptoe", "Andrew Tang"
+    ,"Andrew Vickers", "Andrew W. Lo", "Andrew Whiten", "Andrew Z. Fire"
+    ,"Andrew Zisserman", "Andrey Korotayev", "Andries van Dam", "Andr\225s Hajnal"
+    ,"Andy Cox", "Angela Brady"
+    ,"Angela N. Brooks", "Angela Page", "Angela Rose"
+    ,"Angelica Ronald", "Angelika Steger", "Angelo Rizzo"
     ,"Angus Trumble", "Anil Madhavapeddy", "Anil Seth", "Anima Anandkumar", "Anita Thapar"
     ,"Anjan Chatterjee", "Ann Bartuska", "Ann Finkbeiner", "Ann L. Brown", "Ann Lee"
-    ,"Ann Now\233", "Anna Becker", "Anna Belfer-Cohen", "Anna Cheung", "Anna Docherty"
-    ,"Anna Dominiczak", "Anna Frebel", "Anna Grzymala-Busse", "Anna Middleton", "Anna Murray"
-    ,"Anna Palmer", "Anna Rogers", "Anna Salamon", "Anna Schmidt", "Anna Sun"
+    ,"Ann Now\233", "Anna Belfer-Cohen"
+    ,"Anna Dominiczak", "Anna Frebel", "Anna Grzymala-Busse", "Anna Middleton"
+    ,"Anna Palmer", "Anna Salamon", "Anna Schmidt", "Anna Sun"
     ,"Anna Sundstr\246m", "Anna Van Meter", "Annamaria Lusardi", "Anne Anastasi", "Anne B. Newman"
-    ,"Anne Barton", "Anne Broadbent", "Anne Brunet", "Anne C. Stone", "Anne Carson"
+    ,"Anne Broadbent", "Anne Brunet", "Anne C. Stone", "Anne Carson"
     ,"Anne Case", "Anne Chao", "Anne Cutler", "Anne E. Carpenter", "Anne E. Pusey"
     ,"Anne Farmer", "Anne Harrington", "Anne K. Churchland", "Anne McLaren", "Anne Roe"
-    ,"Anne Thomas", "Annette Lee", "Annette Peters", "Antal van den Bosch", "Anthony C. Davison"
-    ,"Anthony Chen", "Anthony Francis", "Anthony G. Greenwald", "Anthony J. Bailey", "Anthony Jorm"
-    ,"Anthony P. Monaco", "Anthony Trewavas", "Anthony Yeung", "Antoine Merle", "Antoine Roux"
-    ,"Antoinette Schoar", "Anton Spiridonov", "Antoni Ribas", "Antonio Cano", "Antonio Damasio"
-    ,"Antonio Ferretti", "Anu Realo", "Anubha Mahajan", "Anupam Joshi", "Anya Kamenetz"
+    ,"Annette Peters", "Antal van den Bosch", "Anthony C. Davison"
+    ,"Anthony G. Greenwald", "Anthony J. Bailey", "Anthony Jorm"
+    ,"Anthony P. Monaco", "Anthony Trewavas", "Anthony Yeung"
+    ,"Antoinette Schoar", "Antonio Cano", "Antonio Damasio"
+    ,"Anu Realo", "Anubha Mahajan", "Anupam Joshi", "Anya Kamenetz"
     ,"Anya Samek", "Apoorva Khare", "Ara Darzi", "Arang Rhie", "Aravinda Chakravarti"
     ,"Architectural Digest", "Are Holen", "Ari Holtzman", "Arie W. Kruglanski", "Ariel Darvasi"
     ,"Ariel Knafo-Noam", "Ariel Shamir", "Arindrajit Dube", "Arlindo Oliveira", "Armand M. Leroi"
     ,"Armen A. Alchian", "Armin Falk", "Armin Ronacher", "Armin Wei\223", "Arnab Rai Choudhuri"
     ,"Arne Mastekaasa", "Arne Skaug", "Arno Villringer", "Arnold C. Cooper", "Arnold Thackray"
-    ,"Arnout van de Rijt", "Arpana Agrawal", "Arren Bar-Even", "Art Pope", "Arthur A. Lumsdaine"
+    ,"Arnout van de Rijt", "Arpana Agrawal", "Arren Bar-Even", "Arthur A. Lumsdaine"
     ,"Arthur Beaudet", "Arthur F. Kramer", "Arthur L. Norberg", "Arthur L. Samuel", "Arthur R. Jensen"
     ,"Arthur W. Toga", "Arun Kumar Gupta", "Arvind Krishnamurthy", "Arvind Mahankali", "Arvind Narayanan"
     ,"Asa Fitch", "Asbj\248rn Hr\243bjartsson", "Ashish Arora", "Ashish Khetan", "Ashish Vaswani"
-    ,"Ashish Yadav", "Ashlee Vance", "Ashley Freeman", "Ashley Stewart", "Ashok Goel"
-    ,"Asya Rolls", "Athula Sumathipala", "Atsushi Takahashi", "Atul Gawande", "Aubrey Sheiham"
+    ,"Ashlee Vance", "Ashley Stewart", "Ashok Goel"
+    ,"Asya Rolls", "Atsushi Takahashi", "Atul Gawande", "Aubrey Sheiham"
     ,"Aude Oliva", "Audrey Smith", "Augustine Kong", "Auke Tellegen", "Aurelio Jos\233 Figueredo"
-    ,"Austan Goolsbee", "Austin Bradford Hill", "Austin Burke", "Austin Myers", "Austin Stone"
-    ,"Aviv Regev", "Avshalom Caspi", "Axel D. Becke", "Axel Schmidt", "Ayelet Fishbach"
-    ,"Azhar Sultan", "B. Douglas Bernheim", "B. F. Skinner", "B. M. Trost", "B. Timothy Walsh"
-    ,"Babak Hassibi", "Babak Hodjat", "Bahad\305r Demir", "Bal\225zs Kov\225cs", "Barbara Davis"
+    ,"Austan Goolsbee", "Austin Bradford Hill", "Austin Stone"
+    ,"Aviv Regev", "Avshalom Caspi", "Axel D. Becke", "Ayelet Fishbach"
+    ,"B. Douglas Bernheim", "B. F. Skinner", "B. M. Trost", "B. Timothy Walsh"
+    ,"Babak Hassibi", "Babak Hodjat", "Barbara Davis"
     ,"Barbara Grosz", "Barbara J. Sahakian", "Barbara Maughan", "Barbara Mellers", "Barbara S. Burks"
-    ,"Barbara Schneider", "Barbara Stoddard Burks", "Barbara Sullivan", "Barbara Wold", "Barry Cunliffe"
-    ,"Barry Horowitz", "Baruch Fischhoff", "Basem Al-Shayeb", "Basil Hetzel", "Beat Keller"
-    ,"Beatrice H. Hahn", "Beatrice de Gelder", "Beatriz Luna", "Bei Shi", "Ben Goldacre"
-    , "Ben Higgins", "Ben Horowitz", "Ben Laurie", "Ben Rattray"
+    ,"Barbara Schneider", "Barbara Stoddard Burks", "Barbara Wold", "Barry Cunliffe"
+    ,"Baruch Fischhoff", "Basil Hetzel", "Beat Keller"
+    ,"Beatrice H. Hahn", "Beatrice de Gelder", "Beatriz Luna", "Ben Goldacre"
+    , "Ben Horowitz", "Ben Laurie", "Ben Rattray"
     ,"Ben Shneiderman", "Ben Silverman", "Benedict Jones", "Benedict Smith", "Benedicto Crespo-Facorro"
     ,"Beng Chin Ooi", "Bengt Holmstr\246m", "Benjamin A. Garcia", "Benjamin A. Olken"
-    ,"Benjamin B", "Benjamin B. Lahey", "Benjamin Black", "Benjamin Breen", "Benjamin Djulbegovic"
-    ,"Benjamin F. Jones", "Benjamin Goldstein", "Benjamin Graham", "Benjamin Hayden", "Benjamin Mako Hill"
-    ,"Benjamin McMahon", "Benjamin M. Neale", "Benjamin S. Bloom", "Benjamin Tang", "Benjamin Williams"
-    ,"Benjamin van Niekerk", "Bent Flyvbjerg", "Bernard Zinman", "Bernd Kraemer"
+    ,"Benjamin B. Lahey", "Benjamin Breen", "Benjamin Djulbegovic"
+    ,"Benjamin F. Jones", "Benjamin Graham", "Benjamin Hayden", "Benjamin Mako Hill"
+    ,"Benjamin McMahon", "Benjamin M. Neale", "Benjamin S. Bloom", "Benjamin Tang"
+    ,"Bent Flyvbjerg", "Bernard Zinman", "Bernd Kraemer"
     ,"Bernd Kr\228mer", "Bernd Weber", "Bernd W\252rsig", "Bernhard Ludvik", "Bernhard Nebel"
     ,"Bernhard Sch\246lkopf", "Bernie Devlin", "Bernt Schiele", "Bert H\246lldobler", "Bertram Gilfoyle"
     ,"Bertrand Meyer", "Bessel van der Kolk", "Beth Martin", "Beth Shapiro", "Beth Stevens"
-    ,"Beverly Rodriguez", "Bhramar Mukherjee", "Bhuvana Ramabhadran", "Bian Li", "Bilge Ebiri"
-    ,"Bill Casselman", "Bill Dally", "Bill Deakin", "Bill Gates", "Bill Hicks"
-    ,"Bin Jiang", "Bin Liu", "Bin Xu", "Bin Yu", "Bing Han"
+    ,"Bhramar Mukherjee", "Bhuvana Ramabhadran", "Bilge Ebiri"
+    ,"Bill Casselman", "Bill Dally", "Bill Gates", "Bill Hicks"
+    ,"Bin Jiang", "Bin Liu", "Bin Yu"
     ,"Bing Zhang", "Blair Braverman", "Blaise Aguera y Arcas", "Blaise Ag\252era y Arcas"
-    ,"Blake Ross", "Bluma Zeigarnik", "Bo Dai", "Bo Gao", "Bo Li"
-    ,"Bo Peng", "Bo Yang", "Bo Zhou", "Boaz Barak", "Boaz Keysar"
-    ,"Bob Sturm", "Boban Petrovi\263", "Boehringer Ingelheim", "Bogus\322aw Paw\322owski", "Bokyung Son"
+    ,"Blake Ross", "Bluma Zeigarnik", "Bo Li"
+    ,"Bo Yang", "Bo Zhou", "Boaz Barak", "Boaz Keysar"
+    ,"Bob Sturm", "Boehringer Ingelheim", "Bogus\322aw Paw\322owski"
     ,"Bonnie Berger", "Boris Katz", "Botond Roska", "Bowen Zhang", "Brad Leithauser"
     ,"Bradley Efron", "Bradley J. Nelson", "Bradley T. Hyman", "Brandon Carter", "Brandon Hill"
-    ,"Brendan Burchell", "Brendan I. Koerner", "Brendan Nyhan", "Brendan O\8217Donoghue", "Brent Graham"
+    ,"Brendan Burchell", "Brendan I. Koerner", "Brendan Nyhan", "Brendan O\8217Donoghue"
     ,"Brent W. Roberts", "Bret S. Weinstein", "Bret Taylor", "Bret Victor", "Brian A. Jacob"
-    ,"Brian Cantwell Smith", "Brian Charlesworth", "Brian Curtis", "Brian D\8217Onofrio", "Brian Ferguson"
-    ,"Brian Flanagan", "Brian Fuller", "Brian G. Wowk", "Brian Hare", "Brian Hicks"
+    ,"Brian Cantwell Smith", "Brian Charlesworth", "Brian D\8217Onofrio"
+    ,"Brian Flanagan", "Brian Fuller", "Brian G. Wowk", "Brian Hare"
     ,"Brian K. Kennedy", "Brian Krebs", "Brian L. Strom", "Brian Levine", "Brian M. D\8217Onofrio"
-    , "Brian Nosek", "Brian Uzzi", "Brian Vaughan", "Brian Wansink"
+    , "Brian Nosek", "Brian Uzzi", "Brian Wansink"
     ,"Brian Williams", "Brian Wong", "Brian Wowk", "British Medical Journal", "Broadridge Financial Solutions Inc"
     ,"Bruce Berger", "Bruce Bode", "Bruce Bueno de Mesquita", "Bruce C. Gibb", "Bruce Castle"
     ,"Bruce Charles Heezen", "Bruce E. Wampold", "Bruce F. Pennington", "Bruce G. Charlton", "Bruce J. Ellis"
-    ,"Bruce L. McNaughton", "Bruce M. Cohen", "Bruce Pennington", "Bruce R. Rosen", "Bruce S. Weir"
+    ,"Bruce L. McNaughton", "Bruce M. Cohen", "Bruce R. Rosen", "Bruce S. Weir"
     ,"Bruce Sacerdote", "Bruce Tognazzini", "Bruce Western", "Bruno Pereira", "Bruno S. Frey"
-    ,"Bruno Studer", "Bruno de Finetti", "Bryan Gibson", "Bryan J. Traynor", "Bryan Kolb"
+    ,"Bruno de Finetti", "Bryan J. Traynor", "Bryan Kolb"
     ,"Bryan L. Roth", "Bryony James", "Burkhard Bilger", "Burkhard Rost", "Butler Lampson"
     ,"Butler W. Lampson", "Byeong Chun Lee", "B\233la Bollob\225s", "C. A. B. Smith", "C. A. R. Hoare"
     ,"C. Anandharamakrishnan", "C. Cooper", "C. D. Darlington", "C. H. Turner", "C. H. Waddington"
     ,"C. Radhakrishna Rao", "C. Robert Cloninger", "C. S. Franklin", "C. Scott Baker", "C. Smith"
-    ,"C. Sue Carter", "C. W. J. Granger", "C. Wolf", "C. Wyatt Shields IV", "Caitlin Flanagan"
-    ,"Caleb Robinson", "Calvin Lo", "Cameron Anderson", "Cameron Jones", "Cameron Miller"
+    ,"C. Sue Carter", "C. W. J. Granger", "Caitlin Flanagan"
+    ,"Calvin Lo"
     ,"Camilla Benbow", "Camilla P. Benbow", "Camilla Persson Benbow", "Camilla Stoltenberg", "Camille Landais"
-    ,"Can Xu", "Candice Odgers", "Carel Le Roux", "Carel P. van Schaik", "Carl A. Anderson"
+    ,"Candice Odgers", "Carel Le Roux", "Carel P. van Schaik", "Carl A. Anderson"
     ,"Carl Benedikt Frey", "Carl Feynman", "Carl I. Hovland", "Carl Lieberman", "Carl Sagan"
     ,"Carl Schreck", "Carl Shapiro", "Carl T. Bergstrom", "Carl Zimmer", "Carles Lalueza-Fox"
     ,"Carlos Cruchaga", "Carlos D. Bustamante", "Carlos M. Duarte", "Carlos Ribeiro", "Carmel Moore"
-    ,"Carol Brayne", "Carol Chen", "Carol Mills", "Carol S. Dweck", "Carole Lieberman"
-    ,"Carolina Lopez", "Caroline Fox", "Caroline Fraser", "Caroline Watt", "Carrick Flynn"
-    ,"Carroll L. Wainwright", "Carsen Stringer", "Carsten Pedersen", "Casey B. Mulligan", "Casey Dunn"
+    ,"Carol Brayne", "Carol Mills", "Carol S. Dweck", "Carole Lieberman"
+    ,"Caroline Fox", "Caroline Fraser", "Caroline Watt", "Carrick Flynn"
+    ,"Carsen Stringer", "Casey B. Mulligan"
     ,"Cass R. Sunstein", "Catharine R. Gale", "Catherine Dulac", "Catherine Jami", "Catherine Marshall"
     ,"Catherine McBride", "Catherine Plaisant", "Catherine Potenski", "Cathleen Schine", "Catholijn Jonker"
     ,"Cathryn Lewis", "Cathryn M. Lewis", "Cathy J. Price", "Cathy King", "Cathy Spatz Widom"
     , "Cathy Wu", "Cecil R. Reynolds", "Cecilia D\8217Anastasio"
-    ,"Cecilia Magnusson", "Cees Dekker", "Celeste Kidd", "Celeste Lyn Paul", "Celia Greenwood"
+    ,"Cees Dekker", "Celeste Kidd", "Celeste Lyn Paul", "Celia Greenwood"
     ,"Cell Press", "Celso Arango", "Chaim Goodman-Strauss", "Chandler Burr", "Chang Jiang"
-    ,"Chang Xu", "Chantal Radimilahy", "Chao Agnes Hsiung", "Chao Chen", "Chao Dong"
-    ,"Chao Min", "Chao Xu", "Charles A. Czeisler", "Charles B. Nemeroff"
+    ,"Chang Xu", "Chantal Radimilahy", "Chao Agnes Hsiung", "Chao Dong"
+    ,"Chao Min", "Charles A. Czeisler", "Charles B. Nemeroff"
     ,"Charles Beattie", "Charles Curtis", "Charles Dickens", "Charles Duhigg", "Charles E. Leiserson"
-    ,"Charles E. Osgood", "Charles F. Hockett", "Charles F. Reynolds III", "Charles Fuchs", "Charles G. Gross"
+    ,"Charles E. Osgood", "Charles F. Hockett", "Charles F. Reynolds III", "Charles G. Gross"
     ,"Charles George Herbermann", "Charles Geschke", "Charles Goodhart", "Charles H. Haskins", "Charles H. Martin"
-    ,"Charles Hulme", "Charles I. Jones", "Charles Isbell", "Charles J. Lumsden", "Charles Murray"
-    ,"Charles N. Rotimi", "Charles Naylor", "Charles Nicholas", "Charles Ofria", "Charles P. Davis"
-    ,"Charles Paul Conn", "Charles Piller", "Charles Poole", "Charles Rotimi", "Charles Spearman"
-    ,"Charles Spence", "Charles W. Rees", "Charles ffrench-Constant", "Charlie Manson", "Charlie Snell"
-    ,"Charlotta Pisinger", "Charlotte Banks", "Charlotte Blease", "Charlotte Buhler", "Charlotte Drake"
-    ,"Charlotte Harrison", "Chelsea Finn", "Chen Hu", "Chen Zhang"
-    ,"Cheng Chen", "Cheng Li", "Cheng Xu", "Chengxiang Zhai", "Cheryl Dissanayake"
-    ,"Chi Chung Lam", "Chi-Hung Hsu", "Chia-Che Chang", "Chiara Sabatti", "Chicago Urban League"
-    ,"Ching Fang", "Chip Heath", "Chirag Jain", "Chirag Patel", "Chris Apps"
-    ,"Chris Donahue", "Chris Eliasmith", "Chris Freeland", "Chris Lu", "Chris Newell"
-    ,"Chris Offutt", "Chris P. Ponting", "Chris Power", "Chris Short", "Chris Simon"
-    ,"Chris Street", "Chris Turney", "Chris Wallace", "Chris Walshaw", "Chris Wilkins"
-    ,"Christian Becker", "Christian Bendixen", "Christian Cachin", "Christian Catalini", "Christian Fischer"
-    ,"Christian Fong", "Christian Genest", "Christian Hammer", "Christian Roselius", "Christian Schneider"
-    ,"Christian Seel", "Christian Sonne", "Christian T. Wentz", "Christian Voigt", "Christian Walder"
+    ,"Charles Hulme", "Charles I. Jones", "Charles Isbell", "Charles J. Lumsden"
+    ,"Charles N. Rotimi", "Charles Nicholas", "Charles Ofria", "Charles P. Davis"
+    ,"Charles Paul Conn", "Charles Piller", "Charles Rotimi", "Charles Spearman"
+    ,"Charles Spence", "Charles W. Rees", "Charles ffrench-Constant"
+    ,"Charlotta Pisinger", "Charlotte Blease", "Charlotte Buhler"
+    ,"Chelsea Finn"
+    ,"Cheng Li", "Cheng Xu", "Chengxiang Zhai", "Cheryl Dissanayake"
+    ,"Chia-Che Chang", "Chiara Sabatti", "Chicago Urban League"
+    ,"Ching Fang", "Chip Heath", "Chirag Jain", "Chris Apps"
+    ,"Chris Eliasmith", "Chris Freeland", "Chris Lu", "Chris Newell"
+    ,"Chris Offutt", "Chris P. Ponting", "Chris Power", "Chris Short"
+    ,"Chris Turney", "Chris Wallace", "Chris Walshaw"
+    ,"Christian Cachin", "Christian Catalini"
+    ,"Christian Genest", "Christian Roselius", "Christian Schneider"
+    ,"Christian Seel", "Christian T. Wentz", "Christian Voigt"
     ,"Christian Wirth", "Christina Kim", "Christina Paxson", "Christine E. Seidman", "Christine F. Baes"
     ,"Christine King", "Christine Payne", "Christine Van Broeckhoven", "Christof Koch", "Christoph Adami"
-    ,"Christoph Hoerl", "Christoph Meinel", "Christoph Preuss", "Christophe Dessimoz", "Christopher A. Walsh"
+    ,"Christoph Hoerl", "Christoph Meinel", "Christophe Dessimoz", "Christopher A. Walsh"
     ,"Christopher Alexander", "Christopher B. Field", "Christopher Boehm", "Christopher Boone", "Christopher Chabris"
-    ,"Christopher Chen", "Christopher Clark", "Christopher Copeland", "Christopher Cullen", "Christopher D. Gardner"
-    ,"Christopher D. Manning", "Christopher F. Chabris", "Christopher Gardner", "Christopher Gillberg", "Christopher Honey"
+    ,"Christopher Chen", "Christopher Clark", "Christopher Cullen", "Christopher D. Gardner"
+    ,"Christopher D. Manning", "Christopher F. Chabris", "Christopher Gardner", "Christopher Gillberg"
     ,"Christopher I. Amos", "Christopher J. Ferguson", "Christopher Koch", "Christopher M. Andrew", "Christopher Malloy"
     ,"Christopher Olah", "Christopher O\8217Neill", "Christopher Patrick", "Christopher Pittenger", "Christopher R. Brand"
     ,"Christopher Re", "Christopher R\233", "Christopher Talbot", "Christopher Weber", "Christos Davatzikos"
     ,"Christos H. Papadimitriou", "Christos Kozyrakis", "Christos Pantelis", "Christos Papadimitriou", "Christos S. Mantzoros"
-    ,"Christy L. Haynes", "Chu Chen", "Chuan He", "Chun Ye", "Chun Yuan"
-    ,"Chunyu Wang", "Churchill Eisenhart", "Cindy Ramirez", "Cisca Wijmenga"
+    ,"Christy L. Haynes", "Chuan He", "Chun Ye", "Chun Yuan"
+    ,"Chunyu Wang", "Churchill Eisenhart", "Cisca Wijmenga"
     ,"Claire Haworth", "Claire Massey", "Clancy Blair", "Clara Sousa-Silva", "Claude Bouchard"
     ,"Claude Gaillard", "Claude Marcus", "Claude Roux", "Claude Shannon", "Claudi L. H. Bockting"
     ,"Claudia Clopath", "Claudio Stampi", "Claudius Gros", "Claus Lamm", "Clay Shirky"
     ,"Clemens Meyer", "Cliff Arnall", "Cliff Stoll", "Clifford Geertz", "Clinical Psychological Science"
-    ,"Cliodhna O\8217Connor", "Clive Ballard", "Clive D. L. Wynne", "Clive Holmes", "Clyde A. Hutchison III"
-    ,"Coalition for Evidence-Based Policy", "Cody Wild", "Colin Allen", "Colin Berry", "Colin Burke"
+    ,"Cliodhna O\8217Connor", "Clive Ballard", "Clive D. L. Wynne", "Clyde A. Hutchison III"
+    ,"Coalition for Evidence-Based Policy", "Colin Allen", "Colin Berry", "Colin Burke"
     ,"Colin Camerer", "Colin Cherry", "Colin Drummond", "Colin F. Camerer", "Colin Flaherty"
     ,"Colin G. DeYoung", "Colin Hodgkinson", "Colin Humphreys", "Colin Lankshear", "Colin Mallows"
     ,"Colin Martindale", "Colin Masters", "Colin Mathers", "Colin Skinner"
     ,"Colleen Lawless", "Collin Burns", "Collin Y. Ewald", "Colm McDonald", "Companies House"
-    ,"Con Stough", "Cong Han", "Cong Zhou", "Connie Wang", "Constantine G. Lyketsos"
+    ,"Con Stough", "Constantine G. Lyketsos"
     ,"Cordelia Schmid", "Corey Powell", "Corinna Cortes", "Cormac \211 Gr\225da"
-    ,"Cornelia M. Van Duijn", "Cornelia van Duijn", "Cosma Rohilla Shalizi", "Courtney Williams", "Craig Haney"
+    ,"Cornelia M. Van Duijn", "Cornelia van Duijn", "Cosma Rohilla Shalizi", "Craig Haney"
     ,"Craig Partridge", "Craig Raine", "Craig Ross", "Craig S. Smith", "Cristen Willer"
     ,"Cristobal Morales", "Cristopher Moore", "Csaba P. Kovesdy", "Cuilin Zhang", "Curtis C. Harris"
     ,"Curtis Huttenhower", "Curtis J. Milhaupt", "Curtis LeMay", "Cynthia Dwork", "Cynthia Fisher"
     ,"Cynthia Kenyon", "Cynthia M. Beall", "Cynthia M. Bulik", "Cynthia Mulrow", "Cynthia Rudin"
-    ,"Cyril Burt", "Cyril Ponnamperuma", "Cyril Thomas", "Czes\322aw Mi\322osz", "D. C. Rao"
+    ,"Cyril Burt", "Cyril Ponnamperuma", "Czes\322aw Mi\322osz", "D. C. Rao"
     ,"D. H. Mellor", "D. Johnson", "D. N. Jackson", "D. S. Falconer"
     ,"D. S. Hirschberg", "D. Taylor", "D. W. Fulker", "Dabeeru C. Rao", "Dacheng Tao"
     ,"Dacher Keltner", "Dagomar Degroot", "Daisy Zamora", "Dale Allison", "Dale Webster"
     ,"Dalton Conley", "Damien Broderick", "Damion Searls", "Dan Boneh", "Dan Brown"
-    ,"Dan Coates", "Dan Hendrycks", "Dan Hesse", "Dan J. Stein", "Dan Jurafsky"
+    ,"Dan Hendrycks", "Dan Hesse", "Dan J. Stein", "Dan Jurafsky"
     ,"Dan Klein", "Dan Liu", "Dan M. Roden", "Dan Mazur", "Dan Roden"
-    ,"Dan Roth", "Dan Schmidt", "Dan Schwartz", "Dan Zhang", "Dana Angluin"
-    ,"Dana H. Ballard", "Dana H. Born", "Dana Klisanin", "Dana Scott", "Daniel A. Geller"
-    ,"Daniel A. Spielman", "Daniel Acuna", "Daniel B. Wright", "Daniel Bates"
-    ,"Daniel Campos", "Daniel D. Johnson", "Daniel Daneshvar", "Daniel Dennett", "Daniel E. Ho"
+    ,"Dan Roth", "Dana Angluin"
+    ,"Dana H. Ballard", "Dana Klisanin", "Dana Scott", "Daniel A. Geller"
+    ,"Daniel A. Spielman", "Daniel Acuna", "Daniel Bates"
+    ,"Daniel Daneshvar", "Daniel Dennett", "Daniel E. Ho"
     ,"Daniel Eriksson", "Daniel Franklin", "Daniel Freeman", "Daniel Fried", "Daniel G. Goldstein"
     ,"Daniel Geschwind", "Daniel Gianola", "Daniel H. Geschwind", "Daniel Hoffman", "Daniel Hsu"
     ,"Daniel I. Rees", "Daniel J. Bauer", "Daniel J. Bernstein", "Daniel J. Carroll", "Daniel J. Drucker"
-    ,"Daniel J. Kleitman", "Daniel J. Rader", "Daniel Kahneman", "Daniel Kang", "Daniel Kish"
+    ,"Daniel J. Kleitman", "Daniel J. Rader", "Daniel Kahneman", "Daniel Kish"
     ,"Daniel Kokotajlo", "Daniel Kruger", "Daniel L. Schacter", "Daniel L. Schwartz", "Daniel Lehmann"
-    ,"Daniel M. Wegner", "Daniel Marcus", "Daniel Munro", "Daniel Nettle", "Daniel O\8217Connell"
-    ,"Daniel Peek", "Daniel Promislow", "Daniel R. Weinberger", "Daniel Rader", "Daniel Ritchie"
-    ,"Daniel S. Hamermesh", "Daniel S. Weld", "Daniel Sawyer", "Daniel Schultz"
+    ,"Daniel M. Wegner", "Daniel Marcus", "Daniel Nettle", "Daniel O\8217Connell"
+    ,"Daniel Peek", "Daniel Promislow", "Daniel R. Weinberger", "Daniel Rader"
+    ,"Daniel S. Hamermesh", "Daniel S. Weld"
     ,"Daniel Schwartz", "Daniel T. Blumstein", "Daniel T. Gilbert", "Daniel T. Willingham", "Daniel Tranel"
     ,"Daniel Treisman", "Daniel Watson", "Daniel Zhang", "Daniel Ziegler", "Daniela Amodei"
     ,"Daniela Rus", "Danielle Dick", "Danielle M. Dick", "Danielle Posthuma", "Danielle S. McNamara"
-    ,"Daniil Pakhomov", "Danny Hernandez", "Danqi Chen", "Danuta Wasserman", "Daphne Bavelier"
-    ,"Darby Saxbe", "Daren Liu", "Dario Amodei", "Dario Benedetto", "Dario Maestripieri"
+    ,"Danqi Chen", "Danuta Wasserman", "Daphne Bavelier"
+    ,"Darby Saxbe", "Dario Amodei", "Dario Maestripieri"
     ,"Dariush Mozaffarian", "Daron Acemoglu", "Darren Platt", "Daryl J. Bem", "Dashun Wang"
     ,"David  A. Steen", "David A. Fidock", "David A. Hughes", "David A. Kenny", "David A. Scheinberg"
     ,"David A. Sinclair", "David A. Turner", "David Ackerman", "David Amar", "David B. Allison"
-    ,"David B. Audretsch", "David B. Richman", "David Balding", "David Becker", "David Bieber"
+    ,"David B. Audretsch", "David B. Richman", "David Balding", "David Becker"
     ,"David Blitz", "David Borwein", "David C. Funder", "David C. Geary"
     ,"David C. McClelland", "David C. Parkes", "David C. Rowe", "David C. Schmittlein", "David Cameron"
-    ,"David Card", "David Carmody", "David Cesarini", "David Cock", "David Corley"
+    ,"David Card", "David Cesarini"
     ,"David Cuthbertson", "David D. Friedman", "David D. Kirkpatrick", "David Dale", "David Deutsch"
-    ,"David Ding", "David Do", "David Dunning", "David E. Culler", "David E. Harrison"
+    ,"David Ding", "David Dunning", "David E. Culler"
     ,"David E. Olson", "David E. Rumelhart", "David Ebert", "David Edward Goldberg", "David F. Bjorklund"
     ,"David F. Dinges", "David F. Horrobin", "David Faust", "David Foster Wallace", "David G. Rand"
-    ,"David G. Simons", "David G. Stork", "David Gelles", "David Glover", "David Goodstein"
-    ,"David Grove", "David H. Autor", "David H. Hackworth", "David H. Ledbetter", "David Hackett"
+    ,"David G. Simons", "David G. Stork", "David Gelles", "David Goodstein"
+    ,"David Grove", "David H. Autor", "David H. Hackworth", "David H. Ledbetter"
     ,"David Haden", "David Harker", "David Haussler", "David Heinemeier Hansson", "David Held"
-    ,"David Hirshleifer", "David Hsu", "David Hunter", "David I. Laibson", "David I. Stuart"
+    ,"David Hirshleifer", "David Hsu", "David I. Laibson", "David I. Stuart"
     ,"David J. Beerling", "David J. C. MacKay", "David J. Chalmers", "David J. Cooper", "David J. Deming"
-    ,"David J. Hunter", "David J. Kupfer", "David J. Stevenson", "David J. White", "David Krueger"
+    ,"David J. Hunter", "David J. Kupfer", "David J. Stevenson", "David Krueger"
     ,"David L. Banks", "David L. Donoho", "David L. Fried", "David L. Hu", "David Laibson"
-    ,"David Laitin", "David Lau", "David Lazer", "David Leiser", "David Li"
+    ,"David Laitin", "David Lau", "David Lazer", "David Leiser"
     ,"David Lobell", "David Lordkipanidze", "David Lowenthal", "David Lubinski", "David M. Blei"
     ,"David M. Buss", "David M. Evans", "David M. Lawson", "David M. Lee", "David M. Markowitz"
-    ,"David Maimon", "David Mazi\232res", "David Metcalfe", "David Meyre", "David Moher"
-    ,"David Moreau", "David Mowat", "David N. Weil", "David Nutt", "David O. Conover"
-    ,"David Ong", "David Owen", "David P. Farrington", "David P. Strachan", "David R. Brillinger"
-    ,"David R. Liu", "David R. Moore", "David Reichert", "David Rein", "David Richter"
-    ,"David Rios Insua", "David S. Johnson", "David S. Ludwig", "David Salgado", "David Saxon"
-    ,"David Schlessinger", "David Sexton", "David Sirlin", "David Smith Calverley", "David Stove"
+    ,"David Mazi\232res", "David Metcalfe", "David Meyre", "David Moher"
+    ,"David Moreau", "David N. Weil", "David Nutt", "David O. Conover"
+    ,"David Ong", "David P. Farrington", "David P. Strachan", "David R. Brillinger"
+    ,"David R. Liu", "David Rein", "David Richter"
+    ,"David Rios Insua", "David S. Johnson", "David S. Ludwig", "David Saxon"
+    ,"David Schlessinger", "David Sirlin", "David Smith Calverley", "David Stove"
     ,"David T. Lykken", "David Talbot", "David Tan", "David Thissen", "David Vlahov"
-    ,"David Vokrouhlick\253", "David W. Clark", "David W. Craig", "David W. Cushman", "David W. Keith"
-    ,"David W. Macdonald", "David W. Tank", "David Wechsler", "David Weitz", "David Wells"
+    ,"David Vokrouhlick\253", "David W. Craig", "David W. Cushman", "David W. Keith"
+    ,"David W. Macdonald", "David W. Tank", "David Wechsler", "David Weitz"
     ,"David Whitney", "David Wisniewski", "David Xiao", "David de la Croix"
     ,"Davide Piffer", "Davide Scaramuzza", "Dawn Song", "Dawson R. Engler", "De Wet Swanepoel"
     ,"Dean Karlan", "Dean Keith Simonton", "Dean Rickles", "Debbie Lawlor", "Debby Herbenick"
     ,"Deborah A. Cobb-Clark", "Deborah A. Lawlor", "Deborah A. Nickerson", "Deborah H. Gruenfeld", "Deborah Jarvis"
-    ,"Deborah Lowe Vandell", "Deborah Morgan", "Deborah Phillips", "Deborah Schofield", "Debra J. Skene"
+    ,"Deborah Lowe Vandell", "Deborah Schofield", "Debra J. Skene"
     ,"Dedra Buchwald", "Deepak L. Bhatt", "Deepti Gurdasani", "Deirdre O\8217Brien", "Demis Hassabis"
-    ,"Dena G. Hernandez", "Denis Davydov", "Denis Dimitrov", "Denis Tarasov", "Denis Walsh"
-    ,"Denise C. Park", "Denise Robinson", "Denise Williams", "Dennis Brooks", "Dennis Coates"
-    ,"Dennis Kim", "Dennis M. Levi", "Dennis Schmitt", "Dennis Van der Meer", "Denny Borsboom"
+    ,"Dena G. Hernandez", "Denis Davydov"
+    ,"Denise C. Park", "Dennis Brooks", "Dennis Coates"
+    ,"Dennis Kim", "Dennis M. Levi", "Dennis Schmitt", "Denny Borsboom"
     ,"Denys Ovenden", "Department of Justice", "Depths of Wikipedia", "Derek Abbott", "Derek C. Angus"
-    ,"Derek Chen", "Derek Lowe", "Derek Pang", "Derek de Solla Price", "Derk-Jan Dijk"
+    ,"Derek Pang", "Derek de Solla Price", "Derk-Jan Dijk"
     ,"Desmond Elliott", "Detlef Weigel", "Devah Pager", "Devavrat Shah", "Devi Parikh"
-    ,"Devon Rifkin", "Dharmendra Modha", "Dharmendra S. Modha", "Dharshan Kumaran", "Dian Donnai"
-    ,"Diana Fleischman", "Diana Johnson", "Diana O. Perkins", "Diana Reiss", "Diane F. Halpern"
+    ,"Dharmendra Modha", "Dharmendra S. Modha", "Dharshan Kumaran", "Dian Donnai"
+    ,"Diana Fleischman", "Diana O. Perkins", "Diana Reiss", "Diane F. Halpern"
     ,"Diane M. Becker", "Diane Van Deren", "Didier Sornette", "Dieter Ebert", "Dieter Fox"
     ,"Diether Lambrechts", "Dileep George", "Dimitri Bertsekas", "Dimitri P. Bertsekas", "Dimitris Bertsimas"
     ,"Dimitris Metaxas", "Dina Katabi", "Dinei Florencio", "Dinesh Chugtai", "Dirk Bergemann"
-    ,"Dirk Bezemer", "Dirk Englund", "Divya Mehta", "Diyi Yang", "Dmitry Akimov"
-    ,"Dmitry Kazhdan", "Dmitry Molchanov", "Dobroslav Chrobak", "Doina Precup", "Dolores Albarrac\237n"
-    ,"Dolores Malaspina", "Dominic King", "Dominic Masters", "Dominik Tatarka", "Don Curtis"
+    ,"Dirk Bezemer", "Dirk Englund", "Divya Mehta", "Diyi Yang"
+    ,"Dmitry Kazhdan", "Dobroslav Chrobak", "Doina Precup", "Dolores Albarrac\237n"
+    ,"Dolores Malaspina", "Dominic King", "Dominik Tatarka"
     ,"Don Syme", "Donald B. Lindsley", "Donald B. Rubin", "Donald F. Klein", "Donald G. Saari"
-    ,"Donald Gurnett", "Donald I. Templer", "Donald Katz", "Donald Keene", "Donald Knuth"
-    ,"Donald Michie", "Donald P. Green", "Donald R. Miller", "Donald T. Campbell", "Donald W. Black"
+    ,"Donald Gurnett", "Donald I. Templer", "Donald Keene", "Donald Knuth"
+    ,"Donald Michie", "Donald P. Green", "Donald T. Campbell", "Donald W. Black"
     ,"Donald W. Pfaff", "Dong Chen", "Dongju Zhang", "Dongmei Wang", "Donna K. Arnett"
     ,"Dora Akunyili", "Dora L. Costa", "Dorin Comaniciu", "Doris Tsao", "Doris Y. Tsao"
-    ,"Dorothy Burlingham", "Dorothy Nevill", "Doug Downey", "Doug Lenat"
+    ,"Dorothy Burlingham", "Dorothy Nevill", "Doug Lenat"
     ,"Douglas Blackwood", "Douglas C. Schmidt", "Douglas F. Easton", "Douglas Fraser", "Douglas G. Altman"
-    ,"Douglas H. Fisher", "Douglas Hofstadter", "Douglas K. Detterman", "Douglas T. Kenrick"
+    ,"Douglas Hofstadter", "Douglas K. Detterman", "Douglas T. Kenrick"
     ,"Douglas W. Allen", "Dov Cohen", "Dragana Rogulja", "Dragomir Radev", "Drazen Prelec"
     ,"Drew McDermott", "Drew Weissman", "Duncan J. Watts", "Duncan Lawrence", "Duncan Ryuken Williams"
     ,"Dustin Wright", "Dwight Dickinson", "E. B. Titchener", "E. E. Salpeter", "E. L. Lehmann"
     ,"E. M. Purcell", "E. Mavis Hetherington", "E. Paul Torrance", "E. Robinson", "E. S. Pearson"
-    ,"E. S. Pondiczery", "E. W. Brown", "Eamon McCrory", "Eamonn Sheridan", "Earl Miner"
-    ,"Ed Boyden", "Ed Chi", "Ed H. Chi", "Ed O\8217Brien", "Ed Yong"
+    ,"E. S. Pondiczery", "E. W. Brown", "Eamon McCrory", "Earl Miner"
+    ,"Ed Boyden", "Ed Chi", "Ed H. Chi", "Ed Yong"
     ,"Edmund Fantino", "Edmund Sonuga-Barke", "Edmund T. Rolls", "Edouard Louis", "Edouard Machery"
     ,"Edsger W. Dijkstra", "Eduard Hovy", "Eduard Vieta", "Edvard I. Moser", "Edvard Johansson"
     ,"Edward Ames", "Edward Carmines", "Edward E. Leamer", "Edward E. Smith", "Edward F. Chang"
     ,"Edward F. Moore", "Edward Feigenbaum", "Edward Fredkin", "Edward G. Jones", "Edward G. Seidensticker"
     ,"Edward Gibson", "Edward Giovannucci", "Edward H. Adelson", "Edward J. Larson", "Edward Johns"
     ,"Edward L. Glaeser", "Edward L. Thorndike", "Edward M. Gramlich", "Edward M. Miller", "Edward M. Scolnick"
-    ,"Edward Miguel", "Edward Neville da Costa Andrade", "Edward O. Thorp", "Edward P. Lazear", "Edward Pratt"
+    ,"Edward Miguel", "Edward Neville da Costa Andrade", "Edward O. Thorp", "Edward P. Lazear"
     ,"Edward Rosen", "Edward S. Boyden", "Edward S. Buckler", "Edward Scolnick", "Edward Slingerland"
     ,"Edward T. Bullmore", "Edward Teller", "Edward Tufte", "Edward W. Felten", "Edward Wong"
-    ,"Edward Yang", "Edwin G. Boring", "Edythe London", "Edzard Ernst", "Eero P. Simoncelli"
-    ,"Efim Zelmanov", "Efraim Benmelech", "Eileen Roberts", "Eivind Ystr\248m", "Ekaterina Orlova"
+    ,"Edwin G. Boring", "Edythe London", "Edzard Ernst", "Eero P. Simoncelli"
+    ,"Efim Zelmanov", "Efraim Benmelech", "Eileen Roberts", "Eivind Ystr\248m"
     ,"Elad Hazan", "Elaine Wyllie", "Elchanan Mossel", "Eldar Shafir", "Eleanor A. Maguire"
-    ,"Eleanor Feingold", "Eleazar Eskin", "Eleftheria Zeggini", "Elena Shumskaya", "Eli Lilly"
+    ,"Eleanor Feingold", "Eleazar Eskin", "Eleftheria Zeggini", "Eli Lilly"
     ,"Eli Somer", "Eli Y. Adashi", "Elias G. Carayannis", "Eliezer Yudkowsky", "Eliot A. Cohen"
     ,"Elisabeth West FitzHugh", "Elizabeth A. Fenn", "Elizabeth A. Phelps", "Elizabeth A. Stuart", "Elizabeth A. Thompson"
     ,"Elizabeth Barnes", "Elizabeth Bates", "Elizabeth Dunne", "Elizabeth F. Loftus", "Elizabeth Gaskell"
@@ -2736,251 +4334,251 @@ authorWpLinkDB = setLike
     ,"Emily Oster", "Emily Parker", "Emily Pronin", "Emily Short", "Emily Weiss"
     ,"Emily Wilkinson", "Emma C. Teeling", "Emma Copley Eisenberg", "Emma Frans", "Emmanouil T. Dermitzakis"
     ,"Emmanuel Carr\232re", "Emmanuel Le Roy Ladurie", "Emmeline Edwards", "Emmett Shear", "Emory S. Bogardus"
-    ,"English Wikipedia", "Enoch Callaway", "Enrique Santiago", "Equestria Daily", "Eran Elinav"
-    ,"Eran Segal", "Eran Shor", "Erez Ben-Yosef", "Erhan Guven", "Eric A. Hanushek"
+    ,"English Wikipedia", "Enoch Callaway", "Equestria Daily", "Eran Elinav"
+    ,"Eran Segal", "Eran Shor", "Erez Ben-Yosef", "Eric A. Hanushek"
     ,"Eric A. Posner", "Eric B. Rimm", "Eric Brill", "Eric Chu", "Eric Drexler"
-    ,"Eric Fombonne", "Eric Goles", "Eric Hambro", "Eric Hill", "Eric Horvitz"
-    ,"Eric J. Johnson", "Eric J. Topol", "Eric Kaufmann", "Eric Langlois", "Eric M. Smith"
-    ,"Eric N. Olson", "Eric Nestler", "Eric Newcomer", "Eric Nielsen", "Eric Nyberg"
+    ,"Eric Fombonne", "Eric Goles", "Eric Hill", "Eric Horvitz"
+    ,"Eric J. Johnson", "Eric J. Topol", "Eric Kaufmann", "Eric M. Smith"
+    ,"Eric N. Olson", "Eric Nestler", "Eric Newcomer", "Eric Nyberg"
     ,"Eric R. Gamazon", "Eric Ravussin", "Eric Rimm", "Eric Rubin", "Eric S. Lander"
-    ,"Eric S. Raymond", "Eric S. Schmitt", "Eric Schadt", "Eric Schmidt", "Eric Schwitzgebel"
+    ,"Eric S. Raymond", "Eric Schadt", "Eric Schmidt", "Eric Schwitzgebel"
     ,"Eric Sunderland", "Eric Turkheimer", "Eric Verdin", "Eric Vilain", "Eric Wallace"
     ,"Eric Williams", "Eric Xing", "Eric von Hippel", "Eric-Jan Wagenmakers", "Erich D. Jarvis"
-    ,"Erich Friedman", "Erik Brynjolfsson", "Erik Christensen", "Erik Christiansen", "Erik D. Demaine"
-    ,"Erik Demaine", "Erik Hoel", "Erik Johnson", "Erik Lindgren", "Erik Lindqvist"
-    ,"Erik Postma", "Erik Zimen", "Erika Jensen-Jarolim", "Erin D. Michos", "Erin M. Gibson"
+    ,"Erich Friedman", "Erik Brynjolfsson", "Erik D. Demaine"
+    ,"Erik Demaine", "Erik Hoel", "Erik Lindgren", "Erik Lindqvist"
+    ,"Erik Zimen", "Erika Jensen-Jarolim", "Erin D. Michos", "Erin M. Gibson"
     ,"Ernest Beaglehole", "Ernest Hartmann", "Ernest R. Hilgard", "Ernst Caspari", "Ernst Fehr"
     ,"Eshel Ben-Jacob", "Eske Willerslev", "Essi Viding", "Esther Duflo", "Esther Thelen"
     ,"Ethan Kaplan", "Ethan Kross", "Ethel M. Elderton", "Ethel Person", "Etzel Carde\241a"
-    ,"Eudald Carbonell", "Eugene Galanter", "Eugene V. Koonin", "Eugene W. Myers", "Eugene Wu"
+    ,"Eudald Carbonell", "Eugene Galanter", "Eugene V. Koonin", "Eugene W. Myers"
     ,"Eva Baker", "Eva Miranda", "Eva Vivalt", "Evan Armstrong", "Evan E. Eichler"
     ,"Evan Mast", "Evan Maxwell", "Evangelos Eleftheriou", "Evdokia Anagnostou", "Evelina Fedorenko"
-    ,"Evelynn Hammonds", "Everett Mendelsohn", "Evgenii Nikishin", "Ewa Deelman", "Ewa Grabowska"
+    ,"Evelynn Hammonds", "Everett Mendelsohn", "Evgenii Nikishin", "Ewa Deelman"
     ,"Ewald Ammende", "Ewan Birney", "Ewout W. Steyerberg", "Ezra Klein", "E\246rs Szathm\225ry"
-    ,"Fabio Petroni", "Fahu Chen", "Faisal Mushtaq", "Fan Bao"
-    ,"Fan Hui", "Fan Jiang", "Fan Li", "Fan Wu", "Fan Yi"
+    ,"Fabio Petroni", "Fahu Chen", "Fan Bao"
+    ,"Fan Hui", "Fan Wu", "Fan Yi"
     ,"Fang Fang", "Fang Liu", "Farah Naz Talpur", "Farhad Moshiri", "Farinaz Koushanfar"
-    ,"Faruk Ahmed", "Fatih Porikli", "Fei Peng", "Fei Xia", "Felix A. Gers"
+    ,"Fatih Porikli", "Fei Peng", "Felix A. Gers"
     ,"Felix Creutzig", "Felix Heide", "Felix Oberholzer-Gee", "Feng Li", "Feng Shi"
-    ,"Feng Yu", "Feng Zhang", "Ferenc Gombos", "Fergus Henderson", "Fergus Shanahan"
+    ,"Feng Yu", "Feng Zhang", "Fergus Henderson", "Fergus Shanahan"
     ,"Fernand Gobet", "Fernando D\237az", "Fernando Pereira", "Fernando Reinares", "Fernando Rosas"
     ,"Fiery Cushman", "Filip Kovacevic", "Finale Doshi-Velez", "Finn Rasmussen", "Florence L. Goodenough"
-    ,"Florent Krzakala", "Florian Fuchs", "Foster Provost", "Foutse Khomh", "Frances Griffiths"
-    ,"Frances H. Arnold", "Francesca Dominici", "Francesca Gino", "Francesca Happ\233", "Francesco Barbieri"
-    ,"Francesco Bettella", "Francesco Nori", "Francis Collins", "Francis Fukuyama", "Francis Galton"
-    ,"Francis J. McMahon", "Francis S. Collins", "Francis T. McAndrew", "Francis Yates", "Francisco Guzman"
-    ,"Franco Lucchini", "Franco Moretti", "Francois Balloux", "Francois Lanusse", "Frank A. Chervenak"
+    ,"Florent Krzakala", "Foster Provost", "Foutse Khomh", "Frances Griffiths"
+    ,"Frances H. Arnold", "Francesca Dominici", "Francesca Gino", "Francesca Happ\233"
+    ,"Francis Collins", "Francis Fukuyama", "Francis Galton"
+    ,"Francis J. McMahon", "Francis S. Collins", "Francis T. McAndrew", "Francis Yates"
+    ,"Franco Lucchini", "Franco Moretti", "Francois Balloux", "Frank A. Chervenak"
     ,"Frank B. Hu", "Frank C. J. McGurk", "Frank C. Worrell", "Frank Drake", "Frank Dudbridge"
     ,"Frank E. Speizer", "Frank Falkner", "Frank Hu", "Frank Keller", "Frank Key"
-    ,"Frank L. Schmidt", "Frank Levy", "Frank M. Spinath", "Frank McCown", "Frank McSherry"
-    ,"Frank N. Freeman", "Frank Ramsey", "Frank Rosenblatt", "Frank Ruskey", "Frank Wang"
+    ,"Frank L. Schmidt", "Frank Levy", "Frank M. Spinath", "Frank McSherry"
+    ,"Frank N. Freeman", "Frank Rosenblatt", "Frank Ruskey", "Frank Wang"
     ,"Frank Zhang", "Frantisek Svantner", "Franz K\246nig", "Fran\231ois Balloux", "Fran\231ois Chollet"
-    ,"Frazer Anderson", "Fred Brooks", "Fred H. Gage", "Fred W. Johnson", "Frederick Mosteller"
+    ,"Fred Brooks", "Fred H. Gage", "Frederick Mosteller"
     ,"Frederico Finan", "Fredrik Ull\233n", "Freeman Dyson", "Freeman J. Dyson", "Fritz Cremer"
     ,"Fritz Heider", "Fruhling Rijsdijk", "Fr\252hling Rijsdijk", "Fujiwara no Teika", "G. A. Barnard"
     ,"G. Davey Smith", "G. E. Moore", "G. Thomson", "G. Warren Nutter", "Gabor Tardos"
-    ,"Gabriella Juh\225sz", "Gabriella Morreale de Escobar", "Gad Saad", "Gail C. Murphy", "Gail P. Jarvik"
-    ,"Ganesh Sittampalam", "Gang Hua", "Gang Liu", "Gao Huang", "Gardner Murphy"
-    ,"Gareth Cross", "Garett Jones", "Garrett Ienner", "Garry Newman", "Garry Tan"
+    ,"Gabriella Morreale de Escobar", "Gad Saad", "Gail C. Murphy", "Gail P. Jarvik"
+    ,"Ganesh Sittampalam", "Gang Hua", "Gang Liu", "Gardner Murphy"
+    ,"Garett Jones", "Garrett Ienner", "Garry Newman", "Garry Tan"
     ,"Garth Davies", "Garth Saloner", "Gary Alan Fine", "Gary Drescher", "Gary Greenberg"
     ,"Gary LaFree", "Gary Lynch", "Gary Marcus", "Gary S. Becker", "Gary Saul Morson"
-    ,"Gavin A. Schmidt", "Gavin Andresen", "Gavin E. Crooks", "Gavin Wright", "Ge Li"
-    ,"Ge Yang", "Gemma Modinos", "Gene E. Robinson", "Gene Tsudik", "Gene V. Glass"
-    ,"Gene Wolfe", "Generation Scotland", "Geoff Davis"
-    ,"Geoffrey F. Miller", "Geoffrey Hinton", "Geoffrey Hodgson", "Geoffrey Holmes", "Geoffrey J. Gordon"
-    ,"Geoffrey Ling", "Geoffrey M. Hodgson", "Geoffrey Wood", "Georg Ehret", "Georg Simmel"
-    ,"George Altman", "George B. Dantzig", "George B. Grant", "George Boolos", "George D. Smith"
+    ,"Gavin A. Schmidt", "Gavin Andresen", "Gavin E. Crooks", "Ge Li"
+    ,"Gemma Modinos", "Gene E. Robinson", "Gene Tsudik", "Gene V. Glass"
+    ,"Gene Wolfe", "Generation Scotland"
+    ,"Geoffrey F. Miller", "Geoffrey Hinton", "Geoffrey Hodgson", "Geoffrey J. Gordon"
+    ,"Geoffrey Ling", "Geoffrey M. Hodgson", "Georg Ehret", "Georg Simmel"
+    ,"George B. Dantzig", "George B. Grant", "George Boolos", "George D. Smith"
     ,"George D. Stoddard", "George D. Yancopoulos", "George Danezis", "George Davey Smith", "George Davey-Smith"
-    ,"George E. Murphy", "George E. P. Box", "George F. Sutherland", "George Fitzmaurice", "George Heald"
-    ,"George Hotz", "George J. Borjas", "George Kurian", "George L. Trager", "George Loewenstein"
-    ,"George M. Church", "George Musser", "George Packer", "George Papandreou", "George Preti"
-    ,"George Q. Daley", "George R. Price", "George S. Brown", "George Schlager Welsh", "George Stamatoyannopoulos"
-    ,"George Stein", "George W. Ross", "George Washington", "George Yancey", "George Yancopoulos"
+    ,"George E. Murphy", "George E. P. Box", "George F. Sutherland", "George Heald"
+    ,"George Hotz", "George J. Borjas", "George L. Trager", "George Loewenstein"
+    ,"George M. Church", "George Musser", "George Packer", "George Preti"
+    ,"George Q. Daley", "George R. Price", "George Schlager Welsh", "George Stamatoyannopoulos"
+    ,"George Washington", "George Yancey", "George Yancopoulos"
     ,"George Zimmerman", "George van Driem", "Georges El Fakhri", "Georgia Chenevix-Trench", "Georgia M. Dunston"
-    ,"Georgios Athanasiadis", "Georgios Georgakis", "Georgios N. Yannakakis", "Georgios Papagiannis", "Geraint Rees"
-    ,"Gerald E. McClearn", "Gerald Feinberg", "Gerald Friedland", "Gerald Holton", "Gerald M. Rubin"
+    ,"Georgios N. Yannakakis", "Geraint Rees"
+    ,"Gerald E. McClearn", "Gerald Feinberg", "Gerald Holton", "Gerald M. Rubin"
     ,"Gerald R. Ferris", "Geraldine Dawson", "Gerard D. Schellenberg", "Gerard J. Tellis", "Gerard Manley Hopkins"
-    ,"Gerard Sanacora", "Gerard Saucier", "Gerard van den Berg", "Gerhard Andersson", "Gerhard Neumann"
+    ,"Gerard Sanacora", "Gerard Saucier", "Gerhard Andersson", "Gerhard Neumann"
     ,"Gerhard Roth", "Gerome Breen", "Gian-Carlo Rota", "Giang Nguyen", "Gianpiero D. Palermo"
     ,"Gideon J. Mellenbergh", "Gil McVean", "Gilbert S. Omenn", "Gilbert Strang", "Gilles E. Gignac"
-    ,"Gilles Saint-Paul", "Gillian Bennett", "Gillian Hadfield", "Gillian Tett", "Gina Choe"
+    ,"Gilles Saint-Paul", "Gillian Bennett", "Gillian Hadfield", "Gillian Tett"
     ,"Gina Kolata", "Giovanni Sala", "Girardin Jean-Louis", "Girishwar Misra", "Gitte Moos Knudsen"
-    ,"Giulio Perugi", "Giulio Tononi", "Giuseppe Gabrielli", "Giuseppe Petrosino", "Giuseppe Soda"
-    ,"Gjergji Kasneci", "Glen Baker", "Glen Owen", "Glenn C. Loury", "Glenn Loury"
+    ,"Giulio Tononi", "Giuseppe Gabrielli", "Giuseppe Petrosino", "Giuseppe Soda"
+    ,"Glen Owen", "Glenn C. Loury", "Glenn Loury"
     ,"Glenn MacDonald", "Glenn Turner", "Gloria Mark", "Glyn Lewis"
     ,"Godfrey Thomson", "Goldine C. Gleser", "Goldine Gleser"
-    ,"Gon\231alo Abecasis", "Gon\231alo R. Abecasis", "Google Sheets", "Goran Knezevic", "Gordon Pennycook"
+    ,"Gon\231alo Abecasis", "Gon\231alo R. Abecasis", "Google Sheets", "Gordon Pennycook"
     ,"Gordon W. Schuett", "Grace Akello", "Grace Chu", "Graham Coop", "Graham Finlayson"
-    ,"Graham Healy", "Grant Atkins", "Grant Goldman", "Grant Thornton", "Greg Brockman"
-    ,"Greg Crawford", "Greg Gorman", "Greg Hampikian", "Greg J. Duncan", "Greg Kumparak"
-    ,"Greger Larson", "Gregor Betz", "Gregor Hasler", "Gregory Andrews", "Gregory B. Northcraft"
+    ,"Grant Goldman", "Grant Thornton", "Greg Brockman"
+    ,"Greg Gorman", "Greg Hampikian", "Greg J. Duncan", "Greg Kumparak"
+    ,"Greger Larson", "Gregor Hasler", "Gregory Andrews", "Gregory B. Northcraft"
     ,"Gregory Bateson", "Gregory Benford", "Gregory Burke", "Gregory D. Hager", "Gregory Dudek"
-    ,"Gregory Francis", "Gregory M. Fahy", "Gregory S. Berns", "Gretchen Chapman", "Gudrun Wagner"
-    ,"Guido Barbujani", "Guido Kroemer", "Guillaume Leclerc", "Guillermo Sapiro", "Gunther Eysenbach"
-    ,"Guo Li", "Guoyao Wu", "Gustav Larsson", "Gustavo Turecki", "Guy Fournier"
-    ,"Guy Katz", "Guy Montrose Whipple", "G\225bor Scheiring", "G\225bor Vajta"
+    ,"Gregory M. Fahy", "Gregory S. Berns", "Gretchen Chapman", "Gudrun Wagner"
+    ,"Guido Barbujani", "Guido Kroemer", "Guillermo Sapiro", "Gunther Eysenbach"
+    ,"Guoyao Wu", "Gustavo Turecki", "Guy Fournier"
+    ,"Guy Montrose Whipple", "G\225bor Scheiring", "G\225bor Vajta"
     ,"G\233rard Ben Arous", "H. Andrew Schwartz", "H. B. Barlow", "H. M. Collins", "H. P\233tard"
     ,"H. V. Jagadish", "H. W. B. Joseph", "H. Wilkins", "Hagop S. Akiskal", "Haidar Khan"
-    ,"Haifeng Fu", "Haim Sompolinsky", "Haim Weizman", "Haitao Zheng", "Haiyan Zhang"
-    ,"Haizhou Li", "Hakon Hakonarson", "Hal R. Varian", "Hamed Haddadi", "Hamilton O. Smith"
-    ,"Han Li", "Han Zhang", "Hana El-Samad", "Hang Zhou", "Hannah Devlin"
-    ,"Hannah Kim", "Hannah Lee", "Hannah Miller", "Hannah Robinson", "Hannele Ruohola-Baker"
-    ,"Hannes Baumann", "Hannes Petursson", "Hannu Lahtinen", "Hannu Rajaniemi", "Hans Clevers"
-    ,"Hans Eiberg", "Hans Eriksson", "Hans Gruber", "Hans Eysenck", "Hans M. Kristensen"
+    ,"Haim Sompolinsky", "Haim Weizman", "Haitao Zheng", "Haiyan Zhang"
+    ,"Haizhou Li", "Hal R. Varian", "Hamilton O. Smith"
+    ,"Hana El-Samad", "Hannah Devlin"
+    ,"Hannah Kim", "Hannah Miller", "Hannah Robinson", "Hannele Ruohola-Baker"
+    ,"Hannes Petursson", "Hannu Rajaniemi", "Hans Clevers"
+    ,"Hans Eiberg", "Hans Eriksson", "Hans Eysenck", "Hans M. Kristensen"
     ,"Hans Moravec", "Hans Robert Sch\246ler", "Hans-Peter Kohler", "Hans-Ulrich Wittchen", "Hanspeter Pfister"
-    ,"Hany Farid", "Hao Li", "Hao Ying", "Hao Zhou", "Harjeet Singh"
+    ,"Hany Farid", "Hao Li", "Hao Ying", "Hao Zhou"
     ,"Harold Hotelling", "Harold M. Williams", "Harold Morowitz", "Harold Pashler", "Harold S. Stone"
     ,"Harold Schneider", "Harold Snieder", "Harris A. Lewin", "Harrison Hong", "Harry Bouwman"
     ,"Harry Brandt", "Harry H. Harman", "Harry Harper", "Harry Olson", "Harry Ostrer"
     ,"Hartmut Neven", "Haruko Obokata", "Harvey A. Carr", "Harvey Carr", "Hazel Brown"
-    ,"He Ma", "He Zhang", "He Zhou", "Healthy Aging Study]", "Heather Huntington"
-    ,"Heather Zar", "Heikki Kainulainen", "Heiner Rindermann", "Heinrich Jasper", "Heinrich Peters"
-    ,"Heinz Feldmann", "Helen H. Hobbs", "Helen Leonard", "Helen M. Blau", "Helen Toner"
+    ,"He Ma", "He Zhou", "Healthy Aging Study]", "Heather Huntington"
+    ,"Heather Zar", "Heiner Rindermann"
+    ,"Heinz Feldmann", "Helen H. Hobbs", "Helen M. Blau", "Helen Toner"
     ,"Helen Y. Chu", "Helge Kragh", "Helgi Jonsson", "Helmut Sch\228fer", "Hendrik Poinar"
     ,"Heng Ji", "Heng Li", "Heng Yang", "Henk Barendregt", "Henkjan Honing"
     ,"Henri Chabrol", "Henri Leridon", "Henrich R. Greve", "Henrik Anckars\228ter", "Henrik Kleven"
-    ,"Henrik Zetterberg", "Henrique Rocha", "Henry Brinkerhoff", "Henry E. Garrett", "Henry H. Goddard"
+    ,"Henry E. Garrett", "Henry H. Goddard"
     ,"Henry H. Richardson", "Henry J. Heimlich", "Henry J. Kelley", "Henry K. Beecher", "Henry Kranzler"
     ,"Henry L. Paulson", "Henry L. Roediger", "Henry L. Roediger III", "Henry Mayhew", "Henry W. Lin"
-    ,"Henry Wong", "Herbert A. Simon", "Herbert Maschner", "Herbert Spencer Jennings", "Herbert Weissbach"
+    ,"Herbert A. Simon", "Herbert Maschner", "Herbert Spencer Jennings"
     ,"Herman Aguinis", "Herman H. Spitz", "Herman Pleij", "Herman Pontzer", "Hermann Wagner"
-    ,"Hermine Maes", "Hernan Aguirre", "Herwig Baier", "Hessel Oosterbeek", "Hideyuki Okano"
-    ,"Hilary Hoynes", "Hilary W. Hoynes", "Himabindu Lakkaraju", "Himanshu Thakur"
-    ,"Hiram Stevens Maxim", "Hiroshi Ishikawa", "Hiroshi Kaneda", "Hirotaka Sugawara", "Hiroyuki Morita"
-    ,"Hiroyuki Sasaki", "Hisham Al-Obaidi", "Hod Lipson", "Holden Karnofsky", "Holger Rootz\233n"
-    ,"Hollis Robbins", "Holly A. Taylor", "Holly Jackson", "Hong Wei", "Hong Wu"
-    ,"Hong Ye", "Hong Yu", "Hongkui Deng", "Hoon Chung", "Hopi E. Hoekstra"
+    ,"Hermine Maes", "Herwig Baier", "Hessel Oosterbeek", "Hideyuki Okano"
+    ,"Hilary Hoynes", "Hilary W. Hoynes", "Himabindu Lakkaraju"
+    ,"Hiram Stevens Maxim", "Hiroshi Kaneda", "Hirotaka Sugawara", "Hiroyuki Morita"
+    ,"Hiroyuki Sasaki", "Hod Lipson", "Holden Karnofsky", "Holger Rootz\233n"
+    ,"Hollis Robbins", "Holly A. Taylor", "Holly Jackson"
+    ,"Hong Ye", "Hong Yu", "Hongkui Deng", "Hopi E. Hoekstra"
     ,"Horace Barlow", "Horatio H. Newman", "Horst D. Simon", "Hovav Shacham", "Howard Gardner"
     ,"Howard Raiffa", "Howard S. Liddell", "Howard Wainer", "Howard Y. Chang", "Hoyt Bleakley"
-    ,"Hsiao-Wuen Hon", "Hsinchun Chen", "Hu Chen", "Hu Haifeng", "Hua Chen"
-    ,"Hua Hua", "Hua Shao", "Huan Liu", "Huan Xia", "Huang Huang"
+    ,"Hsiao-Wuen Hon", "Hsinchun Chen"
+    ,"Hua Hua", "Hua Shao", "Huan Liu"
     ,"Huanming Yang", "Hubert L. Dreyfus", "Huda Akil", "Hugh Calkins", "Hugh Gurling"
-    ,"Hugh Gusterson", "Hugh McColl", "Hugh Sinclair", "Hugo Critchley", "Hui Chen"
+    ,"Hugh Gusterson", "Hugh McColl", "Hugh Sinclair", "Hugo Critchley"
     ,"Hui Lei", "Hui Liu", "Hui Shi", "Hui Wu", "Hui Xiong"
-    ,"Hui Yang", "Hyun Jin Kim", "Hyung Chul Kim", "H\224n Th\7871 Th\224nh"
-    ,"I-Chen Wu", "I. Glenn Cohen", "I. J. Deary", "I. J. Good", "Ian Beer"
-    ,"Ian D. Cameron", "Ian Ellis", "Ian Ford", "Ian Goodfellow", "Ian H. Gotlib"
+    ,"Hui Yang", "Hyun Jin Kim", "H\224n Th\7871 Th\224nh"
+    ,"I-Chen Wu", "I. Glenn Cohen", "I. J. Deary", "I. J. Good"
+    ,"Ian D. Cameron", "Ian Goodfellow", "Ian H. Gotlib"
     ,"Ian J. Deary", "Ian Meinertzhagen", "Ian Tomlinson", "Ian Watt", "Ibrahim Oweiss"
-    ,"Ido Bachelet", "Iftikhar Khan", "Ignacio Alvarez", "Igor Douven", "Igor Fedorov"
-    ,"Igor Larrosa", "Igor Rudan", "Ila Fiete", "Ilina Singh", "Ilona Kov\225cs"
-    ,"Ilya A. Strebulaev", "Ilya Mironov", "Ilya Segal", "Ilya Sutskever", "Immaculata De Vivo"
+    ,"Ido Bachelet", "Igor Douven"
+    ,"Igor Larrosa", "Igor Rudan", "Ila Fiete", "Ilina Singh"
+    ,"Ilya A. Strebulaev", "Ilya Segal", "Ilya Sutskever", "Immaculata De Vivo"
     ,"Inflection AI", "Ingo Potrykus", "Ingo Rechenberg", "Ingvar Andersson", "Ingvild Alm\229s"
-    ,"Insoo Hyun", "Intikhab Alam", "Ioanna Tzoulaki", "Ion Stoica", "Ionica Smeets"
+    ,"Insoo Hyun", "Ioanna Tzoulaki", "Ion Stoica", "Ionica Smeets"
     ,"Iren\228us Eibl-Eibesfeldt", "Irfan Essa", "Iroise Dumontheil", "Irving I. Gottesman"
     ,"Irving Kirsch", "Irving L. Janis", "Irving Lorge", "Irwin D. Waldman"
     ,"Irwin Silverman", "Irwin Waldman", "Iryna Gurevych", "Isaac Asimov", "Isabelle Augenstein"
-    ,"Isabelle Boutron", "Isabelle Gallagher", "Isabelle Guyon", "Ishan Pandey", "Israel Ramirez"
+    ,"Isabelle Boutron", "Isabelle Gallagher", "Isabelle Guyon", "Israel Ramirez"
     ,"Itai Yanai", "Italo Calvino", "Itamar Simonson", "Itsik Pe\8217er", "Itzhak Brook"
-    ,"Ivan Curjuric", "Ivan Horvath", "Ivan Krasko", "Ivan Skorokhodov", "Ivan Sutherland"
-    ,"Ivan Titov", "Ivan Vuli\263", "Iyad Rahwan", "J. A. Allen", "J. Allan Hobson"
+    ,"Ivan Horvath", "Ivan Krasko", "Ivan Sutherland"
+    ,"Ivan Vuli\263", "Iyad Rahwan", "J. A. Allen", "J. Allan Hobson"
     ,"J. B. MacKinnon", "J. B. Rhine", "J. B. S. Haldane", "J. Bradford DeLong", "J. C. Barnes"
-    ,"J. C. DeFries", "J. C. White", "J. Craig Venter", "J. Doyne Farmer", "J. F. Price"
+    ,"J. C. DeFries", "J. C. White", "J. Craig Venter", "J. Doyne Farmer"
     ,"J. H. Saltzer", "J. K. Rowling", "J. Keith Joung", "J. Kevin O\8217Regan", "J. L. Austin"
-    ,"J. M. Clark", "J. M. Hammersley", "J. M. Robson", "J. Mark G. Williams", "J. McAdam"
+    ,"J. M. Clark", "J. M. Hammersley", "J. M. Robson", "J. Mark G. Williams"
     ,"J. Michael Bailey", "J. P. Guilford", "J. Patrick Gray", "J. Philippe Rushton", "J. R. Anderson"
-    ,"J. R. R. Tolkien", "J. R. Smith", "J. Rhodes", "J. Richard Gott III", "J. Russell"
+    ,"J. R. R. Tolkien", "J. Richard Gott III", "J. Russell"
     ,"J. Scott Armstrong", "J. W. Johnson", "J. Ward", "Jaakko Kaprio", "Jaap Murre"
-    ,"Jack A. Naglieri", "Jack Block", "Jack Bowden", "Jack C. Taylor", "Jack D. Dunitz"
-    ,"Jack Devine", "Jack Goldberg", "Jack Hitt", "Jack Humphrey", "Jack London"
-    ,"Jack Lynch", "Jack Ogden", "Jack Porter", "Jack Rae", "Jackie Kay"
-    ,"Jackson Peak", "Jacob Austin", "Jacob Hooker", "Jacob Katz", "Jacob Lawrence"
-    ,"Jacob Marschak", "Jacob Plange-Rhule", "Jacob Reimer", "Jacob Rosenthal", "Jacob Taylor"
-    ,"Jacob Wallace", "Jacqueline Robinson", "Jacques Fellay", "Jacques Hadamard", "Jacques Rossouw"
-    ,"Jad Abumrad", "Jagmeet Singh", "Jaime Carbonell", "Jakub Konecny", "James A. Evans"
-    ,"James A. Horne", "James A. King", "James A. Robinson", "James A. Thomson", "James Alexander Hamilton"
+    ,"Jack A. Naglieri", "Jack Block", "Jack C. Taylor", "Jack D. Dunitz"
+    ,"Jack Devine", "Jack Hitt", "Jack London"
+    ,"Jack Lynch", "Jack Rae", "Jackie Kay"
+    ,"Jackson Peak", "Jacob Hooker", "Jacob Katz"
+    ,"Jacob Marschak", "Jacob Plange-Rhule", "Jacob Reimer", "Jacob Taylor"
+    ,"Jacob Wallace", "Jacques Fellay", "Jacques Hadamard", "Jacques Rossouw"
+    ,"Jad Abumrad", "Jagmeet Singh", "Jaime Carbonell", "James A. Evans"
+    ,"James A. King", "James A. Robinson", "James A. Thomson", "James Alexander Hamilton"
     ,"James Andreoni", "James B. Jordan", "James B. Stewart", "James Bessen", "James Cook"
-    ,"James Cross", "James Crouse", "James D. Stewart", "James D. Weinrich", "James Demmel"
-    ,"James Donald Weinrich", "James E. Bruce", "James E. Miller", "James E. Mitchell", "James E. Morgan"
-    ,"James E. Rothman", "James F. Crow", "James F. Fries", "James F. Gusella", "James F. Wilson"
-    ,"James Feyrer", "James G. Wilson", "James Glass", "James Griesemer", "James H. Cartwright"
-    ,"James H. Leuba", "James H. Stark", "James H. Wyckoff", "James Hammill", "James Hansen"
+    ,"James Cross", "James D. Stewart", "James D. Weinrich", "James Demmel"
+    ,"James Donald Weinrich", "James E. Miller", "James E. Mitchell", "James E. Morgan"
+    ,"James E. Rothman", "James F. Crow", "James F. Fries", "James F. Gusella"
+    ,"James Feyrer", "James G. Wilson", "James Griesemer", "James H. Cartwright"
+    ,"James H. Leuba", "James H. Stark", "James H. Wyckoff", "James Hansen"
     ,"James Heckman", "James J. Bull", "James J. Cimino", "James J. Heckman"
     ,"James J. Murphy", "James K. Galbraith", "James Koppel", "James L. McClelland", "James L. McGaugh"
-    ,"James Landay", "James M. Cook", "James M. Davis", "James MacKillop", "James Manyika"
-    ,"James Marston Fitch", "James McCracken", "James Molloy", "James P. Cook", "James P. Crutchfield"
-    ,"James P. Noonan", "James Paulson", "James Pinkerton", "James R. Wilson", "James Randi"
-    ,"James Ryley", "James Sales", "James Shelley", "James Surowiecki", "James T. Austin"
-    ,"James Tiptree Junior", "James Torrance", "James V. Haxby", "James W. Vaupel", "James Wilkinson"
-    ,"Jamie Hall", "Jamie Kerr", "Jamie Peters", "Jan Born", "Jan C. van Ours"
+    ,"James Landay", "James M. Davis", "James Manyika"
+    ,"James Marston Fitch", "James McCracken", "James Molloy", "James P. Crutchfield"
+    ,"James P. Noonan", "James Pinkerton", "James R. Wilson", "James Randi"
+    ,"James Shelley", "James Surowiecki"
+    ,"James Tiptree Junior", "James V. Haxby", "James W. Vaupel"
+    ,"Jan Born", "Jan C. van Ours"
     ,"Jan Chovanec", "Jan Havl\237\269ek", "Jan K. Buitelaar", "Jan M. Rabaey", "Jan O. Korbel"
-    ,"Jan Pawlowski", "Jan Richter", "Jan Vijg", "Jan te Nijenhuis", "Jan van der Laan"
+    ,"Jan Vijg", "Jan te Nijenhuis", "Jan van der Laan"
     ,"Jan-Emmanuel De Neve", "Jan-Eric Gustafsson", "Jan-\197ke Gustafsson", "Jane A. Cauley", "Jane C. Charlton"
     ,"Jane Cauley", "Jane Gibson", "Jane Greaves", "Jane Hurst", "Jane Hutton"
-    ,"Jane Kim", "Jane Loevinger", "Jane Murray", "Jane Wardle"
+    ,"Jane Loevinger", "Jane Murray", "Jane Wardle"
     ,"Jane-Ling Wang", "Janet Coles", "Janet D. Elashoff", "Janet Kelso", "Janet M. Thornton"
     ,"Janet Pierrehumbert", "Janet Seeley", "Janet Shibley Hyde", "Janet Treasure", "Janey L. Wiggs"
     ,"Janice Chen", "Janice K. Kiecolt-Glaser", "Janina Jeff", "Janina M. Jeff", "Janos Galambos"
-    ,"Janusz Jankowski", "Jared Diamond", "Jaroslav Flegr", "Jaroslav Sevcik", "Jaroslava Blazkova"
-    ,"Jarrod Tanny", "Jasjeet S. Sekhon", "Jason Boardman", "Jason Collins", "Jason D. Boardman"
+    ,"Janusz Jankowski", "Jared Diamond", "Jaroslav Flegr", "Jaroslava Blazkova"
+    ,"Jarrod Tanny", "Jasjeet S. Sekhon", "Jason Boardman", "Jason D. Boardman"
     ,"Jason Downer", "Jason H. Moore", "Jason H. Steffen", "Jason Huang", "Jason Liang"
-    ,"Jason Liu", "Jason Mars", "Jason McIntyre", "Jason Weston", "Javier Benitez"
+    ,"Jason Mars", "Jason Weston", "Javier Benitez"
     ,"Javier de la Rosa", "Jay Adams", "Jay Bhattacharya", "Jay Joseph", "Jay L. Lush"
     ,"Jay McClelland", "Jay S. Kaufman", "Jay Shendure", "Jay Tischfield", "Jayanta Debnath"
     ,"Jazmine Hughes", "Jean Bousquet", "Jean Decety", "Jean Dussault", "Jean Harrington"
-    ,"Jean M. Twenge", "Jean Maillard", "Jean Pelletier", "Jean Wactawski-Wende", "Jean-Claude Tardif"
+    ,"Jean M. Twenge", "Jean Maillard", "Jean Wactawski-Wende", "Jean-Claude Tardif"
     ,"Jean-Jacques Hublin", "Jean-Marc Moret", "Jean-Michel Gaillard", "Jean-Paul Delahaye", "Jean-Pierre Boissel"
-    ,"Jeanette Taylor", "Jeanne Brooks-Gunn", "Jed McCaleb", "Jef Caers", "Jef D. Boeke"
+    ,"Jeanne Brooks-Gunn", "Jed McCaleb", "Jef Caers", "Jef D. Boeke"
     ,"Jeff Atwood", "Jeff Bezos", "Jeff Binder", "Jeff Dean", "Jeff Sachs"
-    ,"Jeff Schneider", "Jeff W. Lichtman", "Jeffery Vance", "Jeffrey A. Lieberman", "Jeffrey Dean"
-    ,"Jeffrey Jensen", "Jeffrey L. Bennetzen", "Jeffrey Lieberman", "Jeffrey Pennington", "Jeffrey R. Kling"
+    ,"Jeff W. Lichtman", "Jeffery Vance", "Jeffrey A. Lieberman", "Jeffrey Dean"
+    ,"Jeffrey Jensen", "Jeffrey L. Bennetzen", "Jeffrey Lieberman", "Jeffrey R. Kling"
     ,"Jeffrey T. Hancock", "Jeffrey T. Leek", "Jehannine Austin", "Jelte M. Wicherts", "Jenae M. Neiderhiser"
-    ,"Jennifer A. Doudna", "Jennifer Callahan", "Jennifer Clark", "Jennifer Doudna", "Jennifer Eccles"
-    ,"Jennifer Harper", "Jennifer Jordan", "Jennifer Wilcox", "Jennifer Williamson", "Jennifer Wortman Vaughan"
-    ,"Jennifer Young", "Jenny Morton", "Jenny Tung", "Jens Alber", "Jens-Christian Svenning"
-    ,"Jeremy Atack", "Jeremy Avigad", "Jeremy Bernstein", "Jeremy Elson", "Jeremy Evans"
-    ,"Jeremy Freese", "Jeremy Gibbons", "Jeremy J. Stone", "Jeremy Kahn", "Jeremy Nixon"
+    ,"Jennifer A. Doudna", "Jennifer Doudna", "Jennifer Eccles"
+    ,"Jennifer Harper", "Jennifer Wilcox", "Jennifer Wortman Vaughan"
+    ,"Jenny Morton", "Jenny Tung", "Jens Alber", "Jens-Christian Svenning"
+    ,"Jeremy Atack", "Jeremy Avigad", "Jeremy Bernstein", "Jeremy Elson"
+    ,"Jeremy Freese", "Jeremy Gibbons", "Jeremy J. Stone", "Jeremy Kahn"
     ,"Jeremy P. E. Spencer", "Jeremy Tankard", "Jeremy Thomas", "Jermaine Hall", "Jerome Connor"
-    ,"Jerome E. Singer", "Jerome Lewis", "Jerome Sarris", "Jerrold E. Marsden", "Jesper L\252tzen"
-    ,"Jess Smith", "Jesse Chandler", "Jesse Graham", "Jesse Lopez", "Jesse M. Shapiro"
+    ,"Jerome E. Singer", "Jerome Sarris", "Jerrold E. Marsden", "Jesper L\252tzen"
+    ,"Jess Smith", "Jesse Lopez", "Jesse M. Shapiro"
     ,"Jesse Prinz", "Jesse Rothstein", "Jesse Walker", "Jessica Cohen", "Jessica F. Cantlon"
-    ,"Jessica Gurevitch", "Jessica Huang", "Jessica Hullman", "Jessica Mathews", "Jessica Pan"
-    ,"Jessica Silver-Greenberg", "Jessica Tyler", "Jessica Wright", "Jesus Rios", "Ji Qi"
-    ,"Jia Li", "Jia Liu", "Jia Xu", "Jia Zheng", "Jian Cui"
-    ,"Jian Tang", "Jian Zeng", "Jian Zhou", "Jiang Li", "Jiang Wang"
+    ,"Jessica Gurevitch", "Jessica Hullman", "Jessica Mathews", "Jessica Pan"
+    ,"Jessica Silver-Greenberg", "Jessica Tyler"
+    ,"Jia Li", "Jia Zheng", "Jian Cui"
+    ,"Jian Tang", "Jian Zhou", "Jiang Li", "Jiang Wang"
     ,"Jiang Yang", "Jianhua Lu", "Jianjun Cheng", "Jianqing Fan", "Jianshu Li"
-    ,"Jiawei Han", "Jiawei Shen", "Jiaya Jia", "Jie Fang", "Jie Lu"
-    ,"Jie Tang", "Jie Wu", "Jie Yang", "Jie Yao", "Jie Zheng"
+    ,"Jiawei Han", "Jiaya Jia", "Jie Fang", "Jie Lu"
+    ,"Jie Tang", "Jie Wu", "Jie Yang"
     ,"Jiebo Luo", "Jiewen Zhang", "Jill M. Hooley", "Jillian F. Banfield", "Jillian Fisher"
     ,"Jim Hoge", "Jim van Os", "Jimmy Wei", "Jin Li"
-    ,"Jin Yang", "Jin Yuan", "Jinchao Xu", "Jing Chang", "Jing He"
-    ,"Jing Luo", "Jing Ma", "Jing Sun", "Jing Wen", "Jingjing Wang"
-    ,"Jinyu Li", "Jiong Zhu", "Jitendra Malik", "Jiwei Zhao", "JoAnn E. Manson"
-    ,"Joan Bulman", "Joan M. Redwing", "Joan McCord", "Joanna M. Wardlaw", "Joanna Masel"
+    ,"Jin Yuan", "Jinchao Xu", "Jing He"
+    ,"Jing Luo", "Jing Sun", "Jingjing Wang"
+    ,"Jiong Zhu", "Jitendra Malik", "JoAnn E. Manson"
+    ,"Joan M. Redwing", "Joan McCord", "Joanna M. Wardlaw", "Joanna Masel"
     ,"Joanna Wysocka", "Joanna Zajac", "Joao Pedro de Magalhaes", "Joaquim Radua", "Jodi White"
     ,"Jodie Ingles", "Joe Alessi", "Joe Boyd", "Joe Z. Tsien", "Joel Best"
-    ,"Joel David Hamkins", "Joel Gelernter", "Joel Kramer", "Joel Mokyr", "Joel N. Hirschhorn"
-    ,"Joel Paris", "Joel S. Demski", "Joel S. Schuman", "Joel Schwartz", "Joel Simon"
+    ,"Joel David Hamkins", "Joel Gelernter", "Joel Mokyr", "Joel N. Hirschhorn"
+    ,"Joel S. Demski", "Joel S. Schuman", "Joel Schwartz", "Joel Simon"
     ,"Joel Spolsky", "Joel Waldfogel", "Joelle Pineau", "Joerg Zimmermann", "Joeri Rogelj"
-    ,"Jofish Kaye", "Johan Bollen", "Johan Jakobsson", "Johan Paulsson", "Johan Sundstrom"
-    ,"Johan Sundstr\246m", "Johan Wagemans", "Johannes Fischer", "Johannes Haushofer", "Johannes Kornhuber"
-    ,"Johannes Krause", "Johannes Michalak", "Johannes Smit", "Johannes Wagner", "John A. Bargh"
+    ,"Jofish Kaye", "Johan Bollen", "Johan Paulsson"
+    ,"Johan Wagemans", "Johannes Fischer", "Johannes Haushofer", "Johannes Kornhuber"
+    ,"Johannes Krause", "Johannes Michalak", "John A. Bargh"
     ,"John A. Carpenter", "John A. Clausen", "John A. Hartigan", "John A. Jane", "John A. List"
-    ,"John A. Morris", "John A. Pickett", "John A. Rogers", "John A. Wagner", "John Atherton"
+    ,"John A. Morris", "John A. Pickett", "John A. Rogers"
     ,"John B. Calhoun", "John B. Carroll", "John B. Gibson", "John B. Harley", "John B. Hogenesch"
     ,"John B. Watson", "John Barnard", "John Blangero", "John Bohannon"
     ,"John Bound", "John Burden", "John C. Baez", "John C. Crabbe", "John C. DeFries"
     ,"John C. Loehlin", "John C. Whittaker", "John Canny", "John Carmack", "John Christodoulou"
-    ,"John D. Mayer", "John D. Storey", "John Danesh", "John Dean", "John Deanfield"
-    ,"John Downing", "John Draper", "John E. Anderson", "John E. Burke", "John E. Hayes"
+    ,"John D. Mayer", "John D. Storey", "John Danesh", "John Dean"
+    ,"John Downing", "John Draper", "John E. Anderson", "John E. Hayes"
     ,"John E. Hopcroft", "John E. Hunter", "John E. J. Rasko", "John E. Murray", "John E. Warnock"
-    ,"John Etchemendy", "John F. Cryan", "John Fang", "John G. Gager", "John G. Roberts"
-    ,"John Geanakoplos", "John H. Conway", "John H. Dessauer", "John H. Holland", "John H. R. Maunsell"
-    ,"John Haltiwanger", "John Harrison", "John Hopcroft", "John Hopfield", "John Horwood"
-    ,"John Huddleston", "John Ioannidis", "John J. Crowley", "John J. Donovan", "John J. Ely"
-    ,"John J. Farrell", "John J. McArdle", "John J. Walsh", "John Jonides"
+    ,"John Etchemendy", "John Fang", "John G. Gager", "John G. Roberts"
+    ,"John Geanakoplos", "John H. Conway", "John H. Dessauer", "John H. R. Maunsell"
+    ,"John Haltiwanger", "John Harrison", "John Hopcroft", "John Hopfield"
+    ,"John Ioannidis", "John J. Donovan"
+    ,"John J. McArdle", "John Jonides"
     ,"John K. Hewitt", "John K. Kruschke", "John Kemp", "John Kruschke", "John L. Fuller"
-    ,"John L. Gustafson", "John L. Hennessy", "John Ledyard", "John M. Barry", "John M. Davis"
-    ,"John M. Shelton", "John M. Wells", "John Markoff", "John Marshall", "John Massie"
-    ,"John Maynard Keynes", "John Maynard Smith", "John McLean", "John McPhee", "John Money"
+    ,"John L. Gustafson", "John L. Hennessy", "John Ledyard", "John M. Barry"
+    ,"John M. Shelton", "John Markoff", "John Marshall"
+    ,"John Maynard Keynes", "John Maynard Smith", "John McPhee", "John Money"
     ,"John Mueller", "John Novembre", "John Nuckolls", "John Obert Voll", "John O\8217Mahony"
-    , "John P. Campbell", "John P. Donnelly", "John P. Perdew", "John Paul Scott"
+    , "John P. Perdew", "John Paul Scott"
     ,"John Paul Wright", "John Phan", "John Preskill", "John Q. Trojanowski"
-    ,"John R. Alford", "John R. Conway", "John R. Hibbing", "John R. Hughes", "John R. Kramer"
+    ,"John R. Alford", "John R. Hibbing", "John R. Hughes", "John R. Kramer"
     ,"John R. Lott", "John R. Platt", "John R. Pringle", "John R. Thompson", "John R. White"
     ,"John Rader Platt", "John Resig", "John Rettie", "John Roberts", "John Rust"
     ,"John S. Werner", "John Seabrook", "John Shawe-Taylor", "John Sievenpiper", "John Sudworth"
-    ,"John T. Cacioppo", "John Tooby", "John Tran", "John V. Guttag", "John Van Reenen"
-    ,"John W. Campbell", "John W. Emerson", "John W. Tukey", "John Wawrzynek", "John Wieting"
+    ,"John T. Cacioppo", "John Tooby", "John V. Guttag", "John Van Reenen"
+    ,"John W. Campbell", "John W. Tukey", "John Wawrzynek", "John Wieting"
     ,"John Zaller", "John von Neumann", "John-Dylan Haynes", "Johnny Ryan", "Jon Crowcroft"
     ,"Jon F. Merz", "Jon H. Kaas", "Jon Kleinberg", "Jon Porter", "Jon Seger"
     ,"Jon Steinberg", "Jonah Berger", "Jonah Lehrer", "Jonah Rockoff", "Jonas F. Ludvigsson"
@@ -2989,98 +4587,98 @@ authorWpLinkDB = setLike
     ,"Jonathan Hartley", "Jonathan Hewitt", "Jonathan Hoefler", "Jonathan K. Pritchard", "Jonathan Koomey"
     ,"Jonathan L. Zittrain", "Jonathan Ling", "Jonathan M. Borwein", "Jonathan Marchini", "Jonathan Mayer"
     ,"Jonathan O\8217Callaghan", "Jonathan Rees", "Jonathan Rosand", "Jonathan Schooler", "Jonathan Stevens"
-    ,"Jonathan Tremblay", "Jonathan Zinman", "Joop Hartog", "Jordan Anderson", "Jordan Bimm"
+    ,"Jonathan Zinman", "Joop Hartog", "Jordan Anderson", "Jordan Bimm"
     ,"Jordan Ellenberg", "Jordan Pollack", "Jordan Smoller", "Jordan Todorov", "Jordan W. Smoller"
-    ,"Jordi Bur\233s", "Jordi Cam\237", "Jordi Torres", "Jorge Barros", "Jorge L. Contreras"
+    ,"Jordi Bur\233s", "Jordi Cam\237", "Jordi Torres", "Jorge L. Contreras"
     ,"Jorge Leite", "Jorge Luis Borges", "Jorge Nocedal", "Jorge Rocha", "Jose Antonio"
-    ,"Josef Coresh", "Josef Parnas", "Josef Priller", "Josef Urban", "Josep Call"
+    ,"Josef Coresh", "Josef Parnas", "Josef Priller", "Josep Call"
     ,"Joseph A. Konstan", "Joseph Agassi", "Joseph Alsop", "Joseph B. Kadane"
-    ,"Joseph Biederman", "Joseph Boden", "Joseph E. Parisi", "Joseph F. Quinn", "Joseph Felsenstein"
+    ,"Joseph Biederman", "Joseph Boden", "Joseph F. Quinn", "Joseph Felsenstein"
     ,"Joseph Firth", "Joseph Hellerstein", "Joseph Henrich", "Joseph L. DeRisi", "Joseph L. Fleiss"
-    ,"Joseph Lau", "Joseph Lee Rodgers", "Joseph Loscalzo", "Joseph M. Baker", "Joseph M. Horn"
-    ,"Joseph Pemberton", "Joseph R. Ecker", "Joseph Rotblat", "Joseph Schmidt", "Joseph Uscinski"
+    ,"Joseph Lau", "Joseph Lee Rodgers", "Joseph M. Baker", "Joseph M. Horn"
+    ,"Joseph R. Ecker", "Joseph Rotblat", "Joseph Schmidt", "Joseph Uscinski"
     ,"Joseph W. Kable", "Joseph Wang", "Joseph Wong", "Joseph Zubin", "Joseph de la Vega"
-    ,"Josephine Ball", "Josh Abramson", "Josh Arnold", "Josh Bongard", "Josh Hodge"
+    ,"Josephine Ball", "Josh Abramson", "Josh Bongard"
     ,"Josh Tobin", "Joshua Angrist", "Joshua Aronson", "Joshua C. Denny", "Joshua D. Greene"
-    ,"Joshua D. Rauh", "Joshua Hicks", "Joshua M. Pearce", "Joshua M. Tybur"
+    ,"Joshua D. Rauh", "Joshua M. Pearce", "Joshua M. Tybur"
     ,"Joshua Rauh", "Joshua T. Vogelstein", "Joshua Tybur", "Jos\233 Galindo"
     ,"Jos\233 Maldonado", "Jos\233 Mar\237a Berm\250dez de Castro", "Jos\233 Onuchic", "Jos\233 Scheinkman", "Jos\233-Alain Sahel"
-    ,"Jos\233e Dupuis", "Joy Milne", "Joy Wang", "Joyce Carol Oates", "Joyce Lee"
-    ,"Jozef Gecz", "Jo\227o Pedro de Magalh\227es", "Ju Hu", "Ju Li", "Juan Botella"
-    ,"Juan Carlos Izpisua Belmonte", "Juan Frias", "Juan Mac\237as", "Juan Pino", "Judah Folkman"
-    ,"Judith Campisi", "Judith Dunn", "Judith N. Shklar", "Judy Hoffman", "Jue Wang"
-    , "Jugal Kalita", "Jules White", "Julia Hippisley-Cox", "Julia Marshall"
+    ,"Jos\233e Dupuis", "Joy Milne", "Joyce Carol Oates"
+    ,"Jozef Gecz", "Jo\227o Pedro de Magalh\227es", "Ju Li"
+    ,"Juan Carlos Izpisua Belmonte", "Juan Frias", "Juan Mac\237as", "Judah Folkman"
+    ,"Judith Campisi", "Judith Dunn", "Judith N. Shklar", "Jue Wang"
+    , "Jugal Kalita", "Julia Hippisley-Cox", "Julia Marshall"
     ,"Julian Assange", "Julian Borger", "Julian C. Stanley", "Julian Parkhill", "Julian Peto"
     ,"Julian Roth", "Julian Savulescu", "Julian Stanley", "Julian Togelius", "Juliana Schroeder"
-    ,"Julie Beaulieu", "Julie Cunningham", "Julie E. Buring", "Julie Hecht", "Julie Jordan"
-    ,"Julie Larsen", "Julie Williams", "Julio J. Rotemberg", "Julio Rodr\237guez", "Julius Manger"
-    ,"Jun Hu", "Jun Liu", "Jun S. Liu", "Jun Xie", "Jun Xu"
+    ,"Julie E. Buring", "Julie Hecht", "Julie Jordan"
+    ,"Julio J. Rotemberg", "Julius Manger"
+    ,"Jun S. Liu", "Jun Xie", "Jun Xu"
     ,"Jun Yu", "June Gruber", "Junyi Li", "Jure Leskovec", "Jurgen Del-Favero"
-    , "Justin Chang", "Justin Kruger", "Justin Lin", "Justin Nelson"
-    ,"Justin Wagner", "Justin Yifu Lin", "Justine Moore", "Justine Musk", "Jyoti Mishra"
+    , "Justin Chang", "Justin Kruger", "Justin Nelson"
+    ,"Justin Yifu Lin", "Justine Moore", "Justine Musk", "Jyoti Mishra"
     ,"J\225nos Kert\233sz", "J\225nos Koll\225r", "J\225nos Kram\225r", "J\243n Steinsson", "J\248rgen M\248ller"
-    ,"J\248rn Ratts\248", "J\252rgen Glas", "J\252rgen Maier", "J\252rgen Schmidhuber", "J\252ri Allik"
-    ,"J\252ri Parik", "K. Anders Ericsson", "K. C. Paul", "K. Christopher Garcia"
+    ,"J\248rn Ratts\248", "J\252rgen Maier", "J\252rgen Schmidhuber", "J\252ri Allik"
+    ,"K. Anders Ericsson", "K. C. Paul", "K. Christopher Garcia"
     ,"K. Paige Harden", "K. Patricia Cross", "K. T. Compton", "K. V. Mardia", "Kaare Christensen"
     ,"Kah Kay Sung", "Kai Chen", "Kai Zen", "Kai-Fu Lee", "Kai-Uwe Hinrichs"
-    ,"Kaiming He", "Kaiping Zheng", "Kamal Gupta", "Kameshwar Prasad", "Kang Zhang"
-    ,"Kang Zhao", "Kara Swisher", "Karan Goel", "Karanjeet Singh"
+    ,"Kaiming He", "Kameshwar Prasad", "Kang Zhang"
+    ,"Kang Zhao", "Kara Swisher"
     ,"Karen A. Cerulo", "Karen C. Johnson", "Karen Carr", "Karen F. Berman", "Karen Hao"
     ,"Karen Horney", "Karen L. Mohlke", "Karen Oegema", "Karestan C. Koenen"
     ,"Karestan Koenen", "Kari Stefansson", "Karim R. Lakhani", "Karin Broberg", "Karin Strauss"
     ,"Karl Friston", "Karl J. Friston", "Karl J. Holzinger", "Karl Pearson", "Karl Popper"
-    ,"Karl Zilles", "Karla Miller", "Karsten M\252ller", "Karthik Muralidharan", "Karthik Raman"
+    ,"Karl Zilles", "Karla Miller", "Karsten M\252ller", "Karthik Muralidharan"
     ,"Katalin Karik\243", "Katalin Susztak", "Kate Devlin", "Kate Tchanturia"
-    ,"Kate Tilling", "Katerina Douka", "Kath Smith", "Katherine A. Rawson"
-    ,"Katherine Baicker", "Katherine Baker", "Katherine Belov", "Katherine Harvey", "Katherine Kirk"
-    ,"Katherine L. Milkman", "Katherine Martin", "Katherine S. Brehme", "Katherine S. Pollard", "Kathleen D. Vohs"
-    ,"Kathleen Kenealy", "Kathleen McGarry", "Kathleen Merikangas", "Kathleen Mullan Harris", "Kathryn Fox"
+    ,"Kate Tilling", "Katerina Douka", "Katherine A. Rawson"
+    ,"Katherine Baicker", "Katherine Belov", "Katherine Harvey"
+    ,"Katherine L. Milkman", "Katherine S. Brehme", "Katherine S. Pollard", "Kathleen D. Vohs"
+    ,"Kathleen McGarry", "Kathleen Merikangas", "Kathleen Mullan Harris", "Kathryn Fox"
     ,"Kathryn Graddy", "Kathryn North", "Kathryn Paige Harden", "Kathryn Roeder", "Kathryn S. McKinley"
     ,"Kathryn T. Hall", "Kathy Niakan", "Kathy Yelick", "Katia Bertoldi", "Katia Sycara"
-    ,"Katie A. McLaughlin", "Katie Collins", "Katja Grace", "Katja Hofmann", "Katrin Amunts"
-    ,"Katrin Davidsdottir", "Katrina A. B. Goddard", "Katsuya Takahashi", "Kaushik Roy", "Kavita Bala"
+    ,"Katie A. McLaughlin", "Katja Grace", "Katja Hofmann", "Katrin Amunts"
+    ,"Katrina A. B. Goddard", "Kavita Bala"
     ,"Kay Amert", "Kay Redfield Jamison", "Kay Tee Khaw", "Kay-Tee Khaw", "Kay-Yut Chen"
-    ,"Kazuhiko Yamamoto", "Kazuo Hara", "Kazuya Tsurumaki", "Ke Wang", "Ke Yuan"
-    ,"Keely Shaw", "Keiji Tanaka", "Keith Baverstock", "Keith Bradsher", "Keith Dobney"
+    ,"Kazuya Tsurumaki", "Ke Yuan"
+    ,"Keith Baverstock", "Keith Bradsher", "Keith Dobney"
     ,"Keith E. Whitfield", "Keith F. Otterbein", "Keith Humphreys", "Keith J. Holyoak", "Keith Maddox"
-    ,"Keith Payne", "Kelly Harrington", "Kelsey Smith", "Ken A. Paller", "Ken Kato"
-    ,"Ken Nakayama", "Ken Norman", "Ken Randall", "Ken Silverstein", "Ken Suzuki"
+    ,"Keith Payne", "Ken A. Paller", "Ken Kato"
+    ,"Ken Nakayama", "Ken Silverstein"
     ,"Kenji Kobayashi", "Kenneth A. Dodge", "Kenneth B. Clark", "Kenneth E. Boulding", "Kenneth E. Stager"
     ,"Kenneth G. Libbrecht", "Kenneth J. Arrow", "Kenneth J. Gergen", "Kenneth L. Davis", "Kenneth Offit"
     ,"Kenneth S. Kendler", "Kenneth Silverman", "Kenneth Stanley", "Kent C. Berridge"
-    ,"Kerstin Lindblad-Toh", "Kevin Buzzard", "Kevin Chen", "Kevin Cheung", "Kevin Fu"
-    ,"Kevin G. Lynch", "Kevin Holden", "Kevin Kelly", "Kevin Leyton-Brown", "Kevin Lin"
-    ,"Kevin M. Beaver", "Kevin M. Esvelt", "Kevin M. Murphy", "Kevin N. Laland", "Kevin Patrick"
-    ,"Kevin Perez", "Kevin Roose", "Kevin Stone", "Kevin Tran", "Kevin Xu"
-    ,"Kevin Zhang", "Khaled Said", "Khanh Nguyen", "Kieran Healy", "Kieran O\8217Neill"
-    ,"Kim Rose", "Kingsley Davis", "Kingsley Wong", "Kiran Musunuru", "Kirby Deater-Deckard"
-    ,"Kirsten Grind", "Kiyoharu Aizawa", "Klaus M. Schmidt", "Klaus Stark", "Klaus-Peter Lesch"
-    ,"Klaus-Robert M\252ller", "Knut Schmidt-Nielsen", "Koji Ishii", "Konrad Kording", "Konrad K\246rding"
-    ,"Konstantinos Panagiotou", "Kostas Daniilidis", "Koushik Sen", "Krishna Chatterjee", "Krishna Mohan"
+    ,"Kerstin Lindblad-Toh", "Kevin Buzzard", "Kevin Fu"
+    ,"Kevin G. Lynch", "Kevin Holden", "Kevin Leyton-Brown"
+    ,"Kevin M. Beaver", "Kevin M. Esvelt", "Kevin M. Murphy", "Kevin N. Laland"
+    ,"Kevin Roose", "Kevin Stone", "Kevin Tran", "Kevin Xu"
+    ,"Khaled Said", "Kieran Healy", "Kieran O\8217Neill"
+    ,"Kim Rose", "Kingsley Davis", "Kiran Musunuru", "Kirby Deater-Deckard"
+    ,"Kirsten Grind", "Kiyoharu Aizawa", "Klaus M. Schmidt", "Klaus-Peter Lesch"
+    ,"Klaus-Robert M\252ller", "Knut Schmidt-Nielsen", "Konrad Kording", "Konrad K\246rding"
+    ,"Kostas Daniilidis", "Krishna Chatterjee", "Krishna Mohan"
     ,"Krishna Shenoy", "Krishna V. Shenoy", "Krishnamachari Srinivasan", "Krishnan Srinivasan", "Krishnendu Chatterjee"
     ,"Krista Fischer", "Kristen Grauman", "Kristen Olson", "Kristian Kersting", "Kristian Tambs"
-    ,"Kristine Beate Walhovd", "Kristine Yaffe", "Kristofer S. J. Pister", "Kristy Choi", "Kristy Lee"
-    ,"Krste Asanovic", "Kun Zhou", "Kunle Olukotun", "Kuo-En Chang", "Kurt Benson"
-    ,"Kurt Goldstein", "Kurt G\246del", "Kurt Keutzer", "Kurt Lewin", "Kushal Shah"
+    ,"Kristine Beate Walhovd", "Kristine Yaffe", "Kristofer S. J. Pister"
+    ,"Krste Asanovic", "Kun Zhou", "Kunle Olukotun", "Kuo-En Chang"
+    ,"Kurt Goldstein", "Kurt G\246del", "Kurt Keutzer", "Kurt Lewin"
     ,"Kwanghee Lee", "Kyle Bagwell", "Kyle Carlson", "Kyle Cranmer", "Kyle Gibson"
     ,"Kyle Julian", "Kyle Myers", "K\229re Berg", "L. A. Levin", "L. Adrienne Cupples"
-    ,"L. C. Knights", "L. L. Larmore", "Ladan Shams", "Ladislau B\246l\246ni", "Ladislav Mnacko"
-    ,"Lajos Balint", "Lalji Singh", "Lan Zhang", "Lant Pritchett", "Larissa MacFarquhar"
+    ,"L. C. Knights", "L. L. Larmore", "Ladan Shams", "Ladislav Mnacko"
+    ,"Lalji Singh", "Lan Zhang", "Lant Pritchett", "Larissa MacFarquhar"
     ,"Larry F. Abbott", "Larry J. Seidman", "Larry Lindsey", "Larry Page", "Larry Rudolph"
-    ,"Larry S. Davis", "Larry Shepp", "Larry Shiner", "Larry Thompson", "Lars Arge"
-    ,"Lars Bergman", "Lars B\228ckman", "Lars Chittka", "Lars Gustafsson", "Lars Klareskog"
-    ,"Lars Nyberg", "Lars Penke", "Lars Smith", "Lars Vatten", "Lars Wallentin"
-    ,"Lars-G\246ran Nilsson", "Laura Arrillaga-Andreessen", "Laura Crane", "Laura D. Kubzansky", "Laura Kelly"
+    ,"Larry S. Davis", "Larry Shepp", "Larry Shiner", "Lars Arge"
+    ,"Lars Chittka", "Lars Gustafsson", "Lars Klareskog"
+    ,"Lars Nyberg", "Lars Penke", "Lars Vatten", "Lars Wallentin"
+    ,"Laura Arrillaga-Andreessen", "Laura Crane", "Laura D. Kubzansky", "Laura Kelly"
     ,"Laura Kubzansky", "Laura L. Carstensen", "Laura Morelli", "Laura Owen", "Laura Spinney"
     ,"Laura Starks", "Lauren B. Alloy", "Lauren Meyers", "Lauren Scott", "Laurence Henry Tribe"
-    ,"Laurence Myers", "Laurence R. Iannaccone", "Laurence Steinberg", "Laurent Itti", "Laurent Keller"
-    ,"Laurent Mottron", "Lauri Bonacorsi", "Lawrence B. Schook", "Lawrence Badash", "Lawrence H. Keeley"
+    ,"Laurence R. Iannaccone", "Laurence Steinberg", "Laurent Itti", "Laurent Keller"
+    ,"Laurent Mottron", "Lawrence B. Schook", "Lawrence Badash", "Lawrence H. Keeley"
     ,"Lawrence H. White", "Lawrence K. Altman", "Lawrence M. Lidsky", "Lawrence Page", "Lawrence Paulson"
     ,"Lawrence Person", "Lawrence S. Phillips", "Lawrence Weschler", "Lawrence Wright", "Lawrence Zhang"
-    ,"Le Jin", "Leah Boustan", "Leah Stokes", "Leanne M. Williams", "Leda Cosmides"
+    ,"Leah Boustan", "Leah Stokes", "Leanne M. Williams", "Leda Cosmides"
     ,"Lee A. Thompson", "Lee Altenberg", "Lee Ehrman", "Lee J. Cronbach", "Lee Jussim"
     ,"Lee Kuan Yew", "Lee Rainwater", "Leela Chess Zero", "Leena Peltonen", "Lei Chen"
-    ,"Lei Gao", "Lei Han", "Lei Ma", "Lei Sun", "Lei Xu"
+    ,"Lei Gao", "Lei Han", "Lei Sun", "Lei Xu"
     ,"Lei Yang", "Leif Edward Ottesen Kennair", "Len Shustek", "Lenore Jacobson", "Leo Breiman"
     ,"Leon Bottou", "Leon J. Kamin", "Leon O. Chua", "Leona E. Tyler", "Leonard Carmichael"
     ,"Leonard J. Savage", "Leonard Neidorf", "Leonard Uhr", "Leonid A. Gavrilov", "Leonid A. Levin"
@@ -3088,238 +4686,238 @@ authorWpLinkDB = setLike
     ,"Leslie A. Lyons", "Leslie Ann Goldberg", "Leslie Bernstein", "Leslie C. Aiello", "Leslie D. Leve"
     ,"Leslie Ford", "Leslie Fritz", "Leslie Jamison", "Leslie Lamport", "Leslie Pack Kaelbling"
     ,"Lester Luborsky", "Lester Mackey", "Lev B. Levitin", "Lev Vaidman", "Lewis E. Braverman"
-    ,"Lewis Hyde", "Lewis M. Terman", "Lewis Mitchell", "Lewis R. Goldberg", "Lewis Stevens"
-    ,"Lexing Ying", "Leysia Palen", "Li Cai", "Li Ding", "Li Du"
-    ,"Li Fei-Fei", "Li Huang", "Li Lian", "Li Shen", "Li Xing"
-    ,"Li Yuan", "Li Zhao", "Liam Wright", "Liang Xu", "Lianne de Vries"
-    ,"Lichao Wang", "Lifan Yuan", "Lila Gleitman", "Lin Lin", "Lin Miao"
+    ,"Lewis Hyde", "Lewis M. Terman", "Lewis R. Goldberg"
+    ,"Lexing Ying", "Leysia Palen", "Li Cai", "Li Ding"
+    ,"Li Fei-Fei", "Li Lian", "Li Shen"
+    ,"Lianne de Vries"
+    ,"Lifan Yuan", "Lila Gleitman", "Lin Miao"
     ,"Lin Sun", "Lin Tian", "Linda Goodman", "Linda Partridge", "Linda S. Gottfredson"
-    ,"Linda Wolfe", "Lindon Eaves", "Lindsay Allen", "Lindsey A. Criswell", "Ling Yang"
-    ,"Lingling Song", "Lionel Barnett", "Lior Pachter", "Liqun Luo", "Liran Carmel"
-    ,"Lisa Baird", "Lisa Bero", "Lisa Feldman Barrett", "Lisa Jones", "Lisa Lee"
+    ,"Linda Wolfe", "Lindon Eaves", "Lindsey A. Criswell", "Ling Yang"
+    ,"Lionel Barnett", "Lior Pachter", "Liqun Luo", "Liran Carmel"
+    ,"Lisa Baird", "Lisa Bero", "Lisa Feldman Barrett", "Lisa Jones"
     ,"Lisa Mirabello", "Lisa Schut", "Lisa Tauxe", "Lisa Wang", "Lisa Wood"
     ,"Lise Eliot", "Liu Binyan", "Livia Puljak", "Lloyd G. Humphreys", "Lluis Quintana-Murci"
     ,"Llu\237s Quintana-Murci", "Logan Smith", "Lon Cardon", "Lon R. Cardon", "Long Now Foundation"
-    ,"Long Zhu", "Lora Aroyo", "Lord Bowden", "Loren Eiseley", "Lori Shapiro"
+    ,"Lora Aroyo", "Lord Bowden", "Loren Eiseley", "Lori Shapiro"
     ,"Lorin Crawford", "Lorne L. Dawson", "Lorrie Cranor", "Lotte Hedeager", "Louis Bouvier"
     ,"Louis D. Matzel", "Louis Faury", "Louis Fox", "Louis Guttman", "Louis J. Muglia"
-    ,"Louis J. Ptacek", "Louis L. Thurstone", "Louis Leon Thurstone", "Louis Thiry", "Louis-Philippe Morency"
-    ,"Louise Arseneault", "Louise Fraser", "Louise Ross", "Louise Ryan", "Louise Sharpe"
-    ,"Louise Slade", "Louise Wilson", "Lowell Wood", "Lu Cheng", "Lu Hou"
-    ,"Lu Sheng", "Lu Xie", "Lu Xu", "Lu Xun", "Lu Yu"
-    ,"Lubomir Feldek", "Luca Biggio", "Luca Cardelli", "Luca Cecchetti", "Luca Maria Gambardella"
+    ,"Louis J. Ptacek", "Louis L. Thurstone", "Louis Leon Thurstone", "Louis-Philippe Morency"
+    ,"Louise Arseneault", "Louise Fraser", "Louise Ross", "Louise Ryan"
+    ,"Louise Slade", "Louise Wilson", "Lowell Wood", "Lu Cheng"
+    ,"Lu Sheng", "Lu Xie", "Lu Xun", "Lu Yu"
+    ,"Lubomir Feldek", "Luca Biggio", "Luca Cardelli", "Luca Maria Gambardella"
     , "Lucas Chancel", "Luciano Floridi", "Lucy Blake", "Lucy Cooke"
-    ,"Lucy Harrison", "Lucy Jenkins", "Lucy van Dorp", "Ludger Woessmann", "Ludovic Auger"
-    ,"Ludwig Schmidt", "Luis Ceze", "Luis Guzman", "Luis Villa", "Luis W. Alvarez"
-    ,"Luke Bates", "Luke Hunter", "Luke Miller", "Luke O\8217Connor"
-    ,"Lutz J\228ncke", "Luyang Liu", "Lyle F. Schoenfeldt", "Lyle H. Ungar", "Lyle Ungar"
+    ,"Lucy Harrison", "Lucy van Dorp", "Ludger Woessmann", "Ludovic Auger"
+    ,"Ludwig Schmidt", "Luis Ceze", "Luis Villa", "Luis W. Alvarez"
+    ,"Luke Bates", "Luke O\8217Connor"
+    ,"Lutz J\228ncke", "Lyle F. Schoenfeldt", "Lyle H. Ungar", "Lyle Ungar"
     ,"Lyn R. Griffiths", "Lynn B. Jorde", "Lynn DeLisi", "Lynn E. DeLisi", "Lynn Etheridge Davis"
     ,"Lynn Hasher", "Lynn M. LoPucki", "Lynn R. Goldman", "Lynn Vavreck", "L\233on Bottou"
     ,"M. Brent Donnellan", "M. Brewster Smith", "M. C. Bradbrook", "M. Frans Kaashoek"
     ,"M. Maria Glymour", "M. Thomas P. Gilbert", "M. Todd Henderson", "Mac King", "Maciej Ceglowski"
-    ,"Maciej Henneberg", "Madeleine Thompson", "Madhu Khanna", "Madison Bentley", "Mads Melbye"
-    ,"Mae Jemison", "Magdalena Zernicka-Goetz", "Magnus Johannesson", "Magnus Nordborg", "Magnus Tideman"
-    ,"Mahzarin R. Banaji", "Maija Hassinen", "Maiken Nedergaard", "Makoto Hirata", "Mamoru Oshii"
-    ,"Man Li", "Manasi Pradhan", "Maneesh Agrawala", "Manfred K. Warmuth", "Manfred Milinski"
-    ,"Manik Varma", "Manje Gowda", "Manlio Vinciguerra", "Manolis Kellis", "Manu Sharma"
-    ,"Manuel Blum", "Manuel Moyano", "Manuel Rivas", "Manuela Veloso", "Manvendra Singh"
-    ,"Mara Mather", "Marc A. Suchard", "Marc Demers", "Marc H. Bornstein", "Marc Hauser"
+    ,"Maciej Henneberg", "Madhu Khanna", "Madison Bentley", "Mads Melbye"
+    ,"Mae Jemison", "Magdalena Zernicka-Goetz", "Magnus Johannesson", "Magnus Nordborg"
+    ,"Mahzarin R. Banaji", "Maiken Nedergaard", "Mamoru Oshii"
+    ,"Manasi Pradhan", "Maneesh Agrawala", "Manfred K. Warmuth", "Manfred Milinski"
+    ,"Manje Gowda", "Manlio Vinciguerra", "Manolis Kellis"
+    ,"Manuel Blum", "Manuel Moyano", "Manuel Rivas", "Manuela Veloso"
+    ,"Mara Mather", "Marc A. Suchard", "Marc H. Bornstein", "Marc Hauser"
     ,"Marc Lipsitch", "Marc N. Potenza", "Marc Sageman", "Marc Sangnier", "Marc Tischkowitz"
-    ,"Marcelo O. Magnasco", "Marcia K. Johnson", "Marcia Ory", "Marcin Michalski", "Marco Avellaneda"
-    ,"Marco Fabbri", "Marcus Hutter", "Margaret A. Meyer", "Margaret A. Pericak-Vance"
+    ,"Marcelo O. Magnasco", "Marcia K. Johnson", "Marcia Ory", "Marco Avellaneda"
+    ,"Marcus Hutter", "Margaret A. Meyer", "Margaret A. Pericak-Vance"
     ,"Margaret A. Tucker", "Margaret Burchinal", "Margaret Gatz", "Margaret J. Snowling", "Margaret Keyes"
     ,"Margaret Mitchell", "Margaret Rosario", "Margaret S. Livingstone", "Margarita Guerrero", "Margie E. Lachman"
-    ,"Margit Osterloh", "Mari Ostendorf", "Maria Grande", "Maria Grazia Roncarolo", "Maria Katz"
-    ,"Maria Lucia Yanguas", "Maria M. Klawe", "Maria Morena", "Maria Vlachou", "Maria-Florina Balcan"
+    ,"Margit Osterloh", "Mari Ostendorf", "Maria Grazia Roncarolo"
+    ,"Maria Lucia Yanguas", "Maria M. Klawe", "Maria-Florina Balcan"
     ,"Marian Croak", "Marian Knight", "Marian Neuhouser", "Marianne Bertrand", "Marianne Schmid Mast"
     ,"Marianne Simmel", "Marie Phillips", "Marie-Laure Ryan", "Marilyn Jager Adams", "Marilyn Strathern"
-    ,"Marilynn B. Brewer", "Marina Butovskaya", "Mario Ivankovic", "Mario Maj", "Mario Szegedy"
-    ,"Marion Leboyer", "Marion Roberts", "Marios Papaefthymiou", "Marius Lindauer", "Mariza de Andrade"
+    ,"Marilynn B. Brewer", "Marina Butovskaya", "Mario Maj", "Mario Szegedy"
+    ,"Marion Leboyer", "Marios Papaefthymiou", "Marius Lindauer", "Mariza de Andrade"
     , "Marjolein Kriek", "Mark A. Davis", "Mark A. McDaniel", "Mark A. Murphy"
     ,"Mark Aldrich", "Mark Braverman", "Mark Caulfield", "Mark D. McDonnell"
     ,"Mark D. Shriver", "Mark D. West", "Mark Gerstein", "Mark Girolami", "Mark Granovetter"
-    ,"Mark Alan Horowitz", "Mark I. McCarthy", "Mark J. Daly", "Mark Jenkinson", "Mark Keil"
-    ,"Mark Kelly", "Mark Kirkpatrick", "Mark Lathrop", "Mark Lyons", "Mark Mazzetti"
+    ,"Mark Alan Horowitz", "Mark I. McCarthy", "Mark J. Daly"
+    ,"Mark Kirkpatrick", "Mark Lathrop", "Mark Mazzetti"
     ,"Mark Miodownik", "Mark Monahan", "Mark Moss", "Mark Neumann", "Mark P. Mattson"
     ,"Mark P. Taylor", "Mark Phillips", "Mark Rowland", "Mark Russinovich", "Mark S. Allen"
-    ,"Mark S. Blumberg", "Mark Sanderson", "Mark Schaller", "Mark Schmidt", "Mark Seal"
+    ,"Mark S. Blumberg", "Mark Sanderson", "Mark Schaller", "Mark Seal"
     ,"Mark Skidmore", "Mark Stoneking", "Mark T. Greenberg", "Mark Tester", "Mark Tushnet"
     ,"Mark Twain", "Mark Warschauer", "Mark Weiser", "Markku Laakso", "Markus Grompe"
-    ,"Markus Gross", "Markus Reitzig", "Marlene Behrmann", "Marta Costa", "Marta Kwiatkowska"
-    ,"Marta Sanchez", "Marta Zlatic", "Marten Scheffer", "Martha Cannon", "Martha Clare Morris"
+    ,"Markus Gross", "Markus Reitzig", "Marlene Behrmann", "Marta Kwiatkowska"
+    ,"Marta Zlatic", "Marten Scheffer", "Martha Cannon", "Martha Clare Morris"
     ,"Martha Mendoza", "Martha White", "Martie G. Haselton", "Martin A. Nowak", "Martin E. P. Seligman"
     ,"Martin Elliott", "Martin Ellison", "Martin Feldstein", "Martin Gardner", "Martin Hautzinger"
-    ,"Martin Herrmann", "Martin Hinton", "Martin Hrab\283 de Angelis", "Martin J. Klein", "Martin Karafiat"
-    ,"Martin L. West", "Martin L. Yarmush", "Martin Lucas", "Martin Lundberg", "Martin McKee"
-    ,"Martin Picard", "Martin Pollard", "Martin Prince", "Martin Samuels", "Martin Schalling"
-    ,"Martin Scherer", "Martin Shkreli", "Martin Steinegger", "Martin Vechev", "Martin Voracek"
+    ,"Martin Hinton", "Martin Hrab\283 de Angelis", "Martin J. Klein"
+    ,"Martin L. West", "Martin L. Yarmush", "Martin Lucas", "Martin McKee"
+    ,"Martin Picard", "Martin Prince", "Martin Samuels", "Martin Schalling"
+    ,"Martin Scherer", "Martin Shkreli", "Martin Vechev", "Martin Voracek"
     ,"Martin Waldseem\252ller", "Marvin D. Dunnette", "Mary Ann Glynn", "Mary Cannon", "Mary Cushman"
     ,"Mary Czerwinski", "Mary D\8217Alton", "Mary Evelyn Tucker", "Mary G. Dietz", "Mary Isaacson"
     ,"Mary K. Rothbart", "Mary L. Marazita", "Mary Lee Smith", "Mary Oliver", "Mary Whitton"
     ,"Mary Williamson", "Marylyn D. Ritchie", "Marylyn Ritchie", "Marzena Karpinska", "Masaki Kato"
-    ,"Masao Miyazaki", "Masaru Tomita", "Masashi Yanagisawa", "Masataka Sugimoto", "Masato Fukushima"
-    ,"Masayo Takahashi", "Masayoshi Ito", "Massimo Polidoro", "Matei Zaharia", "Mateusz Malinowski"
-    ,"Matias D. Cattaneo", "Matja\382 Perc", "Matt Blaze", "Matt Gardner", "Matt Hoffman"
-    ,"Matt Kaeberlein", "Matt McGue", "Matt Richardson", "Matt Sharifi", "Matteo Bianchi"
-    ,"Matteo Carandini", "Matteo Fischetti", "Matthew A. Brown", "Matthew Allison", "Matthew Baldwin"
+    ,"Masaru Tomita", "Masashi Yanagisawa", "Masataka Sugimoto", "Masato Fukushima"
+    ,"Masayo Takahashi", "Massimo Polidoro", "Matei Zaharia"
+    ,"Matias D. Cattaneo", "Matja\382 Perc", "Matt Blaze", "Matt Hoffman"
+    ,"Matt Kaeberlein", "Matt McGue", "Matt Sharifi"
+    ,"Matteo Carandini", "Matteo Fischetti"
     ,"Matthew Butterick", "Matthew C. Keller", "Matthew Cobb", "Matthew Connelly", "Matthew Cook"
-    ,"Matthew E. Kahn", "Matthew Gentzkow", "Matthew Haag", "Matthew Hill", "Matthew Hurles"
-    ,"Matthew Hutchinson", "Matthew J. Hart", "Matthew J. Salganik", "Matthew K. Nock", "Matthew Kimble"
-    ,"Matthew Lang", "Matthew McGue", "Matthew Meyer", "Matthew Nicholson", "Matthew O. Jackson"
-    ,"Matthew P. Walker", "Matthew S. Johnson", "Matthew Waller", "Matthew Weeks", "Matthew Weinzierl"
-    ,"Matthew Yu", "Matthias Doepke", "Matthias Egger", "Matthias Endres", "Matthias Grossglauser"
-    ,"Matthias H. Tsch\246p", "Matthias Lange", "Matthias Meyer", "Matthias Niessner", "Matthias Schonlau"
-    ,"Matthias Schwab", "Maureen Dowd", "Maureen E. Raymo", "Maurice Ptito", "Mauricio R. Delgado"
+    ,"Matthew E. Kahn", "Matthew Gentzkow", "Matthew Haag", "Matthew Hurles"
+    ,"Matthew J. Hart", "Matthew J. Salganik", "Matthew K. Nock", "Matthew Kimble"
+    ,"Matthew McGue", "Matthew O. Jackson"
+    ,"Matthew P. Walker", "Matthew S. Johnson", "Matthew Waller", "Matthew Weinzierl"
+    ,"Matthias Doepke", "Matthias Egger", "Matthias Grossglauser"
+    ,"Matthias H. Tsch\246p", "Matthias Meyer", "Matthias Niessner", "Matthias Schonlau"
+    ,"Maureen Dowd", "Maureen E. Raymo", "Maurice Ptito", "Mauricio R. Delgado"
     ,"Mauricio Tohen", "Max Abrahms", "Max Bazerman", "Max Norman"
-    ,"Max Pfeiffer", "Max Reuter", "Max Rose", "Max Tegmark", "Max Weiss"
+    ,"Max Pfeiffer", "Max Tegmark"
     ,"Max Welling", "Max Yates", "Maxwell Goldstein", "May Chen", "Maya Shankar"
-    ,"Maya Yamazaki", "Mayank Mishra", "Megan Cooke", "Megan Shanahan", "Megan Smith"
-    ,"Megan Twohey", "Mehdi Bennani", "Mehryar Mohri", "Mei Li", "Meike Bartels"
+    ,"Megan Smith"
+    ,"Megan Twohey", "Mehryar Mohri", "Mei Li", "Meike Bartels"
     ,"Melanie Davies", "Melanie Mitchell", "Melanie O\8217Leary", "Melanie Walsh", "Melinda Mills"
-    ,"Melissa A. Wilson", "Melissa Dell", "Melissa Hardy", "Melvin Johnson", "Melvyn B. Nathanson"
+    ,"Melissa A. Wilson", "Melissa Dell", "Melvin Johnson", "Melvyn B. Nathanson"
     ,"Menachem Kaiser", "Menachem Stern", "Menelas N. Pangalos", "Meng Jiang", "Meredith Ringel Morris"
     ,"Meredith Yeager", "Met Opera", "Mette Thomsen", "Mi Zhang", "Miao Hua"
-    ,"Michael A. Schneider", "Michael A. Sutton", "Michael A. Taylor", "Michael Allaby", "Michael B. Bracken"
+    ,"Michael A. Sutton", "Michael A. Taylor", "Michael Allaby", "Michael B. Bracken"
     ,"Michael B. Elowitz", "Michael B. Fossel", "Michael Bang Petersen", "Michael Boehnke", "Michael Bolin"
-    ,"Michael Bond", "Michael Bowling", "Michael Bronstein", "Michael Bunce", "Michael C. Frank"
+    ,"Michael Bond", "Michael Bronstein", "Michael C. Frank"
     , "Michael C. Neale", "Michael C. O\8217Donovan", "Michael C. Seto", "Michael Cantor"
-    ,"Michael Chang", "Michael Chung", "Michael Crossley", "Michael D. Fox", "Michael D. Rugg"
-    ,"Michael Daniels", "Michael Deakin", "Michael E. Goddard", "Michael E. Greenberg", "Michael E. Hochberg"
+    ,"Michael Chang", "Michael Crossley", "Michael D. Fox", "Michael D. Rugg"
+    ,"Michael Daniels", "Michael E. Goddard", "Michael E. Greenberg", "Michael E. Hochberg"
     ,"Michael Elad", "Michael Elowitz", "Michael Erard", "Michael Ettlinger", "Michael Frank"
-    ,"Michael Goddard", "Michael Greenstone", "Michael Gschwind", "Michael Hahn", "Michael Hauser"
+    ,"Michael Goddard", "Michael Greenstone", "Michael Gschwind", "Michael Hauser"
     ,"Michael Hornberger", "Michael Hout", "Michael Huemer", "Michael H\228usser", "Michael I. Jordan"
-    ,"Michael I. Norton", "Michael I. Posner", "Michael Inzlicht", "Michael J. Black", "Michael J. Joyner"
-    ,"Michael J. Mina", "Michael J. Spivey", "Michael J. Tarr", "Michael J. Thun", "Michael J. Welsh"
-    ,"Michael J. Wilkins", "Michael Kandel", "Michael Kearney", "Michael Kremer", "Michael Kuhn"
-    ,"Michael Kumhof", "Michael L. Littman", "Michael L. Tushman", "Michael Lappert", "Michael Levitt"
+    ,"Michael I. Norton", "Michael I. Posner", "Michael J. Black", "Michael J. Joyner"
+    ,"Michael J. Mina", "Michael J. Spivey", "Michael J. Tarr", "Michael J. Thun"
+    ,"Michael J. Wilkins", "Michael Kandel", "Michael Kearney", "Michael Kremer"
+    ,"Michael Kumhof", "Michael L. Littman", "Michael L. Tushman", "Michael Lappert"
     ,"Michael Lewis", "Michael Li", "Michael Littman", "Michael Lounsbury", "Michael Lynskey"
-    ,"Michael Macy", "Michael Maschler", "Michael Mathieu", "Michael McCloskey", "Michael Mitzenmacher"
+    ,"Michael Macy", "Michael Maschler", "Michael Mitzenmacher"
     ,"Michael Moritz", "Michael Moutoussis", "Michael Muthukrishna", "Michael Neale", "Michael O\8217Boyle"
-    ,"Michael O\8217Donovan", "Michael P. Snyder", "Michael Preuss", "Michael Ristow", "Michael Roden"
+    ,"Michael P. Snyder", "Michael Ristow", "Michael Roden"
     ,"Michael Rosenblum", "Michael Rubinstein", "Michael Rutter", "Michael S. Weisbach", "Michael Sheetz"
-    ,"Michael Specter", "Michael Stokes Paulsen", "Michael Stringer", "Michael Swanwick", "Michael T. Gabbett"
+    ,"Michael Specter", "Michael Stokes Paulsen", "Michael Swanwick", "Michael T. Gabbett"
     ,"Michael T. Hannan", "Michael Tomasello", "Michael Travisano", "Michael W. Clune", "Michael Wertheimer"
     ,"Michael Wigler", "Michael Zhang", "Michael von Gr\252nau", "Michal Irani", "Michal Kosinski"
-    ,"Michel Boivin", "Michel Georges", "Michel Lang", "Michel Poulain", "Michele K. Evans"
+    ,"Michel Boivin", "Michel Georges", "Michel Poulain", "Michele K. Evans"
     ,"Michele Knobel", "Michele Ramsay", "Michelle Chan", "Michelle Herman", "Michelle Kim"
     ,"Michelle LaRue", "Michelle Luciano", "Mich\232le Ramsay", "Microsoft Research", "Miguel A. L. Nicolelis"
-    ,"Miguel Bernardo", "Miguel Casas", "Miguel Delibes", "Mihaela van der Schaar", "Mihaly Csikszentmihalyi"
-    ,"Miia Kivipelto", "Mike Burrows", "Mike Darwin", "Mike Friedman", "Mike Markkula"
-    ,"Mike Paterson", "Mike Stoolmiller", "Mike Tomkies", "Mikel Artetxe", "Mikhail Sablin"
+    ,"Miguel Casas", "Miguel Delibes", "Mihaela van der Schaar", "Mihaly Csikszentmihalyi"
+    ,"Miia Kivipelto", "Mike Darwin", "Mike Markkula"
+    ,"Mike Paterson", "Mike Stoolmiller", "Mike Tomkies", "Mikhail Sablin"
     ,"Mikkel Thorup", "Mila Haugova", "Milan M. \262irkovi\263", "Milan Rufus", "Milan Vojnovic"
     ,"Miles A. Tinker", "Miles Hewstone", "Milo Urban", "Milos R. Popovic", "Milton Diamond"
-    ,"Min Gu", "Min Sun", "Min Xu", "Min Yang", "Min Zhuo"
-    ,"Ming C. Lin", "Ming Li", "Ming T. Tsuang", "Ming Tsuang", "Ming Yan"
+    ,"Min Gu", "Min Sun", "Min Xu", "Min Zhuo"
+    ,"Ming C. Lin", "Ming Li", "Ming T. Tsuang", "Ming Tsuang"
     ,"Mingxuan Wang", "Mingyan Liu", "Minh Nguyen", "Mira Murati", "Mirella Lapata"
-    ,"Miron Zuckerman", "Miroslav V\225lek", "Mitchell J. Nathan", "Mohamed Khamis", "Mohammad Azam Khan"
-    ,"Mohammad Ishaq", "Mohammad Norouzi", "Mohammad Saleh", "Mohammed Fazil", "Mohammed Madouh"
+    ,"Miron Zuckerman", "Miroslav V\225lek", "Mitchell J. Nathan", "Mohammad Azam Khan"
+    ,"Mohammad Saleh"
     ,"Molly Crockett", "Molly Przeworski", "Mona Diab", "Mona Lynch", "Moni Naor"
     ,"Monica Driscoll", "Monica Morell", "Monica S. Lam", "Monique M. B. Breteler", "Montgomery Slatkin"
     ,"Montserrat Garc\237a-Closas", "Mor Naaman", "Morgan Stanley", "Morris H. DeGroot", "Morris Moscovitch"
-    ,"Morten Johansen", "Morten Sorensen", "Morton H. Halperin", "Moses Charikar", "Mosharaf Chowdhury"
-    ,"Moshe Szyf", "Mostafa Abdou", "Moustapha Cisse", "Moxie Marlinspike", "Mrinal Kalakrishnan"
-    ,"Muhammad Ghous", "Muhammad Shahzad", "Muin J. Khoury", "Munir Pirmohamed", "Murielle Bochud"
-    ,"Murray Shanahan", "Mustafa Suleyman", "Myrna M. Weissman", "N. Asokan", "N. Graham"
-    ,"N. Gregory Mankiw", "Na Hu", "Na Luo", "Nachoem Wijnberg", "Naftali Tishby"
-    ,"Nakul Verma", "Nambury S. Raju", "Nan Laird", "Nan Lin", "Nancy A. Moran"
+    ,"Morten Sorensen", "Morton H. Halperin", "Moses Charikar", "Mosharaf Chowdhury"
+    ,"Moshe Szyf", "Moxie Marlinspike", "Mrinal Kalakrishnan"
+    ,"Muin J. Khoury", "Munir Pirmohamed", "Murielle Bochud"
+    ,"Murray Shanahan", "Mustafa Suleyman", "Myrna M. Weissman", "N. Asokan"
+    ,"N. Gregory Mankiw", "Nachoem Wijnberg", "Naftali Tishby"
+    ,"Nambury S. Raju", "Nan Laird", "Nan Lin", "Nancy A. Moran"
     ,"Nancy Adler", "Nancy Bayley", "Nancy C. Andreasen", "Nancy Fulda", "Nancy J. Cox"
     ,"Nancy Kanwisher", "Nancy L. Pedersen", "Nancy L. Segal", "Nancy Pedersen", "Nancy Qian"
-    ,"Nancy Wang", "Nando de Freitas", "Naoki Murata", "Naoki Sato", "Naomi Habib"
-    ,"Naomi Matsumoto", "Naomi R. Wray", "Naomi Wray", "Nat Friedman", "Natalia Ponomareva"
-    ,"Nathan A. Fox", "Nathan Brody", "Nathan Lambert", "Nathan W. Pyle", "Nathan Ward"
+    ,"Nancy Wang", "Nando de Freitas", "Naoki Sato", "Naomi Habib"
+    ,"Naomi R. Wray", "Naomi Wray", "Nat Friedman"
+    ,"Nathan A. Fox", "Nathan Brody", "Nathan W. Pyle"
     ,"Nathaniel David", "Nathaniel Roberts", "Nathaniel Weyl", "National Academies of Sciences", "Naveed Sattar"
-    ,"Navjot Kaur", "Navjot Singh", "Neal L. Benowitz", "Neal Stephenson", "Neale Mahoney"
+    ,"Navjot Singh", "Neal L. Benowitz", "Neal Stephenson", "Neale Mahoney"
     ,"Neil Malhotra", "Neil Perry", "Neil Risch", "Neil Robertson", "Neil Sloane"
     ,"Neil Small", "Neil Weste", "Nell Greenfieldboyce", "Nelson Cowan", "Nelson Goodman"
     ,"Nenad Sestan", "New York Times", "Nicholas A. Christakis", "Nicholas Bloom", "Nicholas Christakis"
-    ,"Nicholas Evans", "Nicholas Fernando", "Nicholas G. Martin", "Nicholas Graham", "Nicholas Gray"
+    ,"Nicholas Evans", "Nicholas G. Martin", "Nicholas Graham", "Nicholas Gray"
     ,"Nicholas H. Barton", "Nicholas Humphrey", "Nicholas J. Wareham", "Nicholas J. White", "Nicholas Johnson"
-    ,"Nicholas Nicastro", "Nicholas Padilla", "Nicholas Polson", "Nicholas Schwab", "Nicholas Trainor"
+    ,"Nicholas Nicastro", "Nicholas Polson", "Nicholas Trainor"
     ,"Nicholas Wareham", "Nicholas Wheeler", "Nick Barton", "Nick Black", "Nick Chater"
-    ,"Nick Craddock", "Nick Fortugno", "Nick Montfort", "Nick Morgan", "Nick Walton"
+    ,"Nick Craddock", "Nick Montfort", "Nick Morgan", "Nick Walton"
     ,"Nicky Best", "Nicola Clayton", "Nicola Persico", "Nicolai Rubinstein", "Nicolas Perrin"
-    ,"Nicole Boivin", "Nicole Graf", "Nicole Lazar", "Nicole Pratt", "Nicole Schupf"
+    ,"Nicole Boivin", "Nicole Lazar", "Nicole Schupf"
     ,"Nicole Soranzo", "Nigel Paneth", "Nigel R. Franks", "Nigel Slater", "Nigel Stocks"
-    , "Nikhil Naik", "Nikhil Tandon", "Niklaus Wirth", "Nikolai Fyodorovich Fyodorov"
-    ,"Nikolaos Makris", "Nikolaos Papanikolopoulos", "Nikolaos Pappas", "Nikolaus Rajewsky", "Nikolay Karpov"
+    , "Nikhil Tandon", "Niklaus Wirth", "Nikolai Fyodorovich Fyodorov"
+    ,"Nikolaos Papanikolopoulos", "Nikolaos Pappas", "Nikolaus Rajewsky"
     ,"Nilanjan Chatterjee", "Nilay Patel", "Nils Henriksson", "Nils Lid Hjort", "Nina G. Jablonski"
-    ,"Nina Singh", "Nina Wedell", "Ning Lu", "Ning Zhang"
+    ,"Nina Singh", "Nina Wedell", "Ning Lu"
     ,"Nir Baram", "Nir Barzilai", "Nir Eyal", "Nir Friedman", "Nir Shavit"
     ,"Niren Murthy", "Nita G. Forouhi", "Noah A. Rosenberg", "Noah Carl", "Noah Fierer"
-    ,"Noah Jones", "Nobuo Sasaki", "Nobuyuki Sato", "Nolan Miller", "Nora D. Volkow"
+    ,"Noah Jones", "Nobuyuki Sato", "Nolan Miller", "Nora D. Volkow"
     ,"Nora S. Newcombe", "Norbert Benecke", "Norbert Schwarz", "Norbert Wiener", "Norman F. Maier"
-    ,"Norman Hammond", "Norman Hardy", "Norman Jouppi", "Norman McQuown", "Norman P. Jouppi"
+    ,"Norman Hammond", "Norman Jouppi", "Norman McQuown", "Norman P. Jouppi"
     ,"Norman R. F. Maier", "Norman Sartorius", "Norman Thomas di Giovanni", "Norwood Russell Hanson", "Novo Nordisk"
-    ,"No\233mie Elhadad", "Nupur Lala", "Nuria Oliver", "Nutrition Reviews", "Ofer Dekel"
+    ,"No\233mie Elhadad", "Nupur Lala", "Nuria Oliver", "Nutrition Reviews"
     ,"Oh You Pretty Things", "Ola Hansson", "Olaf Blanke", "Olaf Sporns", "Olav Dalgard"
     ,"Olav Sorenson", "Ole Henrik Magga", "Oleg Sushkov", "Olga Russakovsky"
-    ,"Oliver Grimm", "Oliver Heaviside", "Oliver Martinez", "Oliver Zhang", "Olivia Johnson"
-    ,"Olivier Fran\231ois", "Olivier Klein", "Olle H\228ggstr\246m", "Olof Johansson", "Olufunmilayo I. Olopade"
-    ,"Omar Agha", "Omar Cortes", "Omar Wasow", "Onur G\252nt\252rk\252n", "Open Science Collaboration"
+    ,"Oliver Heaviside", "Olivia Johnson"
+    ,"Olivier Fran\231ois", "Olivier Klein", "Olle H\228ggstr\246m", "Olufunmilayo I. Olopade"
+    ,"Omar Agha", "Omar Wasow", "Onur G\252nt\252rk\252n", "Open Science Collaboration"
     ,"Ophelia Deroy", "Ophir Klein", "Oren Etzioni", "Oriol Vinyals", "Orrin Devinsky"
     ,"Oscar Kempthorne", "Oskar van Deventer", "Oystein Sorensen", "P. A. P. Moran"
     ,"P. C. Mahalanobis", "P. Eline Slagboom", "P. N. Suganthan", "P22 Type Foundry", "Pablo Kuri-Morales"
-    ,"Pablo Villalobos", "Pak Chung Sham", "Pak Sham", "Pallab Ghosh", "Palwasha Khan"
+    ,"Pablo Villalobos", "Pak Chung Sham", "Pak Sham", "Pallab Ghosh"
     ,"Pamela A. Silver", "Pamela B. Davis", "Pamela Herd", "Pamela McCorduck", "Pamela Sklar"
-    ,"Pan Wei", "Pan Zhang", "Panayiota Poirazi", "Pang Yao", "Pankaj Patel"
+    ,"Panayiota Poirazi", "Pankaj Patel"
     ,"Pankaj Sharma", "Panos Deloukas", "Paola Giuliano", "Paola Sebastiani", "Paolo Boffetta"
-    ,"Paolo Fusar-Poli", "Parag Pathak", "Paras Jain", "Pardis C. Sabeti", "Paresh Dandona"
+    ,"Paolo Fusar-Poli", "Parag Pathak", "Pardis C. Sabeti", "Paresh Dandona"
     ,"Paris Buttfield-Addison", "Parker Barnes", "Parker Hill", "Partha Ghosh", "Parthasarathy Ranganathan"
-    ,"Pascal Boyer", "Pascal Vincent", "Pascale Fung", "Pascaline Dupas", "Patricia A. Reuter-Lorenz"
+    ,"Pascal Boyer", "Pascale Fung", "Pascaline Dupas", "Patricia A. Reuter-Lorenz"
     ,"Patricia Coogan", "Patricia Devine", "Patricia H. Miller", "Patricia J. Bauer", "Patricia L. Dudley"
     ,"Patricia M. Clancy", "Patricia Michie", "Patricia Moore", "Patricia T. Michie", "Patricio Saavedra"
-    ,"Patrick Baud", "Patrick Bolton", "Patrick Collison", "Patrick D. Wall", "Patrick E. McGovern"
-    ,"Patrick Esser", "Patrick F. Sullivan", "Patrick Fournier", "Patrick J. Curran", "Patrick J. McGrath"
-    ,"Patrick J. Morris", "Patrick J. Stover", "Patrick Kline", "Patrick Kruger", "Patrick Leahy"
-    ,"Patrick Markey", "Patrick Maynard Stuart Blackett", "Patrick McClure", "Patrick McDaniel", "Patrick McGorry"
-    , "Patrick Phillips", "Patrick Reed", "Patrick Thiran", "Patrick Wyatt"
-    ,"Patrik Magnusson", "Pattie Maes", "Paul A. David", "Paul A. Johnson", "Paul A. Samuelson"
-    ,"Paul B. Baltes", "Paul Barham", "Paul Christiano", "Paul Covington", "Paul D. Adams"
+    ,"Patrick Baud", "Patrick Bolton", "Patrick Collison", "Patrick D. Wall"
+    ,"Patrick Esser", "Patrick F. Sullivan", "Patrick Fournier", "Patrick J. Curran"
+    ,"Patrick J. Morris", "Patrick J. Stover", "Patrick Kline"
+    ,"Patrick Maynard Stuart Blackett", "Patrick McClure", "Patrick McDaniel", "Patrick McGorry"
+    , "Patrick Phillips", "Patrick Thiran", "Patrick Wyatt"
+    ,"Patrik Magnusson", "Pattie Maes", "Paul A. David", "Paul A. Samuelson"
+    ,"Paul B. Baltes", "Paul Christiano"
     ,"Paul E. Meehl", "Paul E. Peterson", "Paul F. Lazarsfeld", "Paul Fussell", "Paul G. Kwiat"
     ,"Paul Glasziou", "Paul Grieco", "Paul H. Nitze", "Paul Irwing", "Paul J. Heald"
     ,"Paul J. LeBlanc", "Paul Krugman", "Paul L. Harris", "Paul M. Ridker", "Paul M. Romer"
     ,"Paul Milgrom", "Paul Nyquist", "Paul P. Glasziou", "Paul R. Jones", "Paul Resnick"
-    ,"Paul Rozin", "Paul S. Appelbaum", "Paul S. Freemont", "Paul Samuelson", "Paul Sedille"
+    ,"Paul Rozin", "Paul S. Appelbaum", "Paul S. Freemont", "Paul Samuelson"
     ,"Paul Smolensky", "Paul Stamets", "Paul Syverson", "Paul Thagard", "Paul Thomas Young"
     ,"Paul Tough", "Paul Veyne", "Paul Vitanyi", "Paul W. Brand", "Paul W. Ewald"
     ,"Paul W. Franks", "Paul Webley", "Paul Weindling", "Paul van Geert", "Paul van Oorschot"
-    ,"Paula R. Pietromonaco", "Paula Smith", "Paulien Hogeweg", "Pauline Smith", "Paulo Shakarian"
-    ,"Pavel A. Pevzner", "Pavel Drozd", "Peder Mortensen", "Pedro Domingos", "Pedro Henrique Martins"
-    ,"Pedro Mercado", "Pedro Sanchez", "Peer Bork", "Peggy J. Kleinplatz", "Pei-Chun Shih"
-    ,"Peng Chen", "Peng Cheng", "Peng Lin", "Peng Qi", "Peng Shi"
-    ,"Peng Sun", "Peng Tee Khaw", "Peng Wu", "Peng Zhao", "Peng Zhou"
+    ,"Paula R. Pietromonaco", "Paulien Hogeweg", "Pauline Smith", "Paulo Shakarian"
+    ,"Pavel A. Pevzner", "Peder Mortensen", "Pedro Domingos"
+    ,"Pedro Sanchez", "Peer Bork", "Peggy J. Kleinplatz"
+    ,"Peng Shi"
+    ,"Peng Tee Khaw", "Peng Zhao", "Peng Zhou"
     ,"Penn State University", "Penny Gordon-Larsen", "Perdita Barran", "Perminder Sachdev", "Persi Diaconis"
     ,"Pete Hatemi", "Peter Arcidiacono", "Peter B. Medawar", "Peter Beattie", "Peter C. B. Phillips"
     ,"Peter C. Fishburn", "Peter C. G\248tzsche", "Peter Craig", "Peter D. Eimas", "Peter Dayan"
     ,"Peter Donnelly", "Peter E. Hart", "Peter Eisenman", "Peter F. Buckley", "Peter Franks"
     ,"Peter Gacs", "Peter Godfrey-Smith", "Peter Goodhand", "Peter Grassberger", "Peter H. Rossi"
     ,"Peter H. Schonemann", "Peter Hagoort", "Peter Hajek", "Peter J. Bentley", "Peter J. Boettke"
-    ,"Peter J. Campbell", "Peter J. Denning", "Peter J. Rentfrow", "Peter J. Richerson", "Peter J. Wagner"
-    ,"Peter Jaros", "Peter K. Gregersen", "Peter K. Hatemi", "Peter Klatsky", "Peter Kun"
+    ,"Peter J. Denning", "Peter J. Rentfrow", "Peter J. Richerson", "Peter J. Wagner"
+    ,"Peter Jaros", "Peter K. Gregersen", "Peter K. Hatemi", "Peter Klatsky"
     ,"Peter M. Kogge", "Peter M. Lansdorp", "Peter M. Neumann", "Peter M. Visscher", "Peter McGuffin"
-    ,"Peter McLeod", "Peter N. Devreotes", "Peter Naur", "Peter Norvig", "Peter Nowak"
+    ,"Peter N. Devreotes", "Peter Naur", "Peter Norvig"
     ,"Peter Palese", "Peter Pistanek", "Peter Propping", "Peter Richtarik", "Peter Riederer"
     ,"Peter S. Bearman", "Peter Sheridan Dodds", "Peter Shor", "Peter St George-Hyslop", "Peter Stansky"
-    ,"Peter Straub", "Peter Szatmari", "Peter T. Campbell", "Peter T. Fox", "Peter T. Leeson"
-    ,"Peter Thiel", "Peter Todd", "Peter Wade", "Peter Watts", "Peter Winkler"
-    ,"Peter Wonka", "Peter Wu", "Peter Zajac", "Peter de Jonge", "Petr Beckmann"
+    ,"Peter Straub", "Peter Szatmari", "Peter T. Fox", "Peter T. Leeson"
+    ,"Peter Thiel", "Peter Todd", "Peter Wade", "Peter Winkler"
+    ,"Peter Wonka", "Peter Zajac", "Peter de Jonge", "Petr Beckmann"
     ,"Petra Moser", "Pew Research Center", "Peyman Milanfar", "Phil Lee", "Philip  L. De Jager"
     ,"Philip A. Vernon", "Philip Asherson", "Philip Awadalla", "Philip Ball", "Philip De Jager"
     ,"Philip E. Tetlock", "Philip E. Vernon", "Philip J. Davis", "Philip K. Maini", "Philip Kraft"
     ,"Philip L. De Jager", "Philip Mansfield", "Philip Sabin", "Philip Scheltens"
-    ,"Philip Winston", "Philip Yancey", "Philip Zhao", "Philipp Kanske", "Philipp Koehn"
+    ,"Philip Winston", "Philip Yancey", "Philipp Kanske", "Philipp Koehn"
     ,"Philippe Autier", "Philippe Charlier", "Philippe Ciais", "Philippe Flajolet", "Philippe Froguel"
     ,"Philippe Kruchten", "Phillip A. Sharp", "Phyllis Chesler", "Pierre Baldi", "Pierre Desrochers"
     ,"Pierre Pinson", "Pierre-Simon Laplace", "Pierre-Yves Oudeyer", "Pieter Abbeel", "Pietro De Camilli"
     ,"Pietro Perona", "Pinchas Cohen", "Planet Money", "Polina Anikeeva"
     , "Pontiano Kaleebu", "Pontus Skoglund", "Pony Preservation Project"
-    , "Poul-Henning Kamp", "Pradeep Dubey", "Pradeep Sharma", "Pranab Bardhan"
-    ,"Preslav Nakov", "Price V. Fishback", "Priya Krishna", "Przemyslaw Prusinkiewicz", "Psychiatric Genomics Consortium"
-    ,"Pushmeet Kohli", "Pushpak Bhattacharyya", "Qi Cao", "Qi Dong", "Qi Guo"
-    ,"Qi Sun", "Qi Tian", "Qi Zhou", "Qi Zhu", "Qian Liu"
-    ,"Qian Qin", "Qian Tang", "Qian Zhang", "Qian Zhao", "Qiang Du"
-    ,"Qiang Li", "Qiang Shen", "Qiang Yang", "Qiao Hu", "Qin Zhang"
-    ,"Qingyun Wang", "Quan Gan", "Quan Yuan", "Quinn McNemar", "Quoc V. Le"
+    , "Poul-Henning Kamp", "Pradeep Dubey", "Pranab Bardhan"
+    ,"Preslav Nakov", "Price V. Fishback", "Przemyslaw Prusinkiewicz", "Psychiatric Genomics Consortium"
+    ,"Pushmeet Kohli", "Pushpak Bhattacharyya", "Qi Dong", "Qi Guo"
+    ,"Qi Tian", "Qian Liu"
+    ,"Qian Tang", "Qian Zhang", "Qiang Du"
+    ,"Qiang Li", "Qiang Yang"
+    ,"Quinn McNemar", "Quoc V. Le"
     ,"R. A. Fisher", "R. A. Lafferty", "R. A. McConnell", "R. A. Radford", "R. B. Braithwaite"
     ,"R. E. Peterson", "R. G. Collingwood", "R. J. Mical", "R. Kent Dybvig", "R. Knight"
     ,"R. L. Glass", "R. L. Gregory", "R. L. Mills", "R. L. Plackett", "R. M. May"
@@ -3327,317 +4925,315 @@ authorWpLinkDB = setLike
     ,"R. Stanley Williams", "R. Travis Osborne", "R. W. Brockett", "R. Watts", "Rachel Barney"
     ,"Rachel Batterham", "Rachel Bernstein", "Rachel Laudan", "Rachelle S. Doody", "Rachid Guerraoui"
     ,"Radha Poovendran", "Rae Silver", "Rafael Salas", "Rafael de Cabo", "Raffi Khatchadourian"
-    ,"Raghu Rajan", "Ragnar Bjarnason", "Raheem Beyah", "Rahul Desikan", "Rahul Gupta"
-    ,"Rahul Joshi", "Rahul Sarpeshkar", "Raja Mukherjee", "Rajeev Motwani", "Rajesh P. N. Rao"
-    ,"Rajiv Sharma", "Ralph A. Bagnold", "Ralph C. Merkle", "Ralph Hertwig", "Ralph L. Sacco"
+    ,"Raghu Rajan", "Raheem Beyah", "Rahul Desikan", "Rahul Gupta"
+    ,"Rahul Joshi", "Rahul Sarpeshkar", "Rajeev Motwani", "Rajesh P. N. Rao"
+    ,"Ralph A. Bagnold", "Ralph C. Merkle", "Ralph Hertwig", "Ralph L. Sacco"
     ,"Ralph Rugoff", "Ralph V. L. Hartley", "Ralph W. Hull", "Ramesh Karri", "Ramesh Menon"
-    ,"Ramesh Raskar", "Ramesh Sitaraman", "Ramon Reyes", "Ran Tao", "Ran Tian"
-    ,"Ranajit Chakraborty", "Randal Burns", "Randall Brown", "Randall Collins", "Randall Munroe"
-    ,"Randall W. Engle", "Randi Hutter Epstein", "Randy Gomez", "Randy L. Buckner", "Ranveer Chandra"
+    ,"Ramesh Raskar", "Ramesh Sitaraman", "Ramon Reyes", "Ran Tao"
+    ,"Ranajit Chakraborty", "Randal Burns", "Randall Collins", "Randall Munroe"
+    ,"Randall W. Engle", "Randi Hutter Epstein", "Randy L. Buckner", "Ranveer Chandra"
     ,"Raphael Koster", "Rapha\235l Li\233geois", "Raquel E. Gur", "Raquel Fern\225ndez", "Raquel Gur"
-    ,"Raquel Urtasun", "Rasmus Kleis Nielsen", "Rasmus Larsen", "Raul Gonzalez", "Ravi Gupta"
+    ,"Raquel Urtasun", "Rasmus Kleis Nielsen", "Ravi Gupta"
     ,"Ravi Kalhan", "Ravishankar Iyer", "Ray Bradbury", "Ray Bull", "Ray Kurzweil"
     ,"Ray L. Birdwhistell", "Ray Monk", "Rayhan Asat", "Raymond B. Cattell", "Raymond E. Fancher"
-    , "Raymond J. Dolan", "Raymond J. Mooney", "Raymond Mooney", "Raymond Palmer"
+    , "Raymond J. Dolan", "Raymond J. Mooney", "Raymond Mooney"
     ,"Raymond S. Nickerson", "Raymond Walters", "Raza Muhammad", "Razib Khan", "Rebecca A. Hubbard"
     ,"Rebecca Andridge", "Rebecca D. Jackson", "Rebecca Diamond", "Rebecca Goldstein", "Rebecca Landa"
-    ,"Rebecca Redfern", "Rebecca Saxe", "Rebecca Shiner", "Rebecca Sims", "Rebecca Struthers"
-    ,"Rebecca Surman", "Rebecca W. Rimel", "Rebecca Walsh", "Rebecca Willett", "Regina Barzilay"
-    ,"Regina G. Ziegler", "Regina James", "Reid Hoffman", "Reiji Suzuki", "Reiko Tomii"
-    ,"Reinhard Wilhelm", "Reinhardt M\248bjerg Kristensen", "Reinhold Schmidt", "Reka Nagy", "Remi Gribonval"
-    ,"Ren Ng", "Rene Hurlemann", "Rene J. Dubos", "Rene Vidal", "Renee Johnson"
+    ,"Rebecca Saxe", "Rebecca Sims", "Rebecca Struthers"
+    ,"Rebecca Surman", "Rebecca W. Rimel", "Rebecca Willett", "Regina Barzilay"
+    ,"Regina G. Ziegler", "Reid Hoffman", "Reiko Tomii"
+    ,"Reinhard Wilhelm", "Reinhardt M\248bjerg Kristensen", "Remi Gribonval"
+    ,"Ren Ng", "Rene Hurlemann", "Rene J. Dubos", "Renee Johnson"
     ,"Ren\233 J. Dubos", "Ren\233 S. Kahn", "Ren\233 Veenstra", "Reuben Hersh", "Reuven Gal"
     ,"Rex Jung", "Reza Malekzadeh", "Rich Sutton", "Richard A. Friedman", "Richard A. Gardner"
-    ,"Richard A. Harshman", "Richard A. Jensen", "Richard A. Miller", "Richard A. Posner", "Richard A. Weinberg"
-    ,"Richard Andrew", "Richard Baraniuk", "Richard Bonneau", "Richard Bruggeman", "Richard C. Trembath"
+    ,"Richard A. Harshman", "Richard A. Jensen", "Richard A. Posner", "Richard A. Weinberg"
+    ,"Richard Baraniuk", "Richard Bonneau", "Richard Bruggeman"
     ,"Richard D. Arvey", "Richard Danzig", "Richard Delgado", "Richard Dobson", "Richard Doll"
     ,"Richard E. Boyatzis", "Richard E. Carey", "Richard E. Lenski", "Richard E. Mayer", "Richard E. Nisbett"
     ,"Richard E. Snow", "Richard E. Tremblay", "Richard Everett", "Richard Feynman"
-    ,"Richard G. Baraniuk", "Richard G. Frank", "Richard Gibbons", "Richard H. Thaler", "Richard Hamming"
-    ,"Richard Hanania", "Richard Ho", "Richard J. Davidson", "Richard J. Haier", "Richard J. Hatchett"
+    ,"Richard G. Baraniuk", "Richard G. Frank", "Richard H. Thaler", "Richard Hamming"
+    ,"Richard Hanania", "Richard J. Davidson", "Richard J. Haier", "Richard J. Hatchett"
     ,"Richard J. Lipton", "Richard J. Murnane", "Richard J. Rose", "Richard J. Samuels", "Richard J. Shaw"
-    ,"Richard Jozsa", "Richard K. Wilson", "Richard Kronick", "Richard L. Pyle", "Richard L. Solomon"
+    ,"Richard Jozsa", "Richard K. Wilson", "Richard Kronick", "Richard L. Solomon"
     ,"Richard Landes", "Richard Lathe", "Richard Li", "Richard Liu", "Richard Lynn"
     ,"Richard M. Karp", "Richard M. Myers", "Richard Maudsley", "Richard N. Aslin", "Richard N. Holdaway"
-    ,"Richard O. Duda", "Richard P. Bentall", "Richard P. Ebstein", "Richard P. Feynman", "Richard P. Lifton"
+    ,"Richard O. Duda", "Richard P. Bentall", "Richard P. Ebstein", "Richard P. Lifton"
     ,"Richard Peto", "Richard S. Bird", "Richard S. Cooper", "Richard S. Sutton", "Richard Sandford"
     ,"Richard Schmalensee", "Richard Villems", "Richard W. Grant", "Richard W. Hamming", "Richard W. Murray"
     ,"Richard W. Wrangham", "Richard Wiseman", "Richard Zeckhauser", "Richard Zemel"
-    ,"Richie Poulton", "Rick A. Kittles", "Rick Dale", "Rick Kittles", "Rik Vandenberghe"
-    ,"Rishi Sharma", "Risto Miikkulainen", "Rita Patel", "Roald Dahl", "Rob M. van Dam"
+    ,"Richie Poulton", "Rick A. Kittles", "Rick Kittles"
+    ,"Rishi Sharma", "Risto Miikkulainen", "Roald Dahl", "Rob M. van Dam"
     ,"Rob Reich", "Rob Stein", "Robb Willer", "Robert A. Baker", "Robert A. Baron"
     ,"Robert A. Bjork", "Robert A. Brightman", "Robert A. Edwards", "Robert A. Gordon", "Robert A. Millikan"
-    ,"Robert A. Scott", "Robert A. Wild", "Robert B. Cialdini", "Robert B. Darnell", "Robert B. Wallace"
+    ,"Robert A. Scott", "Robert A. Wild", "Robert B. Cialdini", "Robert B. Darnell"
     ,"Robert Baldwin", "Robert Bjork", "Robert Brandon", "Robert Bringhurst", "Robert Brustein"
     ,"Robert C. Allen", "Robert C. Barber", "Robert C. Edgar", "Robert C. Elston", "Robert C. Green"
     ,"Robert C. Nichols", "Robert C. Thompson", "Robert C. Wilson", "Robert Cardona", "Robert Cialdini"
-    ,"Robert D. Gibbons", "Robert Desimone", "Robert Doyle", "Robert E. Bixby", "Robert E. Emery"
+    ,"Robert D. Gibbons", "Robert Desimone", "Robert E. Bixby", "Robert E. Emery"
     ,"Robert F. Krueger", "Robert Feldman", "Robert Frank", "Robert Gaskins", "Robert Gerber"
-    ,"Robert Gerlai", "Robert Greenfield", "Robert H. Brower", "Robert Harcourt", "Robert Harry Socolow"
-    ,"Robert Hobbs", "Robert Irvine", "Robert J. Aumann", "Robert J. Gordon", "Robert J. Harvey"
+    ,"Robert Gerlai", "Robert Greenfield", "Robert H. Brower", "Robert Harry Socolow"
+    ,"Robert Hobbs", "Robert Irvine", "Robert J. Aumann", "Robert J. Gordon"
     ,"Robert J. LaLonde", "Robert J. MacCoun", "Robert J. Nemiroff", "Robert J. Shiller", "Robert J. Sternberg"
     ,"Robert Kaestner", "Robert Kanigel", "Robert Kleinberg", "Robert Kolker"
     ,"Robert Krulwich", "Robert Kurzban", "Robert L. Forward", "Robert L. Linn", "Robert L. Paarlberg"
     ,"Robert L. Sack", "Robert L. Spitzer", "Robert L. Thorndike", "Robert Langer"
-    ,"Robert Leeper", "Robert Lerner", "Robert M. Bond", "Robert M. Hauser", "Robert M. May"
+    ,"Robert Leeper", "Robert Lerner", "Robert M. Hauser", "Robert M. May"
     ,"Robert M. Solow", "Robert M. Thorndike", "Robert M. Yerkes", "Robert Maier", "Robert Mankoff"
     ,"Robert Martinson", "Robert Meier", "Robert Metcalfe", "Robert Mullins", "Robert P. Abelson"
-    ,"Robert Plomin", "Robert R. Sears", "Robert Ralston", "Robert Root-Bernstein"
-    ,"Robert Rudolf", "Robert S. Rosenson", "Robert S. Woodworth", "Robert Schlaifer", "Robert Schweitzer"
+    ,"Robert Plomin", "Robert R. Sears", "Robert Root-Bernstein"
+    ,"Robert S. Rosenson", "Robert S. Woodworth", "Robert Schlaifer"
     ,"Robert Scoble", "Robert Seamans", "Robert Slimbach", "Robert Stickgold", "Robert T. Knight"
     ,"Robert T. Pennock", "Robert Tibshirani", "Robert W. Brooks", "Robert W. Cox", "Robert W. McCarley"
-    ,"Robert W. Williams", "Robert Whelan", "Robert Wiblin", "Robert Wishart", "Robert \214stling"
+    ,"Robert Whelan", "Robert Wishart", "Robert \214stling"
     ,"Roberta Sinatra", "Roberto Azevedo", "Roberto Car", "Roberto Cipolla", "Roberto Colom"
     ,"Roberto Esposito", "Roberto Toro", "Robin Carhart-Harris", "Robin Goldstein", "Robin Hanson"
     ,"Robin Haring", "Robin Lovell-Badge", "Robin M. Murray", "Robin Saikia", "Robin Young"
-    , "Robyn Forbes", "Rochelle Buffenstein", "Roderic Broadhurst", "Rodney L. Lowman"
-    ,"Roger B. Myerson", "Roger Broughton", "Roger C. Schank", "Roger Carpenter", "Roger D. Cone"
+    , "Rochelle Buffenstein", "Rodney L. Lowman"
+    ,"Roger B. Myerson", "Roger C. Schank", "Roger Carpenter", "Roger D. Cone"
     ,"Roger G. Barker", "Roger Lewin", "Roger N. Shepard", "Roger R. Schell", "Roger T. Hanlon"
-    ,"Roger Wattenhofer", "Rohan Gunaratna", "Rohan Taylor", "Rohit Prakash", "Rohit Varma"
+    ,"Roger Wattenhofer", "Rohan Gunaratna", "Rohit Varma"
     ,"Roland G. Fryer", "Roland R. Griffiths", "Rolf Dobelli", "Roman Kotov", "Ron Milo"
-    ,"Ron Rosenbaum", "Ronald A. Fisher", "Ronald A. Howard", "Ronald C. Kessler", "Ronald Davis"
+    ,"Ron Rosenbaum", "Ronald A. Fisher", "Ronald A. Howard", "Ronald C. Kessler"
     ,"Ronald Duncan", "Ronald J. Williams", "Ronald K. Siegel", "Ronald Kessler", "Ronald Kim"
     , "Ronald L. Simons", "Ronald Rogowski", "Ronald S. Burt", "Ronald S. Wilson"
-    ,"Ronald W. Davis", "Ronen Eldan", "Ronen Segev", "Rong Zhang", "Ronin Network"
-    ,"Ronke Olabisi", "Rory Collins", "Rosalind Picard", "Rosalind Raine", "Rose Andrew"
-    ,"Roshan Cools", "Roshan Rao", "Ross Goodwin", "Ross J. Baldessarini", "Ross L. Prentice"
-    ,"Ross Levine", "Ross Taylor", "Ross Wightman", "Roula Khalaf", "Roy Baumeister"
+    ,"Ronald W. Davis", "Ronen Eldan", "Rong Zhang", "Ronin Network"
+    ,"Ronke Olabisi", "Rory Collins", "Rosalind Picard", "Rosalind Raine"
+    ,"Roshan Cools", "Ross Goodwin", "Ross J. Baldessarini", "Ross L. Prentice"
+    ,"Ross Levine", "Roula Khalaf", "Roy Baumeister"
     ,"Roy F. Baumeister", "Roy H. Campbell", "Roy M. Anderson", "Roy Pea", "Rudolf Arnheim"
-    ,"Rudolf Fehrmann", "Rudolf Uher", "Rudolph E. Tanzi", "Rudyard Kipling", "Rui Xu"
-    ,"Ruixiang Zhang", "Ruma Falk", "Rumena Bu\382arovska", "Rune Jacobsen", "Ruslan Salakhutdinov"
+    ,"Rudolf Fehrmann", "Rudolf Uher", "Rudolph E. Tanzi", "Rudyard Kipling"
+    ,"Ruixiang Zhang", "Ruma Falk", "Rumena Bu\382arovska", "Ruslan Salakhutdinov"
     ,"Russ Altman", "Russel J. Reiter", "Russell A. Poldrack", "Russell Coleman"
-    ,"Russell Lande", "Russell Roberts", "Russell Spears", "Russell Thomson", "Ruth Armstrong"
-    ,"Ruth E. Ley", "Ruth Faden", "Ruth Johnson", "Ruth M. J. Byrne", "Ruth Mace"
-    ,"Ruth Nussinov", "Ruth O\8217Hara", "Ruth Shonle Cavan", "Ruut Veenhoven", "Ryan Bradley"
+    ,"Russell Lande", "Russell Roberts", "Russell Spears", "Ruth Armstrong"
+    ,"Ruth E. Ley", "Ruth Faden", "Ruth M. J. Byrne", "Ruth Mace"
+    ,"Ruth Nussinov", "Ruth O\8217Hara", "Ruth Shonle Cavan", "Ruut Veenhoven"
     ,"Ryan Dancey", "Ryan Espiritu", "Ryan Gallagher", "Ryan Henderson", "Ryan Holiday"
     ,"Ryan Julian", "Ryan Sullivan", "Ryusuke Hikawa", "Ryuta Kawashima", "Ryuzo Yanagimachi"
-    ,"R\252diger Fahlenbrach", "S. Alexandra Burt", "S. E. Harris", "S. Kumar", "S. W. Lewis"
-    ,"Saahil Jain", "Sabine Fuss", "Sachin Kumar", "Sachin Ravi", "Sadek Wahba"
-    ,"Sagar Shah", "Sahib Singh", "Sahil Patel", "Salil Vadhan", "Salim Yusuf"
-    ,"Sally Satel", "Salman Avestimehr", "Sam Altman", "Sam Blackwell", "Sam Dodge"
+    ,"R\252diger Fahlenbrach", "S. Alexandra Burt", "S. E. Harris", "S. Kumar"
+    ,"Sabine Fuss", "Sadek Wahba"
+    ,"Sagar Shah", "Sahib Singh", "Salil Vadhan", "Salim Yusuf"
+    ,"Sally Satel", "Salman Avestimehr", "Sam Altman"
     ,"Sam Gross", "Sam Kean", "Sam Kwong", "Sam Mercer", "Sam Peltzman"
     , "Samantha Watson", "Sami Haddadin", "Samir Arora", "Samir Saba"
     ,"Samuel A. Stouffer", "Samuel D. Gosling", "Samuel Ginn", "Samuel Gosling", "Samuel J. Holmes"
     ,"Samuel L. Braunstein", "Samuel L. Smith", "Samuel R. Buss", "Samuel S. Kortum"
-    ,"Samuel S. Wineburg", "Samuel T. Cohen", "Samy Bengio", "Sana Amanat", "Sandeep Singh"
+    ,"Samuel S. Wineburg", "Samuel T. Cohen", "Samy Bengio", "Sana Amanat"
     ,"Sander Greenland", "Sander van der Linden", "Sandra Scarr", "Sandra Weintraub", "Sandu Popescu"
-    ,"Sang-Won Park", "Sanghamitra Mohanty", "Sanja Fidler", "Sanjay Asthana", "Sanjay Ghemawat"
-    ,"Sanjay Jain", "Sanjay Srivastava", "Sanjeev Arora", "Santosh Vempala"
+    ,"Sanghamitra Mohanty", "Sanja Fidler", "Sanjay Asthana", "Sanjay Ghemawat"
+    ,"Sanjay Jain", "Sanjay Srivastava", "Santosh Vempala"
     ,"Sapna Maheshwari", "Sara A. Solla", "Sara Garcia", "Sara M. Lewis", "Sara Moreira"
-    ,"Sara Seager", "Sarah A. Tishkoff", "Sarah Byford", "Sarah Chen", "Sarah E. Anderson"
+    ,"Sara Seager", "Sarah A. Tishkoff", "Sarah Byford"
     ,"Sarah Ennis", "Sarah Haider", "Sarah Henderson", "Sarah Jeong", "Sarah Kreps"
     ,"Sarah Lindsay", "Sarah Mathew", "Sarah Otto", "Sarah Wild"
     ,"Sarah York", "Sarah-Jayne Blakemore", "Sarit Kraus", "Sarnoff A. Mednick", "Satinder Singh"
-    ,"Satoshi Iizuka", "Satoshi Matsuoka", "Satoshi Nakamoto", "Satya Nadella", "Saul Perlmutter"
-    ,"Saul Rosenzweig", "Saurabh Sinha", "Saurabh Tiwary", "Sayan Ghosh", "Sayantan Das"
-    ,"Scale AI", "Scott Aaronson", "Scott E. Fahlman", "Scott Heiner"
-    ,"Scott Johnston", "Scott Keeney", "Scott Mahlke", "Scott McCoy", "Scott O. Lilienfeld"
+    ,"Satoshi Matsuoka", "Satoshi Nakamoto", "Satya Nadella", "Saul Perlmutter"
+    ,"Saul Rosenzweig", "Saurabh Sinha", "Sayantan Das"
+    ,"Scale AI", "Scott Aaronson", "Scott E. Fahlman"
+    ,"Scott Keeney", "Scott Mahlke", "Scott McCoy", "Scott O. Lilienfeld"
     ,"Scott Pelley", "Scott Shannon", "Scott Small", "Scott W. Brady", "Seamus Heaney"
-    ,"Sean Bell", "Sean F. Reardon", "Sean M. Carroll", "Sean M. Ryan", "Sean Mayes"
-    ,"Sean O\8217Keeffe", "Sean Patterson", "Sean Stevens", "Sebastian Brather", "Sebastian Deffner"
-    ,"Sebastian Deterding", "Sebastian Thrun", "Sebastien Bubeck", "Sebastien Lefebvre", "Sekar Kathiresan"
-    ,"Sendhil Mullainathan", "Seon-Young Kim", "Seonghyeon Kim", "Sepp Hochreiter", "Serena Chen"
+    ,"Sean F. Reardon", "Sean M. Carroll", "Sean Mayes"
+    ,"Sean Patterson", "Sean Stevens", "Sebastian Brather", "Sebastian Deffner"
+    ,"Sebastian Deterding", "Sebastian Thrun", "Sebastien Bubeck", "Sekar Kathiresan"
+    ,"Sendhil Mullainathan", "Sepp Hochreiter", "Serena Chen"
     ,"Serge Belongie", "Sergei Guriev", "Sergey Brin", "Sergey Gavrilets", "Sergey Koren"
     ,"Sergey Malitsky", "Sergey Markov", "Sergey Melnikov", "Sergey Titov", "Sergio Boixo"
-    ,"Sergio Casas", "Sergio Della Sala", "Sergio Guadarrama", "Seth Godin", "Seth Lloyd"
+    ,"Sergio Della Sala", "Sergio Guadarrama", "Seth Godin", "Seth Lloyd"
     ,"Seth Roberts", "Sewall Wright", "Seymour Papert", "Shadi Sadr", "Shafi Goldwasser"
-    ,"Shaker Ahmed", "Sham Kakade", "Shamsul Huda", "Shan Dong", "Shan Wei"
-    ,"Shane Legg", "Shane McCarthy", "Shang Yang", "Shang-Hua Teng", "Shanshan Huang"
+    ,"Sham Kakade", "Shamsul Huda"
+    ,"Shane Legg", "Shane McCarthy", "Shang-Hua Teng"
     ,"Shaomeng Wang", "Sharon Begley", "Sharon N. DeWitte", "Shaun Purcell", "Shawn Bayern"
-    ,"Sheila McIlraith", "Sheldon C. Reed", "Shelley L. Berger", "Shelly Flagel", "Shen Li"
-    ,"Sheng Liu", "Sheng Wang", "Sheri Fink", "Sherry Glied"
-    ,"Sherry Shi", "Sherwin Rosen", "Shih-Chii Liu", "Shih-Fu Chang"
+    ,"Sheila McIlraith", "Sheldon C. Reed", "Shelley L. Berger", "Shelly Flagel"
+    ,"Sheng Liu", "Sheri Fink", "Sherry Glied"
+    ,"Sherwin Rosen", "Shih-Chii Liu", "Shih-Fu Chang"
     ,"Shih-Jen Hwang", "Shinji Higuchi", "Shinya Hasegawa", "Shirley Ho", "Shirley Wu"
-    ,"Shirly Pinto", "Shivendra Singh", "Shlomo Benartzi", "Shlomo Moran", "Sholto Douglas"
-    ,"Shoukhrat Mitalipov", "Shuai Peng", "Shuai Zhang", "Shuai Zhao", "Shuang Zhao"
-    ,"Shubham Agarwal", "Shuchi Chawla", "Shuo Wang", "Shwetak Patel", "Si Si"
+    ,"Shirly Pinto", "Shlomo Benartzi", "Shlomo Moran", "Sholto Douglas"
+    ,"Shoukhrat Mitalipov", "Shuai Zhao", "Shuang Zhao"
+    ,"Shuchi Chawla", "Shuo Wang", "Shwetak Patel"
     ,"Siddhartha Mukherjee", "Sidney Hemming", "Siegfried Bernfeld", "Silvia Paracchini", "Simin Liu"
     ,"Simine Vazire", "Simon Akam", "Simon Baron-Cohen", "Simon Campbell", "Simon Colton"
-    ,"Simon E. Fisher", "Simon Fishel", "Simon Grimm", "Simon G\228chter", "Simon Karlsson"
-    ,"Simon Kelner", "Simon Kirby", "Simon Lovestone", "Simon Tong", "Simone Bianco"
-    ,"Simone Pika", "Simone Rossi", "Sing Bing Kang", "Siobhan Roberts", "Soham Ghosh"
+    ,"Simon E. Fisher", "Simon Fishel", "Simon G\228chter"
+    ,"Simon Kelner", "Simon Lovestone", "Simon Tong", "Simone Bianco"
+    ,"Simone Pika", "Simone Rossi", "Sing Bing Kang", "Siobhan Roberts"
     ,"Sohini Ramachandran", "Solomon E. Asch", "Song-Chun Zhu", "Sonia Shah", "Sonya Williams"
     ,"Sopan Deb", "Sophia Ananiadou", "Sophia Frangou", "Sophie von Stumm", "Soumen Chakrabarti"
-    ,"Soumya Raychaudhuri", "Soung Chang Liew", "Sourav Chatterjee", "Souvik Ghosh", "Spectrum 10K"
-    ,"Spencer Heath", "Spyros Makridakis", "Sreenivasa Murthy", "Sri Lakshmi", "St. Clair McKelway"
-    ,"Stacey B. Gabriel", "Stacey Gabriel", "Staffan Burenstam Linder", "Stan Boutin", "Stan Nelson"
-    ,"Stanislas Dehaene", "Stanislav Andreski", "Stanislav Morozov", "Stanislaw Jastrzebski", "Stanislaw Lem"
+    ,"Soumya Raychaudhuri", "Soung Chang Liew", "Sourav Chatterjee", "Spectrum 10K"
+    ,"Spencer Heath", "Spyros Makridakis", "Sri Lakshmi", "St. Clair McKelway"
+    ,"Stacey B. Gabriel", "Stacey Gabriel", "Staffan Burenstam Linder", "Stan Boutin"
+    ,"Stanislas Dehaene", "Stanislav Andreski", "Stanislaw Jastrzebski", "Stanislaw Lem"
     ,"Stanis\322aw Lem", "Stanley A. Mulaik", "Stanley Coren", "Stanley L. Engerman", "Stanley M. Garn"
-    ,"Stanley Reiter", "Stanley Schachter", "Stanley Zammit", "Stanton A. Glantz", "Stefan Bucher"
-    ,"Stefan Johansson", "Stefan R. Bornstein", "Stefan Schaal", "Stefan Szeider", "Stefan Thurner"
-    ,"Stefan Wachter", "Stefan Wurster", "Stefan Zary", "Stefania Serafin", "Stefanie Stantcheva"
-    ,"Stefano DellaVigna", "Stefano Ugolini", "Steffen Schmidt", "Stella Chen", "Stephan Collishaw"
+    ,"Stanley Reiter", "Stanley Schachter", "Stanton A. Glantz", "Stefan Bucher"
+    ,"Stefan R. Bornstein", "Stefan Schaal", "Stefan Szeider", "Stefan Thurner"
+    ,"Stefan Wurster", "Stefan Zary", "Stefania Serafin", "Stefanie Stantcheva"
+    ,"Stefano DellaVigna", "Stefano Ugolini", "Steffen Schmidt", "Stephan Collishaw"
     ,"Stephan Lewandowsky", "Stephan Ripke", "Stephan Zipfel", "Stephanie Forrest", "Stephanie J. London"
     ,"Stephanie Lin", "Stephanie Lopez", "Stephen Ansolabehere", "Stephen C. Stearns"
     ,"Stephen Ceci", "Stephen E. Epstein", "Stephen E. Fienberg", "Stephen E. Harris"
-    ,"Stephen Franks", "Stephen G. Waxman", "Stephen Hsu", "Stephen J. Ceci", "Stephen J. Elledge"
-    ,"Stephen J. O\8217Brien", "Stephen J. Roberts", "Stephen J. Simpson", "Stephen J. Wright", "Stephen L. Carter"
+    ,"Stephen G. Waxman", "Stephen Hsu", "Stephen J. Ceci", "Stephen J. Elledge"
+    ,"Stephen J. O\8217Brien", "Stephen J. Simpson", "Stephen J. Wright", "Stephen L. Carter"
     ,"Stephen L. Macknik", "Stephen LaBerge", "Stephen Laurence", "Stephen M. Omohundro", "Stephen M. Stigler"
     ,"Stephen Machin", "Stephen Marche", "Stephen Meader", "Stephen O\8217Rahilly", "Stephen Pacala"
     ,"Stephen R. Palumbi", "Stephen Schaffer", "Stephen Spencer", "Stephen Stearns", "Stephen T. Ziliak"
     ,"Stephen V. Faraone", "Stephen W. Raudenbush", "Stephen W. Scherer", "Stephen Wolfram", "Stevan J. Arnold"
-    ,"Steve Blank", "Steve Hoffmann", "Steve Horvath", "Steve Jurvetson", "Steve Malone"
-    ,"Steve Olson", "Steve O\8217Brien", "Steve Ramirez", "Steve Rayner", "Steve Yegge"
-    ,"Steven A. Frank", "Steven Bakker", "Steven D. Hollon", "Steven D. Levitt", "Steven D\8217Hondt"
+    ,"Steve Blank", "Steve Hoffmann", "Steve Horvath", "Steve Jurvetson"
+    ,"Steve Ramirez", "Steve Rayner", "Steve Yegge"
+    ,"Steven A. Frank", "Steven D. Hollon", "Steven D. Levitt", "Steven D\8217Hondt"
     ,"Steven E. Hyman", "Steven E. Nissen", "Steven Farber", "Steven G. Krantz", "Steven G. Vandenberg"
     ,"Steven Gangestad", "Steven H. Strogatz", "Steven Hsu", "Steven Hyman", "Steven J. Knapp"
-    ,"Steven L. Salzberg", "Steven Laureys", "Steven Levy", "Steven Lin", "Steven Liu"
+    ,"Steven L. Salzberg", "Steven Laureys", "Steven Levy", "Steven Lin"
     ,"Steven M. Paul", "Steven N. Blair", "Steven N. Goodman", "Steven N. S. Cheung", "Steven Pinker"
     ,"Steven Reich", "Steven W. Gangestad", "Steven Wheelwright", "Steven Wiltshire", "Stewart Payne"
     ,"Stijn Van Nieuwerburgh", "Stuart Carlson", "Stuart Cheshire", "Stuart E. Dreyfus", "Stuart J. Ritchie"
-    ,"Stuart Rogers", "Studio Khara", "Stylianos E. Antonarakis", "Sue Biggins", "Sue Gardner"
-    ,"Sue Pedersen", "Suhas Diggavi", "Suji Kim", "Sujit Dey", "Sukhdeep Singh"
-    ,"Sultan Mehmood", "Sumio Watanabe", "Sumit Jain", "Sunghyun Cho", "Sunil K. Ahuja"
+    ,"Studio Khara", "Stylianos E. Antonarakis", "Sue Biggins", "Sue Gardner"
+    ,"Sue Pedersen", "Suhas Diggavi", "Sujit Dey", "Sukhdeep Singh"
+    ,"Sumio Watanabe", "Sumit Jain", "Sunghyun Cho", "Sunil K. Ahuja"
     ,"Suresh Naidu", "Surya Ganguli", "Susan Anderson", "Susan Athey", "Susan C. Alberts"
     ,"Susan C. Baker", "Susan E. Gathercole", "Susan E. Jackson", "Susan E. Mayer", "Susan Golombok"
     ,"Susan M. Wolf", "Susan Martin", "Susan Nolen-Hoeksema", "Susan Redline", "Susan Smalley"
     ,"Susan Stepney", "Susan T. Fiske", "Susan Thomas", "Susan Whitfield-Gabrieli", "Susan Y. Bookheimer"
     ,"Susana Martinez-Conde", "Susannah Cahalan", "Suzana Herculano-Houzel", "Suzanne Bakken", "Svante P\228\228bo"
     ,"Sven Pettersson", "Svenn Torgersen", "Sy Montgomery", "Sylvia Wassertheil-Smoller", "S\233bastien Bubeck"
-    ,"S\233bastien Rouault", "S\248ren Brunak", "T. C. Schneirla", "T. Douglas Price", "T. Hayashi"
+    ,"S\248ren Brunak", "T. C. Schneirla", "T. Douglas Price", "T. Hayashi"
     ,"T. J. Hamblin", "T. Lewis", "T. Rado", "T. W. Chaundy", "T. W. Robbins"
-    ,"Tad Friend", "Tadayoshi Kohno", "Taha Yasseri", "Taissa S. Hauser", "Takahiro Ogawa"
-    ,"Takahiro Suzuki", "Takao Suzuki", "Takashi Abe", "Takashi Gojobori", "Takashi Shinohara"
+    ,"Tad Friend", "Tadayoshi Kohno", "Taha Yasseri", "Taissa S. Hauser"
+    ,"Takashi Abe", "Takashi Gojobori"
     ,"Takayuki Ito", "Takuro Yamashita", "Tali Sharot", "Tamara Berg", "Tamer Ba\351ar"
-    ,"Tamsin Ford", "Tan Yu", "Tanja Schultz", "Tanya Khovanova", "Tao Li"
-    ,"Tao Liu", "Tao Qin", "Tao Sheng", "Tao Yang", "Tao Zhu"
-    ,"Tara Javidi", "Tariq Ahmad", "Tariq Ali", "Tarjinder Singh", "Tarun Khanna"
+    ,"Tamsin Ford", "Tan Yu", "Tanja Schultz", "Tanya Khovanova"
+    ,"Tao Qin", "Tao Sheng", "Tao Yang"
+    ,"Tara Javidi", "Tariq Ahmad", "Tariq Ali"
     ,"Tatiana Foroud", "Tatjana Rundek", "Tatsuo Tanaka", "Taylor Stevens", "Teck-Hua Ho"
-    ,"Ted Kaehler", "Ted Nettelbeck", "Teddy Seidenfeld", "Teng Li", "Tengfei Shi"
-    ,"Terah Lyons", "Terence Tao", "Teresa Amabile", "Teresa Wilson", "Terrence J. Sejnowski"
+    ,"Ted Kaehler", "Ted Nettelbeck", "Teddy Seidenfeld", "Teng Li"
+    ,"Terah Lyons", "Terence Tao", "Teresa Amabile", "Terrence J. Sejnowski"
     ,"Terrie E. Moffitt", "Terrie Moffitt", "Terry Allen Winograd", "Terry Castle", "Terry Gaasterland"
     ,"Terry Winograd", "Tetsuo Najita", "Tetsuya Takahashi", "Thad Starner", "Thalia C. Eley"
     ,"The Associated Press", "The British Psychological Society", "The Express Tribune", "The Harris Poll", "The Metropolitan Opera"
     ,"The Modern House", "The New York Times", "The Onion", "The Public Domain Review", "The Royal Swedish Academy of Sciences"
     ,"Theodore C. Schneirla", "Theodore Caplow", "Theodore Groves", "Theodore P. Hill", "Theodore X. Barber"
     ,"Theodore von K\225rm\225n", "Theodosius Dobzhansky", "Thom Holwerda", "Thomas A. DiPrete", "Thomas A. Guglielmo"
-    ,"Thomas A. Rando", "Thomas A. Wadden", "Thomas Blanchet", "Thomas Bourgeron", "Thomas Braun"
-    ,"Thomas Buckley", "Thomas C. Edwards", "Thomas Crook", "Thomas Dietterich", "Thomas Duffield"
-    ,"Thomas E. Martin", "Thomas E. Moore", "Thomas E. Nichols", "Thomas Eisner", "Thomas Erdbrink"
-    ,"Thomas Espeseth", "Thomas Falconer", "Thomas G. Dietterich", "Thomas G. Dunn", "Thomas Gilovich"
-    ,"Thomas Hills", "Thomas Hoffman", "Thomas Hofmann", "Thomas Huang", "Thomas I. Miller"
-    ,"Thomas J. Bouchard", "Thomas J. Carew", "Thomas Jefferson", "Thomas J\248rgensen", "Thomas K. Landauer"
+    ,"Thomas A. Rando", "Thomas Blanchet", "Thomas Bourgeron", "Thomas Braun"
+    ,"Thomas Buckley", "Thomas C. Edwards", "Thomas Dietterich"
+    ,"Thomas E. Moore", "Thomas E. Nichols", "Thomas Eisner", "Thomas Erdbrink"
+    ,"Thomas Espeseth", "Thomas G. Dietterich", "Thomas Gilovich"
+    ,"Thomas Hills", "Thomas Hofmann", "Thomas Huang", "Thomas I. Miller"
+    ,"Thomas J. Bouchard", "Thomas J. Carew", "Thomas Jefferson", "Thomas K. Landauer"
     ,"Thomas L. Griffiths", "Thomas Lancaster", "Thomas Leopold", "Thomas M. Cover", "Thomas M. Klap\246tke"
-    ,"Thomas Mueller", "Thomas Nagel", "Thomas Neumann", "Thomas O\8217Rourke"
+    ,"Thomas Nagel", "Thomas Neumann"
     ,"Thomas Paine", "Thomas R. Gingeras", "Thomas S. Dee", "Thomas S. Huang", "Thomas S. Ray"
-    ,"Thomas Sch\228fer", "Thomas Warren", "Thomas Wisniewski", "Tian Li", "Tian Wu"
+    ,"Thomas Warren", "Tian Wu"
     ,"Tian Xia", "Tianyi Zhang", "Tie-Yan Liu", "Tiffany Stewart", "Tim Byrne"
     ,"Tim D. Spector", "Tim Ferriss", "Tim Finin", "Tim H. Clutton-Brock", "Tim Hesterberg"
-    ,"Tim Hutton", "Tim Kraska", "Tim O\8217Reilly", "Tim Roughgarden", "Tim Spector"
+    ,"Tim Kraska", "Tim O\8217Reilly", "Tim Roughgarden", "Tim Spector"
     ,"Tim Tully", "Timo Ewalds", "Timothy A. Salthouse", "Timothy Baldwin", "Timothy C. Bates"
     ,"Timothy C. Beers", "Timothy C. May", "Timothy D. Wilson", "Timothy F. Bresnahan", "Timothy Gowers"
-    ,"Timothy J. Bartik", "Timothy Jenkins", "Timothy Lillicrap", "Timothy M. Lenton", "Timothy R. Levine"
-    ,"Timothy Z. Keith", "Timur Kuran", "Tina Eliassi-Rad", "Tina Goldstein", "Tina Thompson"
-    ,"Tina Wang", "Ting Yao", "Ting Zhang", "Ting Zhao", "Tinglong Dai"
-    ,"Tingting Jiang", "Tobias Frere-Jones", "Toby Johnson", "Toby Murray", "Toby Ord"
-    ,"Todd D. Gould", "Todd K. Shackelford", "Todd Lencz", "Todd Shackelford", "Tom Boone"
+    ,"Timothy J. Bartik", "Timothy Lillicrap", "Timothy M. Lenton", "Timothy R. Levine"
+    ,"Timothy Z. Keith", "Timur Kuran", "Tina Eliassi-Rad", "Tina Goldstein"
+    ,"Ting Yao", "Tinglong Dai"
+    ,"Tobias Frere-Jones", "Toby Johnson", "Toby Ord"
+    ,"Todd D. Gould", "Todd K. Shackelford", "Todd Lencz", "Todd Shackelford"
     ,"Tom Bryan", "Tom Chadwick", "Tom DeMarco", "Tom Downey", "Tom Eccles"
     ,"Tom Goldstein", "Tom Hope", "Tom Jensen", "Tom Junod", "Tom Mes"
     ,"Tom Nicholas", "Tomas Chamorro-Premuzic", "Tomas Mikolov", "Tomas Olsson", "Tomaso Poggio"
-    ,"Tomasz Smole\324", "Tomi Rantam\228ki", "Tommaso Toffoli", "Tom\225\353 \268erm\225k", "Tong Sun"
+    ,"Tomi Rantam\228ki", "Tommaso Toffoli", "Tom\225\353 \268erm\225k", "Tong Sun"
     ,"Tony Lee", "Toomas Kivisild", "Tor D. Wager", "Torkel Klingberg", "Torsten Hoefler"
     ,"Torsten Persson", "Tourette Syndrome", "Tracy Packiam Alloway", "Travis Hirschi", "Trevor Darrell"
-    ,"Trevor Hastie", "Trevor W. Robbins", "Trisha Suppes", "Tristan Thrush", "Truman Lee Kelley"
-    ,"Trung Nguyen", "Trygve J. B. Hoff", "Tsukasa Yoshida", "Tuomas Sandholm", "Tyler Anbinder"
+    ,"Trevor Hastie", "Trevor W. Robbins", "Trisha Suppes", "Truman Lee Kelley"
+    ,"Trung Nguyen", "Trygve J. B. Hoff", "Tuomas Sandholm", "Tyler Anbinder"
     ,"Tyler Cowen", "Tyler Jacks", "Tyler Murray", "Tyrone D. Cannon", "U. S. Department of Justice"
     ,"Ufuk Akcigit", "Ulrich Kutschera", "Ulrich M\252ller", "Ulrich Preuss"
-    ,"Ulrich Schmidt", "Ulrich Trautwein", "Ulrike Schmidt", "Uma Ramakrishnan", "Umberto Eco"
+    ,"Ulrich Trautwein", "Ulrike Schmidt", "Uma Ramakrishnan", "Umberto Eco"
     ,"United States Commission on Civil Rights", "United States District Court Southern District of New York", "United States District Court for the Eastern District of Pennsylvania", "Unity Biotechnology", "Urho Kujala"
     ,"Uri Alon", "Uri Gneezy", "Uri Simonsohn", "Uri Zwick", "Urie Bronfenbrenner"
-    ,"Urs Egger", "Urs Fischbacher", "Ursula K. Le Guin", "Ursula M. Staudinger", "Ursula Rothlisberger"
-    ,"Uwe Scholz", "Uwe Sunde", "V. S. Sundar", "Vadim Borisov", "Vadim N. Gladyshev"
+    ,"Urs Fischbacher", "Ursula K. Le Guin", "Ursula M. Staudinger", "Ursula Rothlisberger"
+    ,"Uwe Scholz", "Uwe Sunde", "V. S. Sundar", "Vadim N. Gladyshev"
     ,"Vaibhav Mathur", "Valerie M. Weaver", "Valery N. Soyfer", "Valsamma Eapen"
     ,"Valter D. Longo", "Vaneet Aggarwal", "Vaughan R. Pratt", "Veena Kumari", "Vegard Skirbekk"
     ,"Venkatesh Rao", "Vera Demberg", "Vera Gorbunova", "Vera John-Steiner", "Vernon L. Smith"
-    ,"Vernon Williams", "Vernor Vinge", "Veronica Galvan", "Veselin Stoyanov", "Victor Chan"
-    ,"Victor Goertzel", "Victor Haghani", "Victor Shapiro", "Victor W. Turner", "Victoria Harrison"
-    ,"Victoria Leong", "Victoria Perez", "Victoria Stodden", "Vijay Pereira", "Vikash Kumar"
+    ,"Vernon Williams", "Vernor Vinge", "Veronica Galvan", "Victor Chan"
+    ,"Victor Goertzel", "Victor Haghani", "Victor Shapiro", "Victor W. Turner"
+    ,"Victoria Leong", "Victoria Perez", "Victoria Stodden", "Vijay Pereira"
     ,"Vinay Prasad", "Vince Calhoun", "Vincent Egan", "Vincent P. Crawford", "Vincent Savolainen"
-    ,"Vinod Khosla", "Vinod Kumar", "Vinod Vaikuntanathan", "Virginia Heffernan", "Virginia Kidd"
-    ,"Virginia Postrel", "Virpi Lummaa", "Vitalik Buterin", "Vitaly Shmatikov", "Vivek Kumar"
+    ,"Vinod Khosla", "Vinod Vaikuntanathan", "Virginia Heffernan", "Virginia Kidd"
+    ,"Virginia Postrel", "Virpi Lummaa", "Vitalik Buterin", "Vitaly Shmatikov"
     ,"Viviane Slon", "Vladimir Kim", "Vladimir Kramnik", "Vladimir Vapnik", "Vladlen Koltun"
     ,"W. Bentley MacLeod", "W. Bruce Croft", "W. Grant Dahlstrom", "W. Keith Campbell", "W. Patrick McCray"
     ,"W. R. Ashby", "W. Ross Ashby", "W. Tecumseh Fitch", "W. Timothy Garvey", "Wallace E. Oates"
-    ,"Walter Bodmer", "Walter C. Willett", "Walter Guerra", "Walter Isaacson", "Walter J. Ong"
+    ,"Walter Bodmer", "Walter C. Willett", "Walter Isaacson", "Walter J. Ong"
     ,"Walter Mischel", "Walter R. Dornberger", "Walter Scheidel", "Walter Sinnott-Armstrong", "Walter Y. Oi"
-    ,"Warner R. Schilling", "Warren Weaver", "Wei Bi", "Wei Dai", "Wei Fang"
-    ,"Wei Fu", "Wei Gan", "Wei Gao", "Wei Han", "Wei He"
-    ,"Wei Huang", "Wei Ji Ma", "Wei Lu", "Wei Wen"
-    ,"Wei Xiong", "Wei Xu", "Wei Yu", "Wei Zheng", "Weihua Zhang"
-    ,"Weinan E", "Wellcome Trust Case Control Consortium", "Wells Tower", "Wen Gao", "Wen Qin"
-    ,"Wen Shen", "Wen Sun", "Wen Wang", "Wen Xie", "Wen Zhou"
-    ,"Wenbo Wang", "Wendy B. Mendes", "Wendy Chung", "Wendy Johnson", "Wendy M. Williams"
+    ,"Warner R. Schilling", "Warren Weaver", "Wei Dai", "Wei Fang"
+    ,"Wei Gao", "Wei Han", "Wei He"
+    ,"Wei Ji Ma"
+    ,"Wei Xiong", "Wei Yu", "Weihua Zhang"
+    ,"Weinan E", "Wellcome Trust Case Control Consortium", "Wells Tower", "Wen Gao"
+    ,"Wen Shen", "Wen Wang", "Wen Zhou"
+    ,"Wendy B. Mendes", "Wendy Chung", "Wendy Johnson", "Wendy M. Williams"
     ,"Wendy Post", "Wendy S. Post", "Wendy Shang", "Wendy Slutske", "Wenjun Zeng"
     ,"Wenyuan Xu", "Wesley R. Elsberry", "Wiebke Arlt", "Wiebke Bleidorn", "Wilfred Reilly"
-    ,"Wilfrid Hodges", "Wilhelm Ketteler", "Will Kay", "Will Knight", "Will Martin"
-    ,"Will Storr", "Will Wilkinson", "Willard Van Orman Quine", "Willem H. Ouwehand", "Willem Hendrik Ouwehand"
+    ,"Wilfrid Hodges", "Wilhelm Ketteler", "Will Martin"
+    ,"Will Storr", "Willard Van Orman Quine", "Willem H. Ouwehand", "Willem Hendrik Ouwehand"
     ,"Willem Kuyken", "Willem M. de Vos", "William A. Roberts", "William B. Lawson", "William B. Provine"
-    ,"William Beauchamp", "William Beggs", "William Bennett Bean", "William Bracken", "William Bright"
-    ,"William Bunney", "William C. Roberts", "William Chow", "William Cusick", "William D. Hill"
+    ,"William Bennett Bean", "William Bracken"
+    ,"William Bunney", "William C. Roberts", "William Cusick"
     ,"William Dickens", "William Durden", "William E. Bunney", "William Easterly", "William F. Lamb"
-    ,"William Fithian", "William Flack", "William Foran", "William G. Durden", "William G. Hill"
+    ,"William Fithian", "William Foran", "William G. Durden", "William G. Hill"
     ,"William Gibson", "William H. McClain", "William H. McRaven", "William H. Press", "William H. Warren"
-    ,"William Harvey", "William Hirst", "William Iacono", "William Ickes", "William Isaac"
-    ,"William J. Brady", "William J. Broad", "William J. Calhoun", "William J. Dally", "William J. Dunn"
-    ,"William J. Gibbons", "William J. McGuire", "William James", "William K. Scott", "William L. Holland"
-    ,"William Langewiesche", "William Lowe Bryan", "William Maurice Ewing", "William Olson", "William O\8217Donohue"
-    ,"William R. Johnson", "William Revelle", "William S. Bush", "William S. Jewell"
+    ,"William Harvey", "William Iacono", "William Ickes", "William Isaac"
+    ,"William J. Brady", "William J. Broad", "William J. Dally", "William J. Dunn"
+    ,"William J. Gibbons", "William J. McGuire", "William James", "William L. Holland"
+    ,"William Langewiesche", "William Lowe Bryan", "William Maurice Ewing", "William O\8217Donohue"
+    ,"William R. Johnson", "William Revelle", "William S. Bush"
     ,"William Sealy Gosset", "William Shockley", "William T. Cefalu", "William T. Dickens", "William T. Freeman"
     ,"William Turton", "William W. Cohen", "William W. Seeley", "William Wang", "Wim E. Crusio"
     ,"Wim van den Brink", "Winfried Denk", "Winfried Rief", "Wing Suen", "Winston Wang"
-    ,"Wis\322awa Szymborska", "Wojciech Rytter", "Wojciech Zaremba", "Wolf Reik", "Wolfgang B\246hme"
-    ,"Wolfgang Hoenig", "Wolfgang Hoffmann", "Wolfgang Maier", "Wolfgang Pesendorfer", "Wolfgang Stroebe"
+    ,"Wis\322awa Szymborska", "Wojciech Rytter", "Wojciech Zaremba", "Wolf Reik"
+    ,"Wolfgang Hoffmann", "Wolfgang Maier", "Wolfgang Pesendorfer", "Wolfgang Stroebe"
     ,"Wolfgang Viechtbauer", "Wolfram Burgard", "Woo Suk Hwang", "Woo-Suk Hwang", "Wulfram Gerstner"
-    ,"Xavier Gabaix", "Xi Chen", "Xi Wang", "Xi Yin", "Xia Hu"
-    ,"Xia Li", "Xian Yang", "Xiang Chen", "Xiang Zhang"
-    ,"Xiao Feng", "Xiao Wang", "Xiao Xiao", "Xiao-Li Meng", "Xiaojie Wang"
-    , "Xiaoling Zhang", "Xiaoming Liu", "Xiaonan Zhang", "Xiaoou Tang"
-    ,"Xiaowei Li", "Xiaoxin Chen", "Xie Chen", "Xifeng Wu", "Xihong Lin"
-    ,"Xin Di", "Xin Huang", "Xin Jiang", "Xin Meng", "Xin Tong"
-    ,"Xin Yu", "Xin Zhang", "Xin Zhou", "Xing Sun", "Xinjun Zhang"
-    ,"Xinwen Zhu", "Xinyan Zhang", "Xinyi Xu", "Xinyu Zhang", "Xu Chen"
-    , "Xu Li", "Xu Shi", "Xu Sun", "Xuan Chen"
-    ,"Xuan Zang", "Xuedong Huang", "Xun Wang", "Yaacov Trope", "Yan Ding"
-    ,"Yan Li", "Yan Liang", "Yan Long", "Yan Lu", "Yang An"
-    ,"Yang Fu", "Yang Gao", "Yang Hu", "Yang Shi", "Yang Song"
-    ,"Yang Wu", "Yang You", "Yang Yue", "Yang Zhao", "Yang Zhou"
+    ,"Xavier Gabaix", "Xi Chen", "Xi Wang", "Xi Yin"
+    ,"Xian Yang", "Xiang Chen", "Xiang Zhang"
+    ,"Xiao Wang", "Xiao Xiao", "Xiao-Li Meng"
+    , "Xiaoming Liu", "Xiaoou Tang"
+    ,"Xiaowei Li", "Xie Chen", "Xifeng Wu", "Xihong Lin"
+    ,"Xin Di", "Xin Huang", "Xin Meng"
+    ,"Xin Yu", "Xin Zhang", "Xin Zhou"
+    ,"Xinwen Zhu", "Xinyan Zhang", "Xinyi Xu", "Xinyu Zhang"
+    , "Xu Shi"
+    ,"Xuan Zang", "Xuedong Huang", "Xun Wang", "Yaacov Trope"
+    ,"Yang Shi"
+    ,"Yang Wu", "Yang You"
     ,"Yaniv Altshuler", "Yaniv Erlich", "Yann LeCun", "Yannic Kilcher", "Yasheng Huang"
-    ,"Yasin Ozcan", "Yasuhiro Sato", "Yasuhiro Takeda", "Yasuo Kuniyoshi", "Ye Feng"
-    ,"Ye Xia", "Yee Whye Teh", "Yejin Choi", "Yi Ji"
-    ,"Yi Jiang", "Yi Ma", "Yi Mao", "Yi Rao", "Yi Shang"
-    ,"Yi Wang", "Yi Wei", "Yi Wen", "Yi Wu", "Yi Yu"
-    ,"Yi Zuo", "Yifan Xu", "Yihan Wang", "Yili Wu", "Yilin Fan"
-    ,"Yilin Yang", "Yiling Chen", "Yilu Wang", "Ying Gu"
-    ,"Ying Guo", "Ying Lu", "Ying Shan", "Ying Wu", "Ying Xu"
+    ,"Yasin Ozcan", "Yasuhiro Takeda"
+    ,"Yee Whye Teh", "Yejin Choi", "Yi Ji"
+    ,"Yi Jiang", "Yi Ma", "Yi Rao"
+    ,"Yi Wang", "Yi Wei", "Yi Wen", "Yi Yu"
+    ,"Yi Zuo"
+    ,"Yiling Chen"
+    ,"Ying Guo", "Ying Lu", "Ying Wu", "Ying Xu"
     ,"Ying Yang", "Ying Zhu", "Ying-Hui Fu", "Yingying Chen", "Yinsheng Wang"
-    ,"Yishan Wong", "Yiwei Zhang", "Yixuan Li", "Yoav Benjamini", "Yoav Shoham"
+    ,"Yishan Wong", "Yoav Benjamini", "Yoav Shoham"
     ,"Yoh Iwasa", "Yoichi Takahashi", "Yoji Enokido", "Yolanda Gil", "Yolanda Moses"
     ,"Yong Liu", "Yong Rui", "Yong Tan", "Yong Zhao", "Yonggang Huang"
     ,"Yonhap News Agency", "Yoshihiro Kawaoka", "Yoshiki Kuroda", "Yoshio Miki", "Yoshiyuki Tomino"
     ,"Yoshua Bengio", "Yossi Matias", "Young-Tae Chang", "Yu (Jeffrey) Hu"
-    ,"Yu Gu", "Yu Hu", "Yu Shi", "Yu Song"
-    ,"Yu Tian", "Yu Xie", "Yu Yamamoto", "Yuan Cao", "Yuan Chen"
+    ,"Yu Hu", "Yu Shi", "Yu Song"
+    ,"Yu Xie", "Yu Yamamoto", "Yuan Cao", "Yuan Chen"
     ,"Yuan Hao", "Yuan He", "Yuan Jiang", "Yuan Liang", "Yuan Xie"
-    ,"Yuan Yin", "Yuan-Tsong Chen", "Yudhanjaya Wijeratne", "Yue Li"
-    ,"Yue Shan", "Yue Wan", "Yue Yang", "Yufeng Zhang", "Yuhua Wang"
-    ,"Yuichi Shoda", "Yuji Ijiri", "Yuji Kato", "Yukiyasu Kamitani", "Yulia Kovas"
-    ,"Yulin Liu", "Yun Wang", "Yunfeng Liu", "Yuri Matiyasevich", "Yurii Nesterov"
-    ,"Yury Volkov", "Yusuke Matsui", "Yusuke Takahashi", "Yutaka Suzuki", "Yutaro Sugimoto"
+    ,"Yuan-Tsong Chen", "Yudhanjaya Wijeratne", "Yue Li"
+    ,"Yue Shan", "Yue Wan", "Yuhua Wang"
+    ,"Yuichi Shoda", "Yuji Ijiri", "Yukiyasu Kamitani", "Yulia Kovas"
+    ,"Yun Wang", "Yunfeng Liu", "Yuri Matiyasevich", "Yurii Nesterov"
     ,"Yutian Chen", "Yuval Elovici", "Yuval Peres", "Yuwei Li", "Yuwen Zhang"
-    ,"Yuxuan Zhang", "Yves Bertrand", "Yves Moreau", "Y\333ji Enokido", "Zachary Anderson"
-    ,"Zachary Charles", "Zachary Fisher", "Zaheer Abbas", "Zaida Luthey-Schulten", "Zehao Sun"
-    ,"Zellig S. Harris", "Zeng Tao", "Zenobia Jacobs", "Zenon Kulpa", "Zhao Chen"
-    ,"Zhao Song", "Zhao Xue", "Zhao Zhong", "Zhen Fan", "Zhen Tan"
-    ,"Zhendong Wang", "Zheng Cao", "Zheng Tian", "Zheng Yan", "Zheng Zhu"
-    ,"Zhengyou Zhang", "Zhi-Li Zhang", "Zhichao Li", "Zhihong Chen"
-    ,"Zhihui Wang", "Zhiping Weng", "Zhiwei Wang", "Zhiwu Lu", "Zhiyi Zhang"
-    ,"Zhou Ren", "Zhou Yu", "Zi Wang", "Zicheng Liu", "Zoe Kourtzi"
-    ,"Zoe R. Donaldson", "Zong Chen", "Zoubin Ghahramani", "Zuzana Pavelkov\225", "Zvi Galil"
+    ,"Yves Bertrand", "Yves Moreau", "Y\333ji Enokido"
+    ,"Zachary Fisher", "Zaida Luthey-Schulten"
+    ,"Zellig S. Harris", "Zenobia Jacobs", "Zenon Kulpa"
+    ,"Zhao Xue", "Zhen Fan", "Zhen Tan"
+    ,"Zhendong Wang", "Zheng Yan", "Zheng Zhu"
+    ,"Zhengyou Zhang", "Zhi-Li Zhang", "Zhihong Chen"
+    ,"Zhihui Wang", "Zhiping Weng", "Zhiwei Wang"
+    ,"Zhou Ren", "Zicheng Liu", "Zoe Kourtzi"
+    ,"Zoe R. Donaldson", "Zong Chen", "Zoubin Ghahramani", "Zvi Galil"
     ,"Zvi Griliches", "Zvika Brakerski", "\193d\225m Mikl\243si", "OpenAI", "Alexey Chervonenkis"
     ,"Ronald Coase", "Michael C. Jensen", "William H. Meckling", "John Langdon Down", "Darold A. Treffert"
     , "Andy Hertzfeld", "Ryan North", "Robert Crumb", "Aline Kominsky-Crumb", "Ralph Bakshi"
     , "Marvin Minsky", "Helen Keller", "Frederick Jelinek", "James P. Gordon", "Simon Rich"
-    , "Alexander Grothendieck", "Francois Duc De La Rochefoucauld", "Oskar Pfungst", "Kary B. Mullis"
+    , "Alexander Grothendieck", "Oskar Pfungst", "Kary B. Mullis"
     , "Dana Gioia", "Patrik K. E. Magnusson", "This American Life", "Mervyn O’Gorman", "Matthew Meselson"
     , "Jeffrey Snover", "Bennett Foddy", "Geoffrey Brock", "Dennis Sciama", "Hank Greely"
     , "Claudia Langenberg", "Patricia Briggs", "Julia Galef", "Guy Wetmore Carryl", "Woody Allen"
@@ -3645,8 +5241,8 @@ authorWpLinkDB = setLike
     , "Ted Chiang", "Bernard Greenberg", "Robert E. Peary", "Richard P. Gabriel", "Mary Lamb"
     , "Bulletin of the Atomic Scientists", "Taylor Swift", "Nick Land", "Garry Kasparov"
     , "Robert Penn Warren", "Jim Steinman", "Cristen Jennifer Willer", "Kenneth O. Stanley"
-    , "Robert J. Cava", "Zoe Laughlin", "Viktor Pelevin", "John Ousterhout", "Noam Shazeer"
-    , "Hans Uszkoreit", "Seneca", "Joe Biden", "Bill Watterson", "Leroy Lowe", "Fischer Black"
+    , "Zoe Laughlin", "Viktor Pelevin", "John Ousterhout", "Noam Shazeer"
+    , "Hans Uszkoreit", "Joe Biden", "Bill Watterson", "Leroy Lowe", "Fischer Black"
     , "Jason Shiga", "Philip Larkin", "Frederik Pohl", "Jayme Odgers", "Saul Bass", "Dominic Cummings"
     , "J. D. Trout", "Hideaki Anno", "Raymond Smullyan", "Clarence Zener", "Edward Luttwak"
     , "Anthony Powell", "Carlos Fuentes", "Kenneth Koch", "Takashi Murakami", "Fabrice Bellard"
@@ -3666,7 +5262,7 @@ authorWpLinkDB = setLike
     , "Lyman Spitzer", "Ethan Zuckerman", "Scott Adams", "Justin Wolfers", "Richard Palais", "Ken White"
     , "Reginald Bretnor", "Poul Anderson", "Hal Clement", "Alan E. Nourse", "Theodore Sturgeon"
     , "Jerry Pournelle", "Katherine MacLean", "James E. Gunn", "Larry Niven", "Jack Williamson"
-    , "John Brunner", "Harlan Ellison", "A. E. Stallings", "Richard Sharpe Shaver"
+    , "Harlan Ellison", "A. E. Stallings", "Richard Sharpe Shaver"
     , "Karl Sims", "C. S. Lewis", "Reed Albergotti", "Hyman G. Rickover", "Alain de Benoist"
     , "Ken Perlin", "Martin J. Lercher", "Richard Fateman", "World Bank Group", "Adrian Hon"
     , "Aslak Tveito", "A. A. Markov", "Greg Lynn", "Fred Cohen", "Sam Harris", "J. Michael Straczynski", "John Clute"
@@ -3678,9 +5274,9 @@ authorWpLinkDB = setLike
     , "Pauline Grosjean", "Dilek Hakkani-Tür", "Rick Rubin", "Winthrop Kellogg", "Edwin H. Land", "Daphna Joel", "Yael Niv"
     , "Adam Kilgarriff", "A. Michael Noll", "Richard R. Nelson", "Andy Greenberg", "Kathy Schick", "Nicholas Toth", "Robert Gallo"
     , "Erving Goffman", "Garrett Birkhoff", "Daniel M. Russell", "Andrea Califano", "Abby F. Dernburg", "Emily B. Fox"
-    , "Patrick D. Hsu", "Thomas Kalil", "Shana O. Kelley", "Anna Kreshuk", "Tim Mitchison", "Stephen R. Quake", "Leila Takayama"
+    , "Patrick D. Hsu", "Shana O. Kelley", "Anna Kreshuk", "Tim Mitchison", "Stephen R. Quake", "Leila Takayama"
     , "Anthony Atala", "Alfred Hitchcock", "Cary Grant", "Eva Marie Saint", "Wilse B. Webb", "Kawase Hasui"
-    , "Charles M. Dollar", "Emil Wolf", "Parth Shah", "Meghan O'Rourke", "David Seetapun", "Aniruddh D. Patel"
+    , "Charles M. Dollar", "Emil Wolf", "Meghan O'Rourke", "David Seetapun", "Aniruddh D. Patel"
     , "James B. Potash", "Jean-Jacques Laffont", "Robert D. Hare", "Anthony Bourdain", "Ross J. Anderson"
     , "Primo Levi", "Stuart Woolf", "Arnold B. Bakker", "Justine Tunney", "Jens Hoffmann", "Stanislav Drobyshevsky"
     , "Galit Shmueli", "Robert Mitchell Lindner", "The Daily Telegraph", "Max More", "David Roundy", "Chris Callison-Burch"
@@ -3705,14 +5301,14 @@ authorWpLinkDB = setLike
     , "Gary McGraw", "Liisa Keltikangas-Järvinen", "fnnch", "Philipp Holliger", "Zbigniew Herbert", "Branko Grünbaum"
     , "Bali Pulendran", "Yascha Mounk", "Peter B. Andrews", "Marty Golubitsky", "Volker Haucke", "Stanisław Ulam"
     , "Edward H. Clarke", "Ghislaine Dehaene-Lambertz", "Greg Turk", "Leonardo de Moura", "Google", "Jacy Reese Anthis"
-    , "Ulric Neisser", "Leila Chatti", "Bo Burnham", "Daniele Macuglia", "Morteza Dehghani", "Richard Creath"
-    , "Nadine Dupérré", "Danica Kragic", "Aude Billard", "Thierry Depaulis", "Jorge Nuno Silva", "Eddie Duggan", "David Parlett"
+    , "Ulric Neisser", "Leila Chatti", "Bo Burnham", "Daniele Macuglia", "Richard Creath"
+    , "Nadine Dupérré", "Danica Kragic", "Aude Billard", "Thierry Depaulis", "Jorge Nuno Silva", "David Parlett"
     , "Bertram Gawronski", "Fei-Fei Li", "Euan Ashley", "John A. Long", "Elga Mark-Kurik",  "Per E. Ahlberg"
-    , "Roger Jones", "Kate Trinajstic", "Hervey M. Cleckley", "May Berenbaum"
+    , "Kate Trinajstic", "Hervey M. Cleckley", "May Berenbaum"
     , "Alfred Bester", "Martyn Thomas", "Nina Vasan", "Max H. Bazerman", "William Yang Wang", "Larry Tesler", "Peter J. Huber"
     , "Greg Corrado", "Philip Wheelwright", "Cristian Canton Ferrer", "Ian Kershaw", "David Samuel Margoliouth"
     , "Peter Filkins", "Marta Serra-Garcia", "Martin Fleming", "Barry Mazur", "Weiqi Zhang", "Guy L. Steele"
-    , "Carlos M. Herrera", "William Fleeson", "Matt Levine", "Andrew Sullivan", "Anne Helen Petersen"
+    , "Carlos M. Herrera", "William Fleeson", "Andrew Sullivan", "Anne Helen Petersen"
     , "Richard A. Howard", "George H. Estabrooks", "Danny Hillis", "David L. Waltz", "Margaret E. Roberts"
     , "Solomon Messing", "Katha Pollitt", "Dai Mahou Touge", "Irina Blok", "Dwarkesh Patel", "Karol Hausman", "Andy Zeng"
     , "William Sims Bainbridge", "Kat Rosenfield", "M. Anthony Lewis", "Giorgio Parisi", "Arthur Machen", "Dan Tawfik"
@@ -3723,4 +5319,41 @@ authorWpLinkDB = setLike
     , "A. Douglas Stone", "Steven Girvin", "Logan Wright", "Edward Adelson", "Pawan Sinha", "Michelle Monje"
     , "Michael Freedman", "Paul L. McEuen", "Don Norman", "Liang Zhao", "Jane C. Ginsburg", "Martyn Amos"
     , "David Eisenberg", "Michael Kubovy", "Dean W. Ball", "Suchir Balaji", "Margaret Mead", "Lillian Schlissel"
-    , "Antonia Lloyd-Jones", "Edward C. Tolman", "Lance Fortnow", "Levent Alpöge"]
+    , "Antonia Lloyd-Jones", "Edward C. Tolman", "Lance Fortnow", "Levent Alpöge"
+    , "Aaron Rupar", "Alain de Botton", "Alex Kontorovich", "Alex Zhavoronkov", "Alexandre M. Bayen"
+    , "Alexis Battle", "Aman Sanger", "Amjad Masad", "Andrew Ross Sorkin", "Angeliki Pantazi"
+    , "Anna Korhonen", "Anton Korinek", "Anton van den Hengel", "Arthur Mensch", "Ashley Whillans"
+    , "Associated Press", "Benn Jordan", "Bernard Lerer", "Bram Stoker", "Brian Herbert"
+    , "Bruce Walsh", "Bryan Caplan", "Bryan Johnson", "Bureau of Labor Statistics", "Byron Boots"
+    , "Carlos Guestrin", "Casey Muratori", "Chad Syverson", "Charles C. Mann", "Chris Olah"
+    , "Chris Welty", "Christoph U. Correll", "Clement Farabet", "Colin Percival", "Connor Leahy"
+    , "Cory Doctorow", "Craig S. Kaplan", "Creative Commons", "Dan Neidle", "Dan Wang"
+    , "Daniel Lakens", "Danyu Lin", "David A. Rosenbaum", "David Brin", "David Kipping"
+    , "David M. Greenberg", "David Oks", "David W. Dodick", "Deepak Hegde", "Delmore Schwartz"
+    , "Demetri Martin", "Denis Yarats", "Diana Kuh", "Doron Zeilberger", "Dylan Field"
+    , "Edwin Chen", "Eimear Kenny", "Elizabeth A. Harris", "Elizabeth Bruenig", "Elizabeth Tipton"
+    , "Elle Cordova", "Emigre Fonts", "Emma Brunskill", "Felix Post", "Florian Holsboer"
+    , "Franz X. Vollenweider", "Gabriel Kreiman", "Gabriel Peyré", "Garrison Lovely", "George Orwell"
+    , "Gideon Lewis-Kraus", "H. P. Lovecraft", "Hacker News", "Hector Geffner", "Helen Pluckrose"
+    , "Henne Holstege", "Henry Markram", "Hutter Prize", "I-Min Lee", "Irene Solaiman"
+    , "Isabelle Peretz", "Jack Dorsey", "Janelle Shane", "Jeff Geerling", "Jeff Sebo"
+    , "Jennifer Dy", "Jens Axboe", "Jens Juul Holst", "Jeph Jacques", "Joe Penna"
+    , "Joe Weisenthal", "John R. Pierce", "Joscha Bach", "Joshua Schachter", "Julia Kempe"
+    , "Julian Gough", "Jürgen Huber", "Karen Livescu", "Kashmir Hill", "Kate Conger"
+    , "Katherine Elkins", "Katsuhiko Hayashi", "Kaushik Bhattacharya", "Ken Goldberg", "Kung-Yee Liang"
+    , "Kunihiko Ikuhara", "Kyle McDonald", "Laura J. Balcer", "Lennart Poettering", "Liam Fedus"
+    , "Logan Kilpatrick", "Lord Byron", "Lotte Bjerre Knudsen", "Louisa Degenhardt", "Luís M. A. Bettencourt"
+    , "Madhumita Murgia", "Mala Murthy", "Marc Andreessen", "Marc Najork", "Mario Klingemann"
+    , "Martin Farach-Colton", "Martin L. Lalumière", "Matthieu Wyart", "Mehtaab Sawhney", "Michael A. Bender"
+    , "Michael Dirda", "Michael Hemmingson", "Michael Kirchler", "Michal Valko", "Michelle Creber"
+    , "Mike Krieger", "Mina Ryten", "Ming-Hsuan Yang", "Nate Soares", "Neil Gaiman"
+    , "Orin Kerr", "Paola Dazzan", "Paul R. Ehrlich", "Peter L. Bartlett", "Philip K. Dick"
+    , "Philip Torr", "Qiaomei Fu", "Rachel Nuwer", "Refik Anadol", "Richard Carrier"
+    , "Richard E. Green", "Rob Fergus", "Robert K. Colwell", "Robert Maribe Branch", "Russ Roberts"
+    , "Ryan Mac", "S. Nassir Ghaemi", "Saonli Basu", "Sara Hooker", "Saul Smilansky"
+    , "Sequential Tart", "Shai Davidai", "Shlomo Dubnov", "Shriram Krishnamurthi", "Shunyu Yao"
+    , "Silvio Savarese", "Stefanie Jegelka", "Stephen Burgess", "Sue Fletcher-Watson", "Sumit Agarwal"
+    , "Sundar Pichai", "Susan Dominus", "T. S. Eliot", "Tarleton Gillespie", "Ted Underwood"
+    , "Thibault Sottiaux", "Thomas Brox", "Tsvi Tlusty", "Ursula Vernon", "Vincent Conitzer"
+    , "Walt Whitman", "Xing Xie", "Xiran Jay Zhao", "Yossi Yovel", "Yutaka Izubuchi"
+    , "Yutaka Matsuo", "Zach Weinersmith", "Zhigang He", "Zoë Schiffer"]
