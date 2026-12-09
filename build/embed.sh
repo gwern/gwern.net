@@ -44,14 +44,12 @@
 #
 # Requires: curl, jq, valid API key defined in `$OPENAI_API_KEY`
 
+# Never trace the expanded Authorization header, including under `bash -x`.
+set +x
 set -e
-set -x
+set -o pipefail
 
-# Input: X BPEs of text
-# Output: <https://platform.openai.com/docs/guides/embeddings>
-# 'text-embedding-3' models can be truncated to smaller dimensions which retain most performance, using a `dimension` argument.
-# <https://openai.com/index/new-embedding-models-and-api-updates/>
-
+# oaAPIEmbed already JSON-escapes quotes and newlines. Keep that input contract.
 ENGINE="text-embedding-3-large"
 ENGINE_DIMENSION="512"
 TEXT="$*"
@@ -59,30 +57,53 @@ if [ "${#TEXT}" == 0 ]; then TEXT=$(</dev/stdin); fi
 TEXT_LENGTH="${#TEXT}"
 TRUNCATED=0
 
-while [ $TEXT_LENGTH -gt 0 ]; do
+if (( TEXT_LENGTH == 0 )); then
+    printf '%s\n' 'Cannot embed empty input.' >&2
+    exit 1
+fi
 
-    RESULT="$(timeout 30 curl --silent "https://api.openai.com/v1/engines/$ENGINE/embeddings" --header "Content-Type: application/json" --header "Authorization: Bearer $OPENAI_API_KEY" \
-         --data "{\"input\": \"$TEXT\", \"dimensions\": $ENGINE_DIMENSION}")"
-    PARSED="$(echo "$RESULT" | jq --raw-output '.model, .data[0].embedding')"
-
-    if [ "$(echo "$PARSED" | grep --fixed-strings -- 'exceeded your current quota' | wc --char)" != 0 ]; then
-        echo "Quota exceeded!" >> /dev/stderr
-        echo "$RESULT" >> /dev/stderr
-        exit 1
+while :; do
+    if RESULT="$(timeout 30 curl --silent "https://api.openai.com/v1/engines/$ENGINE/embeddings" --header "Content-Type: application/json" --header "Authorization: Bearer $OPENAI_API_KEY" \
+         --data "{\"input\": \"$TEXT\", \"dimensions\": $ENGINE_DIMENSION}")"; then
+        :
     else
-        if [ "$PARSED" = "null
-null" ] && [ $(( TRUNCATED < 500 )) ]; then
-            echo "Length error? $TEXT_LENGTH $(echo "$RESULT" | jq .)" 1>&2
-            # drop _n_ characters to try again
-            TEXT_LENGTH="$(( TEXT_LENGTH - 100 ))"
-            TRUNCATED=$(( TRUNCATED + 100 ))
-            TEXT="${TEXT:0:$TEXT_LENGTH}"
-            sleep 1s
-        else
-            echo "$PARSED"
-            break
-        fi
+        STATUS=$?
+        printf 'Embedding request failed (status %s).\n' "$STATUS" >&2
+        exit "$STATUS"
     fi
+    if PARSED="$(printf '%s\n' "$RESULT" | jq --exit-status --raw-output '
+        select(type == "object") |
+        select(.model | type == "string") | select(.model | length > 0) |
+        select(.data[0].embedding | type == "array") |
+        select(.data[0].embedding | length > 0) |
+        select(all(.data[0].embedding[]; type == "number")) |
+        .model, .data[0].embedding' 2>/dev/null)"; then
+        printf '%s\n' "$PARSED"
+        exit 0
+    fi
+    # Error responses have no model/vector; inspect the original response, not null/null.
+    if ! ERROR_MESSAGE="$(printf '%s\n' "$RESULT" | jq --raw-output '.error.message // ""' 2>/dev/null)" ||
+       ! ERROR_CODE="$(printf '%s\n' "$RESULT" | jq --raw-output '.error.code // .error.type // ""' 2>/dev/null)"; then
+        printf 'Malformed embedding response: %s\n' "$RESULT" >&2
+        exit 1
+    fi
+    if [[ "$ERROR_CODE" == "insufficient_quota" || "$ERROR_MESSAGE" == *"exceeded your current quota"* ]]; then
+        printf 'Embedding quota exceeded: %s\n' "$ERROR_MESSAGE" >&2
+        exit 1
+    fi
+    if [[ "$ERROR_CODE" != "context_length_exceeded" && "$ERROR_MESSAGE" != *"maximum context length"* ]]; then
+        printf 'Embedding request rejected or returned an invalid vector: %s\n' "$RESULT" >&2
+        exit 1
+    fi
+    if (( TRUNCATED >= 500 || TEXT_LENGTH <= 100 )); then
+        printf 'Embedding input still too long after truncating %s characters: %s\n' "$TRUNCATED" "$ERROR_MESSAGE" >&2
+        exit 1
+    fi
+    printf 'Embedding input too long; truncating another 100 characters (%s already removed).\n' "$TRUNCATED" >&2
+    TEXT_LENGTH=$(( TEXT_LENGTH - 100 ))
+    TRUNCATED=$(( TRUNCATED + 100 ))
+    TEXT="${TEXT:0:$TEXT_LENGTH}"
+    sleep 1s
 done
 
 # Example output:

@@ -2148,6 +2148,8 @@ cleanClasses () {
     wrap λ "Quiet regression-runner output?"
     λ() { python3 ./static/build/test/test_conversion_failure.py; }
     wrap λ "Conversion output preservation regressions?"
+    λ() { python3 ./static/build/test/test_embed_cli.py; }
+    wrap λ "Embedding request and retry regressions?"
 
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]'; }
