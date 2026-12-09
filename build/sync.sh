@@ -2078,6 +2078,8 @@ cleanClasses () {
 
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/TestIdentUniquefy.hs -e 'TestIdentUniquefy.testIdentUniquefy'; }
     wrap λ "Generated annotation identifier regressions?"
+    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/LinkIDBoundaryTest.hs -e 'main'; }
+    wrap λ "Homepage and blog-section identifier regressions?"
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/TeXLogotypeTest.hs -e 'main'; }
     wrap λ "TeX typography and HTML attribute regressions?"
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/AnnotationBlockTest.hs -e 'main'; }

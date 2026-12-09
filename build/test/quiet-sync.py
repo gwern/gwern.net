@@ -33,7 +33,7 @@ def check(root):
     executions = [(command, label) for command, label in checks
                   if re.search(r'\bghc\s', command) and re.search(r'\s-e\s', command)]
     expected_suites = {'TestHost.hs', 'FigureCaptionTest.hs', 'ImageHTMLTest.hs',
-                       'ImageDimensionsTest.hs', 'MetadataEditTest.hs', 'TestIdentUniquefy.hs',
+                       'ImageDimensionsTest.hs', 'MetadataEditTest.hs', 'TestIdentUniquefy.hs', 'LinkIDBoundaryTest.hs',
                        'TeXLogotypeTest.hs', 'AnnotationBlockTest.hs', 'MetadataFormatTest.hs',
                        'HTMLParagraphBoundaryTest.hs', 'FigureCaptionClosureTest.hs'}
     suites = [re.findall(r'([A-Za-z]+\.hs)\b', command) for command, _ in executions]
