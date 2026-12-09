@@ -29,7 +29,7 @@ main = do
   assert "void names are case insensitive" (all isHTMLVoidTag ["col", "IMG", "source", "wbr"])
   assert "ordinary elements aren't void" (not $ isHTMLVoidTag "figure")
   assert "balanced fragment with void child" (balancedHTMLFragment "<figure><IMG src='x'><figcaption>Caption</figcaption></figure>")
-  assert "XHTML void elements are balanced" (balancedHTMLFragment "<p>a<br />b<img src=\"x\" /></p>")
+  assert "XHTML void elements are balanced" (balancedHTMLFragment "<p>a<br>b<img src=\"x\" /></p>")
   assert "split figure opener is partial" (not $ balancedHTMLFragment "<figure>")
   assert "split figure closer is partial" (not $ balancedHTMLFragment "</figure>")
   assert "crossed tags are partial" (not $ balancedHTMLFragment "<a><em>x</a></em>")

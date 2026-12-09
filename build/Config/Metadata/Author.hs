@@ -1015,6 +1015,7 @@ canonicals = setLike
   , ("0xZergs", "David Choi")
   , ("_Mira___Mira_", "Mira")
   , ("dylan_ebert_", "Dylan Ebert")
+  , ("_aidan_clark_", "Aidan Clark")
   ]
 
 -- tests: unique; none are URLs
@@ -2219,6 +2220,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Google Nano Banana Pro", "https://blog.google/innovation-and-ai/products/nano-banana-pro/")
     , ("Google Nano Banana 2", "https://blog.google/innovation-and-ai/technology/ai/nano-banana-2/")
     , ("Google Nano Banana 2.1", "https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-2.1")
+    , ("Google Nano Banana 3", "https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/")
     , ("Richard E. Turner", "https://rich-turner-group.github.io/")
     , ("Cartoons Hate Her", "https://www.cartoonshateher.com/about")
     , ("Cendyne", "https://cendyne.dev/")
@@ -3720,4 +3722,5 @@ authorWpLinkDB = setLike
     , "Matt Thomson", "Kathleen McKeown", "Eric Rasmusen", "Chi Wang", "Jensen Huang", "Cassandra Cybele Raver"
     , "A. Douglas Stone", "Steven Girvin", "Logan Wright", "Edward Adelson", "Pawan Sinha", "Michelle Monje"
     , "Michael Freedman", "Paul L. McEuen", "Don Norman", "Liang Zhao", "Jane C. Ginsburg", "Martyn Amos"
-    , "David Eisenberg", "Michael Kubovy", "Dean W. Ball", "Suchir Balaji", "Margaret Mead", "Lillian Schlissel", "Antonia Lloyd-Jones", "Edward C. Tolman", "Lance Fortnow"]
+    , "David Eisenberg", "Michael Kubovy", "Dean W. Ball", "Suchir Balaji", "Margaret Mead", "Lillian Schlissel"
+    , "Antonia Lloyd-Jones", "Edward C. Tolman", "Lance Fortnow", "Levent Alpöge"]

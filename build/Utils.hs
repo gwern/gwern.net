@@ -292,7 +292,7 @@ balancedHTMLFragment = balanced [] . parseTags . T.unpack
     balanced stack (TagOpen name _ : tags)
       | isHTMLVoidTag name || take 1 name `elem` ["!", "?"] = balanced stack tags
       | otherwise = balanced (map toLower name : stack) tags
-    -- TagSoup represents XHTML <br /> as an open/close pair.
+    -- TagSoup represents XHTML <br> as an open/close pair.
     balanced stack (TagClose close : tags)
       | isHTMLVoidTag close = balanced stack tags
     balanced (name : stack) (TagClose close : tags)
@@ -301,8 +301,8 @@ balancedHTMLFragment = balanced [] . parseTags . T.unpack
     balanced stack (_ : tags) = balanced stack tags
 
 -- Keep the site's paragraph wrappers (including captions and table cells), but
--- do not nest <p> inside an explicit raw HTML paragraph. Markdown puts the
--- contents of those split raw <p> wrappers in Plain blocks too.
+-- do not nest <p>inside an explicit raw HTML paragraph. Markdown puts the
+-- contents of those split raw <p>wrappers in Plain blocks too.
 wrapInParagraphs :: Pandoc -> Pandoc
 wrapInParagraphs = walk wrapBlocks
   where

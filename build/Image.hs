@@ -6,7 +6,8 @@ module Image where
 import Control.Monad (void, when, unless, guard)
 import Data.ByteString.Lazy.Char8 as B8 (unpack)
 import Data.Char (isDigit, toLower)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub, nubBy, sort)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nubBy, sort)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
 import qualified Data.Map as M
 import Data.Ratio as R (denominator, numerator, (%))
@@ -109,7 +110,7 @@ canonicalImagePath path =
 -- the fetched image. Gwern thumbnails encode the original pathname twice;
 -- keep both that pathname and its once-decoded filename as fallback keys.
 imageInversionPaths :: FilePath -> [FilePath]
-imageInversionPaths path = nub $ [path, canonical] ++ decoded ++ thumbnail
+imageInversionPaths path = nubOrd $ [path, canonical] ++ decoded ++ thumbnail
   where
     canonical = canonicalImagePath path
     local = "/" `isPrefixOf` canonical && not ("//" `isPrefixOf` canonical)
