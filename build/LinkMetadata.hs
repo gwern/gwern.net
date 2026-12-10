@@ -22,7 +22,7 @@ import qualified Data.Set as Set (member, null)
 import qualified Data.Text as T (append, isInfixOf, isPrefixOf, pack, unpack, replace, Text, unlines)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
-import Data.List (intersect, isInfixOf, isPrefixOf, isSuffixOf, sort, sortBy, (\\))
+import Data.List (groupBy, intersect, isInfixOf, isPrefixOf, isSuffixOf, sort, sortBy, (\\))
 import Data.List.HT (search) -- utility-ht
 import Network.HTTP (urlEncode)
 import Network.URI (isURIReference)
@@ -390,7 +390,15 @@ readLinkMetadataAndCheck = do
 
              -- ensure that link IDs are unique, and report ambiguous ones for fixing:
              let disambigs = LinkID.getDisambiguatedPairs final
-             unless (null disambigs) (printRed "Link ID overrides: " >> print disambigs)
+             unless (null disambigs) $ do
+               printRed $ "Ambiguous link IDs: " ++ show (length disambigs) ++ " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful `id` in its GTX entry (<https://gwern.net/style-guide#link-ids>); the `-n` IDs below are only provisional suggestions, not applied anywhere:"
+               let baseID = reverse . drop 1 . dropWhile isNumber . reverse -- 'smith-2013-2' → 'smith-2013'
+                   describe (u,i) = "    " ++ i ++ "  " ++ u ++ case M.lookup u final of
+                                                                  Just (t,_,d,_,_,_,_) -> "  (" ++ (if length t > 70 then take 70 t ++ "…" else t) ++ (if null d then "" else "; " ++ d) ++ ")"
+                                                                  Nothing              -> ""
+               -- `getDisambiguatedPairs` sorts by suggested ID, so colliding annotations are already adjacent:
+               mapM_ (\collision -> printGreen (baseID (snd (head collision)) ++ ":") >> mapM_ (putStrLn . describe) collision) $
+                 groupBy ((==) `on` (baseID . snd)) disambigs
 
              return final
 
