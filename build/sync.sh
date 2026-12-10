@@ -87,7 +87,8 @@ else
         esac
     done
     s() { gwsed "$@"; }
-    export SLOW SKIP_DIRECTORIES N s
+    export SLOW SKIP_DIRECTORIES N
+    export -f s
 
     # stopwatch utility: if a command takes >30s, print out the total time and command
     # This is different from the `wrap`/'λ' logging version because it doesn't require a string label, so you can simply run `el foo`.
@@ -803,7 +804,7 @@ else
     # Limit fractions to 4-digit integers; preserve existing wrappers and literal/code text.
     fraction () { python3 ./static/build/html_text_typography.py fraction "$@"; }
     export -f fraction
-    echo "$PAGES_ALL" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 fraction
+    echo "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 fraction
 
     # For inline lists which cannot be handled usefully by horizontal rulers nor by '.columns' lists nor collapsed away (such as bullet-pointed summaries at the beginning of paper abstracts), we use dot separators.
     # Specifically, we use BULLET instead of MIDDLE DOT because MIDDLE DOT is overloaded by its use in dot-product multiplication, multiplied-units, proper nouns like 'WALL·E'/'DALL·E'...
@@ -811,14 +812,14 @@ else
     bold "Adding '.separator-inline' span to BULLET (•) uses for better inline-list styling…"
     separator () { python3 ./static/build/html_text_typography.py separator "$@"; }
     export -f separator
-    echo "$PAGES_ALL" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 separator
+    echo "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 separator
 
     bold "Cleaning up Pandoc’s self-closing-tag-isms…" # TODO: why *does* Pandoc do this even with HTML5 output if it's invalid?
     # Pandoc AST/HTML block problems seem to lead to odd problems with duplicate rulers, so we try to fix that up as well:
     # (They are primarily generated in the footnote section, but who knows where else? Generated tables, poem blockquotes, and horizontal rulers seem especial offenders.)
     hr () { sed -i -e 's/<hr \/>/<hr>/g' -e 's/<hr\/>/<hr>/g' -e 's/<hr><\/hr>/<hr>/g' -e 's/><\/img>/>/g' -e 's/<br \/>/<br>/g' -e 's/<col \(style="width: [0-9]\{1,3\}%"\) \/>/<col \1>/g' -e 's/<col \(style="width: [0-9]\{1,3\}%"\)\/>/<col \1>/g' -- "$@"; }
     export -f hr
-    echo "$PAGES_ALL" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 hr
+    echo "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 hr
     gwsed "<hr />" "<hr>" &>/dev/null &
     gwsed "<hr><hr>" "<hr>" &>/dev/null &
 
