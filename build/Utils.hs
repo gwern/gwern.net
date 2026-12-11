@@ -184,6 +184,11 @@ trim :: String -> String -- TEMPORARY (#24)
 trim = T.unpack . trimT . T.pack
 
 -- `show` to `Text`, for building messages.
+-- Run a `Text` function on a `String`: for the call-sites which still hold `String`s (chiefly the metadata tuple's fields)
+-- during the migration to `Text`. Every use goes away when its caller is converted, & then so does this.
+viaText :: (T.Text -> T.Text) -> String -> String -- TEMPORARY (#24)
+viaText f = T.unpack . f . T.pack
+
 tshow :: Show a => a -> T.Text
 tshow = T.pack . show
 
@@ -746,15 +751,14 @@ replaceT = T.replace
 -- `T.replace` is a real substring search, where the generic list `replace` re-tests `isPrefixOf` at every character & rebuilds the
 -- string, once per rule; with the 85 author rules × ~88k annotations, that was ~60% of the time spent reading the metadata databases.
 -- The *last* rule is applied first. An empty search string is an error.
--- NOTE: the rules are validated once per partial application (`f = replaceManyT rules`), not once per string rewritten.
+-- NOTE: the rules are validated once per partial application (`f = replaceManyT rules`), not once per string rewritten:
+-- they must be unique, and none may rewrite a string to itself (as the generic `replace` also requires).
 replaceManyT :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
-replaceManyT rewrites = let rules = isUniqueList rewrites in \s -> foldr (uncurry replaceT) s rules
+replaceManyT rewrites = let rules = map check (isUniqueList rewrites) in \s -> foldr (uncurry replaceT) s rules
+  where check rule@(before,after) = if before == after then error ("Fatal error in `replaceManyT`: identical args (before == after): " ++ show before) else rule
 
--- NOTE: unlike `replaceManyT`, this also rejects a rule which rewrites a string to itself (as `replace` does).
 replaceMany :: [(String,String)] -> (String -> String) -- TEMPORARY (#24)
-replaceMany rewrites = let f = replaceManyT (map pack' rewrites) in T.unpack . f . T.pack
-  where pack' (before,after) = if before == after then error ("Fatal error in `replaceMany`: identical args (before == after): " ++ show before)
-                               else (T.pack before, T.pack after)
+replaceMany rewrites = let f = replaceManyT (map (\(before,after) -> (T.pack before, T.pack after)) rewrites) in T.unpack . f . T.pack
 
 -- specialize the `replace` family to deletion, as is the most common usecase:
 -- Delete a substring from a Text
@@ -782,8 +786,8 @@ deleteMixed target = let f = deleteMixedT (T.pack target) in T.unpack . f . T.pa
 -- Put an unordered (`setLike`) list of search strings into a canonical order for a `*Many` function, such that the *longest* is
 -- applied first (they apply the last element first): the only sensible order when one string can contain another, eg. deleting
 -- " - Site" & " - Review - Site". The result no longer depends on the order of the list at all.
-rulesLongestFirst :: [String] -> [String]
-rulesLongestFirst = sortOn (\s -> (length s, s))
+rulesLongestFirst :: [T.Text] -> [T.Text]
+rulesLongestFirst = sortOn (\s -> (T.length s, s))
 
 -- | Apply multiple mixed deletions in sequence
 deleteMixedManyT :: [T.Text] -> (T.Text -> T.Text)
@@ -823,6 +827,15 @@ replaceChecked before after str
   | not (after `isInfixOf` result)                   = error $ "replaceChecked: replacement did not happen! " ++ variablesS
   | otherwise                                        = result
   where result = replace before after str
+        variables = [before, after, str, result]
+        variablesS = show variables
+replaceCheckedT :: T.Text -> T.Text -> T.Text -> T.Text
+replaceCheckedT before after str
+  | any T.null variables                             = error $ "replaceCheckedT: some argument or output was null/empty: " ++ variablesS
+  | before == after || after == str || str == before = error $ "replaceCheckedT: arguments were not unique: " ++ variablesS
+  | not (after `T.isInfixOf` result)                 = error $ "replaceCheckedT: replacement did not happen! " ++ variablesS
+  | otherwise                                        = result
+  where result = T.replace before after str
         variables = [before, after, str, result]
         variablesS = show variables
 -- TODO: would it be useful to have a 'replaceDeleteStrict' which allows a "" `after` argument, since that's one of the most common use-cases?

@@ -2,9 +2,14 @@ module Main (main) where
 
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
-import Metadata.HTMLStructure (closeFigureCaptions)
+import qualified Data.Text as T (pack, unpack)
+import qualified Metadata.HTMLStructure as H (closeFigureCaptions)
 import System.Directory (doesFileExist)
-import Typography (typesetHtmlFieldPermanent)
+import Typography (typesetHtmlFieldPermanentS)
+
+-- the fixtures are `String`s (read with `readFile`); the function under test is `Text`:
+closeFigureCaptions :: String -> String
+closeFigureCaptions = T.unpack . H.closeFigureCaptions . T.pack
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error ("FigureCaptionClosureTest: " ++ label)
@@ -66,8 +71,8 @@ main = do
     assert (name ++ ": exact source-preserving repair") (closeFigureCaptions input == expected)
     assert (name ++ ": idempotent") (closeFigureCaptions expected == expected)
     assert (name ++ ": production typesetting repairs before parsing")
-      (typesetHtmlFieldPermanent True input == typesetHtmlFieldPermanent True expected)
+      (typesetHtmlFieldPermanentS True input == typesetHtmlFieldPermanentS True expected)
 
-  let rendered = typesetHtmlFieldPermanent True (figure ++ "<p>Following paragraph.</p>")
+  let rendered = typesetHtmlFieldPermanentS True (figure ++ "<p>Following paragraph.</p>")
   assert "production caption closes before following content"
     ("</figcaption>\n</figure>\n<p>Following paragraph.</p>" `isInfixOf` rendered)

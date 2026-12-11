@@ -3,9 +3,9 @@ module Paragraph where
 
 import Control.Concurrent (forkIO)
 import Control.Monad (unless, void)
-import Data.List (isInfixOf, intercalate)
+import Data.List (intercalate)
 import qualified Data.Map as M (member)
-import qualified Data.Text as T (breakOnAll, pack, unpack, Text)
+import qualified Data.Text as T (breakOnAll, isInfixOf, length, pack, unpack, Text)
 import Data.FileStore.Utils (runShellCommand)
 import Text.Show.Pretty (ppShow)
 import Text.Pandoc (def, pandocExtensions, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc)
@@ -15,7 +15,7 @@ import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import GTX (readGTXFast)
 import Metadata.Format (cleanAbstractsHTML)
 import LinkMetadataTypes (Metadata)
-import Utils (replace, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfix, isLocal, delete)
+import Utils (replaceT, printGreen, trimT, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, deleteT)
 import qualified Config.Paragraph as C
 import qualified Config.Misc as CD (cd)
 
@@ -23,24 +23,24 @@ import Query (extractURLs)
 
 -- For a single long paragraph, call paragraphizer.py using its configured LLM.
 -- Convert HTML to Markdown before the call, then parse the returned Markdown.
-processParagraphizer :: Metadata -> FilePath -> String -> IO String
+processParagraphizer :: Metadata -> FilePath -> T.Text -> IO T.Text
 processParagraphizer _ _ "" = return ""
 processParagraphizer md p a = -- the path is necessary to check against the whitelist
-      if length a < C.minLength || paragraphized p a then return a
-      else do let a' = delete "<p>" $ delete "</p>" a
-              let a'' = trim $ replace "\160" " " $ toMarkdownFromHTML a'
+      if T.length a < C.minLength || paragraphized p a then return a
+      else do let a' = deleteT "<p>" $ deleteT "</p>" a
+              let a'' = trimT $ replaceT "\160" " " $ T.pack $ toMarkdownFromHTML $ T.unpack a'
               CD.cd
-              (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/paragraphizer.py", a'']
+              (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/paragraphizer.py", T.unpack a'']
               case status of
-                ExitFailure err -> printGreen (intercalate " : " [a, a', ppShow status, ppShow err, ppShow mb]) >> printRed "Paragraphizer failed!" >> return a
-                _ -> do let a''' = T.pack $ trim $ U.toString mb
+                ExitFailure err -> printGreen (intercalate " : " [T.unpack a, T.unpack a', ppShow status, ppShow err, ppShow mb]) >> printRed "Paragraphizer failed!" >> return a
+                _ -> do let a''' = trimT $ T.pack $ U.toString mb
                         if a''' == "" then return a else
                          do let clean = runPure $ do
                                   pandoc <- readMarkdown def{readerExtensions=pandocExtensions} a'''
                                   html <- writeHtml5String safeHtmlWriterOptions pandoc
-                                  return (T.unpack html, pandoc)
+                                  return (html, pandoc)
                             case clean of
-                              Left e -> error $ ppShow e ++ " : " ++ a ++ " : " ++ a'' ++ " : " ++ T.unpack a'''
+                              Left e -> error $ ppShow e ++ " : " ++ T.unpack a ++ " : " ++ T.unpack a'' ++ " : " ++ T.unpack a'''
                               Right (output,document) -> do checkURLs md document
                                                             return (cleanAbstractsHTML output)
 
@@ -51,24 +51,29 @@ checkURLs md p = let urls = filter (\u -> not (isLocal u || M.member (T.unpack u
 
 -- Is an annotation (HTML or Markdown) already If the input has more than one <p>, or if there is one or more double-newlines, that means this input is already multiple-paragraphs
 -- and we will skip trying to break it up further.
-paragraphized :: FilePath -> String -> Bool
+paragraphized :: FilePath -> T.Text -> Bool
 paragraphized f a = f `elem` C.whitelist ||
                   paragraphsMarkdown a || blockElements a || length (paragraphsHtml a) > 1
  where
    -- double newlines are only in Markdown strings, and split paragraphs:
-   paragraphsMarkdown :: String -> Bool
-   paragraphsMarkdown b = "\n\n" `isInfixOf` b
-   blockElements :: String -> Bool
+   paragraphsMarkdown :: T.Text -> Bool
+   paragraphsMarkdown b = "\n\n" `T.isInfixOf` b
+   blockElements :: T.Text -> Bool
    -- full-blown lists or blockquotes also imply it's fully-formatted
-   blockElements b = anyInfix b ["<ul>", "<ol>", "<ul type=", "<ol type=", "<blockquote>", "<figure>", "<table>", "<div class=", "<br>"]
+   blockElements b = anyInfixT b ["<ul>", "<ol>", "<ul type=", "<ol type=", "<blockquote>", "<figure>", "<table>", "<div class=", "<br>"]
    -- annotations are wrapped in a '<p>...</p>' pair, unless they start with another block element; if there are two or more '<p>', then, there are at least two paragraphs (because it must be '<p>...</p> ... <p>...</p>') and it counts as being paragraphized.
-   paragraphsHtml :: String -> [(T.Text,T.Text)]
-   paragraphsHtml b = T.breakOnAll "<p>" (T.pack b)
+   paragraphsHtml :: T.Text -> [(T.Text,T.Text)]
+   paragraphsHtml = T.breakOnAll "<p>"
 
 
 -- read a GTX database and look for annotations that need to be paragraphized.
 warnParagraphizeGTX :: FilePath -> IO ()
 warnParagraphizeGTX path = do CD.cd
                               gtx <- readGTXFast path
-                              let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> abst /= "" && not (paragraphized f abst)) gtx
+                              let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> abst /= "" && not (paragraphized f (T.pack abst))) gtx
                               unless (null unparagraphized) $ printGreen $ ppShow (map fst unparagraphized)
+
+-- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
+-- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
+processParagraphizerS :: Metadata -> FilePath -> String -> IO String
+processParagraphizerS md p = fmap T.unpack . processParagraphizer md p . T.pack

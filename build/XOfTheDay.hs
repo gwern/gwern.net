@@ -34,7 +34,7 @@ import System.IO.Unsafe as Unsafe (unsafePerformIO)
 import LinkMetadataTypes (Metadata)
 import Typography (typesetHtmlField)
 import LinkBacklink (readBacklinksDB)
-import Utils (host, anyInfixT, safeHtmlWriterOptions)
+import Utils (host, anyInfixT, safeHtmlWriterOptions, viaText)
 import LinkArchive (readArchiveMetadata, localizeLink, ArchiveMetadata)
 import LinkIcon (linkIcon)
 import qualified Config.XOfTheDay as C (siteLinkMin, siteBlackList, minAnnotationAbstractLength, quoteDBPath, quotePath, siteDBPath, sitePath, annotDayDB, annotPath)
@@ -44,8 +44,8 @@ type Snippet = (String, String, Bool)
 
 quoted :: Snippet -> String
 quoted (quote,attribution,_) =
-  let quote' = typesetHtmlField quote
-      attribution' = typesetHtmlField attribution
+  let quote' = viaText typesetHtmlField quote
+      attribution' = viaText typesetHtmlField attribution
   in
     "<div class=\"epigraph quote-of-the-day\">\n<blockquote>" ++
     -- allow the quote snippet to override the default <p>-wrapper, eg. to add in a `div.poem` wrapper:
@@ -54,7 +54,7 @@ quoted (quote,attribution,_) =
     "</blockquote>\n</div>"
 
 sited :: Snippet -> String
-sited (site,name,_) = "<div class=\"site-of-the-day\">\n<blockquote><p><a href=\"" ++ site ++ "\">" ++ typesetHtmlField name ++ "</a></p></blockquote>\n</div>"
+sited (site,name,_) = "<div class=\"site-of-the-day\">\n<blockquote><p><a href=\"" ++ site ++ "\">" ++ viaText typesetHtmlField name ++ "</a></p></blockquote>\n</div>"
 
 readTTDB :: FilePath -> IO TTDB
 readTTDB path = do exists <- doesFileExist path

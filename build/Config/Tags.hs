@@ -1,29 +1,30 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Config.Tags where
 
 import Data.Char (toLower)
-import Data.List (isInfixOf, isPrefixOf)
+import qualified Data.Text as T (isInfixOf, isPrefixOf, map, Text)
 
-import Utils (anyInfix, anyPrefix, setLike)
+import Utils (anyInfixT, anyPrefixT, setLike)
 
 -- Maximum edit distance for typo correction in tag guessing using Levenshtein edit-distance (eg. 'sunkcost' → 'sunk-cost'):
 tagTypoMaxDistance :: Int
 tagTypoMaxDistance = 4
 
 -- sub-directories where directory ≠ tag; this is usually the case in projects or archives/mirrors/dumps. We don't consider them to be tags.
-tagGuessBlacklist :: String -> Bool
-tagGuessBlacklist path = anyPrefix path $ setLike ["/doc/biology/2000-iapac-norvir", "/doc/personal/2011-gwern-yourmorals.org", "/doc/rotten.com/",
+tagGuessBlacklist :: T.Text -> Bool
+tagGuessBlacklist path = anyPrefixT path $ setLike ["/doc/biology/2000-iapac-norvir", "/doc/personal/2011-gwern-yourmorals.org", "/doc/rotten.com/",
                                           "/doc/statistics/order/beanmachine-multistage", "/doc/www/"]
-tagListBlacklist :: [String]
+tagListBlacklist :: [T.Text]
 tagListBlacklist = setLike ["2000-iapac-norvir", "rotten.com", "personal/2011-gwern-yourmorals.org", "beanmachine-multistage", "/www/", "biology/2000-iapac-norvir"]
 
 -- Similar to guessing tags from local files' directories, we can also guess tags from their URLs.
 -- We allow arbitrary string predicates when guessing (so one might use regexps as well).
-urlTagDB :: [(String -> Bool, String)]
-urlTagDB = map (\(s, t) -> ((s `isPrefixOf`), t)) prefixMatches
-           ++ map (\(s, t) -> ((s `isInfixOf`), t)) infixMatches
+urlTagDB :: [(T.Text -> Bool, T.Text)]
+urlTagDB = map (\(s, t) -> ((s `T.isPrefixOf`), t)) prefixMatches
+           ++ map (\(s, t) -> ((s `T.isInfixOf`), t)) infixMatches
            ++ specialCases
   where
-    prefixMatches, infixMatches :: [(String,String)]
+    prefixMatches, infixMatches :: [(T.Text,T.Text)]
     prefixMatches = setLike [("https://publicdomainreview.org/", "history/public-domain-review")
                     , ("https://www.filfre.net/", "technology/digital-antiquarian")
                     , ("https://abandonedfootnotes.blogspot.com", "sociology/abandoned-footnotes")
@@ -34,11 +35,11 @@ urlTagDB = map (\(s, t) -> ((s `isPrefixOf`), t)) prefixMatches
     infixMatches = setLike [("r-project.org", "cs/r"),
                     ("haskell.org", "cs/haskell")]
 
-    specialCases :: [(String -> Bool, String)]
-    specialCases = [(\u -> anyInfix u ["evageeks.org","eva.onegeek.org", "evamonkey.com"], "anime/eva")]
+    specialCases :: [(T.Text -> Bool, T.Text)]
+    specialCases = [(\u -> anyInfixT u ["evageeks.org","eva.onegeek.org", "evamonkey.com"], "anime/eva")]
 
 -- Testing: unique keys, regex validation; order-independence on all tags (`Tags.testTags`: this is a `setLike`, so it is applied in a random order each run)
-wholeTagRewritesRegexes  :: [(String,String)]
+wholeTagRewritesRegexes  :: [(T.Text,T.Text)]
 wholeTagRewritesRegexes = setLike [("^cs/", "CS/")
                      , ("^cs$", "CS")
                      , ("^(cs|CS)/c$", "C (language)") -- NOTE: this list is a `setLike` (applied in random order), so a specific rule must also match the output of the general rule (`^cs/` → `CS/`)
@@ -61,7 +62,7 @@ wholeTagRewritesRegexes = setLike [("^cs/", "CS/")
 
 -- Test-cases for `Tags.abbreviateTag` (ie. `tagsLong2Short` followed by `wholeTagRewritesRegexes`): `(tag, displayed short name)`.
 -- Includes each tag which matches >1 `wholeTagRewritesRegexes` rule, where the order of application used to change the result.
-abbreviateTagTestCases :: [(String, String)]
+abbreviateTagTestCases :: [(T.Text, T.Text)]
 abbreviateTagTestCases = [("cs/c", "C (language)"), ("cs/r", "R (language)"), ("iq/high", "high IQ")
                          , ("cs", "CS"), ("ai", "AI"), ("iq", "IQ"), ("gan", "GAN"), ("anime/eva", "<em>NGE</em>")
                          , ("iq/low", "low IQ"), ("iq/high/smpy", "SMPY"), ("cs/haskell", "Haskell"), ("cs/css", "CSS"), ("cs/cryptography", "cryptography")
@@ -72,7 +73,7 @@ abbreviateTagTestCases = [("cs/c", "C (language)"), ("cs/r", "R (language)"), ("
 -- intended for use with full literal fixed-string matches, not regexps/infix/suffix/prefix matches.
 -- TODO: refactor into semantic categories: `synonym`, `morphology`, and `typo`
 -- Testing: unique keys; keys are all-lowercase (on-disk directories are always lowercase)
-tagsLong2Short, tagsShort2Long, tagsShort2LongRewrites :: [(String,String)]
+tagsLong2Short, tagsShort2Long, tagsShort2LongRewrites :: [(T.Text,T.Text)]
 tagsShort2LongRewrites =
    [("power", "statistics/power-analysis")
    , ("dogs", "dog"), ("dog/genetics", "genetics/heritable/dog")
@@ -196,11 +197,11 @@ tagsShort2LongRewrites =
 tagsShort2Long = tagsShort2LongRewrites ++
   -- ^ custom tag shortcuts, to fix typos etc
   -- attempt to infer short → long rewrites from the displayed tag names, which are long→short; but note that many of them are inherently invalid and the mapping only goes one way.
-   map (\(a,b) -> (map toLower b,a)) (filter (\(_,fancy) -> not (anyInfix fancy [" ", "<", ">", "(",")"])) tagsLong2Short)
+   map (\(a,b) -> (T.map toLower b,a)) (filter (\(_,fancy) -> not (anyInfixT fancy [" ", "<", ">", "(",")"])) tagsLong2Short)
 
 -- Testing: unique list
 -- 'shortTagBlacklist' is used primarily in `Tags.guessTagFromShort`:
-shortTagBlacklist :: [String]
+shortTagBlacklist :: [T.Text]
 shortTagBlacklist = setLike ["a", "al", "an", "analysis", "and", "are", "as", "at", "be", "box", "done", "e", "error", "f",
                       "fine", "free", "g", "git", "if", "in", "is", "it", "of", "on", "option", "rm", "sed", "strong", "t",
                       "the", "to", "tr", "up", "we", "ls", "<ul>", "<ol>", "<p>", "<blockquote>"]
@@ -700,7 +701,7 @@ tagsLong2Short = reverse [ -- priority: first one wins. so sub-directories shoul
   ]
 
 -- Testing: unique keys
-shortTagTestSuite :: [(String, String)]
+shortTagTestSuite :: [(T.Text, T.Text)]
 shortTagTestSuite = setLike
  [("active-learning", "reinforcement-learning/exploration/active-learning")
  , ("add" , "psychiatry/adhd")

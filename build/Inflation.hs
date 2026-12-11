@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, inflationDollarTestSuite, testInflation, isInflationURL, isInflationLink) where
+module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, nominalToRealInflationAdjusterHTMLS, inflationDollarTestSuite, testInflation, isInflationURL, isInflationLink) where
 
 -- InflationAdjuster
 -- Author: gwern
@@ -47,39 +47,38 @@ module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjuster
 
 import Control.Monad (unless)
 import Data.Array ((!), bounds)
-import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
 import Data.Time (Day, defaultTimeLocale, diffDays, parseTimeM, toGregorian)
 import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
 import Text.Read (readMaybe)
 import qualified Data.Map.Strict as M (fromList, lookupGE, lookupLE, Map)
-import qualified Data.Text as T (head, length, pack, unpack, tail, Text)
+import qualified Data.Text as T (concat, filter, head, init, isInfixOf, isPrefixOf, last, length, pack, take, unpack, tail, Text)
 
 import qualified Config.Misc as CM (currentYear)
 import Metadata.Format (printDouble)
 import Metadata.Date (isDate)
-import Utils (inlinesToText, replace, replaceChecked, sed, toHTML, delete, isInflationURL, isInflationLink)
+import Utils (inlinesToText, replaceT, replaceCheckedT, sedT, toHTML, deleteT, isInflationURL, isInflationLink, tshow, viaText)
 import qualified Config.Inflation as C (cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
 
 -- ad hoc dollar-only string-munging version of `nominalToRealInflationAdjuster`, which attempts to parse out an amount and adjust it to a specified date.
 -- Intended for use with titles of annotations where dates are available.
 -- WARNING: must be used *after* `typesetHtmlField`  / `titlecase'`, as they may break the inline HTML <span>s.
-nominalToRealInflationAdjusterHTML :: String -> String -> String
+nominalToRealInflationAdjusterHTML :: T.Text -> T.Text -> T.Text
 nominalToRealInflationAdjusterHTML _ "" = ""
 nominalToRealInflationAdjusterHTML "" s = s
 nominalToRealInflationAdjusterHTML date s
-  | '$' `notElem` s = s -- no possible amount to adjust
-  | "<span data-inflation=\"" `isInfixOf` s || "<span class=\"inflation-adjusted\"" `isInfixOf` s = s -- already adjusted
+  | not ("$" `T.isInfixOf` s) = s -- no possible amount to adjust
+  | "<span data-inflation=\"" `T.isInfixOf` s || "<span class=\"inflation-adjusted\"" `T.isInfixOf` s = s -- already adjusted
   -- invalid date to adjust to; NOTE: in theory, this is only called in LinkMetadata.hs & every date read from GTX should have passed `isDate` validation already, and the date is always valid; but we double-check anyway (might be interactive input or something)
-  | not (isDate date) = error ("nominalToRealInflationAdjusterHTML: passed a malformed date? " ++ date ++ "; s: " ++ s)
+  | not (isDate date) = error ("nominalToRealInflationAdjusterHTML: passed a malformed date? " ++ T.unpack date ++ "; s: " ++ T.unpack s)
   -- All OK; start adjusting:
   | otherwise =
-               let year = "$" ++ take 4 date
-                   amount = sed "^(.*),$" "\\1" $ -- delete trailing commas which are not part of the number: eg. 'For $1, you can buy it now!'
-                            sed "^.*(\\$[1-9][0-9,.]*).*$" "\\1" s
-                   inflated = nominalToRealInflationAdjuster $ Link nullAttr [Str (T.pack amount)] (T.pack year, "")
-                   inflatedString = Utils.toHTML inflated
-               in if amount == inflatedString then s else replaceChecked amount inflatedString s -- NOTE: `replace`/`replaceChecked` requires the arguments to be different to avoid bugs, so we must guarantee that we do not attempt to run an identity transform; and we ensure that the replacement happened.
+               let year = "$" <> T.take 4 date
+                   amount = sedT "^(.*),$" "\\1" $ -- delete trailing commas which are not part of the number: eg. 'For $1, you can buy it now!'
+                            sedT "^.*(\\$[1-9][0-9,.]*).*$" "\\1" s
+                   inflated = nominalToRealInflationAdjuster $ Link nullAttr [Str amount] (year, "")
+                   inflatedString = T.pack (Utils.toHTML inflated)
+               in if amount == inflatedString then s else replaceCheckedT amount inflatedString s -- NOTE: `replace`/`replaceChecked` requires the arguments to be different to avoid bugs, so we must guarantee that we do not attempt to run an identity transform; and we ensure that the replacement happened.
 
 nominalToRealInflationAdjuster :: Inline -> Inline
 nominalToRealInflationAdjuster x@(Span (a, b, [(k, v)]) inlines) = if  k /= "inflation" then x
@@ -141,7 +140,7 @@ testInflation = do
 dollarAdjuster :: Int -> Inline -> Inline
 dollarAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation.hs: dollarAdjuster: Inflation adjustment failed on malformed link (no old-date specified): " ++ show l
 dollarAdjuster currentyear l@(Link _ text (oldYears, _))
-  | text' == "" || head text' /= '$' = error $ "Inflation.hs: dollarAdjuster: amount text must begin with a dollar sign: " ++ show l
+  | not ("$" `T.isPrefixOf` text') = error $ "Inflation.hs: dollarAdjuster: amount text must begin with a dollar sign: " ++ show l
   -- if the adjustment is <X%, don't bother, it's not misleading enough yet to need adjusting:
   | oldDollar == 0 || abs (adjustedDollar - oldDollar) < C.minRelativeChange * abs oldDollar
   = Span nullAttr text -- just strip out the inflation annotation & do nothing
@@ -149,36 +148,36 @@ dollarAdjuster currentyear l@(Link _ text (oldYears, _))
    =    Span ("", -- no unique identifier available
               ["inflation-adjusted"], -- CSS/HTML class for styling
               -- provide all 4 variables as metadata the <span> tags for possible CSS/JS processing
-              [("year-original",oldYear),("amount-original",T.pack oldDollarString),
-               ("year-current",T.pack $ show currentyear),("amount-current",T.pack adjustedDollarString),
-               ("title", T.pack ("Inflation-adjusted US dollar: from nominal $"++oldDollarString'++" in "++T.unpack oldYear++" → real $"++adjustedDollarString++" in "++show currentyear)) ])
+              [("year-original",oldYear),("amount-original",oldDollarString),
+               ("year-current",tshow currentyear),("amount-current",adjustedDollarString),
+               ("title", T.concat ["Inflation-adjusted US dollar: from nominal $", oldDollarString', " in ", oldYear, " → real $", adjustedDollarString, " in ", tshow currentyear]) ])
         -- [Str ("$" ++ oldDollarString), Subscript [Str oldYear, Superscript [Str ("$"++adjustedDollarString)]]]
-        [Str (T.pack $ "$"++adjustedDollarString),  Span ("",["subsup"],[]) [Superscript [Str $ T.pack $ "$" ++ oldDollarString'], Subscript [Str oldYear]]]
-    where text' = delete " " $ replace " " "," $ T.unpack $ inlinesToText text
+        [Str ("$" <> adjustedDollarString),  Span ("",["subsup"],[]) [Superscript [Str $ "$" <> oldDollarString'], Subscript [Str oldYear]]]
+    where text' = deleteT " " $ replaceT " " "," $ inlinesToText text
           -- oldYear = '$1970' → '1970'
           oldYear = if T.length oldYears /= 5 || T.head oldYears /= '$' then error (show l) else T.tail oldYears
           -- '$50.50' → '50.50'; '$50.50k' → '50500.0'; '$50.50m' → 5.05e7; '$50.50b' → 5.05e10; '$50.50t' → 5.05e13
-          oldDollarString = multiplyByUnits l $ filter (/= '$') text'
-          oldDollar = case (readMaybe $ filter (/=',') oldDollarString :: Maybe Double) of { Just d -> d; Nothing -> error ("Inflation: oldDollar: " ++ show l ++ ":" ++ oldDollarString) }
+          oldDollarString = multiplyByUnits l $ T.filter (/= '$') text'
+          oldDollar = case (readMaybe $ T.unpack $ T.filter (/=',') oldDollarString :: Maybe Double) of { Just d -> d; Nothing -> error ("Inflation: oldDollar: " ++ show l ++ ":" ++ T.unpack oldDollarString) }
           oldDollarString' = printDouble 2 oldDollar
-          adjustedDollar = dollarAdjust currentyear oldDollar (T.unpack oldYear)
+          adjustedDollar = dollarAdjust currentyear oldDollar oldYear
           adjustedDollarString = printDouble 2 adjustedDollar
 dollarAdjuster _ x = x
 
-multiplyByUnits :: Inline -> String -> String
+multiplyByUnits :: Inline -> T.Text -> T.Text
 multiplyByUnits l "" = error $ "Inflation.hs (dollarAdjuster): an empty amount was processed from 'text' variable. Original input: " ++ show l
-multiplyByUnits l amount = let (unit, rest) = (last amount, read (init $ filter (/=',') amount) :: Double) in -- eg. '100m' → ('m',"100")
-                           if unit `elem` ("0123456789"::String) then amount else show $ case unit of
+multiplyByUnits l amount = let (unit, rest) = (T.last amount, read (T.unpack $ T.init $ T.filter (/=',') amount) :: Double) in -- eg. '100m' → ('m',"100")
+                           if unit `elem` ("0123456789"::String) then amount else tshow $ case unit of
                                                                               'k' -> rest*1000
                                                                               'm' -> rest*1000000
                                                                               'b' -> rest*1000000000
                                                                               't' -> rest*1000000000000
                                                                               e -> error $ "Inflation.hs (dollarAdjuster:multiplyByUnits): a malformed unit multiplier appeared in 'text' variable. Attempted unit multiplication by '" ++ show e ++ "'; original: " ++ show l
 
-dollarAdjust :: Int -> Double -> String -> Double
-dollarAdjust cy amount year = case (readMaybe year :: Maybe Int) of
+dollarAdjust :: Int -> Double -> T.Text -> Double
+dollarAdjust cy amount year = case (readMaybe (T.unpack year) :: Maybe Int) of
                                 Just oldYear -> inflationAdjustUSD amount oldYear cy
-                                Nothing -> error (show amount ++ " " ++ year)
+                                Nothing -> error (show amount ++ " " ++ T.unpack year)
 
 -- Price levels are on the PCE scale. Ratios count each intervening year once,
 -- support reverse conversion, and project the last observed annual change.
@@ -199,16 +198,16 @@ bitcoinAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation adjustment (bitcoinA
 bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
    Span ("",
             ["inflation-adjusted"],
-            [("year-original",oldDate),         ("amount-original",T.pack oldBitcoinString),
-             ("year-current",T.pack $ show currentyear), ("amount-current", T.pack adjustedBitcoinString),
-             ("title", T.pack ("Bitcoin converted to US dollars: ₿" ++ oldBitcoinString ++ " on " ++ T.unpack oldDate ++ " → $" ++ adjustedBitcoinString ++ " in " ++ show currentyear)) ])
-      [Str (T.pack $ "$"++adjustedBitcoinString),  Span ("",["subsup"],[]) [Superscript text, Subscript [Str (T.pack oldYear)]]]
+            [("year-original",oldDate),         ("amount-original",oldBitcoinString),
+             ("year-current",tshow currentyear), ("amount-current", adjustedBitcoinString),
+             ("title", T.concat ["Bitcoin converted to US dollars: ₿", oldBitcoinString, " on ", oldDate, " → $", adjustedBitcoinString, " in ", tshow currentyear]) ])
+      [Str ("$" <> adjustedBitcoinString),  Span ("",["subsup"],[]) [Superscript text, Subscript [Str oldYear]]]
   where oldDate = if T.length oldDates /= 11 || T.head oldDates /= '\8383' then error (show l) else T.tail oldDates
-        oldBitcoinString = filter (/= '\8383') $ T.unpack $ inlinesToText text
-        oldBitcoin = case (readMaybe (filter (/=',') oldBitcoinString) :: Maybe Double) of
+        oldBitcoinString = T.filter (/= '\8383') $ inlinesToText text
+        oldBitcoin = case (readMaybe (T.unpack $ T.filter (/=',') oldBitcoinString) :: Maybe Double) of
                        Just ob -> ob
                        Nothing -> error $ "Inflation.bitcoinAdjuster: 'oldBitcoin' failed at reading 'oldBitcoingString' into a double; 'oldBitcoinString' was: " ++ show oldBitcoinString ++ "; Inline input was: " ++ show l
-        oldYear = take 4 $ T.unpack oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip
+        oldYear = T.take 4 oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip
         date = bitcoinDay (T.unpack oldDate)
         (year, _, _) = toGregorian date
         nominalUSD = oldBitcoin * nominalBitcoinQuote bitcoinQuotes date
@@ -220,7 +219,7 @@ bitcoinAdjuster _ x = x
 bitcoinQuotes :: M.Map Day Double
 bitcoinQuotes = M.fromList [(bitcoinDay date, quote) | (date, quote) <- C.bitcoinUSDExchangeRateHistory]
 
-bitcoinDay :: String -> Day
+bitcoinDay :: String -> Day -- NOTE: `String`: `parseTimeM` & the exchange-rate table are `String`
 bitcoinDay date = case parseTimeM False defaultTimeLocale "%F" date of
   Just day | show day == date -> day
   _ -> error $ "Inflation: expected a valid YYYY-MM-DD bitcoin date, got " ++ show date
@@ -233,3 +232,8 @@ nominalBitcoinQuote quotes date = case (M.lookupLE date quotes, M.lookupGE date 
   (Just (_, lo), Nothing) -> lo
   (Nothing, Just (_, hi)) -> hi
   (Nothing, Nothing) -> error "Inflation: empty bitcoin quote table"
+
+-- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
+-- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
+nominalToRealInflationAdjusterHTMLS :: String -> String -> String
+nominalToRealInflationAdjusterHTMLS date = viaText (nominalToRealInflationAdjusterHTML (T.pack date))

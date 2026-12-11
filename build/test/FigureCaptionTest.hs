@@ -76,7 +76,7 @@ main = do
   forM_ (zip [1..3] expected) $ \(n, text) -> do
     html <- fixture n
     let source = parseHTML html
-        output = T.pack $ typesetHtmlFieldPermanent True (T.unpack html)
+        output = typesetHtmlFieldPermanent True html
         result = parseHTML output
         blocks = onlyCaption result
     assert ("GTX figure " ++ show n ++ " has the expected visible paragraphs") $
@@ -89,7 +89,7 @@ main = do
     assert ("GTX figure " ++ show n ++ " preserves links") $
       linkData result == linkData source
     assert ("GTX figure " ++ show n ++ " is idempotent through HTML serialization") $
-      T.pack (typesetHtmlFieldPermanent True $ T.unpack output) == output
+      typesetHtmlFieldPermanent True output == output
 
   let heading = [Strong [Str "Figure 4"], Str ": ", Emph [Str "A short summary."]]
       complete = heading ++ [Str " A longer explanation."]

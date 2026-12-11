@@ -18,14 +18,14 @@ lowercaseUnicode :: T.Text
 lowercaseUnicode = "-azØàáâãäåæçèéêëìíîïðñòóôõöøùúûüýāăąćčēęěğīİıłńņŋōŏőœřśŠšūŮůźžƆǎǐǔǿșɔəʒίαγδεηθλμνοπρστυφχψωϩавгдежзийклмнопрстухцщыьэюяḥṇṣ’"
 
 -- Testing: unique pairs, unique keys, non-empty keys, and values parse as integer percentages 0–100 for all 3 config lists
-completionMap, essayCompletionMap, confidenceMap :: [(String,String)]
+completionMap, essayCompletionMap, confidenceMap :: [(T.Text,T.Text)]
 completionMap = essayCompletionMap ++ confidenceMap
 essayCompletionMap = setLike [("finished", "100"), ("in progress", "75"), ("draft", "50"), ("notes", "25"), ("abandoned", "0"), ("obsolete", "0")]
 confidenceMap = setLike [("certain", "100"), ("highly likely", "84"), ("likely", "67"), ("possible", "50"), ("unlikely", "34"), ("highly unlikely", "17"), ("remote", "0"), ("log", "100"), ("emotional", "0"), ("fiction", "0")]
 
 -- rewrites for mangled spans by the title-case transform:
 -- Testing: unique pairs, unique keys, no cycles
-titlecaseCommonErrors :: [(String, String)]
+titlecaseCommonErrors :: [(T.Text, T.Text)]
 -- NOTE: `Class=` is lowercased first, separately (`Typography.titlecase'`), so that these rules do not need a `Class=` variant each & can be applied in any order.
 -- Testing: order-independence (`Test.rewriteListsUnordered`)
 titlecaseCommonErrors = setLike [("<span class=\"Smallcaps\">", "<span class=\"smallcaps\">"), ("<span class=\"SMallcaps\">", "<span class=\"smallcaps\">")
@@ -42,7 +42,7 @@ cycleCount :: Int
 cycleCount = 3
 
 -- Testing: unique keys
-titleCaseTestCases :: [(String, String)]
+titleCaseTestCases :: [(T.Text, T.Text)]
 titleCaseTestCases = setLike [
   ("‘Two Truths and a Lie’ As a Class-participation Activity", "‘Two Truths and a Lie’ As a Class-Participation Activity")
             , ("end-to-end testing", "End-To-End Testing")
@@ -110,7 +110,7 @@ titleCaseTestCases = setLike [
               ]
 
 -- Testing: unique list
-surnameFalsePositivesWhiteList :: [String]
+surnameFalsePositivesWhiteList :: [T.Text]
 surnameFalsePositivesWhiteList = setLike ["Et", "et", "Al", "al", "Accurate", "Aesthetics", "Africa", "After", "Alert", "America", "An", "Apr",
                                   "April", "At", "Atari", "Atlas", "August", "Aug", "Autumn", "Before", "British", "Challenge", "Chat",
                                   "Codex", "Cohort", "Commodore", "Competition", "Considered", "Copyright", "Counterfactual", "Crypto",

@@ -9,7 +9,7 @@ import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
 import Text.Read (readMaybe)
-import qualified Data.Text as T (unpack, elem, head, pack)
+import qualified Data.Text as T (all, filter, null, unpack, elem, head, pack, Text)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -21,14 +21,15 @@ import Network.URI (parseURIReference, uriPath, uriScheme)
 import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
-import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (intersectOrd, printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode, rewriteOrderDependence, replace, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
+import Metadata.Date (isDateS, dateRangeDurationTestCasesTestsuite)
+import Utils (intersectOrd, printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode, rewriteOrderDependence, replaceT, replaceMany, replaceManyT, sed, sedT, sedMany, sedManyT, deleteMixedManyT, rulesLongestFirst)
 import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
 
 -- module self-tests:
-import Annotation (tooltipToMetadata, testGuessAuthorDate)
+import Annotation (testGuessAuthorDate)
+import Metadata.Title (tooltipToMetadata)
 import qualified Cycle (testCycleDetection)
 import Inflation (testInflation)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
@@ -125,6 +126,7 @@ testAuthorCanonicalization =
     fixed name = let canonical = authorCanonicalize name
                  in authorCanonicalize canonical == canonical &&
                     maybe True (== canonical) (M.lookup canonical authorDB)
+    cases :: [(T.Text, T.Text)]
     cases = [("", ""), ("Unmapped test author", "Unmapped test author")
             , ("_Ryobot", "Ryo Nakamura")
             , ("JP Aumasson", "Jean-Philippe Aumasson")
@@ -142,15 +144,15 @@ these pure checks and reports roughly how many config entries were inspected. Fa
 during evaluation with their own error messages; callers should not interpret the numeric value
 as a pass/fail result. -}
 testConfigs :: Int
-testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBadSubstrings, isUniqueList Config.Metadata.Format.filterMetaBadWholes
-                               , ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
+testConfigs = sum $ map length [ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
                                  isUniqueList Config.GenerateSimilar.blackListURLs
                                , isUniqueList Config.LinkArchive.whiteListMatchesFixed
                                , isUniqueList Config.LinkID.affiliationAnchors
-                               , isUniqueList Config.Tags.shortTagBlacklist
-                               , isUniqueList Config.Typography.surnameFalsePositivesWhiteList
                                ] ++ -- String
                                map length [isUniqueList Config.LinkIcon.prioritizeLinkIconBlackList
+                                           , isUniqueList Config.Metadata.Format.filterMetaBadSubstrings, isUniqueList Config.Metadata.Format.filterMetaBadWholes
+                                           , isUniqueList Config.Tags.shortTagBlacklist
+                                           , isUniqueList Config.Typography.surnameFalsePositivesWhiteList
                                            , isUniqueList Config.LinkLive.goodDomainsSub, isUniqueList Config.LinkLive.goodDomainsSimple, isUniqueList Config.LinkLive.badDomainsSub, isUniqueList Config.LinkLive.badDomainsSimple, isUniqueList Config.LinkLive.goodLinks, isUniqueList Config.LinkLive.badLinks
                                            , isUniqueList Config.LinkSuggester.badAnchorStrings
                                            , isUniqueList Config.XOfTheDay.siteBlackList
@@ -160,12 +162,12 @@ testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBa
               [length $ isUniqueKeys Config.Interwiki.testCases, length (isUniqueKeys Config.Interwiki.redirectDB), length $ isUniqueList Config.Interwiki.quoteOverrides
               , length (ensure "Test.testConfigs.testCases" "isURLT (URL of second)" safeLink Config.Interwiki.testCases)
               , length (ensure "Test.testConfigs.redirectDB" "isURLT (URL of second)" (\(_,u2) -> isURLT u2) Config.Interwiki.redirectDB)
-              , length (ensure "Test.testConfigs.extracTwitterUsernameTestSuite" "isURL (URL of first)" (\(u1,_) -> isURL u1) Config.Metadata.Author.extractTwitterUsernameTestSuite)
+              , length (ensure "Test.testConfigs.extracTwitterUsernameTestSuite" "isURL (URL of first)" (\(u1,_) -> isURLT u1) Config.Metadata.Author.extractTwitterUsernameTestSuite)
               , length $ isUniqueAll Config.LinkSuggester.whiteList
               , length $ ensure "Test.LinkSuggester.whiteList" "isURLAnyT" (isURLAnyT . fst) Config.LinkSuggester.whiteList
               , length $ ensure "Test.LinkSuggester.whiteList" "not isURLT" (not . any isURLT . snd) Config.LinkSuggester.whiteList
               , length $ isUniqueAll Config.Tags.tagsLong2Short, length $ isUniqueKeys Config.Tags.wholeTagRewritesRegexes, length $ isUniqueKeys Config.Tags.tagsShort2LongRewrites, length $ isCycleLess Config.Tags.tagsShort2LongRewrites, length $ isUniqueKeys Config.Tags.shortTagTestSuite
-              , length $ ensure "Test.Config.Tags.tagsLong2Short" "isLower" (all Data.Char.isLower . filter Data.Char.isAlpha . fst) Config.Tags.tagsLong2Short
+              , length $ ensure "Test.Config.Tags.tagsLong2Short" "isLower" (T.all Data.Char.isLower . T.filter Data.Char.isAlpha . fst) Config.Tags.tagsLong2Short
               , length $ isUniqueKeys Config.Typography.titleCaseTestCases
               , length $ isUniqueList $ T.unpack Config.Typography.lowercaseUnicode
               , completionMapConfigTest "completionMap" Config.Typography.completionMap
@@ -179,7 +181,7 @@ testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBa
               , length $ isUniqueKeys Config.Misc.arxivAbstractRegexps
               , length $ isUniqueKeys Config.Misc.arxivAbstractFixedRewrites
               , length $ isUniqueKeys Config.Inflation.bitcoinUSDExchangeRateHistory, length $ isUniqueAll Config.Inflation.inflationDollarLinkTestCases
-              , length $ ensure "Test.Inflation.dates" "isDate" (isDate . fst) Config.Inflation.bitcoinUSDExchangeRateHistory
+              , length $ ensure "Test.Inflation.dates" "isDate" (isDateS . fst) Config.Inflation.bitcoinUSDExchangeRateHistory
               , length $ isUniqueAll Config.LinkID.linkIDOverrides
               , length $ ensure "Test.linkIDOverrides" "HTML identifier lambda" (\(_,ident) -> -- NOTE: HTML identifiers *must* start with `[a-zA-Z]`, and not numbers or periods etc.; they must not contain periods for CSS/JS compatibility
                                                                                         let ident' = T.unpack ident in '.' `notElem` ident' && isAlpha (head ident'))
@@ -192,8 +194,8 @@ testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBa
               , length $ isUniqueKeys Config.Metadata.Author.authorCollapseTestCases, length $ isUnique Config.Metadata.Author.authorCollapseTestCases,
                 length $ isUniqueAll Config.Metadata.Author.authorLink
               , length $ isUniqueKeys Config.Metadata.Author.canonicals, length $ isUniqueList Config.Metadata.Author.canonicalsWithInitials, length $ isUniqueList Config.Metadata.Author.authorLinkBlacklist, length $ isUniqueList Config.Metadata.Author.authorWhitelist
-              , length $ ensure "Test.canonicals" "no URLs in author names (neither alias nor canonical)" (\(a,b) -> not (isURLAny a || isURLAny b)) Config.Metadata.Author.canonicals
-              , length $ ensure "Test.canonicalsWithInitials" "no URLs" (not . isURLAny) Config.Metadata.Author.canonicalsWithInitials
+              , length $ ensure "Test.canonicals" "no URLs in author names (neither alias nor canonical)" (\(a,b) -> not (isURLAnyT a || isURLAnyT b)) Config.Metadata.Author.canonicals
+              , length $ ensure "Test.canonicalsWithInitials" "no URLs" (not . isURLAnyT) Config.Metadata.Author.canonicalsWithInitials
               , length $ isUniqueAll Config.Metadata.Format.htmlRewriteTestCases
               , length $ isUniqueList Config.Typography.dateRangeDurationTestCases
               , length $ ensure "Test.authorLink" "isURLAny (URL of second)" (all isURLAnyT) Config.Metadata.Author.authorLink
@@ -204,7 +206,7 @@ testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBa
                              Nothing -> False) Config.Metadata.Author.authorLink
               , length $ ensure "Test.authorLink" "no broken HTML entities indicated by a '&'" (\name -> not ('&' `T.elem` name)) (map fst Config.Metadata.Author.authorLink)
               , length $ isCycleLess Config.Metadata.Author.canonicals, length $ isCycleLess Config.Metadata.Author.authorLink
-              , length $ map (T.unpack . fst) Config.Metadata.Author.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
+              , length $ map fst Config.Metadata.Author.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
               , length $ isUniqueList Config.Metadata.Title.badStrings, length $ isUniqueList Config.Metadata.Title.stringDelete, length $ isUniqueKeys Config.Metadata.Title.stringReplace
               , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAny Config.Paragraph.whitelist
               , length $ isUniqueList Config.LinkMetadata.badDOISubstrings
@@ -233,24 +235,24 @@ testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBa
         safeLink (_, Link _ _ (u,_)) = isURLT u
         safeLink x = error $ "Test.isURLT (URL of second).safeLink: passed an Inline which was not a 'Link' (with a valid URL)? erroring out. Original: " ++ show x
 
-        completionMapConfigTest :: String -> [(String,String)] -> Int
+        completionMapConfigTest :: String -> [(T.Text,T.Text)] -> Int
         completionMapConfigTest label xs =
           sum [ length $ isUniqueList xs
               , length $ isUniqueKeys xs
-              , length $ ensure ("Test.Config.Typography." ++ label) "non-empty status key" (not . null . fst) xs
+              , length $ ensure ("Test.Config.Typography." ++ label) "non-empty status key" (not . T.null . fst) xs
               , length $ ensure ("Test.Config.Typography." ++ label) "percentage integer 0–100" completionPercentage xs
               ]
 
-        completionPercentage :: (String,String) -> Bool
+        completionPercentage :: (T.Text,T.Text) -> Bool
         completionPercentage (_, value) =
-          not (null value) && all isDigit value &&
-          case readMaybe value :: Maybe Int of
+          not (T.null value) && T.all isDigit value &&
+          case readMaybe (T.unpack value) :: Maybe Int of
             Just n  -> n >= 0 && n <= 100
             Nothing -> False
 
-completionProgressExpected :: String -> String -> Inline
+completionProgressExpected :: T.Text -> T.Text -> Inline
 completionProgressExpected status progress =
-  Span ("", ["completion-status"], [("progress-percentage", T.pack progress)]) [Str (T.pack status)]
+  Span ("", ["completion-status"], [("progress-percentage", progress)]) [Str status]
 
 --------------------------------------------------------------------------------------------------------
 -- Rewrite-rule lists & order of application.
@@ -270,34 +272,35 @@ completionProgressExpected status progress =
 -- (name, order-dependence violations on the test inputs); an empty list of violations is a pass.
 rewriteListsUnordered :: [String] -> [(String, [String])]
 rewriteListsUnordered titles =
-  [ ("stringReplace",           check (uncurry replace) replaceMany Config.Metadata.Title.stringReplace
-                                  (pairInputs Config.Metadata.Title.stringReplace ++ titles))
+  [ ("stringReplace",           check (uncurry replaceT) replaceManyT Config.Metadata.Title.stringReplace
+                                  (pairInputs Config.Metadata.Title.stringReplace ++ titlesT))
   -- (overlapping deletions like " - Site" & " - Review - Site" are legitimate here, so no pairwise check: it is applied longest-first, as in `Metadata.Title`)
-  , ("stringDelete",            checkWhole (deleteMixedMany . rulesLongestFirst) Config.Metadata.Title.stringDelete
-                                  (concatMap (\d -> [d, "Title" ++ d, d ++ "Title", "Title" ++ d ++ "Title"]) Config.Metadata.Title.stringDelete ++ titles))
-  , ("titlecaseCommonErrors",   check (uncurry replace) replaceMany Config.Typography.titlecaseCommonErrors
-                                  (pairInputs Config.Typography.titlecaseCommonErrors ++ titles))
+  , ("stringDelete",            checkWhole (deleteMixedManyT . rulesLongestFirst) Config.Metadata.Title.stringDelete
+                                  (concatMap (\d -> [d, "Title" <> d, d <> "Title", "Title" <> d <> "Title"]) Config.Metadata.Title.stringDelete ++ titlesT))
+  , ("titlecaseCommonErrors",   check (uncurry replaceT) replaceManyT Config.Typography.titlecaseCommonErrors
+                                  (pairInputs Config.Typography.titlecaseCommonErrors ++ titlesT))
   , ("arxivAbstractRegexps",    check (uncurry sed) sedMany Config.Misc.arxivAbstractRegexps
-                                  ["\\cite{a}", "\\citep{a}", "\\cite{a,b}", "\\citep{a, b}", "\\cite{a, b, c}", "\\citep{a, b, c, d}", "({\\lambda})"
-                                  , "As shown \\cite{foo2020} and \\citep{bar2021, baz2022}, ({\\lambda}) matters \\cite{a, b, c}."])
+                                  (["\\cite{a}", "\\citep{a}", "\\cite{a,b}", "\\citep{a, b}", "\\cite{a, b, c}", "\\citep{a, b, c, d}", "({\\lambda})"
+                                  , "As shown \\cite{foo2020} and \\citep{bar2021, baz2022}, ({\\lambda}) matters \\cite{a, b, c}."] :: [String]))
   -- (also checked on every real tag, in `Tags.testTags`)
-  , ("wholeTagRewritesRegexes", check (uncurry sed) sedMany Config.Tags.wholeTagRewritesRegexes
+  , ("wholeTagRewritesRegexes", check (uncurry sedT) sedManyT Config.Tags.wholeTagRewritesRegexes
                                   (map fst Config.Tags.abbreviateTagTestCases ++ map fst Config.Tags.tagsLong2Short ++ map snd Config.Tags.tagsLong2Short))
   ]
-  where -- pairwise: for each input a rule changes, every other rule must commute with it; whole-list: several orders must agree.
-        check :: Show rule => (rule -> String -> String) -> ([rule] -> String -> String) -> [rule] -> [String] -> [String]
+  where titlesT = map T.pack titles
+        -- pairwise: for each input a rule changes, every other rule must commute with it; whole-list: several orders must agree.
+        check :: (Show rule, Show s, Eq s) => (rule -> s -> s) -> ([rule] -> s -> s) -> [rule] -> [s] -> [String]
         check applyOne applyAll rules inputs =
           map (\(i,a,b,ab,ba) -> "input " ++ show i ++ ": rule " ++ show a ++ " then " ++ show b ++ " → " ++ show ab ++ ", but the reverse → " ++ show ba)
               (take 5 (rewriteOrderDependence applyOne rules inputs)) ++ checkWhole applyAll rules inputs
-        checkWhole :: ([rule] -> String -> String) -> [rule] -> [String] -> [String]
+        checkWhole :: (Show s, Eq s) => ([rule] -> s -> s) -> [rule] -> [s] -> [String]
         checkWhole applyAll rules inputs =
           take 5 [ "input " ++ show i ++ ": the whole list gives " ++ show r1 ++ ", but in another order " ++ show r2
                  | let orders = [rules, reverse rules, rotate rules, reverse (rotate rules)]
                  , i <- inputs, let rs = map (`applyAll` i) orders, let r1 = head rs, r2 <- take 1 (filter (/= r1) rs) ]
         rotate xs = let (a,b) = splitAt (length xs `div` 2) xs in b ++ a
         -- every search string & every replacement is itself a test input (so overlapping rules are found without needing a corpus):
-        pairInputs :: [(String,String)] -> [String]
-        pairInputs rules = map fst rules ++ filter (not . null) (map snd rules)
+        pairInputs :: [(T.Text,T.Text)] -> [T.Text]
+        pairInputs rules = map fst rules ++ filter (not . T.null) (map snd rules)
 
 -- ordered by design; must not be a `setLike`.
 rewriteListsOrdered :: [String]
@@ -366,7 +369,8 @@ testAll = do Config.Misc.cd
              printGreen ("Testing regexps for regex validity…" :: String)
              testRegexPatterns $
                [footnoteRegex, sectionAnonymousRegex, badUrlRegex] ++
-               map fst (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter ++ Config.Misc.arxivAbstractRegexps)
+               map (T.unpack . fst) (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter) ++
+               map fst Config.Misc.arxivAbstractRegexps
              let regexUnitTests = filter (\(before,after) -> Metadata.Format.cleanAbstractsHTML before /= after) Config.Metadata.Format.htmlRewriteTestCases
              unless (null regexUnitTests) $ printRed ("Regex rewrite unit test suite has errors in: " ++ show regexUnitTests)
              let twitterUsernameTests = filter (\(u,username) -> extractTwitterUsername u /= username) Config.Metadata.Author.extractTwitterUsernameTestSuite
@@ -383,7 +387,7 @@ testAll = do Config.Misc.cd
              let linkidLength = length $ isUniqueList linkids
              printGreen ("Checked URL hash uniqueness for: " ++ show linkidLength)
 
-             let invalidIDs = filter (\i -> let i' = T.unpack i in not (isValidID i' || isDate i')) linkids
+             let invalidIDs = filter (\i -> let i' = T.unpack i in not (isValidID i' || isDateS i')) linkids
              unless (null invalidIDs) $ printRed ("IDs: Some IDs are valid dates, which should never happen and indicates metadata corruption: " ++ show invalidIDs)
 
              printGreen ("Testing file-transclusions…" :: String)
@@ -422,7 +426,7 @@ testAll = do Config.Misc.cd
 
              testInflation
 
-             let tooltipResults = filter (\((t1, t2), goodResult) -> Annotation.tooltipToMetadata t1 t2 /= goodResult) Config.Misc.tooltipToMetadataTestcases
+             let tooltipResults = filter (\((t1, t2), goodResult) -> tooltipToMetadata t1 t2 /= goodResult) Config.Misc.tooltipToMetadataTestcases
              unless (null tooltipResults) $ printRed ("Tooltip-parsing rules have errors in: " ++ show tooltipResults)
 
              let fileGuessResults = testGuessAuthorDate

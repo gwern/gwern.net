@@ -11,7 +11,7 @@ import Interwiki (toWikipediaEnURL)
 import Utils (setLike)
 
 -- tests: unique keys, URL keys
-extractTwitterUsernameTestSuite :: [(String,String)]
+extractTwitterUsernameTestSuite :: [(T.Text,T.Text)]
 extractTwitterUsernameTestSuite = setLike [("https://x.com/grantslatton/status/1703913578036904431", "grantslatton")
                                   , ("https://x.com/grantslatton", "grantslatton")
                                   , ("https://x.com/AndyAyrey/status/1792342948887290106", "AndyAyrey")
@@ -22,7 +22,7 @@ extractTwitterUsernameTestSuite = setLike [("https://x.com/grantslatton/status/1
                                   ]
 
 -- config testing: unique keys, unique key-values
-authorCollapseTestCases :: [(String, [Inline])]
+authorCollapseTestCases :: [(T.Text, [Inline])]
 authorCollapseTestCases = setLike
   [ ("a", [Space,Span ("",["author","cite-author"],[]) [Str "a"]])
   , ("a, b", [Space,Span ("",["author"],[]) [Str "a",Str ", ",Str "b"]])
@@ -83,7 +83,7 @@ authorCollapseTestCases = setLike
 
 -- infix rewrites
 -- Testing: unique keys, test keys for regexp validity
-cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(String,String)]
+cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(T.Text,T.Text)]
 cleanAuthorsRegexps = [
   ("([a-zA-Z]+),([A-Z][a-z]+)", "\\1, \\2") -- "Foo Bar,Quuz Baz" → "Foo Bar, Quuz Baz"
   , (",$", "")
@@ -135,7 +135,7 @@ authorWhitelist = setLike ["K. U.", "6510#HN", "N. K.", "0xType", "3D_DLW"
 
 -- list of rewrites for 'alternative name' → 'canonical name'. This is a simple mapping which doesn't attempt to handle variants like initializations. For that, see `canonicalsWithInitials`.
 -- Config tests: unique keys, no loops; none are URLs
-canonicals :: [(String, String)]
+canonicals :: [(T.Text, T.Text)]
 canonicals = setLike
   [ ("ESYudkowsky", "Eliezer Yudkowsky")
   , ("AaronKoelker", "Aaron Koelker")
@@ -1596,7 +1596,7 @@ canonicals = setLike
   ]
 
 -- tests: unique; none are URLs
-canonicalsWithInitials :: [String]
+canonicalsWithInitials :: [T.Text]
 canonicalsWithInitials = setLike
  ["Ingrid Sigfrid Melle", "Ken K. Ong", "Lenore J. Launer", "Olli T. Raitakari"
   , "Andrew D. Grotzinger", "Penelope A. Lind", "Saul Justin Newman", "Alice B. Sheldon"

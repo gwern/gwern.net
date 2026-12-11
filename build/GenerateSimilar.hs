@@ -399,7 +399,7 @@ import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
 import LinkMetadataTypes (Metadata, MetadataItem)
-import Metadata.Author (authorsTruncateString)
+import Metadata.Author (authorsTruncateStringS)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
 import Utils (anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, replace, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
@@ -545,7 +545,7 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
              if path == "" || head path == '/'
                then " (https://gwern.net" ++ path ++ ")"
                else " (" ++ path ++ ")") ++
-          (if aut == "" || aut == "N/A" then "" else ", by " ++ authorsTruncateString aut) ++
+          (if aut == "" || aut == "N/A" then "" else ", by " ++ authorsTruncateStringS aut) ++
           (if dt == "" then "." else " (" ++ take 4 dt ++ dateModified ++ ").")
         , if null tags then "" else "Keywords: " ++ intercalate ", " tags ++ "."
         , deleteMany ["\n[]\n", "<hr>"] abst
@@ -587,7 +587,7 @@ embed edb mdb bdb i@(p, _) =
                   (\b -> case M.lookup b mdb of
                            Nothing -> ""
                            Just (t, a, d, _, _, _, _) ->
-                             "\"" ++ t ++ "\", " ++ authorsTruncateString a ++
+                             "\"" ++ t ++ "\", " ++ authorsTruncateStringS a ++
                              (if d == "" then "" else " (" ++ take 4 d ++ ")"))
                   backlinks)
           doc = formatDoc i `T.append` T.pack backlinksMetadata

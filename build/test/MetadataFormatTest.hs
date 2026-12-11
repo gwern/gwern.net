@@ -1,14 +1,16 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Main where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Cycle (testInfixRewriteLoops)
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
+import qualified Data.Text as T (any, concat, isInfixOf, unpack, Text)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Format (cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
 import Metadata.HTML (mapHTMLText, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
-import Utils (replace, sedMany)
+import Utils (replaceT, sedManyT, tshow)
 
 main :: IO ()
 main = do
@@ -22,11 +24,11 @@ main = do
   check "counted convergent rewrite" (count (const True) == 1)
 
   forM_ C.htmlRewriteTestCases $ \(before, expected) ->
-    equal ("existing rewrite: " ++ before) expected (cleanAbstractsHTML before)
+    equal ("existing rewrite: " <> before) expected (cleanAbstractsHTML before)
 
   let original = "<p>Registered with <a href=\"https://clinicaltrials.gov/study/NCT03574597\">ClinicalTrials.gov, NCT03574597</a>.</p>"
-      old = sedMany [(" (NCT[0-9]+)", "<a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>")] original
-  check "negative control reproduces Lancet nested anchor" ("ClinicalTrials.gov,<a " `isInfixOf` old)
+      old = sedManyT [(" (NCT[0-9]+)", "<a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>")] original
+  check "negative control reproduces Lancet nested anchor" ("ClinicalTrials.gov,<a " `T.isInfixOf` old)
   equal "existing ClinicalTrials anchor" original (cleanAbstractsHTML original)
 
   let examples =
@@ -40,7 +42,7 @@ main = do
   forM_ examples $ \(name, before, expected) -> do
     let after = cleanAbstractsHTML before
     equal name expected after
-    equal (name ++ " fixed point") after (cleanAbstractsHTML after)
+    equal (name <> " fixed point") after (cleanAbstractsHTML after)
 
   let untouched =
         [ "<a href=\"https://example.org/\">See https://example.org/paper</a>"
@@ -64,8 +66,8 @@ main = do
         , "Trial NCT03574597suffix"
         , "See https://example.org/?x=1&amp;y=2"
         ]
-      autolink = mapHTMLTextOutsideLinks (sedMany C.htmlAutolinkRegexps)
-  forM_ untouched $ \before -> equal ("autolink preserves: " ++ before) before (autolink before)
+      autolink = mapHTMLTextOutsideLinks (sedManyT C.htmlAutolinkRegexps)
+  forM_ untouched $ \before -> equal ("autolink preserves: " <> before) before (autolink before)
 
   let scannerExamples =
         [ ("word <span title=\"word > word\">word</span>", "WORD <span title=\"word > word\">WORD</span>")
@@ -87,15 +89,15 @@ main = do
         , ("<svg><code/></svg>word", "<svg><code/></svg>WORD")
         ]
   forM_ scannerExamples $ \(before, expected) ->
-    equal ("HTML text scanner: " ++ before) expected (mapHTMLText (replace "word" "WORD") before)
+    equal ("HTML text scanner: " <> before) expected (mapHTMLText (replaceT "word" "WORD") before)
 
   let notation = "h2SNP ηp2"
       formatted = "<em>h</em><span class=\"subsup\"><sub>SNP</sub><sup>2</sup></span> η<span class=\"subsup\"><sub>p</sub><sup>2</sup></span>"
-      attributeNotation = "<p title=\"" ++ notation ++ "\">" ++ notation ++ "</p>"
-      expectedNotation = "<p title=\"" ++ notation ++ "\">" ++ formatted ++ "</p>"
+      attributeNotation = "<p title=\"" <> notation <> "\">" <> notation <> "</p>"
+      expectedNotation = "<p title=\"" <> notation <> "\">" <> formatted <> "</p>"
   equal "quoted attributes are not notation source" expectedNotation (cleanAbstractsHTML attributeNotation)
-  equal "code is not notation source" ("<code>" ++ notation ++ "</code>") (cleanAbstractsHTML $ "<code>" ++ notation ++ "</code>")
-  equal "image alt is not notation source" ("<img alt='" ++ notation ++ "' src='/x.png'>") (cleanAbstractsHTML $ "<img alt='" ++ notation ++ "' src='/x.png'>")
+  equal "code is not notation source" ("<code>" <> notation <> "</code>") (cleanAbstractsHTML $ "<code>" <> notation <> "</code>")
+  equal "image alt is not notation source" ("<img alt='" <> notation <> "' src='/x.png'>") (cleanAbstractsHTML $ "<img alt='" <> notation <> "' src='/x.png'>")
   equal "URL/data attributes are not notation source" "<a href='/h2SNP' data-note='ηp2'>label</a>"
     (cleanAbstractsHTML "<a href='/h2SNP' data-note='ηp2'>label</a>")
   equal "N-back link target is not prose" "<p><a href=\"https://en.wikipedia.org/wiki/N-back\"><em>N</em>-back</a>.</p>"
@@ -119,25 +121,25 @@ main = do
         , "<img title='See https://example.org/?x=1&amp;y=2' alt='Trial NCT03574597' src='/x.png'>"
         ]
   forM_ nativeAttributeCases $ \before -> do
-    equal ("native attributes: " ++ before) before (cleanAbstractsHTML before)
+    equal ("native attributes: " <> before) before (cleanAbstractsHTML before)
     equal "native attribute mask roundtrip" before (protectNativeHTMLAttributes [] id before)
   equal "literal data-title does not masquerade as title" "<p data-title='NEW' title='old'>NEW</p>"
-    (protectNativeHTMLAttributes ["old", "NEW"] (replace "old" "NEW") "<p data-title='old' title='old'>old</p>")
+    (protectNativeHTMLAttributes ["old", "NEW"] (replaceT "old" "NEW") "<p data-title='old' title='old'>old</p>")
   equal "mask protects original private-use character" "<p title='\xe000 old'>NEW</p>"
-    (protectNativeHTMLAttributes ["old", "NEW"] (replace "old" "NEW") "<p title='\xe000 old'>old</p>")
+    (protectNativeHTMLAttributes ["old", "NEW"] (replaceT "old" "NEW") "<p title='\xe000 old'>old</p>")
   equal "malformed suffix is preserved" "NEW <img title='old"
-    (protectNativeHTMLAttributes ["old", "NEW"] (replace "old" "NEW") "old <img title='old")
-  let escape = replace "'" "&#39;" . replace "\"" "&quot;" . replace "&" "&amp;"
-      allFixedAttributes = concatMap (\(before, _) -> "<img title=\"" ++ escape before ++ "\" alt='" ++ escape before ++ "' src='/x.png'>") C.htmlRewriteFixed
+    (protectNativeHTMLAttributes ["old", "NEW"] (replaceT "old" "NEW") "old <img title='old")
+  let escape = replaceT "'" "&#39;" . replaceT "\"" "&quot;" . replaceT "&" "&amp;"
+      allFixedAttributes = T.concat $ map (\(before, _) -> "<img title=\"" <> escape before <> "\" alt='" <> escape before <> "' src='/x.png'>") C.htmlRewriteFixed
   equal "every configured fixed-rewrite source is protected in native attributes"
     allFixedAttributes (cleanAbstractsHTML allFixedAttributes)
   let scopedFixed = filter (\(before, after) -> not (containsHTMLTag before) && balancedInlineHTMLReplacement after) C.htmlRewriteFixed
   check "scoped fixed-rule inventory remains nontrivial" (length scopedFixed > 350)
   forM_ scopedFixed $ \rule@(before, _) -> do
-    let raw = "<code>" ++ before ++ "</code>"
-        attrs = "<a href='" ++ escape before ++ "' data-note=\"" ++ escape before ++ "\">label</a>"
-    equal ("every inline producer preserves code: " ++ before) raw (htmlFixedRewrites [rule] raw)
-    equal ("every inline producer preserves attributes: " ++ before) attrs (htmlFixedRewrites [rule] attrs)
+    let raw = "<code>" <> before <> "</code>"
+        attrs = "<a href='" <> escape before <> "' data-note=\"" <> escape before <> "\">label</a>"
+    equal ("every inline producer preserves code: " <> before) raw (htmlFixedRewrites [rule] raw)
+    equal ("every inline producer preserves attributes: " <> before) attrs (htmlFixedRewrites [rule] attrs)
   equal "fixed-rule order matches replaceMany" "<em>x</em>" (htmlFixedRewrites [("y", "<em>x</em>"), ("z", "y")] "z")
   equal "regex producer cannot rewrite href" "<a href='/1.2E10-3'>label</a>"
     (htmlRegexRewrites [("([0-9.]+)E10[-−–—]([0-9]+)", "\\1 × 10<sup>−\\2</sup>")] "<a href='/1.2E10-3'>label</a>")
@@ -152,16 +154,17 @@ main = do
         , ("&lt;/i&gt;&lt;/b&gt;", "</em>"), ("&lt;b&gt;&lt;i&gt;", "<em>")
         , (" < jats:sub>", "<sub>")
         ]
+      inlineNames :: [T.Text]
       inlineNames = ["em", "strong", "sup", "sub", "span", "code", "s", "small", "mark", "i", "b", "u", "del", "ins", "q", "abbr", "cite", "kbd", "samp", "var", "br", "wbr"]
       inlineOutput after = let names = [name | tag <- parseTags after, name <- case tag of TagOpen n _ -> [n]; TagClose n -> [n]; _ -> []]
                            in not (null names) && all (`elem` inlineNames) names
       proseOutputs = [rule | rule@(before, after) <- C.htmlRewriteFixed, not (containsHTMLTag before), inlineOutput after]
   forM_ proseOutputs $ \rule@(_, after) ->
-    check ("unbalanced prose replacement (or undocumented tag repair): " ++ show rule)
+    check ("unbalanced prose replacement (or undocumented tag repair): " <> tshow rule)
       (rule `elem` tagRepairs || balancedTags (parseTags after))
-  forM_ (C.htmlRewriteRegexpBefore ++ C.htmlRewriteRegexpAfter) $ \rule@(before, after) ->
-    unless ('<' `elem` before || not (inlineOutput after)) $
-      check ("unbalanced regex replacement: " ++ show rule) (balancedTags $ parseTags after)
+  forM_ (C.htmlRewriteRegexpBefore <> C.htmlRewriteRegexpAfter) $ \rule@(before, after) ->
+    unless (T.any (== '<') before || not (inlineOutput after)) $
+      check ("unbalanced regex replacement: " <> tshow rule) (balancedTags $ parseTags after)
 
   let mathExamples =
         [ ("1.2E10-3", "1.2 × 10<sup>−3</sup>")
@@ -171,21 +174,21 @@ main = do
         , ("a^nb^n", "<em>a<sup>n</sup>b<sup>n</sup></em>")
         ]
   forM_ mathExamples $ \(before, expected) -> do
-    let input = if "E10" `isInfixOf` before then before else "<span class=\"math inline\">\\(" ++ before ++ "\\)</span>"
+    let input = if "E10" `T.isInfixOf` before then before else "<span class=\"math inline\">\\(" <> before <> "\\)</span>"
         after = cleanAbstractsHTML input
-    equal ("balanced replacement: " ++ before) expected after
-    equal ("balanced replacement fixed point: " ++ before) after (cleanAbstractsHTML after)
+    equal ("balanced replacement: " <> before) expected after
+    equal ("balanced replacement fixed point: " <> before) after (cleanAbstractsHTML after)
 
-equal :: String -> String -> String -> IO ()
+equal :: T.Text -> T.Text -> T.Text -> IO ()
 equal name expected actual = unless (expected == actual) $
-  error (name ++ "\nexpected: " ++ show expected ++ "\nactual: " ++ show actual)
+  error (T.unpack name <> "\nexpected: " <> show expected <> "\nactual: " <> show actual)
 
-check :: String -> Bool -> IO ()
-check name result = unless result (error name)
+check :: T.Text -> Bool -> IO ()
+check name result = unless result (error (T.unpack name))
 
 -- Validate replacement output independently with TagSoup, including closers;
 -- a missing closer must fail even if it made the rule ineligible for scoping.
-balancedTags :: [Tag String] -> Bool
+balancedTags :: [Tag T.Text] -> Bool
 balancedTags = go []
   where
     go stack [] = null stack

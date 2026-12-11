@@ -14,10 +14,10 @@ import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, renderTags, 
 import System.IO.Unsafe (unsafePerformIO)
 
 import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
-import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI, trimTitle, processDOIArxiv)
-import Metadata.Author (cleanAuthors)
+import Metadata.Format (checkURLS, cleanAbstractsHTMLS, processDOIS, trimTitleS, processDOIArxivS)
+import Metadata.Author (cleanAuthorsS)
 import Utils (printRed, printGreen, replace, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany)
-import Paragraph (processParagraphizer)
+import Paragraph (processParagraphizerS)
 import qualified Config.Misc as C -- (cd)
 
 arxiv :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
@@ -30,13 +30,13 @@ arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak t
                          let (tags,_) = element "entry" $ parseTags $ U.toString bs
                          -- compile the title string because it may include math (usually a superscript, like "S$^2$-MLP: Spatial-Shift MLP Architecture for Vision" or "RL$^2$" etc.)
                          C.cd -- ensure we are in the right place to enable calling `latex2unicode.py`
-                         let title = delete "<p>" $ delete "</p>" $ cleanAbstractsHTML $ processArxivAbstract $ trimTitle $ findTxt $ fst $ element "title" tags
-                         let authors = cleanAuthors $ intercalate ", " $ getAuthorNames tags
+                         let title = delete "<p>" $ delete "</p>" $ cleanAbstractsHTMLS $ processArxivAbstract $ trimTitleS $ findTxt $ fst $ element "title" tags
+                         let authors = cleanAuthorsS $ intercalate ", " $ getAuthorNames tags
                          let published = take 10 $ findTxt $ fst $ element "published" tags -- "2017-12-01T17:13:14Z" → "2017-12-01"
                          -- NOTE: Arxiv used to not provide its own DOIs; that changed in 2022: <https://blog.arxiv.org/2022/02/17/new-arxiv-articles-are-now-automatically-assigned-dois/>; so look for DOI and if not set, try to construct it automatically using their schema `10.48550/arXiv.2202.01037`
                          let doiTmp = findTxt $ fst $ element "arxiv:doi" tags
-                         let doi = [("doi", if null doiTmp then processDOIArxiv url' else processDOI doiTmp)]
-                         abst <- processParagraphizer md url' $ cleanAbstractsHTML $ cleanAbstractsHTML $ processArxivAbstract $ findTxt $ fst $ element "summary" tags
+                         let doi = [("doi", if null doiTmp then processDOIArxivS url' else processDOIS doiTmp)]
+                         abst <- processParagraphizerS md url' $ cleanAbstractsHTMLS $ cleanAbstractsHTMLS $ processArxivAbstract $ findTxt $ fst $ element "summary" tags
                          let ts = [] :: [String] -- TODO: replace with ML call to infer tags
                          -- the API sometimes lags the website, and a valid Arxiv URL may not yet have obtainable abstracts, so it's a temporary failure:
                          if abst=="" || authors=="arXiv api core" || title=="Error" then
@@ -47,7 +47,7 @@ arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak t
 
 arxivDownload :: String -> IO (ExitCode, U.ByteString, String)
 arxivDownload url = do
-               checkURL url
+               checkURLS url
                let arxivid = takeWhile (/='#') $ if "/pdf/" `isInfixOf` url && ".pdf" `isSuffixOf` url
                                  then deleteMany ["https://arxiv.org/pdf/", ".pdf"] url
                                  else delete "https://arxiv.org/abs/" url
@@ -133,4 +133,4 @@ processArxivAbstract a = let cleaned = runPure $ do
                                     writeHtml5String safeHtmlWriterOptions{writerWrapText=WrapNone, writerHTMLMathMethod = MathJax defaultMathJaxURL} $ walk (unsafePerformIO . inlineMath2Text) pandoc
               in case cleaned of
                  Left e -> error $ " : " ++ ppShow e ++ " : " ++ a
-                 Right output -> cleanAbstractsHTML $ replaceMany C.cleanArxivAbstracts $ T.unpack output
+                 Right output -> cleanAbstractsHTMLS $ replaceMany C.cleanArxivAbstracts $ T.unpack output

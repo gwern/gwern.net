@@ -52,8 +52,8 @@ url2ID url = T.append "_" $ T.take 8 $ TE.decodeUtf8 $ B64URL.encode $ BS.take 6
 isValidID :: String -> Bool
 isValidID ""        = False
 isValidID s
-    | length s == 9 = (head s == '_' && all isBase64Char s) || isStructuredID s && not (isDate s)
-    | otherwise     = isStructuredID s && not (isDate s)
+    | length s == 9 = (head s == '_' && all isBase64Char s) || isStructuredID s && not (isDate (T.pack s))
+    | otherwise     = isStructuredID s && not (isDate (T.pack s))
   where
     -- URL-safe Base64 character set [a-zA-Z0-9_-]
     isBase64Char c = isAsciiLower c || isAsciiUpper c || isDigit c || c == '_' || c == '-'

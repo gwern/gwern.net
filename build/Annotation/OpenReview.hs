@@ -6,17 +6,17 @@ import qualified Data.ByteString.Lazy.UTF8 as U (toString) -- TODO: why doesn't 
 import Data.FileStore.Utils (runShellCommand)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
-import Metadata.Format (cleanAbstractsHTML, trimTitle, checkURL)
-import Metadata.Author (cleanAuthors)
+import Metadata.Format (cleanAbstractsHTMLS, trimTitleS, checkURLS)
+import Metadata.Author (cleanAuthorsS)
 
 import Utils (replace, trim, printRed)
-import Paragraph (processParagraphizer)
+import Paragraph (processParagraphizerS)
 
 import Annotation.Arxiv (processArxivAbstract)
 
 openreview :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 openreview md p =
-               do checkURL p
+               do checkURLS p
                   let p' = replace "/pdf?id=" "/forum?id=" p
                   (status,_,bs) <- runShellCommand "./" Nothing "openReviewAbstract.sh" [p']
                   case status of
@@ -30,11 +30,11 @@ openreview md p =
                                            | length keywords > 1 =
                                              unlines (init keywords) ++ "\n<!-- [Keywords: " ++ last keywords ++ "] -->"
                                            | otherwise = "<!-- [Keywords: " ++ concat keywords ++ "] -->"
-                                    let tldr' = cleanAbstractsHTML $ processArxivAbstract tldr
-                                    let desc' = cleanAbstractsHTML $ processArxivAbstract desc
-                                    abstract <- processParagraphizer md p' $ cleanAbstractsHTML $ processArxivAbstract keywords'
+                                    let tldr' = cleanAbstractsHTMLS $ processArxivAbstract tldr
+                                    let desc' = cleanAbstractsHTMLS $ processArxivAbstract desc
+                                    abstract <- processParagraphizerS md p' $ cleanAbstractsHTMLS $ processArxivAbstract keywords'
                                     let abstractCombined = trim $ intercalate "\n" [tldr', desc', abstract]
-                                    return $ Right (p, (trimTitle title, cleanAuthors $ trim author, date, "", [], [],
+                                    return $ Right (p, (trimTitleS title, cleanAuthorsS $ trim author, date, "", [], [],
                                                         -- due to pseudo-LaTeX
                                                           abstractCombined))
                                _ -> printRed ("OpenReview failed to parse enough metadata fields? " ++ unlines results) >> return (Left Permanent)

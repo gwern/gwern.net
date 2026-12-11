@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTMLS, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
@@ -40,9 +40,9 @@ import qualified Control.Monad.Parallel as Par (mapM_, mapM) -- monad-parallel
 
 import System.IO.Unsafe (unsafePerformIO)
 
-import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, isInflationURL)
+import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTMLS, isInflationURL)
 import Interwiki (convertInterwikiLinks, isWPAPI)
-import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
+import Typography (titlecaseS, typesetHtmlFieldS, titleWrapS, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, isVideoFilename)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
 import LinkBacklink (getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
@@ -51,15 +51,15 @@ import LinkID.Unique (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWi
 import LinkLive (linkLive, alreadyLive, linkLiveString)
 import LinkMetadataTypes (Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
 import Query (extractLinksInlines)
-import Tags (listTagsAll, tagsToLinksSpan)
-import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced) -- authorsInitialize,
-import Metadata.Date (dateTruncateBad, isDate)
+import Tags (listTagsAllS, tagsToLinksSpan)
+import Metadata.Format (processDOI, cleanAbstractsHTMLS, linkCanonicalize, linkCanonicalizeS, balancedS) -- authorsInitialize,
+import Metadata.Date (dateTruncateBadS, isDateS)
 import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfix, anyPrefix, anySuffix, replace, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtensionS, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
 import GTX (appendLinkMetadata, readGTXFast, readGTXSlow, rewriteLinkMetadata, writeGTX, untupleize)
-import Metadata.Author (authorCollapse)
+import Metadata.Author (authorCollapseS)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
 import qualified Config.Misc as CM (fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, todayDayString, currentYear, gtxKeyValueKeyNames)
@@ -304,7 +304,7 @@ readLinkMetadataAndCheck = do
              -- <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.3> "The DOI syntax shall be made up of a DOI prefix and a DOI suffix separated by a forward slash. There is no defined limit on the length of the DOI name, or of the DOI prefix or DOI suffix. The DOI name is case-insensitive and can incorporate any printable characters from the legal graphic characters of Unicode." <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.1>
              -- Thus far, I have not run into any real DOIs which omit numbers, so we'll include that as a check for accidental tags inserted into the DOI field.
              -- One of the most common errors with DOIs is swapping them for another metadata field like date or tag, so we can check for those. (DOIs may be confused with authors but authors never have a '/' in them and so checking for those handles that case.)
-             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOI kvs in if doi == "" then False else doi `Set.member` tagsAllC || head doi `elem` ['a'..'z'] || '/' `notElem` doi || null ("0123456789" `intersect` doi) || "https" `isPrefixOf` doi || isDate doi) finalL -- O(n) OK: 10-character literal
+             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOI kvs in if doi == "" then False else doi `Set.member` tagsAllC || head doi `elem` ['a'..'z'] || '/' `notElem` doi || null ("0123456789" `intersect` doi) || "https" `isPrefixOf` doi || isDateS doi) finalL -- O(n) OK: 10-character literal
              unless (null badDois) $ error $ "GTXes: Invalid DOI (missing mandatory forward slash or a number): " ++ show badDois
 
              -- NOTE: titles can validly begin/end with a forward-slash if they are, say, a subreddit. Titles also often end in colons for Twitter, where it is about an implied attached screenshot or image or retweet. And '+' ends a number of technology-related titles ('Google+', 'DC++', 'C++').
@@ -331,8 +331,8 @@ readLinkMetadataAndCheck = do
                                              count > 0 && (count `mod` 2 == 1) ) finalL
              unless (null balancedQuotes) $ error $ "GTX: Link Annotation Error: unbalanced double quotes! " ++ show balancedQuotes
 
-             let balancedBrackets = map (\(p,(title',_,_,_,_,_,abst) ) -> (p, balanced title', balanced abst)) $
-                                     filter (\(_,(title,_,_,_,_,_,abst)) -> not $ null (balanced title ++ balanced abst)) finalL
+             let balancedBrackets = map (\(p,(title',_,_,_,_,_,abst) ) -> (p, balancedS title', balancedS abst)) $
+                                     filter (\(_,(title,_,_,_,_,_,abst)) -> not $ null (balancedS title ++ balancedS abst)) finalL
              unless (null balancedBrackets) $ do printRed "GTX: Link Annotation Error: unbalanced brackets!"
                                                  printGreen $ ppShow balancedBrackets
 
@@ -354,14 +354,14 @@ readLinkMetadataAndCheck = do
              -- unless (length (nubOrd titles) == length titles) $ printRed  "Duplicate titles in GTXs!: " >> printGreen (show (sort (titles \\ nubOrd titles)))
 
              let authors = map (\(_,(_,aut,_,_,_,_,_)) -> aut) finalL
-             mapM_ (\a -> unless (null a) $ when ((isDate a || isNumber (head a) || isPunctuation (head a)) && not (M.member (T.pack a) CA.authorLinkDB || a `elem` CA.authorWhitelist))
+             mapM_ (\a -> unless (null a) $ when ((isDateS a || isNumber (head a) || isPunctuation (head a)) && not (M.member (T.pack a) CA.authorLinkDB || a `elem` CA.authorWhitelist))
                                                   (printRed "Mixed up author & date?: " >> printGreen a) ) authors
              let authorsBadChars = nubOrd $ filter (\a -> a `notElem` CA.authorWhitelist &&
                                                  (anyInfix a C.badAuthorSubstrings || (last a /= '.' && isPunctuation (last a)))) $ filter (not . null) authors
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (ppShow authorsBadChars))
 
              let yearLimit = show (CM.currentYear + C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
-             let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> not (isDate dt || null dt) || not (isDate dc || null dc) ||
+             let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> not (isDateS dt || null dt) || not (isDateS dc || null dc) ||
                                                               (dt /= "" && (let y = take 4 dt
                                                                                 y' = take 4 dc
                                                                             in y > yearLimit || y' > yearLimit))
@@ -379,7 +379,7 @@ readLinkMetadataAndCheck = do
 
              -- check tags (not just full but all of them, including half.gtx)
              let tagsSet = sort $ nubOrd $ concat $ M.elems $ M.map (\(_,_,_,_,_,tags,_) -> tags) $ M.filter (\(t,_,_,_,_,_,_) -> t /= "") final
-             tagsAll <- listTagsAll
+             tagsAll <- listTagsAllS
              let tagsBad = tagsSet `differenceOrd` tagsAll
              let annotationsWithBadTags = M.filter (\(_,_,_,_,_,ts,_) -> hasAny ts tagsBad) final
              unless (null annotationsWithBadTags) $ error ("Link Annotation Error: tag does not match a directory! Bad annotations: " ++ show annotationsWithBadTags)
@@ -448,11 +448,11 @@ writeAnnotationFragments am md sizes writeOnlyMissing =
      mapM_ writeFragment ml
 writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> Path -> MetadataItem -> IO ()
 writeAnnotationFragment _ _ sdb _ u ("","","",_,[],[],"")
-  | isNothing (M.lookup (linkCanonicalize u) sdb) = return ()
+  | isNothing (M.lookup (linkCanonicalizeS u) sdb) = return ()
 writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
       if (("/index#" `isInfixOf` u && "/index#abstract" /= u) && ("#section" `isInfixOf` u || "-section" `isSuffixOf` u)) ||
          anyInfix u ["/index#see-also", "/index#links", "/index#miscellaneous"] then return ()
-      else do let u' = linkCanonicalize u
+      else do let u' = linkCanonicalizeS u
               let (filepath',_) = getAnnotationLink u'
               annotationExisted <- doesFileExist filepath'
               when (not onlyMissing || (onlyMissing && not annotationExisted)) $ do
@@ -471,10 +471,10 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
                   slN    <- getSimilarLinkCount u'
                   let filesize = filesizeSpan sdb u'
                   when (annotationWorthWriting i (not $ null filesize) blN slN) $ do
-                      let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
-                      let authorHtml   = typesetHtmlField b
+                      let titleHtml    = nominalToRealInflationAdjusterHTMLS c $ typesetHtmlFieldS $ titlecaseS a
+                      let authorHtml   = typesetHtmlFieldS b
                       -- obviously no point in trying to reformatting date/DOI, so skip those
-                      let abstractHtml = typesetHtmlField abst
+                      let abstractHtml = typesetHtmlFieldS abst
                       -- TODO: this is fairly redundant with 'pandocTransform' in hakyll.hs; but how to fix without circular dependencies…
                       let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) bl sl lb
                       unless (null abst) $ void $ createAnnotations md pandoc
@@ -579,7 +579,7 @@ hasAnnotationOrIDInlineWithOrigin md inline = case inline of
 
     processLink :: Metadata -> T.Text -> Inline -> (Inline, Bool)
     processLink metadatadb url x =
-        let canonicalUrl = linkCanonicalize $ T.unpack url
+        let canonicalUrl = T.unpack $ linkCanonicalize url
          -- NOTE: we do not implement any blacklists or exclusion here, but defer it to the Metadata database, which will or will not have a Nothing vs Just entry; so all that logic is handled by `linkDispatcherURL` creating them in the first place.
         in if "/blog/" `isPrefixOf` canonicalUrl then (x, False) else
              case M.lookup canonicalUrl metadatadb of
@@ -712,7 +712,7 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
      -- Just ("",   _,_,_,_,_,_)  -> nonAnnotatedLink
      -- Just (_,    _,_,_,_,_,"") -> nonAnnotatedLink
      Just x@(tle,aut,dt,_,kvs,ts,abst) ->
-       let tle' = if null tle then "<code>"++f++"</code>" else Typography.titleWrap tle
+       let tle' = if null tle then "<code>"++f++"</code>" else Typography.titleWrapS tle
            lid  = generateID md f aut dt
            lid' = if lid/="" then T.pack "annotation-" `T.append` lid else
                      error ("LinkMetadata.generateAnnotationBlock: `generateID` failed to yield a non-empty ID on a link. Input was: " ++ show x)
@@ -720,10 +720,10 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
            lidBacklinkFragmentID    = if lid=="" then "" else "backlink-transclusion-"    `T.append` lid
            lidSimilarLinkFragmentID = if lid=="" then "" else "similarlink-transclusion-" `T.append` lid
            lidLinkBibLinkFragmentID = if lid=="" then "" else "link-bibliography-transclusion-" `T.append` lid
-           author = authorCollapse aut
+           author = authorCollapseS aut
 
-           dt' = dateTruncateBad dt
-           date = if dt'=="" || not (isDate dt) then [] else [Span ("", ["date", "cite-date"],
+           dt' = dateTruncateBadS dt
+           date = if dt'=="" || not (isDateS dt) then [] else [Span ("", ["date", "cite-date"],
                                                  if length dt' > 4 then [("title",T.pack dt')] else []) -- don't set a redundant title
                                            [Str (T.pack $ take 4 dt')]]
            tags = if null ts then [] else [tagsToLinksSpan $ map T.pack ts]
@@ -735,7 +735,7 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
                                                        else [Str ";", Space]) ++ [Span ("", ["link-bibliography"], [])
                                                                                    [Link ("",["aux-links", "link-page", "id-not", "link-bibliography"],[]) [Str "bibliography"] (T.pack lb, "Link-bibliography for this annotation (list of references/sources/links it cites).")]]
            doi = kvDOI kvs
-           values = if doi=="" then [] else [("doi",T.pack $ processDOI doi)]
+           values = if doi=="" then [] else [("doi",processDOI (T.pack doi))]
            link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK: force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
              -- NOTE: 'data-id-ref' is no longer used to provide '/ref/$ID' URLs in popup title-bars due to confusion and bad mobile UX, and currently has no function. I do still want to expose the /ref/ functionality to the reader *somehow*, just don't yet know how...
              Link (lid', [if null abst then "link-annotated-partial" else "link-annotated"], ("id-ref",lid):values) [RawInline (Format "html") (T.pack tle')] (T.pack f,"")

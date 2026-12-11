@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleClean, processItalicizer, testGuessAuthorDate) where
+module Annotation (linkDispatcher, tooltipToMetadataS, htmlDownloadAndParseTitleCleanS, processItalicizer, testGuessAuthorDate) where
 
 import Data.List (isPrefixOf, isInfixOf, intercalate)
 import Data.Maybe (fromMaybe)
@@ -20,11 +20,11 @@ import Annotation.PDF (pdf)
 import Annotation.OpenReview (openreview)
 import Annotation.Arxiv (arxiv)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
-import Metadata.Format as MF (linkCanonicalize, cleanAbstractsHTML)
-import Metadata.Date (guessDateFromString, isDate)
-import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint)
-import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean)
-import Typography (typesetHtmlFieldPermanent)
+import Metadata.Format as MF (linkCanonicalize, linkCanonicalizeS, cleanAbstractsHTMLS)
+import Metadata.Date (guessDateFromStringS, isDateS)
+import Metadata.Author (extractTwitterUsernameS, isAuthorS, authorsUnknownPrintS)
+import Metadata.Title (tooltipToMetadataS, wikipediaURLToTitleS, htmlDownloadAndParseTitleCleanS)
+import Typography (typesetHtmlFieldPermanentS)
 import Utils (replace, anyPrefix, printGreen, printRed, trim, delete, setLike)
 import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 
@@ -36,7 +36,7 @@ import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 -- -- Right ("https://arxiv.org/abs/2512.03750",("Universally Converging Representations of Matter Across Scientific Foundation Models","Sathya Edamadaka, Soojung Yang, Ju Li, Rafael G\243mez-Bombarelli","2025-12-03","2025-12-28",[("doi","10.48550/arXiv.2512.03750")],[],"<p>Machine learning models of vastly different modalities and architectures are being trained to predict the behavior of molecules, materials, and proteins. However, it remains unclear whether they learn similar internal representations of matter. Understanding their <a href=\"https://en.wikipedia.org/wiki/Latent_variable\">latent</a> structure is essential for building scientific foundation models that generalize reliably beyond their training domains.</p>\n<p>Although representational convergence has been observed in language and vision, its counterpart in the sciences has not been systematically explored. Here, we show that representations learned by nearly sixty scientific models, spanning string-, graph-, 3D atomistic, and protein-based modalities, are highly aligned across a wide range of chemical systems. Models trained on different datasets have highly similar representations of small molecules, and machine learning interatomic potentials converge in representation space as they improve in performance, suggesting that foundation models learn a common underlying representation of physical reality.</p>\n<p>We then show two distinct regimes of scientific models: on inputs similar to those seen during training, high-performing models align closely and weak models diverge into local sub-optima in representation space; on vastly different structures from those seen during training, nearly all models collapse onto a low-information representation, indicating that today\8217s models remain limited by training data and inductive bias and do not yet encode truly universal structure.</p>\n<p>Our findings establish representational alignment as a quantitative benchmark for foundation-level generality in scientific models. More broadly, our work can track the emergence of universal representations of matter as models scale, and for selecting and distilling models whose learned representations transfer best across modalities, domains of matter, and scientific tasks.</p>"))
 linkDispatcher :: Metadata -> Inline -> IO (Either Failure (Path, MetadataItem))
 linkDispatcher md (Link _ _ (l, tooltip)) =
- do let l' = MF.linkCanonicalize $ T.unpack l
+ do let l' = T.unpack $ MF.linkCanonicalize l
     mi <- linkDispatcherURL md l'
 
     today <- C.todayDayString
@@ -45,17 +45,17 @@ linkDispatcher md (Link _ _ (l, tooltip)) =
     case mi of
       -- apply global per-field rewrites here
       Right (l'',(title,author,dateRaw,dc,kvs,tags,abstract)) ->
-        do date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title ++ " : " ++ l'')
+        do date <- if dateRaw /= "" then return dateRaw else guessDateFromStringS (title ++ " : " ++ l'')
            title' <- reformatTitle title
            print $ "guessAuthorDateFromPath : " ++ show (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
-           authorsUnknownPrint author
+           authorsUnknownPrintS author
            return $ Right $ guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
-      Left Permanent -> do let (title,author,date') = tooltipToMetadata l' (T.unpack tooltip)
-                           date'' <- if date' /= "" then return date' else guessDateFromString (title ++ " : " ++ l')
+      Left Permanent -> do let (title,author,date') = tooltipToMetadataS l' (T.unpack tooltip)
+                           date'' <- if date' /= "" then return date' else guessDateFromStringS (title ++ " : " ++ l')
                            title' <- reformatTitle title
                            print ("Left Permanent"::String)
                            let guess = guessAuthorDateFromPath (l',(title',author,date'',defaultCreatedToToday "",[],[],""))
-                           authorsUnknownPrint author
+                           authorsUnknownPrintS author
                            return (Right guess)
       Left Temporary -> return mi
 linkDispatcher _ x = error ("Annotation.linkDispatcher passed a non-Link Inline element: " ++ show x)
@@ -64,7 +64,7 @@ linkDispatcher _ x = error ("Annotation.linkDispatcher passed a non-Link Inline 
 reformatTitle :: String -> IO String
 reformatTitle t = do
   t' <- processItalicizer t
-  return $ typesetHtmlFieldPermanent True . MF.cleanAbstractsHTML . replace " – " "—" . replace " - " "—" $ t'
+  return $ typesetHtmlFieldPermanentS True . MF.cleanAbstractsHTMLS . replace " – " "—" . replace " - " "—" $ t'
 
 linkDispatcherURL :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 linkDispatcherURL md l
@@ -72,7 +72,7 @@ linkDispatcherURL md l
       return (Left Permanent)
   -- WP is now handled by annotations.js calling the Mobile WP API; we pretty up the title for tags.
   | "https://en.wikipedia.org/wiki/" `isPrefixOf` l = return $ Right (replace "https://en.m.wikipedia.org/" "https://en.wikipedia.org/" l,
-                                                                       (wikipediaURLToTitle l, "", "", "", [], [], ""))
+                                                                       (wikipediaURLToTitleS l, "", "", "", [], [], ""))
   | "arxiv.org/abs/" `isInfixOf` l = arxiv md l
   | "https://openreview.net/forum?id=" `isPrefixOf` l || "https://openreview.net/pdf?id=" `isPrefixOf` l =
       openreview md l
@@ -80,16 +80,16 @@ linkDispatcherURL md l
   | "https://x.com/" `isPrefixOf` l = twitter l
   | null l = return (Left Permanent)
   -- locally-hosted PDF?
-  | ".pdf" `isInfixOf` l = let l' = MF.linkCanonicalize l in if head l' == '/' then pdf md l' else return (Left Permanent)
-  | otherwise = let l' = MF.linkCanonicalize l in if head l' == '/' then gwern md l
+  | ".pdf" `isInfixOf` l = let l' = MF.linkCanonicalizeS l in if head l' == '/' then pdf md l' else return (Left Permanent)
+  | otherwise = let l' = MF.linkCanonicalizeS l in if head l' == '/' then gwern md l
   -- And everything else is unhandled:
-     else do title <- htmlDownloadAndParseTitleClean l
+     else do title <- htmlDownloadAndParseTitleCleanS l
              if title /= "" then return (Right (l, (title, "", "", "", [], [], "")))
                else return (Left Permanent)
 
 --- currently can only extract Twitter username due to difficulty scraping/parsing Twitter
 twitter :: Path -> IO (Either Failure (Path, MetadataItem))
-twitter u = return $ Right (u, ("", extractTwitterUsername u, "", "", [], [], ""))
+twitter u = return $ Right (u, ("", extractTwitterUsernameS u, "", "", [], [], ""))
 
 processItalicizer :: String -> IO String
 processItalicizer "" = return ""
@@ -147,7 +147,7 @@ guessAuthorDateFromString fp =
   let base           = takeBaseName fp
       tokens         = splitOn "-" base
       dateCandidates = allDateCandidates tokens
-      validDates     = filter (\d -> isDate d && d >= "1900" && d <= C.todayDayStringUnsafe) dateCandidates
+      validDates     = filter (\d -> isDateS d && d >= "1900" && d <= C.todayDayStringUnsafe) dateCandidates
       chosenDate     = if null validDates || length validDates < length dateCandidates
                           then ""
                           else safeLast validDates
@@ -170,7 +170,7 @@ allDateCandidates tokens = go tokens []
 
 buildDateStrings :: [String] -> [String]
 buildDateStrings (y:rest) =
-  let d1 = if isYear y then [y] else []
+  let d1 = if isYearS y then [y] else []
       d2 = case rest of
              (m:_) | not (null d1) && isMonth m ->
                [ head d1 ++ "-" ++ m ]
@@ -182,8 +182,8 @@ buildDateStrings (y:rest) =
   in d1 ++ d2 ++ d3
 buildDateStrings [] = []
 
-isYear :: String -> Bool
-isYear s = length s == 4 && all isDigit s
+isYearS :: String -> Bool
+isYearS s = length s == 4 && all isDigit s
 
 isMonth :: String -> Bool
 isMonth s =
@@ -212,7 +212,7 @@ pickAuthor dateCandidate tokens =
       case drop (idx + numTokens dateCandidate) tokens of
         (t:_) ->
           let candidate = takeBaseName t
-          in if isAuthor candidate then candidate else ""
+          in if isAuthorS candidate then candidate else ""
         [] -> ""
 
 numTokens :: String -> Int

@@ -1,15 +1,18 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Config.Metadata.Title where
+
+import qualified Data.Text as T (Text)
 
 import Utils (setLike)
 
-separators :: String
+separators :: [Char] -- a set of characters, not a string
 separators = "—·|"
 
-badStringPatterns, badStrings :: [String]
+badStringPatterns, badStrings :: [T.Text]
 badStringPatterns = setLike ["Redirecting to ", "404 ", "Page Unavailable", "Page not found", "Page Not Found", "CAPTCHA", "s shortform feed", "Item not found"]
 
 -- Testing: unique keys
-stringReplace :: [(String,String)]
+stringReplace :: [(T.Text,T.Text)]
 stringReplace = setLike [("  ", " ")
                 , (" � ", " - ")
                 , ("Â°", "°")
@@ -83,7 +86,7 @@ badStrings = setLike ["", " ", "Quanta Magazine", "OSF", "CAIDA Resource Catalog
 
 -- A list of bad substrings to remove. Note this is used with `Utils.deleteMixedMany` to specialize down to either prefix or suffix deletion based on the trailing vs leading space (respectively). This should greatly reduce the risk of unintended deletions.
 -- Testing: unique list
-stringDelete :: [String]
+stringDelete :: [T.Text]
 -- NOTE: unordered; applied longest-first (`Utils.rulesLongestFirst`), so a suffix may safely contain another suffix.
 stringDelete = setLike [" - The Public Domain Review"
             , "â\200\224dConstruct Conference Talk"

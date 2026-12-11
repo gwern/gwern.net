@@ -2,10 +2,12 @@
 
 module Config.Metadata.Format where
 
+import qualified Data.Text as T (Text)
+
 import Utils (setLike)
 
 -- Testing: unique keys
-balancedBracketTestCases :: [(String, String)]
+balancedBracketTestCases :: [(T.Text, T.Text)]
 balancedBracketTestCases = setLike
     [ ("(abc [de] {fg} \"hi\")", "")
     , ("((abc)", "((abc)")
@@ -37,7 +39,7 @@ balancedBracketTestCases = setLike
     ]
 
 -- Testing: none; no `isUniqueKeys` check for zeros because keys are not unique by value (eg. −0.0 == 0 == 0.00 etc), but we need to test that they print out the same in the test-suite anyway
-printDoubleTests :: [(Double, Int, String)]
+printDoubleTests :: [(Double, Int, T.Text)]
 printDoubleTests = setLike
             [
             (-0, 0, "0")
@@ -89,7 +91,7 @@ printDoubleTests = setLike
 
 -- infix rewrites
 -- Testing: unique keys, test keys for regexp validity
-cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(String,String)]
+cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(T.Text,T.Text)]
 cleanAuthorsRegexps = [
   ("([a-zA-Z]+),([A-Z][a-z]+)", "\\1, \\2") -- "Foo Bar,Quuz Baz" → "Foo Bar, Quuz Baz"
   , (",$", "")
@@ -126,7 +128,7 @@ cleanAuthorsFixedRewrites = [(". . ", ". "), ("?",""), (",,", ","), (", ,", ", "
 
 -- 'author' metadata to be blacklisted: usually either nonsense, a third party, software tool, etc
 -- Testing: unique list
-filterMetaBadSubstrings, filterMetaBadWholes :: [String]
+filterMetaBadSubstrings, filterMetaBadWholes :: [T.Text]
 filterMetaBadSubstrings = setLike ["ABBYY", "Adobe", "InDesign", "Arbortext", "Unicode", "Total Publishing", "pdftk", "aBBYY"
                           , "FineReader", "LaTeX", "hyperref", "Microsoft", "Office Word", "Acrobat", "Plug-in", "Capture", "ocrmypdf"
                           , "tesseract", "Windows", "JstorPdfGenerator", "Linux", "Mozilla", "Chromium", "Gecko", "QuarkXPress", "AppleWorks"
@@ -187,7 +189,7 @@ filterMetaBadWholes = setLike ["P", "b", "cretu", "user", "yeh", "Canon", "times
                       , "Western Publishing", "John Wiley, Sons", "40505-40237-1-PB.pdf", "Gresham College", "Pages", "normicro.com", "TRIGONIX"]
 
 -- tests: unique-all
-htmlRewriteTestCases :: [(String, String)]
+htmlRewriteTestCases :: [(T.Text, T.Text)]
 htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 8 → 256 GPUs")
                        , ("*foo* bar", "<em>foo</em> bar")
                        , ("Code is available at github.com/microsoft/SPACH.</p>", "Code is available at <a href=\"https://github.com/microsoft/SPACH\">github.com/microsoft/SPACH</a>.</p>")
@@ -199,18 +201,18 @@ htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 
 -- existing ClinicalTrials.gov label must not acquire a second, nested anchor.
 -- Keep the deliberately limited URL alphabet: unsupported query strings and
 -- entities remain unchanged rather than acquiring a truncated link target.
-htmlAutolinkRegexps :: [(String, String)]
+htmlAutolinkRegexps :: [(T.Text, T.Text)]
 htmlAutolinkRegexps =
   [ (" (NCT[0-9]+)([^[:alnum:]_]|$)", " <a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>\\2")
   , ("(at:?) (github.com/[a-zA-Z0-9_.?/-]*[a-zA-Z0-9_?/-])(\\.?)$", "\\1 <a href=\"https://\\2\">\\2</a>\\3")
-  , (" (" ++ url ++ ")(\\.?)$", " <a href=\"\\1\">\\1</a>\\2")
-  , (" (" ++ url ++ ")\\)", " <a href=\"\\1\">\\1</a>)")
-  , (" (" ++ url ++ ") \\.", " <a href=\"\\1\">\\1</a>.")
+  , (" (" <> url <> ")(\\.?)$", " <a href=\"\\1\">\\1</a>\\2")
+  , (" (" <> url <> ")\\)", " <a href=\"\\1\">\\1</a>)")
+  , (" (" <> url <> ") \\.", " <a href=\"\\1\">\\1</a>.")
   ]
   where url = "https?://[a-zA-Z0-9_.?/-]*[a-zA-Z0-9_?/-]"
 
 -- Testing: unique keys, valid regex keys; used with `sedMany`
-htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteFixed :: [(String, String)]
+htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteFixed :: [(T.Text, T.Text)]
 htmlRewriteRegexpAfter = [
          ("from ([0-9\\.]+) to ([0-9\\.]+)", "\\1 → \\2") -- "when moving from 8 to 256 GPUs" → "when moving 8 → 256 GPUs"
          , ("\\(-([0-9])", "(−\\1") -- "5.5 (-10 to +10)" → "5.5 (−10 to +10)"

@@ -8,15 +8,15 @@ import Text.Show.Pretty (ppShow)
 import System.Exit (ExitCode(ExitFailure))
 
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
-import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI)
-import Metadata.Author (cleanAuthors)
+import Metadata.Format (checkURLS, cleanAbstractsHTMLS, processDOIS)
+import Metadata.Author (cleanAuthorsS)
 import Utils (printRed, replace)
-import Paragraph (processParagraphizer)
+import Paragraph (processParagraphizerS)
 
 -- handles medRxiv too (same codebase)
 biorxiv  :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 biorxiv md p =
-            do checkURL p
+            do checkURLS p
                if ".pdf" `isInfixOf` p then return (Right (p, ("", "", "", "", [], [], ""))) else
                 do (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", p, "--user-agent", "gwern+biorxivscraping@gwern.net"]
                    case status of
@@ -30,13 +30,13 @@ biorxiv md p =
                             if title=="" then printRed ("BioRxiv parsing failed: " ++ p ++ " : parsed metadata: " ++ ppShow metas ++ "\nParsed tags: " ++ show f) >> return (Left Permanent)
                               else do
                                      let date    = concat $ parseMetadataTagsoup "DC.Date" metas
-                                     let doi     = processDOI $ concat $ parseMetadataTagsoup "citation_doi" metas
-                                     let author  = cleanAuthors $ intercalate ", " $ filter (/="") $ parseMetadataTagsoup "DC.Contributor" metas
+                                     let doi     = processDOIS $ concat $ parseMetadataTagsoup "citation_doi" metas
+                                     let author  = cleanAuthorsS $ intercalate ", " $ filter (/="") $ parseMetadataTagsoup "DC.Contributor" metas
                                      let abstractRaw = concat $ parseMetadataTagsoupSecond "citation_abstract" metas
                                      let abstractRaw' = if not (null abstractRaw) then abstractRaw else concat $ parseMetadataTagsoup "DC.Description" metas
-                                     abstrct <- processParagraphizer md p $
+                                     abstrct <- processParagraphizerS md p $
                                                 replace "9s" "s" $ -- BUG: BioRxiv abstracts have broken quote encoding. I reported this to them 2 years ago and they still have not fixed it.
-                                                cleanAbstractsHTML abstractRaw'
+                                                cleanAbstractsHTMLS abstractRaw'
                                      let ts = [] -- TODO: replace with ML call to infer tags
                                      if abstrct == "" then do printRed "BioRxiv parsing failed"
                                                               print ("Metas: " ++ show metas)

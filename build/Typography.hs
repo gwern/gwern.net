@@ -11,13 +11,12 @@
 --    like with blockquotes/lists).
 -- 4. promoting unquoted blocks inside `div.abstract` to blockquotes, so Markdown authors do not
 --    have to manually quote every abstract paragraph.
-module Typography (linebreakingTransform, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline) where
+module Typography (linebreakingTransform, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline, typesetHtmlFieldS, typesetHtmlFieldPermanentS, titlecaseS, titleWrapS, completionProgressHTMLS) where
 
 import Control.Monad.State.Lazy (evalState, get, modify, put, State)
 import Data.Char (isPunctuation, isSpace, toLower, toUpper)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (append, concat, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
+import qualified Data.Text as T (append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import qualified Data.Map.Strict as M (empty, insert, lookup, Map)
@@ -37,26 +36,26 @@ import Metadata.Date (dateRangeDuration)
 import Metadata.HTMLStructure (closeFigureCaptions)
 import LinkIcon (linkIcon)
 import LinkLive (linkLive)
-import Utils (sed, replace, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML)
+import Utils (sedT, replaceManyT, parseRawAllClean, safeHtmlWriterOptions, toHTML, tshow, viaText)
 
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.Typography as C (titleCaseTestCases, cycleCount, surnameFalsePositivesWhiteList, dateSuffix, lowercaseUnicode, titlecaseCommonErrors, completionMap)
 
 -- if typesetting an 'ephemeral' string which will be used now but not forever, use this. Otherwise, if reformatting a permanent string for long-term use & storage, use 'typesetHtmlFieldPermanent'. The latter will avoid doing things like hardwiring the current year.
-typesetHtmlField :: String -> String
+typesetHtmlField :: T.Text -> T.Text
 typesetHtmlField "" = ""
 typesetHtmlField arg = typesetHtmlFieldPermanent False arg
 
-typesetHtmlFieldPermanent :: Bool -> String -> String
+typesetHtmlFieldPermanent :: Bool -> T.Text -> T.Text
 typesetHtmlFieldPermanent _        "" = ""
-typesetHtmlFieldPermanent permanent t = let fieldPandocMaybe = runPure $ readHtml def{readerExtensions = pandocExtensions} (T.pack $ closeFigureCaptions t) in
+typesetHtmlFieldPermanent permanent t = let fieldPandocMaybe = runPure $ readHtml def{readerExtensions = pandocExtensions} (closeFigureCaptions t) in
                         case fieldPandocMaybe of
-                          Left errr -> error $ "Typography.typesetHtmlField: string failed to read as Pandoc AST from HTML via Pandoc, erroring out! : " ++ t ++ show errr
+                          Left errr -> error $ "Typography.typesetHtmlField: string failed to read as Pandoc AST from HTML via Pandoc, erroring out! : " ++ T.unpack t ++ show errr
                           Right fieldPandoc -> let (Pandoc _ fieldPandoc') = (if permanent then typographyTransformPermanent else typographyTransformTemporary) fieldPandoc in
                                                let compiledHTML = runPure $ writeHtml5String safeHtmlWriterOptions (Pandoc nullMeta fieldPandoc') in
                                                  case compiledHTML of
-                                                   Right fieldHtml -> T.unpack fieldHtml
-                                                   Left errors     -> error "Typography.typesetHtmlField: string failed from Pandoc AST to HTML via Pandoc, erroring out! original input: " ++ show t ++ "; errors: " ++ show errors
+                                                   Right fieldHtml -> fieldHtml
+                                                   Left errors     -> error $ "Typography.typesetHtmlField: string failed from Pandoc AST to HTML via Pandoc, erroring out! original input: " ++ show t ++ "; errors: " ++ show errors
 
 -- run time-bound passes which should not be stored permanently, but only used to generate outputs (which will be replaced eventually); currently this pass runs only the date-range/duration subscripts, but theoretically could include others like the inflation-adjustment.
 typographyTransformTemporary :: Pandoc -> Pandoc
@@ -222,7 +221,7 @@ citefyInline year x@(Str s) = let rewrite = go s in if [Str s] == rewrite then x
                                      Right (y,_) -> y
                     in
                       if citeYear > year+3 || -- sanity-check the cite year: generally, a citation can't be for more than 2 years ahead: ie on 31 December 2020, a paper may well have an official date anywhere in 2021, but it would be *highly* unusual for it to be pushed all the way out to 2022 (only the most sluggish of periodicals like annual reviews might do that), so ≥2023 *should* be right out. If we have a 'year' bigger than that, it is probably a false positive, eg. 'Atari 2600' is a video game console and not a paper published by Dr. Atari 6 centuries hence.
-                         sed "^.* & " "" (T.unpack first) `elem` C.surnameFalsePositivesWhiteList then -- dates like "January 2020" are false positives, although unfortunately there are real surnames like 'May', where 'May 2020' is just ambiguous and this will have a false negative.
+                         sedT "^.* & " "" first `elem` C.surnameFalsePositivesWhiteList then -- dates like "January 2020" are false positives, although unfortunately there are real surnames like 'May', where 'May 2020' is just ambiguous and this will have a false negative.
                         [Str a]
                       else
                         (case T.splitOn fullMatch a of
@@ -397,19 +396,18 @@ identUniquefy doc = evalState (walkM addIdentNth doc) (protected, M.empty)
 -- handling: <https://github.com/peti/titlecase/issues/5>. We crudely just uppercase every lowercase
 -- letter after a hyphen, not bothering with skipping prepositions/conjunctions/particles/etc.
 -- Hopefully titlecase will do better and we can remove this.
-titlecase' :: String -> String
+titlecase' :: T.Text -> T.Text
 titlecase' "" = ""
-titlecase' t = let t' = titlecase $ titlecase'' t
+titlecase' t = let s  = T.unpack t -- NOTE: `String` up to here: the `titlecase` library is `String`-only, so its 2 pre-passes are too
+                   t' = T.pack $ titlecase $ capitalizeAfterApostrophe $ capitalizeAfterHyphen s s
   -- TODO: `titlecase` strips whitespace <https://github.com/peti/titlecase/issues/7> so have to restore it
-                   t'' = if head t == ' ' then " " ++ t' else t'
-                   t''' = if last t == ' ' then t'' ++ " " else t''
+                   t'' = if T.head t == ' ' then " " <> t' else t'
+                   t''' = if T.last t == ' ' then t'' <> " " else t''
              in cleanTitlecase t'''
-   where titlecase'', cleanTitlecase :: String -> String
-         titlecase'' "" = ""
-         titlecase'' t' = capitalizeAfterApostrophe $ capitalizeAfterHyphen t t'
-          -- HACK
-         cleanTitlecase = replaceMany C.titlecaseCommonErrors . lowercaseClass
-         lowercaseClass s = if "Class=" `isInfixOf` s then replace "Class=" "class=" s else s -- first: the rules all assume a lowercase `class=`
+
+-- HACK: repair what the title-casing did to any inline HTML.
+cleanTitlecase :: T.Text -> T.Text
+cleanTitlecase = replaceManyT C.titlecaseCommonErrors . T.replace "Class=" "class=" -- first: the rules all assume a lowercase `class=`
 
 capitalizeAfterHyphen :: String -> String -> String
 capitalizeAfterHyphen _ "" = ""
@@ -456,18 +454,18 @@ capitalizeAfterApostrophe s = case break (`elem` ("'‘\"“"::String)) s of
     capitalizeFirst []     = []
     capitalizeFirst (x:xs) = toUpper x : xs
 
-titleCaseTest :: [(String, String)]
+titleCaseTest :: [(T.Text, T.Text)]
 titleCaseTest = filter (\(original,expected) -> titlecase' original /= expected) C.titleCaseTestCases
 
 -- lift `titlecase'` to Inline so it can be walked, such as in Headers
 titlecaseInline :: Inline -> Inline
-titlecaseInline (Str s) = Str $ T.pack $ titlecase' $ T.unpack s
+titlecaseInline (Str s) = Str $ titlecase' s
 titlecaseInline       x = x
 
 -- double-quote a title only if it is not italicized, indicating a book title:
-titleWrap :: String -> String
+titleWrap :: T.Text -> T.Text
 titleWrap "" = error "Typography.titleWrap: called on an empty title, this should never happen!"
-titleWrap t = let t' = titlecase' t in if "<em>" `isPrefixOf` t && "</em>" `isSuffixOf` t then t' else "“" ++ t' ++ "”"
+titleWrap t = let t' = titlecase' t in if "<em>" `T.isPrefixOf` t && "</em>" `T.isSuffixOf` t then t' else "“" <> t' <> "”"
 
 -- Split house-style figure captions: **Figure 1**: _Summary._ Explanation.
 -- Pandoc 3 stores the visible caption in Caption's [Block], independently of
@@ -547,21 +545,31 @@ figureCaptionLinebreak x = x
 -- They can be stylized in various ways in Unicode or with icons, like using line-drawing or circles filled in clockwise. The data-attribute encodes the full range, so one is not limited to a few arbitrarily-chosen levels like '0, 0.25, 0.5, 0.75, 1'.
 -- Supported completion ranges: essay completion status; subjective confidence calibration
 -- If the string input is not found in the `completionMap` and it parses as an integer, it will be used as-is.
-completionProgressHTML :: String -> String
+completionProgressHTML :: T.Text -> T.Text
 completionProgressHTML "" = error "Typography.completionProgressHTML: passed an empty string, that should never happen!"
-completionProgressHTML status = toHTML $ completionProgressInline status
-completionProgressInline :: String -> Inline
+completionProgressHTML status = T.pack $ toHTML $ completionProgressInline status
+completionProgressInline :: T.Text -> Inline
 completionProgressInline "" = error "Typography.completionProgressInline: passed an empty string, that should never happen!"
 completionProgressInline status =
   case lookup status C.completionMap of
-   Nothing -> case readMaybe status :: Maybe Int of
+   Nothing -> case readMaybe (T.unpack status) :: Maybe Int of
                 Nothing -> error $ "Typography.completionProgressInline: asked to provide percentage progress for unknown or malformed input status; requested: " ++ show status
-                Just n -> if n <= 100 && n >= 0 then completionProgressSpan (show n) status else
+                Just n -> if n <= 100 && n >= 0 then completionProgressSpan (tshow n) status else
                             error $ "Typography.completionProgressInline: was passed an integer which cannot be interpreted as a percentage 0–100; erroring out. Original input: " ++ show status ++ "; parsed integer: " ++ show n
    Just value -> completionProgressSpan value status
 
 -- Testing: covered through completionProgressInline in Test.
-completionProgressSpan :: String -> String -> Inline
+completionProgressSpan :: T.Text -> T.Text -> Inline
 completionProgressSpan "" s = error $ "Typography.completionProgressSpan: passed empty string as one of two arguments, that should never happen. The non-empty argument was: " ++ show s
 completionProgressSpan n "" = error $ "Typography.completionProgressSpan: passed empty string as one of two arguments, that should never happen. The non-empty argument was: " ++ show n
-completionProgressSpan n s  = Span ("", ["completion-status"], [("progress-percentage", T.pack n)]) [Str (T.pack s)]
+completionProgressSpan n s  = Span ("", ["completion-status"], [("progress-percentage", n)]) [Str s]
+
+-- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
+-- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
+typesetHtmlFieldS, titlecaseS, titleWrapS, completionProgressHTMLS :: String -> String
+typesetHtmlFieldS       = viaText typesetHtmlField
+titlecaseS              = viaText titlecase'
+titleWrapS              = viaText titleWrap
+completionProgressHTMLS = viaText completionProgressHTML
+typesetHtmlFieldPermanentS :: Bool -> String -> String
+typesetHtmlFieldPermanentS permanent = viaText (typesetHtmlFieldPermanent permanent)

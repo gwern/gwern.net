@@ -35,8 +35,8 @@ import LinkMetadataTypes (Metadata, MetadataItem)
 import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
 import LinkBacklink (getLinkBibLinkCheck)
 import Query (extractImages)
-import Typography (identUniquefy, titleWrap)
-import Metadata.Author (authorCollapse, extractTwitterUsername)
+import Typography (identUniquefy, titleWrapS)
+import Metadata.Author (authorCollapseS, extractTwitterUsernameS)
 import Utils (differenceOrd, inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandoc, anySuffix, delete, anyInfix)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
@@ -265,7 +265,7 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
         | "http" `isPrefixOf` f = f
         | "index" `isSuffixOf` f = takeDirectory f
         | otherwise = takeFileName f
-      authorSpan  = authorCollapse aut
+      authorSpan  = authorCollapseS aut
       author = if aut=="" || aut=="N/A" then []
                else
                  [Str ",", Space] ++ authorSpan -- NOTE: no ':' as usual after the author in an annotation transclusion, because the link-bibliography will be its own section header with a ':' in it so would be redundant here.
@@ -273,7 +273,7 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
   in
     let
         link = if t=="" then Link nullAttr [Code nullAttr (T.pack f')] (T.pack f, "") : author
-               else Code nullAttr (T.pack f') : Str ":" : Space : Link nullAttr [RawInline (Format "html") (T.pack $ Typography.titleWrap t)] (T.pack f, "") : author
+               else Code nullAttr (T.pack f') : Str ":" : Space : Link nullAttr [RawInline (Format "html") (T.pack $ Typography.titleWrapS t)] (T.pack f, "") : author
     in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (T.pack lb,"Directory-tag link-bibliography for link " `T.append` T.pack f)]]]
 
 generateYAMLHeader :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> String -> String -> (Int,Int,Int) -> String -> String -> String -> String
@@ -414,9 +414,9 @@ generateSections' sectionIDs am headerLevel = concatMap (\(f,a@(t,aut,dt,_,_,_,_
                                     authorShort = authorsToCite f aut dt
                                     -- for tag-directory purposes (but nowhere else), we simplify tweet titles to just 'USER @ DATE' if possible.
                                     sectionTitle = if "https://x.com/" `isPrefixOf` f then T.pack $ twitterTitle f dt else
-                                                     T.pack $ Typography.titleWrap t ++
+                                                     T.pack $ Typography.titleWrapS t ++
                                                      (if authorShort=="" then "" else ", " ++ authorsToCite f aut dt)
                                 in
                                  Header headerLevel (sectionID, [], []) [RawInline (Format "html") sectionTitle]
                                  : LM.generateAnnotationTransclusionBlock am (f,a))
-   where twitterTitle u dte = let username = extractTwitterUsername u in username ++ (if null dte then "" else " @ " ++ show dte)
+   where twitterTitle u dte = let username = extractTwitterUsernameS u in username ++ (if null dte then "" else " @ " ++ show dte)

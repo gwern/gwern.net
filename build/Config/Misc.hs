@@ -169,7 +169,7 @@ userAgent :: String
 userAgent = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:110.0) Gecko/20100101 Firefox/112.0"
 
 -- Testing: unique keys
-tooltipToMetadataTestcases :: [((String,String),(String,String,String))]
+tooltipToMetadataTestcases :: [((T.Text,T.Text),(T.Text,T.Text,T.Text))]
 tooltipToMetadataTestcases =
  setLike [(("","‘Title1 Title2's First Word Title3’, Foo et al 2020a"),    ("Title1 Title2's First Word Title3","Foo, et al","2020"))
       , (("","‘Title1 Title2’s First Word Title3’, Foo et al 2020a"), ("Title1 Title2’s First Word Title3","Foo, et al","2020"))

@@ -160,7 +160,7 @@ generateLinkBibliographyItem _ pathParent False (f,ident,(t,_,_,_,_,_,""))  = --
     if t=="" then
       Para (prefix ++ [Link ("",["id-not"],[]) [Code nullAttr (T.pack f')] (T.pack f, "")]) : transcludeTarget
     else
-      Para (prefix ++ [Link ("",["id-not"],[]) [RawInline (Format "HTML") (T.pack $ titlecase' t)] (T.pack f, "")]) : transcludeTarget
+      Para (prefix ++ [Link ("",["id-not"],[]) [RawInline (Format "HTML") (titlecase' (T.pack t))] (T.pack f, "")]) : transcludeTarget
 -- long items:
 generateLinkBibliographyItem am pathParent _ (f,ident,mi) =
   let prefix = if null ident || not (isPagePath (T.pack f)) then []

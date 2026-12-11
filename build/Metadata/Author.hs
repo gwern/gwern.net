@@ -38,11 +38,10 @@ module Metadata.Author where
 import Control.Concurrent (forkIO)
 import Control.Monad (filterM, void, unless)
 import Data.Char (isLetter, toUpper)
-import Data.List (intersperse, intercalate)
-import Data.List.Split (splitOn)
+import Data.List (intersperse)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (lookup, map, fromList, toList, unionWithKey, Map)
-import qualified Data.Text as T (find, pack, splitOn, takeWhile, Text, append, unpack)
+import qualified Data.Text as T (find, head, init, intercalate, last, length, null, pack, singleton, splitAt, splitOn, takeWhile, words, Text, append, unpack)
 import Data.Maybe (isJust, isNothing, fromMaybe)
 import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pandoc(Pandoc), Block(Para), nullMeta)
 import Network.HTTP (urlEncode)
@@ -50,7 +49,7 @@ import Network.HTTP (urlEncode)
 import Data.FileStore.Utils (runShellCommand)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata)
-import Utils (split, frequency, trim, replaceMany, sedMany, printRed, printGreen, fixedPoint)
+import Utils (frequency, trimT, replaceManyT, sedManyT, printRed, printGreen, fixedPoint, viaText)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
 import Cycle (testInfixRewriteLoops)
@@ -68,53 +67,54 @@ import qualified Config.Metadata.Author as CA
 -- → [("K J. Ong","Ken J. Ong"),("K J Ong","Ken J. Ong"),("K. J. Ong","Ken J. Ong"),("K. J Ong","Ken J. Ong"),("K. Ong","Ken J. Ong"),("Ken Ong","Ken J. Ong"),("Ken J Ong","Ken J. Ong")]
 -- > name2Abbreviations "Ingrid Sigfrid Melle"
 -- → [("I S Melle","Ingrid Sigfrid Melle"),("I Sigfrid Melle","Ingrid Sigfrid Melle"),("I. Melle","Ingrid Sigfrid Melle"),("I. S. Melle","Ingrid Sigfrid Melle"),("I. Sigfrid Melle","Ingrid Sigfrid Melle"),("I.S. Melle","Ingrid Sigfrid Melle"),("IS Melle","Ingrid Sigfrid Melle"),("Ingrid Melle","Ingrid Sigfrid Melle"),("Ingrid S Melle","Ingrid Sigfrid Melle"),("Ingrid S. Melle","Ingrid Sigfrid Melle")]
-name2Abbreviations :: String -> [(String, String)]
+name2Abbreviations :: T.Text -> [(T.Text, T.Text)]
 name2Abbreviations fullName
-  | null fullName                                = error $ "Author.name2Abbreviations: Name cannot be empty; input was: '" ++ fullName ++ "'"
-  | length nameParts < 2 || length nameParts > 3 = error $ "Author.name2Abbreviations: Name must have 2 or 3 parts; input was: '" ++ fullName ++ "'"
-  | any null nameParts                           = error $ "Author.name2Abbreviations: Name parts cannot be empty; input was: '" ++ fullName ++ "'"
-  | (not . all (isLetter . head)) nameParts      = error $ "Author.name2Abbreviations: Each name part must start with a letter; input was: '" ++ fullName ++ "'"
-  | any ((> 50) . length) nameParts              = error $ "Author.name2Abbreviations: Each name part must be 50 characters or less; input was: '" ++ fullName ++ "'"
+  | T.null fullName                              = error $ "Author.name2Abbreviations: Name cannot be empty; input was: '" ++ T.unpack fullName ++ "'"
+  | length nameParts < 2 || length nameParts > 3 = error $ "Author.name2Abbreviations: Name must have 2 or 3 parts; input was: '" ++ T.unpack fullName ++ "'"
+  | any T.null nameParts                         = error $ "Author.name2Abbreviations: Name parts cannot be empty; input was: '" ++ T.unpack fullName ++ "'"
+  | (not . all (isLetter . T.head)) nameParts    = error $ "Author.name2Abbreviations: Each name part must start with a letter; input was: '" ++ T.unpack fullName ++ "'"
+  | any ((> 50) . T.length) nameParts            = error $ "Author.name2Abbreviations: Each name part must be 50 characters or less; input was: '" ++ T.unpack fullName ++ "'"
   | otherwise = case nameParts of
       [first, lastName] ->
         let iFirst = i first
-        in [ (iFirst ++ ". " ++ lastName, fullName)
-           , (iFirst ++ " " ++ lastName, fullName)
+        in [ (iFirst <> ". " <> lastName, fullName)
+           , (iFirst <> " " <> lastName, fullName)
            ]
       [first, middle, lastName] ->
         let iFirst = i first
-            iMiddle = if length middle == 2 && last middle == '.' then middle else i middle
-            middleAbbreviations = if length middle == 2 && last middle == '.'
-                                  then [middle, init middle]
-                                  else [iMiddle ++ ".", iMiddle, middle]
+            middleIsInitial = T.length middle == 2 && T.last middle == '.'
+            iMiddle = if middleIsInitial then middle else i middle
+            middleAbbreviations = if middleIsInitial
+                                  then [middle, T.init middle]
+                                  else [iMiddle <> ".", iMiddle, middle]
         in nubOrd $ -- remove potential duplicates due to abbreviation punctuation of either first or middle name
-           [ (iFirst ++ " " ++ m ++ " " ++ lastName, fullName) | m <- middleAbbreviations ] ++
-           [ (iFirst ++ ". " ++ m ++ " " ++ lastName, fullName) | m <- middleAbbreviations ] ++
-           [ (iFirst ++ "." ++ iMiddle ++ ". " ++ lastName, fullName) | length middle > 2 ] ++
-           [ (iFirst ++ ". " ++ lastName, fullName)
-           , (first ++ " " ++ lastName, fullName)
+           [ (iFirst <> " " <> m <> " " <> lastName, fullName) | m <- middleAbbreviations ] ++
+           [ (iFirst <> ". " <> m <> " " <> lastName, fullName) | m <- middleAbbreviations ] ++
+           [ (iFirst <> "." <> iMiddle <> ". " <> lastName, fullName) | T.length middle > 2 ] ++
+           [ (iFirst <> ". " <> lastName, fullName)
+           , (first <> " " <> lastName, fullName)
            ] ++
-           [ (first ++ " " ++ m ++ " " ++ lastName, fullName) | m <- middleAbbreviations, m /= middle ]
-      _ -> error $ "Author.name2Abbreviations: Unexpected number of name parts; input was: '" ++ fullName ++ "'" -- This should never be reached due to earlier checks
+           [ (first <> " " <> m <> " " <> lastName, fullName) | m <- middleAbbreviations, m /= middle ]
+      _ -> error $ "Author.name2Abbreviations: Unexpected number of name parts; input was: '" ++ T.unpack fullName ++ "'" -- This should never be reached due to earlier checks
   where
-    nameParts :: [String]
-    nameParts = words fullName
-    i :: String -> String
-    i = (:[]) . toUpper . head
+    nameParts :: [T.Text]
+    nameParts = T.words fullName
+    i :: T.Text -> T.Text
+    i = T.singleton . toUpper . T.head
 
 -- handle initials consistently as period+space-separated; delete titles; delete the occasional final Oxford 'and' cluttering up author lists; does *not* run 'filterMeta', because many junk 'authors' are also valid annotation authors (eg. 'Microsoft')
-cleanAuthors :: String -> String
-cleanAuthors = trim . replaceMany CA.cleanAuthorsFixedRewrites . sedMany CA.cleanAuthorsRegexps
+cleanAuthors :: T.Text -> T.Text
+cleanAuthors = trimT . replaceManyT CA.cleanAuthorsFixedRewrites . sedManyT CA.cleanAuthorsRegexps
 
-cleanAuthorsTest :: [(String,String,String)]
+cleanAuthorsTest :: [(T.Text,T.Text,T.Text)]
 cleanAuthorsTest = testInfixRewriteLoops CA.cleanAuthorsFixedRewrites cleanAuthors
 
 -- A Twitter username is a 1–15 character alphanumeric/underscore string:
 -- must handle both "https://x.com/grantslatton/status/1703913578036904431" and "https://x.com/grantslatton":
 -- Unit-tests in `Config.Metadata.Format.extractTwitterUsernameTestSuite`.
-extractTwitterUsername :: String -> String
-extractTwitterUsername url = (\u -> if length u > 15 then error ("Metadata.Format.extractTwitterUsername: extracted username >15 characters in length, which is illegal; extracted: " ++ u ++ "; URL:" ++ url) else u) $
-   sedMany [("^https:\\/\\/x\\.com\\/([a-zA-Z0-9_]+)(/.*)?(\\?lang=[a-z]+)?$", "\\1")] url
+extractTwitterUsername :: T.Text -> T.Text
+extractTwitterUsername url = (\u -> if T.length u > 15 then error ("Metadata.Format.extractTwitterUsername: extracted username >15 characters in length, which is illegal; extracted: " ++ T.unpack u ++ "; URL:" ++ T.unpack url) else u) $
+   sedManyT [("^https:\\/\\/x\\.com\\/([a-zA-Z0-9_]+)(/.*)?(\\?lang=[a-z]+)?$", "\\1")] url
 
 -- Compact lists of authors to abbreviate personal names, but preserve the full name in a span tooltip for on-hover like usual.
 --
@@ -132,12 +132,14 @@ extractTwitterUsername url = (\u -> if length u > 15 then error ("Metadata.Forma
 -- BUG: does not initialize names with Unicode. This is because the regex library with search-and-replace does not support Unicode, and the regex libraries which support Unicode do not provide search-and-replace. Presumably I can hack up a search-and-replace on the latter.
 -- Example: > authorsInitialize "Robert Geirhos, Jörn-Henrik Jacobsen, Claudio Michaelis, ..."
 -- → [Span ("",[],[("title","Robert Geirhos")]) [Str "R. Geirhos"],Str ", ",Str "J\246rn-Henrik Jacobsen", ...]
-authorsInitialize :: String -> [Inline]
-authorsInitialize aut = let authors = if null aut then [] else split ", " aut in
-                          if length authors == 1 then [Str $ T.pack aut]
+authorsInitialize :: T.Text -> [Inline]
+authorsInitialize aut = let authors = if T.null aut then [] else T.splitOn ", " aut in
+                          if length authors == 1 then [Str aut]
                           else
                               intersperse (Str ", ") $
-                              map (\a -> let short = sedMany (reverse [
+                              map (\a -> let short = initialize a in
+                                           if a==short then Str a else Span ("", [], [("title", a)]) [Str short]) authors
+  where initialize = sedManyT (reverse [
                                                -- three middle-names:
                                                  ("^([A-Z.-])[A-za-z.-]+ [A-za-z.-]+ [A-za-z.-]+ [A-za-z.-]+ (.*)", "\\1. \\2")
                                                -- two middle-names:
@@ -145,8 +147,7 @@ authorsInitialize aut = let authors = if null aut then [] else split ", " aut in
                                                -- one middle-name:
                                                , ("^([A-Z.-])[A-za-z.-]+ [A-za-z.-]+ (.*)", "\\1. \\2")
                                                -- no middle-name:
-                                               , ("^([A-Z.-])[A-za-z.-]+ (.*)", "\\1. \\2")]) a in
-                                           if a==short then Str (T.pack a) else Span ("", [], [("title", T.pack a)]) [Str (T.pack short)]) authors
+                                               , ("^([A-Z.-])[A-za-z.-]+ (.*)", "\\1. \\2")])
 
 -- For link bibliographies / tag pages, better truncate author lists at a reasonable length.
 --
@@ -154,10 +155,10 @@ authorsInitialize aut = let authors = if null aut then [] else split ", " aut in
 -- This is a simple string-based author-list truncation, with no attempt to do inline-collapse:
 -- take the first 100 characters + whatever is necessary to finish the next author
 -- (as defined by the space-comma separation).
-authorsTruncateString :: String -> String
-authorsTruncateString a = let (before,after) = splitAt 100 a in before ++ (if null after then "" else head $ split ", " after)
+authorsTruncateString :: T.Text -> T.Text
+authorsTruncateString a = let (before,after) = T.splitAt 100 a in before <> (if T.null after then "" else head $ T.splitOn ", " after)
 
-authorCollapseTest :: [(String, [Inline], [Inline])]
+authorCollapseTest :: [(T.Text, [Inline], [Inline])]
 authorCollapseTest =
   [ (i, expected, actual)
   | (i, expected) <- CA.authorCollapseTestCases
@@ -166,12 +167,12 @@ authorCollapseTest =
   ]
 
 -- NOTE: we deliberately keep the displayed authors outside the span collapse abstract to avoid triggering the ordinal size indicator; this is because, unlike 'normal' span collapses, the length of an author list has little to do with the 'quality' or 'interest' of the author list and so it is not useful to know what percentage of the author list has been collapsed. (In fact, the longer the author list, the less interesting any name in it is, and the less you want to look at it. In a physics or GWAS paper with 1,000+ authors, any name but the first few, possibly is near-meaningless for anyone except a tenure committee.) All the reader needs to know is that the rest of the author list exists, and where to find it in the rare event they need it, but not its size.
-authorCollapse :: String -> [Inline]
+authorCollapse :: T.Text -> [Inline]
 authorCollapse aut
   | aut `elem` ["", "N/A", "N/\8203A"] = []
   | otherwise =
-  let authors = intersperse (Str ", ") $ map (linkify . -- removes '#' disambiguation as well
-                                               T.pack) $ split ", " aut
+  let authors = intersperse (Str ", ") $ map linkify $ -- removes '#' disambiguation as well
+                                               T.splitOn ", " aut
 
       authorSpan | length authors <= 2 = Span ("", ["author", "cite-author"], []) authors
                  | length authors < 8 =
@@ -190,37 +191,35 @@ authorCollapse aut
                                                              [Span ("",["collapse"],[]) authorsRest])
   in [Space, authorSpan]
 
--- authorsCanonicalizeT :: T.Text -> T.Text
--- authorsCanonicalizeT = T.intercalate ", " . replaceExact (map (\(a,b) -> (T.pack a, T.pack b)) CA.canonicals) . T.splitOn ", "
-authorsCanonicalize :: String -> String
-authorsCanonicalize = intercalate ", " . map authorCanonicalize . split ", "
+authorsCanonicalize :: T.Text -> T.Text
+authorsCanonicalize = T.intercalate ", " . map authorCanonicalize . T.splitOn ", "
 
-authorCanonicalize :: String -> String
+authorCanonicalize :: T.Text -> T.Text
 -- Alias targets may themselves be aliases; fixedPoint also detects cycles.
 authorCanonicalize = fixedPoint $ \a -> fromMaybe a $ M.lookup a authorDB
 
-isAuthor :: String -> Bool
+isAuthor :: T.Text -> Bool
 isAuthor "" = False
 isAuthor a = let a' = cleanAuthors a in
-               if null a' then False else
+               not (T.null a') &&
                  case M.lookup a' authorDB of
-                 Nothing -> isJust $ M.lookup (T.pack a') CA.authorLinkDB
+                 Nothing -> isJust $ M.lookup a' CA.authorLinkDB
                  Just _ -> True
 
 -- convenience function for working with metadata to quickly see which authors are currently unknown; some of the authors might obviously have a Wikipedia or other easy URL to define.
-authorsUnknown :: [String] -> [String]
+authorsUnknown :: [T.Text] -> [T.Text]
 authorsUnknown [] = error "Author.authorsUnknown: called with an empty list, but this should only ever be called on some specific author or authors, and so that should be impossible!"
 authorsUnknown [""] = []
-authorsUnknown auts = map trim $ filter (\a -> not (isAuthor a || filterMeta (cleanAuthors a) == "")) auts
+authorsUnknown auts = map trimT $ filter (\a -> not (isAuthor a || filterMeta (cleanAuthors a) == "")) auts
 
-authorsUnknownPrint :: String -> IO ()
+authorsUnknownPrint :: T.Text -> IO ()
 authorsUnknownPrint "" = return ()
-authorsUnknownPrint auts = do let missing = authorsUnknown $ splitOn ", " auts
-                              missingInWikipedia <- filterM (isWPArticle True . toWikipediaEnURL . T.pack) missing
+authorsUnknownPrint auts = do let missing = authorsUnknown $ T.splitOn ", " auts
+                              missingInWikipedia <- filterM (isWPArticle True . toWikipediaEnURL) missing
                               unless (null missing) $ do printRed (if length missing == 1 then "Author unknown: " else "Authors unknown: ")
-                                                         printGreen (intercalate ", " missing)
+                                                         printGreen (T.unpack (T.intercalate ", " missing))
                               unless (null missingInWikipedia) $ do printGreen "Unknown authors possibly in Wikipedia:"
-                                                                    let urls = map (T.unpack . toWikipediaEnURL . T.pack) missingInWikipedia
+                                                                    let urls = map (T.unpack . toWikipediaEnURL) missingInWikipedia
                                                                     mapM_ putStrLn urls
 
                  -- and open in web browser, using forkIO to ensure we don't block the main Hakyll process:
@@ -228,11 +227,11 @@ authorsUnknownPrint auts = do let missing = authorsUnknown $ splitOn ", " auts
 
 -- final database of alias→author rewrites: combine the handwritten with the generated.
 -- WARNING: the two databases are required to be unique and non-overlapping; we could override generated with manual, but that kind of conflict indicates a semantic issue and must be dealt with by the user.
-authorDB :: M.Map String String
+authorDB :: M.Map T.Text T.Text
 authorDB = M.unionWithKey e
              (M.fromList CA.canonicals)
             (M.fromList (concatMap name2Abbreviations CA.canonicalsWithInitials))
-  where e zero one _ = error $ "Author.authorDB: there were two overlapping canonicalized results (both '" ++ one ++ "') for the input author name '" ++ zero ++ "'"
+  where e zero one _ = error $ "Author.authorDB: there were two overlapping canonicalized results (both '" ++ T.unpack one ++ "') for the input author name '" ++ T.unpack zero ++ "'"
 
 -- we allow empty strings for convenience in processing annotations
 authorsLinkify :: T.Text -> [Inline]
@@ -273,9 +272,9 @@ authorBrowseTopN :: Metadata -> Int -> IO ()
 authorBrowseTopN md n = do let mdl = M.toList md
                            bldb <- BL.readBacklinksDB
                            let bldbN = M.map (length . concatMap snd) bldb
-                           let urlAuthorList = concatMap (\(u,(_,aut,_,_,_,_,_)) -> zip (repeat u) (if null aut then [] else split ", " aut)) mdl
+                           let urlAuthorList = concatMap (\(u,(_,aut,_,_,_,_,_)) -> zip (repeat u) (if null aut then [] else T.splitOn ", " (T.pack aut))) mdl
                            let weightedList = map (\(u,a) -> (u, a, 1 + fromMaybe 0 (M.lookup (T.pack u) bldbN))) urlAuthorList
-                           let unweightedList = map T.pack $ concatMap (\(_,a,n') -> replicate n' a) weightedList
+                           let unweightedList = concatMap (\(_,a,n') -> replicate n' a) weightedList
                            let authorsTop = take n $ map snd $ authorPrioritize unweightedList
                            authorBrowseSearchEngines authorsTop
 
@@ -294,3 +293,17 @@ authorBrowseSearchEngines authors =
                                gsURL = "https://scholar.google.com/scholar?q=" `T.append` escapedAuthor
                                gURL  = "https://www.google.com/search?q="      `T.append` escapedAuthor
                             in [wpSearchURL, gsURL, gURL]
+
+-- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
+-- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
+cleanAuthorsS, authorsCanonicalizeS, authorsTruncateStringS, extractTwitterUsernameS :: String -> String
+cleanAuthorsS           = viaText cleanAuthors
+authorsCanonicalizeS    = viaText authorsCanonicalize
+authorsTruncateStringS  = viaText authorsTruncateString
+extractTwitterUsernameS = viaText extractTwitterUsername
+isAuthorS :: String -> Bool
+isAuthorS = isAuthor . T.pack
+authorCollapseS :: String -> [Inline]
+authorCollapseS = authorCollapse . T.pack
+authorsUnknownPrintS :: String -> IO ()
+authorsUnknownPrintS = authorsUnknownPrint . T.pack

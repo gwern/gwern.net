@@ -47,12 +47,12 @@ import LinkBacklink (getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck)
 import LinkMetadata (addPageLinkWalk, readLinkMetadataSlow, writeAnnotationFragments, createAnnotations, hasAnnotationPageWith, addCanPrefetch, annotationSizeDB)
 import LinkMetadataTypes (Metadata, SizeDB, markdownRoute)
 import Tags (tagsToLinksDiv)
-import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
+import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTMLS)
 import Utils (wrapInParagraphs, printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, plainHTMLMetadata, preserveHTMLMetadata, inlinesToText, flattenLinksInInlines, delete, toHTML, getMostRecentlyModifiedDir)
 import Test (testAll)
 import qualified Config.Misc as C (cd, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays, pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, root)
-import Metadata.Date (dateRangeDuration, isDate, isDatePossibleGwernnet)
-import qualified Metadata.Author as Author (authorsCanonicalize, authorsLinkify, cleanAuthors)
+import Metadata.Date (dateRangeDuration, isDateS, isDatePossibleGwernnetS)
+import qualified Metadata.Author as Author (authorsCanonicalizeS, authorsLinkify, cleanAuthorsS)
 import LinkID (writeOutID2URLdb)
 import Blog (writeOutBlogEntries)
 import Utext (rawMarkdown2Utext)
@@ -218,7 +218,7 @@ lookupAuthorCanonical item = do
  case metadataMaybe of
   Nothing -> noResult "no author field"
   Just "" -> noResult "empty author field"
-  Just author -> return $ Author.authorsCanonicalize $ Author.cleanAuthors author
+  Just author -> return $ Author.authorsCanonicalizeS $ Author.cleanAuthorsS author
 
 authorPlainField :: String -> Context String
 authorPlainField d = field d lookupAuthorCanonical
@@ -397,7 +397,7 @@ progressField d d' = field d' $ \item -> do
  metadataMaybe <- getMetadataField (itemIdentifier item) d
  case metadataMaybe of
    Nothing -> noResult ""
-   Just progress -> return $ completionProgressHTML progress
+   Just progress -> return $ completionProgressHTMLS progress
 
 -- for 'page-created-recently' CSS body switch (eg. disable the recently-modified black-star link highlighting, which is a bad idea if many links on a page are 'new')
 -- $page-created-recently$ → " page-created recently" when the page is ≤ 90 d old, else ""; we always insert this into `default.html`, we just return either a space-prefixed string (so it can be concatenated) or an empty string, and we skip trying to do a conditional at all.
@@ -511,13 +511,13 @@ validateYAMLMetadata hakyllMeta filepath = do
   -- `created`: YYYY-MM-DD or N/A
   case getString "created" of
     Nothing -> return ()
-    Just created -> unless ((isDate created && isDatePossibleGwernnet created) || created == "N/A") $
+    Just created -> unless ((isDateS created && isDatePossibleGwernnetS created) || created == "N/A") $
       error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'created' must be a plausible YYYY-MM-DD, got: " ++ created
 
   -- `modified`: YYYY-MM-DD (optional field)
   case getString "modified" of
     Nothing -> return ()
-    Just modified -> unless ((isDate modified && isDatePossibleGwernnet modified) || modified == "N/A") $
+    Just modified -> unless ((isDateS modified && isDatePossibleGwernnetS modified) || modified == "N/A") $
       error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'modified' must be a plausible YYYY-MM-DD, got: " ++ modified
 
   -- `status`: enumerated

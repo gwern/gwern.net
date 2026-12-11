@@ -36,25 +36,25 @@ import qualified Data.Text as T (pack)
 
 import qualified Config.Misc as C (root)
 import LinkMetadata (annotateLink, readLinkMetadata)
-import Metadata.Format (linkCanonicalize)
+import Metadata.Format (linkCanonicalizeS)
 import GTX (readGTXFast, writeGTX)
 import LinkMetadataTypes (MetadataList, MetadataItem, Failure(Temporary, Permanent))
-import Tags (guessTagFromShort, listTagsAll)
+import Tags (guessTagFromShortS, listTagsAllS)
 import Utils (printGreen, printRed, replace, sed)
 
 main :: IO ()
 main = do
           -- read the regular CLI arguments
-          args <- fmap (map $ (\a -> let a' = if "//"`isPrefixOf`a then tail a else a in if "doc/"`isPrefixOf`a' then "/"++a' else a') . sed "\\.md$" "" . replace C.root "/" . linkCanonicalize) getArgs
+          args <- fmap (map $ (\a -> let a' = if "//"`isPrefixOf`a then tail a else a in if "doc/"`isPrefixOf`a' then "/"++a' else a') . sed "\\.md$" "" . replace C.root "/" . linkCanonicalizeS) getArgs
 
           when (null args) $ printRed "Error: 0 arguments (need 2)." >> error ""
           when (length args == 1) $ printRed $ "Error: only 1 argument (need ≥2): " >> error (show (head args))
           when ("gwt" `elem` args || "gwtag" `elem` args || "t" `elem` args) $ error "Invalid tag/URL 'gwt'/'gwtag'/'t' detected! Is this entire command malformed? Exiting immediately."
 
           let links = filter (\arg -> " "/= arg && ""/=arg && (head arg == '/' || "http" `isPrefixOf` arg)) args
-          allTags <- listTagsAll
-          let tags = (map (\t -> if head t == '-' then "-" ++ guessTagFromShort [] allTags (filter (/=',') $ tail t)
-                                                                                            else guessTagFromShort [] allTags $ filter (/=',') t) $ -- we store tags comma-separated so sometimes we might leave in a stray tag when copy-pasting
+          allTags <- listTagsAllS
+          let tags = (map (\t -> if head t == '-' then "-" ++ guessTagFromShortS [] allTags (filter (/=',') $ tail t)
+                                                                                            else guessTagFromShortS [] allTags $ filter (/=',') t) $ -- we store tags comma-separated so sometimes we might leave in a stray tag when copy-pasting
                 filter (\t -> t `notElem` links && ("-"++t) `notElem` links) args) :: [String] -- O(n) OK: CLI arguments
 
           when (null tags) $ error ("Error: Forgot tags? " ++ show args)

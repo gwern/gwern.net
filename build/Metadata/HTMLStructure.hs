@@ -1,7 +1,9 @@
+{-# LANGUAGE OverloadedStrings #-}
 -- Narrow structural repairs before Pandoc consumes annotation HTML.
 module Metadata.HTMLStructure (closeFigureCaptions) where
 
 import Data.Char (toLower)
+import qualified Data.Text as T (map, pack, take, unpack, Text)
 import Text.HTML.TagSoup (Tag(..), ParseOptions(..), parseOptions, parseTagsOptions)
 import Utils (isHTMLVoidTag)
 
@@ -9,30 +11,32 @@ import Utils (isHTMLVoidTag)
 -- missing closer without reserializing any original HTML. Do not guess at
 -- crossed wrappers, unclosed inline formatting, nested figures, or other
 -- malformed structure. A later unmatched closer cancels the whole repair too.
-closeFigureCaptions :: String -> String
+closeFigureCaptions :: T.Text -> T.Text
 closeFigureCaptions source = case scan [] (1, 1) [] tags of
   Nothing -> source
-  Just positions -> insertAt (reverse positions) (1, 1) source
+  Just [] -> source -- the usual case: nothing to repair
+  Just positions -> T.pack $ insertAt (reverse positions) (1, 1) (T.unpack source)
   where
     tags = parseTagsOptions parseOptions{optTagPosition = True} source
 
-    scan :: [String] -> (Int, Int) -> [(Int, Int)] -> [Tag String] -> Maybe [(Int, Int)]
+    scan :: [T.Text] -> (Int, Int) -> [(Int, Int)] -> [Tag T.Text] -> Maybe [(Int, Int)]
     scan [] _ found [] = Just found
     scan _ _ _ [] = Nothing
     scan stack _ found (TagPosition row column : rest) = scan stack (row, column) found rest
     scan stack position found (TagOpen name _ : rest)
-      | isHTMLVoidTag name || take 1 name `elem` ["!", "?"] = scan stack position found rest
-      | otherwise = scan (map toLower name : stack) position found rest
+      | isHTMLVoidTag (T.unpack name) || T.take 1 name `elem` ["!", "?"] = scan stack position found rest
+      | otherwise = scan (T.map toLower name : stack) position found rest
     scan stack position found (TagClose name : rest)
-      | isHTMLVoidTag name = scan stack position found rest
+      | isHTMLVoidTag (T.unpack name) = scan stack position found rest
       | otherwise = case stack of
           "figcaption" : "figure" : parents
-            | map toLower name == "figure"
+            | T.map toLower name == "figure"
             , not (any (`elem` protected) parents) -> scan parents position (position : found) rest
-          top : parents | top == map toLower name -> scan parents position found rest
+          top : parents | top == T.map toLower name -> scan parents position found rest
           _ -> Nothing
     scan stack position found (_ : rest) = scan stack position found rest
 
+    protected :: [T.Text]
     protected = ["figure", "code", "pre", "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "plaintext", "noscript", "template", "svg", "math"]
 
     insertAt :: [(Int, Int)] -> (Int, Int) -> String -> String

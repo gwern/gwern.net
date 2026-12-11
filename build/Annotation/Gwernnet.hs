@@ -16,9 +16,9 @@ import Text.Regex.TDFA ((=~))
 import Annotation.PDF (pdf)
 import Image (imageMagickDimensions, imageInversionClasses, thumbnailFilePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
-import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
-import Metadata.Author (cleanAuthors)
-import Metadata.Date (isDate)
+import Metadata.Format (checkURLS, cleanAbstractsHTMLS, sectionAnonymousRegex, footnoteRegex)
+import Metadata.Author (cleanAuthorsS)
+import Metadata.Date (isDateS)
 import Utils (anyInfix, anySuffix, anyPrefix, printGreen, printRed, replace, replaceMany, sed, split, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
@@ -80,7 +80,7 @@ gwern md p
             do let p' = sed "^/" "" $ delete "https://gwern.net/" p
                let indexP = "doc/" `isPrefixOf` p' && "/index" `isInfixOf` p'
                printGreen p'
-               checkURL p
+               checkURLS p
                (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--silent", "--max-filesize", "100000000", "https://gwern.net/"++p', "--user-agent", "gwern+gwernscraping@gwern.net"] -- we strip `--location` because we do *not* want to follow redirects. Redirects creating duplicate annotations is a problem.
                case status of
                  ExitFailure _ -> printRed ("Gwern.net download failed: " ++ p) >> return (Left Permanent)
@@ -89,17 +89,17 @@ gwern md p
                         let b = U.toString bs
                         let f = parseTags b
                         let metas = filter (isTagOpenName "meta") f
-                        let title = cleanAbstractsHTML $ concatMap safeTitle metas
+                        let title = cleanAbstractsHTMLS $ concatMap safeTitle metas
                         let date = let dateTmp = concatMap safeDateIssued metas
-                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then "" else dateTmp
+                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDateS dateTmp) then "" else dateTmp
                         -- GTX field 5 intentionally tracks page modification, not annotation addition, for Gwern.net pages.
                         -- Keep this separate from the first-public-release date above; see GTX.hs for the source-dependent semantics.
                         let dateModified = let dateTmp = concatMap safeDateModified metas
-                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then date else dateTmp
+                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDateS dateTmp) then date else dateTmp
                         let description = concatMap safeDescription metas
                         let keywordTags = if "#" `isInfixOf` p then [] else
                                             concatMap safeKeywords metas
-                        let author = cleanAuthors $ concatMap safeAuthor metas
+                        let author = cleanAuthorsS $ concatMap safeAuthor metas
                         let author' = if indexP then "" else author
                         let thumbnail = if not (any filterThumbnail metas) then "" else
                                           safeContent $ head $ filter filterThumbnail metas

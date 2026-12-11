@@ -32,11 +32,11 @@ import Text.HTML.TagSoup.Tree (TagTree(TagBranch, TagLeaf), tagTree, flattenTree
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 
-import Metadata.Date (isYear)
+import Metadata.Date (isYearS)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
-import Typography (titlecase')
+import Typography (titlecase', titlecaseS)
 import Unique (isUniqueList)
 import Utils (writeUpdatedFile, printRed, replace, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
@@ -79,7 +79,7 @@ writeOutBlogEntries md =
                                             slug = drop 5 rest                     -- "slug" or ""
                                             separator = if null separatorAndSlug then '\0' else head separatorAndSlug
                                         -- Validate parsed components (partially redundant with checkIdent but good safety)
-                                        in if not (isYear year) then error $ "Blog.writeOutBlogEntries: Invalid year '"++year++"' parsed from ID '" ++ ident ++ "'"
+                                        in if not (isYearS year) then error $ "Blog.writeOutBlogEntries: Invalid year '"++year++"' parsed from ID '" ++ ident ++ "'"
                                            else if separator /= '/' && separator /= '-' then error $ "Blog.writeOutBlogEntries: Invalid separator '"++[separator]++"' after year in ID '" ++ ident ++ "'. Expected '/' or '-'."
                                            else if null slug then error $ "Blog.writeOutBlogEntries: Empty slug parsed from ID '" ++ ident ++ "'"
                                            else if not (all (\c -> isAlphaNum c || c=='-') slug) then error $ "Blog.writeOutBlogEntries: Invalid characters in slug '"++slug++"' parsed from ID '" ++ ident ++ "'"
@@ -114,7 +114,7 @@ checkIdent ident
          slug = drop 5 rest                     -- "slug" or ""
          separator = if null separatorAndSlug then '\0' else head separatorAndSlug
      in -- Check Year:
-        year /= "" && isYear year && year >= "2009" && year < show (C.currentYear+1) &&
+        year /= "" && isYearS year && year >= "2009" && year < show (C.currentYear+1) &&
         -- Check Separator: Must be '-' or '/'
         (separator == '/' || separator == '-') &&
         -- Check Slug: Must exist and have valid characters
@@ -148,7 +148,7 @@ annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst)
       thumbnailT  = get "thumbnail-text" ""
   in unlines $
        [ "---"
-       , "title: '"              ++ replace "'" "’" (titlecase' title) ++ "'"
+       , "title: '"              ++ replace "'" "’" (titlecaseS title) ++ "'"
        , "author: "              ++ author
        , "description: "         ++ ("\"" ++ replace "'" "’" description ++ "\"")
        ] ++
@@ -220,7 +220,7 @@ generateBlogLinksByYears sortedPosts = let years = nubOrd $ map (\(_, (_,_,dc,_,
 generateBlogLink :: (FilePath, MetadataItem, Path) -> [Block]
 generateBlogLink (urlPath, (tle,_,dc,_,_,_,_), _) =
   let link = Link (T.pack dc, ["icon-not"], [("data-include-selector-not", "#return-to-blog-index-link")]) -- "link-annotated-not",
-                                      [RawInline (Format "html") (T.pack $ truncateBlogTitle $ titlecase' tle)] (T.pack urlPath,"")
+                                      [RawInline (Format "html") (T.pack $ truncateBlogTitle $ titlecaseS tle)] (T.pack urlPath,"")
       mm = take 2 $ drop 5 dc --- "YYYY-MM-DD" → "MM-DD" → "MM"
       dd = drop 8 dc --- "YYYY-MM-DD" → "DD"
   in [Para [Strong [link],
@@ -291,7 +291,7 @@ generateBlogTransclude (firstp, (urlPath, (tle,_,_,_,_,_,_), _)) =
   let link = Link (""
                   , ["id-not", "link-annotated-not", "icon-not", "include-content"]++ (if firstp then ["include-even-when-collapsed"] else [])
                   , [("data-include-selector-not", "#return-to-blog-index-link")])
-                                      [RawInline (Format "html") (T.pack $ titlecase' tle)] (T.pack urlPath,"")
+                                      [RawInline (Format "html") (titlecase' (T.pack tle))] (T.pack urlPath,"")
   in [Para [Strong [link]]]
 
 generateDirectoryBlogSimplified :: [(FilePath, Path, MetadataItem)] -> IO ()
@@ -311,7 +311,7 @@ generateDirectoryBlogSimplified items =
            BulletList (
                map (\(f, (tle, _, _, _, _, _, _), u) ->
                    [Para [Link ("",["link-modified-recently-not", "icon-not"],[]) -- "link-annotated-not",
-                        [RawInline (Format "html") (T.pack $ titlecase' tle)]
+                        [RawInline (Format "html") (titlecase' (T.pack tle))]
                         (T.pack ("/" ++ delete ".md" f), if head u == '/' then "" else T.pack $ "Original URL: <" ++ u ++ ">")]]) items' ++
                 [ [Para [Link ("",["link-modified-recently-not", "link-annotated-not", "icon-not"],[]) [Str "[…]"] ("/blog/index", "Full index of blog entries.")]] ]
                )

@@ -2,43 +2,43 @@
 
 module Metadata.Date where
 
-import Data.List (isSuffixOf, intercalate)
+import Data.List (intercalate)
 import System.FilePath (takeBaseName)
 import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import qualified Data.Text as T (append, concat, null, pack, unpack, length, Text, elem)
+import qualified Data.Text as T (append, concat, isPrefixOf, isSuffixOf, null, pack, splitOn, take, uncons, unpack, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (sed, split, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit)
+import Utils (sedT, trimT, printRed, deleteT, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, viaText)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
 
-dateTruncateBad :: String -> String
+dateTruncateBad :: T.Text -> T.Text
  -- we assume that dates are guaranteed to be 'YYYY[-MM[-DD]]' format because of the validation in readLinkMetadataAndCheck enforcing this
 -- dates of the form 'YYYY-01-01' (or 'YYYY-01') are invariably lies, and mean just 'YYYY'.
-dateTruncateBad d = if "-01-01" `isSuffixOf` d || (length d == 7 && "-01" `isSuffixOf` d) then take 4 d else d
+dateTruncateBad d = if "-01-01" `T.isSuffixOf` d || (T.length d == 7 && "-01" `T.isSuffixOf` d) then T.take 4 d else d
 
-isDate :: String -> Bool
+isDate :: T.Text -> Bool
 isDate "" = True -- this makes checks/lints easier
-isDate d = case length (split "-" d) of
+isDate d = case length (T.splitOn "-" d) of
     1 -> isYear d
-    2 -> (length d == 7)  && isValidDate "%Y-%m"    d
-    3 -> (length d == 10) && isValidDate "%Y-%m-%d" d
+    2 -> (T.length d == 7)  && isValidDate "%Y-%m"    d
+    3 -> (T.length d == 10) && isValidDate "%Y-%m-%d" d
     _ -> False
 
 -- verify that a supposed Gwern.net page creation date is not too far in the past, nor too far in the future
-isDatePossibleGwernnet :: String -> Bool
-isDatePossibleGwernnet d = isDate d && "2008-01-01" < d && CD.tomorrowDayStringUnsafe > d
+isDatePossibleGwernnet :: T.Text -> Bool
+isDatePossibleGwernnet d = isDate d && "2008-01-01" < d && T.pack CD.tomorrowDayStringUnsafe > d
 
-isYear :: String -> Bool
+isYear :: T.Text -> Bool
 isYear "" = True
-isYear d = (length d == 4) && isValidDate "%Y" d
+isYear d = (T.length d == 4) && isValidDate "%Y" d
 
-isValidDate :: String -> String -> Bool
-isValidDate format str = case parseTimeM True defaultTimeLocale format str :: Maybe Day of
+isValidDate :: String -> T.Text -> Bool -- `parseTimeM` is a `String` library function
+isValidDate format str = case parseTimeM True defaultTimeLocale format (T.unpack str) :: Maybe Day of
     Just _ -> True
     Nothing -> False
 
@@ -50,27 +50,33 @@ isValidDate format str = case parseTimeM True defaultTimeLocale format str :: Ma
 -- → "2020"
 -- > guessDateFromLocalSchema "http://cnn.com" ""
 -- → ""
-guessDateFromLocalSchema :: String -> String -> String
+guessDateFromLocalSchema :: T.Text -> T.Text -> T.Text
 guessDateFromLocalSchema ""  ""   = error "Date.guessDateFromLocalSchema: empty path *and* date passed in! This should definitely never happen."
 guessDateFromLocalSchema ""  dt   = error $ "Date.guessDateFromLocalSchema: empty path passed in! This should never happen. Non-empty date input was: " ++ show dt
-guessDateFromLocalSchema url date = if head url /= '/' || date /= "" then date
-                                    else let f = takeBaseName url in
-                                           if not (head f == '1' || head f == '2') -- I don't have any documents from the future or from <1000 AD, so all viable matches start with '1' or '2', I think...
-                                           then date else let datePossible = sed "^([12][0-9][0-9][0-9])(-[0-9][0-9])?(-[0-9][0-9])?-.*" "\\1\\2\\3" f
-                                                              in if datePossible == f then "" else datePossible
+guessDateFromLocalSchema url date = if not ("/" `T.isPrefixOf` url) || date /= "" then date
+                                    else let f = T.pack $ takeBaseName $ T.unpack url in -- `takeBaseName`: a `FilePath` function
+                                           case T.uncons f of
+                                             Nothing -> error $ "Date.guessDateFromLocalSchema: local path has an empty basename, so it cannot be a file with a date: " ++ show url
+                                             Just (c, _) | c == '1' || c == '2' -> -- I don't have any documents from the future or from <1000 AD, so all viable matches start with '1' or '2', I think...
+                                                let datePossible = sedT "^([12][0-9][0-9][0-9])(-[0-9][0-9])?(-[0-9][0-9])?-.*" "\\1\\2\\3" f
+                                                in if datePossible == f then ""
+                                                   else if isDate datePossible then datePossible
+                                                   -- a date-shaped prefix which is not a real date (eg. '2020-13-45-foo.pdf') means a misnamed file: refuse rather than store or silently drop it.
+                                                   else error $ "Date.guessDateFromLocalSchema: filename starts with an invalid date " ++ show datePossible ++ "; path: " ++ show url
+                                             _ -> date
 
 -- TODO: in a few months, after more counter-examples have been added, run this on all outstanding date-less metadata items. But first check it against all known dates.
 -- LinkMetadata.walkAndUpdateLinkMetadata True (\x@(a,(_,_,d,_,_,_,_)) -> if d == "" && (not (null (intersect "0123456789" a))) then let date = System.IO.Unsafe.unsafePerformIO (guessDateFromString a) in if null date then return x else putStrLn (a ++ " : " ++ System.IO.Unsafe.unsafePerformIO (guessDateFromString a)) >> return x else return x)
 -- `guessDateFromString` is called by `Annotation.linkDispatcher` & `GTX.fixDate` for slow reads.
-guessDateFromString :: String -> IO String
+guessDateFromString :: T.Text -> IO T.Text
 guessDateFromString "" = error "Metadata.Format.guessDateFromString: passed an empty string argument, which should never happen!"
 guessDateFromString u  =
         do CD.cd
-           (status,stderr,mb) <- runShellCommand "./" Nothing "static/build/date-guesser.py" [u]
+           (status,stderr,mb) <- runShellCommand "./" Nothing "static/build/date-guesser.py" [T.unpack u]
            case status of
-               ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [u, show status, show err, show mb, show stderr]) >> return ""
-               _ -> let dateNew = delete "\"\"" $ trim $ U.toString mb in
-                      if isDate dateNew then return dateNew else error $ "Metadata.Format.guessDateFromString: date-guesser.py returned an invalid date: " ++ dateNew ++ "; input: " ++ u
+               ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [T.unpack u, show status, show err, show mb, show stderr]) >> return ""
+               _ -> let dateNew = deleteT "\"\"" $ trimT $ T.pack $ U.toString mb in
+                      if isDate dateNew then return dateNew else error $ "Metadata.Format.guessDateFromString: date-guesser.py returned an invalid date: " ++ T.unpack dateNew ++ "; input: " ++ T.unpack u
 
 -- annotate 'YYYY--YYYY'/'YYYY-MM-DD--YYYY-MM-DD' date ranges with their range & duration since then; they are detected automatically, or can be constructed/manually written as span wrappers with the `date-range` class: eg. `<span class="date-range">1939–1945</span>` or
 -- `<span class="date-range" title="The date range 2020-09-27–2023-05-17 lasted 3 years (963 days), ending 2 years ago.">2020-09-27<span class="subsup"><sup>–</sup><sub>2y</sub></span>2023-05-17</span>`
@@ -108,7 +114,7 @@ dateRangeDurationRaw todayYear x s =
            let dateFirstS  = take 4 $ T.unpack dateFirst -- 'YYYY-MM-DD' → 'YYYY'
                dateSecondS = take 4 $ T.unpack dateSecond
                dateLongP     = T.length dateFirst > 4 && T.length dateSecond > 4 -- is full date-pair?
-               datesValid    = isDate (T.unpack dateFirst) && isDate (T.unpack dateSecond)
+               datesValid    = isDate dateFirst && isDate dateSecond
                dateRangeDaysInt = calculateDateSpan (T.unpack dateFirst) (T.unpack dateSecond) -- eg. '170' days
                dateRangeDays = formatIntWithCommas dateRangeDaysInt -- eg. '1,000 days'
                dateRangeDaysRounded = T.pack $ formatDaysInLargestUnit $ calculateDateSpan (T.unpack dateFirst) (T.unpack dateSecond) -- eg. '9' → "9d" '170' -> "6m" (6 months)
@@ -169,3 +175,13 @@ dateRangeDurationTestCasesTestsuite :: [(Int, Inline, Inline, Inline)]
 dateRangeDurationTestCasesTestsuite = filter (\(_,_,expected',actual) -> expected' /= actual) $
                                       map (\(y,s,expected) -> (y, s, expected, dateRangeDuration y s)) C.dateRangeDurationTestCases
 
+-- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
+-- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
+isDateS, isDatePossibleGwernnetS, isYearS :: String -> Bool
+isDateS                 = isDate . T.pack
+isDatePossibleGwernnetS = isDatePossibleGwernnet . T.pack
+isYearS                 = isYear . T.pack
+dateTruncateBadS :: String -> String
+dateTruncateBadS = viaText dateTruncateBad
+guessDateFromStringS :: String -> IO String
+guessDateFromStringS = fmap T.unpack . guessDateFromString . T.pack
