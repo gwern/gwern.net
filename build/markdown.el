@@ -15,7 +15,7 @@
 (setq initial-major-mode 'markdown-mode)
 (setq initial-scratch-message "")
 
-(push '("\\.gtx$" . html-mode) auto-mode-alist)
+(push '("\\.gtx$" . gtx-mode) auto-mode-alist) ; `gtx-mode' (HTML mode + field-aware spellchecking) is defined below
 
 ; add repo & installed tool directory to path to avoid hardwiring script paths:
 (dolist (dir '("~/.cabal/bin" "~/wiki/static/build/"))
@@ -2645,6 +2645,173 @@ Runs ORIG-FUN on ARGS to create the selected text (ie. original `gui-get-selecti
 (add-to-list 'ispell-skip-region-alist
              '("^~~~" . "^~~~"))
 (add-to-list 'ispell-skip-region-alist '("#[a-zA-Z]+" forward-word))
+
+;;; GTX mode: HTML mode, plus spellchecking restricted to the prose fields of each record.
+;; A GTX record (see GTX.hs) is a `---' separator line followed by 1 field per line:
+;; 0 = URL, 1 = title, 2 = author, 3 = date, 4 = date-modified, 5 = key-values, 6 = tags, 7+ = abstract (HTML; all remaining lines).
+;; The URL/key-value/tag fields are full of non-words (`eva', DOIs, path fragments) which should never be
+;; spellchecked, so both ispell (`ispell', `ispell-buffer', `ispell-region') & flyspell skip them in `gtx-mode'.
+(require 'cl-lib)
+(require 'sgml-mode)
+(require 'ispell)
+
+(defconst gtx-spellcheck-fields '(1 2 3 7)
+  "GTX record fields (0-based line indices) to spellcheck: title, author, date, abstract.
+See `gtx-field-index' for the numbering.")
+
+(defun gtx-field-index (&optional pos)
+  "Return the 0-based index of the GTX field containing POS (default: point).
+0 = URL, 1 = title, 2 = author, 3 = date, 4 = date-modified, 5 = key-values,
+6 = tags, 7 = abstract (every line from the 8th to the next separator).
+Return nil on a `---' separator line or before the first separator."
+  (save-excursion
+    (save-match-data
+      (when pos (goto-char pos))
+      (let ((target (line-beginning-position))
+            (n 0))
+        (end-of-line)
+        (when (and (re-search-backward "^---$" nil t)
+                   (< (point) target))
+          (forward-line 1)
+          (while (and (< (point) target) (< n 7))
+            (forward-line 1)
+            (setq n (1+ n)))
+          n)))))
+
+(defun gtx--next-field-index (index)
+  "Return the field index of the line at point, given the previous line's INDEX."
+  (cond ((looking-at-p "---$") nil)
+        ((null index) 0)
+        (t (min 7 (1+ index)))))
+
+(defun gtx-next-spellcheck-region (start end)
+  "Return the first stretch of spellcheckable GTX text in START–END as (BEG . END).
+Return nil if there is none.  Spellcheckable = `gtx-spellcheck-fields'."
+  (save-excursion
+    (goto-char start)
+    (let ((index (gtx-field-index))
+          beg)
+      (while (and (< (point) end) (not (memq index gtx-spellcheck-fields)))
+        (forward-line 1)
+        (setq index (gtx--next-field-index index)))
+      (when (< (point) end)
+        (setq beg (point))
+        (while (and (< (point) end) (memq index gtx-spellcheck-fields))
+          (forward-line 1)
+          (setq index (gtx--next-field-index index)))
+        (cons beg (min (point) end))))))
+
+(defconst gtx--prose-attribute-regexp "[ \t\n]\\(?:alt\\|title\\)=\"\\([^\"<>]*\\)\""
+  "Regexp matching an HTML attribute whose value (group 1) is prose: `alt' & `title'.
+All other attribute values (`href', `src', `class', `id'…) are URLs or identifiers.")
+
+(defun gtx--tag-start (&optional bound)
+  "If point is inside an HTML tag, return the position of its `<', else nil.
+Inside a tag = the nearest angle bracket to the left (back to BOUND, default
+the start of the line) opens a tag, as opposed to a stray literal `<' (\"p < 0.05\")."
+  (save-excursion
+    (and (re-search-backward "[<>]" (or bound (line-beginning-position)) t)
+         (looking-at-p "<[[:alpha:]/!]")
+         (point))))
+
+(defun gtx--ispell-stretch (orig-fun beg end args)
+  "Call ORIG-FUN (`ispell-region') with ARGS on the HTML prose in BEG–END, in order.
+ispell skips HTML tags wholesale, which loses the prose in `alt'/`title' attributes
+\(see `gtx--prose-attribute-regexp'); so we stop at each tag which has one, check
+those attribute values by themselves, and resume after the tag.
+Return what ORIG-FUN last returned: nil if the user quit."
+  (let ((pos (copy-marker beg))
+        (limit (copy-marker end))
+        (tag-end (make-marker))
+        (result 0)
+        tag values)
+    (unwind-protect
+        (save-excursion
+          (save-match-data
+            (while (and result (< pos limit))
+              ;; find the next tag in POS–LIMIT with a prose attribute:
+              (goto-char pos)
+              (setq tag nil)
+              (while (and (not tag)
+                          (re-search-forward gtx--prose-attribute-regexp limit t))
+                (setq tag (save-excursion (goto-char (match-beginning 1))
+                                          (gtx--tag-start pos))))
+              (if (not tag)
+                  (progn (setq result (apply orig-fun (marker-position pos) (marker-position limit) args))
+                         (set-marker pos limit))
+                ;; markers, because corrections change the length of the text:
+                (goto-char tag)
+                (set-marker tag-end (if (search-forward ">" limit t) (point) limit))
+                (goto-char tag)
+                (setq values nil)
+                (while (re-search-forward gtx--prose-attribute-regexp tag-end t)
+                  (when (< (match-beginning 1) (match-end 1))
+                    (push (cons (copy-marker (match-beginning 1)) (copy-marker (match-end 1))) values)))
+                (setq values (nreverse values))
+                (when (< pos tag) ; the text before the tag
+                  (setq result (apply orig-fun (marker-position pos) tag args)))
+                (dolist (value values) ; the tag's prose attributes
+                  (when result
+                    (setq result (apply orig-fun (marker-position (car value)) (marker-position (cdr value)) args)))
+                  (set-marker (car value) nil)
+                  (set-marker (cdr value) nil))
+                (set-marker pos tag-end))))) ; & skip the rest of the tag
+      (set-marker pos nil)
+      (set-marker limit nil)
+      (set-marker tag-end nil))
+    result))
+
+(defun gtx-ispell-region (orig-fun start end &rest args)
+  "In `gtx-mode', make `ispell-region' check only the `gtx-spellcheck-fields'.
+Around-advice: call ORIG-FUN on each spellcheckable stretch of START–END in turn,
+stopping if the user quits.  ARGS are passed through.  All the ispell entry points
+\(`ispell', `ispell-buffer', `ispell-continue') go through `ispell-region'."
+  (if (or (not (derived-mode-p 'gtx-mode))
+          (car args)) ; RECHECKP: ispell re-checking a replacement inside a stretch we already chose
+      (apply orig-fun start end args)
+    (ispell-set-spellchecker-params)
+    (ispell-accept-buffer-local-defs)
+    (let ((pos (copy-marker (min start end)))
+          (limit (copy-marker (max start end)))
+          (result 0)
+          region)
+      (unwind-protect
+          ;; `ispell-region' re-scans the entire buffer for `LocalWords:' etc on every call, which is slow
+          ;; when calling it once per record of a 25MB GTX; we just did that once above, so skip it.
+          (cl-letf (((symbol-function 'ispell-accept-buffer-local-defs) #'ignore))
+            (while (and result
+                        (setq region (gtx-next-spellcheck-region pos limit)))
+              (set-marker pos (cdr region)) ; marker: corrections change the length of the text
+              (setq result (gtx--ispell-stretch orig-fun (car region) (marker-position pos) args))))
+        (set-marker pos nil)
+        (set-marker limit nil))
+      result)))
+(advice-add 'ispell-region :around #'gtx-ispell-region)
+
+(defun gtx-flyspell-verify ()
+  "Flyspell word predicate for `gtx-mode': only check words in `gtx-spellcheck-fields'.
+Within those, skip anything inside an HTML tag (`<a href=\"…\" class=\"…\">'), like
+ispell does, except for the prose attributes `alt' & `title'."
+  (and (memq (gtx-field-index) gtx-spellcheck-fields)
+       (let ((tag (gtx--tag-start))
+             (pos (point))
+             inside)
+         (or (not tag)
+             (save-excursion
+               (save-match-data
+                 (goto-char tag)
+                 (while (and (not inside)
+                             (re-search-forward gtx--prose-attribute-regexp (line-end-position) t))
+                   (setq inside (<= (match-beginning 1) pos (match-end 1))))
+                 inside))))))
+(put 'gtx-mode 'flyspell-mode-predicate #'gtx-flyspell-verify)
+
+(define-derived-mode gtx-mode html-mode "GTX"
+  "Major mode for editing Gwern.net GTX annotation files (`{me,full,half,auto}.gtx').
+HTML mode (so `html-mode-hook' & `html-mode-map' apply), except that spellchecking
+only looks at the title, author, date, & abstract fields of each record."
+  (setq-local ispell-skip-html t) ; ispell guesses this from the mode *name*, which no longer contains 'html'
+  (setq-local flyspell-generic-check-word-predicate #'gtx-flyspell-verify))
 
                                         ;flycheck mode: meant for code errors, but useful for prose linting & Markdown syntax checking as well
                                         ;Supported languages: <https://www.flycheck.org/en/latest/languages.html#flycheck-languages>
