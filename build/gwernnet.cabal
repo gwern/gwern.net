@@ -10,6 +10,9 @@ synopsis:      Gwern.net build + maintenance tools (internal). See <./build/sync
 category:      Web
 
 -- Shared defaults for all components.
+-- NOTE: Cabal hides every package not listed in `build-depends` below, and compiles as Haskell2010. A bare `ghc`/`ghci`
+-- typecheck sees all installed packages (and defaults to GHC2021), so it will *not* catch a missing dependency or extension:
+-- when a module gains an import from a new package, add the package here and run `cabal build`.
 common gwern-common
   default-language: Haskell2010
 
@@ -42,6 +45,7 @@ common gwern-common
               , network-uri
               , pandoc-types
               , pandoc==3.1.3
+              , parallel
               , pretty-show
               , process
               , random
@@ -194,7 +198,6 @@ executable linkTitler
 executable redirectGuesser
   import: exe-common
   main-is: redirectGuesser.hs
-  build-depends: parallel
   ghc-options: -O2 -threaded -rtsopts
 
 executable linkSuggester
