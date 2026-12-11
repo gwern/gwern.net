@@ -3,7 +3,7 @@ module Utils where
 
 import Control.Monad (when, forM, foldM)
 import Data.Char (isSpace, toLower)
-import Data.List (group, intercalate, sort, isInfixOf, isPrefixOf, isSuffixOf, tails)
+import Data.List (group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map as M (keys, filter, fromListWith, empty, fromList, map, Map)
 import Data.Containers.ListUtils (nubOrd)
@@ -695,6 +695,18 @@ sedManyT regexps = let fs = map (uncurry sedT) (isUniqueList regexps) in \s -> f
 sedMany :: [(String,String)] -> (String -> String) -- TEMPORARY (#24)
 sedMany regexps = let f = sedManyT (map (\(a,b) -> (T.pack a, T.pack b)) regexps) in T.unpack . f . T.pack
 
+-- Test whether a list of rewrite rules gives the same result in any order, on a list of test inputs.
+-- A rule list which is a `setLike` is applied in a different random order on every run, so a pair of rules which do not commute
+-- on some input (eg. a general `^cs/` → `CS/` & a specific `^cs/c$` → `C (language)`) makes the output vary from build to build.
+-- For every input which rule A changes, we check every other rule B: A-then-B must equal B-then-A.
+-- Returns the violations as `(input, rule A, rule B, A-then-B, B-then-A)`; an empty list is a pass.
+rewriteOrderDependence :: Eq s => (rule -> s -> s) -> [rule] -> [s] -> [(s, rule, rule, s, s)]
+rewriteOrderDependence apply rules inputs =
+  [ (i, a, b, ab, ba) | (n, a) <- rules', (i, ia) <- [ (i', ia') | i' <- inputs, let ia' = apply a i', ia' /= i' ]
+                      , (m, b) <- rules', n /= m
+                      , let ab = apply b ia, let ba = apply a (apply b i), ab /= ba ]
+  where rules' = zip [(0::Int)..] rules
+
 -- (`replace`/`split`/`hasKeyAL` copied from <https://hackage.haskell.org/package/MissingH-1.5.0.1/docs/src/Data.List.Utils.html> to avoid MissingH's dependency on regex-compat)
 -- 'replace' requires that the 2 replacements be different, but otherwise does not impose any requirements like non-nullness or that any replacement happened. So it can be used to delete strings without replacement (`replace "foo" ""` or as a shortcut, `delete "foo"`), or 'just in case'. Use 'replaceT' for Data.Text.
 -- For search-and-replace where you *know* you meant to change the input, use `replaceChecked`.
@@ -766,6 +778,12 @@ deleteMixedT target str
 
 deleteMixed :: String -> String -> String -- TEMPORARY (#24)
 deleteMixed target = let f = deleteMixedT (T.pack target) in T.unpack . f . T.pack
+
+-- Put an unordered (`setLike`) list of search strings into a canonical order for a `*Many` function, such that the *longest* is
+-- applied first (they apply the last element first): the only sensible order when one string can contain another, eg. deleting
+-- " - Site" & " - Review - Site". The result no longer depends on the order of the list at all.
+rulesLongestFirst :: [String] -> [String]
+rulesLongestFirst = sortOn (\s -> (length s, s))
 
 -- | Apply multiple mixed deletions in sequence
 deleteMixedManyT :: [T.Text] -> (T.Text -> T.Text)

@@ -127,6 +127,8 @@ getSimilarLinkCount p = do (file,_) <- getSimilarLinkCheck p
                              return $ T.count "class=\"link-annotated id-not backlink-not\"" fileContents
 
 -- a backlinks database implicitly defines all the forward links as well. It's not efficient compared to converting it to a 'forwardlinks database', but we can support one-off searches easily:
+-- WARNING: this scans the entire database, so it is for single queries only. To query many items, build an index once instead, as
+-- `GenerateSimilar.Rankings` does (`callerKeys`): calling this per item is quadratic.
 getForwardLinks :: Backlinks -> T.Text -> [T.Text]
 getForwardLinks _  "" = error "LinkBacklink.getForwardLinks: queried for an empty URL, that should never happen."
 getForwardLinks bdb p = M.keys $ M.filter (any (any matches . snd)) bdb

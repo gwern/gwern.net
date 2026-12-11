@@ -182,17 +182,27 @@ updateGwernEntries = do -- rescrapeGTX gwernEntries "metadata/me.gtx"
 rescrapeGTX :: (Path -> Bool) -> Path -> IO ()
 rescrapeGTX filterF gtxpath = do dbl <- readGTXFast gtxpath
                                  let paths = filter filterF $ map fst dbl
-                                 foldM_ (rescrapeItem gtxpath) dbl paths
+                                 foldM_ (rescrapeItem gtxpath) (dbl, firstEntries dbl) paths
 
-rescrapeItem :: Path -> MetadataList -> Path -> IO MetadataList
-rescrapeItem gtx dblist path =
-  case lookup path dblist of
+-- The index of a database: each path's *first* entry (as `lookup` on the list would find).
+firstEntries :: MetadataList -> M.Map Path MetadataItem
+firstEntries = M.fromListWith (\_ firstSeen -> firstSeen)
+
+-- We carry an index alongside the list, because a `lookup` in the list for each of the (thousands of) paths to check was quadratic.
+-- NOTE: an entry which *did* change is still written out & the file re-read immediately, one at a time: that is deliberate, not an
+-- oversight. A rescrape runs for a long time while the GTX file may be edited by hand, and batching the writes would silently
+-- revert every edit made during the run; writing per change keeps that window down to a single scrape (& saves progress on a crash).
+-- Few entries change in any one run, so the rewrites are not what costs time.
+rescrapeItem :: Path -> (MetadataList, M.Map Path MetadataItem) -> Path -> IO (MetadataList, M.Map Path MetadataItem)
+rescrapeItem gtx db@(dblist, dbindex) path =
+  case M.lookup path dbindex of
    Just old -> do new <- updateGwernEntry (path,old)
                   if untupleize "" (path,old) /= untupleize "" new then do let dblist' = map (\entry -> if fst entry == path then new else entry) dblist
                                                                            writeGTX gtx dblist'
-                                                                           readGTXFast gtx
-                   else return dblist
-   Nothing -> return dblist
+                                                                           dblist'' <- readGTXFast gtx
+                                                                           return (dblist'', firstEntries dblist'')
+                   else return db
+   Nothing -> return db
 
 -- Preserve curated K-Vs/tags; refresh source fields, including page modification time (not annotation creation time).
 -- The scraped publication date must remain the work's first public release date; see GTX.hs for field/merge semantics.

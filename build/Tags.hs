@@ -15,7 +15,7 @@ import Text.EditDistance (levenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
 import LinkMetadataTypes (Metadata)
-import Utils (anyInfix, replace, replaceChecked, sed, sedMany, trim, split, replaceMany, frequency, pairs, fixedPoint, delete)
+import Utils (anyInfix, replace, replaceChecked, sed, sedMany, trim, split, replaceMany, frequency, pairs, fixedPoint, delete, rewriteOrderDependence)
 import qualified Config.Tags as C
 import qualified Config.Misc (cd)
 
@@ -211,6 +211,17 @@ testTags = do
 
   -- Should be genuinely acyclic.
   assertCycleLess "explicit tag aliases" C.tagsShort2LongRewrites
+
+  -- `abbreviateTag`: fixed test-cases, and the regex rules (a `setLike`, so applied in a random order) must commute on every real tag,
+  -- both raw & as they reach the regexes (ie. after the fixed `tagsLong2Short` rewrites):
+  let abbreviations = filter (\(_, realOutput, shouldbeOutput) -> realOutput /= shouldbeOutput) $
+                        map (\(input,output) -> (input, T.unpack (abbreviateTag (T.pack input)), output)) C.abbreviateTagTestCases
+  unless (null abbreviations) $
+    error ("Tags.testTags: abbreviateTag test-cases failed; results `[(input, current output, intended output)]`: " ++ show abbreviations)
+  let tagsShortened = map (replaceMany C.tagsLong2Short . delete "/doc/") tags
+      orderDependent = rewriteOrderDependence (uncurry sed) C.wholeTagRewritesRegexes (nubOrd (tags ++ tagsShortened ++ map fst C.abbreviateTagTestCases))
+  unless (null orderDependent) $
+    error ("Tags.testTags: `Config.Tags.wholeTagRewritesRegexes` is applied in a random order, but these rules give different results depending on which goes first; results `[(input, rule A, rule B, A-then-B, B-then-A)]`: " ++ show (take 20 orderDependent))
 
   -- Display-derived aliases need weaker checks:
   -- no duplicate keys, no bad syntax, targets exist, but identity loops are allowed/ignored.

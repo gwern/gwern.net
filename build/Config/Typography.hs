@@ -26,10 +26,12 @@ confidenceMap = setLike [("certain", "100"), ("highly likely", "84"), ("likely",
 -- rewrites for mangled spans by the title-case transform:
 -- Testing: unique pairs, unique keys, no cycles
 titlecaseCommonErrors :: [(String, String)]
-titlecaseCommonErrors = setLike [("<span Class=\"SMallcaps\">", "<span class=\"smallcaps\">"), ("<span class=\"Smallcaps\">", "<span class=\"smallcaps\">"), ("<span class=\"SMallcaps\">", "<span class=\"smallcaps\">")
-                                       , ("=\"Logotype-tex\">", "=\"logotype-tex\">"), ("=\"Logotype-Latex\">", "=\"logotype-latex\">"), ("<span Class=\"Logotype-Tex\">", "<span class=\"logotype-tex\">"), ("<span class=\"Logotype-Tex\">", "<span class=\"logotype-tex\">")
+-- NOTE: `Class=` is lowercased first, separately (`Typography.titlecase'`), so that these rules do not need a `Class=` variant each & can be applied in any order.
+-- Testing: order-independence (`Test.rewriteListsUnordered`)
+titlecaseCommonErrors = setLike [("<span class=\"Smallcaps\">", "<span class=\"smallcaps\">"), ("<span class=\"SMallcaps\">", "<span class=\"smallcaps\">")
+                                       , ("=\"Logotype-tex\">", "=\"logotype-tex\">"), ("=\"Logotype-Latex\">", "=\"logotype-latex\">"), ("<span class=\"Logotype-Tex\">", "<span class=\"logotype-tex\">")
                                        , ("class=\"Cite\"", "class=\"cite\""), ("Cite-author", "cite-author"), ("Cite-Author", "cite-author"), ("Cite-date", "cite-date"), ("Cite-Date", "cite-date"), ("Cite-joiner", "cite-joiner")
-                                       , ("Class=","class="), ("<span class=\"Date-Range\">", "<span class=\"date-range\">")
+                                       , ("<span class=\"Date-Range\">", "<span class=\"date-range\">")
                                        , ("<span class=\"Poem\"", "<span class=\"poem\""), ("<div class=\"Poem\"", "<div class=\"poem\"")
                                        , ("<span class=\"Editorial\"","<span class=\"editorial\""), ("<span class='Editorial'","<span class='editorial'"), ("<span class=Editorial","<span class=editorial"), ("<span class=EDITORIAL","<span class=editorial"), ("<span class=\"EDITORIAL\"","<span class=\"editorial\"")
                                        , ("<span class=\"SUbsup\"><sup>", "<span class=\"subsup\"><sup>") ]

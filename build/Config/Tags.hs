@@ -37,7 +37,7 @@ urlTagDB = map (\(s, t) -> ((s `isPrefixOf`), t)) prefixMatches
     specialCases :: [(String -> Bool, String)]
     specialCases = [(\u -> anyInfix u ["evageeks.org","eva.onegeek.org", "evamonkey.com"], "anime/eva")]
 
--- Testing: unique keys, regex validation
+-- Testing: unique keys, regex validation; order-independence on all tags (`Tags.testTags`: this is a `setLike`, so it is applied in a random order each run)
 wholeTagRewritesRegexes  :: [(String,String)]
 wholeTagRewritesRegexes = setLike [("^cs/", "CS/")
                      , ("^cs$", "CS")
@@ -58,6 +58,16 @@ wholeTagRewritesRegexes = setLike [("^cs/", "CS/")
                      , ("^artificial/selection$", "genetics/selection/artificial")
                      , ("^genetics/selection/artificial-selection$", "genetics/selection/artificial")
                      ]
+
+-- Test-cases for `Tags.abbreviateTag` (ie. `tagsLong2Short` followed by `wholeTagRewritesRegexes`): `(tag, displayed short name)`.
+-- Includes each tag which matches >1 `wholeTagRewritesRegexes` rule, where the order of application used to change the result.
+abbreviateTagTestCases :: [(String, String)]
+abbreviateTagTestCases = [("cs/c", "C (language)"), ("cs/r", "R (language)"), ("iq/high", "high IQ")
+                         , ("cs", "CS"), ("ai", "AI"), ("iq", "IQ"), ("gan", "GAN"), ("anime/eva", "<em>NGE</em>")
+                         , ("iq/low", "low IQ"), ("iq/high/smpy", "SMPY"), ("cs/haskell", "Haskell"), ("cs/css", "CSS"), ("cs/cryptography", "cryptography")
+                         , ("ai/nn/gan", "GAN"), ("ai/nn/transformer/gpt/4", "GPT-4"), ("psychology/neuroscience", "neuroscience"), ("technology/google", "Google")
+                         , ("reinforcement-learning/model/alphago", "AlphaGo"), ("genetics/heritable/correlation", "genetic correlation")
+                         ]
 
 -- intended for use with full literal fixed-string matches, not regexps/infix/suffix/prefix matches.
 -- TODO: refactor into semantic categories: `synonym`, `morphology`, and `typo`

@@ -84,6 +84,7 @@ badStrings = setLike ["", " ", "Quanta Magazine", "OSF", "CAIDA Resource Catalog
 -- A list of bad substrings to remove. Note this is used with `Utils.deleteMixedMany` to specialize down to either prefix or suffix deletion based on the trailing vs leading space (respectively). This should greatly reduce the risk of unintended deletions.
 -- Testing: unique list
 stringDelete :: [String]
+-- NOTE: unordered; applied longest-first (`Utils.rulesLongestFirst`), so a suffix may safely contain another suffix.
 stringDelete = setLike [" - The Public Domain Review"
             , "â\200\224dConstruct Conference Talk"
             , " - Long Bets"

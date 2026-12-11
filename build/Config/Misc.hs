@@ -250,24 +250,28 @@ minimumAnnotationLength = 250
 --
 -- 'significan✱' in Arxiv abstracts typically does not mean statistically-significant, but 'important' or 'large'; unfortunately,
 -- this is puffery applied to every single advance, and in an Arxiv abstract, is meaningless.
--- Testing: unique keys
+-- NOTE: *ordered* (hence not a `setLike`): the specific phrases must be rewritten before the general deletions get to them,
+-- or else eg. "a significant margin" → "a margin" rather than "a large margin", & "significantly" → "ly". The first rule listed is applied first.
+-- Testing: unique keys; `arxivRewriteTestCases`
 cleanArxivAbstracts :: [(String, String)]
-cleanArxivAbstracts = setLike [(" significant", ""), (" significantly", ""), (" significance", "")
+cleanArxivAbstracts = reverse -- (`replaceMany` applies the *last* rule of a list first)
+                       [ ("more significantly correlate", "more correlate")
+                       , ("significantly yet smoothly", "substantially get smoothly")
+                       , ("without significant overhead", "without much overhead")
+                       , ("significant semantic complexity", "high semantic complexity")
+                       , ("hugely significant", "important")
                        , ("more significant", "important")
                        , ("significant margin", "large margin")
                        , ("significant capital", "large capital")
                        , ("significant amount", "large amount")
                        , ("significant cost", "large cost")
-                       , ("hugely significant", "important")
-                       , ("without significant overhead", "without much overhead")
                        , ("significant risk", "large risk")
-                       , ("significant semantic complexity", "high semantic complexity")
-                       , ("more significantly correlate", "more correlate")
-                       , ("significantly yet smoothly", "substantially get smoothly")
                        , ("significance metric", "statistical-significance metric")
+                       -- general deletions, longest first:
+                       , (" significantly", ""), (" significance", ""), (" significant", "")
                       ]
 
--- Testing: unique keys, keys valid regexp
+-- Testing: unique keys, keys valid regexp; order-independence (`Test.rewriteListsUnordered`)
 arxivAbstractRegexps, arxivAbstractFixedRewrites :: [(String,String)]
 arxivAbstractRegexps = setLike [("\\\\citep?\\{([[:graph:]]*)\\}", "(\\texttt\\{\\1})")
                        , ("\\\\citep?\\{([[:graph:]]*, ?[[:graph:]]*)\\}", "(\\texttt\\{\\1})")
@@ -275,10 +279,28 @@ arxivAbstractRegexps = setLike [("\\\\citep?\\{([[:graph:]]*)\\}", "(\\texttt\\{
                        , ("\\\\citep?\\{([[:graph:]]*, ?[[:graph:]]*, ?[[:graph:]]*, ?[[:graph:]]*)\\}", "(\\texttt\\{\\1})")
                        , ("(\\{\\lambda})", "(λ)")
                        ]
-arxivAbstractFixedRewrites = setLike [("%", "\\%"), ("\\%", "%"), ("$\\%$", "%"), ("\n  ", "\n\n")
-                             , (",\n", ", "), ("~", " \\sim"), ("(the teacher})", "(the teacher)")
+-- NOTE: *ordered* (hence not a `setLike`): an Arxiv abstract can contain any of '%', '\%', or '$\%$', and a bare '%' starts a LaTeX
+-- comment; so we first normalize them all to '%' (and drop a commented-out sentence start), and only then escape every '%' once.
+-- (In a random order, this either left percentages unescaped, or double-escaped them.) The first rule listed is applied first.
+-- Testing: unique keys; `arxivRewriteTestCases`
+arxivAbstractFixedRewrites = reverse -- (`replaceMany` applies the *last* rule of a list first)
+                             [ ("$\\%$", "%"), ("\\%", "%"), ("%we", "We"), ("%", "\\%")
+                             , ("\n  ", "\n\n"), (",\n", ", "), ("~", " \\sim"), ("(the teacher})", "(the teacher)")
                              , ("\\{Born-Again Networks (BANs)", "**Born-Again Networks (BANs)**")
-                             , ("%we", "We"), (" #", " \\#"), ("\\sigma\\ ", "σ "), (" \\& ", " & ")]
+                             , (" #", " \\#"), ("\\sigma\\ ", "σ "), (" \\& ", " & ")]
+
+-- Test-cases for the 2 ordered lists above: `(list, input, output)`, where `False` = `arxivAbstractFixedRewrites` & `True` = `cleanArxivAbstracts`.
+arxivRewriteTestCases :: [(Bool, String, String)]
+arxivRewriteTestCases = [ (False, "50% of runs, 10\\% of cost, and $\\%$ signs", "50\\% of runs, 10\\% of cost, and \\% signs")
+                        , (False, "%we show that", "We show that")
+                        , (False, "A & B, with \\sigma\\ = 1 \\& n ~ 5", "A & B, with σ = 1 & n  \\sim 5")
+                        , (True, "a significantly better result", "a better result")
+                        , (True, "by a significant margin", "by a large margin")
+                        , (True, "is more significant than", "is important than")
+                        , (True, "which more significantly correlate with", "which more correlate with")
+                        , (True, "the significance metric of significance", "the statistical-significance metric of")
+                        , (True, "without significant overhead or significant cost", "without much overhead or large cost")
+                        ]
 
 -- what keys are permitted in the key-value fields of GTX files?
 gtxKeyValueKeyNames :: [String]

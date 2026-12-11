@@ -5,7 +5,7 @@ module Test where
 
 import Control.Monad (unless)
 import Data.Either (lefts)
-import Data.List (isInfixOf, isPrefixOf)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
 import Text.Read (readMaybe)
@@ -22,7 +22,8 @@ import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (intersectOrd, printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode)
+import Utils (intersectOrd, printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode, rewriteOrderDependence, replace, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
+import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
 
@@ -49,7 +50,7 @@ import qualified Config.LinkArchive (whiteListMatchesFixed, localizeLinktestCase
 import qualified Config.LinkIcon (prioritizeLinkIconBlackList, linkIconTestUnitsText)
 import qualified Config.LinkLive (goodDomainsSub, goodDomainsSimple, badDomainsSub, badDomainsSimple, goodLinks, badLinks)
 import qualified Config.LinkSuggester (badAnchorStrings, whiteList)
-import qualified Config.Tags (shortTagBlacklist, tagsLong2Short, wholeTagRewritesRegexes, tagsShort2LongRewrites, shortTagTestSuite)
+import qualified Config.Tags (shortTagBlacklist, tagsLong2Short, wholeTagRewritesRegexes, tagsShort2LongRewrites, shortTagTestSuite, abbreviateTagTestCases)
 import qualified Config.Typography (surnameFalsePositivesWhiteList, titleCaseTestCases, dateRangeDurationTestCases,
                                     lowercaseUnicode, completionMap, essayCompletionMap, confidenceMap,
                                     titlecaseCommonErrors)
@@ -58,7 +59,7 @@ import qualified XOfTheDay as XOTD (readTTDB)
 import qualified Config.Inflation (bitcoinUSDExchangeRateHistory, inflationDollarLinkTestCases)
 import qualified Config.LinkID (linkIDOverrides, affiliationAnchors)
 import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
-import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps)
+import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete)
@@ -252,6 +253,93 @@ completionProgressExpected status progress =
   Span ("", ["completion-status"], [("progress-percentage", T.pack progress)]) [Str (T.pack status)]
 
 --------------------------------------------------------------------------------------------------------
+-- Rewrite-rule lists & order of application.
+--
+-- A list of rewrite rules given to one of the `Utils` `*Many` functions is either:
+--
+-- 1. *unordered*: a `setLike`, which is shuffled on every run precisely so that nothing can come to depend on its order.
+--    But rewrite rules can depend on order without anyone noticing (a general rule & a specific rule matching the same input;
+--    a rule whose output another rule matches), and then the output silently varies from build to build. So every unordered
+--    list is registered in `rewriteListsUnordered`, and must give the same result in any order on its test inputs.
+-- 2. *ordered*: order is part of the meaning (eg. specific phrases before general ones). Then it must *not* be a `setLike`;
+--    it is registered by name in `rewriteListsOrdered`, and should have its own input/output test-cases.
+--
+-- `testRewriteLists` enforces both, and also reads the source code to check that every `Config` list passed to a `*Many` function
+-- is registered as one or the other: so a new rule list cannot be added without deciding which it is.
+
+-- (name, order-dependence violations on the test inputs); an empty list of violations is a pass.
+rewriteListsUnordered :: [String] -> [(String, [String])]
+rewriteListsUnordered titles =
+  [ ("stringReplace",           check (uncurry replace) replaceMany Config.Metadata.Title.stringReplace
+                                  (pairInputs Config.Metadata.Title.stringReplace ++ titles))
+  -- (overlapping deletions like " - Site" & " - Review - Site" are legitimate here, so no pairwise check: it is applied longest-first, as in `Metadata.Title`)
+  , ("stringDelete",            checkWhole (deleteMixedMany . rulesLongestFirst) Config.Metadata.Title.stringDelete
+                                  (concatMap (\d -> [d, "Title" ++ d, d ++ "Title", "Title" ++ d ++ "Title"]) Config.Metadata.Title.stringDelete ++ titles))
+  , ("titlecaseCommonErrors",   check (uncurry replace) replaceMany Config.Typography.titlecaseCommonErrors
+                                  (pairInputs Config.Typography.titlecaseCommonErrors ++ titles))
+  , ("arxivAbstractRegexps",    check (uncurry sed) sedMany Config.Misc.arxivAbstractRegexps
+                                  ["\\cite{a}", "\\citep{a}", "\\cite{a,b}", "\\citep{a, b}", "\\cite{a, b, c}", "\\citep{a, b, c, d}", "({\\lambda})"
+                                  , "As shown \\cite{foo2020} and \\citep{bar2021, baz2022}, ({\\lambda}) matters \\cite{a, b, c}."])
+  -- (also checked on every real tag, in `Tags.testTags`)
+  , ("wholeTagRewritesRegexes", check (uncurry sed) sedMany Config.Tags.wholeTagRewritesRegexes
+                                  (map fst Config.Tags.abbreviateTagTestCases ++ map fst Config.Tags.tagsLong2Short ++ map snd Config.Tags.tagsLong2Short))
+  ]
+  where -- pairwise: for each input a rule changes, every other rule must commute with it; whole-list: several orders must agree.
+        check :: Show rule => (rule -> String -> String) -> ([rule] -> String -> String) -> [rule] -> [String] -> [String]
+        check applyOne applyAll rules inputs =
+          map (\(i,a,b,ab,ba) -> "input " ++ show i ++ ": rule " ++ show a ++ " then " ++ show b ++ " → " ++ show ab ++ ", but the reverse → " ++ show ba)
+              (take 5 (rewriteOrderDependence applyOne rules inputs)) ++ checkWhole applyAll rules inputs
+        checkWhole :: ([rule] -> String -> String) -> [rule] -> [String] -> [String]
+        checkWhole applyAll rules inputs =
+          take 5 [ "input " ++ show i ++ ": the whole list gives " ++ show r1 ++ ", but in another order " ++ show r2
+                 | let orders = [rules, reverse rules, rotate rules, reverse (rotate rules)]
+                 , i <- inputs, let rs = map (`applyAll` i) orders, let r1 = head rs, r2 <- take 1 (filter (/= r1) rs) ]
+        rotate xs = let (a,b) = splitAt (length xs `div` 2) xs in b ++ a
+        -- every search string & every replacement is itself a test input (so overlapping rules are found without needing a corpus):
+        pairInputs :: [(String,String)] -> [String]
+        pairInputs rules = map fst rules ++ filter (not . null) (map snd rules)
+
+-- ordered by design; must not be a `setLike`.
+rewriteListsOrdered :: [String]
+rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- specific-before-general; normalize-then-escape (test-cases: `arxivRewriteTestCases`)
+                      , "cleanAuthorsFixedRewrites", "cleanAuthorsRegexps" -- test-cases: `cleanAuthorsTest`
+                      , "htmlRewriteFixed", "htmlRewriteRegexpBefore", "htmlRewriteRegexpAfter", "htmlAutolinkRegexps" -- test-cases: `htmlRewriteTestCases`
+                      , "tagsLong2Short" -- 'first one wins' (test-cases: `abbreviateTagTestCases`)
+                      ]
+
+testRewriteLists :: [String] -> IO ()
+testRewriteLists titles = do
+  -- 1. unordered lists must be order-independent:
+  mapM_ (\(name, violations) -> unless (null violations) $
+          printRed ("Rewrite list `" ++ name ++ "` is unordered (a `setLike`, applied in a random order each run), but its result depends on the order of its rules: either make the rules independent, or make it an ordered list & move it to `Test.rewriteListsOrdered`. " ++ unlines violations))
+        (rewriteListsUnordered titles)
+  -- 2. ordered lists: fixed test-cases
+  let arxiv = [ (i, o, r) | (isClean, i, o) <- Config.Misc.arxivRewriteTestCases
+                          , let r = replaceMany (if isClean then Config.Misc.cleanArxivAbstracts else Config.Misc.arxivAbstractFixedRewrites) i, r /= o ]
+  unless (null arxiv) $ printRed ("Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`: " ++ show arxiv)
+  -- 3. source checks (we are in the wiki root: `Config.Misc.cd`)
+  let dirs = ["static/build/", "static/build/Annotation/", "static/build/Metadata/", "static/build/GenerateSimilar/", "static/build/LinkID/", "static/build/app/"]
+  sources <- fmap concat $ mapM (\d -> do fs <- listDirectory d
+                                          mapM (\f -> fmap (\c -> (d ++ f, c)) (readFile (d ++ f))) (filter (".hs" `isSuffixOf`) fs)) dirs
+  configs <- fmap concat $ mapM (\d -> do fs <- listDirectory d
+                                          mapM (readFile . (d ++)) (filter (".hs" `isSuffixOf`) fs)) ["static/build/Config/", "static/build/Config/Metadata/"]
+  let registered = map fst (rewriteListsUnordered []) ++ rewriteListsOrdered
+      helpers    = ["sedMany", "replaceMany", "deleteMany", "deleteMixedMany", "sedManyT", "replaceManyT", "deleteManyT", "deleteMixedManyT"]
+      tokens src = filter (/= "rulesLongestFirst") $ words (map (\c -> if c `elem` ("()$,[]" :: String) then ' ' else c) src)
+      -- a `*Many` helper immediately followed by a qualified config name, like `replaceMany C.stringReplace`:
+      uses       = [ (file, name) | (file, src) <- sources, (f, arg) <- zip (tokens src) (drop 1 (tokens src)), f `elem` helpers
+                                  , '.' `elem` arg, head arg == 'C', let name = reverse (takeWhile (/= '.') (reverse arg)) ]
+      unregistered = filter (\(_, name) -> name `notElem` registered) uses
+      -- an ordered list defined as `name = setLike …` (on the same or the following line):
+      configLines  = lines (unlines configs)
+      shuffled     = [ name | name <- rewriteListsOrdered
+                            , any (\(l, l') -> (name ++ " =") `isPrefixOf` l && ("setLike" `isInfixOf` l || ("setLike" `isInfixOf` l' && (name ++ " =") == reverse (dropWhile (== ' ') (reverse l))))) (zip configLines (drop 1 configLines)) ]
+  unless (null unregistered) $
+    printRed ("These config rule lists are passed to a `*Many` rewrite function, but are not registered in `Test.rewriteListsUnordered` (if a `setLike`) or `Test.rewriteListsOrdered` (if order matters); `(file, list)`: " ++ show unregistered)
+  unless (null shuffled) $
+    printRed ("These rule lists are registered as ordered in `Test.rewriteListsOrdered`, but are defined as a `setLike` (ie. shuffled on every run): " ++ show shuffled)
+
+--------------------------------------------------------------------------------------------------------
 
 testAll :: IO ()
 testAll = do Config.Misc.cd
@@ -287,6 +375,9 @@ testAll = do Config.Misc.cd
              printGreen ("Reading in metadata databases…" :: String)
              md <- readLinkMetadata
              am <- readArchiveMetadataAndCheck
+
+             printGreen ("Testing rewrite-rule lists for order-independence…" :: String)
+             testRewriteLists (take 3000 $ filter (not . null) $ map (\(t,_,_,_,_,_,_) -> t) $ M.elems md)
 
              let linkids = map (url2ID . T.pack) $ M.keys md
              let linkidLength = length $ isUniqueList linkids

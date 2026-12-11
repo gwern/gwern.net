@@ -15,7 +15,7 @@ module Typography (linebreakingTransform, typographyTransformTemporary, typesetH
 
 import Control.Monad.State.Lazy (evalState, get, modify, put, State)
 import Data.Char (isPunctuation, isSpace, toLower, toUpper)
-import Data.List (isPrefixOf, isSuffixOf)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (append, concat, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
@@ -37,7 +37,7 @@ import Metadata.Date (dateRangeDuration)
 import Metadata.HTMLStructure (closeFigureCaptions)
 import LinkIcon (linkIcon)
 import LinkLive (linkLive)
-import Utils (sed, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML)
+import Utils (sed, replace, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML)
 
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.Typography as C (titleCaseTestCases, cycleCount, surnameFalsePositivesWhiteList, dateSuffix, lowercaseUnicode, titlecaseCommonErrors, completionMap)
@@ -408,7 +408,8 @@ titlecase' t = let t' = titlecase $ titlecase'' t
          titlecase'' "" = ""
          titlecase'' t' = capitalizeAfterApostrophe $ capitalizeAfterHyphen t t'
           -- HACK
-         cleanTitlecase = replaceMany C.titlecaseCommonErrors
+         cleanTitlecase = replaceMany C.titlecaseCommonErrors . lowercaseClass
+         lowercaseClass s = if "Class=" `isInfixOf` s then replace "Class=" "class=" s else s -- first: the rules all assume a lowercase `class=`
 
 capitalizeAfterHyphen :: String -> String -> String
 capitalizeAfterHyphen _ "" = ""

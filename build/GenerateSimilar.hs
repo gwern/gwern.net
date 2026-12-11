@@ -1075,6 +1075,8 @@ expireMatches = mapM_ (removeFile . fst . getSimilarLink)
 -- | Render and write the on-disk similar-link fragment for one annotated item.
 --
 -- The input paths should already be selected and, if desired, seriated.
+-- NOTE: for one item at a time: `linkedCandidate` scans the whole backlinks database (`getForwardLinks`). The bulk path
+-- (`GenerateSimilar.Rankings`) builds an index once and calls `writeOutMatchWithLinks` directly.
 writeOutMatch :: Metadata -> Backlinks -> (String, [String]) -> IO ()
 writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
 
