@@ -3,8 +3,8 @@ module Utils where
 
 import Control.Monad (when, forM, foldM)
 import Data.Char (isSpace, toLower)
-import Data.List (group, intercalate, sort, isInfixOf, isPrefixOf, isSuffixOf, tails, elemIndices)
-import Data.Maybe (fromMaybe, listToMaybe)
+import Data.List (group, intercalate, sort, isInfixOf, isPrefixOf, isSuffixOf, tails)
+import Data.Maybe (fromMaybe)
 import qualified Data.Map as M (keys, filter, fromListWith, empty, fromList, map, Map)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
@@ -15,7 +15,7 @@ import System.FilePath (takeDirectory, takeExtension, (</>))
 import System.IO (stderr, hPutStr)
 import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem)
+import qualified Data.Text as T (Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import Data.FileStore.Utils (runShellCommand)
@@ -25,7 +25,7 @@ import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Time.Calendar (Day, diffDays)
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 
-import Text.Regex (subRegex, mkRegex, Regex) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
+import Text.Regex (mkRegex, Regex, compileTemplate, subRegexTemplate) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
 import Control.Exception (catch, evaluate, try, SomeException)
 import Data.IORef (IORef, newIORef, readIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
@@ -173,13 +173,29 @@ writeUpdatedFile template target contentsNew
                                                       TIO.writeFile tempPath contentsNew
                                                       renameFile tempPath target
 
-trim :: String -> String
-trim = reverse . dropWhile badChars . reverse . dropWhile badChars -- . filter (/='\n')
-  where badChars :: Char -> Bool
-        badChars c = isSpace c || (c=='-')
+-- String↔Text migration (#24): the `Text` version of each string helper is the real implementation; the `String` version of the
+-- same name is a thin wrapper around it, marked 'TEMPORARY (#24)', to be deleted once its callers have been converted.
 
-simplifiedHtmlToString :: String -> String
-simplifiedHtmlToString = T.unpack . T.strip . simplifiedDoc . toPandoc
+-- Strip leading/trailing whitespace *and hyphens* (so this is not `T.strip`).
+trimT :: T.Text -> T.Text
+trimT = T.dropAround (\c -> isSpace c || c == '-')
+
+trim :: String -> String -- TEMPORARY (#24)
+trim = T.unpack . trimT . T.pack
+
+-- `show` to `Text`, for building messages.
+tshow :: Show a => a -> T.Text
+tshow = T.pack . show
+
+-- The filesystem boundary: `System.FilePath`/`System.Directory` only take `String`.
+toFilePath :: T.Text -> FilePath
+toFilePath = T.unpack
+
+simplifiedHtmlToStringT :: T.Text -> T.Text
+simplifiedHtmlToStringT = T.strip . simplifiedDoc . toPandocT
+
+simplifiedHtmlToString :: String -> String -- TEMPORARY (#24)
+simplifiedHtmlToString = T.unpack . simplifiedHtmlToStringT . T.pack
 
 simplifiedString :: String -> String
 simplifiedString s = trim $ -- NOTE: 'simplified' will return a trailing newline, which is unhelpful when rendering titles.
@@ -250,13 +266,15 @@ toHTML il = let clean = runPure $ do
                                   Left e -> error $ ppShow e ++ ": " ++ show il
                                   Right output -> output
 
-toPandoc :: String -> Pandoc
-toPandoc abst = let clean = runPure $ readHtml def{readerExtensions=pandocExtensions} $ T.pack abst
-                in case clean of
-                     Left e -> error $ ppShow e ++ ": " ++ abst
-                     Right output -> output
+toPandocT :: T.Text -> Pandoc
+toPandocT abst = let clean = runPure $ readHtml def{readerExtensions=pandocExtensions} abst
+                 in case clean of
+                      Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
+                      Right output -> output
 
--- parse raw blocks, but not inlines
+toPandoc :: String -> Pandoc -- TEMPORARY (#24)
+toPandoc = toPandocT . T.pack
+
 parseRawAllClean :: Pandoc -> Pandoc
 parseRawAllClean = topDown cleanUpDivsEmpty .
                    walk cleanUpSpans .
@@ -632,21 +650,24 @@ fixedPoint = fixedPoint' 5000 S.empty
            else fixedPoint' (n-1) (S.insert i seen) f i'
 
 -- because the regex libraries throw fatal exceptions, which are highly uninformative, we have to do a lot of work to catch exceptions and print out useful debug info for identifying *what* regexp went wrong, rather than unhelpfully reporting "Exception 13" or whatever.
-sed :: String -> String -> String -> String
-sed before after s = unsafePerformIO $ do
-  let action = if before == after
-                 then error $ "Fatal error in `sed`: before == after: \"" ++ before ++ "\""
-                 else do
-                   regex <- compileRegexCached before
-                   let result = subRegex regex s after
-                   _ <- evaluate (length result)  -- Force full evaluation, so we catch it here and now, rather than it happening later and skipping the debugging info
-                   return result
-  catch action handleExceptions
-    where
-      handleExceptions :: SomeException -> IO String
-      handleExceptions e = return $ "Error occurred. Exception: " ++ show e ++
-                                    "; arguments were: '" ++ before ++
-                                    "' : '" ++ after ++ "' : '" ++ s ++ "'"
+-- NOTE: a regex failure does *not* abort: the 'output' is the error message itself (which then shows up in whatever was being rewritten).
+-- The pattern is compiled & the replacement parsed once per partial application (`f = sedT before after`).
+sedT :: T.Text -> T.Text -> T.Text -> T.Text
+sedT before after =
+  let regex    = unsafePerformIO (compileRegexCached (T.unpack before)) -- lazy: an invalid pattern throws on first use, inside the handler below
+      template = compileTemplate (T.unpack after)
+      handleExceptions :: T.Text -> SomeException -> IO T.Text
+      handleExceptions s e = return $ T.pack $ "Error occurred. Exception: " ++ show e ++
+                                               "; arguments were: '" ++ T.unpack before ++
+                                               "' : '" ++ T.unpack after ++ "' : '" ++ T.unpack s ++ "'"
+  in \s -> unsafePerformIO $
+             catch (if before == after
+                     then error $ "Fatal error in `sed`: before == after: \"" ++ T.unpack before ++ "\""
+                     else evaluate (subRegexTemplate regex template s)) -- strict `Text`: forces the whole result here & now, so any exception is caught with the debugging info
+                   (handleExceptions s)
+
+sed :: String -> String -> String -> String -- TEMPORARY (#24)
+sed before after = let f = sedT (T.pack before) (T.pack after) in T.unpack . f . T.pack
 
 -- Compiling a regex (parsing the pattern & building the TDFA automaton) costs far more than running it on a short string,
 -- and `sed`/`sedMany` are called with the same handful of patterns for every author/title/tag/URL in the databases.
@@ -666,18 +687,24 @@ compileRegexCached pat = do
                      return regex
 
 -- list of regexp string rewrites
--- NOTE: the rule list is validated once per partial application (`f = sedMany rules`), not once per string rewritten.
-sedMany :: [(String,String)] -> (String -> String)
-sedMany regexps = let regexps' = isUniqueList regexps in \s -> foldr (uncurry sed) s regexps'
+-- NOTE: the rule list is validated, & each rule compiled, once per partial application (`f = sedManyT rules`), not once per string rewritten.
+-- As with `replaceMany`, the *last* rule is applied first.
+sedManyT :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
+sedManyT regexps = let fs = map (uncurry sedT) (isUniqueList regexps) in \s -> foldr ($) s fs
+
+sedMany :: [(String,String)] -> (String -> String) -- TEMPORARY (#24)
+sedMany regexps = let f = sedManyT (map (\(a,b) -> (T.pack a, T.pack b)) regexps) in T.unpack . f . T.pack
 
 -- (`replace`/`split`/`hasKeyAL` copied from <https://hackage.haskell.org/package/MissingH-1.5.0.1/docs/src/Data.List.Utils.html> to avoid MissingH's dependency on regex-compat)
 -- 'replace' requires that the 2 replacements be different, but otherwise does not impose any requirements like non-nullness or that any replacement happened. So it can be used to delete strings without replacement (`replace "foo" ""` or as a shortcut, `delete "foo"`), or 'just in case'. Use 'replaceT' for Data.Text.
 -- For search-and-replace where you *know* you meant to change the input, use `replaceChecked`.
 replace :: (Eq a, Show a) => [a] -> [a] -> [a] -> [a]
 replace before after = if before == after then error ("Fatal error in `replace`: identical args (before == after): " ++ show before) else intercalate after . split before
--- NOTE: a `splitT` is unnecessary because Data.Text defines its own `split`/`splitAt`/`splitOn` functions.
+-- NOTE: a `splitT` is unnecessary: `Data.Text.splitOn` is the `Text` equivalent (same results, including on an empty input).
+-- NOTE: an empty input yields `[[]]` (1 empty field), exactly like `Data.Text.splitOn`, and *not* `[]` as the MissingH original did:
+-- so a caller for whom 'no input' must mean 'no fields' has to check for the empty input itself.
 split :: Eq a => [a] -> [a] -> [[a]]
-split _ [] = []
+split _ [] = [[]]
 split delim str =
     let (firstline, remainder) = breakList (isPrefixOf delim) str
         in
@@ -700,60 +727,59 @@ split delim str =
 hasKeyAL :: Eq a => a -> [(a, b)] -> Bool
 hasKeyAL key list = key `elem` map fst list
 
--- list of fixed string rewrites
--- Implemented on `Text`: `T.replace` is a real substring search, where the generic list `replace` re-tests `isPrefixOf` at
--- every character & rebuilds the string, once per rule; with the 85 author rules × ~88k annotations, that was ~60% of the
--- time spent reading the metadata databases. The results are identical (same leftmost non-overlapping matches, same rule
--- order: the *last* rule is applied first), except that an empty search string is now an error instead of an infinite loop.
--- NOTE: the rules are validated & packed once per partial application (`f = replaceMany rules`), not once per string rewritten.
-replaceMany :: [(String,String)] -> (String -> String)
-replaceMany rewrites = let rules = map pack' (isUniqueList rewrites) in
-                         \s -> if null s then s else T.unpack (foldr (uncurry T.replace) (T.pack s) rules)
-  where pack' (before,after) = if before == after then error ("Fatal error in `replaceMany`: identical args (before == after): " ++ show before)
-                               else (T.pack before, T.pack after)
-
 replaceT :: T.Text -> T.Text -> T.Text -> T.Text
 replaceT = T.replace
 
 -- list of fixed string rewrites
+-- `T.replace` is a real substring search, where the generic list `replace` re-tests `isPrefixOf` at every character & rebuilds the
+-- string, once per rule; with the 85 author rules × ~88k annotations, that was ~60% of the time spent reading the metadata databases.
+-- The *last* rule is applied first. An empty search string is an error.
+-- NOTE: the rules are validated once per partial application (`f = replaceManyT rules`), not once per string rewritten.
 replaceManyT :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
-replaceManyT rewrites s = foldr (uncurry replaceT) s (isUniqueList rewrites)
+replaceManyT rewrites = let rules = isUniqueList rewrites in \s -> foldr (uncurry replaceT) s rules
+
+-- NOTE: unlike `replaceManyT`, this also rejects a rule which rewrites a string to itself (as `replace` does).
+replaceMany :: [(String,String)] -> (String -> String) -- TEMPORARY (#24)
+replaceMany rewrites = let f = replaceManyT (map pack' rewrites) in T.unpack . f . T.pack
+  where pack' (before,after) = if before == after then error ("Fatal error in `replaceMany`: identical args (before == after): " ++ show before)
+                               else (T.pack before, T.pack after)
 
 -- specialize the `replace` family to deletion, as is the most common usecase:
--- Delete a substring from a list
-delete :: String -> String -> String
+-- Delete a substring from a Text
+deleteT :: T.Text -> T.Text -> T.Text
+deleteT "" = error "Utils.deleteT: passed an empty string to delete? That makes no sense and should never happen."
+deleteT x  = replaceT x ""
+
+delete :: String -> String -> String -- TEMPORARY (#24)
 delete "" = error "Utils.delete: passed an empty string to delete? That makes no sense and should never happen."
-delete x = replace x ""
+delete x = let f = deleteT (T.pack x) in T.unpack . f . T.pack
 
 -- Enable prefix & suffix string deletion for the common usecase of space-separated deletion.
 --
--- If a string starts with a space, it is removed from the back (as a trailing suffix like "Title - Site name"); if it starts with a space, it is removed from the front (ie. "Site name - Title"); if it starts with neither, it is just removed anywhere it appears (equivalent to `delete`).
-deleteMixed :: String -> String -> String
-deleteMixed "" _ = error "Utils.deleteMixed: passed an empty string to delete? That makes no sense and should never happen."
-deleteMixed target str
-    | head target == ' ' = if tail target `isSuffixOf` str
-                          then take (length str - length (tail target)) str
-                          else str
-    | last target == ' ' = if init target `isPrefixOf` str
-                          then drop (length (init target)) str
-                          else str
-    | otherwise = delete target str
+-- If a string starts with a space, it is removed from the back (as a trailing suffix like "Title - Site name"); if it ends with a space, it is removed from the front (ie. "Site name - Title"); if it does neither, it is just deleted everywhere.
+deleteMixedT :: T.Text -> T.Text -> T.Text
+deleteMixedT "" _ = error "Utils.deleteMixed: passed an empty string to delete? That makes no sense and should never happen."
+deleteMixedT target str
+    | T.head target == ' ' = fromMaybe str (T.stripSuffix (T.tail target) str)
+    | T.last target == ' ' = fromMaybe str (T.stripPrefix (T.init target) str)
+    | otherwise = deleteT target str
+
+deleteMixed :: String -> String -> String -- TEMPORARY (#24)
+deleteMixed target = let f = deleteMixedT (T.pack target) in T.unpack . f . T.pack
 
 -- | Apply multiple mixed deletions in sequence
-deleteMixedMany :: [String] -> (String -> String)
-deleteMixedMany xs s = foldr deleteMixed s (isUniqueList xs)
+deleteMixedManyT :: [T.Text] -> (T.Text -> T.Text)
+deleteMixedManyT xs = let xs' = isUniqueList xs in \s -> foldr deleteMixedT s xs'
 
--- Delete a substring from a Text
-deleteT :: T.Text -> T.Text -> T.Text
-deleteT x = replaceT x ""
-
--- Delete multiple substrings from a list
-deleteMany :: [String] -> (String -> String)
-deleteMany xs s = foldr delete s (isUniqueList xs)
+deleteMixedMany :: [String] -> (String -> String) -- TEMPORARY (#24)
+deleteMixedMany xs = let f = deleteMixedManyT (map T.pack xs) in T.unpack . f . T.pack
 
 -- Delete multiple substrings from a Text
 deleteManyT :: [T.Text] -> (T.Text -> T.Text)
-deleteManyT xs s = foldr deleteT s (isUniqueList xs)
+deleteManyT xs = let xs' = isUniqueList xs in \s -> foldr deleteT s xs'
+
+deleteMany :: [String] -> (String -> String) -- TEMPORARY (#24)
+deleteMany xs = let f = deleteManyT (map T.pack xs) in T.unpack . f . T.pack
 
 kvLookup :: String -> [(String, String)] -> String
 kvLookup key xs = fromMaybe "" (lookup key xs)
@@ -941,27 +967,23 @@ interleave _        _        = []
 --   if it's within the limit. Handles edge cases for short max lengths.
 --
 --   This is useful for, eg. truncating titles to fit in a certain column length, like on /index, where titles can't be >30 without risking line-wrapping.
-truncateString :: Int -> String -> String
-truncateString maxLen string
-    | null string = error $ "Utils.truncateString called on an empty string; this makes no sense. Truncation length: " ++ show maxLen
+truncateStringT :: Int -> T.Text -> T.Text
+truncateStringT maxLen string
+    | T.null string = error $ "Utils.truncateString called on an empty string; this makes no sense. Truncation length: " ++ show maxLen
     | maxLen < 1 = error $ "Utils.truncateString called with a nonsensical max string length: " ++ show maxLen ++ "; on the string: " ++ show string
-    | length string <= maxLen = string         -- Already fits
-    | maxLen < 3              = take maxLen string -- Too short for ellipsis
+    | T.length string <= maxLen = string            -- Already fits
+    | maxLen < 3                = T.take maxLen string -- Too short for ellipsis
     | otherwise =
-        let
-            -- Leave space for "…"
-            prefixLen = maxLen - 3
-            -- Potential prefix where the break might occur
-            prefix    = take prefixLen string
-            -- Find indices of all spaces within this potential prefix
-            spaceIndices = elemIndices ' ' prefix
-            -- Get the index of the *last* space found, if any
-            maybeLastSpaceIndex = listToMaybe (reverse spaceIndices)
-        in case maybeLastSpaceIndex of
-            -- No suitable space found, hard truncate the prefix and add "…"
-            Nothing      -> prefix ++ "…"
-            -- Found a space, truncate the *original* string just before it and add "…"
-            Just lastIdx -> take lastIdx string ++ "…"
+        let -- Leave space for "…": the potential prefix where the break might occur
+            prefix       = T.take (maxLen - 3) string
+            -- the prefix up to & including its *last* space, if any
+            prefixSpaced = T.dropWhileEnd (/= ' ') prefix
+        in if T.null prefixSpaced
+           then prefix <> "…"                                        -- No suitable space found: hard truncate the prefix
+           else T.take (T.length prefixSpaced - 1) string <> "…"     -- truncate just before that last space
+
+truncateString :: Int -> String -> String -- TEMPORARY (#24)
+truncateString maxLen = T.unpack . truncateStringT maxLen . T.pack
 
 -- use Data.Vector to permute a list:
 shuffleList :: [a] -> IO [a]

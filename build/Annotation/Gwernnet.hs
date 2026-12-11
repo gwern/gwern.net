@@ -158,7 +158,7 @@ gwern md p
           safeAuthor       = safeTagContent "author"
           safeContent      = safeMetaContent
 
-          safeKeywords (TagOpen _ (x:y)) = if snd x == "keywords" then Utils.split ", " $ snd $ head y else []
+          safeKeywords (TagOpen _ (x:y)) = if snd x == "keywords" && not (null (snd (head y))) then Utils.split ", " $ snd $ head y else []
           safeKeywords x = error $ malformedError "safeKeywords" x
 
           safeTagContent :: String -> Tag String -> String

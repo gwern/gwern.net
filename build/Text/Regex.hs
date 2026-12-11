@@ -31,12 +31,21 @@ module Text.Regex (
     matchRegex,
     matchRegexAll,
     subRegex,
-    splitRegex
+    splitRegex,
+    -- * `Data.Text` versions
+    Template,
+    compileTemplate,
+    subRegexTemplate,
+    subRegexT,
+    matchRegexAllT
   ) where
 
 import Data.Array((!))
 import Text.Regex.Base(RegexMaker(makeRegexOpts),defaultCompOpt,defaultExecOpt,RegexLike(matchAll,matchAllText),RegexContext(matchM),MatchText)
 import Text.Regex.TDFA(Regex,caseSensitive,multiline,newSyntax)
+import Text.Regex.TDFA.Text () -- instances: matching a compiled `Regex` against `Data.Text`
+import Data.Char (isDigit)
+import qualified Data.Text as T (Text, concat, drop, null, pack, take)
 
 -- | Makes a regular expression with the default options (multi-line,
 -- case-sensitive).  The syntax of regular expressions is
@@ -132,6 +141,56 @@ subRegex regexp inp repl =
         in if null str' then pre ++ compiled m ""
              else pre ++ compiled m (go i' str' ms)
   in go 0 inp (matchAllText regexp inp)
+
+-- * `Data.Text` versions
+--
+-- A compiled `Regex` is independent of the type it is matched against, so the same `mkRegex` serves both the `String` & the `Text`
+-- functions. Match offsets on `Text` are in characters (not bytes), as on `String`.
+
+-- | A replacement string, parsed once: literal text interleaved with references to match groups (0 = the entire match).
+type Template = [Either T.Text Int]
+
+-- | Parse a replacement string with the same syntax as `subRegex`: @\\N@ (a backslash & 1 or more digits) refers to group N,
+-- @\\\\@ (2 backslashes) is a literal backslash, and anything else (including a backslash followed by another character) is literal.
+compileTemplate :: String -> Template
+compileTemplate = merge . go
+  where go :: String -> [Either String Int]
+        go []                               = []
+        go ('\\':'\\':rest)                 = Left "\\" : go rest
+        go ('\\':rest@(c:_)) | isDigit c      = let (digits, rest') = span isDigit rest in Right (read digits) : go rest'
+        go (c:rest)                         = Left [c] : go rest
+        merge :: [Either String Int] -> Template
+        merge (Left a : Left b : xs) = merge (Left (a ++ b) : xs)
+        merge (Left a : xs)          = Left (T.pack a) : merge xs
+        merge (Right n : xs)         = Right n : merge xs
+        merge []                     = []
+
+-- | `subRegex` on `Text`, with a pre-parsed replacement. Identical results to `subRegex`, including its quirks: an empty input is
+-- returned as-is (even if the regex matches the empty string), and matching stops once the end of the input has been consumed
+-- (so a second, empty, match at the very end is not replaced).
+subRegexTemplate :: Regex -> Template -> T.Text -> T.Text
+subRegexTemplate regexp template inp
+  | T.null inp = inp
+  | otherwise  = T.concat (go 0 inp (matchAll regexp inp))
+  where go _ str []     = [str]
+        go i str (m:ms) =
+          let (off,len) = m ! 0
+              i'        = off+len
+              pre       = T.take (off-i) str
+              str'      = T.drop (i'-i) str
+              -- extract groups relative to the unconsumed remainder (cheap), instead of from the start of the input:
+              group x   = let (goff,glen) = m ! x in if goff < 0 then T.pack "" else T.take glen (T.drop (goff-i) str)
+              expanded  = map (either id group) template
+          in if T.null str' then pre : expanded
+             else pre : expanded ++ go i' str' ms
+
+-- | `subRegex` on `Text`: same argument order (pattern, input, replacement).
+subRegexT :: Regex -> T.Text -> String -> T.Text
+subRegexT regexp inp repl = subRegexTemplate regexp (compileTemplate repl) inp
+
+-- | `matchRegexAll` on `Text`.
+matchRegexAllT :: Regex -> T.Text -> Maybe (T.Text, T.Text, T.Text, [T.Text])
+matchRegexAllT = matchM
 
 {- | Splits a string based on a regular expression.  The regular expression
 should identify one delimiter.

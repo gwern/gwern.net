@@ -133,7 +133,7 @@ extractTwitterUsername url = (\u -> if length u > 15 then error ("Metadata.Forma
 -- Example: > authorsInitialize "Robert Geirhos, Jörn-Henrik Jacobsen, Claudio Michaelis, ..."
 -- → [Span ("",[],[("title","Robert Geirhos")]) [Str "R. Geirhos"],Str ", ",Str "J\246rn-Henrik Jacobsen", ...]
 authorsInitialize :: String -> [Inline]
-authorsInitialize aut = let authors = split ", " aut in
+authorsInitialize aut = let authors = if null aut then [] else split ", " aut in
                           if length authors == 1 then [Str $ T.pack aut]
                           else
                               intersperse (Str ", ") $
@@ -273,7 +273,7 @@ authorBrowseTopN :: Metadata -> Int -> IO ()
 authorBrowseTopN md n = do let mdl = M.toList md
                            bldb <- BL.readBacklinksDB
                            let bldbN = M.map (length . concatMap snd) bldb
-                           let urlAuthorList = concatMap (\(u,(_,aut,_,_,_,_,_)) -> zip (repeat u) (split ", " aut)) mdl
+                           let urlAuthorList = concatMap (\(u,(_,aut,_,_,_,_,_)) -> zip (repeat u) (if null aut then [] else split ", " aut)) mdl
                            let weightedList = map (\(u,a) -> (u, a, 1 + fromMaybe 0 (M.lookup (T.pack u) bldbN))) urlAuthorList
                            let unweightedList = map T.pack $ concatMap (\(_,a,n') -> replicate n' a) weightedList
                            let authorsTop = take n $ map snd $ authorPrioritize unweightedList
