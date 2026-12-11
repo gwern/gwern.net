@@ -2265,6 +2265,17 @@ cleanClasses () {
     λ() { find ./static/build/ -type f -name "*.hs" -exec grep --fixed-strings 'nub ' {} \; ; }
     wrap λ "Haskell blacklist functions: 'nub' (use 'Data.Containers.ListUtils.nubOrd' for safety instead)."
 
+    # Accidentally-quadratic list operations: fine when written, but they silently go quadratic as the databases grow
+    # (eg. a `notElem` over 2 URL lists in `GTX.rewriteLinkMetadata` came to cost 17 minutes per `checkMetadata` run).
+    # Banned: Data.List's `intersect`/`union`/`\\`, and `elem`/`notElem` against a variable inside a loop's lambda.
+    # (Exempt: a character literal on the left, eg. "'.' `elem` u"; & qualified `Config.*` constants on the right.)
+    # If the list really is small by construction, say so by appending a '-- O(n) OK: $REASON' comment to the line.
+    λ() { find ./static/build/ -type f -name "*.hs" -not -path '*/old/*' -exec grep --with-filename --line-number --extended-regexp \
+               -e '`(intersect|union)`' -e ' \\\\ ' \
+               -e '(filter|map|any|all|mapM_?|concatMap|partition|takeWhile|dropWhile|filterWithKey) *\(?\\[^>]*->.*[^'"'"'] `(elem|notElem)` +[a-z]' {} \; | \
+              gfv -e 'O(n) OK' -e '" \\ ' | gev -e '^[^:]*:[0-9]*: *-- '; }
+    wrap λ "Haskell blacklist: possibly-quadratic list operations (use a Set/Map, or Utils.intersectOrd/differenceOrd; or mark the line '-- O(n) OK: reason')."
+
     # Checks one random file per extension for incorrect text/html MIME type.
     λ() { everyNDays 7 && (
               BASE_URL="https://gwern.net"
@@ -2344,7 +2355,7 @@ cleanClasses () {
         wrap λ "Multi-columns use?"
     fi
     # if the end of the month, expire all of the annotations to get rid of stale ones:
-    if [ "$(date +"%d")" == "31" ]; then
+    if [ "$(date --date=tomorrow +"%d")" == "01" ]; then # last day of any month (not just the 7 months with a 31st)
         find ./metadata/annotation/ -maxdepth 1 -name "*.html" -delete
     fi
 

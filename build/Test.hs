@@ -5,7 +5,7 @@ module Test where
 
 import Control.Monad (unless)
 import Data.Either (lefts)
-import Data.List (intersect, isInfixOf, isPrefixOf)
+import Data.List (isInfixOf, isPrefixOf)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
 import Text.Read (readMaybe)
@@ -22,7 +22,7 @@ import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode)
+import Utils (intersectOrd, printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
 
@@ -203,7 +203,7 @@ testConfigs = sum $ map length [isUniqueList Config.Metadata.Format.filterMetaBa
                              Nothing -> False) Config.Metadata.Author.authorLink
               , length $ ensure "Test.authorLink" "no broken HTML entities indicated by a '&'" (\name -> not ('&' `T.elem` name)) (map fst Config.Metadata.Author.authorLink)
               , length $ isCycleLess Config.Metadata.Author.canonicals, length $ isCycleLess Config.Metadata.Author.authorLink
-              , length $ map (T.unpack . fst) Config.Metadata.Author.authorLink `intersect` map fst Config.Metadata.Author.canonicals
+              , length $ map (T.unpack . fst) Config.Metadata.Author.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
               , length $ isUniqueList Config.Metadata.Title.badStrings, length $ isUniqueList Config.Metadata.Title.stringDelete, length $ isUniqueKeys Config.Metadata.Title.stringReplace
               , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAny Config.Paragraph.whitelist
               , length $ isUniqueList Config.LinkMetadata.badDOISubstrings

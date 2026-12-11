@@ -62,7 +62,7 @@ writeOutBlogEntries md =
 
      let dates = map (\(_,(_,_,dc,_,_,_,_)) -> dc) writings
      let badDates = filter (\x -> length x /= 10) dates
-     let badEntries = filter (\(_,(_,_,dc,_,_,_,_)) -> dc `elem` badDates) writings
+     let badEntries = filter (\(_,(_,_,dc,_,_,_,_)) -> dc `elem` badDates) writings -- O(n) OK: malformed dates only; normally empty
      unless (null badDates) $ error $ "Blog.writeOutBlogEntries: invalid dates of blog posts detected; bad dates were: " ++ show badDates ++ "; entries: " ++ show badEntries
      let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> length t > titleMax ) writings
      unless (null badTitles) $ printRed $ "Blog.writeOutBlogEntries: warning, entry title awkwardly long, please prune down: " ++ show badTitles

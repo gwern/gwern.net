@@ -168,7 +168,7 @@ authorsToCite url author date =
 citeToID :: String -> String
 citeToID = filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . map toLower . replace " " "-" . replace " & " "-"
 
--- Find ambiguous link IDs and print provisional '-n' suggestions. These are not applied or checked against unrelated IDs: curate meaningful, globally unique GTX IDs instead (see <https://gwern.net/style-guide#link-ids>).
+-- Find ambiguous link IDs and print provisional '-n' suggestions. These are not applied or checked against unrelated IDs: curate meaningful, globally unique GTX IDs instead (see field 6 of the GTX format documentation in GTX.hs; the MoS has no section on link IDs).
 getDisambiguatedPairs :: Metadata -> [(Path, String)]
 getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easier to see what URLs are disambiguated from each other
     concatMap processDuplicates $

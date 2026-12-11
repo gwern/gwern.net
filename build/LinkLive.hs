@@ -40,7 +40,7 @@ module LinkLive (linkLive, linkLiveP, wikipediaLiveP, linkLiveString, alreadyLiv
 
 import Control.Monad (forM_, when, unless)
 import Data.Char (toLower)
-import Data.List (intersect, isInfixOf, sort)
+import Data.List (isInfixOf, sort)
 import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (fromListWith, toList, map, keys)
 import qualified Data.Text as T (append, isInfixOf, isPrefixOf, pack, unpack, Text)
@@ -52,7 +52,7 @@ import System.Exit (ExitCode(ExitFailure))
 
 import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
-import Utils (addClass, hasClass, host, anySuffixT, printRed, anyInfixT, ensure, isURLT)
+import Utils (addClass, hasClass, host, intersectOrd, anySuffixT, printRed, anyInfixT, ensure, isURLT)
 import qualified Config.LinkLive as C
 import qualified Config.Misc as CM (userAgent)
 
@@ -129,7 +129,7 @@ linkLiveTest = filter (\(u, bool) -> bool /=
                linkLiveTestUnits
 
   ++ overlapping
-  where overlap xs ys = zip (xs `intersect` ys) (repeat False)
+  where overlap xs ys = zip (xs `intersectOrd` ys) (repeat False)
         overlapping = concat [
           overlap C.goodDomainsSub C.badDomainsSub,
           overlap C.goodDomainsSimple C.badDomainsSimple,

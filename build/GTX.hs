@@ -105,6 +105,8 @@ module GTX where
 
 import Data.Char (isSpace)
 import Data.Containers.ListUtils (nubOrd)
+import Control.Parallel.Strategies (withStrategy, parListChunk, rdeepseq)
+import qualified Data.Set as S (fromList, member, notMember, Set)
 import Data.List (sort)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
@@ -141,15 +143,19 @@ readGTXFast = readGTX
 readGTXSlow :: FilePath -> IO MetadataList
 readGTXSlow path = do C.cd
                       allTags <- listTagsAll
-                      results <- fmap (map (postprocessing allTags)) $ readGTX path
+                      let allTagsSet = S.fromList allTags
+                      -- The per-entry cleanup is pure, independent & ~20× the cost of parsing, so evaluate it in parallel chunks
+                      -- (a no-op unless the executable is linked `-threaded` & run with `+RTS -N`). NOTE: this forces every field
+                      -- now, so an `error` in any entry's cleanup fires at read time rather than when (if ever) the field is used.
+                      results <- fmap (withStrategy (parListChunk 256 rdeepseq) . map (postprocessing allTagsSet allTags)) $ readGTX path
                       validateGTXPaths path results
                       results' <- mapM fixDate results
                       validateGTXPaths path results'
                       return results'
-     where postprocessing :: [FilePath] -> ((FilePath, MetadataItem) -> (FilePath, MetadataItem))
-           postprocessing allTags' (u, (t, a, d, dc, kvs, ts, s)) = (stripUnicodeWhitespace u,
+     where postprocessing :: S.Set FilePath -> [FilePath] -> ((FilePath, MetadataItem) -> (FilePath, MetadataItem))
+           postprocessing allTagsSet' allTags' (u, (t, a, d, dc, kvs, ts, s)) = (stripUnicodeWhitespace u,
                                                      (reformatTitle t, authorsCanonicalize (cleanAuthors a),guessDateFromLocalSchema u d, dc, sort kvs,
-                                                      uniqTags $ map (guessTagFromShort ts allTags') $ pages2Tags u $ tag2TagsWithDefault u (unwords ts), s))
+                                                      uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts allTags' tg) $ pages2Tags u $ tag2TagsWithDefault u (unwords ts), s))
            stripUnicodeWhitespace, reformatTitle :: String -> String
            stripUnicodeWhitespace = replace "⁄" "/" . filter (not . isSpace)
            reformatTitle = sed "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).
@@ -237,8 +243,9 @@ rewriteLinkMetadata half full gtx
   = do old <- readGTXFast gtx
        -- de-duplicate by removing anything in auto.gtx which has been promoted to full/half:
        let (halfURLs,fullURLs) = (map fst half, map fst full)
-       let betterURLs = nubOrd (halfURLs ++ fullURLs) -- these *should* not have any duplicates, but...
-       let old' = filter (\(p,_) -> p `notElem` betterURLs) old
+       -- NOTE: must be a Set: a list `notElem` here is O(|auto| × (|half|+|full|)) String comparisons, which was ~82% of `checkMetadata`'s runtime (17 of 21 minutes at ~45k × ~42k entries).
+       let betterURLs = S.fromList (halfURLs ++ fullURLs)
+       let old' = filter (\(p,_) -> p `S.notMember` betterURLs) old
        let new = M.fromList old' :: Metadata -- NOTE: constructing a Map data structure automatically sorts/dedupes
        let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a,(b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
                      M.toList new

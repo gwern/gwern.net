@@ -55,7 +55,7 @@ main = do
           allTags <- listTagsAll
           let tags = (map (\t -> if head t == '-' then "-" ++ guessTagFromShort [] allTags (filter (/=',') $ tail t)
                                                                                             else guessTagFromShort [] allTags $ filter (/=',') t) $ -- we store tags comma-separated so sometimes we might leave in a stray tag when copy-pasting
-                filter (\t -> t `notElem` links && ("-"++t) `notElem` links) args) :: [String]
+                filter (\t -> t `notElem` links && ("-"++t) `notElem` links) args) :: [String] -- O(n) OK: CLI arguments
 
           when (null tags) $ error ("Error: Forgot tags? " ++ show args)
           mapM_ (\arg' -> do filep <- doesDirectoryExist ("doc/"++ if head arg' == '-' then tail arg' else arg')
@@ -128,9 +128,9 @@ changeTag "" a b  = error $ "changeTag called with empty arguments: " ++ "\"\"" 
 changeTag  a [] b = error $ "changeTag called with empty arguments: " ++ show a  ++ ":" ++ "[]"    ++ ":" ++ show b  ++ "; this should never happen."
 changeTag  a b "" = error $ "changeTag called with empty arguments: " ++ show a  ++ ":" ++ show b  ++ ":" ++ "\"\""  ++ "; this should never happen."
 changeTag i ml tag = if head tag /= '-' then addTag i ml tag else removeTag i ml (tail tag)
-addTag i ml tag = map (\(path,item@(a,b,c,d,dc,e,f)) -> if i /= path || (tag `elem` e) then (path,item) else
+addTag i ml tag = map (\(path,item@(a,b,c,d,dc,e,f)) -> if i /= path || (tag `elem` e) then (path,item) else -- O(n) OK: 1 item's tags
                                                       (path,(a,b,c,d,dc,e++[tag],f)) ) ml
-removeTag i ml tag = map (\(path,item@(a,b,c,d,dc,e,f)) -> if i /= path || (tag `notElem` e) then (path,item) else
+removeTag i ml tag = map (\(path,item@(a,b,c,d,dc,e,f)) -> if i /= path || (tag `notElem` e) then (path,item) else -- O(n) OK: 1 item's tags
                                                       (path,(a,b,c,d,dc,filter (/= tag) e,f)) ) ml
 
 mvItem :: MetadataList -> MetadataList -> String -> (MetadataList,MetadataList)

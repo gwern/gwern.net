@@ -164,6 +164,8 @@ executable generateBacklinks
 executable checkMetadata
   import: exe-common
   main-is: checkMetadata.hs
+  -- GTX.readGTXSlow cleans entries in parallel; ~8 threads is the measured optimum (more just adds GC contention):
+  ghc-options: -threaded -rtsopts "-with-rtsopts=-N8 -A64m"
 
 executable guessTag
   import: exe-common

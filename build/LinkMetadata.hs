@@ -18,7 +18,7 @@ import Control.Exception (onException)
 import Data.Char (isPunctuation, isNumber)
 import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, size, member, keysSet, Map) -- traverseWithKey, union, Map
-import qualified Data.Set as Set (member, null)
+import qualified Data.Set as Set (fromList, member, null)
 import qualified Data.Text as T (append, isInfixOf, isPrefixOf, pack, unpack, replace, Text, unlines)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
@@ -54,7 +54,7 @@ import Query (extractLinksInlines)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced) -- authorsInitialize,
 import Metadata.Date (dateTruncateBad, isDate)
-import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfix, anyPrefix, anySuffix, replace, anyPrefixT, hasAny, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtensionS, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfix, anyPrefix, anySuffix, replace, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtensionS, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
@@ -248,9 +248,9 @@ readLinkMetadataAndCheck = do
              -- CHECK FULL-ONLY
              let urlsC = map fst full
              let normalizedUrlsC = map (delete "https://" . delete "http://") urlsC
-             when (length (nubOrd (sort normalizedUrlsC)) /=  length normalizedUrlsC) $ error $ "me/full.gtx: Duplicate URLs! " ++ unlines (normalizedUrlsC \\ nubOrd normalizedUrlsC)
+             when (length (nubOrd (sort normalizedUrlsC)) /=  length normalizedUrlsC) $ error $ "me/full.gtx: Duplicate URLs! " ++ unlines (normalizedUrlsC \\ nubOrd normalizedUrlsC) -- O(n) OK: error path only
 
-             let tagsAllC = nubOrd $ concatMap (\(_,(_,_,_,_,_,ts,_)) -> ts) full
+             let tagsAllC = Set.fromList $ concatMap (\(_,(_,_,_,_,_,ts,_)) -> ts) full
 
              -- mandatory field check (includes checking for empty annotation string):
              let emptyCheck = filter (\(u,(t,a,_,_,_,_,s)) ->  "" `elem` [u,t,a,s]) full
@@ -263,9 +263,9 @@ readLinkMetadataAndCheck = do
              -- This is currently intended for storing entries for links which I give tags (probably as part of creating a new tag & rounding up all hits), but which are not fully-annotated; I don't want to delete the tag metadata, because it can't be rebuilt, but such half annotations can't be put into 'me/full.gtx' without destroying all of the checks' validity.
              half <- readGTXSlow "metadata/half.gtx"
              let (fullPaths,halfPaths) = (map fst full, map fst half)
-             let redundantHalfs = fullPaths `intersect` halfPaths
+             let redundantHalfs = fullPaths `intersectOrd` halfPaths
              unless (null redundantHalfs) (printRed "Redundant entries in half.gtx & me/full.gtx: " >> printGreen (show redundantHalfs))
-             when (length (nubOrd halfPaths) /= length halfPaths) $ printRed "Duplicate URLs in half.gtx: " >> printGreen (show (halfPaths \\ nubOrd halfPaths))
+             when (length (nubOrd halfPaths) /= length halfPaths) $ printRed "Duplicate URLs in half.gtx: " >> printGreen (show (halfPaths \\ nubOrd halfPaths)) -- O(n) OK: error path only
              duplicateAbstracts (filter (\(p,_) -> not (isLocal (T.pack p))) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO: fix that.
 
              let urlsCP = map fst (full ++ half)
@@ -294,7 +294,7 @@ readLinkMetadataAndCheck = do
              -- <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.3> "The DOI syntax shall be made up of a DOI prefix and a DOI suffix separated by a forward slash. There is no defined limit on the length of the DOI name, or of the DOI prefix or DOI suffix. The DOI name is case-insensitive and can incorporate any printable characters from the legal graphic characters of Unicode." <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.1>
              -- Thus far, I have not run into any real DOIs which omit numbers, so we'll include that as a check for accidental tags inserted into the DOI field.
              -- One of the most common errors with DOIs is swapping them for another metadata field like date or tag, so we can check for those. (DOIs may be confused with authors but authors never have a '/' in them and so checking for those handles that case.)
-             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOI kvs in if doi == "" then False else doi `elem` tagsAllC || head doi `elem` ['a'..'z'] || '/' `notElem` doi || null ("0123456789" `intersect` doi) || "https" `isPrefixOf` doi || isDate doi) finalL
+             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOI kvs in if doi == "" then False else doi `Set.member` tagsAllC || head doi `elem` ['a'..'z'] || '/' `notElem` doi || null ("0123456789" `intersect` doi) || "https" `isPrefixOf` doi || isDate doi) finalL -- O(n) OK: 10-character literal
              unless (null badDois) $ error $ "GTXes: Invalid DOI (missing mandatory forward slash or a number): " ++ show badDois
 
              -- NOTE: titles can validly begin/end with a forward-slash if they are, say, a subreddit. Titles also often end in colons for Twitter, where it is about an implied attached screenshot or image or retweet. And '+' ends a number of technology-related titles ('Google+', 'DC++', 'C++').
@@ -370,7 +370,7 @@ readLinkMetadataAndCheck = do
              -- check tags (not just full but all of them, including half.gtx)
              let tagsSet = sort $ nubOrd $ concat $ M.elems $ M.map (\(_,_,_,_,_,tags,_) -> tags) $ M.filter (\(t,_,_,_,_,_,_) -> t /= "") final
              tagsAll <- listTagsAll
-             let tagsBad = tagsSet \\ tagsAll
+             let tagsBad = tagsSet `differenceOrd` tagsAll
              let annotationsWithBadTags = M.filter (\(_,_,_,_,_,ts,_) -> hasAny ts tagsBad) final
              unless (null annotationsWithBadTags) $ error ("Link Annotation Error: tag does not match a directory! Bad annotations: " ++ show annotationsWithBadTags)
 
@@ -391,7 +391,7 @@ readLinkMetadataAndCheck = do
              -- ensure that link IDs are unique, and report ambiguous ones for fixing:
              let disambigs = LinkID.getDisambiguatedPairs final
              unless (null disambigs) $ do
-               printRed $ "Ambiguous link IDs: " ++ show (length disambigs) ++ " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful `id` in its GTX entry (<https://gwern.net/style-guide#link-ids>); the `-n` IDs below are only provisional suggestions, not applied anywhere:"
+               printRed $ "Ambiguous link IDs: " ++ show (length disambigs) ++ " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful ID on the key-value line of its GTX entry (field 6: either a naked ID, or `[(\"id\",\"smith-2020-replication\")]`; see <https://gwern.net/static/build/GTX.hs>); the `-n` IDs below are only provisional suggestions, not applied anywhere:"
                let baseID = reverse . drop 1 . dropWhile isNumber . reverse -- 'smith-2013-2' → 'smith-2013'
                    describe (u,i) = "    " ++ i ++ "  " ++ u ++ case M.lookup u final of
                                                                   Just (t,_,d,_,_,_,_) -> "  (" ++ (if length t > 70 then take 70 t ++ "…" else t) ++ (if null d then "" else "; " ++ d) ++ ")"

@@ -7,7 +7,7 @@ import Data.List (group, intercalate, sort, isInfixOf, isPrefixOf, isSuffixOf, t
 import Data.Maybe (fromMaybe, listToMaybe)
 import qualified Data.Map as M (keys, filter, fromListWith, empty, fromList, map, Map)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Set as S (empty, member, insert, Set)
+import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
 import Data.Text.IO as TIO (readFile, writeFile)
 import Network.URI (parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
 import System.Directory (createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
@@ -25,8 +25,9 @@ import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Time.Calendar (Day, diffDays)
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 
-import Text.Regex (subRegex, mkRegex) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
+import Text.Regex (subRegex, mkRegex, Regex) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
 import Control.Exception (catch, evaluate, try, SomeException)
+import Data.IORef (IORef, newIORef, readIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
 import Text.Pandoc (def, nullAttr, nullMeta, runPure,
@@ -41,7 +42,7 @@ import qualified Data.Vector as V (freeze, fromList, thaw, toList)
 
 import qualified Debug.Trace as DT (trace)
 
-import qualified Data.Map.Strict as Map (fromList, lookup)
+import qualified Data.Map.Strict as Map (Map, empty, fromList, insert, lookup, size)
 
 -- Helper function to create a map from size to its percentile rank (0–100)
 -- Takes the list of all positive sizes found.
@@ -636,7 +637,7 @@ sed before after s = unsafePerformIO $ do
   let action = if before == after
                  then error $ "Fatal error in `sed`: before == after: \"" ++ before ++ "\""
                  else do
-                   let regex = mkRegex before
+                   regex <- compileRegexCached before
                    let result = subRegex regex s after
                    _ <- evaluate (length result)  -- Force full evaluation, so we catch it here and now, rather than it happening later and skipping the debugging info
                    return result
@@ -647,9 +648,27 @@ sed before after s = unsafePerformIO $ do
                                     "; arguments were: '" ++ before ++
                                     "' : '" ++ after ++ "' : '" ++ s ++ "'"
 
+-- Compiling a regex (parsing the pattern & building the TDFA automaton) costs far more than running it on a short string,
+-- and `sed`/`sedMany` are called with the same handful of patterns for every author/title/tag/URL in the databases.
+-- So we memoize compiled regexes by pattern string: recompiling was ~1/3 of `checkMetadata`'s runtime.
+-- The table is capped in case some caller generates patterns dynamically (it then simply stops caching new ones).
+regexCache :: IORef (Map.Map String Regex)
+regexCache = unsafePerformIO (newIORef Map.empty)
+{-# NOINLINE regexCache #-}
+
+compileRegexCached :: String -> IO Regex
+compileRegexCached pat = do
+  cache <- readIORef regexCache
+  case Map.lookup pat cache of
+    Just regex -> return regex
+    Nothing    -> do let regex = mkRegex pat -- lazy: an invalid pattern still throws only when first used, inside `sed`'s handler
+                     atomicModifyIORef' regexCache (\c -> (if Map.size c >= 4096 then c else Map.insert pat regex c, ()))
+                     return regex
+
 -- list of regexp string rewrites
+-- NOTE: the rule list is validated once per partial application (`f = sedMany rules`), not once per string rewritten.
 sedMany :: [(String,String)] -> (String -> String)
-sedMany regexps s = foldr (uncurry sed) s (isUniqueList regexps)
+sedMany regexps = let regexps' = isUniqueList regexps in \s -> foldr (uncurry sed) s regexps'
 
 -- (`replace`/`split`/`hasKeyAL` copied from <https://hackage.haskell.org/package/MissingH-1.5.0.1/docs/src/Data.List.Utils.html> to avoid MissingH's dependency on regex-compat)
 -- 'replace' requires that the 2 replacements be different, but otherwise does not impose any requirements like non-nullness or that any replacement happened. So it can be used to delete strings without replacement (`replace "foo" ""` or as a shortcut, `delete "foo"`), or 'just in case'. Use 'replaceT' for Data.Text.
@@ -682,8 +701,16 @@ hasKeyAL :: Eq a => a -> [(a, b)] -> Bool
 hasKeyAL key list = key `elem` map fst list
 
 -- list of fixed string rewrites
+-- Implemented on `Text`: `T.replace` is a real substring search, where the generic list `replace` re-tests `isPrefixOf` at
+-- every character & rebuilds the string, once per rule; with the 85 author rules × ~88k annotations, that was ~60% of the
+-- time spent reading the metadata databases. The results are identical (same leftmost non-overlapping matches, same rule
+-- order: the *last* rule is applied first), except that an empty search string is now an error instead of an infinite loop.
+-- NOTE: the rules are validated & packed once per partial application (`f = replaceMany rules`), not once per string rewritten.
 replaceMany :: [(String,String)] -> (String -> String)
-replaceMany rewrites s = foldr (uncurry replace) s (isUniqueList rewrites)
+replaceMany rewrites = let rules = map pack' (isUniqueList rewrites) in
+                         \s -> if null s then s else T.unpack (foldr (uncurry T.replace) (T.pack s) rules)
+  where pack' (before,after) = if before == after then error ("Fatal error in `replaceMany`: identical args (before == after): " ++ show before)
+                               else (T.pack before, T.pack after)
 
 replaceT :: T.Text -> T.Text -> T.Text -> T.Text
 replaceT = T.replace
@@ -810,6 +837,18 @@ hasAny :: Eq a => [a]           -- ^ List of elements to look for
        -> [a]                   -- ^ List to search
        -> Bool                  -- ^ Result
 hasAny search = any (`elem` setLike search)
+
+-- `Data.List.intersect` for large lists: same result (elements of the first list, in order, which are in the second),
+-- but 𝒪(n log n) rather than 𝒪(n × m). `Data.List`'s `intersect`/`union`/`\\` & `elem`-in-a-loop are banned by a lint in the site sync,
+-- because they go quadratic silently as the databases grow (cf. `GTX.rewriteLinkMetadata`).
+intersectOrd :: Ord a => [a] -> [a] -> [a]
+intersectOrd xs ys = let ys' = S.fromList ys in filter (`S.member` ys') xs
+
+-- `Data.List.(\\)` for large lists: the elements of the first list, in order, which are not in the second.
+-- NOTE: this is set difference (*every* occurrence of a shared element is dropped), where `\\` drops 1 occurrence per occurrence
+-- in the second list; the two agree whenever the first list has no duplicates or the second is a sub-list of it.
+differenceOrd :: Ord a => [a] -> [a] -> [a]
+differenceOrd xs ys = let ys' = S.fromList ys in filter (`S.notMember` ys') xs
 
 -- Data.Text equivalent of `System.FilePath.takeExtension`
 takeExtension :: T.Text -> T.Text

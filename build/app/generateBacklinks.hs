@@ -12,7 +12,7 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool),
 import Text.Pandoc.Walk (walk)
 import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (readFile)
-import Data.List (isSuffixOf, sort, (\\))
+import Data.List (isSuffixOf, sort)
 import Data.Maybe (catMaybes, fromMaybe, mapMaybe)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
@@ -36,7 +36,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute)
 import LinkBacklink (mergeBacklinkRows, getBackLink, readBacklinksDB, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
-import Utils (writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
+import Utils (differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
@@ -218,7 +218,7 @@ generateCaller md _ (caller, callers) =
      -- a backlink can be triggered by an ordinary link, or it can be triggered by an *author* metadata field which gets turned into a link; if the latter is the case, the backlink means that an annotation was written by the author, and we are creating an author bibliography.
      -- In that case, we want to handle the author links specially, and provide them first, so we check the database for each of the callers, to see if the caller has the
      callerDatesTitlesAuthored    = filterIfAuthored md caller callerDatesTitles
-     callerDatesTitlesAuthoredNot = callerDatesTitles \\ callerDatesTitlesAuthored
+     callerDatesTitlesAuthoredNot = callerDatesTitles `differenceOrd` callerDatesTitlesAuthored
   in generateCallerSublist md selfIdent False callerDatesTitlesAuthored ++
      generateCallerSublist md selfIdent True  callerDatesTitlesAuthoredNot
 

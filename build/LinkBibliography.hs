@@ -18,7 +18,7 @@ module LinkBibliography (writeBibliographies, isEssaySelfLink, essayReference, e
 -- link in the page metadata block, paired with the backlinks.
 
 import Control.Monad (guard, when)
-import Data.List (isPrefixOf, isSuffixOf, (\\))
+import Data.List (isPrefixOf, isSuffixOf)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromListWith, toList, lookup, keys)
 import Data.Maybe (isJust, isNothing)
@@ -41,7 +41,7 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (writeUpdatedFile, printRed, toPandoc)
+import Utils (differenceOrd, writeUpdatedFile, printRed, toPandoc)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
@@ -130,7 +130,7 @@ generateLinkBibliographyItems :: ArchiveMetadata -> String -> [(String,String,Me
 generateLinkBibliographyItems _ _ [] = Para []
 generateLinkBibliographyItems am pathParent items =
  let itemsWP      = filter (\(u,_,_) -> "https://en.wikipedia.org/wiki/" `isPrefixOf` u) items
-     itemsPrimary =  items \\ itemsWP
+     itemsPrimary =  items `differenceOrd` itemsWP
  in OrderedList (1, DefaultStyle, DefaultDelim) (map (generateLinkBibliographyItem am pathParent False) itemsPrimary ++
        -- because WP links are so numerous, and so bulky, stick them into a collapsed sub-list at the end:
        if null itemsWP then [] else [

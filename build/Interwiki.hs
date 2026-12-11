@@ -2,7 +2,7 @@
 module Interwiki (convertInterwikiLinks, convertInterwikiLinksInline, wpPopupClasses, isWPLive, isWPAPI, interwikiTestSuite, interwikiCycleTestSuite, isWPDisambig, isWPArticle, escapeWikiArticleTitle, toWikipediaEnURL, toWikipediaEnURLSearch) where
 
 import Control.Monad (when)
-import Data.List (isInfixOf, intercalate, intersect)
+import Data.List (isInfixOf, intercalate)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
 import qualified Data.Text as T (append, breakOn, head, isInfixOf, null, tail, take, toUpper, pack, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
@@ -14,7 +14,7 @@ import Text.Pandoc.Walk (walk)
 
 import Cycle (isCycleLess, findCycles)
 import Inflation (isInflationURL)
-import Utils (replaceManyT, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, deleteT, printGreenIO)
+import Utils (intersectOrd, replaceManyT, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, deleteT, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
 
 import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
@@ -206,7 +206,7 @@ wpURLRedirectRewrites url =
          | otherwise       -> T.takeWhile (/= '#') target <> fragment
 
 interwikiTestSuite :: [(Inline, Inline, Inline)]
-interwikiTestSuite = let redirectsCircular = map fst C.redirectDB `intersect` map snd C.redirectDB
+interwikiTestSuite = let redirectsCircular = map fst C.redirectDB `intersectOrd` map snd C.redirectDB
                          redirectsDuplicate = nubOrd (map fst C.redirectDB) /= map fst C.redirectDB
   in if not (null redirectsCircular) then error ("Interwiki.hs: circular redirects detected: " ++ show redirectsCircular)
      else if redirectsDuplicate then error "Interwiki.hs: duplicate redirects detected (in either original or destination)"

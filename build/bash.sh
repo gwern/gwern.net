@@ -415,7 +415,7 @@ pdf-append () {
     # --- Validation Before Concatenation ---
     if [ ${#PDF_FILES[@]} -lt 1 ]; then
         red "No PDF files available (or created) to concatenate." >&2
-        shopt -u nocasematch; trap - EXIT HUP INT TERM; rm --force"$TEMP_TARGET"; rm --recursive --force -- "$TEMP_DIR"; return 1;
+        shopt -u nocasematch; trap - EXIT HUP INT TERM; rm --force -- "$TEMP_TARGET"; rm --recursive --force -- "$TEMP_DIR"; return 1;
     fi
     # Check if only the first file remains (no new files added/valid)
      if [ ${#PDF_FILES[@]} -eq 1 ] && [ "${PDF_FILES[0]}" == "$TARGET_DEST_PDF" ]; then
@@ -1694,7 +1694,7 @@ else
             red "File does not exist? $OLD (to be moved to $NEW)" >&2 && return 1;
         fi
 
-        rsync --mkpath --chmod='a+r' --quiet -- ~/wiki"$NEW" gwern@176.9.41.242:"/home/gwern/gwern.net$NEW" || red "gwmv: rsync failed?" > /dev/null &
+        rsync --mkpath --chmod='a+r' --quiet -- ~/wiki"$NEW" gwern@176.9.41.242:"/home/gwern/gwern.net$NEW" > /dev/null || red "gwmv: rsync failed?" >&2 &
         gwsed "$OLD" "$NEW"
         # there are likely many Nginx redirects pointing from an inbound path to the old original URL as as a target.
         # These look like a single line like '"~^/inbound$" "/old";'
@@ -1702,7 +1702,7 @@ else
         stringReplace '"'"$OLD"'";' '"'"$NEW"'";' ~/wiki/static/nginx/redirect/*.conf;
         echo '"~^'"$OLD"'.*$" "'"$NEW"'";' | tee --append ~/wiki/static/nginx/redirect/move.conf # 3. add a redirected old to nginx
         # 4. delete outdated annotations:
-        OLD_FILE=$(basename "$OLD"); rm -- "$HOME/wiki/metadata/annotation/*$OLD_FILE*" || true > /dev/null
+        OLD_FILE=$(basename "$OLD"); rm --force -- "$HOME/wiki/metadata/annotation/"*"$OLD_FILE"* # NOTE: the glob must be outside the quotes to expand
         wait
 
     set +x

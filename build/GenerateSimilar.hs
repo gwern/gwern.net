@@ -374,7 +374,7 @@ import GHC.Float (castDoubleToWord64)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Binary as DB (Binary, decodeFileOrFail, encode, encodeFile)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import Data.List (foldl', intercalate, sort, sortBy, sortOn, stripPrefix, (\\))
+import Data.List (foldl', intercalate, sort, sortBy, sortOn, stripPrefix)
 import qualified Data.Map.Strict as M (null, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
 import Data.Maybe (catMaybes, fromJust, isNothing, mapMaybe)
 import Data.Ord (Down(..))
@@ -402,7 +402,7 @@ import LinkMetadataTypes (Metadata, MetadataItem)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (anyPrefixT, deleteMany, kvDOI, printRed, replace, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, replace, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -490,7 +490,7 @@ missingEmbeddings :: Metadata -> Embeddings -> [(String, MetadataItem)]
 missingEmbeddings md edb =
   let urlsToCheck = M.keys $ M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md
       urlsEmbedded = map (\(u, _, _, _, _) -> u) edb :: [String]
-      missing = urlsToCheck \\ urlsEmbedded
+      missing = urlsToCheck `differenceOrd` urlsEmbedded -- NOTE: `\\` here was quadratic in the number of annotations
   in map (\u -> (u, fromJust $ M.lookup u md)) missing
 
 --------------------------------------------------------------------------------
@@ -1264,7 +1264,7 @@ sortTagByTopic :: Metadata -> String -> IO [FilePath]
 sortTagByTopic md tag = do
   edb <- readEmbeddings
   let edbDB = M.fromList $ map ((\ (a, b, c, d, e) -> (a, (b, c, d, e))) . stripEmbedding) edb
-      mdl = M.filter (\(_, _, _, _, _, tags, abstract) -> tag `elem` tags && abstract /= "") md
+      mdl = M.filter (\(_, _, _, _, _, tags, abstract) -> tag `elem` tags && abstract /= "") md -- O(n) OK: 1 item's tags
       paths = M.keys mdl
       mdlSorted = filter (\(f, _) -> M.member f edbDB) $
         LinkMetadata.sortItemPathDate $ map (\(f, i) -> (f, (i, ""))) $ M.toList mdl

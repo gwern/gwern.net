@@ -56,6 +56,7 @@ module Main where
 import Control.Monad (when)
 import qualified Data.Map.Strict as M (elems, fromListWith, lookup, map, size, toList, elems)
 import Data.List (sort)
+import qualified Data.Set as S (fromList, notMember)
 import qualified Data.Text as T (isInfixOf, unpack)
 import System.Environment (getArgs)
 
@@ -73,11 +74,11 @@ main = do printN:_ <- getArgs
           when (M.size db < 1000) $ error $ "link-prioritize.hs: GTX databases are suspiciously small? final database was: " ++ show db
           bdb <- readBacklinksDB
           -- filter out all URLs used as author bio links: these will often rack up many backlinks, but we generally do not intend to write biographies or summaries of an author's entire career & bibliography, as that is way too hard compared to a more normal annotation requirement. So we extract all URLs from the author database, and filter those out:
-          let authorURLs = M.elems CA.authorLinkDB
+          let authorURLs = S.fromList $ M.elems CA.authorLinkDB
 
           let urls = M.toList $ M.map length $ M.fromListWith (++) $ concat $ M.elems bdb
 
-          let urls' = filter (\(url,_) -> not (isAnnotated db (T.unpack url)) && "." `T.isInfixOf` url && not ("wikipedia.org/wiki/" `T.isInfixOf` url) && url `notElem` authorURLs) urls
+          let urls' = filter (\(url,_) -> not (isAnnotated db (T.unpack url)) && "." `T.isInfixOf` url && not ("wikipedia.org/wiki/" `T.isInfixOf` url) && url `S.notMember` authorURLs) urls
 
           let uses = reverse $ sort $ map (\(a,b) -> (b,a)) urls'
 
