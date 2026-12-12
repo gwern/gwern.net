@@ -1,6 +1,8 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Annotation.Biorxiv where
 
-import Data.List (isInfixOf, intercalate)
+import Data.List (intercalate)
+import qualified Data.Text as T (isInfixOf, pack, unpack)
 import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString) -- TODO: why doesn't using U.toString fix the Unicode problems?
 import Text.HTML.TagSoup (isTagOpenName, parseTags, Tag(TagOpen))
@@ -8,35 +10,35 @@ import Text.Show.Pretty (ppShow)
 import System.Exit (ExitCode(ExitFailure))
 
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
-import Metadata.Format (checkURLS, cleanAbstractsHTMLS, processDOIS)
-import Metadata.Author (cleanAuthorsS)
-import Utils (printRed, replace)
-import Paragraph (processParagraphizerS)
+import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI)
+import Metadata.Author (cleanAuthors)
+import Utils (printRed, replaceT)
+import Paragraph (processParagraphizer)
 
 -- handles medRxiv too (same codebase)
 biorxiv  :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 biorxiv md p =
-            do checkURLS p
-               if ".pdf" `isInfixOf` p then return (Right (p, ("", "", "", "", [], [], ""))) else
-                do (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", p, "--user-agent", "gwern+biorxivscraping@gwern.net"]
+            do checkURL p
+               if ".pdf" `T.isInfixOf` p then return (Right (p, ("", "", "", "", [], [], ""))) else
+                do (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", T.unpack p, "--user-agent", "gwern+biorxivscraping@gwern.net"]
                    case status of
-                     ExitFailure _ -> printRed ("BioRxiv download failed: " ++ p) >> return (Left Permanent)
+                     ExitFailure _ -> printRed ("BioRxiv download failed: " ++ T.unpack p) >> return (Left Permanent)
                      _ -> do
                             let b = U.toString bs
                             let f = parseTags b
                             let metas = filter (isTagOpenName "meta") f
 
-                            let title = concat $ parseMetadataTagsoup "DC.Title" metas
-                            if title=="" then printRed ("BioRxiv parsing failed: " ++ p ++ " : parsed metadata: " ++ ppShow metas ++ "\nParsed tags: " ++ show f) >> return (Left Permanent)
+                            let title = T.pack $ concat $ parseMetadataTagsoup "DC.Title" metas
+                            if title=="" then printRed ("BioRxiv parsing failed: " ++ T.unpack p ++ " : parsed metadata: " ++ ppShow metas ++ "\nParsed tags: " ++ show f) >> return (Left Permanent)
                               else do
-                                     let date    = concat $ parseMetadataTagsoup "DC.Date" metas
-                                     let doi     = processDOIS $ concat $ parseMetadataTagsoup "citation_doi" metas
-                                     let author  = cleanAuthorsS $ intercalate ", " $ filter (/="") $ parseMetadataTagsoup "DC.Contributor" metas
+                                     let date    = T.pack $ concat $ parseMetadataTagsoup "DC.Date" metas
+                                     let doi     = processDOI $ T.pack $ concat $ parseMetadataTagsoup "citation_doi" metas
+                                     let author  = cleanAuthors $ T.pack $ intercalate ", " $ filter (/="") $ parseMetadataTagsoup "DC.Contributor" metas
                                      let abstractRaw = concat $ parseMetadataTagsoupSecond "citation_abstract" metas
                                      let abstractRaw' = if not (null abstractRaw) then abstractRaw else concat $ parseMetadataTagsoup "DC.Description" metas
-                                     abstrct <- processParagraphizerS md p $
-                                                replace "9s" "s" $ -- BUG: BioRxiv abstracts have broken quote encoding. I reported this to them 2 years ago and they still have not fixed it.
-                                                cleanAbstractsHTMLS abstractRaw'
+                                     abstrct <- processParagraphizer md p $
+                                                replaceT "9s" "s" $ -- BUG: BioRxiv abstracts have broken quote encoding. I reported this to them 2 years ago and they still have not fixed it.
+                                                cleanAbstractsHTML (T.pack abstractRaw')
                                      let ts = [] -- TODO: replace with ML call to infer tags
                                      if abstrct == "" then do printRed "BioRxiv parsing failed"
                                                               print ("Metas: " ++ show metas)
@@ -53,7 +55,7 @@ biorxiv md p =
 
     safeKeyList :: String -> Tag String -> String
     safeKeyList key' (TagOpen _ (a:b)) = if snd a == key' then snd $ head b else ""
-    safeKeyList key' x = error "Annotation.Biorxiv.safeKeyList: Tags malformed? original: " ++ show x ++ " : " ++ show key'
+    safeKeyList key' x = error $ "Annotation.Biorxiv.safeKeyList: Tags malformed? original: " ++ show x ++ " : " ++ show key'
 
     safeKeyList2 key'' (TagOpen _ (a:b)) =  if snd a == key'' then snd $ b!!1 else ""
-    safeKeyList2 key'' x = error "Annotation.Biorxiv.safeKeyList2: Tags malformed? original: " ++ show x ++ " : " ++ show key''
+    safeKeyList2 key'' x = error $ "Annotation.Biorxiv.safeKeyList2: Tags malformed? original: " ++ show x ++ " : " ++ show key''

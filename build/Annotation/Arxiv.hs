@@ -1,8 +1,9 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Annotation.Arxiv (arxiv, processArxivAbstract) where
 
 import Control.Concurrent (threadDelay)
-import Data.List (intercalate, isInfixOf, isSuffixOf)
-import qualified Data.Text as T (pack, unpack)
+import Data.List (intercalate)
+import qualified Data.Text as T
 import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (fromString, toString, ByteString) -- TODO: why doesn't using U.toString fix the Unicode problems?
 import Text.Show.Pretty (ppShow)
@@ -14,15 +15,15 @@ import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, renderTags, 
 import System.IO.Unsafe (unsafePerformIO)
 
 import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
-import Metadata.Format (checkURLS, cleanAbstractsHTMLS, processDOIS, trimTitleS, processDOIArxivS)
-import Metadata.Author (cleanAuthorsS)
-import Utils (printRed, printGreen, replace, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany)
-import Paragraph (processParagraphizerS)
+import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI, trimTitle, processDOIArxiv)
+import Metadata.Author (cleanAuthors)
+import Utils (printRed, printGreen, replace, replaceT, safeHtmlWriterOptions, replaceManyT, sedManyT, inlineMath2Text, deleteT, deleteManyT)
+import Paragraph (processParagraphizer)
 import qualified Config.Misc as C -- (cd)
 
 arxiv :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak through or are deliberate section/page links
-               let url' = replace "https://www.arxiv.org" "https://arxiv.org" $ replace "http://" "https://" url
+               let url' = replaceT "https://www.arxiv.org" "https://arxiv.org" $ replaceT "http://" "https://" url
                (status,bs, arxivid) <- arxivDownload url'
                case status of
                  ExitFailure _ -> printRed ("Error: curl API call failed on Arxiv ID: " ++ arxivid ++ "; Result: " ++ show bs) >> return (Left Temporary)
@@ -30,27 +31,27 @@ arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak t
                          let (tags,_) = element "entry" $ parseTags $ U.toString bs
                          -- compile the title string because it may include math (usually a superscript, like "S$^2$-MLP: Spatial-Shift MLP Architecture for Vision" or "RL$^2$" etc.)
                          C.cd -- ensure we are in the right place to enable calling `latex2unicode.py`
-                         let title = delete "<p>" $ delete "</p>" $ cleanAbstractsHTMLS $ processArxivAbstract $ trimTitleS $ findTxt $ fst $ element "title" tags
-                         let authors = cleanAuthorsS $ intercalate ", " $ getAuthorNames tags
-                         let published = take 10 $ findTxt $ fst $ element "published" tags -- "2017-12-01T17:13:14Z" → "2017-12-01"
+                         let title = deleteT "<p>" $ deleteT "</p>" $ cleanAbstractsHTML $ processArxivAbstract $ trimTitle $ T.pack $ findTxt $ fst $ element "title" tags
+                         let authors = cleanAuthors $ T.pack $ intercalate ", " $ getAuthorNames tags
+                         let published = T.pack $ take 10 $ findTxt $ fst $ element "published" tags -- "2017-12-01T17:13:14Z" → "2017-12-01"
                          -- NOTE: Arxiv used to not provide its own DOIs; that changed in 2022: <https://blog.arxiv.org/2022/02/17/new-arxiv-articles-are-now-automatically-assigned-dois/>; so look for DOI and if not set, try to construct it automatically using their schema `10.48550/arXiv.2202.01037`
-                         let doiTmp = findTxt $ fst $ element "arxiv:doi" tags
-                         let doi = [("doi", if null doiTmp then processDOIArxivS url' else processDOIS doiTmp)]
-                         abst <- processParagraphizerS md url' $ cleanAbstractsHTMLS $ cleanAbstractsHTMLS $ processArxivAbstract $ findTxt $ fst $ element "summary" tags
-                         let ts = [] :: [String] -- TODO: replace with ML call to infer tags
+                         let doiTmp = T.pack $ findTxt $ fst $ element "arxiv:doi" tags
+                         let doi = [("doi", if T.null doiTmp then processDOIArxiv url' else processDOI doiTmp)]
+                         abst <- processParagraphizer md url' $ cleanAbstractsHTML $ cleanAbstractsHTML $ processArxivAbstract $ T.pack $ findTxt $ fst $ element "summary" tags
+                         let ts = [] :: [T.Text] -- TODO: replace with ML call to infer tags
                          -- the API sometimes lags the website, and a valid Arxiv URL may not yet have obtainable abstracts, so it's a temporary failure:
                          if abst=="" || authors=="arXiv api core" || title=="Error" then
                            do printRed "Error: Arxiv parsing failed!"
-                              printGreen ("Error details: failure on Arxiv URL "++url' ++"; Arxiv ID: " ++ arxivid ++ "; raw response: " ++ show bs ++ "; parsed data: " ++ show [show tags, title, authors, published, doiTmp, show doi, abst, show ts])
+                              printGreen ("Error details: failure on Arxiv URL "++ T.unpack url' ++"; Arxiv ID: " ++ arxivid ++ "; raw response: " ++ show bs ++ "; parsed data: " ++ show [T.pack (show tags), title, authors, published, doiTmp, T.pack (show doi), abst, T.pack (show ts)])
                               return (Left Temporary)
                            else return $ Right (url', (title,authors,published,"",doi,ts,abst))
 
-arxivDownload :: String -> IO (ExitCode, U.ByteString, String)
+arxivDownload :: Path -> IO (ExitCode, U.ByteString, String)
 arxivDownload url = do
-               checkURLS url
-               let arxivid = takeWhile (/='#') $ if "/pdf/" `isInfixOf` url && ".pdf" `isSuffixOf` url
-                                 then deleteMany ["https://arxiv.org/pdf/", ".pdf"] url
-                                 else delete "https://arxiv.org/abs/" url
+               checkURL url
+               let arxivid = T.unpack $ T.takeWhile (/='#') $ if "/pdf/" `T.isInfixOf` url && ".pdf" `T.isSuffixOf` url
+                                 then deleteManyT ["https://arxiv.org/pdf/", ".pdf"] url
+                                 else deleteT "https://arxiv.org/abs/" url
                -- <https://info.arxiv.org/help/api/user-manual.html#_query_interface>
                (a,c) <- fetch $ "https://export.arxiv.org/api/query?id_list=" ++ arxivid
                if a == ExitSuccess && not (null $ fst $ element "entry" $ parseTags $ U.toString c)
@@ -119,19 +120,19 @@ element nm (t:ts) | isTagOpenName nm t = let (r,rs) = closeEl 0 ts
                                             in (x:r,rs)
 
 -- Arxiv makes multi-paragraph abstracts hard because the 'HTML' is actually LaTeX, so we need to special Pandoc preprocessing (for paragraph breaks, among other issues):
-processArxivAbstract :: String -> String
+processArxivAbstract :: T.Text -> T.Text
 processArxivAbstract a = let cleaned = runPure $ do
                                      -- if we don't escape dollar signs, it breaks abstracts with dollar amounts like "a $700 GPU"; crude heuristic, if only 1 '$', then it's not being used for LaTeX math (eg. in <https://arxiv.org/abs/2108.05818#tencent>)
                                      -- TODO: the heuristic misses abstracts with ≥2 dollar amounts ("a $700 GPU and a $1,000 CPU"): Pandoc pairs the two '$' and the prose between them ("700 GPU and a ") becomes inline math, which `inlineMath2Text` sends to `latex2unicode.py`; that now repeats non-math input verbatim (whitespace included), so the prose comes out typeset as a math span with both '$' gone. Deciding which '$' are currency needs care, as real math can start with a digit (`$10 \times 5$`).
-                                    let dollarSignsN = length $ filter (=='$') a
-                                    let tex = sedMany C.arxivAbstractRegexps $
-                                              replaceMany C.arxivAbstractFixedRewrites
-                                                          $ (if dollarSignsN == 1 then replaceMany [("$", "\\$")] else id) a
+                                    let dollarSignsN = T.length $ T.filter (=='$') a
+                                    let tex = sedManyT C.arxivAbstractRegexps $
+                                              replaceManyT C.arxivAbstractFixedRewrites
+                                                          $ (if dollarSignsN == 1 then replaceManyT [("$", "\\$")] else id) a
 
-                                    pandoc <- readLaTeX def{ readerExtensions = pandocExtensions } $ T.pack tex
+                                    pandoc <- readLaTeX def{ readerExtensions = pandocExtensions } tex
                                       -- NOTE: an Arxiv API abstract can have any of '%', '\%', or '$\%$' in it. All of these are dangerous and potentially breaking downstream LaTeX parsers.
 
                                     writeHtml5String safeHtmlWriterOptions{writerWrapText=WrapNone, writerHTMLMathMethod = MathJax defaultMathJaxURL} $ walk (unsafePerformIO . inlineMath2Text) pandoc
               in case cleaned of
-                 Left e -> error $ " : " ++ ppShow e ++ " : " ++ a
-                 Right output -> cleanAbstractsHTMLS $ replaceMany C.cleanArxivAbstracts $ T.unpack output
+                 Left e -> error $ " : " ++ ppShow e ++ " : " ++ T.unpack a
+                 Right output -> cleanAbstractsHTML $ replaceManyT C.cleanArxivAbstracts output

@@ -363,7 +363,7 @@ module GenerateSimilar where
 import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walk)
 
-import qualified Data.Text as T (Text, append, intercalate, isPrefixOf, length, pack, strip, take, unlines, unpack)
+import qualified Data.Text as T (Text, append, head, intercalate, isPrefixOf, length, null, pack, strip, take, unlines, unpack)
 import qualified Data.Text.IO as TIO (hPutStr, readFile)
 
 import Control.Monad (foldM)
@@ -398,11 +398,11 @@ import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLi
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
-import LinkMetadataTypes (Metadata, MetadataItem)
-import Metadata.Author (authorsTruncateStringS)
+import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, replace, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (anyPrefixT, deleteMany, deleteManyT, differenceOrd, kvDOIT, printRed, replaceT, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -482,14 +482,14 @@ writeEmbeddings es = do
 pruneEmbeddings :: Metadata -> Embeddings -> Embeddings
 pruneEmbeddings md edb =
   let edbDB = M.fromList $ map (\(a, b, c, d, e) -> (a, (b, c, d, e))) edb
-      invalidEmbeddings = S.fromList $ M.keys $ M.difference edbDB md
+      invalidEmbeddings = S.fromList $ filter (\k -> not (M.member (T.pack k) md)) $ M.keys edbDB -- (the embeddings are still keyed by `String` (#24))
       validEdbDB = M.withoutKeys edbDB invalidEmbeddings
   in map (\(a, (b, c, d, e)) -> (a, b, c, d, e)) $ M.toList validEdbDB
 
-missingEmbeddings :: Metadata -> Embeddings -> [(String, MetadataItem)]
+missingEmbeddings :: Metadata -> Embeddings -> [(Path, MetadataItem)]
 missingEmbeddings md edb =
   let urlsToCheck = M.keys $ M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md
-      urlsEmbedded = map (\(u, _, _, _, _) -> u) edb :: [String]
+      urlsEmbedded = map (\(u, _, _, _, _) -> T.pack u) edb :: [Path]
       missing = urlsToCheck `differenceOrd` urlsEmbedded -- NOTE: `\\` here was quadratic in the number of annotations
   in map (\u -> (u, fromJust $ M.lookup u md)) missing
 
@@ -537,18 +537,18 @@ missingEmbeddings md edb =
 -- > - "On Seeing Through and Unseeing: The Hacker Mindset", Gwern Branwen (2012)
 -- > - "Lizardman Constant in Surveys", Gwern Branwen (2013)
 -- > - "Book Reviews", Gwern Branwen (2013)
-formatDoc :: (String, MetadataItem) -> T.Text
+formatDoc :: (Path, MetadataItem) -> T.Text
 formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
-  let dateModified = if dtM == "" then "" else "; updated " ++ dtM
-      document = T.pack $ replace "\n" "\n\n" $ unlines
-        [ (if t == "" then "" else "'" ++ t ++ "'" ++
-             if path == "" || head path == '/'
-               then " (https://gwern.net" ++ path ++ ")"
-               else " (" ++ path ++ ")") ++
-          (if aut == "" || aut == "N/A" then "" else ", by " ++ authorsTruncateStringS aut) ++
-          (if dt == "" then "." else " (" ++ take 4 dt ++ dateModified ++ ").")
-        , if null tags then "" else "Keywords: " ++ intercalate ", " tags ++ "."
-        , deleteMany ["\n[]\n", "<hr>"] abst
+  let dateModified = if dtM == "" then "" else "; updated " <> dtM
+      document = replaceT "\n" "\n\n" $ T.unlines
+        [ (if t == "" then "" else "'" <> t <> "'" <>
+             if path == "" || T.head path == '/'
+               then " (https://gwern.net" <> path <> ")"
+               else " (" <> path <> ")") <>
+          (if aut == "" || aut == "N/A" then "" else ", by " <> authorsTruncateString aut) <>
+          (if dt == "" then "." else " (" <> T.take 4 dt <> dateModified <> ").")
+        , if null tags then "" else "Keywords: " <> T.intercalate ", " tags <> "."
+        , deleteManyT ["\n[]\n", "<hr>"] abst
         ]
       parsedEither =
         let parsed = runPure $ readHtml def{readerExtensions = pandocExtensions} document
@@ -557,7 +557,7 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
                                " : " ++ show mi ++ " : " ++ T.unpack document
              Right p -> p
       documentURLs = filter
-        (\(u, _) -> not (T.pack path `T.isPrefixOf` u) && anyPrefixT u ["/", "http"])
+        (\(u, _) -> not (path `T.isPrefixOf` u) && anyPrefixT u ["/", "http"])
         $ extractURLsAndAnchorTooltips parsedEither
       documentURLsText =
         if null documentURLs
@@ -571,30 +571,31 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
       gptPlainText = T.take C.maximumLength $ T.strip plainText
   in gptPlainText
 
-embed :: Embeddings -> Metadata -> Backlinks -> (String, MetadataItem) -> IO Embedding
-embed edb mdb bdb i@(p, _) =
+embed :: Embeddings -> Metadata -> Backlinks -> (Path, MetadataItem) -> IO Embedding
+embed edb mdb bdb i@(path, _) =
   if not (null olds)
     then let (_, b, c, d, e) = head olds in return (p, b, c, d, e)
     else do
-      let backlinks = case M.lookup (T.pack p) bdb of
+      let backlinks = case M.lookup path bdb of
                         Nothing -> []
-                        Just bl -> map T.unpack (concatMap snd bl)
+                        Just bl -> concatMap snd bl
           backlinksMetadata =
             if null backlinks
               then ""
-              else "\n\nReverse citations:\n\n- " ++ intercalate "\n- "
+              else "\n\nReverse citations:\n\n- " <> T.intercalate "\n- "
                 (nubOrd $ map
                   (\b -> case M.lookup b mdb of
                            Nothing -> ""
                            Just (t, a, d, _, _, _, _) ->
-                             "\"" ++ t ++ "\", " ++ authorsTruncateStringS a ++
-                             (if d == "" then "" else " (" ++ take 4 d ++ ")"))
+                             "\"" <> t <> "\", " <> authorsTruncateString a <>
+                             (if d == "" then "" else " (" <> T.take 4 d <> ")"))
                   backlinks)
-          doc = formatDoc i `T.append` T.pack backlinksMetadata
+          doc = formatDoc i `T.append` backlinksMetadata
       (modelType, embedding) <- oaAPIEmbed p doc
       today <- CM.todayDay
       return (p, today, T.unpack doc, modelType, embedding)
  where
+  p = T.unpack path -- (the embeddings are still keyed by `String` (#24))
   new = takeBaseName p
   olds = filter
    (\(pold, _, _, _, _) ->
@@ -610,7 +611,7 @@ oaAPIEmbed :: FilePath -> T.Text -> IO (String, [Double])
 oaAPIEmbed p doc = do
   let args =
         [ "static/build/embed.sh"
-        , replace "\"" "\\\"" $ replace "\n" "\\n" $ T.unpack doc
+        , T.unpack $ replaceT "\"" "\\\"" $ replaceT "\n" "\\n" doc
         ]
   (status, stderr, mb) <- runShellCommand "./" Nothing "bash" args
   case status of
@@ -1041,7 +1042,7 @@ singleShotRecommendations html = do
 
   -- This is an anonymous query, not a corpus item.
   -- It does not need Metadata or Backlinks context.
-  newEmbedding <- embed [] emptyMetadata emptyBacklinks ("", ("", "", "", "", [], [], html))
+  newEmbedding <- embed [] emptyMetadata emptyBacklinks ("", ("", "", "", "", [], [], T.pack html))
 
   edb <- readEmbeddings
 
@@ -1063,14 +1064,14 @@ singleShotRecommendations html = do
     then return ""
     else do
       md <- readLinkMetadata
-      return (generateMatches md emptyBacklinks True "" html hitsSorted)
+      return (generateMatches md emptyBacklinks True "" (T.pack html) hitsSorted)
 
 similaritemExistsP :: String -> IO Bool
-similaritemExistsP = doesFileExist . fst . getSimilarLink
+similaritemExistsP = doesFileExist . fst . getSimilarLink . T.pack
 
 -- Explicitly drop the named fragments; the next ranking run restores eligible outputs.
 expireMatches :: [String] -> IO ()
-expireMatches = mapM_ (removeFile . fst . getSimilarLink)
+expireMatches = mapM_ (removeFile . fst . getSimilarLink . T.pack)
 
 -- | Render and write the on-disk similar-link fragment for one annotated item.
 --
@@ -1084,17 +1085,17 @@ writeOutMatchWithLinks :: Metadata -> (FilePath -> Bool) -> (String, [String]) -
 writeOutMatchWithLinks md linked (p, matches) =
   if length matches < C.minimumSuggestions
     then printGreen ("GS.writeOutMatch: skipping " ++ p)
-    else case M.lookup p md of
+    else case M.lookup (T.pack p) md of
       Nothing                  -> return ()
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst) -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
-            f = fst $ getSimilarLink p
+            f = fst $ getSimilarLink (T.pack p)
         writeUpdatedFile "similar" f similarLinksHtmlFragment
         putStrLn $ "Wrote: " ++ p ++ " (" ++ f ++ ")"
 
-generateMatches :: Metadata -> Backlinks -> Bool -> String -> String -> [String] -> T.Text
+generateMatches :: Metadata -> Backlinks -> Bool -> String -> T.Text -> [String] -> T.Text
 generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandidate bdb p) singleShot p
 
 linkedCandidate :: Backlinks -> FilePath -> FilePath -> Bool
@@ -1107,26 +1108,26 @@ linkedCandidate bdb p = \candidate -> S.member (T.pack candidate) linked
   reverseLinks = maybe [] (concatMap (concatMap forwardCallerKeys . snd)) (M.lookup target bdb)
   linked = S.fromList (forward ++ reverseLinks)
 
-generateMatchesWithLinks :: Metadata -> (FilePath -> Bool) -> Bool -> String -> String -> [String] -> T.Text
+generateMatchesWithLinks :: Metadata -> (FilePath -> Bool) -> Bool -> String -> T.Text -> [String] -> T.Text
 generateMatchesWithLinks _ _ _ _ _ [] = ""
 generateMatchesWithLinks md linked singleShot p abst matches =
-  let inAbstract = S.fromList $ extractLinks False (T.pack abst)
+  let inAbstract = S.fromList $ extractLinks False abst
       matchesPruned = [h | h <- matches, h /= p, not (linked h), S.notMember (T.pack h) inAbstract]
 
       similarItems = filter (not . null) $ map (generateItem md) matchesPruned
-      googleScholar = case M.lookup p md of
+      googleScholar = case M.lookup (T.pack p) md of
         Nothing -> []
         Just ("", _, _, _, _, _, _) -> []
         Just (_, _, _, _, _, _, "") -> []
         Just (title, _, _, _, kvs, _, _) ->
-          let doi = kvDOI kvs
+          let doi = T.unpack (kvDOIT kvs)
               doiEscaped = urlEncode doi
               doiQuery = "doi:" ++ doiEscaped
-              title' = simplifiedString title
+              title' = simplifiedString (T.unpack title)
               titleQuery = urlEncode $ "\"" ++ title' ++ "\""
               query
                 | null title' && not (null doi) = doiQuery
-                | null doi && not (null title) = titleQuery
+                | null doi && not (T.null title) = titleQuery
                 | otherwise = doiQuery ++ "+OR+" ++ titleQuery
               linkMetadataG  = ("", ["backlink-not", "id-not", "link-live-not", "archive-not"], [("link-icon", "alphabet"), ("link-icon-type", "svg")])
               linkMetadataGS = ("", ["backlink-not", "id-not", "link-live-not", "archive-not"], [("link-icon", "google-scholar"), ("link-icon-type", "svg")])
@@ -1166,14 +1167,14 @@ generateMatchesWithLinks md linked singleShot p abst matches =
   in similarLinksHtmlFragment
 
 generateItem :: Metadata -> String -> [Block]
-generateItem md p2 = case M.lookup p2 md of
+generateItem md p2 = case M.lookup (T.pack p2) md of
   Nothing -> []
   Just ("", _, _, _, _, _, _) -> []
   Just (_, _, _, _, _, _, "") -> []
   Just (t, _, _, _, _, _, _) ->
     [Para
       [Link ("", ["link-annotated", "id-not", "backlink-not"], [])
-        [RawInline (Format "html") $ T.pack t] (T.pack p2, "")]
+        [RawInline (Format "html") t] (T.pack p2, "")]
     ]
 
 --------------------------------------------------------------------------------
@@ -1266,11 +1267,11 @@ sortTagByTopic :: Metadata -> String -> IO [FilePath]
 sortTagByTopic md tag = do
   edb <- readEmbeddings
   let edbDB = M.fromList $ map ((\ (a, b, c, d, e) -> (a, (b, c, d, e))) . stripEmbedding) edb
-      mdl = M.filter (\(_, _, _, _, _, tags, abstract) -> tag `elem` tags && abstract /= "") md -- O(n) OK: 1 item's tags
-      paths = M.keys mdl
-      mdlSorted = filter (\(f, _) -> M.member f edbDB) $
+      mdl = M.filter (\(_, _, _, _, _, tags, abstract) -> T.pack tag `elem` tags && abstract /= "") md -- O(n) OK: 1 item's tags
+      paths = map T.unpack $ M.keys mdl
+      mdlSorted = filter (\(f, _) -> M.member (T.unpack f) edbDB) $
         LinkMetadata.sortItemPathDate $ map (\(f, i) -> (f, (i, ""))) $ M.toList mdl
-      newest = fst $ head mdlSorted
+      newest = T.unpack $ fst $ head mdlSorted
   sortDB <- readListSortedMagic
   sortSimilars edb sortDB newest paths
 
@@ -1279,8 +1280,8 @@ sortSimilarsStartingWithNewestWithTag
   -> ListSortedMagic
   -> Metadata
   -> String
-  -> [(FilePath, MetadataItem)]
-  -> IO [(String, [(FilePath, MetadataItem)])]
+  -> [(Path, MetadataItem)]
+  -> IO [(String, [(Path, MetadataItem)])]
 sortSimilarsStartingWithNewestWithTag ldb sortDB md parentTag items = do
   edb <- readEmbeddings
   sortSimilarsStartingWithNewestWithTagEdb edb ldb sortDB md parentTag items
@@ -1292,12 +1293,12 @@ sortSimilarsStartingWithNewestWithTagEdb
   -> ListSortedMagic
   -> Metadata
   -> String
-  -> [(FilePath, MetadataItem)]
-  -> IO [(String, [(FilePath, MetadataItem)])]
+  -> [(Path, MetadataItem)]
+  -> IO [(String, [(Path, MetadataItem)])]
 sortSimilarsStartingWithNewestWithTagEdb = sortWithTagPrepared . prepareSeriation
 
 sortWithTagPrepared :: SeriationIndex -> ListName -> ListSortedMagic -> Metadata -> String
-                    -> [(FilePath, MetadataItem)] -> IO [(String, [(FilePath, MetadataItem)])]
+                    -> [(Path, MetadataItem)] -> IO [(String, [(Path, MetadataItem)])]
 sortWithTagPrepared _ _ _ _ _ [] = return []
 sortWithTagPrepared _ _ _ _ _ [a] = return [("", [a])]
 sortWithTagPrepared _ _ _ _ _ [a, b] = return [("", [a]), ("", [b])]
@@ -1308,18 +1309,18 @@ sortWithTagPrepared index ldb sortDB md parentTag items = do
  where
   processWithBlacklistAccumulator
     :: ListName
-    -> ([(String, [(FilePath, MetadataItem)])], [String])
-    -> [(FilePath, MetadataItem)]
-    -> IO ([(String, [(FilePath, MetadataItem)])], [String])
+    -> ([(String, [(Path, MetadataItem)])], [String])
+    -> [(Path, MetadataItem)]
+    -> IO ([(String, [(Path, MetadataItem)])], [String])
   processWithBlacklistAccumulator ldb' (acc, blacklist) fs = do
-    let urlList = map fst fs
+    let urlList = map (T.unpack . fst) fs
     suggestion <- case M.lookup (sort urlList) ldb' of
       Just nickname ->
         return nickname
 
       Nothing -> do
         nicknameNew <- processTitles parentTag blacklist $
-          map (\(_, (t, _, _, _, _, _, _)) -> t) fs
+          map (\(_, (t, _, _, _, _, _, _)) -> T.unpack t) fs
 
         withCacheLock $ do
           ldb'' <- readListName
@@ -1336,15 +1337,15 @@ sortWithTagPrepared index ldb sortDB md parentTag items = do
     return (newAcc, blacklist ++ [suggestion])
 
   mergeIntoAccumulator
-    :: [(String, [(FilePath, MetadataItem)])]
-    -> (String, [(FilePath, MetadataItem)])
-    -> [(String, [(FilePath, MetadataItem)])]
+    :: [(String, [(Path, MetadataItem)])]
+    -> (String, [(Path, MetadataItem)])
+    -> [(String, [(Path, MetadataItem)])]
   mergeIntoAccumulator accum (tag, fls) =
     case lookup tag accum of
       Just oldFls -> (tag, oldFls ++ fls) : filter ((/= tag) . fst) accum
       Nothing     -> (tag, fls) : accum
 
-sortSimilarsStartingWithNewest :: Metadata -> ListSortedMagic -> [(FilePath, MetadataItem)] -> IO [[(FilePath, MetadataItem)]]
+sortSimilarsStartingWithNewest :: Metadata -> ListSortedMagic -> [(Path, MetadataItem)] -> IO [[(Path, MetadataItem)]]
 sortSimilarsStartingWithNewest md sortDB items = do
   edb <- readEmbeddings
   sortSimilarsStartingWithNewestEdb edb md sortDB items
@@ -1353,17 +1354,17 @@ sortSimilarsStartingWithNewestEdb
   :: Embeddings
   -> Metadata
   -> ListSortedMagic
-  -> [(FilePath, MetadataItem)]
-  -> IO [[(FilePath, MetadataItem)]]
+  -> [(Path, MetadataItem)]
+  -> IO [[(Path, MetadataItem)]]
 sortSimilarsStartingWithNewestEdb = sortNewestPrepared . prepareSeriation
 
-sortNewestPrepared :: SeriationIndex -> Metadata -> ListSortedMagic -> [(FilePath, MetadataItem)]
-                   -> IO [[(FilePath, MetadataItem)]]
+sortNewestPrepared :: SeriationIndex -> Metadata -> ListSortedMagic -> [(Path, MetadataItem)]
+                   -> IO [[(Path, MetadataItem)]]
 sortNewestPrepared _ _ _ [] = return []
 sortNewestPrepared _ _ _ [a] = return [[a]]
 sortNewestPrepared _ _ _ [a,b] = return [[a,b]]
 sortNewestPrepared index md sortDB items = do
-  let md' = M.restrictKeys md $ S.fromList [p | (p,_) <- items, M.member p index]
+  let md' = M.restrictKeys md $ S.fromList [p | (p,_) <- items, M.member (T.unpack p) index]
       mdlSorted =
         LinkMetadata.sortItemPathDate $
         map (\(f, i) -> (f, (i, ""))) $
@@ -1372,12 +1373,12 @@ sortNewestPrepared index md sortDB items = do
   if null mdlSorted
     then return []
     else do
-      let paths = M.keys md'
-          newest = fst $ head mdlSorted
+      let paths = map T.unpack $ M.keys md'
+          newest = T.unpack $ fst $ head mdlSorted
       pathsSorted <- sortPrepared index sortDB newest paths
       let local = [e | p <- pathsSorted, Just (e,_) <- [M.lookup p index]]
           pathsSorted' = clusterIntoSublist local pathsSorted
-      return $ map (`restoreAssoc` items) pathsSorted'
+      return $ map ((`restoreAssoc` items) . map T.pack) pathsSorted'
  where
   restoreAssoc :: Eq a => [a] -> [(a, b)] -> [(a, b)]
   restoreAssoc keys list = map (\k -> (k, fromJust $ lookup k list)) keys

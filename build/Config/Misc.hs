@@ -3,7 +3,7 @@ module Config.Misc where
 
 import Data.Char (toLower)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (head, takeWhile, Text)
+import qualified Data.Text as T (pack, head, takeWhile, Text)
 import System.Directory (setCurrentDirectory, getHomeDirectory)
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -73,14 +73,14 @@ todayDay = do
     return $ toModifiedJulianDay . localDay . utcToLocalTime tz $ now
 
 {-# NOINLINE currentMonthAgo #-}
-currentMonthAgo :: String
+currentMonthAgo :: T.Text
 currentMonthAgo = unsafePerformIO $ do
     now <- getCurrentTime
     tz <- getCurrentTimeZone
     let localTime = utcToLocalTime tz now
         today = localDay localTime
         monthAgo = addDays (-isNewWithinNDays) today
-    return $ formatTime defaultTimeLocale "%Y-%m-%d" monthAgo
+    return $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d" monthAgo
 
 -- New generic function to format a day, relative to today, as a string
 dayStringFromToday :: Integer -> IO String
@@ -253,7 +253,7 @@ minimumAnnotationLength = 250
 -- NOTE: *ordered* (hence not a `setLike`): the specific phrases must be rewritten before the general deletions get to them,
 -- or else eg. "a significant margin" → "a margin" rather than "a large margin", & "significantly" → "ly". The first rule listed is applied first.
 -- Testing: unique keys; `arxivRewriteTestCases`
-cleanArxivAbstracts :: [(String, String)]
+cleanArxivAbstracts :: [(T.Text, T.Text)]
 cleanArxivAbstracts = reverse -- (`replaceMany` applies the *last* rule of a list first)
                        [ ("more significantly correlate", "more correlate")
                        , ("significantly yet smoothly", "substantially get smoothly")
@@ -272,7 +272,7 @@ cleanArxivAbstracts = reverse -- (`replaceMany` applies the *last* rule of a lis
                       ]
 
 -- Testing: unique keys, keys valid regexp; order-independence (`Test.rewriteListsUnordered`)
-arxivAbstractRegexps, arxivAbstractFixedRewrites :: [(String,String)]
+arxivAbstractRegexps, arxivAbstractFixedRewrites :: [(T.Text,T.Text)]
 arxivAbstractRegexps = setLike [("\\\\citep?\\{([[:graph:]]*)\\}", "(\\texttt\\{\\1})")
                        , ("\\\\citep?\\{([[:graph:]]*, ?[[:graph:]]*)\\}", "(\\texttt\\{\\1})")
                        , ("\\\\citep?\\{([[:graph:]]*, ?[[:graph:]]*, ?[[:graph:]]*)\\}", "(\\texttt\\{\\1})")
@@ -290,7 +290,7 @@ arxivAbstractFixedRewrites = reverse -- (`replaceMany` applies the *last* rule o
                              , (" #", " \\#"), ("\\sigma\\ ", "σ "), (" \\& ", " & ")]
 
 -- Test-cases for the 2 ordered lists above: `(list, input, output)`, where `False` = `arxivAbstractFixedRewrites` & `True` = `cleanArxivAbstracts`.
-arxivRewriteTestCases :: [(Bool, String, String)]
+arxivRewriteTestCases :: [(Bool, T.Text, T.Text)]
 arxivRewriteTestCases = [ (False, "50% of runs, 10\\% of cost, and $\\%$ signs", "50\\% of runs, 10\\% of cost, and \\% signs")
                         , (False, "%we show that", "We show that")
                         , (False, "A & B, with \\sigma\\ = 1 \\& n ~ 5", "A & B, with σ = 1 & n  \\sim 5")
@@ -303,7 +303,7 @@ arxivRewriteTestCases = [ (False, "50% of runs, 10\\% of cost, and $\\%$ signs",
                         ]
 
 -- what keys are permitted in the key-value fields of GTX files?
-gtxKeyValueKeyNames :: [String]
+gtxKeyValueKeyNames :: [T.Text]
 gtxKeyValueKeyNames = setLike ["id", "doi", "title", "description", "created", "modified"
                       , "status", "importance", "confidence", "css-extension", "invert", "backlink"
                       , "placeholder", "index", "thumbnail", "thumbnail-text", "thumbnail-css"]

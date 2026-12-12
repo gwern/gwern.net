@@ -53,7 +53,7 @@ main = forM_ cases $ \(label, doc, expected) ->
     forM_ [False, True] $ \indexp ->
       forM_ [Nothing, Just "doc/www/fallback-fixture.invalid/entry"] $ \archive -> do
         let md = M.empty
-            adb = M.singleton (T.unpack url) $ Right archive
+            adb = M.singleton url $ Right archive
         actual <- productionTail md adb indexp doc
         old <- oldTail md adb indexp doc
         unless (query ids actual == expected) $

@@ -1,12 +1,14 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Config.Paragraph where
 
+import qualified Data.Text as T (Text)
 import Utils (setLike)
 
 minLength :: Int
 minLength = 768
 
 -- Testing: unique list, all URLs
-whitelist :: [String]
+whitelist :: [T.Text]
 whitelist = setLike ["/doc/economics/1998-delong.pdf", "/doc/cs/algorithm/1980-rytter.pdf"
             , "https://cloud.google.com/storage/docs/gsutil/commands/config", "https://terrytao.wordpress.com/wp-content/uploads/2010/10/cosmic-distance-ladder.pdf"
             , "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC526783/", "https://www.strml.net/"

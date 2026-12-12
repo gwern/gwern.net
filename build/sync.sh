@@ -1169,7 +1169,7 @@ cleanClasses () {
     wrap λ "Misspelled/outdated classes in HTML."
 
     λ(){
-        ghci -istatic/build/ static/build/LinkMetadata.hs -e 'do { md <- readLinkMetadata; putStrLn $ unlines $ map (\(f,(t,auts,_,_,_,_,_)) -> f ++ " : " ++ t ++ " : " ++ auts) $ M.toList md; }' | \
+        ghci -istatic/build/ static/build/LinkMetadata.hs -e 'do { md <- readLinkMetadata; putStrLn $ unlines $ map (\(f,(t,auts,_,_,_,_,_)) -> T.unpack f ++ " : " ++ T.unpack t ++ " : " ++ T.unpack auts) $ M.toList md; }' | \
              `## blacklist of fraudsters or bad papers:` \
              gf \
                   `### authors:` \

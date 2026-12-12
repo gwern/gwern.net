@@ -22,7 +22,7 @@ import System.IO.Temp (emptySystemTempFile)
 import System.Posix.Temp (mkstemp)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
-import qualified Data.Text as T (pack, takeWhile, unpack, Text, replace, head)
+import qualified Data.Text as T (map, pack, takeWhile, unpack, Text, replace, head)
 
 import Data.FileStore.Utils (runShellCommand)
 
@@ -90,11 +90,11 @@ invertGlobalOverride :: Metadata -> FilePath -> Maybe Bool
 invertGlobalOverride md path = lookupKeys $ imageInversionPaths path
   where
     lookupKeys [] = Nothing
-    lookupKeys (key:keys) = case M.lookup key md of
+    lookupKeys (key:keys) = case M.lookup (T.pack key) md of
       Nothing -> lookupKeys keys
       Just (_,_,_,_,kvs,_,_) -> case lookup "invert" kvs of
         Nothing -> lookupKeys keys
-        Just value -> case map toLower value of
+        Just value -> case T.map toLower value of
           "true" -> Just True
           "false" -> Just False
           _ -> error $ "Image.invertGlobalOverride: expected invert=True/False for " ++ show key ++ "; got " ++ show value

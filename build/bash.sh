@@ -1886,7 +1886,7 @@ mvuri () {
         (cd ~/wiki/
          mkdir $(dirname "$TARGET_PATH") || true
          mv -- "$NEW" "$TARGET_PATH"
-         ghci -istatic/build/ ./static/build/LinkArchive.hs \
+         ghci -XOverloadedStrings -istatic/build/ ./static/build/LinkArchive.hs \
               -e "LinkArchive.insertLinkIntoDB (Right (Just \"$TARGET_PATH\")) \"$1\""
         )
         return 0

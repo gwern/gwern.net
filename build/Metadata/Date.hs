@@ -12,7 +12,7 @@ import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (sedT, trimT, printRed, deleteT, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, viaText)
+import Utils (sedT, trimT, printRed, deleteT, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
 
@@ -181,7 +181,3 @@ isDateS, isDatePossibleGwernnetS, isYearS :: String -> Bool
 isDateS                 = isDate . T.pack
 isDatePossibleGwernnetS = isDatePossibleGwernnet . T.pack
 isYearS                 = isYear . T.pack
-dateTruncateBadS :: String -> String
-dateTruncateBadS = viaText dateTruncateBad
-guessDateFromStringS :: String -> IO String
-guessDateFromStringS = fmap T.unpack . guessDateFromString . T.pack

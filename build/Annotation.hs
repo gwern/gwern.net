@@ -1,11 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation (linkDispatcher, tooltipToMetadataS, htmlDownloadAndParseTitleCleanS, processItalicizer, testGuessAuthorDate) where
+module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleClean, processItalicizer, testGuessAuthorDate) where
 
-import Data.List (isPrefixOf, isInfixOf, intercalate)
+import Data.List (intercalate)
 import Data.Maybe (fromMaybe)
 import Data.Char (isDigit)
 import System.FilePath (takeBaseName)
-import qualified Data.Text as T (unpack)
+import qualified Data.Text as T (head, isInfixOf, isPrefixOf, null, pack, unpack, Text)
 import System.Exit (ExitCode(ExitFailure))
 
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
@@ -20,12 +20,12 @@ import Annotation.PDF (pdf)
 import Annotation.OpenReview (openreview)
 import Annotation.Arxiv (arxiv)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
-import Metadata.Format as MF (linkCanonicalize, linkCanonicalizeS, cleanAbstractsHTMLS)
-import Metadata.Date (guessDateFromStringS, isDateS)
-import Metadata.Author (extractTwitterUsernameS, isAuthorS, authorsUnknownPrintS)
-import Metadata.Title (tooltipToMetadataS, wikipediaURLToTitleS, htmlDownloadAndParseTitleCleanS)
-import Typography (typesetHtmlFieldPermanentS)
-import Utils (replace, anyPrefix, printGreen, printRed, trim, delete, setLike)
+import Metadata.Format as MF (linkCanonicalize, cleanAbstractsHTML)
+import Metadata.Date (guessDateFromString, isDate)
+import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint)
+import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean)
+import Typography (typesetHtmlFieldPermanent)
+import Utils (replaceT, anyPrefixT, printGreen, printRed, trimT, deleteT, setLike)
 import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 
 -- 'new link' handler: if we have never seen a URL before (because it's not in the metadata database), we attempt to parse it or call out to external sources to get metadata on it, and hopefully a complete annotation.
@@ -36,83 +36,83 @@ import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 -- -- Right ("https://arxiv.org/abs/2512.03750",("Universally Converging Representations of Matter Across Scientific Foundation Models","Sathya Edamadaka, Soojung Yang, Ju Li, Rafael G\243mez-Bombarelli","2025-12-03","2025-12-28",[("doi","10.48550/arXiv.2512.03750")],[],"<p>Machine learning models of vastly different modalities and architectures are being trained to predict the behavior of molecules, materials, and proteins. However, it remains unclear whether they learn similar internal representations of matter. Understanding their <a href=\"https://en.wikipedia.org/wiki/Latent_variable\">latent</a> structure is essential for building scientific foundation models that generalize reliably beyond their training domains.</p>\n<p>Although representational convergence has been observed in language and vision, its counterpart in the sciences has not been systematically explored. Here, we show that representations learned by nearly sixty scientific models, spanning string-, graph-, 3D atomistic, and protein-based modalities, are highly aligned across a wide range of chemical systems. Models trained on different datasets have highly similar representations of small molecules, and machine learning interatomic potentials converge in representation space as they improve in performance, suggesting that foundation models learn a common underlying representation of physical reality.</p>\n<p>We then show two distinct regimes of scientific models: on inputs similar to those seen during training, high-performing models align closely and weak models diverge into local sub-optima in representation space; on vastly different structures from those seen during training, nearly all models collapse onto a low-information representation, indicating that today\8217s models remain limited by training data and inductive bias and do not yet encode truly universal structure.</p>\n<p>Our findings establish representational alignment as a quantitative benchmark for foundation-level generality in scientific models. More broadly, our work can track the emergence of universal representations of matter as models scale, and for selecting and distilling models whose learned representations transfer best across modalities, domains of matter, and scientific tasks.</p>"))
 linkDispatcher :: Metadata -> Inline -> IO (Either Failure (Path, MetadataItem))
 linkDispatcher md (Link _ _ (l, tooltip)) =
- do let l' = T.unpack $ MF.linkCanonicalize l
+ do let l' = MF.linkCanonicalize l
     mi <- linkDispatcherURL md l'
 
-    today <- C.todayDayString
-    let defaultCreatedToToday d = if null d then today else d
+    today <- fmap T.pack C.todayDayString
+    let defaultCreatedToToday d = if T.null d then today else d
 
     case mi of
       -- apply global per-field rewrites here
       Right (l'',(title,author,dateRaw,dc,kvs,tags,abstract)) ->
-        do date <- if dateRaw /= "" then return dateRaw else guessDateFromStringS (title ++ " : " ++ l'')
+        do date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title <> " : " <> l'')
            title' <- reformatTitle title
            print $ "guessAuthorDateFromPath : " ++ show (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
-           authorsUnknownPrintS author
+           authorsUnknownPrint author
            return $ Right $ guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
-      Left Permanent -> do let (title,author,date') = tooltipToMetadataS l' (T.unpack tooltip)
-                           date'' <- if date' /= "" then return date' else guessDateFromStringS (title ++ " : " ++ l')
+      Left Permanent -> do let (title,author,date') = tooltipToMetadata l' tooltip
+                           date'' <- if date' /= "" then return date' else guessDateFromString (title <> " : " <> l')
                            title' <- reformatTitle title
                            print ("Left Permanent"::String)
                            let guess = guessAuthorDateFromPath (l',(title',author,date'',defaultCreatedToToday "",[],[],""))
-                           authorsUnknownPrintS author
+                           authorsUnknownPrint author
                            return (Right guess)
       Left Temporary -> return mi
 linkDispatcher _ x = error ("Annotation.linkDispatcher passed a non-Link Inline element: " ++ show x)
 
 -- NOTE: we cannot simply put this in `typesetHtmlField`/`MF.cleanAbstractsHTML` because while a space-separated hyphen in a *title* is almost always an em-dash, in an *abstract*, it often is meant to be an en-dash or a minus sign instead. So if we want to clean those up across all titles, we have to confine it to title fields only.
-reformatTitle :: String -> IO String
+reformatTitle :: T.Text -> IO T.Text
 reformatTitle t = do
   t' <- processItalicizer t
-  return $ typesetHtmlFieldPermanentS True . MF.cleanAbstractsHTMLS . replace " – " "—" . replace " - " "—" $ t'
+  return $ typesetHtmlFieldPermanent True . MF.cleanAbstractsHTML . replaceT " – " "—" . replaceT " - " "—" $ t'
 
 linkDispatcherURL :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 linkDispatcherURL md l
-  | anyPrefix l ["/metadata/annotation/backlink/", "/metadata/annotation/similar/", "/doc/www/", "/ref/", "/blog/", "irc://", "mailto:"] =
+  | anyPrefixT l ["/metadata/annotation/backlink/", "/metadata/annotation/similar/", "/doc/www/", "/ref/", "/blog/", "irc://", "mailto:"] =
       return (Left Permanent)
   -- WP is now handled by annotations.js calling the Mobile WP API; we pretty up the title for tags.
-  | "https://en.wikipedia.org/wiki/" `isPrefixOf` l = return $ Right (replace "https://en.m.wikipedia.org/" "https://en.wikipedia.org/" l,
-                                                                       (wikipediaURLToTitleS l, "", "", "", [], [], ""))
-  | "arxiv.org/abs/" `isInfixOf` l = arxiv md l
-  | "https://openreview.net/forum?id=" `isPrefixOf` l || "https://openreview.net/pdf?id=" `isPrefixOf` l =
+  | "https://en.wikipedia.org/wiki/" `T.isPrefixOf` l = return $ Right (replaceT "https://en.m.wikipedia.org/" "https://en.wikipedia.org/" l,
+                                                                       (wikipediaURLToTitle l, "", "", "", [], [], ""))
+  | "arxiv.org/abs/" `T.isInfixOf` l = arxiv md l
+  | "https://openreview.net/forum?id=" `T.isPrefixOf` l || "https://openreview.net/pdf?id=" `T.isPrefixOf` l =
       openreview md l
-  | anyPrefix l ["https://www.biorxiv.org/content/", "https://www.medrxiv.org/content/"] = biorxiv md l
-  | "https://x.com/" `isPrefixOf` l = twitter l
-  | null l = return (Left Permanent)
+  | anyPrefixT l ["https://www.biorxiv.org/content/", "https://www.medrxiv.org/content/"] = biorxiv md l
+  | "https://x.com/" `T.isPrefixOf` l = twitter l
+  | T.null l = return (Left Permanent)
   -- locally-hosted PDF?
-  | ".pdf" `isInfixOf` l = let l' = MF.linkCanonicalizeS l in if head l' == '/' then pdf md l' else return (Left Permanent)
-  | otherwise = let l' = MF.linkCanonicalizeS l in if head l' == '/' then gwern md l
+  | ".pdf" `T.isInfixOf` l = let l' = MF.linkCanonicalize l in if T.head l' == '/' then pdf md l' else return (Left Permanent)
+  | otherwise = let l' = MF.linkCanonicalize l in if T.head l' == '/' then gwern md l
   -- And everything else is unhandled:
-     else do title <- htmlDownloadAndParseTitleCleanS l
+     else do title <- htmlDownloadAndParseTitleClean l
              if title /= "" then return (Right (l, (title, "", "", "", [], [], "")))
                else return (Left Permanent)
 
 --- currently can only extract Twitter username due to difficulty scraping/parsing Twitter
 twitter :: Path -> IO (Either Failure (Path, MetadataItem))
-twitter u = return $ Right (u, ("", extractTwitterUsernameS u, "", "", [], [], ""))
+twitter u = return $ Right (u, ("", extractTwitterUsername u, "", "", [], [], ""))
 
-processItalicizer :: String -> IO String
+processItalicizer :: T.Text -> IO T.Text
 processItalicizer "" = return ""
 processItalicizer t =
-      if "<em>" `isInfixOf` t || t `elem` whitelist then return t
+      if "<em>" `T.isInfixOf` t || t `elem` whitelist then return t
       else do
               C.cd
-              (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/italicizer.py", t]
+              (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/italicizer.py", T.unpack t]
               case status of
-                ExitFailure err -> printGreen (intercalate " : " [t, ppShow status, ppShow err, ppShow mb]) >> printRed "Italicizer failed!" >> return t
-                _ -> let t' = trim $ U.toString mb in
+                ExitFailure err -> printGreen (intercalate " : " [T.unpack t, ppShow status, ppShow err, ppShow mb]) >> printRed "Italicizer failed!" >> return t
+                _ -> let t' = trimT $ T.pack $ U.toString mb in
                   -- verify that no change happened other than adding italics:
                   if t' == "\"\"" || t' == ""
-                  || delete "<em>" (delete "</em>" t') /= t then return t
+                  || deleteT "<em>" (deleteT "</em>" t') /= t then return t
                   else return t'
-  where whitelist = setLike ["Guys and Dolls", "A critique of pure reason"]
+  where whitelist = setLike ["Guys and Dolls", "A critique of pure reason"] :: [T.Text]
 
 guessAuthorDateFromPath :: (Path, MetadataItem) -> (Path, MetadataItem)
 guessAuthorDateFromPath x@(l, (title,author,dateRaw,dc,kvs,tags,abstract))
- | null title || null author = let (author',date') = guessAuthorDateFromString l
+ | T.null title || T.null author = let (author',date') = guessAuthorDateFromString (T.unpack l)
                                      in (l, (title
-                                            , if null author  then author' else author
-                                            , if null dateRaw then date'   else dateRaw
+                                            , if T.null author  then T.pack author' else author
+                                            , if T.null dateRaw then T.pack date'   else dateRaw
                                             , dc,kvs,tags,abstract))
  | otherwise = x
 
@@ -147,7 +147,7 @@ guessAuthorDateFromString fp =
   let base           = takeBaseName fp
       tokens         = splitOn "-" base
       dateCandidates = allDateCandidates tokens
-      validDates     = filter (\d -> isDateS d && d >= "1900" && d <= C.todayDayStringUnsafe) dateCandidates
+      validDates     = filter (\d -> isDate (T.pack d) && d >= "1900" && d <= C.todayDayStringUnsafe) dateCandidates
       chosenDate     = if null validDates || length validDates < length dateCandidates
                           then ""
                           else safeLast validDates
@@ -212,7 +212,7 @@ pickAuthor dateCandidate tokens =
       case drop (idx + numTokens dateCandidate) tokens of
         (t:_) ->
           let candidate = takeBaseName t
-          in if isAuthorS candidate then candidate else ""
+          in if isAuthor (T.pack candidate) then candidate else ""
         [] -> ""
 
 numTokens :: String -> Int

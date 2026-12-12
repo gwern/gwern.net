@@ -19,12 +19,12 @@ main :: IO ()
 main = do
     assertEqual "stable fallback URL hash" "_Mnw_2ofO" base
     assertEqual "fallback provenance" (base, FallbackID) $
-        generateIDWithOrigin M.empty (T.unpack url) "" ""
+        generateIDWithOrigin M.empty url "" ""
     assertEqual "readable provenance" ("smith-2020", NonFallbackID) $
-        generateIDWithOrigin M.empty (T.unpack url) "Alice Smith" "2020"
+        generateIDWithOrigin M.empty url "Alice Smith" "2020"
     assertEqual "metadata hash override is not a fallback" (base, NonFallbackID) $
-        generateIDWithOrigin hashOverride (T.unpack url) "" ""
-    assertEqual "existing generateID API" base $ generateID M.empty (T.unpack url) "" ""
+        generateIDWithOrigin hashOverride url "" ""
+    assertEqual "existing generateID API" base $ generateID M.empty url "" ""
 
     forM_ cases $ \(label, md, doc, expected) -> do
         let annotated = hasAnnotationPage md doc
@@ -55,8 +55,8 @@ main = do
     atURL target = Link nullAttr [Str "Other"] (target, "")
     page = Pandoc nullMeta
     metadata kvs author date = ("", author, date, "", kvs, [], "")
-    hashOverride = M.singleton (T.unpack url) $ metadata [("id", T.unpack base)] "" ""
-    readable = M.singleton (T.unpack url) $ metadata [] "Alice Smith" "2020"
+    hashOverride = M.singleton url $ metadata [("id", base)] "" ""
+    readable = M.singleton url $ metadata [] "Alice Smith" "2020"
     linkIDs :: Inline -> [T.Text]
     linkIDs (Link (ident, _, _) _ _) = [ident]
     linkIDs _ = []
@@ -86,14 +86,14 @@ main = do
       , ("metadata hash override duplicate IDs remain", hashOverride,
          page [Para [link "", link ""]], [base, base])
       , ("metadata override reserves base before fallback allocation",
-         M.singleton "https://example.org" $ metadata [("id", T.unpack base)] "" "",
+         M.singleton "https://example.org" $ metadata [("id", base)] "" "",
          page [Para [link "", atURL "https://example.org", link ""]], [suffix 2, base, suffix 3])
       , ("readable citation duplicate IDs remain", readable,
          page [Para [link "", link ""]], ["smith-2020", "smith-2020"])
       , ("readable page duplicate IDs remain", M.empty,
          page [Para [atURL "/about", atURL "/about"]], ["gwern-about", "gwern-about"])
       , ("empty metadata override stays empty",
-         M.singleton (T.unpack url) $ metadata [("id", "")] "" "",
+         M.singleton url $ metadata [("id", "")] "" "",
          page [Para [link "", link ""]], ["", ""])
       , ("skip excluded and already annotated links", M.empty,
          page [Para [Link ("", ["id-not"], []) [] (url, ""),

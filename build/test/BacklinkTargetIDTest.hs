@@ -35,18 +35,18 @@ testBacklinkTargetIDs render = forM_ cases $ \(label, md, rowBase, rowTarget, ex
     item author date kvs = ("", author, date, "", kvs, [], "")
     base = "/paper.pdf"
     exact = "/paper.pdf#section"
-    alpha = (T.unpack base, item "Alice Alpha" "2001" [])
-    beta = (T.unpack exact, item "Bob Beta" "2002" [])
+    alpha = (base, item "Alice Alpha" "2001" [])
+    beta = (exact, item "Bob Beta" "2002" [])
     cases =
       [ ("fragment metadata overrides base authorship", M.fromList [alpha, beta], base, exact, "beta-2002")
       , ("fragment metadata without a base record", M.fromList [beta], base, exact, "beta-2002")
       , ("base metadata is not inherited by an unannotated fragment", M.fromList [alpha], base, exact, url2ID exact)
       , ("missing metadata uses fallback", M.empty, base, exact, url2ID exact)
       , ("fragment ID override without base record",
-         M.singleton (T.unpack exact) $ item "" "" [("id", "section-override")], base, exact, "section-override")
+         M.singleton exact $ item "" "" [("id", "section-override")], base, exact, "section-override")
       , ("fragment and base ID overrides differ",
-         M.fromList [(T.unpack base, item "" "" [("id", "base-override")]),
-                     (T.unpack exact, item "" "" [("id", "section-override")])], base, exact, "section-override")
+         M.fromList [(base, item "" "" [("id", "base-override")]),
+                     (exact, item "" "" [("id", "section-override")])], base, exact, "section-override")
       , ("canonical target lookup", M.fromList [beta], base,
          "https://gwern.net" <> exact, "beta-2002")
       , ("annotator deliberately omits blog IDs",

@@ -43,7 +43,7 @@ import Data.Char (toLower)
 import Data.List (isInfixOf, sort)
 import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (fromListWith, toList, map, keys)
-import qualified Data.Text as T (append, isInfixOf, isPrefixOf, pack, unpack, Text)
+import qualified Data.Text as T (append, isInfixOf, isPrefixOf, unpack, Text)
 import Data.Text.IO as TIO (appendFile)
 import Text.Pandoc (Inline(Link), nullAttr)
 import Data.FileStore.Utils (runShellCommand)
@@ -81,8 +81,8 @@ linkLive x = x
 alreadyLive :: Inline -> Bool
 alreadyLive = hasClass "link-live"
 
-linkLiveString :: String -> Inline
-linkLiveString u = linkLive (Link nullAttr [] (T.pack u,""))
+linkLiveString :: T.Text -> Inline
+linkLiveString u = linkLive (Link nullAttr [] (u,""))
 
 -- Nothing = unknown/untested; Just True = known good; Just False = known bad
 -- precedence for overrides: bad {simple, sub} > good {simple, sub} > WP > misc

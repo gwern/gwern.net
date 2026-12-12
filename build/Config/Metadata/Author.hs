@@ -129,7 +129,7 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
 
 -- Odd author names which look like a typo or error, but are real or the best that can be done. Used in `LinkMetadata.readLinkMetadataAndCheck`.
 -- Config tests: unique list
-authorWhitelist :: [String]
+authorWhitelist :: [T.Text]
 authorWhitelist = setLike ["K. U.", "6510#HN", "N. K.", "0xType", "3D_DLW"
                          , "1owroller", "4xCaliban", "6ixxtar", "_JohnnyJones", "cocoloba_", "hugo_edwards_"]
 

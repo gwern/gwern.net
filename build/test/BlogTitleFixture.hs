@@ -38,7 +38,7 @@ fixtures =
 
 renderFixture :: (String, String) -> (String, String, [String], String, String)
 renderFixture (name, title) =
-  let blocks = generateBlogLink ("/blog/2026/example", (title, "Gwern", "2026-12-07", "", [], [], ""), "https://example.org/original")
+  let blocks = generateBlogLink ("/blog/2026/example", (T.pack title, "Gwern", "2026-12-07", "", [], [], ""), "https://example.org/original")
       document = Pandoc nullMeta blocks
       label = query rawHTML document
       result = runPure $ do

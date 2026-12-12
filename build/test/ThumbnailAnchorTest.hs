@@ -7,6 +7,7 @@ import Data.Aeson (Value(Object), encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as B
 import Data.List (isInfixOf)
 import qualified Data.Map.Strict as M
+import qualified Data.Text as T
 import Hakyll
 import System.Directory (createDirectoryIfMissing)
 import System.Environment (withArgs)
@@ -26,8 +27,8 @@ run :: (Metadata -> FilePath -> IO ()) -> (String -> Context String) -> IO ()
 run validate dimensions = do
   let original = "/doc/ai/nn/fully-connected/2021-power-poster.png"
       item = ("Poster", "OpenAI", "2021", "", [], [], "")
-      metadata = M.singleton (original ++ "#openai") item
-      (selected, _) = lookupFallback metadata original
+      metadata = M.singleton (T.pack (original ++ "#openai")) item
+      selected = T.unpack $ fst $ lookupFallback metadata (T.pack original)
       cases = [("plain", original, "2", "3"),
                ("affiliation", selected, "2", "3"),
                ("arbitrary", original ++ "#figure-1", "2", "3"),
@@ -76,10 +77,10 @@ run validate dimensions = do
        "<meta property=\"og:image:alt\" content=\"Poster\">",
        "<meta property=\"gwern:thumbnail:css-classes\" content=\"\">",
        "</head><body><div class=\"abstract\"><p>Fixture abstract.</p></div></body></html>"]
-    let override = M.singleton url ("", "", "", "", [("invert","True")], [], "")
+    let override = M.singleton (T.pack url) ("", "", "", "", [("invert","True")], [], "")
     annotation <- Gwernnet.gwern override "/thumbnail-regression"
     case annotation of
-      Right (_,(_,_,_,_,_,_,body)) -> case [attrs | TagOpen "img" attrs <- parseTags body] of
+      Right (_,(_,_,_,_,_,_,body)) -> case [attrs | TagOpen "img" attrs <- parseTags (T.unpack body)] of
         [attrs] -> do
           check (name ++ ": scraped src retains fragment/encoding") $ lookup "src" attrs == Just url
           check (name ++ ": scraped dimensions") $

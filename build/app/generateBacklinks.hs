@@ -91,7 +91,7 @@ generate full = do
   -- An existing file with no outgoing links still owns its public route. Only
   -- a missing listed file should lose its entry in the source manifest.
   let files = M.union (M.fromList $ catMaybes changes) (M.withoutKeys previous $ S.fromList fs)
-      annotations = concat [parseAnnotationForLinks (T.pack url) item | (url,item) <- M.toList md]
+      annotations = concat [parseAnnotationForLinks url item | (url,item) <- M.toList md]
       exact = full || cached || M.null old
       touched = S.fromList [url | file <- fs, url <- [sourcePath (T.pack file), fileSourcePath file]]
       -- The old reverse DB doesn't identify whether a local page/HTML edge was
@@ -153,7 +153,7 @@ generate full = do
 
 backlinkNames :: T.Text -> [FilePath]
 backlinkNames key =
-  [ fst $ getBackLink (T.unpack key)
+  [ fst $ getBackLink key
   , take 274 $ "metadata/annotation/backlink/" ++ urlEncode (T.unpack key) ++ ".html"
   ]
 
@@ -208,11 +208,11 @@ generateCaller md _ (caller, callers) =
      callerDatesTitles = map (\url -> let u = if isCallerPage url then T.takeWhile (/='#') url else url
                                           filepathTitle = if T.head u == '/' then "<code>" `T.append` T.tail u `T.append`  "</code>" else u
                                       in
-                               case M.lookup (T.unpack u) md of
+                               case M.lookup u md of
                                 Nothing                -> ("",filepathTitle,url)
                                 Just ("",_,"",_,_,_,_) -> ("",filepathTitle,url)
                                 Just ("",_,_,_,_,_,_)  -> ("",filepathTitle,url)
-                                Just (t,_,dtc,_,_,_,_) -> (dtc,T.pack t,    url)
+                                Just (t,_,dtc,_,_,_,_) -> (dtc,t,    url)
                              )
                     callers
      -- a backlink can be triggered by an ordinary link, or it can be triggered by an *author* metadata field which gets turned into a link; if the latter is the case, the backlink means that an annotation was written by the author, and we are creating an author bibliography.
@@ -222,7 +222,7 @@ generateCaller md _ (caller, callers) =
   in generateCallerSublist md selfIdent False callerDatesTitlesAuthored ++
      generateCallerSublist md selfIdent True  callerDatesTitlesAuthoredNot
 
-generateCallerSublist :: Metadata -> T.Text -> Bool -> [(String,  -- date-created
+generateCallerSublist :: Metadata -> T.Text -> Bool -> [(T.Text,  -- date-created
                                                          T.Text,  -- formatted title
                                                          T.Text)] -- URL
                       -> [[Block]]
@@ -259,17 +259,17 @@ generateCallerSublist md selfIdent backlinkContextP titles =
        in content
 
 -- TODO: This is very clumsy. There ought to be a better way to check for authorship than compiling & extracting URLs. But I'm not confident in matching on title either... We only have the caller URL here, not the original anchor text. Do we want to allow the author DB to be *bi-directional*? That would mean we couldn't procedurally-generate author URLs.
-filterIfAuthored :: Metadata -> T.Text -> [(String,T.Text,T.Text)] -> [(String,T.Text,T.Text)]
-filterIfAuthored md caller = filter (\(_,_,url) -> f (T.unpack url))
-   where f u = case M.lookup (if isCallerPage (T.pack u) then takeWhile (/='#') u else u) md of
+filterIfAuthored :: Metadata -> T.Text -> [(T.Text,T.Text,T.Text)] -> [(T.Text,T.Text,T.Text)]
+filterIfAuthored md caller = filter (\(_,_,url) -> f url)
+   where f u = case M.lookup (if isCallerPage u then T.takeWhile (/='#') u else u) md of
                  Nothing -> False
-                 Just (_,authors,_,_,_,_,_) -> caller `elem` map (\(a,_,_) -> a) (concatMap Query.extractURL $ Metadata.Author.authorsLinkify (T.pack authors))
+                 Just (_,authors,_,_,_,_,_) -> caller `elem` map (\(a,_,_) -> a) (concatMap Query.extractURL $ Metadata.Author.authorsLinkify authors)
 
 parseAnnotationForLinks :: T.Text -> MetadataItem -> [(T.Text,T.Text)]
 parseAnnotationForLinks caller (_,aut,_,_,_,_,abstract) =
   let source = sourcePath caller
-      authorURLs = authorsLinkifyAndExtractURLs (T.pack aut)
-      targets = map fst $ extractLinkIDsWith backLinksNot source (parseMarkdownOrHTML False $ T.pack abstract)
+      authorURLs = authorsLinkifyAndExtractURLs aut
+      targets = map fst $ extractLinkIDsWith backLinksNot source (parseMarkdownOrHTML False abstract)
   in mapMaybe (backlinkEdge source) (authorURLs ++ targets)
 
 parseFileForLinks :: Bool -> FilePath -> IO [(T.Text,T.Text)]

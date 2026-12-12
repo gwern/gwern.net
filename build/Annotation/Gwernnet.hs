@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Annotation.Gwernnet where
 
 import Control.Monad (when)
@@ -16,10 +17,10 @@ import Text.Regex.TDFA ((=~))
 import Annotation.PDF (pdf)
 import Image (imageMagickDimensions, imageInversionClasses, thumbnailFilePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
-import Metadata.Format (checkURLS, cleanAbstractsHTMLS, sectionAnonymousRegex, footnoteRegex)
-import Metadata.Author (cleanAuthorsS)
-import Metadata.Date (isDateS)
-import Utils (anyInfix, anySuffix, anyPrefix, printGreen, printRed, replace, replaceMany, sed, split, trim, delete) -- safeHtmlWriterOptions, sedMany
+import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
+import Metadata.Author (cleanAuthors)
+import Metadata.Date (isDate)
+import Utils (anyInfix, anySuffix, anyPrefix, printGreen, printRed, replace, replaceMany, sed, split, trim, delete, deleteT) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
@@ -51,9 +52,10 @@ findDivContent html = renderTags <$> extractDivContents 0 (parseTags html)
 gwern :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 gwern _ "/doc/index" = gwerntoplevelDocAbstract -- special-case ToC generation of all subdirectories for a one-stop shop
 gwern _ "doc/index"  = gwerntoplevelDocAbstract
-gwern md p
+-- NOTE: the HTML scraping below works on `String` (TagSoup tags of a downloaded page); the metadata fields are packed as they are extracted.
+gwern md path
         | p == "/" || p == "" = return (Left Permanent)
-        | ext == ".pdf"  = pdf md p
+        | ext == ".pdf"  = pdf md path
         -- skip potentially very large archives or files which cannot be parsed as HTML later on
         -- REMINDER: add new formats to LinkIcon!
         -- TODO: figure out somewhere sensible to factor out all the redundant lists of file extensions.
@@ -80,7 +82,7 @@ gwern md p
             do let p' = sed "^/" "" $ delete "https://gwern.net/" p
                let indexP = "doc/" `isPrefixOf` p' && "/index" `isInfixOf` p'
                printGreen p'
-               checkURLS p
+               checkURL path
                (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--silent", "--max-filesize", "100000000", "https://gwern.net/"++p', "--user-agent", "gwern+gwernscraping@gwern.net"] -- we strip `--location` because we do *not* want to follow redirects. Redirects creating duplicate annotations is a problem.
                case status of
                  ExitFailure _ -> printRed ("Gwern.net download failed: " ++ p) >> return (Left Permanent)
@@ -89,17 +91,17 @@ gwern md p
                         let b = U.toString bs
                         let f = parseTags b
                         let metas = filter (isTagOpenName "meta") f
-                        let title = cleanAbstractsHTMLS $ concatMap safeTitle metas
-                        let date = let dateTmp = concatMap safeDateIssued metas
-                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDateS dateTmp) then "" else dateTmp
+                        let title = cleanAbstractsHTML $ T.pack $ concatMap safeTitle metas
+                        let date = let dateTmp = T.pack $ concatMap safeDateIssued metas
+                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then "" else dateTmp
                         -- GTX field 5 intentionally tracks page modification, not annotation addition, for Gwern.net pages.
                         -- Keep this separate from the first-public-release date above; see GTX.hs for the source-dependent semantics.
-                        let dateModified = let dateTmp = concatMap safeDateModified metas
-                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDateS dateTmp) then date else dateTmp
+                        let dateModified = let dateTmp = T.pack $ concatMap safeDateModified metas
+                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then date else dateTmp
                         let description = concatMap safeDescription metas
                         let keywordTags = if "#" `isInfixOf` p then [] else
                                             concatMap safeKeywords metas
-                        let author = cleanAuthorsS $ concatMap safeAuthor metas
+                        let author = cleanAuthors $ T.pack $ concatMap safeAuthor metas
                         let author' = if indexP then "" else author
                         let thumbnail = if not (any filterThumbnail metas) then "" else
                                           safeContent $ head $ filter filterThumbnail metas
@@ -127,15 +129,17 @@ gwern md p
 
                         let (sectTitle,gabstract) = gwernAbstract ("/index" `isSuffixOf` p' || "newsletter/" `isPrefixOf` p') p' description toc' f
 
-                        let title' = if null sectTitle then title else title ++ " § " ++ sectTitle
+                        let title' = if null sectTitle then title else title <> " § " <> T.pack sectTitle
 
                         let combinedAnnotation = (if "</figure>" `isInfixOf` gabstract || "<img>" `isInfixOf` gabstract || null gabstract then "" else thumbnailFigure) ++ -- some pages like /question have an image inside the abstract; preserve that if it's there
                                                  gabstract
 
                         if gabstract == "404 Not Found Error: no page by this name!" || title' == "404 Not Found" || (null keywordTags && null gabstract) then
                           return (Left Permanent) -- NOTE: special-case: if a new essay or a tag hasn't been uploaded yet, make a stub entry; the stub entry will eventually be updated via a `updateGwernEntries` scrape. (A Temporary error has the drawback that it throws changeTag.hs into an infinite loop as it keeps trying to fix the temporary error.)
-                          else return $ Right (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation))
+                          else return $ Right (path, (title', author', date, dateModified, doi, map T.pack keywordTags, T.pack combinedAnnotation))
         where
+          p :: String
+          p = T.unpack path
           ext :: String
           ext =  map toLower $ delete "." $ takeExtension $ takeWhile (/='#') p
 
@@ -175,8 +179,8 @@ gwern md p
 -- skip the complex gwernAbstract logic: /doc/index is special because it has only subdirectories, is not tagged, and is the entry point. We just generate the ToC directly from a recursive tree of subdirectories with 'index.md' entries:
 gwerntoplevelDocAbstract :: IO (Either Failure (Path, MetadataItem))
 gwerntoplevelDocAbstract = do allDirs <- listTagDirectoriesAll ["doc/"]
-                              let allDirLinks = unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" ++ d ++ "\">" ++ T.unpack (abbreviateTag (T.pack (delete "/doc/" $ takeDirectory d))) ++ "</a></li>") allDirs
-                              return $ Right ("/doc/index", ("doc tag","N/A","","",[],[],"<p>Bibliography for tag <em>doc</em>, most recent first: " ++ show (length allDirs) ++ " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" ++ allDirLinks ++ "</ul> </div>"))
+                              let allDirLinks = unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" ++ d ++ "\">" ++ T.unpack (abbreviateTag (deleteT "/doc/" $ T.pack $ takeDirectory d)) ++ "</a></li>") allDirs
+                              return $ Right ("/doc/index", ("doc tag","N/A","","",[],[], T.pack $ "<p>Bibliography for tag <em>doc</em>, most recent first: " ++ show (length allDirs) ++ " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" ++ allDirLinks ++ "</ul> </div>"))
 
 gwernAbstract :: Bool -> String -> String -> String -> [Tag String] -> (String,String)
 gwernAbstract _ p' description toc f =

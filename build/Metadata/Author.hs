@@ -272,8 +272,8 @@ authorBrowseTopN :: Metadata -> Int -> IO ()
 authorBrowseTopN md n = do let mdl = M.toList md
                            bldb <- BL.readBacklinksDB
                            let bldbN = M.map (length . concatMap snd) bldb
-                           let urlAuthorList = concatMap (\(u,(_,aut,_,_,_,_,_)) -> zip (repeat u) (if null aut then [] else T.splitOn ", " (T.pack aut))) mdl
-                           let weightedList = map (\(u,a) -> (u, a, 1 + fromMaybe 0 (M.lookup (T.pack u) bldbN))) urlAuthorList
+                           let urlAuthorList = concatMap (\(u,(_,aut,_,_,_,_,_)) -> zip (repeat u) (if T.null aut then [] else T.splitOn ", " aut)) mdl
+                           let weightedList = map (\(u,a) -> (u, a, 1 + fromMaybe 0 (M.lookup u bldbN))) urlAuthorList
                            let unweightedList = concatMap (\(_,a,n') -> replicate n' a) weightedList
                            let authorsTop = take n $ map snd $ authorPrioritize unweightedList
                            authorBrowseSearchEngines authorsTop
@@ -301,9 +301,3 @@ cleanAuthorsS           = viaText cleanAuthors
 authorsCanonicalizeS    = viaText authorsCanonicalize
 authorsTruncateStringS  = viaText authorsTruncateString
 extractTwitterUsernameS = viaText extractTwitterUsername
-isAuthorS :: String -> Bool
-isAuthorS = isAuthor . T.pack
-authorCollapseS :: String -> [Inline]
-authorCollapseS = authorCollapse . T.pack
-authorsUnknownPrintS :: String -> IO ()
-authorsUnknownPrintS = authorsUnknownPrint . T.pack

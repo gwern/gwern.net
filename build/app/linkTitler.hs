@@ -37,9 +37,9 @@ import qualified Data.Text as T (append, replace, pack, unpack, Text)
 
 import LinkID (authorsToCite)
 import LinkMetadata (walkAndUpdateLinkMetadata, readLinkMetadataSlow)
-import LinkMetadataTypes (Metadata, MetadataItem)
+import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (printGreen, writeUpdatedFile, replace, deleteMany)
+import Utils (printGreen, writeUpdatedFile, deleteMany)
 
 main :: IO ()
 main = do md <- readLinkMetadataSlow
@@ -65,19 +65,18 @@ addTitlesToFile md filepath = do
 
  let titled = filter (\(u',t'') -> not (u' == "" || t'' == "")) $
                         map (\(u,t') ->
-                         case M.lookup (T.unpack u) md of
+                         case M.lookup u md of
                            Nothing                 -> ("","")
                            Just ("",_,_,_,_,_,_)   -> ("","")
                            Just (_, "",_,_,_,_,_)  -> ("","")
                            Just (_,  _,"",_,_,_,_) -> ("","")
                            Just (t,aut,dt,_,_,_,_) ->
-                             if T.pack t == t' ||
-                                textSimplifier (T.pack t) == textSimplifier t'
+                             if t == t' ||
+                                textSimplifier t == textSimplifier t'
                              then ("","") else
-                               let authorCite = authorsToCite (T.unpack u) aut dt in
-                                 (u, T.pack $
-                                     if textSimplifier t' == textSimplifier (T.pack authorCite) then t
-                                     else "‘" ++ replace "\"" "'" (replace "’’" "’" t) ++ "’, " ++ authorCite)
+                               let authorCite = authorsToCite u aut dt in
+                                 (u, if textSimplifier t' == textSimplifier authorCite then t
+                                     else "‘" <> T.replace "\"" "'" (T.replace "’’" "’" t) <> "’, " <> authorCite)
                       ) untitled :: [(T.Text, T.Text)]
 
  let updatedFile = foldr (\(url,titleNew) text -> T.replace (url `T.append` ")") -- TODO: `replaceCheckedT`
@@ -89,34 +88,33 @@ addTitlesToFile md filepath = do
  return ()
 
 -- TODO: refactor; most of this is redundant
-addTitlesToHTML :: Metadata -> (String,MetadataItem) -> IO (String,MetadataItem)
+addTitlesToHTML :: Metadata -> (Path,MetadataItem) -> IO (Path,MetadataItem)
 addTitlesToHTML md (path,(title,author,date,dc,kvs,tags,abstract))
-  = let pandoc = parseMarkdownOrHTML False (T.pack abstract)
+  = let pandoc = parseMarkdownOrHTML False abstract
         links = M.toList $ M.fromListWith (++) $ extractURLsAndAnchorTooltips pandoc
 
         untitled = map (\(u,titles') -> (u, head titles')) $
                    filter (\(_,titles) -> length titles == 1) links :: [(T.Text, T.Text)]
 
         titled = filter (\(u',t'') -> not (u' == "" || t'' == "")) $
-                           map (\(u,t') -> case M.lookup (T.unpack u) md of
+                           map (\(u,t') -> case M.lookup u md of
                          Nothing -> ("","")
                          Just ("",  _,_, _,_,_,_) -> ("","")
                          Just (_,  "",_, _,_,_,_) -> ("","")
                          Just (_,   _,"",_,_,_,_) -> ("","")
-                         Just (t, aut,dt,_,_,_,_) -> if T.pack t == t' ||
-                                                     textSimplifier (T.pack t) == textSimplifier t'
+                         Just (t, aut,dt,_,_,_,_) -> if t == t' ||
+                                                     textSimplifier t == textSimplifier t'
                                                   then ("","") else
-                                                    let authorCite = authorsToCite (T.unpack u) aut dt in
-                                                      (u, T.pack $
-                                                        if textSimplifier t' == textSimplifier (T.pack authorCite) then ""
-                                                        else "‘" ++ replace "\"" "'" t ++ "’, " ++ authorCite)
+                                                    let authorCite = authorsToCite u aut dt in
+                                                      (u, if textSimplifier t' == textSimplifier authorCite then ""
+                                                        else "‘" <> T.replace "\"" "'" t <> "’, " <> authorCite)
                          ) untitled :: [(T.Text, T.Text)]
 
         updatedAbstract = foldr (\(url,titleNew) text -> T.replace (url `T.append` "\"") -- TODO: `replaceCheckedT`
                                                                (url `T.append` "\" title=\"" `T.append` titleNew `T.append` "\"")
                                                                text)
-                       (T.pack abstract) titled
-    in return (path,(title,author,date,dc,kvs,tags,T.unpack updatedAbstract))
+                       abstract titled
+    in return (path,(title,author,date,dc,kvs,tags,updatedAbstract))
 
 -- simplify a title as much as possible to find similar title/anchor pairs to skip rewriting:
 textSimplifier :: T.Text -> T.Text

@@ -112,7 +112,7 @@ import Data.List (sort)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (drop, lines, splitOn, pack, strip, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (drop, filter, head, last, lines, null, splitOn, pack, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 
 import Text.Show.Pretty (ppShow)
@@ -124,7 +124,7 @@ import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithD
 import Metadata.Edit (parseNakedKV)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
-import Utils (sed, printGreen, printRed, replace, writeUpdatedFile, viaText)
+import Utils (sedT, printGreen, printRed, replaceT, writeUpdatedFile)
 import LinkID (isValidID)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
@@ -166,17 +166,14 @@ readGTXSlow path = do C.cd
                       results' <- mapM fixDate results
                       validateGTXPaths path results'
                       return results'
-     where -- NOTE: the cleanup functions are `Text`, the fields still `String` (#24): each field is packed once, cleaned, & unpacked once.
-           postprocessing :: S.Set T.Text -> [T.Text] -> ((FilePath, MetadataItem) -> (FilePath, MetadataItem))
+     where postprocessing :: S.Set T.Text -> [T.Text] -> ((Path, MetadataItem) -> (Path, MetadataItem))
            postprocessing allTagsSet' allTags' (u, (t, a, d, dc, kvs, ts, s)) =
-             let u'  = T.pack u
-                 ts' = map T.pack ts
-             in (stripUnicodeWhitespace u,
-                  (reformatTitle t, T.unpack (authorsCanonicalize (cleanAuthors (T.pack a))), T.unpack (guessDateFromLocalSchema u' (T.pack d)), dc, sort kvs,
-                   map T.unpack $ uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts' allTags' tg) $ pages2Tags u' $ tag2TagsWithDefault u' (T.unwords ts'), s))
-           stripUnicodeWhitespace, reformatTitle :: String -> String
-           stripUnicodeWhitespace = replace "⁄" "/" . filter (not . isSpace)
-           reformatTitle = sed "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).
+                (stripUnicodeWhitespace u,
+                  (reformatTitle t, authorsCanonicalize (cleanAuthors a), guessDateFromLocalSchema u d, dc, sort kvs,
+                   uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts allTags' tg) $ pages2Tags u $ tag2TagsWithDefault u (T.unwords ts), s))
+           stripUnicodeWhitespace, reformatTitle :: T.Text -> T.Text
+           stripUnicodeWhitespace = replaceT "⁄" "/" . T.filter (not . isSpace)
+           reformatTitle = sedT "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).
 
 validateGTXPaths :: FilePath -> MetadataList -> IO ()
 validateGTXPaths source xs =
@@ -193,11 +190,11 @@ validateGTXPaths source xs =
 
 fixDate :: (Path, MetadataItem) -> IO (Path, MetadataItem)
 fixDate x@(_,(_,_,"",_,_,_,_))             = return x
-fixDate x@(p,(t,a,d,dd,doi,tags,abstract)) = if isDate (T.pack d) then return x else
-              do d' <- guessDateFromString (T.pack (d ++ ", " ++ p ++ ", \"" ++ t ++ "\" by " ++ a))
+fixDate x@(p,(t,a,d,dd,doi,tags,abstract)) = if isDate d then return x else
+              do d' <- guessDateFromString (d <> ", " <> p <> ", \"" <> t <> "\" by " <> a)
                  if d' == "" then return x else
-                   if isDate d' then return (p,(t,a,T.unpack d',dd,doi,tags,abstract))
-                   else error $ "GTX.readGTXSlow.fixDate: attempted to parse a malformed date but the result was also malformed; original 'date': " ++ d ++ "; parsed 'date': " ++ T.unpack d' ++ "; original metadata item: " ++ show x
+                   if isDate d' then return (p,(t,a,d',dd,doi,tags,abstract))
+                   else error $ "GTX.readGTXSlow.fixDate: attempted to parse a malformed date but the result was also malformed; original 'date': " ++ T.unpack d ++ "; parsed 'date': " ++ T.unpack d' ++ "; original metadata item: " ++ show x
 
 parseGTX :: T.Text -> MetadataList
 parseGTX = parseGTXWith id
@@ -211,14 +208,14 @@ parseGTXWith cleanAuthor content =
                    in filter (\(f,_) -> f /= "---") sublists' -- guard against off-by-one & misparsing
 
 tupleize :: (T.Text -> T.Text) -> [T.Text] -> (Path, MetadataItem)
-tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (T.unpack f,
-                                        (T.unpack t,
-                                         T.unpack (cleanAuthor a),
-                                         T.unpack d,
-                                         T.unpack dc,
-                                         doiOrIDorKV x $ T.unpack kvs,
-                                         nubOrd $ map T.unpack $ T.words tags,
-                                         if abstract==[""] then "" else T.unpack $ T.unlines abstract))
+tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
+                                        (t,
+                                         cleanAuthor a,
+                                         d,
+                                         dc,
+                                         doiOrIDorKV x kvs,
+                                         nubOrd $ T.words tags,
+                                         if abstract==[""] then "" else T.unlines abstract))
 tupleize _ [] = error   "GTX.tuplize: empty list"
 tupleize _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
 
@@ -230,29 +227,29 @@ writeGTX f ml = do today <- C.todayDayString -- fill missing added/modified date
 untupleize :: String -> (Path, MetadataItem) -> [T.Text]
 untupleize today (f, (t, aut, d, dc, kvs, tags, abstract)) =
   map T.strip           ["---"
-                         , T.pack f
-                         , T.pack t
-                         , authorsCanonicalize (T.pack aut)
-                         , T.pack d
-                         , T.pack $ if null dc then today else dc
-                         , T.pack $ if null kvs then "" else show $ nubOrd kvs
-                         , T.pack $ unwords tags
-                         , T.pack abstract
+                         , f
+                         , t
+                         , authorsCanonicalize aut
+                         , d
+                         , if T.null dc then T.pack today else dc
+                         , if null kvs then "" else T.pack $ show $ nubOrd kvs
+                         , T.unwords tags
+                         , abstract
                          ]
 
-doiOrIDorKV :: [T.Text] -> String -> [(String,String)]
+doiOrIDorKV :: [T.Text] -> T.Text -> [(T.Text,T.Text)]
 doiOrIDorKV mi s
              | s == ""       = []
              | s == "[]"     = []
-             | s == "[\"\"]" || s == "[(\"\",\"\")]"    = error $ "GTX.doiOrIDorKV: key-value parsing failed, empty KV? Input was: " ++ s ++ " : " ++ show mi
-             | head s == '[' = if last s == ']'
-                               then validateKVList (read s)
-                               else error $ "GTX.doiOrIDorKV: key-value parsing failed, field started with '[' like a valid KV, but did not end with ']' like it must. Input was: " ++ s ++ " : " ++ show mi
-             | otherwise     = case parseNakedKV s of
+             | s == "[\"\"]" || s == "[(\"\",\"\")]"    = error $ "GTX.doiOrIDorKV: key-value parsing failed, empty KV? Input was: " ++ T.unpack s ++ " : " ++ show mi
+             | T.head s == '[' = if T.last s == ']'
+                               then validateKVList (read (T.unpack s))
+                               else error $ "GTX.doiOrIDorKV: key-value parsing failed, field started with '[' like a valid KV, but did not end with ']' like it must. Input was: " ++ T.unpack s ++ " : " ++ show mi
+             | otherwise     = case parseNakedKV (T.unpack s) of
                                  Left message -> error $ "GTX.doiOrIDorKV: " ++ message ++ " : " ++ show mi
-                                 Right kvs -> validateKVList kvs
+                                 Right kvs -> validateKVList $ map (\(k,v) -> (T.pack k, T.pack v)) kvs
   where
-    validateKVList :: [(String, String)] -> [(String, String)]
+    validateKVList :: [(T.Text, T.Text)] -> [(T.Text, T.Text)]
     validateKVList kvs =
       let idKVs = filter (\(k, _) -> k == "id") kvs
           invalidIDs = filter (\(_, v) -> not (isValidID v)) idKVs
@@ -261,7 +258,7 @@ doiOrIDorKV mi s
          else error $ "GTX.doiOrIDorKV: invalid ID in key-value list: " ++ show invalidIDs ++ " : " ++ show mi
 
 -- Clean the auto.gtx cache by sorting/deduplicating; not a merger for curated GTX records (see format documentation above).
-rewriteLinkMetadata :: MetadataList -> MetadataList -> Path -> IO ()
+rewriteLinkMetadata :: MetadataList -> MetadataList -> FilePath -> IO ()
 rewriteLinkMetadata half full gtx
   = do old <- readGTXFast gtx
        -- de-duplicate by removing anything in auto.gtx which has been promoted to full/half:
@@ -270,13 +267,13 @@ rewriteLinkMetadata half full gtx
        let betterURLs = S.fromList (halfURLs ++ fullURLs)
        let old' = filter (\(p,_) -> p `S.notMember` betterURLs) old
        let new = M.fromList old' :: Metadata -- NOTE: constructing a Map data structure automatically sorts/dedupes
-       let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = viaText tag2Default a in (a,(b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
+       let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a,(b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
                      M.toList new
        writeGTX gtx newGTX
 
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
-appendLinkMetadata l i@(t,a,d,dc,kvs,ts,abst) = do printGreen (l ++ " : " ++ ppShow i)
+appendLinkMetadata l i@(t,a,d,dc,kvs,ts,abst) = do printGreen (T.unpack l ++ " : " ++ ppShow i)
                                                    overnight <- C.lateNight
                                                    -- in comparison to `writeGTX`, entries generated using `appendLinkMetadata` have usually been found by compiling the site, which means, given slowness of compilation, they may well have been added the previous day, or day before that;
                                                    -- if we are running after midnight, assume all new links are from the *previous* day:

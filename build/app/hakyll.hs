@@ -15,7 +15,7 @@ Demo command (for the full script, with all static checks & generation & optimiz
 
 import Control.Monad (when, unless, (<=<))
 import Data.Char (toLower)
-import Data.List (intercalate, isInfixOf, isPrefixOf, isSuffixOf, group, sort)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup)
 import Data.Maybe (isNothing, fromMaybe)
 import System.Environment (getArgs, withArgs, lookupEnv)
@@ -36,7 +36,7 @@ import Network.HTTP (urlEncode)
 import System.IO.Unsafe (unsafePerformIO)
 import System.Directory (doesFileExist, createFileLink)
 
-import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip)
+import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip, Text, intercalate)
 
 -- local custom modules:
 import Image (imageMagickDimensions, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, thumbnailFilePath)
@@ -310,10 +310,10 @@ defaultCssExtension = "dropcaps-de-zs"
 pageCreatedRecentlyClass :: String
 pageCreatedRecentlyClass = "page-created-recently"
 
-lookupTags :: Metadata -> Item a -> Compiler (Maybe [String])
+lookupTags :: Metadata -> Item a -> Compiler (Maybe [T.Text])
 lookupTags m item = do
   let path = "/" ++ delete ".md" (toFilePath $ itemIdentifier item)
-  case M.lookup path m of
+  case M.lookup (T.pack path) m of
     Nothing                 -> return Nothing
     Just (_,_,_,_,_,tags,_) -> return $ Just tags
 
@@ -324,7 +324,7 @@ fieldsTagHTML m = field "tagsHTML" $ \item -> do
     Nothing   -> return "" -- noResult "no tag field"
     Just []   -> return ""
     Just [""] -> return ""
-    Just tags -> case runPure $ writeHtml5String safeHtmlWriterOptions (Pandoc nullMeta [tagsToLinksDiv $ map T.pack tags]) of
+    Just tags -> case runPure $ writeHtml5String safeHtmlWriterOptions (Pandoc nullMeta [tagsToLinksDiv tags]) of
                    Left e -> error ("Failed to compile tags to HTML fragment: " ++ show item ++ show tags ++ show e)
                    Right html -> return (T.unpack html)
 
@@ -333,13 +333,13 @@ fieldsTagPlain m = field "tags-plain" $ \item -> do
     maybeTags <- lookupTags m item
     case maybeTags of
       Nothing -> return "" -- noResult "no tag field"
-      Just tags -> return $ escapeHtml $ intercalate ", " tags
+      Just tags -> return $ escapeHtml $ T.unpack $ T.intercalate ", " tags
 
 -- should backlinks be in the metadata? We skip backlinks for newsletters & indexes (excluded from the backlink generation process as well) due to lack of any value of looking for backlinks to hose.
 -- HACK: uses unsafePerformIO. Not sure how to check up front without IO... Read the backlinks DB and thread it all the way through `postCtx`, and `main`?
-check :: (String -> Bool) -> (String -> IO (String, String)) -> Item a -> Bool
+check :: (String -> Bool) -> (T.Text -> IO (String, String)) -> Item a -> Bool
 check filterfunc checkfunc i = unsafePerformIO $ do let p = pageIdentifierToPath i
-                                                    (_,path) <- checkfunc p
+                                                    (_,path) <- checkfunc (T.pack p)
                                                     return $ path /= "" && filterfunc p
 notNewsletterOrIndex :: String -> Bool
 notNewsletterOrIndex p = not ("newsletter/" `isInfixOf` p || "index" `isSuffixOf` p)

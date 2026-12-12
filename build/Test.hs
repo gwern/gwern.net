@@ -9,7 +9,7 @@ import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
 import Text.Read (readMaybe)
-import qualified Data.Text as T (all, filter, null, unpack, elem, head, pack, Text)
+import qualified Data.Text as T (all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -21,8 +21,8 @@ import Network.URI (parseURIReference, uriPath, uriScheme)
 import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
-import Metadata.Date (isDateS, dateRangeDurationTestCasesTestsuite)
-import Utils (intersectOrd, printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode, rewriteOrderDependence, replaceT, replaceMany, replaceManyT, sed, sedT, sedMany, sedManyT, deleteMixedManyT, rulesLongestFirst)
+import Metadata.Date (isDate, isDateS, dateRangeDurationTestCasesTestsuite)
+import Utils (intersectOrd, printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode, rewriteOrderDependence, replaceT, replaceManyT, sedT, sedManyT, deleteMixedManyT, rulesLongestFirst)
 import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
@@ -144,12 +144,12 @@ these pure checks and reports roughly how many config entries were inspected. Fa
 during evaluation with their own error messages; callers should not interpret the numeric value
 as a pass/fail result. -}
 testConfigs :: Int
-testConfigs = sum $ map length [ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
+testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
                                  isUniqueList Config.GenerateSimilar.blackListURLs
-                               , isUniqueList Config.LinkArchive.whiteListMatchesFixed
-                               , isUniqueList Config.LinkID.affiliationAnchors
                                ] ++ -- String
                                map length [isUniqueList Config.LinkIcon.prioritizeLinkIconBlackList
+                                           , isUniqueList Config.LinkArchive.whiteListMatchesFixed
+                                           , isUniqueList Config.LinkID.affiliationAnchors
                                            , isUniqueList Config.Metadata.Format.filterMetaBadSubstrings, isUniqueList Config.Metadata.Format.filterMetaBadWholes
                                            , isUniqueList Config.Tags.shortTagBlacklist
                                            , isUniqueList Config.Typography.surnameFalsePositivesWhiteList
@@ -186,7 +186,7 @@ testConfigs = sum $ map length [ensure "Test.GenerateSimilar.blackListURLs" "isU
               , length $ ensure "Test.linkIDOverrides" "HTML identifier lambda" (\(_,ident) -> -- NOTE: HTML identifiers *must* start with `[a-zA-Z]`, and not numbers or periods etc.; they must not contain periods for CSS/JS compatibility
                                                                                         let ident' = T.unpack ident in '.' `notElem` ident' && isAlpha (head ident'))
                 Config.LinkID.linkIDOverrides
-               , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAny u && not (isURLT ident)) Config.LinkID.linkIDOverrides
+               , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAnyT u && not (isURLT ident)) Config.LinkID.linkIDOverrides
                , length Metadata.Author.authorDB
                , testAuthorCanonicalization
               , length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsFixedRewrites, length $ isUniqueKeys Config.Misc.cycleTestCases, length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsRegexps, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpBefore, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpAfter, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteFixed, length $ isUniqueKeys Config.Metadata.Author.extractTwitterUsernameTestSuite
@@ -208,21 +208,21 @@ testConfigs = sum $ map length [ensure "Test.GenerateSimilar.blackListURLs" "isU
               , length $ isCycleLess Config.Metadata.Author.canonicals, length $ isCycleLess Config.Metadata.Author.authorLink
               , length $ map fst Config.Metadata.Author.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
               , length $ isUniqueList Config.Metadata.Title.badStrings, length $ isUniqueList Config.Metadata.Title.stringDelete, length $ isUniqueKeys Config.Metadata.Title.stringReplace
-              , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAny Config.Paragraph.whitelist
+              , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAnyT Config.Paragraph.whitelist
               , length $ isUniqueList Config.LinkMetadata.badDOISubstrings
               , length $ isUniqueList Config.LinkMetadata.allowedNonHttpURLPrefixes
               , length $ isUniqueList Config.LinkMetadata.uriValidationExemptInfixes
               , length $ isUniqueList Config.LinkMetadata.ignoredMalformedURLPrefixes
               , length $ isUniqueList Config.LinkMetadata.badAuthorSubstrings
               , length $ isUniqueList Config.LinkMetadata.duplicateAffiliationWhitelist
-              , length $ ensure "Config.LinkMetadata.allowedNonHttpURLPrefixes" "looks like a URI scheme/prefix" (\p -> ":" `isInfixOf` p) Config.LinkMetadata.allowedNonHttpURLPrefixes
+              , length $ ensure "Config.LinkMetadata.allowedNonHttpURLPrefixes" "looks like a URI scheme/prefix" (\p -> ":" `T.isInfixOf` p) Config.LinkMetadata.allowedNonHttpURLPrefixes
               , length $ isUniqueList Config.LinkMetadata.documentPreviewableExtensions
               , length $ isUniqueList Config.LinkMetadata.codePreviewableExtensions
               , length $ isUniqueList Config.LinkMetadata.fileViewableExtensions
               , length $ isUniqueList Config.LinkMetadata.positiveAnnotationClasses
               , length $ isUniqueList Config.LinkMetadata.annotationClasses
-              , length $ ensure "documentPreviewableExtensions" "leading dot" (isPrefixOf ".") Config.LinkMetadata.documentPreviewableExtensions
-              , length $ ensure "codePreviewableExtensions" "leading dot" (isPrefixOf ".") Config.LinkMetadata.codePreviewableExtensions
+              , length $ ensure "documentPreviewableExtensions" "leading dot" (T.isPrefixOf ".") Config.LinkMetadata.documentPreviewableExtensions
+              , length $ ensure "codePreviewableExtensions" "leading dot" (T.isPrefixOf ".") Config.LinkMetadata.codePreviewableExtensions
               ] ++
               [sum $ map length [ ensure "goodDomainsSimple" "isDomainT" isDomainT Config.LinkLive.goodDomainsSimple
                                 , ensure "goodDomainsSub"    "isDomainT" isDomainT Config.LinkLive.goodDomainsSub
@@ -270,8 +270,8 @@ completionProgressExpected status progress =
 -- is registered as one or the other: so a new rule list cannot be added without deciding which it is.
 
 -- (name, order-dependence violations on the test inputs); an empty list of violations is a pass.
-rewriteListsUnordered :: [String] -> [(String, [String])]
-rewriteListsUnordered titles =
+rewriteListsUnordered :: [T.Text] -> [(String, [String])]
+rewriteListsUnordered titlesT =
   [ ("stringReplace",           check (uncurry replaceT) replaceManyT Config.Metadata.Title.stringReplace
                                   (pairInputs Config.Metadata.Title.stringReplace ++ titlesT))
   -- (overlapping deletions like " - Site" & " - Review - Site" are legitimate here, so no pairwise check: it is applied longest-first, as in `Metadata.Title`)
@@ -279,14 +279,14 @@ rewriteListsUnordered titles =
                                   (concatMap (\d -> [d, "Title" <> d, d <> "Title", "Title" <> d <> "Title"]) Config.Metadata.Title.stringDelete ++ titlesT))
   , ("titlecaseCommonErrors",   check (uncurry replaceT) replaceManyT Config.Typography.titlecaseCommonErrors
                                   (pairInputs Config.Typography.titlecaseCommonErrors ++ titlesT))
-  , ("arxivAbstractRegexps",    check (uncurry sed) sedMany Config.Misc.arxivAbstractRegexps
+  , ("arxivAbstractRegexps",    check (uncurry sedT) sedManyT Config.Misc.arxivAbstractRegexps
                                   (["\\cite{a}", "\\citep{a}", "\\cite{a,b}", "\\citep{a, b}", "\\cite{a, b, c}", "\\citep{a, b, c, d}", "({\\lambda})"
-                                  , "As shown \\cite{foo2020} and \\citep{bar2021, baz2022}, ({\\lambda}) matters \\cite{a, b, c}."] :: [String]))
+                                  , "As shown \\cite{foo2020} and \\citep{bar2021, baz2022}, ({\\lambda}) matters \\cite{a, b, c}."] :: [T.Text]))
   -- (also checked on every real tag, in `Tags.testTags`)
   , ("wholeTagRewritesRegexes", check (uncurry sedT) sedManyT Config.Tags.wholeTagRewritesRegexes
                                   (map fst Config.Tags.abbreviateTagTestCases ++ map fst Config.Tags.tagsLong2Short ++ map snd Config.Tags.tagsLong2Short))
   ]
-  where titlesT = map T.pack titles
+  where
         -- pairwise: for each input a rule changes, every other rule must commute with it; whole-list: several orders must agree.
         check :: (Show rule, Show s, Eq s) => (rule -> s -> s) -> ([rule] -> s -> s) -> [rule] -> [s] -> [String]
         check applyOne applyAll rules inputs =
@@ -310,7 +310,7 @@ rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- s
                       , "tagsLong2Short" -- 'first one wins' (test-cases: `abbreviateTagTestCases`)
                       ]
 
-testRewriteLists :: [String] -> IO ()
+testRewriteLists :: [T.Text] -> IO ()
 testRewriteLists titles = do
   -- 1. unordered lists must be order-independent:
   mapM_ (\(name, violations) -> unless (null violations) $
@@ -318,7 +318,7 @@ testRewriteLists titles = do
         (rewriteListsUnordered titles)
   -- 2. ordered lists: fixed test-cases
   let arxiv = [ (i, o, r) | (isClean, i, o) <- Config.Misc.arxivRewriteTestCases
-                          , let r = replaceMany (if isClean then Config.Misc.cleanArxivAbstracts else Config.Misc.arxivAbstractFixedRewrites) i, r /= o ]
+                          , let r = replaceManyT (if isClean then Config.Misc.cleanArxivAbstracts else Config.Misc.arxivAbstractFixedRewrites) i, r /= o ]
   unless (null arxiv) $ printRed ("Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`: " ++ show arxiv)
   -- 3. source checks (we are in the wiki root: `Config.Misc.cd`)
   let dirs = ["static/build/", "static/build/Annotation/", "static/build/Metadata/", "static/build/GenerateSimilar/", "static/build/LinkID/", "static/build/app/"]
@@ -370,7 +370,7 @@ testAll = do Config.Misc.cd
              testRegexPatterns $
                [footnoteRegex, sectionAnonymousRegex, badUrlRegex] ++
                map (T.unpack . fst) (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter) ++
-               map fst Config.Misc.arxivAbstractRegexps
+               map (T.unpack . fst) Config.Misc.arxivAbstractRegexps
              let regexUnitTests = filter (\(before,after) -> Metadata.Format.cleanAbstractsHTML before /= after) Config.Metadata.Format.htmlRewriteTestCases
              unless (null regexUnitTests) $ printRed ("Regex rewrite unit test suite has errors in: " ++ show regexUnitTests)
              let twitterUsernameTests = filter (\(u,username) -> extractTwitterUsername u /= username) Config.Metadata.Author.extractTwitterUsernameTestSuite
@@ -381,13 +381,13 @@ testAll = do Config.Misc.cd
              am <- readArchiveMetadataAndCheck
 
              printGreen ("Testing rewrite-rule lists for order-independence…" :: String)
-             testRewriteLists (take 3000 $ filter (not . null) $ map (\(t,_,_,_,_,_,_) -> t) $ M.elems md)
+             testRewriteLists (take 3000 $ filter (not . T.null) $ map (\(t,_,_,_,_,_,_) -> t) $ M.elems md)
 
-             let linkids = map (url2ID . T.pack) $ M.keys md
+             let linkids = map url2ID $ M.keys md
              let linkidLength = length $ isUniqueList linkids
              printGreen ("Checked URL hash uniqueness for: " ++ show linkidLength)
 
-             let invalidIDs = filter (\i -> let i' = T.unpack i in not (isValidID i' || isDateS i')) linkids
+             let invalidIDs = filter (\i -> not (isValidID i || isDate i)) linkids
              unless (null invalidIDs) $ printRed ("IDs: Some IDs are valid dates, which should never happen and indicates metadata corruption: " ++ show invalidIDs)
 
              printGreen ("Testing file-transclusions…" :: String)

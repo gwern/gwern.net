@@ -185,5 +185,3 @@ trimTitleS          = viaText trimTitle
 pageNumberParseS    = viaText pageNumberParse
 processDOIS         = viaText processDOI
 processDOIArxivS    = viaText processDOIArxiv
-checkURLS :: String -> IO ()
-checkURLS = checkURL . T.pack

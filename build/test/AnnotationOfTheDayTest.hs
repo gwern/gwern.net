@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
 import Control.Monad (unless)
@@ -14,9 +15,9 @@ main :: IO ()
 main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do
   let db = dir </> "history.hs"
       snippet = dir </> "today.html"
-      item n = ("", "Someone", "", "", [], [], replicate (minAnnotationAbstractLength + n) 'a')
+      item n = ("", "Someone", "", "", [], [], T.replicate (minAnnotationAbstractLength + n) "a")
       metadata = M.fromList [("/long", item 2), ("/short", item 1)]
-      run m = generateAnnotationOfTheDay m db snippet id
+      run m = generateAnnotationOfTheDay m db snippet T.unpack
       check history displayed = do
         actual <- readAnnotDayDB db
         text <- TIO.readFile snippet

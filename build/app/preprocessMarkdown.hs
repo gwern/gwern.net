@@ -7,7 +7,7 @@ import qualified Data.Text.IO as TIO (getContents)
 
 import Text.Pandoc (def, pandocExtensions, runPure, readerExtensions, readMarkdown, writeHtml5String, Pandoc)
 
-import LinkMetadata (cleanAbstractsHTMLS)
+import LinkMetadata (cleanAbstractsHTML)
 import Interwiki (convertInterwikiLinks, isWPArticle, isWPDisambig)
 import qualified GenerateSimilar as GS (singleShotRecommendations)
 import Utils (replace, safeHtmlWriterOptions, sed)
@@ -28,7 +28,7 @@ main = do originalMarkdown <- TIO.getContents
                  let clean = runPure $ writeHtml5String safeHtmlWriterOptions pandocClean
                  let html = case clean of
                        Left       e -> error $ show e ++ ": " ++ show originalMarkdown
-                       Right output -> cleanAbstractsHTMLS $ T.unpack output
+                       Right output -> T.unpack $ cleanAbstractsHTML output
                  putStrLn $ replace " class=\"link-live\"" "" html
 
                  -- guarantee we are in the right working directory to read the various metadata databases for extracting recommendations from:

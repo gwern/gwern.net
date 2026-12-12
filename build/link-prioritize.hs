@@ -57,13 +57,13 @@ import Control.Monad (when)
 import qualified Data.Map.Strict as M (elems, fromListWith, lookup, map, size, toList, elems)
 import Data.List (sort)
 import qualified Data.Set as S (fromList, notMember)
-import qualified Data.Text as T (isInfixOf, unpack)
+import qualified Data.Text as T (isInfixOf, length, pack, unpack, Text)
 import System.Environment (getArgs)
 
 import LinkBacklink (readBacklinksDB)
 import LinkMetadata (readLinkMetadata)
 import LinkMetadataTypes (Metadata)
-import Utils (replace)
+import Utils (replaceT)
 import qualified Config.Metadata.Author as CA (authorLinkDB)
 
 main :: IO ()
@@ -78,17 +78,17 @@ main = do printN:_ <- getArgs
 
           let urls = M.toList $ M.map length $ M.fromListWith (++) $ concat $ M.elems bdb
 
-          let urls' = filter (\(url,_) -> not (isAnnotated db (T.unpack url)) && "." `T.isInfixOf` url && not ("wikipedia.org/wiki/" `T.isInfixOf` url) && url `S.notMember` authorURLs) urls
+          let urls' = filter (\(url,_) -> not (isAnnotated db url) && "." `T.isInfixOf` url && not ("wikipedia.org/wiki/" `T.isInfixOf` url) && url `S.notMember` authorURLs) urls
 
           let uses = reverse $ sort $ map (\(a,b) -> (b,a)) urls'
 
           putStrLn $ unlines $ take printN' $ map (\(n,url) -> show n ++ " " ++ T.unpack url) uses
 
-isAnnotated :: Metadata -> String -> Bool
+isAnnotated :: Metadata -> T.Text -> Bool
 isAnnotated md target =
-  let target' = replace "https://gwern.net/" "/" target in
+  let target' = replaceT (T.pack "https://gwern.net/") (T.pack "/") target in
     let annotated = M.lookup target' md in
       case annotated of
        -- the link has a valid annotation already defined (>100 chars, no meaningful abstract can be written in <100), so build & return;
-       Just (_,_,_,_,_,_,abstrct)  -> length abstrct > 100
+       Just (_,_,_,_,_,_,abstrct)  -> T.length abstrct > 100
        Nothing -> False

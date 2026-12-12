@@ -12,7 +12,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (Text)
 import qualified Data.Map.Strict as M (empty, lookup)
 import Text.Pandoc (Format(..), Block(Div, Para), Inline(Link, Str, Code, Strong, RawInline))
-import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
+import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, Path)
 
 annotationClasses, positiveAnnotationClasses :: [T.Text]
 annotationClasses = ["link-annotated-not", "link-annotated", "link-annotated-partial", "image-annotated", "image-annotated-not", "image-annotated-partial"]
@@ -38,20 +38,20 @@ futureYearSlack = 2
 
 -- media magic variables
 -- test: none
-youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix :: String
+youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix :: T.Text
 youtubeWatchPrefix    = "https://www.youtube.com/watch?v="
 twitterHostPrefix     = "https://x.com/"
 twitterStatusInfix    = "/status/"
 wikipediaArticleInfix = "wikipedia.org/wiki/"
 -- all below: test: unique list
-documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions :: [String]
+documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions :: [T.Text]
 documentPreviewableExtensions = [".json", ".jsonl", ".opml", ".md", ".pdf", ".txt", ".xml"]
 codePreviewableExtensions = [".R", ".css", ".hs", ".js", ".patch", ".sh", ".php", ".conf", ".lean"]
 fileViewableExtensions = [".html", ".pdf", ".txt"]
 
 -- Metadata fields checking
 -- all below: test: unique list
-badDOISubstrings :: [String]
+badDOISubstrings :: [T.Text]
 badDOISubstrings = ["–", "—", " ", ",", "{", "}", "!", "@", "#", "$", "\"", "'", "arxiv", ".org", "http"]
 
 -- NOTE: '<' as a leading, and '>' as a trailing char, can be valid in a title due to HTML (especially italics); closed-parenthesis is a valid trailing character due to years like '<em>Film</em> (2012)'; open-parenthesis is valid leading character due to overly-cute titles (eg. "(Re)Considering Personality in Criminological Research"); '+' is a valid trailing character due to names like 'Google+' or 'C++'
@@ -59,23 +59,23 @@ badTitleLeadingChars, badTitleTrailingChars :: String
 badTitleLeadingChars = "\\;,_~=-{"
 badTitleTrailingChars = "\\;,_~=-}:"
 
-badAuthorSubstrings :: [String]
+badAuthorSubstrings :: [T.Text]
 badAuthorSubstrings = [";", "&", "?", "!", " >", "< ", " <"]
 
-allowedNonHttpURLPrefixes :: [String]
+allowedNonHttpURLPrefixes :: [T.Text]
 allowedNonHttpURLPrefixes = ["mailto:", "irc://", "rsync://"]
 
-uriValidationExemptInfixes :: [String]
+uriValidationExemptInfixes :: [T.Text]
 uriValidationExemptInfixes = ["wikipedia.org", "hoogle.haskell.org"]
 
-ignoredMalformedURLPrefixes :: [String]
+ignoredMalformedURLPrefixes :: [T.Text]
 ignoredMalformedURLPrefixes = ["ttps://", "ttp://", "/wiki", "wiki/", "/http"]
 
-duplicateAffiliationWhitelist :: [String]
+duplicateAffiliationWhitelist :: [T.Text]
 duplicateAffiliationWhitelist = ["page=", "lilianweng.github.io"]
 
 -- config testing: none? too many overlaps
-fileTranscludesTest :: (ArchiveMetadata -> (FilePath, MetadataItem) -> [Block]) -> Metadata -> ArchiveMetadata -> [([Block], [Block])]
+fileTranscludesTest :: (ArchiveMetadata -> (Path, MetadataItem) -> [Block]) -> Metadata -> ArchiveMetadata -> [([Block], [Block])]
 fileTranscludesTest f md am =
   let testFileTransclude md' am' path = let x = fromJustWithError path $ M.lookup path md'
                                              in f am' (path, x) -- 'f' is assumed to be LM.generateFileTransclusionBlock

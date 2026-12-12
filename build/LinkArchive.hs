@@ -105,12 +105,12 @@ module LinkArchive (localizeLink, manualArchive, archiveItemDue, readArchiveMeta
 import Control.Monad (filterM, unless)
 import Data.Either (isLeft)
 import qualified Data.Map.Strict as M (toList, fromList, insert, lookup, toAscList, union, filter, size, keys, Map)
-import Data.List (isInfixOf, isPrefixOf, sortOn, sort)
+import Data.List (sortOn, sort)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (isNothing, fromMaybe, mapMaybe)
 import Text.Read (readMaybe)
 import qualified Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (pack, unpack, append, Text)
+import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, tail, takeWhile, Text)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import System.Posix.Files (getFileStatus, fileSize)
@@ -130,7 +130,7 @@ import qualified Control.Monad.Parallel as Par (mapM)
 import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetadata, Path, SizeDB)
 
 import qualified Config.Misc as CM (cd, todayDay)
-import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
+import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandocT, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, archiveDelay, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
 -- | Calculate file size and percentile rank for each entry in the archive database.
@@ -138,18 +138,18 @@ import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, 
 --   Returns a map from URL to (Size, Percentile).
 calculateArchiveSizePercentiles :: ArchiveMetadata -> IO SizeDB
 calculateArchiveSizePercentiles am = do
-    let keys :: [FilePath]
+    let keys :: [Path]
         keys = M.keys am
 
     -- Get (Maybe Int) size for each key
-    sizes <- Par.mapM (getTotalSizeArchiveURL am . T.pack) keys
+    sizes <- Par.mapM (getTotalSizeArchiveURL am) keys
 
     -- Pair keys with their maybe sizes
-    let keyedSizes :: [(FilePath, Int)]
+    let keyedSizes :: [(Path, Int)]
         keyedSizes = zip keys sizes
 
-    -- Filter out non-positive sizes, keeping valid (FilePath, Size) pairs
-    let validPairs :: [(FilePath, Int)]
+    -- Filter out non-positive sizes, keeping valid (Path, Size) pairs
+    let validPairs :: [(Path, Int)]
         validPairs = [ (fp, size) | (fp, size) <- keyedSizes, size > 0 ]
 
     -- Extract just the positive sizes to calculate the percentile map
@@ -160,9 +160,9 @@ calculateArchiveSizePercentiles am = do
     let sizeToPercentileMap :: M.Map Int Int
         sizeToPercentileMap = calculateSizeToPercentileMap positiveSizes
 
-    -- Build the final list of (FilePath, (Size, Percentile)) tuples
+    -- Build the final list of (Path, (Size, Percentile)) tuples
     -- Use mapMaybe to handle potential lookup failures gracefully (though unlikely here)
-    let finalData :: [(FilePath, (Int, Int))]
+    let finalData :: [(Path, (Int, Int))]
         finalData = mapMaybe (\x@(fp, size) ->
                                 -- Look up the percentile for this size
                                 let percentMaybe = M.lookup size sizeToPercentileMap in
@@ -176,10 +176,10 @@ calculateArchiveSizePercentiles am = do
 
 getTotalSizeArchiveURL :: ArchiveMetadata -> T.Text -> IO Int
 getTotalSizeArchiveURL _ ""   = error "LinkArchive.getTotalSizeArchiveURL: passed empty URL."
-getTotalSizeArchiveURL am url = do archive <- tail <$> localizeLinkURL am (T.unpack url)
-                                   if archive == T.unpack url
+getTotalSizeArchiveURL am url = do archive <- T.tail <$> localizeLinkURL am url
+                                   if archive == url
                                      then return (-1)
-                                     else do size <- getTotalSizeArchive archive
+                                     else do size <- getTotalSizeArchive (T.unpack archive)
                                              case size of
                                                Nothing -> return 0
                                                Just i -> return i
@@ -229,11 +229,11 @@ getTotalSizeArchive relativeFilePath = do
 
 localizeLink :: ArchiveMetadata -> Inline -> IO Inline
 localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescription)) = do
-  targetURL' <- fmap T.pack $ rewriteLink adb $ T.unpack targetURL
-  let mobileURL = T.pack $ C.transformURLsForMobile  $ T.unpack targetURL
-      liveURL  = T.pack $ C.transformURLsForLiveLinking $ T.unpack targetURL
+  targetURL' <- rewriteLink adb targetURL
+  let mobileURL = C.transformURLsForMobile targetURL
+      liveURL   = C.transformURLsForLiveLinking targetURL
        -- NOTE: because the archive database is checked before the whitelist or `.archive-not` class, the archive database now overrides the whitelist or transforms
-      archiveAttributes = if C.whiteList (T.unpack targetURL) || "archive-not" `elem` classes || targetURL == targetURL' then []
+      archiveAttributes = if C.whiteList targetURL || "archive-not" `elem` classes || targetURL == targetURL' then []
                               else [("data-url-archive", "/" `T.append` targetURL'),
                                     ("data-url-original", targetURL)]
       allAttributes = archiveAttributes ++
@@ -253,13 +253,13 @@ localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescript
 localizeLink _ x = return x
 
 -- simplified `localizeLink`: simply return the value of `data-url-archive` if it would exist when a Link with a given URL is rewritten by `localizeLink`.
-localizeLinkURL :: ArchiveMetadata -> FilePath -> IO FilePath
+localizeLinkURL :: ArchiveMetadata -> Path -> IO Path
 localizeLinkURL _   ""  = error "LinkArchive.localizeLinkURL: called on an empty URL! This should never happen."
-localizeLinkURL adb url = do (Link (_,_,kvs) _ _) <- localizeLink adb (Link nullAttr [] (T.pack url,""))
+localizeLinkURL adb url = do (Link (_,_,kvs) _ _) <- localizeLink adb (Link nullAttr [] (url,""))
                              case lookup "data-url-archive" kvs of
                                Nothing   -> return url
-                               Just ""   -> error $ "LinkArchive.localizeLinkURL: data-url-archive lookup returned an empty string; this should never happen! Tried to look up URL: " ++ url ++ "; key-values were: " ++ show kvs
-                               Just url' -> return $ T.unpack url'
+                               Just ""   -> error $ "LinkArchive.localizeLinkURL: data-url-archive lookup returned an empty string; this should never happen! Tried to look up URL: " ++ T.unpack url ++ "; key-values were: " ++ show kvs
+                               Just url' -> return url'
 
 testLinkRewrites :: IO [(Inline, Inline)]
 testLinkRewrites = filterNotEqual $ mapM (\(u, results) -> do
@@ -282,7 +282,7 @@ testLinkRewrites = filterNotEqual $ mapM (\(u, results) -> do
 -- Missing no-archive fixtures must never cause a test to write to metadata/archive.hs.
 linkRewriteTestDB :: ArchiveMetadata
 linkRewriteTestDB = C.localizeLinkTestDB `M.union`
-  M.fromList [(T.unpack url, Right Nothing) | (url, _) <- C.localizeLinktestCases]
+  M.fromList [(url, Right Nothing) | (url, _) <- C.localizeLinktestCases]
 
 -- Exercise the HTML reader/writer boundary too: Pandoc changes the spelling of data-* keys.
 -- Compare rendered HTML, since unequal AST keys can still produce duplicate HTML attributes.
@@ -297,7 +297,7 @@ testLinkRewritesHTML = do
   where
     render doc = either (error . show) id $ runPure $ writeHtml5String safeHtmlWriterOptions doc
     renderLink inline = render $ Pandoc nullMeta [Para [inline]]
-    rewriteHTML archiveDB html = fmap render $ walkM (localizeLink archiveDB) $ toPandoc $ T.unpack html
+    rewriteHTML archiveDB html = fmap render $ walkM (localizeLink archiveDB) $ toPandocT html
     check (before, expected) = do
       first <- localizeLink db before
       nativeAgain <- localizeLink db first
@@ -310,7 +310,7 @@ testLinkRewritesHTML = do
     iframe = "https://en.m.wikipedia.org/wiki/Gene_Wolfe#bodyContent"
     arxiv = "https://arxiv.org/abs/1909.05858#salesforce"
     archive = "/doc/www/arxiv.org/test.pdf"
-    db = M.fromList [(T.unpack arxiv, Right (Just "doc/www/arxiv.org/test.pdf"))] `M.union` linkRewriteTestDB
+    db = M.fromList [(arxiv, Right (Just "doc/www/arxiv.org/test.pdf"))] `M.union` linkRewriteTestDB
     unrelated = [("aria-label", "keep this"), ("foo", "keep this too")]
     cases =
       [ (link wiki [] [("data-url-iframe", iframe)], wanted wiki [] [("data-url-iframe", iframe)])
@@ -359,13 +359,13 @@ archiveItemDue :: Integer -> ArchiveMetadataItem -> Bool
 archiveItemDue _    (Right _)        = False -- already been tried
 archiveItemDue date (Left firstSeen) = date - firstSeen >= C.archiveDelay
 
-archiveItem :: String -> IO ArchiveMetadataItem
+archiveItem :: Path -> IO ArchiveMetadataItem
 archiveItem url =
  do let url' = C.transformURLsForArchiving url
     archive <- archiveURL url'
     return (Right archive)
 
-insertLinkIntoDB :: ArchiveMetadataItem -> String -> IO ()
+insertLinkIntoDB :: ArchiveMetadataItem -> Path -> IO ()
 insertLinkIntoDB a                "" = error $ "LinkArchive.hs: called with empty URL! Other input was: " ++ show a
 insertLinkIntoDB (Right Nothing) url = error $ "LinkArchive.hs: called with meaningless ArchiveMetadataItem (Right Nothing)! Other input was: " ++ show url
 insertLinkIntoDB a url = do adb <- readArchiveMetadata
@@ -391,10 +391,10 @@ readArchiveMetadataAndCheck =
     pdl' <- filterM (\(p,ami) -> case ami of
              Right (Just "") -> printRed' "Error! Invalid empty archive link: " (show p ++ " : " ++ show ami) >> return False
              Right u@(Just ('/':'/':_)) -> printRed' "Error! Invalid double-slash archive link: " (show p ++ show ami ++ show u) >> return False
-             Right (Just u)  -> if not ("http" `isPrefixOf` p || "\n" `isInfixOf` p) then
+             Right (Just u)  -> if not ("http" `T.isPrefixOf` p || "\n" `T.isInfixOf` p) then
                                   printGreen "Warning: Did a local link slip in somehow? (this will be removed automatically): " >> print (show p ++ show u ++ show ami) >> return False
                                 else
-                                  if isNothing (parseTLD p) then
+                                  if isNothing (parseTLD (T.unpack p)) then
                                    printRed' "Error! Invalid URI link in archive? " (show p ++ show u ++ show ami) >> return False
                                   else do let filepath = takeWhile (/='#') u
                                           exists <- doesFileExist filepath
@@ -406,7 +406,7 @@ readArchiveMetadataAndCheck =
              Right Nothing   -> return True
              Left  _         -> return True)
          $ M.toList pdl
-    let pdl'' = filter (\(p,_) -> "http" `isPrefixOf` p && not (C.whiteList p)) pdl'
+    let pdl'' = filter (\(p,_) -> "http" `T.isPrefixOf` p && not (C.whiteList p)) pdl'
     -- for mismatches, we know they were archived before, so we should archive them ASAP:
     let pdl''' = map (\(p,ami) ->  if checksumIsValid p ami then (p,ami) else (p, Left 0)) pdl''
     return $ M.fromList pdl'''
@@ -419,7 +419,7 @@ checksumIsValid _ (Left _) = True
 checksumIsValid _ (Right Nothing) = True
 checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Char8.unpack $
                                                 Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
-                                                Data.ByteString.Char8.pack (C.transformURLsForArchiving (takeWhile (/='#') url) ++ "\n")
+                                                Data.ByteString.Char8.pack (T.unpack (C.transformURLsForArchiving (T.takeWhile (/='#') url)) ++ "\n")
                                               storedChecksum = takeWhile (/= '.') $ takeFileName file
                                           in derivedChecksum == storedChecksum
 
@@ -428,18 +428,20 @@ checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.
 -- 2. Access what we know about the URL, defaulting to "First I've heard of it.".
 -- 3. If not seen before, insert into the archive DB with the current date as 'first-seen'
 -- 4. Else, return archive path.
-rewriteLink :: ArchiveMetadata -> String -> IO String
+rewriteLink :: ArchiveMetadata -> Path -> IO T.Text
 rewriteLink adb url = fromMaybe url <$> if C.whiteList url then return Nothing else
  case M.lookup url adb of
       Nothing                -> do today <- CM.todayDay
                                    Nothing <$ insertLinkIntoDB (Left today) url
       Just (Left  _)         -> return Nothing
-      Just (Right (Just "")) -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> return Nothing
-      Just (Right archive)   -> return archive
+      Just (Right (Just "")) -> printRed' "Error! Tried to return a link to a non-existent archive! " (T.unpack url) >> return Nothing
+      Just (Right archive)   -> return (fmap T.pack archive)
 
 -- take a URL, archive it, and if successful return the hashed path
-archiveURL :: String -> IO (Maybe Path)
-archiveURL l = do let args = if C.isCheapArchive l then ["--no-preview", l] else [l]
+archiveURL :: Path -> IO (Maybe FilePath)
+archiveURL url = do
+                  let l = T.unpack url
+                  let args = if C.isCheapArchive url then ["--no-preview", l] else [l]
                   (exit,stderr',stdout) <- runShellCommand "./" Nothing "linkArchive.sh" args
                   case exit of
                      ExitSuccess -> do let result = U.toString stdout

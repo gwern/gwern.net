@@ -34,7 +34,7 @@ import Network.HTTP (urlEncode)
 import Text.Show.Pretty (ppShow)
 import System.Directory (doesFileExist, renameFile, copyPermissions)
 
-import LinkMetadataTypes (isPagePath)
+import LinkMetadataTypes (isPagePath, Path)
 import qualified Config.Misc as C (sectionizeWhiteList, sectionizeMinN, cd)
 
 -- base URL, then fragment+links. eg. "/improvement" has links from "/note/note" etc., but those links may target anchors like "#microsoft", and those are conceptually distinct from the page as a whole - they are sub-pages. So to preserve that, we nest.
@@ -76,10 +76,10 @@ writeBacklinksDB bldb = do
     renameFile tmp path
 
 -- return the raw FilePath of an x-link, and also the URL-encoded version safe to substitute into HTML:
-getXLink :: String -> FilePath -> (FilePath, -- raw on-disk relative link like 'metatata/.../foo.html'
+getXLink :: String -> Path -> (FilePath, -- raw on-disk relative link like 'metatata/.../foo.html'
                                    FilePath) -- URL-encoded absolute like '/metadata'.../%...foo.html'
 getXLink linkType "" = error $ "LinkBacklink.getXLink: called on empty URL/path; this should never happen; `linkType` was: " ++ show linkType
-getXLink linkType p = let p' = (if isPagePath (T.pack p) && linkType == "backlink" then takeWhile (/='#') else id) p
+getXLink linkType u = let p' = T.unpack $ (if isPagePath u && linkType == "backlink" then T.takeWhile (/='#') else id) u
                           -- p' = (if head p == '/' then takeWhile (/='#') else id) p
                           -- p' = p
                           linkType' = "/metadata/annotation/" ++ linkType
@@ -89,7 +89,7 @@ getXLink linkType p = let p' = (if isPagePath (T.pack p) && linkType == "backlin
                           -- NOTE: we append '.html' to remove the ambiguity over whether `/metadata/annotation/%2Ffoo.pdf` is a PDF file, or a HTML snippet about a PDF file. This ensures that the MIME type is set to HTML etc. We could probably get away without it and ignore MIME types but meh.
                           link' = linkBase ++ urlEncode (concatMap (\t -> if t `elem` ['/', ':', '=', '?', '%', '&', '#', '(', ')', '+'] then urlEncode [t] else [t]) (p'++".html"))
                       in (tail linkRaw,link')
-getXLinkExists :: String -> FilePath -> IO (FilePath,FilePath)
+getXLinkExists :: String -> Path -> IO (FilePath,FilePath)
 getXLinkExists linkType "" = error $ "LinkBacklink.getXLinkExists: called on empty URL/path; this should never happen; `linkType` was: " ++ show linkType
 getXLinkExists linkType p  = do C.cd
                                 let x@(linkRaw,_) = getXLink linkType p
@@ -98,7 +98,7 @@ getXLinkExists linkType p  = do C.cd
                                   else return x
 
 -- convert a URL to the local path of its annotation (which may not exist because it hasn't been written yet so no need to do IO to check disk), eg. 'https://www.biology.ualberta.ca/locke.hp/dougandbill.htm' → 'metadata/annotation/https%3A%2F%2Fwww2.biology.ualberta.ca%2Flocke.hp%2Fdougandbill.htm.html'
-getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink :: FilePath -> (FilePath, -- on-disk
+getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink :: Path -> (FilePath, -- on-disk
                                                                                FilePath) -- URL-escaped
 getAnnotationLink = getXLink ""
 getBackLink       = getXLink "backlink"
@@ -106,20 +106,20 @@ getLinkBibLink    = getXLink "link-bibliography"
 getSimilarLink    = getXLink "similar"
 
 -- IO versions which check for existence on-disk: `("","")` means False/non-existence
-getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: FilePath -> IO (FilePath,FilePath)
+getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: Path -> IO (FilePath,FilePath)
 getAnnotationLinkCheck = getXLinkExists ""
 getBackLinkCheck       = getXLinkExists "backlink"
 getLinkBibLinkCheck    = getXLinkExists "link-bibliography"
 getSimilarLinkCheck    = getXLinkExists "similar"
 
 -- avoid use of backlinks/similar-links database for one-off convenience (use the database for global searches, of course) and just quickly grep the on-disk snippet:
-getBackLinkCount :: FilePath -> IO Int
+getBackLinkCount :: Path -> IO Int
 getBackLinkCount "" = return 0
 getBackLinkCount p = do (file,_) <- getBackLinkCheck p
                         if null file then return 0 else do
                           fileContents <- TIO.readFile file
                           return $ T.count "[backlink context]" fileContents -- WARNING: cannot count '.backlink-not' because not necessarily 1:1 with the bl count
-getSimilarLinkCount :: FilePath -> IO Int
+getSimilarLinkCount :: Path -> IO Int
 getSimilarLinkCount "" = return 0
 getSimilarLinkCount p = do (file,_) <- getSimilarLinkCheck p
                            if null file then return 0 else do

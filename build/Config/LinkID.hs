@@ -6,7 +6,7 @@ import qualified Data.Text as T (Text)
 import Utils (setLike)
 
 -- Testing: unique list
-affiliationAnchors :: [String]
+affiliationAnchors :: [T.Text]
 affiliationAnchors = setLike ["ai21", "adobe", "alibaba", "allen", "amazon", "anthropic", "apple", "baai", "baidu", "bair", "bytedance"
                      , "cerebras", "cohere", "deepmind", "deepseek", "eleutherai", "elementai", "facebook", "flickr", "github", "google"
                      , "google-graphcore", "googledeepmind", "graphcore", "huawei", "huggingface", "ibm", "intel", "jd", "kakao"
@@ -15,7 +15,7 @@ affiliationAnchors = setLike ["ai21", "adobe", "alibaba", "allen", "amazon", "an
                      , "tensorfork", "twitter", "uber", "yandex"]
 
 -- Testing: unique keys & unique values; keys are URIs, values are not URIs (to guard against swaps) & start with letters with no periods
-linkIDOverrides :: [(String, T.Text)]
+linkIDOverrides :: [(T.Text, T.Text)]
 linkIDOverrides = setLike
   [
   ]

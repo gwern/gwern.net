@@ -25,14 +25,14 @@ import Text.Pandoc.Walk (query)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import GenerateDirectory.Section
 import LinkID (generateID)
-import LinkMetadataTypes (MetadataItem)
+import LinkMetadataTypes (MetadataItem, Path)
 import Utils (safeHtmlWriterOptions)
 
 assert :: String -> Bool -> IO ()
 assert label condition = unless condition $ error ("DirectorySectionFixture: " ++ label)
-item :: String -> String -> String -> [(String,String)] -> [String] -> MetadataItem
+item :: T.Text -> T.Text -> T.Text -> [(T.Text,T.Text)] -> [T.Text] -> MetadataItem
 item title author date kvs tags = (title,author,date,date,kvs,tags,"") :: MetadataItem
-law, wiki :: FilePath
+law, wiki :: Path
 law = "/doc/law/2026-11-28-gpt62astra-nyc-isreversegraffitiinsubwayslegal.md.txt"
 wiki = "/doc/wikipedia/2026-11-29-gpt62astra-benlerner-thehofmannwobble-lakoffrockridgefondationreport.md.txt"
 lawItem, wikiItem :: MetadataItem
@@ -84,14 +84,14 @@ main = do
   -- The real Baker duplicate is an empty tagged base URL that resolves to the
   -- same full annotation as the separately tagged fragment URL.
   let base = "https://openai.com/research/emergent-tool-use"
-      full = base ++ "#surprisingbehaviors"
+      full = base <> "#surprisingbehaviors"
       tag = "reinforcement-learning/scaling"
       empty = ("","","","2020-06-07",[],[tag],"")
       baker = item "Emergent Tool Use from Multi-Agent Interaction § Surprising behavior"
         "Bowen Baker, Ingmar Kanitscheider, Todor Markov, Yi Wu, Glenn Powell, Bob McGrew, Igor Mordatch"
         "2019-09-17" [("id","baker-et-al-2019-1")] [tag]
       bakerMetadata = M.fromList [(base,empty),(full,baker)]
-  tagged <- Directory.listTagged (const $ pure ("","")) False bakerMetadata ("doc/" ++ tag)
+  tagged <- Directory.listTagged (const $ pure ("","")) False bakerMetadata ("doc/" ++ T.unpack tag)
   assert "actual fallback lookup reproduces two entries for the same resolved URL"
     (map (\(url,_,_) -> url) tagged == [full,full])
   let unique = uniqueDirectoryEntries tagged

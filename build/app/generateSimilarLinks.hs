@@ -15,7 +15,8 @@ import System.IO (IOMode(AppendMode), withFile)
 
 import LinkBacklink (Backlinks, readBacklinksDB)
 import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
-import LinkMetadataTypes (Metadata, MetadataItem)
+import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import qualified Data.Text as T (pack, unpack)
 import Utils (printGreen)
 
 import GenerateSimilar.Rankings (refreshRankings)
@@ -70,7 +71,7 @@ run = do
 annotatedMetadataPaths :: Metadata -> [FilePath]
 annotatedMetadataPaths md =
   filter (not . indexPath) $
-  map fst $
+  map (T.unpack . fst) $
   reverse $
   sortItemPathDateModified $
   M.toList $
@@ -79,15 +80,15 @@ annotatedMetadataPaths md =
   indexPath :: FilePath -> Bool
   indexPath f = not (null f) && head f == '/' && "/index" `isSuffixOf` f
 
-missingEmbeddingsByRecency :: Metadata -> GS.Embeddings -> [FilePath] -> [(FilePath, MetadataItem)]
+missingEmbeddingsByRecency :: Metadata -> GS.Embeddings -> [FilePath] -> [(Path, MetadataItem)]
 missingEmbeddingsByRecency md edb annotatedPaths =
   let missingByPath = M.fromList $ GS.missingEmbeddings md edb
   in [ (p, mi)
-     | p <- annotatedPaths
+     | p <- map T.pack annotatedPaths
      , Just mi <- [M.lookup p missingByPath]
      ]
 
-updateEmbeddings :: Metadata -> Backlinks -> GS.Embeddings -> [(FilePath, MetadataItem)] -> IO GS.Embeddings
+updateEmbeddings :: Metadata -> Backlinks -> GS.Embeddings -> [(Path, MetadataItem)] -> IO GS.Embeddings
 updateEmbeddings _ _ edb [] = do
   printGreen "All embeddings up to date."
   return edb

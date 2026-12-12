@@ -21,30 +21,31 @@ module Blog (writeOutBlogEntries, generateBlogLink) where
 
 import Data.Char (isAlphaNum, toLower)
 import Control.Monad (when, unless)
-import Data.List (isPrefixOf, isSuffixOf)
+import Data.List (isPrefixOf)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (toList, filterWithKey)
-import qualified Data.Text as T (append, pack, unpack)
+import qualified Data.Text as T
 import Text.Pandoc (pandocExtensions, writerExtensions, writeMarkdown, def, nullMeta, runPure, Block(BulletList, Header, Para, Div), Inline(Link, Str, Strong, RawInline), Format(Format), Pandoc(Pandoc))
 import Text.HTML.TagSoup (Tag(TagOpen, TagClose, TagText), parseTags, innerText, renderTagsOptions, renderOptions, optMinimize)
 import Text.HTML.TagSoup.Tree (TagTree(TagBranch, TagLeaf), tagTree, flattenTree)
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 
-import Metadata.Date (isYearS)
+import Metadata.Date (isYear)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
-import Typography (titlecase', titlecaseS)
+import Typography (titlecase')
 import Unique (isUniqueList)
-import Utils (writeUpdatedFile, printRed, replace, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
+import Utils (writeUpdatedFile, printRed, replaceT, deleteT, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
-prefix, authorU, authorID :: String
+prefix, authorID :: String
 prefix   = "blog"
-authorU  = C.author
 authorID = C.authorL
+authorU :: T.Text
+authorU  = T.pack C.author
 lengthMin, lengthMax, titleMax :: Int
 lengthMin = 600
 lengthMax = 30000 -- at this character length, should probably be split out to a standalone essay
@@ -56,15 +57,15 @@ writeOutBlogEntries md =
 
      when (null writings) $ error "Blog.writeOutBlogEntries: no blog posts found‽"
 
-     let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> length abst > lengthMax) writings
+     let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.length abst > lengthMax) writings
      unless (null writingsTooLong) $ do printRed ("Blog.writeOutBlogEntries.writingsTooLong: these " ++ show (length writingsTooLong) ++ " blog posts are getting rather long. Consider turning them into regular top-level pages?")
                                         print writingsTooLong
 
      let dates = map (\(_,(_,_,dc,_,_,_,_)) -> dc) writings
-     let badDates = filter (\x -> length x /= 10) dates
+     let badDates = filter (\x -> T.length x /= 10) dates
      let badEntries = filter (\(_,(_,_,dc,_,_,_,_)) -> dc `elem` badDates) writings -- O(n) OK: malformed dates only; normally empty
      unless (null badDates) $ error $ "Blog.writeOutBlogEntries: invalid dates of blog posts detected; bad dates were: " ++ show badDates ++ "; entries: " ++ show badEntries
-     let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> length t > titleMax ) writings
+     let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> T.length t > titleMax ) writings
      unless (null badTitles) $ printRed $ "Blog.writeOutBlogEntries: warning, entry title awkwardly long, please prune down: " ++ show badTitles
 
      let idents = map (\(u,mi) -> T.unpack $ metadataItem2ID md u mi) writings
@@ -79,7 +80,7 @@ writeOutBlogEntries md =
                                             slug = drop 5 rest                     -- "slug" or ""
                                             separator = if null separatorAndSlug then '\0' else head separatorAndSlug
                                         -- Validate parsed components (partially redundant with checkIdent but good safety)
-                                        in if not (isYearS year) then error $ "Blog.writeOutBlogEntries: Invalid year '"++year++"' parsed from ID '" ++ ident ++ "'"
+                                        in if not (isYear (T.pack year)) then error $ "Blog.writeOutBlogEntries: Invalid year '"++year++"' parsed from ID '" ++ ident ++ "'"
                                            else if separator /= '/' && separator /= '-' then error $ "Blog.writeOutBlogEntries: Invalid separator '"++[separator]++"' after year in ID '" ++ ident ++ "'. Expected '/' or '-'."
                                            else if null slug then error $ "Blog.writeOutBlogEntries: Empty slug parsed from ID '" ++ ident ++ "'"
                                            else if not (all (\c -> isAlphaNum c || c=='-') slug) then error $ "Blog.writeOutBlogEntries: Invalid characters in slug '"++slug++"' parsed from ID '" ++ ident ++ "'"
@@ -114,7 +115,7 @@ checkIdent ident
          slug = drop 5 rest                     -- "slug" or ""
          separator = if null separatorAndSlug then '\0' else head separatorAndSlug
      in -- Check Year:
-        year /= "" && isYearS year && year >= "2009" && year < show (C.currentYear+1) &&
+        year /= "" && isYear (T.pack year) && year >= "2009" && year < show (C.currentYear+1) &&
         -- Check Separator: Must be '-' or '/'
         (separator == '/' || separator == '-') &&
         -- Check Slug: Must exist and have valid characters
@@ -125,18 +126,18 @@ checkIdent ident
 filterForAuthoredAnnotations :: Metadata -> MetadataList
 filterForAuthoredAnnotations md =
   M.toList $ M.filterWithKey (\url (_,aut,_,_,_,_,abst) ->
-                                 (head url /= '/' || "/blog/" `isPrefixOf` url) &&
-                                 not ("/index" `isSuffixOf` url) &&
-                                  authorU `isPrefixOf` aut &&
-                                  length abst > lengthMin)
+                                 (T.head url /= '/' || "/blog/" `T.isPrefixOf` url) &&
+                                 not ("/index" `T.isSuffixOf` url) &&
+                                  authorU `T.isPrefixOf` aut &&
+                                  T.length abst > lengthMin)
   md
 
 writeOutBlogEntry :: (FilePath, Path, MetadataItem) -> IO ()
 writeOutBlogEntry (filepath, p,mi) = do
     createDirectoryIfMissing True (takeDirectory filepath)
-    writeUpdatedFile prefix filepath $ T.pack $ annotation2Markdown p mi
+    writeUpdatedFile prefix filepath $ annotation2Markdown p mi
 
-annotation2Markdown :: Path -> MetadataItem -> String
+annotation2Markdown :: Path -> MetadataItem -> T.Text
 annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst) =
   let get k defalt = fromMaybe defalt (lookup k kvs)
       description = get "description"   "N/A"
@@ -146,27 +147,27 @@ annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst)
       cssExt      = get "css-extension"  "dropcaps-de-zs toc-not"
       thumbnail   = get "thumbnail"      ""
       thumbnailT  = get "thumbnail-text" ""
-  in unlines $
+  in T.unlines $
        [ "---"
-       , "title: '"              ++ replace "'" "’" (titlecaseS title) ++ "'"
-       , "author: "              ++ author
-       , "description: "         ++ ("\"" ++ replace "'" "’" description ++ "\"")
+       , "title: '"              <> replaceT "'" "’" (titlecase' title) <> "'"
+       , "author: "              <> author
+       , "description: "         <> ("\"" <> replaceT "'" "’" description <> "\"")
        ] ++
-       (if null thumbnail then [] else ["thumbnail: " ++ thumbnail]) ++
-       (if null thumbnailT then [] else ["thumbnail-text: \"" ++ thumbnailT ++ "\""]) ++
+       (if T.null thumbnail then [] else ["thumbnail: " <> thumbnail]) ++
+       (if T.null thumbnailT then [] else ["thumbnail-text: \"" <> thumbnailT <> "\""]) ++
        [
-       "created: "               ++ dateCreated
-       , "modified: "            ++ dateModified
-       , "status: "              ++ status
-       , "importance: "          ++ importance
-       , "confidence: "          ++ confidence
-       , "css-extension: "       ++ cssExt
-       , if head url == '/' then "backlink: True" else "backlink: False"
+       "created: "               <> dateCreated
+       , "modified: "            <> dateModified
+       , "status: "              <> status
+       , "importance: "          <> importance
+       , "confidence: "          <> confidence
+       , "css-extension: "       <> cssExt
+       , if T.head url == '/' then "backlink: True" else "backlink: False"
        , "..."
        , ""
        -- GTX abstracts are HTML. Reading them as Markdown first treats indented
        -- list/blockquote content as code, and literal asterisks as emphasis.
-       ] ++ lines (toMarkdownFromHTML abst) ++ [
+       ] ++ T.lines (T.pack (toMarkdownFromHTML (T.unpack abst))) ++ [
        "```{=HTML}"
        , "<div class='text-center' id='return-to-blog-index-link'>[<a href='/blog/index' class='link-page link-tag directory-indexes-upwards link-annotated-not' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to blog directory'>Return to blog index</a>]</div>"
        , "```"
@@ -175,7 +176,7 @@ annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst)
 generateDirectoryBlog :: [(FilePath, Path, MetadataItem)] -> IO ()
 generateDirectoryBlog targets = do
   when (null targets) $ error "generateDirectory.generateDirectoryBlog: no blog entries found! This should be impossible."
-  let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> ("/" ++ delete ".md" fp, mi, origPath)) targets
+  let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> ("/" <> deleteT ".md" (T.pack fp), mi, origPath)) targets
   when (null sortedPosts) $ error "generateDirectory.generateDirectoryBlog: sortedPosts is empty, processing failed."
 
   let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head sortedPosts
@@ -185,7 +186,7 @@ generateDirectoryBlog targets = do
   let header = unlines ["---", "title: Blog Posts"
                        , "description: 'Index of my shorter or off-site writings, presented as annotations. (Sorted in reverse chronological order.)'"
                        , "created: 2009-01-27"
-                       , "modified: " ++ lastEntryDate
+                       , "modified: " ++ T.unpack lastEntryDate
                        , "status: finished"
                        , "importance: 0"
                        , "confidence: log"
@@ -205,27 +206,27 @@ generateDirectoryBlog targets = do
     Right p' -> do let contentsNew = T.pack header `T.append` p'
                    writeUpdatedFile "directory" "blog/index.md" contentsNew
 
-generateBlogLinksByYears :: [(FilePath, MetadataItem, Path)] -> [Block]
-generateBlogLinksByYears sortedPosts = let years = nubOrd $ map (\(_, (_,_,dc,_,_,_,_), _) -> take 4 dc) sortedPosts
+generateBlogLinksByYears :: [(Path, MetadataItem, Path)] -> [Block]
+generateBlogLinksByYears sortedPosts = let years = nubOrd $ map (\(_, (_,_,dc,_,_,_,_), _) -> T.take 4 dc) sortedPosts
                                            -- NOTE: top level headers for a more balanced look, because <h1> is indented to the right
-                                       in concatMap (\y -> Header 1 (T.pack y,[],[]) [Str (T.pack y)] : [generateBlogLinksByYear y]) years
+                                       in concatMap (\y -> Header 1 (y,[],[]) [Str y] : [generateBlogLinksByYear y]) years
   where
-    generateBlogLinksByYear :: String -> Block
-    generateBlogLinksByYear year = let hits = filter (\(_, (_,_,dc,_,_,_,_), _) -> year `isPrefixOf` dc) sortedPosts
+    generateBlogLinksByYear :: T.Text -> Block
+    generateBlogLinksByYear year = let hits = filter (\(_, (_,_,dc,_,_,_,_), _) -> year `T.isPrefixOf` dc) sortedPosts
                                        list = BulletList $ map generateBlogLink hits
-                                   in if year == C.currentYearS then Div ("year-current",[],[]) [list]
-                                      else if year == C.lastYearS then Div ("year-last",[],[]) [list]
+                                   in if T.unpack year == C.currentYearS then Div ("year-current",[],[]) [list]
+                                      else if T.unpack year == C.lastYearS then Div ("year-last",[],[]) [list]
                                            else list
 
-generateBlogLink :: (FilePath, MetadataItem, Path) -> [Block]
+generateBlogLink :: (Path, MetadataItem, Path) -> [Block]
 generateBlogLink (urlPath, (tle,_,dc,_,_,_,_), _) =
-  let link = Link (T.pack dc, ["icon-not"], [("data-include-selector-not", "#return-to-blog-index-link")]) -- "link-annotated-not",
-                                      [RawInline (Format "html") (T.pack $ truncateBlogTitle $ titlecaseS tle)] (T.pack urlPath,"")
-      mm = take 2 $ drop 5 dc --- "YYYY-MM-DD" → "MM-DD" → "MM"
-      dd = drop 8 dc --- "YYYY-MM-DD" → "DD"
+  let link = Link (dc, ["icon-not"], [("data-include-selector-not", "#return-to-blog-index-link")]) -- "link-annotated-not",
+                                      [RawInline (Format "html") (T.pack $ truncateBlogTitle $ T.unpack $ titlecase' tle)] (urlPath,"")
+      mm = T.take 2 $ T.drop 5 dc --- "YYYY-MM-DD" → "MM-DD" → "MM"
+      dd = T.drop 8 dc --- "YYYY-MM-DD" → "DD"
   in [Para [Strong [link],
             -- append the MM-DD dates as low-priority parentheticals (since YYYY is covered in the section headers); include WORD JOINER for nicer line-breaking of the MM-DD as a whole.
-            Str (T.pack (" (" ++ mm ++ "\8288-" ++ dd ++ ")"))]]
+            Str (" (" <> mm <> "\8288-" <> dd <> ")")]]
 
 -- A title is HTML, so neither tag bytes nor entity spellings belong in the
 -- length budget. Keep the old plain-text cutoff, but cut only text leaves;
@@ -278,32 +279,32 @@ truncateBlogTitle title
       let (left, following) = takeText remaining rest
       in (left, leaf : following)
 
-generateBlogTranscludes :: [(Bool, (FilePath, MetadataItem, Path))] -> [Block]
-generateBlogTranscludes sortedPostsWithBool = let years = nubOrd $ map (\(_, (_, (_,_,dc,_,_,_,_), _)) -> take 4 dc) sortedPostsWithBool
-                                       in concatMap (\y -> Header 2 (T.pack $ "transclude-"++y,[],[]) [Str (T.pack y)] : [generateBlogTranscludesByYear y]) years
+generateBlogTranscludes :: [(Bool, (Path, MetadataItem, Path))] -> [Block]
+generateBlogTranscludes sortedPostsWithBool = let years = nubOrd $ map (\(_, (_, (_,_,dc,_,_,_,_), _)) -> T.take 4 dc) sortedPostsWithBool
+                                       in concatMap (\y -> Header 2 ("transclude-" <> y,[],[]) [Str y] : [generateBlogTranscludesByYear y]) years
   where
-    generateBlogTranscludesByYear :: String -> Block
-    generateBlogTranscludesByYear year = let hits = filter (\(_, (_,(_,_,dc,_,_,_,_), _)) -> year `isPrefixOf` dc) sortedPostsWithBool
+    generateBlogTranscludesByYear :: T.Text -> Block
+    generateBlogTranscludesByYear year = let hits = filter (\(_, (_,(_,_,dc,_,_,_,_), _)) -> year `T.isPrefixOf` dc) sortedPostsWithBool
                                        in Div ("",["collapse"],[]) $ concatMap generateBlogTransclude hits
 
-generateBlogTransclude :: (Bool, (FilePath, MetadataItem, Path)) -> [Block]
+generateBlogTransclude :: (Bool, (Path, MetadataItem, Path)) -> [Block]
 generateBlogTransclude (firstp, (urlPath, (tle,_,_,_,_,_,_), _)) =
   let link = Link (""
                   , ["id-not", "link-annotated-not", "icon-not", "include-content"]++ (if firstp then ["include-even-when-collapsed"] else [])
                   , [("data-include-selector-not", "#return-to-blog-index-link")])
-                                      [RawInline (Format "html") (titlecase' (T.pack tle))] (T.pack urlPath,"")
+                                      [RawInline (Format "html") (titlecase' tle)] (urlPath,"")
   in [Para [Strong [link]]]
 
 generateDirectoryBlogSimplified :: [(FilePath, Path, MetadataItem)] -> IO ()
 generateDirectoryBlogSimplified [] = error "Blog.generateDirectoryBlogSimplified: passed no blog posts, which is impossible!"
 generateDirectoryBlogSimplified items =
-  do let items' = take 29 $ sortByDatePublished $ map (\(fp, u, mi) -> (fp,mi,u)) items
+  do let items' = take 29 $ sortByDatePublished $ map (\(fp, u, mi) -> (T.pack fp,mi,u)) items
      when (null items') $ error "Blog.generateDirectoryBlogSimplified: items' list is empty after sorting/taking."
 
      let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head items'
      let header = unlines ["---", "title: Recent Blog Posts"
                           , "description: 'Index of my most recent longer off-site writings, presented as annotations. (Sorted in reverse chronological order. Intended for transclusion onto the homepage index.)'"
-                          , "created: 2009-01-27", "modified: " ++ lastEntryDate
+                          , "created: 2009-01-27", "modified: " ++ T.unpack lastEntryDate
                           , "status: finished", "importance: 0", "confidence: log", "css-extension: dropcaps-de-zs"
                           , "backlink: False", "placeholder: False", "index: True"
                           , "...\n"]
@@ -311,8 +312,8 @@ generateDirectoryBlogSimplified items =
            BulletList (
                map (\(f, (tle, _, _, _, _, _, _), u) ->
                    [Para [Link ("",["link-modified-recently-not", "icon-not"],[]) -- "link-annotated-not",
-                        [RawInline (Format "html") (titlecase' (T.pack tle))]
-                        (T.pack ("/" ++ delete ".md" f), if head u == '/' then "" else T.pack $ "Original URL: <" ++ u ++ ">")]]) items' ++
+                        [RawInline (Format "html") (titlecase' tle)]
+                        ("/" <> deleteT ".md" f, if T.head u == '/' then "" else "Original URL: <" <> u <> ">")]]) items' ++
                 [ [Para [Link ("",["link-modified-recently-not", "link-annotated-not", "icon-not"],[]) [Str "[…]"] ("/blog/index", "Full index of blog entries.")]] ]
                )
              ]

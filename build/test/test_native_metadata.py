@@ -99,7 +99,7 @@ main = do
   values <- read <$> readFile valuesPath :: IO [String]
   let thumbnail = "/doc/a&b\\".png" :: String
       css = "wide\\" data-extra=\\"value&literal;" :: String
-      tags = ["science/a&b", "a\\" data-extra=\\"value", "literal&amp;tag"] :: [String]
+      tags = ["science/a&b", "a\\" data-extra=\\"value", "literal&amp;tag"] :: [T.Text]
       output t = render Nothing $ renderTemplate template $ object
         [ "title-plain" .= renderTitle t, "title-escaped" .= renderDescription t
         , "description-escaped" .= renderDescription t, "author-escaped" .= renderAuthor t

@@ -12,7 +12,7 @@ import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import System.Exit (ExitCode(ExitFailure))
 
 import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanAbstractsHTML)
-import Utils (deleteT, replaceT, sedT, anyInfixT, trimT, printRed, isURLT, replaceManyT, deleteMixedManyT, rulesLongestFirst, viaText)
+import Utils (deleteT, replaceT, sedT, anyInfixT, trimT, printRed, isURLT, replaceManyT, deleteMixedManyT, rulesLongestFirst)
 import qualified Config.Misc as CM (cd)
 import qualified Config.Metadata.Title as C (separators, badStrings, badStringPatterns, stringReplace, stringDelete)
 
@@ -99,9 +99,3 @@ cleanTitleWithAI title =
 
 -- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
 -- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
-tooltipToMetadataS :: String -> String -> (String,String,String)
-tooltipToMetadataS path s = let (t,a,d) = tooltipToMetadata (T.pack path) (T.pack s) in (T.unpack t, T.unpack a, T.unpack d)
-wikipediaURLToTitleS :: String -> String
-wikipediaURLToTitleS = viaText wikipediaURLToTitle
-htmlDownloadAndParseTitleCleanS :: String -> IO String
-htmlDownloadAndParseTitleCleanS = fmap T.unpack . htmlDownloadAndParseTitleClean . T.pack

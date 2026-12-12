@@ -18,7 +18,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.List.Split (chunksOf)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
 import Data.Maybe (fromJust)
-import qualified Data.Text as T (append, isInfixOf, pack, unpack, Text)
+import qualified Data.Text as T (any, append, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
 import System.Directory (listDirectory, doesFileExist)
 import System.Environment (getArgs)
 import System.FilePath (takeDirectory, takeFileName, splitPath)
@@ -31,13 +31,13 @@ import LinkArchive (readArchiveMetadata, ArchiveMetadata)
 import LinkID (authorsToCite)
 import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
 import LinkMetadata as LM (readLinkMetadataSlow, generateAnnotationTransclusionBlock, hasAnnotation, annotateLink, lookupFallback, sortItemPathDateCreated, sortItemDateModified, sortByDateModified, sortByDatePublished)
-import LinkMetadataTypes (Metadata, MetadataItem)
+import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
 import LinkBacklink (getLinkBibLinkCheck)
 import Query (extractImages)
-import Typography (identUniquefy, titleWrapS)
-import Metadata.Author (authorCollapseS, extractTwitterUsernameS)
-import Utils (differenceOrd, inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandoc, anySuffix, delete, anyInfix)
+import Typography (identUniquefy, titleWrap)
+import Metadata.Author (authorCollapse, extractTwitterUsername)
+import Utils (differenceOrd, inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandocT, anySuffix, delete, anyInfixT)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
@@ -81,11 +81,11 @@ generateDirectory :: Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.Li
 generateDirectory = generateDirectoryWith getLinkBibLinkCheck
 
 -- Inject the bibliography lookup so fixtures can run outside the site's ~/wiki root.
-generateDirectoryWith :: (FilePath -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
+generateDirectoryWith :: (Path -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
 generateDirectoryWith lookupBib newestp am md ldb sortDB edb =
   generateDirectoryIndexed lookupBib newestp am md ldb sortDB (GS.prepareSeriation edb)
 
-generateDirectoryIndexed :: (FilePath -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> [FilePath] -> FilePath -> IO ()
+generateDirectoryIndexed :: (Path -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> [FilePath] -> FilePath -> IO ()
 generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir'' = do
 
   -- remove the tag for *this* directory; it is redundant to display 'cat/psychology/drug/catnip' on every doc/link inside '/doc/cat/psychology/drug/catnip/index.md', after all.
@@ -114,10 +114,10 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   -- We allow tags to be cross-listed, not just children.
   -- So '/doc/exercise/index' can be tagged with 'longevity', and it'll show up in the Directory section (not the Files/me section!) of '/doc/longevity/index'.
   -- This allows cross-references without requiring deep nesting—'longevity/exercise' might seem OK enough (although it runs roughshod over a lot of the links in there...), but what about if there was a third? Or fourth?
-  let taggedDirs = sort $ map (\(f,_,_) -> f) $ filter (\(f,_,_) -> "/doc/"`isPrefixOf`f && "/index"`isSuffixOf`f && f `notElem` direntries') tagged -- O(n) OK: 1 directory listing
+  let taggedDirs = sort $ filter (\f -> "/doc/"`isPrefixOf`f && "/index"`isSuffixOf`f && f `notElem` direntries') $ map (\(f,_,_) -> T.unpack f) tagged -- O(n) OK: 1 directory listing
 
   -- we suppress what would be duplicate entries in the File/me section
-  let taggedAll  = filter (\(f,_,_) -> not ("/doc/"`isPrefixOf`f && "/index"`isSuffixOf`f)) tagged
+  let taggedAll  = filter (\(f,_,_) -> not ("/doc/"`T.isPrefixOf`f && "/index"`T.isSuffixOf`f)) tagged
 
   dirsChildren   <- listTagDirectoriesAll [dir'']
   dirsSeeAlsos   <- fmap (filter (`notElem` dirsChildren)) $ listTagDirectories False taggedDirs
@@ -126,20 +126,20 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
 
   -- Classify physical files and cross-tagged entries together. Untitled own works
   -- remain in the ordinary list so they reach Miscellaneous instead of disappearing.
-  let (own, others) = partition (\(_, (t,aut,_,_,_,_,_), _) -> t /= "" && aut `anyInfix` ["Gwern", "gwern"]) $
+  let (own, others) = partition (\(_, (t,aut,_,_,_,_,_), _) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"]) $
         uniqueDirectoryEntries (triplets ++ taggedAll)
   let linksSelf = sortByDateModified own  -- newest first, to show recent additions
   let sorter = if newestp then sortByDateModified else sortByDatePublished
   let linksAll  = sorter others
   -- split into WP vs non-WP:
-  let links = filter (\(f,_,_) -> not ("wikipedia.org/wiki/" `isInfixOf` f)) linksAll -- TODO: isWikipedia?
+  let links = filter (\(f,_,_) -> not ("wikipedia.org/wiki/" `T.isInfixOf` f)) linksAll -- TODO: isWikipedia?
   let linksWP = linksAll `differenceOrd` links
 
   when (not newestp && 0 == sum [length dirsChildren, length dirsSeeAlsos, length triplets, length linksAll, length linksSelf]) $ error $ "generateDirectory.listings: non-'newest' tag contained no directory children, see-also tags, files, annotations, or links? This would appear to be a meaningless tag; remove or populate it! : " ++ " : " ++ show dir''
 
   -- walk the list of observed links and if they do not have an entry in the annotation database, try to create one now before doing any more work:
   Prelude.mapM_ (\(l,_,_) -> case M.lookup l md' of
-                         Nothing -> void $ annotateLink md' (Link nullAttr [] (T.pack l, ""))
+                         Nothing -> void $ annotateLink md' (Link nullAttr [] (l, ""))
                          _ -> return ()
         ) links
 
@@ -162,7 +162,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   -- take the first image as the 'thumbnail', and preserve any caption/alt text and use as 'thumbnail-text'
   let imageFirst = take 1 $ filter safeSVGNot $ -- SVGs break as page thumbnails in many previews, so we exclude them
         concatMap (\(p,(_,_,_,_,_,_,abstract),_) ->
-                     if isImageFilename p then [Image nullAttr [] (T.pack p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
+                     if isImageFilename (T.unpack p) then [Image nullAttr [] (p,"")] else extractImages $ toPandocT abstract) $ sortByDateModified $ linksSelf ++ links
 
   let thumbnailPath = if null imageFirst then [] else T.unpack (safeImageExtractURL (head imageFirst))
   let thumbnail = if null imageFirst then "" else "thumbnail: " ++ thumbnailPath
@@ -245,36 +245,36 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
 -- Keep them out of the general link quota so the three limits remain independent.
 filterDbNewest :: Int -> Int -> Int -> Metadata -> Metadata
 filterDbNewest selfN annotationN linkN md = let -- ml = M.toList md
-                                                mdEligible = M.filterWithKey (\p _ -> not ("/index" `isSuffixOf` p || "/newsletter/" `isPrefixOf` p || "/lorem" `isPrefixOf` p || "/changelog" `isPrefixOf` p)) md
+                                                mdEligible = M.filterWithKey (\p _ -> not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
                                                 mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> abst /= "") mdEligible
-                                                selfs      = take selfN $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (t,aut,_,_,_,_,_) -> t /= "" && aut `anyInfix` ["Gwern", "gwern"] && '#' `notElem` p) mdEligible
+                                                selfs      = take selfN $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (t,aut,_,_,_,_,_) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (T.any (=='#') p)) mdEligible
 
                                                 annotations = take annotationN $ sortItemPathDateCreated $ M.toList $
-                                                              M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfix` ["Gwern", "gwern"])) mdAnnotated
+                                                              M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfixT` ["Gwern", "gwern"])) mdAnnotated
                                                 links       = take linkN $ sortItemPathDateCreated $ M.toList $
-                                                              M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfix` ["Gwern", "gwern"])) md
+                                                              M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfixT` ["Gwern", "gwern"])) md
                                              in M.fromList $ selfs ++ annotations ++ links
 
-generateLinkBibliographyItems :: [(String,MetadataItem,FilePath)] -> [Block]
+generateLinkBibliographyItems :: [(Path,MetadataItem,FilePath)] -> [Block]
 generateLinkBibliographyItems [] = []
 generateLinkBibliographyItems items = [OrderedList (1, DefaultStyle, DefaultDelim) $ map generateLinkBibliographyItem items]
-generateLinkBibliographyItem  :: (String,MetadataItem,FilePath) -> [Block]
+generateLinkBibliographyItem  :: (Path,MetadataItem,FilePath) -> [Block]
 generateLinkBibliographyItem x@(_,(_,_,_,_,_,_,_),"") = error $ "generateDirectory.hs.generateLinkBibliographyItem asked to generate a link-bib entry for an item passed to it with no link-bib file defined! This should never happen. Data: " ++ show x
 generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
   let f'
-        | "http" `isPrefixOf` f = f
-        | "index" `isSuffixOf` f = takeDirectory f
-        | otherwise = takeFileName f
-      authorSpan  = authorCollapseS aut
+        | "http" `T.isPrefixOf` f = f
+        | "index" `T.isSuffixOf` f = T.pack $ takeDirectory $ T.unpack f
+        | otherwise = T.pack $ takeFileName $ T.unpack f
+      authorSpan  = authorCollapse aut
       author = if aut=="" || aut=="N/A" then []
                else
                  [Str ",", Space] ++ authorSpan -- NOTE: no ':' as usual after the author in an annotation transclusion, because the link-bibliography will be its own section header with a ':' in it so would be redundant here.
       -- I skip date because files don't usually have anything better than year, and that's already encoded in the filename which is shown
   in
     let
-        link = if t=="" then Link nullAttr [Code nullAttr (T.pack f')] (T.pack f, "") : author
-               else Code nullAttr (T.pack f') : Str ":" : Space : Link nullAttr [RawInline (Format "html") (T.pack $ Typography.titleWrapS t)] (T.pack f, "") : author
-    in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (T.pack lb,"Directory-tag link-bibliography for link " `T.append` T.pack f)]]]
+        link = if t=="" then Link nullAttr [Code nullAttr f'] (f, "") : author
+               else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (f, "") : author
+    in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (T.pack lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
 
 generateYAMLHeader :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> String -> String -> (Int,Int,Int) -> String -> String -> String -> String
 generateYAMLHeader current parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
@@ -305,11 +305,11 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
         directoryType :: String
         directoryType = if "doc/" `isPrefixOf` current then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.
 
-listFiles :: (FilePath -> IO (FilePath, FilePath)) -> Metadata -> [FilePath] -> IO [(FilePath,MetadataItem,FilePath)]
+listFiles :: (Path -> IO (FilePath, FilePath)) -> Metadata -> [FilePath] -> IO [(Path,MetadataItem,FilePath)]
 listFiles linkBibLookup m direntries' = do
                    files <- filterM (doesFileExist . tail) direntries'
                    let files'          = (sort . filter (\f -> not $ anySuffix f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (sed "\\.md$" "") . filter ('#' `notElem`)) files
-                   let fileAnnotationsMi = map (lookupFallback m) files'
+                   let fileAnnotationsMi = map (lookupFallback m . T.pack) files'
                    -- NOTE: files may be annotated only under a hash, eg. '/doc/ai/scaling/hardware/2021-norrie.pdf#google'; so we can't look for their backlinks/similar-links under '/doc/ai/scaling/hardware/2021-norrie.pdf', but we ask 'lookupFallback' for the best reference; 'lookupFallback' will tell us that '/doc/ai/scaling/hardware/2021-norrie.pdf' → `('/doc/ai/scaling/hardware/2021-norrie.pdf#google',_)`. This is also true of PDF page-anchors.
                    linkbiblios  <- mapM (fmap snd . linkBibLookup . fst) fileAnnotationsMi
 
@@ -320,22 +320,22 @@ listFiles linkBibLookup m direntries' = do
 -- tags are only in "doc/*", so "haskell/" etc. is out. Tags drop the doc/ prefix, and we want to avoid
 -- the actual files inside the current directory, because they'll be covered by the `listFiles` version, of course.
 -- Only immediate files are covered there; sibling prefixes and explicitly tagged descendants must remain.
-listTagged :: (FilePath -> IO (FilePath, FilePath)) -> Bool -> Metadata -> FilePath -> IO [(FilePath,MetadataItem,FilePath)]
+listTagged :: (Path -> IO (FilePath, FilePath)) -> Bool -> Metadata -> FilePath -> IO [(Path,MetadataItem,FilePath)]
 listTagged linkBibLookup newestp m dir = if not ("doc/" `isPrefixOf` dir) then return [] else
                    let dirTag = delete "doc/" dir in
-                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> takeDirectory (takeWhile (/='#') u) /= ("/" ++ dir) && dirTag `elem` tgs) m in -- O(n) OK: 1 item's tags
+                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> takeDirectory (takeWhile (/='#') (T.unpack u)) /= ("/" ++ dir) && T.pack dirTag `elem` tgs) m in -- O(n) OK: 1 item's tags
                        do let files = nubOrd $ map truncateAnchors $ M.keys tagged
                           linkbiblios  <- mapM (fmap snd . linkBibLookup) files
                           let fileAnnotationsMi = map (lookupFallback m) files
                           return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
   where
     -- for essays, not files/links, drop section anchors to look up/link:
-    truncateAnchors :: String -> String
-    truncateAnchors str = if '.' `elem` str then str else takeWhile (/='#') str
+    truncateAnchors :: Path -> Path
+    truncateAnchors str = if T.any (=='.') str then str else T.takeWhile (/='#') str
 
-getDatesModified :: [(FilePath,MetadataItem,FilePath)] -> [String]
+getDatesModified :: [(Path,MetadataItem,FilePath)] -> [String]
 getDatesModified [] = ["N/A"]
-getDatesModified items = let results = filter (not . null) $ map (\(_,(_,_,_,date',_,_,_),_) -> date') items
+getDatesModified items = let results = filter (not . null) $ map (\(_,(_,_,_,date',_,_,_),_) -> T.unpack date') items
                          in if null results then getDatesModified [] else results
 
 generateDirectoryItems :: Maybe FilePath -> FilePath -> [FilePath] -> [[Block]]
@@ -378,10 +378,10 @@ generateDirectoryItems parent current ds =
                                     [Space, RawInline (Format "html") $ "<span class=\"doc-index-tag-short\">" `T.append` abbreviateTag dir `T.append` "</span>"])
 
 -- for links without a full annotation:
-generateListItems :: ArchiveMetadata -> [(FilePath, MetadataItem)] -> Block
+generateListItems :: ArchiveMetadata -> [(Path, MetadataItem)] -> Block
 generateListItems am p = BulletList (map (\(f,a) -> LM.generateAnnotationTransclusionBlock am (f,a)) p)
 
-generateSections :: SectionIDs -> ArchiveMetadata -> [(FilePath, MetadataItem)] -> [(String,[(FilePath, MetadataItem)])] -> [(FilePath, MetadataItem)] -> [Block]
+generateSections :: SectionIDs -> ArchiveMetadata -> [(Path, MetadataItem)] -> [(String,[(Path, MetadataItem)])] -> [(Path, MetadataItem)] -> [Block]
 generateSections sectionIDs am links linksSorted linkswp = (if null links then [] else annotated) ++
                                                 (if length linksSorted < CGS.minTagAuto then [] else sorted) ++
                                                 (if null linkswp then [] else wp)
@@ -402,21 +402,21 @@ generateSections sectionIDs am links linksSorted linkswp = (if null links then [
                  (map (LM.generateAnnotationTransclusionBlock am) linkswp)]
 
 -- for the sorted-by-magic links, they all are by definition already generated as a section; so instead of bloating the page & ToC with even more sections, let's just generate a transclude of the original section!
-generateReferenceToPreviousSection :: SectionIDs -> (String, [(FilePath, MetadataItem)]) -> [Block]
+generateReferenceToPreviousSection :: SectionIDs -> (String, [(Path, MetadataItem)]) -> [Block]
 generateReferenceToPreviousSection sectionIDs (tag,items) = Header 3 ("", ["collapse"], [("title","Machine-generated tag name for the following cluster of links.")]) [Code nullAttr (T.pack $ if tag == "" then "N/A" else tag)] :
                                              concatMap (\(f,_) ->
                                                       let sectionID = "#" `T.append` sectionIDFor sectionIDs f
                                                       in [Para [Link ("", ["include", "include-even-when-collapsed"], []) [Str "[see previous entry]"] (sectionID, "")]]
                                                        ) items
-generateSections' :: SectionIDs -> ArchiveMetadata -> Int -> [(FilePath, MetadataItem)] -> [Block]
+generateSections' :: SectionIDs -> ArchiveMetadata -> Int -> [(Path, MetadataItem)] -> [Block]
 generateSections' sectionIDs am headerLevel = concatMap (\(f,a@(t,aut,dt,_,_,_,_)) ->
                                 let sectionID = sectionIDFor sectionIDs f
                                     authorShort = authorsToCite f aut dt
                                     -- for tag-directory purposes (but nowhere else), we simplify tweet titles to just 'USER @ DATE' if possible.
-                                    sectionTitle = if "https://x.com/" `isPrefixOf` f then T.pack $ twitterTitle f dt else
-                                                     T.pack $ Typography.titleWrapS t ++
-                                                     (if authorShort=="" then "" else ", " ++ authorsToCite f aut dt)
+                                    sectionTitle = if "https://x.com/" `T.isPrefixOf` f then twitterTitle f dt else
+                                                     Typography.titleWrap t <>
+                                                     (if authorShort=="" then "" else ", " <> authorsToCite f aut dt)
                                 in
                                  Header headerLevel (sectionID, [], []) [RawInline (Format "html") sectionTitle]
                                  : LM.generateAnnotationTransclusionBlock am (f,a))
-   where twitterTitle u dte = let username = extractTwitterUsernameS u in username ++ (if null dte then "" else " @ " ++ show dte)
+   where twitterTitle u dte = let username = extractTwitterUsername u in username <> (if T.null dte then "" else " @ " <> T.pack (show dte))

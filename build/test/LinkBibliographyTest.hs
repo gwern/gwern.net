@@ -20,11 +20,12 @@ import qualified LinkBibliography as Bib
 main :: IO ()
 main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir $ do
   let page = "/x/foo"
-      item abstract = ("", "", "", "", [], [], abstract)
+      item abstract = (T.empty, T.empty, T.empty, T.empty, [], [], T.pack abstract)
+      single key abstract = M.singleton (T.pack key) (item abstract)
       source = "x/foo.md"
-      file = fst $ getLinkBibLink page
+      file = fst $ getLinkBibLink $ T.pack page
       run = Bib.writeBibliographies True M.empty
-      md = M.singleton page (item "")
+      md = single page ""
       self = ["#notes", "/x/foo#notes.1", "foo", "./foo", "../x/foo", "?v=2",
               "https://gwern.net/x/foo", "//gwern.net/x/foo#notes", "http://gwern.net:80/x/foo"]
       other = ["/x/foobar", "/x/foo/bar", "/x/file.pdf#part", "https://gwern.net.example/x/foo"]
@@ -52,11 +53,11 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   run md
   checkFile file False
   let pdf = "/file.pdf#one"
-      pdfFile = fst $ getLinkBibLink pdf
+      pdfFile = fst $ getLinkBibLink $ T.pack pdf
       full = "<p><a href='/file.pdf#two'>a</a> <a href='/x/b'>b</a> <a href='/x/c'>c</a></p>"
-  run (M.singleton pdf (item full))
+  run (single pdf full)
   checkFile pdfFile True
-  run (M.singleton pdf (item ""))
+  run (single pdf "")
   checkFile pdfFile False
   writeFile file "last known bibliography"
   removeFile source
@@ -67,17 +68,17 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   let prefix = "https://example.org/" ++ replicate 250 'q'
       keyA = prefix ++ "1"
       keyB = prefix ++ "2"
-      fileA = fst $ getLinkBibLink keyA
-      fileB = fst $ getLinkBibLink keyB
+      fileA = fst $ getLinkBibLink $ T.pack keyA
+      fileB = fst $ getLinkBibLink $ T.pack keyB
       legacy = takeDirectory fileA </> (take 246 (urlEncode keyA) ++ ".html")
       markerA = "/marker-a"
       markerB = "/marker-b"
       bibliography marker = item ("<p><a href='/x/b'>b</a> <a href='/x/c'>c</a> <a href='" ++ marker ++ "'>marker</a></p>")
-      both = M.fromList [(keyA, bibliography markerA), (keyB, bibliography markerB)]
+      both = M.fromList [(T.pack keyA, bibliography markerA), (T.pack keyB, bibliography markerB)]
   writeFile legacy "ambiguous historical fragment"
   assert (fileA == legacy && fileB == legacy) "Expected the unchanged shared filename protocol"
   warns "Ambiguous bibliography file" (run both)
-  warns "Ambiguous bibliography file" (run (M.insert keyA (item "") both))
+  warns "Ambiguous bibliography file" (run (M.insert (T.pack keyA) (item "") both))
   saved <- readFile legacy
   assert (saved == "ambiguous historical fragment") "Modified an unowned, truncated output"
 

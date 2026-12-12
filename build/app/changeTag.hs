@@ -32,13 +32,13 @@ import Data.Maybe (isJust, fromJust)
 import System.Environment (getArgs)
 import System.Directory (doesDirectoryExist, doesFileExist)
 import Text.Pandoc (Inline(Link), nullAttr)
-import qualified Data.Text as T (pack)
+import qualified Data.Text as T (head, pack, tail, unpack, Text)
 
 import qualified Config.Misc as C (root)
 import LinkMetadata (annotateLink, readLinkMetadata)
 import Metadata.Format (linkCanonicalizeS)
 import GTX (readGTXFast, writeGTX)
-import LinkMetadataTypes (MetadataList, MetadataItem, Failure(Temporary, Permanent))
+import LinkMetadataTypes (MetadataList, MetadataItem, Path, Failure(Temporary, Permanent))
 import Tags (guessTagFromShortS, listTagsAllS)
 import Utils (printGreen, printRed, replace, sed)
 
@@ -81,13 +81,13 @@ changeOneTag link tag = do
           when (head tag == '/' || take 4 tag == "http") $ error $ "Arguments not 'changeTag.hs *tag* link'? : '" ++ tag ++ "'"
           [me,full,half,auto] <- mapM readGTXFast ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]
           printGreen ("Executing: " ++ tag ++ " tag on link: " ++ link'')
-          changeAndWriteTags tag link'' me full half auto
+          changeAndWriteTags (T.pack tag) (T.pack link'') me full half auto
 
 -- If an annotation is in me.gtx, we only want to write that; if it's in full.gtx/half.gtx,
 -- likewise. If it's in auto.gtx, now that we've added a tag to it, it is no longer disposable and
 -- must be preserved by moving it from auto.gtx to half.gtx. If it's not in any metadata file
 -- (such as a Wikipedia link, which is normally suppressed), then we add it to half.gtx.
-changeAndWriteTags :: String -> String -> MetadataList -- me.gtx
+changeAndWriteTags :: T.Text -> Path -> MetadataList -- me.gtx
                    -> MetadataList -- full.gtx
                    -> MetadataList -- half.gtx
                    -> MetadataList -- auto.gtx
@@ -113,35 +113,35 @@ writeUpdatedGTX oldList target newList = when (oldList /= newList) $ writeGTX ta
 -- So instead we hook back into the main link annotation workflow, create a new annotation for that
 -- (which will be in auto.gtx), and then run changeTag.hs *again*, so this time it has an annotation
 -- to work with (and will do auto.gtx → half.gtx).
-addNewLink :: String -> String -> IO ()
-addNewLink ""  p  = error $ "changeTag.addNewLink: empty string passed in; other argument 'p' was: "   ++ p
-addNewLink tag "" = error $ "changeTag.addNewLink: empty string passed in; other argument 'tag' was: " ++ tag
-addNewLink tag p  = do md <- readLinkMetadata
-                       returnValue <- annotateLink md (Link nullAttr [] (T.pack p, T.pack ""))
+addNewLink :: T.Text -> Path -> IO ()
+addNewLink tag p
+  | tag == T.pack "" = error $ "changeTag.addNewLink: empty string passed in; other argument 'p' was: "   ++ T.unpack p
+  | p   == T.pack "" = error $ "changeTag.addNewLink: empty string passed in; other argument 'tag' was: " ++ T.unpack tag
+  | otherwise     = do md <- readLinkMetadata
+                       returnValue <- annotateLink md (Link nullAttr [] (p, T.pack ""))
                        case returnValue of
                         Left Temporary -> error ("changeTag.addNewLink: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
                         Left Permanent -> return () -- changeOneTag p tag
-                        Right _        -> changeOneTag p tag
+                        Right _        -> changeOneTag (T.unpack p) (T.unpack tag)
 
-changeTag, addTag, removeTag :: String -> MetadataList -> String -> MetadataList
-changeTag "" a b  = error $ "changeTag called with empty arguments: " ++ "\"\""  ++ ":" ++ show a  ++ ":" ++ show b  ++ "; this should never happen."
-changeTag  a [] b = error $ "changeTag called with empty arguments: " ++ show a  ++ ":" ++ "[]"    ++ ":" ++ show b  ++ "; this should never happen."
-changeTag  a b "" = error $ "changeTag called with empty arguments: " ++ show a  ++ ":" ++ show b  ++ ":" ++ "\"\""  ++ "; this should never happen."
-changeTag i ml tag = if head tag /= '-' then addTag i ml tag else removeTag i ml (tail tag)
+changeTag, addTag, removeTag :: Path -> MetadataList -> T.Text -> MetadataList
+changeTag i ml tag
+  | i == T.pack "" || null ml || tag == T.pack "" = error $ "changeTag called with empty arguments: " ++ show i ++ ":" ++ show ml ++ ":" ++ show tag ++ "; this should never happen."
+  | otherwise = if T.head tag /= '-' then addTag i ml tag else removeTag i ml (T.tail tag)
 addTag i ml tag = map (\(path,item@(a,b,c,d,dc,e,f)) -> if i /= path || (tag `elem` e) then (path,item) else -- O(n) OK: 1 item's tags
                                                       (path,(a,b,c,d,dc,e++[tag],f)) ) ml
 removeTag i ml tag = map (\(path,item@(a,b,c,d,dc,e,f)) -> if i /= path || (tag `notElem` e) then (path,item) else -- O(n) OK: 1 item's tags
                                                       (path,(a,b,c,d,dc,filter (/= tag) e,f)) ) ml
 
-mvItem :: MetadataList -> MetadataList -> String -> (MetadataList,MetadataList)
+mvItem :: MetadataList -> MetadataList -> Path -> (MetadataList,MetadataList)
 mvItem original new i = (removeItem original i,
                           new ++ [(i, fromJust $ getItem original i)])
 
-getItem :: MetadataList -> String -> Maybe MetadataItem
+getItem :: MetadataList -> Path -> Maybe MetadataItem
 getItem ml i = lookup i ml
 
-removeItem :: MetadataList -> String -> MetadataList
+removeItem :: MetadataList -> Path -> MetadataList
 removeItem ml i = filter (\(p,_) -> p /= i) ml
 
-hasItem :: String -> MetadataList -> Bool
+hasItem :: Path -> MetadataList -> Bool
 hasItem i ml = isJust $ getItem ml i

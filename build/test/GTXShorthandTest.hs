@@ -11,7 +11,7 @@ import GTX (parseGTX)
 -- miss the original unevaluated validation bindings.
 readField :: String -> [(String, String)]
 readField field = case parseGTX $ T.unlines ["---", "/test-record", "", "", "", "", T.pack field, "tag"] of
-  [(_, (_, _, _, _, kvs, _, _))] -> kvs
+  [(_, (_, _, _, _, kvs, _, _))] -> map (\(k,v) -> (T.unpack k, T.unpack v)) kvs
   _ -> error "Expected one GTX record"
 
 main :: IO ()

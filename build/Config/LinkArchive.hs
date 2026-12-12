@@ -4,11 +4,11 @@ module Config.LinkArchive where
 import Data.Char (isAlphaNum)
 import Data.Maybe (fromMaybe, isJust)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, find, delete)
-import Utils (sed, anyInfix, anyPrefix, anySuffix, replace)
+import Utils (sed, sedT, anyInfixT, anyPrefixT, anySuffixT, replaceT)
 import Network.URI (parseURI, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, URI, URIAuth)
 import Network.HTTP.Types.URI (parseQuery, renderQuery)
 import qualified Data.ByteString.Char8 as C8 (pack, unpack)
-import qualified Data.Text as T (pack, Text)
+import qualified Data.Text as T (all, head, pack, unpack, Text)
 import qualified Data.Map.Strict as M (fromList)
 
 import LinkMetadataTypes (ArchiveMetadata, hasHTMLSubstitute)
@@ -19,9 +19,9 @@ archiveDelay = 60
 
 -- some URLs are so cheap & easy & reliable to archive that we don't need to count them
 -- against our manual-review limit, because we won't meaningfully manually review them.
-isCheapArchive :: String -> Bool
+isCheapArchive :: T.Text -> Bool
 isCheapArchive url = f url || f (transformURLsForArchiving url)
-  where f u = anyInfix u [".pdf", "#pdf", "news.ycombinator.com", "localhost:8081"
+  where f u = anyInfixT u [".pdf", "#pdf", "news.ycombinator.com", "localhost:8081"
                          , "x.com", "greaterwrong.com", "https://github.com/"
                          , "https://chatgpt.com/share/", "https://claude.ai/share/", "https://claude.ai/public/", "https://aistudio.google.com/app/prompts/"
                          , "https://web.archive.org/web/"] -- see <https://gwern.net/archiving#why-not-internet-archive>
@@ -36,24 +36,24 @@ isCheapArchive url = f url || f (transformURLsForArchiving url)
 -- NOTE: for `data-url-iframe`, the URLs *must* be known to be valid
 transformURLsForArchiving, -- data-url-archive
   transformURLsForMobile, -- data-href-mobile
-  transformURLsForLiveLinking :: String -> String -- data-url-iframe
-transformURLsForArchiving u   = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/pdf/\\1.pdf\\2"
-                            $ sed "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/pdf/\\1/\\2.pdf\\3"
-                            $ replace "https://openreview.net/forum" "https://openreview.net/pdf"
+  transformURLsForLiveLinking :: T.Text -> T.Text -- data-url-iframe
+transformURLsForArchiving u   = sedT "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/pdf/\\1.pdf\\2"
+                            $ sedT "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/pdf/\\1/\\2.pdf\\3"
+                            $ replaceT "https://openreview.net/forum" "https://openreview.net/pdf"
                             -- Old Reddit is the preferred browsing & archiving frontend given the death of `i.reddit.com` & `.compact`
-                            $ replace "https://www.reddit.com" "https://old.reddit.com"
-                            $ replace "https://x.com/" "http://localhost:8081/"
-                            $ sed "^https://(.*)\\.fandom.com/(.*)$" "https://antifandom.com/\\1/\\2" -- clean Wikia/Fandom frontend
-                            $ sed "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2" -- <https://en.wikipedia.org/wiki/Help:Using_the_Wayback_Machine#Removing_the_navigational_toolbar>
+                            $ replaceT "https://www.reddit.com" "https://old.reddit.com"
+                            $ replaceT "https://x.com/" "http://localhost:8081/"
+                            $ sedT "^https://(.*)\\.fandom.com/(.*)$" "https://antifandom.com/\\1/\\2" -- clean Wikia/Fandom frontend
+                            $ sedT "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2" -- <https://en.wikipedia.org/wiki/Help:Using_the_Wayback_Machine#Removing_the_navigational_toolbar>
                             $ transformURItoGW u
 
 -- `data-href-mobile`:
-transformURLsForMobile   u    = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/html/\\1?fallback=original\\2"
-  $ sed "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/html/\\1/\\2?fallback=original\\3" -- handle oddities like hep-ph
-  $ replace "https://x.com" "https://nitter.net" u
+transformURLsForMobile   u    = sedT "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/html/\\1?fallback=original\\2"
+  $ sedT "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/html/\\1/\\2?fallback=original\\3" -- handle oddities like hep-ph
+  $ replaceT "https://x.com" "https://nitter.net" u
 
 -- `data-url-iframe`:
- -- replace "https://www.reddit.com" "https://old.reddit.com" $ -- Old Reddit is much politer to send people to
+ -- replaceT "https://www.reddit.com" "https://old.reddit.com" $ -- Old Reddit is much politer to send people to
   -- make IA book/item pages pop up nicer in live-links, by enabling JS, so theater-mode works.
 --  $ addAmazonAffiliate
 --  $ addGithubReadme
@@ -62,12 +62,12 @@ transformURLsForLiveLinking u =
        archiveTheater
         $ transformURItoGW
         $ transformWPtoMobileWP
-        $ sed "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2"
+        $ sedT "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2"
         -- have HTML substitutes (not syntax-highlighted versions); see LinkMetadata.isDocumentViewable filetypes
-        $ if not (hasHTMLSubstitute u) then u else u ++ ".html"
- in if u == urlFinal || head urlFinal == '/' || linkLiveP (T.pack urlFinal) then urlFinal
+        $ if not (hasHTMLSubstitute u) then u else u <> ".html"
+ in if u == urlFinal || T.head urlFinal == '/' || linkLiveP urlFinal then urlFinal
      else error $ "LinkArchive.transformURLsForLiveLinking: link-live testing of a changed URL failed! 'data-url-iframe' URLs are required to be valid live links or else they don't work. Input/output was: " ++ show (u, urlFinal) -- only check the rare modified URL, to avoid the performance hit.
-  where archiveTheater u' = if u' `anyPrefix` ["https://archive.org/details/"]    && '#' `notElem` u' && not (u' `anyInfix` ["?view=theater"]) then u' ++ "?view=theater" else u'
+  where archiveTheater u' = if u' `anyPrefixT` ["https://archive.org/details/"]    && T.all (/= '#') u' && not (u' `anyInfixT` ["?view=theater"]) then u' <> "?view=theater" else u'
 
 -- called by `LinkArchive.testLinkRewrites`:
 localizeLinktestCases :: [(T.Text, -- original URL
@@ -138,8 +138,12 @@ localizeLinkTestDB = M.fromList $
 -- → "https://arbital.greaterwrong.com/p/edge_instantiation/?format=preview&theme=classic"
 -- > transformURItoGW "https://www.lesswrong.com/posts/thePw6qdyabD8XR4y/interpreting-openai-s-whisper#3_1__Whisper_learns_language_modelling_bigrams"
 -- → "https://www.greaterwrong.com/posts/thePw6qdyabD8XR4y/interpreting-openai-s-whisper?format=preview&theme=classic#3_1__Whisper_learns_language_modelling_bigrams"
-transformURItoGW :: String -> String
-transformURItoGW uri = fromMaybe uri $ do
+transformURItoGW :: T.Text -> T.Text
+transformURItoGW u = if not (anyInfixT u ["lesswrong.com", "alignmentforum.org", "effectivealtruism.org", "arbital.com"]) then u -- fast path: cannot have a mirror (see `originalDomains`), so skip parsing the URL
+                     else T.pack $ transformURItoGWString $ T.unpack u
+-- (`Network.URI` is `String`-only)
+transformURItoGWString :: String -> String
+transformURItoGWString uri = fromMaybe uri $ do
     parsedURI <- parseURI uri
     auth <- uriAuthority parsedURI
     let hostname = uriRegName auth
@@ -213,8 +217,10 @@ transformURItoGW uri = fromMaybe uri $ do
 -- redirect every WP to the mobile version, and if the top-level page is linked, append the ID of the top of the content to cut out the clutter:
 -- > transformWPtoMobileWP "https://en.wikipedia.org/wiki/George_Washington"
 -- → "https://en.​m.​wikipedia.org/wiki/George_Washington#bodyContent"
-transformWPtoMobileWP :: String -> String
-transformWPtoMobileWP uri = if not (wikipediaLiveP (T.pack uri)) then uri else fromMaybe uri $ do
+transformWPtoMobileWP :: T.Text -> T.Text
+transformWPtoMobileWP u = if not (wikipediaLiveP u) then u else T.pack $ transformWPtoMobileWPString $ T.unpack u
+transformWPtoMobileWPString :: String -> String
+transformWPtoMobileWPString uri = fromMaybe uri $ do
     parsedURI <- parseURI uri
     auth <- uriAuthority parsedURI
     let hostname = uriRegName auth
@@ -300,17 +306,17 @@ While the logic is a little opaque to readers, I think this handles Arxiv much m
 -- 1. some matches we always want to skip
 -- 2. after that, we want to mirror PDFs everywhere (except Gwern.net because that's already 'mirrored')
 -- 3. after that, we may want to skip various filetypes and domains
-whiteList :: String -> Bool
+whiteList :: T.Text -> Bool
 whiteList url
-  | anyInfix url ["citeseerx.ist.psu.edu"] = False -- TODO: after fixing all existing CiteSeerx links, set this rule to False
-  | anyPrefix url ["/", "./", "../", "https://gwern.net", "#", "!", "$", "mailto", "irc", "/metadata/", "/doc/"] = True
-  | anySuffix url [".pdf", "/pdf", ".pdf#"] = False
-  | anyInfix url whiteListMatchesFixed = True
+  | anyInfixT url ["citeseerx.ist.psu.edu"] = False -- TODO: after fixing all existing CiteSeerx links, set this rule to False
+  | anyPrefixT url ["/", "./", "../", "https://gwern.net", "#", "!", "$", "mailto", "irc", "/metadata/", "/doc/"] = True
+  | anySuffixT url [".pdf", "/pdf", ".pdf#"] = False
+  | anyInfixT url whiteListMatchesFixed = True
     | otherwise = False
 
 -- TODO: refactor into URLs vs regexps vs domains (so they can be validated & tested)
 -- TODO: begin removing 'stable' because now we reuse local-archives for file-transcludes and so there's a reason to make local-archives beyond avoiding linkrot
-whiteListMatchesFixed :: [String]
+whiteListMatchesFixed :: [T.Text]
 whiteListMatchesFixed = [
       "archive.org/details/", "archive.org/download/", "scholar.archive.org"
       , "example.com"

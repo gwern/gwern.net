@@ -19,6 +19,12 @@ import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings)
 import LinkBacklink (getSimilarLink)
+import LinkMetadataTypes (Metadata)
+
+-- An annotated fixture item: a path, its title, and a fixed abstract.
+fixture :: [(FilePath, String)] -> Metadata
+fixture items = M.fromList [(T.pack p, (T.pack t, e, e, e, [], [], T.pack "Example abstract.")) | (p,t) <- items]
+  where e = T.empty
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok (error label)
@@ -53,12 +59,12 @@ testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> wi
       second = short ++ ".html#second"
       ordinary = ["/unique-" ++ show i | i <- [0..3 :: Int]]
       colliders = [first, second, short]
-      file = fst . getSimilarLink
+      file = fst . getSimilarLink . T.pack
       shared = file first
       alias = file short
       sentinel = BSC.pack "Existing shared similarity fragment"
       aliasSentinel = BSC.pack "Existing legacy alias fragment"
-      md suffix ps = M.fromList [(p,(p ++ suffix,"","","",[],[],"Example abstract.")) | p <- ps]
+      md suffix ps = fixture [(p, p ++ suffix) | p <- ps]
       build suffix ps = refreshRankings False (md suffix ps) M.empty
         [toyEmbedding p toyModel [1,0] | p <- ps] ps
       preserved = do
@@ -115,11 +121,11 @@ testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
   withSystemTempDirectory "gwern-similar-backlinks" $ \tmp -> withCurrentDirectory tmp $ do
     let target = "/target"
         paths = [target, caller, owner, "/unrelated-a", "/unrelated-b"]
-        md = M.fromList [(p,(p,"","","",[],[],"Example abstract.")) | p <- paths]
+        md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- paths]
         bdb = M.singleton (T.pack target) [(T.pack target, [T.pack caller])]
         hasLink candidate = T.isInfixOf (T.pack $ "href=\"" ++ candidate ++ "\"")
-        direct p = generateMatches md bdb True p "Example abstract." paths
+        direct p = generateMatches md bdb True p (T.pack "Example abstract.") paths
         checks = [(target, owner, not ownerLinked), (owner, target, not ownerLinked),
                   (target, caller, False), (caller, target, False),
                   (target, "/unrelated-a", True)]
@@ -127,7 +133,7 @@ testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
           html <- render p
           check (label ++ ": " ++ source ++ " link " ++ show (p,candidate))
                 (hasLink candidate html == expected)
-        readFragment p = T.pack . BSC.unpack <$> BS.readFile (fst $ getSimilarLink p)
+        readFragment p = T.pack . BSC.unpack <$> BS.readFile (fst $ getSimilarLink $ T.pack p)
     checkLinks "direct" (return . direct)
     refreshRankings False md M.empty corpus paths
     original <- mapM readFragment paths
@@ -164,7 +170,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
       vec p | p == new = [1,0.00001]
             | otherwise = [1, read (drop 6 p) / 100]
       es ps = [toyEmbedding p toyModel (vec p) | p <- ps]
-      md ps = M.fromList [(p,(p,"","","",[],[],"Example abstract.")) | p <- ps]
+      md ps = fixture [(p,p) | p <- ps]
       build full ps = refreshRankings full (md ps) M.empty (es ps) ps
       files = do
         names <- sort <$> listDirectory directory
@@ -174,7 +180,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
         build True ps
         clean <- files
         check "incremental fragments differ from clean results" (incremental == clean)
-      sample = fst $ getSimilarLink (head base)
+      sample = fst $ getSimilarLink $ T.pack $ head base
   createDirectoryIfMissing True directory
   writeFile sample "legacy stale fragment without a ranking snapshot"
   build False base
@@ -194,7 +200,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   build False allPaths
   recovered <- BS.readFile sample
   check "removed backlink failed to restore the recommendation" (recovered == inserted)
-  let titles = M.adjust (\(_,a,b,c,d,e,f) -> ("Changed candidate title",a,b,c,d,e,f)) new (md allPaths)
+  let titles = M.adjust (\(_,a,b,c,d,e,f) -> (T.pack "Changed candidate title",a,b,c,d,e,f)) (T.pack new) (md allPaths)
   refreshRankings False titles M.empty (es allPaths) allPaths
   updated <- BS.readFile sample
   check "candidate title edit failed to invalidate renderer" (BSC.pack "Changed candidate title" `BS.isInfixOf` updated)

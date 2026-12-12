@@ -199,8 +199,6 @@ toFilePath = T.unpack
 simplifiedHtmlToStringT :: T.Text -> T.Text
 simplifiedHtmlToStringT = T.strip . simplifiedDoc . toPandocT
 
-simplifiedHtmlToString :: String -> String -- TEMPORARY (#24)
-simplifiedHtmlToString = T.unpack . simplifiedHtmlToStringT . T.pack
 
 simplifiedString :: String -> String
 simplifiedString s = trim $ -- NOTE: 'simplified' will return a trailing newline, which is unhelpful when rendering titles.
@@ -277,8 +275,6 @@ toPandocT abst = let clean = runPure $ readHtml def{readerExtensions=pandocExten
                       Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
                       Right output -> output
 
-toPandoc :: String -> Pandoc -- TEMPORARY (#24)
-toPandoc = toPandocT . T.pack
 
 parseRawAllClean :: Pandoc -> Pandoc
 parseRawAllClean = topDown cleanUpDivsEmpty .
@@ -541,8 +537,6 @@ hasKey _ _ = False
 hasExtension :: T.Text -> T.Text -> Bool
 hasExtension ext p = extension p == ext
 
-hasExtensionS :: String -> String -> Bool
-hasExtensionS ext p = hasExtension (T.pack ext) (T.pack p)
 
 extension :: T.Text -> T.Text
 extension = T.pack . maybe "" (System.FilePath.takeExtension . uriPath) . parseURIReference . T.unpack

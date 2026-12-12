@@ -16,7 +16,7 @@ import qualified Config.Misc as CM (currentYear)
 import qualified Config.GenerateSimilar as C
 import qualified GenerateSimilar as GS
 import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
-import LinkMetadataTypes (Metadata)
+import LinkMetadataTypes (Metadata, itemToS)
 import Utils (printGreen, printRed)
 
 -- A snapshot describes both the corpus used to rank and the last successful
@@ -50,7 +50,7 @@ refreshRankings rewriteAll md bdb corpus targets = do
       ix = GS.embeddings2Index corpus
       current = if null uniqueTargets then M.empty else GS.corpusStamp ix
       lookupOne = GS.incrementalLookups C.bestNEmbeddings ix old current
-      outputPath = fst . getSimilarLink
+      outputPath = fst . getSimilarLink . T.pack
       -- Old writers truncated after appending .html. Both spellings can share
       -- an existing file with another owner, even across the two schemes.
       legacy p = take 274 ("metadata/annotation/similar/" ++ urlEncode p ++ ".html")
@@ -68,11 +68,11 @@ refreshRankings rewriteAll md bdb corpus targets = do
       callerKeys = M.map (S.fromList . concatMap (concatMap forwardCallerKeys . snd)) bdb
       contains index a b = maybe False (S.member (T.pack b)) (M.lookup (T.pack a) index)
       linked a b = contains callerKeys a b || contains callerKeys b a
-      eligible p = case M.lookup p md of
-        Just (t,_,_,_,_,_,a) -> not (null t || null a)
+      eligible p = case M.lookup (T.pack p) md of
+        Just (t,_,_,_,_,_,a) -> not (T.null t || T.null a)
         Nothing -> False
-      title p = case M.lookup p md of
-        Just (t,_,_,_,_,_,a) | not (null a) -> t
+      title p = case M.lookup (T.pack p) md of
+        Just (t,_,_,_,_,_,a) | not (T.null a) -> T.unpack t
         _ -> ""
   unless (M.null collisions) $
     printRed $ "Ambiguous similarity files; preserving files and skipping owners: " ++
@@ -92,7 +92,8 @@ refreshRankings rewriteAll md bdb corpus targets = do
         hits = if full then GS.lookupPathK ix C.bestNEmbeddings p else lookupOne p (fst <$> prev)
         candidates = map fst $ filter ((< C.maxDistance) . snd) hits
         renderable = eligible p && length candidates >= C.minimumSuggestions
-        stamp = GS.sha256 (CM.currentYear, p, renderable, M.lookup p md,
+        -- The stamp hashes the `String` encoding of the item, so existing snapshots stay valid (#24).
+        stamp = GS.sha256 (CM.currentYear, p, renderable, itemToS <$> M.lookup (T.pack p) md,
                  [(h, M.lookup h current, title h, linked p h) | h <- candidates])
         file = outputPath p
     exists <- doesFileExist file

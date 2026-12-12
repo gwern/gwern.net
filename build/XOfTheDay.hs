@@ -24,10 +24,10 @@ import Control.Monad (when)
 import qualified Data.Set as S (delete, empty, filter, fromList, toList, insert, map)
 import System.Directory (doesFileExist)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (isInfixOf, pack, unpack, Text)
+import qualified Data.Text as T (isInfixOf, isPrefixOf, isSuffixOf, length, pack, unpack, Text)
 import qualified Data.Map.Strict as M (toList, filterWithKey, map, fromListWith)
 import qualified Data.Text.IO as TIO (readFile)
-import Data.List (isPrefixOf, isSuffixOf, sortOn, sort)
+import Data.List (sortOn, sort)
 import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nullMeta, Block(Div,Para))
 import System.IO.Unsafe as Unsafe (unsafePerformIO)
 
@@ -99,12 +99,12 @@ aotd md = do am <- readArchiveMetadata
 
 -- same idea: each build, we pick an annotation which hasn't been shown before (uses are tracked in a simple Haskell DB), currently picking by what is the 'longest annotation' (as measured by raw string length) as a crude proxy for 'best', and—tag-directory style—write an `{.annotation-include-partial}` snippet for transcluding into the footer of each page after the quote-of-the-day.
 
-type AotD = [String]
+type AotD = [T.Text] -- URLs
 
 -- it is important to run the archive pass on the annotation link for cases like Arxiv. Although this is quite ugly...
-annotated :: ArchiveMetadata -> String -> String
+annotated :: ArchiveMetadata -> T.Text -> String
 annotated a url = Unsafe.unsafePerformIO $ do
-  lnk <- localizeLink a $ linkIcon $ Link ("", ["include-annotation-partial", "link-annotated", "backlink-not", "include-spinner-not"], [("include-template", "annotation-blockquote-outside")]) [Str "Annotation Of The Day"] (T.pack url,"")
+  lnk <- localizeLink a $ linkIcon $ Link ("", ["include-annotation-partial", "link-annotated", "backlink-not", "include-spinner-not"], [("include-template", "annotation-blockquote-outside")]) [Str "Annotation Of The Day"] (url,"")
   let htmlE = runPure $ writeHtml5String safeHtmlWriterOptions $
         Pandoc nullMeta [Div ("", ["annotation-of-the-day"], []) [Para [lnk]]]
   case htmlE of
@@ -117,16 +117,16 @@ readAnnotDayDB path = do exists <- doesFileExist path
 writeAnnotDayDB :: FilePath -> AotD -> IO ()
 writeAnnotDayDB path = writeFile path . ppShow
 
-generateAnnotationOfTheDay :: Metadata -> FilePath -> FilePath -> (String -> String) -> IO ()
+generateAnnotationOfTheDay :: Metadata -> FilePath -> FilePath -> (T.Text -> String) -> IO ()
 generateAnnotationOfTheDay md dbpath annotpath formatter =
   do db <- readAnnotDayDB dbpath
      let md' = M.toList $ M.filterWithKey (\k (_,author,_,_,_,_,abstract1) ->
-                                              length abstract1 > C.minAnnotationAbstractLength &&
+                                              T.length abstract1 > C.minAnnotationAbstractLength &&
                                               -- we exclude my writings as vanity to recommend, but we'll allow jointly-authored work to be an AotD:
-                                              author /= "Gwern Branwen" && author /= "gwern" && author /= "Gwern" && not ("/blog/"`isPrefixOf`k) &&
+                                              author /= "Gwern Branwen" && author /= "gwern" && author /= "Gwern" && not ("/blog/" `T.isPrefixOf` k) &&
                                               k `notElem` db &&
-                                              not ("/index" `isSuffixOf` k)) md
-     let lengthList = sortOn (\(_, (_,_,_,_,_,_,abstract2)) -> length abstract2) md' -- ascending order (ie. largest last)
+                                              not ("/index" `T.isSuffixOf` k)) md
+     let lengthList = sortOn (\(_, (_,_,_,_,_,_,abstract2)) -> T.length abstract2) md' -- ascending order (ie. largest last)
      if null lengthList then writeAnnotDayDB dbpath [] else
        do let (url,_) = last lengthList -- grab the largest
           let db' = db ++ [url]
