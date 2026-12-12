@@ -2170,7 +2170,7 @@ addContentLoadHandler("designatePoemEpigraphsInPoems", (eventInfo) => {
 addContentLoadHandler("designateEpigraphAttributions", (eventInfo) => {
 	eventInfo.container.querySelectorAll(".epigraph").forEach(epigraph => {
 		let lastGraf = Array.from(epigraph.querySelectorAll("p")).last;
-		if (lastGraf.firstTextNode.textContent.startsWith("—")) {
+		if (lastGraf?.firstTextNode?.textContent.startsWith("—")) {
 			lastGraf.firstTextNode.textContent = lastGraf.firstTextNode.textContent.slice(1);
 			lastGraf.classList.add("attribution");
 		}
