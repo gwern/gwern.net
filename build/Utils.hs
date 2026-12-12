@@ -450,7 +450,7 @@ cleanUpDivsEmpty (r:rest) = r : cleanUpDivsEmpty rest -- if it is not a nullAttr
 inlineMath2Text :: Inline -> IO Inline
 inlineMath2Text x@(Math InlineMath a) =
   do (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/latex2unicode.py", T.unpack a]
-     let mb' = T.pack $ trim $ U.toString mb
+     let mb' = T.pack $ U.toString mb -- NOTE: not trimmed: the script preserves the expression's own leading/trailing whitespace, which separates it from the surrounding text
      case status of
        ExitFailure err -> printGreen (intercalate " : " [T.unpack a, T.unpack mb', ppShow status, ppShow err, ppShow mb']) >> printRed "latex2unicode.py failed!" >> return x
        _ -> return $ if mb' == a then x else RawInline (Format "html") mb'

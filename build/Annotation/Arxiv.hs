@@ -122,6 +122,7 @@ element nm (t:ts) | isTagOpenName nm t = let (r,rs) = closeEl 0 ts
 processArxivAbstract :: String -> String
 processArxivAbstract a = let cleaned = runPure $ do
                                      -- if we don't escape dollar signs, it breaks abstracts with dollar amounts like "a $700 GPU"; crude heuristic, if only 1 '$', then it's not being used for LaTeX math (eg. in <https://arxiv.org/abs/2108.05818#tencent>)
+                                     -- TODO: the heuristic misses abstracts with ≥2 dollar amounts ("a $700 GPU and a $1,000 CPU"): Pandoc pairs the two '$' and the prose between them ("700 GPU and a ") becomes inline math, which `inlineMath2Text` sends to `latex2unicode.py`; that now repeats non-math input verbatim (whitespace included), so the prose comes out typeset as a math span with both '$' gone. Deciding which '$' are currency needs care, as real math can start with a digit (`$10 \times 5$`).
                                     let dollarSignsN = length $ filter (=='$') a
                                     let tex = sedMany C.arxivAbstractRegexps $
                                               replaceMany C.arxivAbstractFixedRewrites

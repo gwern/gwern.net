@@ -58,6 +58,7 @@ Details:
   Adjacent single-letter variables may share one `<em>` (eg. a product `SAT` of variables <em>S</em>, <em>A</em>, <em>T</em> → `<em>SAT</em>`), since the rendering is identical—but only if every character in the run is a variable letter. Distinguish variable products from multi-letter *names* (SAT solver, ReLU, ResNet), which stay upright.
 - GREEK LETTERS: render as plain upright Unicode Greek (α, Δ, Λ, θ) with no `<em>`; do not use the Mathematical Italic Greek block (U+1D6C2 etc.), which renders unreliably across fonts. Descriptive/label subscripts (eg. `M_{PBH}`, `x_{max}`) are upright; single-letter variable subscripts are italicized individually.
 - PARTICLE PHYSICS: particle symbols and their quark-flavor sub/superscripts are conventionally upright: `\\Lambda_c` → `Λ<sub>c</sub>`, `p\\bar{p}` → `pp̅`, `\\mu^+` → `μ<sup>+</sup>`.
+- NOT MATH: the input is whatever lay between two `$` in an abstract, so it is sometimes not TeX at all but text caught between two dollar amounts (eg. 'a $700 GPU and a $1,000 CPU'), or a fragment of HTML or a URL. If the input contains no TeX math to convert (prose, HTML tags or attributes, quotation marks, angle brackets, bare numbers or years followed by punctuation), repeat it *exactly*, character for character: do not escape or unescape HTML entities, do not change or drop quotation marks or angle brackets, do not turn `"` or `'` into primes, and do not add or remove anything. For example, `2020">` → `2020">` (CORRECT); `2020&quot;&gt;`, `2020"`, `2020″`, `2020&quot;` (all WRONG).
 - Assume only default environment settings with no redefinitions or uses like `\\newcommand` or `\\begin`. Skip custom operators.
 - Do not modify block-level equations, or complex structures such as diagrams or tables or arrays or matrices (eg `\\begin{bmatrix}`), or illustrations such as drawn by TikZ or `\\draw` , as those require special processing (eg. matrixes must be converted into HTML tables). Do not convert them & simply repeat it if the input is not an inline math expression.
 - If a TeX command has no reasonable Unicode equivalent, such as the `\\overrightarrow{AB}`/`\\vec{AB}` or `\\check{a}` or `\\underline`/`\\overline` commands in LaTeX, simply repeat it.
@@ -303,10 +304,28 @@ DyT(<em>x</em>) = tanh(α<em>x</em>)
 <em>θ</em><sub><em>u</em></sub>
 - 'P_θ(\\cdot | u)'
 <em>P</em><sub><em>θ</em></sub>(· | <em>u</em>)
-- 'P_{θ_u}(\cdot)'
+- 'P_{θ_u}(\\cdot)'
 <em>P</em><sub><em>θ</em><sub><em>u</em></sub></sub>(·)
 - '(π)'
 <em>π</em>
+- '2020">'
+2020">
+- '2013">'
+2013">
+- '1999">'
+1999">
+- '700 GPU and a '
+700 GPU and a
+- '1,000 in 2015 to '
+1,000 in 2015 to
+- '46</a> to <a href="'
+46</a> to <a href="
+- '">'
+">
+- '5 million (£4m) & '
+5 million (£4m) &
+- "20's and "
+20's and
 
 Task:
 
@@ -358,8 +377,18 @@ def main() -> None:
 
     max_attempts = 2
     problems: list[str] = []
+    # The caller splices the result back into running text (eg. 'a $700 GPU and a $1,000 CPU', where the 'math'
+    # is '700 GPU and a '), so the input's own leading & trailing whitespace must survive exactly. The model is
+    # unreliable about that (& a leading space stops it italicizing a lone variable: ' x ' came back as ' x '),
+    # so it only ever sees the bare expression, & the whitespace is put back here:
+    core = target.strip()
+    if not core:
+        print(target, end='')
+        return
+    leading  = target[:len(target) - len(target.lstrip())]
+    trailing = target[len(target.rstrip()):]
     for _attempt in range(max_attempts):
-        output = convert(client, target)
+        output = leading + convert(client, core).strip() + trailing
         problems = lint(output)
         if not problems:
             print(output, end='') # avoid trailing newline because we might be cleaning inline text & want to avoid injecting newlines
