@@ -21,7 +21,8 @@ import Data.Maybe (isNothing, fromMaybe)
 import System.Environment (getArgs, withArgs, lookupEnv)
 import Hakyll (compile, customRoute, constField, fromGlob, -- symlinkFileCompiler,
                copyFileCompiler, dateField, defaultContext, defaultHakyllReaderOptions, field, getMetadata, getMetadataField, lookupString,
-               defaultHakyllWriterOptions, getRoute, hakyll, idRoute, itemIdentifier,
+               defaultHakyllWriterOptions, getRoute, hakyllWithExitCode, idRoute, itemIdentifier,
+               defaultConfiguration, Configuration(ignoreFile, destinationDirectory),
                loadAndApplyTemplate, match, modificationTimeField, mapContext,
                pandocCompilerWithTransformM, route, pathField, preprocess, boolField, toFilePath,
                templateCompiler, version, Compiler, Context, Item, unsafeCompiler, noResult, getUnderlying, escapeHtml, (.&&.), complement)
@@ -34,7 +35,14 @@ import Text.Pandoc.Shared (stringify)
 import Text.Pandoc.Walk (walk, walkM, query)
 import Network.HTTP (urlEncode)
 import System.IO.Unsafe (unsafePerformIO)
-import System.Directory (doesFileExist, createFileLink)
+import System.Directory (doesFileExist, createFileLink, createDirectoryIfMissing, copyFileWithMetadata, removeFile)
+import System.Exit (ExitCode(ExitSuccess), exitSuccess, exitWith)
+import System.FilePath ((</>), takeDirectory)
+import System.IO.Error (catchIOError)
+import qualified Control.Monad.Parallel as Par (mapM_) -- monad-parallel
+import Data.Containers.ListUtils (nubOrd)
+import Hakyll.Core.Configuration (shouldIgnoreFile)
+import Hakyll.Core.Util.File (getRecursiveContents)
 
 import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip, Text, intercalate)
 
@@ -88,104 +96,142 @@ main =
     printGreen ("Writing blog entries…" :: String)
     writeOutBlogEntries meta
 
-    -- NOTE: reset the `getArgs` to pass through just the first argument (ie. "build", converting it back to `hakyll build`), as `hakyll` internally calls `getArgs` and will fatally error out if we don't delete our own arguments:
-    withArgs [head args] $ hakyll $ do
+    -- The 2 annotation-only modes compile no pages, so they do not need Hakyll at all (its startup alone, listing & stat-ing
+    -- every file of the wiki, takes minutes):
+    unless (null annotationBuildAllForce) $ do printGreen ("Rewriting all annotations…" :: String)
+                                               writeAnnotationFragments am meta sizes False
+                                               exitSuccess
+    unless (null annotationOneShot) $ do printGreen ("Writing missing annotations…" :: String)
+                                         writeAnnotationFragments am meta sizes True
+                                         printGreen ("Finished writing missing annotations, and one-shot mode specified, so exiting now." :: String)
+                                         exitSuccess
 
-       if not (null annotationBuildAllForce) then
-         preprocess $ do printGreen ("Rewriting all annotations…" :: String)
-                         writeAnnotationFragments am meta sizes False
-       else do
+    -- NOTE: reset the `getArgs` to pass through just the first argument (ie. "build", converting it back to `hakyll build`), as `hakyll` internally calls `getArgs` and will fatally error out if we don't delete our own arguments:
+    exitCode <- withArgs [head args] $ hakyllWithExitCode siteConfiguration $ do
+
                preprocess $ do printGreen ("Writing missing annotations…" :: String)
                                writeAnnotationFragments am meta sizes True
-               if not (null annotationOneShot) then preprocess $ printGreen "Finished writing missing annotations, and one-shot mode specified, so exiting now." else do
 
-                 when slow $ preprocess testAll
+               when slow $ preprocess testAll
 
-                 -- for '/ref/' cache updating & expiring:
-                 preprocess $ writeOutID2URLdb meta
-                 timestamp <- preprocess $ getMostRecentlyModifiedDir "metadata/annotation/id/"
+               -- for '/ref/' cache updating & expiring:
+               preprocess $ writeOutID2URLdb meta
+               timestamp <- preprocess $ getMostRecentlyModifiedDir "metadata/annotation/id/"
 
-                 preprocess $ printGreen ("Begin site compilation…" :: String)
-                 let targets = if null args' then fromGlob "**.md" .&&. complement "doc/www/**.md" .&&. complement "static/**.md" -- exclude any temporary Markdown files in /doc/www/misc/ or mirrored somehow, or meant for Github, but compile ones anywhere else
-                                else fromGlob $ head args'
-                 unless (null args') $ preprocess (printGreen "Essay targets specified, so compiling just: " >> print targets)
-                 match targets $ do
-                     -- strip extension since users shouldn't care if HTML3-5/XHTML/etc (cool URLs); delete apostrophes/commas & replace spaces with hyphens
-                     -- as people keep screwing them up endlessly: (and in nginx, we auto-replace all EN DASH & EM DASH in URLs with hyphens)
-                     route $ customRoute (markdownRoute . toFilePath)
-                     -- <https://groups.google.com/forum/#!topic/pandoc-discuss/HVHY7-IOLSs>
-                     let readerOptions = defaultHakyllReaderOptions
-                     compile $ do
-                                ident <- getUnderlying
-                                hakyllMeta <- getMetadata ident
-                                indexpM <- getMetadataField ident "index"
-                                let indexp = fromMaybe "" indexpM
-                                unsafeCompiler $ validateYAMLMetadata hakyllMeta (toFilePath ident)
-                                pandocCompilerWithTransformM readerOptions woptions (unsafeCompiler . pandocTransform meta am indexp)
-                                  >>= loadAndApplyTemplate "static/template/default.html" (postCtx meta am indexp timestamp)
-                                  >>= imgUrls meta
+               preprocess $ printGreen ("Begin site compilation…" :: String)
+               let targets = if null args' then fromGlob "**.md" .&&. complement "doc/www/**.md" .&&. complement "static/**.md" -- exclude any temporary Markdown files in /doc/www/misc/ or mirrored somehow, or meant for Github, but compile ones anywhere else
+                              else fromGlob $ head args'
+               unless (null args') $ preprocess (printGreen "Essay targets specified, so compiling just: " >> print targets)
+               match targets $ do
+                   -- strip extension since users shouldn't care if HTML3-5/XHTML/etc (cool URLs); delete apostrophes/commas & replace spaces with hyphens
+                   -- as people keep screwing them up endlessly: (and in nginx, we auto-replace all EN DASH & EM DASH in URLs with hyphens)
+                   route $ customRoute (markdownRoute . toFilePath)
+                   -- <https://groups.google.com/forum/#!topic/pandoc-discuss/HVHY7-IOLSs>
+                   let readerOptions = defaultHakyllReaderOptions
+                   compile $ do
+                              ident <- getUnderlying
+                              hakyllMeta <- getMetadata ident
+                              indexpM <- getMetadataField ident "index"
+                              let indexp = fromMaybe "" indexpM
+                              unsafeCompiler $ validateYAMLMetadata hakyllMeta (toFilePath ident)
+                              pandocCompilerWithTransformM readerOptions woptions (unsafeCompiler . pandocTransform meta am indexp)
+                                >>= loadAndApplyTemplate "static/template/default.html" (postCtx meta am indexp timestamp)
+                                >>= imgUrls meta
 
-                 let static        = route idRoute >> compile copyFileCompiler
-                 when (null args') $ version "static" $ mapM_ (`match` static) ["metadata/**"] -- we want to overwrite annotations in-place with various post-processing things
+               let static        = route idRoute >> compile copyFileCompiler
+               when (null args') $ version "static" $ mapM_ (`match` static) ["metadata/**"] -- we want to overwrite annotations in-place with various post-processing things
 
-                 -- handle the simple static non-.md files; we define this after the pages because the pages' compilation has side-effects which may create new static files (archives & downsized images)
-                 let staticSymlink = route idRoute >> compile symlinkFileCompiler -- WARNING: custom optimization requiring forked Hakyll installation; see https://github.com/jaspervdj/hakyll/issues/786
-                 when (null args') $ version "static" $ mapM_ (`match` staticSymlink) [
-                                         "doc/**",
-                                         "**.hs",
-                                         "**.sh",
-                                         "**.txt",
-                                         "**.html",
-                                         "**.md",
-                                         "**.css",
-                                         "**.R",
-                                         "**.conf",
-                                         "**.php",
-                                         "**.svg",
-                                         "**.png",
-                                         "**.jpg",
-                                         "**.lean",
-                                         -- skip "static/build/**" because of the temporary files
-                                         "static/css/**",
-                                         "static/font/**",
-                                         "static/img/**",
-                                         "static/include/**",
-                                         "static/nginx/**",
-                                         "static/redirect/**",
-                                         "static/template/**",
-                                         "static/**.cabal",
-                                         "static/**.conf",
-                                         "static/**.css",
-                                         "static/**.gif",
-                                         "static/**.git",
-                                         "static/**.gitignore",
-                                         "static/**.hs",
-                                         "static/**.html",
-                                         "static/**.ico",
-                                         "static/**.js",
-                                         "static/**.net",
-                                         "static/**.png",
-                                         "static/**.R",
-                                         "static/**.sh",
-                                         "static/**.svg",
-                                         "static/**.ttf",
-                                         "static/**.otf",
-                                         "static/**.php",
-                                         "static/**.py",
-                                         "static/**.wasm",
-                                         "static/**.el",
-                                         "static/LICENSE",
-                                         "static/build/.htaccess",
-                                         "static/build/upload",
-                                         "static/build/newsletter-lint",
-                                         "static/build/gwa",
-                                         "static/build/crossref",
-                                         "static/build/compressPDF",
-                                         "static/build/compressJPG",
-                                         "test-include",
-                                         "atom.xml"] -- copy stub of deprecated RSS feed
+               -- handle the simple static non-.md files; we define this after the pages because the pages' compilation has side-effects which may create new static files (archives & downsized images)
+               let staticSymlink = route idRoute >> compile symlinkFileCompiler -- WARNING: custom optimization requiring forked Hakyll installation; see https://github.com/jaspervdj/hakyll/issues/786
+               when (null args') $ version "static" $ mapM_ (`match` staticSymlink) [
+                                       "doc/**",
+                                       "**.hs",
+                                       "**.sh",
+                                       "**.txt",
+                                       "**.html",
+                                       "**.md",
+                                       "**.css",
+                                       "**.R",
+                                       "**.conf",
+                                       "**.php",
+                                       "**.svg",
+                                       "**.png",
+                                       "**.jpg",
+                                       "**.lean",
+                                       -- skip "static/build/**" because of the temporary files
+                                       "static/css/**",
+                                       "static/font/**",
+                                       "static/img/**",
+                                       "static/include/**",
+                                       "static/nginx/**",
+                                       "static/redirect/**",
+                                       "static/template/**",
+                                       "static/**.cabal",
+                                       "static/**.conf",
+                                       "static/**.css",
+                                       "static/**.gif",
+                                       "static/**.git",
+                                       "static/**.gitignore",
+                                       "static/**.hs",
+                                       "static/**.html",
+                                       "static/**.ico",
+                                       "static/**.js",
+                                       "static/**.net",
+                                       "static/**.png",
+                                       "static/**.R",
+                                       "static/**.sh",
+                                       "static/**.svg",
+                                       "static/**.ttf",
+                                       "static/**.otf",
+                                       "static/**.php",
+                                       "static/**.py",
+                                       "static/**.wasm",
+                                       "static/**.el",
+                                       "static/LICENSE",
+                                       "static/build/.htaccess",
+                                       "static/build/upload",
+                                       "static/build/newsletter-lint",
+                                       "static/build/gwa",
+                                       "static/build/crossref",
+                                       "static/build/compressPDF",
+                                       "static/build/compressJPG",
+                                       "test-include",
+                                       "atom.xml"] -- copy stub of deprecated RSS feed
 
-                 match "static/template/*.html" $ compile templateCompiler
+               match "static/template/*.html" $ compile templateCompiler
+
+    when (exitCode == ExitSuccess && null args') staticBulk
+    exitWith exitCode
+
+-- The site is always built from scratch (the cache is deleted before every build), and Hakyll is slow per file it knows
+-- about: it lists & stats them all ('Creating provider'), then tests every `match` pattern against every one of them, on
+-- `String` paths ('Checking for out-of-date items' is where that lazy work actually happens). With all ~344,000 files of the
+-- wiki, that was ~2 + ~8.5 minutes before the first page was compiled; a full build took 22 minutes instead of 8.5.
+-- 93% of those files are in 2 directories of static files which no page compilation reads through Hakyll:
+-- the local archives (/doc/www/) & the annotation fragments (/metadata/annotation/).
+-- So we hide those 2 directories from Hakyll, and put them into the site ourselves after it is done (`staticBulk`), exactly as
+-- its rules did: /doc/www/ as 1 symbolic link per file, /metadata/annotation/ as copies.
+-- WARNING: Hakyll's `ignoreFile` is given only the *name* of a file or directory, never its path; so a file or directory
+-- named `www` or `annotation` anywhere else in the wiki would be silently left out of the site.
+siteConfiguration :: Configuration
+siteConfiguration = defaultConfiguration { ignoreFile = \name -> ignoreFile defaultConfiguration name || name `elem` ["www", "annotation"] }
+
+staticBulk :: IO ()
+staticBulk = do printGreen ("Linking /doc/www/ & copying /metadata/annotation/ into the site…" :: String)
+                let ignore = shouldIgnoreFile defaultConfiguration -- what Hakyll itself would have skipped (dotfiles, editor backups)
+                    place :: (FilePath -> FilePath -> IO ()) -> FilePath -> IO ()
+                    place install dir = do
+                      files <- map (dir </>) <$> getRecursiveContents ignore dir
+                      let destination = (destinationDirectory defaultConfiguration </>)
+                      mapM_ (createDirectoryIfMissing True . destination) (nubOrd (map takeDirectory files))
+                      Par.mapM_ (mapM_ (\f -> install f (destination f))) (chunksOf 4096 files)
+                    replacing action src dst = do removeFile dst `catchIOError` const (return ()) -- (a fragment new in this build is already there)
+                                                  action src dst
+                place (replacing (\src dst -> createFileLink (C.root ++ ("." </> src)) dst)) "doc/www"
+                place (replacing copyFileWithMetadata) "metadata/annotation"
+  where chunksOf :: Int -> [a] -> [[a]]
+        chunksOf _ [] = []
+        chunksOf n xs = let (a,b) = splitAt n xs in a : chunksOf n b
 
 woptions :: Text.Pandoc.WriterOptions
 woptions = defaultHakyllWriterOptions{ writerSectionDivs = True,
