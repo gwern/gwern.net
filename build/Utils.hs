@@ -27,7 +27,7 @@ import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 
 import Text.Regex (mkRegex, Regex, compileTemplate, subRegexTemplate) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
 import Control.Exception (catch, evaluate, try, SomeException)
-import Data.IORef (IORef, newIORef, readIORef, atomicModifyIORef')
+import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
 import Text.Pandoc (def, nullAttr, nullMeta, runPure,
@@ -802,8 +802,25 @@ pairs l = [(x,y) | (x:ys) <- tails l, y <- ys]
 -- URIs may have a whitelist of known schemes (mailto:, irc:) or may be an anchor fragment ('#foo') but then those are skipped. (Others are assumed to be malformed and fatally error.)
 -- WARNING: due to the difficulty of getting Network.URI to accept unescaped Unicode, we attempt to escape it before processing, so `host` is operating on a somewhat different URL than you assume if it contains raw Unicode.
 -- (With HTML5, it is valid to have unescaped Unicode in URLs, and Pandoc generates these rather than percent-encode them. However, with older standards, which Network.URI was written against, they are required to be percent-encoded.)
+-- NOTE: `host` remembers its last answer. `Config.LinkIcon` asks for the host of the same URL once per rule (~300× per
+-- link), and parsing the URL each time was half of all page-compilation time. Only a successful result is remembered, so
+-- an `error` is thrown on every call as before; a warning about a URL is printed once rather than once per call.
+-- (1 entry, not a table: the repeated calls are consecutive. Threads overwriting each other's entry cost only a re-parse.)
 host :: T.Text -> T.Text
-host p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
+host p = unsafePerformIO $ do
+  cached <- readIORef hostLast
+  case cached of
+    Just (p', h) | p' == p -> return h
+    _ -> do let h = hostParse p
+            h `seq` writeIORef hostLast (Just (p, h))
+            return h
+
+hostLast :: IORef (Maybe (T.Text, T.Text))
+hostLast = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE hostLast #-}
+
+hostParse :: T.Text -> T.Text
+hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
   case parseURIReference (T.unpack $ escapeUnicode p) of
     Nothing -> DT.trace ("Utils.host: Invalid URL; input was: " ++ show p) ""
     Just uri' ->
