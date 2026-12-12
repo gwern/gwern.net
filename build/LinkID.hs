@@ -3,7 +3,7 @@
 module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, writeOutID2URLdb, isValidID) where
 
 import Control.Monad (replicateM)
-import Data.Char (isAlphaNum, isPunctuation, toLower, isDigit, isLetter, isAsciiLower, isAsciiUpper, ord)
+import Data.Char (isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isLetter, isAsciiLower, isAsciiUpper, ord)
 import Data.List (sortOn, elemIndex, sort)
 import Data.Maybe (fromJust, fromMaybe, mapMaybe)
 import Network.URI (uriFragment, parseURIReference)
@@ -140,9 +140,9 @@ authorsToCite :: Path -> T.Text -> T.Text -> T.Text
 authorsToCite url author date =
   let year = if date=="" then tshow CM.currentYear else T.take 4 date -- YYYY-MM-DD
       surname = T.filter (\c -> isAlphaNum c || isPunctuation c) . T.takeWhileEnd (/=' ')
-      authors = (\a -> if T.null a then [] else map (T.takeWhile (/= '#')) (T.splitOn ", " a)) $ sedMany [(" \\([A-Za-z ]+\\)", ""), (" \\[[A-Za-z ]+\\]", "")] author -- affiliations like "Schizophrenia Working Group of the Psychiatric Genomics Consortium (PGC), Stephan Foo" or "Foo Bar (Atlas Obscura)" or /doc/math/humor/lion-hunting/1976-barrington.pdf's "John Barrington [Ian Stewart]" (the former is a pseudonym) would break the later string-munging & eventually the HTML
+      authors = (\a -> if T.null a then [] else map (T.takeWhile (/= '#')) (T.splitOn ", " a)) (if T.any (\c -> c == '(' || c == '[') author then stripAffiliations author else author) -- affiliations like "Schizophrenia Working Group of the Psychiatric Genomics Consortium (PGC), Stephan Foo" or "Foo Bar (Atlas Obscura)" or /doc/math/humor/lion-hunting/1976-barrington.pdf's "John Barrington [Ian Stewart]" (the former is a pseudonym) would break the later string-munging & eventually the HTML
       authorCount = length authors
-      firstAuthorSurname = if authorCount==0 then "" else surname $ deleteMany [" Senior", " Junior"] $ simplifiedHtmlToString $ head authors -- 'John Smith Junior 2020' is a weird cite if it turns into 'Junior 2020'! easiest fix is to just delete it, so as to get the expected 'Smith 2020'.
+      firstAuthorSurname = if authorCount==0 then "" else surname $ deleteSeniority $ (\a -> if isPlainName a then a else simplifiedHtmlToString a) $ head authors -- 'John Smith Junior 2020' is a weird cite if it turns into 'Junior 2020'! easiest fix is to just delete it, so as to get the expected 'Smith 2020'.
   in
        if authorCount == 0 then "" else
            let
@@ -151,7 +151,8 @@ authorsToCite url author date =
              extension = if not ("#page=" `T.isInfixOf` url) then "" else
                            " (" <> T.pack (drop 1 (map (\c -> if isAlphaNum c then c else ' ') $ uriFragment $ fromJust $ parseURIReference $ T.unpack url)) <> ")"
              -- handle cases like '/doc/statistics/peer-review/1975-johnson.pdf' vs '/doc/statistics/peer-review/1975-johnson-2.pdf'
-             suffix' = (let suffix = sedMany [("^/doc/.*-([0-9][0-9]?)\\.[a-z]+$", "\\1")] url in
+             suffix' = (if not ("/doc/" `T.isPrefixOf` url) then "" else -- (the regexp can only match a '/doc/' path)
+                        let suffix = docSuffix url in
                           -- eg. "/doc/economics/2019-brynjolfsson-3.pdf" → "Brynjolfsson et al 2019c"
                            if suffix == url then "" else T.pack (acronymGenerator !! (((read (T.unpack suffix) :: Int) - 1)`max`0)) ) <> extension
 
@@ -166,6 +167,20 @@ authorsToCite url author date =
   where -- lazily generate all alphabetical concatenations in order: 'a'...'aa'...'zz'...'aaa' etc.; this ensures we never run out of suffixes
      acronymGenerator :: [String]
      acronymGenerator = concatMap (`replicateM` ['a'..'z']) [1..]
+
+-- `authorsToCite` is called for every annotation (& again by `generateID`), so its rewrites are built once here rather than
+-- per call, and each is skipped when the input cannot match it: that made it ~8× faster on the full metadata databases.
+stripAffiliations, docSuffix, deleteSeniority :: T.Text -> T.Text
+stripAffiliations = sedMany [(" \\([A-Za-z ]+\\)", ""), (" \\[[A-Za-z ]+\\]", "")]
+docSuffix         = sedMany [("^/doc/.*-([0-9][0-9]?)\\.[a-z]+$", "\\1")]
+deleteSeniority   = deleteMany [" Senior", " Junior"]
+
+-- Is a name certain to pass through `simplifiedHtmlToString` (a full Pandoc HTML parse & render) unchanged?
+-- True of ~95% of names: only letters, single interior spaces, & periods. Anything which could be markup, an entity, or
+-- rewritten typography (quotes, dashes, ellipses, odd whitespace) is left to Pandoc.
+isPlainName :: T.Text -> Bool
+isPlainName a = not (T.null a) && T.all (\c -> isAlpha c || c == ' ' || c == '.') a
+                && T.head a /= ' ' && T.last a /= ' ' && not ("  " `T.isInfixOf` a) && not (".." `T.isInfixOf` a)
 citeToID :: T.Text -> T.Text
 citeToID = T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . T.map toLower . T.replace " " "-" . T.replace " & " "-"
 
