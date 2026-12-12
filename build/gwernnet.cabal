@@ -210,8 +210,7 @@ executable linkExtractor
   main-is: linkExtractor.hs
   ghc-options: -threaded -rtsopts
 
--- backend of `gwa` & `crossref`. Threaded, because reading & cleaning the metadata databases (`readGTXSlow`) is most of
--- its runtime, and that is only done in parallel in a threaded executable run with `-N`.
+-- backend of `gwa` & `crossref`. Threaded, because it formats its ~40k output lines in parallel.
 executable annotation-dump
   import: exe-common
   main-is: annotation-dump.hs

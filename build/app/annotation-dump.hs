@@ -12,18 +12,23 @@ import Data.Text.IO as TIO (getContents, putStrLn)
 import qualified Config.Misc as C (root)
 import LinkID (authorsToCite, generateURL)
 import LinkMetadata (sortItemPathDate)
-import GTX (parChunksDeep, readGTXSlow)
+import GTX (parChunksDeep, readGTXFast)
 import LinkMetadataTypes (Metadata, MetadataItem, MetadataList, Path)
 import Utils (anyInfixT, tshow)
 import Metadata.Author (authorsTruncateString)
 import Tags (validateTagsSyntax)
 
 main :: IO ()
-main = do -- for hand created definitions, to be saved; since it's handwritten and we need line errors, we use GTX:
-          me   <- readGTXSlow (C.root ++ "metadata/me.gtx")
-          full <- readGTXSlow (C.root ++ "metadata/full.gtx")
-          half <- readGTXSlow (C.root ++ "metadata/half.gtx") -- tagged but not handwritten/cleaned-up
-          auto <- readGTXSlow (C.root ++ "metadata/auto.gtx") -- auto-generated cached definitions; can be deleted if gone stale
+main = do -- We read the databases as-is (`readGTXFast`), like the site compilation does (`LinkMetadata.readLinkMetadata`),
+          -- so a query shows exactly what the site will use. `readGTXSlow` would re-run the cleanup pass (author & title
+          -- rewrites, tag expansion, date guessing) on every entry; but its results are written back to the databases by
+          -- the metadata checks, so on checked databases it changes nothing, while being most of the runtime & able to
+          -- run `date-guesser.py` (an LLM call) on a malformed date. Only an entry hand-edited since the last check can
+          -- look different: it is printed as written.
+          me   <- readGTXFast (C.root ++ "metadata/me.gtx")
+          full <- readGTXFast (C.root ++ "metadata/full.gtx") -- hand-written
+          half <- readGTXFast (C.root ++ "metadata/half.gtx") -- tagged but not handwritten/cleaned-up
+          auto <- readGTXFast (C.root ++ "metadata/auto.gtx") -- auto-generated cached definitions; can be deleted if gone stale
           let incompleteDB = M.union (M.fromList me) $ M.union (M.fromList full) $ M.union (M.fromList half) (M.fromList auto)
           let finalDB = M.union (M.fromList $ blacklist "m" me) $ M.union (M.fromList $ blacklist "f" full) $ M.union (M.fromList $ blacklist "h" half) (M.fromList $ blacklist "a" auto)
           let final = sortItemPathDate $ M.toList finalDB
