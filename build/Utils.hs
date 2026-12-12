@@ -5,7 +5,7 @@ import Control.Monad (when, forM, foldM)
 import Data.Char (isSpace, toLower)
 import Data.List (group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Maybe (fromMaybe)
-import qualified Data.Map as M (keys, filter, fromListWith, empty, fromList, map, Map)
+import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, fromList, map, Map)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
 import Data.Text.IO as TIO (readFile, writeFile)
@@ -15,7 +15,7 @@ import System.FilePath (takeDirectory, takeExtension, (</>))
 import System.IO (stderr, hPutStr)
 import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
+import qualified Data.Text as T (any, index, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import Data.FileStore.Utils (runShellCommand)
@@ -834,6 +834,22 @@ anyInfix, anyPrefix, anySuffix :: String -> [String] -> Bool
 anyInfix  p = any (`isInfixOf`  p)
 anyPrefix p = any (`isPrefixOf` p)
 anySuffix p = any (`isSuffixOf` p)
+
+-- | `flip anyInfixT` for a long fixed list of needles (hundreds): equivalent, but 1 pass over the haystack instead of 1
+-- search per needle. The needles are indexed by their first 2 characters once per partial application, so bind the
+-- result at the top level: `matcher = anyInfixOfList bigList`. (At each position of the haystack, only the needles
+-- which start with the 2 characters there are tried.)
+anyInfixOfList :: [T.Text] -> T.Text -> Bool
+anyInfixOfList needles = \haystack -> hasEmpty || T.any (`S.member` singles) haystack || scan haystack
+  where hasEmpty = any T.null needles -- the empty string is an infix of everything
+        singles  = S.fromList [ T.head n | n <- needles, T.length n == 1 ]
+        -- needles of 2+ characters, by their first 2 characters:
+        index    = M.fromListWith (++) [ ((T.head n, T.index n 1), [n]) | n <- needles, T.length n >= 2 ]
+        scan t = case T.uncons t of
+                   Nothing     -> False
+                   Just (c,t') -> case T.uncons t' of
+                                    Nothing     -> False
+                                    Just (d, _) -> maybe False (any (`T.isPrefixOf` t)) (M.lookup (c,d) index) || scan t'
 
 anyInfixT, anyPrefixT, anySuffixT :: T.Text -> [T.Text] -> Bool
 anyInfixT  p = any (`T.isInfixOf`  p)

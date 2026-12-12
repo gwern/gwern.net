@@ -10,7 +10,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
 import Text.Read (readMaybe)
-import qualified Data.Text as T (pack, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace)
+import qualified Data.Text as T (pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -23,7 +23,7 @@ import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
+import Utils (anyInfixOfList, anyInfixT, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
 import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
@@ -164,6 +164,11 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length (ensure "Test.testConfigs.testCases" "isURL (URL of second)" safeLink Config.Interwiki.testCases)
               , length (ensure "Test.testConfigs.redirectDB" "isURL (URL of second)" (\(_,u2) -> isURL u2) Config.Interwiki.redirectDB)
               , length (ensure "Test.testConfigs.extracTwitterUsernameTestSuite" "isURL (URL of first)" (\(u1,_) -> isURL u1) Config.Metadata.Author.extractTwitterUsernameTestSuite)
+              -- `anyInfixOfList` must agree with the naive `anyInfixT`: on every needle, its fragments, & texts which contain none
+              , length $ ensure "Test.anyInfixOfList" "== flip anyInfixT" (\h -> anyInfixOfList Config.LinkArchive.whiteListMatchesFixed h == anyInfixT h Config.LinkArchive.whiteListMatchesFixed)
+                           (concatMap (\w -> [w, T.drop 1 w, T.dropEnd 1 w, "https://" <> w <> "/x", T.intersperse '_' w]) Config.LinkArchive.whiteListMatchesFixed ++ ["", "a", "é", "https://gwern.net/doc/x.pdf"])
+              , length $ ensure "Test.anyInfixOfList" "edge-cases" (\(ns,h) -> anyInfixOfList ns h == anyInfixT h ns)
+                           [ (ns, h) | ns <- [[], [""], ["a"], ["ab","b"], ["é","日本"], ["aa"], ["xyz",""]], h <- ["", "a", "ab", "ba", "aab", "日本語", "caé", "xy"] ]
               , length $ isUniqueAll Config.LinkSuggester.whiteList
               , length $ ensure "Test.LinkSuggester.whiteList" "isURLAny" (isURLAny . fst) Config.LinkSuggester.whiteList
               , length $ ensure "Test.LinkSuggester.whiteList" "not isURL" (not . any isURL . snd) Config.LinkSuggester.whiteList

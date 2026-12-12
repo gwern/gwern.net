@@ -4,7 +4,7 @@ module Config.LinkArchive where
 import Data.Char (isAlphaNum)
 import Data.Maybe (fromMaybe, isJust)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, find, delete)
-import Utils (sed, anyInfixT, anyPrefixT, anySuffixT)
+import Utils (sed, anyInfixT, anyInfixOfList, anyPrefixT, anySuffixT)
 import Network.URI (parseURI, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, URI, URIAuth)
 import Network.HTTP.Types.URI (parseQuery, renderQuery)
 import qualified Data.ByteString.Char8 as C8 (pack, unpack)
@@ -311,11 +311,15 @@ whiteList url
   | anyInfixT url ["citeseerx.ist.psu.edu"] = False -- TODO: after fixing all existing CiteSeerx links, set this rule to False
   | anyPrefixT url ["/", "./", "../", "https://gwern.net", "#", "!", "$", "mailto", "irc", "/metadata/", "/doc/"] = True
   | anySuffixT url [".pdf", "/pdf", ".pdf#"] = False
-  | anyInfixT url whiteListMatchesFixed = True
+  | whiteListMatches url = True
     | otherwise = False
 
 -- TODO: refactor into URLs vs regexps vs domains (so they can be validated & tested)
 -- TODO: begin removing 'stable' because now we reuse local-archives for file-transcludes and so there's a reason to make local-archives beyond avoiding linkrot
+-- `whiteList` runs on every archived URL several times per build (>100k calls), over ~800 substrings: index them once.
+whiteListMatches :: T.Text -> Bool
+whiteListMatches = anyInfixOfList whiteListMatchesFixed
+
 whiteListMatchesFixed :: [T.Text]
 whiteListMatchesFixed = [
       "archive.org/details/", "archive.org/download/", "scholar.archive.org"
