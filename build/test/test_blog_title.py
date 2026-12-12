@@ -70,7 +70,7 @@ def old_cutoff(text):
 class BlogTitleTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        command = ['ghc', '-ignore-dot-ghci', '-v0', '-Wall', '-Werror',
+        command = ['ghc', '-ignore-dot-ghci', '-v0', '-package', 'random', '-Wall', '-Werror',
                    '-i' + str(ROOT / 'build'), str(ROOT / 'build/test/BlogTitleFixture.hs'), '-e', 'main']
         result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True)
         if result.stderr:

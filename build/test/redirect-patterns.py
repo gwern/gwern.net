@@ -45,7 +45,7 @@ def main():
     # JSON's ASCII strings use the same escapes as these Haskell string inputs.
     expression = 'mapM_ (putStrLn . mkPattern) ' + json.dumps([case[0] for case in CASES])
     producer = subprocess.run(
-        ['ghc', '-ignore-dot-ghci', '-v0', '-package', 'random', '-Wall', '-Werror',
+        ['ghc', '-ignore-dot-ghci', '-v0', '-package', 'random', '-package', 'parallel', '-Wall', '-Werror',
          '-i' + str(ROOT / 'build'), str(ROOT / 'build/app/redirectGuesser.hs'), '-e', expression],
         cwd=ROOT, capture_output=True, text=True, check=False)
     if producer.returncode:

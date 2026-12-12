@@ -66,7 +66,7 @@ main = mapM_ (B.putStrLn . encode . renderTitle)
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory) / 'TitleFixture.hs'
             fixture.write_text(program)
-            result = subprocess.run(['runghc', '-i' + str(ROOT / 'build'), str(fixture)],
+            result = subprocess.run(['runghc', '--ghc-arg=-package', '--ghc-arg=random', '--ghc-arg=-package', '--ghc-arg=blaze-html', '--ghc-arg=-package', '--ghc-arg=doctemplates', '--ghc-arg=-package', '--ghc-arg=doclayout', '-i' + str(ROOT / 'build'), str(fixture)],
                                     check=False, text=True, capture_output=True)
         if result.returncode:
             raise RuntimeError(result.stderr or result.stdout)

@@ -118,7 +118,7 @@ main = do
             fixture.write_text(program)
             values = path / 'values.txt'
             values.write_text(json.dumps(cls.values, ensure_ascii=False))
-            result = subprocess.run(['runghc', '-i' + str(ROOT / 'build'), str(fixture),
+            result = subprocess.run(['runghc', '--ghc-arg=-package', '--ghc-arg=random', '--ghc-arg=-package', '--ghc-arg=blaze-html', '--ghc-arg=-package', '--ghc-arg=doctemplates', '--ghc-arg=-package', '--ghc-arg=doclayout', '-i' + str(ROOT / 'build'), str(fixture),
                                      str(ROOT / 'template/default.html'), str(values)],
                                     check=False, capture_output=True, text=True)
         if result.returncode:

@@ -105,7 +105,8 @@ module GTX where
 
 import Data.Char (isSpace)
 import Data.Containers.ListUtils (nubOrd)
-import Control.Parallel.Strategies (withStrategy, parListChunk, rdeepseq)
+import Control.DeepSeq (NFData, force)
+import GHC.Conc (par, pseq)
 import qualified Data.Set as S (fromList, member, notMember, Set)
 import Data.List (sort)
 import Control.Monad (void)
@@ -140,6 +141,19 @@ readGTX      f = do f' <- do filep <- doesFileExist f
 readGTXFast :: FilePath -> IO MetadataList
 readGTXFast = readGTX
 
+-- Evaluate a list to normal form in parallel, in chunks of _n_: every chunk is sparked up front, and whichever chunks no spare
+-- core picked up are evaluated by the consumer as it reaches them. This is `withStrategy (parListChunk n rdeepseq)` of the
+-- `parallel` package, written out with `base` & `deepseq` so that this module (& so nearly every test and `ghci -e` one-liner)
+-- loads in a bare `ghc`, where `parallel` is a hidden package.
+parChunksDeep :: NFData a => Int -> [a] -> [a]
+parChunksDeep n = concat . sparkAll . chunks
+  where chunks [] = []
+        chunks xs = let (a,b) = splitAt n xs in a : chunks b
+        sparkAll []     = []
+        sparkAll (c:cs) = let c'  = force c
+                              cs' = sparkAll cs
+                          in c' `par` (cs' `pseq` (c' : cs'))
+
 readGTXSlow :: FilePath -> IO MetadataList
 readGTXSlow path = do C.cd
                       allTags <- listTagsAll
@@ -147,7 +161,7 @@ readGTXSlow path = do C.cd
                       -- The per-entry cleanup is pure, independent & ~20× the cost of parsing, so evaluate it in parallel chunks
                       -- (a no-op unless the executable is linked `-threaded` & run with `+RTS -N`). NOTE: this forces every field
                       -- now, so an `error` in any entry's cleanup fires at read time rather than when (if ever) the field is used.
-                      results <- fmap (withStrategy (parListChunk 256 rdeepseq) . map (postprocessing allTagsSet allTags)) $ readGTX path
+                      results <- fmap (parChunksDeep 256 . map (postprocessing allTagsSet allTags)) $ readGTX path
                       validateGTXPaths path results
                       results' <- mapM fixDate results
                       validateGTXPaths path results'
