@@ -718,14 +718,18 @@ else
     }
     export -f syntaxHighlight
     set +e
-    find _site/static/ -type f,l -name "*.html" | el parallel --jobs "$N" syntaxHighlight # NOTE: run .html first to avoid duplicate files like 'foo.js.html.html'
+    ## NOTE: run .html first to avoid duplicate files like 'foo.js.html.html'
+    find _site/static/ -type f,l -name "*.html" | \
+        gfv `# test fixtures are deliberately-malformed inputs (eg. Shift-JIS HTML), not source code to read` \
+            -e 'static/build/test/fixtures/' | el parallel --jobs "$N" syntaxHighlight
     find _site/metadata/ -maxdepth 1 -type f,l -name "*.html" | gfv -e 'metadata/annotation/id/' | el parallel --jobs "$N" syntaxHighlight
     find _site/ -type f,l \
          -name "*.R" -or -name "*.c" -or -name "*.css" -or -name "*.hs" -or -name "*.js" -or -name "*.patch" -or -name "*.diff" -or -name "*.py" -or -name "*.sh" -or -name "*.bash" -or -name "*.php" -or -name "*.conf" -or -name "*.opml" -or -name "*.md" -or -name "*.txt" -or -name "*.json" -or -name "*.jsonl" -or -name "*.gtx" -or -name "*.xml" -or -name "*.lean" | \
         gfv \
                  `# Pandoc fails on embedded Unicode/regexps in JQuery` \
                  -e 'mountimprobable.com/assets/app.js' -e 'jquery.min.js' -e 'index.md' \
-                 -e 'metadata/backlinks.hs' -e 'metadata/embeddings.bin' -e 'metadata/archive.hs' -e 'doc/www/' -e 'sitemap.xml' | el parallel --jobs "$N" syntaxHighlight
+                 -e 'metadata/backlinks.hs' -e 'metadata/embeddings.bin' -e 'metadata/archive.hs' -e 'doc/www/' -e 'sitemap.xml' \
+                 -e 'static/build/test/fixtures/' | el parallel --jobs "$N" syntaxHighlight
 
     # essays only:
     ## eg. './2012-election.md \n...\n ./doc/cs/cryptography/1955-nash.md \n...\n ./newsletter/2022/09.md \n...\n ./review/mcnamara.md \n...\n ./wikipedia-and-knol.md \n...\n ./zeo/zma.md'
