@@ -1,6 +1,7 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Config.GenerateSimilar where
 
-import Data.List (isPrefixOf, isSuffixOf)
+import qualified Data.Text as T (Text, isPrefixOf, isSuffixOf)
 
 -- how much to hit our API per generateSimilarLinks invocation:
 maxEmbedAtOnce :: Int
@@ -22,19 +23,19 @@ minimumSuggestions = 3
 cacheDirectory :: FilePath
 cacheDirectory = ".similar-rankings"
 
-embeddingsPath :: String
+embeddingsPath :: FilePath
 embeddingsPath = "metadata/embeddings.bin"
 
 -- in case of weird retrievals: for example, at one point, “Estimating the effect-size of gene dosage on cognitive ability across the coding genome” wsa somehow close to *every* embedding...?
-blackList :: String -> Bool
+blackList :: T.Text -> Bool
 blackList p = p `elem` blackListURLs
-  || "/doc/" `isPrefixOf` p && "/index" `isSuffixOf` p
-  || "/newsletter/20" `isPrefixOf` p
-  || "/lorem" `isPrefixOf` p
+  || "/doc/" `T.isPrefixOf` p && "/index" `T.isSuffixOf` p
+  || "/newsletter/20" `T.isPrefixOf` p
+  || "/lorem" `T.isPrefixOf` p
 
 -- (Only used in 'blackList' but pulled out as a separate binding for testing.)
 -- Testing: `Test` as unique-list & valid URI (`isURIReference`)
-blackListURLs :: [String]
+blackListURLs :: [T.Text]
 blackListURLs = ["/index", "/changelog", "/help"]
 
 maxDistance :: Double

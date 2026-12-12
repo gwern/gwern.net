@@ -152,7 +152,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
     if newestp || length titledLinks < CGS.minTagAuto
     then return []
     -- sort-by-magic: NOTE: we skip clustering on the /doc/newest virtual-tag because by being so heterogeneous, the clusters are garbage compared to clustering within a regular tag, and can't be handled heuristically reasonably.
-    else GS.sortWithTagPrepared index ldb sortDB md' tagSelf titledLinks
+    else GS.sortWithTagPrepared index ldb sortDB md' (T.pack tagSelf) titledLinks
 
   let sectionIDs = allocateSectionIDs md (selfTitledLinks ++ titledLinks)
   let selfLinksSection = generateSections' sectionIDs am 2 selfTitledLinks
@@ -381,7 +381,7 @@ generateDirectoryItems parent current ds =
 generateListItems :: ArchiveMetadata -> [(Path, MetadataItem)] -> Block
 generateListItems am p = BulletList (map (\(f,a) -> LM.generateAnnotationTransclusionBlock am (f,a)) p)
 
-generateSections :: SectionIDs -> ArchiveMetadata -> [(Path, MetadataItem)] -> [(String,[(Path, MetadataItem)])] -> [(Path, MetadataItem)] -> [Block]
+generateSections :: SectionIDs -> ArchiveMetadata -> [(Path, MetadataItem)] -> [(T.Text,[(Path, MetadataItem)])] -> [(Path, MetadataItem)] -> [Block]
 generateSections sectionIDs am links linksSorted linkswp = (if null links then [] else annotated) ++
                                                 (if length linksSorted < CGS.minTagAuto then [] else sorted) ++
                                                 (if null linkswp then [] else wp)
@@ -402,8 +402,8 @@ generateSections sectionIDs am links linksSorted linkswp = (if null links then [
                  (map (LM.generateAnnotationTransclusionBlock am) linkswp)]
 
 -- for the sorted-by-magic links, they all are by definition already generated as a section; so instead of bloating the page & ToC with even more sections, let's just generate a transclude of the original section!
-generateReferenceToPreviousSection :: SectionIDs -> (String, [(Path, MetadataItem)]) -> [Block]
-generateReferenceToPreviousSection sectionIDs (tag,items) = Header 3 ("", ["collapse"], [("title","Machine-generated tag name for the following cluster of links.")]) [Code nullAttr (T.pack $ if tag == "" then "N/A" else tag)] :
+generateReferenceToPreviousSection :: SectionIDs -> (T.Text, [(Path, MetadataItem)]) -> [Block]
+generateReferenceToPreviousSection sectionIDs (tag,items) = Header 3 ("", ["collapse"], [("title","Machine-generated tag name for the following cluster of links.")]) [Code nullAttr (if tag == "" then "N/A" else tag)] :
                                              concatMap (\(f,_) ->
                                                       let sectionID = "#" `T.append` sectionIDFor sectionIDs f
                                                       in [Para [Link ("", ["include", "include-even-when-collapsed"], []) [Str "[see previous entry]"] (sectionID, "")]]

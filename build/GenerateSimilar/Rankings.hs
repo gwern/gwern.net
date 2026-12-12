@@ -16,13 +16,13 @@ import qualified Config.Misc as CM (currentYear)
 import qualified Config.GenerateSimilar as C
 import qualified GenerateSimilar as GS
 import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
-import LinkMetadataTypes (Metadata, itemToS)
+import LinkMetadataTypes (Metadata, Path)
 import Utils (printGreen, printRed)
 
 -- A snapshot describes both the corpus used to rank and the last successful
 -- rendering of each target. Bump the format on changes to ranking/rendering
 -- semantics that are not represented by these inputs.
-type RankingSnapshot = (Int, Int, GS.CorpusStamp, M.Map FilePath (GS.Neighbors, String))
+type RankingSnapshot = (Int, Int, GS.CorpusStamp, M.Map Path (GS.Neighbors, T.Text))
 
 snapshotPath :: FilePath
 snapshotPath = C.cacheDirectory </> "rankings.bin"
@@ -33,11 +33,15 @@ readSnapshot = do
   if not exists then return empty else do
     parsed <- DB.decodeFileOrFail snapshotPath
     case parsed of
-      Right snapshot@(1,k,_,_) | k == C.bestNEmbeddings -> return snapshot
+      Right snapshot@(v,k,_,_) | v == snapshotFormat && k == C.bestNEmbeddings -> return snapshot
       _ -> printGreen "Rebuilding incompatible similarity snapshot." >> return empty
- where empty = (1, C.bestNEmbeddings, M.empty, M.empty)
+ where empty = (snapshotFormat, C.bestNEmbeddings, M.empty, M.empty)
 
-refreshRankings :: Bool -> Metadata -> Backlinks -> GS.Embeddings -> [FilePath] -> IO ()
+-- 2: paths, stamps & the hashed metadata item are `Text` (#24); a format-1 snapshot is rebuilt from scratch.
+snapshotFormat :: Int
+snapshotFormat = 2
+
+refreshRankings :: Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
 refreshRankings rewriteAll md bdb corpus targets = do
   snapshot@(_,_,old,oldRows) <- readSnapshot
   let dirtyFile = snapshotPath ++ ".pending"
@@ -50,10 +54,10 @@ refreshRankings rewriteAll md bdb corpus targets = do
       ix = GS.embeddings2Index corpus
       current = if null uniqueTargets then M.empty else GS.corpusStamp ix
       lookupOne = GS.incrementalLookups C.bestNEmbeddings ix old current
-      outputPath = fst . getSimilarLink . T.pack
+      outputPath = fst . getSimilarLink
       -- Old writers truncated after appending .html. Both spellings can share
       -- an existing file with another owner, even across the two schemes.
-      legacy p = take 274 ("metadata/annotation/similar/" ++ urlEncode p ++ ".html")
+      legacy p = take 274 ("metadata/annotation/similar/" ++ urlEncode (T.unpack p) ++ ".html")
       aliases p = S.fromList [outputPath p, legacy p]
       claims = M.fromListWith S.union
         [(file, S.singleton p) | p <- targets, file <- S.toList (aliases p)]
@@ -66,14 +70,14 @@ refreshRankings rewriteAll md bdb corpus targets = do
       -- local essay anchors also identify the essay, but file/external
       -- fragments remain independent annotations.
       callerKeys = M.map (S.fromList . concatMap (concatMap forwardCallerKeys . snd)) bdb
-      contains index a b = maybe False (S.member (T.pack b)) (M.lookup (T.pack a) index)
+      contains index a b = maybe False (S.member b) (M.lookup a index)
       linked a b = contains callerKeys a b || contains callerKeys b a
-      eligible p = case M.lookup (T.pack p) md of
+      eligible p = case M.lookup p md of
         Just (t,_,_,_,_,_,a) -> not (T.null t || T.null a)
         Nothing -> False
-      title p = case M.lookup (T.pack p) md of
-        Just (t,_,_,_,_,_,a) | not (T.null a) -> T.unpack t
-        _ -> ""
+      title p = case M.lookup p md of
+        Just (t,_,_,_,_,_,a) | not (T.null a) -> t
+        _ -> T.empty
   unless (M.null collisions) $
     printRed $ "Ambiguous similarity files; preserving files and skipping owners: " ++
       show (M.toList $ M.map S.toList collisions)
@@ -92,8 +96,7 @@ refreshRankings rewriteAll md bdb corpus targets = do
         hits = if full then GS.lookupPathK ix C.bestNEmbeddings p else lookupOne p (fst <$> prev)
         candidates = map fst $ filter ((< C.maxDistance) . snd) hits
         renderable = eligible p && length candidates >= C.minimumSuggestions
-        -- The stamp hashes the `String` encoding of the item, so existing snapshots stay valid (#24).
-        stamp = GS.sha256 (CM.currentYear, p, renderable, itemToS <$> M.lookup (T.pack p) md,
+        stamp = GS.sha256 (CM.currentYear, p, renderable, M.lookup p md,
                  [(h, M.lookup h current, title h, linked p h) | h <- candidates])
         file = outputPath p
     exists <- doesFileExist file
@@ -107,7 +110,7 @@ refreshRankings rewriteAll md bdb corpus targets = do
   -- entire filename *after* appending .html; recover those names as well.
   let obsolete = S.unions (map aliases known) `S.difference` S.union currentFiles protected
   mapM_ removeExisting obsolete
-  let next = (1, C.bestNEmbeddings, current, M.fromList rows)
+  let next = (snapshotFormat, C.bestNEmbeddings, current, M.fromList rows)
   when (next /= snapshot) $ writeAtomic snapshotPath next
   removeFile dirtyFile
 

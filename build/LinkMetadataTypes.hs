@@ -22,11 +22,6 @@ type MetadataList = [(Path, MetadataItem)]
 -- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (use `Utils.toFilePath` for that).
 type Path = T.Text
 
--- TEMPORARY (#24): the old all-`String` item, whose binary encoding `GenerateSimilar.Rankings` hashes into its cache stamps.
-type MetadataItemS = (String, String, String, String, [(String,String)], [String], String)
-itemToS :: MetadataItem -> MetadataItemS
-itemToS (t,a,d,dc,kvs,ts,s) = (T.unpack t, T.unpack a, T.unpack d, T.unpack dc, map (\(k,v) -> (T.unpack k, T.unpack v)) kvs, map T.unpack ts, T.unpack s)
-
 -- the size of each URL if known, in bytes and as a percentile; percentiles are normalized within 3 classes:
 -- essays (Markdown), local file sizes (PDFs, HTML files etc.), and local-archive snapshots of external URLs (taking into account the split-HTML archives as well).
 type SizeDB = M.Map Path (Int,Int)

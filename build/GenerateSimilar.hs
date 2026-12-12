@@ -35,10 +35,10 @@ The module deliberately keeps the serialized embedding type simple:
 
 @
 type Embedding =
-  ( String
+  ( Path
   , Integer
-  , String
-  , String
+  , Text
+  , Text
   , [Double]
   )
 @
@@ -56,7 +56,7 @@ The in-memory search representation is different:
 @
 data EmbeddingIndex = EmbeddingIndex
   { eiRows   :: Vector EmbeddingRow
-  , eiByPath :: Map FilePath Int
+  , eiByPath :: Map Path Int
   }
 @
 
@@ -103,7 +103,7 @@ That local graph is small, exact, and complete.
 
 A single nearest-neighbor query conceptually scores every candidate in the index.
 
-The naive version would allocate all @(FilePath, Double)@ scores, sort the entire
+The naive version would allocate all @(Path, Double)@ scores, sort the entire
 corpus, and then keep only the first @k@.
 
 That is unnecessary.
@@ -169,14 +169,14 @@ Use 'embeddings2Index' to build a compact normalized in-memory index.
 Use 'lookupPathK' when the query URL/path is already in the index:
 
 @
-lookupPathK :: EmbeddingIndex -> Int -> FilePath -> [(FilePath, Double)]
+lookupPathK :: EmbeddingIndex -> Int -> Path -> [(Path, Double)]
 @
 
 Use 'lookupEmbeddingK' when the query is an anonymous or newly generated
 embedding that may not be in the index:
 
 @
-lookupEmbeddingK :: EmbeddingIndex -> Int -> Embedding -> [(FilePath, Double)]
+lookupEmbeddingK :: EmbeddingIndex -> Int -> Embedding -> [(Path, Double)]
 @
 
 Use 'distancesK' or 'distancesIndexK' only when a reusable top-𝑘 cache is wanted:
@@ -198,7 +198,7 @@ choose the nearest unvisited URL, and continue until every embedded item has
 been emitted.
 
 @
-seriateGreedy :: EmbeddingIndex -> [FilePath] -> FilePath -> [FilePath]
+seriateGreedy :: EmbeddingIndex -> [Path] -> Path -> [Path]
 @
 
 The seed is always first.
@@ -363,16 +363,17 @@ module GenerateSimilar where
 import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walk)
 
-import qualified Data.Text as T (Text, append, head, intercalate, isPrefixOf, length, null, pack, strip, take, unlines, unpack)
+import qualified Data.Text as T (Text, append, head, intercalate, isPrefixOf, length, lines, null, pack, strip, take, uncons, unlines, unpack, unwords)
+import qualified Data.Text.Encoding as TE (decodeLatin1)
 import qualified Data.Text.IO as TIO (hPutStr, readFile)
 
 import Control.Monad (foldM)
 import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
 import qualified Data.ByteString.Base16 as Base16 (encode)
-import qualified Data.ByteString.Char8 as BS8 (unpack)
 import GHC.Float (castDoubleToWord64)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Binary as DB (Binary, decodeFileOrFail, encode, encodeFile)
+import qualified Data.Binary as DB (Binary, decodeOrFail, encode)
+import qualified Data.ByteString.Lazy as BL (ByteString, readFile, stripPrefix, writeFile)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import Data.List (foldl', intercalate, sort, sortBy, sortOn, stripPrefix)
 import qualified Data.Map.Strict as M (null, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
@@ -402,7 +403,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (anyPrefixT, deleteMany, deleteManyT, differenceOrd, kvDOIT, printRed, replaceT, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (anyPrefixT, deleteManyT, differenceOrd, kvDOIT, printRed, replaceT, safeHtmlWriterOptions, sedT, simplifiedDoc, simplifiedString, trimT, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -412,10 +413,10 @@ import qualified Config.Misc as CM (cd, todayDay)
 
 -- | Serialized embedding record.
 type Embedding =
-  ( String   -- URL/path
+  ( Path     -- URL/path
   , Integer  -- ModifiedJulianDay
-  , String   -- text as embedded
-  , String   -- embedding model/version
+  , T.Text   -- text as embedded
+  , T.Text   -- embedding model/version
   , [Double] -- embedding vector
   )
 
@@ -444,10 +445,35 @@ readEmbeddingsPath p = do
   if not exists
     then return []
     else do
-      eE <- DB.decodeFileOrFail p
+      eE <- decodeEmbeddings <$> BL.readFile p
       case eE of
         Right e  -> return (validateEmbeddings p e)
-        Left err -> error $ show err
+        Left err -> error $ "GenerateSimilar.readEmbeddingsPath: could not decode " ++ show p ++ ": " ++ err
+
+-- | The on-disk format: a magic line, then the `Data.Binary` encoding of 'Embeddings'.
+--
+-- Until 2026-12 (#24) the file was the bare `Data.Binary` encoding of the same tuple with
+-- `String` fields, which is *not* the encoding of `Text` (a `String` is prefixed by its length
+-- in characters, a `Text` by its length in UTF-8 bytes), hence the explicit version marker.
+-- A file without the marker is read as the old format, and becomes the new one whenever it is
+-- next written. (The marker also makes a pre-migration reader fail outright on a new file,
+-- rather than misread it: its first 8 bytes decode as an absurd list length.)
+embeddingsMagic :: BL.ByteString
+embeddingsMagic = "GwernNetEmbeddingsV2\n"
+
+encodeEmbeddings :: Embeddings -> BL.ByteString
+encodeEmbeddings es = embeddingsMagic <> DB.encode es
+
+decodeEmbeddings :: BL.ByteString -> Either String Embeddings
+decodeEmbeddings bs = case BL.stripPrefix embeddingsMagic bs of
+  Just body -> whole $ DB.decodeOrFail body
+  Nothing   -> map fromLegacy <$> whole (DB.decodeOrFail bs)
+ where
+  whole :: Either (BL.ByteString, a, String) (BL.ByteString, b, c) -> Either String c
+  whole (Left (_, _, err)) = Left err
+  whole (Right (_, _, x))  = Right x
+  fromLegacy :: (String, Integer, String, String, [Double]) -> Embedding
+  fromLegacy (p, age, doc, model, vec) = (T.pack p, age, T.pack doc, T.pack model, vec)
 
 validateEmbeddings :: FilePath -> Embeddings -> Embeddings
 validateEmbeddings source es =
@@ -462,7 +488,7 @@ validateEmbeddings source es =
   bad =
     [ (i, p)
     | (i, (p, _, _, _, _)) <- zip [(0::Int)..] es
-    , null p
+    , T.null p
     ]
 
 -- called in 'app/generateSimilar.hs'
@@ -470,7 +496,7 @@ writeEmbeddings :: Embeddings -> IO ()
 writeEmbeddings es = do
    let !es'checked = validateEmbeddings "<writeEmbeddings>" es
    tempf <- emptySystemTempFile "hakyll-embeddings"
-   DB.encodeFile tempf es'checked
+   BL.writeFile tempf (encodeEmbeddings es'checked)
    es' <- readEmbeddingsPath tempf
    if length es' /= length es'checked
      then error "Embeddings corrupted! Not writing out."
@@ -482,14 +508,14 @@ writeEmbeddings es = do
 pruneEmbeddings :: Metadata -> Embeddings -> Embeddings
 pruneEmbeddings md edb =
   let edbDB = M.fromList $ map (\(a, b, c, d, e) -> (a, (b, c, d, e))) edb
-      invalidEmbeddings = S.fromList $ filter (\k -> not (M.member (T.pack k) md)) $ M.keys edbDB -- (the embeddings are still keyed by `String` (#24))
+      invalidEmbeddings = S.fromList $ filter (\k -> not (M.member k md)) $ M.keys edbDB
       validEdbDB = M.withoutKeys edbDB invalidEmbeddings
   in map (\(a, (b, c, d, e)) -> (a, b, c, d, e)) $ M.toList validEdbDB
 
 missingEmbeddings :: Metadata -> Embeddings -> [(Path, MetadataItem)]
 missingEmbeddings md edb =
   let urlsToCheck = M.keys $ M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md
-      urlsEmbedded = map (\(u, _, _, _, _) -> T.pack u) edb :: [Path]
+      urlsEmbedded = map (\(u, _, _, _, _) -> u) edb
       missing = urlsToCheck `differenceOrd` urlsEmbedded -- NOTE: `\\` here was quadratic in the number of annotations
   in map (\u -> (u, fromJust $ M.lookup u md)) missing
 
@@ -574,7 +600,7 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
 embed :: Embeddings -> Metadata -> Backlinks -> (Path, MetadataItem) -> IO Embedding
 embed edb mdb bdb i@(path, _) =
   if not (null olds)
-    then let (_, b, c, d, e) = head olds in return (p, b, c, d, e)
+    then let (_, b, c, d, e) = head olds in return (path, b, c, d, e)
     else do
       let backlinks = case M.lookup path bdb of
                         Nothing -> []
@@ -591,23 +617,22 @@ embed edb mdb bdb i@(path, _) =
                              (if d == "" then "" else " (" <> T.take 4 d <> ")"))
                   backlinks)
           doc = formatDoc i `T.append` backlinksMetadata
-      (modelType, embedding) <- oaAPIEmbed p doc
+      (modelType, embedding) <- oaAPIEmbed path doc
       today <- CM.todayDay
-      return (p, today, T.unpack doc, modelType, embedding)
+      return (path, today, doc, modelType, embedding)
  where
-  p = T.unpack path -- (the embeddings are still keyed by `String` (#24))
-  new = takeBaseName p
+  new = takeBaseName (T.unpack path)
   olds = filter
    (\(pold, _, _, _, _) ->
-     case pold of
-       ""      -> False
-       '/':_   -> new == takeBaseName pold
-       _       -> dehttp new == dehttp pold)
+     case T.uncons pold of
+       Nothing       -> False
+       Just ('/', _) -> new == takeBaseName (T.unpack pold)
+       _             -> dehttp (T.pack new) == dehttp pold)
    edb
-  dehttp = deleteMany ["http://", "https://"]
+  dehttp = deleteManyT ["http://", "https://"]
 
 -- | Shell out to static/build/embed.sh for curl + JSON processing.
-oaAPIEmbed :: FilePath -> T.Text -> IO (String, [Double])
+oaAPIEmbed :: Path -> T.Text -> IO (T.Text, [Double])
 oaAPIEmbed p doc = do
   let args =
         [ "static/build/embed.sh"
@@ -627,7 +652,7 @@ oaAPIEmbed p doc = do
     _ -> do
       let results = lines $ U.toString mb
       case results of
-        [] -> error $ "Failed to read any embed.sh output at all for the path: " ++ p ++
+        [] -> error $ "Failed to read any embed.sh output at all for the path: " ++ T.unpack p ++
                       "\n" ++ show (T.length doc) ++ "\n" ++ T.unpack doc ++
                       "\n" ++ U.toString mb ++ "\n" ++ show stderr
         (modelType:latents) ->
@@ -635,21 +660,21 @@ oaAPIEmbed p doc = do
             Nothing -> error $ "Failed to read embed.sh's generated embeddings? " ++
                                "\n" ++ show (T.length doc) ++ "\n" ++ T.unpack doc ++
                                "\n" ++ U.toString mb ++ "\n" ++ show stderr
-            Just embedding -> return (modelType, embedding)
+            Just embedding -> return (T.pack modelType, embedding)
 
 --------------------------------------------------------------------------------
 -- Exact vector index and distance primitive
 
 data EmbeddingRow = EmbeddingRow
-  { erPath  :: !FilePath
+  { erPath  :: !Path
   , erAge   :: !Integer
-  , erModel :: !String
+  , erModel :: !T.Text
   , erVec   :: !(VU.Vector Double) -- normalized
   } deriving (Eq, Show)
 
 data EmbeddingIndex = EmbeddingIndex
   { eiRows   :: !(V.Vector EmbeddingRow)
-  , eiByPath :: !(M.Map FilePath Int)
+  , eiByPath :: !(M.Map Path Int)
   } deriving (Eq, Show)
 
 -- | Compatibility alias for callers that still use the older search-index name.
@@ -681,7 +706,7 @@ embeddingToRow (p, age, _, model, xs) =
 indexSize :: EmbeddingIndex -> Int
 indexSize = V.length . eiRows
 
-rowByPath :: EmbeddingIndex -> FilePath -> Maybe EmbeddingRow
+rowByPath :: EmbeddingIndex -> Path -> Maybe EmbeddingRow
 rowByPath ix p = do
   i <- M.lookup p (eiByPath ix)
   let rows = eiRows ix
@@ -691,8 +716,8 @@ rowDistance :: EmbeddingRow -> EmbeddingRow -> Maybe Double
 rowDistance a b
   | erModel a /= erModel b = Nothing
   | VU.length (erVec a) /= VU.length (erVec b) =
-      error $ "GenerateSimilar.rowDistance: dimension mismatch for " ++ erPath a ++
-              " and " ++ erPath b ++ ": " ++ show (VU.length $ erVec a) ++
+      error $ "GenerateSimilar.rowDistance: dimension mismatch for " ++ T.unpack (erPath a) ++
+              " and " ++ T.unpack (erPath b) ++ ": " ++ show (VU.length $ erVec a) ++
               " /= " ++ show (VU.length $ erVec b)
   | otherwise =
       let !d = cosineDistance (erVec a) (erVec b)
@@ -702,7 +727,7 @@ rowDistance a b
 --
 -- Returns ascending cosine distances. Missing query paths return the empty list.
 -- Candidates blacklisted by 'C.blackList' are excluded.
-lookupPathK :: EmbeddingIndex -> Int -> FilePath -> [(FilePath, Double)]
+lookupPathK :: EmbeddingIndex -> Int -> Path -> [(Path, Double)]
 lookupPathK ix k p
   | k <= 0 = []
   | otherwise =
@@ -710,10 +735,10 @@ lookupPathK ix k p
         Nothing -> []
         Just q  -> nearestRowKWith (not . C.blackList) ix k q
 
-embeddingQueryVector :: Embedding -> (FilePath, String, VU.Vector Double)
+embeddingQueryVector :: Embedding -> (Path, T.Text, VU.Vector Double)
 embeddingQueryVector (p, _, _, model, xs) = (p, model, normalizeVector p $ VU.fromList xs)
 
-normalizeVector :: FilePath -> VU.Vector Double -> VU.Vector Double
+normalizeVector :: Path -> VU.Vector Double -> VU.Vector Double
 normalizeVector p v
   | VU.null v = error $ "GenerateSimilar.normalizeVector: empty vector for " ++ show p
   | n2 <= 0   = error $ "GenerateSimilar.normalizeVector: zero vector for " ++ show p
@@ -741,7 +766,7 @@ cosineDistance a b = 1 - clamp (-1) 1 (dotRaw a b)
 -- | Map from query path to sorted nearest neighbors with distances.
 -- Values are ascending by distance: smaller is better.
 newtype Distances = Distances
-  { unDistances :: M.Map FilePath (V.Vector (FilePath, Double))
+  { unDistances :: M.Map Path (V.Vector (Path, Double))
   } deriving (Eq, Show)
 
 -- | Build the default global top-𝑘 cache from serialized embeddings.
@@ -768,7 +793,7 @@ distancesIndexK k ix
         ns = V.fromList $ nearestRowKWith (not . C.blackList) ix k q
     in (erPath q, ns)
 
-lookupK :: Distances -> Int -> String -> [(String, Double)]
+lookupK :: Distances -> Int -> Path -> [(Path, Double)]
 lookupK (Distances m) k p
   | k <= 0 = []
   | otherwise = maybe [] (take k . V.toList) $ M.lookup p m
@@ -778,7 +803,7 @@ lookupK (Distances m) k p
 --
 -- Use this for anonymous text, fresh embeddings, or other queries not already
 -- present in the index.
-lookupEmbeddingK :: EmbeddingIndex -> Int -> Embedding -> [(FilePath, Double)]
+lookupEmbeddingK :: EmbeddingIndex -> Int -> Embedding -> [(Path, Double)]
 lookupEmbeddingK ix k e
   | k <= 0 = []
   | otherwise = topKToList $ V.foldl' step emptyTopK (eiRows ix)
@@ -803,20 +828,20 @@ lookupEmbeddingK ix k e
         in Just (erPath r, d)
 
 
-nearestRowKWith :: (FilePath -> Bool) -> EmbeddingIndex -> Int -> EmbeddingRow -> [(FilePath, Double)]
+nearestRowKWith :: (Path -> Bool) -> EmbeddingIndex -> Int -> EmbeddingRow -> [(Path, Double)]
 nearestRowKWith pathOK ix k q
   | k <= 0 = []
   | otherwise = topKToList $ V.foldl' step emptyTopK (eiRows ix)
  where
   step !acc r = maybe acc (\hit -> insertTopK k hit acc) (scoreNeighbor pathOK q r)
 
-scoreNeighbor :: (FilePath -> Bool) -> EmbeddingRow -> EmbeddingRow -> Maybe (FilePath, Double)
+scoreNeighbor :: (Path -> Bool) -> EmbeddingRow -> EmbeddingRow -> Maybe (Path, Double)
 scoreNeighbor pathOK q r
   | erPath r == erPath q || not (pathOK $ erPath r) = Nothing
   | otherwise = (erPath r,) <$> rowDistance q r
 
-type Neighbors = [(FilePath, Double)]
-type CorpusStamp = M.Map FilePath String
+type Neighbors = [(Path, Double)]
+type CorpusStamp = M.Map Path T.Text
 
 -- Track exactly the normalized vector, model and candidate eligibility used
 -- in scoring. An embedding edited by a separate --only-embed run is visible.
@@ -830,7 +855,7 @@ corpusStamp ix = M.fromList
 -- added/modified candidates can displace one of them. Symmetric distances
 -- do not imply symmetric top-k membership.
 incrementalLookups :: Int -> EmbeddingIndex -> CorpusStamp -> CorpusStamp
-                   -> FilePath -> Maybe Neighbors -> Neighbors
+                   -> Path -> Maybe Neighbors -> Neighbors
 incrementalLookups k ix old new = lookupOne
  where
   additions = M.keysSet $ M.differenceWith changed new old
@@ -847,17 +872,17 @@ incrementalLookups k ix old new = lookupOne
 
 data TopK = TopK
   { tkSize  :: !Int
-  , tkHits  :: ![(FilePath, Double)]              -- ascending, best first
-  , tkWorst :: !(Maybe (FilePath, Double))        -- last item in tkHits
+  , tkHits  :: ![(Path, Double)]              -- ascending, best first
+  , tkWorst :: !(Maybe (Path, Double))        -- last item in tkHits
   } deriving (Eq, Show)
 
 emptyTopK :: TopK
 emptyTopK = TopK 0 [] Nothing
 
-topKToList :: TopK -> [(FilePath, Double)]
+topKToList :: TopK -> [(Path, Double)]
 topKToList (TopK _ xs _) = xs
 
-insertTopK :: Int -> (FilePath, Double) -> TopK -> TopK
+insertTopK :: Int -> (Path, Double) -> TopK -> TopK
 insertTopK !k !x tk@(TopK !len !xs !worst)
   | k <= 0 = tk
   | len >= k
@@ -870,7 +895,7 @@ insertTopK !k !x tk@(TopK !len !xs !worst)
           !worst'    = lastMaybe xsKept
       in TopK len' xsKept worst'
 
-insertSortedNeighbor :: (FilePath, Double) -> [(FilePath, Double)] -> [(FilePath, Double)]
+insertSortedNeighbor :: (Path, Double) -> [(Path, Double)] -> [(Path, Double)]
 insertSortedNeighbor !x [] = [x]
 insertSortedNeighbor !x ys@(y:ys')
   | compareNeighbor x y /= GT = x : ys
@@ -880,14 +905,14 @@ lastMaybe :: [a] -> Maybe a
 lastMaybe [] = Nothing
 lastMaybe xs = Just $ last xs
 
-sortNeighbors :: [(FilePath, Double)] -> [(FilePath, Double)]
+sortNeighbors :: [(Path, Double)] -> [(Path, Double)]
 sortNeighbors = sortBy compareNeighbor
 
 compareNeighbor :: Ord a => (a, Double) -> (a, Double) -> Ordering
 compareNeighbor (p1, d1) (p2, d2) = compare d1 d2 <> compare p1 p2
 
 -- Compatibility wrapper. The old iteration limit is obsolete under exact scan.
-findN :: Forest -> Int -> Int -> Maybe Double -> Embedding -> (String, [String])
+findN :: Forest -> Int -> Int -> Maybe Double -> Embedding -> (Path, [Path])
 findN _  0 _    _ e = error $ "findN called for k=0; embedding target: " ++ show e
 findN _  _ 0    _ e = error $ "findN called with iteration limit 0; embedding target: " ++ show e
 findN ix k _iter Nothing e = findN ix k 1 (Just C.maxDistance) e
@@ -895,15 +920,15 @@ findN ix k _iter (Just mx) e@(p1, _, _, _, _) =
   let hits = map fst $ filter ((< mx) . snd) $ lookupEmbeddingK ix k e
   in (p1, take C.bestNEmbeddings $ nubOrd hits)
 
-findNearest :: Forest -> Int -> Double -> Embedding -> [String]
+findNearest :: Forest -> Int -> Double -> Embedding -> [Path]
 findNearest ix k maxDist e = map fst $ filter ((< maxDist) . snd) $ lookupEmbeddingK ix k e
 
 --------------------------------------------------------------------------------
 -- Complete local distance cache for greedy seriation
 
 data LocalDistances = LocalDistances
-  { ldPaths  :: !(V.Vector FilePath)
-  , ldByPath :: !(M.Map FilePath Int)
+  { ldPaths  :: !(V.Vector Path)
+  , ldByPath :: !(M.Map Path Int)
   , ldRows   :: !(V.Vector (V.Vector (Int, Double)))
   } deriving (Eq, Show)
 
@@ -912,7 +937,7 @@ data LocalDistances = LocalDistances
 --
 -- Missing paths are dropped. Mixed embedding model IDs are rejected.
 -- This is intended for seriation, where global top-𝑘 neighbors are not enough.
-distancesLocal :: EmbeddingIndex -> [FilePath] -> LocalDistances
+distancesLocal :: EmbeddingIndex -> [Path] -> LocalDistances
 distancesLocal ix paths =
   let uniquePaths = nubOrd paths
       indexed = mapMaybe (\p -> (p,) <$> M.lookup p (eiByPath ix)) uniquePaths
@@ -938,7 +963,7 @@ distancesLocal ix paths =
       , Just d <- [rowDistance q (rowsV V.! j)]
       ]
 
-lookupLocalK :: LocalDistances -> Int -> FilePath -> [(FilePath, Double)]
+lookupLocalK :: LocalDistances -> Int -> Path -> [(Path, Double)]
 lookupLocalK ld k p
   | k <= 0 = []
   | otherwise =
@@ -957,13 +982,13 @@ lookupLocalK ld k p
 -- This deliberately does not build a complete local distance matrix. Exact
 -- greedy seriation still performs O(n^2) dot products, but it only retains the
 -- current remaining list, not all pairwise distances.
-seriateGreedy :: EmbeddingIndex -> [FilePath] -> FilePath -> [FilePath]
+seriateGreedy :: EmbeddingIndex -> [Path] -> Path -> [Path]
 seriateGreedy ix paths seed
   | seed == "" = error "GenerateSimilar.seriateGreedy: empty seed."
   | otherwise =
       case rowByPath ix seed of
         Nothing ->
-          error $ "GenerateSimilar.seriateGreedy: seed has no embedding: " ++ seed
+          error $ "GenerateSimilar.seriateGreedy: seed has no embedding: " ++ T.unpack seed
 
         Just seedRow ->
           let requested = nubOrd (seed : filter (/= seed) paths)
@@ -979,12 +1004,12 @@ seriateGreedy ix paths seed
               embeddedOrder = seed : go seedRow remaining0
           in modelCheck `seq` embeddedOrder ++ unembedded
  where
-  go :: EmbeddingRow -> [(FilePath, EmbeddingRow)] -> [FilePath]
+  go :: EmbeddingRow -> [(Path, EmbeddingRow)] -> [Path]
   go !_ [] = []
   go !current remaining =
     let (!nextPath, !nextRow, !remaining') = nearestAndRest current remaining
     in nextPath : go nextRow remaining'
-splitEmbedded :: EmbeddingIndex -> [FilePath] -> ([(FilePath, EmbeddingRow)], [FilePath])
+splitEmbedded :: EmbeddingIndex -> [Path] -> ([(Path, EmbeddingRow)], [Path])
 splitEmbedded ix = foldr step ([], [])
  where
   step p (embedded, unembedded) =
@@ -994,8 +1019,8 @@ splitEmbedded ix = foldr step ([], [])
 
 nearestAndRest
   :: EmbeddingRow
-  -> [(FilePath, EmbeddingRow)]
-  -> (FilePath, EmbeddingRow, [(FilePath, EmbeddingRow)])
+  -> [(Path, EmbeddingRow)]
+  -> (Path, EmbeddingRow, [(Path, EmbeddingRow)])
 nearestAndRest _ [] =
   error "GenerateSimilar.nearestAndRest: empty candidate list."
 nearestAndRest current ((p0, r0) : rs) =
@@ -1005,9 +1030,9 @@ nearestAndRest current ((p0, r0) : rs) =
   in (bestP, bestR, reverse restRev)
  where
   step
-    :: (FilePath, EmbeddingRow, Double, [(FilePath, EmbeddingRow)])
-    -> (FilePath, EmbeddingRow)
-    -> (FilePath, EmbeddingRow, Double, [(FilePath, EmbeddingRow)])
+    :: (Path, EmbeddingRow, Double, [(Path, EmbeddingRow)])
+    -> (Path, EmbeddingRow)
+    -> (Path, EmbeddingRow, Double, [(Path, EmbeddingRow)])
   step (!bestP, !bestR, !bestD, !restRev) candidate@(p, r) =
     let !d = distanceOrError current r
     in case compareNeighbor (p, d) (bestP, bestD) of
@@ -1035,14 +1060,14 @@ singleShotMaxDistance = 1
 -- renders a compact list without writing a persistent similar-link fragment.
 --
 -- Make it easy to generate a HTML list of recommendations for an arbitrary piece of text. This is useful for eg. getting the list of recommendations while writing an annotation, to whitelist links or incorporate into the annotation directly (freeing up slots in the 'similar' tab for additional links). Used in `preprocessMarkdown.hs`.
-singleShotRecommendations :: String -> IO T.Text
+singleShotRecommendations :: T.Text -> IO T.Text
 singleShotRecommendations html = do
   let emptyMetadata  = M.empty :: Metadata
       emptyBacklinks = M.empty :: Backlinks
 
   -- This is an anonymous query, not a corpus item.
   -- It does not need Metadata or Backlinks context.
-  newEmbedding <- embed [] emptyMetadata emptyBacklinks ("", ("", "", "", "", [], [], T.pack html))
+  newEmbedding <- embed [] emptyMetadata emptyBacklinks ("", ("", "", "", "", [], [], html))
 
   edb <- readEmbeddings
 
@@ -1064,58 +1089,57 @@ singleShotRecommendations html = do
     then return ""
     else do
       md <- readLinkMetadata
-      return (generateMatches md emptyBacklinks True "" (T.pack html) hitsSorted)
+      return (generateMatches md emptyBacklinks True "" html hitsSorted)
 
-similaritemExistsP :: String -> IO Bool
-similaritemExistsP = doesFileExist . fst . getSimilarLink . T.pack
+similaritemExistsP :: Path -> IO Bool
+similaritemExistsP = doesFileExist . fst . getSimilarLink
 
 -- Explicitly drop the named fragments; the next ranking run restores eligible outputs.
-expireMatches :: [String] -> IO ()
-expireMatches = mapM_ (removeFile . fst . getSimilarLink . T.pack)
+expireMatches :: [Path] -> IO ()
+expireMatches = mapM_ (removeFile . fst . getSimilarLink)
 
 -- | Render and write the on-disk similar-link fragment for one annotated item.
 --
 -- The input paths should already be selected and, if desired, seriated.
 -- NOTE: for one item at a time: `linkedCandidate` scans the whole backlinks database (`getForwardLinks`). The bulk path
 -- (`GenerateSimilar.Rankings`) builds an index once and calls `writeOutMatchWithLinks` directly.
-writeOutMatch :: Metadata -> Backlinks -> (String, [String]) -> IO ()
+writeOutMatch :: Metadata -> Backlinks -> (Path, [Path]) -> IO ()
 writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
 
-writeOutMatchWithLinks :: Metadata -> (FilePath -> Bool) -> (String, [String]) -> IO ()
+writeOutMatchWithLinks :: Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
 writeOutMatchWithLinks md linked (p, matches) =
   if length matches < C.minimumSuggestions
-    then printGreen ("GS.writeOutMatch: skipping " ++ p)
-    else case M.lookup (T.pack p) md of
+    then printGreen ("GS.writeOutMatch: skipping " ++ T.unpack p)
+    else case M.lookup p md of
       Nothing                  -> return ()
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst) -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
-            f = fst $ getSimilarLink (T.pack p)
+            f = fst $ getSimilarLink p
         writeUpdatedFile "similar" f similarLinksHtmlFragment
-        putStrLn $ "Wrote: " ++ p ++ " (" ++ f ++ ")"
+        putStrLn $ "Wrote: " ++ T.unpack p ++ " (" ++ f ++ ")"
 
-generateMatches :: Metadata -> Backlinks -> Bool -> String -> T.Text -> [String] -> T.Text
+generateMatches :: Metadata -> Backlinks -> Bool -> Path -> T.Text -> [Path] -> T.Text
 generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandidate bdb p) singleShot p
 
-linkedCandidate :: Backlinks -> FilePath -> FilePath -> Bool
-linkedCandidate bdb p = \candidate -> S.member (T.pack candidate) linked
+linkedCandidate :: Backlinks -> Path -> Path -> Bool
+linkedCandidate bdb target = (`S.member` linked)
  where
-  target = T.pack p
-  forward = if null p then [] else getForwardLinks bdb target
+  forward = if T.null target then [] else getForwardLinks bdb target
   -- Local essay anchors also identify their source page; external/file
   -- fragments retain their separate annotation identities.
   reverseLinks = maybe [] (concatMap (concatMap forwardCallerKeys . snd)) (M.lookup target bdb)
   linked = S.fromList (forward ++ reverseLinks)
 
-generateMatchesWithLinks :: Metadata -> (FilePath -> Bool) -> Bool -> String -> T.Text -> [String] -> T.Text
+generateMatchesWithLinks :: Metadata -> (Path -> Bool) -> Bool -> Path -> T.Text -> [Path] -> T.Text
 generateMatchesWithLinks _ _ _ _ _ [] = ""
 generateMatchesWithLinks md linked singleShot p abst matches =
   let inAbstract = S.fromList $ extractLinks False abst
-      matchesPruned = [h | h <- matches, h /= p, not (linked h), S.notMember (T.pack h) inAbstract]
+      matchesPruned = [h | h <- matches, h /= p, not (linked h), S.notMember h inAbstract]
 
       similarItems = filter (not . null) $ map (generateItem md) matchesPruned
-      googleScholar = case M.lookup (T.pack p) md of
+      googleScholar = case M.lookup p md of
         Nothing -> []
         Just ("", _, _, _, _, _, _) -> []
         Just (_, _, _, _, _, _, "") -> []
@@ -1166,22 +1190,22 @@ generateMatchesWithLinks md linked singleShot p abst matches =
           else "<div class=\"columns\">\n" `T.append` html `T.append` "\n</div>"
   in similarLinksHtmlFragment
 
-generateItem :: Metadata -> String -> [Block]
-generateItem md p2 = case M.lookup (T.pack p2) md of
+generateItem :: Metadata -> Path -> [Block]
+generateItem md p2 = case M.lookup p2 md of
   Nothing -> []
   Just ("", _, _, _, _, _, _) -> []
   Just (_, _, _, _, _, _, "") -> []
   Just (t, _, _, _, _, _, _) ->
     [Para
       [Link ("", ["link-annotated", "id-not", "backlink-not"], [])
-        [RawInline (Format "html") t] (T.pack p2, "")]
+        [RawInline (Format "html") t] (p2, "")]
     ]
 
 --------------------------------------------------------------------------------
 -- Sort-by-magic lists and tags
 
 -- what was the short name suggested for a list of URLs? quick DB letting us look up cached short names:
-type ListName = M.Map [FilePath] String
+type ListName = M.Map [Path] T.Text
 
 readListName :: IO ListName
 readListName = do
@@ -1191,11 +1215,11 @@ readListName = do
     then return M.empty
     else do
       ls <- fmap T.unpack $ TIO.readFile p
-      return $ if ls == "" then M.empty else M.fromList $ validateListName (read ls :: [([FilePath], String)])
+      return $ if ls == "" then M.empty else M.fromList $ validateListName (read ls :: [([Path], T.Text)])
  where
-  validateListName :: [([FilePath], String)] -> [([FilePath], String)]
+  validateListName :: [([Path], T.Text)] -> [([Path], T.Text)]
   validateListName l =
-    let errors = filter (\(f, g) -> null g || null f || any null f) l
+    let errors = filter (\(f, g) -> T.null g || null f || any T.null f) l
     in if null errors then l else error ("validateListName: read file failed sanity check: " ++ show errors)
 
 writeListName :: ListName -> IO ()
@@ -1205,20 +1229,23 @@ writeListName = writeUpdatedFile "listname" "metadata/listname.hs" . T.pack . pp
 -- A seriation depends on the seed, the order of unembedded URLs, and the
 -- actual vectors of all embedded candidates. Dates and embedded prose do not
 -- enter the distance calculation. Invalidate on algorithm changes via version.
-type ListSortedMagic = M.Map String [FilePath]
+type ListSortedMagic = M.Map T.Text [Path]
 
-sha256 :: DB.Binary a => a -> String
-sha256 = BS8.unpack . Base16.encode . SHA256.hashlazy . DB.encode
+-- NOTE: the hash is of the `Data.Binary` encoding. For a `Text` that is the same bytes as for the equal `String`
+-- when it is pure ASCII (length prefix + UTF-8), so hashes made before #24 stay valid except for the rare
+-- non-ASCII path, which is merely a cache miss.
+sha256 :: DB.Binary a => a -> T.Text
+sha256 = TE.decodeLatin1 . Base16.encode . SHA256.hashlazy . DB.encode
 
 -- Share model/vector fingerprints and path lookup across directory workers.
 -- Tuple fields stay lazy, so vectors unused by every request are not hashed.
-type SeriationIndex = M.Map FilePath (Embedding, String)
+type SeriationIndex = M.Map Path (Embedding, T.Text)
 
 prepareSeriation :: Embeddings -> SeriationIndex
 prepareSeriation es = M.fromList
   [(p, (e, sha256 (model, map castDoubleToWord64 xs))) | e@(p,_,_,model,xs) <- es]
 
-seriationInputs :: SeriationIndex -> FilePath -> [FilePath] -> (String, Embeddings)
+seriationInputs :: SeriationIndex -> Path -> [Path] -> (T.Text, Embeddings)
 seriationInputs index seed paths = (key, local)
  where
   ordered = nubOrd (seed : paths)
@@ -1233,7 +1260,7 @@ decodeListSortedMagic :: String -> ListSortedMagic
 decodeListSortedMagic "" = M.empty
 decodeListSortedMagic ls = case stripPrefix seriationVersion ls of
   Just rows -> M.fromList (read rows)
-  Nothing -> case readMaybe ls :: Maybe [(S.Set FilePath, [FilePath])] of
+  Nothing -> case readMaybe ls :: Maybe [(S.Set Path, [Path])] of
     Just _ -> M.empty -- v1 stored only the unordered set. No safe hits to migrate.
     Nothing -> error "GenerateSimilar.readListSortedMagic: unrecognized cache format"
 
@@ -1248,7 +1275,7 @@ readSeriationCache = do
   exists <- doesFileExist p
   if exists then decodeListSortedMagic . T.unpack <$> TIO.readFile p else return M.empty
 
-storeSeriation :: String -> [FilePath] -> IO [FilePath]
+storeSeriation :: T.Text -> [Path] -> IO [Path]
 storeSeriation key paths = withCacheLock $ do
   createDirectoryIfMissing True C.cacheDirectory
   withFile (C.cacheDirectory </> "seriation.lock") AppendMode $ \lockHandle -> do
@@ -1263,15 +1290,15 @@ storeSeriation key paths = withCacheLock $ do
         renameFile tmp "metadata/listsortedmagic.hs"
         return paths
 
-sortTagByTopic :: Metadata -> String -> IO [FilePath]
+sortTagByTopic :: Metadata -> T.Text -> IO [Path]
 sortTagByTopic md tag = do
   edb <- readEmbeddings
   let edbDB = M.fromList $ map ((\ (a, b, c, d, e) -> (a, (b, c, d, e))) . stripEmbedding) edb
-      mdl = M.filter (\(_, _, _, _, _, tags, abstract) -> T.pack tag `elem` tags && abstract /= "") md -- O(n) OK: 1 item's tags
-      paths = map T.unpack $ M.keys mdl
-      mdlSorted = filter (\(f, _) -> M.member (T.unpack f) edbDB) $
+      mdl = M.filter (\(_, _, _, _, _, tags, abstract) -> tag `elem` tags && abstract /= "") md -- O(n) OK: 1 item's tags
+      paths = M.keys mdl
+      mdlSorted = filter (\(f, _) -> M.member f edbDB) $
         LinkMetadata.sortItemPathDate $ map (\(f, i) -> (f, (i, ""))) $ M.toList mdl
-      newest = T.unpack $ fst $ head mdlSorted
+      newest = fst $ head mdlSorted
   sortDB <- readListSortedMagic
   sortSimilars edb sortDB newest paths
 
@@ -1279,9 +1306,9 @@ sortSimilarsStartingWithNewestWithTag
   :: ListName
   -> ListSortedMagic
   -> Metadata
-  -> String
+  -> T.Text
   -> [(Path, MetadataItem)]
-  -> IO [(String, [(Path, MetadataItem)])]
+  -> IO [(T.Text, [(Path, MetadataItem)])]
 sortSimilarsStartingWithNewestWithTag ldb sortDB md parentTag items = do
   edb <- readEmbeddings
   sortSimilarsStartingWithNewestWithTagEdb edb ldb sortDB md parentTag items
@@ -1292,13 +1319,13 @@ sortSimilarsStartingWithNewestWithTagEdb
   -> ListName
   -> ListSortedMagic
   -> Metadata
-  -> String
+  -> T.Text
   -> [(Path, MetadataItem)]
-  -> IO [(String, [(Path, MetadataItem)])]
+  -> IO [(T.Text, [(Path, MetadataItem)])]
 sortSimilarsStartingWithNewestWithTagEdb = sortWithTagPrepared . prepareSeriation
 
-sortWithTagPrepared :: SeriationIndex -> ListName -> ListSortedMagic -> Metadata -> String
-                    -> [(Path, MetadataItem)] -> IO [(String, [(Path, MetadataItem)])]
+sortWithTagPrepared :: SeriationIndex -> ListName -> ListSortedMagic -> Metadata -> T.Text
+                    -> [(Path, MetadataItem)] -> IO [(T.Text, [(Path, MetadataItem)])]
 sortWithTagPrepared _ _ _ _ _ [] = return []
 sortWithTagPrepared _ _ _ _ _ [a] = return [("", [a])]
 sortWithTagPrepared _ _ _ _ _ [a, b] = return [("", [a]), ("", [b])]
@@ -1309,18 +1336,18 @@ sortWithTagPrepared index ldb sortDB md parentTag items = do
  where
   processWithBlacklistAccumulator
     :: ListName
-    -> ([(String, [(Path, MetadataItem)])], [String])
+    -> ([(T.Text, [(Path, MetadataItem)])], [T.Text])
     -> [(Path, MetadataItem)]
-    -> IO ([(String, [(Path, MetadataItem)])], [String])
+    -> IO ([(T.Text, [(Path, MetadataItem)])], [T.Text])
   processWithBlacklistAccumulator ldb' (acc, blacklist) fs = do
-    let urlList = map (T.unpack . fst) fs
+    let urlList = map fst fs
     suggestion <- case M.lookup (sort urlList) ldb' of
       Just nickname ->
         return nickname
 
       Nothing -> do
         nicknameNew <- processTitles parentTag blacklist $
-          map (\(_, (t, _, _, _, _, _, _)) -> T.unpack t) fs
+          map (\(_, (t, _, _, _, _, _, _)) -> t) fs
 
         withCacheLock $ do
           ldb'' <- readListName
@@ -1337,9 +1364,9 @@ sortWithTagPrepared index ldb sortDB md parentTag items = do
     return (newAcc, blacklist ++ [suggestion])
 
   mergeIntoAccumulator
-    :: [(String, [(Path, MetadataItem)])]
-    -> (String, [(Path, MetadataItem)])
-    -> [(String, [(Path, MetadataItem)])]
+    :: [(T.Text, [(Path, MetadataItem)])]
+    -> (T.Text, [(Path, MetadataItem)])
+    -> [(T.Text, [(Path, MetadataItem)])]
   mergeIntoAccumulator accum (tag, fls) =
     case lookup tag accum of
       Just oldFls -> (tag, oldFls ++ fls) : filter ((/= tag) . fst) accum
@@ -1364,7 +1391,7 @@ sortNewestPrepared _ _ _ [] = return []
 sortNewestPrepared _ _ _ [a] = return [[a]]
 sortNewestPrepared _ _ _ [a,b] = return [[a,b]]
 sortNewestPrepared index md sortDB items = do
-  let md' = M.restrictKeys md $ S.fromList [p | (p,_) <- items, M.member (T.unpack p) index]
+  let md' = M.restrictKeys md $ S.fromList [p | (p,_) <- items, M.member p index]
       mdlSorted =
         LinkMetadata.sortItemPathDate $
         map (\(f, i) -> (f, (i, ""))) $
@@ -1373,42 +1400,33 @@ sortNewestPrepared index md sortDB items = do
   if null mdlSorted
     then return []
     else do
-      let paths = map T.unpack $ M.keys md'
-          newest = T.unpack $ fst $ head mdlSorted
+      let paths = M.keys md'
+          newest = fst $ head mdlSorted
       pathsSorted <- sortPrepared index sortDB newest paths
       let local = [e | p <- pathsSorted, Just (e,_) <- [M.lookup p index]]
           pathsSorted' = clusterIntoSublist local pathsSorted
-      return $ map ((`restoreAssoc` items) . map T.pack) pathsSorted'
+      return $ map (`restoreAssoc` items) pathsSorted'
  where
   restoreAssoc :: Eq a => [a] -> [(a, b)] -> [(a, b)]
   restoreAssoc keys list = map (\k -> (k, fromJust $ lookup k list)) keys
 
-processTitles :: String -> [String] -> [String] -> IO String
+processTitles :: T.Text -> [T.Text] -> [T.Text] -> IO T.Text
 processTitles _ _ [] = return ""
 processTitles parentTag blacklistTags a = do
-  let a' = take (4096 * 3) $ unlines $ [parentTag, unwords blacklistTags] ++ take C.maxTitlesForTagGuessing a
-  (status, _, mb) <- runShellCommand "./" Nothing "python3" ["static/build/tagguesser.py", a']
+  let a' = T.take (4096 * 3) $ T.unlines $ [parentTag, T.unwords blacklistTags] ++ take C.maxTitlesForTagGuessing a
+  (status, _, mb) <- runShellCommand "./" Nothing "python3" ["static/build/tagguesser.py", T.unpack a']
   case status of
     ExitFailure err -> printRed "tagguesser.py failed!" >> printRed (show err) >> print a' >> return ""
-    _ -> return $ (last . lines . deleteMany ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
-                   sed "[a-z0-9]\\) " "" . trim . U.toString) mb
-
-sortSimilarsT :: Embeddings -> ListSortedMagic -> T.Text -> [T.Text] -> IO [T.Text]
-sortSimilarsT _ _ _ []    = return []
-sortSimilarsT _ _ _ [a]   = return [a]
-sortSimilarsT _ _ "" _    = error "sortSimilarsT given an invalid seed!"
-sortSimilarsT [] _ _ _    = error "sortSimilarsT given empty embeddings database!"
-sortSimilarsT edb sortDB seed paths = do
-  results <- sortSimilars edb sortDB (T.unpack seed) (map T.unpack paths)
-  return $ map T.pack results
+    _ -> return $ (last . T.lines . deleteManyT ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
+                   sedT "[a-z0-9]\\) " "" . trimT . T.pack . U.toString) mb
 
 withCacheLock :: IO a -> IO a
 withCacheLock = GL.lock
 
-sortSimilars :: Embeddings -> ListSortedMagic -> FilePath -> [FilePath] -> IO [FilePath]
+sortSimilars :: Embeddings -> ListSortedMagic -> Path -> [Path] -> IO [Path]
 sortSimilars = sortPrepared . prepareSeriation
 
-sortPrepared :: SeriationIndex -> ListSortedMagic -> FilePath -> [FilePath] -> IO [FilePath]
+sortPrepared :: SeriationIndex -> ListSortedMagic -> Path -> [Path] -> IO [Path]
 sortPrepared _ _ _ []    = return []
 sortPrepared _ _ _ [a]   = return [a]
 sortPrepared _ _ "" _    = error "sortSimilars given an invalid seed!"
@@ -1430,24 +1448,22 @@ sortPrepared index sortDB seed paths = do
 -- | Some lists, like backlinks, may contain URLs without embeddings. Sort only
 -- embedded hits; append unembedded hits in their input order. The seed/target is
 -- an anchor and is not returned unless it was already one of the hits.
-sortListPossiblyUnembedded :: Embeddings -> ListSortedMagic -> (T.Text, [T.Text]) -> IO (T.Text, [T.Text])
+sortListPossiblyUnembedded :: Embeddings -> ListSortedMagic -> (Path, [Path]) -> IO (Path, [Path])
 sortListPossiblyUnembedded [] _ list = error $ "GS.sortListPossiblyUnembedded: passed an empty embedding database; tuple of URLs: " ++ show list
 sortListPossiblyUnembedded _ _ x@(_, [_])   = return x
 sortListPossiblyUnembedded _ _ x@(_, [_,_]) = return x
 sortListPossiblyUnembedded _ _ list@("", _) = error $ "GS.sortListPossiblyUnembedded: passed an empty target URL; tuple of URLs: " ++ show list
 sortListPossiblyUnembedded _ _ list@(_, []) = error $ "GS.sortListPossiblyUnembedded: passed an empty relevant-URL list; tuple of URLs: " ++ show list
-sortListPossiblyUnembedded edb sortDB x@(url, hits) =
-  let seed = T.unpack url
-      hits' = map T.unpack hits
-      urlsEmbedded = S.fromList $ map (\(u, _, _, _, _) -> u) edb
-      hitsEmbedded = filter (`S.member` urlsEmbedded) hits'
-      hitsUnembedded = filter (`S.notMember` urlsEmbedded) hits'
+sortListPossiblyUnembedded edb sortDB x@(seed, hits) =
+  let urlsEmbedded = S.fromList $ map (\(u, _, _, _, _) -> u) edb
+      hitsEmbedded = filter (`S.member` urlsEmbedded) hits
+      hitsUnembedded = filter (`S.notMember` urlsEmbedded) hits
   in if length hitsEmbedded < 4 || seed `S.notMember` urlsEmbedded
        then return x
        else do
          sortedWithSeed <- sortSimilars edb sortDB seed hitsEmbedded
          let sortedHits = filter (/= seed) sortedWithSeed
-         return (url, map T.pack sortedHits ++ map T.pack hitsUnembedded)
+         return (seed, sortedHits ++ hitsUnembedded)
 
 --------------------------------------------------------------------------------
 -- Adjacent-distance clustering of already-seriated lists
@@ -1463,7 +1479,7 @@ pairwiseDistanceEmbedding a b = pairwiseDistance (last5 a) (last5 b)
 
 -- | Adjacent distances in a seriated list. The Int is the split position after
 -- the left item of the adjacent pair.
-adjacentDistances :: EmbeddingIndex -> [FilePath] -> [(Double, Int)]
+adjacentDistances :: EmbeddingIndex -> [Path] -> [(Double, Int)]
 adjacentDistances ix ps = catMaybes $ zipWith gap [1..] (zip ps (drop 1 ps))
  where
   gap splitAtIndex (a, b) = do
@@ -1473,7 +1489,7 @@ adjacentDistances ix ps = catMaybes $ zipWith gap [1..] (zip ps (drop 1 ps))
     return (d, splitAtIndex)
 
 -- Backwards-compatible name. It now reports adjacent, not all-pairs, distances.
-pairwiseDistances :: [(FilePath, Embedding)] -> [(Double, FilePath)]
+pairwiseDistances :: [(Path, Embedding)] -> [(Double, Path)]
 pairwiseDistances xs = catMaybes $ zipWith f xs (drop 1 xs)
  where
   f (fp1, e1) (_, e2) = Just (pairwiseDistanceEmbedding e1 e2, fp1)
@@ -1492,7 +1508,7 @@ mergeSingletons (x:y:xs)
   | length x < 2 = mergeSingletons ((x ++ y) : xs)
   | otherwise    = x : mergeSingletons (y : xs)
 
-clusterIntoSublist :: Embeddings -> [FilePath] -> [[FilePath]]
+clusterIntoSublist :: Embeddings -> [Path] -> [[Path]]
 clusterIntoSublist [] x  = error $ "clusterIntoSubList: passed empty embedding database for arguments " ++ show x
 clusterIntoSublist _ []  = [[]]
 clusterIntoSublist _ [a] = [[a]]
@@ -1634,6 +1650,13 @@ generateSimilarTest =
       decodeListSortedMagic (seriationVersion ++ show [("abc" :: String, [toyB,toyA])])
         == M.fromList [("abc", [toyB,toyA])])
 
+  , ("embeddings database round-trips, and the pre-#24 `String` encoding is still read (non-ASCII included)",
+      let es = toyEmbedding "https://example.com/Erdős–Rényi" "modèle" [0.5, -1] : toyEmbeddings
+          legacy = [(T.unpack p, age, T.unpack doc, T.unpack model, xs) | (p, age, doc, model, xs) <- es]
+      in decodeEmbeddings (encodeEmbeddings es) == Right es
+         && decodeEmbeddings (DB.encode legacy) == Right es
+         && decodeEmbeddings (encodeEmbeddings []) == Right [])
+
   , ("incremental top-k equals full lookup after non-reciprocal insert, move, delete and model change",
       let unit deg = [cos (deg*pi/180), sin (deg*pi/180)]
           base = [toyEmbedding p toyModel (unit d) | (p,d) <- [(toyA,22),(toyB,-1),(toyD,90)]]
@@ -1656,23 +1679,23 @@ generateSimilarTest =
         [toyA, toyB, toyC, toyD, toyMissing])
   ]
 
-toyModel, toyOtherModelName :: String
+toyModel, toyOtherModelName :: T.Text
 toyModel          = "generate-similar-test-model"
 toyOtherModelName = "generate-similar-test-other-model"
 
-toyA, toyB, toyC, toyD :: FilePath
+toyA, toyB, toyC, toyD :: Path
 toyA = "/doc/unit-test/generate-similar/a"
 toyB = "/doc/unit-test/generate-similar/b"
 toyC = "/doc/unit-test/generate-similar/c"
 toyD = "/doc/unit-test/generate-similar/d"
 
-toyOtherModel, toyMissing, toyQuery, toyEmptyVector :: FilePath
+toyOtherModel, toyMissing, toyQuery, toyEmptyVector :: Path
 toyOtherModel = "/doc/unit-test/generate-similar/other-model"
 toyMissing    = "/doc/unit-test/generate-similar/missing"
 toyQuery       = "/doc/unit-test/generate-similar/query"
 toyEmptyVector = "/doc/unit-test/generate-similar/empty-vector"
 
-toyEmbedding :: FilePath -> String -> [Double] -> Embedding
+toyEmbedding :: Path -> T.Text -> [Double] -> Embedding
 toyEmbedding p model xs = (p, 0, "", model, xs)
 
 -- Geometry:
@@ -1712,7 +1735,7 @@ toyLocalDistances :: LocalDistances
 toyLocalDistances =
   distancesLocal toyIndex [toyA, toyC, toyMissing, toyB, toyD]
 
-neighborsNear :: [(FilePath, Double)] -> [(FilePath, Double)] -> Bool
+neighborsNear :: [(Path, Double)] -> [(Path, Double)] -> Bool
 neighborsNear observed expected =
   map fst observed == map fst expected &&
   length observed == length expected &&

@@ -66,7 +66,7 @@ testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> wi
       aliasSentinel = BSC.pack "Existing legacy alias fragment"
       md suffix ps = fixture [(p, p ++ suffix) | p <- ps]
       build suffix ps = refreshRankings False (md suffix ps) M.empty
-        [toyEmbedding p toyModel [1,0] | p <- ps] ps
+        [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
       preserved = do
         actual <- BS.readFile shared
         actualAlias <- BS.readFile alias
@@ -87,9 +87,9 @@ testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> wi
   newUnique <- BS.readFile (file $ head ordinary)
   check "collision prevented an unrelated refresh" (newUnique /= oldUnique)
   (_,_,_,rows) <- DB.decodeFile ".similar-rankings/rankings.bin" ::
-    IO (Int, Int, CorpusStamp, M.Map FilePath (Neighbors, String))
-  check "colliding owners retained ranking rows" (all (`M.notMember` rows) colliders)
-  check "unique owners lost ranking rows" (all (`M.member` rows) ordinary)
+    IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+  check "colliding owners retained ranking rows" (all ((`M.notMember` rows) . T.pack) colliders)
+  check "unique owners lost ranking rows" (all ((`M.member` rows) . T.pack) ordinary)
   withCollision (colliders ++ take 3 ordinary)
   preserved
   retired <- doesFileExist (file $ last ordinary)
@@ -122,10 +122,11 @@ testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
     let target = "/target"
         paths = [target, caller, owner, "/unrelated-a", "/unrelated-b"]
         md = fixture [(p,p) | p <- paths]
-        corpus = [toyEmbedding p toyModel [1,0] | p <- paths]
+        corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
+        pathsT = map T.pack paths
         bdb = M.singleton (T.pack target) [(T.pack target, [T.pack caller])]
         hasLink candidate = T.isInfixOf (T.pack $ "href=\"" ++ candidate ++ "\"")
-        direct p = generateMatches md bdb True p (T.pack "Example abstract.") paths
+        direct p = generateMatches md bdb True (T.pack p) (T.pack "Example abstract.") pathsT
         checks = [(target, owner, not ownerLinked), (owner, target, not ownerLinked),
                   (target, caller, False), (caller, target, False),
                   (target, "/unrelated-a", True)]
@@ -135,14 +136,14 @@ testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
                 (hasLink candidate html == expected)
         readFragment p = T.pack . BSC.unpack <$> BS.readFile (fst $ getSimilarLink $ T.pack p)
     checkLinks "direct" (return . direct)
-    refreshRankings False md M.empty corpus paths
+    refreshRankings False md M.empty corpus pathsT
     original <- mapM readFragment paths
     -- The backlink-only edit must invalidate a warm ranking in both directions.
-    refreshRankings False md bdb corpus paths
+    refreshRankings False md bdb corpus pathsT
     checkLinks "cached" readFragment
-    refreshRankings True md bdb corpus paths
+    refreshRankings True md bdb corpus pathsT
     checkLinks "full" readFragment
-    refreshRankings False md M.empty corpus paths
+    refreshRankings False md M.empty corpus pathsT
     restored <- mapM readFragment paths
     check (label ++ ": removing backlinks restores all fragments") (restored == original)
  where
@@ -156,11 +157,11 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   createDirectory "metadata"
   -- Independent processes populate an initially absent cache concurrently.
   let keys = map show [1..12 :: Int]
-  workers <- forM keys $ \k -> forkProcess (void (storeSeriation k [k]))
+  workers <- forM keys $ \k -> forkProcess (void (storeSeriation (T.pack k) [T.pack k]))
   statuses <- mapM (getProcessStatus True False) workers
   check "concurrent seriation worker failed" (all (== Just (Exited ExitSuccess)) statuses)
   cache <- readSeriationCache
-  check "lost a concurrent seriation update" (cache == M.fromList [(k,[k]) | k <- keys])
+  check "lost a concurrent seriation update" (cache == M.fromList [(T.pack k,[T.pack k]) | k <- keys])
   let directory = "metadata/annotation/similar"
       path i = "/test/" ++ show (i :: Int)
       base = map path [0..24]
@@ -169,9 +170,9 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
       -- More than k candidates. The newcomer becomes /test/0's first hit.
       vec p | p == new = [1,0.00001]
             | otherwise = [1, read (drop 6 p) / 100]
-      es ps = [toyEmbedding p toyModel (vec p) | p <- ps]
+      es ps = [toyEmbedding (T.pack p) toyModel (vec p) | p <- ps]
       md ps = fixture [(p,p) | p <- ps]
-      build full ps = refreshRankings full (md ps) M.empty (es ps) ps
+      build full ps = refreshRankings full (md ps) M.empty (es ps) (map T.pack ps)
       files = do
         names <- sort <$> listDirectory directory
         forM names $ \n -> (,) n <$> BS.readFile (directory </> n)
@@ -192,7 +193,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   -- Explicit per-link IDs in a local page still suppress its forward links.
   -- Updating only backlink state must update the file, even on a ranking hit.
   let bdb = M.singleton (T.pack new) [(T.pack new,[T.pack $ head base ++ "#citation"])]
-  refreshRankings False (md allPaths) bdb (es allPaths) allPaths
+  refreshRankings False (md allPaths) bdb (es allPaths) (map T.pack allPaths)
   suppressed <- BS.readFile sample
   check "explicit-ID backlink edit left a stale recommendation"
         (not $ BSC.pack ("href=\"" ++ new ++ "\"") `BS.isInfixOf` suppressed)
@@ -201,7 +202,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   recovered <- BS.readFile sample
   check "removed backlink failed to restore the recommendation" (recovered == inserted)
   let titles = M.adjust (\(_,a,b,c,d,e,f) -> (T.pack "Changed candidate title",a,b,c,d,e,f)) (T.pack new) (md allPaths)
-  refreshRankings False titles M.empty (es allPaths) allPaths
+  refreshRankings False titles M.empty (es allPaths) (map T.pack allPaths)
   updated <- BS.readFile sample
   check "candidate title edit failed to invalidate renderer" (BSC.pack "Changed candidate title" `BS.isInfixOf` updated)
   build False allPaths
@@ -210,7 +211,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   after <- getModificationTime sample
   check "warm no-change altered the fragment" (after == before)
   writeFile sample "unfinished rewrite"
-  DB.encodeFile ".similar-rankings/rankings.bin.pending" allPaths
+  DB.encodeFile ".similar-rankings/rankings.bin.pending" (map T.pack allPaths)
   build False allPaths
   equalToFull allPaths
   let surviving = take 2 base

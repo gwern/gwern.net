@@ -2,7 +2,7 @@
 module Main where
 
 import Control.Monad (unless, void)
-import qualified Data.Text as T (unpack, isInfixOf)
+import qualified Data.Text as T (pack, unpack, isInfixOf)
 import qualified Data.Text.IO as TIO (getContents)
 
 import Text.Pandoc (def, pandocExtensions, runPure, readerExtensions, readMarkdown, writeHtml5String, Pandoc)
@@ -34,7 +34,7 @@ main = do originalMarkdown <- TIO.getContents
                  -- guarantee we are in the right working directory to read the various metadata databases for extracting recommendations from:
                  C.cd
 
-                 matchList <- GS.singleShotRecommendations html
+                 matchList <- GS.singleShotRecommendations (T.pack html)
                  unless (matchList == "") $ putStrLn $ "<div class=\"aux-links-append see-also-append collapse\">\n\n<p><strong>See Also</strong>:</p>\n\n" ++
                    replace "'" "’" (sed "'(.*)'" "‘\\1’" $ sed "<span>(.*)</span>" "\\1" $
                      T.unpack matchList) ++

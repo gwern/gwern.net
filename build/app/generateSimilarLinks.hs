@@ -4,7 +4,6 @@
 
 module Main where
 
-import Data.List (isSuffixOf)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
@@ -16,7 +15,7 @@ import System.IO (IOMode(AppendMode), withFile)
 import LinkBacklink (Backlinks, readBacklinksDB)
 import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import qualified Data.Text as T (pack, unpack)
+import qualified Data.Text as T (isPrefixOf, isSuffixOf)
 import Utils (printGreen)
 
 import GenerateSimilar.Rankings (refreshRankings)
@@ -68,23 +67,23 @@ run = do
           targets = filter (`S.member` embedded) annotatedPaths
       refreshRankings (mode == RewriteAll) md bdb corpus targets
 
-annotatedMetadataPaths :: Metadata -> [FilePath]
+annotatedMetadataPaths :: Metadata -> [Path]
 annotatedMetadataPaths md =
   filter (not . indexPath) $
-  map (T.unpack . fst) $
+  map fst $
   reverse $
   sortItemPathDateModified $
   M.toList $
   M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md
  where
-  indexPath :: FilePath -> Bool
-  indexPath f = not (null f) && head f == '/' && "/index" `isSuffixOf` f
+  indexPath :: Path -> Bool
+  indexPath f = "/" `T.isPrefixOf` f && "/index" `T.isSuffixOf` f
 
-missingEmbeddingsByRecency :: Metadata -> GS.Embeddings -> [FilePath] -> [(Path, MetadataItem)]
+missingEmbeddingsByRecency :: Metadata -> GS.Embeddings -> [Path] -> [(Path, MetadataItem)]
 missingEmbeddingsByRecency md edb annotatedPaths =
   let missingByPath = M.fromList $ GS.missingEmbeddings md edb
   in [ (p, mi)
-     | p <- map T.pack annotatedPaths
+     | p <- annotatedPaths
      , Just mi <- [M.lookup p missingByPath]
      ]
 

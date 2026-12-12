@@ -144,7 +144,7 @@ these pure checks and reports roughly how many config entries were inspected. Fa
 during evaluation with their own error messages; callers should not interpret the numeric value
 as a pass/fail result. -}
 testConfigs :: Int
-testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
+testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAnyT $
                                  isUniqueList Config.GenerateSimilar.blackListURLs
                                ] ++ -- String
                                map length [isUniqueList Config.LinkIcon.prioritizeLinkIconBlackList
