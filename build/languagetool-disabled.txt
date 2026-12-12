@@ -1,0 +1,188 @@
+# LanguageTool rule bans for Gwern.net prose. One rule ID per line; '#' starts a comment.
+# Proposed 2026-12-12 from a full LT 4.7 run over all own-prose essays (~57.7k matches, 395 rules, 696 pages),
+# with the 11 bans from static/build/markdown.el already applied.
+# Read by markdown.el (`gwern-langtool-refresh-arguments`, re-read before every check) and by batch scripts.
+# Categories banned wholesale go in the CATEGORY: lines (passed via --disablecategories).
+
+CATEGORY: REDUNDANCY   # 'some of the'→'some', 'whether or not', 'a large number of', 'little bit' etc: wordiness nags, often change meaning
+
+## --- original markdown.el list (kept) ---
+EN_QUOTES
+MULTIPLICATION_SIGN
+WORD_CONTAINS_UNDERSCORE
+ET_AL
+SENTENCE_WHITESPACE
+DASH_RULE
+MORFOLOGIK_RULE_EN_US           # aspell/ispell handles spelling
+EN_UNPAIRED_BRACKETS
+WHITESPACE_RULE
+UNIT_SPACE
+TR
+
+## --- Markdown/line-by-line artifacts (structural noise, not prose errors) ---
+COMMA_PARENTHESIS_WHITESPACE    # 40k hits: code spans, `{.class}`, `[ `, table cells, Haskell lists
+UPPERCASE_SENTENCE_START        # 5k: --line-by-line on hard-wrapped text (review/book.md, cloud-nine), list items, attrs
+PUNCTUATION_PARAGRAPH_END       # 4k: same; headers, list items, wrapped lines
+UNLIKELY_OPENING_PUNCTUATION    # 1.7k: the ' : ' definition/epigraph syntax
+SENTENCE_FRAGMENT               # wrapped lines starting 'Although'/'Whether'
+SENT_START_THEM                 # wrapped lines starting 'them'/'than'
+DT_JJ_NO_NOUN                   # wrapped lines ending 'a very'
+ARROWS                          # '->' in Haskell/code
+COPYRIGHT                       # '(c)' list enumerators
+HYPOTHESIS_TYPOGRAPHY           # 'H2 headers' → 'H₂'
+
+## --- conflicts with house style ---
+SENT_START_NUM                  # house style uses numerals everywhere
+METRIC_UNITS_EN_US              # absurd: reads GPT-4' as 4 feet
+WIFI                            # house spelling 'WiFi'
+LIGATURES                       # Clippæ, Æsir, Kjær: intentional
+FROM_X_Y                        # 'from 1999–2004' en-dash ranges are house style
+APOSTROPHE_IN_DATES             # flags citation possessives 'Ifrah 2000's'
+MISSING_COMMA_AFTER_YEAR        # house style prefers ISO dates; hits are quotes
+MISSING_COMMA_BETWEEN_DAY_AND_YEAR
+AFFECT_EFFECT                   # 75/84 hits are 'side-effects' (house hyphenation)
+EN_WORD_COHERENCY               # 'analyses' (plural noun) vs 'analyze'; 'onwards'
+ANY_MORE                        # mostly correct 'any more X' or quotes
+CAPITALIZATION_NNP_DERIVED      # wants 'Herculean', 'Platonic', 'Bohemian'
+WRONG_GENITIVE_APOSTROPHE       # "economics's" is Chicago style
+
+## --- nannying / tone-policing / comma fussiness ---
+ENGLISH_WORD_REPEAT_BEGINNING_RULE
+PROFANITY
+CHILDISH_LANGUAGE
+RUDE_SARCASTIC
+EXTREME_ADJECTIVES              # 'really good' → 'wonderful'
+COMMA_COMPOUND_SENTENCE
+SENT_START_CONJUNCTIVE_LINKING_ADVERB_COMMA
+MISSING_COMMA_AFTER_INTRODUCTORY_PHRASE
+INTERJECTIONS_PUNCTUATION
+COMMA_TAG_QUESTION
+NO_COMMA_BEFORE_INDIRECT_QUESTION
+UNNECESSARY_COMMA
+ADVERB_WORD_ORDER
+PROGRESSIVE_VERBS
+POSSIBILTY_POSSIBLE
+DIFFERENT_THAN
+WHEN_WHERE
+SHORT_COMPARATIVES
+KIND_OF_A
+ONE_OF_THE_ONLY
+THERE_S_MANY
+ANY_BODY
+COMPARISONS_AS_ADJECTIVE_AS     # 'as best as'
+DOUBLE_NEGATIVE                 # 'not nothing' is deliberate
+NEEDS_FIXED
+
+## --- broken detectors: ~0% precision in samples (titles, quotes, mis-tagging) ---
+HE_VERB_AGR                     # headline titles: 'Heart Stents Fail'
+THE_SUPERLATIVE
+POSSESSIVE_APOSTROPHE
+A_INFINITIVE
+A_PLURAL
+NODT_DOZEN
+CD_NN
+IT_VBZ
+GO_GERUND
+MISSING_GENITIVE
+ATD_VERBS_TO_COLLOCATION
+SUPERLATIVE_THAN
+PRONOUN_NOUN
+I_MOVING
+AFFORD_VBG
+ADVISE_VBG
+ADMIT_ENJOY_VB
+ALLOW_TO
+COMP_THAN
+NOW
+TO_TOO                          # 'down to much'
+TOO_TO                          # 'so too do'
+TOO_DETERMINER
+IT_IS                           # 0/10 real
+CONFUSION_OF_THEN_THAN          # 0/10 real
+AND_SO_ONE                      # 'and so one might...'
+ONES
+LETS_LET
+EN_CONTRACTION_SPELLING         # 'Im et al'
+CD_APOSTROPHE_S
+USE_TO_VERB
+FEWER_LESS
+MUCH_COUNTABLE
+MASS_AGREEMENT
+COLLECTIVE_NOUN_VERB_AGREEMENT_VBP
+ALL_MOST_SOME_OF_NOUN
+SOME_NN_VBP
+MANY_NN
+MANY_NN_U                       # 'several anime'
+A_LOT_OF_NN
+PEOPLE_VBZ
+A_RB_NN
+ADVERB_OR_HYPHENATED_ADJECTIVE
+ARTICLE_ADJECTIVE_OF
+BE_INTEREST_IN
+IN_FACEBOOK                     # 'in Wikipedia articles'
+INTERESTED_BY
+CONSEQUENCES_OF_FOR
+DEPEND_ON
+DID_FOUND_AMBIGUOUS
+IF_IS
+AS_ADJ_AS
+A_UNCOUNTABLE
+PRP_RB_NO_VB
+THE_WORSE_OF
+ADVERB_VERB_ADVERB_REPETITION
+YOUR
+NE
+TH_THORIUM                      # Milton's Th'
+THIS_NNS
+DT_PRP
+
+## --- rare rules (<6 hits) with 0 real errors in the 2026-12-12 run ---
+ALSO_SENT_END
+AM_I
+I_AM
+BOTH_AS_WELL_AS
+CONFUSION_OF_OUR_OUT            # 'figure out', 'simulate out'
+KNOW_NOW
+WHERE_AS
+A_BUT
+FR
+OM
+IN_THE_INTERNET
+IN_THE_MOMENT
+WRITE_IN_MY_OWN_PAGE
+MISSING_APOSTROPHE_T            # "didn't---" em-dash splitting
+MISSING_PAST_TENSE
+ENGLISH_WRONG_WORD_IN_CONTEXT   # bizarre→bazaar, neurons→neutrons
+VB_A_WHILE                      # wants 'be awhile'
+THERE_RE_MANY
+WHO_NOUN
+COLLECTIVE_NOUN_VERB_AGREEMENT_VBD
+CONFUSION_OF_THESES_THESE
+YOUR_NN
+ISSUES_WITH_CONTRACTIONS
+APOSTROPHE_PLURAL
+MAY_BE
+GROUND_FIRST_FLOOR
+PERSONAL_PERSONNEL
+BUY_VBG
+GRADUATE_FROM
+TOO_ADJECTIVE_TO
+TOO_EITHER
+MEAN_WHILE
+EXCEPTION_OF_TO
+MOST_EVERYONE                   # 'most every' is deliberate register
+ORDER_OF_WORDS_WITH_NOT
+DOES_NP_VBZ
+RELATIVE_CLAUSE_AGREEMENT
+GOT_SHUTDOWN                    # noun 'shutdown'
+IS_COMPRISED_OF
+SAY_TELL                        # title "We Say Me to You"
+THIS_NNS_VB                     # 1/16 real: fires on every "This makes sense"
+
+## KEEP (found real errors in the 2026-12-12 run; do not ban without a recount):
+## EN_A_VS_AN, ENGLISH_WORD_REPEAT_RULE, PHRASE_REPETITION, DT_DT, MOST_COMPARATIVE, EVERY_EACH_SINGULAR,
+## PLURAL_VERB_AFTER_THIS, BEEN_PART_AGREEMENT, DID_BASEFORM, TO_NON_BASE, AGREEMENT_SENT_START, NON3PRS_VERB,
+## PRP_PAST_PART, HAVE_PART_AGREEMENT, PRP_VB, MISSING_HYPHEN, STARS_AND_STEPS, EN_COMPOUNDS,
+## DOUBLE_PUNCTUATION, CURRENCY, THE_PUNCT, THE_SENT_END, and the rare rules that found errors: SCHROEDINGER, CAN_BACKUP, LAYS_ATOP, LAYING_AROUND,
+## IN_PRINCIPAL, ET_ALL, THROUGH_AWAY, WITH_OUT, HASNT_IRREGULAR_VERB, AN_ANOTHER, COMPARISONS_THEN, LESS_MORE_THEN, IN_ANYWAY,
+## THROUGH_OUT, IN_THE_MEAN_TIME, ON-GOING, NEAR_BY, DOWN_SIDE, BEFORE_HAND, OVERNIGHT, RELY_ON, A_MY, CAN_WHAT, FOR_FRO, etc.

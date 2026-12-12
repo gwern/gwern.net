@@ -2840,8 +2840,36 @@ only looks at the title, author, date, & abstract fields of each record."
   (setq langtool-default-language "en-US")
                                         ; <http://wiki.languagetool.org/command-line-options> <https://community.languagetool.org/rule/list> ; can look up in there or run a command like
                                         ; $ java -jar languagetool-commandline.jar -b --line-by-line --language en-US  --disable "EN_QUOTES,MULTIPLICATION_SIGN,WORD_CONTAINS_UNDERSCORE,ET_AL,SENTENCE_WHITESPACE,DASH_RULE,MORFOLOGIK_RULE_EN_US,EN_UNPAIRED_BRACKETS,WHITESPACE_RULE" ~/wiki/research-criticism.md
-                                        ; to disable specific rules
-  (setq langtool-user-arguments '("-b" "--line-by-line" "--disable" "EN_QUOTES,MULTIPLICATION_SIGN,WORD_CONTAINS_UNDERSCORE,ET_AL,SENTENCE_WHITESPACE,DASH_RULE,MORFOLOGIK_RULE_EN_US,EN_UNPAIRED_BRACKETS,WHITESPACE_RULE,UNIT_SPACE,TR"))
+                                        ; to disable specific rules.
+                                        ; The ban list lives in `gwern-langtool-disabled-file` (one rule ID per line, '#' comments, 'CATEGORY: X' lines for whole
+                                        ; categories), shared with batch scripts; it is re-read before every check, so adding a rule there takes effect immediately.
+  (require 'subr-x)
+  (defvar gwern-langtool-disabled-file (expand-file-name "~/wiki/static/build/languagetool-disabled.txt")
+    "File of LanguageTool rule IDs (and 'CATEGORY: ID' lines) to disable.")
+  (defvar gwern-langtool-fallback-disabled "EN_QUOTES,MULTIPLICATION_SIGN,WORD_CONTAINS_UNDERSCORE,ET_AL,SENTENCE_WHITESPACE,DASH_RULE,MORFOLOGIK_RULE_EN_US,EN_UNPAIRED_BRACKETS,WHITESPACE_RULE,UNIT_SPACE,TR"
+    "Rules to disable if `gwern-langtool-disabled-file' is missing.")
+  (defun gwern-langtool-read-disabled ()
+    "Return (RULES . CATEGORIES) as comma-separated strings from `gwern-langtool-disabled-file'."
+    (let (rules cats)
+      (with-temp-buffer
+        (insert-file-contents gwern-langtool-disabled-file)
+        (dolist (line (split-string (buffer-string) "\n"))
+          (let ((l (string-trim (replace-regexp-in-string "#.*" "" line))))
+            (cond ((string-empty-p l))
+                  ((string-prefix-p "CATEGORY:" l) (push (string-trim (substring l (length "CATEGORY:"))) cats))
+                  (t (push l rules))))))
+      (cons (mapconcat #'identity (nreverse rules) ",")
+            (mapconcat #'identity (nreverse cats) ","))))
+  (defun gwern-langtool-refresh-arguments (&rest _)
+    "Set `langtool-user-arguments' from `gwern-langtool-disabled-file'."
+    (setq langtool-user-arguments
+          (if (file-readable-p gwern-langtool-disabled-file)
+              (let ((d (gwern-langtool-read-disabled)))
+                (append (list "-b" "--line-by-line" "--disable" (car d))
+                        (unless (string-empty-p (cdr d)) (list "--disablecategories" (cdr d)))))
+            (list "-b" "--line-by-line" "--disable" gwern-langtool-fallback-disabled))))
+  (gwern-langtool-refresh-arguments)
+  (advice-add 'langtool-check :before #'gwern-langtool-refresh-arguments)
 )
 
 ; mismatched quotes are no good either
