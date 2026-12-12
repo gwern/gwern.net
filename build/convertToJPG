@@ -1,0 +1,292 @@
+#!/usr/bin/env bash
+#
+# convertToJPG—convert PNG/GIF/WebP images to JPG in place, in parallel, deleting each original once its JPG is verified.
+#
+# Author: Gwern Branwen
+# Date: 2016-01-17
+# When:  Time-stamp: "2026-12-11 22:40:00 gwern"
+# License: CC-0
+#
+# Usage:
+#   convertToJPG [--dry-run] [--verbose] [--] [FILE|DIRECTORY]…
+#
+#   $ convertToJPG ~/pics2/ ~/h/   # recursively convert every PNG/GIF/WebP in both directories
+#   $ convertToJPG foo.png         # 'foo.png' → 'foo.jpg'
+#   $ N=4 convertToJPG ~/pics2/    # limit to 4 parallel jobs (default: all cores)
+#
+# With no arguments, converts the images in the current directory (non-recursively).
+#
+# Notes:
+# - Bash-only; GNU userland assumed.
+# - Meant for bulk archives of downloaded images (it runs daily from cron), where a high-quality JPG
+#   is a fraction of the size of a photographic PNG; it is silent on success unless `--verbose`.
+# - This is format conversion only: we encode at high quality & do not try to minimize size;
+#   for lossy size optimization, see `compressJPG`.
+# - Lossy & destructive, so we are conservative about what we touch:
+#   - *animations* (GIF/WebP/APNG) are skipped: a JPG would keep only 1 frame;
+#   - an *existing* 'foo.jpg' is never overwritten: 'foo.png' is left alone & reported as an error;
+#   - *transparency* is flattened onto black (JPG has no alpha channel);
+#   - files are judged by content, not extension: JPEG data misnamed 'foo.png' is simply renamed.
+# - The original's permissions & modification time are carried over to the JPG, so date-sorted archives stay sorted.
+# - Exits non-zero if any file failed to convert.
+#
+# Requires: ImageMagick (`convert`/`identify`), GNU parallel, file
+
+set -e
+
+########################################
+# Configuration
+########################################
+
+N="${N:-$(nproc)}" # permissible parallelism; cron etc. do not define it
+QUALITY="${QUALITY:-95}"        # JPEG quality: high enough to be visually lossless & keep 4:4:4 chroma (ImageMagick only subsamples <90)
+BACKGROUND="${BACKGROUND:-black}" # what transparent pixels become
+DRY_RUN=0
+VERBOSE=0
+
+########################################
+# Helpers
+########################################
+
+## Inlining for portability
+# shellcheck source=./bash.sh
+# . ~/wiki/static/build/bash.sh # for 'get_image_files', 'green', 'red'
+red   () { echo -e "\e[41m$*\e[0m"; }
+green () { echo -e "\e[32m$*\e[0m"; }
+log   () { if ((VERBOSE)); then green "$@"; fi; }
+get_image_files () {
+    mapfile -d '' -t "$1" < <(find . -maxdepth 1 -type f \
+                                   \( -iname "*.png" -o -iname "*.gif" -o -iname "*.webp" \) -print0 \
+                                  | sort --zero-terminated --version-sort)
+}
+
+usage () {
+    cat <<'EOF' >&2
+Usage:
+  convertToJPG [--dry-run] [--verbose] [--] [FILE|DIRECTORY]…
+
+Convert PNG/GIF/WebP images to high-quality JPGs in place ('foo.png' → 'foo.jpg'), deleting the
+originals. Directories are searched recursively; with no arguments, the current directory's images
+are converted. Animations and files whose '.jpg' already exists are left untouched.
+
+Options:
+  --dry-run     Print what would be converted, without changing anything
+  --verbose     Log every conversion & skip (default: silent on success)
+
+Environment:
+  N             Number of parallel jobs (default: number of cores)
+  QUALITY       JPEG quality, 1–100 (default: 95)
+  BACKGROUND    Color which replaces transparency (default: black)
+EOF
+    exit 1
+}
+
+## exit early with all missing dependencies to avoid wasting user time/effort:
+require_cmds () {
+    local -a missing=()
+    local cmd
+    for cmd in "$@"; do
+        command -v "$cmd" > /dev/null 2>&1 || missing+=("$cmd")
+    done
+    if ((${#missing[@]})); then
+        red "Error: missing required commands: ${missing[*]}" >&2
+        exit 2
+    fi
+}
+
+## Does this file hold >1 frame? (Returns 0 if animated, 1 if still, 2 if unreadable.)
+## Formats are passed to ImageMagick as explicit 'FORMAT:-' on stdin throughout, so that neither a
+## misleading extension nor a strange filename (leading '-', ':' prefixes, trailing '[0]') can be misparsed.
+is_animated () {
+    local -r file="$1" format="$2"
+    # ImageMagick decodes only the first frame of an APNG (or, in older versions, of an animated WebP)
+    # & so reports 1 frame; look for the chunks which define an animation ourselves.
+    # (A chance match inside compressed pixel data merely skips a file we could have converted.)
+    case "$format" in
+        png)  if LC_ALL=C grep --quiet --fixed-strings --binary-files=text 'acTL' -- "$file"; then return 0; fi ;;
+        webp) if LC_ALL=C grep --quiet --fixed-strings --binary-files=text 'ANMF' -- "$file"; then return 0; fi ;;
+    esac
+    local frames
+    frames="$(identify -ping -format '%n ' "$format:-" < "$file" 2> /dev/null)" || return 2
+    frames="${frames%% *}"
+    [[ "$frames" =~ ^[0-9]+$ ]] || return 2
+    ((frames > 1))
+}
+
+## Convert 1 file. Runs inside a `parallel` worker shell, so it relies only on exported functions &
+## variables, and handles every error itself rather than relying on `set -e`.
+## A skip is a success (0); anything requiring human attention returns a unique non-zero code.
+convert_one () {
+    local file="$1"
+    case "$file" in -*) file="./$file" ;; esac
+
+    if [[ -L "$file" || ! -f "$file" ]]; then
+        red "Error: not a regular file, skipping: $file" >&2
+        return 10
+    fi
+
+    local dir base
+    dir="$(dirname -- "$file")"
+    base="$(basename -- "$file")"
+    local -r target="$dir/${base%.*}.jpg"
+
+    local mime
+    mime="$(file --brief --mime-type -- "$file" 2> /dev/null)" || {
+        red "Error: unable to determine file type: $file" >&2
+        return 11
+    }
+    local format
+    case "$mime" in
+        image/png)  format="png"  ;;
+        image/gif)  format="gif"  ;;
+        image/webp) format="webp" ;;
+        image/jpeg) format="jpeg" ;;
+        *)
+            red "Error: neither PNG, GIF, WebP, nor JPEG data (file reports: $mime), skipping: $file" >&2
+            return 12
+            ;;
+    esac
+
+    if [[ "$file" == "$target" ]]; then
+        log "Already a JPG: $file"
+        return 0
+    fi
+    if [[ -e "$target" || -L "$target" ]]; then
+        red "Error: refusing to overwrite existing '$target', skipping: $file" >&2
+        return 13
+    fi
+
+    # already JPEG data under the wrong extension: re-encoding would only lose quality, so just rename
+    if [[ "$format" == "jpeg" ]]; then
+        if ((DRY_RUN)); then echo "Would rename (already JPEG data): $file → $target"; return 0; fi
+        mv --no-clobber --no-target-directory -- "$file" "$target" || return 14
+        if [[ -e "$file" ]]; then # `mv --no-clobber` can decline silently if we lost a race for the name
+            red "Error: refusing to overwrite existing '$target', skipping: $file" >&2
+            return 15
+        fi
+        log "Renamed (already JPEG data): $file → $target"
+        return 0
+    fi
+
+    local animated=0
+    is_animated "$file" "$format" || animated=$?
+    case "$animated" in
+        0) log "Skipping animation: $file"; return 0 ;;
+        1) ;;
+        *) red "Error: unreadable or corrupt image, skipping: $file" >&2; return 16 ;;
+    esac
+
+    if ((DRY_RUN)); then echo "Would convert: $file → $target"; return 0; fi
+
+    local tmp
+    tmp="$(mktemp --suffix=.jpg)" || return 17
+    # shellcheck disable=SC2064 # expand "$tmp" now: it is a local, gone by the time an EXIT trap fires
+    trap "rm --force -- '$tmp'" EXIT HUP INT TERM
+
+    if ! nice --adjustment=19 \
+         convert "$format:-" \
+         `# JPG has no alpha channel: composite onto a solid color (a bare '-background' does nothing by itself)` \
+         -background "$BACKGROUND" -alpha remove -alpha off \
+         -quality "$QUALITY" \
+         "jpeg:$tmp" < "$file"; then
+        red "Error: ImageMagick failed to convert: $file" >&2
+        return 18
+    fi
+    # the original is about to be deleted, so prove that the replacement is a real, decodable image first:
+    if [[ ! -s "$tmp" ]] || ! identify -ping "jpeg:$tmp" > /dev/null 2>&1; then
+        red "Error: conversion produced an empty or unreadable JPG, keeping original: $file" >&2
+        return 19
+    fi
+
+    # `mktemp` files are mode 0600 & brand-new; inherit the original's permissions & date instead (best-effort):
+    chmod --reference="$file" -- "$tmp" || true
+    touch --reference="$file" -- "$tmp" || true
+
+    mv --no-clobber --no-target-directory -- "$tmp" "$target" || return 20
+    if [[ -e "$tmp" ]]; then # lost a race for the name, eg. 'foo.png' & 'foo.gif' converted simultaneously
+        red "Error: refusing to overwrite existing '$target', skipping: $file" >&2
+        return 21
+    fi
+    trap - EXIT HUP INT TERM
+
+    rm -- "$file" || return 22
+    log "Converted: $file → $target"
+}
+
+########################################
+# Argument parsing
+########################################
+
+ARGS=()
+while (($#)); do
+    case "$1" in
+        --dry-run) DRY_RUN=1; shift ;;
+        --verbose) VERBOSE=1; shift ;;
+        --help|-h) usage ;;
+        --) shift; ARGS+=("$@"); break ;;
+        -*) red "Error: unknown option: $1" >&2; usage ;;
+        *) ARGS+=("$1"); shift ;;
+    esac
+done
+
+if [[ ! "$N" =~ ^[1-9][0-9]*$ ]]; then
+    red "Error: \$N must be a positive integer number of parallel jobs, not '$N'." >&2
+    exit 3
+fi
+if [[ ! "$QUALITY" =~ ^[0-9]+$ ]] || ((10#$QUALITY < 1 || 10#$QUALITY > 100)); then
+    red "Error: \$QUALITY must be an integer 1–100, not '$QUALITY'." >&2
+    exit 4
+fi
+
+require_cmds convert identify parallel file find sort nice ionice
+
+########################################
+# Main
+########################################
+
+FILES=()
+if ((${#ARGS[@]} == 0)); then
+    get_image_files FILES
+    if ((${#FILES[@]})); then log "Attempting to use implied arguments: ${FILES[*]}"; fi
+else
+    for ITEM in "${ARGS[@]}"; do
+        case "$ITEM" in -*) ITEM="./$ITEM" ;; esac # `find` has no '--', so keep filenames from being parsed as its options
+        if [[ -d "$ITEM" ]]; then
+            mapfile -d '' -t FOUND < <(find "$ITEM" -type f \
+                                            \( -iname "*.png" -o -iname "*.gif" -o -iname "*.webp" \) -print0 \
+                                           | sort --zero-terminated)
+            FILES+=("${FOUND[@]}")
+        elif [[ -e "$ITEM" || -L "$ITEM" ]]; then
+            FILES+=("$ITEM") # explicitly-named files are attempted whatever their extension; `convert_one` vets them
+        else
+            red "Error: no such file or directory: $ITEM" >&2
+            exit 5
+        fi
+    done
+fi
+
+# nothing to convert is the normal case for a daily cron job, not an error:
+if ((${#FILES[@]} == 0)); then
+    log "No PNG/GIF/WebP files found."
+    exit 0
+fi
+
+export -f convert_one is_animated red green log
+export QUALITY BACKGROUND DRY_RUN VERBOSE
+PARALLEL_SHELL="$(command -v bash)" # the workers call exported Bash functions, whatever `$SHELL` the caller (eg. cron) has
+export PARALLEL_SHELL
+
+# `parallel` exits with the number of failed jobs, which we report ourselves, so step outside `set -e`:
+set +e
+printf '%s\0' "${FILES[@]}" | \
+    nice --adjustment=19 ionice --class 3 \
+    parallel --null --max-args=1 --jobs "$N" convert_one
+FAILED=$?
+set -e
+
+if ((FAILED != 0)); then
+    if ((FAILED > 100)); then FAILED=">100"; fi # `parallel` cannot count failures past 100
+    red "Error: $FAILED of ${#FILES[@]} file(s) could not be converted (see above)." >&2
+    exit 6
+fi
+log "Done: ${#FILES[@]} file(s) processed."
