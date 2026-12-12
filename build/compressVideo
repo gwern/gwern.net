@@ -23,6 +23,13 @@
 #   4. Compares output size to input; normally replaces only if the size reduction is at
 #      least SIZE_REDUCTION_THRESHOLD percent (default: 20%). HDR→SDR replaces regardless
 #      of this threshold; HEVC retagging to hvc1 is handled by streamcopy.
+#   4b. Quality checks before replacing (2026-12-12): the output must keep every frame (same decoded frame
+#      count) and the duration (±MAX_DURATION_DRIFT s), and score SSIM >= MIN_SSIM (default 0.97) against
+#      the source, frames paired by index. If SSIM is too low, it retries at CRF-4 and CRF-8, stopping once the
+#      size threshold can no longer be met. SSIM is skipped for HDR (tone-mapping is meant to change the picture).
+#      Encoding uses `-fps_mode passthrough` so variable-rate sources keep their exact frames.
+#      SSIM caveat: it under-rates dark, noisy or grainy footage; a visually identical encode can score ~0.93-0.95.
+#      Check such cases by eye (MIN_SSIM=0 disables the check).
 #   5. Preserves filesystem mode/owner when possible. Does not copy QuickTime/EXIF metadata
 #      from the source, because color/HDR/rotation/display-matrix metadata can be unsafe.
 #
@@ -38,6 +45,22 @@
 # Dependencies: ffmpeg (with libx265, libzimg), ffprobe, awk, GNU coreutils.
 #
 # See also: /static/build/{compressJPG,upload}, https://gwern.net/style-guide#video-recompression
+#
+# Other containers (FLV, AVI, MKV, WebM, WMV, MOV) are deliberately not handled: converting one changes its URL,
+# so it is a manual `gwmv` job. Notes from converting a legacy archive by hand (~/doc-misc/eva/.reorg-2026-12-10/
+# {flv2mp4,videoconv}.py, 2026-12):
+#   - Already H.264 (+AAC/MP3)? Remux losslessly: `ffmpeg -i in.flv -map 0:v:0 -map '0:a:0?' -c copy -movflags +faststart out.mp4`.
+#   - Codecs MP4 players do not support (FLV's Sorenson Spark `flv1`, VP6; AVI's MS-MPEG4 `msmpeg4v3`, DivX/Xvid `mpeg4`;
+#     WMV; VP9 in WebM) need the video re-encoded as above. Audio can usually be copied: MP4 holds MP3, AAC (and Opus,
+#     though browser support for MP4+Opus is weaker), which avoids a second lossy generation; re-encode only Vorbis/WMA/AC-3.
+#   - FLV (and many AVIs) store millisecond timestamps. Use `-fps_mode passthrough`, or FFmpeg drops/duplicates frames;
+#     compare SSIM by frame index (setpts=N), since timestamp pairing misaligns frames and scores ~0.88 even at CRF 10.
+#     If the frame count still drops, the encoder's 1/fps time base is merging neighbouring timestamps: add
+#     `-enc_time_base:v 1:1000 -video_track_timescale 1000`.
+#   - An MP3 track whose first packet is a broken frame (a LAME 'Info' header plus an orphan fragment) decodes with an error;
+#     strip the fragment and restore the audio's start offset with `-itsoffset` (AVI cannot hold such an offset; MKV/MP4 can).
+#   - Very old, tiny, low-bitrate encodes (320x240 at ~0.2 Mbit/s) may *grow* when re-encoded at CRF 26 and still pass SSIM;
+#     for them the gain is the format, not the size.
 
 . ~/wiki/static/build/bash.sh # red, bold, path2File
 
@@ -47,6 +70,8 @@ CRF="${CRF:-26}"
 AUDIO_BITRATE="${AUDIO_BITRATE:-128k}"
 SIZE_REDUCTION_THRESHOLD="${SIZE_REDUCTION_THRESHOLD:-20}" # %; below this, keep the original unless a compatibility fix is needed
 FORCE="${FORCE:-}"
+MIN_SSIM="${MIN_SSIM:-0.97}"                   # replace only if the encode scores at least this SSIM vs. the source (0 disables)
+MAX_DURATION_DRIFT="${MAX_DURATION_DRIFT:-0.2}" # seconds
 
 # HDR → SDR tone-mapping chain (Hable operator, no desaturation, output Rec. 709 limited-range yuv420p):
 HDR_TONEMAP="zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
@@ -85,6 +110,31 @@ commit_tmp() {
 
     TMP=""
     return 0
+}
+
+discard_tmp() {
+    rm --force -- "$TMP"
+    TMP=""
+    return 0
+}
+
+# Number of decoded frames in the first video stream; exact, unlike the container's nb_frames. (Not the packet count:
+# DivX/Xvid 'packed bitstream' sources carry empty placeholder packets that are not frames, so packets would fail a perfect encode.)
+frame_count() {
+    ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames \
+            -of default=noprint_wrappers=1:nokey=1 "$1" || true
+}
+
+media_duration() {
+    ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$1" || true
+}
+
+# Mean SSIM of output vs. input. Frames are paired by *index* (setpts=N), not timestamp: sources with rounded
+# (eg. millisecond FLV) timestamps otherwise misalign and score ~0.88 even for near-lossless encodes.
+ssim_score() {
+    nice ffmpeg -nostdin -hide_banner -i "$2" -i "$1" -lavfi \
+         "[0:v]format=yuv420p,setpts=N/TB/30[a];[1:v]format=yuv420p,setpts=N/TB/30[b];[a][b]ssim" \
+         -f null - 2>&1 | grep --only-matching --perl-regexp 'All:\K[0-9.]+' | tail -1 || echo 0
 }
 
 if [ $# -eq 0 ]; then
@@ -200,46 +250,78 @@ for ARG in "$@"; do
         AUDIO_ARGS=(-c:a aac -b:a "$AUDIO_BITRATE" -ac 2)
     fi
 
-    # Temp file in the same directory as the input, so the final mv is atomic on the same filesystem.
-    TMP="$(mktemp "${INPUT%.*}.XXXXXX.mp4")"
+    IN_FRAMES=$(frame_count "$INPUT")
+    IN_DURATION=$(media_duration "$INPUT")
+    COMMITTED=0
+    # Try CRF, then CRF-4, then CRF-8 until the quality check passes; stop early once the size threshold can no longer be met
+    # (a lower CRF only makes the file bigger).
+    for TRY_CRF in "$CRF" $((CRF - 4)) $((CRF - 8)); do
+        # Temp file in the same directory as the input, so the final mv is atomic on the same filesystem.
+        TMP="$(mktemp "${INPUT%.*}.XXXXXX.mp4")"
 
-    # Map first video stream and optional first audio stream; silent videos should still transcode.
-    if ! nice ffmpeg -nostdin -y -hide_banner -loglevel warning \
-                  -i "$INPUT" \
-                  -map 0:v:0 -map '0:a:0?' \
-                  -map_metadata -1 -map_metadata:s -1 -map_chapters -1 \
-                  "${VF_ARGS[@]}" \
-                  -c:v libx265 -preset slow -crf "$CRF" -tag:v hvc1 \
-                  -pix_fmt yuv420p \
-                  -x265-params "colorprim=bt709:transfer=bt709:colormatrix=bt709" \
-                  "${AUDIO_ARGS[@]}" \
-                  -movflags +faststart \
-                  -f mp4 "$TMP"; then
-        red "  ffmpeg failed for $INPUT; keeping original." >&2
-        rm --force -- "$TMP"
-        TMP=""
-        continue
-    fi
+        # Map first video stream and optional first audio stream; silent videos should still transcode.
+        # `-fps_mode passthrough`: keep every source frame with its own timestamp. Otherwise FFmpeg drops or duplicates frames
+        # to force a constant rate, which damages variable-rate sources (eg. legacy FLV/AVI with millisecond timestamps).
+        if ! nice ffmpeg -nostdin -y -hide_banner -loglevel warning \
+                      -i "$INPUT" \
+                      -map 0:v:0 -map '0:a:0?' \
+                      -map_metadata -1 -map_metadata:s -1 -map_chapters -1 \
+                      "${VF_ARGS[@]}" \
+                      -fps_mode passthrough \
+                      -c:v libx265 -preset slow -crf "$TRY_CRF" -tag:v hvc1 \
+                      -pix_fmt yuv420p \
+                      -x265-params "colorprim=bt709:transfer=bt709:colormatrix=bt709" \
+                      "${AUDIO_ARGS[@]}" \
+                      -movflags +faststart \
+                      -f mp4 "$TMP"; then
+            red "  ffmpeg failed for $INPUT; keeping original." >&2
+            discard_tmp; break
+        fi
 
-    OUTPUT_CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name \
-                           -of default=noprint_wrappers=1:nokey=1 "$TMP" || true)
-    if [ "$OUTPUT_CODEC" != "hevc" ]; then
-        red "  Output sanity-check failed: no HEVC video stream in temp file; keeping original." >&2
-        rm --force -- "$TMP"
-        TMP=""
-        continue
-    fi
+        OUTPUT_CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name \
+                               -of default=noprint_wrappers=1:nokey=1 "$TMP" || true)
+        if [ "$OUTPUT_CODEC" != "hevc" ]; then
+            red "  Output sanity-check failed: no HEVC video stream in temp file; keeping original." >&2
+            discard_tmp; break
+        fi
 
-    OUTPUT_SIZE=$(stat --format='%s' "$TMP")
-    REDUCTION=$(awk -v input_size="$INPUT_SIZE" -v output_size="$OUTPUT_SIZE" \
-                    'BEGIN { if (input_size <= 0) printf "0.00"; else printf "%.2f", (1 - output_size / input_size) * 100 }')
+        # Quality checks. Structural (always): every frame kept, same duration. A CRF retry cannot fix these.
+        OUT_FRAMES=$(frame_count "$TMP")
+        if [ "$OUT_FRAMES" != "$IN_FRAMES" ]; then
+            red "  Frame count changed ($IN_FRAMES → $OUT_FRAMES); keeping original. (Check the source's timestamps; see the style guide.)" >&2
+            discard_tmp; break
+        fi
+        OUT_DURATION=$(media_duration "$TMP")
+        if ! awk -v a="$IN_DURATION" -v b="$OUT_DURATION" -v t="$MAX_DURATION_DRIFT" 'BEGIN { d = a - b; if (d < 0) d = -d; exit (d <= t) ? 0 : 1 }'; then
+            red "  Duration changed (${IN_DURATION}s → ${OUT_DURATION}s); keeping original." >&2
+            discard_tmp; break
+        fi
 
-    if [ "$MUST_REPLACE" -eq 1 ] || awk -v r="$REDUCTION" -v t="$SIZE_REDUCTION_THRESHOLD" 'BEGIN { exit (r >= t) ? 0 : 1 }'; then
+        OUTPUT_SIZE=$(stat --format='%s' "$TMP")
+        REDUCTION=$(awk -v input_size="$INPUT_SIZE" -v output_size="$OUTPUT_SIZE" \
+                        'BEGIN { if (input_size <= 0) printf "0.00"; else printf "%.2f", (1 - output_size / input_size) * 100 }')
+        if [ "$MUST_REPLACE" -ne 1 ] && ! awk -v r="$REDUCTION" -v t="$SIZE_REDUCTION_THRESHOLD" 'BEGIN { exit (r >= t) ? 0 : 1 }'; then
+            red "  Size reduction ${REDUCTION}% (CRF $TRY_CRF) below threshold ${SIZE_REDUCTION_THRESHOLD}%; keeping original." >&2
+            discard_tmp; break
+        fi
+
+        # Perceptual: SSIM against the source. Skipped for HDR, whose tone-mapped output is meant to look different.
+        if [ "$MUST_REPLACE" -eq 1 ] || [ "$MIN_SSIM" = "0" ]; then
+            SSIM="n/a"
+        else
+            SSIM=$(ssim_score "$INPUT" "$TMP")
+            if ! awk -v s="$SSIM" -v m="$MIN_SSIM" 'BEGIN { exit (s >= m) ? 0 : 1 }'; then
+                red "  SSIM $SSIM at CRF $TRY_CRF is below $MIN_SSIM; retrying at a lower CRF." >&2
+                discard_tmp; continue
+            fi
+        fi
+
         commit_tmp "$INPUT" "$FINAL"
-        bold "  $(numfmt --to=iec-i --suffix=B "$INPUT_SIZE") → $(numfmt --to=iec-i --suffix=B "$OUTPUT_SIZE") (${REDUCTION}% reduction)"
-    else
-        red "  Size reduction ${REDUCTION}% below threshold ${SIZE_REDUCTION_THRESHOLD}%; keeping original." >&2
-        rm --force -- "$TMP"
-        TMP=""
+        bold "  $(numfmt --to=iec-i --suffix=B "$INPUT_SIZE") → $(numfmt --to=iec-i --suffix=B "$OUTPUT_SIZE") (${REDUCTION}% reduction; CRF $TRY_CRF; SSIM $SSIM; $OUT_FRAMES frames)"
+        COMMITTED=1
+        break
+    done
+    if [ "$COMMITTED" -eq 0 ] && [ -z "${TMP:-}" ]; then
+        red "  Not recompressed: $INPUT" >&2
     fi
 done

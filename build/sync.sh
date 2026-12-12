@@ -2014,7 +2014,9 @@ cleanClasses () {
     wrap λ "Remove academic-publisher wrapper junk from PDFs using 'pdfcut'. (Reminder: can use 'pdfcut-append' to move low-quality-but-not-deletion-worthy first pages to the end, and 'pdfcut-last' to remove the last page.)" &
 
     removeEncryption () { ENCRYPTION=$(exiftool -quiet -quiet -Encryption "$@");
-                          if [ "$ENCRYPTION" != "" ]; then
+                          if [ "$ENCRYPTION" != "" ] && is_signed_pdf "$@"; then
+                              echo "Leaving digitally-signed PDF encrypted (decrypting would invalidate the signature): $*"
+                          elif [ "$ENCRYPTION" != "" ]; then
                               echo "Stripping encryption from $*…"
                               TEMP=$(mktemp /tmp/encrypted-XXXX.pdf)
                               pdftk "$@" input_pw output "$TEMP" && mv "$TEMP" "$@";

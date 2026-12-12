@@ -47,7 +47,13 @@ PDF=$(mktemp /tmp/XXXXXX-original.pdf)
 cp "$1" "$PDF"
 TMP=$(mktemp /tmp/XXXXXX-small.pdf)
 
-nice -n 20 timeout 10m ocrmypdf --skip-text --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || true
+# Timeout scales with length: a flat 10 minutes silently failed on book-length scans (OCR runs ~1--5s/page/core).
+PAGES=$(pdfinfo "$PDF" 2> /dev/null | awk '/^Pages:/ { print $2 }')
+if ! [[ "$PAGES" =~ ^[0-9]+$ ]] || (( PAGES < 1 )); then PAGES=1; fi
+TIMEOUT=$(( 600 + 10 * PAGES ))s
+STATUS=0
+nice -n 20 timeout "$TIMEOUT" ocrmypdf --skip-text --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || STATUS=$?
+if (( STATUS == 124 )); then echo "Warning: ocrmypdf timed out after $TIMEOUT on $1 ($PAGES pages); leaving it unchanged." >&2; exit 0; fi
 
 ORIGINAL=$(wc --bytes < "$PDF")
 SMALL=$(   wc --bytes < "$TMP")
@@ -66,18 +72,30 @@ then
     mv "$TMP" "$1"
 else
     # Perhaps we didn't ocrmypdf because it didn't save space, but we may want to for OCR anyway.
-    # Here, we *force* OCR on PDFs which have no or suspiciously little text (<50 words per page on average):
-    PAGES=$(exiftool -quiet -printFormat '$PageCount' -PageCount "$PDF")
-    WORDS=$(pdftotext "$PDF" - | wc --words)
-    TOOSMALL=$((WORDS / PAGES < 50))
-    if [[ $TOOSMALL == 1 ]]; then
-        echo "Forcing OCR: $1 : $WORDS • $PAGES • $((WORDS / PAGES)) • $TOOSMALL"
-        echo "----"
-        pdftotext "$TMP" - | head
-        echo "----"
-        ocrmypdf --force-ocr --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || true
-        exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || true
-        mv "$TMP" "$1"
+    # Here, we *redo* OCR on PDFs which have no or suspiciously little text (<50 words per page on average),
+    # eg. scans carrying an old garbage OCR layer.
+    # NOTE: not `--force-ocr`: that rasterizes every page, turning born-digital vector text & art into bitmaps.
+    # `--redo-ocr` replaces only the invisible OCR layer and leaves visible content (vector text, images) as it was.
+    # And the result must earn its place: more text, and not bloated (≤10% bigger).
+    # 'Words' = non-whitespace characters / 5, not `wc --words`: Chinese/Japanese text has no spaces, so a born-digital CJK PDF
+    # would count as nearly textless (eg. 64 'words' a page for a full page of Japanese) and get needlessly re-OCRed in English.
+    count_words () { pdftotext "$1" - 2> /dev/null | tr -d '[:space:]' | LC_ALL=C.UTF-8 wc --chars | awk '{ print int($1 / 5) }'; }
+    WORDS=$(count_words "$PDF")
+    if (( WORDS / PAGES < 50 )); then
+        echo "Redoing OCR: $1 : $WORDS words / $PAGES pages = $((WORDS / PAGES)) per page"
+        STATUS=0
+        nice -n 20 timeout "$TIMEOUT" ocrmypdf --redo-ocr --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || STATUS=$?
+        NEW_WORDS=$(count_words "$TMP")
+        NEW_SIZE=$(wc --bytes < "$TMP")
+        if (( STATUS == 0 && NEW_WORDS > WORDS && NEW_SIZE > 4096 && NEW_SIZE * 10 <= ORIGINAL * 11 )); then
+            echo "----"
+            pdftotext "$TMP" - | head
+            echo "----"
+            exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || true
+            mv "$TMP" "$1"
+        else
+            echo "Not replacing $1 (ocrmypdf status $STATUS; words $WORDS → $NEW_WORDS; size $ORIGINAL → $NEW_SIZE)" >&2
+        fi
     fi
 fi
 # cleanup: handled by the EXIT trap above

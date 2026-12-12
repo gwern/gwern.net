@@ -1505,7 +1505,24 @@ export -f png2JPGQualityCheck
 # crossref: defined in ~/wiki/static/build/crossref
 cr () { crossref "$@" & }
 
+# Is this PDF digitally signed (eg. Docusign/Adobe Sign)? Any rewrite (decryption, pdftk, exiftool, ocrmypdf) invalidates
+# the signature, so signed PDFs must be left exactly as received (see /style-guide#pdfs). Same test as `compressPDF`:
+# a real signature always has an uncompressed `/ByteRange` entry; `pdfsig` (Poppler) is a second opinion. Empty, unsigned signature fields do not count.
+is_signed_pdf () {
+    if grep --text --quiet --fixed-strings -e '/ByteRange' -- "$1"; then return 0; fi
+    if command -v pdfsig > /dev/null; then
+        local SIGS FIELDS UNSIGNED
+        SIGS=$(pdfsig -nocert "$1" 2> /dev/null || true)
+        FIELDS=$(echo "$SIGS"   | grep --count '^Signature #' || true)
+        UNSIGNED=$(echo "$SIGS" | grep --count 'is not signed' || true)
+        if (( FIELDS > UNSIGNED )); then return 0; fi
+    fi
+    return 1
+}
+export -f is_signed_pdf
+
 # PDF cleanup: strip encryption, run through `pdftk` to render them standard & strip out weirdness, reformat titles.
+# (Signed PDFs are refused entirely: every step here rewrites the file.)
 e () { FILE=""
        # did I write '$ e -Title="Foobar" 2000-baz.pdf' or '$ e 2000-baz.pdf -Title="Foobar"'?
        if [[ "${1:0:1}" == "-" ]]; then
@@ -1516,6 +1533,10 @@ e () { FILE=""
        fi
        if [[ -a "$FILE" ]]; then
            if [[ "$FILE" =~ .*\.pdf || "$FILE" =~ .*\.jpg || "$FILE" =~ .*\.png ]]; then
+               if [[ "$FILE" =~ .*\.pdf ]] && is_signed_pdf "$FILE"; then
+                   red "Refusing to modify digitally-signed PDF (any rewrite would invalidate the signature): $FILE" >&2
+                   return 1
+               fi
                if [[ "$FILE" =~ .*\.pdf ]]; then
                    ENCRYPTION=$(exiftool -q -q -Encryption "$FILE")
                    if [ "$ENCRYPTION" != "" ]; then
