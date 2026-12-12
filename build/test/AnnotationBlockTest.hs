@@ -1,10 +1,15 @@
 module Main (main) where
 
 import Control.Monad (forM_, unless)
-import Utils (wrapInlineHTMLInParagraph)
+import qualified Data.Text as T (pack, unpack)
+import qualified Utils (wrapInlineHTMLInParagraph)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error ("AnnotationBlockTest: " ++ label)
+
+-- (The cases are `String` literals; the function is on `Text`.)
+wrapInlineHTMLInParagraph :: String -> String
+wrapInlineHTMLInParagraph = T.unpack . Utils.wrapInlineHTMLInParagraph . T.pack
 
 main :: IO ()
 main = do

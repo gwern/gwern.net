@@ -15,7 +15,7 @@ import System.FilePath (takeDirectory, takeExtension, (</>))
 import System.IO (stderr, hPutStr)
 import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
+import qualified Data.Text as T (all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import Data.FileStore.Utils (runShellCommand)
@@ -34,6 +34,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure,
                     writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, readMarkdown, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), topDown, writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
+import Text.StringLike (StringLike, toString)
 import Unique (isUniqueList)
 
 import System.Random (randomRIO)
@@ -205,14 +206,13 @@ simplifiedDoc p = let md = runPure $ writePlain def{writerColumns=100000} p in
                            Left _ -> error $ "Failed to render: " ++ show md
                            Right md' -> md'
 
-toMarkdownFromHTML :: String -> String
+toMarkdownFromHTML :: T.Text -> T.Text
 toMarkdownFromHTML abst = let clean = runPure $ do
-                                   pandoc <- readHtml def{readerExtensions=pandocExtensions} (T.pack abst)
+                                   pandoc <- readHtml def{readerExtensions=pandocExtensions} abst
                                    let pandoc' = parseRawAllClean pandoc
-                                   md <- writeMarkdown def{writerExtensions = pandocExtensions, writerColumns=100000} pandoc'
-                                   return $ T.unpack md
+                                   writeMarkdown def{writerExtensions = pandocExtensions, writerColumns=100000} pandoc'
                              in case clean of
-                                  Left e -> error $ ppShow e ++ ": " ++ abst
+                                  Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
                                   Right output -> output
 toMarkdownFromMarkdown :: String -> String
 toMarkdownFromMarkdown abst = let clean = runPure $ do
@@ -281,8 +281,9 @@ parseRawAllCleanAndInline = topDown cleanUpDivsEmpty .
                    walk (parseRawInline nullAttr)
 
 -- HTML void elements have no closing tag (including when TagSoup sees XHTML syntax).
-isHTMLVoidTag :: String -> Bool
-isHTMLVoidTag name = map toLower name `elem`
+-- (Polymorphic in the string type, like TagSoup itself: callers parse `Text` or `String` tags.)
+isHTMLVoidTag :: StringLike s => s -> Bool
+isHTMLVoidTag name = map toLower (toString name) `elem`
   ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
 
 -- Add the paragraph required by annotation styling only to bare inline content.
@@ -290,15 +291,15 @@ isHTMLVoidTag name = map toLower name `elem`
 -- and other raw source bytes must survive unchanged. Check the whole fragment,
 -- since an inline introduction can precede a block. This conservative list
 -- includes block containers and list/table children; it is not an HTML validator.
-wrapInlineHTMLInParagraph :: String -> String
+wrapInlineHTMLInParagraph :: T.Text -> T.Text
 wrapInlineHTMLInParagraph html
-  | all isSpace html || containsHTMLBlockElement html = html
-  | otherwise = "<p>" ++ html ++ "</p>"
+  | T.all isSpace html || containsHTMLBlockElement html = html
+  | otherwise = "<p>" <> html <> "</p>"
 
-containsHTMLBlockElement :: String -> Bool
+containsHTMLBlockElement :: T.Text -> Bool
 containsHTMLBlockElement = any blockElement . parseTags
   where
-    blockElement (TagOpen name _) = map toLower name `elem`
+    blockElement (TagOpen name _) = T.map toLower name `elem`
       [ "address", "article", "aside", "blockquote", "caption", "col", "colgroup"
       , "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption"
       , "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6"
@@ -313,18 +314,18 @@ containsHTMLBlockElement = any blockElement . parseTags
 -- partial fragments so the writer can join them around the intervening AST nodes.
 -- This is deliberately conservative: leave optional-end-tag HTML raw as well.
 balancedHTMLFragment :: T.Text -> Bool
-balancedHTMLFragment = balanced [] . parseTags . T.unpack
+balancedHTMLFragment = balanced [] . parseTags
   where
     balanced [] [] = True
     balanced _  [] = False
     balanced stack (TagOpen name _ : tags)
-      | isHTMLVoidTag name || take 1 name `elem` ["!", "?"] = balanced stack tags
-      | otherwise = balanced (map toLower name : stack) tags
+      | isHTMLVoidTag name || T.take 1 name `elem` ["!", "?"] = balanced stack tags
+      | otherwise = balanced (T.map toLower name : stack) tags
     -- TagSoup represents XHTML <br> as an open/close pair.
     balanced stack (TagClose close : tags)
       | isHTMLVoidTag close = balanced stack tags
     balanced (name : stack) (TagClose close : tags)
-      | name == map toLower close = balanced stack tags
+      | name == T.map toLower close = balanced stack tags
     balanced _ (TagClose _ : _) = False
     balanced stack (_ : tags) = balanced stack tags
 
@@ -338,16 +339,16 @@ wrapInParagraphs = walk wrapBlocks
     wrapBlocks = go (0 :: Int)
     go _ [] = []
     go depth (block@(RawBlock (Format "html") html) : blocks) =
-      block : go (foldl paragraphDepth depth (parseTags $ T.unpack html)) blocks
+      block : go (foldl paragraphDepth depth (parseTags html)) blocks
     go depth (Plain inlines : blocks)
       | depth == 0 = promoteRawBlocks Para inlines ++ go depth blocks
     go depth (Para inlines : blocks)
       | depth == 0 = promoteRawBlocks Para inlines ++ go depth blocks
     go depth (block : blocks) = block : go depth blocks
     paragraphDepth depth (TagOpen name _)
-      | map toLower name == "p" = depth + 1
+      | T.map toLower name == ("p" :: T.Text) = depth + 1
     paragraphDepth depth (TagClose name)
-      | map toLower name == "p" = max 0 (depth - 1)
+      | T.map toLower name == ("p" :: T.Text) = max 0 (depth - 1)
     paragraphDepth depth _ = depth
 
     -- Raw-inline syntax (`<figure>...</figure>`{=HTML}) does not make a flow
@@ -371,11 +372,11 @@ wrapInParagraphs = walk wrapBlocks
         inlineSpace LineBreak = True
         inlineSpace _ = False
     completeRawHTML (RawInline (Format format) html)
-      | map toLower (T.unpack format) == "html" = balancedHTMLFragment html
+      | T.map toLower format == "html" = balancedHTMLFragment html
     completeRawHTML _ = True
     isRawBlock (RawInline (Format format) html) =
-      map toLower (T.unpack format) == "html" &&
-      containsHTMLBlockElement (T.unpack html) && balancedHTMLFragment html
+      T.map toLower format == "html" &&
+      containsHTMLBlockElement html && balancedHTMLFragment html
     isRawBlock _ = False
 
 -- WARNING: this is deliberately `readHtml`, even though that will erase some forms of HTML constructs when Pandoc reads it,

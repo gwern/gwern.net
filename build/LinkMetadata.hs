@@ -742,7 +742,7 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
              -- NOTE: 'data-id-ref' is no longer used to provide '/ref/$ID' URLs in popup title-bars due to confusion and bad mobile UX, and currently has no function. I do still want to expose the /ref/ functionality to the reader *somehow*, just don't yet know how...
              Link (lid', [if T.null abst then "link-annotated-partial" else "link-annotated"], ("id-ref",lid):values) [RawInline (Format "html") tle'] (f,"")
            -- Wrap inline abstracts without nesting block HTML inside a paragraph.
-           abst' = T.pack $ wrapInlineHTMLInParagraph $ T.unpack abst
+           abst' = wrapInlineHTMLInParagraph abst
        in
          map Para
           ([[link]

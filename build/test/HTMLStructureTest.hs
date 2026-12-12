@@ -26,8 +26,8 @@ count tag = length . filter (== TagClose tag)
 
 main :: IO ()
 main = do
-  assert "void names are case insensitive" (all isHTMLVoidTag ["col", "IMG", "source", "wbr"])
-  assert "ordinary elements aren't void" (not $ isHTMLVoidTag "figure")
+  assert "void names are case insensitive" (all isHTMLVoidTag (["col", "IMG", "source", "wbr"] :: [T.Text]))
+  assert "ordinary elements aren't void" (not $ isHTMLVoidTag ("figure" :: String))
   assert "balanced fragment with void child" (balancedHTMLFragment "<figure><IMG src='x'><figcaption>Caption</figcaption></figure>")
   assert "XHTML void elements are balanced" (balancedHTMLFragment "<p>a<br>b<img src=\"x\" /></p>")
   assert "split figure opener is partial" (not $ balancedHTMLFragment "<figure>")
@@ -57,8 +57,8 @@ main = do
 
   let body = "<p><a href=\"/q\">Q*</a> and Q* again.</p>\n<ol>\n  <li><p>First</p>\n    <p>Second paragraph.</p></li>\n  <li><p>Quote:</p>\n    <blockquote>\n      <p>Quoted words.</p>\n    </blockquote></li>\n</ol>\n<p><code class=\"sourceCode haskell\"><span class=\"dv\">3</span><span class=\"op\">+</span><span class=\"dv\">4</span></code></p>"
       blog = toMarkdownFromHTML body
-      blogDoc = parse (T.pack blog)
-      blogHTML = compile (T.pack blog)
+      blogDoc = parse blog
+      blogHTML = compile blog
       codeBlocks (CodeBlock _ _) = [True]
       codeBlocks _ = []
       inlineCodes (Code _ value) = [value]

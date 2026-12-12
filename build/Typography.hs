@@ -16,7 +16,7 @@ module Typography (linebreakingTransform, typographyTransformTemporary, typesetH
 import Control.Monad.State.Lazy (evalState, get, modify, put, State)
 import Data.Char (isPunctuation, isSpace, toLower, toUpper)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
+import qualified Data.Text as T (all, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import qualified Data.Map.Strict as M (empty, insert, lookup, Map)
@@ -385,7 +385,7 @@ identUniquefy doc = evalState (walkM addIdentNth doc) (protected, M.empty)
        blockIDs _ = []
        rowIDs (Row attr cells) = attrIDs attr ++ concatMap (\(Cell cellAttr _ _ _ _) -> attrIDs cellAttr) cells
        rawIDs html = [ident | TagOpen _ attrs <- parseTags html,
-                             (key,ident) <- attrs, map toLower (T.unpack key) == "id", not (T.null ident)]
+                             (key,ident) <- attrs, T.map toLower key == "id", not (T.null ident)]
 
 -- rewrite a string (presumably an annotation title) into a mixed-case 'title case'
 -- https://en.wikipedia.org/wiki/Title_case as we expect from headlines/titles
@@ -495,29 +495,29 @@ figureCaptionLinebreak (Figure attr (Caption short blocks) body) =
     -- Do not mistake **Figure 1**: (_a_) ... for a summary.
     captionSeparator Space = True
     captionSeparator SoftBreak = True
-    captionSeparator (Str text) = all (\c -> isSpace c || c == ':') (T.unpack text)
+    captionSeparator (Str text) = T.all (\c -> isSpace c || c == ':') text
     captionSeparator _ = False
 
     -- Keep external sentence punctuation with the summary, even after
     -- mergeSpaces has coalesced it with the following description.
     captionPunctuation (Str text : rest) =
-      let (punctuation, remainder) = span (`elem` (".!?…’”)]}" :: String)) (T.unpack text)
-      in ([Str (T.pack punctuation) | not (null punctuation)],
-          [Str (T.pack remainder) | not (null remainder)] ++ rest)
+      let (punctuation, remainder) = T.span (`elem` (".!?…’”)]}" :: String)) text
+      in ([Str punctuation | not (T.null punctuation)],
+          [Str remainder | not (T.null remainder)] ++ rest)
     captionPunctuation rest = ([], rest)
 
     -- Italicized panel labels and work titles are not sentence summaries:
     -- **Figure 4**: _People's Daily_ Reports on ... must stay together.
-    sentenceEnd = endsSentence . reverse . T.unpack . stringify
+    sentenceEnd = endsSentence . stringify
       where
-        endsSentence text = case dropWhile (`elem` ("’”)]}" :: String)) text of
-          c : _ -> c `elem` (".!?…" :: String)
-          [] -> False
+        endsSentence text = case T.unsnoc (T.dropWhileEnd (`elem` ("’”)]}" :: String)) text) of
+          Just (_, c) -> c `elem` (".!?…" :: String)
+          Nothing -> False
 
     captionBreak :: Inline -> [()]
     captionBreak LineBreak = [()]
     captionBreak (RawInline (Format "html") html) =
-      [() | TagOpen tag _ <- parseTags (T.unpack html), map toLower tag == "br"]
+      [() | TagOpen tag _ <- parseTags html, T.map toLower tag == ("br" :: T.Text)]
     captionBreak _ = []
 
     startsWithSpace (Space : _) = True
@@ -527,9 +527,8 @@ figureCaptionLinebreak (Figure attr (Caption short blocks) body) =
 
     trimSpace (Space : rest) = trimSpace rest
     trimSpace (SoftBreak : rest) = trimSpace rest
-    trimSpace (Str text : rest) = case dropWhile isSpace (T.unpack text) of
-      [] -> trimSpace rest
-      text' -> Str (T.pack text') : rest
+    trimSpace (Str text : rest) = let text' = T.dropWhile isSpace text in
+      if T.null text' then trimSpace rest else Str text' : rest
     trimSpace rest = rest
 
     startsWithEmphasis (Strong _ : _) = True

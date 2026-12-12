@@ -28,7 +28,7 @@ processParagraphizer _ _ "" = return ""
 processParagraphizer md p a = -- the path is necessary to check against the whitelist
       if T.length a < C.minLength || paragraphized p a then return a
       else do let a' = delete "<p>" $ delete "</p>" a
-              let a'' = trim $ T.replace "\160" " " $ T.pack $ toMarkdownFromHTML $ T.unpack a'
+              let a'' = trim $ T.replace "\160" " " $ toMarkdownFromHTML a'
               CD.cd
               (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/paragraphizer.py", T.unpack a'']
               case status of

@@ -167,7 +167,7 @@ annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst)
        , ""
        -- GTX abstracts are HTML. Reading them as Markdown first treats indented
        -- list/blockquote content as code, and literal asterisks as emphasis.
-       ] ++ T.lines (T.pack (toMarkdownFromHTML (T.unpack abst))) ++ [
+       ] ++ T.lines (toMarkdownFromHTML abst) ++ [
        "```{=HTML}"
        , "<div class='text-center' id='return-to-blog-index-link'>[<a href='/blog/index' class='link-page link-tag directory-indexes-upwards link-annotated-not' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to blog directory'>Return to blog index</a>]</div>"
        , "```"

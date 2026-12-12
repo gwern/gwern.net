@@ -24,10 +24,10 @@ closeFigureCaptions source = case scan [] (1, 1) [] tags of
     scan _ _ _ [] = Nothing
     scan stack _ found (TagPosition row column : rest) = scan stack (row, column) found rest
     scan stack position found (TagOpen name _ : rest)
-      | isHTMLVoidTag (T.unpack name) || T.take 1 name `elem` ["!", "?"] = scan stack position found rest
+      | isHTMLVoidTag name || T.take 1 name `elem` ["!", "?"] = scan stack position found rest
       | otherwise = scan (T.map toLower name : stack) position found rest
     scan stack position found (TagClose name : rest)
-      | isHTMLVoidTag (T.unpack name) = scan stack position found rest
+      | isHTMLVoidTag name = scan stack position found rest
       | otherwise = case stack of
           "figcaption" : "figure" : parents
             | T.map toLower name == "figure"
