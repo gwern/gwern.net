@@ -25,7 +25,7 @@ import Hakyll (compile, customRoute, constField, fromGlob, -- symlinkFileCompile
                defaultConfiguration, Configuration(ignoreFile, destinationDirectory),
                loadAndApplyTemplate, match, modificationTimeField, mapContext,
                pandocCompilerWithTransformM, route, pathField, preprocess, boolField, toFilePath,
-               templateCompiler, version, Compiler, Context, Item, unsafeCompiler, noResult, getUnderlying, escapeHtml, (.&&.), complement)
+               templateCompiler, version, Compiler, Context, Item, unsafeCompiler, noResult, getUnderlying, escapeHtml, (.&&.), (.||.), complement)
 import qualified Hakyll (Metadata)
 import Text.Pandoc (nullAttr, runPure, runWithDefaultPartials, compileTemplate,
                     def, pandocExtensions, readerExtensions, readMarkdown, writeHtml5String,
@@ -143,7 +143,10 @@ main =
 
                -- handle the simple static non-.md files; we define this after the pages because the pages' compilation has side-effects which may create new static files (archives & downsized images)
                let staticSymlink = route idRoute >> compile symlinkFileCompiler -- WARNING: custom optimization requiring forked Hakyll installation; see https://github.com/jaspervdj/hakyll/issues/786
-               when (null args') $ version "static" $ mapM_ (`match` staticSymlink) [
+               -- NOTE: 1 `match` of the union of the patterns, not 1 `match` per pattern: Hakyll tests each `match` against every file
+               -- it knows (~10μs per test), and only afterwards discards the files matched more than once. The union stops at
+               -- the first pattern which matches a file, so the patterns matching the most files should come first.
+               when (null args') $ version "static" $ (`match` staticSymlink) $ foldr1 (.||.) [
                                        "doc/**",
                                        "**.hs",
                                        "**.sh",
