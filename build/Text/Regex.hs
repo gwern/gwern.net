@@ -41,7 +41,7 @@ module Text.Regex (
   ) where
 
 import Data.Array((!))
-import Text.Regex.Base(RegexMaker(makeRegexOpts),defaultCompOpt,defaultExecOpt,RegexLike(matchAll,matchAllText),RegexContext(matchM),MatchText)
+import Text.Regex.Base(RegexMaker(makeRegexOpts),defaultCompOpt,defaultExecOpt,RegexLike(matchAll,matchAllText,matchTest),RegexContext(matchM),MatchText)
 import Text.Regex.TDFA(Regex,caseSensitive,multiline,newSyntax)
 import Text.Regex.TDFA.Text () -- instances: matching a compiled `Regex` against `Data.Text`
 import Data.Char (isDigit)
@@ -171,6 +171,9 @@ compileTemplate = merge . go
 subRegexTemplate :: Regex -> Template -> T.Text -> T.Text
 subRegexTemplate regexp template inp
   | T.null inp = inp
+  -- Fast path: most rules do not match most strings, and merely testing for a match (no capture groups to track) is several
+  -- times cheaper than `matchAll` discovering that there are none. No match ⇒ `matchAll` is `[]` ⇒ the input, unchanged.
+  | not (matchTest regexp inp) = inp
   | otherwise  = T.concat (go 0 inp (matchAll regexp inp))
   where go _ str []     = [str]
         go i str (m:ms) =
