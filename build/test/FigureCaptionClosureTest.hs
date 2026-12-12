@@ -5,7 +5,7 @@ import Data.List (isInfixOf)
 import qualified Data.Text as T (pack, unpack)
 import qualified Metadata.HTMLStructure as H (closeFigureCaptions)
 import System.Directory (doesFileExist)
-import Typography (typesetHtmlFieldPermanentS)
+import Typography (typesetHtmlFieldPermanent)
 
 -- the fixtures are `String`s (read with `readFile`); the function under test is `Text`:
 closeFigureCaptions :: String -> String
@@ -71,8 +71,12 @@ main = do
     assert (name ++ ": exact source-preserving repair") (closeFigureCaptions input == expected)
     assert (name ++ ": idempotent") (closeFigureCaptions expected == expected)
     assert (name ++ ": production typesetting repairs before parsing")
-      (typesetHtmlFieldPermanentS True input == typesetHtmlFieldPermanentS True expected)
+      (typeset input == typeset expected)
 
-  let rendered = typesetHtmlFieldPermanentS True (figure ++ "<p>Following paragraph.</p>")
+  let rendered = typeset (figure ++ "<p>Following paragraph.</p>")
   assert "production caption closes before following content"
     ("</figcaption>\n</figure>\n<p>Following paragraph.</p>" `isInfixOf` rendered)
+
+-- the fixtures are `String`s:
+typeset :: String -> String
+typeset = T.unpack . typesetHtmlFieldPermanent True . T.pack

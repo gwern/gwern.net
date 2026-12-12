@@ -3,11 +3,11 @@ module Annotation.Gwernnet where
 
 import Control.Monad (when)
 import Data.Char (toUpper, toLower)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
+import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString) -- TODO: why doesn't using U.toString fix the Unicode problems?
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (pack, unpack)
+import qualified Data.Text as T (any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Data.FileStore.Utils (runShellCommand)
@@ -20,27 +20,27 @@ import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
-import Utils (anyInfix, anySuffix, anyPrefix, printGreen, printRed, replace, replaceMany, sed, split, trim, delete, deleteT) -- safeHtmlWriterOptions, sedMany
+import Utils (anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
 import Text.HTML.TagSoup (renderTags, parseTags, isTagOpenName, Tag(TagClose,TagOpen, TagText))
 
 -- | Extracts the content of the first div with the specified id and class.
-findDivContent :: String -> Maybe String
+findDivContent :: T.Text -> Maybe T.Text
 findDivContent html = renderTags <$> extractDivContents 0 (parseTags html)
   where
     targetOpenTag = TagOpen "div" [("id", "TOC"), ("class", "TOC")]
 
     -- Recursively search for the target div, tracking nesting level to find the matching closing tag.
-    extractDivContents :: Int -> [Tag String] -> Maybe [Tag String]
+    extractDivContents :: Int -> [Tag T.Text] -> Maybe [Tag T.Text]
     extractDivContents _ [] = Nothing  -- End of tags, target not found.
     extractDivContents level (tag:tags)
       | tag == targetOpenTag && level == 0 = Just $ takeContent 1 tags
       | otherwise = extractDivContents level tags
 
     -- Take tags until the matching closing tag for the target div is found, considering nested divs.
-    takeContent :: Int -> [Tag String] -> [Tag String]
+    takeContent :: Int -> [Tag T.Text] -> [Tag T.Text]
     takeContent 0 _ = []  -- Closed target div.
     takeContent level (tag:tags)
       | tag == TagOpen "div" [] = tag : takeContent (level + 1) tags  -- Found a nested open div.
@@ -50,12 +50,17 @@ findDivContent html = renderTags <$> extractDivContents 0 (parseTags html)
     takeContent x y = error $ "Gwernnet.hs: findDivContent: takeContent: pattern-match failed, which should be impossible: " ++ show x ++ " : " ++ show y
 
 gwern :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
-gwern _ "/doc/index" = gwerntoplevelDocAbstract -- special-case ToC generation of all subdirectories for a one-stop shop
-gwern _ "doc/index"  = gwerntoplevelDocAbstract
--- NOTE: the HTML scraping below works on `String` (TagSoup tags of a downloaded page); the metadata fields are packed as they are extracted.
-gwern md path
+gwern = gwernWith download
+  where download p' = do (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--silent", "--max-filesize", "100000000", "https://gwern.net/"++T.unpack p', "--user-agent", "gwern+gwernscraping@gwern.net"] -- we strip `--location` because we do *not* want to follow redirects. Redirects creating duplicate annotations is a problem.
+                         return (status, bs)
+
+-- The scraper proper, given a way to fetch the HTML of a site-relative page name (`about`, `doc/ai/index`): split out so that it can be run on saved pages.
+gwernWith :: (T.Text -> IO (ExitCode, BL.ByteString)) -> Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
+gwernWith _ _ "/doc/index" = gwerntoplevelDocAbstract -- special-case ToC generation of all subdirectories for a one-stop shop
+gwernWith _ _ "doc/index"  = gwerntoplevelDocAbstract
+gwernWith fetch md p
         | p == "/" || p == "" = return (Left Permanent)
-        | ext == ".pdf"  = pdf md path
+        | ext == ".pdf"  = pdf md p
         -- skip potentially very large archives or files which cannot be parsed as HTML later on
         -- REMINDER: add new formats to LinkIcon!
         -- TODO: figure out somewhere sensible to factor out all the redundant lists of file extensions.
@@ -67,57 +72,57 @@ gwern md path
                      , "wav", "webm", "xcf", "xls", "xlsx", "xml", "xz", "zip", "sqlite"
                      , "par2", "pkl", "h5", "t7", "weights", "el", "py", "lean"
                      ] = return (Left Permanent)
-        | anyPrefix p ["metadata", "/metadata", "/blog/2", "blog/2"] ||
-          anySuffix p ["#external-links", "#see-also", "#see-also", "#see-alsos", "#see-also-1"
-                      , "#see-also-2", "#footnotes", "#links", "#misc", "#miscellaneous", "#appendix"
-                      , "#appendices", "#conclusion", "#conclusion-1", "#conclusion-2", "#media"
-                      , "#writings", "#filmtv", "#music", "#books"] ||
-          anyInfix p ["index.html", "/index#"] ||
-          ("/index#" `isInfixOf` p && "-section" `isSuffixOf` p)  = return (Left Permanent)
-        | "/newsletter/" `isPrefixOf` p && '#' `elem` p = return (Left Permanent) -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
+        | anyPrefixT p ["metadata", "/metadata", "/blog/2", "blog/2"] ||
+          anySuffixT p ["#external-links", "#see-also", "#see-also", "#see-alsos", "#see-also-1"
+                       , "#see-also-2", "#footnotes", "#links", "#misc", "#miscellaneous", "#appendix"
+                       , "#appendices", "#conclusion", "#conclusion-1", "#conclusion-2", "#media"
+                       , "#writings", "#filmtv", "#music", "#books"] ||
+          anyInfixT p ["index.html", "/index#"] ||
+          ("/index#" `T.isInfixOf` p && "-section" `T.isSuffixOf` p)  = return (Left Permanent)
+        | "/newsletter/" `T.isPrefixOf` p && T.any (== '#') p = return (Left Permanent) -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
         | p =~ sectionAnonymousRegex = return (Left Permanent) -- unnamed sections are unstable, and also will never have abstracts because they would've gotten a name as part of writing it.
         | p =~ footnoteRegex= return (Left Permanent) -- shortcut optimization: footnotes will never have abstracts (right? that would just be crazy hahaha ・・；)
-        | '.' `elem` p = error $ "Annotation.Gwernnet: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " ++ p
+        | T.any (== '.') p = error $ "Annotation.Gwernnet: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " ++ T.unpack p
         | otherwise =
             do let p' = sed "^/" "" $ delete "https://gwern.net/" p
-               let indexP = "doc/" `isPrefixOf` p' && "/index" `isInfixOf` p'
-               printGreen p'
-               checkURL path
-               (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--silent", "--max-filesize", "100000000", "https://gwern.net/"++p', "--user-agent", "gwern+gwernscraping@gwern.net"] -- we strip `--location` because we do *not* want to follow redirects. Redirects creating duplicate annotations is a problem.
+               let indexP = "doc/" `T.isPrefixOf` p' && "/index" `T.isInfixOf` p'
+               printGreen (T.unpack p')
+               checkURL p
+               (status,bs) <- fetch p'
                case status of
-                 ExitFailure _ -> printRed ("Gwern.net download failed: " ++ p) >> return (Left Permanent)
+                 ExitFailure _ -> printRed ("Gwern.net download failed: " ++ T.unpack p) >> return (Left Permanent)
                  _ -> do
                         when (Char8.length bs > 100000000) $ error $ "Annotation.Gwernnet.gwern: downloaded a file >100,000,000 characters in length? This probably shouldn’t’ve happened (maybe a new filetype needs to be excluded?). File was: " ++ show p'
-                        let b = U.toString bs
+                        let b = T.pack $ U.toString bs
                         let f = parseTags b
                         let metas = filter (isTagOpenName "meta") f
-                        let title = cleanAbstractsHTML $ T.pack $ concatMap safeTitle metas
-                        let date = let dateTmp = T.pack $ concatMap safeDateIssued metas
+                        let title = cleanAbstractsHTML $ T.concat $ map safeTitle metas
+                        let date = let dateTmp = T.concat $ map safeDateIssued metas
                                        in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then "" else dateTmp
                         -- GTX field 5 intentionally tracks page modification, not annotation addition, for Gwern.net pages.
                         -- Keep this separate from the first-public-release date above; see GTX.hs for the source-dependent semantics.
-                        let dateModified = let dateTmp = T.pack $ concatMap safeDateModified metas
+                        let dateModified = let dateTmp = T.concat $ map safeDateModified metas
                                        in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then date else dateTmp
-                        let description = concatMap safeDescription metas
-                        let keywordTags = if "#" `isInfixOf` p then [] else
+                        let description = T.concat $ map safeDescription metas
+                        let keywordTags = if "#" `T.isInfixOf` p then [] else
                                             concatMap safeKeywords metas
-                        let author = cleanAuthors $ T.pack $ concatMap safeAuthor metas
+                        let author = cleanAuthors $ T.concat $ map safeAuthor metas
                         let author' = if indexP then "" else author
                         let thumbnail = if not (any filterThumbnail metas) then "" else
                                           safeContent $ head $ filter filterThumbnail metas
-                        let thumbnail' = if "https://gwern.net/static/img/logo/logo-whitebg-large-border.png" `isPrefixOf` thumbnail then "" else delete "https://gwern.net/" thumbnail
+                        let thumbnail' = if "https://gwern.net/static/img/logo/logo-whitebg-large-border.png" `T.isPrefixOf` thumbnail then "" else delete "https://gwern.net/" thumbnail
                         let thumbnailText = if not (any filterThumbnailText metas) then "" else -- WARNING: if there is no thumbnail-text, then bad things will happen downstream as the thumbnail gets rendered as solely an <img> rather than a <figure><img>. We will assume the author will always have a thumbnail-text set.
                                           safeContent $ head $ filter filterThumbnailText metas
-                        when (null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " ++ p)
-                        let thumbnailCSS = words $ safeContent $ head $ filter filterThumbnailCSS metas
+                        when (T.null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " ++ T.unpack p)
+                        let thumbnailCSS = T.words $ safeContent $ head $ filter filterThumbnailCSS metas
 
-                        (h,w) <- if thumbnail' == "" then return ("","") else imageMagickDimensions $ thumbnailFilePath thumbnail'
+                        (h,w) <- if thumbnail' == "" then return ("","") else imageMagickDimensions $ thumbnailFilePath $ T.unpack thumbnail'
                         -- Do not turn an unreviewed color heuristic into a manual
                         -- invert-not override: leave unknown thumbnails unclassified.
-                        let thumbnailClasses = imageInversionClasses md ('/':thumbnail') $ map T.pack thumbnailCSS
+                        let thumbnailClasses = imageInversionClasses md ('/' : T.unpack thumbnail') thumbnailCSS
                         let thumbnailFigure = if thumbnail'=="" then "" else
-                              let imgClass =  "class=\"float-right page-thumbnail " ++ unwords (map T.unpack thumbnailClasses) ++ "\""
-                              in ("<figure><img " ++ imgClass ++ " height=\"" ++ h ++ "\" width=\"" ++ w ++ "\" src=\"/" ++ thumbnail' ++ "\" title=\"" ++ thumbnailText ++ "\" alt=\"\"></figure>")
+                              let imgClass =  "class=\"float-right page-thumbnail " <> T.unwords thumbnailClasses <> "\""
+                              in ("<figure><img " <> imgClass <> " height=\"" <> T.pack h <> "\" width=\"" <> T.pack w <> "\" src=\"/" <> thumbnail' <> "\" title=\"" <> thumbnailText <> "\" alt=\"\"></figure>")
 
                         let doi = [] -- I explored the idea but DOIs are too expensive & ultimately do little useful
                         -- let footnotesP = "<section class=\"footnotes\"" `isInfixOf` b
@@ -125,35 +130,33 @@ gwern md path
                         let toc = findDivContent b
                         let toc' = case toc of
                               Nothing -> ""
-                              Just t -> let t' = trim t in if t' == "" then "" else "<div class=\"columns TOC\">" ++ t ++ "</div>"
+                              Just t -> let t' = trim t in if t' == "" then "" else "<div class=\"columns TOC\">" <> t <> "</div>"
 
-                        let (sectTitle,gabstract) = gwernAbstract ("/index" `isSuffixOf` p' || "newsletter/" `isPrefixOf` p') p' description toc' f
+                        let (sectTitle,gabstract) = gwernAbstract ("/index" `T.isSuffixOf` p' || "newsletter/" `T.isPrefixOf` p') p' description toc' f
 
-                        let title' = if null sectTitle then title else title <> " § " <> T.pack sectTitle
+                        let title' = if T.null sectTitle then title else title <> " § " <> sectTitle
 
-                        let combinedAnnotation = (if "</figure>" `isInfixOf` gabstract || "<img>" `isInfixOf` gabstract || null gabstract then "" else thumbnailFigure) ++ -- some pages like /question have an image inside the abstract; preserve that if it's there
+                        let combinedAnnotation = (if "</figure>" `T.isInfixOf` gabstract || "<img>" `T.isInfixOf` gabstract || T.null gabstract then "" else thumbnailFigure) <> -- some pages like /question have an image inside the abstract; preserve that if it's there
                                                  gabstract
 
-                        if gabstract == "404 Not Found Error: no page by this name!" || title' == "404 Not Found" || (null keywordTags && null gabstract) then
-                          return (Left Permanent) -- NOTE: special-case: if a new essay or a tag hasn't been uploaded yet, make a stub entry; the stub entry will eventually be updated via a `updateGwernEntries` scrape. (A Temporary error has the drawback that it throws changeTag.hs into an infinite loop as it keeps trying to fix the temporary error.)
-                          else return $ Right (path, (title', author', date, dateModified, doi, map T.pack keywordTags, T.pack combinedAnnotation))
+                        if gabstract == "404 Not Found Error: no page by this name!" || title' == "404 Not Found" || (null keywordTags && T.null gabstract) then
+                          return (Left Permanent) -- NOTE: special-case: if a new essay or a tag hasn't been uploaded yet, make a stub entry; the stub entry will eventually be updated via a `updateGwernEntries` scrape. (A Temporary error has the drawback that it throws changeTag.hs into an infinite loop as it keeps trying to fix
+                          else return $ Right (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation))
         where
-          p :: String
-          p = T.unpack path
-          ext :: String
-          ext =  map toLower $ delete "." $ takeExtension $ takeWhile (/='#') p
+          ext :: T.Text
+          ext =  T.map toLower $ delete "." $ T.pack $ takeExtension $ T.unpack $ T.takeWhile (/='#') p
 
-          filterThumbnail, filterThumbnailText, filterThumbnailCSS :: Tag String -> Bool
+          filterThumbnail, filterThumbnailText, filterThumbnailCSS :: Tag T.Text -> Bool
           filterThumbnail     = isMetaTag "og:image"
           filterThumbnailText = isMetaTag "og:image:alt"
           filterThumbnailCSS  = isMetaTag "gwern:thumbnail:css-classes"
 
-          isMetaTag :: String -> Tag String -> Bool
+          isMetaTag :: T.Text -> Tag T.Text -> Bool
           isMetaTag prop (TagOpen "meta" [("property", p'), _]) = p' == prop
           isMetaTag _ _ = False
 
-          safeTitle, safeDateIssued, safeDateModified, safeDescription, safeAuthor, safeContent :: Tag String -> String
-          safeKeywords :: Tag String -> [String]
+          safeTitle, safeDateIssued, safeDateModified, safeDescription, safeAuthor, safeContent :: Tag T.Text -> T.Text
+          safeKeywords :: Tag T.Text -> [T.Text]
 
           safeTitle        = safeTagContent "title"
           safeDateIssued   = safeTagContent "dc.date.issued"
@@ -162,31 +165,31 @@ gwern md path
           safeAuthor       = safeTagContent "author"
           safeContent      = safeMetaContent
 
-          safeKeywords (TagOpen _ (x:y)) = if snd x == "keywords" && not (null (snd (head y))) then Utils.split ", " $ snd $ head y else []
+          safeKeywords (TagOpen _ (x:y)) = if snd x == "keywords" && not (T.null (snd (head y))) then T.splitOn ", " $ snd $ head y else []
           safeKeywords x = error $ malformedError "safeKeywords" x
 
-          safeTagContent :: String -> Tag String -> String
+          safeTagContent :: T.Text -> Tag T.Text -> T.Text
           safeTagContent key (TagOpen _ (k:v)) = if snd k == key then snd $ head v else ""
-          safeTagContent key x = error $ malformedError ("safe" ++ map toUpper key) x
+          safeTagContent key x = error $ malformedError ("safe" ++ map toUpper (T.unpack key)) x
 
-          safeMetaContent :: Tag String -> String
+          safeMetaContent :: Tag T.Text -> T.Text
           safeMetaContent (TagOpen _ [_, ("content", content)]) = content
           safeMetaContent x = error $ malformedError "safeContent" x
 
-          malformedError :: String -> Tag String -> String
+          malformedError :: String -> Tag T.Text -> String
           malformedError func x = "Annotation.Gwernnet." ++ func ++ ": malformed tags failed to be TagOpen? original: " ++ show x
 
 -- skip the complex gwernAbstract logic: /doc/index is special because it has only subdirectories, is not tagged, and is the entry point. We just generate the ToC directly from a recursive tree of subdirectories with 'index.md' entries:
 gwerntoplevelDocAbstract :: IO (Either Failure (Path, MetadataItem))
 gwerntoplevelDocAbstract = do allDirs <- listTagDirectoriesAll ["doc/"]
-                              let allDirLinks = unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" ++ d ++ "\">" ++ T.unpack (abbreviateTag (deleteT "/doc/" $ T.pack $ takeDirectory d)) ++ "</a></li>") allDirs
+                              let allDirLinks = unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" ++ d ++ "\">" ++ T.unpack (abbreviateTag (delete "/doc/" $ T.pack $ takeDirectory d)) ++ "</a></li>") allDirs
                               return $ Right ("/doc/index", ("doc tag","N/A","","",[],[], T.pack $ "<p>Bibliography for tag <em>doc</em>, most recent first: " ++ show (length allDirs) ++ " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" ++ allDirLinks ++ "</ul> </div>"))
 
-gwernAbstract :: Bool -> String -> String -> String -> [Tag String] -> (String,String)
+gwernAbstract :: Bool -> T.Text -> T.Text -> T.Text -> [Tag T.Text] -> (T.Text,T.Text)
 gwernAbstract _ p' description toc f =
   let anchor  = sed ".*#" "" p'
       baseURL = sed "#.*" "" p'
-      (t,abstrctRw, abstrct) = if not ("#" `isInfixOf` p') then ("", takeWhile takeToAbstract $ dropWhile dropToAbstract $ dropWhile dropToBody f, trim $ renderTags $ filter filterAbstract $ takeWhile takeToAbstract $ dropWhile dropToAbstract $ dropWhile dropToBody f)
+      (t,abstrctRw, abstrct) = if not ("#" `T.isInfixOf` p') then ("", takeWhile takeToAbstract $ dropWhile dropToAbstract $ dropWhile dropToBody f, trim $ renderTags $ filter filterAbstract $ takeWhile takeToAbstract $ dropWhile dropToAbstract $ dropWhile dropToBody f)
         -- if there is an anchor, then there may be an abstract after it which is a better annotation than the first abstract on the page.
         -- Examples of this are appendices like /Timing#reverse-salients, which have not been split out to a standalone page, but also have their own abstract which is more relevant than the top-level abstract of /Timing.
                 else let
@@ -198,26 +201,26 @@ gwernAbstract _ p' description toc f =
                          restofpageAbstract = delete "<p><span class=\"print-mode-not reader-mode-not\"><strong>Note</strong>: to hide apparatus like the links, you can use reader-mode (<span class=\"reader-mode-selector-inline\"><!-- non-empty span placeholder --></span>).</div></p>" $
                                               trim $ renderTags $ filter filterAbstract abstractRaw
                          in (titleClean, abstractRaw, restofpageAbstract)
-      abstrct'  = (if anyPrefix abstrct ["<p>", "<p>", "<figure>"] then abstrct
-                    else if null abstrct then "" else "<p>"++abstrct++"</p>") ++ " " ++ toc
+      abstrct'  = (if anyPrefixT abstrct ["<p>", "<p>", "<figure>"] then abstrct
+                    else if T.null abstrct then "" else "<p>"<>abstrct<>"</p>") <> " " <> toc
       -- combine description + abstract; if there's no abstract, settle for the description:
-      abstrct'' | description /= "" && abstrct' /= "" = "<div class=\"page-description-annotation\"><p>"++description++"</p></div>"++
+      abstrct'' | description /= "" && abstrct' /= "" = "<div class=\"page-description-annotation\"><p>"<>description<>"</p></div>"<>
                                                               abstrct'
                 | description == "" && abstrct' /= "" = abstrct'
-                | description /= "" && abstrct' == "" = "<p>"++description++"</p>"
+                | description /= "" && abstrct' == "" = "<p>"<>description<>"</p>"
                 | otherwise = ""
       abstrct''' = delete "<p><span class=\"print-mode-not reader-mode-not\"><strong>Note</strong>: to hide apparatus like the links, you can use reader-mode (<span class=\"reader-mode-selector-inline\"><!-- non-empty span placeholder --></span>).</div></p>" $
-                   trim $ replace "href=\"#" ("href=\"/"++baseURL++"#") abstrct'' -- turn relative anchor paths into absolute paths
+                   trim $ T.replace "href=\"#" ("href=\"/"<>baseURL<>"#") abstrct'' -- turn relative anchor paths into absolute paths
       abstrct'''' = sed " id=\"fnref[0-9]+\"" "" abstrct''' -- rm footnote IDs - cause problems when transcluded
-  in if ("#" `isInfixOf` p') && null abstrct then (t,"") else
-       if "scrape-abstract-not" `isInfixOf` renderTags abstrctRw then (t,"") else
+  in if ("#" `T.isInfixOf` p') && T.null abstrct then (t,"") else
+       if "scrape-abstract-not" `T.isInfixOf` renderTags abstrctRw then (t,"") else
          (t,abstrct'''') -- if shortAllowed then (t,abstrct'''') else (t,abstrct'''')
 
-dropToAbstract, takeToAbstract, filterAbstract, dropToBody, dropToSectionEnd, dropToLink, dropToLinkEnd, dropToText :: Tag String -> Bool
-dropToClass, dropToID :: String -> Tag String -> Bool
+dropToAbstract, takeToAbstract, filterAbstract, dropToBody, dropToSectionEnd, dropToLink, dropToLinkEnd, dropToText :: Tag T.Text -> Bool
+dropToClass, dropToID :: T.Text -> Tag T.Text -> Bool
 dropToClass    i (TagOpen "div" attrs) = case lookup "class" attrs of
                                              Nothing -> True
-                                             Just classes -> not (i `isInfixOf` classes)
+                                             Just classes -> not (i `T.isInfixOf` classes)
 dropToClass _ _                               = True
 dropToAbstract = dropToClass "abstract" -- || dropToClass "abstract-small" t
 dropToID    i (TagOpen _ attrs) = case lookup "id" attrs of

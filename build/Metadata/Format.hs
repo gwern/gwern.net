@@ -5,14 +5,14 @@ module Metadata.Format where
 
 import Data.List (intercalate, unfoldr)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text)
+import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace)
 import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
 
 import Cycle (testInfixRewriteLoops)
 import Metadata.HTML (mapHTMLText, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
-import Utils (anyInfixT, fixedPoint, replaceT, replaceManyT, sedT, sedManyT, trimT, deleteT, viaText)
+import Utils (anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, delete)
 import Unique (isUniqueList)
 import qualified Config.Metadata.Format as C
 
@@ -99,12 +99,12 @@ checkURL u = do let doubleURL = u =~ badUrlRegex -- I keep accidentally concaten
 
 processDOI, processDOIArxiv :: T.Text -> T.Text
 processDOI "" = error "Metadata.Format.processDOI: passed an empty DOI string to clean up, which should never happen."
-processDOI d = replaceManyT [("–", "-"), ("—", "-"), ("https://doi.org/", "")] $ sedT "^doi:" "" d
+processDOI d = replaceMany [("–", "-"), ("—", "-"), ("https://doi.org/", "")] $ sed "^doi:" "" d
  -- Arxiv has some weird URLs and edge-cases like <https://arxiv.org/abs/hep-ph/0204295> (note double-subdirectory & lack of period-separation).
 processDOIArxiv "" = error "Metadata.Format.processDOIArxiv: passed an empty DOI string to clean up, which should never happen."
 processDOIArxiv url = "10.48550/arXiv." <>
-                               sedT "https://arxiv.org/[a-z-]+/([0-9]+\\.[0-9]+).*" "\\1" -- regular current Arxiv URL pattern
-                               (sedT "https://arxiv.org/abs/[a-z-]+/([0-9]+).*" "\\1" url) -- old-style like 'hep-ph'
+                               sed "https://arxiv.org/[a-z-]+/([0-9]+\\.[0-9]+).*" "\\1" -- regular current Arxiv URL pattern
+                               (sed "https://arxiv.org/abs/[a-z-]+/([0-9]+).*" "\\1" url) -- old-style like 'hep-ph'
 
 -- test for possible infinite-loops in the rewrite suite; our initial source of cases is just the fixed-string rewrites.
 -- The cycle detector is not enough because the rewrites operate infix, not by replacing the *whole* string, so it's possible to have expansion/contraction which produces loops.
@@ -115,7 +115,7 @@ cleanAbstractsHTMLTest = testInfixRewriteLoops C.htmlRewriteFixed cleanAbstracts
 cleanAbstractsHTML :: T.Text -> T.Text
 cleanAbstractsHTML = protectNativeHTMLAttributes ruleStrings (fixedPoint cleanAbstractsHTML')
  where cleanAbstractsHTML' :: T.Text -> T.Text
-       cleanAbstractsHTML' = trimT . mapHTMLTextOutsideLinks (sedManyT C.htmlAutolinkRegexps) .
+       cleanAbstractsHTML' = trim . mapHTMLTextOutsideLinks (sedMany C.htmlAutolinkRegexps) .
                             htmlRegexRewrites C.htmlRewriteRegexpAfter .
                             htmlFixedRewrites C.htmlRewriteFixed . htmlRegexRewrites C.htmlRewriteRegexpBefore
        ruleStrings = concatMap (\(before, after) -> [before, after]) $
@@ -132,8 +132,8 @@ htmlFixedRewrites rules = apply
     apply input = foldr ($) input rewrites
     scoped (before, after)
       | not (containsHTMLTag before) && balancedInlineHTMLReplacement after = \input ->
-          if before `T.isInfixOf` input then mapHTMLText (replaceT before after) input else input
-      | otherwise = replaceT before after
+          if before `T.isInfixOf` input then mapHTMLText (T.replace before after) input else input
+      | otherwise = T.replace before after
 
 -- Regex '<' can encode HTML matching in ways a literal tag scanner cannot
 -- classify. Leave those rules structural; the native title/alt guard still
@@ -145,43 +145,31 @@ htmlRegexRewrites rules = apply
     apply input = foldr ($) input rewrites
     scoped (before, after)
       | not ("<" `T.isInfixOf` before) && balancedInlineHTMLReplacement after = \input ->
-          let result = sedT before after input
-          in if result == input then input else mapHTMLText (sedT before after) input
-      | otherwise = sedT before after
+          let result = sed before after input
+          in if result == input then input else mapHTMLText (sed before after) input
+      | otherwise = sed before after
 
 linkCanonicalize :: T.Text -> T.Text
-linkCanonicalize l | "https://gwern.net/" `T.isPrefixOf` l = replaceT "https://gwern.net/" "/" l
+linkCanonicalize l | "https://gwern.net/" `T.isPrefixOf` l = T.replace "https://gwern.net/" "/" l
                    -- so we can more carelessly tag PDFs,
                      -- like `gwtag adversarial https://arxiv.org/pdf/2406.20053`, and create the annotation for the abstract page instead:
                    -- eg. "https://arxiv.org/pdf/2406.20053#org=foo"
                    -- → "https://arxiv.org/abs/2406.20053#org=foo"
-                   | "https://arxiv.org/" `T.isPrefixOf` l = replaceT "https://arxiv.org/html/" "https://arxiv.org/abs/" $ replaceT "https://arxiv.org/abs//" "https://arxiv.org/abs/" $ sedManyT [("https://arxiv.org/pdf/([0-9.]+)([&#]org=[a-z]+)?$", "https://arxiv.org/abs/\\1\\2")] l
+                   | "https://arxiv.org/" `T.isPrefixOf` l = T.replace "https://arxiv.org/html/" "https://arxiv.org/abs/" $ T.replace "https://arxiv.org/abs//" "https://arxiv.org/abs/" $ sedMany [("https://arxiv.org/pdf/([0-9.]+)([&#]org=[a-z]+)?$", "https://arxiv.org/abs/\\1\\2")] l
                    -- | head l == '#' = l
-                   | otherwise = deleteT "\8203" $ replaceT "https://xcancel.com/" "https://x.com/" $ replaceT "https://www.greaterwrong.com/" "https://www.lesswrong.com/" l
+                   | otherwise = delete "\8203" $ T.replace "https://xcancel.com/" "https://x.com/" $ T.replace "https://www.greaterwrong.com/" "https://www.lesswrong.com/" l
 
 filterMeta :: T.Text -> T.Text
 filterMeta ea = if anyInfixT ea C.filterMetaBadSubstrings || elem ea C.filterMetaBadWholes then "" else ea
 
 -- title clean up: delete the period at the end of many titles, extraneous colon spacing, remove Arxiv's newline+double-space, and general whitespace cleaning
 trimTitle :: T.Text -> T.Text
-trimTitle t = let t' = sedManyT [("†.*", ""), -- eg. "Relation of Serum 25-Hydroxyvitamin D to Heart Rate and Cardiac Work (from the National Health and Nutrition Examination Surveys)†\n†Conflict of interest: Dr. Simpson receives support from Abbott Laboratories, Chicago, Illinois"
+trimTitle t = let t' = sedMany [("†.*", ""), -- eg. "Relation of Serum 25-Hydroxyvitamin D to Heart Rate and Cardiac Work (from the National Health and Nutrition Examination Surveys)†\n†Conflict of interest: Dr. Simpson receives support from Abbott Laboratories, Chicago, Illinois"
                                           ("([a-z])_ ", "\\1: ")] $ -- a lot of Elsevier papers replace colons with underscores (‽) in PDF metadata eg. "Compensatory conspicuous communication_ Low status increases jargon use"
-                       replaceManyT [(" : ", ": "), ("\n ", " ")] $ trimT t in
+                       replaceMany [(" : ", ": "), ("\n ", " ")] $ trim t in
                 if T.null t then "" else fromMaybe t' (T.stripSuffix "." t') -- delete a (single) final period
 
  -- eg. "foo.pdf#page=50&org=openai" → "50"; "foo.pdf" → ""
 pageNumberParse :: T.Text -> T.Text
-pageNumberParse u = let pg = sedT ".*\\.pdf#page=([0-9]+).*" "\\1" u
+pageNumberParse u = let pg = sed ".*\\.pdf#page=([0-9]+).*" "\\1" u
                     in if u == pg then "" else pg
-
--- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
--- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
-balancedS, cleanAbstractsHTMLS, linkCanonicalizeS, filterMetaS, trimTitleS, pageNumberParseS, processDOIS, processDOIArxivS :: String -> String
-balancedS           = viaText balanced
-cleanAbstractsHTMLS = viaText cleanAbstractsHTML
-linkCanonicalizeS   = viaText linkCanonicalize
-filterMetaS         = viaText filterMeta
-trimTitleS          = viaText trimTitle
-pageNumberParseS    = viaText pageNumberParse
-processDOIS         = viaText processDOI
-processDOIArxivS    = viaText processDOIArxiv

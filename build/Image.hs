@@ -29,7 +29,7 @@ import Data.FileStore.Utils (runShellCommand)
 import Text.Pandoc (Inline(Image, Link))
 
 import LinkMetadataTypes (Metadata)
-import Utils (addClass, printRed, anySuffix, isLocal, delete, trim, isHTMLVoidTag)
+import Utils (addClass, printRed, anySuffix, isLocal, replace, trim, isHTMLVoidTag)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -198,7 +198,7 @@ notInvertP classes = "invert-not" `elem` classes
 
 invertImage :: FilePath -> IO (Bool, String, String) -- invert / height / width
 invertImage f | "" == f = error "Image.invertImage: argument was empty! This should never happen,"
-              | "https://gwern.net/" `isPrefixOf` f = invertImageLocal $ Utils.delete "https://gwern.net/" f
+              | "https://gwern.net/" `isPrefixOf` f = invertImageLocal $ replace "https://gwern.net/" "" f
               | "http" `isPrefixOf` f =
                 -- TODO: after localizing all legacy hotlinked images, remove the download code & replace with a fatal error.
                 do (_,_,mimetype) <- runShellCommand "./" Nothing "curl" ["--silent", "--user-agent", "gwern+imagescraping@gwern.net", f, "--write-out", "'%{content_type}'"]
@@ -265,7 +265,7 @@ outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (
                      case status of
                               ExitFailure _ ->  error $ "Image.outlineImage PHP command returned failure!" ++ show x ++ "; " ++ f
                               _ -> do
-                                let outline = take 1 $ trim $ unpack bs
+                                let outline = take 1 $ T.unpack $ trim $ T.pack $ unpack bs
                                 when (outline == "") $ error $ "Image.outlineImage called on a file but 'should_image_have_outline.php' returned nothing? File was: " ++ f ++ "; converted to: " ++ f'
                                 return $ outline == "1"
 

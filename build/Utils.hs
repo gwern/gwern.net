@@ -173,22 +173,14 @@ writeUpdatedFile template target contentsNew
                                                       TIO.writeFile tempPath contentsNew
                                                       renameFile tempPath target
 
--- String↔Text migration (#24): the `Text` version of each string helper is the real implementation; the `String` version of the
--- same name is a thin wrapper around it, marked 'TEMPORARY (#24)', to be deleted once its callers have been converted.
+-- NOTE: the string helpers below are all on `Text` (#24). `String` survives only at library boundaries (file paths, `Network.URI`,
+-- shell arguments, Hakyll, TagSoup, CLI arguments): convert there, at the call, rather than adding `String` twins of these.
 
 -- Strip leading/trailing whitespace *and hyphens* (so this is not `T.strip`).
-trimT :: T.Text -> T.Text
-trimT = T.dropAround (\c -> isSpace c || c == '-')
-
-trim :: String -> String -- TEMPORARY (#24)
-trim = T.unpack . trimT . T.pack
+trim :: T.Text -> T.Text
+trim = T.dropAround (\c -> isSpace c || c == '-')
 
 -- `show` to `Text`, for building messages.
--- Run a `Text` function on a `String`: for the call-sites which still hold `String`s (chiefly the metadata tuple's fields)
--- during the migration to `Text`. Every use goes away when its caller is converted, & then so does this.
-viaText :: (T.Text -> T.Text) -> String -> String -- TEMPORARY (#24)
-viaText f = T.unpack . f . T.pack
-
 tshow :: Show a => a -> T.Text
 tshow = T.pack . show
 
@@ -196,13 +188,13 @@ tshow = T.pack . show
 toFilePath :: T.Text -> FilePath
 toFilePath = T.unpack
 
-simplifiedHtmlToStringT :: T.Text -> T.Text
-simplifiedHtmlToStringT = T.strip . simplifiedDoc . toPandocT
+simplifiedHtmlToString :: T.Text -> T.Text
+simplifiedHtmlToString = T.strip . simplifiedDoc . toPandoc
 
 
-simplifiedString :: String -> String
+simplifiedString :: T.Text -> T.Text
 simplifiedString s = trim $ -- NOTE: 'simplified' will return a trailing newline, which is unhelpful when rendering titles.
-                     T.unpack $ simplified $ Para [Str $ T.pack s]
+                     simplified $ Para [Str s]
 
 simplified :: Block -> T.Text
 simplified i = simplifiedDoc (Pandoc nullMeta [i])
@@ -235,7 +227,7 @@ toMarkdownFromMarkdown abst = let clean = runPure $ do
                                   Right output -> output
 
 simplifiedHTMLString :: String -> String
-simplifiedHTMLString arg = trim $ T.unpack $ simplified $ parseRawBlock nullAttr (RawBlock (Text.Pandoc.Format "html") (T.pack arg))
+simplifiedHTMLString arg = T.unpack $ trim $ simplified $ parseRawBlock nullAttr (RawBlock (Text.Pandoc.Format "html") (T.pack arg))
 
 -- Native metadata can mix rich HTML with literal angle-bracket URLs. Only
 -- flatten complete HTML: the raw-block guard would otherwise discard the whole
@@ -264,13 +256,13 @@ safeHtmlWriterOptions = def{writerColumns = 9999, writerExtensions = enableExten
 toHTML :: Inline -> String
 toHTML il = let clean = runPure $ do
                                    md <- writeHtml5String def (Pandoc nullMeta [Para [il]])
-                                   return $ sed "^<span>(.*)</span>$" "\\1" $ sed "^<p>(.*)</p>$" "\\1" $ replace "\n" " " $ T.unpack md
+                                   return $ T.unpack $ sed "^<span>(.*)</span>$" "\\1" $ sed "^<p>(.*)</p>$" "\\1" $ T.replace "\n" " " md
                              in case clean of
                                   Left e -> error $ ppShow e ++ ": " ++ show il
                                   Right output -> output
 
-toPandocT :: T.Text -> Pandoc
-toPandocT abst = let clean = runPure $ readHtml def{readerExtensions=pandocExtensions} abst
+toPandoc :: T.Text -> Pandoc
+toPandoc abst = let clean = runPure $ readHtml def{readerExtensions=pandocExtensions} abst
                  in case clean of
                       Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
                       Right output -> output
@@ -461,7 +453,7 @@ flattenLinksInInlines = map flattenLinks
 -- | Convert a list of inlines into a string.
 inlinesToText :: [Inline] -> T.Text
 inlinesToText = -- HACK: dealing with RawInline pairs like [RawInline "<sup>", Text "th", RawInline "</sup>"] is a PITA to do properly (have to process to HTML and then back into AST), so we'll just handle special cases for now...
-  deleteManyT ["<sup>", "</sup>", "<sub>","</sub>", "<em>", "</em>", "%3Cem%3", "%3C/em%3E", "<strong>", "</strong>", "%3Cstrong%3", "%3C/strong%3E"] .
+  deleteMany ["<sup>", "</sup>", "<sub>","</sub>", "<em>", "</em>", "%3Cem%3", "%3C/em%3E", "<strong>", "</strong>", "%3Cstrong%3", "%3C/strong%3E"] .
                 T.concat . map go
   where go x = case x of
                -- reached the literal T.Text:
@@ -554,40 +546,34 @@ ensure location fString f xs = deepseq evaluatedList evaluatedList
                                else error (location ++ ": failed property check '" ++ fString ++ "'; input was: " ++ show i)) xs
 
 -- Check if a string is a plausible domain or subdomain
-isDomain :: String -> Bool
-isDomain domain = case parseURI ("http://" ++ domain) of
+isDomain :: T.Text -> Bool
+isDomain domain = case parseURI ("http://" ++ T.unpack domain) of
     Just uri -> case uriAuthority uri of
         Just auth -> null (uriPath uri) && not (null (uriRegName auth))
         Nothing -> False
     Nothing -> False
-isDomainT :: T.Text -> Bool
-isDomainT = isDomain . T.unpack
 
 -- Check if a string is a valid remote/external HTTP or HTTPS URL only. To check local paths, use `isURIReference`/`isURIReferenceT`. To check both, use `isURLAny`
-isURL :: String -> Bool
+isURL :: T.Text -> Bool
 isURL "" = error "Utils.isURL: passed an empty string as a URL. This should never happen!"
-isURL url = case parseURI (T.unpack $ escapeUnicode $ T.pack url) of
+isURL url = case parseURI (T.unpack $ escapeUnicode url) of
               Just uri -> let scheme = uriScheme uri in
                             scheme == "http:" || scheme == "https:"
               Nothing -> False
-isURLT :: T.Text -> Bool
-isURLT = isURL . T.unpack
 
 -- check local/external URLs; for weirdo protocols like IRC or email, we default to True.
-isURLAny :: String -> Bool
+isURLAny :: T.Text -> Bool
 isURLAny "" = error "Utils.isURLAny: passed an empty string as a URL. This should never happen!"
 isURLAny url
-  | "irc://" `isPrefixOf` url || "mailto:" `isPrefixOf` url || '#' == last url = True
-  | head url == '/' = isURILocalT (T.pack url)
-  | otherwise       = isURL url
-isURLAnyT :: T.Text -> Bool
-isURLAnyT = isURLAny . T.unpack
+  | "irc://" `T.isPrefixOf` url || "mailto:" `T.isPrefixOf` url || '#' == T.last url = True
+  | T.head url == '/' = isURILocal url
+  | otherwise         = isURL url
 
 -- check that a local URL like `/doc/foo.pdf` or `/essay` is a valid URI;
 -- this is equivalent to checking for the mandatory root slash, and then `isURIReferenceT`.
-isURILocalT :: T.Text -> Bool
-isURILocalT "" = error "Utils.isURILocalT: passed an empty string as a URL. This should never happen!"
-isURILocalT url = T.head url == '/' && isURIReferenceT (escapeUnicode url)
+isURILocal :: T.Text -> Bool
+isURILocal "" = error "Utils.isURILocal: passed an empty string as a URL. This should never happen!"
+isURILocal url = T.head url == '/' && isURIReferenceT (escapeUnicode url)
 
 isURIReferenceT :: T.Text -> Bool
 isURIReferenceT = isURIReference . T.unpack . escapeUnicode
@@ -650,9 +636,9 @@ fixedPoint = fixedPoint' 5000 S.empty
 
 -- because the regex libraries throw fatal exceptions, which are highly uninformative, we have to do a lot of work to catch exceptions and print out useful debug info for identifying *what* regexp went wrong, rather than unhelpfully reporting "Exception 13" or whatever.
 -- NOTE: a regex failure does *not* abort: the 'output' is the error message itself (which then shows up in whatever was being rewritten).
--- The pattern is compiled & the replacement parsed once per partial application (`f = sedT before after`).
-sedT :: T.Text -> T.Text -> T.Text -> T.Text
-sedT before after =
+-- The pattern is compiled & the replacement parsed once per partial application (`f = sed before after`).
+sed :: T.Text -> T.Text -> T.Text -> T.Text
+sed before after =
   let regex    = unsafePerformIO (compileRegexCached (T.unpack before)) -- lazy: an invalid pattern throws on first use, inside the handler below
       template = compileTemplate (T.unpack after)
       handleExceptions :: T.Text -> SomeException -> IO T.Text
@@ -664,9 +650,6 @@ sedT before after =
                      then error $ "Fatal error in `sed`: before == after: \"" ++ T.unpack before ++ "\""
                      else evaluate (subRegexTemplate regex template s)) -- strict `Text`: forces the whole result here & now, so any exception is caught with the debugging info
                    (handleExceptions s)
-
-sed :: String -> String -> String -> String -- TEMPORARY (#24)
-sed before after = let f = sedT (T.pack before) (T.pack after) in T.unpack . f . T.pack
 
 -- Compiling a regex (parsing the pattern & building the TDFA automaton) costs far more than running it on a short string,
 -- and `sed`/`sedMany` are called with the same handful of patterns for every author/title/tag/URL in the databases.
@@ -686,13 +669,10 @@ compileRegexCached pat = do
                      return regex
 
 -- list of regexp string rewrites
--- NOTE: the rule list is validated, & each rule compiled, once per partial application (`f = sedManyT rules`), not once per string rewritten.
+-- NOTE: the rule list is validated, & each rule compiled, once per partial application (`f = sedMany rules`), not once per string rewritten.
 -- As with `replaceMany`, the *last* rule is applied first.
-sedManyT :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
-sedManyT regexps = let fs = map (uncurry sedT) (isUniqueList regexps) in \s -> foldr ($) s fs
-
-sedMany :: [(String,String)] -> (String -> String) -- TEMPORARY (#24)
-sedMany regexps = let f = sedManyT (map (\(a,b) -> (T.pack a, T.pack b)) regexps) in T.unpack . f . T.pack
+sedMany :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
+sedMany regexps = let fs = map (uncurry sed) (isUniqueList regexps) in \s -> foldr ($) s fs
 
 -- Test whether a list of rewrite rules gives the same result in any order, on a list of test inputs.
 -- A rule list which is a `setLike` is applied in a different random order on every run, so a pair of rules which do not commute
@@ -707,7 +687,7 @@ rewriteOrderDependence apply rules inputs =
   where rules' = zip [(0::Int)..] rules
 
 -- (`replace`/`split`/`hasKeyAL` copied from <https://hackage.haskell.org/package/MissingH-1.5.0.1/docs/src/Data.List.Utils.html> to avoid MissingH's dependency on regex-compat)
--- 'replace' requires that the 2 replacements be different, but otherwise does not impose any requirements like non-nullness or that any replacement happened. So it can be used to delete strings without replacement (`replace "foo" ""` or as a shortcut, `delete "foo"`), or 'just in case'. Use 'replaceT' for Data.Text.
+-- 'replace' requires that the 2 replacements be different, but otherwise does not impose any requirements like non-nullness or that any replacement happened. So it can be used to delete strings without replacement (`replace "foo" ""`), or 'just in case'. This is the list-generic version, for `FilePath`s & real lists; for `Text`, use `T.replace` (& `delete "foo"` as the shortcut for deletion).
 -- For search-and-replace where you *know* you meant to change the input, use `replaceChecked`.
 replace :: (Eq a, Show a) => [a] -> [a] -> [a] -> [a]
 replace before after = if before == after then error ("Fatal error in `replace`: identical args (before == after): " ++ show before) else intercalate after . split before
@@ -738,44 +718,31 @@ split delim str =
 hasKeyAL :: Eq a => a -> [(a, b)] -> Bool
 hasKeyAL key list = key `elem` map fst list
 
-replaceT :: T.Text -> T.Text -> T.Text -> T.Text
-replaceT = T.replace
-
 -- list of fixed string rewrites
 -- `T.replace` is a real substring search, where the generic list `replace` re-tests `isPrefixOf` at every character & rebuilds the
 -- string, once per rule; with the 85 author rules × ~88k annotations, that was ~60% of the time spent reading the metadata databases.
 -- The *last* rule is applied first. An empty search string is an error.
--- NOTE: the rules are validated once per partial application (`f = replaceManyT rules`), not once per string rewritten:
+-- NOTE: the rules are validated once per partial application (`f = replaceMany rules`), not once per string rewritten:
 -- they must be unique, and none may rewrite a string to itself (as the generic `replace` also requires).
-replaceManyT :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
-replaceManyT rewrites = let rules = map check (isUniqueList rewrites) in \s -> foldr (uncurry replaceT) s rules
-  where check rule@(before,after) = if before == after then error ("Fatal error in `replaceManyT`: identical args (before == after): " ++ show before) else rule
-
-replaceMany :: [(String,String)] -> (String -> String) -- TEMPORARY (#24)
-replaceMany rewrites = let f = replaceManyT (map (\(before,after) -> (T.pack before, T.pack after)) rewrites) in T.unpack . f . T.pack
+replaceMany :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
+replaceMany rewrites = let rules = map check (isUniqueList rewrites) in \s -> foldr (uncurry T.replace) s rules
+  where check rule@(before,after) = if before == after then error ("Fatal error in `replaceMany`: identical args (before == after): " ++ show before) else rule
 
 -- specialize the `replace` family to deletion, as is the most common usecase:
 -- Delete a substring from a Text
-deleteT :: T.Text -> T.Text -> T.Text
-deleteT "" = error "Utils.deleteT: passed an empty string to delete? That makes no sense and should never happen."
-deleteT x  = replaceT x ""
-
-delete :: String -> String -> String -- TEMPORARY (#24)
+delete :: T.Text -> T.Text -> T.Text
 delete "" = error "Utils.delete: passed an empty string to delete? That makes no sense and should never happen."
-delete x = let f = deleteT (T.pack x) in T.unpack . f . T.pack
+delete x  = T.replace x ""
 
 -- Enable prefix & suffix string deletion for the common usecase of space-separated deletion.
 --
 -- If a string starts with a space, it is removed from the back (as a trailing suffix like "Title - Site name"); if it ends with a space, it is removed from the front (ie. "Site name - Title"); if it does neither, it is just deleted everywhere.
-deleteMixedT :: T.Text -> T.Text -> T.Text
-deleteMixedT "" _ = error "Utils.deleteMixed: passed an empty string to delete? That makes no sense and should never happen."
-deleteMixedT target str
+deleteMixed :: T.Text -> T.Text -> T.Text
+deleteMixed "" _ = error "Utils.deleteMixed: passed an empty string to delete? That makes no sense and should never happen."
+deleteMixed target str
     | T.head target == ' ' = fromMaybe str (T.stripSuffix (T.tail target) str)
     | T.last target == ' ' = fromMaybe str (T.stripPrefix (T.init target) str)
-    | otherwise = deleteT target str
-
-deleteMixed :: String -> String -> String -- TEMPORARY (#24)
-deleteMixed target = let f = deleteMixedT (T.pack target) in T.unpack . f . T.pack
+    | otherwise = delete target str
 
 -- Put an unordered (`setLike`) list of search strings into a canonical order for a `*Many` function, such that the *longest* is
 -- applied first (they apply the last element first): the only sensible order when one string can contain another, eg. deleting
@@ -784,30 +751,18 @@ rulesLongestFirst :: [T.Text] -> [T.Text]
 rulesLongestFirst = sortOn (\s -> (T.length s, s))
 
 -- | Apply multiple mixed deletions in sequence
-deleteMixedManyT :: [T.Text] -> (T.Text -> T.Text)
-deleteMixedManyT xs = let xs' = isUniqueList xs in \s -> foldr deleteMixedT s xs'
-
-deleteMixedMany :: [String] -> (String -> String) -- TEMPORARY (#24)
-deleteMixedMany xs = let f = deleteMixedManyT (map T.pack xs) in T.unpack . f . T.pack
+deleteMixedMany :: [T.Text] -> (T.Text -> T.Text)
+deleteMixedMany xs = let xs' = isUniqueList xs in \s -> foldr deleteMixed s xs'
 
 -- Delete multiple substrings from a Text
-deleteManyT :: [T.Text] -> (T.Text -> T.Text)
-deleteManyT xs = let xs' = isUniqueList xs in \s -> foldr deleteT s xs'
+deleteMany :: [T.Text] -> (T.Text -> T.Text)
+deleteMany xs = let xs' = isUniqueList xs in \s -> foldr delete s xs'
 
-deleteMany :: [String] -> (String -> String) -- TEMPORARY (#24)
-deleteMany xs = let f = deleteManyT (map T.pack xs) in T.unpack . f . T.pack
-
-kvLookup :: String -> [(String, String)] -> String
+kvLookup :: T.Text -> [(T.Text, T.Text)] -> T.Text
 kvLookup key xs = fromMaybe "" (lookup key xs)
 
-kvLookupT :: T.Text -> [(T.Text, T.Text)] -> T.Text
-kvLookupT key xs = fromMaybe "" (lookup key xs)
-
-kvDOI :: [(String,String)] -> String
+kvDOI :: [(T.Text,T.Text)] -> T.Text
 kvDOI = kvLookup "doi"
-
-kvDOIT :: [(T.Text,T.Text)] -> T.Text
-kvDOIT = kvLookupT "doi"
 
 replaceExact :: Eq a => [(a, a)] -> [a] -> [a]
 replaceExact assoc xs = [fromMaybe x (lookup x assoc) | x <- xs]
@@ -873,6 +828,7 @@ escapeUnicode = T.pack . escapeURIString isUnescapedInURI . T.unpack
 -- However, these helpers do not need `setLike` because `any` is already order-independent:
 -- no caller can observe the list order through the Bool result.
 -- Config lists passed in should already be wrapped in `setLike` at their definition site.
+-- (The `String` versions are for `FilePath`s; text uses the `T` ones.)
 anyInfix, anyPrefix, anySuffix :: String -> [String] -> Bool
 anyInfix  p = any (`isInfixOf`  p)
 anyPrefix p = any (`isPrefixOf` p)
@@ -992,8 +948,8 @@ interleave _        _        = []
 --   if it's within the limit. Handles edge cases for short max lengths.
 --
 --   This is useful for, eg. truncating titles to fit in a certain column length, like on /index, where titles can't be >30 without risking line-wrapping.
-truncateStringT :: Int -> T.Text -> T.Text
-truncateStringT maxLen string
+truncateString :: Int -> T.Text -> T.Text
+truncateString maxLen string
     | T.null string = error $ "Utils.truncateString called on an empty string; this makes no sense. Truncation length: " ++ show maxLen
     | maxLen < 1 = error $ "Utils.truncateString called with a nonsensical max string length: " ++ show maxLen ++ "; on the string: " ++ show string
     | T.length string <= maxLen = string            -- Already fits
@@ -1006,9 +962,6 @@ truncateStringT maxLen string
         in if T.null prefixSpaced
            then prefix <> "…"                                        -- No suitable space found: hard truncate the prefix
            else T.take (T.length prefixSpaced - 1) string <> "…"     -- truncate just before that last space
-
-truncateString :: Int -> String -> String -- TEMPORARY (#24)
-truncateString maxLen = T.unpack . truncateStringT maxLen . T.pack
 
 -- use Data.Vector to permute a list:
 shuffleList :: [a] -> IO [a]

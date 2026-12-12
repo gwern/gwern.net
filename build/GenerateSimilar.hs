@@ -363,7 +363,7 @@ module GenerateSimilar where
 import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walk)
 
-import qualified Data.Text as T (Text, append, head, intercalate, isPrefixOf, length, lines, null, pack, strip, take, uncons, unlines, unpack, unwords)
+import qualified Data.Text as T (Text, append, head, intercalate, isPrefixOf, length, lines, null, pack, strip, take, uncons, unlines, unpack, unwords, replace)
 import qualified Data.Text.Encoding as TE (decodeLatin1)
 import qualified Data.Text.IO as TIO (hPutStr, readFile)
 
@@ -403,7 +403,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (anyPrefixT, deleteManyT, differenceOrd, kvDOIT, printRed, replaceT, safeHtmlWriterOptions, sedT, simplifiedDoc, simplifiedString, trimT, writeUpdatedFile, printGreen)
+import Utils (anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -566,7 +566,7 @@ missingEmbeddings md edb =
 formatDoc :: (Path, MetadataItem) -> T.Text
 formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
   let dateModified = if dtM == "" then "" else "; updated " <> dtM
-      document = replaceT "\n" "\n\n" $ T.unlines
+      document = T.replace "\n" "\n\n" $ T.unlines
         [ (if t == "" then "" else "'" <> t <> "'" <>
              if path == "" || T.head path == '/'
                then " (https://gwern.net" <> path <> ")"
@@ -574,7 +574,7 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
           (if aut == "" || aut == "N/A" then "" else ", by " <> authorsTruncateString aut) <>
           (if dt == "" then "." else " (" <> T.take 4 dt <> dateModified <> ").")
         , if null tags then "" else "Keywords: " <> T.intercalate ", " tags <> "."
-        , deleteManyT ["\n[]\n", "<hr>"] abst
+        , deleteMany ["\n[]\n", "<hr>"] abst
         ]
       parsedEither =
         let parsed = runPure $ readHtml def{readerExtensions = pandocExtensions} document
@@ -629,14 +629,14 @@ embed edb mdb bdb i@(path, _) =
        Just ('/', _) -> new == takeBaseName (T.unpack pold)
        _             -> dehttp (T.pack new) == dehttp pold)
    edb
-  dehttp = deleteManyT ["http://", "https://"]
+  dehttp = deleteMany ["http://", "https://"]
 
 -- | Shell out to static/build/embed.sh for curl + JSON processing.
 oaAPIEmbed :: Path -> T.Text -> IO (T.Text, [Double])
 oaAPIEmbed p doc = do
   let args =
         [ "static/build/embed.sh"
-        , T.unpack $ replaceT "\"" "\\\"" $ replaceT "\n" "\\n" doc
+        , T.unpack $ T.replace "\"" "\\\"" $ T.replace "\n" "\\n" doc
         ]
   (status, stderr, mb) <- runShellCommand "./" Nothing "bash" args
   case status of
@@ -1144,10 +1144,10 @@ generateMatchesWithLinks md linked singleShot p abst matches =
         Just ("", _, _, _, _, _, _) -> []
         Just (_, _, _, _, _, _, "") -> []
         Just (title, _, _, _, kvs, _, _) ->
-          let doi = T.unpack (kvDOIT kvs)
+          let doi = T.unpack (kvDOI kvs)
               doiEscaped = urlEncode doi
               doiQuery = "doi:" ++ doiEscaped
-              title' = simplifiedString (T.unpack title)
+              title' = T.unpack (simplifiedString title)
               titleQuery = urlEncode $ "\"" ++ title' ++ "\""
               query
                 | null title' && not (null doi) = doiQuery
@@ -1417,8 +1417,8 @@ processTitles parentTag blacklistTags a = do
   (status, _, mb) <- runShellCommand "./" Nothing "python3" ["static/build/tagguesser.py", T.unpack a']
   case status of
     ExitFailure err -> printRed "tagguesser.py failed!" >> printRed (show err) >> print a' >> return ""
-    _ -> return $ (last . T.lines . deleteManyT ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
-                   sedT "[a-z0-9]\\) " "" . trimT . T.pack . U.toString) mb
+    _ -> return $ (last . T.lines . deleteMany ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
+                   sed "[a-z0-9]\\) " "" . trim . T.pack . U.toString) mb
 
 withCacheLock :: IO a -> IO a
 withCacheLock = GL.lock

@@ -5,23 +5,24 @@ module Main where
 
 import Control.Monad (unless)
 import Data.List (isInfixOf)
-import Metadata.Format (cleanAbstractsHTMLS)
+import Metadata.Format (cleanAbstractsHTML)
 import Text.HTML.TagSoup (Tag(TagOpen), innerText, parseTags)
-import Typography (typesetHtmlFieldPermanentS)
+import Typography (typesetHtmlFieldPermanent)
+import qualified Data.Text as T (pack, unpack)
 
 main :: IO ()
 main = do
   -- The c82 and LessWrong tooltip was broken by the old global " TeX" rewrite.
   let title = "‘Fancy Euclid’s Elements in TeX’, Slyusarev 2019"
       link = "<p><a href=\"https://habr.com/ru/articles/452520/\" title=\"" ++ title ++ "\">Sergey Slyusarev’s</a></p>"
-      clean = typesetHtmlFieldPermanentS True . cleanAbstractsHTMLS
-  check "cleanup preserves c82/LessWrong title" (attribute "a" "title" (cleanAbstractsHTMLS link) == [title])
+      clean = T.unpack . typesetHtmlFieldPermanent True . cleanAbstractsHTML . T.pack
+  check "cleanup preserves c82/LessWrong title" (attribute "a" "title" (cleanAbstractsHTMLS' link) == [title])
   check "full typography preserves native title text" (attribute "a" "title" (clean link) == [title])
   check "title did not become a logotype attribute" (not $ "data-logotype" `isInfixOf` clean link)
 
   let image = "<img src=\"/images/TeX-LaTeX.png\" alt=\"Use TeX and LaTeX here\" title=\"About LaTeX\">"
       output = clean image
-  check "cleanup preserves image alt" (attribute "img" "alt" (cleanAbstractsHTMLS image) == ["Use TeX and LaTeX here"])
+  check "cleanup preserves image alt" (attribute "img" "alt" (cleanAbstractsHTMLS' image) == ["Use TeX and LaTeX here"])
   check "alt remains plain text" (attribute "img" "alt" output == ["Use TeX and LaTeX here"])
   check "image title remains plain text" (attribute "img" "title" output == ["About LaTeX"])
   check "image path unchanged" (attribute "img" "src" output == ["/images/TeX-LaTeX.png"])
@@ -49,3 +50,7 @@ attribute element key html = [value | TagOpen name attrs <- parseTags html,
 classCount :: String -> String -> Int
 classCount cls html = length [() | TagOpen _ attrs <- parseTags html,
                                   Just classes <- [lookup "class" attrs], cls `elem` words classes]
+
+-- the fixtures are `String`s:
+cleanAbstractsHTMLS' :: String -> String
+cleanAbstractsHTMLS' = T.unpack . cleanAbstractsHTML . T.pack

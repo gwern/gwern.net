@@ -130,7 +130,7 @@ import qualified Control.Monad.Parallel as Par (mapM)
 import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetadata, Path, SizeDB)
 
 import qualified Config.Misc as CM (cd, todayDay)
-import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandocT, safeHtmlWriterOptions)
+import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, archiveDelay, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
 -- | Calculate file size and percentile rank for each entry in the archive database.
@@ -297,7 +297,7 @@ testLinkRewritesHTML = do
   where
     render doc = either (error . show) id $ runPure $ writeHtml5String safeHtmlWriterOptions doc
     renderLink inline = render $ Pandoc nullMeta [Para [inline]]
-    rewriteHTML archiveDB html = fmap render $ walkM (localizeLink archiveDB) $ toPandocT html
+    rewriteHTML archiveDB html = fmap render $ walkM (localizeLink archiveDB) $ toPandoc html
     check (before, expected) = do
       first <- localizeLink db before
       nativeAgain <- localizeLink db first

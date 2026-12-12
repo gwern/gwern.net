@@ -52,7 +52,7 @@ import System.Exit (ExitCode(ExitFailure))
 
 import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
-import Utils (addClass, hasClass, host, intersectOrd, anySuffixT, printRed, anyInfixT, ensure, isURLT)
+import Utils (addClass, hasClass, host, intersectOrd, anySuffixT, printRed, anyInfixT, ensure, isURL)
 import qualified Config.LinkLive as C
 import qualified Config.Misc as CM (userAgent)
 
@@ -156,5 +156,5 @@ linkLiveTestUnits :: [(T.Text,Bool)]
 linkLiveTestUnits = map (\u -> (u,True)) good ++
                     map (\u -> (u,False)) bad
   where good = map (\u -> if "https://" `T.isPrefixOf` u then u else error "LinkLive.linkLiveTestUnits.good.goodLinks: 'http'-only link detected; due to cross-site browser requirements, it is impossible to pop up a HTTP-only web page from the HTTPS Gwern.net pages; therefore this cannot be a 'good link'.")
-          $ ensure "goodLinks" "isURL" isURLT C.goodLinks
-        bad  = ensure "badLinks"  "isURL" isURLT C.badLinks
+          $ ensure "goodLinks" "isURL" isURL C.goodLinks
+        bad  = ensure "badLinks"  "isURL" isURL C.badLinks

@@ -4,11 +4,11 @@ module Config.LinkArchive where
 import Data.Char (isAlphaNum)
 import Data.Maybe (fromMaybe, isJust)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, find, delete)
-import Utils (sed, sedT, anyInfixT, anyPrefixT, anySuffixT, replaceT)
+import Utils (sed, anyInfixT, anyPrefixT, anySuffixT)
 import Network.URI (parseURI, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, URI, URIAuth)
 import Network.HTTP.Types.URI (parseQuery, renderQuery)
 import qualified Data.ByteString.Char8 as C8 (pack, unpack)
-import qualified Data.Text as T (all, head, pack, unpack, Text)
+import qualified Data.Text as T (all, head, pack, unpack, Text, replace)
 import qualified Data.Map.Strict as M (fromList)
 
 import LinkMetadataTypes (ArchiveMetadata, hasHTMLSubstitute)
@@ -37,23 +37,23 @@ isCheapArchive url = f url || f (transformURLsForArchiving url)
 transformURLsForArchiving, -- data-url-archive
   transformURLsForMobile, -- data-href-mobile
   transformURLsForLiveLinking :: T.Text -> T.Text -- data-url-iframe
-transformURLsForArchiving u   = sedT "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/pdf/\\1.pdf\\2"
-                            $ sedT "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/pdf/\\1/\\2.pdf\\3"
-                            $ replaceT "https://openreview.net/forum" "https://openreview.net/pdf"
+transformURLsForArchiving u   = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/pdf/\\1.pdf\\2"
+                            $ sed "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/pdf/\\1/\\2.pdf\\3"
+                            $ T.replace "https://openreview.net/forum" "https://openreview.net/pdf"
                             -- Old Reddit is the preferred browsing & archiving frontend given the death of `i.reddit.com` & `.compact`
-                            $ replaceT "https://www.reddit.com" "https://old.reddit.com"
-                            $ replaceT "https://x.com/" "http://localhost:8081/"
-                            $ sedT "^https://(.*)\\.fandom.com/(.*)$" "https://antifandom.com/\\1/\\2" -- clean Wikia/Fandom frontend
-                            $ sedT "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2" -- <https://en.wikipedia.org/wiki/Help:Using_the_Wayback_Machine#Removing_the_navigational_toolbar>
+                            $ T.replace "https://www.reddit.com" "https://old.reddit.com"
+                            $ T.replace "https://x.com/" "http://localhost:8081/"
+                            $ sed "^https://(.*)\\.fandom.com/(.*)$" "https://antifandom.com/\\1/\\2" -- clean Wikia/Fandom frontend
+                            $ sed "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2" -- <https://en.wikipedia.org/wiki/Help:Using_the_Wayback_Machine#Removing_the_navigational_toolbar>
                             $ transformURItoGW u
 
 -- `data-href-mobile`:
-transformURLsForMobile   u    = sedT "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/html/\\1?fallback=original\\2"
-  $ sedT "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/html/\\1/\\2?fallback=original\\3" -- handle oddities like hep-ph
-  $ replaceT "https://x.com" "https://nitter.net" u
+transformURLsForMobile   u    = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/html/\\1?fallback=original\\2"
+  $ sed "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/html/\\1/\\2?fallback=original\\3" -- handle oddities like hep-ph
+  $ T.replace "https://x.com" "https://nitter.net" u
 
 -- `data-url-iframe`:
- -- replaceT "https://www.reddit.com" "https://old.reddit.com" $ -- Old Reddit is much politer to send people to
+ -- T.replace "https://www.reddit.com" "https://old.reddit.com" $ -- Old Reddit is much politer to send people to
   -- make IA book/item pages pop up nicer in live-links, by enabling JS, so theater-mode works.
 --  $ addAmazonAffiliate
 --  $ addGithubReadme
@@ -62,7 +62,7 @@ transformURLsForLiveLinking u =
        archiveTheater
         $ transformURItoGW
         $ transformWPtoMobileWP
-        $ sedT "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2"
+        $ sed "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2"
         -- have HTML substitutes (not syntax-highlighted versions); see LinkMetadata.isDocumentViewable filetypes
         $ if not (hasHTMLSubstitute u) then u else u <> ".html"
  in if u == urlFinal || T.head urlFinal == '/' || linkLiveP urlFinal then urlFinal
@@ -247,7 +247,7 @@ addAmazonAffiliate l  = if ("www.amazon.com/" `isInfixOf` l) && not ("tag=gwernn
                                         if "?" `isInfixOf` l then l ++ "&tag=gwernnet-20" else l ++ "?tag=gwernnet-20"
                                        else l
 
-addGithubReadme :: String -> String
+addGithubReadme :: T.Text -> T.Text
 addGithubReadme "" = error "LinkArchive.addGithubReadme: passed an empty string!"
 addGithubReadme u  = sed "^(https://github.com/[A-Za-z0-9-]+/[A-Za-z0-9-]+)$" "\\1#readme" u
 

@@ -5,7 +5,7 @@ import Data.List (intercalate)
 import Data.Maybe (fromMaybe)
 import Data.Char (isDigit)
 import System.FilePath (takeBaseName)
-import qualified Data.Text as T (head, isInfixOf, isPrefixOf, null, pack, unpack, Text)
+import qualified Data.Text as T (head, isInfixOf, isPrefixOf, null, pack, unpack, Text, replace)
 import System.Exit (ExitCode(ExitFailure))
 
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
@@ -25,7 +25,7 @@ import Metadata.Date (guessDateFromString, isDate)
 import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint)
 import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean)
 import Typography (typesetHtmlFieldPermanent)
-import Utils (replaceT, anyPrefixT, printGreen, printRed, trimT, deleteT, setLike)
+import Utils (anyPrefixT, printGreen, printRed, trim, delete, setLike)
 import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 
 -- 'new link' handler: if we have never seen a URL before (because it's not in the metadata database), we attempt to parse it or call out to external sources to get metadata on it, and hopefully a complete annotation.
@@ -64,14 +64,14 @@ linkDispatcher _ x = error ("Annotation.linkDispatcher passed a non-Link Inline 
 reformatTitle :: T.Text -> IO T.Text
 reformatTitle t = do
   t' <- processItalicizer t
-  return $ typesetHtmlFieldPermanent True . MF.cleanAbstractsHTML . replaceT " – " "—" . replaceT " - " "—" $ t'
+  return $ typesetHtmlFieldPermanent True . MF.cleanAbstractsHTML . T.replace " – " "—" . T.replace " - " "—" $ t'
 
 linkDispatcherURL :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 linkDispatcherURL md l
   | anyPrefixT l ["/metadata/annotation/backlink/", "/metadata/annotation/similar/", "/doc/www/", "/ref/", "/blog/", "irc://", "mailto:"] =
       return (Left Permanent)
   -- WP is now handled by annotations.js calling the Mobile WP API; we pretty up the title for tags.
-  | "https://en.wikipedia.org/wiki/" `T.isPrefixOf` l = return $ Right (replaceT "https://en.m.wikipedia.org/" "https://en.wikipedia.org/" l,
+  | "https://en.wikipedia.org/wiki/" `T.isPrefixOf` l = return $ Right (T.replace "https://en.m.wikipedia.org/" "https://en.wikipedia.org/" l,
                                                                        (wikipediaURLToTitle l, "", "", "", [], [], ""))
   | "arxiv.org/abs/" `T.isInfixOf` l = arxiv md l
   | "https://openreview.net/forum?id=" `T.isPrefixOf` l || "https://openreview.net/pdf?id=" `T.isPrefixOf` l =
@@ -100,10 +100,10 @@ processItalicizer t =
               (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/italicizer.py", T.unpack t]
               case status of
                 ExitFailure err -> printGreen (intercalate " : " [T.unpack t, ppShow status, ppShow err, ppShow mb]) >> printRed "Italicizer failed!" >> return t
-                _ -> let t' = trimT $ T.pack $ U.toString mb in
+                _ -> let t' = trim $ T.pack $ U.toString mb in
                   -- verify that no change happened other than adding italics:
                   if t' == "\"\"" || t' == ""
-                  || deleteT "<em>" (deleteT "</em>" t') /= t then return t
+                  || delete "<em>" (delete "</em>" t') /= t then return t
                   else return t'
   where whitelist = setLike ["Guys and Dolls", "A critique of pure reason"] :: [T.Text]
 

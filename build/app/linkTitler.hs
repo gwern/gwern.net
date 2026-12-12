@@ -33,7 +33,7 @@ import Data.Char (isPunctuation, isSpace, toLower)
 import qualified Data.Map.Strict as M (lookup, fromListWith, toList)
 import System.Environment (getArgs)
 import qualified Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (append, replace, pack, unpack, Text)
+import qualified Data.Text as T (append, replace, Text, map, filter)
 
 import LinkID (authorsToCite)
 import LinkMetadata (walkAndUpdateLinkMetadata, readLinkMetadataSlow)
@@ -118,8 +118,6 @@ addTitlesToHTML md (path,(title,author,date,dc,kvs,tags,abstract))
 
 -- simplify a title as much as possible to find similar title/anchor pairs to skip rewriting:
 textSimplifier :: T.Text -> T.Text
-textSimplifier = T.pack .
-                 map toLower .
-                 filter (\c -> not (isPunctuation c || isSpace c))  .
-                 deleteMany ["<em>", "</em>", "<sub>", "</sub>", "<sup>", "</sup>", "<strong>", "</strong>", "&#39;"] .
-                 T.unpack
+textSimplifier = T.map toLower .
+                 T.filter (\c -> not (isPunctuation c || isSpace c))  .
+                 deleteMany ["<em>", "</em>", "<sub>", "</sub>", "<sup>", "</sup>", "<strong>", "</strong>", "&#39;"]

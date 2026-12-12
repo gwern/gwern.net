@@ -24,9 +24,9 @@ import Control.Monad (when)
 import qualified Data.Set as S (delete, empty, filter, fromList, toList, insert, map)
 import System.Directory (doesFileExist)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (isInfixOf, isPrefixOf, isSuffixOf, length, pack, unpack, Text)
+import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, unpack, Text)
 import qualified Data.Map.Strict as M (toList, filterWithKey, map, fromListWith)
-import qualified Data.Text.IO as TIO (readFile)
+import qualified Data.Text.IO as TIO (readFile, writeFile)
 import Data.List (sortOn, sort)
 import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nullMeta, Block(Div,Para))
 import System.IO.Unsafe as Unsafe (unsafePerformIO)
@@ -34,27 +34,27 @@ import System.IO.Unsafe as Unsafe (unsafePerformIO)
 import LinkMetadataTypes (Metadata)
 import Typography (typesetHtmlField)
 import LinkBacklink (readBacklinksDB)
-import Utils (host, anyInfixT, safeHtmlWriterOptions, viaText)
+import Utils (host, anyInfixT, safeHtmlWriterOptions)
 import LinkArchive (readArchiveMetadata, localizeLink, ArchiveMetadata)
 import LinkIcon (linkIcon)
 import qualified Config.XOfTheDay as C (siteLinkMin, siteBlackList, minAnnotationAbstractLength, quoteDBPath, quotePath, siteDBPath, sitePath, annotDayDB, annotPath)
 
 type TTDB = [Snippet]
-type Snippet = (String, String, Bool)
+type Snippet = (T.Text, T.Text, Bool)
 
-quoted :: Snippet -> String
+quoted :: Snippet -> T.Text
 quoted (quote,attribution,_) =
-  let quote' = viaText typesetHtmlField quote
-      attribution' = viaText typesetHtmlField attribution
+  let quote' = typesetHtmlField quote
+      attribution' = typesetHtmlField attribution
   in
-    "<div class=\"epigraph quote-of-the-day\">\n<blockquote>" ++
+    "<div class=\"epigraph quote-of-the-day\">\n<blockquote>" <>
     -- allow the quote snippet to override the default <p>-wrapper, eg. to add in a `div.poem` wrapper:
-      (if head quote == '<' then quote' else "<p>" ++ quote'          ++ "</p>") ++
-      (if null attribution  then ""     else "\n<p>—" ++ attribution'  ++ "</p>") ++
+      (if T.head quote == '<'  then quote' else "<p>" <> quote'          <> "</p>") <>
+      (if T.null attribution   then ""     else "\n<p>—" <> attribution'  <> "</p>") <>
     "</blockquote>\n</div>"
 
-sited :: Snippet -> String
-sited (site,name,_) = "<div class=\"site-of-the-day\">\n<blockquote><p><a href=\"" ++ site ++ "\">" ++ viaText typesetHtmlField name ++ "</a></p></blockquote>\n</div>"
+sited :: Snippet -> T.Text
+sited (site,name,_) = "<div class=\"site-of-the-day\">\n<blockquote><p><a href=\"" <> site <> "\">" <> typesetHtmlField name <> "</a></p></blockquote>\n</div>"
 
 readTTDB :: FilePath -> IO TTDB
 readTTDB path = do exists <- doesFileExist path
@@ -63,14 +63,14 @@ readTTDB path = do exists <- doesFileExist path
 writeTTDB :: FilePath -> TTDB -> IO ()
 writeTTDB path = writeFile path . ppShow
 
-writeSnippet :: FilePath -> (Snippet -> String) -> Snippet -> IO ()
-writeSnippet path formatter x = writeFile path (formatter x)
+writeSnippet :: FilePath -> (Snippet -> T.Text) -> Snippet -> IO ()
+writeSnippet path formatter x = TIO.writeFile path (formatter x)
 
-generateSnippetAndWriteTTDB :: FilePath -> FilePath -> (Snippet -> String) -> IO ()
+generateSnippetAndWriteTTDB :: FilePath -> FilePath -> (Snippet -> T.Text) -> IO ()
 generateSnippetAndWriteTTDB dbpath path formatter =
   do dblist <- readTTDB dbpath
      when (null dblist) $ error $ "Fatal error: tuple database " ++ path ++ " is empty?"
-     when (any (\(q,_,_) -> null q) dblist) $ error $ "Fatal error: tuple database has empty first-fields? " ++ show dblist
+     when (any (\(q,_,_) -> T.null q) dblist) $ error $ "Fatal error: tuple database has empty first-fields? " ++ show dblist
      let db = S.fromList dblist
 
      -- get set of usable items, and if there are none, reset the entire set and use that:
@@ -78,7 +78,7 @@ generateSnippetAndWriteTTDB dbpath path formatter =
      let dbReset = if dbUnused /= S.empty then db else S.map snegate db
      let dbUnused' = S.filter (\(_,_,status) -> not status) dbReset
 
-     let snippet = head $ sortOn (\(q, _, _) -> length q) $ S.toList dbUnused' -- take the smallest quote, for symmetry with the annotation being largest (for sites, won't matter how it's sorted, really)
+     let snippet = head $ sortOn (\(q, _, _) -> T.length q) $ S.toList dbUnused' -- take the smallest quote, for symmetry with the annotation being largest (for sites, won't matter how it's sorted, really)
      writeSnippet path formatter snippet
 
      let db'' = S.insert (snegate snippet) $ S.delete snippet dbReset -- update the now-used item
@@ -143,7 +143,7 @@ generateAnnotationOfTheDay md dbpath annotpath formatter =
 -- get suggested prefixes/domains, or one can just look at the domains by `host`:
 sitePrioritize :: IO [T.Text]
 sitePrioritize = do sotdb <- readTTDB C.siteDBPath
-                    let sotdbl = map (\(u,_,_) -> T.pack u) sotdb
+                    let sotdbl = map (\(u,_,_) -> u) sotdb
                     b <- LinkBacklink.readBacklinksDB
                     let b' = M.toList $ M.map length b
                     let b'' = map (\(y,z) -> (host y,z)) $ filter (\(url,_) ->  host url `notElem` C.siteBlackList &&

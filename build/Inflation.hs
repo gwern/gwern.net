@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, nominalToRealInflationAdjusterHTMLS, inflationDollarTestSuite, testInflation, isInflationURL, isInflationLink) where
+module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, inflationDollarTestSuite, testInflation, isInflationURL, isInflationLink) where
 
 -- InflationAdjuster
 -- Author: gwern
@@ -52,12 +52,12 @@ import Data.Time (Day, defaultTimeLocale, diffDays, parseTimeM, toGregorian)
 import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
 import Text.Read (readMaybe)
 import qualified Data.Map.Strict as M (fromList, lookupGE, lookupLE, Map)
-import qualified Data.Text as T (concat, filter, head, init, isInfixOf, isPrefixOf, last, length, pack, take, unpack, tail, Text)
+import qualified Data.Text as T (concat, filter, head, init, isInfixOf, isPrefixOf, last, length, pack, take, unpack, tail, Text, replace)
 
 import qualified Config.Misc as CM (currentYear)
 import Metadata.Format (printDouble)
 import Metadata.Date (isDate)
-import Utils (inlinesToText, replaceT, replaceCheckedT, sedT, toHTML, deleteT, isInflationURL, isInflationLink, tshow, viaText)
+import Utils (inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
 import qualified Config.Inflation as C (cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
 
 -- ad hoc dollar-only string-munging version of `nominalToRealInflationAdjuster`, which attempts to parse out an amount and adjust it to a specified date.
@@ -74,8 +74,8 @@ nominalToRealInflationAdjusterHTML date s
   -- All OK; start adjusting:
   | otherwise =
                let year = "$" <> T.take 4 date
-                   amount = sedT "^(.*),$" "\\1" $ -- delete trailing commas which are not part of the number: eg. 'For $1, you can buy it now!'
-                            sedT "^.*(\\$[1-9][0-9,.]*).*$" "\\1" s
+                   amount = sed "^(.*),$" "\\1" $ -- delete trailing commas which are not part of the number: eg. 'For $1, you can buy it now!'
+                            sed "^.*(\\$[1-9][0-9,.]*).*$" "\\1" s
                    inflated = nominalToRealInflationAdjuster $ Link nullAttr [Str amount] (year, "")
                    inflatedString = T.pack (Utils.toHTML inflated)
                in if amount == inflatedString then s else replaceCheckedT amount inflatedString s -- NOTE: `replace`/`replaceChecked` requires the arguments to be different to avoid bugs, so we must guarantee that we do not attempt to run an identity transform; and we ensure that the replacement happened.
@@ -153,7 +153,7 @@ dollarAdjuster currentyear l@(Link _ text (oldYears, _))
                ("title", T.concat ["Inflation-adjusted US dollar: from nominal $", oldDollarString', " in ", oldYear, " → real $", adjustedDollarString, " in ", tshow currentyear]) ])
         -- [Str ("$" ++ oldDollarString), Subscript [Str oldYear, Superscript [Str ("$"++adjustedDollarString)]]]
         [Str ("$" <> adjustedDollarString),  Span ("",["subsup"],[]) [Superscript [Str $ "$" <> oldDollarString'], Subscript [Str oldYear]]]
-    where text' = deleteT " " $ replaceT " " "," $ inlinesToText text
+    where text' = delete " " $ T.replace " " "," $ inlinesToText text
           -- oldYear = '$1970' → '1970'
           oldYear = if T.length oldYears /= 5 || T.head oldYears /= '$' then error (show l) else T.tail oldYears
           -- '$50.50' → '50.50'; '$50.50k' → '50500.0'; '$50.50m' → 5.05e7; '$50.50b' → 5.05e10; '$50.50t' → 5.05e13
@@ -232,8 +232,3 @@ nominalBitcoinQuote quotes date = case (M.lookupLE date quotes, M.lookupGE date 
   (Just (_, lo), Nothing) -> lo
   (Nothing, Just (_, hi)) -> hi
   (Nothing, Nothing) -> error "Inflation: empty bitcoin quote table"
-
--- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
--- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
-nominalToRealInflationAdjusterHTMLS :: String -> String -> String
-nominalToRealInflationAdjusterHTMLS date = viaText (nominalToRealInflationAdjusterHTML (T.pack date))

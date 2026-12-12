@@ -9,13 +9,13 @@ import Data.Aeson (eitherDecode, FromJSON)
 import Data.FileStore.Utils (runShellCommand)
 import GHC.Generics (Generic)
 import qualified Data.ByteString.Lazy as BL (length, concat)
-import qualified Data.Text as T (head, length, null, pack, tail, takeWhile, unpack, Text)
+import qualified Data.Text as T (head, length, null, pack, tail, takeWhile, unpack, Text, replace)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
 import Metadata.Format (cleanAbstractsHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
 import Metadata.Author (cleanAuthors)
 import Paragraph (processParagraphizer)
-import Utils (printGreen, printRed, replaceT, trimT)
+import Utils (printGreen, printRed, trim)
 import qualified Config.Misc as C (cd)
 
 pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
@@ -36,19 +36,19 @@ pdf md p = do C.cd
                 do printGreen (show [mbTitle,mbCreator,mbAuthor,mbDate,mbDoi])
                    let titleBase = filterMeta (trimTitle $ cleanAbstractsHTML $ T.pack $ U.toString mbTitle)
                    let title = titleBase <> (if T.null pageNumber' || T.null titleBase then "" else " § pg" <> pageNumber')
-                   let edoi = trimT $ T.pack $ U.toString mbDoi
+                   let edoi = trim $ T.pack $ U.toString mbDoi
                    let edoi' = if T.null edoi then "" else processDOI edoi
                    let edoi'' = if T.null edoi' then [] else [("doi", edoi')]
                    -- PDFs have both a 'Creator' and 'Author' metadata field sometimes. Usually Creator refers to the (single) person who created the specific PDF file in question, and Author refers to the (often many) authors of the content; however, sometimes PDFs will reverse it: 'Author' means the PDF-maker and 'Creators' the writers. If the 'Creator' field is longer than the 'Author' field, then it's a reversed PDF and we want to use that field instead of omitting possibly scores of authors from our annotation.
                    let ecreator = filterMeta $ T.pack $ U.toString mbCreator
                    let eauthor' = filterMeta $ T.pack $ U.toString mbAuthor
-                   let author = cleanAbstractsHTML $ cleanAuthors $ trimT $ if T.length eauthor' > T.length ecreator then eauthor' else ecreator
+                   let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator then eauthor' else ecreator
                    let ts = [] -- TODO: replace with ML call to infer tags
                    printGreen $ "PDF: " ++ T.unpack p ++" DOI: " ++ T.unpack edoi'
                    at <- fmap (fromMaybe "") $ doi2Abstract md edoi'
                    let date = T.pack $ U.toString mbDate
                    if not (T.null (title <> author <> date <> edoi')) then
-                     return $ Right (p, (title, author, trimT $ replaceT ":" "-" date, "", edoi'', ts, at))
+                     return $ Right (p, (title, author, trim $ T.replace ":" "-" date, "", edoi'', ts, at))
                      else
                      return (Left Permanent)
               else printRed "PDF annotation failed, insufficient data or unreadable file; exiftool returned: " >> putStrLn ("title/author/date: " ++ show mbTitle ++ " ; DOI: " ++ show mbDoi) >> return (Left Permanent)

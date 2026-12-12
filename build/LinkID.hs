@@ -26,7 +26,7 @@ import qualified Data.Aeson.Key as Key (fromText)
 
 import Metadata.Date (isDate)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import Utils (replaceT, replaceManyT, deleteManyT, sedManyT, trimT, deleteT, simplifiedHtmlToStringT, tshow, writeUpdatedFile)
+import Utils (replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
 import qualified Config.LinkID as C (linkIDOverrides)
 
@@ -114,20 +114,20 @@ generateIDWithOrigin md url author date
   url' :: T.Text
   -- The bare hostname and trailing-slash homepage have the same local path.
   -- Preserve the existing homepage ID instead of taking head of an empty slug.
-  url' = let local = deleteT "https://gwern.net" url in if T.null local then "/" else local
+  url' = let local = delete "https://gwern.net" url in if T.null local then "/" else local
   blacklistIDs result@(i,_) = if i `notElem` (["9jvwHKDX","CgaXg9w7","CrWYuUGd","J4QE_Ni0","NOJxosKS","Nt-HgfVu","TdyKOIAM","YffqVj7A","abojh9Co","dF10QFII","jJtPk-Ln","kM7gdAh1","krywxZcd","vpFpfPxe","zVk76M9i"]::[T.Text]) then result else error ("LinkID.generateID.blacklistIDs: forbidden ID generated! Inputs were: " ++ show [url, author, date]) -- indicate interwiki or inflation gone wrong
   generateID' :: (T.Text, IDOrigin)
   generateID'
     | T.head url' `elem` ['!', '$', '₿'] = error $ "LinkID.generateID.generateID': invalid pseudo-URL passed in. Inputs were: "  ++ show [url, author, date]
     -- is it a /blog/ self-post? If so, we can infer the ID immediately from the slug, avoiding needing to add a manual ID to its annotation, reducing friction; eg. '/blog/2025/large-files' → 'gwern-2025-large-files'
-    | "/blog/2" `T.isPrefixOf` url' = (T.pack CM.authorL <> "-" <> replaceManyT [("/", "-"), ("#", "--")] (deleteT "/blog/" url'), NonFallbackID)
+    | "/blog/2" `T.isPrefixOf` url' = (T.pack CM.authorL <> "-" <> replaceMany [("/", "-"), ("#", "--")] (delete "/blog/" url'), NonFallbackID)
   -- indexes or tag-directories shouldn't be cited as they would be often linked many times on a page due to transcludes:
   -- | ("https://gwern.net" `isPrefixOf` url || "/" `isPrefixOf` url) && ("/index" `isSuffixOf` url) = ""
   -- eg. '/face' = '#gwern-face'; `generateID "https://gwern.net/font" "Gwern Branwen" "2021-01-01"` → "gwern-font" (since we are using the short URL/slug, we don't need a year/date to disambiguate, and those are often meaningless on Gwern.net anyway).
   -- NOTE: we have hitherto not set IDs on *section* or *anchor* links like '/improvement#microsoft'. Those got no ID, because no authorship metadata is available (unless metadata had been manually added via an annotation for that URL specifically). If we *assume*, no contrary metadata being available, that they were written by me, then they would get an ID like 'gwern-improvement-microsoft'. (Tacking on the hash to the baseline ID of '/improvement' → 'gwern-improvement'.)
     | ("Gwern Branwen" == author || "gwern" == author || "Gwern" == author || "" == author) &&
       (("/" `T.isPrefixOf` url') && T.all (/= '.') url' && not ("/index" `T.isInfixOf` url'))
-    = (trimT $ replaceManyT [(".", "-"), ("/", "-"), ("#", "--"), ("'", ""), ("https://", "")] $ T.map toLower $ "gwern-" <> T.tail url', NonFallbackID)
+    = (trim $ replaceMany [(".", "-"), ("/", "-"), ("#", "--"), ("'", ""), ("https://", "")] $ T.map toLower $ "gwern-" <> T.tail url', NonFallbackID)
     -- skip the ubiquitous WP links: I don't repeat WP refs, and the identical author/dates impedes easy cites/links anyway (forcing use of hashes).
     -- | "https://en.wikipedia.org/wiki/" `isPrefixOf` url = ""
     | "#" `T.isPrefixOf` url = ("", NonFallbackID) -- HACK/TODO: skip self-links: often there's a bunch of them because we may repeatedly refer to a particular section on a page (is this safe? do we actually need self-links to have unique IDs per use?)
@@ -140,9 +140,9 @@ authorsToCite :: Path -> T.Text -> T.Text -> T.Text
 authorsToCite url author date =
   let year = if date=="" then tshow CM.currentYear else T.take 4 date -- YYYY-MM-DD
       surname = T.filter (\c -> isAlphaNum c || isPunctuation c) . T.takeWhileEnd (/=' ')
-      authors = (\a -> if T.null a then [] else map (T.takeWhile (/= '#')) (T.splitOn ", " a)) $ sedManyT [(" \\([A-Za-z ]+\\)", ""), (" \\[[A-Za-z ]+\\]", "")] author -- affiliations like "Schizophrenia Working Group of the Psychiatric Genomics Consortium (PGC), Stephan Foo" or "Foo Bar (Atlas Obscura)" or /doc/math/humor/lion-hunting/1976-barrington.pdf's "John Barrington [Ian Stewart]" (the former is a pseudonym) would break the later string-munging & eventually the HTML
+      authors = (\a -> if T.null a then [] else map (T.takeWhile (/= '#')) (T.splitOn ", " a)) $ sedMany [(" \\([A-Za-z ]+\\)", ""), (" \\[[A-Za-z ]+\\]", "")] author -- affiliations like "Schizophrenia Working Group of the Psychiatric Genomics Consortium (PGC), Stephan Foo" or "Foo Bar (Atlas Obscura)" or /doc/math/humor/lion-hunting/1976-barrington.pdf's "John Barrington [Ian Stewart]" (the former is a pseudonym) would break the later string-munging & eventually the HTML
       authorCount = length authors
-      firstAuthorSurname = if authorCount==0 then "" else surname $ deleteManyT [" Senior", " Junior"] $ simplifiedHtmlToStringT $ head authors -- 'John Smith Junior 2020' is a weird cite if it turns into 'Junior 2020'! easiest fix is to just delete it, so as to get the expected 'Smith 2020'.
+      firstAuthorSurname = if authorCount==0 then "" else surname $ deleteMany [" Senior", " Junior"] $ simplifiedHtmlToString $ head authors -- 'John Smith Junior 2020' is a weird cite if it turns into 'Junior 2020'! easiest fix is to just delete it, so as to get the expected 'Smith 2020'.
   in
        if authorCount == 0 then "" else
            let
@@ -151,7 +151,7 @@ authorsToCite url author date =
              extension = if not ("#page=" `T.isInfixOf` url) then "" else
                            " (" <> T.pack (drop 1 (map (\c -> if isAlphaNum c then c else ' ') $ uriFragment $ fromJust $ parseURIReference $ T.unpack url)) <> ")"
              -- handle cases like '/doc/statistics/peer-review/1975-johnson.pdf' vs '/doc/statistics/peer-review/1975-johnson-2.pdf'
-             suffix' = (let suffix = sedManyT [("^/doc/.*-([0-9][0-9]?)\\.[a-z]+$", "\\1")] url in
+             suffix' = (let suffix = sedMany [("^/doc/.*-([0-9][0-9]?)\\.[a-z]+$", "\\1")] url in
                           -- eg. "/doc/economics/2019-brynjolfsson-3.pdf" → "Brynjolfsson et al 2019c"
                            if suffix == url then "" else T.pack (acronymGenerator !! (((read (T.unpack suffix) :: Int) - 1)`max`0)) ) <> extension
 
@@ -167,7 +167,7 @@ authorsToCite url author date =
      acronymGenerator :: [String]
      acronymGenerator = concatMap (`replicateM` ['a'..'z']) [1..]
 citeToID :: T.Text -> T.Text
-citeToID = T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . T.map toLower . replaceT " " "-" . replaceT " & " "-"
+citeToID = T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . T.map toLower . T.replace " " "-" . T.replace " & " "-"
 
 -- Find ambiguous link IDs and print provisional '-n' suggestions. These are not applied or checked against unrelated IDs: curate meaningful, globally unique GTX IDs instead (see field 6 of the GTX format documentation in GTX.hs; the MoS has no section on link IDs).
 getDisambiguatedPairs :: Metadata -> [(Path, T.Text)]

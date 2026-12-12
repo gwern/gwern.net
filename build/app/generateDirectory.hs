@@ -37,7 +37,7 @@ import LinkBacklink (getLinkBibLinkCheck)
 import Query (extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
-import Utils (differenceOrd, inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandocT, anySuffix, delete, anyInfixT)
+import Utils (differenceOrd, inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
@@ -52,7 +52,7 @@ main = do C.cd
           let fast = dirs == ["--fast"] -- skip all regular directories (ie. do only 'newest')
 
           let newestp = any ("newest" `isInfixOf`) dirs
-          let dirs' = filter (\d -> d/="doc/newest/" && d/="blog/") $ sort $ map (\dir -> sed "/index$" "" $ delete "/index.md" $ replace "//" "/" ((if "./" `isPrefixOf` dir then drop 2 dir else dir) ++ "/")) dirs
+          let dirs' = filter (\d -> d/="doc/newest/" && d/="blog/") $ sort $ map (\dir -> sedS "/index$" "" $ deleteS "/index.md" $ replace "//" "/" ((if "./" `isPrefixOf` dir then drop 2 dir else dir) ++ "/")) dirs
 
           meta <- readLinkMetadataSlow
           am <- readArchiveMetadata
@@ -77,6 +77,12 @@ main = do C.cd
               (Par.mapM_ (generateDirectoryIndexed getLinkBibLinkCheck False am meta ldb sortDB index dirs'))
               dirChunks
 
+-- Directory & file names are `FilePath`s, hence `String` versions of two `Utils` helpers:
+deleteS :: String -> String -> String
+deleteS x = replace x ""
+sedS :: String -> String -> String -> String
+sedS before after = T.unpack . sed (T.pack before) (T.pack after) . T.pack
+
 generateDirectory :: Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
 generateDirectory = generateDirectoryWith getLinkBibLinkCheck
 
@@ -89,7 +95,7 @@ generateDirectoryIndexed :: (Path -> IO (FilePath, FilePath)) -> Bool -> Archive
 generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir'' = do
 
   -- remove the tag for *this* directory; it is redundant to display 'cat/psychology/drug/catnip' on every doc/link inside '/doc/cat/psychology/drug/catnip/index.md', after all.
-  let tagSelf = if dir'' == "doc/" then "" else init $ delete "doc/" dir'' -- "doc/cat/psychology/drug/catnip/" → 'cat/psychology/drug/catnip'
+  let tagSelf = if dir'' == "doc/" then "" else init $ deleteS "doc/" dir'' -- "doc/cat/psychology/drug/catnip/" → 'cat/psychology/drug/catnip'
 
   -- for the arabesque navbar 'previous'/'next', we want to fill more useful than the default values, but also not be too redundant with the up/sideways/downwards tag-directory links; so we pass in the (lexicographically) sorted list of all tag-directories being created this run, and try to provide previous/next links to the 'previous' and the 'next' directory, which may be a parent, sibling, or nothing at all.
   -- so eg. /doc/cryonics/index will point to `previous: /doc/crime/terrorism/index \n next: /doc/cs/index`
@@ -162,13 +168,13 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   -- take the first image as the 'thumbnail', and preserve any caption/alt text and use as 'thumbnail-text'
   let imageFirst = take 1 $ filter safeSVGNot $ -- SVGs break as page thumbnails in many previews, so we exclude them
         concatMap (\(p,(_,_,_,_,_,_,abstract),_) ->
-                     if isImageFilename (T.unpack p) then [Image nullAttr [] (p,"")] else extractImages $ toPandocT abstract) $ sortByDateModified $ linksSelf ++ links
+                     if isImageFilename (T.unpack p) then [Image nullAttr [] (p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
 
   let thumbnailPath = if null imageFirst then [] else T.unpack (safeImageExtractURL (head imageFirst))
   let thumbnail = if null imageFirst then "" else "thumbnail: " ++ thumbnailPath
   when (thumbnailPath /= "" && head thumbnailPath /= '/') $
     error $ "generateDirectory.hs.generateDirectory.thumbnail: invalid thumbnail path: " ++ show thumbnailPath ++ "; directory was: " ++ show dir''
-  let thumbnailText = delete "fig:" $ if null imageFirst then "" else "thumbnail-text: '" ++ replace "'" "''" (T.unpack (safeImageExtractCaption (head imageFirst))) ++ "'"
+  let thumbnailText = deleteS "fig:" $ if null imageFirst then "" else "thumbnail-text: '" ++ replace "'" "''" (T.unpack (safeImageExtractCaption (head imageFirst))) ++ "'"
   let thumbnailCSS = if null thumbnail then "" else "thumbnail-css: \"outline\"" -- the thumbnails of tag-directories are usually screenshots of graphs/figures/software, so we will default to `.outline` for them
 
   let dates = getDatesModified (linksSelf ++ linksAll)
@@ -279,7 +285,7 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
 generateYAMLHeader :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> String -> String -> (Int,Int,Int) -> String -> String -> String -> String
 generateYAMLHeader current parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
   = unlines $ filter (not . null) [ "---"
-             , "title: '‘" ++ (if d=="" then "docs" else T.unpack (abbreviateTag (T.pack (delete "doc/" d)))) ++ "’ "++directoryType++"'" -- using double quotes is tricky because sometimes we substitute in complex formatting using <span>s.
+             , "title: '‘" ++ (if d=="" then "docs" else T.unpack (abbreviateTag (T.pack (deleteS "doc/" d)))) ++ "’ "++directoryType++"'" -- using double quotes is tricky because sometimes we substitute in complex formatting using <span>s.
              , "description: \"Bibliography for "++directoryType++" <code>" ++ (if d=="" then "docs" else d) ++ "</code>, most recent first: " ++
               (if directoryN == 0 then ""  else show directoryN ++ " <a class='icon-not' href='/doc/" ++ (if d=="" then "" else d++"/") ++ "index#see-alsos'>related tag" ++ pl directoryN ++ "</a>") ++
               (if annotationN == 0 then "" else (if directoryN==0 then "" else ", ") ++ show annotationN ++ " <a class='icon-not' href='/doc/" ++ d ++ "/index#links'>annotation" ++ pl annotationN ++ "</a>") ++
@@ -308,7 +314,7 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
 listFiles :: (Path -> IO (FilePath, FilePath)) -> Metadata -> [FilePath] -> IO [(Path,MetadataItem,FilePath)]
 listFiles linkBibLookup m direntries' = do
                    files <- filterM (doesFileExist . tail) direntries'
-                   let files'          = (sort . filter (\f -> not $ anySuffix f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (sed "\\.md$" "") . filter ('#' `notElem`)) files
+                   let files'          = (sort . filter (\f -> not $ anySuffix f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (sedS "\\.md$" "") . filter ('#' `notElem`)) files
                    let fileAnnotationsMi = map (lookupFallback m . T.pack) files'
                    -- NOTE: files may be annotated only under a hash, eg. '/doc/ai/scaling/hardware/2021-norrie.pdf#google'; so we can't look for their backlinks/similar-links under '/doc/ai/scaling/hardware/2021-norrie.pdf', but we ask 'lookupFallback' for the best reference; 'lookupFallback' will tell us that '/doc/ai/scaling/hardware/2021-norrie.pdf' → `('/doc/ai/scaling/hardware/2021-norrie.pdf#google',_)`. This is also true of PDF page-anchors.
                    linkbiblios  <- mapM (fmap snd . linkBibLookup . fst) fileAnnotationsMi
@@ -322,7 +328,7 @@ listFiles linkBibLookup m direntries' = do
 -- Only immediate files are covered there; sibling prefixes and explicitly tagged descendants must remain.
 listTagged :: (Path -> IO (FilePath, FilePath)) -> Bool -> Metadata -> FilePath -> IO [(Path,MetadataItem,FilePath)]
 listTagged linkBibLookup newestp m dir = if not ("doc/" `isPrefixOf` dir) then return [] else
-                   let dirTag = delete "doc/" dir in
+                   let dirTag = deleteS "doc/" dir in
                      let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> takeDirectory (takeWhile (/='#') (T.unpack u)) /= ("/" ++ dir) && T.pack dirTag `elem` tgs) m in -- O(n) OK: 1 item's tags
                        do let files = nubOrd $ map truncateAnchors $ M.keys tagged
                           linkbiblios  <- mapM (fmap snd . linkBibLookup) files
@@ -360,7 +366,7 @@ generateDirectoryItems parent current ds =
        generateDirectoryItem :: FilePath -> [Block]
        -- arrow symbolism: subdirectories are 'down' (prefix because it's 'inside'), while the parent directory is 'up' (handled above); cross-linked directories (due to tags) are then 'out and to the right' (suffix because it's 'across')
        generateDirectoryItem d = let downP = directoryPrefixDown current d
-                                     nameShort = T.pack $ delete "/doc/" $ takeDirectory d
+                                     nameShort = T.pack $ deleteS "/doc/" $ takeDirectory d
                                      (nameDisplayed,parenthetical) = if parent == Just "/index" then abbreviateTagLongForm nameShort else (abbreviateTag nameShort, [])
                                  in
                                    [Para (Link ("",

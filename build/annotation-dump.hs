@@ -12,9 +12,9 @@ import Data.Text.IO as TIO (getContents, putStrLn)
 import qualified Config.Misc as C (root)
 import LinkID (authorsToCite, generateURL)
 import LinkMetadata (sortItemPathDate)
-import GTX (readGTXSlow)
+import GTX (parChunksDeep, readGTXSlow)
 import LinkMetadataTypes (Metadata, MetadataItem, MetadataList, Path)
-import Utils (anyInfixT, replaceT, sedT, tshow)
+import Utils (anyInfixT, tshow)
 import Metadata.Author (authorsTruncateString)
 import Tags (validateTagsSyntax)
 
@@ -27,7 +27,8 @@ main = do -- for hand created definitions, to be saved; since it's handwritten a
           let incompleteDB = M.union (M.fromList me) $ M.union (M.fromList full) $ M.union (M.fromList half) (M.fromList auto)
           let finalDB = M.union (M.fromList $ blacklist "m" me) $ M.union (M.fromList $ blacklist "f" full) $ M.union (M.fromList $ blacklist "h" half) (M.fromList $ blacklist "a" auto)
           let final = sortItemPathDate $ M.toList finalDB
-          let finalSingleLine = map (toSingleLine incompleteDB) final
+          -- formatting a line costs ~0.3ms (citation & ID generation), ×40k lines; the lines are independent, so format them in parallel chunks:
+          let finalSingleLine = parChunksDeep 256 $ map (toSingleLine incompleteDB) final
 
           stdin <- fmap (nubOrd . T.lines) TIO.getContents
           if null stdin then TIO.putStrLn (T.unlines finalSingleLine)
@@ -56,7 +57,7 @@ toSingleLine md x@(f,(mi@(b,c,d,_,_,tags,abst),label)) = T.intercalate "; "
      "\x1b[35m\""<>b<>"\"\x1b[0m",
      " (" <> authors <> ")",
      d,
-     sedT " +" " " $ replaceT "\n" " " abst] ++
+     squeezeSpaces abst] ++
     (let url = generateURL md f mi in if T.null url then [] else ["\x1b[32m "<>url<>"\x1b[0m"])
   )
   where authorsShort = authorsTruncateString c
@@ -66,3 +67,16 @@ toSingleLine md x@(f,(mi@(b,c,d,_,_,tags,abst),label)) = T.intercalate "; "
                   | "https://" `T.isPrefixOf` f = "https"
                   | otherwise = "http"
 
+-- Put an abstract on 1 line: newlines become spaces, and every run of spaces becomes 1 space.
+-- Equivalent to `sed " +" " " . T.replace "\n" " "`, but that regexp was run over all ~50MB of abstracts & was most of the
+-- runtime of formatting; plain `Text` search for the (rare) double-spaces is >10× faster.
+squeezeSpaces :: T.Text -> T.Text
+squeezeSpaces t = case T.splitOn "  " (T.map (\c -> if c == '\n' then ' ' else c) t) of
+                    []     -> ""
+                    [p]    -> p -- no run of spaces anywhere: the common case
+                    (p:ps) -> T.concat (p : go ps)
+  where -- each piece followed a double-space, and may begin with the rest of that run of spaces (or be nothing but it):
+        go :: [T.Text] -> [T.Text]
+        go []     = []
+        go [q]    = [" ", T.dropWhile (==' ') q] -- the last piece is kept even if empty: a run at the very end still becomes 1 space
+        go (q:qs) = let q' = T.dropWhile (==' ') q in if T.null q' then go qs else " " : q' : go qs

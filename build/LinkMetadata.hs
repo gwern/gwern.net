@@ -53,7 +53,7 @@ import Query (extractLinksInlines)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced) -- authorsInitialize,
 import Metadata.Date (dateTruncateBad, isDate)
-import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, replaceT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOIT, deleteT, safeGetFileSize, calculateSizeToPercentileMap, kvLookupT)
+import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
@@ -256,7 +256,7 @@ readLinkMetadataAndCheck = do
              -- - the key-value list can be empty, but any entries must have non-empty string keys & values
              -- CHECK FULL-ONLY
              let urlsC = map fst full
-             let normalizedUrlsC = map (deleteT "https://" . deleteT "http://") urlsC
+             let normalizedUrlsC = map (delete "https://" . delete "http://") urlsC
              when (length (nubOrd (sort normalizedUrlsC)) /=  length normalizedUrlsC) $ error $ "me/full.gtx: Duplicate URLs! " ++ T.unpack (T.unlines (normalizedUrlsC \\ nubOrd normalizedUrlsC)) -- O(n) OK: error path only
 
              let tagsAllC = Set.fromList $ concatMap (\(_,(_,_,_,_,_,ts,_)) -> ts) full
@@ -297,13 +297,13 @@ readLinkMetadataAndCheck = do
              let finalL = M.toList final
 
              -- CHECK ALL (FULL+HALF+AUTO):
-             let badDoisDash = filter (\(_,(_,_,_,_,kvs,_,_)) -> anyInfixT (kvDOIT kvs) C.badDOISubstrings) finalL
+             let badDoisDash = filter (\(_,(_,_,_,_,kvs,_,_)) -> anyInfixT (kvDOI kvs) C.badDOISubstrings) finalL
              unless (null badDoisDash) $ error $ "GTXes: Bad DOIs (invalid punctuation in DOI): " ++ show badDoisDash
              -- about the only requirement for DOIs, aside from being made of graphical Unicode characters (which includes spaces <https://www.compart.com/en/unicode/category/Zs>!), is that they contain one '/':
              -- <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.3> "The DOI syntax shall be made up of a DOI prefix and a DOI suffix separated by a forward slash. There is no defined limit on the length of the DOI name, or of the DOI prefix or DOI suffix. The DOI name is case-insensitive and can incorporate any printable characters from the legal graphic characters of Unicode." <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.1>
              -- Thus far, I have not run into any real DOIs which omit numbers, so we'll include that as a check for accidental tags inserted into the DOI field.
              -- One of the most common errors with DOIs is swapping them for another metadata field like date or tag, so we can check for those. (DOIs may be confused with authors but authors never have a '/' in them and so checking for those handles that case.)
-             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOIT kvs in if doi == "" then False else doi `Set.member` tagsAllC || T.head doi `elem` ['a'..'z'] || T.all (/='/') doi || not (T.any (`elem` ("0123456789" :: String)) doi) || "https" `T.isPrefixOf` doi || isDate doi) finalL -- O(n) OK: 10-character literal
+             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOI kvs in if doi == "" then False else doi `Set.member` tagsAllC || T.head doi `elem` ['a'..'z'] || T.all (/='/') doi || not (T.any (`elem` ("0123456789" :: String)) doi) || "https" `T.isPrefixOf` doi || isDate doi) finalL -- O(n) OK: 10-character literal
              unless (null badDois) $ error $ "GTXes: Invalid DOI (missing mandatory forward slash or a number): " ++ show badDois
 
              -- NOTE: titles can validly begin/end with a forward-slash if they are, say, a subreddit. Titles also often end in colons for Twitter, where it is about an implied attached screenshot or image or retweet. And '+' ends a number of technology-related titles ('Google+', 'DC++', 'C++').
@@ -372,7 +372,7 @@ readLinkMetadataAndCheck = do
              unless (null titlesEmpty) $ error ("Link Annotation Error: missing title despite abstract!" ++ show titlesEmpty)
 
              let tagIsNarrowerThanFilename = M.map (\(title,_,_,_,_,tags,_) -> (title,tags)) $ M.filterWithKey (\f (_,_,_,_,_,tags,_) -> if not ("/doc/" `T.isPrefixOf` f) then False else
-                                                        let fileTag = deleteT "/doc/" $ T.pack $ takeDirectory $ T.unpack f
+                                                        let fileTag = delete "/doc/" $ T.pack $ takeDirectory $ T.unpack f
                                                          in any ((fileTag <> "/") `T.isPrefixOf`) tags) final
              unless (null tagIsNarrowerThanFilename) (printRed "Files whose tags are more specific than their path: " >> printGreen (unlines $ map (\(f',(t',tag')) -> T.unpack t' ++ " : " ++ T.unpack f' ++ " " ++ T.unpack (T.unwords tag')) $ M.toList tagIsNarrowerThanFilename))
 
@@ -394,7 +394,7 @@ readLinkMetadataAndCheck = do
              let badSeeAlsoColumnsUse = M.keys $ M.filterWithKey (\_ (_,_,_,_,_,_,abst) -> let count = T.count "data-embeddingdistance" abst in (count == 1 || count == 2) && "<div class=\"columns\">" `T.isInfixOf` abst ) final
              unless (null badSeeAlsoColumnsUse) (printRed "Remove columns from skimpy See-Also annotations: " >> printGreen (show badSeeAlsoColumnsUse))
 
-             let manualIDs = M.keys $ M.filterWithKey (\_ (_,_,_,_,misc,_,_) -> let i = kvLookupT "id" misc in i/="" && T.head i == '_') final
+             let manualIDs = M.keys $ M.filterWithKey (\_ (_,_,_,_,misc,_,_) -> let i = kvLookup "id" misc in i/="" && T.head i == '_') final
              unless (null manualIDs) (printRed $ "Manual IDs start with an underscore, which is forbidden. Only hash-IDs are allowed to start with an underscore! Bad entries: " ++ show manualIDs)
 
              -- ensure that link IDs are unique, and report ambiguous ones for fixing:
@@ -514,7 +514,7 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
      when (T.takeEnd 3 target == "%20" || T.last target == ' ') $ error $ "URL ends in space? " ++ T.unpack target ++ " (" ++ show x ++ ")"
      -- normalize: convert 'https://gwern.net/doc/foo.pdf' to '/doc/foo.pdf' and './doc/foo.pdf' to '/doc/foo.pdf'
      -- the leading '/' indicates this is a local Gwern.net file
-     let target' = replaceT "https://gwern.net/" "/" target
+     let target' = T.replace "https://gwern.net/" "/" target
      let target'' = if T.head target' == '.' then T.drop 1 target' else target'
 
      -- check local link validity: every local link except tags should exist on-disk:
@@ -736,7 +736,7 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
            linkBibliography = if lb=="" then [] else (if blp=="" && slp=="" && null tags then []
                                                        else [Str ";", Space]) ++ [Span ("", ["link-bibliography"], [])
                                                                                    [Link ("",["aux-links", "link-page", "id-not", "link-bibliography"],[]) [Str "bibliography"] (T.pack lb, "Link-bibliography for this annotation (list of references/sources/links it cites).")]]
-           doi = kvDOIT kvs
+           doi = kvDOI kvs
            values = if doi=="" then [] else [("doi",processDOI doi)]
            link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK: force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
              -- NOTE: 'data-id-ref' is no longer used to provide '/ref/$ID' URLs in popup title-bars due to confusion and bad mobile UX, and currently has no function. I do still want to expose the /ref/ functionality to the reader *somehow*, just don't yet know how...
@@ -847,7 +847,7 @@ isFileViewable f = isLocal f && (anySuffixT f C.fileViewableExtensions || isMedi
 -- annotations, like </face>, often link to specific sections or anchors, like 'I clean the data with [Discriminator Ranking](#discriminator-ranking)'; when transcluded into other pages, these links are broken. But we don't want to rewrite the original abstract as `[Discriminator Ranking](/face#discriminator-ranking)` to make it absolute, because that screws with section-popups/link-icons! So instead, when we write out the body of each annotation inside the link bibliography, while we still know what the original URL was, we traverse it looking for any links starting with '#' and rewrite them to be absolute:
 -- WARNING: because of the usual RawBlock/Inline(HTML) issues, reading with Pandoc doesn't help - it just results in RawInline elements which still need to be parsed somehow. I settled for a braindead string-rewrite; in annotations, there shouldn't be *too* many cases where the href=# pattern shows up without being a div link…
 rewriteAnchors :: Path -> T.Text -> T.Text
-rewriteAnchors f = replaceT "href=\"#" ("href=\"" <> f <> "#")
+rewriteAnchors f = T.replace "href=\"#" ("href=\"" <> f <> "#")
 
 -- find all instances where I link "https://arxiv.org/abs/1410.5401" when it should be "https://arxiv.org/abs/1410.5401#deepmind", where they are inconsistent and the hash matches a whitelist of orgs.
 findDuplicatesURLsByAffiliation :: Metadata -> [(Path, [Path])]

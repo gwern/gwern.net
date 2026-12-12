@@ -17,13 +17,13 @@ import System.IO.Unsafe (unsafePerformIO)
 import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI, trimTitle, processDOIArxiv)
 import Metadata.Author (cleanAuthors)
-import Utils (printRed, printGreen, replace, replaceT, safeHtmlWriterOptions, replaceManyT, sedManyT, inlineMath2Text, deleteT, deleteManyT)
+import Utils (printRed, printGreen, replace, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany)
 import Paragraph (processParagraphizer)
 import qualified Config.Misc as C -- (cd)
 
 arxiv :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak through or are deliberate section/page links
-               let url' = replaceT "https://www.arxiv.org" "https://arxiv.org" $ replaceT "http://" "https://" url
+               let url' = T.replace "https://www.arxiv.org" "https://arxiv.org" $ T.replace "http://" "https://" url
                (status,bs, arxivid) <- arxivDownload url'
                case status of
                  ExitFailure _ -> printRed ("Error: curl API call failed on Arxiv ID: " ++ arxivid ++ "; Result: " ++ show bs) >> return (Left Temporary)
@@ -31,7 +31,7 @@ arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak t
                          let (tags,_) = element "entry" $ parseTags $ U.toString bs
                          -- compile the title string because it may include math (usually a superscript, like "S$^2$-MLP: Spatial-Shift MLP Architecture for Vision" or "RL$^2$" etc.)
                          C.cd -- ensure we are in the right place to enable calling `latex2unicode.py`
-                         let title = deleteT "<p>" $ deleteT "</p>" $ cleanAbstractsHTML $ processArxivAbstract $ trimTitle $ T.pack $ findTxt $ fst $ element "title" tags
+                         let title = delete "<p>" $ delete "</p>" $ cleanAbstractsHTML $ processArxivAbstract $ trimTitle $ T.pack $ findTxt $ fst $ element "title" tags
                          let authors = cleanAuthors $ T.pack $ intercalate ", " $ getAuthorNames tags
                          let published = T.pack $ take 10 $ findTxt $ fst $ element "published" tags -- "2017-12-01T17:13:14Z" → "2017-12-01"
                          -- NOTE: Arxiv used to not provide its own DOIs; that changed in 2022: <https://blog.arxiv.org/2022/02/17/new-arxiv-articles-are-now-automatically-assigned-dois/>; so look for DOI and if not set, try to construct it automatically using their schema `10.48550/arXiv.2202.01037`
@@ -50,8 +50,8 @@ arxivDownload :: Path -> IO (ExitCode, U.ByteString, String)
 arxivDownload url = do
                checkURL url
                let arxivid = T.unpack $ T.takeWhile (/='#') $ if "/pdf/" `T.isInfixOf` url && ".pdf" `T.isSuffixOf` url
-                                 then deleteManyT ["https://arxiv.org/pdf/", ".pdf"] url
-                                 else deleteT "https://arxiv.org/abs/" url
+                                 then deleteMany ["https://arxiv.org/pdf/", ".pdf"] url
+                                 else delete "https://arxiv.org/abs/" url
                -- <https://info.arxiv.org/help/api/user-manual.html#_query_interface>
                (a,c) <- fetch $ "https://export.arxiv.org/api/query?id_list=" ++ arxivid
                if a == ExitSuccess && not (null $ fst $ element "entry" $ parseTags $ U.toString c)
@@ -125,9 +125,9 @@ processArxivAbstract a = let cleaned = runPure $ do
                                      -- if we don't escape dollar signs, it breaks abstracts with dollar amounts like "a $700 GPU"; crude heuristic, if only 1 '$', then it's not being used for LaTeX math (eg. in <https://arxiv.org/abs/2108.05818#tencent>)
                                      -- TODO: the heuristic misses abstracts with ≥2 dollar amounts ("a $700 GPU and a $1,000 CPU"): Pandoc pairs the two '$' and the prose between them ("700 GPU and a ") becomes inline math, which `inlineMath2Text` sends to `latex2unicode.py`; that now repeats non-math input verbatim (whitespace included), so the prose comes out typeset as a math span with both '$' gone. Deciding which '$' are currency needs care, as real math can start with a digit (`$10 \times 5$`).
                                     let dollarSignsN = T.length $ T.filter (=='$') a
-                                    let tex = sedManyT C.arxivAbstractRegexps $
-                                              replaceManyT C.arxivAbstractFixedRewrites
-                                                          $ (if dollarSignsN == 1 then replaceManyT [("$", "\\$")] else id) a
+                                    let tex = sedMany C.arxivAbstractRegexps $
+                                              replaceMany C.arxivAbstractFixedRewrites
+                                                          $ (if dollarSignsN == 1 then replaceMany [("$", "\\$")] else id) a
 
                                     pandoc <- readLaTeX def{ readerExtensions = pandocExtensions } tex
                                       -- NOTE: an Arxiv API abstract can have any of '%', '\%', or '$\%$' in it. All of these are dangerous and potentially breaking downstream LaTeX parsers.
@@ -135,4 +135,4 @@ processArxivAbstract a = let cleaned = runPure $ do
                                     writeHtml5String safeHtmlWriterOptions{writerWrapText=WrapNone, writerHTMLMathMethod = MathJax defaultMathJaxURL} $ walk (unsafePerformIO . inlineMath2Text) pandoc
               in case cleaned of
                  Left e -> error $ " : " ++ ppShow e ++ " : " ++ T.unpack a
-                 Right output -> cleanAbstractsHTML $ replaceManyT C.cleanArxivAbstracts output
+                 Right output -> cleanAbstractsHTML $ replaceMany C.cleanArxivAbstracts output

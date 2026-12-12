@@ -38,7 +38,7 @@ import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Typography (titlecase')
 import Unique (isUniqueList)
-import Utils (writeUpdatedFile, printRed, replaceT, deleteT, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
+import Utils (writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
 prefix, authorID :: String
@@ -149,9 +149,9 @@ annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst)
       thumbnailT  = get "thumbnail-text" ""
   in T.unlines $
        [ "---"
-       , "title: '"              <> replaceT "'" "’" (titlecase' title) <> "'"
+       , "title: '"              <> T.replace "'" "’" (titlecase' title) <> "'"
        , "author: "              <> author
-       , "description: "         <> ("\"" <> replaceT "'" "’" description <> "\"")
+       , "description: "         <> ("\"" <> T.replace "'" "’" description <> "\"")
        ] ++
        (if T.null thumbnail then [] else ["thumbnail: " <> thumbnail]) ++
        (if T.null thumbnailT then [] else ["thumbnail-text: \"" <> thumbnailT <> "\""]) ++
@@ -176,7 +176,7 @@ annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst)
 generateDirectoryBlog :: [(FilePath, Path, MetadataItem)] -> IO ()
 generateDirectoryBlog targets = do
   when (null targets) $ error "generateDirectory.generateDirectoryBlog: no blog entries found! This should be impossible."
-  let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> ("/" <> deleteT ".md" (T.pack fp), mi, origPath)) targets
+  let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> ("/" <> delete ".md" (T.pack fp), mi, origPath)) targets
   when (null sortedPosts) $ error "generateDirectory.generateDirectoryBlog: sortedPosts is empty, processing failed."
 
   let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head sortedPosts
@@ -237,7 +237,7 @@ truncateBlogTitle title
   -- Do not let a permissive HTML parser discard an angle-wrapped URL or an
   -- unfinished tag. Ambiguous fragments are displayed as literal text.
   | not (balancedHTMLFragment $ T.pack title) || any ambiguousName tags =
-      render [TagLeaf (TagText (if length title <= 70 then title else truncateString 70 title))]
+      render [TagLeaf (TagText (if length title <= 70 then title else truncate70 title))]
   | length visible <= 70 && not hasLink = title
   | length visible <= 70 = render tree
   | otherwise = render (snd (takeText (length shortened - 1) tree)) ++ "…"
@@ -253,7 +253,8 @@ truncateBlogTitle title
     ambiguousName (TagOpen name _) = ':' `elem` name
     ambiguousName _ = False
     visible = innerText $ flattenTree original
-    shortened = truncateString 70 visible
+    shortened = truncate70 visible
+    truncate70 = T.unpack . truncateString 70 . T.pack -- (TagSoup trees of a title: `String`)
     hasLink = any isLink $ flattenTree original
     isLink (TagOpen name _) = map toLower name == "a"
     isLink _ = False
@@ -313,7 +314,7 @@ generateDirectoryBlogSimplified items =
                map (\(f, (tle, _, _, _, _, _, _), u) ->
                    [Para [Link ("",["link-modified-recently-not", "icon-not"],[]) -- "link-annotated-not",
                         [RawInline (Format "html") (titlecase' tle)]
-                        ("/" <> deleteT ".md" f, if T.head u == '/' then "" else "Original URL: <" <> u <> ">")]]) items' ++
+                        ("/" <> delete ".md" f, if T.head u == '/' then "" else "Original URL: <" <> u <> ">")]]) items' ++
                 [ [Para [Link ("",["link-modified-recently-not", "link-annotated-not", "icon-not"],[]) [Str "[…]"] ("/blog/index", "Full index of blog entries.")]] ]
                )
              ]

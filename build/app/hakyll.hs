@@ -47,12 +47,12 @@ import LinkBacklink (getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck)
 import LinkMetadata (addPageLinkWalk, readLinkMetadataSlow, writeAnnotationFragments, createAnnotations, hasAnnotationPageWith, addCanPrefetch, annotationSizeDB)
 import LinkMetadataTypes (Metadata, SizeDB, markdownRoute)
 import Tags (tagsToLinksDiv)
-import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTMLS)
-import Utils (wrapInParagraphs, printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, plainHTMLMetadata, preserveHTMLMetadata, inlinesToText, flattenLinksInInlines, delete, toHTML, getMostRecentlyModifiedDir)
+import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
+import Utils (wrapInParagraphs, printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, plainHTMLMetadata, preserveHTMLMetadata, inlinesToText, flattenLinksInInlines, toHTML, getMostRecentlyModifiedDir)
 import Test (testAll)
 import qualified Config.Misc as C (cd, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays, pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, root)
-import Metadata.Date (dateRangeDuration, isDateS, isDatePossibleGwernnetS)
-import qualified Metadata.Author as Author (authorsCanonicalizeS, authorsLinkify, cleanAuthorsS)
+import Metadata.Date (dateRangeDuration, isDate, isDatePossibleGwernnet)
+import qualified Metadata.Author as Author (authorsCanonicalize, authorsLinkify, cleanAuthors)
 import LinkID (writeOutID2URLdb)
 import Blog (writeOutBlogEntries)
 import Utext (rawMarkdown2Utext)
@@ -218,7 +218,7 @@ lookupAuthorCanonical item = do
  case metadataMaybe of
   Nothing -> noResult "no author field"
   Just "" -> noResult "empty author field"
-  Just author -> return $ Author.authorsCanonicalizeS $ Author.cleanAuthorsS author
+  Just author -> return $ T.unpack $ Author.authorsCanonicalize $ Author.cleanAuthors $ T.pack author -- (Hakyll metadata fields: `String`)
 
 authorPlainField :: String -> Context String
 authorPlainField d = field d lookupAuthorCanonical
@@ -235,7 +235,7 @@ authorHTMLField md am indexp d = field d $ \item -> do
   authorPandoc' <- pandocTransform md am indexp authorPandoc
   case runPure $ writeHtml5String safeHtmlWriterOptions authorPandoc' of
    Left e -> error ("Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
-   Right html -> return $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.unpack $ T.strip html
+   Right html -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.strip html
 
 postCtx :: Metadata -> ArchiveMetadata -> String -> String -> Context String
 postCtx md am indexp rts =
@@ -291,7 +291,7 @@ pageBodyClassesField = field "page-body-classes" $ \item -> do
         , cssExtension
         ] ++ [pageCreatedRecentlyClass | pageRecentlyCreated]
   where safeURLClass :: FilePath -> String
-        safeURLClass = map toLower . replace "." "" . replace "/" "-" . delete ".md"
+        safeURLClass = map toLower . replace "." "" . replace "/" "-" . replace ".md" ""
 
 knownImportanceField :: String -> Context String
 knownImportanceField d = field d $ \item -> do
@@ -312,7 +312,7 @@ pageCreatedRecentlyClass = "page-created-recently"
 
 lookupTags :: Metadata -> Item a -> Compiler (Maybe [T.Text])
 lookupTags m item = do
-  let path = "/" ++ delete ".md" (toFilePath $ itemIdentifier item)
+  let path = "/" ++ replace ".md" "" (toFilePath $ itemIdentifier item)
   case M.lookup (T.pack path) m of
     Nothing                 -> return Nothing
     Just (_,_,_,_,_,tags,_) -> return $ Just tags
@@ -345,7 +345,7 @@ notNewsletterOrIndex :: String -> Bool
 notNewsletterOrIndex p = not ("newsletter/" `isInfixOf` p || "index" `isSuffixOf` p)
 
 pageIdentifierToPath :: Item a -> String
-pageIdentifierToPath i = "/" ++ delete "." (delete ".md" (toFilePath (itemIdentifier i)))
+pageIdentifierToPath i = "/" ++ replace "." "" (replace ".md" "" (toFilePath (itemIdentifier i)))
 
 imageDimensionWidth :: String -> Context String
 imageDimensionWidth d = field d $ \item ->
@@ -361,7 +361,7 @@ imageDimensionWidth d = field d $ \item ->
    if d == "thumbnail-width" then return w else return h
 
 escapedTitleField :: String -> Context String
-escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" . delete ".md") . pathField
+escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" . replace ".md" "") . pathField
 
 -- for 'title' metadata, they can have formatting like <em></em> italics; this would break when substituted into <title> or <meta> tags.
 -- So we render a simplified ASCII version of every 'title' field, '$title-plain$', and use that in default.html when we need a non-display
@@ -397,7 +397,7 @@ progressField d d' = field d' $ \item -> do
  metadataMaybe <- getMetadataField (itemIdentifier item) d
  case metadataMaybe of
    Nothing -> noResult ""
-   Just progress -> return $ completionProgressHTMLS progress
+   Just progress -> return $ T.unpack $ completionProgressHTML $ T.pack progress
 
 -- for 'page-created-recently' CSS body switch (eg. disable the recently-modified black-star link highlighting, which is a bad idea if many links on a page are 'new')
 -- $page-created-recently$ → " page-created recently" when the page is ≤ 90 d old, else ""; we always insert this into `default.html`, we just return either a space-prefixed string (so it can be concatenated) or an empty string, and we skip trying to do a conditional at all.
@@ -450,7 +450,7 @@ descField escape d d' = field d' $ \item -> do
                                 return $ T.unpack htmlDesc
                           in case cleanedDesc of
                                Left _          -> noResult "no description field"
-                               Right finalDesc -> return $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] finalDesc
+                               Right finalDesc -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.pack finalDesc
 
 pandocTransform :: Metadata -> ArchiveMetadata -> String -> Pandoc -> IO Pandoc
 pandocTransform md adb indexp' p =
@@ -483,6 +483,8 @@ validateYAMLMetadata :: Hakyll.Metadata -> FilePath -> IO ()
 validateYAMLMetadata hakyllMeta filepath = do
   let getString :: String -> Maybe String
       getString = flip lookupString hakyllMeta
+      plausibleDate :: String -> Bool
+      plausibleDate d = let d' = T.pack d in isDate d' && isDatePossibleGwernnet d'
 
       -- NOTE: unknown field checking not implemented; would require extracting keys from Hakyll.Metadata
 
@@ -511,13 +513,13 @@ validateYAMLMetadata hakyllMeta filepath = do
   -- `created`: YYYY-MM-DD or N/A
   case getString "created" of
     Nothing -> return ()
-    Just created -> unless ((isDateS created && isDatePossibleGwernnetS created) || created == "N/A") $
+    Just created -> unless (plausibleDate created || created == "N/A") $
       error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'created' must be a plausible YYYY-MM-DD, got: " ++ created
 
   -- `modified`: YYYY-MM-DD (optional field)
   case getString "modified" of
     Nothing -> return ()
-    Just modified -> unless ((isDateS modified && isDatePossibleGwernnetS modified) || modified == "N/A") $
+    Just modified -> unless (plausibleDate modified || modified == "N/A") $
       error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'modified' must be a plausible YYYY-MM-DD, got: " ++ modified
 
   -- `status`: enumerated

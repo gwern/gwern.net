@@ -41,7 +41,7 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (differenceOrd, writeUpdatedFile, printRed, toPandocT)
+import Utils (differenceOrd, writeUpdatedFile, printRed, toPandoc)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
@@ -105,7 +105,7 @@ writeLinkBibliographyFragment rebuild am md path file = do
               linksRaw <- case essay of
                 Just base -> extractLinksFromPage base source
                 Nothing -> return $ nubOrd $
-                             extractLinkIDsWith (const True) path $ toPandocT abstract
+                             extractLinkIDsWith (const True) path $ toPandoc abstract
               let links = filter (\(l,_) -> not (isEssaySelfLink essay (T.unpack l) || isInflationURL l)) linksRaw
                   qualifies = length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links)
                               >= C.mininumLinkBibliographyFragment

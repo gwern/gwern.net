@@ -11,7 +11,7 @@
 --    like with blockquotes/lists).
 -- 4. promoting unquoted blocks inside `div.abstract` to blockquotes, so Markdown authors do not
 --    have to manually quote every abstract paragraph.
-module Typography (linebreakingTransform, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline, typesetHtmlFieldS, typesetHtmlFieldPermanentS, titlecaseS, titleWrapS, completionProgressHTMLS) where
+module Typography (linebreakingTransform, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline) where
 
 import Control.Monad.State.Lazy (evalState, get, modify, put, State)
 import Data.Char (isPunctuation, isSpace, toLower, toUpper)
@@ -36,7 +36,7 @@ import Metadata.Date (dateRangeDuration)
 import Metadata.HTMLStructure (closeFigureCaptions)
 import LinkIcon (linkIcon)
 import LinkLive (linkLive)
-import Utils (sedT, replaceManyT, parseRawAllClean, safeHtmlWriterOptions, toHTML, tshow, viaText)
+import Utils (sed, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML, tshow)
 
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.Typography as C (titleCaseTestCases, cycleCount, surnameFalsePositivesWhiteList, dateSuffix, lowercaseUnicode, titlecaseCommonErrors, completionMap)
@@ -221,7 +221,7 @@ citefyInline year x@(Str s) = let rewrite = go s in if [Str s] == rewrite then x
                                      Right (y,_) -> y
                     in
                       if citeYear > year+3 || -- sanity-check the cite year: generally, a citation can't be for more than 2 years ahead: ie on 31 December 2020, a paper may well have an official date anywhere in 2021, but it would be *highly* unusual for it to be pushed all the way out to 2022 (only the most sluggish of periodicals like annual reviews might do that), so ≥2023 *should* be right out. If we have a 'year' bigger than that, it is probably a false positive, eg. 'Atari 2600' is a video game console and not a paper published by Dr. Atari 6 centuries hence.
-                         sedT "^.* & " "" first `elem` C.surnameFalsePositivesWhiteList then -- dates like "January 2020" are false positives, although unfortunately there are real surnames like 'May', where 'May 2020' is just ambiguous and this will have a false negative.
+                         sed "^.* & " "" first `elem` C.surnameFalsePositivesWhiteList then -- dates like "January 2020" are false positives, although unfortunately there are real surnames like 'May', where 'May 2020' is just ambiguous and this will have a false negative.
                         [Str a]
                       else
                         (case T.splitOn fullMatch a of
@@ -407,7 +407,7 @@ titlecase' t = let s  = T.unpack t -- NOTE: `String` up to here: the `titlecase`
 
 -- HACK: repair what the title-casing did to any inline HTML.
 cleanTitlecase :: T.Text -> T.Text
-cleanTitlecase = replaceManyT C.titlecaseCommonErrors . T.replace "Class=" "class=" -- first: the rules all assume a lowercase `class=`
+cleanTitlecase = replaceMany C.titlecaseCommonErrors . T.replace "Class=" "class=" -- first: the rules all assume a lowercase `class=`
 
 capitalizeAfterHyphen :: String -> String -> String
 capitalizeAfterHyphen _ "" = ""
@@ -563,13 +563,3 @@ completionProgressSpan :: T.Text -> T.Text -> Inline
 completionProgressSpan "" s = error $ "Typography.completionProgressSpan: passed empty string as one of two arguments, that should never happen. The non-empty argument was: " ++ show s
 completionProgressSpan n "" = error $ "Typography.completionProgressSpan: passed empty string as one of two arguments, that should never happen. The non-empty argument was: " ++ show n
 completionProgressSpan n s  = Span ("", ["completion-status"], [("progress-percentage", n)]) [Str s]
-
--- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
--- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
-typesetHtmlFieldS, titlecaseS, titleWrapS, completionProgressHTMLS :: String -> String
-typesetHtmlFieldS       = viaText typesetHtmlField
-titlecaseS              = viaText titlecase'
-titleWrapS              = viaText titleWrap
-completionProgressHTMLS = viaText completionProgressHTML
-typesetHtmlFieldPermanentS :: Bool -> String -> String
-typesetHtmlFieldPermanentS permanent = viaText (typesetHtmlFieldPermanent permanent)

@@ -5,12 +5,12 @@ import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Cycle (testInfixRewriteLoops)
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
-import qualified Data.Text as T (any, concat, isInfixOf, unpack, Text)
+import qualified Data.Text as T (any, concat, isInfixOf, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Format (cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
 import Metadata.HTML (mapHTMLText, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
-import Utils (replaceT, sedManyT, tshow)
+import Utils (sedMany, tshow)
 
 main :: IO ()
 main = do
@@ -27,7 +27,7 @@ main = do
     equal ("existing rewrite: " <> before) expected (cleanAbstractsHTML before)
 
   let original = "<p>Registered with <a href=\"https://clinicaltrials.gov/study/NCT03574597\">ClinicalTrials.gov, NCT03574597</a>.</p>"
-      old = sedManyT [(" (NCT[0-9]+)", "<a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>")] original
+      old = sedMany [(" (NCT[0-9]+)", "<a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>")] original
   check "negative control reproduces Lancet nested anchor" ("ClinicalTrials.gov,<a " `T.isInfixOf` old)
   equal "existing ClinicalTrials anchor" original (cleanAbstractsHTML original)
 
@@ -66,7 +66,7 @@ main = do
         , "Trial NCT03574597suffix"
         , "See https://example.org/?x=1&amp;y=2"
         ]
-      autolink = mapHTMLTextOutsideLinks (sedManyT C.htmlAutolinkRegexps)
+      autolink = mapHTMLTextOutsideLinks (sedMany C.htmlAutolinkRegexps)
   forM_ untouched $ \before -> equal ("autolink preserves: " <> before) before (autolink before)
 
   let scannerExamples =
@@ -89,7 +89,7 @@ main = do
         , ("<svg><code/></svg>word", "<svg><code/></svg>WORD")
         ]
   forM_ scannerExamples $ \(before, expected) ->
-    equal ("HTML text scanner: " <> before) expected (mapHTMLText (replaceT "word" "WORD") before)
+    equal ("HTML text scanner: " <> before) expected (mapHTMLText (T.replace "word" "WORD") before)
 
   let notation = "h2SNP ηp2"
       formatted = "<em>h</em><span class=\"subsup\"><sub>SNP</sub><sup>2</sup></span> η<span class=\"subsup\"><sub>p</sub><sup>2</sup></span>"
@@ -124,12 +124,12 @@ main = do
     equal ("native attributes: " <> before) before (cleanAbstractsHTML before)
     equal "native attribute mask roundtrip" before (protectNativeHTMLAttributes [] id before)
   equal "literal data-title does not masquerade as title" "<p data-title='NEW' title='old'>NEW</p>"
-    (protectNativeHTMLAttributes ["old", "NEW"] (replaceT "old" "NEW") "<p data-title='old' title='old'>old</p>")
+    (protectNativeHTMLAttributes ["old", "NEW"] (T.replace "old" "NEW") "<p data-title='old' title='old'>old</p>")
   equal "mask protects original private-use character" "<p title='\xe000 old'>NEW</p>"
-    (protectNativeHTMLAttributes ["old", "NEW"] (replaceT "old" "NEW") "<p title='\xe000 old'>old</p>")
+    (protectNativeHTMLAttributes ["old", "NEW"] (T.replace "old" "NEW") "<p title='\xe000 old'>old</p>")
   equal "malformed suffix is preserved" "NEW <img title='old"
-    (protectNativeHTMLAttributes ["old", "NEW"] (replaceT "old" "NEW") "old <img title='old")
-  let escape = replaceT "'" "&#39;" . replaceT "\"" "&quot;" . replaceT "&" "&amp;"
+    (protectNativeHTMLAttributes ["old", "NEW"] (T.replace "old" "NEW") "old <img title='old")
+  let escape = T.replace "'" "&#39;" . T.replace "\"" "&quot;" . T.replace "&" "&amp;"
       allFixedAttributes = T.concat $ map (\(before, _) -> "<img title=\"" <> escape before <> "\" alt='" <> escape before <> "' src='/x.png'>") C.htmlRewriteFixed
   equal "every configured fixed-rewrite source is protected in native attributes"
     allFixedAttributes (cleanAbstractsHTML allFixedAttributes)

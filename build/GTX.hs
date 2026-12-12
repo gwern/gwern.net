@@ -112,7 +112,7 @@ import Data.List (sort)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (drop, filter, head, last, lines, null, splitOn, pack, strip, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (drop, filter, replace, head, last, lines, null, splitOn, pack, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 
 import Text.Show.Pretty (ppShow)
@@ -124,7 +124,7 @@ import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithD
 import Metadata.Edit (parseNakedKV)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
-import Utils (sedT, printGreen, printRed, replaceT, writeUpdatedFile)
+import Utils (sed, printGreen, printRed, writeUpdatedFile)
 import LinkID (isValidID)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
@@ -172,8 +172,8 @@ readGTXSlow path = do C.cd
                   (reformatTitle t, authorsCanonicalize (cleanAuthors a), guessDateFromLocalSchema u d, dc, sort kvs,
                    uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts allTags' tg) $ pages2Tags u $ tag2TagsWithDefault u (T.unwords ts), s))
            stripUnicodeWhitespace, reformatTitle :: T.Text -> T.Text
-           stripUnicodeWhitespace = replaceT "⁄" "/" . T.filter (not . isSpace)
-           reformatTitle = sedT "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).
+           stripUnicodeWhitespace = T.replace "⁄" "/" . T.filter (not . isSpace)
+           reformatTitle = sed "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).
 
 validateGTXPaths :: FilePath -> MetadataList -> IO ()
 validateGTXPaths source xs =

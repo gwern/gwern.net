@@ -1,7 +1,8 @@
 module Main (main) where
 
 import Control.Monad (forM_, unless)
-import Metadata.Format (cleanAbstractsHTMLS)
+import Metadata.Format (cleanAbstractsHTML)
+import qualified Data.Text as T (pack, unpack)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error ("HTMLParagraphBoundaryTest: " ++ label)
@@ -30,8 +31,12 @@ main = do
         , ("poem stanza separation", "<p>one<br>\n<br>two</p>", "<p>one<br>\n<br>two</p>")
         ]
   forM_ cases $ \(label, input, expected) -> do
-    let actual = cleanAbstractsHTMLS input
+    let actual = clean input
     assert (label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
       (actual == expected)
     assert (label ++ ": cleanup is idempotent")
-      (cleanAbstractsHTMLS actual == actual)
+      (clean actual == actual)
+
+-- the fixtures are `String`s:
+clean :: String -> String
+clean = T.unpack . cleanAbstractsHTML . T.pack

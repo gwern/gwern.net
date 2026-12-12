@@ -36,25 +36,26 @@ import qualified Data.Text as T (head, pack, tail, unpack, Text)
 
 import qualified Config.Misc as C (root)
 import LinkMetadata (annotateLink, readLinkMetadata)
-import Metadata.Format (linkCanonicalizeS)
+import Metadata.Format (linkCanonicalize)
 import GTX (readGTXFast, writeGTX)
 import LinkMetadataTypes (MetadataList, MetadataItem, Path, Failure(Temporary, Permanent))
-import Tags (guessTagFromShortS, listTagsAllS)
+import Tags (guessTagFromShort, listTagsAll)
 import Utils (printGreen, printRed, replace, sed)
 
 main :: IO ()
 main = do
           -- read the regular CLI arguments
-          args <- fmap (map $ (\a -> let a' = if "//"`isPrefixOf`a then tail a else a in if "doc/"`isPrefixOf`a' then "/"++a' else a') . sed "\\.md$" "" . replace C.root "/" . linkCanonicalizeS) getArgs
+          args <- fmap (map $ (\a -> let a' = if "//"`isPrefixOf`a then tail a else a in if "doc/"`isPrefixOf`a' then "/"++a' else a') . T.unpack . sed (T.pack "\\.md$") (T.pack "") . T.pack . replace C.root "/" . T.unpack . linkCanonicalize . T.pack) getArgs -- (CLI arguments: `String`)
 
           when (null args) $ printRed "Error: 0 arguments (need 2)." >> error ""
           when (length args == 1) $ printRed $ "Error: only 1 argument (need ≥2): " >> error (show (head args))
           when ("gwt" `elem` args || "gwtag" `elem` args || "t" `elem` args) $ error "Invalid tag/URL 'gwt'/'gwtag'/'t' detected! Is this entire command malformed? Exiting immediately."
 
           let links = filter (\arg -> " "/= arg && ""/=arg && (head arg == '/' || "http" `isPrefixOf` arg)) args
-          allTags <- listTagsAllS
-          let tags = (map (\t -> if head t == '-' then "-" ++ guessTagFromShortS [] allTags (filter (/=',') $ tail t)
-                                                                                            else guessTagFromShortS [] allTags $ filter (/=',') t) $ -- we store tags comma-separated so sometimes we might leave in a stray tag when copy-pasting
+          allTags <- listTagsAll
+          let guess = T.unpack . guessTagFromShort [] allTags . T.pack
+          let tags = (map (\t -> if head t == '-' then "-" ++ guess (filter (/=',') $ tail t)
+                                                                                            else guess $ filter (/=',') t) $ -- we store tags comma-separated so sometimes we might leave in a stray tag when copy-pasting
                 filter (\t -> t `notElem` links && ("-"++t) `notElem` links) args) :: [String] -- O(n) OK: CLI arguments
 
           when (null tags) $ error ("Error: Forgot tags? " ++ show args)

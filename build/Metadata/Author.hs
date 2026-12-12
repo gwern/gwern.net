@@ -49,7 +49,7 @@ import Network.HTTP (urlEncode)
 import Data.FileStore.Utils (runShellCommand)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata)
-import Utils (frequency, trimT, replaceManyT, sedManyT, printRed, printGreen, fixedPoint, viaText)
+import Utils (frequency, trim, replaceMany, sedMany, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
 import Cycle (testInfixRewriteLoops)
@@ -104,7 +104,7 @@ name2Abbreviations fullName
 
 -- handle initials consistently as period+space-separated; delete titles; delete the occasional final Oxford 'and' cluttering up author lists; does *not* run 'filterMeta', because many junk 'authors' are also valid annotation authors (eg. 'Microsoft')
 cleanAuthors :: T.Text -> T.Text
-cleanAuthors = trimT . replaceManyT CA.cleanAuthorsFixedRewrites . sedManyT CA.cleanAuthorsRegexps
+cleanAuthors = trim . replaceMany CA.cleanAuthorsFixedRewrites . sedMany CA.cleanAuthorsRegexps
 
 cleanAuthorsTest :: [(T.Text,T.Text,T.Text)]
 cleanAuthorsTest = testInfixRewriteLoops CA.cleanAuthorsFixedRewrites cleanAuthors
@@ -114,7 +114,7 @@ cleanAuthorsTest = testInfixRewriteLoops CA.cleanAuthorsFixedRewrites cleanAutho
 -- Unit-tests in `Config.Metadata.Format.extractTwitterUsernameTestSuite`.
 extractTwitterUsername :: T.Text -> T.Text
 extractTwitterUsername url = (\u -> if T.length u > 15 then error ("Metadata.Format.extractTwitterUsername: extracted username >15 characters in length, which is illegal; extracted: " ++ T.unpack u ++ "; URL:" ++ T.unpack url) else u) $
-   sedManyT [("^https:\\/\\/x\\.com\\/([a-zA-Z0-9_]+)(/.*)?(\\?lang=[a-z]+)?$", "\\1")] url
+   sedMany [("^https:\\/\\/x\\.com\\/([a-zA-Z0-9_]+)(/.*)?(\\?lang=[a-z]+)?$", "\\1")] url
 
 -- Compact lists of authors to abbreviate personal names, but preserve the full name in a span tooltip for on-hover like usual.
 --
@@ -139,7 +139,7 @@ authorsInitialize aut = let authors = if T.null aut then [] else T.splitOn ", " 
                               intersperse (Str ", ") $
                               map (\a -> let short = initialize a in
                                            if a==short then Str a else Span ("", [], [("title", a)]) [Str short]) authors
-  where initialize = sedManyT (reverse [
+  where initialize = sedMany (reverse [
                                                -- three middle-names:
                                                  ("^([A-Z.-])[A-za-z.-]+ [A-za-z.-]+ [A-za-z.-]+ [A-za-z.-]+ (.*)", "\\1. \\2")
                                                -- two middle-names:
@@ -210,7 +210,7 @@ isAuthor a = let a' = cleanAuthors a in
 authorsUnknown :: [T.Text] -> [T.Text]
 authorsUnknown [] = error "Author.authorsUnknown: called with an empty list, but this should only ever be called on some specific author or authors, and so that should be impossible!"
 authorsUnknown [""] = []
-authorsUnknown auts = map trimT $ filter (\a -> not (isAuthor a || filterMeta (cleanAuthors a) == "")) auts
+authorsUnknown auts = map trim $ filter (\a -> not (isAuthor a || filterMeta (cleanAuthors a) == "")) auts
 
 authorsUnknownPrint :: T.Text -> IO ()
 authorsUnknownPrint "" = return ()
@@ -293,11 +293,3 @@ authorBrowseSearchEngines authors =
                                gsURL = "https://scholar.google.com/scholar?q=" `T.append` escapedAuthor
                                gURL  = "https://www.google.com/search?q="      `T.append` escapedAuthor
                             in [wpSearchURL, gsURL, gURL]
-
--- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
--- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
-cleanAuthorsS, authorsCanonicalizeS, authorsTruncateStringS, extractTwitterUsernameS :: String -> String
-cleanAuthorsS           = viaText cleanAuthors
-authorsCanonicalizeS    = viaText authorsCanonicalize
-authorsTruncateStringS  = viaText authorsTruncateString
-extractTwitterUsernameS = viaText extractTwitterUsername

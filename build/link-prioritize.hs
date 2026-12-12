@@ -57,13 +57,13 @@ import Control.Monad (when)
 import qualified Data.Map.Strict as M (elems, fromListWith, lookup, map, size, toList, elems)
 import Data.List (sort)
 import qualified Data.Set as S (fromList, notMember)
-import qualified Data.Text as T (isInfixOf, length, pack, unpack, Text)
+import qualified Data.Text as T (isInfixOf, length, pack, unpack, Text, replace)
 import System.Environment (getArgs)
 
 import LinkBacklink (readBacklinksDB)
 import LinkMetadata (readLinkMetadata)
 import LinkMetadataTypes (Metadata)
-import Utils (replaceT)
+import Utils ()
 import qualified Config.Metadata.Author as CA (authorLinkDB)
 
 main :: IO ()
@@ -86,7 +86,7 @@ main = do printN:_ <- getArgs
 
 isAnnotated :: Metadata -> T.Text -> Bool
 isAnnotated md target =
-  let target' = replaceT (T.pack "https://gwern.net/") (T.pack "/") target in
+  let target' = T.replace (T.pack "https://gwern.net/") (T.pack "/") target in
     let annotated = M.lookup target' md in
       case annotated of
        -- the link has a valid annotation already defined (>100 chars, no meaningful abstract can be written in <100), so build & return;

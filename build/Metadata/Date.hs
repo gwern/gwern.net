@@ -12,7 +12,7 @@ import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (sedT, trimT, printRed, deleteT, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit)
+import Utils (sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
 
@@ -58,7 +58,7 @@ guessDateFromLocalSchema url date = if not ("/" `T.isPrefixOf` url) || date /= "
                                            case T.uncons f of
                                              Nothing -> error $ "Date.guessDateFromLocalSchema: local path has an empty basename, so it cannot be a file with a date: " ++ show url
                                              Just (c, _) | c == '1' || c == '2' -> -- I don't have any documents from the future or from <1000 AD, so all viable matches start with '1' or '2', I think...
-                                                let datePossible = sedT "^([12][0-9][0-9][0-9])(-[0-9][0-9])?(-[0-9][0-9])?-.*" "\\1\\2\\3" f
+                                                let datePossible = sed "^([12][0-9][0-9][0-9])(-[0-9][0-9])?(-[0-9][0-9])?-.*" "\\1\\2\\3" f
                                                 in if datePossible == f then ""
                                                    else if isDate datePossible then datePossible
                                                    -- a date-shaped prefix which is not a real date (eg. '2020-13-45-foo.pdf') means a misnamed file: refuse rather than store or silently drop it.
@@ -75,7 +75,7 @@ guessDateFromString u  =
            (status,stderr,mb) <- runShellCommand "./" Nothing "static/build/date-guesser.py" [T.unpack u]
            case status of
                ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [T.unpack u, show status, show err, show mb, show stderr]) >> return ""
-               _ -> let dateNew = deleteT "\"\"" $ trimT $ T.pack $ U.toString mb in
+               _ -> let dateNew = delete "\"\"" $ trim $ T.pack $ U.toString mb in
                       if isDate dateNew then return dateNew else error $ "Metadata.Format.guessDateFromString: date-guesser.py returned an invalid date: " ++ T.unpack dateNew ++ "; input: " ++ T.unpack u
 
 -- annotate 'YYYY--YYYY'/'YYYY-MM-DD--YYYY-MM-DD' date ranges with their range & duration since then; they are detected automatically, or can be constructed/manually written as span wrappers with the `date-range` class: eg. `<span class="date-range">1939–1945</span>` or
@@ -174,10 +174,3 @@ singleYearRegex    = makeRegex ("(.*[^~#0-9-–×€¢¥£\\$])([12][0-9][0-9][0
 dateRangeDurationTestCasesTestsuite :: [(Int, Inline, Inline, Inline)]
 dateRangeDurationTestCasesTestsuite = filter (\(_,_,expected',actual) -> expected' /= actual) $
                                       map (\(y,s,expected) -> (y, s, expected, dateRangeDuration y s)) C.dateRangeDurationTestCases
-
--- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
--- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
-isDateS, isDatePossibleGwernnetS, isYearS :: String -> Bool
-isDateS                 = isDate . T.pack
-isDatePossibleGwernnetS = isDatePossibleGwernnet . T.pack
-isYearS                 = isYear . T.pack

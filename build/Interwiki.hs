@@ -14,7 +14,7 @@ import Text.Pandoc.Walk (walk)
 
 import Cycle (isCycleLess, findCycles)
 import Inflation (isInflationURL)
-import Utils (intersectOrd, replaceManyT, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, deleteT, printGreenIO)
+import Utils (intersectOrd, replaceMany, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
 
 import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
@@ -88,10 +88,10 @@ toWikipediaEnURLSearch title = "https://en.wikipedia.org/w/index.php?fulltext=1&
 escapeWikiArticleTitle :: T.Text -> T.Text
 escapeWikiArticleTitle ""    = error "Interwiki.escapeWikiArticleTitle: called with an empty string! This should never happen."
 escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `elem` [':','/', '(', ')', ',', '#']) $
-                               replaceManyT [(" ", "_"), ("<span class=\"smallcaps\"", ""), ("</span>", "")] $
+                               replaceMany [(" ", "_"), ("<span class=\"smallcaps\"", ""), ("</span>", "")] $
                                deunicode title
     where deunicode :: T.Text -> T.Text
-          deunicode = replaceManyT [("‘", "\'"), ("’", "\'"), (" ", " "), (" ", " "), (" ", "")]
+          deunicode = replaceMany [("‘", "\'"), ("’", "\'"), (" ", " "), (" ", " "), (" ", "")]
 
 -- INTERWIKI PLUGIN
 -- This is a simplification of the original interwiki plugin I wrote for Gitit: <https://github.com/jgm/gitit/blob/master/plugins/Interwiki.hs>
@@ -232,7 +232,7 @@ wpPopupClasses u = case parseURIReference (T.unpack u) of
                                                 domain = T.pack $ uriRegName authority
                                             in
                                              if not ("wikipedia.org" `T.isSuffixOf` domain) && "http" `T.isPrefixOf` u then [] else
-                                                        let u' = T.takeWhile (/= ':') $ deleteT "/wiki/" article in
+                                                        let u' = T.takeWhile (/= ':') $ delete "/wiki/" article in
                                                           (if u' `elem` apiNamespacesNo || "Signpost" `T.isInfixOf` article -- specialcase: Signpost articles apparently break popups with very strange HTML
                                                             then ["content-transform-not"] else []) ++
                                                            (if u' `elem` linkliveNamespacesNo then ["link-live-not"] else ["link-live"])

@@ -10,12 +10,12 @@ import System.Directory (doesFileExist, doesDirectoryExist, listDirectory)
 import System.FilePath (takeDirectory, (</>))
 import Text.Pandoc (Inline(Str, RawInline, Link, Span), Format(..), Block(Para, Div), nullAttr)
 import qualified Data.Map.Strict as M (elems, map, toList )
-import qualified Data.Text as T (all, append, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text)
+import qualified Data.Text as T (all, append, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text, replace)
 import Text.EditDistance (levenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
 import LinkMetadataTypes (Metadata)
-import Utils (anyInfixT, replace, replaceT, replaceChecked, sed, sedT, sedManyT, trimT, replaceManyT, frequency, pairs, fixedPoint, deleteT, rewriteOrderDependence, viaText)
+import Utils (anyInfixT, replace, replaceChecked, sed, sedMany, trim, replaceMany, frequency, pairs, fixedPoint, delete, rewriteOrderDependence)
 import qualified Config.Tags as C
 import qualified Config.Misc (cd)
 
@@ -96,13 +96,13 @@ tagsToLinks ts = let tags = sort ts in
 
 -- if a local '/doc/*' file and no tags available, try extracting a tag from the path; eg. '/doc/ai/2021-santospata.pdf' → 'ai', '/doc/ai/anime/2021-golyadkin.pdf' → 'ai/anime' etc.; tags must be lowercase to map onto directory paths, but we accept uppercase variants (it's nicer to write 'economics sociology Japanese' than 'economics sociology japanese')
 tag2TagsWithDefault :: T.Text -> T.Text -> [T.Text]
-tag2TagsWithDefault path tags = let tags' = (\ts -> if T.null ts then [] else map (trimT . T.map toLower) (T.splitOn " " ts)) $ deleteT "," tags -- NOTE: `T.splitOn` of an empty string is 1 empty field, not 0
+tag2TagsWithDefault path tags = let tags' = (\ts -> if T.null ts then [] else map (trim . T.map toLower) (T.splitOn " " ts)) $ delete "," tags -- NOTE: `T.splitOn` of an empty string is 1 empty field, not 0
                                     defTag = if ("/doc/" `T.isPrefixOf` path) && not (C.tagGuessBlacklist path) then tag2Default path else ""
                                 in
                                   if defTag `elem` tags' || defTag == "" || defTag == "/doc" then tags' else defTag:tags'
 
 tag2Default :: T.Text -> T.Text
-tag2Default path = if "/doc/" `T.isPrefixOf` path && not ("/doc/" `T.isPrefixOf` path && ("/index" `T.isSuffixOf` path || "/index#" `T.isInfixOf` path)) then deleteT "/doc/" $ T.pack $ takeDirectory $ T.unpack path else "" -- `takeDirectory`: a `FilePath` function
+tag2Default path = if "/doc/" `T.isPrefixOf` path && not ("/doc/" `T.isPrefixOf` path && ("/index" `T.isSuffixOf` path || "/index#" `T.isInfixOf` path)) then delete "/doc/" $ T.pack $ takeDirectory $ T.unpack path else "" -- `takeDirectory`: a `FilePath` function
 
 -- de-duplicate tags: uniquefy, and remove the more general tags in favor of nested (more specific) tags. eg. ["ai", "ai/nn/transformer/gpt", "reinforcement-learning"] → ["ai/nn/transformer/gpt", "reinforcement-learning"]
 uniqTags :: [T.Text] -> [T.Text]
@@ -120,7 +120,7 @@ url2Tags p = concatMap (\(match,tag) -> [tag | match p]) C.urlTagDB
 -- For some tags, like 'reinforcement-learning/*' or 'genetics/*', they might be used very heavily and densely, leading to cluttered unreadable tag lists, and discouraging use of meaningful directory names: 'reinforcement-learning/exploration, reinforcement-learning/alphago, reinforcement-learning/meta-learning, reinforcement-learning/...' would be quite difficult to read. But we also would rather not abbreviate the tag itself down to just 'rl/', as that is not machine-readable or explicit.
 -- But every problem in CS can be solved by another layer of indirection, so we can abbreviate them just for 'display', while rendering the tags to Inline elements.
 abbreviateTag :: T.Text -> T.Text
-abbreviateTag = sedManyT C.wholeTagRewritesRegexes . replaceManyT C.tagsLong2Short . deleteT "/doc/"
+abbreviateTag = sedMany C.wholeTagRewritesRegexes . replaceMany C.tagsLong2Short . delete "/doc/"
 
 -- Syntactically, a 'tag' is a lowercase alnum string with hyphens & forward-slashes (with dots grudgingly permitted for easier domain-mirroring), which semantically also exists as a valid tag-directory in the /doc/ hierarchy on disk.
 -- Here we just cheaply check the former property (which is good for quickly verifying that the tag field didn't collide with the DOI or the abstract):
@@ -131,7 +131,7 @@ validateTagsSyntax = all validateTagSyntax
 
 listTagsAll :: IO [T.Text]
 listTagsAll = do Config.Misc.cd
-                 tags <- fmap (map (deleteT "doc/") . sort . filter (\f' -> not $ anyInfixT f' C.tagListBlacklist) . map T.pack) $ getDirFiltered (\f -> doesFileExist (f++"/index.md")) "doc/"
+                 tags <- fmap (map (delete "doc/") . sort . filter (\f' -> not $ anyInfixT f' C.tagListBlacklist) . map T.pack) $ getDirFiltered (\f -> doesFileExist (f++"/index.md")) "doc/"
                  let tagsBad = filter (not . validateTagSyntax) tags
                  if null tagsBad then return tags else error $ "Tags.listTagsAll: invalid tags found on-disk somehow? Bad tags were: " ++ show tagsBad ++ "; all tags were: " ++ show tags
 
@@ -139,11 +139,13 @@ listTagsAll = do Config.Misc.cd
 -- Bool argument = whether to include all sub-directories recursively.
 listTagDirectories :: Bool -> [FilePath] -> IO [FilePath]
 listTagDirectories allp direntries' = do
-                       directories <- if allp then mapM (getSubdirsRecursive . sed "^/" "" . sed "/index$" "/" . replaceChecked "/index.md" "/") direntries'
-                                      else return [map (sed "^/" "" . sed "/index$" "/" . replaceChecked "/index.md" "/") direntries']
+                       directories <- if allp then mapM (getSubdirsRecursive . tidy) direntries'
+                                      else return [map tidy direntries']
                        let directoriesMi = map (replace "//" "/" . (++"/index")) (concat directories)
                        directoriesVerified <- filterM (\f -> doesFileExist (f++".md")) directoriesMi
                        return $ sort $ map ("/"++) directoriesVerified
+  where tidy :: FilePath -> FilePath -- (file paths: `String`)
+        tidy = T.unpack . sed "^/" "" . sed "/index$" "/" . T.pack . replaceChecked "/index.md" "/"
 -- a `listTagDirectories` which includes all sub-directory/children as well:
 listTagDirectoriesAll :: [FilePath] -> IO [FilePath]
 listTagDirectoriesAll = listTagDirectories True
@@ -162,7 +164,7 @@ findClosestTagByDistance maxDist allTags s =
 -- so eg. 'sr1' → 'SR1' → 'darknet-markets/silk-road/1', 'road/1' → 'darknet-markets/silk-road/1', 'darknet-markets/silk' → 'darknet-markets/silk-road', 'silk-road' → 'darknet-markets/silk-road'
 guessTagFromShort :: [T.Text] -> [T.Text] -> T.Text -> T.Text
 guessTagFromShort _ _ "" = ""
-guessTagFromShort raw l s = fixedPoint (f l) (replaceT "=" "-" s)
+guessTagFromShort raw l s = fixedPoint (f l) (T.replace "=" "-" s)
  where f m t = let allTags = nubOrd $ sort m in
                  if t `elem` allTags then t else -- exact match, no guessing required
                    -- hopelessly ambiguous ones which should be error (for now)
@@ -181,8 +183,8 @@ guessTagFromShort raw l s = fixedPoint (f l) (replaceT "=" "-" s)
                                    let longFallbacks = filter (t `T.isSuffixOf`) allTags ++ filter (t `T.isPrefixOf`) allTags ++ filter (t `T.isInfixOf`) allTags in
                                      if not (null longFallbacks) then head longFallbacks else
                                         -- try rewriting it in various potentially-unsafe ways: (eg. a dot/slash is a common typo, but unsafe to do upfront because it breaks any URL-style tag like 'hardtruthsfromsoftcats.tumblr.com')
-                                        let fallbackRewrites = [ replaceT "." "/"
-                                                               , replaceT "-" "/" -- "4-5" → "4/5"
+                                        let fallbackRewrites = [ T.replace "." "/"
+                                                               , T.replace "-" "/" -- "4-5" → "4/5"
                                                                -- add more rewrites here
                                                                ]
                                             tryRewrites :: [T.Text -> T.Text] -> T.Text
@@ -219,8 +221,8 @@ testTags = do
                         map (\(input,output) -> (input, abbreviateTag input, output)) C.abbreviateTagTestCases
   unless (null abbreviations) $
     error ("Tags.testTags: abbreviateTag test-cases failed; results `[(input, current output, intended output)]`: " ++ show abbreviations)
-  let tagsShortened = map (replaceManyT C.tagsLong2Short . deleteT "/doc/") tags
-      orderDependent = rewriteOrderDependence (uncurry sedT) C.wholeTagRewritesRegexes (nubOrd (tags ++ tagsShortened ++ map fst C.abbreviateTagTestCases))
+  let tagsShortened = map (replaceMany C.tagsLong2Short . delete "/doc/") tags
+      orderDependent = rewriteOrderDependence (uncurry sed) C.wholeTagRewritesRegexes (nubOrd (tags ++ tagsShortened ++ map fst C.abbreviateTagTestCases))
   unless (null orderDependent) $
     error ("Tags.testTags: `Config.Tags.wholeTagRewritesRegexes` is applied in a random order, but these rules give different results depending on which goes first; results `[(input, rule A, rule B, A-then-B, B-then-A)]`: " ++ show (take 20 orderDependent))
 
@@ -228,10 +230,3 @@ testTags = do
   -- no duplicate keys, no bad syntax, targets exist, but identity loops are allowed/ignored.
   let nonIdentity = filter (uncurry (/=)) C.tagsShort2Long
   assertCycleLess "all non-identity tag aliases" nonIdentity
-
--- TEMPORARY (#24): `String` versions (suffix `S`) of the above, for the callers which have not yet been converted to `Text`
--- (chiefly whatever handles the still-`String` metadata tuple). Delete each once it has no users.
-listTagsAllS :: IO [String]
-listTagsAllS = fmap (map T.unpack) listTagsAll
-guessTagFromShortS :: [String] -> [String] -> String -> String
-guessTagFromShortS raw l = viaText (guessTagFromShort (map T.pack raw) (map T.pack l))

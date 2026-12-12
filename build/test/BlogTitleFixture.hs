@@ -10,7 +10,7 @@ import Text.Pandoc (Pandoc(..), Inline(..), Format(..), def, nullMeta, pandocExt
                     readerExtensions, writerExtensions, runPure, readMarkdown,
                     writeMarkdown, writeHtml5String)
 import Text.Pandoc.Walk (query)
-import Typography (titlecaseS)
+import Typography (titlecase')
 
 fixtures :: [(String, String)]
 fixtures =
@@ -49,7 +49,7 @@ renderFixture (name, title) =
         return (T.unpack html, T.unpack published)
   in case result of
        Left err -> error (show err)
-       Right (html, published) -> (name, titlecaseS title, label, html, published)
+       Right (html, published) -> (name, T.unpack (titlecase' (T.pack title)), label, html, published)
   where
     rawHTML (RawInline (Format "html") text) = [T.unpack text]
     rawHTML _ = []

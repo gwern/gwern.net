@@ -5,11 +5,12 @@ module Test where
 
 import Control.Monad (unless)
 import Data.Either (lefts)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, tails)
+import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
 import Text.Read (readMaybe)
-import qualified Data.Text as T (all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text)
+import qualified Data.Text as T (pack, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -21,8 +22,8 @@ import Network.URI (parseURIReference, uriPath, uriScheme)
 import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
-import Metadata.Date (isDate, isDateS, dateRangeDurationTestCasesTestsuite)
-import Utils (intersectOrd, printGreen, printRed, isDomainT, isURL, isURLT, isURLAny, isURLAnyT, ensure, escapeUnicode, rewriteOrderDependence, replaceT, replaceManyT, sedT, sedManyT, deleteMixedManyT, rulesLongestFirst)
+import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
+import Utils (intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
 import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
@@ -89,9 +90,9 @@ testXOTD :: IO Int
 testXOTD = do s <- XOTD.readTTDB Config.XOfTheDay.siteDBPath
               q <- XOTD.readTTDB Config.XOfTheDay.quoteDBPath
               -- check that the non-URL fields are *not* valid URLs, which implies a copy-paste error, duplication, or something.
-              return $ sum [length $ ensure "Test.testXOTD.sites" "isURLAny/not-isURLAny" (\(u,title,_) -> isURLAny u && not (null title || isURL title)) s
+              return $ sum [length $ ensure "Test.testXOTD.sites" "isURLAny/not-isURLAny" (\(u,title,_) -> isURLAny u && not (T.null title || isURL title)) s
                           , length $ isUniqueKeys3 s
-                          , length $ ensure "Test.testXOTD.quotes" "not-isURLAny" (\(qt,a,_) -> not (null qt || isURLAny qt) && (null a || not (isURLAny a))) q
+                          , length $ ensure "Test.testXOTD.quotes" "not-isURLAny" (\(qt,a,_) -> not (T.null qt || isURLAny qt) && (T.null a || not (isURLAny a))) q
                           , length $ isUniqueKeys3 q
                           ]
 
@@ -144,7 +145,7 @@ these pure checks and reports roughly how many config entries were inspected. Fa
 during evaluation with their own error messages; callers should not interpret the numeric value
 as a pass/fail result. -}
 testConfigs :: Int
-testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAnyT $
+testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
                                  isUniqueList Config.GenerateSimilar.blackListURLs
                                ] ++ -- String
                                map length [isUniqueList Config.LinkIcon.prioritizeLinkIconBlackList
@@ -156,16 +157,16 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
                                            , isUniqueList Config.LinkLive.goodDomainsSub, isUniqueList Config.LinkLive.goodDomainsSimple, isUniqueList Config.LinkLive.badDomainsSub, isUniqueList Config.LinkLive.badDomainsSimple, isUniqueList Config.LinkLive.goodLinks, isUniqueList Config.LinkLive.badLinks
                                            , isUniqueList Config.LinkSuggester.badAnchorStrings
                                            , isUniqueList Config.XOfTheDay.siteBlackList
-                                           , ensure "Test.XOfTheDay.siteBlackList" "isDomainT" isDomainT Config.XOfTheDay.siteBlackList] ++ -- T.Text
+                                           , ensure "Test.XOfTheDay.siteBlackList" "isDomain" isDomain Config.XOfTheDay.siteBlackList] ++ -- T.Text
               [length $ isUniqueKeys4 Config.LinkIcon.linkIconTestUnitsText,
-               length $ ensure "Test.linkIconTestUnitsText" "isURLAnyT" (\(u,_,_,_) -> T.head u == '#' || isURLAnyT u) Config.LinkIcon.linkIconTestUnitsText] ++
+               length $ ensure "Test.linkIconTestUnitsText" "isURLAny" (\(u,_,_,_) -> T.head u == '#' || isURLAny u) Config.LinkIcon.linkIconTestUnitsText] ++
               [length $ isUniqueKeys Config.Interwiki.testCases, length (isUniqueKeys Config.Interwiki.redirectDB), length $ isUniqueList Config.Interwiki.quoteOverrides
-              , length (ensure "Test.testConfigs.testCases" "isURLT (URL of second)" safeLink Config.Interwiki.testCases)
-              , length (ensure "Test.testConfigs.redirectDB" "isURLT (URL of second)" (\(_,u2) -> isURLT u2) Config.Interwiki.redirectDB)
-              , length (ensure "Test.testConfigs.extracTwitterUsernameTestSuite" "isURL (URL of first)" (\(u1,_) -> isURLT u1) Config.Metadata.Author.extractTwitterUsernameTestSuite)
+              , length (ensure "Test.testConfigs.testCases" "isURL (URL of second)" safeLink Config.Interwiki.testCases)
+              , length (ensure "Test.testConfigs.redirectDB" "isURL (URL of second)" (\(_,u2) -> isURL u2) Config.Interwiki.redirectDB)
+              , length (ensure "Test.testConfigs.extracTwitterUsernameTestSuite" "isURL (URL of first)" (\(u1,_) -> isURL u1) Config.Metadata.Author.extractTwitterUsernameTestSuite)
               , length $ isUniqueAll Config.LinkSuggester.whiteList
-              , length $ ensure "Test.LinkSuggester.whiteList" "isURLAnyT" (isURLAnyT . fst) Config.LinkSuggester.whiteList
-              , length $ ensure "Test.LinkSuggester.whiteList" "not isURLT" (not . any isURLT . snd) Config.LinkSuggester.whiteList
+              , length $ ensure "Test.LinkSuggester.whiteList" "isURLAny" (isURLAny . fst) Config.LinkSuggester.whiteList
+              , length $ ensure "Test.LinkSuggester.whiteList" "not isURL" (not . any isURL . snd) Config.LinkSuggester.whiteList
               , length $ isUniqueAll Config.Tags.tagsLong2Short, length $ isUniqueKeys Config.Tags.wholeTagRewritesRegexes, length $ isUniqueKeys Config.Tags.tagsShort2LongRewrites, length $ isCycleLess Config.Tags.tagsShort2LongRewrites, length $ isUniqueKeys Config.Tags.shortTagTestSuite
               , length $ ensure "Test.Config.Tags.tagsLong2Short" "isLower" (T.all Data.Char.isLower . T.filter Data.Char.isAlpha . fst) Config.Tags.tagsLong2Short
               , length $ isUniqueKeys Config.Typography.titleCaseTestCases
@@ -181,12 +182,12 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length $ isUniqueKeys Config.Misc.arxivAbstractRegexps
               , length $ isUniqueKeys Config.Misc.arxivAbstractFixedRewrites
               , length $ isUniqueKeys Config.Inflation.bitcoinUSDExchangeRateHistory, length $ isUniqueAll Config.Inflation.inflationDollarLinkTestCases
-              , length $ ensure "Test.Inflation.dates" "isDate" (isDateS . fst) Config.Inflation.bitcoinUSDExchangeRateHistory
+              , length $ ensure "Test.Inflation.dates" "isDate" (isDate . T.pack . fst) Config.Inflation.bitcoinUSDExchangeRateHistory
               , length $ isUniqueAll Config.LinkID.linkIDOverrides
               , length $ ensure "Test.linkIDOverrides" "HTML identifier lambda" (\(_,ident) -> -- NOTE: HTML identifiers *must* start with `[a-zA-Z]`, and not numbers or periods etc.; they must not contain periods for CSS/JS compatibility
                                                                                         let ident' = T.unpack ident in '.' `notElem` ident' && isAlpha (head ident'))
                 Config.LinkID.linkIDOverrides
-               , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAnyT u && not (isURLT ident)) Config.LinkID.linkIDOverrides
+               , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAny u && not (isURL ident)) Config.LinkID.linkIDOverrides
                , length Metadata.Author.authorDB
                , testAuthorCanonicalization
               , length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsFixedRewrites, length $ isUniqueKeys Config.Misc.cycleTestCases, length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsRegexps, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpBefore, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpAfter, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteFixed, length $ isUniqueKeys Config.Metadata.Author.extractTwitterUsernameTestSuite
@@ -194,11 +195,11 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length $ isUniqueKeys Config.Metadata.Author.authorCollapseTestCases, length $ isUnique Config.Metadata.Author.authorCollapseTestCases,
                 length $ isUniqueAll Config.Metadata.Author.authorLink
               , length $ isUniqueKeys Config.Metadata.Author.canonicals, length $ isUniqueList Config.Metadata.Author.canonicalsWithInitials, length $ isUniqueList Config.Metadata.Author.authorLinkBlacklist, length $ isUniqueList Config.Metadata.Author.authorWhitelist
-              , length $ ensure "Test.canonicals" "no URLs in author names (neither alias nor canonical)" (\(a,b) -> not (isURLAnyT a || isURLAnyT b)) Config.Metadata.Author.canonicals
-              , length $ ensure "Test.canonicalsWithInitials" "no URLs" (not . isURLAnyT) Config.Metadata.Author.canonicalsWithInitials
+              , length $ ensure "Test.canonicals" "no URLs in author names (neither alias nor canonical)" (\(a,b) -> not (isURLAny a || isURLAny b)) Config.Metadata.Author.canonicals
+              , length $ ensure "Test.canonicalsWithInitials" "no URLs" (not . isURLAny) Config.Metadata.Author.canonicalsWithInitials
               , length $ isUniqueAll Config.Metadata.Format.htmlRewriteTestCases
               , length $ isUniqueList Config.Typography.dateRangeDurationTestCases
-              , length $ ensure "Test.authorLink" "isURLAny (URL of second)" (all isURLAnyT) Config.Metadata.Author.authorLink
+              , length $ ensure "Test.authorLink" "isURLAny (URL of second)" (all isURLAny) Config.Metadata.Author.authorLink
               -- Valid URL syntax alone does not enforce the root slash required by Utils.host.
               , length $ ensure "Test.authorLink" "HTTP(S) root URL has a slash before any query or fragment"
                 (\(_,u) -> case parseURIReference (T.unpack $ escapeUnicode u) of
@@ -208,7 +209,7 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length $ isCycleLess Config.Metadata.Author.canonicals, length $ isCycleLess Config.Metadata.Author.authorLink
               , length $ map fst Config.Metadata.Author.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
               , length $ isUniqueList Config.Metadata.Title.badStrings, length $ isUniqueList Config.Metadata.Title.stringDelete, length $ isUniqueKeys Config.Metadata.Title.stringReplace
-              , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAnyT Config.Paragraph.whitelist
+              , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAny Config.Paragraph.whitelist
               , length $ isUniqueList Config.LinkMetadata.badDOISubstrings
               , length $ isUniqueList Config.LinkMetadata.allowedNonHttpURLPrefixes
               , length $ isUniqueList Config.LinkMetadata.uriValidationExemptInfixes
@@ -224,16 +225,16 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length $ ensure "documentPreviewableExtensions" "leading dot" (T.isPrefixOf ".") Config.LinkMetadata.documentPreviewableExtensions
               , length $ ensure "codePreviewableExtensions" "leading dot" (T.isPrefixOf ".") Config.LinkMetadata.codePreviewableExtensions
               ] ++
-              [sum $ map length [ ensure "goodDomainsSimple" "isDomainT" isDomainT Config.LinkLive.goodDomainsSimple
-                                , ensure "goodDomainsSub"    "isDomainT" isDomainT Config.LinkLive.goodDomainsSub
-                                , ensure "badDomainsSimple"  "isDomainT" isDomainT Config.LinkLive.badDomainsSimple
-                                , ensure "badDomainsSub"     "isDomainT" isDomainT Config.LinkLive.badDomainsSub
-                                , ensure "Test.prioritizeLinkIconBlackList" "isDomainT" isDomainT Config.LinkIcon.prioritizeLinkIconBlackList]
+              [sum $ map length [ ensure "goodDomainsSimple" "isDomain" isDomain Config.LinkLive.goodDomainsSimple
+                                , ensure "goodDomainsSub"    "isDomain" isDomain Config.LinkLive.goodDomainsSub
+                                , ensure "badDomainsSimple"  "isDomain" isDomain Config.LinkLive.badDomainsSimple
+                                , ensure "badDomainsSub"     "isDomain" isDomain Config.LinkLive.badDomainsSub
+                                , ensure "Test.prioritizeLinkIconBlackList" "isDomain" isDomain Config.LinkIcon.prioritizeLinkIconBlackList]
               ] ++
-              [length (ensure "Test.localizeLinktestCases" "URL/URI" (\(u, (af, mobileversion, html, _)) -> isURLT u && (af=="" || isURLAnyT af) && (mobileversion=="" || isURLT mobileversion) && (html=="" || isURLT html)) Config.LinkArchive.localizeLinktestCases)]
+              [length (ensure "Test.localizeLinktestCases" "URL/URI" (\(u, (af, mobileversion, html, _)) -> isURL u && (af=="" || isURLAny af) && (mobileversion=="" || isURL mobileversion) && (html=="" || isURL html)) Config.LinkArchive.localizeLinktestCases)]
   where safeLink :: (Show a) => (a,Inline) -> Bool
-        safeLink (_, Link _ _ (u,_)) = isURLT u
-        safeLink x = error $ "Test.isURLT (URL of second).safeLink: passed an Inline which was not a 'Link' (with a valid URL)? erroring out. Original: " ++ show x
+        safeLink (_, Link _ _ (u,_)) = isURL u
+        safeLink x = error $ "Test.isURL (URL of second).safeLink: passed an Inline which was not a 'Link' (with a valid URL)? erroring out. Original: " ++ show x
 
         completionMapConfigTest :: String -> [(T.Text,T.Text)] -> Int
         completionMapConfigTest label xs =
@@ -272,18 +273,18 @@ completionProgressExpected status progress =
 -- (name, order-dependence violations on the test inputs); an empty list of violations is a pass.
 rewriteListsUnordered :: [T.Text] -> [(String, [String])]
 rewriteListsUnordered titlesT =
-  [ ("stringReplace",           check (uncurry replaceT) replaceManyT Config.Metadata.Title.stringReplace
+  [ ("stringReplace",           check (uncurry T.replace) replaceMany Config.Metadata.Title.stringReplace
                                   (pairInputs Config.Metadata.Title.stringReplace ++ titlesT))
   -- (overlapping deletions like " - Site" & " - Review - Site" are legitimate here, so no pairwise check: it is applied longest-first, as in `Metadata.Title`)
-  , ("stringDelete",            checkWhole (deleteMixedManyT . rulesLongestFirst) Config.Metadata.Title.stringDelete
+  , ("stringDelete",            checkWhole (deleteMixedMany . rulesLongestFirst) Config.Metadata.Title.stringDelete
                                   (concatMap (\d -> [d, "Title" <> d, d <> "Title", "Title" <> d <> "Title"]) Config.Metadata.Title.stringDelete ++ titlesT))
-  , ("titlecaseCommonErrors",   check (uncurry replaceT) replaceManyT Config.Typography.titlecaseCommonErrors
+  , ("titlecaseCommonErrors",   check (uncurry T.replace) replaceMany Config.Typography.titlecaseCommonErrors
                                   (pairInputs Config.Typography.titlecaseCommonErrors ++ titlesT))
-  , ("arxivAbstractRegexps",    check (uncurry sedT) sedManyT Config.Misc.arxivAbstractRegexps
+  , ("arxivAbstractRegexps",    check (uncurry sed) sedMany Config.Misc.arxivAbstractRegexps
                                   (["\\cite{a}", "\\citep{a}", "\\cite{a,b}", "\\citep{a, b}", "\\cite{a, b, c}", "\\citep{a, b, c, d}", "({\\lambda})"
                                   , "As shown \\cite{foo2020} and \\citep{bar2021, baz2022}, ({\\lambda}) matters \\cite{a, b, c}."] :: [T.Text]))
   -- (also checked on every real tag, in `Tags.testTags`)
-  , ("wholeTagRewritesRegexes", check (uncurry sedT) sedManyT Config.Tags.wholeTagRewritesRegexes
+  , ("wholeTagRewritesRegexes", check (uncurry sed) sedMany Config.Tags.wholeTagRewritesRegexes
                                   (map fst Config.Tags.abbreviateTagTestCases ++ map fst Config.Tags.tagsLong2Short ++ map snd Config.Tags.tagsLong2Short))
   ]
   where
@@ -310,6 +311,62 @@ rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- s
                       , "tagsLong2Short" -- 'first one wins' (test-cases: `abbreviateTagTestCases`)
                       ]
 
+-- Number of `T.pack`/`T.unpack` per source file when the `String`→`Text` migration (#24) finished; see `testRewriteLists`, check 4.
+-- (Files not listed: 0.)
+stringConversionBaseline :: [(FilePath, Int)]
+stringConversionBaseline =
+  [ ("static/build/Annotation.hs", 9)
+  , ("static/build/Blog.hs", 19)
+  , ("static/build/GTX.hs", 11)
+  , ("static/build/GenerateSimilar.hs", 38)
+  , ("static/build/Image.hs", 19)
+  , ("static/build/Inflation.hs", 10)
+  , ("static/build/Interwiki.hs", 8)
+  , ("static/build/LinkArchive.hs", 9)
+  , ("static/build/LinkBacklink.hs", 6)
+  , ("static/build/LinkBibliography.hs", 15)
+  , ("static/build/LinkID.hs", 7)
+  , ("static/build/LinkIcon.hs", 2)
+  , ("static/build/LinkLive.hs", 3)
+  , ("static/build/LinkMetadata.hs", 54)
+  , ("static/build/LinkMetadataTypes.hs", 1)
+  , ("static/build/Paragraph.hs", 10)
+  , ("static/build/Tags.hs", 8)
+  , ("static/build/Test.hs", 11)
+  , ("static/build/TestHost.hs", 1)
+  , ("static/build/Typography.hs", 20)
+  , ("static/build/Utext.hs", 6)
+  , ("static/build/Utils.hs", 39)
+  , ("static/build/XOfTheDay.hs", 2)
+  , ("static/build/link-prioritize.hs", 3)
+  , ("static/build/markdown-footnote-length.hs", 1)
+  , ("static/build/markdown-length-checker.hs", 3)
+  , ("static/build/stringReplace.hs", 2)
+  , ("static/build/Annotation/Arxiv.hs", 11)
+  , ("static/build/Annotation/Biorxiv.hs", 8)
+  , ("static/build/Annotation/Gwernnet.hs", 19)
+  , ("static/build/Annotation/OpenReview.hs", 8)
+  , ("static/build/Annotation/PDF.hs", 12)
+  , ("static/build/Metadata/Author.hs", 15)
+  , ("static/build/Metadata/Date.hs", 22)
+  , ("static/build/Metadata/Edit.hs", 10)
+  , ("static/build/Metadata/Format.hs", 3)
+  , ("static/build/Metadata/HTML.hs", 2)
+  , ("static/build/Metadata/HTMLStructure.hs", 4)
+  , ("static/build/Metadata/Title.hs", 8)
+  , ("static/build/GenerateSimilar/Rankings.hs", 1)
+  , ("static/build/LinkID/Unique.hs", 3)
+  , ("static/build/app/annotation-dump.hs", 1)
+  , ("static/build/app/changeTag.hs", 19)
+  , ("static/build/app/generateBacklinks.hs", 7)
+  , ("static/build/app/generateDirectory.hs", 32)
+  , ("static/build/app/guessTag.hs", 1)
+  , ("static/build/app/hakyll.hs", 22)
+  , ("static/build/app/linkExtractor.hs", 2)
+  , ("static/build/app/linkSuggester.hs", 3)
+  , ("static/build/app/preprocessMarkdown.hs", 3)
+  ]
+
 testRewriteLists :: [T.Text] -> IO ()
 testRewriteLists titles = do
   -- 1. unordered lists must be order-independent:
@@ -318,7 +375,7 @@ testRewriteLists titles = do
         (rewriteListsUnordered titles)
   -- 2. ordered lists: fixed test-cases
   let arxiv = [ (i, o, r) | (isClean, i, o) <- Config.Misc.arxivRewriteTestCases
-                          , let r = replaceManyT (if isClean then Config.Misc.cleanArxivAbstracts else Config.Misc.arxivAbstractFixedRewrites) i, r /= o ]
+                          , let r = replaceMany (if isClean then Config.Misc.cleanArxivAbstracts else Config.Misc.arxivAbstractFixedRewrites) i, r /= o ]
   unless (null arxiv) $ printRed ("Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`: " ++ show arxiv)
   -- 3. source checks (we are in the wiki root: `Config.Misc.cd`)
   let dirs = ["static/build/", "static/build/Annotation/", "static/build/Metadata/", "static/build/GenerateSimilar/", "static/build/LinkID/", "static/build/app/"]
@@ -327,7 +384,7 @@ testRewriteLists titles = do
   configs <- fmap concat $ mapM (\d -> do fs <- listDirectory d
                                           mapM (readFile . (d ++)) (filter (".hs" `isSuffixOf`) fs)) ["static/build/Config/", "static/build/Config/Metadata/"]
   let registered = map fst (rewriteListsUnordered []) ++ rewriteListsOrdered
-      helpers    = ["sedMany", "replaceMany", "deleteMany", "deleteMixedMany", "sedManyT", "replaceManyT", "deleteManyT", "deleteMixedManyT"]
+      helpers    = ["sedMany", "replaceMany", "deleteMany", "deleteMixedMany"]
       tokens src = filter (/= "rulesLongestFirst") $ words (map (\c -> if c `elem` ("()$,[]" :: String) then ' ' else c) src)
       -- a `*Many` helper immediately followed by a qualified config name, like `replaceMany C.stringReplace`:
       uses       = [ (file, name) | (file, src) <- sources, (f, arg) <- zip (tokens src) (drop 1 (tokens src)), f `elem` helpers
@@ -341,6 +398,15 @@ testRewriteLists titles = do
     printRed ("These config rule lists are passed to a `*Many` rewrite function, but are not registered in `Test.rewriteListsUnordered` (if a `setLike`) or `Test.rewriteListsOrdered` (if order matters); `(file, list)`: " ++ show unregistered)
   unless (null shuffled) $
     printRed ("These rule lists are registered as ordered in `Test.rewriteListsOrdered`, but are defined as a `setLike` (ie. shuffled on every run): " ++ show shuffled)
+  -- 4. `String`↔`Text` conversions (#24): the backend's text is `Data.Text`; `String` is for library boundaries (file paths,
+  -- `Network.URI`, shell & CLI arguments, Hakyll fields). A conversion in the middle of ordinary code usually means a `String`
+  -- crept back in, so this is a ratchet: a file may not have more `T.pack`/`T.unpack` than its recorded count.
+  -- A justified new one is marked `-- OK: reason` on its line (not counted); when a file's count falls, lower it here.
+  let conversions src = length [ () | l <- lines src, not ("-- OK" `isInfixOf` l), w <- tails l, "T.pack" `isPrefixOf` w || "T.unpack" `isPrefixOf` w ]
+      gained = [ (file, allowed, n) | (file, src) <- sources, let n = conversions src
+                                    , let allowed = fromMaybe 0 (lookup file stringConversionBaseline), n > allowed ]
+  unless (null gained) $
+    printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, allowed, now)`: " ++ show gained)
 
 --------------------------------------------------------------------------------------------------------
 

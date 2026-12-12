@@ -2,7 +2,7 @@
 module Annotation.Biorxiv where
 
 import Data.List (intercalate)
-import qualified Data.Text as T (isInfixOf, pack, unpack)
+import qualified Data.Text as T (isInfixOf, pack, unpack, replace)
 import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString) -- TODO: why doesn't using U.toString fix the Unicode problems?
 import Text.HTML.TagSoup (isTagOpenName, parseTags, Tag(TagOpen))
@@ -12,7 +12,7 @@ import System.Exit (ExitCode(ExitFailure))
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
 import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI)
 import Metadata.Author (cleanAuthors)
-import Utils (printRed, replaceT)
+import Utils (printRed)
 import Paragraph (processParagraphizer)
 
 -- handles medRxiv too (same codebase)
@@ -37,7 +37,7 @@ biorxiv md p =
                                      let abstractRaw = concat $ parseMetadataTagsoupSecond "citation_abstract" metas
                                      let abstractRaw' = if not (null abstractRaw) then abstractRaw else concat $ parseMetadataTagsoup "DC.Description" metas
                                      abstrct <- processParagraphizer md p $
-                                                replaceT "9s" "s" $ -- BUG: BioRxiv abstracts have broken quote encoding. I reported this to them 2 years ago and they still have not fixed it.
+                                                T.replace "9s" "s" $ -- BUG: BioRxiv abstracts have broken quote encoding. I reported this to them 2 years ago and they still have not fixed it.
                                                 cleanAbstractsHTML (T.pack abstractRaw')
                                      let ts = [] -- TODO: replace with ML call to infer tags
                                      if abstrct == "" then do printRed "BioRxiv parsing failed"
