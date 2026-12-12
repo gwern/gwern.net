@@ -44,7 +44,7 @@ import Data.List (isInfixOf, sort)
 import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (fromListWith, toList, map, keys)
 import qualified Data.Text as T (append, isInfixOf, isPrefixOf, unpack, Text)
-import Data.Text.IO as TIO (appendFile)
+import Data.Text.IO as TIO (appendFile, readFile)
 import Text.Pandoc (Inline(Link), nullAttr)
 import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
@@ -111,8 +111,13 @@ linkLivePrioritize = do b <- readBacklinksDB
   where
         -- Append an example of a prioritized link to /lorem-link#link-testcases for manual review, to skip copy-paste hassle
         writeLinkLiveTestcase :: Backlinks -> T.Text -> IO ()
-        writeLinkLiveTestcase b l = let link = head $ filter (l `T.isInfixOf`) $ M.keys b in -- take the first URL which matches the domain:
-                                      TIO.appendFile C.testPage $ "\n- <" `T.append` link `T.append` ">{.archive-not .link-annotated-not .link-live}" -- NOTE: we explicitly disable any annotation with `.link-annotated-not` to ensure it pops up as a live link the first time, to save us a little effort when reviewing
+        -- Take the first URL whose host *is* the domain (not merely contains it as a substring: eg. for 'substack.com', 'https://0xfoobar.substack.com/' would sort first but is a different, already-classified host), & skip it if it's already in the test page (otherwise every run re-appends the same testcase until the domain gets classified).
+        writeLinkLiveTestcase b l = do
+          existing <- TIO.readFile C.testPage
+          case filter (\u -> host u == l) (M.keys b) of
+            (link:_) | not (link `T.isInfixOf` existing) ->
+                TIO.appendFile C.testPage $ "\n- <" `T.append` link `T.append` ">{.archive-not .link-annotated-not .link-live}" -- NOTE: we explicitly disable any annotation with `.link-annotated-not` to ensure it pops up as a live link the first time, to save us a little effort when reviewing
+            _ -> return ()
 
 -- Wikipedia link-live capabilities are page-dependent: anything in the Special namespace is blocked by headers (which makes sense given how many queries/capabilities are inside it). But it looks like pretty much all other namespaces (see Interwiki.hs's nonArticleNamespace for a list) should be live?
 wikipediaLiveP :: T.Text -> Bool
