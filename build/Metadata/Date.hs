@@ -6,7 +6,7 @@ import Data.List (intercalate)
 import System.FilePath (takeBaseName)
 import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import qualified Data.Text as T (append, concat, isPrefixOf, isSuffixOf, null, pack, splitOn, take, uncons, unpack, length, Text, elem)
+import qualified Data.Text as T (any, append, concat, isPrefixOf, isSuffixOf, null, pack, splitOn, take, uncons, unpack, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
@@ -101,7 +101,8 @@ dateRangeDurationRaw todayYear x s =
      dateMatch = case yearMatch of
                    (_,_,_,[]) -> fullDateMatch
                    _ -> yearMatch
- in if '$' `T.elem` s then x else -- HACK: patch over the regexps not doing a full job of excluding comma-less currencies
+ in if not (T.any (\c -> c == '1' || c == '2') s) then x else -- fast path: all 3 regexps need a year, `[12][0-9][0-9][0-9]`; most words have none, & the capture-group regexp engine is slow
+    if '$' `T.elem` s then x else -- HACK: patch over the regexps not doing a full job of excluding comma-less currencies
   case singleYearMatch of
    (prefix,_,suffix,[before,year,after]) -> let oldYearInt = read (T.unpack year) :: Int
                                           in if oldYearInt < C.minDateFirst then x else

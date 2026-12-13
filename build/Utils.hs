@@ -4,7 +4,8 @@ module Utils where
 import Control.Monad (when, forM, foldM)
 import Data.Char (isSpace, toLower)
 import Data.List (group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
-import Data.Maybe (fromMaybe)
+import Data.Data (Data, gmapT, cast)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, fromList, map, Map)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
@@ -31,7 +32,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
 import Text.Pandoc (def, nullAttr, nullMeta, runPure,
-                    writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, readMarkdown, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), topDown, writeHtml5String)
+                    writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, readMarkdown, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
 import Text.StringLike (StringLike, toString)
@@ -268,14 +269,29 @@ toPandoc abst = let clean = runPure $ readHtml def{readerExtensions=pandocExtens
                       Right output -> output
 
 
+-- | `Text.Pandoc.Generic.topDown` (ie. `everywhere' (mkT f)`), specialized to a rewrite of block lists, which does not descend
+-- into `Text`. The generic traversal visits *every* node of the document, and `Data.Text`'s `Data` instance presents a `Text`
+-- as a `String`, so `topDown` unpacked, visited character by character, & repacked every string in every document:
+-- ~400 million visits per site build, ~10% of its CPU time. No `[Block]` can be inside a `Text`, so skipping them changes nothing.
+-- (NOTE: not equivalent to `walk f`, which is bottom-up & sees each list once; `topDown` applies `f` to every *tail* of every list.)
+topDownBlocks :: ([Block] -> [Block]) -> Pandoc -> Pandoc
+topDownBlocks f = go
+  where go :: Data a => a -> a
+        go x | isText x  = x
+             | otherwise = gmapT go (rewrite x)
+        rewrite :: Data a => a -> a
+        rewrite x = fromMaybe x (cast x >>= cast . f)
+        isText :: Data a => a -> Bool
+        isText x = isJust (cast x :: Maybe T.Text)
+
 parseRawAllClean :: Pandoc -> Pandoc
-parseRawAllClean = topDown cleanUpDivsEmpty .
+parseRawAllClean = topDownBlocks cleanUpDivsEmpty .
                    walk cleanUpSpans .
                    walk (parseRawBlock nullAttr)
 
 -- parse raw blocks and inlines too
 parseRawAllCleanAndInline :: Pandoc -> Pandoc
-parseRawAllCleanAndInline = topDown cleanUpDivsEmpty .
+parseRawAllCleanAndInline = topDownBlocks cleanUpDivsEmpty .
                    walk cleanUpSpans .
                    walk (parseRawBlock nullAttr) .
                    walk (parseRawInline nullAttr)

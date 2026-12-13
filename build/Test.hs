@@ -16,14 +16,14 @@ import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
 import Control.Exception (try, SomeException)
 
-import Text.Pandoc (Inline(Link, Span, Str))
+import Text.Pandoc (Inline(Link, Span, Str, Note), Block(Div, Para, BlockQuote, BulletList), Pandoc(Pandoc), nullMeta, nullAttr, topDown)
 import Network.URI (parseURIReference, uriPath, uriScheme)
 
 import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (anyInfixOfList, anyInfixT, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
+import Utils (anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
 import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
@@ -169,6 +169,13 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
                            (concatMap (\w -> [w, T.drop 1 w, T.dropEnd 1 w, "https://" <> w <> "/x", T.intersperse '_' w]) Config.LinkArchive.whiteListMatchesFixed ++ ["", "a", "é", "https://gwern.net/doc/x.pdf"])
               , length $ ensure "Test.anyInfixOfList" "edge-cases" (\(ns,h) -> anyInfixOfList ns h == anyInfixT h ns)
                            [ (ns, h) | ns <- [[], [""], ["a"], ["ab","b"], ["é","日本"], ["aa"], ["xyz",""]], h <- ["", "a", "ab", "ba", "aab", "日本語", "caé", "xy"] ]
+              -- `topDownBlocks` must agree with the generic `topDown` it replaces, including its quirks (an empty Div which becomes the head of a list by a splice survives):
+              , length $ ensure "Test.topDownBlocks" "== topDown" (\bs -> let d = Pandoc nullMeta bs in topDownBlocks cleanUpDivsEmpty d == topDown cleanUpDivsEmpty d)
+                           (let e = Div nullAttr; p t = Para [Str t]; k = Div ("", ["keep"], [])
+                            in [ [], [p "a"], [e []], [e [p "a"]], [e [e [p "a"]]], [e [], e [p "a"]], [p "a", e [e [p "b"], p "c"], e []], [e [e [], e [p "a"]], p "b"]
+                               , [k [e [p "a"], e [e [p "b"]]]], [BlockQuote [e [p "a"], e [e [p "b"]]]], [BulletList [[e [p "a"]], [p "b", e [e []]]]]
+                               , [Para [Str "x", Note [e [p "n"], e [e [p "m"]]]]], [e [Para [Note [e [e [p "deep"]]]]], e [k [e [p "z"]]]]
+                               , [p "a", p "b", e [p "c", e [p "d"]], p "e", e [e [e [p "f"]]]] ])
               , length $ isUniqueAll Config.LinkSuggester.whiteList
               , length $ ensure "Test.LinkSuggester.whiteList" "isURLAny" (isURLAny . fst) Config.LinkSuggester.whiteList
               , length $ ensure "Test.LinkSuggester.whiteList" "not isURL" (not . any isURL . snd) Config.LinkSuggester.whiteList
