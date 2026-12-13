@@ -28,7 +28,8 @@ import Hakyll (compile, customRoute, constField, fromGlob, -- symlinkFileCompile
                templateCompiler, version, Compiler, Context, Item, unsafeCompiler, noResult, getUnderlying, escapeHtml, (.&&.), (.||.), complement)
 import qualified Hakyll (Metadata)
 import Text.Pandoc (nullAttr, runPure, runWithDefaultPartials, compileTemplate,
-                    def, pandocExtensions, readerExtensions, readMarkdown, writeHtml5String,
+                    def, pandocExtensions, readerExtensions, readMarkdown, writeHtml5String, disableExtension,
+                    Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists),
                     Block(..), HTMLMathMethod(MathJax), defaultMathJaxURL, Inline(..),
                     ObfuscationMethod(NoObfuscation), Pandoc(..), WriterOptions(..), nullMeta) -- unMeta
 import Text.Pandoc.Shared (stringify)
@@ -127,7 +128,11 @@ main =
                    -- as people keep screwing them up endlessly: (and in nginx, we auto-replace all EN DASH & EM DASH in URLs with hyphens)
                    route $ customRoute (markdownRoute . toFilePath)
                    -- <https://groups.google.com/forum/#!topic/pandoc-discuss/HVHY7-IOLSs>
-                   let readerOptions = defaultHakyllReaderOptions
+                   -- Parsing the Markdown is >50% of a site build's CPU time, and Pandoc's parser tries every enabled block syntax at
+                   -- every block; so we turn off the Pandoc extensions which no page uses (checked 2026-12-12: disabling any of
+                   -- these changes the parse of none of the 1,324 pages). To use one of these syntaxes in a page, delete it here:
+                   let readerOptions = defaultHakyllReaderOptions { readerExtensions = foldr disableExtension (readerExtensions defaultHakyllReaderOptions)
+                                                                      [Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists] }
                    compile $ do
                               ident <- getUnderlying
                               hakyllMeta <- getMetadata ident
