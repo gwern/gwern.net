@@ -2071,6 +2071,12 @@ canonicals = setLike
   , ("Sirkka M. Keinanen-Kiukaanniemi", "Sirkka Keinänen-Kiukaanniemi")
   , ("Maria Jose Ramírez Quintana", "María José Ramírez-Quintana")
   , ("M. V. Simkin", "Mikhail Simkin")
+  , ("K. Wesnes", "Keith Wesnes")
+  , ("D. M. Warburton", "David M. Warburton")
+  , ("M. Jouvet", "Michel Jouvet")
+  , ("F. Gonzalez-Lima", "Francisco Gonzalez-Lima")
+  , ("J. Bunge", "John Bunge")
+  , ("A. Taji", "Acram Taji")
   ]
 
 -- tests: unique; none are URLs
@@ -5938,6 +5944,11 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Pamela B. Mahon", "https://brain.harvard.edu/people/pamela-mahon-2/")
     , ("Marilyn C. Cornelis", "https://www.feinberg.northwestern.edu/faculty-profiles/az/profile.html?xid=31723")
     , ("Mikhail Simkin", "https://scholar.google.com/citations?user=PW2hA9kAAAAJ")
+    , ("Jeffrey Sutton", "https://en.wikipedia.org/wiki/Jeffrey_Sutton")
+    , ("Raymond Kethledge", "https://en.wikipedia.org/wiki/Raymond_Kethledge")
+    , ("Eric E. Murphy", "https://en.wikipedia.org/wiki/Eric_E._Murphy")
+    , ("James Mellor", "https://en.wikipedia.org/wiki/James_Mellor_(judge)")
+    , ("Michel Jouvet", "https://en.wikipedia.org/wiki/Michel_Jouvet")
     , ("Leslie A. Lange", "https://www.cuanschutz.edu/graduate-programs/human-medical-genetics-and-genomics/faculty/Lange-Leslie-UCD6000583890")
     , ("Karol Gregor", "https://mlanthology.org/authors/g/gregor-karol/")
     , ("Joshua Ainslie", "https://scholar.google.com/citations?user=3zlZ6n8AAAAJ")

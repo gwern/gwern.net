@@ -94,9 +94,17 @@ findTxt [] = ""
 findTxt (t:ts) = case t of
                    TagText x -> x
                    _         -> findTxt ts
+-- The Arxiv API mangles bylines with parenthesized nicknames: "Zijian (James) Guo" is returned as 2 separate
+-- `<author>` entries, " Zijian" & " Guo" (the nickname is dropped), which would yield 2 bogus single-word 'authors'.
+-- The fragments are recognizable by their leading whitespace (real names have none), so we rejoin adjacent ones:
+-- > mergeFragments ["Jiyang Gao"," Zijian"," Guo","Zhen Li"] → ["Jiyang Gao","Zijian Guo","Zhen Li"]
 getAuthorNames :: [Tag String] -> [String]
-getAuthorNames = go
-  where go s = case element "author" s of
+getAuthorNames = mergeFragments . go
+  where mergeFragments :: [String] -> [String]
+        mergeFragments (a@(' ':_):b@(' ':_):rest) = (dropWhile (==' ') a ++ " " ++ dropWhile (==' ') b) : mergeFragments rest
+        mergeFragments (a:rest) = a : mergeFragments rest
+        mergeFragments []       = []
+        go s = case element "author" s of
                  ([],[]) -> []
                  (a,[])  -> [getString "name" a]
                  (a,r)   ->  getString "name" a : go r
