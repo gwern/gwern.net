@@ -420,8 +420,8 @@ generateSections' sectionIDs am headerLevel = concatMap (\(f,a@(t,aut,dt,_,_,_,_
                                     -- for tag-directory purposes (but nowhere else), we simplify tweet titles to just 'USER @ DATE' if possible.
                                     sectionTitle = if "https://x.com/" `T.isPrefixOf` f then twitterTitle f dt else
                                                      Typography.titleWrap t <>
-                                                     (if authorShort=="" then "" else ", " <> authorsToCite f aut dt)
+                                                     (if authorShort=="" then "" else ", " <> authorShort)
                                 in
                                  Header headerLevel (sectionID, [], []) [RawInline (Format "html") sectionTitle]
                                  : LM.generateAnnotationTransclusionBlock am (f,a))
-   where twitterTitle u dte = let username = extractTwitterUsername u in username <> (if T.null dte then "" else " @ " <> T.pack (show dte))
+   where twitterTitle u dte = let username = extractTwitterUsername u in username <> (if T.null dte then "" else " @ " <> dte)

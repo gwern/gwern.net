@@ -65,6 +65,10 @@ test = do
   assert "actual header producer uses assigned section IDs" (concatMap headers blocks == expected)
   assert "Sort By Magic references follow their own entry, even in another order"
     (filter (T.isPrefixOf "#") (query targets references) == map ("#" <>) (reverse expected))
+  -- a tweet's section is titled `USER @ DATE` (the date as written: it once came out wrapped in Haskell string-literal quotes)
+  let tweet date = ("https://x.com/exampleuser/status/123", item "A tweet" "exampleuser" date [] [])
+      tweetTitles date = [ title | Header _ _ [RawInline (Format "html") title] <- Directory.generateSections' sections (M.fromList [(fst (tweet date), Right Nothing)]) 2 [tweet date] ]
+  assert "tweet section titles" (map tweetTitles ["2026-12-13", "2026", ""] == [["exampleuser @ 2026-12-13"], ["exampleuser @ 2026"], ["exampleuser"]])
   let markdown = either (error . show) id $ runPure $ writeMarkdown def{writerExtensions=pandocExtensions} (Pandoc nullMeta blocks)
       reparsed = either (error . show) id $ runPure $ readMarkdown def{readerExtensions=pandocExtensions} markdown
   assert "generated Markdown retains all section assignments" (query headers reparsed == expected)
