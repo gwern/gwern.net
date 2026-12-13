@@ -143,9 +143,8 @@ main =
 
                -- handle the simple static non-.md files; we define this after the pages because the pages' compilation has side-effects which may create new static files (archives & downsized images)
                let staticSymlink = route idRoute >> compile symlinkFileCompiler -- WARNING: custom optimization requiring forked Hakyll installation; see https://github.com/jaspervdj/hakyll/issues/786
-               -- NOTE: 1 `match` of the union of the patterns, not 1 `match` per pattern: Hakyll tests each `match` against every file
-               -- it knows (~10μs per test), and only afterwards discards the files matched more than once. The union stops at
-               -- the first pattern which matches a file, so the patterns matching the most files should come first.
+               -- NOTE: 1 `match` of the union of the patterns, not 1 `match` per pattern. See 'Hakyll glob-matching cost' below:
+               -- the union stops at the first pattern which matches a file, so patterns matching the most files should come first.
                when (null args') $ version "static" $ (`match` staticSymlink) $ foldr1 (.||.) [
                                        "doc/**",
                                        "**.hs",
@@ -206,11 +205,18 @@ main =
     when (exitCode == ExitSuccess && null args') staticBulk
     exitWith exitCode
 
--- The site is always built from scratch (the cache is deleted before every build), and Hakyll is slow per file it knows
--- about: it lists & stats them all ('Creating provider'), then tests every `match` pattern against every one of them, on
--- `String` paths ('Checking for out-of-date items' is where that lazy work actually happens). With all ~344,000 files of the
--- wiki, that was ~2 + ~8.5 minutes before the first page was compiled; a full build took 22 minutes instead of 8.5.
--- 93% of those files are in 2 directories of static files which no page compilation reads through Hakyll:
+-- Hakyll glob-matching cost (measured 2026-12-12, Hakyll 4.16.2.0; unchanged in upstream 4.17.1.0):
+-- The site is always built from scratch (the cache is deleted before every build), and Hakyll is slow per file it knows about:
+-- 1. 'Creating provider': it lists & stats every file, and builds `String`-keyed maps of them (~2 minutes for ~344,000 files).
+-- 2. every `match` pattern is tested against *every* file, ~10μs per test, with no first-match-wins: a file already claimed
+--    by an earlier rule is tested by all later ones too, and the duplicates are thrown away afterwards. ~⅔ of the 10μs is
+--    not the glob at all but `toFilePath`, which re-runs `System.FilePath.normalise` on the (already normalised) path for
+--    each test; the rest is `**`/`*`, which materialise every split point of the path. Rules are evaluated lazily, so this
+--    time is reported under 'Checking for out-of-date items' (~8.5 minutes for 62 patterns × 344,000 files); the
+--    out-of-date check proper is ~1s per 80,000 files, also needless when there is no cache at all.
+-- Altogether that was ~10.5 minutes before the first page was compiled, and a full build took 19–22 minutes.
+-- Hence: few `match`es (1 union pattern for the static files), & as few files visible to Hakyll as possible.
+-- 93% of the files are in 2 directories of static files which no page compilation reads through Hakyll:
 -- the local archives (/doc/www/) & the annotation fragments (/metadata/annotation/).
 -- So we hide those 2 directories from Hakyll, and put them into the site ourselves after it is done (`staticBulk`), exactly as
 -- its rules did: /doc/www/ as 1 symbolic link per file, /metadata/annotation/ as copies.
