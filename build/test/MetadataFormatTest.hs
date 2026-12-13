@@ -5,7 +5,7 @@ import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Cycle (testInfixRewriteLoops)
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
-import qualified Data.Text as T (any, concat, drop, intercalate, isInfixOf, justifyRight, length, pack, replicate, singleton, splitOn, unpack, Text, replace)
+import qualified Data.Text as T (any, concat, drop, index, intercalate, isInfixOf, justifyRight, length, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Date (isDate, isValidDate, isYear)
 import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
@@ -235,6 +235,9 @@ testBalancedAndDates = do
            ++ [ T.intercalate "-" [y, two m] | y <- ["0000", "2024", "+202", " 202"], m <- [0..13] ]
            ++ ["", "2024", "0000", "202", "20245", "abcd", " 202", "202 ", "+202", "-202", "２０２４", "2024-1-01", "2024-01-1", "2024/01/01", "2024-01-01 ", "2024--01", "----", "-", "2024-", "2024-01-", "2024-01-01-01"
               , "Jane Smith", "John", "J. Do", "1234567", "1234567890", "12-34-56", "aaaa-bb-cc", "2024-0a-01", "2024-01-0a", "٢٠٢٤-٠١-٠١", "2024-02-29", "2023-02-29", "1900-02-29", "2000-02-29"]
+           -- each digit of a valid date replaced in turn by a letter (the fast path once marked digits with 'd', so a literal 'd' passed for one)
+           ++ [ T.take i v <> T.singleton c <> T.drop (i+1) v | v <- ["2024", "2024-04", "1990-04-15"], i <- [0 .. T.length v - 1], T.index v i /= '-', c <- ("d0Dx" :: String) ]
+           ++ ["dddd", "dddd-dd", "dddd-dd-dd", "19d0-04-15", "0000-00", "0000-00-00"]
       wrongDates = [ d | d <- dates, isDate d /= isDateReference d ]
   check ("isDate == reference; differs on: " <> tshow (take 10 wrongDates)) (null wrongDates)
 

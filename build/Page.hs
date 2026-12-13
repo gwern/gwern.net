@@ -30,7 +30,7 @@ import LinkBacklink (getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck)
 import LinkMetadata (addPageLinkWalk, createAnnotations, hasAnnotationPageWith, addCanPrefetch)
 import LinkMetadataTypes (Metadata)
 import qualified Metadata.Author as Author (authorsCanonicalize, authorsLinkify, cleanAuthors)
-import Metadata.Date (dateRangeDuration, isDate, isDatePossibleGwernnet)
+import Metadata.Date (dateRangeDuration, isDatePossibleGwernnet)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
 import Utext (rawMarkdown2Utext)
@@ -340,7 +340,7 @@ validateYAMLMetadata hakyllMeta filepath = do
   let getString :: String -> Maybe String
       getString = flip lookupString hakyllMeta
       plausibleDate :: String -> Bool
-      plausibleDate d = let d' = T.pack d in isDate d' && isDatePossibleGwernnet d'
+      plausibleDate = isDatePossibleGwernnet . T.pack
 
       -- NOTE: unknown field checking not implemented; would require extracting keys from Hakyll.Metadata
 
