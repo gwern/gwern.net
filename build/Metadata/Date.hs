@@ -2,11 +2,12 @@
 
 module Metadata.Date where
 
+import Data.Char (isDigit)
 import Data.List (intercalate)
 import System.FilePath (takeBaseName)
 import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import qualified Data.Text as T (any, append, concat, isPrefixOf, isSuffixOf, null, pack, splitOn, take, uncons, unpack, length, Text, elem)
+import qualified Data.Text as T (any, append, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, pack, splitOn, take, uncons, unpack, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
@@ -23,11 +24,24 @@ dateTruncateBad d = if "-01-01" `T.isSuffixOf` d || (T.length d == 7 && "-01" `T
 
 isDate :: T.Text -> Bool
 isDate "" = True -- this makes checks/lints easier
-isDate d = case length (T.splitOn "-" d) of
-    1 -> isYear d
-    2 -> (T.length d == 7)  && isValidDate "%Y-%m"    d
-    3 -> (T.length d == 10) && isValidDate "%Y-%m-%d" d
-    _ -> False
+isDate d
+  -- This is asked of every author field & date on every metadata check, so decide the common cases without `parseTimeM`
+  -- (a `String` parser): every date is 4, 7 or 10 characters long; and all-digit fields with an ordinary month & a day
+  -- which every month has are certainly valid.
+  | len /= 4 && len /= 7 && len /= 10 = False
+  | shape == "dddd"                                              = True
+  | shape == "dddd-dd"    && month >= 1 && month <= 12           = True
+  | shape == "dddd-dd-dd" && month >= 1 && month <= 12 && day >= 1 && day <= 28 = True
+  | otherwise = case length (T.splitOn "-" d) of
+                  1 -> isYear d
+                  2 -> (len == 7)  && isValidDate "%Y-%m"    d
+                  3 -> (len == 10) && isValidDate "%Y-%m-%d" d
+                  _ -> False
+  where len   = T.length d
+        shape = T.map (\c -> if isDigit c then 'd' else c) d -- (`isDigit` is ASCII-only)
+        number = T.foldl' (\n c -> n * 10 + (fromEnum c - fromEnum '0')) (0 :: Int)
+        month = number (T.take 2 (T.drop 5 d))
+        day   = number (T.take 2 (T.drop 8 d))
 
 -- verify that a supposed Gwern.net page creation date is not too far in the past, nor too far in the future
 isDatePossibleGwernnet :: T.Text -> Bool

@@ -5,7 +5,7 @@ module Metadata.Format where
 
 import Data.List (intercalate, unfoldr)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace)
+import qualified Data.Text as T (dropWhile, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace)
 import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
@@ -29,23 +29,26 @@ import qualified Config.Metadata.Format as C
 --
 -- Returns: Empty string if balanced, substring from first unbalanced bracket otherwise.
 balanced :: T.Text -> T.Text
-balanced str = helper (T.unpack str) "" 0 0
+balanced str = go str [] str
   where
-    helper :: String -> String -> Int -> Int -> T.Text -- (remaining characters, stack of open brackets, position, position of the outermost open bracket)
-    helper [] stack _ idx = if null stack then "" else T.drop idx str
-    helper (s:ss) stack n idx
-      | s == '"' =
-          if not (null stack) && head stack == '"'
-            then helper ss (tail stack) (n+1) (if null stack then n else idx)
-            else helper ss ('"':stack)  (n+1) (if null stack then n else idx)
-      | s `elem` openBrackets = helper ss (s:stack) (n+1) (if null stack then n else idx)
-      | s `elem` closeBrackets =
-          if not (null stack) && head stack == matchingBracket s
-            then helper ss (tail stack) (n+1) (if null stack then n else idx)
-            else T.drop n str
-      | otherwise = helper ss stack (n+1) idx
+    -- (what is left to scan, the stack of open brackets, the text from the outermost open bracket on).
+    -- Runs on every title & abstract of every metadata check, so it skips from one bracket or quote to the next
+    -- on the `Text`, rather than unpacking megabytes of abstracts into `String`s.
+    go :: T.Text -> String -> T.Text -> T.Text
+    go t stack outer = let rest = T.dropWhile (not . special) t in
+      case T.uncons rest of
+        Nothing -> if null stack then "" else outer
+        Just (s, ss)
+          | s == '"' -> case stack of
+                          ('"':stack') -> go ss stack' outer
+                          _            -> go ss ('"':stack) outer'
+          | s `elem` openBrackets -> go ss (s:stack) outer'
+          | otherwise -> case stack of -- a closing bracket
+                           (top:stack') | top == matchingBracket s -> go ss stack' outer
+                           _                                       -> rest
+          where outer' = if null stack then rest else outer
+    special c = c == '"' || c == '(' || c == ')' || c == '[' || c == ']' || c == '{' || c == '}'
     openBrackets = "([{" :: String
-    closeBrackets = ")]}" :: String
     matchingBracket ')' = '('
     matchingBracket ']' = '['
     matchingBracket '}' = '{'

@@ -58,7 +58,7 @@ import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed,
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
-import GTX (appendLinkMetadata, readGTXFast, readGTXSlow, rewriteLinkMetadata, writeGTX, untupleize)
+import GTX (appendLinkMetadata, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadata, writeGTX, untupleize)
 import Metadata.Author (authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
@@ -327,20 +327,20 @@ readLinkMetadataAndCheck = do
                                    urlsFinal
              unless (null brokenUrlsFinal) $ error $ "GTX: Broken URLs: " ++ show brokenUrlsFinal
 
-             let badAttributes = [ (url, attribute, value)
-                                 | (url,(title',author',_,_,_,_,abst)) <- finalL
-                                 , field <- [title', author', abst]
-                                 , (attribute, value) <- invalidURLAttributes field ]
+             -- (an HTML parse of every title, author & abstract: ~1/4 of the whole check when serial; each entry is independent, so check them in parallel chunks)
+             let badAttributes = concat $ parChunksDeep 256
+                                 [ [ (url, attribute, value) | field <- [title', author', abst], (attribute, value) <- invalidURLAttributes field ]
+                                 | (url,(title',author',_,_,_,_,abst)) <- finalL ]
              unless (null badAttributes) $ error $
                "GTX: Invalid HTML URL. Remove markup and percent-encode whitespace (space = %20), controls and double quotes. " ++
                "(annotation, attribute, URL): " ++ ppShow badAttributes
 
-             let balancedQuotes = filter (\(_,(_,_,_,_,_,_,abst)) -> let count = T.length $ T.filter (=='"') abst in
+             let balancedQuotes = filter (\(_,(_,_,_,_,_,_,abst)) -> let count = T.count "\"" abst in
                                              count > 0 && (count `mod` 2 == 1) ) finalL
              unless (null balancedQuotes) $ error $ "GTX: Link Annotation Error: unbalanced double quotes! " ++ show balancedQuotes
 
-             let balancedBrackets = map (\(p,(title',_,_,_,_,_,abst) ) -> (p, balanced title', balanced abst)) $
-                                     filter (\(_,(title,_,_,_,_,_,abst)) -> not $ T.null (balanced title <> balanced abst)) finalL
+             let balancedBrackets = filter (\(_, badTitle, badAbstract) -> not (T.null badTitle && T.null badAbstract)) $
+                                     map (\(p,(title',_,_,_,_,_,abst) ) -> (p, balanced title', balanced abst)) finalL
              unless (null balancedBrackets) $ do printRed "GTX: Link Annotation Error: unbalanced brackets!"
                                                  printGreen $ ppShow balancedBrackets
 
@@ -860,8 +860,10 @@ rewriteAnchors f = T.replace "href=\"#" ("href=\"" <> f <> "#")
 
 -- find all instances where I link "https://arxiv.org/abs/1410.5401" when it should be "https://arxiv.org/abs/1410.5401#deepmind", where they are inconsistent and the hash matches a whitelist of orgs.
 findDuplicatesURLsByAffiliation :: Metadata -> [(Path, [Path])]
-findDuplicatesURLsByAffiliation md = let urls  = nubOrd . filter (T.any (=='.')) $ map fst $ M.toList md
-                                         urlDB = M.fromListWith (++) $ map (\u -> (T.takeWhile (/= '#') u, [u])) urls
+findDuplicatesURLsByAffiliation md = let urls  = filter (T.any (=='.')) $ M.keys md
+                                         -- only a URL with 2+ variants can be reported, so drop the singletons (nearly every URL) before
+                                         -- searching each URL for each of the ~100 affiliation patterns:
+                                         urlDB = M.filter (\v -> length v > 1) $ M.fromListWith (++) $ map (\u -> (T.takeWhile (/= '#') u, [u])) urls
                                          affiliationURLPatterns = map ("#" <>) CLID.affiliationAnchors ++
                                                                    map ("org=" <>) CLID.affiliationAnchors
                                          affiliationURLs = M.filter (any (`anyInfixT` affiliationURLPatterns)) urlDB

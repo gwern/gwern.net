@@ -5,12 +5,14 @@ import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Cycle (testInfixRewriteLoops)
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
-import qualified Data.Text as T (any, concat, isInfixOf, unpack, Text, replace)
+import qualified Data.Text as T (any, concat, drop, intercalate, isInfixOf, justifyRight, length, pack, replicate, singleton, splitOn, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
-import Metadata.Format (cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
+import Metadata.Date (isDate, isValidDate, isYear)
+import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
 import Metadata.HTML (mapHTMLText, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
-import Utils (sedMany, tshow)
+import Utils (sed, sedMany, sedManyUngrouped, tshow)
+import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
 
 main :: IO ()
 main = do
@@ -22,6 +24,9 @@ main = do
     Left err -> check "reported actual rewrite cycle" ("Cycle detected!" `isInfixOf` displayException err)
     Right _ -> fail "Counted a cyclic rewrite as verified"
   check "counted convergent rewrite" (count (const True) == 1)
+
+  testBalancedAndDates
+  testSedManyGrouping
 
   forM_ C.htmlRewriteTestCases $ \(before, expected) ->
     equal ("existing rewrite: " <> before) expected (cleanAbstractsHTML before)
@@ -178,6 +183,82 @@ main = do
         after = cleanAbstractsHTML input
     equal ("balanced replacement: " <> before) expected after
     equal ("balanced replacement fixed point: " <> before) after (cleanAbstractsHTML after)
+
+-- `balanced` & `isDate` were rewritten for speed (the metadata check runs them on every title, abstract, author & date):
+-- they must agree with the implementations they replaced, kept here as the reference.
+balancedReference :: T.Text -> T.Text
+balancedReference str = helper (T.unpack str) "" 0 0
+  where
+    helper :: String -> String -> Int -> Int -> T.Text
+    helper [] stack _ idx = if null stack then "" else T.drop idx str
+    helper (s:ss) stack n idx
+      | s == '"' =
+          if not (null stack) && head stack == '"'
+            then helper ss (tail stack) (n+1) (if null stack then n else idx)
+            else helper ss ('"':stack)  (n+1) (if null stack then n else idx)
+      | s `elem` ("([{" :: String) = helper ss (s:stack) (n+1) (if null stack then n else idx)
+      | s `elem` (")]}" :: String) =
+          if not (null stack) && head stack == matching s
+            then helper ss (tail stack) (n+1) (if null stack then n else idx)
+            else T.drop n str
+      | otherwise = helper ss stack (n+1) idx
+    matching ')' = '('
+    matching ']' = '['
+    matching _   = '{'
+
+isDateReference :: T.Text -> Bool
+isDateReference "" = True
+isDateReference d = case length (T.splitOn "-" d) of
+    1 -> isYear d
+    2 -> (T.length d == 7)  && isValidDate "%Y-%m"    d
+    3 -> (T.length d == 10) && isValidDate "%Y-%m-%d" d
+    _ -> False
+
+testBalancedAndDates :: IO ()
+testBalancedAndDates = do
+  let fragments = ["", "a", "é", "日本", "(", ")", "[", "]", "{", "}", "\"", "x(y", "x)y", " \"q\" ", "([{", "}])", "(]", "🙂("]
+      texts = fragments ++ [ T.concat [a, b, c] | a <- fragments, b <- fragments, c <- fragments ]
+           ++ ["(abc[de]{fg})", "(abc]de)", "foo bar bar \" test test", "a \"quoted (paren\" outside)", T.replicate 5000 "word " <> "(" <> T.replicate 5000 " word" <> "]"]
+      wrongBalance = [ t | t <- texts, balanced t /= balancedReference t ]
+  check ("balanced == reference; differs on: " <> tshow (take 5 wrongBalance)) (null wrongBalance)
+  equal "balanced: example 1" "" (balanced "(abc[de]{fg})")
+  equal "balanced: first bad closer" "]de)" (balanced "(abc]de)")
+  equal "balanced: outermost unclosed opener" "(b [c] d" (balanced "a (b [c] d")
+  let two n = T.justifyRight 2 '0' (tshow (n :: Int))
+      dates = [ T.intercalate "-" [y, two m, two d] | y <- ["0000", "1900", "2023", "2024", "2100", "9999", " 202", "20 4", "+202", "-202", "２０２４"], m <- [0..13], d <- [0..32] ]
+           ++ [ T.intercalate "-" [y, two m] | y <- ["0000", "2024", "+202", " 202"], m <- [0..13] ]
+           ++ ["", "2024", "0000", "202", "20245", "abcd", " 202", "202 ", "+202", "-202", "２０２４", "2024-1-01", "2024-01-1", "2024/01/01", "2024-01-01 ", "2024--01", "----", "-", "2024-", "2024-01-", "2024-01-01-01"
+              , "Jane Smith", "John", "J. Do", "1234567", "1234567890", "12-34-56", "aaaa-bb-cc", "2024-0a-01", "2024-01-0a", "٢٠٢٤-٠١-٠١", "2024-02-29", "2023-02-29", "1900-02-29", "2000-02-29"]
+      wrongDates = [ d | d <- dates, isDate d /= isDateReference d ]
+  check ("isDate == reference; differs on: " <> tshow (take 10 wrongDates)) (null wrongDates)
+
+-- `sedMany` skips a group of rules when their combined regex finds no match: it must give exactly what running every
+-- rule gives (`sedManyUngrouped`). And a broken rule must abort, naming itself, the first time its list is used,
+-- whether or not the input matches it or any other rule; and must not break the rules used after it.
+testSedManyGrouping :: IO ()
+testSedManyGrouping = do
+  let htmlInputs   = concatMap (\(a, b) -> [a, b]) C.htmlRewriteTestCases
+      authorInputs = ["", "Smith, J.", "Smith, J.; Doe, J.", "By A.Smith", "John HAB Smith,  Jane LK Barnes,", "Foo Bar,Quuz Baz", "J. Smith, Foo Bar", "C.A.B. Smith", "John H A. Smith", "Ünïcödé Ñame, 日本 太郎"]
+      lists = [ ("author rules", CA.cleanAuthorsRegexps, authorInputs ++ htmlInputs)
+              , ("HTML rules, before", C.htmlRewriteRegexpBefore, htmlInputs ++ authorInputs)
+              , ("HTML rules, after", C.htmlRewriteRegexpAfter, htmlInputs ++ authorInputs)
+              , ("anchors & alternation", [("^a|b$", "X"), ("^$", "empty"), ("c+", "C"), ("(d)(e)?", "\\2\\1")], ["", "a", "ab", "xb", "b\na", "ccc", "de", "d", "zzz", "\n"])
+              , ("1 rule", [("a+", "b")], ["", "aaa", "xyz"])
+              , ("26 rules, 2 groups", [ (T.singleton c, T.pack [c, c]) | c <- ['a'..'z'] ], ["", "a", "z", "hello world", "XYZ", "né"]) ]
+  forM_ lists $ \(name, rules, inputs) ->
+    forM_ inputs $ \input -> equal ("sedMany == sedManyUngrouped: " <> name <> ": " <> tshow input) (sedManyUngrouped rules input) (sedMany rules input)
+  let broken = [ ("invalid pattern", "(unclosed", [("a", "b"), ("(unclosed", "x"), ("c", "d")])
+               , ("self-rewriting rule", "'q' → 'q'", [("a", "b"), ("q", "q"), ("c", "d")])
+               , ("replacement refers to a missing group", "\\3", [("(a)", "\\3")]) ]
+  forM_ broken $ \(name, mention, rules) ->
+    forM_ ([ (f, input) | f <- [sedMany rules, sedManyUngrouped rules, \i -> foldr (uncurry sed) i rules], input <- ["a", "zzz", "c", "a q c"] ]) $ \(f, input) ->
+      -- (the missing-group rule can only fail once its pattern matches)
+      unless (name == "replacement refers to a missing group" && not ("a" `T.isInfixOf` input)) $ do
+        result <- try (evaluate (f input)) :: IO (Either ErrorCall T.Text)
+        case result of
+          Left err -> check ("broken rule is named: " <> name <> ": " <> T.pack (displayException err)) (mention `isInfixOf` displayException err)
+          Right output -> error ("a broken regex rule (" <> T.unpack name <> ") did not abort on " <> show input <> "; it returned: " <> show output)
+  equal "a valid rule still works after broken ones" "xbx" (sed "a+" "b" "xaaax")
 
 equal :: T.Text -> T.Text -> T.Text -> IO ()
 equal name expected actual = unless (expected == actual) $
