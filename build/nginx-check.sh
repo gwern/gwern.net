@@ -6,7 +6,15 @@ cd -- "$(dirname -- "$0")/../nginx"
 # nginx -t cannot detect self-redirects or incorrect regex precedence.
 python3 redirect/remove-duplicates.py redirect/move.conf redirect/broken.conf
 python3 redirect/test-remove-duplicates.py
-python3 redirect/test-redirects.py
+python3 -B redirect/test-redirect-targets.py
+# In the standalone static repository there is no wiki content to check.
+target_args=()
+if [[ -f ../../index.md || ( -d ../../doc && -d ../../metadata ) ]]; then
+    target_args=(--site-root ../.. --known-missing redirect/known-missing.tsv)
+else
+    echo "No wiki checkout detected. Skipping local redirect target checks." >&2
+fi
+python3 redirect/test-redirects.py "${target_args[@]}"
 
 NGINX_TEST_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/gwern-nginx-test"
 umask 077

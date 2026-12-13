@@ -5,6 +5,7 @@ From the repository root:
 ```bash
 python3 nginx/redirect/remove-duplicates.py nginx/redirect/move.conf nginx/redirect/broken.conf
 python3 nginx/redirect/test-remove-duplicates.py
+python3 -B nginx/redirect/test-redirect-targets.py
 python3 nginx/redirect/test-redirects.py
 ```
 
@@ -39,6 +40,35 @@ Conflicting unreachable entries were removed only after the clear content
 exceptions were promoted; otherwise existing first-match behavior was retained.
 Finite-probe findings, broad intentional patterns, and external link health
 must not be mistaken for proven routing defects.
+
+## Missing local files
+
+In a wiki checkout, `build/nginx-check.sh` checks literal local destinations in
+both tables against the wiki source tree. A new missing file fails the check
+before sync. The error names the table, line, rule and missing path. To list
+**all** unresolved rules, including older ones, run this from the static repo:
+
+```bash
+python3 nginx/redirect/test-redirects.py --site-root ..
+```
+
+The build supplies `--known-missing nginx/redirect/known-missing.tsv` to report
+pre-existing failures separately. Each exception is an exact table name,
+parsed map key and destination. A new rule pointing to the same missing file
+still fails. Remove the matching row when fixing a rule. The check reports
+obsolete exceptions.
+
+The check recognizes same-site URLs, decodes the path once, and checks files,
+Markdown routes, directory indexes and generated previews against their
+sources. A stale copy in `_site` cannot hide a deletion. For a missing path it
+first asks the loopback nginx server to apply the map, preserving the original
+query, then follows simple prefix moves from `gwern.net.conf`. A standalone
+checkout without the wiki skips this filesystem check.
+
+External hosts, fragments and destinations with variables in the path are
+outside this check. Use HTTP fixtures for capture substitutions and other
+rewrites. The check does not simulate the Lua 404 fallback or verify the
+contents of generated files.
 
 ## Directory moves
 

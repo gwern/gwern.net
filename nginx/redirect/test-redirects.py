@@ -4,6 +4,7 @@
     python3 nginx/redirect/test-redirects.py [--nginx /path/to/nginx]
 
 204 means the redirect map leaves a path alone, not that the live file exists.
+With --site-root, also check every literal local target against the wiki checkout.
 Fixtures assert the initial HTTP status and Location. Local destinations are
 then followed for at most 12 hops to catch loops and malformed Locations.
 """
@@ -123,7 +124,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--nginx', default='nginx')
     ap.add_argument('--fixtures', type=Path, default=Path(__file__).with_name('redirect-regressions.tsv'))
+    ap.add_argument('--site-root', type=Path, help='also check local targets against this wiki source tree')
+    ap.add_argument('--known-missing', type=Path, help='exact pre-existing missing rules to report separately')
     args = ap.parse_args()
+    if args.known_missing and not args.site_root:
+        ap.error('--known-missing requires --site-root')
+    if args.site_root and not args.site_root.is_dir():
+        ap.error(f'not a site directory: {args.site_root}')
     tables = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix='redirect-test-') as directory:
         server = Server(directory, args.nginx, tables)
@@ -139,7 +146,13 @@ def main():
             for failure in failures:
                 print('FAIL:', failure)
             print(f'{len(cases) - len(failures)}/{len(cases)} redirect regressions passed')
-            return int(bool(failures))
+            targets_failed = False
+            if args.site_root:
+                import sys
+                sys.dont_write_bytecode = True
+                from redirect_targets import lint
+                targets_failed = lint(tables, args.site_root, server.request, args.known_missing)
+            return int(bool(failures) or targets_failed)
         finally:
             server.close()
 
