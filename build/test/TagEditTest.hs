@@ -1,0 +1,124 @@
+{-# LANGUAGE OverloadedStrings #-}
+-- `changeTag` on a link which is in no metadata file: the scraper may store the annotation under another key
+-- than the one asked for (`http://arxiv.org/…` → `https://arxiv.org/…`). The edit must go to the stored key,
+-- after exactly 1 scrape; and a success which left no record must fail, not scrape again.
+module Main (main) where
+
+import Control.Exception (ErrorCall(..), evaluate, try)
+import Control.Monad (unless)
+import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
+import Data.List (isInfixOf)
+import Data.Maybe (isNothing)
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
+import System.Directory (createDirectoryIfMissing, setCurrentDirectory)
+import System.IO.Temp (withSystemTempDirectory)
+
+import GTX (appendLinkMetadata, readGTXFast)
+import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
+import Metadata.TagEdit (Annotator, Databases(..), applyTagEdits, editKnown, readDatabases, writeDatabases)
+
+equal :: (Eq a, Show a) => String -> a -> a -> IO ()
+equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
+
+record :: T.Text -> [T.Text] -> T.Text
+record url tags = T.unlines ["---", url, "Title", "", "2020", "2021-01-01", "", T.unwords tags, "<p>Abstract.</p>"]
+
+files :: [FilePath]
+files = ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]
+
+reset :: IO ()
+reset = do TIO.writeFile "metadata/me.gtx"   (record "/me" ["a"])
+           TIO.writeFile "metadata/full.gtx" (record "/full" ["a"])
+           TIO.writeFile "metadata/half.gtx" (record "/half" ["a"])
+           TIO.writeFile "metadata/auto.gtx" (record "/auto-1" [] <> record "/auto-2" [])
+
+item :: MetadataItem
+item = ("Scraped", "", "2024", "2024-06-01", [], [], "<p>Scraped abstract.</p>")
+
+-- a scraper which counts its calls, and answers from a table of (requested key → result); a success is appended to auto.gtx
+-- (as the annotation workflow does) unless listed in `vanishing`.
+scraper :: IORef [Path] -> [(Path, Either Failure Path)] -> [Path] -> Annotator
+scraper calls table vanishing p = do
+  modifyIORef' calls (++ [p])
+  case lookup p table of
+    Nothing             -> error ("test scraper: unexpected request " ++ show p)
+    Just (Left failure) -> return (Left failure)
+    Just (Right stored) -> do unless (p `elem` vanishing) $ appendLinkMetadata stored item
+                              return (Right (stored, item))
+
+tagsOf :: Path -> MetadataList -> Maybe [T.Text]
+tagsOf p ml = (\(_,_,_,_,_,ts,_) -> ts) <$> lookup p ml
+
+run :: Annotator -> [(Path, T.Text)] -> IO ()
+run annotate edits = readDatabases >>= \db -> applyTagEdits annotate db edits >>= writeDatabases
+
+main :: IO ()
+main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> do
+  setCurrentDirectory root
+  createDirectoryIfMissing True "metadata"
+  let http  = "http://arxiv.org/abs/2406.20053"
+      https = "https://arxiv.org/abs/2406.20053"
+      readAll = mapM readGTXFast files
+
+  -- 1. known links: no scrape; precedence me → full → half → auto; a tagged auto.gtx entry is promoted to the end of half.gtx
+  reset
+  calls1 <- newIORef []
+  run (scraper calls1 [] []) [("/me", "b"), ("/full", "b"), ("/half", "-a"), ("/auto-1", "b"), ("/half", "a")]
+  [me1, full1, half1, auto1] <- readAll
+  equal "known links are not scraped" [] =<< readIORef calls1
+  equal "me.gtx" (Just ["a","b"]) (tagsOf "/me" me1)
+  equal "full.gtx" (Just ["a","b"]) (tagsOf "/full" full1)
+  equal "half.gtx: removed, then added again" (Just ["a"]) (tagsOf "/half" half1)
+  equal "half.gtx: promoted entry is last" ["/half", "/auto-1"] (map fst half1)
+  equal "promoted entry is tagged" (Just ["b"]) (tagsOf "/auto-1" half1)
+  equal "auto.gtx keeps the rest" ["/auto-2"] (map fst auto1)
+
+  -- 2. the scraper stores the annotation under another key: 1 scrape & 1 record, however many tags follow for the alias
+  reset
+  calls2 <- newIORef []
+  run (scraper calls2 [(http, Right https)] []) [(http, "x"), (http, "y"), ("/me", "b"), (http, "-x"), (https, "z")]
+  [me2, _, half2, auto2] <- readAll
+  equal "1 scrape for an aliased link" [http] =<< readIORef calls2
+  equal "stored key is promoted & carries every edit, in order" (Just ["y","z"]) (tagsOf https half2)
+  equal "requested key was never stored" (Nothing, Nothing) (tagsOf http half2, tagsOf http auto2)
+  equal "1 record under the stored key" (1, 0) (length (filter ((== https) . fst) half2), length (filter ((== https) . fst) auto2))
+  equal "an edit queued behind the new link survives the refresh" (Just ["a","b"]) (tagsOf "/me" me2)
+  equal "auto.gtx otherwise untouched" ["/auto-1", "/auto-2"] (map fst auto2)
+
+  -- 3. edits made before the new link are written before the scraper runs, & are not lost by the re-read
+  reset
+  calls3 <- newIORef []
+  run (scraper calls3 [("https://example.org/new", Right "https://example.org/new")] []) [("/full", "b"), ("https://example.org/new", "x")]
+  [_, full3, half3, _] <- readAll
+  equal "earlier edit kept" (Just ["a","b"]) (tagsOf "/full" full3)
+  equal "new link tagged under its own key" (Just ["x"]) (tagsOf "https://example.org/new" half3)
+  equal "1 scrape" 1 . length =<< readIORef calls3
+
+  -- 4. a reported success with no record afterwards fails once, naming both keys; no second scrape
+  reset
+  calls4 <- newIORef []
+  missing <- try (run (scraper calls4 [(http, Right https)] [http]) [(http, "x"), (http, "y")])
+  case missing of
+    Left (ErrorCall message) -> unless (T.unpack http `isInfixOf` message && T.unpack https `isInfixOf` message) $ error ("FAIL: the error does not name both keys: " ++ message)
+    Right () -> error "FAIL: a success which stored nothing was accepted"
+  equal "no retry after a success which stored nothing" [http] =<< readIORef calls4
+
+  -- 5. a permanent failure leaves the link untagged & the files as they were; a temporary failure is an error
+  reset
+  before <- mapM TIO.readFile files
+  calls5 <- newIORef []
+  run (scraper calls5 [("https://example.org/dead", Left Permanent)] []) [("https://example.org/dead", "x")]
+  after <- mapM TIO.readFile files
+  equal "permanent failure: files unchanged" before after
+  equal "permanent failure: 1 scrape" 1 . length =<< readIORef calls5
+  temporary <- try (run (scraper calls5 [("https://example.org/flaky", Left Temporary)] []) [("https://example.org/flaky", "x")])
+  case temporary of
+    Left (ErrorCall _) -> return ()
+    Right ()           -> error "FAIL: a temporary failure was accepted"
+
+  -- 6. the ownership decision itself reports a miss, rather than guessing a file
+  db <- readDatabases
+  missed <- evaluate (isNothing (editKnown db "x" "/nowhere"))
+  equal "editKnown: a link in no file is a miss" True missed
+  equal "editKnown: a no-op does not dirty its file" (Just False) (dirtyMe <$> editKnown db "a" "/me")
