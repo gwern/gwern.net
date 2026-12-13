@@ -1,0 +1,101 @@
+{-# LANGUAGE OverloadedStrings #-}
+-- Sizes & counts which decide whether an annotation is worth writing:
+-- archive sizes of anchored URLs, sizes of local essays & files, and the number of similar-links.
+module Main (main) where
+
+import Control.Monad (unless)
+import qualified Data.Map.Strict as M
+import qualified Data.Text as T
+import System.Directory (createDirectoryIfMissing, setCurrentDirectory)
+import System.IO.Temp (withSystemTempDirectory)
+
+import LinkArchive (calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
+import LinkBacklink (countSimilarLinks)
+import LinkMetadata (annotationSizeDB, localSizeFile)
+import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
+
+check :: String -> Bool -> IO ()
+check label ok = unless ok $ error ("FAIL: " ++ label)
+
+equal :: (Eq a, Show a) => String -> a -> a -> IO ()
+equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
+
+bytes :: FilePath -> Int -> IO ()
+bytes path n = writeFile path (replicate n 'x')
+
+item :: MetadataItem
+item = ("", "", "", "", [], [], "")
+
+main :: IO ()
+main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
+  setCurrentDirectory root
+  mapM_ (createDirectoryIfMissing True) ["doc/www/example.org/split/css", "doc/www/example.org/split/img/deep", "doc/ai", "doc/personal/2011-gwern-yourmorals.org", "doc/fiction/hardtruthsfromsoftcats.tumblr.com"]
+  -- 1. archives: the fragment is part of the URL (the key), not of the file
+  bytes "doc/www/example.org/book.pdf" 5000
+  bytes "doc/www/example.org/split.html" 100
+  bytes "doc/www/example.org/split/css/a.css" 20
+  bytes "doc/www/example.org/split/img/deep/b.png" 3
+  let archived path = Right (Just path)
+      am :: ArchiveMetadata
+      am = M.fromList [ ("http://example.org/book.pdf",          archived "doc/www/example.org/book.pdf")
+                      , ("http://example.org/book.pdf#page=133", archived "doc/www/example.org/book.pdf#page=133")
+                      , ("http://example.org/book.pdf#page=7",   archived "doc/www/example.org/book.pdf#page=7")
+                      , ("http://example.org/split",             archived "doc/www/example.org/split.html")
+                      , ("http://example.org/split#section",     archived "doc/www/example.org/split.html#section")
+                      , ("http://example.org/gone#x",            archived "doc/www/example.org/gone.html#x")
+                      , ("http://example.org/pending",           Left 61000) ]
+  sizes <- mapM (\u -> (,) u <$> getTotalSizeArchiveURL am u) (M.keys am)
+  equal "archive sizes by URL"
+        [ ("http://example.org/book.pdf", 5000), ("http://example.org/book.pdf#page=133", 5000), ("http://example.org/book.pdf#page=7", 5000)
+        , ("http://example.org/gone#x", 0), ("http://example.org/pending", -1)
+        , ("http://example.org/split", 123), ("http://example.org/split#section", 123) ] sizes
+  db <- calculateArchiveSizePercentiles am
+  equal "each anchored URL keeps its own entry; missing & unarchived URLs have none"
+        ["http://example.org/book.pdf", "http://example.org/book.pdf#page=133", "http://example.org/book.pdf#page=7", "http://example.org/split", "http://example.org/split#section"] (M.keys db)
+  equal "anchors share the base file's size & percentile" (M.lookup "http://example.org/book.pdf" db) (M.lookup "http://example.org/book.pdf#page=133" db)
+  equal "nested resources are counted through an anchor" (M.lookup "http://example.org/split" db) (M.lookup "http://example.org/split#section" db)
+  check "percentiles are ordered by size" (fmap snd (M.lookup "http://example.org/split" db) < fmap snd (M.lookup "http://example.org/book.pdf" db))
+
+  -- 2. local essays & files
+  equal "essay" (Left "gpt-3.md") (localSizeFile "/gpt-3")
+  equal "essay, anchor" (Left "gpt-3.md") (localSizeFile "/gpt-3#prompts")
+  equal "essay, dotted anchor" (Left "gpt-3.md") (localSizeFile "/gpt-3#section-1.2")
+  equal "essay under a dotted directory" (Left "doc/personal/2011-gwern-yourmorals.org/index.md") (localSizeFile "/doc/personal/2011-gwern-yourmorals.org/index")
+  equal "file" (Right "doc/ai/2020-foo.pdf") (localSizeFile "/doc/ai/2020-foo.pdf")
+  equal "file, page anchor" (Right "doc/ai/2020-foo.pdf") (localSizeFile "/doc/ai/2020-foo.pdf#page=3")
+  equal "file under a dotted directory, dotted anchor" (Right "doc/a.b/c.pdf") (localSizeFile "/doc/a.b/c.pdf#x.y")
+  bytes "gpt-3.md" 700
+  bytes "doc/personal/2011-gwern-yourmorals.org/index.md" 10598
+  bytes "doc/fiction/hardtruthsfromsoftcats.tumblr.com/index.md" 30846
+  bytes "doc/ai/2020-foo.pdf" 900
+  bytes "doc/ai/empty.txt" 0
+  let urls = [ "/gpt-3", "/gpt-3#section-1.2", "/doc/personal/2011-gwern-yourmorals.org/index", "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index"
+             , "/doc/ai/2020-foo.pdf", "/doc/ai/2020-foo.pdf#page=3", "/doc/ai/empty.txt", "/doc/ai/missing.pdf", "/missing-essay", "https://example.com/a.pdf" ]
+      md :: Metadata
+      md = M.fromList (map (\u -> (u, item)) urls)
+  local <- annotationSizeDB md M.empty
+  equal "local sizes (zero-byte & missing files keep their zero entries; external URLs have none)"
+        [ ("/doc/ai/2020-foo.pdf", 900), ("/doc/ai/2020-foo.pdf#page=3", 900), ("/doc/ai/empty.txt", 0), ("/doc/ai/missing.pdf", 0)
+        , ("/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index", 30846), ("/doc/personal/2011-gwern-yourmorals.org/index", 10598)
+        , ("/gpt-3", 700), ("/gpt-3#section-1.2", 700), ("/missing-essay", 0) ]
+        (M.toList (M.map fst local))
+  -- essays & files are 2 separate populations for the percentiles: the biggest of each is at the top of its own
+  equal "biggest essay & biggest file are both top of their own histogram"
+        (fmap snd (M.lookup "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index" local)) (fmap snd (M.lookup "/doc/ai/2020-foo.pdf" local))
+
+  -- 3. similar-links
+  let a classes = "<li><p><a href=\"/x\" class=\"" <> classes <> "\" data-link-icon=\"pdf\">x</a></p></li>"
+      heading = "<p><a href=\"/design#similar-links\" class=\"icon-special\" data-link-icon=\"≈\">Similar Links</a>:</p>"
+      search = a "backlink-not id-not link-live-not archive-not"
+      fragment n = heading <> T.concat (replicate n (a "link-live link-annotated id-not backlink-not")) <> search <> search
+  equal "exact serialization" 1 (countSimilarLinks (a "link-annotated id-not backlink-not"))
+  equal "extra class" 1 (countSimilarLinks (a "link-live link-annotated id-not backlink-not"))
+  equal "reordered classes" 1 (countSimilarLinks (a "backlink-not  extra id-not\tlink-annotated"))
+  equal "single quotes & uppercase" 1 (countSimilarLinks "<A HREF='/x' CLASS='link-annotated id-not backlink-not'>x</A>")
+  equal "search link" 0 (countSimilarLinks search)
+  equal "heading" 0 (countSimilarLinks heading)
+  equal "class token, not substring" 0 (countSimilarLinks (a "link-annotated-not id-not backlink-not"))
+  equal "text which mentions the classes" 0 (countSimilarLinks "<p>class=\"link-annotated id-not backlink-not\"</p>")
+  equal "6 recommendations" 6 (countSimilarLinks (fragment 6))
+  equal "7 recommendations" 7 (countSimilarLinks (fragment 7))
+  equal "empty" 0 (countSimilarLinks "")

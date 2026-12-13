@@ -429,3 +429,10 @@ test-suite test-all
   hs-source-dirs: test
   build-depends: gwernnet
   ghc-options: -threaded -rtsopts
+
+test-suite size-count-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: SizeCountTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet

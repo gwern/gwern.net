@@ -16,13 +16,15 @@ Because every used link necessarily has a backlink (the document in which it is 
 is also a convenient way to get a list of all URLs. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
+module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
                     getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
 import Data.List (sort)
 import qualified Data.Map.Strict as M (empty, filter, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
-import qualified Data.Text as T (count, isInfixOf, unpack, takeWhile, Text)
+import Data.Char (isSpace)
+import qualified Data.Text as T (all, count, drop, isInfixOf, splitOn, take, toLower, unpack, takeWhile, words, Text)
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
 import ShowParser (parseAll, list, pair, string, ppValue, vText, vString, Value(List, Tuple))
 import Data.Text.IO as TIO (readFile, hPutStr)
 import Control.Monad (unless)
@@ -135,7 +137,20 @@ getSimilarLinkCount "" = return 0
 getSimilarLinkCount p = do (file,_) <- getSimilarLinkCheck p
                            if null file then return 0 else do
                              fileContents <- TIO.readFile file
-                             return $ T.count "class=\"link-annotated id-not backlink-not\"" fileContents
+                             return $ countSimilarLinks fileContents
+
+-- The recommendations in a similar-links fragment: the `<a>`s whose classes include `link-annotated`, `id-not` & `backlink-not`
+-- (so not the heading or the search-engine links). By class *token*: matching the 1 exact serialization
+-- `class="link-annotated id-not backlink-not"` missed every recommendation with another class, like `link-live`.
+-- Only the `<a …>` tags are handed to the HTML parser, since this runs for every annotation written & parsing each whole
+-- fragment is far slower than the old substring count. (This relies on the fragments being serialized by Pandoc, which escapes
+-- a `<` inside an attribute; a raw one would cut that tag short.)
+countSimilarLinks :: T.Text -> Int
+countSimilarLinks html = length [ () | chunk <- drop 1 (T.splitOn "<" html)
+                                     , T.take 1 chunk `elem` ["a", "A"], T.all isSpace (T.take 1 (T.drop 1 chunk))
+                                     , TagOpen _ attributes <- take 1 (parseTags ("<" <> chunk))
+                                     , Just classes <- [lookup "class" (map (\(key, value) -> (T.toLower key, value)) attributes)]
+                                     , let tokens = T.words classes, all (`elem` tokens) ["link-annotated", "id-not", "backlink-not"] ]
 
 -- a backlinks database implicitly defines all the forward links as well. It's not efficient compared to converting it to a 'forwardlinks database', but we can support one-off searches easily:
 -- WARNING: this scans the entire database, so it is for single queries only. To query many items, build an index once instead, as
