@@ -30,6 +30,31 @@ python3 build/test/test_native_metadata.py
 python3 build/test/test_directory_sections.py
 ```
 
+## Local archives
+
+`test_link_archive_check.py` checks `linkArchiveCheck.py` offline. Fixtures cover the
+breakage classes of the 2026-12 `/doc/www/` audit: error pages and bot walls saved
+with HTTP 200, redirects to a site root, client-side crashes, and empty pages, while
+ordinary pages, a publication named "404 Media", and URL rewrites done for archiving
+pass. Render judgments run on synthetic browser metrics: navigation bars are not
+overlays, but cookie bars, large layers, and veils are. Script removal is per-file:
+a snapshot is rewritten only when it is broken with its scripts and fine without.
+Internet Archive candidates are the newest capture, then one from mid-lifetime.
+
+`test_link_archive_driver.py` runs the real `linkArchive.sh` in a sandbox with stub
+`curl`, `docker`, `sleep`, and checker. It verifies the attempt sequence (live, one
+patient retry, Internet Archive copies), the exit codes, that a 403 from `curl` does
+not prevent a browser capture, that an Internet Archive copy is saved under the
+original URL's path, and that rejected snapshots leave no files behind.
+
+Both run in slow sync and are silent on success. From static:
+
+```bash
+set -e
+python3 build/test/test_link_archive_check.py
+python3 build/test/test_link_archive_driver.py
+```
+
 ## Regular-page HTML
 
 `FallbackLinkIDTest.hs` exercises actual annotation and ID generation. Only

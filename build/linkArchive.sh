@@ -34,7 +34,13 @@
 # $ linkArchive.sh 'http://www.jacurutu.com/viewtopic.php?p=101694#p101694'
 # /home/gwern/wiki/doc/www/www.jacurutu.com/718b0de585ef3dcd778a196fb2b8c842b42c7bc2.html
 #
-# Requires: sha1sum, docker+SingleFile+chromium, timeout, curl, wget, ocrmypdf; pdftk recommended for 'decrypting' PDFs
+# Requires: sha1sum, docker+SingleFile+chromium, timeout, curl, wget, ocrmypdf; pdftk recommended for 'decrypting' PDFs;
+#           `linkArchiveCheck.py` (Python 3 + `websockets` + Pillow + a host Chromium for its render check; pdfinfo) & `linkArchive-killsticky.js`
+#
+# Snapshot quality control: a snapshot which 'succeeded' can still be worthless (bot-check interstitials, soft-404s, login walls,
+# homepage redirects, parked domains, cookie banners frozen over the text, pages blanked by their own saved JS, truncated PDFs).
+# So every fresh snapshot must pass `linkArchiveCheck.py` (static + rendered checks) before it is moved into place; a rejected snapshot
+# is deleted & reported as 'Unsuccessful' with the reasons, exactly like a 404. See that file for the catalogue of failure modes.
 
 URL=""
 CHECK=0
@@ -67,6 +73,33 @@ done
 if [[ -z $URL ]]; then echo "No URL argument in arguments? $*" && exit 99; fi
 
 USER_AGENT="Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/124.0"
+
+## Driver: an archiving run is up to 4 attempts, each a re-invocation of this script (marked by `$LINKARCHIVE_ATTEMPT`) running the single-attempt logic below:
+## 1. the live URL;
+## 2. the live URL once more, more patiently, if the failure looks transient (network error, rate-limit/5xx, or a snapshot which was rejected:
+##    slow pages & bot-check interstitials often clear on a second visit);
+## 3. the newest Internet Archive copy of the URL, then one from the middle of its captured lifetime (`linkArchiveCheck.py --wayback`), if the page is
+##    dead or cannot be archived live. An IA copy is saved under the *original* URL's path, and must pass the same checks as any snapshot.
+## Exit codes of an attempt: 1/3 = curl failed; 2 = dead (404/410/other 4xx); 7 = rate-limited or server error; 4 = bad PDF; 5 = snapshot rejected; 6 = snapshot empty.
+if [[ -z "$LINKARCHIVE_ATTEMPT" && $CHECK != 1 && $DRY_RUN != 1 ]]; then
+    attempt() { # attempt FETCH_URL PATIENT
+        local FLAGS=(); if [[ $NO_PREVIEW == 1 ]]; then FLAGS+=(--no-preview); fi
+        RESULT=$(LINKARCHIVE_ATTEMPT=1 LINKARCHIVE_FETCH="$1" LINKARCHIVE_PATIENT="$2" "$0" "${FLAGS[@]}" "$URL"); STATUS=$?
+        if [[ $STATUS == 0 && -n "$RESULT" ]]; then echo -n "$RESULT"; exit 0; fi
+    }
+    attempt "" ""
+    FIRST_STATUS=$STATUS
+    case $STATUS in
+        1|3|5|6|7) echo "linkArchive.sh: retrying $URL (attempt exited $STATUS)" 1>&2; sleep 20s; attempt "" "1" ;;
+    esac
+    for WAYBACK in $(./static/build/linkArchiveCheck.py --wayback "$URL"); do
+        echo "linkArchive.sh: trying Internet Archive copy $WAYBACK for $URL" 1>&2
+        sleep 15s # the IA throttles bursts of requests, answering with empty pages
+        attempt "$WAYBACK" "1"
+    done
+    exit "$FIRST_STATUS"
+fi
+
 set -x
 TARGET=""
 ## NOTE: anchor-handling is tricky. We need to drop everything after '#' because it's technically not part of the
@@ -90,12 +123,23 @@ else
         echo -n "$FILE$ANCHOR"
     else
 
+        ## fetch a substitute for the URL (an Internet Archive copy; see the driver above) while keeping the original URL's path:
+        ORIGINAL_URL="$URL"
+        if [[ -n "$LINKARCHIVE_FETCH" ]]; then URL="$LINKARCHIVE_FETCH"; fi
+        ## a second, more patient attempt waits longer for the page to load & settle before capturing:
+        if [[ -n "$LINKARCHIVE_PATIENT" ]]; then LOAD_MAX_TIME=60000; WAIT_DELAY=8000; else LOAD_MAX_TIME=30000; WAIT_DELAY=0; fi
         URL=$(echo "$URL" | sed -e 's/https:\/\/arxiv\.org/https:\/\/export.arxiv.org/') # NOTE: http://export.arxiv.org/help/robots (we do the rewrite here to keep the directories & URLs as expected like `/doc/www/arxiv.org/`).
         ## 404? NOTE: Infuriatingly, Nitter domains will lie to curl when we use `--head` GET requests to be bandwidth-efficient, and will return 404 hits for *everything*. Jerks. So we can't use `--head` to be efficient, we have to do a full request just to be sure we aren't being lied to about the status. (Jerks.)
         HTTP_STATUS=$(timeout 80s curl --max-filesize 200000000 --user-agent "$USER_AGENT" --compressed -H 'Accept-Language: en-US,en;q=0.5' \
                               -H "Accept: */*" --write-out '%{http_code}' --silent -L -o /dev/null "$URL" || echo "Unsuccessful: $URL $HASH" 1>&2 && exit 1)
-        if [[ "$HTTP_STATUS" == "404" ]] || [[ "$HTTP_STATUS" == "403" ]]; then
-            echo "Unsuccessful: $URL $HASH" 1>&2
+        ## A client/server error means there is nothing worth snapshotting: gone for good (404/410 etc), or for now (429 rate-limits & 5xx, which the driver retries).
+        ## Exception: 401/403 are what bot-blockers (Reddit, Cloudflare, Akamai…) answer to `curl` for pages which a real browser gets fine, so they prove nothing;
+        ## we go on to the browser capture, and leave it to `linkArchiveCheck.py` to reject the snapshot if it really is a wall.
+        if [[ "$HTTP_STATUS" =~ ^(429|5[0-9][0-9])$ ]]; then
+            echo "Unsuccessful: $URL $HASH (HTTP status: $HTTP_STATUS)" 1>&2
+            exit 7
+        elif [[ "$HTTP_STATUS" =~ ^4[0-9][0-9]$ && ! "$HTTP_STATUS" =~ ^40[13]$ ]]; then
+            echo "Unsuccessful: $URL $HASH (HTTP status: $HTTP_STATUS)" 1>&2
             exit 2
         else
             # Remote HTML, which might actually be a PDF:
@@ -116,6 +160,12 @@ else
                        [[ "$MIME_REMOTE" =~ "application/pdf".*  || "$MIME_REMOTE" =~ "application/octet-stream".* ]] || \
                        [[ ! "$MIME_LOCAL" == "" ]];
                 then
+                    ## is it a complete, parseable PDF (not a truncated download or an error page with a `.pdf` name)?
+                    if ! PDF_PROBLEMS=$(./static/build/linkArchiveCheck.py "$TARGET" 2>&1); then
+                        rm "$TARGET"
+                        echo "Unsuccessful: $URL $HASH ($PDF_PROBLEMS)" 1>&2
+                        exit 4
+                    fi
                     mkdir --parents "./doc/www/$DOMAIN/"
                     ## move the PDF into the Gwern.net repo:
                     mv "$TARGET" "./doc/www/$DOMAIN/$HASH.pdf"
@@ -137,19 +187,29 @@ else
                 else
                     REMOVE_SCRIPTS="false"
                 fi
+                # For every other site, scripts are kept by default (some pages need them to display), and removed *per-snapshot* only when needed:
+                # if the saved snapshot renders broken with its scripts (they re-run when it is opened from `/doc/www/`, and can blank the page,
+                # throw 'Application error', or client-side-route to a homepage/404) but renders fine without them, `linkArchiveCheck.py --repair`
+                # strips them from that one file. (In the 2026-12 audit this was the largest single cause of broken snapshots.)
                 # https://github.com/gildas-lormeau/SingleFile/blob/master/cli/README.MD (ArchiveBox didn't work out)
                 # WARNING: for me single-file emits misleading errors about needing to `npm install` the browser, but
                 # apparently you're supposed to `--browser-executable-path` workaround that, which is documented only in a bug report
                 # CURRENT CLI from chrome://version: /home/gwern/snap/chromium/common/chromium/Default
                 # REGULAR:                           /home/gwern/snap/chromium/common/chromium/Default
                 set -x
+                # NOTE: `linkArchive-killsticky.js` is run by SingleFile just before serialization to delete cookie/consent bars, sign-up modals & other
+                # fixed-position overlays (and un-stick sticky headers), which otherwise are frozen over the text forever in a static snapshot.
                 # NOTE: we must specify '--network="host"' to Docker, so that the Single-file app running inside Docker (which is its own private network namespace) can 'see' the local Nitter instance (running normally) for making Twitter snapshots; if we forget to do this, we get unhelpful 'connection error' messages like "$ docker run singlefile http://localhost:8081/novelaiofficial/status/1723601550927356343 → net::ERR_CONNECTION_REFUSED at http://localhost:8081/novelaiofficial/status/1723601550927356343"
                 timeout --kill-after=30s 200s \
                         nice --adjustment=19 \
-                        docker run --cpus 0.5 --network="host" --stop-timeout=15 singlefile "$URL" --compress-CSS \
+                        docker run --cpus 0.5 --network="host" --stop-timeout=15 \
+                        --volume "$PWD/static/build/linkArchive-killsticky.js:/linkArchive-killsticky.js:ro" \
+                        singlefile "$URL" --compress-CSS \
                         --block-scripts "$REMOVE_SCRIPTS" --block-videos false --block-audios false \
+                        --browser-script /linkArchive-killsticky.js \
                         --user-agent "$USER_AGENT" \
-                        --browser-load-max-time "30000" \
+                        --browser-load-max-time "$LOAD_MAX_TIME" \
+                        --browser-wait-delay "$WAIT_DELAY" \
                         --load-deferred-images-max-idle-time "3000" \
                         --max-resource-size 100 \
                         --browser-wait-until "networkIdle" \
@@ -158,11 +218,16 @@ else
                 set +x
 
                 if [[ -n "$TARGET" && $(stat -c%s "$TARGET") -ge 1024 && -f "$TARGET" ]]; then
-                    ## Check for error pages which nevertheless returned validly:
-                    ERROR_404=$(grep --fixed-strings -e '403 Forbidden' -e '404 Not Found' -e 'Download Limit Exceeded' -e 'Access Denied' -e 'Instance has been rate limited' -e 'Token is required' -- "$TARGET")
-                    if [[ -z "$ERROR_404" ]]; then
-                        mkdir "./doc/www/$DOMAIN/" &> /dev/null || true # assume that ./doc/www/ exists; if it doesn't we may be in the wrong place.
-                        mv "$TARGET" "./doc/www/$DOMAIN/$HASH.html"
+                    ## Check for bad snapshots which nevertheless returned validly (error pages, walls, wrong pages, overlays, blank renders…).
+                    ## The check renders the snapshot in the host's Chromium, which (as a snap) cannot read `/tmp/`, so we stage the candidate
+                    ## inside the archive directory under a hidden name which no `$HASH.*` lookup can match, and only rename it once it passes.
+                    ## `--vision` asks a vision LLM (OA API; skipped with a warning if `$OPENAI_API_KEY` is unset) about a screenshot of any snapshot which passes the local checks.
+                    ## `--repair`: if (and only if) the snapshot fails the checks as saved, retry on a copy with its scripts removed, and keep that if it passes.
+                    mkdir "./doc/www/$DOMAIN/" &> /dev/null || true # assume that ./doc/www/ exists; if it doesn't we may be in the wrong place.
+                    STAGED="./doc/www/$DOMAIN/.$HASH.unchecked.html"
+                    mv "$TARGET" "$STAGED"
+                    if SNAPSHOT_PROBLEMS=$(./static/build/linkArchiveCheck.py --repair --probe --vision --url "$URL" "$STAGED" 2>&1); then
+                        mv "$STAGED" "./doc/www/$DOMAIN/$HASH.html"
                         ## everything successful, so return the filepath of the final result to our caller:
                         echo -n "doc/www/$DOMAIN/$HASH.html$ANCHOR"
                         if [[ $NO_PREVIEW == 1 ]]
@@ -179,10 +244,15 @@ else
                             fi
                         fi
                     else
-                        rm "$TARGET"
-                        echo "Unsuccessful: $URL $HASH" 1>&2
+                        rm "$STAGED"
+                        echo "Unsuccessful: $URL $HASH (bad snapshot: $SNAPSHOT_PROBLEMS)" 1>&2
                         exit 5
                     fi
+                else
+                    ## <1kB of HTML is never a real page (typically a bare 'Access Denied' or an empty capture); say so instead of exiting silently:
+                    rm --force "$TARGET"
+                    echo "Unsuccessful: $URL $HASH (snapshot empty or under 1kB)" 1>&2
+                    exit 6
                 fi
             fi
         fi

@@ -2203,6 +2203,10 @@ cleanClasses () {
     wrap λ "Native page metadata preservation regressions?"
     λ() { python3 ./static/build/test/test_download_title.py --quiet-success; }
     wrap λ "Downloaded title encoding and entity regressions?"
+    λ() { python3 ./static/build/test/test_link_archive_check.py; }
+    wrap λ "Local-archive snapshot validator (linkArchiveCheck.py) regressions?"
+    λ() { python3 ./static/build/test/test_link_archive_driver.py; }
+    wrap λ "Local-archive attempt sequence (linkArchive.sh: live, retry, Internet Archive) regressions?"
     λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/TitleControlsTest.hs -e 'main'; }
     wrap λ "Title cache control-character regressions?"
     λ() { python3 ./static/build/test/test_directory_sections.py; }
