@@ -112,7 +112,7 @@ import Data.Maybe (fromMaybe)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (drop, replace, head, last, lines, null, splitOn, pack, strip, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (drop, isPrefixOf, replace, head, last, lines, null, splitOn, pack, strip, take, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 
 import Text.Show.Pretty (ppShow)
@@ -122,11 +122,11 @@ import qualified Config.Misc as C (cd, root, todayDayString, yesterdayDayString,
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
 import Metadata.Edit (parseNakedKV)
-import Metadata.HTMLStructure (invalidURL)
+import Metadata.URLKey (invalidGTXKey)
 import ShowParser (parseAll, list, pair, string)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
-import Utils (sed, printGreen, printRed, writeUpdatedFile)
+import Utils (sed, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
 import LinkID (isValidID)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
@@ -184,7 +184,7 @@ validateGTXPaths source xs =
   let badEntries =
         [ (i, p)
         | (i, (p, _)) <- zip [(1 :: Int)..] xs
-        , p `elem` ["---", "---.md", ""] || invalidURL p
+        , invalidGTXKey p
         ]
   in if null badEntries
        then return ()
@@ -205,11 +205,16 @@ parseGTX = parseGTXWith id
 
 -- parse, applying a cleanup function to each author field (while it is still `Text`):
 parseGTXWith :: (T.Text -> T.Text) -> T.Text -> MetadataList
-parseGTXWith cleanAuthor content =
-                   let subContent = T.splitOn "\n---\n" $ T.drop 4 content -- delete the mandatory '---\n' header, then split into "url\ntitle\nauthor\npublished\nadded-or-modified\nkvs\ntags\nabstract..."
+parseGTXWith cleanAuthor content
+  | T.null content = [] -- a zero-byte file is a database of 0 records (eg. auto.gtx after its last entry was promoted)
+  | not ("---\n" `T.isPrefixOf` content) = error $ "GTX.parseGTX: a non-empty GTX file must begin with the '---' separator line; it begins: " ++ show (T.take 40 content)
+  | otherwise    = let subContent = T.splitOn "\n---\n" $ T.drop 4 content -- delete the mandatory '---\n' header, then split into "url\ntitle\nauthor\npublished\nadded-or-modified\nkvs\ntags\nabstract..."
                        sublists   = map T.lines subContent
-                       sublists'  = map (tupleize cleanAuthor) sublists
-                   in filter (\(f,_) -> f /= "---") sublists' -- guard against off-by-one & misparsing
+                   in zipWith (\n -> separatorKey n . tupleize cleanAuthor) [(1 :: Int)..] sublists
+  -- A record whose key is the separator itself is an empty or truncated record (eg. a file beginning '---\n---\n'), whose
+  -- fields have all shifted up by one line. (These used to be dropped silently, before `validateGTXPaths` could see them.)
+  where separatorKey n r@(f,_) = if f /= "---" then r else
+                                   error $ "GTX.parseGTX: record #" ++ show n ++ " has the separator '---' as its URL key (an empty or truncated record?): " ++ show r
 
 tupleize :: (T.Text -> T.Text) -> [T.Text] -> (Path, MetadataItem)
 tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
@@ -220,14 +225,16 @@ tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
                                          doiOrIDorKV x kvs,
                                          nubOrd $ T.words tags,
                                          if abstract==[""] then "" else T.unlines abstract))
-tupleize _ [] = error   "GTX.tuplize: empty list"
+tupleize _ [] = error   "GTX.tuplize: empty record (a '---' separator followed by nothing: truncated file, or doubled separator?)"
 tupleize _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
 
 writeGTX :: FilePath -> MetadataList -> IO ()
 writeGTX f ml = do validateGTXPaths f ml
                    today <- C.todayDayString -- fill missing added/modified dates, not publication dates
                    let lists = concatMap (untupleize today) ml
-                   void $ GL.lock $ writeUpdatedFile "gtx" f $ T.unlines lists
+                   -- 0 records are written as a zero-byte file (which `parseGTX` reads back as 0 records): unlike a
+                   -- generated page, a GTX database may legitimately become empty (the last auto.gtx entry is promoted or cleaned up).
+                   void $ GL.lock $ (if null ml then writeUpdatedFileOrEmpty else writeUpdatedFile) "gtx" f $ T.unlines lists
 
 untupleize :: String -> (Path, MetadataItem) -> [T.Text]
 untupleize today (f, (t, aut, d, dc, kvs, tags, abstract)) =

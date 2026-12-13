@@ -16,6 +16,7 @@ import System.IO.Temp (withSystemTempDirectory)
 
 import GTX (appendLinkMetadata, readGTXFast)
 import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
+import Metadata.Edit (parseDocument, renderDocument)
 import Metadata.TagEdit (Annotator, Databases(..), applyTagEdits, editKnown, readDatabases, writeDatabases)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
@@ -116,6 +117,20 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> do
   case temporary of
     Left (ErrorCall _) -> return ()
     Right ()           -> error "FAIL: a temporary failure was accepted"
+
+  -- 7. promoting the only automatic entry leaves an empty auto.gtx: written after half.gtx, readable by both GTX readers, & editable again
+  reset
+  TIO.writeFile "metadata/auto.gtx" (record "/auto-only" [])
+  calls7 <- newIORef []
+  run (scraper calls7 [] []) [("/auto-only", "b")]
+  [_, _, half7, auto7] <- readAll
+  equal "sole automatic entry promoted" (Just ["b"]) (tagsOf "/auto-only" half7)
+  equal "auto.gtx is now 0 records" [] (map fst auto7)
+  equal "auto.gtx is now 0 bytes" "" =<< TIO.readFile "metadata/auto.gtx"
+  equal "the exact editor reads the emptied file as 0 records too" (Right "") . fmap renderDocument . parseDocument =<< TIO.readFile "metadata/auto.gtx"
+  run (scraper calls7 [] []) [("/auto-only", "c"), ("/me", "c")]
+  [me7, _, half7', auto7'] <- readAll
+  equal "edits after the emptying" (Just ["b","c"], Just ["a","c"], 0) (tagsOf "/auto-only" half7', tagsOf "/me" me7, length auto7')
 
   -- 6. the ownership decision itself reports a miss, rather than guessing a file
   db <- readDatabases

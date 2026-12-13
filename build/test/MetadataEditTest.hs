@@ -72,6 +72,10 @@ main = do
   assert "invalid boolean rejected" $ isLeft $ validateEdit $ Edit "/doc/a.png" "invert" (Just "maybe")
   assert "malformed dictionary rejected" $ isLeft $ parseKV "[(\"invert\",)]"
   assert "empty values rejected" $ isLeft $ validateEdit $ Edit "/doc/a.png" "note" (Just "")
+  assert "markup in a new key rejected" $ isLeft $ planEdits "2026-12-05" [Edit "/doc/a<b" "note" (Just "x")] emptyDocs
+  assert "encoded markup in a new key rejected" $ isLeft $ planEdits "2026-12-05" [Edit "/%3Cem%3Ep%3C/em%3E" "note" (Just "x")] emptyDocs
+  assert "batch rejects markup in a key" $ isLeft $ parseBatch "" "/doc/a<b\tnote\tx\n"
+  assert "encoded comparison operators remain valid keys" $ fmap (renderDocument . (!! 2)) (planEdits "2026-12-05" [Edit "/?q=%3C%3D%3E" "note" (Just "x")] emptyDocs) == Right "---\n/?q=%3C%3D%3E\n\n\n\n2026-12-05\n[(\"note\",\"x\")]\n\n"
   assert "malformed GTX rejected" $ isLeft $ parseDocument "---\n/doc/a.png\n"
   assert "batch normalizes URL, Boolean case, and CRLF" $ parseBatch "/home/gwern/wiki" "# a comment\nhttps://gwern.net/doc/a.png?x=1#zoom\tinvert\ttRuE\r\n" == Right [Edit "/doc/a.png" "invert" (Just "True")]
   assert "batch rejects missing field" $ isLeft $ parseBatch "" "/doc/a.png\ttrue\n"

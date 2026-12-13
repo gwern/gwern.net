@@ -163,7 +163,14 @@ getDirectoryContentsSizeRecursive dirPath = do
 -- to a temp file in /tmp/ (at a specified template name), and does an atomic rename to the final file.
 writeUpdatedFile :: String -> FilePath -> T.Text -> IO ()
 writeUpdatedFile template target contentsNew
- | "" == template || "" == target || "" == contentsNew = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show [template, target, T.unpack contentsNew]
+ | "" == contentsNew = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show [template, target, T.unpack contentsNew]
+ | otherwise = writeUpdatedFileOrEmpty template target contentsNew
+
+-- As `writeUpdatedFile`, for the rare file which may legitimately be written empty (an emptied GTX database);
+-- everything else goes through `writeUpdatedFile`, where empty contents mean that the generator failed.
+writeUpdatedFileOrEmpty :: String -> FilePath -> T.Text -> IO ()
+writeUpdatedFileOrEmpty template target contentsNew
+ | "" == template || "" == target = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show [template, target, T.unpack (T.take 100 contentsNew)]
  | otherwise =
   do existsOld <- doesFileExist target
      if not existsOld then do

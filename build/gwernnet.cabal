@@ -130,6 +130,7 @@ library
       Metadata.HTMLStructure
       Metadata.TagEdit
       Metadata.Title
+      Metadata.URLKey
       Page
       Paragraph
       Query

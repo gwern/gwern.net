@@ -16,6 +16,7 @@ import Data.Maybe (isJust)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
+import Metadata.URLKey (invalidGTXKey)
 import Text.Read (readEither)
 
 data Edit = Edit { editURL :: T.Text, editKey :: T.Text, editValue :: Maybe T.Text }
@@ -82,6 +83,8 @@ setKV key value = go
 validateEdit :: Edit -> Either String Edit
 validateEdit e@(Edit url key value) = do
   when (T.null url || T.any isSpace url) $ Left $ "Invalid URL: " ++ show url
+  -- the rule of the normalizing GTX writer & of the metadata check: a key stored here must be readable there
+  when (invalidGTXKey url) $ Left $ "Invalid URL (reserved, or containing a control character, '\"', '<', '>' or encoded markup): " ++ show url
   unless ("/" `T.isPrefixOf` url || "https://" `T.isPrefixOf` url || "http://" `T.isPrefixOf` url) $
     Left $ "Expected a site path or HTTP(S) URL: " ++ T.unpack url
   when (T.null key || T.any (\c -> isSpace c || isControl c || c == '=') key) $

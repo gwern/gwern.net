@@ -368,7 +368,7 @@ stringConversionBaseline =
   , ("static/build/Metadata/Edit.hs", 6)
   , ("static/build/Metadata/Format.hs", 2)
   , ("static/build/Metadata/HTML.hs", 2)
-  , ("static/build/Metadata/HTMLStructure.hs", 3)
+  , ("static/build/Metadata/HTMLStructure.hs", 2)
   , ("static/build/Metadata/TagEdit.hs", 8)
   , ("static/build/Metadata/Title.hs", 8)
   , ("static/build/Page.hs", 20)
