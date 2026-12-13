@@ -1659,6 +1659,19 @@ export -f gwhttp
 ## Move a file and sync it and update all callers:
 ## TODO: handle pages/essays, not just files? see </static/build/rename.hs> for a sketch.
 gwmv () {
+    # TODO: Markdown pages (`.md`), whether essays or transcripts under /doc/, are only half-handled.
+    # We move `foo.md` & redirect `/…/foo.md`, but readers & links use the extensionless URL `/…/foo`, which is left
+    # broken (404) & unrewritten. Doing it naively, `gwsed /doc/a/foo /doc/b/foo` (ie. a blind `stringReplace`), is wrong:
+    #  - prefixes: `/doc/a/foo` is a substring of `/doc/a/foo-2`, `/doc/a/foo.pdf`, `/doc/a/foobar.jpg`, `/doc/a/foo/` (a
+    #    same-named directory/tag) etc., which would be silently corrupted; the match must end at a URL boundary
+    #    (`"`, `)`, `]`, `#`, `?`, whitespace, `'`, `>`, end of line), & must keep any `#anchor` suffix;
+    #  - other spellings: the full `https://gwern.net/doc/a/foo`, the URL-encoded `%2Fdoc%2Fa%2Ffoo` in caches &
+    #    `metadata/annotation/` filenames (whose annotations should be moved or regenerated, not just deleted), and GTX keys;
+    #  - redirects: the `move.conf` entry needs `"~^/doc/a/foo(?:[?#].*)?$"`, not `"~^/doc/a/foo.*$"` as used for files,
+    #    because `.*` would also capture `/doc/a/foo-2`; and existing redirects whose *target* is `/doc/a/foo` or
+    #    `/doc/a/foo#id` must be retargeted too (the current target rewrite matches only the exact `"/old";` string);
+    #  - the page's own relative links & `index.md` tag listings may change meaning in its new directory.
+    # (Hit when moving the Eva transcripts in 2026-12; fixed by hand with a boundary-anchored Perl regex.)
 
     # shortcut: if there's only 1 PNG argument & it's a known wiki file (ie. version-controlled in git), then that means we are converting it to JPG using `png2JPGQualityCheck`, and can skip manually setting the second argument to the `.jpg` extension.
     # (The converse currently never happens & so is unsupported.)

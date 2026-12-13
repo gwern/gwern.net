@@ -39,3 +39,16 @@ Conflicting unreachable entries were removed only after the clear content
 exceptions were promoted; otherwise existing first-match behavior was retained.
 Finite-probe findings, broad intentional patterns, and external link health
 must not be mistaken for proven routing defects.
+
+## Directory moves
+
+A whole directory is redirected by one capture-group rule rather than one rule
+per file, eg. (2026-12-12):
+
+    "~^/doc/anime/eva/notenki-memoirs(/[^?]*)?(?:\?.*)?$" "/doc/anime/gainax/notenki-memoirs$1";
+
+`$1` keeps the subpath (subdirectories and the tag `index` page included) and the
+`(?:\?.*)?` drops any query. Retarget existing entries whose destination lies
+inside the old directory, so they do not take two hops, and add fixtures for a
+file, a subdirectory file, the tag page and the new canonical path (which must
+return 204).
