@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
@@ -72,18 +72,15 @@ annotationSizeDB :: Metadata -> ArchiveMetadata -> IO SizeDB
 annotationSizeDB md am =
   do archiveSizes <- calculateArchiveSizePercentiles am :: IO SizeDB
 
-     let localFiles = (filter (\u -> T.any (=='.') u && isLocal u) $ M.keys md) :: [Path]
-     fileSizesRaw <- Par.mapM (\u -> do let u' = T.unpack $ T.takeWhile (/='#') $ T.tail u
-                                        fromIntegral <$> safeGetFileSize u'
-                          ) localFiles
+     let local = [ (u, localSizeFile u) | u <- M.keys md, isLocal u ]
+     let localFiles = [ u | (u, Right _) <- local ] :: [Path]
+     fileSizesRaw <- Par.mapM (fmap fromIntegral . safeGetFileSize) [ f | (_, Right f) <- local ]
      let fileHistogram = calculateSizeToPercentileMap fileSizesRaw
      let filePercentiles = zipWith (\u s -> (u, (s, fromMaybe 0 $ M.lookup s fileHistogram))) localFiles fileSizesRaw :: [(Path, (Int,Int))]
      let fileSizes = M.fromList filePercentiles :: SizeDB
 
-     let localEssays = (filter (\u -> T.all (/='.') u && isLocal u) $ M.keys md) :: [Path]
-     essaySizesRaw <- Par.mapM (\u -> do let u' = T.unpack (T.takeWhile (/='#') (T.tail u)) ++ ".md"
-                                         fromIntegral <$> safeGetFileSize u'
-                          ) localEssays
+     let localEssays = [ u | (u, Left _) <- local ] :: [Path]
+     essaySizesRaw <- Par.mapM (fmap fromIntegral . safeGetFileSize) [ f | (_, Left f) <- local ]
      let essayHistogram = calculateSizeToPercentileMap essaySizesRaw
      let essayPercentiles = zipWith (\u s -> (u, (s, fromMaybe 0 $ M.lookup s essayHistogram))) localEssays essaySizesRaw :: [(Path, (Int,Int))]
      let essaySizes = M.fromList essayPercentiles :: SizeDB
@@ -91,6 +88,15 @@ annotationSizeDB md am =
      let sizes = essaySizes `M.union` archiveSizes `M.union` fileSizes
 
      return sizes
+
+-- The file on disk whose size stands for a local URL: `Left` the Markdown source of an essay (`/gpt-3#prompts` → "gpt-3.md"),
+-- `Right` a file (`/doc/ai/2020-foo.pdf#page=3` → "doc/ai/2020-foo.pdf"). An essay is a path whose *last component*, without
+-- the fragment, has no extension. (This used to look for a '.' anywhere in the URL: so essays under a dotted directory, like
+-- `/doc/personal/2011-gwern-yourmorals.org/index`, or with a dotted anchor, were looked up as files which do not exist, size 0.)
+localSizeFile :: Path -> Either FilePath FilePath
+localSizeFile u = let path = T.takeWhile (/='#') (T.drop 1 u)
+                      path' = T.unpack path -- OK: a file on disk
+                  in if T.any (=='.') (T.takeWhileEnd (/='/') path) then Right path' else Left (path' ++ ".md")
 
 filesizeSpan :: SizeDB -> Path -> [Inline]
 filesizeSpan sdb u =
