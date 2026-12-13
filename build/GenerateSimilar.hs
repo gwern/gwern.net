@@ -917,8 +917,8 @@ compareNeighbor (p1, d1) (p2, d2) = compare d1 d2 <> compare p1 p2
 
 -- Compatibility wrapper. The old iteration limit is obsolete under exact scan.
 findN :: Forest -> Int -> Int -> Maybe Double -> Embedding -> (Path, [Path])
-findN _  0 _    _ e = error $ "findN called for k=0; embedding target: " ++ show e
-findN _  _ 0    _ e = error $ "findN called with iteration limit 0; embedding target: " ++ show e
+findN _  k iter _ e | k <= 0    = error $ "findN called for k<=0 (" ++ show k ++ "); embedding target: " ++ show e
+                    | iter <= 0 = error $ "findN called with iteration limit <=0 (" ++ show iter ++ "); embedding target: " ++ show e
 findN ix k _iter Nothing e = findN ix k 1 (Just C.maxDistance) e
 findN ix k _iter (Just mx) e@(p1, _, _, _, _) =
   let hits = map fst $ filter ((< mx) . snd) $ lookupEmbeddingK ix k e
@@ -1111,18 +1111,44 @@ writeOutMatch :: Metadata -> Backlinks -> (Path, [Path]) -> IO ()
 writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
 
 writeOutMatchWithLinks :: Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
-writeOutMatchWithLinks md linked (p, matches) =
-  if length matches < C.minimumSuggestions
-    then printGreen ("GS.writeOutMatch: skipping " ++ T.unpack p)
-    else case M.lookup p md of
+writeOutMatchWithLinks md linked (p, matches) = checkSimilarConfig `seq`
+  case M.lookup p md of
       Nothing                  -> return ()
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
-      Just (_, _, _, _, _, _, abst) -> do
+      Just (_, _, _, _, _, _, abst)
+        | not (similarFragmentWorthWriting md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " ++ T.unpack p)
+        | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
             f = fst $ getSimilarLink p
         writeUpdatedFile "similar" f similarLinksHtmlFragment
         putStrLn $ "Wrote: " ++ T.unpack p ++ " (" ++ f ++ ")"
+
+-- The candidates which will actually be listed for `p`: not itself, not something it links or is linked by, not something its
+-- abstract already links, and only annotations with a title & an abstract (the others render as nothing; cf. `generateItem`).
+-- Order is kept.
+displayedMatches :: Metadata -> (Path -> Bool) -> Path -> T.Text -> [Path] -> [Path]
+displayedMatches md linked p abst matches = filter (not . null . generateItem md) (prunedMatches linked p abst matches)
+
+prunedMatches :: (Path -> Bool) -> Path -> T.Text -> [Path] -> [Path]
+prunedMatches linked p abst matches = let inAbstract = S.fromList $ extractLinks False abst
+                                      in [h | h <- matches, h /= p, not (linked h), S.notMember h inAbstract]
+
+-- Is a 'Similar Links' fragment worth publishing for `p`? The 1 decision shared by the cached writer (`GenerateSimilar.Rankings`)
+-- & the direct one (`writeOutMatch`): `p` is a full annotation, and at least `C.minimumSuggestions` suggestions *survive* the
+-- exclusions above. (The minimum used to be checked on the candidates before the exclusions, so a fragment could be written
+-- with 2, 1 or 0 suggestions: just the heading & the search links.)
+similarFragmentWorthWriting :: Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
+similarFragmentWorthWriting md linked p matches = case M.lookup p md of
+  Just (title, _, _, _, _, _, abst) | not (T.null title || T.null abst) -> length (displayedMatches md linked p abst matches) >= C.minimumSuggestions
+  _ -> False
+
+-- An invalid configuration must stop us before anything is written or cleaned up: eg. with a minimum above the number of
+-- neighbors we look up, every output would look ineligible, & be retired.
+checkSimilarConfig :: ()
+checkSimilarConfig
+  | 0 < C.minimumSuggestions && C.minimumSuggestions <= C.bestNEmbeddings = ()
+  | otherwise = error $ "GenerateSimilar: invalid configuration: need 0 < minimumSuggestions <= bestNEmbeddings, but they are " ++ show (C.minimumSuggestions, C.bestNEmbeddings)
 
 generateMatches :: Metadata -> Backlinks -> Bool -> Path -> T.Text -> [Path] -> T.Text
 generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandidate bdb p) singleShot p
@@ -1139,8 +1165,7 @@ linkedCandidate bdb target = (`S.member` linked)
 generateMatchesWithLinks :: Metadata -> (Path -> Bool) -> Bool -> Path -> T.Text -> [Path] -> T.Text
 generateMatchesWithLinks _ _ _ _ _ [] = ""
 generateMatchesWithLinks md linked singleShot p abst matches =
-  let inAbstract = S.fromList $ extractLinks False abst
-      matchesPruned = [h | h <- matches, h /= p, not (linked h), S.notMember h inAbstract]
+  let matchesPruned = prunedMatches linked p abst matches
 
       similarItems = filter (not . null) $ map (generateItem md) matchesPruned
       googleScholar = case M.lookup p md of

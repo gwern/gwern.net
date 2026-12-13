@@ -8,7 +8,7 @@ import qualified Data.ByteString.Char8 as BSC
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Data.List (sort)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, isNothing)
 import qualified Data.Set as S
 import Text.Show.Pretty (ppShow)
 import System.Directory (createDirectory, createDirectoryIfMissing, doesFileExist, getModificationTime, listDirectory, withCurrentDirectory)
@@ -19,7 +19,7 @@ import System.IO (SeekMode(AbsoluteSeek), hClose, hFlush, hSeek, stderr, stdout)
 import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
-import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
+import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings)
 import LinkBacklink (getSimilarLink)
 import LinkMetadataTypes (Metadata)
@@ -36,6 +36,7 @@ main :: IO ()
 main = quietStdout $ do
   testBacklinkIdentities
   testNeighborCountChange
+  testPublishDecision
   testCollisions
   testRankings
 
@@ -167,11 +168,45 @@ testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> wi
   uninferred <- doesFileExist (file removed)
   check "ownership was inferred from a corrupt snapshot" uninferred
 
+-- A fragment is published only if enough suggestions survive the exclusions; and retired & restored as that changes.
+testPublishDecision :: IO ()
+testPublishDecision = forM_ [False, True] $ \full ->
+  withSystemTempDirectory "gwern-similar-publish" $ \tmp -> withCurrentDirectory tmp $ do
+    let target = "/publish/target"
+        others = ["/publish/" ++ [c] | c <- "abc"]
+        paths = target : others
+        pathsT = map T.pack paths
+        md = fixture [(p,p) | p <- paths]
+        corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
+        file = fst $ getSimilarLink $ T.pack target
+        callers n = if n == 0 then M.empty else M.singleton (T.pack target) [(T.pack target, map T.pack (take n others))]
+        -- `n` of the 3 candidates link the target, so 3 - n suggestions survive
+        refresh n = refreshRankings full md (callers n) corpus pathsT >> readIfExists file
+        label what = what ++ (if full then " (full refresh)" else " (warm refresh)")
+    three <- refresh 0
+    check (label "3 surviving suggestions: no fragment") (isJust three)
+    two <- refresh 1
+    check (label "2 surviving suggestions: fragment published") (isNothing two)
+    none <- refresh 3
+    check (label "0 surviving suggestions: search-only fragment published") (isNothing none)
+    again <- refresh 3
+    check (label "unchanged refresh republished a retired fragment") (isNothing again)
+    restored <- refresh 0
+    check (label "returning suggestions did not restore the fragment") (restored == three)
+    -- a candidate without an abstract is not listed, so does not count:
+    let stub = M.adjust (\(t,a,b,c,d,e,_) -> (t,a,b,c,d,e,T.empty)) (T.pack (head others)) md
+    refreshRankings full stub M.empty corpus pathsT
+    unlisted <- doesFileExist file
+    check (label "an unlistable candidate was counted as a suggestion") (not unlisted)
+    check (label "direct & cached writers disagree") (not (similarFragmentWorthWriting stub (const False) (T.pack target) pathsT)
+                                                     && similarFragmentWorthWriting md (const False) (T.pack target) pathsT
+                                                     && not (similarFragmentWorthWriting md (== T.pack (head others)) (T.pack target) pathsT))
+
 testBacklinkIdentities :: IO ()
 testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
   withSystemTempDirectory "gwern-similar-backlinks" $ \tmp -> withCurrentDirectory tmp $ do
     let target = "/target"
-        paths = [target, caller, owner, "/unrelated-a", "/unrelated-b"]
+        paths = [target, caller, owner, "/unrelated-a", "/unrelated-b", "/unrelated-c"] -- 3 unrelated: the minimum which survive every exclusion
         md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
         pathsT = map T.pack paths

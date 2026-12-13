@@ -4,6 +4,7 @@ import Control.Monad (forM, unless, when)
 import qualified Data.Binary as DB
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Map.Strict as M
+import Data.Maybe (fromMaybe)
 import qualified Data.Set as S
 import qualified Data.Text as T
 import Network.HTTP (urlEncode)
@@ -49,7 +50,7 @@ snapshotFormat :: Int
 snapshotFormat = 2
 
 refreshRankings :: Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
-refreshRankings rewriteAll md bdb corpus targets = do
+refreshRankings rewriteAll md bdb corpus targets = GS.checkSimilarConfig `seq` do
   (snapshot@(_,_,old,oldRows), formerOwners) <- readSnapshot
   let dirtyFile = snapshotPath ++ ".pending"
       protectedFile = snapshotPath ++ ".protected"
@@ -79,9 +80,6 @@ refreshRankings rewriteAll md bdb corpus targets = do
       callerKeys = M.map (S.fromList . concatMap (concatMap forwardCallerKeys . snd)) bdb
       contains index a b = maybe False (S.member b) (M.lookup a index)
       linked a b = contains callerKeys a b || contains callerKeys b a
-      eligible p = case M.lookup p md of
-        Just (t,_,_,_,_,_,a) -> not (T.null t || T.null a)
-        Nothing -> False
       title p = case M.lookup p md of
         Just (t,_,_,_,_,_,a) | not (T.null a) -> t
         _ -> T.empty
@@ -102,9 +100,15 @@ refreshRankings rewriteAll md bdb corpus targets = do
     let prev = M.lookup p oldRows
         hits = if full then GS.lookupPathK ix C.bestNEmbeddings p else lookupOne p (fst <$> prev)
         candidates = map fst $ filter ((< C.maxDistance) . snd) hits
-        renderable = eligible p && length candidates >= C.minimumSuggestions
-        stamp = GS.sha256 (CM.currentYear, p, renderable, M.lookup p md,
-                 [(h, M.lookup h current, title h, linked p h) | h <- candidates])
+        -- Everything the fragment, & the decision to publish one, depend on. The decision itself is the stamp's last
+        -- character, so that a warm refresh need not re-derive it (it parses the target's abstract for its links).
+        inputs = GS.sha256 (CM.currentYear, p, M.lookup p md,
+                  [(h, M.lookup h current, title h, linked p h) | h <- candidates])
+        decided = case snd <$> prev of
+          Just s | not full, T.dropEnd 1 s == inputs -> Just (T.takeEnd 1 s == T.singleton '+')
+          _ -> Nothing
+        renderable = fromMaybe (GS.similarFragmentWorthWriting md (linked p) p candidates) decided
+        stamp = inputs <> T.singleton (if renderable then '+' else '-')
         file = outputPath p
     exists <- doesFileExist file
     when (full || (snd <$> prev) /= Just stamp || exists /= renderable) $
