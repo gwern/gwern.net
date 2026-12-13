@@ -2,7 +2,7 @@
 -- Apply prose rewrites without treating HTML attributes or code as prose.
 -- Preserve the original tag/comment bytes: parsing and reserializing arbitrary
 -- annotation fragments can change entities, whitespace, and partial wrappers.
-module Metadata.HTML (mapHTMLText, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes,
+module Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes,
                       containsHTMLTag, balancedInlineHTMLReplacement) where
 
 import Data.Char (isAlpha, isAlphaNum, isSpace, toLower)
@@ -116,29 +116,41 @@ mapHTMLTextOutsideLinks :: (T.Text -> T.Text) -> T.Text -> T.Text
 mapHTMLTextOutsideLinks = mapHTMLTextExcept ["a"]
 
 mapHTMLTextExcept :: [T.Text] -> (T.Text -> T.Text) -> T.Text -> T.Text
-mapHTMLTextExcept extra rewrite = T.concat . go []
+mapHTMLTextExcept extra rewrite = mapHTMLTextEdgesExcept extra (\_ _ -> rewrite)
+
+-- Like `mapHTMLText`, but the rewrite is also told whether its text token starts & ends at a block boundary (the start/end of
+-- the input, or a block-level tag like `<p>`/`</li>`), ie. where a word can begin/end without any adjacent whitespace.
+mapHTMLTextEdges :: (Bool -> Bool -> T.Text -> T.Text) -> T.Text -> T.Text
+mapHTMLTextEdges = mapHTMLTextEdgesExcept []
+
+mapHTMLTextEdgesExcept :: [T.Text] -> (Bool -> Bool -> T.Text -> T.Text) -> T.Text -> T.Text
+mapHTMLTextEdgesExcept extra rewrite = T.concat . go True []
   where
     protected = extra ++ ["code", "pre", "svg", "math", "select", "option", "button"]
+    blockTags = ["p", "li", "ul", "ol", "dl", "dt", "dd", "div", "blockquote", "figure", "figcaption", "table", "caption", "tr", "td", "th", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "section"] :: [T.Text]
+    blockNext remaining = T.null remaining || case scanTag remaining of
+                                                Complete _ name _ _ -> name `elem` blockTags
+                                                _                   -> False
 
-    go :: [T.Text] -> T.Text -> [T.Text]
-    go stack input
+    go :: Bool -> [T.Text] -> T.Text -> [T.Text]
+    go blockBefore stack input
       | T.null input = []
       | otherwise =
       let (prose, remaining) = textBeforeTag input
-          output = if null stack then rewrite prose else prose
+          output = if null stack then rewrite blockBefore (blockNext remaining) prose else prose
       in output : if T.null remaining then [] else
         case scanTag remaining of
           Incomplete -> [remaining] -- ambiguous/missing closing quote: leave the rest alone
           NotTag -> [remaining] -- textBeforeTag already consumed non-tag '<' characters
           Complete tag name closing rest
             | not closing && (name `elem` ["svg", "math"] || any (`elem` ["svg", "math"]) stack)
-              && "/>" `T.isSuffixOf` tag -> tag : go stack rest
+              && "/>" `T.isSuffixOf` tag -> tag : go (name `elem` blockTags) stack rest
             | not closing && name `elem` rawTextTags ->
                 let (body, following) = throughRawClose name rest
-                in tag : body : go stack following
-            | closing -> tag : go (close name stack) rest
-            | name `elem` protected -> tag : go (name : stack) rest
-            | otherwise -> tag : go stack rest
+                in tag : body : go False stack following
+            | closing -> tag : go (name `elem` blockTags) (close name stack) rest
+            | name `elem` protected -> tag : go False (name : stack) rest
+            | otherwise -> tag : go (name `elem` blockTags) stack rest
 
     close name (top : rest) | name == top = rest
     close _ stack = stack

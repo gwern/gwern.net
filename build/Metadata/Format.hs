@@ -5,13 +5,14 @@ module Metadata.Format where
 
 import Data.List (intercalate, unfoldr)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (dropWhile, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace)
+import Data.Char (isSpace)
+import qualified Data.Text as T (dropWhile, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
 import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
 
 import Cycle (testInfixRewriteLoops)
-import Metadata.HTML (mapHTMLText, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
+import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import Utils (anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, delete)
 import Unique (isUniqueList)
 import qualified Config.Metadata.Format as C
@@ -134,8 +135,21 @@ htmlFixedRewrites rules = apply
     rewrites = map scoped (isUniqueList rules)
     apply input = foldr ($) input rewrites
     scoped (before, after)
-      | not (containsHTMLTag before) && balancedInlineHTMLReplacement after = \input ->
-          if before `T.isInfixOf` input then mapHTMLText (T.replace before after) input else input
+      | not (containsHTMLTag before) && balancedInlineHTMLReplacement after =
+          -- A rule which begins/ends with a space on both sides, like `(" L0", " 𝓁<sub>0</sub>")`, uses the space to mean
+          -- 'at a word boundary'. A block boundary (`<p>L0 norm…`) is one too but has no space, so such rules silently never
+          -- fired there; we match them against a text token temporarily padded with a space at a block boundary.
+          let anchorL = " " `T.isPrefixOf` before && " " `T.isPrefixOf` after
+              anchorR = " " `T.isSuffixOf` before && " " `T.isSuffixOf` after
+              core    = T.strip before
+              padded blockBefore blockAfter t =
+                let padL = anchorL && blockBefore && not (T.null t) && not (isSpace (T.head t))
+                    padR = anchorR && blockAfter  && not (T.null t) && not (isSpace (T.last t))
+                    t'   = T.replace before after ((if padL then " " else "") <> t <> (if padR then " " else ""))
+                in (if padR then T.dropEnd 1 else id) ((if padL then T.drop 1 else id) t')
+          in if (anchorL || anchorR) && not (T.null core)
+             then \input -> if core `T.isInfixOf` input then mapHTMLTextEdges padded input else input
+             else \input -> if before `T.isInfixOf` input then mapHTMLText (T.replace before after) input else input
       | otherwise = T.replace before after
 
 -- Regex '<' can encode HTML matching in ways a literal tag scanner cannot

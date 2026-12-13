@@ -9,7 +9,7 @@ import qualified Data.Text as T (any, concat, drop, intercalate, isInfixOf, just
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Date (isDate, isValidDate, isYear)
 import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
-import Metadata.HTML (mapHTMLText, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
+import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
 import Utils (sed, sedMany, sedManyUngrouped, tshow)
 import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
@@ -95,6 +95,12 @@ main = do
         ]
   forM_ scannerExamples $ \(before, expected) ->
     equal ("HTML text scanner: " <> before) expected (mapHTMLText (T.replace "word" "WORD") before)
+
+  -- block boundaries count as word boundaries for space-anchored rules; inline tags do not:
+  equal "HTML text scanner: block edges" "[]<p>[one <em>two</em> three]</p>[\n]<ul>[]<li>[four]</li>[]</ul>" -- (empty tokens between adjacent tags are visited too)
+        (mapHTMLTextEdges (\start end t -> (if start then "[" else "") <> t <> (if end then "]" else "")) "<p>one <em>two</em> three</p>\n<ul><li>four</li></ul>")
+  equal "space-anchored rule at a block start" "<p><em>p</em> &lt; 0.05 was found.</p>" (cleanAbstractsHTML "<p>p &lt; 0.05 was found.</p>")
+  equal "space-anchored rule not inside a word" "<p>The top &lt; 5.</p>" (cleanAbstractsHTML "<p>The top &lt; 5.</p>")
 
   let notation = "h2SNP ηp2"
       formatted = "<em>h</em><span class=\"subsup\"><sub>SNP</sub><sup>2</sup></span> η<span class=\"subsup\"><sub>p</sub><sup>2</sup></span>"
