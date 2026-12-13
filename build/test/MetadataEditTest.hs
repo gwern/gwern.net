@@ -65,7 +65,7 @@ main = do
   assert "conflicting input rejected" $ isLeft $ planEdits "2026-12-05" [Edit "/doc/a.png" "invert" (Just "tRuE"),Edit "/doc/a.png" "invert" (Just "FALSE")] docs
   assert "identical input harmless" $ right (planEdits "2026-12-05" (replicate 2 $ Edit "/doc/a.png" "invert" (Just "true")) docs) == changed
   assert "mixed-case duplicate input coalesces" $ right (planEdits "2026-12-05" [Edit "/doc/a.png" "invert" (Just "True"),Edit "/doc/a.png" "invert" (Just "tRuE")] docs) == changed
-  mapM_ (\(input,expectedValue) -> assert ("boolean normalized: " ++ input) $
+  mapM_ (\(input,expectedValue) -> assert ("boolean normalized: " ++ T.unpack input) $
     validateEdit (Edit "/doc/a.png" "invert" (Just input)) == Right (Edit "/doc/a.png" "invert" (Just expectedValue)))
     [("True","True"),("true","True"),("tRuE","True"),("False","False"),("FALSE","False"),("fAlSe","False")]
   assert "other string values preserve case" $ validateEdit (Edit "/doc/a.png" "note" (Just "tRuE")) == Right (Edit "/doc/a.png" "note" (Just "tRuE"))
@@ -95,6 +95,6 @@ main = do
     localInvertFiles "/site" (Edit "/doc/100%.png" "invert" (Just "True")) == Right ["/site/doc/100%.png"]
   assert "decoded traversal never leaves root" $
     localInvertFiles "/site" (Edit "/doc/%2e%2e/other.png" "invert" (Just "True")) == Right ["/site/doc/%2e%2e/other.png"]
-  mapM_ (\path -> assert ("invalid local path rejected: " ++ path) $
+  mapM_ (\path -> assert ("invalid local path rejected: " ++ T.unpack path) $
     isLeft $ localInvertFiles "/site" (Edit path "invert" (Just "True")))
     ["/doc/../other.png", "/doc/control\0.png"]

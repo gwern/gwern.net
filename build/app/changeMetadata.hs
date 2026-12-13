@@ -11,6 +11,7 @@ import Control.Monad (filterM, forM, forM_, unless, when)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as S
+import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
 import System.Directory (copyFile, createDirectory, doesDirectoryExist, doesFileExist,
@@ -94,10 +95,10 @@ run args = do
     originals <- mapM TIO.readFile paths
     docs <- either die pure $ mapM parseDocument originals
     now <- getCurrentTime
-    let today = formatTime defaultTimeLocale "%F" now
+    let today = T.pack $ formatTime defaultTimeLocale "%F" now -- OK: `Data.Time` formats to `String`
     changed <- either die pure $ planEdits today edits docs
     let updates = [(p,old,new) | (p,old,new) <- zip3 paths originals (map renderDocument changed), old /= new]
-    forM_ edits $ \(Edit u k v) -> putStrLn $ u ++ "\t" ++ k ++ "\t" ++ fromMaybe "<delete>" v
+    forM_ edits $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, fromMaybe "<delete>" v]
     putStrLn $ show (length updates) ++ " GTX file(s) changed" ++ if optDryRun o then " (dry run)" else ""
     unless (optDryRun o || null updates) $ do
       -- All parsing and validation finished before any write. Stage every file,
@@ -123,6 +124,7 @@ run args = do
       putStrLn $ "Originals: " ++ backup
   where
     isURL s = any (`isPrefixOf` s) ["/", "./", "doc/", "static/", "http://", "https://"]
+    -- the command line's arguments become `Text` here, once:
     urlEdit root key value input = do
-      url <- canonicalizeURL root input
-      validateEdit $ Edit url key value
+      url <- canonicalizeURL root (T.pack input) -- OK: CLI argument
+      validateEdit $ Edit url (T.pack key) (fmap T.pack value) -- OK: CLI arguments
