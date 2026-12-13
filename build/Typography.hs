@@ -320,7 +320,9 @@ breakEquals = id
 -- (NOTE: As a rewrite pass, this does not affect the horizontal ruler in the endnotes section, nor
 -- any horizontal rulers in the outer HTML document.)
 rulersCycle :: Int -> Pandoc -> Pandoc
-rulersCycle modulus doc = evalState (walkM addHrNth doc) 0
+rulersCycle modulus doc
+  | modulus <= 0 = error $ "Typography.rulersCycle: cycle length must be positive (it is a divisor); was: " ++ show modulus
+  | otherwise    = evalState (walkM addHrNth doc) 0
  where addHrNth :: Block -> State Int Block
        addHrNth (Div (_, ["horizontal-rule-nth-1"], _) [Div _ [x]]) = return x
        addHrNth x@(Div (_, ["horizontal-rule-nth-1"], _) _) = return x

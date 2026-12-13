@@ -148,7 +148,9 @@ readGTXFast = readGTX
 -- `parallel` package, written out with `base` & `deepseq` so that this module (& so nearly every test and `ghci -e` one-liner)
 -- loads in a bare `ghc`, where `parallel` is a hidden package.
 parChunksDeep :: NFData a => Int -> [a] -> [a]
-parChunksDeep n = concat . sparkAll . chunks
+parChunksDeep n
+  | n <= 0    = error $ "GTX.parChunksDeep: chunk size must be positive (a chunk of 0 never consumes the list); was: " ++ show n
+  | otherwise = concat . sparkAll . chunks
   where chunks [] = []
         chunks xs = let (a,b) = splitAt n xs in a : chunks b
         sparkAll []     = []
