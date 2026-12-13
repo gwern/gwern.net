@@ -73,7 +73,7 @@ run_one () {
     ( cd "$DIR" && eval "$CMD" ) > "$LOGS/$NAME.log" 2>&1 < /dev/null; RC=$?
     printf '%s\t%d\t%.1f\n' "$NAME" "$RC" "$(echo "$(date +%s.%N) - $T0" | bc)" >> "$LOGS/results.tsv"
 }
-export -f run_one; export LOGS
+export -f run_one; export LOGS; export PYTHONDONTWRITEBYTECODE=1 # no __pycache__ litter from modules the tests import in subprocesses
 : > "$LOGS/results.tsv"
 echo "Running $(wc -l < "$JOBLIST") tests, $JOBS at a time…"
 tr '\n' '\0' < "$JOBLIST" | xargs -0 -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {}
