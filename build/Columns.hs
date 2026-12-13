@@ -25,7 +25,7 @@ import System.Environment (getArgs)
 import Control.Monad (when, unless)
 
 import qualified Config.Misc as C (listLengthMaxN)
-import Utils (simplified)
+import Utils (markdownExtensions, simplified)
 
 -- | Map over the filenames
 main :: IO ()
@@ -46,7 +46,7 @@ printLists printfilenamep file = do
          TIO.putStrLn $ T.unlines $ map simplified long
 
 getLongLists :: Int -> Bool -> T.Text -> [Block]
-getLongLists conf htmlp txt = let parsedEither = if htmlp then runPure $ readHtml def{readerExtensions = pandocExtensions } txt else runPure $ readMarkdown def{readerExtensions = pandocExtensions } txt
+getLongLists conf htmlp txt = let parsedEither = if htmlp then runPure $ readHtml def{readerExtensions = pandocExtensions } txt else runPure $ readMarkdown def{readerExtensions=markdownExtensions} txt
                         -- if we don't explicitly enable footnotes, Pandoc interprets the footnotes
                         -- as broken links, which throws many spurious warnings to stdout
                    in case parsedEither of

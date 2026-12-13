@@ -6,7 +6,8 @@ import Blog (generateBlogLink)
 import Data.Aeson (encode)
 import qualified Data.ByteString.Lazy.Char8 as B
 import qualified Data.Text as T
-import Text.Pandoc (Pandoc(..), Inline(..), Format(..), def, nullMeta, pandocExtensions,
+import Utils (markdownExtensions)
+import Text.Pandoc (Pandoc(..), Inline(..), Format(..), def, nullMeta,
                     readerExtensions, writerExtensions, runPure, readMarkdown,
                     writeMarkdown, writeHtml5String)
 import Text.Pandoc.Walk (query)
@@ -43,8 +44,8 @@ renderFixture (name, title) =
       label = query rawHTML document
       result = runPure $ do
         html <- writeHtml5String def document
-        markdown <- writeMarkdown def{writerExtensions = pandocExtensions} document
-        reread <- readMarkdown def{readerExtensions = pandocExtensions} markdown
+        markdown <- writeMarkdown def{writerExtensions = markdownExtensions} document
+        reread <- readMarkdown def{readerExtensions=markdownExtensions} markdown
         published <- writeHtml5String def reread
         return (T.unpack html, T.unpack published)
   in case result of

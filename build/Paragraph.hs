@@ -8,14 +8,14 @@ import qualified Data.Map as M (member)
 import qualified Data.Text as T (breakOnAll, isInfixOf, length, pack, unpack, Text, replace)
 import Data.FileStore.Utils (runShellCommand)
 import Text.Show.Pretty (ppShow)
-import Text.Pandoc (def, pandocExtensions, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc)
+import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 
 import GTX (readGTXFast)
 import Metadata.Format (cleanAbstractsHTML)
 import LinkMetadataTypes (Metadata, Path)
-import Utils (printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
+import Utils (markdownExtensions, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
 import qualified Config.Paragraph as C
 import qualified Config.Misc as CD (cd)
 
@@ -36,7 +36,7 @@ processParagraphizer md p a = -- the path is necessary to check against the whit
                 _ -> do let a''' = trim $ T.pack $ U.toString mb
                         if a''' == "" then return a else
                          do let clean = runPure $ do
-                                  pandoc <- readMarkdown def{readerExtensions=pandocExtensions} a'''
+                                  pandoc <- readMarkdown def{readerExtensions=markdownExtensions} a'''
                                   html <- writeHtml5String safeHtmlWriterOptions pandoc
                                   return (html, pandoc)
                             case clean of

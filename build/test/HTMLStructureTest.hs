@@ -6,14 +6,14 @@ import qualified Data.Text as T
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Text.Pandoc
 import Text.Pandoc.Walk (query)
-import Utils (balancedHTMLFragment, isHTMLVoidTag, parseRawAllClean,
+import Utils (markdownExtensions, balancedHTMLFragment, isHTMLVoidTag, parseRawAllClean,
               parseRawAllCleanAndInline, safeHtmlWriterOptions, toMarkdownFromHTML, wrapInParagraphs)
 
 assert :: String -> Bool -> IO ()
 assert label ok = unless ok $ error label
 
 parse :: T.Text -> Pandoc
-parse = either (error . show) id . runPure . readMarkdown def{readerExtensions=pandocExtensions}
+parse = either (error . show) id . runPure . readMarkdown def{readerExtensions=markdownExtensions}
 
 render :: Pandoc -> T.Text
 render = either (error . show) id . runPure . writeHtml5String safeHtmlWriterOptions

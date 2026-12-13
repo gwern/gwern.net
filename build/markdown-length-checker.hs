@@ -5,7 +5,7 @@
 -- default: looks for lines >110 characters long inside codeblocks, which suggests source code that
 -- needs to be rewritten for more clarity.
 import System.Environment (getArgs)
-import Text.Pandoc (def, readMarkdown, runPure, pandocExtensions, queryWith, readerExtensions, topDown, Block(CodeBlock, Plain), Pandoc)
+import Text.Pandoc (Extensions, disableExtension, Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists), def, readMarkdown, runPure, pandocExtensions, queryWith, readerExtensions, topDown, Block(CodeBlock, Plain), Pandoc)
 import qualified Data.Text as T (append, empty, length, lines, pack, unlines, Text)
 import Data.Text.IO as TIO (readFile, putStr)
 
@@ -16,7 +16,7 @@ main = do (file:_) <- getArgs
           TIO.putStr results
 
 processLint :: FilePath -> T.Text -> T.Text
-processLint f x = do let parsed = runPure $ readMarkdown def{readerExtensions = pandocExtensions } x
+processLint f x = do let parsed = runPure $ readMarkdown def{readerExtensions=markdownExtensions} x
                      case parsed of
                       Right x' -> let matches = lineCheck x' in
                         if not (null matches) then T.pack $ unlines $ map (\b -> f++": " ++ show b) matches else T.empty
@@ -33,3 +33,7 @@ longCodeLines :: Block -> Block
 longCodeLines x@(CodeBlock _ cntnt) = let tooLong = T.unlines $ filter (\t -> T.length t >= 110) $ T.lines cntnt
                                                in if T.length tooLong == 0 then Plain [] else x
 longCodeLines _ = Plain []
+
+-- The site's Markdown dialect; keep in sync with `Utils.markdownExtensions` (this script is standalone).
+markdownExtensions :: Extensions
+markdownExtensions = foldr disableExtension pandocExtensions [Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists]

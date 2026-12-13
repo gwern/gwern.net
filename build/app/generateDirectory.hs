@@ -23,7 +23,7 @@ import System.Directory (listDirectory, doesFileExist)
 import System.Environment (getArgs)
 import System.FilePath (takeDirectory, takeFileName, splitPath)
 
-import Text.Pandoc (def, nullAttr, nullMeta, pandocExtensions, runPure, writeMarkdown, writerExtensions,
+import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExtensions,
                     Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc))
 import Text.Pandoc.Walk (walk)
 
@@ -37,7 +37,7 @@ import LinkBacklink (getLinkBibLinkCheck)
 import Query (extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
-import Utils (differenceOrd, inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT)
+import Utils (markdownExtensions, differenceOrd, inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
@@ -221,7 +221,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
                  linkBibList)
 
   let document = Pandoc nullMeta body
-  let p = runPure $ writeMarkdown def{writerExtensions = pandocExtensions} $
+  let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} $
            walk identUniquefy $ walk (hasAnnotation md') document  -- global rewrite to de-duplicate all of the inserted URLs
 
   case p of

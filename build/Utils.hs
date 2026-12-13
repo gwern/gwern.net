@@ -31,7 +31,7 @@ import Control.Exception (catch, evaluate, try, SomeException)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
-import Text.Pandoc (def, nullAttr, nullMeta, runPure,
+import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtension, Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists),
                     writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, readMarkdown, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
@@ -217,7 +217,7 @@ toMarkdownFromHTML abst = let clean = runPure $ do
                                   Right output -> output
 toMarkdownFromMarkdown :: String -> String
 toMarkdownFromMarkdown abst = let clean = runPure $ do
-                                   pandoc <- readMarkdown def{readerExtensions=pandocExtensions} (T.pack abst)
+                                   pandoc <- readMarkdown def{readerExtensions=markdownExtensions} (T.pack abst)
                                    md <- writeHtml5String def pandoc
                                    pandoc' <- readHtml def{readerExtensions=pandocExtensions} md
                                    let pandoc'' = parseRawAllCleanAndInline pandoc'
@@ -268,6 +268,16 @@ toPandoc abst = let clean = runPure $ readHtml def{readerExtensions=pandocExtens
                       Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
                       Right output -> output
 
+
+-- | The Markdown dialect of Gwern.net: Pandoc's Markdown, minus the extensions which no page uses (checked 2026-12-12: disabling
+-- any of them changes the parse of none of the 1,324 pages). A syntax nobody uses deliberately can only be triggered by
+-- accident, silently changing how a page parses: eg. a paragraph starting with '| ' (line block), a line followed by ': …'
+-- (definition list), a list item starting '(@)' (example list), or a `\\newcommand` (LaTeX macro).
+-- Every Markdown reader should use this, and so should every Markdown *writer* whose output we read back (generated blog &
+-- directory pages), so that it never emits a syntax (eg. a grid table) which the reader would then not understand.
+-- To start using one of these syntaxes, delete it here.
+markdownExtensions :: Extensions
+markdownExtensions = foldr disableExtension pandocExtensions [Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists]
 
 -- | `Text.Pandoc.Generic.topDown` (ie. `everywhere' (mkT f)`), specialized to a rewrite of block lists, which does not descend
 -- into `Text`. The generic traversal visits *every* node of the document, and `Data.Text`'s `Data` instance presents a `Text`

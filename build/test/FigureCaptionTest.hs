@@ -11,7 +11,7 @@ import Text.Pandoc.Shared (stringify)
 import Text.Pandoc.Walk (query)
 
 import Typography (typesetHtmlFieldPermanent, typographyTransformTemporary)
-import Utils (safeHtmlWriterOptions)
+import Utils (markdownExtensions, safeHtmlWriterOptions)
 
 -- Run from static: ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/FigureCaptionTest.hs -e 'main'
 -- Fixtures are the original GTX figures from arxiv.org/abs/2301.10309#google,
@@ -21,7 +21,7 @@ assert label ok = unless ok $ error ("FAIL: " ++ label)
 
 parseHTML, parseMarkdown :: T.Text -> Pandoc
 parseHTML = either (error . show) id . runPure . readHtml def{readerExtensions=pandocExtensions}
-parseMarkdown = either (error . show) id . runPure . readMarkdown def{readerExtensions=pandocExtensions}
+parseMarkdown = either (error . show) id . runPure . readMarkdown def{readerExtensions=markdownExtensions}
 
 render :: Pandoc -> T.Text
 render = either (error . show) id . runPure . writeHtml5String safeHtmlWriterOptions

@@ -41,7 +41,7 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (differenceOrd, writeUpdatedFile, printRed, toPandoc)
+import Utils (markdownExtensions, differenceOrd, writeUpdatedFile, printRed, toPandoc)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
@@ -184,7 +184,7 @@ essaySourcePath path = takeWhile (\c -> c /= '?' && c /= '#') local ++ ".md"
 extractLinksFromPage :: URI -> FilePath -> IO [(Path,T.Text)]
 extractLinksFromPage base path = do
   markdown <- TIO.readFile path
-  case runPure $ readMarkdown def{readerExtensions=pandocExtensions} markdown of
+  case runPure $ readMarkdown def{readerExtensions=markdownExtensions} markdown of
     Left err -> fail ("Cannot parse bibliography source " ++ path ++ ": " ++ show err)
     Right doc -> return $ nubOrd
       [(T.pack (localize raw), ident) | (url,ident) <- extractLinkIDsWith (const True) (T.pack path) doc,

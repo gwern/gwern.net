@@ -14,10 +14,10 @@ import Text.Pandoc.Walk (query, walk)
 
 import Inflation (isInflationURL)
 import Interwiki (convertInterwikiLinks)
-import Utils (inlinesToText)
+import Utils (markdownExtensions, inlinesToText)
 
 parseMarkdownOrHTML :: Bool -> T.Text -> Pandoc
-parseMarkdownOrHTML mdp txt = let parsedEither = if mdp then runPure $ readMarkdown def{readerExtensions = pandocExtensions } txt
+parseMarkdownOrHTML mdp txt = let parsedEither = if mdp then runPure $ readMarkdown def{readerExtensions=markdownExtensions} txt
                                          else runPure $ readHtml def{readerExtensions = pandocExtensions } txt
                    in case parsedEither of
                               Left e    -> error $ "Failed to parse document: " ++ show mdp ++ show txt ++ show e

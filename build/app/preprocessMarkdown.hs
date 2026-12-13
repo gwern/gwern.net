@@ -5,12 +5,12 @@ import Control.Monad (unless, void)
 import qualified Data.Text as T (pack, replace, unpack, isInfixOf)
 import qualified Data.Text.IO as TIO (getContents)
 
-import Text.Pandoc (def, pandocExtensions, runPure, readerExtensions, readMarkdown, writeHtml5String, Pandoc)
+import Text.Pandoc (def, runPure, readerExtensions, readMarkdown, writeHtml5String, Pandoc)
 
 import LinkMetadata (cleanAbstractsHTML)
 import Interwiki (convertInterwikiLinks, isWPArticle, isWPDisambig)
 import qualified GenerateSimilar as GS (singleShotRecommendations)
-import Utils (replace, safeHtmlWriterOptions, sed)
+import Utils (markdownExtensions, replace, safeHtmlWriterOptions, sed)
 import qualified Config.Misc as C (cd)
 import Query (extractURLs)
 
@@ -18,7 +18,7 @@ main :: IO ()
 main = do originalMarkdown <- TIO.getContents
 
           let pandocCleanEither = runPure $ do
-                pandoc      <- readMarkdown def{readerExtensions=pandocExtensions} originalMarkdown
+                pandoc      <- readMarkdown def{readerExtensions=markdownExtensions} originalMarkdown
                 let pandoc'  = convertInterwikiLinks pandoc
                 return pandoc'
           case pandocCleanEither of

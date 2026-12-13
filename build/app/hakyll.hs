@@ -28,8 +28,7 @@ import Hakyll (compile, customRoute, constField, fromGlob, -- symlinkFileCompile
                templateCompiler, version, Compiler, Context, Item, unsafeCompiler, noResult, getUnderlying, escapeHtml, (.&&.), (.||.), complement)
 import qualified Hakyll (Metadata)
 import Text.Pandoc (nullAttr, runPure, runWithDefaultPartials, compileTemplate,
-                    def, pandocExtensions, readerExtensions, readMarkdown, writeHtml5String, disableExtension,
-                    Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists),
+                    def, readerExtensions, readMarkdown, writeHtml5String, enableExtension, Extension(Ext_smart),
                     Block(..), HTMLMathMethod(MathJax), defaultMathJaxURL, Inline(..),
                     ObfuscationMethod(NoObfuscation), Pandoc(..), WriterOptions(..), nullMeta) -- unMeta
 import Text.Pandoc.Shared (stringify)
@@ -57,7 +56,7 @@ import LinkMetadata (addPageLinkWalk, readLinkMetadataSlow, writeAnnotationFragm
 import LinkMetadataTypes (Metadata, SizeDB, markdownRoute)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
-import Utils (wrapInParagraphs, printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, plainHTMLMetadata, preserveHTMLMetadata, inlinesToText, flattenLinksInInlines, toHTML, getMostRecentlyModifiedDir)
+import Utils (markdownExtensions, wrapInParagraphs, printGreen, printRed, replace, deleteMany, replaceChecked, safeHtmlWriterOptions, plainHTMLMetadata, preserveHTMLMetadata, inlinesToText, flattenLinksInInlines, toHTML, getMostRecentlyModifiedDir)
 import Test (testAll)
 import qualified Config.Misc as C (cd, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays, pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, root)
 import Metadata.Date (dateRangeDuration, isDate, isDatePossibleGwernnet)
@@ -128,11 +127,8 @@ main =
                    -- as people keep screwing them up endlessly: (and in nginx, we auto-replace all EN DASH & EM DASH in URLs with hyphens)
                    route $ customRoute (markdownRoute . toFilePath)
                    -- <https://groups.google.com/forum/#!topic/pandoc-discuss/HVHY7-IOLSs>
-                   -- Parsing the Markdown is >50% of a site build's CPU time, and Pandoc's parser tries every enabled block syntax at
-                   -- every block; so we turn off the Pandoc extensions which no page uses (checked 2026-12-12: disabling any of
-                   -- these changes the parse of none of the 1,324 pages). To use one of these syntaxes in a page, delete it here:
-                   let readerOptions = defaultHakyllReaderOptions { readerExtensions = foldr disableExtension (readerExtensions defaultHakyllReaderOptions)
-                                                                      [Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists] }
+                   -- `Utils.markdownExtensions`: Pandoc Markdown minus the syntaxes no page uses (+ Hakyll's default of smart punctuation)
+                   let readerOptions = defaultHakyllReaderOptions { readerExtensions = enableExtension Ext_smart markdownExtensions }
                    compile $ do
                               ident <- getUnderlying
                               hakyllMeta <- getMetadata ident
@@ -503,7 +499,7 @@ descField escape d d' = field d' $ \item -> do
                           return $ escapeHtml $ unicodeHTMLMetadata desc
                       | otherwise ->
                           let cleanedDesc = runPure $ do
-                                pandocDesc <- readMarkdown def{readerExtensions=pandocExtensions} (T.pack desc)
+                                pandocDesc <- readMarkdown def{readerExtensions=markdownExtensions} (T.pack desc)
                                 let pandocDesc' = convertInterwikiLinks $ linebreakingTransform pandocDesc
                                 -- NOTE: we need 'safeHtmlWriterOptions' here because while descriptions are always very simple & will never have anything complex like tables, they *usually* are long enough to trigger line-wrapping, which causes problems for anyone parsing <meta> tags
                                 htmlDesc <- writeHtml5String safeHtmlWriterOptions pandocDesc'

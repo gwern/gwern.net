@@ -5,9 +5,9 @@ import Control.Monad (forM_, unless)
 import qualified Data.Text as T
 import Text.Pandoc
   ( Block(..), Inline(..), Format(..), Pandoc(..), def, nullAttr, nullMeta
-  , pandocExtensions, readMarkdown, readerExtensions, runPure, writeHtml5String )
+  , readMarkdown, readerExtensions, runPure, writeHtml5String )
 import Typography (typographyTransformTemporary)
-import Utils (safeHtmlWriterOptions, wrapInParagraphs)
+import Utils (markdownExtensions, safeHtmlWriterOptions, wrapInParagraphs)
 
 assert :: String -> Bool -> IO ()
 assert label condition = unless condition $ error ("RawInlineBlockTest: " ++ label)
@@ -17,7 +17,7 @@ render doc = either (error . show) id $ runPure $ writeHtml5String safeHtmlWrite
 
 parse :: T.Text -> Pandoc
 parse input = either (error . show) id $ runPure $
-  readMarkdown def{readerExtensions = pandocExtensions} input
+  readMarkdown def{readerExtensions=markdownExtensions} input
 
 main :: IO ()
 main = do

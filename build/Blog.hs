@@ -26,7 +26,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (toList, filterWithKey)
 import qualified Data.Text as T
-import Text.Pandoc (pandocExtensions, writerExtensions, writeMarkdown, def, nullMeta, runPure, Block(BulletList, Header, Para, Div), Inline(Link, Str, Strong, RawInline), Format(Format), Pandoc(Pandoc))
+import Text.Pandoc (writerExtensions, writeMarkdown, def, nullMeta, runPure, Block(BulletList, Header, Para, Div), Inline(Link, Str, Strong, RawInline), Format(Format), Pandoc(Pandoc))
 import Text.HTML.TagSoup (Tag(TagOpen, TagClose, TagText), parseTags, innerText, renderTagsOptions, renderOptions, optMinimize)
 import Text.HTML.TagSoup.Tree (TagTree(TagBranch, TagLeaf), tagTree, flattenTree)
 import System.Directory (createDirectoryIfMissing)
@@ -38,7 +38,7 @@ import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Typography (titlecase')
 import Unique (isUniqueList)
-import Utils (writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
+import Utils (markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
 prefix, authorID :: String
@@ -199,7 +199,7 @@ generateDirectoryBlog targets = do
 
   let blogSectionTransclude = Header 1 ("", [], []) [Str "View Full Posts"]
   let document = Pandoc nullMeta (sectionLinksByYear ++ [blogSectionTransclude] ++ sectionTranscludesByYear)
-  let p = runPure $ writeMarkdown def{writerExtensions = pandocExtensions} document
+  let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} document
 
   case p of
     Left e   -> printRed (show e)
@@ -319,7 +319,7 @@ generateDirectoryBlogSimplified items =
                )
              ]
      let document = Pandoc nullMeta [body]
-     let p = runPure $ writeMarkdown def{writerExtensions = pandocExtensions} document
+     let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} document
      case p of
        Left e   -> printRed (show e)
        Right p' -> do let contentsNew = T.pack header `T.append` p'
