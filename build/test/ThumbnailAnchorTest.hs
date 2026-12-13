@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module ThumbnailAnchorTest (run) where
+module Main (main) where
 
 import Control.Exception (SomeException, try)
 import Control.Monad (forM_, unless)
@@ -17,12 +17,17 @@ import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 import qualified Annotation.Gwernnet as Gwernnet
 import Image (imageMagickDimensions, isImageFilename, staticImg)
 import LinkMetadata (lookupFallback)
+import Page (validateYAMLMetadata, imageDimensionWidth)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error $ "ThumbnailAnchorTest: " ++ label
 
--- Run from the Python-created miniature wiki, using the actual private site
--- validator and context fields passed in from build/app/hakyll.hs.
+-- Run from the miniature wiki which test_thumbnail_anchors.py creates (PNGs & a `curl` stand-in), using the actual site
+-- validator and context fields (`Page`). Built by Cabal as the test-suite `thumbnail-anchor-fixture`, which is therefore
+-- not a test by itself: test_thumbnail_anchors.py takes the path of that binary, or else interprets this file.
+main :: IO ()
+main = run validateYAMLMetadata imageDimensionWidth
+
 run :: (Metadata -> FilePath -> IO ()) -> (String -> Context String) -> IO ()
 run validate dimensions = do
   let original = "/doc/ai/nn/fully-connected/2021-power-poster.png"

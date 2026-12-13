@@ -52,7 +52,7 @@ class Capture(HTMLParser):
 class TemplateHTMLTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        source = (ROOT / 'build/app/hakyll.hs').read_text()
+        source = (ROOT / 'build/Page.hs').read_text()
         field = source.split('thumbnailTextField ::', 1)[1].split('\nprogressField ::', 1)[0]
         expression = re.search(r'Just t -> return \((.+)\)', field)[1]
         cls.values = [SOCKS, '<code>A "quoted" image</code> &amp; &lt;literal&gt;',

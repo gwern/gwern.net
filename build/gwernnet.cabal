@@ -105,6 +105,8 @@ library
       Config.XOfTheDay
       Cycle
       GTX
+      GenerateBacklinks
+      GenerateDirectory
       GenerateDirectory.Section
       GenerateSimilar
       GenerateSimilar.Rankings
@@ -127,6 +129,7 @@ library
       Metadata.HTML
       Metadata.HTMLStructure
       Metadata.Title
+      Page
       Paragraph
       Query
       RedirectGuesser
@@ -367,6 +370,43 @@ test-suite title-controls-tests
   hs-source-dirs: test
   build-depends: gwernnet
 
+test-suite backlink-target-id-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: BacklinkTargetIDTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite directory-section-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: DirectorySectionTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite fallback-link-id-pipeline-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: FallbackLinkIDPipelineTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+-- The next 2 are not tests by themselves but the compiled halves of Python tests (test_blog_title.py, test_thumbnail_anchors.py),
+-- which take the binary's path as an argument; they are test-suites so that they are built with the tests & not installed.
+test-suite blog-title-fixture
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: BlogTitleFixture.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite thumbnail-anchor-fixture
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: ThumbnailAnchorTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+  ghc-options: -threaded
 test-suite test-all
   import: gwern-common
   type: exitcode-stdio-1.0

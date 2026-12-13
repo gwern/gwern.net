@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import sys
 import tempfile
 import zlib
 
@@ -42,11 +43,14 @@ def main():
         curl = binary / 'curl'
         curl.write_text('#!/bin/sh\nset -e\ncat response.html\n')
         curl.chmod(0o755)
+        # With the compiled fixture's path as argument (`cabal list-bin test:thumbnail-anchor-fixture`), run that;
+        # otherwise interpret the fixture, which needs no build but takes far longer.
+        command = [str(Path(sys.argv[1]).resolve())] if len(sys.argv) > 1 else [
+            'ghc', '-ignore-dot-ghci', '-v0', '-XOverloadedStrings', '-package', 'random',
+            '-Wall', '-Werror', '-i' + str(ROOT / 'build'),
+            str(ROOT / 'build/test/ThumbnailAnchorTest.hs'), '-e', 'main']
         result = subprocess.run(
-            ['ghc', '-ignore-dot-ghci', '-v0', '-XOverloadedStrings', '-package', 'random',
-             '-Wall', '-Werror', '-i' + str(ROOT / 'build'),
-             str(ROOT / 'build/app/hakyll.hs'), str(ROOT / 'build/test/ThumbnailAnchorTest.hs'),
-             '-e', 'ThumbnailAnchorTest.run Main.validateYAMLMetadata Main.imageDimensionWidth'],
+            command,
             cwd=root, env=dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH']),
             capture_output=True, text=True)
         if result.returncode or 'Warning' in result.stdout or 'does not exist' in result.stdout:

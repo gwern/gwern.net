@@ -43,7 +43,7 @@ class Capture(HTMLParser):
 class NativeMetadataTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        source = (ROOT / 'build/app/hakyll.hs').read_text()
+        source = (ROOT / 'build/Page.hs').read_text()
         for registration in ['escapedMetadataField "thumbnail" "thumbnail-escaped"',
                              'escapedMetadataField "thumbnail-css" "thumbnail-css-escaped"']:
             if registration not in source:

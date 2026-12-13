@@ -46,7 +46,9 @@ fi
 JOBLIST="$LOGS/jobs.tsv"; : > "$JOBLIST"
 for SUITE in $(grep '^test-suite ' gwernnet.cabal | awk '{print $2}'); do
     BIN="$(cabal list-bin "${CABALFLAGS[@]}" "test:$SUITE")"
-    if [ "$SUITE" = "test-all" ]; then
+    if [ "$SUITE" = "thumbnail-anchor-fixture" ] || [ "$SUITE" = "blog-title-fixture" ]; then
+        continue # the compiled half of a Python test, which is passed its path below
+    elif [ "$SUITE" = "test-all" ]; then
         [ "$TESTALL" = 1 ] && printf '%s\t%s\t%s\n' "$SUITE" "$WIKI" "$BIN +RTS -N8 -A64m -RTS" >> "$JOBLIST"
     else
         printf '%s\t%s\t%s\n' "$SUITE" "$STATIC" "$BIN" >> "$JOBLIST"
@@ -58,6 +60,10 @@ if [ "$PYTHON" = 1 ]; then
         case "$NAME" in
             test_backlinks_cli_build)    [ "$SLOW" = 1 ] || continue; ARG="" ;;
             content-fixtures)            continue ;; # needs the wiki root as an argument & checks live content: run by hand
+            # the same test as a Cabal test-suite above; the script only runs it through the interpreter instead:
+            test_backlink_target_id|test_directory_sections|test_fallback_link_id_pipeline) continue ;;
+            test_blog_title)             ARG="$(cabal list-bin "${CABALFLAGS[@]}" test:blog-title-fixture)" ;;
+            test_thumbnail_anchors)      ARG="$(cabal list-bin "${CABALFLAGS[@]}" test:thumbnail-anchor-fixture)" ;;
             test_change_metadata_cli)    ARG="$(cabal list-bin "${CABALFLAGS[@]}" exe:changeMetadata)" ;;
             test_generate_backlinks_cli) ARG="$(cabal list-bin "${CABALFLAGS[@]}" exe:generateBacklinks)" ;;
             *)                           ARG="" ;;

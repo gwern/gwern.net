@@ -13,6 +13,10 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+# With the compiled fixture's path as 1st argument (`cabal list-bin test:blog-title-fixture`), run that; otherwise
+# interpret build/test/BlogTitleFixture.hs, which needs no build but takes far longer.
+FIXTURE = (str(Path(sys.argv.pop(1)).resolve())
+           if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else None)
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link',
         'meta', 'param', 'source', 'track', 'wbr'}
 
@@ -70,8 +74,9 @@ def old_cutoff(text):
 class BlogTitleTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        command = ['ghc', '-ignore-dot-ghci', '-v0', '-package', 'random', '-Wall', '-Werror',
-                   '-i' + str(ROOT / 'build'), str(ROOT / 'build/test/BlogTitleFixture.hs'), '-e', 'main']
+        command = [FIXTURE] if FIXTURE else [
+            'ghc', '-ignore-dot-ghci', '-v0', '-package', 'random', '-Wall', '-Werror',
+            '-i' + str(ROOT / 'build'), str(ROOT / 'build/test/BlogTitleFixture.hs'), '-e', 'main']
         result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True)
         if result.stderr:
             sys.stderr.write(result.stderr)

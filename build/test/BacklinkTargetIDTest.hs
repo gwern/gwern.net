@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module BacklinkTargetIDTest (testBacklinkTargetIDs) where
+module Main (main) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Map.Strict as M
@@ -7,11 +7,15 @@ import qualified Data.Text as T
 import Text.Pandoc (Block, Inline(Link, Str))
 import Text.Pandoc.Walk (query)
 
+import GenerateBacklinks (generateCaller)
 import LinkID (url2ID)
 import LinkMetadata (Metadata, hasAnnotationOrIDInline)
 
--- The Python entry point passes the actual private generateCaller function from
--- the CLI module. No copy of the renderer or its ID-selection logic is tested.
+-- Tests the actual `GenerateBacklinks.generateCaller`; no copy of the renderer or its ID-selection logic is tested.
+-- Run as the Cabal test-suite `backlink-target-id-tests`, or interpreted via test_backlink_target_id.py.
+main :: IO ()
+main = testBacklinkTargetIDs generateCaller
+
 testBacklinkTargetIDs :: (Metadata -> T.Text -> (T.Text, [T.Text]) -> [[Block]]) -> IO ()
 testBacklinkTargetIDs render = forM_ cases $ \(label, md, rowBase, rowTarget, expected) -> do
     let output = render md rowBase (rowTarget, ["/essay"])

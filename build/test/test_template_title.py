@@ -40,7 +40,7 @@ class TemplateTitleTest(unittest.TestCase):
         lines = [line.strip() for line in (ROOT / 'template/default.html').read_text().splitlines()
                  if '<title>' in line or 'type="text/markdown"' in line]
         self.assertEqual(len(lines), 3)
-        source = (ROOT / 'build/app/hakyll.hs').read_text()
+        source = (ROOT / 'build/Page.hs').read_text()
         field = source.split('titlePlainField ::', 1)[1].split('\nprogressField ::', 1)[0]
         expression = re.search(r'Just t -> return \((.+)\)', field)[1]
         program = '''module Main where
