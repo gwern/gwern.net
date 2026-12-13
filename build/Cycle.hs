@@ -42,8 +42,12 @@ cycleExists tuples = any (uncurry (==)) tuples ||
 -- from the rewrite list, take & incrementally add rules to the first list if they do not create a cycle in the first list;
 -- if they do, add them to the second list instead (otherwise ignoring the second list);
 -- when all rules are used up, return the second list. Those are the bad rules.
+-- NOTE: the incremental search is quadratic (1 strongly-connected-components pass per rule: ~4 minutes for the ~10,000 Wikipedia
+-- redirects), so first check the whole list once: if it has no cycle, no prefix of it has one either, and the answer is `[]`.
 findCycles :: Ord a => [(a, a)] -> [(a, a)]
-findCycles xs = snd $ foldl f ([], []) xs
+findCycles xs
+  | not (cycleExists xs) = []
+  | otherwise            = snd $ foldl f ([], []) xs
   where
     f (good, bad) rule
       | cycleExists (rule : good) = (good, rule : bad)

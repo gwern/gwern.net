@@ -275,3 +275,11 @@ test-suite similar-rankings-tests
   main-is: SimilarRankingsTest.hs
   hs-source-dirs: test
   build-depends: gwernnet
+
+test-suite test-all
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: TestAll.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+  ghc-options: -threaded -rtsopts
