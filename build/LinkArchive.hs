@@ -65,6 +65,23 @@ Details:
       through and adding the necessary whitelists is infeasible; I have to rely on uBlock to get rid
       of bad JS.) And I want cookies because this allows cookies for logins (eg. subreddits marked
       NSFW like the darknet market ones) rather than archiving useless login wall pages.
+- a mirror attempt can 'succeed' (HTTP 200, a non-trivial file) and still be worthless, so every
+  fresh snapshot must pass [`linkArchiveCheck.py`](https://gwern.net/static/build/linkArchiveCheck.py)
+  before `linkArchive.sh` accepts it (a 2026-12 audit of all of `/doc/www/` found ~13% of snapshots
+  broken or degraded, and catalogued how):
+
+    - static rules (error-page titles & text, paywall phrases, redirects to a site root or login
+      host), a soft-404 probe of the live site, and a render in headless Chromium (does the snapshot
+      navigate away, render blank, hide its text, sit under an overlay, or have mostly-broken
+      images?); then, optionally, a vision LLM is shown screenshots of the top, middle & end
+    - overlays are deleted at capture time by `linkArchive-killsticky.js`
+    - a snapshot's own saved JS is the largest single cause of breakage (it re-runs when the
+      snapshot is opened from `/doc/www/`, and blanks or redirects the page), but some pages need
+      it; so scripts are removed *per-snapshot*, only from one which is broken with them and fine
+      without
+    - a failed attempt is retried once more patiently, and then falls back to Internet Archive
+      copies of the URL (saved under the original URL's path, and subject to the same checks)
+    - a URL which fails all of that is recorded as failed and is not retried automatically
 - mirrors are saved to `wiki/doc/www/$DOMAIN($URL)/SHA1($URL).html`; the additional nesting by
   domain name is necessary to allow CSS link annotations to match rewritten links
 
