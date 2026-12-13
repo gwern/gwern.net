@@ -78,7 +78,7 @@ request_uri	status	location	reason
 /DNM-arrests/docs/www/www.stuff.co.nz/70fad0ec6264122b9b4ecd5ff650cd2334f49af6.html	301	/doc/www/www.stuff.co.nz/70fad0ec6264122b9b4ecd5ff650cd2334f49af6.html	specific content repair before broad article/prefix fallback
 /Danbooru2018/docs/www/www.vision.ee.ethz.ch/3d80dc66ecdd08b0fc0ef6d4ce2ded0c00630a02.html	301	/doc/www/www.vision.ee.ethz.ch/3d80dc66ecdd08b0fc0ef6d4ce2ded0c00630a02.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/www.wired.com/1251866ece5ccb0edde319aca56627c9e36850df.html	301	/doc/www/www.wired.com/1251866ece5ccb0edde319aca56627c9e36850df.html	specific content repair before broad article/prefix fallback
-/doc/rl/tags/experiments	301	/experiments	specific content repair before broad article/prefix fallback
+/doc/rl/tags/experiments	301	/doc/nootropic/quantified-self/index	specific experiments tag precedes the broad topic fallback
 /AI-generated-anime-character-illustrations	301	/face	specific content repair before broad article/prefix fallback
 /AI-generated-anime-characters	301	/face	specific content repair before broad article/prefix fallback
 /fiction/Genshiken	301	/fiction/genshiken	root relative Location
@@ -186,3 +186,14 @@ request_uri	status	location	reason
 /doc/www/atechdad.com/bec38701aaac30625f43d5235a0d324121f3373f.html/index.html?ref=link	301	https://web.archive.org/web/20150913062033/http://atechdad.com/deanonymizing-darknet-data/	malformed archive path bypasses expired domain
 /doc/www/atechdad.com/bec38701aaac30625f43d5235a0d324121f3373f.html	301	https://web.archive.org/web/20150913062033/http://atechdad.com/deanonymizing-darknet-data/	base archive path reaches the same dated article
 /doc/www/ajcn.nutrition.org/31736b9becd5c8d44f1cda5e2db833824ca2dcd1.html?from=old	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC3260075/	retired journal URL goes directly to PubMed Central
+/doc/economics/2009-friedman-seasteadingpracticalgude.pdf?ref=old	301	/doc/economics/2009-friedman-seasteadingapracticalguide.pdf	title typo reaches the current PDF
+/doc/technology/2020-roscioli.pdf%E2%80%8B	301	/doc/technology/2020-roscioli.pdf	strip encoded zero-width space from PDF
+/doc/technology/2020-roscioli.pdf	204		clean PDF path stays canonical
+/images/thumbnails/wikipedia/212px-Is_Marriage_for_White_People%3F_(book)_cover.jpg	301	https://upload.wikimedia.org/wikipedia/en/c/c6/Is_Marriage_for_White_People%3F_%28book%29_cover.jpg	literal punctuation in a historical thumbnail
+/images/thumbnails/wikipedia/320px-Godzilla_%2754_design.jpg	301	https://web.archive.org/web/20190512182016im_/https://upload.wikimedia.org/wikipedia/en/thumb/2/29/Godzilla_%2754_design.jpg/320px-Godzilla_%2754_design.jpg	removed thumbnail has an archived image
+/images/thumbnails/wikipedia/320px-Neurofeedback_gr%C3%A1fico.JPG	301	https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Neurofeedback_gr%C3%A1fico.JPG/330px-Neurofeedback_gr%C3%A1fico.JPG	UTF-8 thumbnail filename
+/metadata/annotations/backlinks//Danbooru2020.html/index.html	301	/metadata/annotation/backlink/%252Fdanbooru2021.html	renamed page uses the encoded backlink fragment
+/metadata/annotation/backlink/%252Fdanbooru2021.html	204		backlink fragment stays canonical
+/static/font/dropcap/ninit/dark/C-63-scifi.png	301	/static/font/dropcap/ninit/dark/C-scifi-dark-9.png	renumbered drop cap goes directly to the same image
+/static/build/preprocess-markdown.hs.html	301	/static/build/app/preprocessMarkdown.hs.html	generated preview follows the source rename
+/agora-moreira-mad-09506722843.pdf	301	/doc/darknet-market/agora/moreira-mad-09506722843.pdf	renamed paper bypasses the obsolete directory
