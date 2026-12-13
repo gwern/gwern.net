@@ -57,14 +57,14 @@ request_uri	status	location	reason
 /AB-testing/images/ab/2014-06-08-blr-byweek.png	301	/doc/traffic/ab-testing/2014-06-08-gwern-blr-byweek.png	specific content repair before broad article/prefix fallback
 /AB-testing/images/ab/2014-11-19-indentation.png	301	/doc/traffic/ab-testing/2014-11-19-gwern-indentation.png	specific content repair before broad article/prefix fallback
 /AB-testing/images/ab/2015-08-05-css-charrnn-trainingloss.png	301	/doc/traffic/ab-testing/2015-08-05-gwern-css-charrnn-trainingloss.jpg	specific content repair before broad article/prefix fallback
-/DNM-arrests/docs/www/antilop.cc/f68188ab500ffa1e84072cde37bb0f6480fbe858.pdfx	301	/doc/www/antilop.cc/f68188ab500ffa1e84072cde37bb0f6480fbe858.pdf	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/antilop.cc/f68188ab500ffa1e84072cde37bb0f6480fbe858.pdfx	301	/doc/www/antilop.cc/1ba94601edb1f46bb2d5e97b8a57779453cf2d23.pdf	specific content repair before broad article/prefix fallback
 /backstop/doc/www/arxiv.org/3d236c983049fc7785b55fb61c3e42aee5103c15.pdfx	301	/doc/www/arxiv.org/3d236c983049fc7785b55fb61c3e42aee5103c15.pdf	specific content repair before broad article/prefix fallback
 /danbooru2021/doc/www/citeseerx.ist.psu.edu/f85d70bcb700287ac726efbb339c62fae222ae91.pdfx	301	/doc/www/citeseerx.ist.psu.edu/f85d70bcb700287ac726efbb339c62fae222ae91.pdf	specific content repair before broad article/prefix fallback
-/DNM-arrests/docs/www/ekstrabladet.dk/ebce215eee6954f16bd23d5019a8042252721a80.html	301	/doc/www/ekstrabladet.dk/ebce215eee6954f16bd23d5019a8042252721a80.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/ekstrabladet.dk/ebce215eee6954f16bd23d5019a8042252721a80.html	301	/doc/www/ekstrabladet.dk/14469e7a2de753179224abe4bc7f81006e135166.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/home.mcom.com/27ad8eb2407a7f589ebe8a8e61c01c35d22a7966.html	301	/doc/www/home.mcom.com/27ad8eb2407a7f589ebe8a8e61c01c35d22a7966.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/marco.org/381401a36ae1095ca984e69df7cd9b4a5cc1c514.html	301	/doc/www/marco.org/381401a36ae1095ca984e69df7cd9b4a5cc1c514.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/minimaxir.com/14b608b16be1af0e9280f2cd7cd9a378abd55c49.html	301	/doc/www/minimaxir.com/14b608b16be1af0e9280f2cd7cd9a378abd55c49.html	specific content repair before broad article/prefix fallback
-/Conscientiousness-and-online-education/docs/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdfx	301	/doc/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdf	specific content repair before broad article/prefix fallback
+/Conscientiousness-and-online-education/docs/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdfx	301	/doc/genetics/heritable/2000-turkheimer.pdf	specific content repair before broad article/prefix fallback
 /Complement/docs/www/queue.acm.org/88e5fe2fa2952006e62641204b8481b3c3c4dad0.html	301	/doc/www/queue.acm.org/88e5fe2fa2952006e62641204b8481b3c3c4dad0.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/scholarship.law.upenn.edu/346cc027a8c2896eb7348ebab19c09cd0464f921.pdfx	301	/doc/www/scholarship.law.upenn.edu/346cc027a8c2896eb7348ebab19c09cd0464f921.pdf	specific content repair before broad article/prefix fallback
 /Complement/docs/www/techcrunch.com/9c5f51af6b413c77e8ffd852adf4739da51f8eca.html	301	/doc/www/techcrunch.com/9c5f51af6b413c77e8ffd852adf4739da51f8eca.html	specific content repair before broad article/prefix fallback
@@ -73,8 +73,8 @@ request_uri	status	location	reason
 /DNM-arrests/docs/www/www.manchestereveningnews.co.uk/65c03155930ca9402ff4dfeb85193a34abca8f4e.html	301	/doc/www/www.manchestereveningnews.co.uk/65c03155930ca9402ff4dfeb85193a34abca8f4e.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/www.nextplatform.com/4fea745b72789f9cd607a5b2d76e57669b00f650.html	301	/doc/www/www.nextplatform.com/4fea745b72789f9cd607a5b2d76e57669b00f650.html	specific content repair before broad article/prefix fallback
 /DNM-arrests/docs/www/www.nzherald.co.nz/fa1dcfc057e93f6a632054c1e89f703d87e3934e.html	301	/doc/www/www.nzherald.co.nz/fa1dcfc057e93f6a632054c1e89f703d87e3934e.html	specific content repair before broad article/prefix fallback
-/DNM-arrests/docs/www/www.rechtslexikon.net/c5d6b1cf5739f628cb03ea8f1c0e069d4e0af66b.html	301	/doc/www/www.rechtslexikon.net/c5d6b1cf5739f628cb03ea8f1c0e069d4e0af66b.html	specific content repair before broad article/prefix fallback
-/DNM-arrests/docs/www/www.reuters.com/6ed28e241a050ab1026b71a7bcab6778d72e7f76.html	301	/doc/www/www.reuters.com/6ed28e241a050ab1026b71a7bcab6778d72e7f76.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/www.rechtslexikon.net/c5d6b1cf5739f628cb03ea8f1c0e069d4e0af66b.html	301	/doc/www/www.rechtslexikon.net/fea9d360e847d1f42ee8ebe0a673b68a4f4c11f6.html	specific content repair before broad article/prefix fallback
+/DNM-arrests/docs/www/www.reuters.com/6ed28e241a050ab1026b71a7bcab6778d72e7f76.html	301	/doc/www/www.reuters.com/c12e0b5869d362ba86dd70df19bed5e869f4da5b.html	specific content repair before broad article/prefix fallback
 /DNM-arrests/docs/www/www.stuff.co.nz/70fad0ec6264122b9b4ecd5ff650cd2334f49af6.html	301	/doc/www/www.stuff.co.nz/70fad0ec6264122b9b4ecd5ff650cd2334f49af6.html	specific content repair before broad article/prefix fallback
 /Danbooru2018/docs/www/www.vision.ee.ethz.ch/3d80dc66ecdd08b0fc0ef6d4ce2ded0c00630a02.html	301	/doc/www/www.vision.ee.ethz.ch/3d80dc66ecdd08b0fc0ef6d4ce2ded0c00630a02.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/www.wired.com/1251866ece5ccb0edde319aca56627c9e36850df.html	301	/doc/www/www.wired.com/1251866ece5ccb0edde319aca56627c9e36850df.html	specific content repair before broad article/prefix fallback
@@ -179,3 +179,10 @@ request_uri	status	location	reason
 /doc/anime/eva/tv/1997-anno-english	204		canonical path must not redirect
 /doc/anime/eva/1996-newtype-anno-interview	301	/doc/anime/eva/tv/1996-newtype-anno-interview	extensionless page moved by gwmv (2026-12-12)
 /doc/anime/eva/2003-rahxephoncomplete-anno-izubuchi	301	/doc/anime/hideaki-anno/2003-rahxephoncomplete-anno-izubuchi	extensionless page moved by gwmv (2026-12-12)
+/doc/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdf?download=1	301	/doc/genetics/heritable/2000-turkheimer.pdf	retired archive PDF goes directly to the paper
+/doc/genetics/heritable/2000-turkheimer.pdf	204		local paper remains canonical
+/doc/www/www.bbc.co.uk/324d68a6e2bb4fa6239732a0dcda142d00b37572.html	301	/doc/www/www.bbc.co.uk/ab778d469fe542379e9eb47562110921349c2a22.html	moved BBC feature has a surviving local copy
+/doc/www/www.bbc.co.uk/324d68a6e2bb4fa6239732a0dcda142d00b37572.html.other	204		similar filename is not the retired BBC copy
+/doc/www/atechdad.com/bec38701aaac30625f43d5235a0d324121f3373f.html/index.html?ref=link	301	https://web.archive.org/web/20150913062033/http://atechdad.com/deanonymizing-darknet-data/	malformed archive path bypasses expired domain
+/doc/www/atechdad.com/bec38701aaac30625f43d5235a0d324121f3373f.html	301	https://web.archive.org/web/20150913062033/http://atechdad.com/deanonymizing-darknet-data/	base archive path reaches the same dated article
+/doc/www/ajcn.nutrition.org/31736b9becd5c8d44f1cda5e2db833824ca2dcd1.html?from=old	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC3260075/	retired journal URL goes directly to PubMed Central
