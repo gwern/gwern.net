@@ -14,12 +14,13 @@ body.reader-mode-active #TOC ul li::before,
 body.reader-mode-active #sidenote-column-left,
 body.reader-mode-active #sidenote-column-right,
 body.reader-mode-active #navigation,
+body.reader-mode-active #return-to-blog-index-link,
 body.reader-mode-active #footer,
 body.reader-mode-active .annotation.blog-post .data-field.aux-links,
 body.reader-mode-active .annotation.blog-post .aux-links-field-container .separator,
 body.reader-mode-active .inflation-adjusted .subsup,
-body.reader-mode-active .has-recently-modified-icon .recently-modified-icon-hook
-body.reader-mode-active .date-range sub,
+body.reader-mode-active .has-recently-modified-icon .recently-modified-icon-hook,
+body.reader-mode-active .date-range > sub,
 body.reader-mode-active .file-includes,
 body.reader-mode-active .section-backlinks-container {
     display: none;
@@ -43,10 +44,14 @@ body.reader-mode-active .date-range .subsup sub {
     visibility: hidden;
 }
 
-body.reader-mode-active.masked-links-hidden .footnote-ref,
-body.reader-mode-active.masked-links-hidden .footnote-back,
-body.reader-mode-active.masked-links-hidden .footnote-back-block {
-    opacity: 0;
+/*  Printed references must remain visible alongside the endnotes.
+ */
+@media screen {
+    body.reader-mode-active.masked-links-hidden .footnote-ref,
+    body.reader-mode-active.masked-links-hidden .footnote-back,
+    body.reader-mode-active.masked-links-hidden .footnote-back-block {
+        opacity: 0;
+    }
 }
 
 body.reader-mode-active #navbar a.logo {

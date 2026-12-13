@@ -650,60 +650,62 @@ body[class*='-index'] #TOC.TOC-links-only li {
 }
 
 /******************/
-/*  TOC collapsing.
+/*  Collapse the TOC only on screen. Print the full list and thumbnail
+    regardless of the reader’s saved preference.
  */
-
-#TOC.collapsed {
-    height: 2em;
-    padding-top: 0;
-    padding-bottom: 0;
-}
-@media all and (max-width: 900px) {
+@media screen {
     #TOC.collapsed {
-        margin-top: 2rem;
-        background-image: none;
+        height: 2em;
+        padding-top: 0;
+        padding-bottom: 0;
     }
-}
-
-#TOC.collapsed + * {
-    clear: both;
-}
-
-#TOC.collapsed > ul,
-#TOC.collapsed > figure {
-    max-height: 0;
-    overflow: hidden;
-}
-
-/*  Collapsed TOC label.
- */
-
-#TOC.collapsed::before {
-    content: "[Contents]";
-    position: absolute;
-    left: 0;
-    top: 0;
-    height: 100%;
-    padding: 0 0 0 0.5em;
-    display: flex;
-    align-items: center;
-    z-index: 2;
-    pointer-events: none;
-    font-size: 1.125em;
-    font-weight: bold;
-    opacity: 0.5;
-}
-@media all and (hover: hover) {
-    #TOC.collapsed:hover::before {
-        opacity: 1.0;
+    @media all and (max-width: 900px) {
+        #TOC.collapsed {
+            margin-top: 2rem;
+            background-image: none;
+        }
     }
-}
-@media all and (max-width: 900px) {
+
+    #TOC.collapsed + * {
+        clear: both;
+    }
+
+    #TOC.collapsed > ul,
+    #TOC.collapsed > figure {
+        max-height: 0;
+        overflow: hidden;
+    }
+
+    /*  Collapsed TOC label.
+     */
+
     #TOC.collapsed::before {
-        padding: 0 0.5em;
-        right: 0;
-        margin: auto;
-        justify-content: center;
+        content: "[Contents]";
+        position: absolute;
+        left: 0;
+        top: 0;
+        height: 100%;
+        padding: 0 0 0 0.5em;
+        display: flex;
+        align-items: center;
+        z-index: 2;
+        pointer-events: none;
+        font-size: 1.125em;
+        font-weight: bold;
+        opacity: 0.5;
+    }
+    @media all and (hover: hover) {
+        #TOC.collapsed:hover::before {
+            opacity: 1.0;
+        }
+    }
+    @media all and (max-width: 900px) {
+        #TOC.collapsed::before {
+            padding: 0 0.5em;
+            right: 0;
+            margin: auto;
+            justify-content: center;
+        }
     }
 }
 
@@ -3228,12 +3230,13 @@ body.reader-mode-active #TOC ul li::before,
 body.reader-mode-active #sidenote-column-left,
 body.reader-mode-active #sidenote-column-right,
 body.reader-mode-active #navigation,
+body.reader-mode-active #return-to-blog-index-link,
 body.reader-mode-active #footer,
 body.reader-mode-active .annotation.blog-post .data-field.aux-links,
 body.reader-mode-active .annotation.blog-post .aux-links-field-container .separator,
 body.reader-mode-active .inflation-adjusted .subsup,
-body.reader-mode-active .has-recently-modified-icon .recently-modified-icon-hook
-body.reader-mode-active .date-range sub,
+body.reader-mode-active .has-recently-modified-icon .recently-modified-icon-hook,
+body.reader-mode-active .date-range > sub,
 body.reader-mode-active .file-includes,
 body.reader-mode-active .section-backlinks-container {
     display: none;
@@ -3257,10 +3260,14 @@ body.reader-mode-active .date-range .subsup sub {
     visibility: hidden;
 }
 
-body.reader-mode-active.masked-links-hidden .footnote-ref,
-body.reader-mode-active.masked-links-hidden .footnote-back,
-body.reader-mode-active.masked-links-hidden .footnote-back-block {
-    opacity: 0;
+/*  Printed references must remain visible alongside the endnotes.
+ */
+@media screen {
+    body.reader-mode-active.masked-links-hidden .footnote-ref,
+    body.reader-mode-active.masked-links-hidden .footnote-back,
+    body.reader-mode-active.masked-links-hidden .footnote-back-block {
+        opacity: 0;
+    }
 }
 
 body.reader-mode-active #navbar a.logo {

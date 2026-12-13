@@ -8715,23 +8715,43 @@ a.include-loading.include-spinner[data-link-icon]:not(:empty)::after {
     #skip-to-content-link,
     #ui-elements-container,
     #navbar,
-    #page-metadata .page-metadata-fields .backlinks,
-    #page-metadata .page-metadata-fields .similars,
-    #page-metadata .page-metadata-fields span.page-similars,
-    #page-metadata .page-metadata-fields .link-bibliography,
+    #page-metadata .page-backlinks,
+    #page-metadata .page-similars,
+    #page-metadata .page-link-bibliography,
+    #page-metadata .page-metadata-fields::after,
+    #page-metadata .progress-indicator-icon,
     #navigation,
     #noscript-warning-header,
+    #noscript-warning-footer,
+    #return-to-blog-index-link,
+    #sidenote-column-left,
+    #sidenote-column-right,
+    .math.block .block-button-bar,
+    body:not(.page-design) .inline-mode-selector,
+    body:not(.page-design) .mode-selector-inline,
     #TOC .toc-collapse-toggle-button,
+    .heading .copy-section-link-button,
+    .heading a::after,
     #footer,
     #footer-decoration-container,
     .recently-modified-icon-hook,
     .markdownBody .footnotes a.footnote-back,
+    .markdownBody .footnotes .footnote-back-block,
     .section-backlinks-container,
     #link-bibliography-section,
     .link-bibliography-append {
         display: none;
     }
-    .TOC li:has(#toc-link-bibliography-section) {
+    /*  Without an importance rating, confidence is the last printed field.
+     */
+    #page-metadata .page-confidence:not(:has(+ .page-importance))::after {
+        display: none;
+    }
+    /*  Omit the bibliography from the contents and avoid an empty box
+        when it was the only entry.
+     */
+    .TOC li:has(> #toc-link-bibliography-section),
+    #TOC:not(:has(figure, li > a:not(#toc-link-bibliography-section))) {
         display: none;
     }
     .similars-list li:has(.similar-links-search) {
@@ -8739,6 +8759,81 @@ a.include-loading.include-spinner[data-link-icon]:not(:empty)::after {
     }
     .print-mode-not {
         display: none;
+    }
+
+    /*  Keep tags and file sizes, without dangling separators or parentheses.
+     */
+    .aux-links-field-container .aux-links,
+    .aux-links-field-container .separator:has(+ .aux-links),
+    .aux-links-field-container:not(:has(.link-tags, .file-size)) {
+        display: none;
+    }
+
+    /*  Omit redundant viewers when the title already links to the file.
+        The PDF wrapper is marked mobile-not even before its iframe loads.
+     */
+    .annotation:has(> .title) .file-includes:has(> .mobile-not, iframe.pdf),
+    .annotation > .title:has(+ .file-includes > .mobile-not, + .file-includes iframe.pdf) .data-field-separator,
+    p:has(> strong > .include-annotation) + :is(.file-includes, .aux-links-transclude-file):has(iframe, a.include-lazy),
+    p > strong > .include-annotation + .mobile-not {
+        display: none;
+    }
+
+    /*  Instructions for on-screen controls, and players with captions.
+     */
+    body.page-index #abstract p:has(.mode-selector-inline),
+    .reader-mode-not:has(.mode-selector-inline),
+    figure:has(figcaption) .image-wrapper.audio,
+    figure:has(figcaption) audio {
+        display: none;
+    }
+
+    /*  The screen layout sets these margins inline using the window width.
+     */
+    div.width-full,
+    figure.width-full {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+
+    /*  Long book titles are otherwise only readable on hover.
+     */
+    #markdownBody .book-review-meta {
+        display: block;
+    }
+    .book-review-meta span:first-of-type {
+        white-space: normal;
+        overflow: visible;
+    }
+
+    /*  Before layout.js adds .list, a trailing list margin can push an
+        otherwise blank sheet onto the end of the document.
+     */
+    .markdownBody section > ul:last-child,
+    .markdownBody section > ol:last-child,
+    .markdownBody .footnotes > ol:last-child {
+        margin-bottom: 0;
+    }
+
+    /*  Print the full contents of scrollable code blocks and tables.
+     */
+    pre,
+    .table-scroll-wrapper {
+        max-height: none;
+        overflow: visible;
+    }
+    pre {
+        white-space: pre-wrap;
+    }
+
+    /*  Remove sort arrows and the space reserved for them.
+     */
+    th.tablesorter-header,
+    th.tablesorter-header:hover {
+        background: none;
+        color: inherit;
+        text-shadow: none;
+        padding-left: 10px;
     }
 
     /*  Links.
@@ -8784,7 +8879,9 @@ a.include-loading.include-spinner[data-link-icon]:not(:empty)::after {
         margin: 0;
     }
     main {
-        margin: 1em;
+        min-height: 0;
+        margin: 1em 1em 0;
+        padding-bottom: 0;
     }
     h1, h2, h3, h4, h5, h6 {
         margin-left: 0;

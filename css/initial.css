@@ -631,60 +631,62 @@ body[class*='-index'] #TOC.TOC-links-only li {
 }
 
 /******************/
-/*  TOC collapsing.
+/*  Collapse the TOC only on screen. Print the full list and thumbnail
+    regardless of the reader’s saved preference.
  */
-
-#TOC.collapsed {
-    height: 2em;
-    padding-top: 0;
-    padding-bottom: 0;
-}
-@media all and (max-width: 900px) {
+@media screen {
     #TOC.collapsed {
-        margin-top: 2rem;
-        background-image: none;
+        height: 2em;
+        padding-top: 0;
+        padding-bottom: 0;
     }
-}
-
-#TOC.collapsed + * {
-    clear: both;
-}
-
-#TOC.collapsed > ul,
-#TOC.collapsed > figure {
-    max-height: 0;
-    overflow: hidden;
-}
-
-/*  Collapsed TOC label.
- */
-
-#TOC.collapsed::before {
-    content: "[Contents]";
-    position: absolute;
-    left: 0;
-    top: 0;
-    height: 100%;
-    padding: 0 0 0 0.5em;
-    display: flex;
-    align-items: center;
-    z-index: 2;
-    pointer-events: none;
-    font-size: 1.125em;
-    font-weight: bold;
-    opacity: 0.5;
-}
-@media all and (hover: hover) {
-    #TOC.collapsed:hover::before {
-        opacity: 1.0;
+    @media all and (max-width: 900px) {
+        #TOC.collapsed {
+            margin-top: 2rem;
+            background-image: none;
+        }
     }
-}
-@media all and (max-width: 900px) {
+
+    #TOC.collapsed + * {
+        clear: both;
+    }
+
+    #TOC.collapsed > ul,
+    #TOC.collapsed > figure {
+        max-height: 0;
+        overflow: hidden;
+    }
+
+    /*  Collapsed TOC label.
+     */
+
     #TOC.collapsed::before {
-        padding: 0 0.5em;
-        right: 0;
-        margin: auto;
-        justify-content: center;
+        content: "[Contents]";
+        position: absolute;
+        left: 0;
+        top: 0;
+        height: 100%;
+        padding: 0 0 0 0.5em;
+        display: flex;
+        align-items: center;
+        z-index: 2;
+        pointer-events: none;
+        font-size: 1.125em;
+        font-weight: bold;
+        opacity: 0.5;
+    }
+    @media all and (hover: hover) {
+        #TOC.collapsed:hover::before {
+            opacity: 1.0;
+        }
+    }
+    @media all and (max-width: 900px) {
+        #TOC.collapsed::before {
+            padding: 0 0.5em;
+            right: 0;
+            margin: auto;
+            justify-content: center;
+        }
     }
 }
 
