@@ -272,7 +272,7 @@ dateRangeHTMLField d = field d $ \item -> do
  case (metadataMaybe1, metadataMaybe2) of
    (Just created, Just modified) -> let dateString = Str $ T.pack $ if created == modified then created else created ++ "–" ++ modified
                                         range = dateRangeDuration C.currentYear dateString
-                                    in return (toHTML range)
+                                    in return (T.unpack (toHTML range))
    (_,_) -> noResult "missing created and/or modified field, so could not adjust the date range subscript."
 
 -- Preserve literal angle-bracket text in native metadata when it cannot safely
@@ -296,11 +296,10 @@ descField escape d d' = field d' $ \item -> do
                                 pandocDesc <- readMarkdown def{readerExtensions=markdownExtensions} (T.pack desc)
                                 let pandocDesc' = convertInterwikiLinks $ linebreakingTransform pandocDesc
                                 -- NOTE: we need 'safeHtmlWriterOptions' here because while descriptions are always very simple & will never have anything complex like tables, they *usually* are long enough to trigger line-wrapping, which causes problems for anyone parsing <meta> tags
-                                htmlDesc <- writeHtml5String safeHtmlWriterOptions pandocDesc'
-                                return $ T.unpack htmlDesc
+                                writeHtml5String safeHtmlWriterOptions pandocDesc'
                           in case cleanedDesc of
                                Left _          -> noResult "no description field"
-                               Right finalDesc -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.pack finalDesc
+                               Right finalDesc -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] finalDesc
 
 pandocTransform :: Metadata -> ArchiveMetadata -> String -> Pandoc -> IO Pandoc
 pandocTransform md adb indexp' p =
@@ -456,14 +455,14 @@ footnoteAnchorChecker n = n
 -- Example:
 -- > runIOorExplode (readMarkdown def ("# test\n\n# test\n\n# unique" :: T.Text)) >>= print . duplicateTopHeaders
 -- ["test"]
-duplicateTopHeaders :: Pandoc -> [String]
+duplicateTopHeaders :: Pandoc -> [T.Text]
 duplicateTopHeaders = duplicates . query topHeaderTexts
   where
-    topHeaderTexts :: Block -> [String]
+    topHeaderTexts :: Block -> [T.Text]
     topHeaderTexts (Header 1 _ inls) = [normalize inls]
     topHeaderTexts _                 = []
 
-    normalize = T.unpack . T.strip . stringify
+    normalize = T.strip . stringify
 
     duplicates :: Ord a => [a] -> [a]
     duplicates = map head . filter ((>1) . length) . group . sort

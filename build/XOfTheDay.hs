@@ -102,14 +102,14 @@ aotd md = do am <- readArchiveMetadata
 type AotD = [T.Text] -- URLs
 
 -- it is important to run the archive pass on the annotation link for cases like Arxiv. Although this is quite ugly...
-annotated :: ArchiveMetadata -> T.Text -> String
+annotated :: ArchiveMetadata -> T.Text -> T.Text
 annotated a url = Unsafe.unsafePerformIO $ do
   lnk <- localizeLink a $ linkIcon $ Link ("", ["include-annotation-partial", "link-annotated", "backlink-not", "include-spinner-not"], [("include-template", "annotation-blockquote-outside")]) [Str "Annotation Of The Day"] (url,"")
   let htmlE = runPure $ writeHtml5String safeHtmlWriterOptions $
         Pandoc nullMeta [Div ("", ["annotation-of-the-day"], []) [Para [lnk]]]
   case htmlE of
     Left err   -> error ("XOfTheDay.hs: annotated: failed to properly Pandoc-parse today's annotation-of-the-day? error:" ++ show err ++ " : " ++ show url)
-    Right html -> return $ T.unpack html
+    Right html -> return html
 
 readAnnotDayDB :: FilePath -> IO AotD
 readAnnotDayDB path = do exists <- doesFileExist path
@@ -117,7 +117,7 @@ readAnnotDayDB path = do exists <- doesFileExist path
 writeAnnotDayDB :: FilePath -> AotD -> IO ()
 writeAnnotDayDB path = writeFile path . ppShow
 
-generateAnnotationOfTheDay :: Metadata -> FilePath -> FilePath -> (T.Text -> String) -> IO ()
+generateAnnotationOfTheDay :: Metadata -> FilePath -> FilePath -> (T.Text -> T.Text) -> IO ()
 generateAnnotationOfTheDay md dbpath annotpath formatter =
   do db <- readAnnotDayDB dbpath
      let md' = M.toList $ M.filterWithKey (\k (_,author,_,_,_,_,abstract1) ->
@@ -130,7 +130,7 @@ generateAnnotationOfTheDay md dbpath annotpath formatter =
      if null lengthList then writeAnnotDayDB dbpath [] else
        do let (url,_) = last lengthList -- grab the largest
           let db' = db ++ [url]
-          writeFile annotpath (formatter url)
+          TIO.writeFile annotpath (formatter url)
           writeAnnotDayDB dbpath db'
 
 -----------

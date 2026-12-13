@@ -52,7 +52,7 @@ import Data.Time (Day, defaultTimeLocale, diffDays, parseTimeM, toGregorian)
 import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
 import Text.Read (readMaybe)
 import qualified Data.Map.Strict as M (fromList, lookupGE, lookupLE, Map)
-import qualified Data.Text as T (concat, filter, head, init, isInfixOf, isPrefixOf, last, length, pack, take, unpack, tail, Text, replace)
+import qualified Data.Text as T (concat, filter, head, init, isInfixOf, isPrefixOf, last, length, take, unpack, tail, Text, replace)
 
 import qualified Config.Misc as CM (currentYear)
 import Metadata.Format (printDouble)
@@ -77,7 +77,7 @@ nominalToRealInflationAdjusterHTML date s
                    amount = sed "^(.*),$" "\\1" $ -- delete trailing commas which are not part of the number: eg. 'For $1, you can buy it now!'
                             sed "^.*(\\$[1-9][0-9,.]*).*$" "\\1" s
                    inflated = nominalToRealInflationAdjuster $ Link nullAttr [Str amount] (year, "")
-                   inflatedString = T.pack (Utils.toHTML inflated)
+                   inflatedString = Utils.toHTML inflated
                in if amount == inflatedString then s else replaceCheckedT amount inflatedString s -- NOTE: `replace`/`replaceChecked` requires the arguments to be different to avoid bugs, so we must guarantee that we do not attempt to run an identity transform; and we ensure that the replacement happened.
 
 nominalToRealInflationAdjuster :: Inline -> Inline

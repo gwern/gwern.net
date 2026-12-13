@@ -44,16 +44,16 @@ main = do -- We read the databases as-is (`readGTXFast`), like the site compilat
                     let hits = filter (`anyInfixT` stdin) finalSingleLine
                     TIO.putStrLn $ T.unlines $ hits ++ lookups
 
-blacklist :: String -> MetadataList -> [(Path,(MetadataItem,String))]
+blacklist :: T.Text -> MetadataList -> [(Path,(MetadataItem,T.Text))]
 blacklist sourceLabel = map (\(a,b) -> (a,(b,sourceLabel))) . filter (\(f,(title,_,_,_,_,_,_)) -> not (title=="" ||
                                                                                                   "en.wikipedia.org" `T.isInfixOf` f ||
                                                                                                   ("/doc/"`T.isPrefixOf`f && "/index" `T.isSuffixOf` f)))
 
-toSingleLine :: Metadata -> (Path,(MetadataItem,String)) -> T.Text
+toSingleLine :: Metadata -> (Path,(MetadataItem,T.Text)) -> T.Text
 toSingleLine _ ("",_) = ""
 toSingleLine _ (f,(("",_,_,_,_,[],_),_)) = f <> " []" -- we insert '[]' to parallel links with barebones auto-metadata but lacking even a tag; this lets us grep output for all untagged links (as opposed to only being able to grep for the smaller & much more arbitrary subset, 'untagged but has an auto-title')
 toSingleLine md x@(f,(mi@(b,c,d,_,_,tags,abst),label)) = T.intercalate "; "
-  ([ T.pack label,
+  ([ label,
      authorsToCite f c d,
      T.take 4 d,
      c,

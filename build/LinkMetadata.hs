@@ -882,7 +882,7 @@ lookupFallback m u = case M.lookup u m of
 sortItemDate :: [MetadataItem] -> [MetadataItem]
 sortItemDate = reverse . sortBy (flip compare `on` third)
 
-sortItemPathDate :: [(Path,(MetadataItem,String))] -> [(Path,(MetadataItem,String))]
+sortItemPathDate :: [(Path,(MetadataItem,a))] -> [(Path,(MetadataItem,a))]
 sortItemPathDate = reverse . sortBy (flip compare `on` (third . fst . snd))
 
 third :: (a,b,c,d,dc,e,f) -> c

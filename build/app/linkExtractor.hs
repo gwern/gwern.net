@@ -47,7 +47,9 @@ printURLs printfilename file = do
   -- rewrite self-links like "#discriminator-ranking" → "/face#discriminator-ranking" by prefixing the original Markdown filename's absolute-ized base-name;
   -- this makes frequency counts more informative, eg. for deciding what sections to refactor out into standalone pages (because heavy cross-referencing
   -- *inside* a page is an important indicator of a section being 'too big', just like cross-page references are).
-  let converted' = map (\u -> if T.head u /= '#' then u else "/" `T.append` T.pack (takeBaseName file) `T.append` u) converted
+  let selfPrefix = "/" `T.append` T.pack (takeBaseName file) -- OK: file name
+      filePrefix = T.pack file `T.append` ":" -- OK: file name
+      converted' = map (\u -> if T.head u /= '#' then u else selfPrefix `T.append` u) converted
 
-  if printfilename then TIO.putStr $ T.unlines $ Prelude.map (\url -> T.pack file `T.append` ":" `T.append` url) converted' else
+  if printfilename then TIO.putStr $ T.unlines $ Prelude.map (filePrefix `T.append`) converted' else
      TIO.putStr $ T.unlines converted'

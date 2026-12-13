@@ -1352,7 +1352,7 @@ sortTagByTopic md tag = do
       mdl = M.filter (\(_, _, _, _, _, tags, abstract) -> tag `elem` tags && abstract /= "") md -- O(n) OK: 1 item's tags
       paths = M.keys mdl
       mdlSorted = filter (\(f, _) -> M.member f edbDB) $
-        LinkMetadata.sortItemPathDate $ map (\(f, i) -> (f, (i, ""))) $ M.toList mdl
+        LinkMetadata.sortItemPathDate $ map (\(f, i) -> (f, (i, ()))) $ M.toList mdl
       newest = fst $ head mdlSorted
   sortDB <- readListSortedMagic
   sortSimilars edb sortDB newest paths
@@ -1449,7 +1449,7 @@ sortNewestPrepared index md sortDB items = do
   let md' = M.restrictKeys md $ S.fromList [p | (p,_) <- items, M.member p index]
       mdlSorted =
         LinkMetadata.sortItemPathDate $
-        map (\(f, i) -> (f, (i, ""))) $
+        map (\(f, i) -> (f, (i, ()))) $
         M.toList md'
 
   if null mdlSorted

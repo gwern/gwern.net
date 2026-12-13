@@ -17,7 +17,7 @@ main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do
       snippet = dir </> "today.html"
       item n = ("", "Someone", "", "", [], [], T.replicate (minAnnotationAbstractLength + n) "a")
       metadata = M.fromList [("/long", item 2), ("/short", item 1)]
-      run m = generateAnnotationOfTheDay m db snippet T.unpack
+      run m = generateAnnotationOfTheDay m db snippet id
       check history displayed = do
         actual <- readAnnotDayDB db
         text <- TIO.readFile snippet

@@ -254,10 +254,10 @@ safeHtmlWriterOptions = def{writerColumns = 9999, writerExtensions = enableExten
 -- → "<span>foo</span>"
 -- > toHTML $ Str "foo"
 -- → "foo"
-toHTML :: Inline -> String
+toHTML :: Inline -> T.Text
 toHTML il = let clean = runPure $ do
                                    md <- writeHtml5String def (Pandoc nullMeta [Para [il]])
-                                   return $ T.unpack $ sed "^<span>(.*)</span>$" "\\1" $ sed "^<p>(.*)</p>$" "\\1" $ T.replace "\n" " " md
+                                   return $ sed "^<span>(.*)</span>$" "\\1" $ sed "^<p>(.*)</p>$" "\\1" $ T.replace "\n" " " md
                              in case clean of
                                   Left e -> error $ ppShow e ++ ": " ++ show il
                                   Right output -> output
