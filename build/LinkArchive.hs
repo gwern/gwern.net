@@ -198,7 +198,10 @@ getTotalSizeArchiveURL am url = do archive <- localizeLinkURL am url
                                    -- `https://…` look archived as `ttps://…`, costing a doomed file lookup for each)
                                    if archive == url
                                      then return (-1)
-                                     else do size <- getTotalSizeArchive (T.unpack (T.tail archive))
+                                     -- The fragment belongs to the URL, not to the file: `/doc/www/…/abc.pdf#page=133` is `abc.pdf` on disk
+                                     -- (as archive validation & ingestion already assume). Looked up with it, every archived link with an
+                                     -- anchor 'did not exist', got size 0, and was dropped from the size database.
+                                     else do size <- getTotalSizeArchive (T.unpack (T.takeWhile (/='#') (T.tail archive)))
                                              case size of
                                                Nothing -> return 0
                                                Just i -> return i
