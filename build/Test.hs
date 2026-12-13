@@ -332,11 +332,22 @@ rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- s
 stringConversionBaseline :: [(FilePath, Int)]
 stringConversionBaseline =
   [ ("static/build/Annotation.hs", 9)
+  , ("static/build/Annotation/Arxiv.hs", 11)
+  , ("static/build/Annotation/Biorxiv.hs", 8)
+  , ("static/build/Annotation/Gwernnet.hs", 16)
+  , ("static/build/Annotation/OpenReview.hs", 8)
+  , ("static/build/Annotation/PDF.hs", 12)
   , ("static/build/Blog.hs", 17)
+  , ("static/build/Config/LinkArchive.hs", 4)
+  , ("static/build/Config/LinkIcon.hs", 2)
+  , ("static/build/Config/LinkSuggester.hs", 1)
+  , ("static/build/Config/Misc.hs", 1)
   , ("static/build/GTX.hs", 7)
   , ("static/build/GenerateBacklinks.hs", 7)
-  , ("static/build/GenerateDirectory.hs", 31)
+  , ("static/build/GenerateDirectory.hs", 27)
+  , ("static/build/GenerateDirectory/Section.hs", 3)
   , ("static/build/GenerateSimilar.hs", 34)
+  , ("static/build/GenerateSimilar/Rankings.hs", 1)
   , ("static/build/Image.hs", 13)
   , ("static/build/Inflation.hs", 9)
   , ("static/build/Interwiki.hs", 8)
@@ -344,28 +355,11 @@ stringConversionBaseline =
   , ("static/build/LinkBacklink.hs", 2)
   , ("static/build/LinkBibliography.hs", 15)
   , ("static/build/LinkID.hs", 7)
+  , ("static/build/LinkID/Unique.hs", 3)
   , ("static/build/LinkIcon.hs", 2)
   , ("static/build/LinkLive.hs", 3)
-  , ("static/build/LinkMetadata.hs", 50)
+  , ("static/build/LinkMetadata.hs", 42)
   , ("static/build/LinkMetadataTypes.hs", 1)
-  , ("static/build/Page.hs", 20)
-  , ("static/build/Paragraph.hs", 8)
-  , ("static/build/Tags.hs", 8)
-  , ("static/build/Test.hs", 11)
-  , ("static/build/TestHost.hs", 1)
-  , ("static/build/Typography.hs", 10)
-  , ("static/build/Utext.hs", 6)
-  , ("static/build/Utils.hs", 30)
-  , ("static/build/XOfTheDay.hs", 1)
-  , ("static/build/link-prioritize.hs", 3)
-  , ("static/build/markdown-footnote-length.hs", 1)
-  , ("static/build/markdown-length-checker.hs", 3)
-  , ("static/build/stringReplace.hs", 2)
-  , ("static/build/Annotation/Arxiv.hs", 11)
-  , ("static/build/Annotation/Biorxiv.hs", 8)
-  , ("static/build/Annotation/Gwernnet.hs", 19)
-  , ("static/build/Annotation/OpenReview.hs", 8)
-  , ("static/build/Annotation/PDF.hs", 12)
   , ("static/build/Metadata/Author.hs", 15)
   , ("static/build/Metadata/Date.hs", 22)
   , ("static/build/Metadata/Edit.hs", 6)
@@ -373,11 +367,23 @@ stringConversionBaseline =
   , ("static/build/Metadata/HTML.hs", 2)
   , ("static/build/Metadata/HTMLStructure.hs", 3)
   , ("static/build/Metadata/Title.hs", 8)
-  , ("static/build/GenerateSimilar/Rankings.hs", 1)
-  , ("static/build/LinkID/Unique.hs", 3)
+  , ("static/build/Page.hs", 20)
+  , ("static/build/Paragraph.hs", 8)
+  , ("static/build/Tags.hs", 8)
+  , ("static/build/Test.hs", 9)
+  , ("static/build/TestHost.hs", 1)
+  , ("static/build/Text/Regex.hs", 2)
+  , ("static/build/Typography.hs", 8)
+  , ("static/build/Utext.hs", 6)
+  , ("static/build/Utils.hs", 30)
+  , ("static/build/XOfTheDay.hs", 1)
   , ("static/build/app/changeTag.hs", 10)
   , ("static/build/app/guessTag.hs", 1)
   , ("static/build/app/linkSuggester.hs", 3)
+  , ("static/build/link-prioritize.hs", 3)
+  , ("static/build/markdown-footnote-length.hs", 1)
+  , ("static/build/markdown-length-checker.hs", 3)
+  , ("static/build/stringReplace.hs", 2)
   ]
 
 testRewriteLists :: [T.Text] -> IO ()
@@ -415,8 +421,13 @@ testRewriteLists titles = do
   -- `Network.URI`, shell & CLI arguments, Hakyll fields). A conversion in the middle of ordinary code usually means a `String`
   -- crept back in, so this is a ratchet: a file may not have more `T.pack`/`T.unpack` than its recorded count.
   -- A justified new one is marked `-- OK: reason` on its line (not counted); when a file's count falls, lower it here.
-  let conversions src = length [ () | l <- lines src, not ("-- OK" `isInfixOf` l), w <- tails l, "T.pack" `isPrefixOf` w || "T.unpack" `isPrefixOf` w ]
-      gained = [ (file, allowed, n) | (file, src) <- sources, let n = conversions src
+  -- (Comment lines are not counted. The test-suites are not covered: their fixtures & labels convert freely.)
+  sourcesMore <- fmap concat $ mapM (\d -> do fs <- listDirectory d
+                                              mapM (\f -> fmap (\c -> (d ++ f, c)) (readFile (d ++ f))) (filter (".hs" `isSuffixOf`) fs))
+                                    ["static/build/Config/", "static/build/Config/Metadata/", "static/build/GenerateDirectory/", "static/build/Text/"]
+  let conversions src = length [ () | l <- lines src, not ("-- OK" `isInfixOf` l), not ("--" `isPrefixOf` dropWhile (== ' ') l)
+                                    , w <- tails l, "T.pack" `isPrefixOf` w || "T.unpack" `isPrefixOf` w ]
+      gained = [ (file, allowed, n) | (file, src) <- sources ++ sourcesMore, let n = conversions src
                                     , let allowed = fromMaybe 0 (lookup file stringConversionBaseline), n > allowed ]
   unless (null gained) $
     printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, allowed, now)`: " ++ show gained)

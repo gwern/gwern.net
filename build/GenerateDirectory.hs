@@ -36,7 +36,7 @@ import LinkBacklink (getLinkBibLinkCheck)
 import Query (extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
-import Utils (markdownExtensions, differenceOrd, inlinesToText, replace, sed, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT)
+import Utils (markdownExtensions, differenceOrd, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
@@ -51,7 +51,7 @@ main = do C.cd
           let fast = dirs == ["--fast"] -- skip all regular directories (ie. do only 'newest')
 
           let newestp = any ("newest" `isInfixOf`) dirs
-          let dirs' = filter (\d -> d/="doc/newest/" && d/="blog/") $ sort $ map (\dir -> sedS "/index$" "" $ deleteS "/index.md" $ replace "//" "/" ((if "./" `isPrefixOf` dir then drop 2 dir else dir) ++ "/")) dirs
+          let dirs' = filter (\d -> d/="doc/newest/" && d/="blog/") $ sort $ map (\dir -> dropSuffixS "/index" $ deleteS "/index.md" $ replace "//" "/" ((if "./" `isPrefixOf` dir then drop 2 dir else dir) ++ "/")) dirs
 
           meta <- readLinkMetadataSlow
           am <- readArchiveMetadata
@@ -79,8 +79,9 @@ main = do C.cd
 -- Directory & file names are `FilePath`s, hence `String` versions of two `Utils` helpers:
 deleteS :: String -> String -> String
 deleteS x = replace x ""
-sedS :: String -> String -> String -> String
-sedS before after = T.unpack . sed (T.pack before) (T.pack after) . T.pack
+-- `dropSuffixS "/index" "doc/ai/index"` → "doc/ai" (these are `FilePath`s; this was a regex, `sed "/index$" ""`, with a round trip through `Text`)
+dropSuffixS :: String -> FilePath -> FilePath
+dropSuffixS suffix path = if suffix `isSuffixOf` path then take (length path - length suffix) path else path
 
 generateDirectory :: Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
 generateDirectory = generateDirectoryWith getLinkBibLinkCheck
@@ -313,7 +314,7 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
 listFiles :: (Path -> IO (FilePath, FilePath)) -> Metadata -> [FilePath] -> IO [(Path,MetadataItem,FilePath)]
 listFiles linkBibLookup m direntries' = do
                    files <- filterM (doesFileExist . tail) direntries'
-                   let files'          = (sort . filter (\f -> not $ anySuffix f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (sedS "\\.md$" "") . filter ('#' `notElem`)) files
+                   let files'          = (sort . filter (\f -> not $ anySuffix f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (dropSuffixS ".md") . filter ('#' `notElem`)) files
                    let fileAnnotationsMi = map (lookupFallback m . T.pack) files'
                    -- NOTE: files may be annotated only under a hash, eg. '/doc/ai/scaling/hardware/2021-norrie.pdf#google'; so we can't look for their backlinks/similar-links under '/doc/ai/scaling/hardware/2021-norrie.pdf', but we ask 'lookupFallback' for the best reference; 'lookupFallback' will tell us that '/doc/ai/scaling/hardware/2021-norrie.pdf' → `('/doc/ai/scaling/hardware/2021-norrie.pdf#google',_)`. This is also true of PDF page-anchors.
                    linkbiblios  <- mapM (fmap snd . linkBibLookup . fst) fileAnnotationsMi
