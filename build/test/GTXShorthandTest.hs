@@ -5,7 +5,9 @@ import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
 import qualified Data.Text as T
-import GTX (parseGTX, validateGTXPaths)
+import System.Directory (createDirectory, doesFileExist, withCurrentDirectory)
+import System.IO.Temp (withSystemTempDirectory)
+import GTX (appendLinkMetadata, parseGTX, validateGTXPaths, writeGTX)
 
 -- Demand the dictionary from an actual record. Forcing only the outer tuple would
 -- miss the original unevaluated validation bindings.
@@ -25,6 +27,20 @@ main = do
       Left e | "sample.gtx" `isInfixOf` displayException e -> pure ()
       _ -> error $ "Expected invalid URL key: " ++ show key
   mapM_ checkKey ["/a%20b#page=15", "/a%22b", "/x_n_y", "/O'Brien", "/%3C3", "/?q=%3C%3D%3E"]
+
+  -- Neither writer may trim away the evidence or touch the destination first.
+  withSystemTempDirectory "gtx-keys" $ \dir -> withCurrentDirectory dir $ do
+    createDirectory "metadata"
+    let url = "/trailing "
+        item = ("", "", "", "", [], [], "")
+        checkWrite path action = do
+          result <- try action :: IO (Either ErrorCall ())
+          exists <- doesFileExist path
+          case result of
+            Left e | path `isInfixOf` displayException e && not exists -> pure ()
+            _ -> error $ "Expected URL validation before writing " ++ path
+    checkWrite "test.gtx" $ writeGTX "test.gtx" [(url, item)]
+    checkWrite "metadata/auto.gtx" $ appendLinkMetadata url item
 
   let doi = "10.1234/foo"
       ident = "author-2024"

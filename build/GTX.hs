@@ -222,7 +222,8 @@ tupleize _ [] = error   "GTX.tuplize: empty list"
 tupleize _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
 
 writeGTX :: FilePath -> MetadataList -> IO ()
-writeGTX f ml = do today <- C.todayDayString -- fill missing added/modified dates, not publication dates
+writeGTX f ml = do validateGTXPaths f ml
+                   today <- C.todayDayString -- fill missing added/modified dates, not publication dates
                    let lists = concatMap (untupleize today) ml
                    void $ GL.lock $ writeUpdatedFile "gtx" f $ T.unlines lists
 
@@ -277,7 +278,8 @@ rewriteLinkMetadata half full gtx
 
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
-appendLinkMetadata l i@(t,a,d,dc,kvs,ts,abst) = do printGreen (T.unpack l ++ " : " ++ ppShow i)
+appendLinkMetadata l i@(t,a,d,dc,kvs,ts,abst) = do validateGTXPaths "metadata/auto.gtx" [(l, i)]
+                                                   printGreen (T.unpack l ++ " : " ++ ppShow i)
                                                    overnight <- C.lateNight
                                                    -- in comparison to `writeGTX`, entries generated using `appendLinkMetadata` have usually been found by compiling the site, which means, given slowness of compilation, they may well have been added the previous day, or day before that;
                                                    -- if we are running after midnight, assume all new links are from the *previous* day:
