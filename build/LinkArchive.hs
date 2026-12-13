@@ -193,10 +193,12 @@ calculateArchiveSizePercentiles am = do
 
 getTotalSizeArchiveURL :: ArchiveMetadata -> T.Text -> IO Int
 getTotalSizeArchiveURL _ ""   = error "LinkArchive.getTotalSizeArchiveURL: passed empty URL."
-getTotalSizeArchiveURL am url = do archive <- T.tail <$> localizeLinkURL am url
+getTotalSizeArchiveURL am url = do archive <- localizeLinkURL am url
+                                   -- (compare before dropping the archive path's leading slash: comparing after it made an un-archived
+                                   -- `https://…` look archived as `ttps://…`, costing a doomed file lookup for each)
                                    if archive == url
                                      then return (-1)
-                                     else do size <- getTotalSizeArchive (T.unpack archive)
+                                     else do size <- getTotalSizeArchive (T.unpack (T.tail archive))
                                              case size of
                                                Nothing -> return 0
                                                Just i -> return i
