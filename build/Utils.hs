@@ -621,9 +621,17 @@ printGreen  s = putStrGreen (s ++ "\n")
 
 -- print danger or error messages to stderr in red background:
 putStrRed, printRed :: String -> IO ()
-putStrRed s = do when (length s > 2048) $ printRed "Warning: following error message was extremely long & truncated at 2048 characters!"
+putStrRed s = do atomicModifyIORef' redMessages (\n -> (n+1, ()))
+                 when (length s > 2048) $ printRed "Warning: following error message was extremely long & truncated at 2048 characters!"
                  putStrStdErr $ red $ take 2048 s
 printRed s = putStrRed (s ++ "\n")
+-- How many red messages this process has printed so far. The test suites report problems by printing them in red & carrying
+-- on, so a test runner compares this before & after to turn that into an exit status (`Test.exitIfRed`, `Test.testAllCount`).
+redMessages :: IORef Int
+redMessages = unsafePerformIO (newIORef 0)
+{-# NOINLINE redMessages #-}
+redMessageCount :: IO Int
+redMessageCount = readIORef redMessages
 -- special-case: the error message, then useful values:
 printRed' :: String -> String -> IO ()
 printRed' e l = putStrRed e >> printGreen l

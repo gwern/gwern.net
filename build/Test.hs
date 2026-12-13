@@ -3,7 +3,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Test where
 
-import Control.Monad (unless)
+import Control.Concurrent.Async (concurrently_, mapConcurrently_)
+import Control.Monad (unless, when)
+import System.Exit (exitFailure)
+import System.IO (hPutStrLn, stderr)
 import Data.Either (lefts)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Maybe (fromMaybe)
@@ -23,7 +26,7 @@ import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
+import Utils (redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
 import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
@@ -422,110 +425,140 @@ testRewriteLists titles = do
 
 --------------------------------------------------------------------------------------------------------
 
+-- | Run `testAll`, and return how many problems it reported. The test suites report a problem by printing it in red
+-- (`Utils.printRed`) and carrying on, which is right inside a site build but gives a script nothing to check; so we count the
+-- red messages. (A check which calls `error` instead still aborts with a non-zero exit status by itself.)
+testAllCount :: IO Int
+testAllCount = countRed testAll
+
+-- | Run any of the test suites (`testAll`, `TestHost.testHost`, `testTags`…) & exit with status 1 if it reported a problem:
+-- eg. `ghc -ignore-dot-ghci -v0 -package random -ibuild build/Test.hs -e 'exitIfRed TestHost.testHost'`.
+exitIfRed :: IO () -> IO ()
+exitIfRed test = do n <- countRed test
+                    when (n > 0) $ do hPutStrLn stderr (show n ++ " test problem(s) reported.")
+                                      exitFailure
+
+countRed :: IO () -> IO Int
+countRed test = do before <- redMessageCount
+                   test
+                   after <- redMessageCount
+                   return (after - before)
+
 testAll :: IO ()
 testAll = do Config.Misc.cd
 
+             -- NOTE: `testHost` must run alone: it captures the warnings it provokes by temporarily redirecting the process's stderr.
              printGreen ("Testing URL host diagnostics…" :: String)
              testHost
-             testIdentUniquefy
 
-             unless (null annotationWorthWritingTest) $ printRed ("Annotation fragment eligibility has errors in: " ++ show annotationWorthWritingTest)
+             -- The groups below are independent of each other, so they run concurrently (when the RTS has >1 capability);
+             -- their progress messages may therefore interleave. Each reports problems with `printRed`: see `testAllCount`.
+             mapConcurrently_ id
+               [ do
+                   testIdentUniquefy
 
-             printGreen ("Testing link icon matches…" :: String)
-             unless (null linkIconTest) $ printRed ("Link icon rules have errors in: " ++ show linkIconTest)
+                   unless (null annotationWorthWritingTest) $ printRed ("Annotation fragment eligibility has errors in: " ++ show annotationWorthWritingTest)
 
-             printGreen ("Testing interwiki rewrite rules…" :: String)
-             unless (null interwikiTestSuite) $ printRed ("Interwiki rules have errors in: " ++ show interwikiTestSuite)
-             unless (null interwikiCycleTestSuite) $ printRed ("Interwiki redirect rewrite rules have errors in: " ++ show interwikiCycleTestSuite)
+                   printGreen ("Testing link icon matches…" :: String)
+                   unless (null linkIconTest) $ printRed ("Link icon rules have errors in: " ++ show linkIconTest)
 
-             printGreen ("Tested config rules for uniqueness requirements, verified: " ++ show testConfigs)
+                   printGreen ("Testing interwiki rewrite rules…" :: String)
+                   unless (null interwikiTestSuite) $ printRed ("Interwiki rules have errors in: " ++ show interwikiTestSuite)
+                   unless (null interwikiCycleTestSuite) $ printRed ("Interwiki redirect rewrite rules have errors in: " ++ show interwikiCycleTestSuite)
 
-             archives <- testLinkRewrites
-             unless (null archives) $ printRed ("Link-archive rewrite test suite has errors in: " ++ show archives)
-             archiveHTML <- testLinkRewritesHTML
-             unless (null archiveHTML) $ printRed ("Link-archive HTML roundtrip test suite has errors in: " ++ show archiveHTML)
-             printGreen ("Testing regexps for regex validity…" :: String)
-             testRegexPatterns $
-               [footnoteRegex, sectionAnonymousRegex, badUrlRegex] ++
-               map (T.unpack . fst) (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter) ++
-               map (T.unpack . fst) Config.Misc.arxivAbstractRegexps
-             let regexUnitTests = filter (\(before,after) -> Metadata.Format.cleanAbstractsHTML before /= after) Config.Metadata.Format.htmlRewriteTestCases
-             unless (null regexUnitTests) $ printRed ("Regex rewrite unit test suite has errors in: " ++ show regexUnitTests)
-             let twitterUsernameTests = filter (\(u,username) -> extractTwitterUsername u /= username) Config.Metadata.Author.extractTwitterUsernameTestSuite
-             unless (null twitterUsernameTests) $ printRed ("Twitter username parsing unit test suite has errors in: " ++ show twitterUsernameTests)
+                   printGreen ("Tested config rules for uniqueness requirements, verified: " ++ show testConfigs)
 
-             printGreen ("Reading in metadata databases…" :: String)
-             md <- readLinkMetadata
-             am <- readArchiveMetadataAndCheck
+                   archives <- testLinkRewrites
+                   unless (null archives) $ printRed ("Link-archive rewrite test suite has errors in: " ++ show archives)
+                   archiveHTML <- testLinkRewritesHTML
+                   unless (null archiveHTML) $ printRed ("Link-archive HTML roundtrip test suite has errors in: " ++ show archiveHTML)
+                   printGreen ("Testing regexps for regex validity…" :: String)
+                   testRegexPatterns $
+                     [footnoteRegex, sectionAnonymousRegex, badUrlRegex] ++
+                     map (T.unpack . fst) (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter) ++
+                     map (T.unpack . fst) Config.Misc.arxivAbstractRegexps
+                   let regexUnitTests = filter (\(before,after) -> Metadata.Format.cleanAbstractsHTML before /= after) Config.Metadata.Format.htmlRewriteTestCases
+                   unless (null regexUnitTests) $ printRed ("Regex rewrite unit test suite has errors in: " ++ show regexUnitTests)
+                   let twitterUsernameTests = filter (\(u,username) -> extractTwitterUsername u /= username) Config.Metadata.Author.extractTwitterUsernameTestSuite
+                   unless (null twitterUsernameTests) $ printRed ("Twitter username parsing unit test suite has errors in: " ++ show twitterUsernameTests)
+               , do
+                   printGreen ("Reading in metadata databases…" :: String)
+                   md <- readLinkMetadata
+                   am <- readArchiveMetadataAndCheck
+                   concurrently_
+                      (do
+                         printGreen ("Testing rewrite-rule lists for order-independence…" :: String)
+                         testRewriteLists (take 3000 $ filter (not . T.null) $ map (\(t,_,_,_,_,_,_) -> t) $ M.elems md)
+                      )
+                      (do
+                         let linkids = map url2ID $ M.keys md
+                         let linkidLength = length $ isUniqueList linkids
+                         printGreen ("Checked URL hash uniqueness for: " ++ show linkidLength)
 
-             printGreen ("Testing rewrite-rule lists for order-independence…" :: String)
-             testRewriteLists (take 3000 $ filter (not . T.null) $ map (\(t,_,_,_,_,_,_) -> t) $ M.elems md)
+                         let invalidIDs = filter (\i -> not (isValidID i || isDate i)) linkids
+                         unless (null invalidIDs) $ printRed ("IDs: Some IDs are valid dates, which should never happen and indicates metadata corruption: " ++ show invalidIDs)
 
-             let linkids = map url2ID $ M.keys md
-             let linkidLength = length $ isUniqueList linkids
-             printGreen ("Checked URL hash uniqueness for: " ++ show linkidLength)
+                         printGreen ("Testing file-transclusions…" :: String)
+                         let fileTranscludes = fileTranscludesTest generateFileTransclusionBlock md am
+                         let fileTranscludesResults = filter (uncurry (/=)) fileTranscludes
+                         unless (null fileTranscludesResults) $ printRed ("File-transclude unit test suite has errors in: " ++ show fileTranscludesResults)
 
-             let invalidIDs = filter (\i -> not (isValidID i || isDate i)) linkids
-             unless (null invalidIDs) $ printRed ("IDs: Some IDs are valid dates, which should never happen and indicates metadata corruption: " ++ show invalidIDs)
+                         unless (null authorCollapseTest) $ printRed ("Author-collapse test suite has errors in: " ++ show authorCollapseTest)
 
-             printGreen ("Testing file-transclusions…" :: String)
-             let fileTranscludes = fileTranscludesTest generateFileTransclusionBlock md am
-             let fileTranscludesResults = filter (uncurry (/=)) fileTranscludes
-             unless (null fileTranscludesResults) $ printRed ("File-transclude unit test suite has errors in: " ++ show fileTranscludesResults)
+                         xn <- testXOTD
+                         printGreen ("Testing X-of-the-day data… verified: " ++ show xn :: String)
+                      )
+               , do
+                   unless (null printDoubleTestSuite) $ printRed ("Double-printing function test suite has errors in: " ++ show printDoubleTestSuite)
 
-             unless (null authorCollapseTest) $ printRed ("Author-collapse test suite has errors in: " ++ show authorCollapseTest)
+                   unless (null Cycle.testCycleDetection) $ printRed ("Cycle-detection test suite has errors in: " ++ show Cycle.testCycleDetection)
 
-             xn <- testXOTD
-             printGreen ("Testing X-of-the-day data… verified: " ++ show xn :: String)
+                   unless (null titleCaseTest) $ printRed ("Title-case typography test suite has errors in: " ++ show titleCaseTest)
+                   unless (null abstractBlockquotesTest) $ printRed ("Abstract-blockquote typography test suite has errors in: " ++ show abstractBlockquotesTest)
 
-             unless (null printDoubleTestSuite) $ printRed ("Double-printing function test suite has errors in: " ++ show printDoubleTestSuite)
+                   let completionProgressTests =
+                         filter (\(status,progress) -> completionProgressInline status /= completionProgressExpected status progress) $
+                         Config.Typography.completionMap ++ [("0","0"), ("50","50"), ("100","100")]
+                   unless (null completionProgressTests) $ printRed ("Completion-progress typography test suite has errors in: " ++ show completionProgressTests)
 
-             unless (null Cycle.testCycleDetection) $ printRed ("Cycle-detection test suite has errors in: " ++ show Cycle.testCycleDetection)
+                   unless (null dateRangeDurationTestCasesTestsuite) $ printRed ("Date-range-duration subscript typography test suite has errors in: " ++ show dateRangeDurationTestCasesTestsuite)
 
-             unless (null titleCaseTest) $ printRed ("Title-case typography test suite has errors in: " ++ show titleCaseTest)
-             unless (null abstractBlockquotesTest) $ printRed ("Abstract-blockquote typography test suite has errors in: " ++ show abstractBlockquotesTest)
+                   printGreen ("Tested HTML/author cleanup rules for infinite loops, verified: " ++ show (length (cleanAbstractsHTMLTest ++ cleanAuthorsTest)))
 
-             let completionProgressTests =
-                   filter (\(status,progress) -> completionProgressInline status /= completionProgressExpected status progress) $
-                   Config.Typography.completionMap ++ [("0","0"), ("50","50"), ("100","100")]
-             unless (null completionProgressTests) $ printRed ("Completion-progress typography test suite has errors in: " ++ show completionProgressTests)
+                   printGreen ("Testing tag rewrites…" :: String)
+                   testTags
 
-             unless (null dateRangeDurationTestCasesTestsuite) $ printRed ("Date-range-duration subscript typography test suite has errors in: " ++ show dateRangeDurationTestCasesTestsuite)
+                   printGreen ("Testing live-link-popup rules…" :: String)
+                   unless (null linkLiveTest) $ printRed ("Live link popup rules have errors in: " ++ show linkLiveTest)
+               , do
+                   _ <- linkLivePrioritize -- generate testcases for new live-link targets
+                   -- NOTE: we skip `linkLiveTestHeaders` due to requiring too much time & IO & bandwidth, and instead do it once in a while post-sync
 
-             printGreen ("Tested HTML/author cleanup rules for infinite loops, verified: " ++ show (length (cleanAbstractsHTMLTest ++ cleanAuthorsTest)))
+                   testInflation
 
-             printGreen ("Testing tag rewrites…" :: String)
-             testTags
+                   let tooltipResults = filter (\((t1, t2), goodResult) -> tooltipToMetadata t1 t2 /= goodResult) Config.Misc.tooltipToMetadataTestcases
+                   unless (null tooltipResults) $ printRed ("Tooltip-parsing rules have errors in: " ++ show tooltipResults)
 
-             printGreen ("Testing live-link-popup rules…" :: String)
-             unless (null linkLiveTest) $ printRed ("Live link popup rules have errors in: " ++ show linkLiveTest)
-             _ <- linkLivePrioritize -- generate testcases for new live-link targets
-             -- NOTE: we skip `linkLiveTestHeaders` due to requiring too much time & IO & bandwidth, and instead do it once in a while post-sync
+                   let fileGuessResults = testGuessAuthorDate
+                   unless (null fileGuessResults) $ printRed ("File metadata-guessing unit-tests have errors in: " ++ show fileGuessResults)
 
-             testInflation
+                   interwikiUnitTests <- do
+                     a <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington_XYZ"
+                     b <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington"
+                     c <- Interwiki.isWPDisambig "Mercury"
+                     d <- Interwiki.isWPDisambig "George_Washington"
+                     pure (not a && b && c == Just True && d == Just False)
 
-             let tooltipResults = filter (\((t1, t2), goodResult) -> tooltipToMetadata t1 t2 /= goodResult) Config.Misc.tooltipToMetadataTestcases
-             unless (null tooltipResults) $ printRed ("Tooltip-parsing rules have errors in: " ++ show tooltipResults)
+                   let utext = utextTestSuite rawMarkdown2Utext (rawMarkdown2UtextStyled (defaultStyle { sLigature = True }))
+                   unless (null utext) $ printRed ("Utext test suite has errors in: " ++ show utext)
 
-             let fileGuessResults = testGuessAuthorDate
-             unless (null fileGuessResults) $ printRed ("File metadata-guessing unit-tests have errors in: " ++ show fileGuessResults)
+                   unless interwikiUnitTests $
+                     printRed "Interwiki disambig or non-existence checks failed?"
 
-             interwikiUnitTests <- do
-               a <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington_XYZ"
-               b <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington"
-               c <- Interwiki.isWPDisambig "Mercury"
-               d <- Interwiki.isWPDisambig "George_Washington"
-               pure (not a && b && c == Just True && d == Just False)
+                   generateSimilarTestSuite
 
-             let utext = utextTestSuite rawMarkdown2Utext (rawMarkdown2UtextStyled (defaultStyle { sLigature = True }))
-             unless (null utext) $ printRed ("Utext test suite has errors in: " ++ show utext)
-
-             unless interwikiUnitTests $
-               printRed "Interwiki disambig or non-existence checks failed?"
-
-             generateSimilarTestSuite
-
-             unless (null redirectGuesserTest) $
-               printRed ("Redirect guesser tests have errors in: " ++ show redirectGuesserTest)
+                   unless (null redirectGuesserTest) $
+                     printRed ("Redirect guesser tests have errors in: " ++ show redirectGuesserTest)
+               ]
 
              printGreen ("Testing finished." :: String)

@@ -2,16 +2,26 @@
 # Run the backend's developer test suite: every Cabal test-suite (compiled, linked against the optimized library),
 # `testAll` (the `test-all` suite; run from the wiki root because it reads metadata/ & page sources), and the Python tests.
 #
-# Usage: build/test/run-tests.sh [--no-python] [--no-testall] [-j N]
+# Usage: build/test/run-tests.sh [--dev] [--no-python] [--no-testall] [--slow] [-j N]
+#   --dev         unoptimized build in its own directory (build/dist-dev/): after a change to a core module such as Utils.hs,
+#                 the rebuild takes ~2–4 minutes instead of the ~10–15 of the optimized (-O2) build; the tests then run somewhat
+#                 slower (`testAll` ~1.5 minutes instead of ~0.5). The fast edit-test loop; does not touch the production build.
+#   --no-python   skip the Python tests
+#   --no-testall  skip `testAll` (it reads the live metadata & makes a few Wikipedia API requests)
+#   --slow        include tests which only repeat what this script already does (test_backlinks_cli_build compiles
+#                 generateBacklinks by hand, ~90s; here Cabal has just built it & test_generate_backlinks_cli runs against that)
+#   -j N          run N tests at a time (default: number of cores)
 # Exit status: 0 if everything passed; 1 otherwise. Output of each failing test is printed; logs are kept in $LOGS.
 #
 # Why this exists: run 1-by-1 through the interpreter (`ghc -ibuild build/test/FooTest.hs -e main`), the Haskell tests took
 # ~4.5 minutes & `testAll` ~7.5 minutes; compiled, they take ~5 seconds & ~1 minute, & everything here runs in parallel.
 # (The interpreted commands in README.md still work, & need no build; use them to iterate on 1 test without a Cabal rebuild.)
 set -u
-JOBS=8; PYTHON=1; TESTALL=1
+JOBS="$(nproc)"; PYTHON=1; TESTALL=1; SLOW=0; CABALFLAGS=(--enable-tests); MODE="optimized"
 while [ $# -gt 0 ]; do
     case "$1" in
+        --dev)        CABALFLAGS=(--enable-tests --disable-optimization --disable-shared --disable-executable-dynamic --disable-library-for-ghci --disable-library-profiling "--ghc-options=-O0 -ffull-laziness -j8" --builddir=dist-dev); MODE="unoptimized, dist-dev/" ;;
+        --slow)       SLOW=1 ;;
         --no-python)  PYTHON=0 ;;
         --no-testall) TESTALL=0 ;;
         -j)           shift; JOBS="$1" ;;
@@ -26,8 +36,8 @@ LOGS="$(mktemp -d "${TMPDIR:-/tmp}/gwernnet-tests.XXXXXX")"
 START=$(date +%s)
 
 cd "$STATIC/build" || exit 1
-echo "Building (cabal build all --enable-tests)…"
-if ! cabal build -j all --enable-tests > "$LOGS/cabal-build.log" 2>&1; then
+echo "Building ($MODE)…"
+if ! cabal build -j all "${CABALFLAGS[@]}" > "$LOGS/cabal-build.log" 2>&1; then
     grep -v '^\[' "$LOGS/cabal-build.log" | tail -n 60
     echo "FAILED: cabal build (log: $LOGS/cabal-build.log)"; exit 1
 fi
@@ -35,9 +45,9 @@ fi
 # 1 line per job: NAME <TAB> DIRECTORY <TAB> COMMAND
 JOBLIST="$LOGS/jobs.tsv"; : > "$JOBLIST"
 for SUITE in $(grep '^test-suite ' gwernnet.cabal | awk '{print $2}'); do
-    BIN="$(cabal list-bin --enable-tests "test:$SUITE")"
+    BIN="$(cabal list-bin "${CABALFLAGS[@]}" "test:$SUITE")"
     if [ "$SUITE" = "test-all" ]; then
-        [ "$TESTALL" = 1 ] && printf '%s\t%s\t%s\n' "$SUITE" "$WIKI" "$BIN +RTS -N4 -A64m -RTS" >> "$JOBLIST"
+        [ "$TESTALL" = 1 ] && printf '%s\t%s\t%s\n' "$SUITE" "$WIKI" "$BIN +RTS -N8 -A64m -RTS" >> "$JOBLIST"
     else
         printf '%s\t%s\t%s\n' "$SUITE" "$STATIC" "$BIN" >> "$JOBLIST"
     fi
@@ -46,9 +56,10 @@ if [ "$PYTHON" = 1 ]; then
     for T in "$STATIC"/build/test/*.py; do
         NAME="$(basename "$T" .py)"
         case "$NAME" in
+            test_backlinks_cli_build)    [ "$SLOW" = 1 ] || continue; ARG="" ;;
             content-fixtures)            continue ;; # needs the wiki root as an argument & checks live content: run by hand
-            test_change_metadata_cli)    ARG="$(cabal list-bin exe:changeMetadata)" ;;
-            test_generate_backlinks_cli) ARG="$(cabal list-bin exe:generateBacklinks)" ;;
+            test_change_metadata_cli)    ARG="$(cabal list-bin "${CABALFLAGS[@]}" exe:changeMetadata)" ;;
+            test_generate_backlinks_cli) ARG="$(cabal list-bin "${CABALFLAGS[@]}" exe:generateBacklinks)" ;;
             *)                           ARG="" ;;
         esac
         printf '%s\t%s\t%s\n' "py:$NAME" "$STATIC" "python3 -B build/test/$NAME.py $ARG" >> "$JOBLIST"
@@ -73,9 +84,9 @@ while IFS=$'\t' read -r NAME RC SECONDS_TAKEN; do
         FAILED=$((FAILED+1)); echo; echo "=== FAILED (exit $RC, ${SECONDS_TAKEN}s): $NAME ==="; tail -n 40 "$LOGS/$NAME.log"
     fi
 done < <(sort "$LOGS/results.tsv")
-# `testAll` reports problems by printing them (in red), not by its exit status:
+# `test-all` exits with status 1 if any check printed an error (`Test.exitIfRed`); as a second line of defence, look for the red lines too:
 if [ "$TESTALL" = 1 ] && [ -f "$LOGS/test-all.log" ]; then
-    if grep -q $'\033\\[41m' "$LOGS/test-all.log"; then
+    if grep -q $'\033\\[41m' "$LOGS/test-all.log" && grep -q $'^test-all\t0\t' "$LOGS/results.tsv"; then
         FAILED=$((FAILED+1)); echo; echo "=== FAILED: test-all printed errors ==="; grep $'\033\\[41m' "$LOGS/test-all.log" | cut -c1-2000
     fi
 fi

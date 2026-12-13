@@ -9,14 +9,14 @@ module TestHost (testHost) where
 import Control.DeepSeq (force)
 import Control.Exception (bracket, evaluate, finally)
 import Control.Monad (forM_, unless)
-import Data.IORef (newIORef, readIORef)
+import Data.IORef (newIORef, readIORef, writeIORef)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import System.IO (hClose, hFlush, stderr)
 import System.IO.Temp (withSystemTempFile)
 
-import Utils (host)
+import Utils (host, redMessages)
 
 testHost :: IO ()
 testHost = forM_ cases $ \(input, expected, warning) -> do
@@ -52,10 +52,12 @@ testHost = forM_ cases $ \(input, expected, warning) -> do
 -- capture, flush before redirecting/restoring, and restore even on exceptions.
 captureStderr :: IO a -> IO (a, T.Text)
 captureStderr action = withSystemTempFile "utils-host-stderr" $ \path temporary -> do
+    provoked <- readIORef redMessages -- the warnings provoked here are the expected result, not test failures: do not count them (`Test.exitIfRed`)
     result <- bracket (hFlush stderr >> hDuplicate stderr)
                       (\saved -> hDuplicateTo saved stderr `finally` hClose saved)
                       (\_ -> do hDuplicateTo temporary stderr
                                 action `finally` hFlush stderr)
+    writeIORef redMessages provoked
     hClose temporary
     diagnostic <- TIO.readFile path
     return (result, diagnostic)
