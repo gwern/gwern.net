@@ -9,6 +9,8 @@ import Control.Monad (filterM, forM_, unless, void)
 import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
 import qualified Data.Text as T
+import qualified Data.Text.Read as TR (decimal)
+import Utils (tshow)
 import System.Directory (createDirectory, doesFileExist, getPermissions, setPermissions,
                          executable, withCurrentDirectory)
 import System.Environment (getEnv, setEnv)
@@ -91,7 +93,7 @@ pureDimensions = do
          (2800,200,"14 / 1","1400","100"),
          (1,3000,"1 / 3000","1","3000"),
          (maxBound,maxBound,"1 / 1","1400","1400"),
-         (maxBound,1,show (maxBound :: Int) ++ " / 1","1400","1")] $
+         (maxBound,1,tshow (maxBound :: Int) <> " / 1","1400","1")] $
     \(width,height,ratio,expectedWidth,expectedHeight) -> do
       let attributes = sizeAspectRatioKV width height
           label = show width ++ "x" ++ show height
@@ -106,15 +108,17 @@ pureDimensions = do
     let attributes = sizeAspectRatioKV width height
         attr name = case lookup name attributes of
           Just value -> value
-          Nothing -> error $ "Missing dimension attribute: " ++ name
-        displayWidth = read (attr "width") :: Integer
-        displayHeight = read (attr "height") :: Integer
+          Nothing -> error $ "Missing dimension attribute: " ++ show name
+        number :: T.Text -> Integer
+        number = either error fst . TR.decimal
+        displayWidth = number (attr "width")
+        displayHeight = number (attr "height")
     assert "display dimensions stay positive" $ displayWidth > 0 && displayHeight > 0
     assert "display width stays capped" $ displayWidth <= 1400
-    case words $ attr "data-aspect-ratio" of
+    case T.words $ attr "data-aspect-ratio" of
       [numerator,"/",denominator] ->
         assert "source aspect ratio survives integer rounding" $
-          (read numerator :: Integer) * toInteger height == (read denominator :: Integer) * toInteger width
+          number numerator * toInteger height == number denominator * toInteger width
       _ -> error "Invalid data-aspect-ratio syntax"
   forM_ [(0,200),(100,0),(-1,200),(100,-1)] $ \(width,height) ->
     expectFailure "invalid pure dimensions" ["sizeAspectRatioKV",show width,show height] $
@@ -162,7 +166,7 @@ ioSVGDimensions = do
   html <- addImgDimensions "<figure><img src=\"/doc/yud.svg\"></figure>"
   forceShown html
   assert "SVG HTML preserves exact non-square viewBox ratio" $
-    "data-aspect-ratio=\"16976 / 26755\"" `isInfixOf` html
+    "data-aspect-ratio=\"16976 / 26755\"" `T.isInfixOf` html
   link <- imageLinkHeightWidthSet $ Link ("",[],[]) [Str "yud"] ("/doc/yud.svg","")
   forceShown link
   case link of
@@ -178,7 +182,7 @@ ioSVGDimensions = do
   explicitHTML <- addImgDimensions "<img src=\"/doc/explicit.svg\">"
   forceShown explicitHTML
   assert "explicit SVG viewport ratio survives HTML rendering" $
-    "data-aspect-ratio=\"2 / 1\"" `isInfixOf` explicitHTML
+    "data-aspect-ratio=\"2 / 1\"" `T.isInfixOf` explicitHTML
 
 ioDimensions :: IO ()
 ioDimensions = do
@@ -193,7 +197,7 @@ ioDimensions = do
   assert "video dimensions come from its poster" $ poster == ("90","160")
 
   forM_ [("wide.png","2800 / 1"),("wider.png","3000 / 1")] $ \(name,ratio) -> do
-    let path = "/doc/" ++ name
+    let path = "/doc/" <> name
     tag <- staticImg $ TagOpen "img" [("src",path)]
     forceShown tag
     case tag of
@@ -201,14 +205,14 @@ ioDimensions = do
         assert "static image has a positive one-pixel display height" $ lookup "height" attributes == Just "1"
         assert "static image preserves its source ratio" $ lookup "data-aspect-ratio" attributes == Just ratio
       _ -> error "staticImg changed the tag type"
-    html <- addImgDimensions $ "<figure><img src=\"" ++ path ++ "\"></figure>"
+    html <- addImgDimensions $ "<figure><img src=\"" <> path <> "\"></figure>"
     forceShown html
-    assert "serialized strip keeps its source ratio" $ ("data-aspect-ratio=\"" ++ ratio ++ "\"") `isInfixOf` html
-    link <- imageLinkHeightWidthSet $ Link ("",[],[]) [Str "image"] (T.pack path,"")
+    assert "serialized strip keeps its source ratio" $ ("data-aspect-ratio=\"" <> ratio <> "\"") `T.isInfixOf` html
+    link <- imageLinkHeightWidthSet $ Link ("",[],[]) [Str "image"] (path,"")
     forceShown link
     case link of
       Link (_,_,attributes) _ _ -> do
-        assert "popup link preserves its source ratio" $ lookup "data-aspect-ratio" attributes == Just (T.pack ratio)
+        assert "popup link preserves its source ratio" $ lookup "data-aspect-ratio" attributes == Just ratio
         assert "popup link keeps its intrinsic height" $ lookup "image-height" attributes == Just "1"
       _ -> error "imageLinkHeightWidthSet changed the inline type"
 

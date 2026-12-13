@@ -5,19 +5,18 @@ module Main where
 
 import Control.Monad (forM_, unless)
 import Control.Exception (evaluate, try, SomeException)
-import Data.Char (toUpper)
-import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
 import System.Exit (exitFailure)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
 import Text.Pandoc (Inline(..))
 import Text.HTML.TagSoup (Tag(..), parseTags)
 
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, invertGlobalOverride, invertImageInline)
 
-assert :: String -> Bool -> IO ()
-assert label ok = unless ok $ putStrLn ("FAIL: " ++ label) >> exitFailure
+assert :: T.Text -> Bool -> IO ()
+assert label ok = unless ok $ TIO.putStrLn ("FAIL: " <> label) >> exitFailure
 
 main :: IO ()
 main = do
@@ -25,33 +24,33 @@ main = do
   let image = "<img src=\"https://example.org/test.png\" />"
       voidTags = ["area", "base", "br", "col", "embed", "hr", "img", "input",
                   "link", "meta", "param", "source", "track", "wbr"]
-  forM_ (voidTags ++ map (map toUpper) voidTags) $ \tag -> do
-    let input = "<" ++ tag ++ " data-test=\"A &amp; B\" />" ++ image
+  forM_ (voidTags <> map T.toUpper voidTags) $ \tag -> do
+    let input = "<" <> tag <> " data-test=\"A &amp; B\" />" <> image
     -- A second img needs a source attribute even though the first already triggers parsing.
-        fixture = if tag == "img" then "<img src=\"https://example.org/second.png\" />" ++ image
+        fixture = if tag == "img" then "<img src=\"https://example.org/second.png\" />" <> image
                   else input
     output <- addImgDimensions fixture
-    assert (tag ++ " has no forbidden end tag") $ not $ ("</" ++ tag ++ ">") `isInfixOf` output
-    assert (tag ++ " survives") $ ("<" ++ tag ++ " ") `isInfixOf` output
+    assert (tag <> " has no forbidden end tag") $ not $ ("</" <> tag <> ">") `T.isInfixOf` output
+    assert (tag <> " survives") $ ("<" <> tag <> " ") `T.isInfixOf` output
     outputAgain <- addImgDimensions output
-    assert (tag ++ " is stable on a second pass") $ outputAgain == output
+    assert (tag <> " is stable on a second pass") $ outputAgain == output
 
   let table = "<table><colgroup><col style=\"width: 66%\" /><col style=\"width: 34%\" /></colgroup><tbody><tr><td>A</td><td>B</td></tr></tbody></table>"
-  outputTable <- addImgDimensions $ table ++ image
-  assert "Pandoc table keeps its columns" $ "<col style=\"width: 66%\" />" `isInfixOf` outputTable
-  assert "Pandoc table has no col end tag" $ not $ "</col>" `isInfixOf` outputTable
+  outputTable <- addImgDimensions $ table <> image
+  assert "Pandoc table keeps its columns" $ "<col style=\"width: 66%\" />" `T.isInfixOf` outputTable
+  assert "Pandoc table has no col end tag" $ not $ "</col>" `T.isInfixOf` outputTable
   outputWithoutImage <- addImgDimensions table
   assert "image-free HTML is untouched" $ outputWithoutImage == table
 
   forM_ ["span", "div", "a", "script", "style", "textarea", "path", "mspace"] $ \tag -> do
-    output <- addImgDimensions $ "<" ++ tag ++ "></" ++ tag ++ ">" ++ image
-    assert (tag ++ " retains its required end tag") $ ("</" ++ tag ++ ">") `isInfixOf` output
+    output <- addImgDimensions $ "<" <> tag <> "></" <> tag <> ">" <> image
+    assert (tag <> " retains its required end tag") $ ("</" <> tag <> ">") `T.isInfixOf` output
 
   let raw = "<script>if (x < 1 && y > 2) alert(\"A&B\");</script><style>p::before { content: \"<&>\"; }</style>"
-  outputRaw <- addImgDimensions $ raw ++ image
-  assert "script and style contents remain raw" $ raw `isInfixOf` outputRaw
-  outputText <- addImgDimensions $ "<p title=\"A &amp; B\">&lt;col&gt; &amp; text</p>" ++ image
-  assert "text and attribute entities remain escaped" $ "<p title=\"A &amp; B\">&lt;col&gt; &amp; text</p>" `isInfixOf` outputText
+  outputRaw <- addImgDimensions $ raw <> image
+  assert "script and style contents remain raw" $ raw `T.isInfixOf` outputRaw
+  outputText <- addImgDimensions $ "<p title=\"A &amp; B\">&lt;col&gt; &amp; text</p>" <> image
+  assert "text and attribute entities remain escaped" $ "<p title=\"A &amp; B\">&lt;col&gt; &amp; text</p>" `T.isInfixOf` outputText
   inversionTests
 
 inversionTests :: IO ()
@@ -81,8 +80,8 @@ inversionTests = do
     forM_ [mkImage, mkLink] $ \make -> do
       let before = make ["foo", "invert-auto", "invert-not-auto"] path
           after = applyImageInversion md before
-      assert ("persisted inversion: " ++ T.unpack path) $ getClasses after == [expected,"foo"]
-      assert ("inversion is idempotent: " ++ T.unpack path) $ applyImageInversion md after == after
+      assert ("persisted inversion: " <> path) $ getClasses after == [expected,"foo"]
+      assert ("inversion is idempotent: " <> path) $ applyImageInversion md after == after
   forM_ ["invert", "invert-not"] $ \manual -> do
     forM_ ["/doc/photo.jpg", "/doc/graph.png"] $ \path -> do
       let image = mkImage [manual,"foo"] path
@@ -105,8 +104,8 @@ inversionTests = do
   invalid <- try (evaluate $ invertGlobalOverride bad "/doc/bad.jpg") :: IO (Either SomeException (Maybe Bool))
   assert "invalid metadata fails visibly" $ case invalid of Left _ -> True; Right _ -> False
   let raw = "<script>if (x < 1 && y > 2) alert(\"A&B\");</script><style>p::before { content: \"<&>\"; }</style>"
-      fixture = raw ++ "<figure><img src=\"/doc/photo.jpg\" class=\"float-right invert-auto\" />" ++
-                "<a href=\"/doc/graph.png#label\">graph</a><IMG SRC=\"/doc/legacy.svg\" CLASS=\"foo\" />" ++
+      fixture = raw <> "<figure><img src=\"/doc/photo.jpg\" class=\"float-right invert-auto\" />" <>
+                "<a href=\"/doc/graph.png#label\">graph</a><IMG SRC=\"/doc/legacy.svg\" CLASS=\"foo\" />" <>
                 "<img src=\"/doc/graph.png\" class=\"invert-not invert-auto\" /><img src=\"/doc/unknown.png\" /></figure>"
       output = applyImageInversionHTML md fixture
       classesFor tag attribute path = [lookup "class" attrs | TagOpen name attrs <- parseTags output,
@@ -115,13 +114,13 @@ inversionTests = do
   assert "raw HTML links pass class to popup" $ classesFor "a" "href" "/doc/graph.png#label" == [Just "invert"]
   assert "raw HTML manual override wins" $ classesFor "img" "src" "/doc/graph.png" == [Just "invert-not"]
   assert "raw HTML unknown remains dynamic" $ classesFor "img" "src" "/doc/unknown.png" == [Nothing]
-  assert "uppercase attributes supported" $ "CLASS=\"invert foo\"" `isInfixOf` output
-  assert "metadata HTML pass preserves scripts/styles" $ raw `isInfixOf` output
-  assert "metadata HTML pass preserves void elements" $ not $ "</img>" `isInfixOf` output
+  assert "uppercase attributes supported" $ "CLASS=\"invert foo\"" `T.isInfixOf` output
+  assert "metadata HTML pass preserves scripts/styles" $ raw `T.isInfixOf` output
+  assert "metadata HTML pass preserves void elements" $ not $ "</img>" `T.isInfixOf` output
   assert "metadata HTML pass is idempotent" $ applyImageInversionHTML md output == output
   let thumbnailHTML = "<img src=\"https://example.org/thumbnail?width=256\" data-src-size-full=\"/doc/graph.png\" />"
   assert "full-size source provides fallback metadata" $
-    "class=\"invert\"" `isInfixOf` applyImageInversionHTML md thumbnailHTML
+    "class=\"invert\"" `T.isInfixOf` applyImageInversionHTML md thumbnailHTML
   let exactMD = M.insert "/metadata/thumbnail/256px/%252Fdoc%252Fphoto.jpg" (item "true") md
   assert "exact thumbnail metadata wins over original fallback" $
     invertGlobalOverride exactMD "/metadata/thumbnail/256px/%252Fdoc%252Fphoto.jpg" == Just True

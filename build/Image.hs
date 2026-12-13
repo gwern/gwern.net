@@ -6,7 +6,7 @@ module Image where
 import Control.Monad (void, when, unless, guard)
 import Data.ByteString.Lazy.Char8 as B8 (unpack)
 import Data.Char (isDigit, toLower)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nubBy, sort)
+import Data.List (isPrefixOf, isSuffixOf, nubBy, sort)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
 import qualified Data.Map as M
@@ -22,14 +22,15 @@ import System.IO.Temp (emptySystemTempFile)
 import System.Posix.Temp (mkstemp)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
-import qualified Data.Text as T (map, pack, takeWhile, unpack, Text, replace, head)
+import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, map, pack, takeWhile, toLower, unpack, unwords, words, Text, replace, head)
+import qualified Data.Text.IO as TIO (putStrLn)
 
 import Data.FileStore.Utils (runShellCommand)
 
 import Text.Pandoc (Inline(Image, Link))
 
 import LinkMetadataTypes (Metadata)
-import Utils (addClass, printRed, anySuffix, isLocal, replace, trim, isHTMLVoidTag)
+import Utils (addClass, printRed, anySuffix, isLocal, replace, trim, isHTMLVoidTag, tshow)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -136,35 +137,38 @@ imageInversionPaths path = nubOrd $ [path, canonical] ++ decoded ++ thumbnail
 -- Apply the same rules after HTML rendering, including raw HTML in annotations
 -- and images introduced by the page template. Preserve raw script/style text and
 -- HTML void tags, just as addImgDimensions does.
-applyImageInversionHTML :: Metadata -> String -> String
+applyImageInversionHTML :: Metadata -> T.Text -> T.Text
 applyImageInversionHTML md html =
   let tags = parseTags html
       updated = map applyTag tags
   in if tags == updated then html else
      renderTagsOptions renderOptions{
        optMinimize = isHTMLVoidTag,
-       optRawTag = (`elem` ["script", "style"]) . map toLower} updated
+       optRawTag = (`elem` ["script", "style"]) . T.toLower} updated
   where
+    applyTag :: Tag T.Text -> Tag T.Text
     applyTag tag@(TagOpen name attributes)
-      | map toLower name == "img" = applyPath tag name attributes "src" False
-      | map toLower name == "a" = applyPath tag name attributes "href" True
+      | T.toLower name == "img" = applyPath tag name attributes "src" False
+      | T.toLower name == "a" = applyPath tag name attributes "href" True
       | otherwise = tag
     applyTag tag = tag
     applyPath tag name attributes attribute imageLink =
       case lookupAttribute attribute attributes of
         Nothing -> tag
         Just path
-          | imageLink && not (isImageInversionURL path) -> tag
+          | imageLink && not (isImageInversionURL path') -> tag
           | otherwise ->
-              let oldClasses = maybe [] (map T.pack . words) $ lookupAttribute "class" attributes
-                  paths = path : (if imageLink then [] else maybeToList $ lookupAttribute "data-src-size-full" attributes)
+              let oldClasses = maybe [] T.words $ lookupAttribute "class" attributes
+                  paths = path' : (if imageLink then [] else map T.unpack $ maybeToList $ lookupAttribute "data-src-size-full" attributes) -- OK: the metadata-key candidates are percent-decoded as `FilePath`s
                   newClasses = imageInversionClassesForPaths md paths oldClasses
               in if oldClasses == newClasses then tag
-                 else TagOpen name $ replaceClasses (unwords $ map T.unpack newClasses) attributes
-    lookupAttribute attribute = lookup attribute . map (\(name,value) -> (map toLower name, value))
+                 else TagOpen name $ replaceClasses (T.unwords newClasses) attributes
+          where path' = T.unpack path -- OK: as above; only the URLs of images & links are converted, not the document
+    lookupAttribute :: T.Text -> [(T.Text,T.Text)] -> Maybe T.Text
+    lookupAttribute attribute = lookup attribute . map (\(name,value) -> (T.toLower name, value))
     replaceClasses value [] = [("class", value)]
     replaceClasses value ((name,value'):attributes)
-      | map toLower name == "class" = (name,value) : filter ((/= "class") . map toLower . fst) attributes
+      | T.toLower name == "class" = (name,value) : filter ((/= "class") . T.toLower . fst) attributes
       | otherwise = (name,value') : replaceClasses value attributes
 
 -- Legacy heuristic entry point, retained for callers outside the current build.
@@ -376,16 +380,16 @@ svgNumber token = do
 -- ~~For convenience, this will also run `addVideoPoster` on the HTML stream as well, to do the equivalent thing for `<video>` files (ie. generate a 'poster' image thumbnail, adding it to the video tags, and including the poster's image dimensions inasmuch as it is not inside a `<img>` & so is not covered by the `<img>`-processing code).~~~
 --
 -- Pandoc feature request to push the lazy loading upstream: <https://github.com/jgm/pandoc/issues/6197>
-addImgDimensions :: String -> IO String
+addImgDimensions :: T.Text -> IO T.Text
 addImgDimensions html =
-  if not ("<img " `isInfixOf` html) then return html
+  if not ("<img " `T.isInfixOf` html) then return html
   else do let stream  = parseTags html
           dimensionized <- mapM staticImg stream
           -- TagSoup expands self-closing tags into open/close pairs, but its default
           -- renderer minimizes only <br>. HTML void elements must not gain end tags
           -- (eg. Pandoc's <col ... /> must not become <col ...></col>).
           let stream' = renderTagsOptions renderOptions{ optMinimize = isHTMLVoidTag,
-                                                        optRawTag = (`elem` ["script", "style"]) . map toLower}
+                                                        optRawTag = (`elem` ["script", "style"]) . T.toLower}
                         dimensionized
           return stream'
 
@@ -394,7 +398,7 @@ addImgDimensions html =
                 ("alt","Plot of page-hits (y-axis) versus date (x-axis)")],
  TagOpen "figcaption" [],TagText "Plot of page-hits (y-axis) versus date (x-axis)",
  TagClose "figcaption",TagText "\n",TagClose "figure" -}
-staticImg :: Tag String -> IO (Tag String)
+staticImg :: Tag T.Text -> IO (Tag T.Text)
 staticImg x@(TagOpen "img" xs) = do
   let h = lookup "height" xs
   let w = lookup "width" xs
@@ -405,18 +409,18 @@ staticImg x@(TagOpen "img" xs) = do
     Nothing -> error $ "Image.staticImg: no 'src' set on '<img>' tag? This should never happen. Original: " ++ show x
     Just p ->
      if (isNothing h || isNothing w || isNothing lazy) &&
-       not ("//" `isPrefixOf` p || "http" `isPrefixOf` p) &&
-       ("/" `isPrefixOf` p && not ("data:image/" `isPrefixOf` p)) then
+       not ("//" `T.isPrefixOf` p || "http" `T.isPrefixOf` p) &&
+       ("/" `T.isPrefixOf` p && not ("data:image/" `T.isPrefixOf` p)) then
          do
-           let p' = urlDecode $ takeWhile (/='#') $ if head p == '/' then tail p else p
+           let p' = urlDecode $ T.unpack $ T.takeWhile (/='#') $ T.drop 1 p -- OK: URL → file on disk
            exists <- doesFileExist p'
-           if not exists then printRed "staticImg: File does not exist: " >> putStrLn p >> return x else
+           if not exists then printRed "staticImg: File does not exist: " >> TIO.putStrLn p >> return x else
             do (height,width) <- imageMagickDimensionsInt p'
                -- body max-width is 1600 px, sidebar is 150px, so any image wider than ~1400px
                -- will wind up being reflowed by the 'img { max-width: 100%; }' responsive-image CSS declaration;
                -- let's avoid that specific case by lying about its width, although this doesn't fix all the reflowing.
                let dims = sizeAspectRatioKV width height
-               if takeExtension p == ".svg" then
+               if takeExtension (T.unpack p) == ".svg" then -- OK: `FilePath` API
                  return $ TagOpen "img" $ uniq $ loading ++ dims ++ xs
                else
                  -- lazy load & async render all raster images
@@ -426,7 +430,7 @@ staticImg x@(TagOpen "img" xs) = do
 staticImg x = return x
 
 -- return image dimensions packed into data-aspect-ratio/height/width key-value dictionary suitable for a <a> or <img>:
-sizeAspectRatioKV :: Int -> Int -> [(String,String)]
+sizeAspectRatioKV :: Int -> Int -> [(T.Text,T.Text)]
 sizeAspectRatioKV width height
   | width <= 0 || height <= 0 = error $ "Image.sizeAspectRatioKV: expected positive dimensions; got " ++ show (width,height)
   | otherwise =
@@ -437,9 +441,9 @@ sizeAspectRatioKV width height
           imageHeight :: Int
           imageHeight = max 1 $ round $ (toInteger height * toInteger imageWidth) % toInteger width
           imageRatioReduced = toInteger width % toInteger height
-      in [("data-aspect-ratio", show (R.numerator imageRatioReduced) ++ " / " ++ show (R.denominator imageRatioReduced)),
-          ("height", show imageHeight),
-          ("width", show imageWidth)]
+      in [("data-aspect-ratio", tshow (R.numerator imageRatioReduced) <> " / " <> tshow (R.denominator imageRatioReduced)),
+          ("height", tshow imageHeight),
+          ("width", tshow imageWidth)]
 
 -- For Links to images rather than regular Images, which are not displayed (but left for the user to hover over or click-through), we still get their height/width but inline it as data-* attributes for popups.js to avoid having to reflow as the page loads. (A minor point, to be sure, but it's nicer when everything is laid out correctly from the start & doesn't reflow.)
 imageLinkHeightWidthSet :: Inline -> IO Inline
@@ -455,10 +459,10 @@ imageLinkHeightWidthSet x@(Link (htmlid, classes, kvs) xs (p,t)) =
            if not exists then printRed "imageLinkHeightWidthSet: " >> putStr (show x) >> printRed " does not exist?" >> return x else
              do let p'' = if isVideoFilename p' then p' ++ "-poster.jpg" else p'
                 (h,w) <- imageMagickDimensionsInt p''
-                let aspectratio = map (\(a,b) -> (T.pack a, T.pack b)) $ take 1 $ sizeAspectRatioKV w h
+                let aspectratio = take 1 $ sizeAspectRatioKV w h
                 return (Link (htmlid, classes,
-                              kvs++[("image-height",T.pack $ show h),
-                                    ("image-width", T.pack $ show w)] ++ aspectratio)
+                              kvs++[("image-height",tshow h),
+                                    ("image-width", tshow w)] ++ aspectratio)
                         xs (p,t))
         else return x
 imageLinkHeightWidthSet x = return x

@@ -61,7 +61,7 @@ imgUrls md item = do
     rte <- getRoute $ itemIdentifier item
     case rte of
         Nothing -> return item
-        Just _  -> traverse (unsafeCompiler . addImgDimensions . applyImageInversionHTML md) item
+        Just _  -> traverse (unsafeCompiler . fmap T.unpack . addImgDimensions . applyImageInversionHTML md . T.pack) item -- OK: Hakyll's `Item String`; the page is converted once, for both passes
 lookupAuthorCanonical :: Item a -> Compiler String
 lookupAuthorCanonical item = do
  metadataMaybe <- getMetadataField (itemIdentifier item) "author"

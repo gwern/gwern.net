@@ -502,7 +502,7 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
 
                       case finalHTMLEither of
                         Left er -> error ("Writing annotation fragment failed! " ++ show u ++ " : " ++ show i ++ " : " ++ show er)
-                        Right finalHTML -> do finalHTML' <- fmap T.pack $ addImgDimensions $ applyImageInversionHTML md $ T.unpack finalHTML -- try to add image height=/width= attributes to `<img>` elements for faster rendering for annotations
+                        Right finalHTML -> do finalHTML' <- addImgDimensions $ applyImageInversionHTML md finalHTML -- try to add image height=/width= attributes to `<img>` elements for faster rendering for annotations
                                               writeUpdatedFile "annotation" filepath' finalHTML'
              -- HACK: the current hakyll.hs assumes that all annotations already exist before compilation begins, although we actually dynamically write as we go.
              -- This leads to an annoying behavior where a new annotation will not get synced in its first build, because Hakyll doesn't "know" about it and won't copy it into the _site/ compiled version, and it won't get rsynced up. This causes unnecessary errors.
