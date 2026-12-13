@@ -1732,7 +1732,7 @@ cleanClasses () {
           ### check key pages:
           ## check every possible extension:
           ## check some arbitrary ones:
-          cm "application/epub+zip" 'https://gwern.net/doc/anime/eva/notenki-memoirs/2002-takeda-notenkimemoirs.epub'
+          cm "application/epub+zip" 'https://gwern.net/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs.epub'
           cm "application/font-sfnt" 'https://gwern.net/static/font/dropcap/kanzlei/Kanzlei-Initialen-M.ttf'
           cm "application/javascript" 'https://gwern.net/doc/statistics/order/beanmachine-multistage/script.js'
           cm "application/javascript" 'https://gwern.net/static/js/rewrite.js'

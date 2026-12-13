@@ -278,10 +278,10 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "/doc/ai/scaling/hardware/2008-sandberg-wholebrainemulationroadmap.pdf"
     , [ "Sandberg & Bostrom 2008" , "Whole Brain Emulation Roadmap" ]
     )
-  , ( "/doc/anime/eva/notenki-memoirs/2002-takeda-notenkimemoirs#opening-the-general-products-store"
+  , ( "/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs#opening-the-general-products-store"
     , [ "General Products" ]
     )
-  , ( "/doc/anime/eva/notenki-memoirs/2002-takeda-notenkimemoirs#the-daicon-3-decision"
+  , ( "/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs#the-daicon-3-decision"
     , [ "DAICON III" ]
     )
   , ( "/doc/statistics/bias/2010-zhang.pdf"

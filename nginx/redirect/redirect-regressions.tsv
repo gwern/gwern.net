@@ -166,3 +166,16 @@ request_uri	status	location	reason
 /competence.md	301	/note/competence.md	specific source format or stylesheet precedes article fallback
 /drop-caps-de-zs.css	301	/static/css/fonts.css	specific source format or stylesheet precedes article fallback
 /economics/automation/metcalfes-law/abstract.md	301	/doc/economics/automation/metcalfes-law/abstract.md	specific source format or stylesheet precedes article fallback
+/doc/anime/eva/notenki-memoirs/2002-takeda-notenkimemoirs	301	/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs	notenki-memoirs moved under anime/gainax (2026-12-12)
+/doc/anime/eva/notenki-memoirs/blue-blazes/10-3.webm	301	/doc/anime/gainax/notenki-memoirs/blue-blazes/10-3.webm	notenki-memoirs subdirectory follows the move
+/doc/anime/eva/notenki-memoirs/index	301	/doc/anime/gainax/notenki-memoirs/index	notenki-memoirs tag page follows the move
+/doc/anime/eva/notenki-memoirs/2002-takeda-notenkimemoirs?foo=1	301	/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs	query dropped on the notenki-memoirs move
+/doc/2002-notenki-memoirs	301	/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs	old notenki alias retargeted
+/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs	204		canonical path must not redirect
+/doc/anime/eva/1996-animerica-conscience	301	/doc/anime/gainax/1996-animerica-conscience	extensionless page moved by gwmv (2026-12-12)
+/1996-animerica-conscience-otaking	301	/doc/anime/gainax/1996-animerica-conscience	old Otaking alias retargeted
+/doc/anime/gainax/1996-animerica-conscience	204		canonical path must not redirect
+/doc/anime/eva/1997-anno-english	301	/doc/anime/eva/tv/1997-anno-english	extensionless page moved by gwmv (2026-12-12)
+/doc/anime/eva/tv/1997-anno-english	204		canonical path must not redirect
+/doc/anime/eva/1996-newtype-anno-interview	301	/doc/anime/eva/tv/1996-newtype-anno-interview	extensionless page moved by gwmv (2026-12-12)
+/doc/anime/eva/2003-rahxephoncomplete-anno-izubuchi	301	/doc/anime/hideaki-anno/2003-rahxephoncomplete-anno-izubuchi	extensionless page moved by gwmv (2026-12-12)
