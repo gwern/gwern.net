@@ -241,15 +241,16 @@ transformWPtoMobileWPString uri = fromMaybe uri $ do
 -- need to also check a tag hasn't already been appended.
 --
 -- For non-Amazon links, we just return them unchanged.
-addAmazonAffiliate :: String -> String
-addAmazonAffiliate "" = error "LinkArchive.addAmazonAffiliate: passed an empty string!"
-addAmazonAffiliate l  = if ("www.amazon.com/" `isInfixOf` l) && not ("tag=gwernnet-20" `isInfixOf` l) then
-                                        if "?" `isInfixOf` l then l ++ "&tag=gwernnet-20" else l ++ "?tag=gwernnet-20"
-                                       else l
-
-addGithubReadme :: T.Text -> T.Text
-addGithubReadme "" = error "LinkArchive.addGithubReadme: passed an empty string!"
-addGithubReadme u  = sed "^(https://github.com/[A-Za-z0-9-]+/[A-Za-z0-9-]+)$" "\\1#readme" u
+-- DISABLED (2026-12-13): neither is called anywhere; their only uses are the commented-out lines above `transformURLsForLiveLinking`.
+-- addAmazonAffiliate :: String -> String
+-- addAmazonAffiliate "" = error "LinkArchive.addAmazonAffiliate: passed an empty string!"
+-- addAmazonAffiliate l  = if ("www.amazon.com/" `isInfixOf` l) && not ("tag=gwernnet-20" `isInfixOf` l) then
+--                                         if "?" `isInfixOf` l then l ++ "&tag=gwernnet-20" else l ++ "?tag=gwernnet-20"
+--                                        else l
+--
+-- addGithubReadme :: T.Text -> T.Text
+-- addGithubReadme "" = error "LinkArchive.addGithubReadme: passed an empty string!"
+-- addGithubReadme u  = sed "^(https://github.com/[A-Za-z0-9-]+/[A-Za-z0-9-]+)$" "\\1#readme" u
 
 {- re URL transforms: Why?
 
