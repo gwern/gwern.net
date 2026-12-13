@@ -3,10 +3,10 @@
 
 module Metadata.Format where
 
-import Data.List (intercalate, unfoldr)
+import Data.List (intercalate, sortOn, unfoldr)
 import Data.Maybe (fromMaybe)
 import Data.Char (isSpace)
-import qualified Data.Text as T (dropWhile, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
+import qualified Data.Text as T (dropWhile, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
 import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
@@ -125,14 +125,16 @@ cleanAbstractsHTML = protectNativeHTMLAttributes ruleStrings (fixedPoint cleanAb
        ruleStrings = concatMap (\(before, after) -> [before, after]) $
          C.htmlRewriteRegexpBefore ++ C.htmlRewriteFixed ++ C.htmlRewriteRegexpAfter ++ C.htmlAutolinkRegexps
 
--- Retain replaceMany/sedMany's right-to-left rule ordering. Only plain-prose
+-- Fixed rules are applied in a canonical order, longest key first (ties: reverse-alphabetical), whatever their order
+-- in the config list: a rule whose key contains another rule's key is the more specific & must get the first chance
+-- to match. (The regex rules below are still applied in list order, right-to-left.) Only plain-prose
 -- patterns producing balanced inline markup are restricted to text tokens;
 -- explicit HTML repairs and plain-text URL canonicalization retain their scope.
 -- A no-match shortcut avoids reparsing HTML for every configured fixed rule.
 htmlFixedRewrites :: [(T.Text, T.Text)] -> T.Text -> T.Text
 htmlFixedRewrites rules = apply
   where
-    rewrites = map scoped (isUniqueList rules)
+    rewrites = map scoped (sortOn (\(before, _) -> (T.length before, before)) (isUniqueList rules)) -- canonical order: longest key first
     apply input = foldr ($) input rewrites
     scoped (before, after)
       | not (containsHTMLTag before) && balancedInlineHTMLReplacement after =

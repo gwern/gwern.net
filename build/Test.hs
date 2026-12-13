@@ -23,7 +23,7 @@ import Text.Pandoc (Inline(Link, Span, Str, Note), Block(Div, Para, BlockQuote, 
 import Network.URI (parseURIReference, uriPath, uriScheme)
 
 import Cycle (isCycleLess)
-import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML,
+import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML, htmlFixedRewrites,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
 import Utils (redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
@@ -291,6 +291,9 @@ rewriteListsUnordered titlesT =
   [ ("stringReplace",           check (uncurry T.replace) replaceMany Config.Metadata.Title.stringReplace
                                   (pairInputs Config.Metadata.Title.stringReplace ++ titlesT))
   -- (overlapping deletions like " - Site" & " - Review - Site" are legitimate here, so no pairwise check: it is applied longest-first, as in `Metadata.Title`)
+  -- (likewise: `Metadata.Format.htmlFixedRewrites` sorts its rules longest-key-first, so a specific rule like "</ol> <p>" beats a general one like " <p>" wherever it is in the list)
+  , ("htmlRewriteFixed",        checkWhole Metadata.Format.htmlFixedRewrites Config.Metadata.Format.htmlRewriteFixed
+                                  (map fst Config.Metadata.Format.htmlRewriteFixed))
   , ("stringDelete",            checkWhole (deleteMixedMany . rulesLongestFirst) Config.Metadata.Title.stringDelete
                                   (concatMap (\d -> [d, "Title" <> d, d <> "Title", "Title" <> d <> "Title"]) Config.Metadata.Title.stringDelete ++ titlesT))
   , ("titlecaseCommonErrors",   check (uncurry T.replace) replaceMany Config.Typography.titlecaseCommonErrors
@@ -323,7 +326,7 @@ rewriteListsUnordered titlesT =
 rewriteListsOrdered :: [String]
 rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- specific-before-general; normalize-then-escape (test-cases: `arxivRewriteTestCases`)
                       , "cleanAuthorsFixedRewrites", "cleanAuthorsRegexps" -- test-cases: `cleanAuthorsTest`
-                      , "htmlRewriteFixed", "htmlRewriteRegexpBefore", "htmlRewriteRegexpAfter", "htmlAutolinkRegexps" -- test-cases: `htmlRewriteTestCases`
+                      , "htmlRewriteRegexpBefore", "htmlRewriteRegexpAfter", "htmlAutolinkRegexps" -- test-cases: `htmlRewriteTestCases`
                       , "tagsLong2Short" -- 'first one wins' (test-cases: `abbreviateTagTestCases`)
                       ]
 

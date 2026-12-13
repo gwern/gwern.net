@@ -311,11 +311,13 @@ htmlRewriteRegexpAfter = [
 -- simple string substitutions:
 -- Testing: unique keys
 htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, markupRepair, blockLayout, math, numbers, punctuation, italics, americanize, spelling, style]
-  -- Sub-lists by purpose. WARNING: the list as a whole is still order-dependent (it is registered in `Test.rewriteListsOrdered`;
-  -- rules are applied right-to-left, last sub-list first): reversing it changes the output of ~4% of annotations, mostly
-  -- because general rules like `(" <p>", "<p>")` pre-empt specific ones like `("</ol> <p>", "</ol>\n<p>")`, and because many
-  -- math/heading rules assume an earlier rule has not yet rewritten part of their key. The sub-lists keep the rules' original
-  -- relative order; moving a rule between or within them can change results until those overlaps are removed.
+  -- Sub-lists by purpose. The order of the rules, & of the sub-lists, does not matter: `Metadata.Format.htmlFixedRewrites`
+  -- applies them longest-key-first, so a specific rule (`"</ol> <p>"`) always runs before a general one it contains (`" <p>"`),
+  -- and `Test.rewriteListsUnordered` checks that reordering the list changes nothing. Corollaries when adding a rule:
+  -- - an *exception* to a general rule cannot be written as a longer rule which undoes it afterwards (it would run first);
+  --   narrow the general rule's key instead (eg. " R2=", " R2," … rather than " R2", which also hit 'R2D2').
+  -- - a rule's replacement should not contain its own key (anchor the key on a preceding space/parenthesis instead).
+  -- - these are literal strings, not regexps: regexps go in `htmlRewriteRegexpBefore`/`htmlRewriteRegexpAfter`.
   where
     -- abstract section headings (Background/Methods/Results…) in their many publisher variants → `<strong>Heading</strong>: ` (168 rules)
     sectionHeadings :: [(T.Text, T.Text)]
@@ -330,8 +332,8 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("<p><strong>Abstract</strong>:T", "<p>T")
       , ("<strong>ABSTRACT</strong>: ", "")
       , ("<strong>Abstract</strong>: <p>", "<p>")
-      , ("<p><strong>ABSTRACT</strong><p>", "")
-      , ("<p><strong>Abstract</strong><p>", "")
+      , ("<p><strong>ABSTRACT</strong><p>", "<p>")
+      , ("<p><strong>Abstract</strong><p>", "<p>")
       , ("<h2>", "<p><strong>")
       , ("<h3>", "<p><strong>")
       , ("<p><strong>Significance Statement</strong></p>\n<p>", "<p><strong>Significance Statement</strong>: ")
@@ -485,8 +487,8 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("<strong>Originality/value</strong>", "<strong>Conclusion</strong>:")
       , ("<strong>Conclusions and Relevance</strong>", "<strong>Conclusion</strong>:")
       , ("<strong>Conclusions and relevance</strong>", "<strong>Conclusion</strong>:")
-      , ("<strong>Conclusions and Clinical Relevance</strong>", "<strong>Conclusion</strong>:")
-      , ("<strong>Clinical Relevance</strong>", "<strong>Conclusion</strong>:")
+      , ("<strong>Conclusions and Clinical Relevance</strong>", "<strong>Conclusion</strong>")
+      , ("<strong>Clinical Relevance</strong>", "<strong>Conclusion</strong>")
       , ("<strong>CLINICAL RELEVANCE</strong><p>", "<p><strong>Conclusion</strong>: ")
       ]
     -- publisher XML & CMS markup (JATS, `<sec>`, MediaWiki classes…) → HTML, or deleted (115 rules)
@@ -611,8 +613,7 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
     -- statistics & comparisons written with tags/entities (`P &lt; .05`, `R <sup>2</sup>`, `-&gt;`) (78 rules)
     statisticsMarkup :: [(T.Text, T.Text)]
     statisticsMarkup =
-      [ ("R<sup>2</sup>D2", "R2D2")
-      , ("<em>R</em>  *<sup>2</sup>", "<em>R</em><sup>2</sup>")
+      [ ("<em>R</em> <sup>2</sup>", "<em>R</em><sup>2</sup>") -- (was a regex, `  *`, which a literal rule never matched)
       , ("&amp;gt;", "&gt;")
       , ("&lt;=", "≤")
       , ("&gt;=", "≥")
@@ -658,7 +659,7 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , (" P&lte;", " <em>p</em> ≤ ")
       , ("<em>p</em> = .", "<em>p</em> = 0.")
       , ("<em>p</em> < .", "<em>p</em> < 0.")
-      , (" k &gt; ", " <em>nk</em> &gt; ")
+      , (" k &gt; ", " <em>k</em> &gt; ")
       , (" N &gt; ", " <em>n</em> &gt; ")
       , (" N<sub>effective</sub>", " <em>N<sub>effective</sub></em>")
       , ("(P &amp;lt;", "(<em>p</em> &lt;")
@@ -704,7 +705,7 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("</i>", "</em>")
       , ("</hr>", "<hr>")
       , ("<hr/>", "<hr>")
-      , ("</p><p>", "</p> <p>")
+      , ("</p><p>", "</p>\n<p>")
       , ("</h2>", "</strong></p>")
       , ("</h3>", "</strong></p>")
       , ("<p><ul></p>", "<ul>")
@@ -724,7 +725,6 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("<small></small>", "")
       , ("<strong><strong>", "<strong")
       , ("</strong></strong>", "</strong")
-      , ("</p> ?<p>", "</p>\n<p>")
       , ("href=\"github.com", "href=\"https://github.com")
       , ("<p><strong>Availability</strong></p>\n<p>", "<p><strong>Availability</strong>: ")
       , ("<strong>Null</strong>: ", "")
@@ -1212,7 +1212,13 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , (" cm(3)", " cm<sup>3</sup>")
       , ("R2 <", "R<sup>2</sup> <")
       , ("R2 ", "R<sup>2</sup> ")
-      , (" R2", " R<sup>2</sup>")
+      -- (not a bare " R2", which also hits names like 'R2D2')
+      , (" R2=", " R<sup>2</sup>=")
+      , (" R2,", " R<sup>2</sup>,")
+      , (" R2.", " R<sup>2</sup>.")
+      , (" R2)", " R<sup>2</sup>)")
+      , (" R2;", " R<sup>2</sup>;")
+      , (" R2:", " R<sup>2</sup>:")
       , (" R(2)", " R<sup>2</sup>")
       , (" 5e-8/53", "(5 × 10<sup>−8</sup>) / 53") -- https://www.biorxiv.org/content/10.1101/2023.09.10.557084v1.full.pdf#page=2
       , ("Neff ", "<em>n</em><sub>effective</sub> ")
@@ -1474,9 +1480,13 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , (" Homo floresiensis", " <em>Homo floresiensis</em>")
       , (" Bacopa monnieri", " <em>Bacopa monnieri</em>")
       , ("(Bacopa monnieri)", "(<em>Bacopa monnieri</em>)")
-      , ("Streptococcus sanguis", "<em>Streptococcus sanguis</em>")
-      , ("S. sanguis", "<em>S. sanguis</em>")
-      , ("S. mutans", "<em>S. mutans</em>")
+      -- (anchored on the preceding character so that a rule cannot match inside its own output & nest `<em>`s)
+      , (" Streptococcus sanguis", " <em>Streptococcus sanguis</em>")
+      , ("(Streptococcus sanguis", "(<em>Streptococcus sanguis</em>")
+      , (" S. sanguis", " <em>S. sanguis</em>")
+      , ("(S. sanguis", "(<em>S. sanguis</em>")
+      , (" S. mutans", " <em>S. mutans</em>")
+      , ("(S. mutans", "(<em>S. mutans</em>")
       , (" Streptococcus mutans", "<em>Streptococcus mutans</em>")
       , ("(Canis Familiaris)", "(<em>Canis Familiaris</em>)")
       , ("(Canis familiaris)", "(<em>Canis familiaris</em>)")
