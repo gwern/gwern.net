@@ -37,7 +37,8 @@ module Text.Regex (
     compileTemplate,
     subRegexTemplate,
     subRegexT,
-    matchRegexAllT
+    matchRegexAllT,
+    matchTestT
   ) where
 
 import Data.Array((!))
@@ -190,6 +191,10 @@ subRegexTemplate regexp template inp
 -- | `subRegex` on `Text`: same argument order (pattern, input, replacement).
 subRegexT :: Regex -> T.Text -> String -> T.Text
 subRegexT regexp inp repl = subRegexTemplate regexp (compileTemplate repl) inp
+
+-- | Does the regex match anywhere in the `Text`? (No capture groups are tracked, so this is the cheapest question to ask.)
+matchTestT :: Regex -> T.Text -> Bool
+matchTestT = matchTest
 
 -- | `matchRegexAll` on `Text`.
 matchRegexAllT :: Regex -> T.Text -> Maybe (T.Text, T.Text, T.Text, [T.Text])

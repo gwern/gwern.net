@@ -26,8 +26,8 @@ import Data.Time.Format (parseTimeM, defaultTimeLocale)
 import Data.Time.Calendar (Day, diffDays)
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 
-import Text.Regex (mkRegex, Regex, compileTemplate, subRegexTemplate) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
-import Control.Exception (catch, evaluate, try, SomeException)
+import Text.Regex (mkRegex, Regex, compileTemplate, subRegexTemplate, matchTestT) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
+import Control.Exception (catch, evaluate, throwIO, try, ErrorCall(ErrorCall), SomeException)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -669,22 +669,26 @@ fixedPoint = fixedPoint' 5000 S.empty
            then i
            else fixedPoint' (n-1) (S.insert i seen) f i'
 
--- because the regex libraries throw fatal exceptions, which are highly uninformative, we have to do a lot of work to catch exceptions and print out useful debug info for identifying *what* regexp went wrong, rather than unhelpfully reporting "Exception 13" or whatever.
--- NOTE: a regex failure does *not* abort: the 'output' is the error message itself (which then shows up in whatever was being rewritten).
--- The pattern is compiled & the replacement parsed once per partial application (`f = sed before after`).
+-- Regex search-and-replace. The pattern is compiled & the replacement parsed once per partial application (`f = sed before after`).
+--
+-- A broken rule is fatal: an invalid pattern, a rule which rewrites a pattern to itself, or a failure while rewriting
+-- (eg. a replacement which refers to a group the pattern lacks) aborts with the rule & the input, the first time the rule
+-- is used. (The regex libraries' own exceptions do not say *which* regexp went wrong, so we catch them to add that.)
+-- It used to carry on, with the error message as the 'rewritten' text, which then turned up inside whatever title or
+-- abstract was being cleaned: rules are added rarely, and a silently-skipped or garbage-emitting rule can do far more
+-- damage than a build which stops.
 sed :: T.Text -> T.Text -> T.Text -> T.Text
 sed before after =
-  let regex    = unsafePerformIO (compileRegexCached (T.unpack before)) -- lazy: an invalid pattern throws on first use, inside the handler below
+  let rule     = "'" ++ T.unpack before ++ "' → '" ++ T.unpack after ++ "'"
+      failed :: String -> SomeException -> IO a
+      failed context e = throwIO $ ErrorCall $ "Utils.sed: broken regex rewrite rule " ++ rule ++ context ++ ": " ++ show e
+      regex    = unsafePerformIO $ catch (compileRegexCached (T.unpack before)) (failed " (invalid pattern)")
       template = compileTemplate (T.unpack after)
-      handleExceptions :: T.Text -> SomeException -> IO T.Text
-      handleExceptions s e = return $ T.pack $ "Error occurred. Exception: " ++ show e ++
-                                               "; arguments were: '" ++ T.unpack before ++
-                                               "' : '" ++ T.unpack after ++ "' : '" ++ T.unpack s ++ "'"
-  in \s -> unsafePerformIO $
-             catch (if before == after
-                     then error $ "Fatal error in `sed`: before == after: \"" ++ T.unpack before ++ "\""
-                     else evaluate (subRegexTemplate regex template s)) -- strict `Text`: forces the whole result here & now, so any exception is caught with the debugging info
-                   (handleExceptions s)
+  in if before == after then error ("Utils.sed: broken regex rewrite rule " ++ rule ++ ": it rewrites the pattern to itself (before == after)")
+     -- (the input is forced first: if producing *it* fails, eg. in the rule applied before this one, that is not this rule's failure)
+     else regex `seq` \s -> s `seq` unsafePerformIO $
+             catch (evaluate (subRegexTemplate regex template s)) -- strict `Text`: forces the whole result here & now, so any exception is caught with the debugging info
+                   (failed (" while rewriting '" ++ T.unpack s ++ "'"))
 
 -- Compiling a regex (parsing the pattern & building the TDFA automaton) costs far more than running it on a short string,
 -- and `sed`/`sedMany` are called with the same handful of patterns for every author/title/tag/URL in the databases.
@@ -699,15 +703,44 @@ compileRegexCached pat = do
   cache <- readIORef regexCache
   case Map.lookup pat cache of
     Just regex -> return regex
-    Nothing    -> do let regex = mkRegex pat -- lazy: an invalid pattern still throws only when first used, inside `sed`'s handler
+    -- An invalid pattern throws here (`sed` adds which rule it was). It must throw *before* the cache is touched:
+    -- stored unevaluated, the failure was written into the cache itself, and every later lookup of any pattern rethrew it.
+    Nothing    -> do regex <- evaluate (mkRegex pat)
                      atomicModifyIORef' regexCache (\c -> (if Map.size c >= 4096 then c else Map.insert pat regex c, ()))
                      return regex
 
 -- list of regexp string rewrites
 -- NOTE: the rule list is validated, & each rule compiled, once per partial application (`f = sedMany rules`), not once per string rewritten.
 -- As with `replaceMany`, the *last* rule is applied first.
+--
+-- Most rules do not match most strings, so the rules are taken in groups, and a group is skipped outright when 1 combined
+-- regex (the alternation of its patterns) finds no match: if no pattern of a group matches a string, then its first rule
+-- leaves the string as it is, so the next rule sees the same string & does likewise, etc. That is 1 scan of the string per
+-- group instead of 1 per rule (the 17 author-cleanup patterns were ~20% of `checkMetadata`).
 sedMany :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
-sedMany regexps = let fs = map (uncurry sed) (isUniqueList regexps) in \s -> foldr ($) s fs
+sedMany regexps = let groups = map (\g -> (sedGroupMatches g, map (uncurry sed) g)) (groupsOf 24 (isUniqueList regexps))
+                      -- every rule is compiled the first time the list is used, so that a broken rule aborts then & there
+                      -- (see `sed`), rather than whenever, if ever, some string gets as far as its group:
+                      valid  = foldr seq () (concatMap snd groups)
+                  in \s -> valid `seq` foldr (\(mayMatch, fs) s' -> if mayMatch s' then foldr ($) s' fs else s') s groups
+  where groupsOf :: Int -> [a] -> [[a]]
+        groupsOf _ [] = []
+        groupsOf n xs = let (a,b) = splitAt n xs in a : groupsOf n b
+
+-- `sedMany` without the skipping of groups of rules: every rule is run on every string. The reference for tests.
+sedManyUngrouped :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
+sedManyUngrouped regexps = let fs = map (uncurry sed) (isUniqueList regexps) in \s -> foldr ($) s fs
+
+-- Could any of these rules change this string? A sound over-approximation: `True` whenever in doubt
+-- (eg. if the combined pattern does not compile, as when 1 of the rules is itself broken: `sed` then reports that rule).
+sedGroupMatches :: [(T.Text,T.Text)] -> (T.Text -> Bool)
+sedGroupMatches rules
+  | length rules < 2 || not (compiles combined) = const True
+  | otherwise = matchTestT (mkRegex combined)
+  where patterns = map (T.unpack . fst) rules -- OK: regex-tdfa compiles a `String`
+        combined = intercalate "|" (map (\p -> "(" ++ p ++ ")") patterns)
+        compiles p = unsafePerformIO $ do r <- try (evaluate (matchTestT (mkRegex p) "")) :: IO (Either SomeException Bool)
+                                          return (either (const False) (const True) r)
 
 -- Test whether a list of rewrite rules gives the same result in any order, on a list of test inputs.
 -- A rule list which is a `setLike` is applied in a different random order on every run, so a pair of rules which do not commute
