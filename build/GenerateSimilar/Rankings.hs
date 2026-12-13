@@ -27,14 +27,21 @@ type RankingSnapshot = (Int, Int, GS.CorpusStamp, M.Map Path (GS.Neighbors, T.Te
 snapshotPath :: FilePath
 snapshotPath = C.cacheDirectory </> "rankings.bin"
 
-readSnapshot :: IO RankingSnapshot
+-- The snapshot to continue from, and the targets a discarded snapshot owned fragments for.
+-- A snapshot in the current format but for another number of neighbors has useless rankings & stamps, which are dropped;
+-- but its target keys are still the only record of which fragments on disk are ours to retire. (They used to be dropped
+-- too: a target removed in the same refresh as a change of k kept its fragment forever.)
+-- Nothing is inferred from a file which does not decode, or which is in another format.
+readSnapshot :: IO (RankingSnapshot, [Path])
 readSnapshot = do
   exists <- doesFileExist snapshotPath
-  if not exists then return empty else do
+  if not exists then return (empty, []) else do
     parsed <- DB.decodeFileOrFail snapshotPath
     case parsed of
-      Right snapshot@(v,k,_,_) | v == snapshotFormat && k == C.bestNEmbeddings -> return snapshot
-      _ -> printGreen "Rebuilding incompatible similarity snapshot." >> return empty
+      Right snapshot@(v,k,_,rows) | v == snapshotFormat ->
+        if k == C.bestNEmbeddings then return (snapshot, [])
+        else printGreen "Rebuilding similarity snapshot for a new number of neighbors." >> return (empty, M.keys rows)
+      _ -> printGreen "Rebuilding incompatible similarity snapshot." >> return (empty, [])
  where empty = (snapshotFormat, C.bestNEmbeddings, M.empty, M.empty)
 
 -- 2: paths, stamps & the hashed metadata item are `Text` (#24); a format-1 snapshot is rebuilt from scratch.
@@ -43,7 +50,7 @@ snapshotFormat = 2
 
 refreshRankings :: Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
 refreshRankings rewriteAll md bdb corpus targets = do
-  snapshot@(_,_,old,oldRows) <- readSnapshot
+  (snapshot@(_,_,old,oldRows), formerOwners) <- readSnapshot
   let dirtyFile = snapshotPath ++ ".pending"
       protectedFile = snapshotPath ++ ".protected"
   interrupted <- doesFileExist dirtyFile
@@ -89,7 +96,7 @@ refreshRankings rewriteAll md bdb corpus targets = do
   when (protected /= protectedBefore) $ writeAtomic protectedFile protected
   -- Leave a recovery marker until all fragments and the atomic snapshot have
   -- landed. A subsequent invocation can recover even if inputs were reverted.
-  let known = S.toList $ S.unions [S.fromList pending, M.keysSet oldRows, S.fromList targets]
+  let known = S.toList $ S.unions [S.fromList pending, S.fromList formerOwners, M.keysSet oldRows, S.fromList targets]
   writeAtomic dirtyFile known
   rows <- forM uniqueTargets $ \p -> do
     let prev = M.lookup p oldRows

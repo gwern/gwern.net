@@ -8,6 +8,7 @@ import qualified Data.ByteString.Char8 as BSC
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Data.List (sort)
+import Data.Maybe (isJust)
 import qualified Data.Set as S
 import Text.Show.Pretty (ppShow)
 import System.Directory (createDirectory, createDirectoryIfMissing, doesFileExist, getModificationTime, listDirectory, withCurrentDirectory)
@@ -34,6 +35,7 @@ check label ok = unless ok (error label)
 main :: IO ()
 main = quietStdout $ do
   testBacklinkIdentities
+  testNeighborCountChange
   testCollisions
   testRankings
 
@@ -117,6 +119,53 @@ testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> wi
     check "protected paths prevented unrelated cleanup" (not exists)
   dirty <- doesFileExist ".similar-rankings/rankings.bin.pending"
   check "successful collision refresh left a pending journal" (not dirty)
+
+readIfExists :: FilePath -> IO (Maybe BS.ByteString)
+readIfExists f = do
+  exists <- doesFileExist f
+  if exists then Just <$> BS.readFile f else return Nothing
+
+-- A snapshot for another number of neighbors has useless rankings, but still says whose fragments are on disk.
+testNeighborCountChange :: IO ()
+testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> withCurrentDirectory tmp $ do
+  let paths = ["/k/" ++ show i | i <- [0..5 :: Int]]
+      removed = last paths
+      guarded = paths !! 4
+      kept = take 4 paths
+      file = fst . getSimilarLink . T.pack
+      snapshotFile = ".similar-rankings/rankings.bin"
+      build full ps = refreshRankings full (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
+      fragments = mapM (readIfExists . file)
+      decode = DB.decodeFile snapshotFile :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+  build False paths
+  written <- fragments paths
+  check "k fixture: every target has a fragment" (all isJust written)
+  -- the same format, saved under another k; 2 targets disappear in the same refresh, 1 of them with a protected file:
+  (format, k, stamps, rows) <- decode
+  DB.encodeFile snapshotFile (format, k - 1, stamps, rows)
+  DB.encodeFile (snapshotFile ++ ".protected") (S.singleton (file guarded))
+  build False kept
+  (_, k', _, rows') <- decode
+  check "snapshot not rebuilt for the configured k" (k' == k)
+  check "snapshot rows are not exactly the current targets" (M.keys rows' == map T.pack kept)
+  orphan <- doesFileExist (file removed)
+  check "a target removed together with a change of k kept its fragment" (not orphan)
+  protected <- doesFileExist (file guarded)
+  check "a change of k deleted a protected file" protected
+  afterChange <- fragments kept
+  check "a change of k lost a current fragment" (all isJust afterChange)
+  build False kept
+  unchanged <- fragments kept
+  check "second refresh after a change of k altered fragments" (unchanged == afterChange)
+  build True kept
+  full <- fragments kept
+  check "fragments after a change of k differ from a full refresh" (full == afterChange)
+  -- nothing is inferred from a snapshot which cannot be read: its fragments stay.
+  build False paths
+  BS.writeFile snapshotFile (BSC.pack "not a snapshot")
+  build False kept
+  uninferred <- doesFileExist (file removed)
+  check "ownership was inferred from a corrupt snapshot" uninferred
 
 testBacklinkIdentities :: IO ()
 testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
