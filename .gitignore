@@ -22,4 +22,3 @@ redirect/**/*.html
 /.htaccess
 /asset.log
 build/dist-newstyle/
-build/dist-dev/

@@ -10,7 +10,7 @@ module Config.LinkMetadata where
 
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (Text)
-import qualified Data.Map.Strict as M (empty, lookup)
+import qualified Data.Map.Strict as M (lookup, singleton)
 import Text.Pandoc (Format(..), Block(Div, Para), Inline(Link, Str, Code, Strong, RawInline))
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, Path)
 
@@ -79,7 +79,11 @@ fileTranscludesTest :: (ArchiveMetadata -> (Path, MetadataItem) -> [Block]) -> M
 fileTranscludesTest f md am =
   let testFileTransclude md' am' path = let x = fromJustWithError path $ M.lookup path md'
                                              in f am' (path, x) -- 'f' is assumed to be LM.generateFileTransclusionBlock
-      simpleTestEmpty = testFileTransclude md M.empty
+      -- 'No local archive': the URL must be *in* the database as unarchivable (`Right Nothing`), not merely missing from an empty
+      -- one, because `LinkArchive.rewriteLink` records a missing URL as first seen today: with `M.empty`, every run of this test
+      -- inserted these URLs into the live metadata/archive.hs with today's date & rewrote the whole file (~6s each), which also
+      -- meant that they never came due for archiving.
+      simpleTestEmpty path = testFileTransclude md (M.singleton path (Right Nothing)) path
       simpleTest = testFileTransclude md am
   in -- config test: unique-keys
     [ (simpleTest "/review/bakker", [])

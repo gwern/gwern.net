@@ -312,7 +312,8 @@ rewriteListsUnordered titlesT =
         checkWhole applyAll rules inputs =
           take 5 [ "input " ++ show i ++ ": the whole list gives " ++ show r1 ++ ", but in another order " ++ show r2
                  | let orders = [rules, reverse rules, rotate rules, reverse (rotate rules)]
-                 , i <- inputs, let rs = map (`applyAll` i) orders, let r1 = head rs, r2 <- take 1 (filter (/= r1) rs) ]
+                 , let rewriters = map applyAll orders -- 1 partial application per order, shared by all inputs: the `*Many` functions validate & compile their rule list once per partial application
+                 , i <- inputs, let rs = map ($ i) rewriters, let r1 = head rs, r2 <- take 1 (filter (/= r1) rs) ]
         rotate xs = let (a,b) = splitAt (length xs `div` 2) xs in b ++ a
         -- every search string & every replacement is itself a test input (so overlapping rules are found without needing a corpus):
         pairInputs :: [(T.Text,T.Text)] -> [T.Text]

@@ -3,7 +3,8 @@
 # `testAll` (the `test-all` suite; run from the wiki root because it reads metadata/ & page sources), and the Python tests.
 #
 # Usage: build/test/run-tests.sh [--dev] [--no-python] [--no-testall] [--slow] [-j N]
-#   --dev         unoptimized build in its own directory (build/dist-dev/): after a change to a core module such as Utils.hs,
+#   --dev         unoptimized build in its own directory, outside the wiki ($GWERNNET_DEV_BUILDDIR, default
+#                 ~/.cache/gwernnet/dist-dev; the site sync transfers everything under static/ & `cabal clean` would not remove it): after a change to a core module such as Utils.hs,
 #                 the rebuild takes ~2–4 minutes instead of the ~10–15 of the optimized (-O2) build; the tests then run somewhat
 #                 slower (`testAll` ~1.5 minutes instead of ~0.5). The fast edit-test loop; does not touch the production build.
 #   --no-python   skip the Python tests
@@ -17,10 +18,11 @@
 # ~4.5 minutes & `testAll` ~7.5 minutes; compiled, they take ~5 seconds & ~1 minute, & everything here runs in parallel.
 # (The interpreted commands in README.md still work, & need no build; use them to iterate on 1 test without a Cabal rebuild.)
 set -u
+DEVDIR="${GWERNNET_DEV_BUILDDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/gwernnet/dist-dev}"
 JOBS="$(nproc)"; PYTHON=1; TESTALL=1; SLOW=0; CABALFLAGS=(--enable-tests); MODE="optimized"
 while [ $# -gt 0 ]; do
     case "$1" in
-        --dev)        CABALFLAGS=(--enable-tests --disable-optimization --disable-shared --disable-executable-dynamic --disable-library-for-ghci --disable-library-profiling "--ghc-options=-O0 -ffull-laziness -j8" --builddir=dist-dev); MODE="unoptimized, dist-dev/" ;;
+        --dev)        CABALFLAGS=(--enable-tests --disable-optimization --disable-shared --disable-executable-dynamic --disable-library-for-ghci --disable-library-profiling "--ghc-options=-O0 -ffull-laziness -j8" "--builddir=$DEVDIR"); MODE="unoptimized, $DEVDIR" ;;
         --slow)       SLOW=1 ;;
         --no-python)  PYTHON=0 ;;
         --no-testall) TESTALL=0 ;;
@@ -42,10 +44,17 @@ if ! cabal build -j all "${CABALFLAGS[@]}" > "$LOGS/cabal-build.log" 2>&1; then
     echo "FAILED: cabal build (log: $LOGS/cabal-build.log)"; exit 1
 fi
 
+# Where the binaries are. (`cabal list-bin` takes ~0.6s per call, which for ~30 binaries was half the run time of an up-to-date
+# suite; so ask for 1 test-suite & 1 executable, & substitute the other names into those paths.)
+TEST_BIN_TEMPLATE="$(cabal list-bin "${CABALFLAGS[@]}" test:test-all)"
+EXE_BIN_TEMPLATE="$(cabal list-bin "${CABALFLAGS[@]}" exe:changeMetadata)"
+test_bin () { local B="${TEST_BIN_TEMPLATE//test-all/$1}";      [ -x "$B" ] || B="$(cabal list-bin "${CABALFLAGS[@]}" "test:$1")"; echo "$B"; }
+exe_bin  () { local B="${EXE_BIN_TEMPLATE//changeMetadata/$1}"; [ -x "$B" ] || B="$(cabal list-bin "${CABALFLAGS[@]}" "exe:$1")";  echo "$B"; }
+
 # 1 line per job: NAME <TAB> DIRECTORY <TAB> COMMAND
 JOBLIST="$LOGS/jobs.tsv"; : > "$JOBLIST"
 for SUITE in $(grep '^test-suite ' gwernnet.cabal | awk '{print $2}'); do
-    BIN="$(cabal list-bin "${CABALFLAGS[@]}" "test:$SUITE")"
+    BIN="$(test_bin "$SUITE")"
     if [ "$SUITE" = "thumbnail-anchor-fixture" ] || [ "$SUITE" = "blog-title-fixture" ]; then
         continue # the compiled half of a Python test, which is passed its path below
     elif [ "$SUITE" = "test-all" ]; then
@@ -62,10 +71,10 @@ if [ "$PYTHON" = 1 ]; then
             content-fixtures)            continue ;; # needs the wiki root as an argument & checks live content: run by hand
             # the same test as a Cabal test-suite above; the script only runs it through the interpreter instead:
             test_backlink_target_id|test_directory_sections|test_fallback_link_id_pipeline) continue ;;
-            test_blog_title)             ARG="$(cabal list-bin "${CABALFLAGS[@]}" test:blog-title-fixture)" ;;
-            test_thumbnail_anchors)      ARG="$(cabal list-bin "${CABALFLAGS[@]}" test:thumbnail-anchor-fixture)" ;;
-            test_change_metadata_cli)    ARG="$(cabal list-bin "${CABALFLAGS[@]}" exe:changeMetadata)" ;;
-            test_generate_backlinks_cli) ARG="$(cabal list-bin "${CABALFLAGS[@]}" exe:generateBacklinks)" ;;
+            test_blog_title)             ARG="$(test_bin blog-title-fixture)" ;;
+            test_thumbnail_anchors)      ARG="$(test_bin thumbnail-anchor-fixture)" ;;
+            test_change_metadata_cli)    ARG="$(exe_bin changeMetadata)" ;;
+            test_generate_backlinks_cli) ARG="$(exe_bin generateBacklinks)" ;;
             *)                           ARG="" ;;
         esac
         printf '%s\t%s\t%s\n' "py:$NAME" "$STATIC" "python3 -B build/test/$NAME.py $ARG" >> "$JOBLIST"

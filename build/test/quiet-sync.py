@@ -5,6 +5,7 @@ Uses a fake compiler, so GHC and site content are unnecessary. Quiet on success;
 --verbose prints a summary, and --root selects another static checkout.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -78,36 +79,44 @@ sys.exit({'success': 0, 'warning': 0, 'assertion': 7, 'compiler': 8}[mode])
             path = here / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
-        log = here / 'compiler.jsonl'
-        environment = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'],
-                           QUIET_SYNC_LOG=str(log), ELAPSED_MIN='999999')
+        environment = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'], ELAPSED_MIN='999999')
         prelude = 'set -e\n' + wrap + '\nred () { printf "%s\\n" "$*"; }\n'
-        for command, label in executions + typechecks:
+
+        # 1 case = 1 shell running 1 production command against the fake compiler, with its own compiler log,
+        # so that the ~180 cases can run concurrently.
+        def case(arguments):
+            number, command, label, mode, status, wrapped = arguments
             compilation = '-fno-code' in command
-            for mode, status in [('success', 0), ('warning', 0), ('assertion', 7), ('compiler', 8)]:
-                for wrapped in ([True] if compilation else [False, True]):
-                    log.write_text('')
-                    invocation = 'wrap λ ' + shlex.quote(label) if wrapped else 'λ'
-                    result = subprocess.run(['bash', '-c', prelude + command + '\n' + invocation],
-                                            cwd=here, env=dict(environment, QUIET_SYNC_MODE=mode),
-                                            text=True, capture_output=True, check=False)
-                    diagnostic = '' if mode == 'success' else 'diagnostic-' + mode + '\n'
-                    if compilation:
-                        diagnostic *= len(fixtures)
-                    stdout = (f'Begin: {label}\n{diagnostic}End: {label}\n' if diagnostic else '') if wrapped else (
-                        diagnostic if mode == 'assertion' else '')
-                    stderr = '' if wrapped or mode == 'assertion' else diagnostic
-                    require((result.returncode, result.stdout, result.stderr) ==
-                            (0 if wrapped else status, stdout, stderr),
-                            f'{label} ({mode}, wrapped={wrapped}): '
-                            f'exit={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}')
-                    calls = [json.loads(line) for line in log.read_text().splitlines()]
-                    if compilation:
-                        found = [str(Path('static/build') / next(arg for arg in call if arg.endswith('.hs')))
-                                 for call in calls]
-                        require(sorted(found) == sorted(fixtures), f'Typecheck discovery mismatch: {found!r}')
-                    else:
-                        require(len(calls) == 1, f'{label}: expected one compiler invocation')
+            log = here / f'compiler-{number}.jsonl'
+            log.write_text('')
+            invocation = 'wrap λ ' + shlex.quote(label) if wrapped else 'λ'
+            result = subprocess.run(['bash', '-c', prelude + command + '\n' + invocation],
+                                    cwd=here, env=dict(environment, QUIET_SYNC_MODE=mode, QUIET_SYNC_LOG=str(log)),
+                                    text=True, capture_output=True, check=False)
+            diagnostic = '' if mode == 'success' else 'diagnostic-' + mode + '\n'
+            if compilation:
+                diagnostic *= len(fixtures)
+            stdout = (f'Begin: {label}\n{diagnostic}End: {label}\n' if diagnostic else '') if wrapped else (
+                diagnostic if mode == 'assertion' else '')
+            stderr = '' if wrapped or mode == 'assertion' else diagnostic
+            require((result.returncode, result.stdout, result.stderr) ==
+                    (0 if wrapped else status, stdout, stderr),
+                    f'{label} ({mode}, wrapped={wrapped}): '
+                    f'exit={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}')
+            calls = [json.loads(line) for line in log.read_text().splitlines()]
+            if compilation:
+                found = [str(Path('static/build') / next(arg for arg in call if arg.endswith('.hs')))
+                         for call in calls]
+                require(sorted(found) == sorted(fixtures), f'Typecheck discovery mismatch: {found!r}')
+            else:
+                require(len(calls) == 1, f'{label}: expected one compiler invocation')
+
+        cases = [(command, label, mode, status, wrapped)
+                 for command, label in executions + typechecks
+                 for mode, status in [('success', 0), ('warning', 0), ('assertion', 7), ('compiler', 8)]
+                 for wrapped in ([True] if '-fno-code' in command else [False, True])]
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+            list(pool.map(case, [(number,) + c for number, c in enumerate(cases)]))  # re-raises the first failure
     return len(executions), len(fixtures)
 
 
