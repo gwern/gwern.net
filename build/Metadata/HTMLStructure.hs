@@ -1,11 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
--- Narrow structural repairs before Pandoc consumes annotation HTML.
-module Metadata.HTMLStructure (closeFigureCaptions) where
+-- Check and repair annotation HTML before Pandoc consumes it.
+module Metadata.HTMLStructure (closeFigureCaptions, invalidURLAttributes) where
 
-import Data.Char (toLower)
-import qualified Data.Text as T (map, pack, take, unpack, Text)
-import Text.HTML.TagSoup (Tag(..), ParseOptions(..), parseOptions, parseTagsOptions)
+import Data.Char (isControl, isSpace, toLower)
+import qualified Data.Text as T (any, isInfixOf, map, pack, take, toLower, unpack, Text)
+import Text.HTML.TagSoup (Tag(..), ParseOptions(..), parseOptions, parseTags, parseTagsOptions)
 import Utils (isHTMLVoidTag)
+
+-- Inspect URL attributes before Pandoc can escape them. An HTML character
+-- reference for whitespace still decodes to whitespace in the URL.
+invalidURLAttributes :: T.Text -> [(T.Text, T.Text)]
+invalidURLAttributes html
+  | not ("<" `T.isInfixOf` html) = []
+  | otherwise =
+      [ (key, value)
+      | TagOpen _ attrs <- parseTags html
+      , (key, value) <- attrs
+      , T.toLower key `elem` ["href", "src", "poster", "cite", "action", "formaction",
+                             "data-url-original", "data-url-archive", "data-url-iframe", "data-href-mobile"]
+      , T.any (\c -> isSpace c || isControl c || c == '<' || c == '>' || c == '"') value
+      ]
 
 -- A caption is the sole remaining child at these figure end tags. Add its
 -- missing closer without reserializing any original HTML. Do not guess at

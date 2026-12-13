@@ -51,6 +51,7 @@ import LinkLive (linkLive, alreadyLive, linkLiveString)
 import LinkMetadataTypes (Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
 import Query (extractLinksInlines)
 import Tags (listTagsAll, tagsToLinksSpan)
+import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced) -- authorsInitialize,
 import Metadata.Date (dateTruncateBad, isDate)
 import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
@@ -325,6 +326,14 @@ readLinkMetadataAndCheck = do
                                           )
                                    urlsFinal
              unless (null brokenUrlsFinal) $ error $ "GTX: Broken URLs: " ++ show brokenUrlsFinal
+
+             let badAttributes = [ (url, attribute, value)
+                                 | (url,(title',author',_,_,_,_,abst)) <- finalL
+                                 , field <- [title', author', abst]
+                                 , (attribute, value) <- invalidURLAttributes field ]
+             unless (null badAttributes) $ error $
+               "GTX: Invalid HTML URL. Remove markup and percent-encode whitespace (space = %20), controls and double quotes. " ++
+               "(annotation, attribute, URL): " ++ ppShow badAttributes
 
              let balancedQuotes = filter (\(_,(_,_,_,_,_,_,abst)) -> let count = T.length $ T.filter (=='"') abst in
                                              count > 0 && (count `mod` 2 == 1) ) finalL

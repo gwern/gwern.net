@@ -6,6 +6,7 @@ import qualified Data.Text as T
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Text.Pandoc
 import Text.Pandoc.Walk (query)
+import Metadata.HTMLStructure (invalidURLAttributes)
 import Utils (markdownExtensions, balancedHTMLFragment, isHTMLVoidTag, parseRawAllClean,
               parseRawAllCleanAndInline, safeHtmlWriterOptions, toMarkdownFromHTML, wrapInParagraphs)
 
@@ -26,6 +27,18 @@ count tag = length . filter (== TagClose tag)
 
 main :: IO ()
 main = do
+  assert "URL whitespace is detected in quoted attributes" $
+    invalidURLAttributes "<a href=\"https://example.org/A B.pdf#page=15\"><img SRC='/a\tb'></a>" ==
+      [("href", "https://example.org/A B.pdf#page=15"), ("SRC", "/a\tb")]
+  assert "character references cannot hide whitespace in URLs" $
+    invalidURLAttributes "<a href='/a&#32;b' data-url-original='/c\nd'>text</a>" ==
+      [("href", "/a b"), ("data-url-original", "/c\nd")]
+  assert "emphasis belongs in link text, never inside an href" $
+    invalidURLAttributes "<a href='/wiki/<em>N</em>-back'>N-back</a>" ==
+      [("href", "/wiki/<em>N</em>-back")]
+  assert "escaped URLs, prose and multiple srcset candidates are allowed" $
+    null $ invalidURLAttributes "<!-- <a href='/x y'> --><a title='two words' href='/A%20B.pdf#page=15'>A B</a><img srcset='/a 1x, /b 2x'>"
+
   assert "void names are case insensitive" (all isHTMLVoidTag (["col", "IMG", "source", "wbr"] :: [T.Text]))
   assert "ordinary elements aren't void" (not $ isHTMLVoidTag ("figure" :: String))
   assert "balanced fragment with void child" (balancedHTMLFragment "<figure><IMG src='x'><figcaption>Caption</figcaption></figure>")
