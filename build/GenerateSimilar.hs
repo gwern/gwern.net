@@ -888,7 +888,10 @@ topKToList (TopK _ xs _) = xs
 
 insertTopK :: Int -> (Path, Double) -> TopK -> TopK
 insertTopK !k !x tk@(TopK !len !xs !worst)
-  | k <= 0 = tk
+  | k <= 0 = emptyTopK
+  -- An accumulator built under a larger limit is cut down first: otherwise a candidate which loses left it
+  -- untouched, with more than `k` hits. (Production scans use 1 fixed limit, so this is only a guard.)
+  | len > k = let kept = take k xs in insertTopK k x (TopK k kept (lastMaybe kept))
   | len >= k
   , Just w <- worst
   , compareNeighbor x w /= LT = tk
@@ -1684,6 +1687,14 @@ generateSimilarTest =
          insertTopK 2 (toyB, 2.0)
          emptyTopK)
       == [(toyA, 1.0), (toyB, 2.0)])
+
+  , ("TopK keeps at most 𝑘 when the limit is lowered & the new candidate loses",
+      map (\k -> topKToList (insertTopK k (toyC, 9.0) $ insertTopK 3 (toyC, 3.0) $ insertTopK 3 (toyA, 1.0) $ insertTopK 3 (toyB, 2.0) emptyTopK)) [3, 2, 1, 0, -1]
+      == [[(toyA, 1.0), (toyB, 2.0), (toyC, 3.0)], [(toyA, 1.0), (toyB, 2.0)], [(toyA, 1.0)], [], []])
+
+  , ("TopK keeps at most 𝑘 when the limit is lowered & the new candidate wins",
+      topKToList (insertTopK 2 (toyC, 0.5) $ insertTopK 3 (toyC, 3.0) $ insertTopK 3 (toyA, 1.0) $ insertTopK 3 (toyB, 2.0) emptyTopK)
+      == [(toyC, 0.5), (toyA, 1.0)])
 
   , ("TopK tie-breaks deterministically by path",
       topKToList
