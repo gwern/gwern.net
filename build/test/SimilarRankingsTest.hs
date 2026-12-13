@@ -8,6 +8,8 @@ import qualified Data.ByteString.Char8 as BSC
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Data.List (sort)
+import qualified Data.Set as S
+import Text.Show.Pretty (ppShow)
 import System.Directory (createDirectory, createDirectoryIfMissing, doesFileExist, getModificationTime, listDirectory, withCurrentDirectory)
 import System.Exit (ExitCode(ExitSuccess))
 import System.Posix.Process (ProcessStatus(Exited), forkProcess, getProcessStatus)
@@ -162,6 +164,27 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   check "concurrent seriation worker failed" (all (== Just (Exited ExitSuccess)) statuses)
   cache <- readSeriationCache
   check "lost a concurrent seriation update" (cache == M.fromList [(T.pack k,[T.pack k]) | k <- keys])
+  let store k ps = storeSeriation (T.pack k) (map T.pack ps)
+      rows = M.fromList . map (\(k,ps) -> (T.pack k, map T.pack ps))
+  -- This process then appends twice more (the 2nd time without the file having changed under it), & never replaces an entry:
+  _ <- store "13" ["a \"quoted\"\npath"]
+  _ <- store "14" []
+  kept <- store "13" ["replacement"]
+  check "an existing seriation was replaced" (kept == [T.pack "a \"quoted\"\npath"])
+  cache' <- readSeriationCache
+  check "lost an appended seriation" (cache' == rows ([(k,[k]) | k <- keys] ++ [("13",["a \"quoted\"\npath"]), ("14",[])]))
+  onDisk <- readFile "metadata/listsortedmagic.hs"
+  check "seriation cache is not 1 row per line" (length (lines onDisk) == 1 + 14 && head (lines onDisk) == "SeriationCacheV3")
+  -- A V2 cache (1 pretty-printed list) is read, & converted when next stored to; a V1 cache is ignored & replaced:
+  writeFile "metadata/listsortedmagic.hs" ("SeriationCacheV2\n" ++ ppShow [("old" :: String, ["/x" :: String, "/y"])])
+  _ <- store "new" ["/z"]
+  migrated <- readSeriationCache
+  check "V2 seriation cache was not migrated" (migrated == rows [("old",["/x","/y"]), ("new",["/z"])])
+  writeFile "metadata/listsortedmagic.hs" (ppShow [(S.fromList ["/x" :: String, "/y"], ["/y" :: String, "/x"])])
+  ignored <- readSeriationCache
+  _ <- store "fresh" ["/q"]
+  replaced <- readSeriationCache
+  check "V1 seriation cache was not ignored & replaced" (M.null ignored && replaced == rows [("fresh",["/q"])])
   let directory = "metadata/annotation/similar"
       path i = "/test/" ++ show (i :: Int)
       base = map path [0..24]

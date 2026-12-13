@@ -363,9 +363,9 @@ module GenerateSimilar where
 import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walk)
 
-import qualified Data.Text as T (Text, append, head, intercalate, isPrefixOf, length, lines, null, pack, strip, take, uncons, unlines, unpack, unwords, replace)
+import qualified Data.Text as T (Text, append, concat, head, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, uncons, unlines, unpack, unwords, replace)
 import qualified Data.Text.Encoding as TE (decodeLatin1)
-import qualified Data.Text.IO as TIO (hPutStr, readFile)
+import qualified Data.Text.IO as TIO (appendFile, hPutStr, readFile)
 
 import Control.Monad (foldM)
 import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
@@ -375,26 +375,30 @@ import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Binary as DB (Binary, decodeOrFail, encode)
 import qualified Data.ByteString.Lazy as BL (ByteString, readFile, stripPrefix, writeFile)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import Data.List (foldl', intercalate, sort, sortBy, sortOn, stripPrefix)
-import qualified Data.Map.Strict as M (null, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
-import Data.Maybe (catMaybes, fromJust, isNothing, mapMaybe)
+import Data.List (foldl', intercalate, sort, sortBy, sortOn)
+import qualified Data.Map.Strict as M (null, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import Data.Maybe (catMaybes, fromJust, fromMaybe, isJust, isNothing, mapMaybe)
+import Data.Time.Clock (UTCTime)
 import Data.Ord (Down(..))
 import qualified Data.Set as S (fromList, member, notMember, Set, union)
 import qualified Data.Vector as V (empty, foldl', fromList, imap, length, null, toList, (!), Vector)
 import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
 import Network.HTTP (urlEncode)
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
-import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile, renameFile)
+import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute, removeFile, renameFile)
 import System.Exit (ExitCode(ExitFailure))
 import System.FilePath (takeBaseName, (</>))
 import System.IO (IOMode(AppendMode), hClose, withFile)
 import System.IO.Temp (emptySystemTempFile, withTempFile)
+import System.IO.Unsafe (unsafePerformIO)
 import Text.Read (readMaybe)
 import Text.Show.Pretty (ppShow)
 
 import Data.FileStore.Utils (runShellCommand)
 import System.GlobalLock as GL (lock)
 
+import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word)
 import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLink)
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
@@ -1214,8 +1218,10 @@ readListName = do
   if not exists
     then return M.empty
     else do
-      ls <- fmap T.unpack $ TIO.readFile p
-      return $ if ls == "" then M.empty else M.fromList $ validateListName (read ls :: [([Path], T.Text)])
+      ls <- TIO.readFile p
+      -- (`ShowParser`: `read` took minutes & gigabytes on this ~60MB file; it remains the fallback for any other layout)
+      return $ if T.null ls then M.empty else M.fromList $ validateListName $
+        fromMaybe (read (T.unpack ls) :: [([Path], T.Text)]) (SP.parseAll (SP.list (SP.pair (SP.list SP.string) SP.string)) ls) -- OK: `read` is a `String` API
  where
   validateListName :: [([Path], T.Text)] -> [([Path], T.Text)]
   validateListName l =
@@ -1253,41 +1259,85 @@ seriationInputs index seed paths = (key, local)
   key = sha256 [(p, snd <$> entry) | (p,entry) <- found]
   local = [e | (_,Just (e,_)) <- found]
 
-seriationVersion :: String
-seriationVersion = "SeriationCacheV2\n"
+-- The seriation cache, metadata/listsortedmagic.hs: the current format (V3) is a header line, then 1 `show`n `(key, paths)` per line.
+-- It is append-only, because a tag-directory run stores thousands of new seriations: V2 (the header, then 1 pretty-printed list)
+-- re-read & rewrote the whole cache, ~100MB+ when full, for every single one of them. Still read: V2.
+-- Recognized & ignored: V1 (no header; keyed by the unordered set of paths, so it has no safe hits to migrate).
+seriationVersion, seriationVersionV2 :: T.Text
+seriationVersion   = "SeriationCacheV3\n"
+seriationVersionV2 = "SeriationCacheV2\n"
 
-decodeListSortedMagic :: String -> ListSortedMagic
-decodeListSortedMagic "" = M.empty
-decodeListSortedMagic ls = case stripPrefix seriationVersion ls of
-  Just rows -> M.fromList (read rows)
-  Nothing -> case readMaybe ls :: Maybe [(S.Set Path, [Path])] of
-    Just _ -> M.empty -- v1 stored only the unordered set. No safe hits to migrate.
-    Nothing -> error "GenerateSimilar.readListSortedMagic: unrecognized cache format"
+decodeListSortedMagic :: T.Text -> ListSortedMagic
+decodeListSortedMagic ls
+  | T.null ls = M.empty
+  -- 1 entry per line; the first entry for a key wins (as `storeSeriation` never replaces one); a torn final line is skipped:
+  | Just rows <- T.stripPrefix seriationVersion ls   = M.fromListWith (\_ old -> old) $ mapMaybe (SP.parseAll seriationRow) (T.lines rows)
+  | Just rows <- T.stripPrefix seriationVersionV2 ls = M.fromList $ fromMaybe (read (T.unpack rows)) (SP.parseAll (SP.list seriationRow) rows) -- OK: `read` is a `String` API
+  -- V1 begins `[ ( fromList [`: recognize it by that, instead of `read`ing all of a 200MB file to learn that it is of no use:
+  | isJust (SP.word "fromList" =<< SP.symbol '(' =<< SP.symbol '[' ls) = M.empty
+  | otherwise = case readMaybe (T.unpack ls) :: Maybe [(S.Set Path, [Path])] of -- OK: `read` is a `String` API
+      Just _  -> M.empty
+      Nothing -> error "GenerateSimilar.readListSortedMagic: unrecognized cache format"
+  where seriationRow = SP.pair SP.string (SP.list SP.string)
 
 readListSortedMagic :: IO ListSortedMagic
 readListSortedMagic = CM.cd >> readSeriationCache
 
 -- Relative to the site's root. Keep paths relative here so independent
 -- processes can exercise the real read/merge/replace protocol in a fixture.
+seriationCachePath :: FilePath
+seriationCachePath = "metadata/listsortedmagic.hs"
+
+-- What this process last saw of the cache file: (absolute path, size, modification time), whether it can be appended to
+-- (ie. is V3 & ends in a newline), & its parsed contents. While the file still matches, `storeSeriation` need not read it again.
+seriationCacheSeen :: IORef (Maybe ((FilePath, Integer, UTCTime), Bool, ListSortedMagic))
+seriationCacheSeen = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE seriationCacheSeen #-}
+
+seriationCacheStamp :: IO (Maybe (FilePath, Integer, UTCTime))
+seriationCacheStamp = do
+  exists <- doesFileExist seriationCachePath
+  if not exists then return Nothing else do
+    absolute <- makeAbsolute seriationCachePath
+    size     <- getFileSize seriationCachePath
+    modified <- getModificationTime seriationCachePath
+    return (Just (absolute, size, modified))
+
 readSeriationCache :: IO ListSortedMagic
-readSeriationCache = do
-  let p = "metadata/listsortedmagic.hs"
-  exists <- doesFileExist p
-  if exists then decodeListSortedMagic . T.unpack <$> TIO.readFile p else return M.empty
+readSeriationCache = snd <$> readSeriationCacheAppendable
+
+readSeriationCacheAppendable :: IO (Bool, ListSortedMagic)
+readSeriationCacheAppendable = do
+  stamp <- seriationCacheStamp
+  seen  <- readIORef seriationCacheSeen
+  case (stamp, seen) of
+    (Nothing, _) -> return (False, M.empty)
+    (Just now, Just (before, appendable, cache)) | now == before -> return (appendable, cache)
+    (Just now, _) -> do
+      text <- TIO.readFile seriationCachePath
+      let cache      = decodeListSortedMagic text
+          appendable = seriationVersion `T.isPrefixOf` text && "\n" `T.isSuffixOf` text
+      cache `seq` writeIORef seriationCacheSeen (Just (now, appendable, cache))
+      return (appendable, cache)
 
 storeSeriation :: T.Text -> [Path] -> IO [Path]
 storeSeriation key paths = withCacheLock $ do
   createDirectoryIfMissing True C.cacheDirectory
   withFile (C.cacheDirectory </> "seriation.lock") AppendMode $ \lockHandle -> do
     hLock lockHandle ExclusiveLock
-    cache <- readSeriationCache
+    (appendable, cache) <- readSeriationCacheAppendable
     case M.lookup key cache of
       Just cached -> return cached
-      Nothing -> withTempFile "metadata" "listsortedmagic.tmp" $ \tmp handle -> do
-        let updated = M.insert key paths cache
-        TIO.hPutStr handle (T.pack $ seriationVersion ++ ppShow (M.toList updated))
-        hClose handle
-        renameFile tmp "metadata/listsortedmagic.hs"
+      Nothing -> do
+        let row (k, ps) = T.pack (show (k, ps)) `T.append` "\n" -- OK: `show` is a `String` API
+            updated     = M.insert key paths cache
+        if appendable then TIO.appendFile seriationCachePath (row (key, paths))
+          else withTempFile "metadata" "listsortedmagic.tmp" $ \tmp handle -> do -- absent, V1/V2, or torn: write it out afresh as V3
+                 TIO.hPutStr handle (T.concat (seriationVersion : map row (M.toList updated)))
+                 hClose handle
+                 renameFile tmp seriationCachePath
+        stamp <- seriationCacheStamp
+        writeIORef seriationCacheSeen (fmap (\now -> (now, True, updated)) stamp)
         return paths
 
 sortTagByTopic :: Metadata -> T.Text -> IO [Path]
@@ -1646,9 +1696,13 @@ generateSimilarTest =
          && key [] == key (row toyQuery toyModel [1,0]))
 
   , ("legacy seriation keys are cold; current keys round-trip",
-      M.null (decodeListSortedMagic $ show [(S.fromList [toyA,toyB], [toyB,toyA])]) &&
-      decodeListSortedMagic (seriationVersion ++ show [("abc" :: String, [toyB,toyA])])
-        == M.fromList [("abc", [toyB,toyA])])
+      M.null (decodeListSortedMagic $ T.pack $ show [(S.fromList [toyA,toyB], [toyB,toyA])]) && -- OK: `show`n test fixture
+      M.null (decodeListSortedMagic $ T.pack $ ppShow [(S.fromList [toyA,toyB], [toyB,toyA])]) && -- OK: `show`n test fixture
+      decodeListSortedMagic (seriationVersionV2 `T.append` T.pack (ppShow [("abc" :: String, [toyB,toyA])])) -- OK: `show`n test fixture
+        == M.fromList [("abc", [toyB,toyA])] &&
+      -- V3: 1 row per line; the first row for a key wins; a torn final row is skipped
+      decodeListSortedMagic (seriationVersion `T.append` T.pack (unlines [show ("abc" :: String, [toyB,toyA]), show ("d\"e\n" :: String, [toyA]), show ("abc" :: String, [toyA])] ++ "(\"torn\",[\"/a")) -- OK: `show`n test fixture
+        == M.fromList [("abc", [toyB,toyA]), ("d\"e\n", [toyA])])
 
   , ("embeddings database round-trips, and the pre-#24 `String` encoding is still read (non-ASCII included)",
       let es = toyEmbedding "https://example.com/Erdős–Rényi" "modèle" [0.5, -1] : toyEmbeddings

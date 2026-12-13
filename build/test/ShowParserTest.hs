@@ -2,7 +2,7 @@
 -- | `ShowParser`: the fast parsers of metadata/backlinks.hs & metadata/archive.hs must agree with `Read` wherever they answer,
 -- & must decline (`Nothing`, so that the caller falls back to `Read`) rather than guess. Quiet on success.
 -- With `GWERNNET_SHOWPARSER_LIVE=1`, also compares both parsers with `readMaybe` on the live databases (run from static/;
--- slow, because `readMaybe` is: ~20s).
+-- slow, because `readMaybe` is: ~1 minute & ~10GB).
 module Main (main) where
 
 import Control.Monad (forM_, unless, when)
@@ -16,6 +16,7 @@ import Text.Show.Pretty (ppShow)
 import LinkArchive (parseArchiveMetadataText)
 import LinkBacklink (parseBacklinksText)
 import LinkMetadataTypes (ArchiveMetadataList)
+import ShowParser (parseAll, list, pair, string)
 
 type BacklinkRows = [(T.Text,[(T.Text,[T.Text])])]
 
@@ -47,4 +48,7 @@ main = do
     check "live backlinks.hs: fast parser == Read" (let fast = parseBacklinksText b in isJust fast && fast == readMaybe (T.unpack b))
     a <- TIO.readFile "../metadata/archive.hs"
     check "live archive.hs: fast parser == Read"   (let fast = parseArchiveMetadataText a in isJust fast && fast == readMaybe (T.unpack a))
-    putStrLn ("live databases agree: " ++ show (fmap length (parseBacklinksText b), fmap length (parseArchiveMetadataText a)))
+    l <- TIO.readFile "../metadata/listname.hs" -- (as `GenerateSimilar.readListName` parses it)
+    let names = parseAll (list (pair (list string) string)) l
+    check "live listname.hs: fast parser == Read"  (isJust names && names == readMaybe (T.unpack l))
+    putStrLn ("live databases agree: " ++ show (fmap length (parseBacklinksText b), fmap length (parseArchiveMetadataText a), fmap length names))
