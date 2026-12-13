@@ -16,7 +16,7 @@ import System.FilePath (takeDirectory, takeExtension, (</>))
 import System.IO (stderr, hPutStr)
 import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
+import qualified Data.Text as T (chunksOf, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import Data.FileStore.Utils (runShellCommand)
@@ -984,23 +984,24 @@ repeated xs = M.keys $ M.filter (> (1::Int)) $ M.fromListWith (+) [(x,1) | x <- 
 -- eg. 'calculateDateSpan "1939-09-01" "1945-05-08"' → 2077
 -- or 'calculateDateSpan "1939-09" "1945-05"' → 2070 (where the day is assumed to be the first of the month)
 -- or mixed, 'calculateDateSpan "1939-09" "1945-05-02"' → 2071
-calculateDateSpan :: String -> String -> Int
+calculateDateSpan :: T.Text -> T.Text -> Int
 calculateDateSpan start end =
     let startDate = parseDate start
         endDate = parseDate end
     in calculateDays startDate endDate
 
-parseDate :: String -> Day
-parseDate dateStr
-  | length dateStr < 4 || length dateStr > 10 = error $ "Utils.parseDate: passed invalid date which is not YYYY-MM(-DD)? Was " ++ dateStr
+parseDate :: T.Text -> Day
+parseDate date
+  | T.length date < 4 || T.length date > 10 = error $ "Utils.parseDate: passed invalid date which is not YYYY-MM(-DD)? Was " ++ dateStr
   | otherwise =
     case parseTimeM True defaultTimeLocale "%Y-%m-%d" dateStr of -- 'YYYY-MM-DD'
-        Just date -> date
+        Just day -> day
         Nothing -> case parseTimeM True defaultTimeLocale "%Y-%m" (take 7 dateStr) of -- retry as 'YYYY-MM-?'
-            Just date -> date
+            Just day -> day
             Nothing -> case parseTimeM True defaultTimeLocale "%Y" (take 4 dateStr) of -- retry as 'YYYY?'
-                         Just date -> date
-                         Nothing   -> error $ "Utils.parseDate: Invalid date format (could not be parsed as YYYY-MM-DD, YYYY-MM, or YYYY): " ++ dateStr
+                         Just day -> day
+                         Nothing  -> error $ "Utils.parseDate: Invalid date format (could not be parsed as YYYY-MM-DD, YYYY-MM, or YYYY): " ++ dateStr
+  where dateStr = T.unpack date -- OK: `Data.Time`'s parser takes a `String`
 
 calculateDays :: Day -> Day -> Int
 calculateDays start end = fromInteger $ succ $ diffDays end start  -- succ to make it inclusive
@@ -1019,25 +1020,21 @@ getMostRecentlyModifiedDir dir = do
       mostRecent = if null timestamps then (0::Integer) else maximum timestamps
   return (show mostRecent)
 
-formatIntWithCommas :: Int -> String
-formatIntWithCommas = reverse . intercalate "," . chunksOf 3 . reverse . show
- where
-   chunksOf :: Int -> [a] -> [[a]]
-   chunksOf _ [] = []
-   chunksOf n xs = take n xs : chunksOf n (drop n xs)
+formatIntWithCommas :: Int -> T.Text
+formatIntWithCommas = T.reverse . T.intercalate "," . T.chunksOf 3 . T.reverse . tshow
 
 -- Format an Int number of days by days/months/years.
 -- unit-tests: `[(d,e,formatDaysInLargestUnit d) | (d,e) <- [(0, "0d"),(1, "1d"),(29, "29d"),(30, "30d"),(31, "1m"),(45, "1m"),(46, "1m"),(47, "2m"),(59, "2m"),(60, "2m"),(61, "2m"),(89, "3m"),(90, "3m"),(91, "3m"),(180, "6m"),(364, "12m"),(365, "1y"),(366, "1y"),(400, "1y"),(730, "2y"),(1095, "3y"),(3652, "10y")], formatDaysInLargestUnit d /= e]`
-formatDaysInLargestUnit :: Int -> String
+formatDaysInLargestUnit :: Int -> T.Text
 formatDaysInLargestUnit days
     | days < 0   = error $ "Utils.formatDaysInLargestUnit: passed a negative number of days, which is nonsensical? Was: " ++ show days
-    | days < 31  = show days ++ "d"
+    | days < 31  = tshow days <> "d"
     | days < 365 = let
                      monthsFloat = (fromIntegral days * 12 :: Double) / 365.25
                      months      = max 1 (floor (monthsFloat + 0.48)) :: Int
-                   in  show months ++ "m"
+                   in  tshow months <> "m"
     | otherwise  = let years = days `div` 365
-                   in  show years ++ "y"
+                   in  tshow years <> "y"
 
 -- defined here and used elsewhere in Utils, but re-exported from Inflation to avoid circular dependencies
 isInflationURL :: T.Text -> Bool

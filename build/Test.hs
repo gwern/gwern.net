@@ -361,7 +361,7 @@ stringConversionBaseline =
   , ("static/build/LinkMetadata.hs", 42)
   , ("static/build/LinkMetadataTypes.hs", 1)
   , ("static/build/Metadata/Author.hs", 15)
-  , ("static/build/Metadata/Date.hs", 22)
+  , ("static/build/Metadata/Date.hs", 9)
   , ("static/build/Metadata/Edit.hs", 6)
   , ("static/build/Metadata/Format.hs", 2)
   , ("static/build/Metadata/HTML.hs", 2)

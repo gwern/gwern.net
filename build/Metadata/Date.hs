@@ -13,7 +13,8 @@ import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit)
+import Utils (sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
+import qualified Data.Text.Read as TR (decimal)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
 
@@ -118,7 +119,7 @@ dateRangeDurationRaw todayYear x s =
  in if not (T.any (\c -> c == '1' || c == '2') s) then x else -- fast path: all 3 regexps need a year, `[12][0-9][0-9][0-9]`; most words have none, & the capture-group regexp engine is slow
     if '$' `T.elem` s then x else -- HACK: patch over the regexps not doing a full job of excluding comma-less currencies
   case singleYearMatch of
-   (prefix,_,suffix,[before,year,after]) -> let oldYearInt = read (T.unpack year) :: Int
+   (prefix,_,suffix,[before,year,after]) -> let oldYearInt = readYear year
                                           in if oldYearInt < C.minDateFirst then x else
                                           Span nullAttr [dateRangeDuration todayYear $ Str (prefix `T.append` before),
                                                      dateDurationSingle todayYear oldYearInt,
@@ -126,22 +127,20 @@ dateRangeDurationRaw todayYear x s =
    _ -> case dateMatch of
          (_,_,_,[]) -> x
          (prefix,_,suffix,[before,dateFirst,_,_separator,dateSecond,_,after]) ->
-           let dateFirstS  = take 4 $ T.unpack dateFirst -- 'YYYY-MM-DD' → 'YYYY'
-               dateSecondS = take 4 $ T.unpack dateSecond
-               dateLongP     = T.length dateFirst > 4 && T.length dateSecond > 4 -- is full date-pair?
+           let dateLongP     = T.length dateFirst > 4 && T.length dateSecond > 4 -- is full date-pair?
                datesValid    = isDate dateFirst && isDate dateSecond
-               dateRangeDaysInt = calculateDateSpan (T.unpack dateFirst) (T.unpack dateSecond) -- eg. '170' days
+               dateRangeDaysInt = calculateDateSpan dateFirst dateSecond -- eg. '170' days
                dateRangeDays = formatIntWithCommas dateRangeDaysInt -- eg. '1,000 days'
-               dateRangeDaysRounded = T.pack $ formatDaysInLargestUnit $ calculateDateSpan (T.unpack dateFirst) (T.unpack dateSecond) -- eg. '9' → "9d" '170' -> "6m" (6 months)
-               dateFirstInt  = read dateFirstS :: Int
-               dateSecondInt = read dateSecondS :: Int
+               dateRangeDaysRounded = formatDaysInLargestUnit dateRangeDaysInt -- eg. '9' → "9d" '170' -> "6m" (6 months)
+               dateFirstInt  = readYear (T.take 4 dateFirst) -- 'YYYY-MM-DD' → 'YYYY'
+               dateSecondInt = readYear (T.take 4 dateSecond)
                dateRangeInt  = dateSecondInt - dateFirstInt
-               dateRangeT    = T.pack $ formatIntWithCommas dateRangeInt
+               dateRangeT    = formatIntWithCommas dateRangeInt
                dateDuration  = todayYear - dateSecondInt
-               dateDurationT = T.pack $ show dateDuration
+               dateDurationT = tshow dateDuration
                description   = T.concat ["The date range ", dateFirst, "–", dateSecond, " lasted",
                                           if dateRangeInt == 0 || dateRangeDaysInt<365 then "" else " "`T.append`dateRangeT `T.append` (if dateRangeInt == 1 then " year" else " years"),
-                                          T.pack (if not dateLongP then "" else (if dateRangeDaysInt < 365 then " " ++ dateRangeDays ++ " days" else " (" ++ dateRangeDays ++ " days)")),
+                                          if not dateLongP then "" else (if dateRangeDaysInt < 365 then " " <> dateRangeDays <> " days" else " (" <> dateRangeDays <> " days)"),
                                          if dateDuration < 2 then "." else T.concat [", ending ", dateDurationT, " years ago."]
                                         ]
                rangeP    = (dateFirst == dateSecond || dateRangeInt < C.minRange)
@@ -165,13 +164,19 @@ dateRangeDurationRaw todayYear x s =
                    if T.null after && T.null suffix then [] else [dateRangeDuration todayYear $ Str (after `T.append` suffix)]
          z -> error $ "Typography:dateRangeDuration: dateRangeRegex matched an unexpected number of results: " ++ show z
 
+-- the digits of a year matched by one of the regexps above (like `read`, an error on anything else)
+readYear :: T.Text -> Int
+readYear t = case TR.decimal t of
+               Right (year, "") -> year
+               _ -> error $ "Metadata.Date.readYear: not a year: " ++ show t
+
 dateDurationSingle :: Int -> Int -> Inline
 -- dateDurationSingle todayYear "" = error $ "Typography.dateDurationSingle: passed an empty string year to update, with current year " ++ show todayYear
 dateDurationSingle todayYear oldYear
   | todayYear < C.minDateFirst    = error $ "Typography.dateDurationSingle: passed an absurdly old 'current' date: " ++ show todayYear ++ "; intended to update old year " ++ show todayYear
-  | otherwise = let oldYearT = T.pack $ show oldYear
+  | otherwise = let oldYearT = tshow oldYear
                     yearsSince  = todayYear - oldYear
-                    yearsSinceT = T.pack $ formatIntWithCommas yearsSince
+                    yearsSinceT = formatIntWithCommas yearsSince
                 in
                   if yearsSince < C.minDuration || oldYear < C.minDateFirst then Str oldYearT else
                     Span ("", ["date-range"], []) [Str oldYearT,
