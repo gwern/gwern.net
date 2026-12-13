@@ -36,6 +36,9 @@ main = do
   assert "emphasis belongs in link text, never inside an href" $
     invalidURLAttributes "<a href='/wiki/<em>N</em>-back'>N-back</a>" ==
       [("href", "/wiki/<em>N</em>-back")]
+  assert "encoded markup is also rejected in a URL attribute" $
+    invalidURLAttributes "<a href='/article/%3Cem%3Ep%3C/em%3E'>p</a>" ==
+      [("href", "/article/%3Cem%3Ep%3C/em%3E")]
   assert "escaped URLs, prose and multiple srcset candidates are allowed" $
     null $ invalidURLAttributes "<!-- <a href='/x y'> --><a title='two words' href='/A%20B.pdf#page=15'>A B</a><img srcset='/a 1x, /b 2x'>"
 

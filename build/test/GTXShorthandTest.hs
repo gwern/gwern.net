@@ -5,7 +5,7 @@ import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
 import qualified Data.Text as T
-import GTX (parseGTX)
+import GTX (parseGTX, validateGTXPaths)
 
 -- Demand the dictionary from an actual record. Forcing only the outer tuple would
 -- miss the original unevaluated validation bindings.
@@ -16,6 +16,16 @@ readField field = case parseGTX $ T.unlines ["---", "/test-record", "", "", "", 
 
 main :: IO ()
 main = do
+  let checkKey key = validateGTXPaths "sample.gtx" $
+        parseGTX $ T.unlines ["---", key, "", "", "", "", "", "tag"]
+  forM_ ["/a b", "/tab\there", "/space\xA0", "/control\x7f", "/quote\"", "/a<b", "/a>b",
+         "/<em>p</em>", "/%3Cem%3Ep%3C/em%3E", "/%3cem%3ep%3c%2fem%3e", "/trailing "] $ \key -> do
+    result <- try (checkKey key) :: IO (Either ErrorCall ())
+    case result of
+      Left e | "sample.gtx" `isInfixOf` displayException e -> pure ()
+      _ -> error $ "Expected invalid URL key: " ++ show key
+  mapM_ checkKey ["/a%20b#page=15", "/a%22b", "/x_n_y", "/O'Brien", "/%3C3", "/?q=%3C%3D%3E"]
+
   let doi = "10.1234/foo"
       ident = "author-2024"
       both = [("doi", doi), ("id", ident)]

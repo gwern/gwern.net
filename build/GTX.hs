@@ -103,7 +103,6 @@ One alternative I didn’t explore too thoroughly was the idea of writing each a
 {-# LANGUAGE OverloadedStrings #-}
 module GTX where
 
-import Data.Char (isSpace)
 import Data.Containers.ListUtils (nubOrd)
 import Control.DeepSeq (NFData, force)
 import GHC.Conc (par, pseq)
@@ -113,7 +112,7 @@ import Data.Maybe (fromMaybe)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (drop, filter, replace, head, last, lines, null, splitOn, pack, strip, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (drop, replace, head, last, lines, null, splitOn, pack, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 
 import Text.Show.Pretty (ppShow)
@@ -123,6 +122,7 @@ import qualified Config.Misc as C (cd, root, todayDayString, yesterdayDayString,
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
 import Metadata.Edit (parseNakedKV)
+import Metadata.HTMLStructure (invalidURL)
 import ShowParser (parseAll, list, pair, string)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
@@ -163,31 +163,31 @@ readGTXSlow path = do C.cd
                       -- The per-entry cleanup is pure, independent & ~20× the cost of parsing, so evaluate it in parallel chunks
                       -- (a no-op unless the executable is linked `-threaded` & run with `+RTS -N`). NOTE: this forces every field
                       -- now, so an `error` in any entry's cleanup fires at read time rather than when (if ever) the field is used.
-                      results <- fmap (parChunksDeep 256 . map (postprocessing allTagsSet allTags)) $ readGTX path
-                      validateGTXPaths path results
+                      raw <- readGTX path
+                      validateGTXPaths path raw
+                      let results = parChunksDeep 256 $ map (postprocessing allTagsSet allTags) raw
                       results' <- mapM fixDate results
                       validateGTXPaths path results'
                       return results'
      where postprocessing :: S.Set T.Text -> [T.Text] -> ((Path, MetadataItem) -> (Path, MetadataItem))
            postprocessing allTagsSet' allTags' (u, (t, a, d, dc, kvs, ts, s)) =
-                (stripUnicodeWhitespace u,
+                (T.replace "⁄" "/" u,
                   (reformatTitle t, authorsCanonicalize (cleanAuthors a), guessDateFromLocalSchema u d, dc, sort kvs,
                    uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts allTags' tg) $ pages2Tags u $ tag2TagsWithDefault u (T.unwords ts), s))
-           stripUnicodeWhitespace, reformatTitle :: T.Text -> T.Text
-           stripUnicodeWhitespace = T.replace "⁄" "/" . T.filter (not . isSpace)
+           reformatTitle :: T.Text -> T.Text
            reformatTitle = sed "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).
 
 validateGTXPaths :: FilePath -> MetadataList -> IO ()
 validateGTXPaths source xs =
   let badEntries =
-        [ (i, p, item)
-        | (i, (p, item)) <- zip [(1 :: Int)..] xs
-        , p `elem` ["---", "---.md", ""]
+        [ (i, p)
+        | (i, (p, _)) <- zip [(1 :: Int)..] xs
+        , p `elem` ["---", "---.md", ""] || invalidURL p
         ]
   in if null badEntries
        then return ()
        else error $
-         "GTX.validateGTXPaths: invalid entries found in " ++
+         "GTX.validateGTXPaths: invalid URL keys (record number, URL) in " ++
          source ++ ":\n" ++ ppShow badEntries
 
 fixDate :: (Path, MetadataItem) -> IO (Path, MetadataItem)
@@ -263,6 +263,8 @@ doiOrIDorKV mi s
 rewriteLinkMetadata :: MetadataList -> MetadataList -> FilePath -> IO ()
 rewriteLinkMetadata half full gtx
   = do old <- readGTXFast gtx
+       -- Validate before sorting, deduplication or the writer's whitespace trimming.
+       validateGTXPaths gtx old
        -- de-duplicate by removing anything in auto.gtx which has been promoted to full/half:
        let (halfURLs,fullURLs) = (map fst half, map fst full)
        -- NOTE: must be a Set: a list `notElem` here is O(|auto| × (|half|+|full|)) String comparisons, which was ~82% of `checkMetadata`'s runtime (17 of 21 minutes at ~45k × ~42k entries).

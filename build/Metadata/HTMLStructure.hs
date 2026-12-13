@@ -1,11 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Check and repair annotation HTML before Pandoc consumes it.
-module Metadata.HTMLStructure (closeFigureCaptions, invalidURLAttributes) where
+module Metadata.HTMLStructure (closeFigureCaptions, invalidURL, invalidURLAttributes) where
 
 import Data.Char (isControl, isSpace, toLower)
 import qualified Data.Text as T (any, isInfixOf, map, pack, take, toLower, unpack, Text)
+import Network.URI (unEscapeString)
 import Text.HTML.TagSoup (Tag(..), ParseOptions(..), parseOptions, parseTags, parseTagsOptions)
 import Utils (isHTMLVoidTag)
+
+-- Check the original URL for forbidden characters. Decode once only to look
+-- for HTML tags: escaped whitespace, quotes and comparison operators are valid.
+invalidURL :: T.Text -> Bool
+invalidURL url =
+  T.any (\c -> isSpace c || isControl c || c == '<' || c == '>' || c == '"') url ||
+  (("%3C" `T.isInfixOf` url || "%3c" `T.isInfixOf` url) &&
+   ("%3E" `T.isInfixOf` url || "%3e" `T.isInfixOf` url) &&
+   any tag (parseTags (unEscapeString (T.unpack url))))
+  where
+    tag (TagOpen _ _) = True
+    tag (TagClose _)  = True
+    tag _             = False
 
 -- Inspect URL attributes before Pandoc can escape them. An HTML character
 -- reference for whitespace still decodes to whitespace in the URL.
@@ -18,7 +32,7 @@ invalidURLAttributes html
       , (key, value) <- attrs
       , T.toLower key `elem` ["href", "src", "poster", "cite", "action", "formaction",
                              "data-url-original", "data-url-archive", "data-url-iframe", "data-href-mobile"]
-      , T.any (\c -> isSpace c || isControl c || c == '<' || c == '>' || c == '"') value
+      , invalidURL value
       ]
 
 -- A caption is the sole remaining child at these figure end tags. Add its
