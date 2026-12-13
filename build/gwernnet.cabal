@@ -276,6 +276,97 @@ test-suite similar-rankings-tests
   hs-source-dirs: test
   build-depends: gwernnet
 
+test-suite annotation-block-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: AnnotationBlockTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite annotation-of-the-day-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: AnnotationOfTheDayTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite archive-schedule-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: ArchiveScheduleTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite date-range-boundary-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: DateRangeBoundaryTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite fallback-link-id-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: FallbackLinkIDTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite figure-caption-closure-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: FigureCaptionClosureTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite figure-caption-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: FigureCaptionTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite html-paragraph-boundary-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: HTMLParagraphBoundaryTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite link-id-boundary-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: LinkIDBoundaryTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite metadata-format-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: MetadataFormatTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite raw-inline-block-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: RawInlineBlockTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite tex-logotype-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: TeXLogotypeTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite title-controls-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: TitleControlsTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
 test-suite test-all
   import: gwern-common
   type: exitcode-stdio-1.0
