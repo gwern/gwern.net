@@ -2136,103 +2136,19 @@ cleanClasses () {
     wrap λ "png2JPGQualityCheck: Converting PNGs that should have been JPGs" &
 
     bold "Running site functionality checks…"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/ArchiveScheduleTest.hs -e 'main'; }
-    wrap λ "Manual archive delay regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/AnnotationOfTheDayTest.hs -e 'main'; }
-    wrap λ "Annotation-of-the-day history regressions?"
-    # Run regressions, not just the standalone Haskell typechecks below.
-    # Ignore interactive GHCi settings (+s/+t) and keep successful checks silent;
-    # leave both output streams intact so wrap reports all diagnostics.
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/TestHost.hs -e 'TestHost.testHost'; }
-    wrap λ "Utils.host result/warning regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/FigureCaptionTest.hs -e 'main'; }
-    wrap λ "Visible figure-caption paragraph regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageHTMLTest.hs -e 'main'; }
-    wrap λ "Image HTML serialization and persisted inversion regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/ImageDimensionsTest.hs -e 'main'; }
-    wrap λ "Image dimension validation and extreme aspect-ratio regressions?"
-    λ() { python3 ./static/build/test/test_thumbnail_anchors.py; }
-    wrap λ "Thumbnail affiliation fragments and file lookup regressions?"
-    λ() { python3 ./static/build/test/range-lints.py; }
-    wrap λ "Range-lint regressions?"
-    λ() { python3 ./static/build/test/redirect-patterns.py; }
-    wrap λ "Redirect-guesser literal pattern regressions?"
+    # All the backend regression tests, compiled & in parallel: every Cabal test-suite in gwernnet.cabal (which includes the
+    # standalone `TestHost` & `TestIdentUniquefy` checks) & every Python test in static/build/test/. Interpreted 1-by-1
+    # (`ghc -e main` × 22, plus the Python tests which loaded Haskell into the interpreter), they took ~8 minutes here; this
+    # takes ~20s when the development build is up to date, & a few minutes after a change to a core module. The runner
+    # keeps its own unoptimized build outside the wiki (~/.cache/gwernnet/dist-dev), so the `cabal clean` above does not
+    # discard it. `--quiet`: no output unless something fails, so `wrap` stays silent on success. `--no-testall`: the
+    # slow Hakyll build has already run `testAll`. To add a test: a test-suite stanza in gwernnet.cabal, or a
+    # static/build/test/*.py file; nothing needs adding here.
+    λ() { ./static/build/test/run-tests.sh --dev --quiet --no-testall; }
+    wrap λ "Backend regression tests (static/build/test/run-tests.sh): failures?"
+    # (Not in the runner, because it checks live site content rather than the backend:)
     λ() { python3 ./static/build/test/content-fixtures.py .; }
     wrap λ "Lorem/Help content regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -Wall -Werror -istatic/build/ ./static/build/test/MetadataEditTest.hs -e 'main'; }
-    wrap λ "GTX miscellaneous metadata editing regressions?"
-    λ() { python3 ./static/build/test/test_metadata_url_boundary.py; }
-    wrap λ "External image query metadata editing regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/GTXShorthandTest.hs -e 'main'; }
-    wrap λ "GTX shorthand parsing regressions?"
-
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/BacklinkGraphTest.hs -e 'main'; }
-    wrap λ "Backlink graph identity regressions?"
-    λ() { python3 ./static/build/test/test_backlinks_cli_build.py; }
-    wrap λ "Backlink CLI publication regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/LinkBibliographyTest.hs -e 'main'; }
-    wrap λ "Link bibliography identity and refresh regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/SimilarRankingsTest.hs -e 'main'; }
-    wrap λ "Similar-link ranking and cache regressions?"
-
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/TestIdentUniquefy.hs -e 'TestIdentUniquefy.testIdentUniquefy'; }
-    wrap λ "Generated annotation identifier regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/LinkIDBoundaryTest.hs -e 'main'; }
-    wrap λ "Homepage and blog-section identifier regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/DateRangeBoundaryTest.hs -e 'main'; }
-    wrap λ "Date-range calendar and endpoint ordering regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/TeXLogotypeTest.hs -e 'main'; }
-    wrap λ "TeX typography and HTML attribute regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/AnnotationBlockTest.hs -e 'main'; }
-    wrap λ "Annotation block wrapper regressions?"
-
-    # Also exercise imported modules under the global extension used by interactive testAll sessions.
-    λ() { ghc -ignore-dot-ghci -v0 -XOverloadedStrings -package random -Wall -Werror -istatic/build/ ./static/build/test/MetadataFormatTest.hs -e 'main'; }
-    wrap λ "Context-aware metadata formatting regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/HTMLParagraphBoundaryTest.hs -e 'main'; }
-    wrap λ "HTML paragraph boundary regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/FallbackLinkIDTest.hs -e 'main'; }
-    wrap λ "Generated fallback link identifier regressions?"
-    λ() { python3 ./static/build/test/test_fallback_link_id_pipeline.py --quiet-success; }
-    wrap λ "Fallback identifier pipeline ordering regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/RawInlineBlockTest.hs -e 'main'; }
-    wrap λ "Raw inline media block regressions?"
-    λ() { python3 ./static/build/test/test_template_html.py --quiet-success; }
-    wrap λ "Page template HTML context regressions?"
-    λ() { python3 ./static/build/test/test_native_metadata.py; }
-    wrap λ "Native page metadata preservation regressions?"
-    λ() { python3 ./static/build/test/test_download_title.py --quiet-success; }
-    wrap λ "Downloaded title encoding and entity regressions?"
-    λ() { python3 ./static/build/test/test_link_archive_check.py; }
-    wrap λ "Local-archive snapshot validator (linkArchiveCheck.py) regressions?"
-    λ() { python3 ./static/build/test/test_link_archive_driver.py; }
-    wrap λ "Local-archive attempt sequence (linkArchive.sh: live, retry, Internet Archive) regressions?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/TitleControlsTest.hs -e 'main'; }
-    wrap λ "Title cache control-character regressions?"
-    λ() { python3 ./static/build/test/test_directory_sections.py; }
-    wrap λ "Generated directory section identifiers?"
-    λ() { ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -istatic/build/ ./static/build/test/FigureCaptionClosureTest.hs -e 'main'; }
-    wrap λ "Figure caption closure regressions?"
-    λ() { python3 ./static/build/test/test_html_text_typography.py --quiet-success; }
-    wrap λ "Rendered text typography regressions?"
-
-    λ() { python3 ./static/build/test/test_source_preview.py; }
-    wrap λ "Source preview literal-content regressions?"
-    λ() { python3 ./static/build/test/test_blog_title.py; }
-    wrap λ "Blog title HTML truncation regressions?"
-
-    λ() { python3 ./static/build/test/TidyLintTest.py --quiet-success; }
-    wrap λ "Tidy structural diagnostics?"
-
-    λ() { python3 ./static/build/test/test_backlink_target_id.py; }
-    wrap λ "Exact-target backlink context identifiers?"
-
-    λ() { python3 ./static/build/test/quiet-sync.py; }
-    wrap λ "Quiet regression-runner output?"
-    λ() { python3 ./static/build/test/test_conversion_failure.py; }
-    wrap λ "Conversion output preservation regressions?"
-    λ() { python3 ./static/build/test/test_embed_cli.py; }
-    wrap λ "Embedding request and retry regressions?"
 
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]'; }

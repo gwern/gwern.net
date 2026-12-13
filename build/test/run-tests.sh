@@ -2,11 +2,12 @@
 # Run the backend's developer test suite: every Cabal test-suite (compiled, linked against the optimized library),
 # `testAll` (the `test-all` suite; run from the wiki root because it reads metadata/ & page sources), and the Python tests.
 #
-# Usage: build/test/run-tests.sh [--dev] [--no-python] [--no-testall] [--slow] [-j N]
+# Usage: build/test/run-tests.sh [--dev] [--quiet] [--no-python] [--no-testall] [--slow] [-j N]
 #   --dev         unoptimized build in its own directory, outside the wiki ($GWERNNET_DEV_BUILDDIR, default
 #                 ~/.cache/gwernnet/dist-dev; the site sync transfers everything under static/ & `cabal clean` would not remove it): after a change to a core module such as Utils.hs,
 #                 the rebuild takes ~2–4 minutes instead of the ~10–15 of the optimized (-O2) build; the tests then run somewhat
 #                 slower (`testAll` ~1.5 minutes instead of ~0.5). The fast edit-test loop; does not touch the production build.
+#   --quiet       print nothing unless something fails (for the site sync, which reports any output as a problem)
 #   --no-python   skip the Python tests
 #   --no-testall  skip `testAll` (it reads the live metadata & makes a few Wikipedia API requests)
 #   --slow        include tests which only repeat what this script already does (test_backlinks_cli_build compiles
@@ -19,11 +20,12 @@
 # (The interpreted commands in README.md still work, & need no build; use them to iterate on 1 test without a Cabal rebuild.)
 set -u
 DEVDIR="${GWERNNET_DEV_BUILDDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/gwernnet/dist-dev}"
-JOBS="$(nproc)"; PYTHON=1; TESTALL=1; SLOW=0; CABALFLAGS=(--enable-tests); MODE="optimized"
+JOBS="$(nproc)"; PYTHON=1; TESTALL=1; SLOW=0; QUIET=0; CABALFLAGS=(--enable-tests); MODE="optimized"
 while [ $# -gt 0 ]; do
     case "$1" in
         --dev)        CABALFLAGS=(--enable-tests --disable-optimization --disable-shared --disable-executable-dynamic --disable-library-for-ghci --disable-library-profiling "--ghc-options=-O0 -ffull-laziness -j8" "--builddir=$DEVDIR"); MODE="unoptimized, $DEVDIR" ;;
         --slow)       SLOW=1 ;;
+        --quiet)      QUIET=1 ;;
         --no-python)  PYTHON=0 ;;
         --no-testall) TESTALL=0 ;;
         -j)           shift; JOBS="$1" ;;
@@ -38,7 +40,8 @@ LOGS="$(mktemp -d "${TMPDIR:-/tmp}/gwernnet-tests.XXXXXX")"
 START=$(date +%s)
 
 cd "$STATIC/build" || exit 1
-echo "Building ($MODE)…"
+say () { [ "$QUIET" = 1 ] || echo "$@"; }
+say "Building ($MODE)…"
 if ! cabal build -j all "${CABALFLAGS[@]}" > "$LOGS/cabal-build.log" 2>&1; then
     grep -v '^\[' "$LOGS/cabal-build.log" | tail -n 60
     echo "FAILED: cabal build (log: $LOGS/cabal-build.log)"; exit 1
@@ -90,7 +93,7 @@ run_one () {
 }
 export -f run_one; export LOGS; export PYTHONDONTWRITEBYTECODE=1 # no __pycache__ litter from modules the tests import in subprocesses
 : > "$LOGS/results.tsv"
-echo "Running $(wc -l < "$JOBLIST") tests, $JOBS at a time…"
+say "Running $(wc -l < "$JOBLIST") tests, $JOBS at a time…"
 tr '\n' '\0' < "$JOBLIST" | xargs -0 -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {}
 
 FAILED=0
@@ -105,11 +108,12 @@ if [ "$TESTALL" = 1 ] && [ -f "$LOGS/test-all.log" ]; then
         FAILED=$((FAILED+1)); echo; echo "=== FAILED: test-all printed errors ==="; grep $'\033\\[41m' "$LOGS/test-all.log" | cut -c1-2000
     fi
 fi
-echo
-echo "Slowest:"; sort -t$'\t' -k3 -n -r "$LOGS/results.tsv" | head -n 5 | awk -F'\t' '{printf "  %6.1fs  %s\n", $3, $1}'
+if [ "$QUIET" = 0 ]; then
+    echo; echo "Slowest:"; sort -t$'\t' -k3 -n -r "$LOGS/results.tsv" | head -n 5 | awk -F'\t' '{printf "  %6.1fs  %s\n", $3, $1}'
+fi
 TOTAL=$(wc -l < "$LOGS/results.tsv")
 if [ "$FAILED" = 0 ]; then
-    echo "All $TOTAL tests passed in $(( $(date +%s) - START ))s."; rm -rf "$LOGS"; exit 0
+    say "All $TOTAL tests passed in $(( $(date +%s) - START ))s."; rm -rf "$LOGS"; exit 0
 else
     echo "$FAILED of $TOTAL tests FAILED in $(( $(date +%s) - START ))s (logs: $LOGS)."; exit 1
 fi

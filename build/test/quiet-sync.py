@@ -1,7 +1,19 @@
 #!/usr/bin/env python3
-"""Test sync.sh's actual regression commands and wrap without running a build.
+"""Test how sync.sh runs the backend regression tests, without running a build.
 
-Uses a fake compiler, so GHC and site content are unnecessary. Quiet on success;
+sync.sh runs them all through 1 command, build/test/run-tests.sh (compiled Cabal
+test-suites & the Python tests, in parallel), inside its `wrap` reporter. Checked:
+
+- sync.sh has exactly 1 such command, with the flags it relies on, & no test is
+  run through the interpreter (`ghc -e`) any more;
+- every build/test/*.hs file is the `main-is` of a Cabal test-suite, so a new
+  test file cannot be silently left out; & none prints a success banner;
+- the real run-tests.sh & the real `wrap`, run against a fake `cabal` & fake
+  test binaries: silent & exit 0 on success; on a failing test or a failing
+  build, the diagnostic is printed & the exit status is non-zero;
+- the standalone typecheck command, against a fake compiler, as before.
+
+Uses fake tools, so GHC and site content are unnecessary. Quiet on success;
 --verbose prints a summary, and --root selects another static checkout.
 """
 import argparse
@@ -11,6 +23,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +32,45 @@ import tempfile
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+FAKE_GHC = '''#!/usr/bin/env python3
+import json, os, pathlib, sys
+args = sys.argv[1:]
+with open(os.environ['QUIET_SYNC_LOG'], 'a') as log:
+    log.write(json.dumps(args) + '\\n')
+files = [arg for arg in args if arg.endswith('.hs')]
+if not {'-v0', '-fno-code'}.issubset(args) or len(files) != 1 or not pathlib.Path(files[0]).is_file():
+    sys.exit('Bad compiler invocation: ' + repr(args))
+mode = os.environ['QUIET_SYNC_MODE']
+if mode != 'success':
+    print('diagnostic-' + mode, file=sys.stdout if mode == 'assertion' else sys.stderr)
+sys.exit({'success': 0, 'warning': 0, 'assertion': 7, 'compiler': 8}[mode])
+'''
+
+# `cabal build …` & `cabal list-bin … test:NAME|exe:NAME`, as run-tests.sh calls them.
+FAKE_CABAL = '''#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+if args[0] == 'build':
+    if os.environ['QUIET_SYNC_MODE'] == 'build':
+        print('diagnostic-build')
+        sys.exit(1)
+elif args[0] == 'list-bin':
+    print(os.path.join(os.environ['QUIET_SYNC_BIN'], args[-1].split(':', 1)[1]))
+else:
+    sys.exit('Bad cabal invocation: ' + repr(args))
+'''
+
+FAKE_CABAL_FILE = '''test-suite alpha-tests
+  main-is: AlphaTest.hs
+
+test-suite beta-tests
+  main-is: BetaTest.hs
+
+test-suite test-all
+  main-is: TestAll.hs
+'''
 
 
 def check(root):
@@ -31,93 +83,106 @@ def check(root):
     starts = [m.start() for m in re.finditer(r'^[ \t]*λ\s*\(\)\s*\{', source, re.MULTILINE)]
     checks = [(source[max(p for p in starts if p < m.start()):m.start()].strip(), m[1])
               for m in re.finditer(r'^[ \t]*wrap λ "([^"\n]+)"', source, re.MULTILINE)]
-    executions = [(command, label) for command, label in checks
-                  if re.search(r'\bghc\s', command) and re.search(r'\s-e\s', command)]
-    expected_suites = {'AnnotationOfTheDayTest.hs', 'ArchiveScheduleTest.hs', 'TestHost.hs', 'FigureCaptionTest.hs', 'ImageHTMLTest.hs',
-                       'ImageDimensionsTest.hs', 'MetadataEditTest.hs', 'GTXShorthandTest.hs', 'TestIdentUniquefy.hs', 'LinkIDBoundaryTest.hs',
-                       'TeXLogotypeTest.hs', 'AnnotationBlockTest.hs', 'MetadataFormatTest.hs',
-                       'HTMLParagraphBoundaryTest.hs', 'FigureCaptionClosureTest.hs', 'DateRangeBoundaryTest.hs',
-                       'FallbackLinkIDTest.hs', 'RawInlineBlockTest.hs', 'TitleControlsTest.hs',
-                       'BacklinkGraphTest.hs', 'LinkBibliographyTest.hs', 'SimilarRankingsTest.hs'}
-    suites = [re.findall(r'([A-Za-z]+\.hs)\b', command) for command, _ in executions]
-    require(len(executions) == len(expected_suites) and all(len(files) == 1 for files in suites) and
-            {files[0] for files in suites} == expected_suites,
-            f'Functionality regression coverage changed: {suites!r}')
-    typechecks = [(command, label) for command, label in checks if '-fno-code' in command]
-    require(len(typechecks) == 1, 'Expected one standalone Haskell typecheck command')
+
+    interpreted = [label for command, label in checks
+                   if re.search(r'\bghc\s', command) and re.search(r'\s-e\s', command)]
+    require(not interpreted, 'Tests run through the interpreter again (add a Cabal test-suite instead; '
+            f'run-tests.sh runs them all): {interpreted!r}')
+    runners = [(command, label) for command, label in checks if 'run-tests.sh' in command]
+    require(len(runners) == 1, f'Expected exactly one run-tests.sh command, found {len(runners)}')
+    runner_command, runner_label = runners[0]
+    for flag in ['--dev', '--quiet']:
+        require(re.search(r'\s' + flag + r'\b', runner_command), f'run-tests.sh is not called with {flag}')
     require('GenerateDirectoryTest.hs' not in source, 'Stale missing GenerateDirectoryTest reference')
-    top_level = {'TestHost.hs', 'TestIdentUniquefy.hs'}
-    for name in sorted(expected_suites):
-        test = (root / ('build' if name in top_level else 'build/test') / name).read_text()
+
+    cabal = (root / 'build/gwernnet.cabal').read_text()
+    mains = set(re.findall(r'^test-suite [^\n]+\n(?:[ \t]+[^\n]*\n)*?[ \t]+main-is:[ \t]*(\S+)', cabal, re.MULTILINE))
+    files = {path.name for path in (root / 'build/test').glob('*.hs')}
+    require(files == mains, 'build/test/*.hs & the Cabal test-suites differ (a test file without a test-suite '
+            f'stanza is never run): only files {sorted(files - mains)!r}, only stanzas {sorted(mains - files)!r}')
+    for name in sorted(files):
+        test = (root / 'build/test' / name).read_text()
         require(not re.search(r'\bputStrLn\s+"[^"\n]*\b(?:passed|success)[^"\n]*"', test, re.I),
                 f'{name} still prints a success banner')
+
+    typechecks = [(command, label) for command, label in checks if '-fno-code' in command]
+    require(len(typechecks) == 1, 'Expected one standalone Haskell typecheck command')
 
     with tempfile.TemporaryDirectory(prefix='gwern-quiet-sync-') as temporary:
         here = Path(temporary)
         binary = here / 'bin'
         binary.mkdir()
-        fake = binary / 'ghc'
-        fake.write_text('''#!/usr/bin/env python3
-import json, os, pathlib, sys
-args = sys.argv[1:]
-with open(os.environ['QUIET_SYNC_LOG'], 'a') as log:
-    log.write(json.dumps(args) + '\\n')
-required = {'-v0', '-ignore-dot-ghci'} if '-e' in args else {'-v0', '-fno-code'}
-files = [arg for arg in args if arg.endswith('.hs')]
-if not required.issubset(args) or len(files) != 1 or not pathlib.Path(files[0]).is_file():
-    sys.exit('Bad compiler invocation: ' + repr(args))
-mode = os.environ['QUIET_SYNC_MODE']
-if mode != 'success':
-    print('diagnostic-' + mode, file=sys.stdout if mode == 'assertion' else sys.stderr)
-sys.exit({'success': 0, 'warning': 0, 'assertion': 7, 'compiler': 8}[mode])
-''')
-        fake.chmod(0o755)
-        fixtures = [f'static/build/{name}' for name in sorted(top_level)] + [f'static/build/test/{name}'
-                    for name in sorted(expected_suites - top_level)]
-        fixtures.append('static/build/test/odd name [literal]*.hs')
+        for name, text in [('ghc', FAKE_GHC), ('cabal', FAKE_CABAL)]:
+            (binary / name).write_text(text)
+            (binary / name).chmod(0o755)
+        # The typecheck's fixtures: it must find every Haskell file, however it is named.
+        fixtures = ['static/build/Alpha.hs', 'static/build/test/BetaTest.hs', 'static/build/test/odd name [literal]*.hs']
         for name in fixtures:
             path = here / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
-        environment = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'], ELAPSED_MIN='999999')
+        # The runner's fixtures: the real run-tests.sh, in a miniature checkout with 2 test-suites & 1 Python test.
+        shutil.copy(root / 'build/test/run-tests.sh', here / 'static/build/test/run-tests.sh')
+        (here / 'static/build/gwernnet.cabal').write_text(FAKE_CABAL_FILE)
+        (here / 'static/build/test/test_gamma.py').write_text(
+            'import os, sys\nif os.environ["QUIET_SYNC_MODE"] == "python":\n    sys.exit("diagnostic-python")\n')
+        suites = here / 'suites'
+        suites.mkdir()
+        for name, text in [('alpha-tests', 'exit 0\n'),
+                           ('beta-tests', 'if [ "$QUIET_SYNC_MODE" = haskell ]; then echo diagnostic-haskell; exit 7; fi\n')]:
+            (suites / name).write_text('#!/bin/sh\n' + text)
+            (suites / name).chmod(0o755)
+
+        environment = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'], ELAPSED_MIN='999999',
+                           QUIET_SYNC_BIN=str(suites), GWERNNET_DEV_BUILDDIR=str(here / 'dist-dev'))
         prelude = 'set -e\n' + wrap + '\nred () { printf "%s\\n" "$*"; }\n'
 
-        # 1 case = 1 shell running 1 production command against the fake compiler, with its own compiler log,
-        # so that the ~180 cases can run concurrently.
-        def case(arguments):
-            number, command, label, mode, status, wrapped = arguments
-            compilation = '-fno-code' in command
+        def shell(number, command, label, mode, wrapped):
             log = here / f'compiler-{number}.jsonl'
             log.write_text('')
             invocation = 'wrap λ ' + shlex.quote(label) if wrapped else 'λ'
             result = subprocess.run(['bash', '-c', prelude + command + '\n' + invocation],
                                     cwd=here, env=dict(environment, QUIET_SYNC_MODE=mode, QUIET_SYNC_LOG=str(log)),
                                     text=True, capture_output=True, check=False)
-            diagnostic = '' if mode == 'success' else 'diagnostic-' + mode + '\n'
-            if compilation:
-                diagnostic *= len(fixtures)
-            stdout = (f'Begin: {label}\n{diagnostic}End: {label}\n' if diagnostic else '') if wrapped else (
-                diagnostic if mode == 'assertion' else '')
-            stderr = '' if wrapped or mode == 'assertion' else diagnostic
-            require((result.returncode, result.stdout, result.stderr) ==
-                    (0 if wrapped else status, stdout, stderr),
-                    f'{label} ({mode}, wrapped={wrapped}): '
-                    f'exit={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}')
-            calls = [json.loads(line) for line in log.read_text().splitlines()]
-            if compilation:
-                found = [str(Path('static/build') / next(arg for arg in call if arg.endswith('.hs')))
-                         for call in calls]
-                require(sorted(found) == sorted(fixtures), f'Typecheck discovery mismatch: {found!r}')
-            else:
-                require(len(calls) == 1, f'{label}: expected one compiler invocation')
+            return result, [json.loads(line) for line in log.read_text().splitlines()]
 
-        cases = [(command, label, mode, status, wrapped)
-                 for command, label in executions + typechecks
-                 for mode, status in [('success', 0), ('warning', 0), ('assertion', 7), ('compiler', 8)]
-                 for wrapped in ([True] if '-fno-code' in command else [False, True])]
-        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
-            list(pool.map(case, [(number,) + c for number, c in enumerate(cases)]))  # re-raises the first failure
-    return len(executions), len(fixtures)
+        def typecheck_case(arguments):
+            number, command, label, mode = arguments
+            result, calls = shell(number, command, label, mode, True)
+            diagnostic = ('' if mode == 'success' else 'diagnostic-' + mode + '\n') * len(fixtures)
+            stdout = f'Begin: {label}\n{diagnostic}End: {label}\n' if diagnostic else ''
+            require((result.returncode, result.stdout, result.stderr) == (0, stdout, ''),
+                    f'{label} ({mode}): exit={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}')
+            found = [str(Path('static/build') / next(arg for arg in call if arg.endswith('.hs'))) for call in calls]
+            require(sorted(found) == sorted(fixtures), f'Typecheck discovery mismatch: {found!r}')
+
+        # mode → what the output must name when that part fails (nothing at all on success):
+        runner_modes = {'success': [], 'haskell': ['beta-tests', 'diagnostic-haskell'],
+                        'python': ['py:test_gamma', 'diagnostic-python'], 'build': ['cabal build', 'diagnostic-build']}
+
+        def runner_case(arguments):
+            number, mode, wrapped = arguments
+            result, _ = shell(number, runner_command, runner_label, mode, wrapped)
+            where = f'{runner_label} ({mode}, wrapped={wrapped}): exit={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}'
+            output = result.stdout + result.stderr
+            if mode == 'success':
+                require((result.returncode, output) == (0, ''), 'Not silent on success: ' + where)
+            else:
+                require(result.returncode == (0 if wrapped else 1), 'Wrong exit status on failure: ' + where)
+                require('FAILED' in output and all(part in output for part in runner_modes[mode]),
+                        'Failure not reported: ' + where)
+                require('alpha-tests' not in output, 'A passing test was reported: ' + where)
+                if wrapped:
+                    require(result.stdout.startswith(f'Begin: {runner_label}\n') and
+                            result.stdout.endswith(f'End: {runner_label}\n'), 'Not wrapped: ' + where)
+
+        typecheck_cases = [(command, label, mode) for command, label in typechecks
+                           for mode in ['success', 'warning', 'assertion', 'compiler']]
+        runner_cases = [(mode, wrapped) for mode in runner_modes for wrapped in [False, True]]
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:  # `list` re-raises the first failure
+            list(pool.map(typecheck_case, [(number,) + c for number, c in enumerate(typecheck_cases)]))
+            list(pool.map(runner_case, [(100 + number,) + c for number, c in enumerate(runner_cases)]))
+    return len(mains), len(runner_cases) + len(typecheck_cases)
 
 
 def main():
@@ -126,13 +191,13 @@ def main():
     parser.add_argument('--verbose', action='store_true')
     args = parser.parse_args()
     try:
-        suites, files = check(args.root)
+        suites, cases = check(args.root)
     except (OSError, ValueError) as error:
         print(f'Quiet-sync regression failure: {error}', file=sys.stderr)
         return 1
     if args.verbose:
-        print(f'Quiet sync: {suites} functionality commands and {files} discovered Haskell files; '
-              'success, warning, assertion, and compiler-error cases passed.')
+        print(f'Quiet sync: {suites} Cabal test-suites cover build/test/*.hs; {cases} runner & typecheck cases '
+              '(success, test failure, build failure, compiler diagnostics) passed.')
     return 0
 
 

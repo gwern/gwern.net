@@ -22,7 +22,8 @@ module LinkBacklink (parseBacklinksText, getBackLinkCount, getSimilarLinkCount, 
 
 import Data.List (sort)
 import qualified Data.Map.Strict as M (empty, filter, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
-import qualified Data.Text as T (count, isInfixOf, pack, unpack, takeWhile, Text, null, stripStart, uncons, break, take, drop)
+import qualified Data.Text as T (count, isInfixOf, pack, unpack, takeWhile, Text)
+import ShowParser (parseAll, list, pair, string)
 import Data.Text.IO as TIO (readFile, hPutStr)
 import Control.Monad (unless)
 import System.IO (hClose)
@@ -64,49 +65,9 @@ readBacklinksDB = do C.cd
                          Nothing   -> error ("Failed to parse backlinks.hs; read string: " ++ show bll)
                          Just bldb -> return $ mergeBacklinkRows bldb
 -- | Parse the text of metadata/backlinks.hs: a `show`n `[(String,[(String,[String])])]` (as pretty-printed by `writeBacklinksDB`).
--- Does what `read` does, but on `Text` & without `Read`'s generality: `readMaybe` took ~16s on the 18MB database, this ~0.3s;
--- and every tool which uses backlinks reads it. A string literal with no backslash is sliced out of the input; one with escapes
--- is handed to `read`, so all of Haskell's escapes are still understood. `Nothing` if the input is not exactly such a value.
+-- `readMaybe` took ~15s on the 18MB database, this ~0.3s (see `ShowParser`); `Nothing` if the input is not exactly such a value.
 parseBacklinksText :: T.Text -> Maybe [(T.Text,[(T.Text,[T.Text])])]
-parseBacklinksText input = case list (pair string (list (pair string (list string)))) input of
-                             Just (rows, rest) | T.null (T.stripStart rest) -> Just rows
-                             _                                              -> Nothing
-  where
-    symbol :: Char -> T.Text -> Maybe T.Text
-    symbol c t = case T.uncons (T.stripStart t) of
-                   Just (c', rest) | c == c' -> Just rest
-                   _                         -> Nothing
-    string :: T.Text -> Maybe (T.Text, T.Text)
-    string t = do afterQuote <- symbol '"' t
-                  let (plain, rest) = T.break (\c -> c == '"' || c == '\\') afterQuote
-                  case T.uncons rest of
-                    Just ('"', rest') -> Just (plain, rest')
-                    Just _            -> do n <- literalLength 0 afterQuote -- has an escape: find the closing quote, & let `read` decode the literal
-                                            s <- readMaybe ('"' : T.unpack (T.take n afterQuote) ++ "\"") :: Maybe String -- OK: `read` is a `String` API
-                                            Just (T.pack s, T.drop (n+1) afterQuote) -- OK: (as above)
-                    Nothing           -> Nothing
-    -- length of a string literal's body, up to its closing quote (a backslash always escapes the character after it):
-    literalLength :: Int -> T.Text -> Maybe Int
-    literalLength n t = case T.uncons t of
-                          Nothing        -> Nothing
-                          Just ('"', _)  -> Just n
-                          Just ('\\', t') -> literalLength (n+2) (T.drop 1 t')
-                          Just (_, t')   -> literalLength (n+1) t'
-    pair :: (T.Text -> Maybe (a, T.Text)) -> (T.Text -> Maybe (b, T.Text)) -> T.Text -> Maybe ((a,b), T.Text)
-    pair pa pb t = do (a, t2) <- pa =<< symbol '(' t
-                      (b, t3) <- pb =<< symbol ',' t2
-                      t4      <- symbol ')' t3
-                      Just ((a,b), t4)
-    list :: (T.Text -> Maybe (a, T.Text)) -> T.Text -> Maybe ([a], T.Text)
-    list p t = do t1 <- symbol '[' t
-                  case symbol ']' t1 of
-                    Just rest -> Just ([], rest)
-                    Nothing   -> items [] t1
-      where items acc u = do (x, u') <- p u
-                             case symbol ',' u' of
-                               Just u'' -> items (x:acc) u''
-                               Nothing  -> do rest <- symbol ']' u'
-                                              Just (reverse (x:acc), rest)
+parseBacklinksText = parseAll (list (pair string (list (pair string (list string)))))
 
 writeBacklinksDB :: Backlinks -> IO ()
 writeBacklinksDB bldb = do

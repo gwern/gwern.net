@@ -133,6 +133,7 @@ library
       Paragraph
       Query
       RedirectGuesser
+      ShowParser
       Tags
       Test
       TestHost
@@ -388,6 +389,20 @@ test-suite fallback-link-id-pipeline-tests
   import: gwern-common
   type: exitcode-stdio-1.0
   main-is: FallbackLinkIDPipelineTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite show-parser-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: ShowParserTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet, pretty-show
+
+test-suite host-and-identifier-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: HostAndIdentifierTest.hs
   hs-source-dirs: test
   build-depends: gwernnet
 

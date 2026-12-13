@@ -117,7 +117,7 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (localizeLink, manualArchive, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (parseArchiveMetadataText, localizeLink, manualArchive, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless)
 import Data.Either (isLeft)
@@ -145,6 +145,7 @@ import Control.Concurrent.Async (mapConcurrently)
 import qualified Control.Monad.Parallel as Par (mapM)
 
 import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetadata, Path, SizeDB)
+import ShowParser (parseAll, list, pair, string, natural, word, symbol)
 
 import qualified Config.Misc as CM (cd, todayDay)
 import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
@@ -395,10 +396,27 @@ writeArchiveMetadata adb = writeUpdatedFile "archive-metadata-auto.db.hs" "metad
 -- fast path:
 readArchiveMetadata :: IO ArchiveMetadata
 readArchiveMetadata = do CM.cd
-                         pdlString <- (fmap T.unpack $ TIO.readFile "metadata/archive.hs") :: IO String
-                         case (readMaybe pdlString :: Maybe ArchiveMetadataList) of
-                           Nothing -> error $ "Failed to read metadata/archive.hs. First 10k characters of read string: " ++ take 10000 pdlString
+                         pdlText <- TIO.readFile "metadata/archive.hs"
+                         let pdlString = T.unpack pdlText -- OK: only for the `Read` fallback & the error message
+                         case parseArchiveMetadataText pdlText of
                            Just pdl -> return $ M.fromList pdl
+                           Nothing  -> case (readMaybe pdlString :: Maybe ArchiveMetadataList) of -- not the layout we expected: let `Read` decide
+                             Nothing  -> error $ "Failed to read metadata/archive.hs. First 10k characters of read string: " ++ take 10000 pdlString
+                             Just pdl -> return $ M.fromList pdl
+
+-- | Parse the text of metadata/archive.hs: a `show`n `ArchiveMetadataList`, ie. `[(url, Left day | Right Nothing | Right (Just "path"))]`
+-- as pretty-printed by `writeArchiveMetadata`. See `ShowParser`; `Nothing` if the input is not exactly such a value.
+parseArchiveMetadataText :: T.Text -> Maybe ArchiveMetadataList
+parseArchiveMetadataText = parseAll (list (pair string item))
+  where item t = case word "Left" t of
+                   Just t' -> do (day, rest) <- natural t'
+                                 Just (Left day, rest)
+                   Nothing -> do t' <- word "Right" t
+                                 case word "Nothing" t' of
+                                   Just rest -> Just (Right Nothing, rest)
+                                   Nothing   -> do (path, t'') <- string =<< word "Just" =<< symbol '(' t'
+                                                   rest <- symbol ')' t''
+                                                   Just (Right (Just (T.unpack path)), rest) -- OK: `ArchiveMetadataItem` holds a `FilePath`
 -- slow path with error-checking:
 -- TODO: refactor into a pure check, which just checks URL/URI, and an IO check, which checks file existences.
 readArchiveMetadataAndCheck :: IO ArchiveMetadata
