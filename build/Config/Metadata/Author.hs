@@ -82,23 +82,27 @@ authorCollapseTestCases = setLike
         gwSS = authorHyperLink "George Washington" "https://en.wikipedia.org/wiki/SS_George_Washington"
 
 -- infix rewrites
+-- NOTE: these rewrites run on every read of an author field, so a name they mangle cannot be fixed in the metadata, as it is re-mangled on the next read:
+-- "U.S. Graphics Company" → "U. S. Graphics Company" (the "A.B. Smith" rule), "Revive & Restore" → "Revive, Restore" (the " & " rule).
+-- To exempt one name, break the match with a ZERO WIDTH SPACE (U+200B; `\8203` in Haskell source) rather than adding a parser exception:
+-- "U.<ZWSP>S. Graphics Company", "Revive &<ZWSP> Restore". It is invisible to readers & does not match any rule (cf. "N/<ZWSP>A" in `authorCollapseTestCases`);
+-- an author-link key for such a name must contain the ZWSP as well.
 -- Testing: unique keys, test keys for regexp validity
 cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(T.Text,T.Text)]
 cleanAuthorsRegexps = [
   ("([a-zA-Z]+),([A-Z][a-z]+)", "\\1, \\2") -- "Foo Bar,Quuz Baz" → "Foo Bar, Quuz Baz"
   , (",$", "")
-  , (", +", ", ")
+  , (",  +", ", ") -- collapse runs of spaces after a comma (2+: with `, +`, every ordinary ", " matched, & was rewritten to itself)
   , ("^By ", "") -- "By XYZ" → "XYZ"
   , ("^([A-Z][a-z]+), ([A-Z]\\.)$", "\\2 \\1") -- "Smith, J." → "J. Smith"; for single words followed by a single letter, we can assume that it is a 'surname, initial' rather than 2 authors, 'surname1, surname2'
   , ("^([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.)$", "\\2 \\1, \\4 \\3") -- likewise, but for the 2-author case: 'Smith, J.; Doe, J.'
   , ("^([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.)$", "\\2 \\1, \\4 \\3, \\6 \\5") -- 3-author
   , ("^([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.)$", "\\2 \\1, \\4 \\3, \\6 \\5, \\8 \\7") -- 4-author, and I won't try for more
   , ("([A-Z]\\.)([A-Za-z]+)", "\\1 \\2")                              -- "A.Smith"      → "A. Smith"
-  , (" ([A-Z])([A-Z]) ([A-Za-z]+)", " \\1. \\2. \\3")             -- " LK Barnes"   → " L. K. Barnes"
+  , (" ([A-Z])([A-Z]) ([A-Z]?[^A-Z ,])", " \\1. \\2. \\3")       -- " LK Barnes"   → " L. K. Barnes"; the next word must not be all-caps, or it is an acronym in an organization name & not initials: "AI OR DIE", "THE NEW YORK TIMES"
   , ("([A-Z]\\.)([A-Z]\\.) ([A-Za-z]+)", "\\1 \\2 \\3")               -- "A.B. Smith"   → "A. B. Smith"
   , ("([A-Z]\\.)([A-Z]\\.)([A-Z]\\.) ([A-Za-z]+)", "\\1 \\2 \\3 \\4") -- "C.A.B. Smith" → "C. A. B. Smith"
-  , (" ([A-Z])([A-Z])([A-Z]) ", " \\1. \\2. \\3. ")                   -- "John HAB Smith" → "John H. A. B. Smith"
-  , (" ([A-Z])([A-Z]) ", " \\1. \\2. ")                               -- "John HA Smith"  → "John H. A. Smith"
+  , (" ([A-Z])([A-Z])([A-Z]) ([A-Z]?[^A-Z ,])", " \\1. \\2. \\3. \\4") -- "John HAB Smith" → "John H. A. B. Smith" (likewise, not before an all-caps word)
   , (" ([A-Z]\\.) ([A-Z]) ", " \\1 \\2. ")                            -- "John H. A Smith"  → "John H. A. Smith"
   , (" ([A-Z]) ([A-Z]\\.) ", " \\1. \\2 ")                            -- "John H A. Smith"  → "John H. A. Smith"
   , (" ([A-Z]) ", " \\1. ")                                             -- "John H Smith"   → "John H. Smith"
@@ -126,7 +130,7 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     ["1890\8211\&1974", "1902","1906","1916","1922","1928",":", "English Wikipedia", "Word", "Rau", "Qi"
                     , "Pontifex", "Postma", "Poinar", "Pier", "Pika", "van Buuren","van Os","van den Hurk", "van der Ploeg"
                     , "Anonymous", "Et al", "et al", "Et alii"
-                    , "NVID I. A. ADLR"
+                    , "NVIDIA ADLR"
                     , "Hayden Bogar", "Gloria Wang", "Aditya Gupta", "Akshat Agarwal", "Andrew Dai", "Andrew Wong"
                     , "Ashish Kumar", "Bing Xu", "Chunyu Liu", "Fan Yang", "Gang Wang", "Han Wang"
                     , "Han Zhang", "Hang Zhou", "Hao Cheng", "Hao Zhang", "Hui Li", "Jian Zhang"
@@ -2077,6 +2081,7 @@ canonicals = setLike
   , ("F. Gonzalez-Lima", "Francisco Gonzalez-Lima")
   , ("J. Bunge", "John Bunge")
   , ("A. Taji", "Acram Taji")
+  , ("R. L. Williams", "Robert L. Williams") -- deliberately not in `canonicalsWithInitials`: "R. Williams"/"Robert Williams" are too broad
   ]
 
 -- tests: unique; none are URLs
@@ -2120,7 +2125,7 @@ canonicalsWithInitials = setLike
   , "Tara C. Matise", "Stephen J. Chanock", "Martin M. Wattenberg", "Richard Karlsson Linnér"
   , "Edwin H. Land", "Patricia A. Boyle", "Marcus R. Munafò", "Lynne R. Wilkens", "Leif C. Groop"
   , "Neil K. Garg", "Abby F. Dernburg", "Emily B. Fox", "Patrick D. Hsu", "Shana O. Kelley"
-  , "Stephen R. Quake", "Keri L. Monda", "Jennifer E. Huffman", "Robert L. Williams", "Charles M. Dollar"
+  , "Stephen R. Quake", "Keri L. Monda", "Jennifer E. Huffman", "Charles M. Dollar"
   , "Aniruddh D. Patel", "James Y. Zou", "Ida L. Surakka", "Jeanne E. Savage", "James B. Potash"
   , "Ross J. Anderson", "Arnold B. Bakker", "Dwayne Richard Hipp", "David C. Liewald", "Elizabeth K. Speliotes"
   , "Douglas F. Levinson", "Blair H. Smith", "Michael J. Wreen", "Andreas J. Forstner", "Clair L. Stong"
@@ -5949,6 +5954,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Eric E. Murphy", "https://en.wikipedia.org/wiki/Eric_E._Murphy")
     , ("James Mellor", "https://en.wikipedia.org/wiki/James_Mellor_(judge)")
     , ("Michel Jouvet", "https://en.wikipedia.org/wiki/Michel_Jouvet")
+    , ("U.\8203S. Department of Justice", "https://en.wikipedia.org/wiki/United_States_Department_of_Justice")
     , ("Leslie A. Lange", "https://www.cuanschutz.edu/graduate-programs/human-medical-genetics-and-genomics/faculty/Lange-Leslie-UCD6000583890")
     , ("Karol Gregor", "https://mlanthology.org/authors/g/gregor-karol/")
     , ("Joshua Ainslie", "https://scholar.google.com/citations?user=3zlZ6n8AAAAJ")
@@ -7084,7 +7090,7 @@ authorWpLinkDB = setLike
     ,"Torsten Persson", "Tourette Syndrome", "Tracy Packiam Alloway", "Travis Hirschi", "Trevor Darrell"
     ,"Trevor Hastie", "Trevor W. Robbins", "Trisha Suppes", "Truman Lee Kelley"
     ,"Trung Nguyen", "Trygve J. B. Hoff", "Tuomas Sandholm", "Tyler Anbinder"
-    ,"Tyler Cowen", "Tyler Jacks", "Tyler Murray", "Tyrone D. Cannon", "U. S. Department of Justice"
+    ,"Tyler Cowen", "Tyler Jacks", "Tyler Murray", "Tyrone D. Cannon"
     ,"Ufuk Akcigit", "Ulrich Kutschera", "Ulrich M\252ller", "Ulrich Preuss"
     ,"Ulrich Trautwein", "Ulrike Schmidt", "Uma Ramakrishnan", "Umberto Eco"
     ,"United States Commission on Civil Rights", "United States District Court Southern District of New York", "United States District Court for the Eastern District of Pennsylvania", "Unity Biotechnology", "Urho Kujala"

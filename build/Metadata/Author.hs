@@ -27,6 +27,10 @@ However, for an annotation of a LessWrong blog post, eg. it might be manually wr
 If this is common for an author, it would be possible to define 'disambiguated' author names, using the familiar HTML anchor syntax trick we already use for disambiguating multiple annotations of the same URL: the annotation specifies an author name like "Eliezer Yudkowsky#Twitter", and the author link database specifies `("Eliezer Yudkowsky#Twitter", "https://x.com/esyudkowsky")`.
 This can also be applied to multiple people of the same name, giving them a mnemonic disambiguation: "John Smith#genetics" vs "John Smith#venture-capital" etc.
 
+Author fields are cleaned on every read (`cleanAuthors`: "A.B. Smith" → "A. B. Smith", " & "/" and " → ", " etc.), which occasionally mangles a name which merely looks like one of those patterns, typically an organization: "U.S. Graphics Company" → "U. S. Graphics Company", "Revive & Restore" → "Revive, Restore" (2 'authors').
+Such a name can be protected, without any parser exception, by breaking the match with a ZERO WIDTH SPACE (U+200B) in the metadata: "U.<ZWSP>S. Graphics Company", "Revive &<ZWSP> Restore".
+(Any link-database key for that name must then include the ZWSP too.)
+
 The first set of author links was created by pinging Wikipedia for whether a non-disambiguation article existed for the exact author name.
 (This resulted in many false positives, but so it goes.)
 Subsequent author links can be prioritized by the usual approach of setting up a blacklist of author names, and then regularly reviewing the 𝑛 top author names by site-wide frequency.
