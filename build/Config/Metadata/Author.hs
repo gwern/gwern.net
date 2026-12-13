@@ -2743,7 +2743,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Trishala Neeraj", "https://trishalaneeraj.github.io/about/")
     , ("Timo Schick", "https://scholar.google.com/citations?user=k8CKy5UAAAAJ")
     , ("Per Hoffmann", "https://www.profiles-ngs-cn.uni-bonn.de/display/39922")
-    , ("Olav B. Smeland", "https://www.ous-research.no/home/psychosis/Group+members/17880")
+    , ("Olav B. Smeland", "https://www.med.uio.no/klinmed/english/people/aca/olavbsm/")
     , ("James T. R. Walters", "https://profiles.cardiff.ac.uk/staff/waltersjt")
     , ("Valentina Escott-Price", "https://www.ukdri.ac.uk/team/valentina-escott-price")
     , ("Timo A. Lakka", "https://uefconnect.uef.fi/en/timo.lakka/")
