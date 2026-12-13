@@ -120,39 +120,6 @@ extractTwitterUsername :: T.Text -> T.Text
 extractTwitterUsername url = (\u -> if T.length u > 15 then error ("Metadata.Format.extractTwitterUsername: extracted username >15 characters in length, which is illegal; extracted: " ++ T.unpack u ++ "; URL:" ++ T.unpack url) else u) $
    sedMany [("^https:\\/\\/x\\.com\\/([a-zA-Z0-9_]+)(/.*)?(\\?lang=[a-z]+)?$", "\\1")] url
 
--- Compact lists of authors to abbreviate personal names, but preserve the full name in a span tooltip for on-hover like usual.
---
--- eg. > authorsInitialize "J. Smith, Foo Bar"
--- → [Str "J. Smith",Str ", ",Span ("",[],[("title","Foo Bar")]) [Str "F. Bar"]]
---
--- > authorsInitialize "John Jacob Jingleheimer Schmidt"
--- → [Str "John Jacob Jingleheimer Schmidt"]
--- vs:
--- > authorsInitialize "John Jacob Jingleheimer Schmidt, John Jacob Jingleheimer Schmidt, John Jacob Jingleheimer Schmidt"
--- → [Span ("",[],[("title","John Jacob Jingleheimer Schmidt")]) [Str "J. Schmidt"],Str ", ",
---    Span ("",[],[("title","John Jacob Jingleheimer Schmidt")]) [Str "J. Schmidt"],Str ", ",
---    Span ("",[],[("title","John Jacob Jingleheimer Schmidt")]) [Str "J. Schmidt"]]
---
--- BUG: does not initialize names with Unicode. This is because the regex library with search-and-replace does not support Unicode, and the regex libraries which support Unicode do not provide search-and-replace. Presumably I can hack up a search-and-replace on the latter.
--- Example: > authorsInitialize "Robert Geirhos, Jörn-Henrik Jacobsen, Claudio Michaelis, ..."
--- → [Span ("",[],[("title","Robert Geirhos")]) [Str "R. Geirhos"],Str ", ",Str "J\246rn-Henrik Jacobsen", ...]
-authorsInitialize :: T.Text -> [Inline]
-authorsInitialize aut = let authors = if T.null aut then [] else T.splitOn ", " aut in
-                          if length authors == 1 then [Str aut]
-                          else
-                              intersperse (Str ", ") $
-                              map (\a -> let short = initialize a in
-                                           if a==short then Str a else Span ("", [], [("title", a)]) [Str short]) authors
-  where initialize = sedMany (reverse [
-                                               -- three middle-names:
-                                                 ("^([A-Z.-])[A-za-z.-]+ [A-za-z.-]+ [A-za-z.-]+ [A-za-z.-]+ (.*)", "\\1. \\2")
-                                               -- two middle-names:
-                                               , ("^([A-Z.-])[A-za-z.-]+ [A-za-z.-]+ [A-za-z.-]+ (.*)", "\\1. \\2")
-                                               -- one middle-name:
-                                               , ("^([A-Z.-])[A-za-z.-]+ [A-za-z.-]+ (.*)", "\\1. \\2")
-                                               -- no middle-name:
-                                               , ("^([A-Z.-])[A-za-z.-]+ (.*)", "\\1. \\2")])
-
 -- For link bibliographies / tag pages, better truncate author lists at a reasonable length.
 --
 -- (We can make it relatively short because the full author list will be preserved as part of it.)
@@ -254,7 +221,7 @@ linkify aut -- skip anything which might be HTML:
   | isJust (T.find (== '<') aut) || isJust (T.find (== '>') aut) = RawInline (Format "html") aut' -- TODO: my installation of text-1.2.4.1 doesn't provide `T.elem`, so we use a more convoluted `T.find` call until an upgrade
   | otherwise = case M.lookup aut CA.authorLinkDB of
                   Nothing -> Str aut'
-                  Just u ->  Link ("",["id-not"],[]) [Str aut'] (u, "") -- TODO: authorsInitialize -- must be done inside the link-ification step, so skip for now; do we really want to initialize authors at all?
+                  Just u ->  Link ("",["id-not"],[]) [Str aut'] (u, "")
   where aut' :: T.Text
         aut' = T.takeWhile (/= '#') aut -- author disambiguation is done by appending an anchor-style disambig like '#foo'; once we have done the lookup, we no longer need it and delete it for display
 

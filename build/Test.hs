@@ -434,12 +434,6 @@ testRewriteLists titles = do
 
 --------------------------------------------------------------------------------------------------------
 
--- | Run `testAll`, and return how many problems it reported. The test suites report a problem by printing it in red
--- (`Utils.printRed`) and carrying on, which is right inside a site build but gives a script nothing to check; so we count the
--- red messages. (A check which calls `error` instead still aborts with a non-zero exit status by itself.)
-testAllCount :: IO Int
-testAllCount = countRed testAll
-
 -- | Run any of the test suites (`testAll`, `TestHost.testHost`, `testTags`…) & exit with status 1 if it reported a problem:
 -- eg. `ghc -ignore-dot-ghci -v0 -package random -ibuild build/Test.hs -e 'exitIfRed TestHost.testHost'`.
 exitIfRed :: IO () -> IO ()
@@ -461,7 +455,7 @@ testAll = do Config.Misc.cd
              testHost
 
              -- The groups below are independent of each other, so they run concurrently (when the RTS has >1 capability);
-             -- their progress messages may therefore interleave. Each reports problems with `printRed`: see `testAllCount`.
+             -- their progress messages may therefore interleave. Each reports problems with `printRed`: see `exitIfRed`.
              mapConcurrently_ id
                [ do
                    testIdentUniquefy

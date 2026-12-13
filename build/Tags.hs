@@ -9,13 +9,11 @@ import Data.Maybe (fromMaybe)
 import System.Directory (doesFileExist, doesDirectoryExist, listDirectory)
 import System.FilePath (takeDirectory, (</>))
 import Text.Pandoc (Inline(Str, RawInline, Link, Span), Format(..), Block(Para, Div), nullAttr)
-import qualified Data.Map.Strict as M (elems, map, toList )
 import qualified Data.Text as T (all, append, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text, replace)
 import Text.EditDistance (levenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
-import LinkMetadataTypes (Metadata)
-import Utils (anyInfixT, replace, replaceChecked, sed, sedMany, trim, replaceMany, frequency, pairs, fixedPoint, delete, rewriteOrderDependence)
+import Utils (anyInfixT, replace, replaceChecked, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
 import qualified Config.Tags as C
 import qualified Config.Misc (cd)
 
@@ -46,15 +44,6 @@ getDirFiltered p fp = do
             pure $ all'' ++ next
     where mkRel = (fp </>)
           foldMapA = (fmap fold .) . traverse
-
--- Remind to refine link tags: should be <100. (We count using the annotation database instead of counting files inside each directory because so many are now cross-tagged or virtual.)
-tagMax, tagPairMax :: Int
-tagMax = 100
-tagPairMax = 11
-tagCount :: Metadata -> [(Int,T.Text)]
-tagCount = frequency . concatMap (\(_,(_,_,_,_,_,tags,_)) -> tags) . M.toList
-tagPairsCount :: Metadata -> [(Int,(T.Text,T.Text))]
-tagPairsCount md = reverse $ frequency $ concatMap pairs $ M.elems $ M.map (\(_,_,_,_,_,ts,abst) -> if T.null abst || null ts then [] else ts) md
 
 -- Compile tags down into a Span containing a list of links to the respective /doc/ directory indexes which will contain a copy of all annotations corresponding to that tag/directory.
 --

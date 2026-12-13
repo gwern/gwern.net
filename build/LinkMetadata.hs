@@ -52,7 +52,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path, MetadataList, Failure(Te
 import Query (extractLinksInlines)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
-import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced) -- authorsInitialize,
+import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
 import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
@@ -397,13 +397,6 @@ readLinkMetadataAndCheck = do
              let tagsBad = tagsSet `differenceOrd` tagsAll
              let annotationsWithBadTags = M.filter (\(_,_,_,_,_,ts,_) -> hasAny ts tagsBad) final
              unless (null annotationsWithBadTags) $ error ("Link Annotation Error: tag does not match a directory! Bad annotations: " ++ show annotationsWithBadTags)
-
-             -- these are good ideas but will have to wait for embedding-based refactoring to be usable warnings.
-             -- let tagsOverused = filter (\(c,_) -> c > tagMax) $ tagCount final
-             -- unless (null tagsOverused) $ printRed "Overused tags: " >> printGreen (show tagsOverused)
-
-             -- let tagPairsOverused = filter (\(c,_) -> c > tagPairMax) $ tagPairsCount final
-             -- unless (null tagPairsOverused) $ printRed "Overused pairs of tags: " >> printGreen (show tagPairsOverused)
 
              -- 'See Also' links in annotations get put in multi-columns due to their typical length, but if I cut them down to 1–2 items, the default columns will look bad. `preprocessMarkdown.hs` can't do a length check because it has no idea how I will edit the list of similar-links down, so I can't remove the .columns class *there*; only way to do it is check finished annotations for having .columns set but also too few similar-links:
              let badSeeAlsoColumnsUse = M.keys $ M.filterWithKey (\_ (_,_,_,_,_,_,abst) -> let count = T.count "data-embeddingdistance" abst in (count == 1 || count == 2) && "<div class=\"columns\">" `T.isInfixOf` abst ) final

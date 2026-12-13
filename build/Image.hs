@@ -22,7 +22,7 @@ import System.IO.Temp (emptySystemTempFile)
 import System.Posix.Temp (mkstemp)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
-import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, map, pack, takeWhile, toLower, unpack, unwords, words, Text, replace, head)
+import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, map, pack, takeWhile, toLower, unpack, unwords, words, Text, replace)
 import qualified Data.Text.IO as TIO (putStrLn)
 
 import Data.FileStore.Utils (runShellCommand)
@@ -197,9 +197,6 @@ invertFile p = do let p' = T.unpack p
                   when (p'' == "") $ error $ "Image.invertFile: file argument became empty string, rendering it invalid; input was: " ++ show p
                   invertImage p''
 
-notInvertP :: [T.Text] -> Bool
-notInvertP classes = "invert-not" `elem` classes
-
 invertImage :: FilePath -> IO (Bool, String, String) -- invert / height / width
 invertImage f | "" == f = error "Image.invertImage: argument was empty! This should never happen,"
               | "https://gwern.net/" `isPrefixOf` f = invertImageLocal $ replace "https://gwern.net/" "" f
@@ -272,17 +269,6 @@ outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (
                                 let outline = take 1 $ T.unpack $ trim $ T.pack $ unpack bs
                                 when (outline == "") $ error $ "Image.outlineImage called on a file but 'should_image_have_outline.php' returned nothing? File was: " ++ f ++ "; converted to: " ++ f'
                                 return $ outline == "1"
-
-outlineImageInline :: Inline -> IO Inline
-outlineImageInline x@(Image _ _ ("",_)) = error $ "Image.outlineImageInline called with a malformed image with no filename; this should never happen. Argument: " ++ show x
-outlineImageInline x@(Image (htmlid, classes, kvs) xs (p,t))
-  | "outline" `elem` classes || "outline-not" `elem` classes = return x
-  | T.head p /= '/' = return x
-  | otherwise =
-         do outline <- outlineImage (T.unpack p)
-            let outlineClass = if outline then "outline" else "outline-not"
-            return $ Image (htmlid, outlineClass:classes, kvs) xs (p,t)
-outlineImageInline x = return x
 
 -- | Use FileStore utility to run imageMagick's 'identify', & extract the height/width dimensions
 -- Note that for animated GIFs, 'identify' returns width/height for each frame of the GIF, which in

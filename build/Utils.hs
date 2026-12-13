@@ -7,7 +7,6 @@ import Data.List (foldl', group, intercalate, sort, sortOn, isInfixOf, isPrefixO
 import Data.Data (Data, gmapT, cast)
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, fromList, insert, map, Map)
-import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
 import Data.Text.IO as TIO (readFile, writeFile)
 import Network.URI (parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
@@ -32,7 +31,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
 import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtension, Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists),
-                    writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, readMarkdown, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
+                    writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
 import Text.StringLike (StringLike, toString)
@@ -214,17 +213,6 @@ toMarkdownFromHTML abst = let clean = runPure $ do
                                    writeMarkdown def{writerExtensions = pandocExtensions, writerColumns=100000} pandoc'
                              in case clean of
                                   Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
-                                  Right output -> output
-toMarkdownFromMarkdown :: String -> String
-toMarkdownFromMarkdown abst = let clean = runPure $ do
-                                   pandoc <- readMarkdown def{readerExtensions=markdownExtensions} (T.pack abst)
-                                   md <- writeHtml5String def pandoc
-                                   pandoc' <- readHtml def{readerExtensions=pandocExtensions} md
-                                   let pandoc'' = parseRawAllCleanAndInline pandoc'
-                                   md' <- writeMarkdown def{writerExtensions = pandocExtensions, writerColumns=100000} pandoc''
-                                   return $ T.unpack md'
-                             in case clean of
-                                  Left e -> error $ ppShow e ++ ": " ++ abst
                                   Right output -> output
 
 simplifiedHTMLString :: String -> String
@@ -506,11 +494,6 @@ inlinesToText = -- HACK: dealing with RawInline pairs like [RawInline "<sup>", T
                -- fall through with a blank:
                _        -> " "::T.Text
 
-inline2Path :: Inline -> T.Text
-inline2Path (Link _ _ (path,_)) = path
-inline2Path (Image _ _ (path,_)) = path
-inline2Path x = error $ "Utils.inline2Path: called on an Inline for which there is no filepath target‽ " ++ show x
-
 -- Add or remove a class to a Link or Span; this is a null op if the class is already present or it is not a Link/Span.
 addClass :: T.Text -> Inline -> Inline
 addClass clss x@(Code  (i, clsses, ks) code)        = if clss `elem` clsses then x else Code  (i, clss:clsses, ks) code
@@ -538,20 +521,6 @@ removeKey key (Image (i, cl, ks) s (url, tt)) = Image (i, cl, filter (\(k,_) -> 
 removeKey key (Link  (i, cl, ks) s (url, tt)) = Link  (i, cl, filter (\(k,_) -> k/=key) ks) s (url, tt)
 removeKey key (Span  (i, cl, ks) s)           = Span  (i, cl, filter (\(k,_) -> k/=key) ks) s
 removeKey key x = error $ "Utils.removeKey: attempted to remove a key from the key-value dict of an Inline where that makes no sense? " ++ show key ++ " : " ++ show x
-addKey :: (T.Text,T.Text) -> Inline -> Inline
-addKey key (Code  (i, cl, ks) code)        = Code  (i, cl, nubOrd (key : ks)) code
-addKey key (Image (i, cl, ks) s (url, tt)) = Image (i, cl, nubOrd (key : ks)) s (url, tt)
-addKey key (Link  (i, cl, ks) s (url, tt)) = Link  (i, cl, nubOrd (key : ks)) s (url, tt)
-addKey key (Span  (i, cl, ks) s)           = Span  (i, cl, nubOrd (key : ks)) s
-addKey key x = error $ "Utils.addKey: attempted to add a key from the key-value dict of an Inline where that makes no sense? " ++ show key ++ " : " ++ show x
-
-hasKey :: T.Text -> Inline -> Bool
-hasKey key (Code  (_, _, kvs) _)   = any (\(k, _) -> k == key) kvs
-hasKey key (Image (_, _, kvs) _ _) = any (\(k, _) -> k == key) kvs
-hasKey key (Link  (_, _, kvs) _ _)  = any (\(k, _) -> k == key) kvs
-hasKey key (Span  (_, _, kvs) _)    = any (\(k, _) -> k == key) kvs
--- For other elements, return False as they don't have key-value attributes.
-hasKey _ _ = False
 
 hasExtension :: T.Text -> T.Text -> Bool
 hasExtension ext p = extension p == ext
@@ -626,7 +595,7 @@ putStrRed s = do atomicModifyIORef' redMessages (\n -> (n+1, ()))
                  putStrStdErr $ red $ take 2048 s
 printRed s = putStrRed (s ++ "\n")
 -- How many red messages this process has printed so far. The test suites report problems by printing them in red & carrying
--- on, so a test runner compares this before & after to turn that into an exit status (`Test.exitIfRed`, `Test.testAllCount`).
+-- on, so a test runner compares this before & after to turn that into an exit status (`Test.exitIfRed`).
 redMessages :: IORef Int
 redMessages = unsafePerformIO (newIORef 0)
 {-# NOINLINE redMessages #-}
@@ -635,13 +604,6 @@ redMessageCount = readIORef redMessages
 -- special-case: the error message, then useful values:
 printRed' :: String -> String -> IO ()
 printRed' e l = putStrRed e >> printGreen l
-
--- Print a red warning from pure code, then return the supplied value unchanged.
--- This is intended for trace-like authoring diagnostics where aborting the build
--- would be too aggressive, but silently accepting the input would hide likely bugs.
-printRedIO :: String -> a -> a
-printRedIO msg x = unsafePerformIO (printRed msg >> return x)
-{-# NOINLINE printRedIO #-}
 
 -- Print a green warning from pure code, then return the supplied value unchanged.
 -- This is intended for trace-like authoring diagnostics/messages.
@@ -831,9 +793,6 @@ kvLookup key xs = fromMaybe "" (lookup key xs)
 
 kvDOI :: [(T.Text,T.Text)] -> T.Text
 kvDOI = kvLookup "doi"
-
-replaceExact :: Eq a => [(a, a)] -> [a] -> [a]
-replaceExact assoc xs = [fromMaybe x (lookup x assoc) | x <- xs]
 
 -- more rigid `replace`, intended for uses where a replacement is not optional but *must* happen.
 -- `replaceChecked` will error out if any of these are violated: all arguments & outputs are non-null, unique, and the replacement happened.
@@ -1045,10 +1004,6 @@ isInflationLink :: Inline -> Bool
 isInflationLink (Link _ _ (y, _))         = isInflationURL y
 isInflationLink (Span (_, _, [(k, _)]) _) = k == "inflation"
 isInflationLink _                         = False
-
-interleave :: [a] -> [a] -> [a]
-interleave (a1:a1s) (a2:a2s) = a1:a2:interleave a1s a2s
-interleave _        _        = []
 
 -- | Truncates a string to a maximum length, breaking at the last space
 --   before or at the limit and appending "…". Returns the original string

@@ -274,10 +274,10 @@ then split that sequence into adjacent-distance clusters, and finally ask
 The important functions are:
 
 @
-sortSimilarsStartingWithNewestWithTag
-sortSimilarsStartingWithNewestWithTagEdb
-sortSimilarsStartingWithNewest
-sortSimilarsStartingWithNewestEdb
+prepareSeriation
+sortWithTagPrepared
+sortNewestPrepared
+sortPrepared
 sortSimilars
 clusterIntoSublist
 @
@@ -386,7 +386,7 @@ import qualified Data.Vector as V (empty, foldl', fromList, imap, length, null, 
 import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
 import Network.HTTP (urlEncode)
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
-import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute, removeFile, renameFile)
+import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute, renameFile)
 import System.Exit (ExitCode(ExitFailure))
 import System.FilePath (takeBaseName, (</>))
 import System.IO (IOMode(AppendMode), hClose, withFile)
@@ -430,12 +430,6 @@ type Embeddings = [Embedding]
 -- meaningless, and preserving the model lets the exact-scan code enforce that.
 stripEmbedding :: Embedding -> Embedding
 stripEmbedding (url, _, _, model, vec) = (url, 0, "", model, vec)
-
-last5 :: (a, b, c, d, e) -> e
-last5 (_, _, _, _, e) = e
-
-last4 :: (a, b, c, d) -> d
-last4 (_, _, _, d) = d
 
 --------------------------------------------------------------------------------
 -- Reading/writing the serialized embedding DB
@@ -684,11 +678,6 @@ data EmbeddingIndex = EmbeddingIndex
 -- | Compatibility alias for callers that still use the older search-index name.
 type Forest = EmbeddingIndex
 
-embeddings2Forest :: Embeddings -> IO Forest
-embeddings2Forest []  = error "GenerateSimilar.embeddings2Forest: called with no arguments."
-embeddings2Forest [_] = error "GenerateSimilar.embeddings2Forest: called with only 1 argument."
-embeddings2Forest es  = return $ embeddings2Index es
-
 -- | Build the normalized in-memory vector index used by all exact lookup code.
 --
 -- Duplicate paths are collapsed by 'Map' insertion. Empty paths and empty
@@ -927,9 +916,6 @@ findN ix k _iter (Just mx) e@(p1, _, _, _, _) =
   let hits = map fst $ filter ((< mx) . snd) $ lookupEmbeddingK ix k e
   in (p1, take C.bestNEmbeddings $ nubOrd hits)
 
-findNearest :: Forest -> Int -> Double -> Embedding -> [Path]
-findNearest ix k maxDist e = map fst $ filter ((< maxDist) . snd) $ lookupEmbeddingK ix k e
-
 --------------------------------------------------------------------------------
 -- Complete local distance cache for greedy seriation
 
@@ -1097,13 +1083,6 @@ singleShotRecommendations html = do
     else do
       md <- readLinkMetadata
       return (generateMatches md emptyBacklinks True "" html hitsSorted)
-
-similaritemExistsP :: Path -> IO Bool
-similaritemExistsP = doesFileExist . fst . getSimilarLink
-
--- Explicitly drop the named fragments; the next ranking run restores eligible outputs.
-expireMatches :: [Path] -> IO ()
-expireMatches = mapM_ (removeFile . fst . getSimilarLink)
 
 -- | Render and write the on-disk similar-link fragment for one annotated item.
 --
@@ -1373,40 +1352,6 @@ storeSeriation key paths = withCacheLock $ do
         writeIORef seriationCacheSeen (fmap (\now -> (now, True, updated)) stamp)
         return paths
 
-sortTagByTopic :: Metadata -> T.Text -> IO [Path]
-sortTagByTopic md tag = do
-  edb <- readEmbeddings
-  let edbDB = M.fromList $ map ((\ (a, b, c, d, e) -> (a, (b, c, d, e))) . stripEmbedding) edb
-      mdl = M.filter (\(_, _, _, _, _, tags, abstract) -> tag `elem` tags && abstract /= "") md -- O(n) OK: 1 item's tags
-      paths = M.keys mdl
-      mdlSorted = filter (\(f, _) -> M.member f edbDB) $
-        LinkMetadata.sortItemPathDate $ map (\(f, i) -> (f, (i, ()))) $ M.toList mdl
-      newest = fst $ head mdlSorted
-  sortDB <- readListSortedMagic
-  sortSimilars edb sortDB newest paths
-
-sortSimilarsStartingWithNewestWithTag
-  :: ListName
-  -> ListSortedMagic
-  -> Metadata
-  -> T.Text
-  -> [(Path, MetadataItem)]
-  -> IO [(T.Text, [(Path, MetadataItem)])]
-sortSimilarsStartingWithNewestWithTag ldb sortDB md parentTag items = do
-  edb <- readEmbeddings
-  sortSimilarsStartingWithNewestWithTagEdb edb ldb sortDB md parentTag items
-
-
-sortSimilarsStartingWithNewestWithTagEdb
-  :: Embeddings
-  -> ListName
-  -> ListSortedMagic
-  -> Metadata
-  -> T.Text
-  -> [(Path, MetadataItem)]
-  -> IO [(T.Text, [(Path, MetadataItem)])]
-sortSimilarsStartingWithNewestWithTagEdb = sortWithTagPrepared . prepareSeriation
-
 sortWithTagPrepared :: SeriationIndex -> ListName -> ListSortedMagic -> Metadata -> T.Text
                     -> [(Path, MetadataItem)] -> IO [(T.Text, [(Path, MetadataItem)])]
 sortWithTagPrepared _ _ _ _ _ [] = return []
@@ -1454,19 +1399,6 @@ sortWithTagPrepared index ldb sortDB md parentTag items = do
     case lookup tag accum of
       Just oldFls -> (tag, oldFls ++ fls) : filter ((/= tag) . fst) accum
       Nothing     -> (tag, fls) : accum
-
-sortSimilarsStartingWithNewest :: Metadata -> ListSortedMagic -> [(Path, MetadataItem)] -> IO [[(Path, MetadataItem)]]
-sortSimilarsStartingWithNewest md sortDB items = do
-  edb <- readEmbeddings
-  sortSimilarsStartingWithNewestEdb edb md sortDB items
-
-sortSimilarsStartingWithNewestEdb
-  :: Embeddings
-  -> Metadata
-  -> ListSortedMagic
-  -> [(Path, MetadataItem)]
-  -> IO [[(Path, MetadataItem)]]
-sortSimilarsStartingWithNewestEdb = sortNewestPrepared . prepareSeriation
 
 sortNewestPrepared :: SeriationIndex -> Metadata -> ListSortedMagic -> [(Path, MetadataItem)]
                    -> IO [[(Path, MetadataItem)]]
@@ -1528,26 +1460,6 @@ sortPrepared index sortDB seed paths = do
 
       CM.cd >> storeSeriation newKey paths''
 
--- | Some lists, like backlinks, may contain URLs without embeddings. Sort only
--- embedded hits; append unembedded hits in their input order. The seed/target is
--- an anchor and is not returned unless it was already one of the hits.
-sortListPossiblyUnembedded :: Embeddings -> ListSortedMagic -> (Path, [Path]) -> IO (Path, [Path])
-sortListPossiblyUnembedded [] _ list = error $ "GS.sortListPossiblyUnembedded: passed an empty embedding database; tuple of URLs: " ++ show list
-sortListPossiblyUnembedded _ _ x@(_, [_])   = return x
-sortListPossiblyUnembedded _ _ x@(_, [_,_]) = return x
-sortListPossiblyUnembedded _ _ list@("", _) = error $ "GS.sortListPossiblyUnembedded: passed an empty target URL; tuple of URLs: " ++ show list
-sortListPossiblyUnembedded _ _ list@(_, []) = error $ "GS.sortListPossiblyUnembedded: passed an empty relevant-URL list; tuple of URLs: " ++ show list
-sortListPossiblyUnembedded edb sortDB x@(seed, hits) =
-  let urlsEmbedded = S.fromList $ map (\(u, _, _, _, _) -> u) edb
-      hitsEmbedded = filter (`S.member` urlsEmbedded) hits
-      hitsUnembedded = filter (`S.notMember` urlsEmbedded) hits
-  in if length hitsEmbedded < 4 || seed `S.notMember` urlsEmbedded
-       then return x
-       else do
-         sortedWithSeed <- sortSimilars edb sortDB seed hitsEmbedded
-         let sortedHits = filter (/= seed) sortedWithSeed
-         return (seed, sortedHits ++ hitsUnembedded)
-
 --------------------------------------------------------------------------------
 -- Adjacent-distance clustering of already-seriated lists
 
@@ -1556,9 +1468,6 @@ pairwiseDistance [] _ = error "Empty list passed to pairwiseDistance"
 pairwiseDistance _ [] = error "Empty list passed to pairwiseDistance"
 pairwiseDistance a b = cosineDistance (normalizeVector "pairwiseDistance/a" $ VU.fromList a)
                                       (normalizeVector "pairwiseDistance/b" $ VU.fromList b)
-
-pairwiseDistanceEmbedding :: Embedding -> Embedding -> Double
-pairwiseDistanceEmbedding a b = pairwiseDistance (last5 a) (last5 b)
 
 -- | Adjacent distances in a seriated list. The Int is the split position after
 -- the left item of the adjacent pair.
@@ -1570,12 +1479,6 @@ adjacentDistances ix ps = catMaybes $ zipWith gap [1..] (zip ps (drop 1 ps))
     rb <- rowByPath ix b
     d <- rowDistance ra rb
     return (d, splitAtIndex)
-
--- Backwards-compatible name. It now reports adjacent, not all-pairs, distances.
-pairwiseDistances :: [(Path, Embedding)] -> [(Double, Path)]
-pairwiseDistances xs = catMaybes $ zipWith f xs (drop 1 xs)
- where
-  f (fp1, e1) (_, e2) = Just (pairwiseDistanceEmbedding e1 e2, fp1)
 
 splitAtIndices :: [Int] -> [a] -> [[a]]
 splitAtIndices [] xs = [xs]
