@@ -398,7 +398,7 @@ import Text.Show.Pretty (ppShow)
 import Data.FileStore.Utils (runShellCommand)
 import System.GlobalLock as GL (lock)
 
-import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word)
+import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
 import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLink)
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
@@ -1229,8 +1229,13 @@ readListName = do
     in if null errors then l else error ("validateListName: read file failed sanity check: " ++ show errors)
 
 writeListName :: ListName -> IO ()
-writeListName = writeUpdatedFile "listname" "metadata/listname.hs" . T.pack . ppShow .
-  map (\(fs, nick) -> (sort fs, nick)) . filter (\(_, nick) -> nick /= "") . M.toList
+writeListName = writeUpdatedFile "listname" "metadata/listname.hs" . listNameText
+
+-- | The text of metadata/listname.hs: the same bytes as `ppShow` of the `[([String], String)]` rows, without the detour
+-- through `show` & a re-parse (see `ShowParser`).
+listNameText :: ListName -> T.Text
+listNameText =
+  SP.ppValue . SP.List . map (\(fs, nick) -> SP.Tuple [SP.List (map SP.vText (sort fs)), SP.vText nick]) . filter (\(_, nick) -> nick /= "") . M.toList
 
 -- A seriation depends on the seed, the order of unembedded URLs, and the
 -- actual vectors of all embedded candidates. Dates and embedded prose do not

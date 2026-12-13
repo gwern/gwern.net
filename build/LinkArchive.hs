@@ -117,7 +117,7 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (parseArchiveMetadataText, localizeLink, manualArchive, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless)
 import Data.Either (isLeft)
@@ -135,7 +135,6 @@ import Data.FileStore.Utils (runShellCommand)
 import Network.URI.TLD (parseTLD) -- tld
 import Text.Pandoc (Inline(Link, Str), Block(Para), Pandoc(Pandoc), nullAttr, nullMeta, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walkM)
-import Text.Show.Pretty (ppShow)
 import Data.ByteString.Base16 (encode) -- base16-bytestring
 import Crypto.Hash.SHA1 (hash) -- cryptohash
 import Data.ByteString.Char8 (pack, unpack)
@@ -145,7 +144,7 @@ import Control.Concurrent.Async (mapConcurrently)
 import qualified Control.Monad.Parallel as Par (mapM)
 
 import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetadata, Path, SizeDB)
-import ShowParser (parseAll, list, pair, string, natural, word, symbol)
+import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg))
 
 import qualified Config.Misc as CM (cd, todayDay)
 import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
@@ -391,7 +390,15 @@ insertLinkIntoDB a url = do adb <- readArchiveMetadata
                             writeArchiveMetadata adb'
 
 writeArchiveMetadata :: ArchiveMetadata -> IO ()
-writeArchiveMetadata adb = writeUpdatedFile "archive-metadata-auto.db.hs" "metadata/archive.hs" (T.pack $ ppShow $ M.toAscList adb)
+writeArchiveMetadata adb = writeUpdatedFile "archive-metadata-auto.db.hs" "metadata/archive.hs" (archiveMetadataText adb)
+
+-- | The text of metadata/archive.hs: the same bytes as `ppShow (M.toAscList adb)`, without the detour through `show` & a
+-- re-parse (see `ShowParser`).
+archiveMetadataText :: ArchiveMetadata -> T.Text
+archiveMetadataText adb = ppValue $ List [ Tuple [vText url, item i] | (url, i) <- M.toAscList adb ]
+  where item (Left day)          = Con "Left" [if day < 0 then Neg (Integer (show (negate day))) else Integer (show day)]
+        item (Right Nothing)     = Con "Right" [Con "Nothing" []]
+        item (Right (Just path)) = Con "Right" [Con "Just" [vString path]]
 
 -- fast path:
 readArchiveMetadata :: IO ArchiveMetadata

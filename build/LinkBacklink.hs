@@ -16,14 +16,14 @@ Because every used link necessarily has a backlink (the document in which it is 
 is also a convenient way to get a list of all URLs. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkBacklink (parseBacklinksText, getBackLinkCount, getSimilarLinkCount, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
+module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
                     getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
 import Data.List (sort)
 import qualified Data.Map.Strict as M (empty, filter, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
-import qualified Data.Text as T (count, isInfixOf, pack, unpack, takeWhile, Text)
-import ShowParser (parseAll, list, pair, string)
+import qualified Data.Text as T (count, isInfixOf, unpack, takeWhile, Text)
+import ShowParser (parseAll, list, pair, string, ppValue, vText, vString, Value(List, Tuple))
 import Data.Text.IO as TIO (readFile, hPutStr)
 import Control.Monad (unless)
 import System.IO (hClose)
@@ -32,7 +32,6 @@ import System.IO.Temp (withTempFile)
 import qualified Data.Set as S
 import Text.Read (readMaybe)
 import Network.HTTP (urlEncode)
-import Text.Show.Pretty (ppShow)
 import System.Directory (doesFileExist, renameFile, copyPermissions)
 
 import LinkMetadataTypes (isPagePath, Path)
@@ -69,12 +68,16 @@ readBacklinksDB = do C.cd
 parseBacklinksText :: T.Text -> Maybe [(T.Text,[(T.Text,[T.Text])])]
 parseBacklinksText = parseAll (list (pair string (list (pair string (list string)))))
 
+-- | The text of metadata/backlinks.hs: the same bytes as `ppShow` of the `[(String,[(String,[String])])]` rows, without the detour
+-- through `show` & a re-parse (see `ShowParser`). (Callers are sorted as `String`s, as they always were.)
+backlinksText :: Backlinks -> T.Text
+backlinksText bldb = ppValue $ List [ Tuple [vText base, List [Tuple [vText target, List (map vString (sort (map T.unpack callers)))] | (target, callers) <- groups]] -- OK: sort order
+                                    | (base, groups) <- M.toAscList bldb ]
+
 writeBacklinksDB :: Backlinks -> IO ()
 writeBacklinksDB bldb = do
   let path = "metadata/backlinks.hs"
-      rows = [(T.unpack base, [(T.unpack target, sort $ map T.unpack callers) | (target, callers) <- groups])
-             | (base, groups) <- M.toAscList bldb]
-      contents = T.pack $ ppShow rows
+      contents = backlinksText bldb
   exists <- doesFileExist path
   unchanged <- if exists then (== contents) <$> TIO.readFile path else pure False
   unless unchanged $ withTempFile "metadata" ".backlinks.tmp" $ \tmp handle -> do

@@ -4,12 +4,32 @@
 -- ~2s on the archive database, on every run of every tool which uses them; these parsers take ~0.3s & ~0.1s.
 -- They accept exactly the layout we write (any whitespace between tokens); on anything else they return `Nothing`, & callers
 -- fall back to `readMaybe`, so nothing which `Read` accepted is ever rejected.
-module ShowParser (Parser, parseAll, symbol, word, string, natural, pair, list) where
+module ShowParser (Parser, parseAll, symbol, word, string, natural, pair, list,
+                   ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg)) where
 
 import Data.Char (isAlphaNum)
 import qualified Data.Text as T (Text, break, drop, null, pack, stripPrefix, stripStart, take, uncons, unpack)
 import qualified Data.Text.Read as TR (decimal)
 import Text.Read (readMaybe)
+import Text.Show.Pretty (Value(Con, Integer, List, Neg, String, Tuple), valToStr)
+
+-- * Writing
+--
+-- `ppShow x` is `show x`, re-parsed by pretty-show into its `Value` tree, & then laid out. Building the `Value` directly skips
+-- the show & re-parse, which is most of the time (backlinks.hs: 11s → 2s), and gives byte-for-byte the same file, since the
+-- layout is done by the same code on the same tree.
+
+-- | Lay out a `Value` exactly as `ppShow` would lay out the Haskell value it describes.
+ppValue :: Value -> T.Text
+ppValue = T.pack . valToStr -- OK: pretty-show is a `String` API
+
+-- | A string literal.
+vText :: T.Text -> Value
+vText = vString . T.unpack -- OK: pretty-show is a `String` API
+vString :: String -> Value
+vString = String . show
+
+-- * Reading
 
 -- | Consume a prefix of the input (after any whitespace), returning a value & the rest; `Nothing` if it does not match.
 type Parser a = T.Text -> Maybe (a, T.Text)
