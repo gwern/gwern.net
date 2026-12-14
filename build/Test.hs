@@ -42,7 +42,7 @@ import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLivePrioritize)
 import Tags (testTags)
 import Typography (titleCaseTest, abstractBlockquotesTest, completionProgressInline)
-import Metadata.Author (authorCollapseTest, cleanAuthorsTest, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize)
+import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTest, cleanAuthorsWith, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
 import TestHost (testHost)
@@ -66,7 +66,7 @@ import qualified Config.LinkID (linkIDOverrides, affiliationAnchors)
 import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
-import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, extractTwitterUsernameTestSuite, authorWhitelist)
+import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete)
 import LinkMetadata (readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
@@ -301,6 +301,9 @@ rewriteListsUnordered titlesT =
                                   Config.Metadata.Format.htmlRewriteRegexpAfter htmlCases)
   , ("htmlAutolinkRegexps",     checkWhole (cleanAbstractsHTMLWith Config.Metadata.Format.htmlRewriteRegexpBefore Config.Metadata.Format.htmlRewriteFixed Config.Metadata.Format.htmlRewriteRegexpAfter)
                                   Config.Metadata.Format.htmlAutolinkRegexps htmlCases)
+  -- (applied to a fixed point, the fixed strings longest-first: `Metadata.Author.cleanAuthorsWith`)
+  , ("cleanAuthorsRegexps",     checkWhole (\rs -> cleanAuthorsWith rs Config.Metadata.Author.cleanAuthorsFixedRewrites) Config.Metadata.Author.cleanAuthorsRegexps authorCases)
+  , ("cleanAuthorsFixedRewrites", checkWhole (cleanAuthorsWith Config.Metadata.Author.cleanAuthorsRegexps) Config.Metadata.Author.cleanAuthorsFixedRewrites authorCases)
   , ("stringDelete",            checkWhole (deleteMixedMany . rulesLongestFirst) Config.Metadata.Title.stringDelete
                                   (concatMap (\d -> [d, "Title" <> d, d <> "Title", "Title" <> d <> "Title"]) Config.Metadata.Title.stringDelete ++ titlesT))
   , ("titlecaseCommonErrors",   check (uncurry T.replace) replaceMany Config.Typography.titlecaseCommonErrors
@@ -314,6 +317,7 @@ rewriteListsUnordered titlesT =
   ]
   where
         htmlCases = map fst Config.Metadata.Format.htmlRewriteTestCases
+        authorCases = map fst Config.Metadata.Author.cleanAuthorsTestCases ++ map fst Config.Metadata.Author.cleanAuthorsFixedRewrites
         -- pairwise: for each input a rule changes, every other rule must commute with it; whole-list: several orders must agree.
         check :: (Show rule, Show s, Eq s) => (rule -> s -> s) -> ([rule] -> s -> s) -> [rule] -> [s] -> [String]
         check applyOne applyAll rules inputs =
@@ -333,7 +337,6 @@ rewriteListsUnordered titlesT =
 -- ordered by design; must not be a `setLike`.
 rewriteListsOrdered :: [String]
 rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- specific-before-general; normalize-then-escape (test-cases: `arxivRewriteTestCases`)
-                      , "cleanAuthorsFixedRewrites", "cleanAuthorsRegexps" -- test-cases: `cleanAuthorsTest`
                       , "tagsLong2Short" -- 'first one wins' (test-cases: `abbreviateTagTestCases`)
                       ]
 
@@ -537,6 +540,7 @@ testAll = do Config.Misc.cd
                    unless (null dateRangeDurationTestCasesTestsuite) $ printRed ("Date-range-duration subscript typography test suite has errors in: " ++ show dateRangeDurationTestCasesTestsuite)
 
                    printGreen ("Tested HTML/author cleanup rules for infinite loops, verified: " ++ show (length (cleanAbstractsHTMLTest ++ cleanAuthorsTest)))
+                   unless (null cleanAuthorsUnitTest) $ printRed ("Author cleanup test-cases failed; `(input, intended output, current output)`: " ++ show cleanAuthorsUnitTest)
 
                    printGreen ("Testing tag rewrites…" :: String)
                    testTags

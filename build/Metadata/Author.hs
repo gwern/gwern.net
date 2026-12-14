@@ -42,7 +42,7 @@ module Metadata.Author where
 import Control.Concurrent (forkIO)
 import Control.Monad (filterM, void, unless)
 import Data.Char (isLetter, toUpper)
-import Data.List (intersperse)
+import Data.List (intersperse, sortOn)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (lookup, map, fromList, toList, unionWithKey, Map)
 import qualified Data.Text as T (find, head, init, intercalate, last, length, null, pack, singleton, splitAt, splitOn, takeWhile, words, Text, append, unpack)
@@ -53,7 +53,7 @@ import Network.HTTP (urlEncode)
 import Data.FileStore.Utils (runShellCommand)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata)
-import Utils (frequency, trim, replaceMany, sedMany, printRed, printGreen, fixedPoint)
+import Utils (frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
 import Cycle (testInfixRewriteLoops)
@@ -108,10 +108,24 @@ name2Abbreviations fullName
 
 -- handle initials consistently as period+space-separated; delete titles; delete the occasional final Oxford 'and' cluttering up author lists; does *not* run 'filterMeta', because many junk 'authors' are also valid annotation authors (eg. 'Microsoft')
 cleanAuthors :: T.Text -> T.Text
-cleanAuthors = trim . replaceMany CA.cleanAuthorsFixedRewrites . sedMany CA.cleanAuthorsRegexps
+cleanAuthors = cleanAuthorsWith CA.cleanAuthorsRegexps CA.cleanAuthorsFixedRewrites
+
+-- `cleanAuthors`, parameterized by its 2 rule lists (so that `Test.rewriteListsUnordered` can check that reordering them changes
+-- nothing). The order of the rules in either list does not matter:
+-- - the rules are applied repeatedly until nothing changes, so a rule whose input is produced by another rule gets it whichever
+--   is listed first (a single pass gave "Joel Hawksley," for "Joel Hawksley MSc" in 1 order & "Joel Hawksley" in another);
+-- - the fixed-string rules are applied longest-first, so " PhD,1" is tried before " PhD".
+-- A leading "By " is removed once, beforehand: it is not part of any name, and the initials rules (which need a preceding space)
+-- must see the same text whether or not a byline had it.
+cleanAuthorsWith :: [(T.Text,T.Text)] -> [(T.Text,T.Text)] -> T.Text -> T.Text
+cleanAuthorsWith regexps fixed = fixedPoint (trim . replaceMany (sortOn (\(before, _) -> (T.length before, before)) fixed) . sedMany regexps) . sed "^By " ""
 
 cleanAuthorsTest :: [(T.Text,T.Text,T.Text)]
 cleanAuthorsTest = testInfixRewriteLoops CA.cleanAuthorsFixedRewrites cleanAuthors
+
+-- `(input, expected, actual)` for every `Config.Metadata.Author.cleanAuthorsTestCases` which fails; empty is a pass.
+cleanAuthorsUnitTest :: [(T.Text,T.Text,T.Text)]
+cleanAuthorsUnitTest = [ (i, o, r) | (i, o) <- CA.cleanAuthorsTestCases, let r = cleanAuthors i, r /= o ]
 
 -- A Twitter username is a 1–15 character alphanumeric/underscore string:
 -- must handle both "https://x.com/grantslatton/status/1703913578036904431" and "https://x.com/grantslatton":

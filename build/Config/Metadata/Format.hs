@@ -227,7 +227,11 @@ htmlRewriteRegexpAfter = [
          , (" ([0-9]{1,3})([0-9]{3})([0-9]{3})([^0-9]|$)",                     " \\1,\\2,\\3\\4")         -- millions
          , (" ([0-9]{1,3})([0-9]{3})([0-9]{3})([0-9]{3})([^0-9]|$)",           " \\1,\\2,\\3,\\4\\5")     -- billions
          , (" ([0-9]{1,3})([0-9]{3})([0-9]{3})([0-9]{3})([0-9]{3})([^0-9]|$)", " \\1,\\2,\\3,\\4,\\5\\6") -- trillions
-         , ("([0-9]+) ([0-9]+)",                                                             "\\1,\\2") -- '50 000' → '50,000'
+         -- digit groups separated by a NO-BREAK SPACE (\160), THIN SPACE (\8201) or NARROW NO-BREAK SPACE (\8239): '50 000' → '50,000'.
+         -- (written as escapes because the characters look like an ordinary space, which would join any 2 adjacent numbers.)
+         , ("([0-9])\160([0-9]{3})([^0-9]|$)",  "\\1,\\2\\3")
+         , ("([0-9])\8201([0-9]{3})([^0-9]|$)", "\\1,\\2\\3")
+         , ("([0-9])\8239([0-9]{3})([^0-9]|$)", "\\1,\\2\\3")
          , ("([0-9]+) percent([ [:punct:]]|$)", "\\1%\\2") -- eg '$22,000 (46 percent) higher annual early-career wages than they would'
          , ("\\(([0-9\\.]+)[xX]([ ,)]|$)", "(\\1×\\2") -- "we are faster (10.1x faster) than a competitor" → "we are faster (10.1× faster) than a competitor"; "to more than 3,000x,"
          , ("([0-9][0-9]+) [xX] ([0-9][0-9]+) ", "\\1×\\2 ") -- "high fidelity generation of 1024 x 1024 images" / "0.85 X 30 mEq/kg"

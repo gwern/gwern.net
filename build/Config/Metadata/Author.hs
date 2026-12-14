@@ -87,13 +87,31 @@ authorCollapseTestCases = setLike
 -- To exempt one name, break the match with a ZERO WIDTH SPACE (U+200B; `\8203` in Haskell source) rather than adding a parser exception:
 -- "U.<ZWSP>S. Graphics Company", "Revive &<ZWSP> Restore". It is invisible to readers & does not match any rule (cf. "N/<ZWSP>A" in `authorCollapseTestCases`);
 -- an author-link key for such a name must contain the ZWSP as well.
--- Testing: unique keys, test keys for regexp validity
+-- Testing: unique keys, test keys for regexp validity; `cleanAuthorsTestCases`.
+-- Neither list is ordered: they are applied until nothing changes, the fixed strings longest-first (`Metadata.Author.cleanAuthorsWith`),
+-- and `Test.rewriteListsUnordered` checks that reordering them does not change the test-cases' results.
+-- So anchor a fixed string with its leading space (" MS," not "MS,", which also ends the name 'SHL0MS,').
+cleanAuthorsTestCases :: [(T.Text,T.Text)]
+cleanAuthorsTestCases =
+  [ ("Joel Hawksley MSc", "Joel Hawksley")
+  , ("By J.K. Rowling and A.Smith", "J. K. Rowling, A. Smith")
+  , ("Smith, J.; Doe, A.", "J. Smith, A. Doe")
+  , ("John Smith PhD, Jane Doe MD, and LK Barnes", "John Smith, Jane Doe, L. K. Barnes")
+  , ("John H Smith; C.A.B. Jones, Jr.", "John H. Smith, C. A. B. Jones Junior")
+  , ("Dr Ann Lee,  Bob Roe & Carl Poe et al.", "Ann Lee, Bob Roe, Carl Poe")
+  , ("John Smith, SHL0MS, Jane Doe", "John Smith, SHL0MS, Jane Doe")
+  , ("UK Biobank", "UK Biobank")
+  , ("By UK Biobank", "UK Biobank")
+  , ("Revive &\8203 Restore", "Revive &\8203 Restore") -- ZERO WIDTH SPACE protects a name from a rule
+  , ("Meghan O'Rourke", "Meghan O’Rourke")
+  ]
+
 cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(T.Text,T.Text)]
 cleanAuthorsRegexps = [
   ("([a-zA-Z]+),([A-Z][a-z]+)", "\\1, \\2") -- "Foo Bar,Quuz Baz" → "Foo Bar, Quuz Baz"
   , (",$", "")
   , (",  +", ", ") -- collapse runs of spaces after a comma (2+: with `, +`, every ordinary ", " matched, & was rewritten to itself)
-  , ("^By ", "") -- "By XYZ" → "XYZ"
+  -- (a leading "By " is removed separately, before these rules: `Metadata.Author.cleanAuthorsWith`)
   , ("^([A-Z][a-z]+), ([A-Z]\\.)$", "\\2 \\1") -- "Smith, J." → "J. Smith"; for single words followed by a single letter, we can assume that it is a 'surname, initial' rather than 2 authors, 'surname1, surname2'
   , ("^([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.)$", "\\2 \\1, \\4 \\3") -- likewise, but for the 2-author case: 'Smith, J.; Doe, J.'
   , ("^([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.); ([A-Z][a-z]+), ([A-Z]\\.)$", "\\2 \\1, \\4 \\3, \\6 \\5") -- 3-author
@@ -116,7 +134,7 @@ cleanAuthorsFixedRewrites = [(". . ", ". "), ("?",""), (",,", ","), (", ,", ", "
                             , (" BScMSc,", ","), (" ,,", ","), (" PhD1", ""), (" BA(Hons),1", ""), (" , BSc(Hons),1", ",")
                             , (" , MHSc,", ","), ("PhD,1,2 ", ""), ("PhD,1", ""), (" , BSc", ", "), (",1 ", ","), (" & ", ", ")
                             , ("BA(Hons),", ","), (", (Hons),", ","), (", ,2 ", ","), (",2", ","), (" MSc", ","), (" , PhD,", ",")
-                            , (" JD,", ","), ("MS,", ","), (" BS,", ","), (" MB,", ","), (" ChB", ""), (", PhD1", ",")
+                            , (" JD,", ","), (" BS,", ","), (" MB,", ","), (" ChB", ""), (", PhD1", ",")
                             , ("  DMSc", ""), (",, ", ", "), (", ,,", ", "), ("\"", ""), ("'", "’"), ("OpenAI, :, ", ""), (" et al", "")
                             , (" et al.", ""), (", et al.", ""), ("Jr.", "Junior"), (", Jr.", " Junior"), (", Junior", " Junior")
                             , (" DO,", ","), ("M. D. MPH", ""), (" ", " "), (" M. D. MBA", ""), (" Esq.", ""), (" Esq,", ",")
