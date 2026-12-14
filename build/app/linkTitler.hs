@@ -13,6 +13,9 @@
 -- (Note: while LinkMetadata does generate & create these tooltip titles automatically if missing, that is not helpful while *writing*
 -- because you'll only see them in the live website's compiled HTML.)
 --
+-- Scheduling: this is not part of the site sync; it is run nightly from the user crontab over all essays (after `updateGwernEntries`),
+-- so a morning `git status` in ~/wiki showing hundreds of essays with newly-titled links is this job, not a build step.
+--
 -- This makes it much easier to read a Markdown file with a lot of opaque URL references, without the extraordinarily tedious
 -- mechanical busywork of hand-writing the tooltip title every time.
 -- This makes searches of the full codebase more useful as well since

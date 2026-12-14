@@ -1139,6 +1139,8 @@ linkIconTestUnitsText = setLike
          , ("/doc/ai/anime/danbooru/2020-06-08-danbooru2019-palm-handannotations-export.jsonl",  "txt","svg", "")
          , ("/doc/touhou/2013-c84-downloads.json",  "txt","svg", "")
          , ("/doc/ai/poetry/2019-10-17-117m-poetry-cleanprojectgutenberg-samples.txt",  "txt","svg", "")
+         , ("/doc/anime/eva/rebuild/3/2012-eva3-rebuild30-fantranslation-en.srt",  "txt","svg", "")
+         , ("/doc/anime/eva/rebuild/3/2012-eva3-rebuild30-fantranslation-es.ass",  "txt","svg", "")
          , ("/doc/cat/psychology/drug/catnip/survey/2017-07-30-gs-pilot.csv",  "csv","svg", "")
          , ("https://ctan.org/pkg/marginnote", "tex","svg", "")
          , ("https://texample.net/tikz/examples/andler-optimal-lot-size/", "tex","svg", "")
