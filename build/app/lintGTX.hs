@@ -3,7 +3,8 @@
 The full `checkMetadata` takes ~20 minutes & a site build longer, so a GTX file broken by a hand edit, a `gwsed` or an
 external script (eg. an explicit `id` key containing a '/', which `isValidID` rejects) was only discovered when the build
 died. This only parses the 4 databases with the real `GTX` reader, forcing every record (which runs the format checks:
-record structure, key-value syntax, valid IDs), plus a few cheap per-record checks the build also enforces (DOIs), so it
+record structure, key-value syntax, valid IDs), plus a few cheap per-record checks (DOIs; a `created` which is not a date,
+the sign of a record whose lines were shifted by a line break inside a field), so it
 takes seconds. Errors exit non-zero; suspicious-but-legal fields (mangled-looking authors) are printed as warnings.
 
 Usage (from the wiki root): `lintGTX` -}
@@ -12,7 +13,7 @@ module Main where
 import Control.DeepSeq (force)
 import Control.Exception (ErrorCall (..), evaluate, try)
 import Control.Monad (forM, unless)
-import qualified Data.Text as T (Text, isPrefixOf, pack)
+import qualified Data.Text as T (Text, isPrefixOf, null, pack)
 import System.Exit (exitFailure)
 
 import qualified Config.LinkMetadata as C (badDOIPrefixes, badDOISubstrings)
@@ -20,6 +21,7 @@ import GTX (readGTX)
 import LinkMetadata (authorLooksMangled)
 import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
+import Metadata.Date (isDate)
 import Utils (anyInfixT, kvDOI, printGreen, printRed)
 
 databases :: [FilePath]
@@ -35,9 +37,17 @@ main = do
         let badDOIs = [ (u, d) | (u, (_,_,_,_,kvs,_,_)) <- ml, let d = kvDOI kvs, d /= "",
                         anyInfixT d C.badDOISubstrings || any (`T.isPrefixOf` d) C.badDOIPrefixes ]
             mangled = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksMangled (cleanAuthors a) ]
+            -- `created` is machine-filled ISO; anything else means the record's lines have shifted (eg. a line break in a title
+            -- written by some external tool), so every field after it is wrong too:
+            shifted = [ (u, "title: " <> t <> " / author: " <> a <> " / date: " <> d <> " / created: " <> dc)
+                      | (u, (t,a,d,dc,_,_,_)) <- ml, not (T.null dc || isDate dc) ]
+            -- non-ISO publication dates are legal (`readGTXSlow` parses them), but usually also a sign of shifting:
+            oddDates = [ (u, d) | (u, (_,_,d,_,_,_,_)) <- ml, not (T.null d || isDate d) ]
         unless (null badDOIs) $ printRed (T.pack f <> ": invalid or placeholder DOIs: ") >> printGreen (showPairs badDOIs)
+        unless (null shifted) $ printRed (T.pack f <> ": shifted records (`created` is not a date): ") >> printGreen (showPairs shifted)
+        unless (null oddDates) $ printRed (T.pack f <> ": warning: non-ISO dates: ") >> printGreen (showPairs oddDates)
         unless (null mangled) $ printRed (T.pack f <> ": warning: mangled-looking authors: ") >> printGreen (showPairs mangled)
-        return (null badDOIs)
+        return (null badDOIs && null shifted)
   unless (and results) exitFailure
   where showPairs :: [(T.Text, T.Text)] -> T.Text
         showPairs = mconcat . map (\(u, x) -> u <> " : " <> x <> "\n")

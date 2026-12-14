@@ -112,7 +112,7 @@ import Data.Maybe (fromMaybe)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (pack, drop, isPrefixOf, replace, head, last, lines, null, splitOn, strip, take, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (pack, any, drop, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, take, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 
 import Text.Show.Pretty (ppShow)
@@ -240,14 +240,27 @@ untupleize :: T.Text -> (Path, MetadataItem) -> [T.Text]
 untupleize today (f, (t, aut, d, dc, kvs, tags, abstract)) =
   map T.strip           ["---"
                          , f
-                         , t
-                         , authorsCanonicalize aut
-                         , d
-                         , if T.null dc then today else dc
-                         , if null kvs then "" else tshow $ nubOrd kvs
-                         , T.unwords tags
-                         , abstract
+                         , gtxOneLine t
+                         , gtxOneLine $ authorsCanonicalize aut
+                         , gtxOneLine d
+                         , gtxOneLine $ if T.null dc then today else dc
+                         , if null kvs then "" else tshow $ nubOrd kvs -- (`show` escapes any line break inside a key or value)
+                         , gtxOneLine $ T.unwords tags
+                         , gtxAbstract abstract
                          ]
+
+-- A GTX record is line-oriented: the fields before the abstract are exactly 1 line each, and records are split on a line
+-- which is exactly '---'. So a line break inside a single-line field (eg. a scraped title "Foo\nBar", as LessWrong's API
+-- returns for some posts: <https://github.com/ForumMagnum/ForumMagnum/issues/13385>) silently shifts every later field of its
+-- record (the `created` date is read as the key-values, the title as the author…), and a '---' line inside an abstract splits
+-- its record in 2. Whatever a scraper or API hands us, the writer must not be able to produce either:
+-- line breaks in single-line fields become spaces, & an abstract line '---' is escaped (it renders identically).
+gtxOneLine :: T.Text -> T.Text
+gtxOneLine s = if T.any isGTXLineBreak s then T.intercalate " " $ filter (not . T.null) $ map T.strip $ T.split isGTXLineBreak s else s
+  where isGTXLineBreak c = c `elem` ("\n\r\v\f\x85\x2028\x2029" :: String) -- (`T.lines` splits only on '\n', but the rest are line breaks to an editor or reader)
+
+gtxAbstract :: T.Text -> T.Text
+gtxAbstract s = if "---" `T.isInfixOf` s then T.intercalate "\n" $ map (\l -> if l == "---" then "&#45;--" else l) $ T.splitOn "\n" s else s
 
 doiOrIDorKV :: [T.Text] -> T.Text -> [(T.Text,T.Text)]
 doiOrIDorKV mi s
