@@ -1418,6 +1418,9 @@ cleanClasses () {
     λ(){ gf -e '<strong>Keywords</strong>' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '<!--'; }
     wrap λ "Annotations: [Keywords: …] lines should be commented out (<!-- <p>[<strong>Keywords</strong>: …]</p> -->)." &
 
+    λ(){ python3 ./static/build/gtx-quote-checker.py ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
+    wrap λ "Annotations: straight quotes, or unbalanced curly quotes (odd parity: missing/backwards “ or ”; nested quotes should be ‘’)." &
+
     λ(){ ge -e ' [0-9]/[0-9]+ ' -- ./metadata/*.gtx | gfv -e 'Toll-like' -e 'Adam' -e '0/1' -e 'My Little Pony Seasons' -e '9/11' -e 'TRFK 31/8' -e 'TRFK 303/577' -e 'TRFK 6/8'; }
     wrap λ "Possible uses of FRACTION SLASH ⁄ or EN DASH –?" &
 
