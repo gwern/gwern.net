@@ -9,7 +9,8 @@
 
 module Main where
 
-import Data.List (sort, sortBy)
+import Data.List (sort, sortOn)
+import Data.Ord (Down(..))
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (difference, elems, filter, filterWithKey, fromListWith, toList, map, union, Map)
 import qualified Data.Set as S (fromList, member, Set)
@@ -64,7 +65,8 @@ main = do
   -- swap [(URL,[Anchor])] to [(Anchor,URL)] (which we need for doing 'search-replace before after'), by expanding/flattening the list:
   let reversedDB = concatMap (\(url,ts) -> zip ts (repeat url)) $ M.toList dbClean
   -- sort by length of anchor text in descending length: longer matches should come first, for greater specificity in doing rewrites.
-  let reversedDBSorted = sortBy (\(t1,_) (t2,_) -> if T.length t1 > T.length t2 then LT else if T.length t1 == T.length t2 then if t1 > t2 then GT else LT else GT) reversedDB
+  -- (ties in length are broken by the anchor text; equal anchors keep their order, to be merged next)
+  let reversedDBSorted = sortOn (\(t,_) -> (Down (T.length t), t)) reversedDB
   let reversedDBSortedMerged = mergeAssocList reversedDBSorted -- eg. `[("Semaglutide", "https://en.wikipedia.org/wiki/Semaglutide"), ..., ("semaglutide" "https://en.wikipedia.org/wiki/Semaglutide")]`
   let elispDB = haskellListToElispList reversedDBSortedMerged
 
