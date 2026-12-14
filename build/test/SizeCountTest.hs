@@ -124,3 +124,8 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "trailing period of an initial" False (authorLooksMangled "Jane D.")
   equal "ordinary author list" False (authorLooksMangled "Jane Doe, John Smith")
   equal "empty author" False (authorLooksMangled "")
+  equal "handle ending in an underscore" False (authorLooksMangled "CaptainTechno_")
+  equal "handle wrapped in underscores" False (authorLooksMangled "_jackdk_")
+  equal "role in parentheses" False (authorLooksMangled "Bochan_bird (translator)")
+  equal "unopened closing parenthesis" True (authorLooksMangled "Jane Doe)")
+  equal "trailing semicolon" True (authorLooksMangled "Jane Doe;")

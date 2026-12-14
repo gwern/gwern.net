@@ -701,9 +701,14 @@ addClassPopupNot miscMetadata x = case lookup "css-extension" miscMetadata of
 -- A '&' followed by a ZERO WIDTH SPACE is not one: that is the documented way to protect a name like "Revive &​ Restore" from
 -- the " & " → ", " author-cleanup rule (see `Config.Metadata.Author`), so it was put there deliberately; flagging it
 -- would require whitelisting every protected name a second time. Whitelisted authors & the empty field are fine.
+-- Trailing punctuation which is part of a name is fine too: the period of an initial ("Jane D."), the underscore of a
+-- handle ("m4r1k_", "_jackdk_"), and the bracket closing a role ("Scott DiBerardino (translator)") if it has its opener.
 authorLooksMangled :: T.Text -> Bool
 authorLooksMangled a = not (T.null a) && a `notElem` CA.authorWhitelist &&
-                       (anyInfixT (T.replace "&\8203" "" a) C.badAuthorSubstrings || (T.last a /= '.' && isPunctuation (T.last a)))
+                       (anyInfixT (T.replace "&\8203" "" a) C.badAuthorSubstrings || trailingJunk)
+  where end = T.last a
+        trailingJunk = isPunctuation end && end `notElem` ['.', '_'] && not (closesBracket ('(', ')') || closesBracket ('[', ']'))
+        closesBracket (open, close) = end == close && T.count (T.singleton open) a == T.count (T.singleton close) a
 
 addRecentlyChanged :: MetadataItem -> Inline -> Inline
 addRecentlyChanged (_,_,_,"",       _,_,_) x                     = x
