@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise redirect tables with real nginx, without TLS, Lua, or site content.
+"""Exercise redirect tables with real nginx, without TLS or site content.
 
     python3 nginx/redirect/test-redirects.py [--nginx /path/to/nginx]
+    python3 nginx/redirect/test-redirects.py --fallback  # requires Lua and lfs
 
 204 means the redirect map leaves a path alone, not that the live file exists.
 With --site-root, also check every literal local target against the wiki checkout.
@@ -24,13 +25,24 @@ def quote(value):
 
 
 class Server:
-    def __init__(self, directory, binary, tables):
+    def __init__(self, directory, binary, tables, fallback=False):
         self.directory = Path(directory)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             self.port = sock.getsockname()[1]
         config = self.directory/'nginx.conf'
-        config.write_text(f'''daemon off;
+        modules = ''
+        handler = 'location / { return 204; }'
+        if fallback:
+            modules = '\n'.join(line for line in (tables.parent/'test.conf').read_text().splitlines()
+                                if line.startswith('load_module '))
+            site = (tables.parent/'gwern.net.conf').read_text()
+            start = site.index('location @resolve404 {')
+            handler = f'root {quote(self.directory/"site")}; error_page 404 @resolve404;\n'
+            handler += site[start:site.index('\n}', start) + 2]
+        config.write_text(f'''{modules}
+daemon off;
+master_process off;
 worker_processes 1;
 pid {quote(self.directory/'nginx.pid')};
 error_log stderr warn;
@@ -53,7 +65,7 @@ http {{
     listen 127.0.0.1:{self.port};
     server_name gwern.net;
     if ($new_uri != "") {{ return 301 $new_uri; }}
-    location / {{ return 204; }}
+    {handler}
   }}
 }}
 ''')
@@ -88,6 +100,8 @@ http {{
         try:
             connection.request('HEAD', path, headers={'Host': 'gwern.net'})
             response = connection.getresponse()
+            if response.status == 302 and response.getheader('Cache-Control') != 'no-store':
+                raise AssertionError(f'{path}: cacheable temporary redirect')
             location = response.getheader('Location', '')
             prefix = f'http://gwern.net:{self.port}'
             if location.startswith(prefix + '/'):
@@ -96,10 +110,14 @@ http {{
         finally:
             connection.close()
 
-    def check(self, path, status, target):
+    def expect(self, path, status, target=''):
         actual = self.request(path)
         if actual != (status, target):
             raise AssertionError(f'{path}: expected {(status, target)!r}; got {actual!r}')
+        return actual
+
+    def check(self, path, status, target):
+        actual = self.expect(path, status, target)
         seen = {path}
         for _ in range(12):
             code, location = actual
@@ -120,9 +138,40 @@ http {{
         raise AssertionError(f'chain exceeds 12 hops: {path}')
 
 
+def check_fallback(server):
+    root = server.directory/'site'
+    folder = root/'doc'/'ai'/'music'
+    folder.mkdir(parents=True)
+    (root/'404').write_text('missing')
+    (folder/'2020-01-01-a.txt').touch()
+    (folder/'2020-01-01-b.txt').mkdir()
+    (root/'2020-01-01-a.txt').touch()
+    missing = '/doc/ai/music/2026-12-07-a.txt'
+    target = '/doc/ai/music/2020-01-01-a.txt'
+
+    expect = server.expect
+    expect(missing, 302, target)
+    expect(missing + '?download=1', 302, target)
+    expect(target, 200)
+    expect('/doc/ai/music/20200101-atxt', 301, target)
+    expect('/doc/ai/music/2026-12-07-A.txt', 404)
+    expect('/doc/ai/music/2026-12-07-a.pdf', 404)
+    expect('/doc/ai/music/2026-12-07-b.txt', 404)
+    expect('/doc/ai/music/2026-12-07-a.txt/extra', 404)
+    expect('/doc/ai/MUSIC/2026-12-07-a.txt', 404)
+    expect('/2026-12-07-a.txt', 404)
+    for year in (2021, 2022):
+        (folder/f'{year}-01-01-a.txt').touch()
+        expect(missing, 404)
+    (folder/Path(missing).name).touch()
+    expect(missing, 200)
+    print('404 fallback regressions passed')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--nginx', default='nginx')
+    ap.add_argument('--fallback', action='store_true')
     ap.add_argument('--fixtures', type=Path, default=Path(__file__).with_name('redirect-regressions.tsv'))
     ap.add_argument('--site-root', type=Path, help='also check local targets against this wiki source tree')
     ap.add_argument('--known-missing', type=Path, help='exact pre-existing missing rules to report separately')
@@ -133,8 +182,11 @@ def main():
         ap.error(f'not a site directory: {args.site_root}')
     tables = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix='redirect-test-') as directory:
-        server = Server(directory, args.nginx, tables)
+        server = Server(directory, args.nginx, tables, args.fallback)
         try:
+            if args.fallback:
+                check_fallback(server)
+                return 0
             with args.fixtures.open() as source:
                 cases = list(csv.DictReader(source, delimiter='\t'))
             failures = []

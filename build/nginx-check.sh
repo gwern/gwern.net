@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local syntax/regex and redirect-behavior checks.
-# Requires nginx (with libnginx-mod-http-lua), openssl, and Python >= 3.9.
+# Requires nginx with libnginx-mod-http-lua, lua-filesystem, openssl, and Python >= 3.9.
 set -e
 cd -- "$(dirname -- "$0")/../nginx"
 # nginx -t cannot detect self-redirects or incorrect regex precedence.
@@ -15,6 +15,7 @@ else
     echo "No wiki checkout detected. Skipping local redirect target checks." >&2
 fi
 python3 redirect/test-redirects.py "${target_args[@]}"
+python3 redirect/test-redirects.py --fallback
 
 NGINX_TEST_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/gwern-nginx-test"
 umask 077

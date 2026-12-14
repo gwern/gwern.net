@@ -15,6 +15,12 @@ modules. Use `--nginx /path/to/nginx` for another build. They bind an ephemeral
 loopback port and load the real tables in production include order; no site
 files, TLS certificates, or Lua module are needed for this standalone test.
 
+`build/nginx-check.sh` also runs `python3 nginx/redirect/test-redirects.py --fallback`
+with the site's Lua handler and temporary files (requires `lua-filesystem`).
+For missing `/doc/` files with a substituted `YYYY-MM-DD-` prefix, let the
+handler issue a non-cacheable 302 when exactly one file in the same directory
+has the identical suffix. Keep explicit 301s for known moves.
+
 `redirect-regressions.tsv` specifies initial statuses and Locations. The runner
 also follows local redirects for at most twelve hops, rejecting relative or
 malformed Locations and loops. A terminal 204 means **no redirect in the map**,

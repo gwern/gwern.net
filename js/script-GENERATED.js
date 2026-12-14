@@ -18225,6 +18225,10 @@ addContentLoadHandler("rewriteDirectoryIndexTOC", (eventInfo) => {
 	page sections.
  */
 addContentLoadHandler("addRecentlyModifiedDecorationsToPageTOC", (eventInfo) => {
+	//	On the 404 page, location.pathname is the missing resource.
+	if (document.body.classList.contains("page-404"))
+		return;
+
 	let excludedPaths = [
 		"/blog/",
 		"/ref/",
