@@ -67,8 +67,8 @@ run args = do
   edits <- case (optBatch o, optDelete o) of
     (Just file, Nothing) | null (optArgs o) -> do
       raw <- if file == "-" then TIO.getContents else TIO.readFile file
-      either die pure $ parseBatch root raw
-    (Nothing, Just key) -> either die pure $ mapM (urlEdit root key Nothing) (optArgs o)
+      either dieT pure $ parseBatch root raw
+    (Nothing, Just key) -> either dieT pure $ mapM (urlEdit root key Nothing) (optArgs o)
     (Nothing, Nothing) -> do
       let assignments = [a | a <- optArgs o, '=' `elem` a, not (isURL a)]
           urls = filter (`notElem` assignments) $ optArgs o
@@ -77,10 +77,10 @@ run args = do
             (key,'=':value) -> Right (key,value)
             _ -> Left $ "Invalid assignment: " ++ a
       kvs <- either die pure $ mapM parseAssignment assignments
-      either die pure $ sequence [urlEdit root key (Just value) u | u <- urls, (key,value) <- kvs]
+      either dieT pure $ sequence [urlEdit root key (Just value) u | u <- urls, (key,value) <- kvs]
     _ -> die $ "--batch, --delete and positional assignments cannot be combined.\n" ++ usage
   when (null edits) $ die "No metadata edits supplied"
-  localFiles <- either die (pure . S.toList . S.fromList . filter (not . null)) $ mapM (localInvertFiles root) edits
+  localFiles <- either dieT (pure . S.toList . S.fromList . filter (not . null)) $ mapM (localInvertFiles root) edits
   missing <- filterM (\candidates -> not . or <$> mapM doesFileExist candidates) localFiles
   unless (null missing) $ die $ unlines $
     "Cannot set local image inversion: files do not exist with the requested filename/case:" :
@@ -93,10 +93,10 @@ run args = do
   bracket (createDirectory $ directory </> ".changeMetadata.lock")
           (const $ removeDirectory $ directory </> ".changeMetadata.lock") $ \_ -> do
     originals <- mapM TIO.readFile paths
-    docs <- either die pure $ mapM parseDocument originals
+    docs <- either dieT pure $ mapM parseDocument originals
     now <- getCurrentTime
     let today = T.pack $ formatTime defaultTimeLocale "%F" now -- OK: `Data.Time` formats to `String`
-    changed <- either die pure $ planEdits today edits docs
+    changed <- either dieT pure $ planEdits today edits docs
     let updates = [(p,old,new) | (p,old,new) <- zip3 paths originals (map renderDocument changed), old /= new]
     forM_ edits $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, fromMaybe "<delete>" v]
     putStrLn $ show (length updates) ++ " GTX file(s) changed" ++ if optDryRun o then " (dry run)" else ""
@@ -123,6 +123,8 @@ run args = do
         ) `onException` cleanup
       putStrLn $ "Originals: " ++ backup
   where
+    dieT :: T.Text -> IO a
+    dieT = die . T.unpack -- OK: an exit message is a `String`
     isURL s = any (`isPrefixOf` s) ["/", "./", "doc/", "static/", "http://", "https://"]
     -- the command line's arguments become `Text` here, once:
     urlEdit root key value input = do

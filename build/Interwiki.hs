@@ -6,8 +6,7 @@ import Data.List (isInfixOf)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Data.Text as T (intercalate, append, breakOn, head, isInfixOf, null, tail, take, toUpper, pack, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
-import Network.URI (parseURIReference, uriPath, uriAuthority, uriRegName)
+import qualified Data.Text as T (uncons, intercalate, append, breakOn, head, isInfixOf, null, tail, take, toUpper, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
 import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
 
 import Text.Pandoc (Inline(..), Pandoc)
@@ -15,7 +14,7 @@ import Text.Pandoc.Walk (walk)
 
 import Cycle (isCycleLess, findCycles)
 import Inflation (isInflationURL)
-import Utils (tshow, intersectOrd, replaceMany, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
+import Utils (uriPathT, uriHostT, parseURIReferenceT, tshow, intersectOrd, replaceMany, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
 
 import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
@@ -32,7 +31,7 @@ isWPDisambig ""          = error "Interwiki.isWPDisambig: called with an empty s
 isWPDisambig articleName = do
   let encodedArticleName = escapeWikiArticleTitle articleName
   let url = "https://en.wikipedia.org/api/rest_v1/page/summary/" `T.append` encodedArticleName `T.append` "?redirect=true"
-  request0 <- parseRequest (T.unpack url)
+  request0 <- parseRequest (T.unpack url) -- OK: http-client parses a `String`
   let request = addRequestHeader hUserAgent "gwern.net interwiki checker (+https://gwern.net/; mailto:gwern@gwern.net)"
               $ addRequestHeader hAccept     "application/json"
                 request0
@@ -63,7 +62,7 @@ isWPDisambig articleName = do
 isWPArticle :: Bool -> T.Text -> IO Bool
 isWPArticle _ ""  = error "Interwiki.isWPArticle: called with an empty string! This should never happen."
 isWPArticle verbosep url = do
-    request0 <- parseRequest ("HEAD " ++ T.unpack url)
+    request0 <- parseRequest (T.unpack ("HEAD " <> url)) -- OK: http-client parses a `String`
     let request = addRequestHeader hUserAgent "gwern.net interwiki checker (+https://gwern.net/; mailto:gwern@gwern.net)" request0
     result  <- catch (Right <$> httpLBS request) handleExceptionIO :: IO (Either String (Response U.ByteString))
     case result of
@@ -167,14 +166,14 @@ simpleInterwikiAnchorText xs = T.concat <$> mapM go xs
     go _             = Nothing
 
 balancedParentheses :: T.Text -> Bool
-balancedParentheses = go (0 :: Int) . T.unpack
+balancedParentheses = go (0 :: Int)
   where
-    go 0 []       = True
-    go _ []       = False
-    go depth (c:cs)
-      | c == '('  = go (depth + 1) cs
-      | c == ')'  = depth > 0 && go (depth - 1) cs
-      | otherwise = go depth cs
+    go depth t = case T.uncons t of
+      Nothing      -> depth == 0
+      Just (c, cs)
+        | c == '('  -> go (depth + 1) cs
+        | c == ')'  -> depth > 0 && go (depth - 1) cs
+        | otherwise -> go depth cs
 
 
 -- special case rewrites: for example, automatically rewrite anchor texts ending in "'s" to delete it (eg. "George Washington's" to "George Washington") if it is not a special-case where that is part of the official name (eg. "Antoine's"). This makes writing much easier because you can simply write '[George Washington's](!W) first act as president was' instead of ''[George Washington's](!W "George Washington") first act...'. This sort of possessive rewriting gets especially annoying in long runs of "$CREATOR's $MEDIA" like in reviews.
@@ -225,12 +224,11 @@ interwikiCycleTestSuite = if null (isCycleLess C.redirectDB) then [] else findCy
 -- This is important because we can request Articles through the API and display them as a WP popup, but for other namespaces it would be meaningless (what is the contents of [[Special:Random]]? Or [[Special:BookSources/0-123-456-7]]?). These can only be done as live link popups (if at all, we can't for Special:).
 wpPopupClasses :: T.Text -> [T.Text]
 wpPopupClasses "" = error "Interwiki.wpPopupClasses: called with an empty string! This should never happen."
-wpPopupClasses u = case parseURIReference (T.unpack u) of
+wpPopupClasses u = case parseURIReferenceT u of
                         Nothing -> []
-                        Just uri -> case uriAuthority uri of
+                        Just uri -> case uriHostT uri of
                           Nothing -> []
-                          Just authority -> let article = T.pack $ uriPath uri
-                                                domain = T.pack $ uriRegName authority
+                          Just domain    -> let article = uriPathT uri
                                             in
                                              if not ("wikipedia.org" `T.isSuffixOf` domain) && "http" `T.isPrefixOf` u then [] else
                                                         let u' = T.takeWhile (/= ':') $ delete "/wiki/" article in

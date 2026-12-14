@@ -1,9 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.Misc where
 
-import Data.Char (toLower)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (pack, head, takeWhile, Text)
+import qualified Data.Text as T (toLower, pack, head, takeWhile, Text)
 import System.Directory (setCurrentDirectory, getHomeDirectory)
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -14,9 +13,9 @@ import Data.Time.Format   (formatTime, defaultTimeLocale, parseTimeOrError)
 
 import Utils (anyInfixT, anyPrefixT, setLike)
 
-author, authorL :: String
+author, authorL :: T.Text
 author = "Gwern"
-authorL = map toLower author
+authorL = T.toLower author
 
 root :: FilePath
 root = unsafePerformIO getHomeDirectory ++ "/wiki/"

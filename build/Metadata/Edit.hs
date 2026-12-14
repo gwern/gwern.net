@@ -28,7 +28,11 @@ data Record = Record { recordURL :: T.Text, recordLines :: [T.Text] }
 data Document = Document { documentNewline :: T.Text, documentRecords :: [Record] }
   deriving (Eq, Show)
 
-parseDocument :: T.Text -> Either String Document
+-- (Local, not `Utils.tshow`: this module & the `changeMetadata` tool built on it stay free of `Utils` & its package dependencies.)
+tshow :: Show a => a -> T.Text
+tshow = T.pack . show -- OK: `show` produces a `String`
+
+parseDocument :: T.Text -> Either T.Text Document
 parseDocument raw
   | T.null raw = Right $ Document "\n" []
   | otherwise = do
@@ -42,7 +46,7 @@ parseDocument raw
       let ls = T.splitOn nl rawRecord
       unless (length ls >= 7) $ Left "GTX record is missing mandatory fields"
       let url = head ls
-      when (T.null url || T.any isSpace url) $ Left $ "Invalid GTX URL: " ++ show url
+      when (T.null url || T.any isSpace url) $ Left $ "Invalid GTX URL: " <> tshow url
       pure $ Record url ls
 
 renderDocument :: Document -> T.Text
@@ -51,11 +55,11 @@ renderDocument (Document nl rs) = "---" <> nl <> T.intercalate (nl <> "---" <> n
 
 -- Match the GTX dictionary forms without normalizing any other field. Refuse
 -- ambiguous naked values instead of guessing which metadata should be discarded.
-parseKV :: T.Text -> Either String [(T.Text, T.Text)]
+parseKV :: T.Text -> Either T.Text [(T.Text, T.Text)]
 parseKV raw
   | T.null s || s == "[]" = Right []
   | "[" `T.isPrefixOf` s = do
-      kvs <- readEither (T.unpack s) -- OK: `Read` is a `String` API
+      kvs <- either (Left . T.pack) Right (readEither (T.unpack s)) -- OK: `Read` parses a `String` & reports in one
       unless (all (\(k,v) -> not (T.null k || T.null v)) kvs) $ Left "Empty GTX key/value"
       pure kvs
   | otherwise = parseNakedKV s
@@ -63,12 +67,12 @@ parseKV raw
 
 -- A shorthand line accounts for every token: at most one slash-bearing DOI
 -- and one candidate ID. The GTX reader also validates the site's ID grammar.
-parseNakedKV :: T.Text -> Either String [(T.Text, T.Text)]
+parseNakedKV :: T.Text -> Either T.Text [(T.Text, T.Text)]
 parseNakedKV field =
   let (dois, ids) = partition (T.any (== '/')) $ T.words field
   in if length dois <= 1 && length ids <= 1
      then Right $ map ((,) "doi") dois ++ map ((,) "id") ids
-     else Left $ "Ambiguous naked DOI/ID field: " ++ T.unpack field
+     else Left $ "Ambiguous naked DOI/ID field: " <> field
 
 -- Keep the first occurrence's position and remove only further copies of the
 -- edited key. Unrelated entries, including questionable duplicates, survive.
@@ -80,15 +84,15 @@ setKV key value = go
       | k == key = maybe [] (\v' -> [(key,v')]) value ++ filter ((/= key) . fst) rest
       | otherwise = (k,v) : go rest
 
-validateEdit :: Edit -> Either String Edit
+validateEdit :: Edit -> Either T.Text Edit
 validateEdit e@(Edit url key value) = do
-  when (T.null url || T.any isSpace url) $ Left $ "Invalid URL: " ++ show url
+  when (T.null url || T.any isSpace url) $ Left $ "Invalid URL: " <> tshow url
   -- the rule of the normalizing GTX writer & of the metadata check: a key stored here must be readable there
-  when (invalidGTXKey url) $ Left $ "Invalid URL (reserved, or containing a control character, '\"', '<', '>' or encoded markup): " ++ show url
+  when (invalidGTXKey url) $ Left $ "Invalid URL (reserved, or containing a control character, '\"', '<', '>' or encoded markup): " <> tshow url
   unless ("/" `T.isPrefixOf` url || "https://" `T.isPrefixOf` url || "http://" `T.isPrefixOf` url) $
-    Left $ "Expected a site path or HTTP(S) URL: " ++ T.unpack url
+    Left $ "Expected a site path or HTTP(S) URL: " <> url
   when (T.null key || T.any (\c -> isSpace c || isControl c || c == '=') key) $
-    Left $ "Invalid metadata key: " ++ show key
+    Left $ "Invalid metadata key: " <> tshow key
   case value of
     Just "" -> Left "Empty metadata values are invalid; use --delete KEY instead"
     Just v | key == "invert" -> case T.map toLower v of
@@ -97,7 +101,7 @@ validateEdit e@(Edit url key value) = do
       _ -> Left "invert must be true or false (case-insensitive)"
     _ -> Right e
 
-canonicalizeURL :: FilePath -> T.Text -> Either String T.Text
+canonicalizeURL :: FilePath -> T.Text -> Either T.Text T.Text
 canonicalizeURL root input = do
   let local = case T.stripPrefix (T.pack root <> "/") input of -- OK: the wiki root is a `FilePath`
         Just p -> T.cons '/' p
@@ -122,7 +126,7 @@ canonicalizeURL root input = do
 -- GTX keys may already contain literal percent signs or hashes. Check the exact
 -- filename first, then a URL-decoded alternative, without changing the key/case.
 -- Only safe paths inside root are candidates; deletion needs no existing file.
-localInvertFiles :: FilePath -> Edit -> Either String [FilePath]
+localInvertFiles :: FilePath -> Edit -> Either T.Text [FilePath]
 localInvertFiles root (Edit url "invert" (Just _))
   | "/" `T.isPrefixOf` url && not ("//" `T.isPrefixOf` url) = do
       let literal = T.unpack (T.drop 1 url) -- OK: from here on it is a file path
@@ -140,11 +144,11 @@ localInvertFiles root (Edit url "invert" (Just _))
             decodedBytes <- decode bytes
             either (const $ Left ()) (Right . T.unpack) $ TE.decodeUtf8' $ B.pack decodedBytes -- OK: a file path
           alternatives = either (const []) (\p -> [p | safe p]) decoded
-      unless (safe literal) $ Left $ "Invalid local image path: " ++ T.unpack url
+      unless (safe literal) $ Left $ "Invalid local image path: " <> url
       pure $ map (root </>) $ nub $ literal : alternatives
 localInvertFiles _ _ = Right []
 
-parseBatch :: FilePath -> T.Text -> Either String [Edit]
+parseBatch :: FilePath -> T.Text -> Either T.Text [Edit]
 parseBatch root raw = mapM parseLine $ filter significant $ zip [(1 :: Int)..] $ T.lines raw
   where
     significant (_,line) = not (T.null (T.strip line) || "#" `T.isPrefixOf` line)
@@ -152,13 +156,13 @@ parseBatch root raw = mapM parseLine $ filter significant $ zip [(1 :: Int)..] $
       [url,key,value] -> do
         canonical <- canonicalizeURL root url
         validateEdit $ Edit canonical key (Just value)
-      _ -> Left $ "Batch line " ++ show n ++ ": expected URL<TAB>KEY<TAB>VALUE"
+      _ -> Left $ "Batch line " <> tshow n <> ": expected URL<TAB>KEY<TAB>VALUE"
 
 -- The four inputs are me, full, half, auto, in lookup precedence order. Resolve
 -- edits once, traverse each database once, and append promoted/new entries once.
 -- Duplicate *targeted* URL records in the winning file are errors. Other records
 -- are never deduplicated by converting an entire GTX file into a Map.
-planEdits :: T.Text -> [Edit] -> [Document] -> Either String [Document]
+planEdits :: T.Text -> [Edit] -> [Document] -> Either T.Text [Document]
 planEdits today edits docs = do
   unless (length docs == 4) $ Left "Expected me/full/half/auto GTX documents"
   normalized <- mapM validateEdit edits
@@ -176,14 +180,14 @@ planEdits today edits docs = do
   pure [head modified, modified !! 1, half', auto]
   where
     insertEdit m (Edit u k v) = case M.lookup (u,k) m of
-      Just old | old /= v -> Left $ "Conflicting batch values for " ++ T.unpack u ++ " / " ++ T.unpack k
+      Just old | old /= v -> Left $ "Conflicting batch values for " <> u <> " / " <> k
       _ -> Right $ M.insert (u,k) v m
     destination indices (u,kvs) = do
       let found = [(i,rs) | (i,index) <- zip [(0 :: Int)..] indices, Just rs <- [M.lookup u index]]
       case found of
         [] -> pure (u,4,kvs)
         ((i,rs):_) -> do
-          unless (length rs == 1) $ Left $ "Duplicate targeted URL in " ++ ["me","full","half","auto"] !! i ++ ".gtx: " ++ T.unpack u
+          unless (length rs == 1) $ Left $ "Duplicate targeted URL in " <> ["me","full","half","auto"] !! i <> ".gtx: " <> u
           pure (u,i,kvs)
     modifyDoc changes (i,doc) = do
       rs <- mapM (modifyRecord changes i) $ documentRecords doc

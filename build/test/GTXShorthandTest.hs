@@ -6,6 +6,7 @@ import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
+import Utils (errorT)
 import System.Directory (createDirectory, doesFileExist, withCurrentDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 import GTX (appendLinkMetadata, parseGTX, readGTXFast, rewriteLinkMetadata, validateGTXPaths, writeGTX)
@@ -33,7 +34,7 @@ main = do
 
   -- The exact editor (`changeMetadata`) applies the same rule to the key it would store: it serializes records itself,
   -- so a key which only `writeGTX` refused could be written to half.gtx & then fail the next metadata check.
-  let emptyDocs = either error (replicate 4) (parseDocument "")
+  let emptyDocs = either errorT (replicate 4) (parseDocument "")
   forM_ ["/a b", "/tab\there", "/space\xA0", "/control\x7f", "/quote\"", "/doc/a<b", "/a>b",
          "/<em>p</em>", "/%3Cem%3Ep%3C/em%3E", "/%3cem%3ep%3c%2fem%3e", "/trailing ", "---", "---.md", ""] $ \key -> do
     let edit = Edit key "note" (Just "x")
@@ -47,7 +48,7 @@ main = do
                        let stored = parseGTX (renderDocument (docs !! 2))
                        unless (map fst stored == [key]) $ error $ "The editor's new record does not read back: " ++ show key
                        validateGTXPaths "half.gtx" stored
-      Left e -> error $ "The editor refused a valid URL key: " ++ show key ++ ": " ++ e
+      Left e -> error $ "The editor refused a valid URL key: " ++ show key ++ ": " ++ show e
 
   -- A record whose key is the separator (an empty first record shifts every field up a line) is reported with its number, not dropped.
   let forced :: T.Text -> IO (Either ErrorCall Int)

@@ -271,7 +271,7 @@ doiOrIDorKV mi s
                                then validateKVList (fromMaybe (read (T.unpack s)) (parseAll (list (pair string string)) s)) -- OK: `Read`, for whatever `ShowParser` declines
                                else errorT $ "GTX.doiOrIDorKV: key-value parsing failed, field started with '[' like a valid KV, but did not end with ']' like it must. Input was: " <> s <> " : " <> tshow mi
              | otherwise     = case parseNakedKV s of
-                                 Left message -> error $ "GTX.doiOrIDorKV: " ++ message ++ " : " ++ show mi
+                                 Left message -> errorT $ "GTX.doiOrIDorKV: " <> message <> " : " <> tshow mi
                                  Right kvs -> validateKVList kvs
   where
     validateKVList :: [(T.Text, T.Text)] -> [(T.Text, T.Text)]

@@ -9,7 +9,7 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool),
                     runPure, writeHtml5String,
                     Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
 import Text.Pandoc.Walk (walk)
-import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, null, stripSuffix, Text)
+import qualified Data.Text as T (take, break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
 import Data.List (find, isSuffixOf, sort)
 import Data.Maybe (catMaybes, fromMaybe, listToMaybe, mapMaybe)
@@ -24,7 +24,6 @@ import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLoc
 import Control.Exception (bracket, onException)
 import Control.Monad (forM_, unless, when)
 import qualified Data.Binary as Binary
-import Network.HTTP (urlEncode)
 import Data.Containers.ListUtils (nubOrd)
 
 import qualified Control.Monad.Parallel as Par (mapM)
@@ -35,7 +34,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute)
 import LinkBacklink (mergeBacklinkRows, getBackLink, readBacklinksDB, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
-import Utils (tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
+import Utils (urlEncodeT, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
@@ -129,7 +128,7 @@ generate full = do
   let files = M.union (M.fromList $ catMaybes changes) (M.withoutKeys previous $ S.fromList fs)
       annotations = concat [parseAnnotationForLinks url item | (url,item) <- M.toList md]
       exact = full || cached || M.null old
-      touched = S.fromList [url | file <- fs, url <- [sourcePath (T.pack file), fileSourcePath file]]
+      touched = S.fromList [url | file <- fs, url <- [sourcePath (T.pack file), fileSourcePath file]] -- OK: a file name → its URL
       -- The old reverse DB doesn't identify whether a local page/HTML edge was
       -- contributed by a file or by its annotation. Until the first --full,
       -- retain the unlisted local file candidates and refresh the other sources.
@@ -164,7 +163,7 @@ generate full = do
                           | url <- M.keys graph ++ concatMap snd (concat $ M.elems graph)
                           , let route = truncateAnchors url
                           , Just relative <- [T.stripPrefix "/" route]
-                          , let file = T.unpack relative
+                          , let file = T.unpack relative -- OK: a URL → its file name
                           , not (anyInfix file ["/index","/link-bibliography/"])]
   forM_ localFiles $ \file -> do
     exists <- doesFileExist file
@@ -197,7 +196,7 @@ generate full = do
 backlinkNames :: T.Text -> [FilePath]
 backlinkNames key =
   [ fst $ getBackLink key
-  , take 274 $ "metadata/annotation/backlink/" ++ urlEncode (T.unpack key) ++ ".html"
+  , T.unpack $ T.take 274 $ "metadata/annotation/backlink/" <> urlEncodeT key <> ".html" -- OK: a file name
   ]
 
 readCache :: Binary.Binary a => FilePath -> IO a
@@ -217,7 +216,7 @@ writeOutCallers :: Metadata -> T.Text -> [(T.Text, [T.Text])] -> IO ()
 writeOutCallers _      _               [] = return ()
 writeOutCallers _      ""     callerPairs = error $ "generateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
 writeOutCallers md target callerPairs
-                                  = do let f = take 274 $ "metadata/annotation/backlink/" ++ urlEncode (T.unpack target) ++ ".html"
+                                  = do let f = T.unpack $ T.take 274 $ "metadata/annotation/backlink/" <> urlEncodeT target <> ".html" -- OK: a file name
                                        -- guess at the anchor ID in the calling page, so the cross-page popup will pop up at the calling site,
                                        -- rather than merely popping up the entire page (and who knows *where* in it the reverse citation is).
                                        -- (NOTE: This will fail if the default generated link ID has been overridden to disambiguate, unfortunately, and
@@ -339,8 +338,8 @@ backlinkEdge caller raw
 
 fileSourcePath :: FilePath -> T.Text
 fileSourcePath file
-  | ".md" `isSuffixOf` file = "/" <> T.pack (markdownRoute file)
-  | otherwise = sourcePath (T.pack file)
+  | ".md" `isSuffixOf` file = "/" <> T.pack (markdownRoute file) -- OK: a file name → its URL
+  | otherwise = sourcePath (T.pack file) -- OK: a file name → its URL
 
 sourcePath :: T.Text -> T.Text
 sourcePath raw = let path = localize raw in

@@ -6,10 +6,8 @@ import Control.Monad (replicateM)
 import Data.Char (isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isLetter, isAsciiLower, isAsciiUpper, ord)
 import Data.List (sortOn, elemIndex, sort)
 import Data.Maybe (fromJust, fromMaybe, mapMaybe)
-import Network.URI (uriFragment, parseURIReference)
 import qualified Data.Text as T
 import qualified Data.Map.Strict as M (toList, fromListWith, (!), mapWithKey, lookup)
-import Text.Printf (printf)
 
 import Data.Array (accumArray, assocs, Array)
 
@@ -26,7 +24,7 @@ import qualified Data.Aeson.Key as Key (fromText)
 
 import Metadata.Date (isDate)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import Utils (replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
+import Utils (uriFragmentT, parseURIReferenceT, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
 import qualified Config.LinkID as C (linkIDOverrides)
 
@@ -120,7 +118,7 @@ generateIDWithOrigin md url author date
   generateID'
     | T.head url' `elem` ['!', '$', '₿'] = error $ "LinkID.generateID.generateID': invalid pseudo-URL passed in. Inputs were: "  ++ show [url, author, date]
     -- is it a /blog/ self-post? If so, we can infer the ID immediately from the slug, avoiding needing to add a manual ID to its annotation, reducing friction; eg. '/blog/2025/large-files' → 'gwern-2025-large-files'
-    | "/blog/2" `T.isPrefixOf` url' = (T.pack CM.authorL <> "-" <> replaceMany [("/", "-"), ("#", "--")] (delete "/blog/" url'), NonFallbackID)
+    | "/blog/2" `T.isPrefixOf` url' = (CM.authorL <> "-" <> replaceMany [("/", "-"), ("#", "--")] (delete "/blog/" url'), NonFallbackID)
   -- indexes or tag-directories shouldn't be cited as they would be often linked many times on a page due to transcludes:
   -- | ("https://gwern.net" `isPrefixOf` url || "/" `isPrefixOf` url) && ("/index" `isSuffixOf` url) = ""
   -- eg. '/face' = '#gwern-face'; `generateID "https://gwern.net/font" "Gwern Branwen" "2021-01-01"` → "gwern-font" (since we are using the short URL/slug, we don't need a year/date to disambiguate, and those are often meaningless on Gwern.net anyway).
@@ -149,12 +147,12 @@ authorsToCite url author date =
              -- hashes: "https://www.google.com/foo.pdf#page=14" → "-page-14"; this is most useful for cases where we link a PDF but also specific pages in it, which produces colliding ids (eg. '/doc/psychology/2013-kurzban.pdf#page=14' vs '/doc/psychology/2013-kurzban.pdf')
              -- We skip this for annotations like '#deepmind', however. There's no need to have to write IDs like 'silver-et-al-2016-deepmind', when 'silver-et-al-2016' is entirely adequate for a unique short ID.
              extension = if not ("#page=" `T.isInfixOf` url) then "" else
-                           " (" <> T.pack (drop 1 (map (\c -> if isAlphaNum c then c else ' ') $ uriFragment $ fromJust $ parseURIReference $ T.unpack url)) <> ")"
+                           " (" <> T.drop 1 (T.map (\c -> if isAlphaNum c then c else ' ') $ uriFragmentT $ fromJust $ parseURIReferenceT url) <> ")"
              -- handle cases like '/doc/statistics/peer-review/1975-johnson.pdf' vs '/doc/statistics/peer-review/1975-johnson-2.pdf'
              suffix' = (if not ("/doc/" `T.isPrefixOf` url) then "" else -- (the regexp can only match a '/doc/' path)
                         let suffix = docSuffix url in
                           -- eg. "/doc/economics/2019-brynjolfsson-3.pdf" → "Brynjolfsson et al 2019c"
-                           if suffix == url then "" else T.pack (acronymGenerator !! (((read (T.unpack suffix) :: Int) - 1)`max`0)) ) <> extension
+                           if suffix == url then "" else T.pack (acronymGenerator !! ((fromJust (readMaybeT suffix :: Maybe Int) - 1)`max`0)) ) <> extension -- OK: 1 generated suffix ('a', 'b', … 'aa')
 
            in
            if authorCount >= 3 then
@@ -201,7 +199,7 @@ getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easie
     processDuplicates (ident, urls) =
         let padding = length (show (length urls))
             sortedUrls = sortOn (metadataItem2ID md ident . (md M.!)) urls
-        in zipWith (\url (n :: Int) -> (url, ident <> "-" <> T.pack (printf ("%0" ++ show padding ++ "d") n))) sortedUrls [1..]
+        in zipWith (\url (n :: Int) -> (url, ident <> "-" <> T.justifyRight padding '0' (tshow n))) sortedUrls [1..]
 
 -- create a mapping of ID → URL for easier search.
 --

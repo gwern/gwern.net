@@ -40,7 +40,7 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (errorT, tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc)
+import Utils (uriPathT, errorT, tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
@@ -74,7 +74,7 @@ essayReference :: String -> Maybe URI
 essayReference path = do
   guard ("/" `isPrefixOf` path || any (\s -> s `isPrefixOf` map toLower (take 8 path)) ["http://", "https://"])
   url <- localReference siteURI path
-  guard (isPagePath (T.pack (uriPath url)))
+  guard (isPagePath (uriPathT url))
   return url
 
 isEssaySelfLink :: Maybe URI -> String -> Bool

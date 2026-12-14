@@ -9,9 +9,9 @@ import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, fromList, insert, map, Map)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
 import Data.Text.IO as TIO (readFile, writeFile, hPutStr)
-import Network.URI (parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
+import Network.URI (URI, uriFragment, parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
 import System.Directory (createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
-import System.FilePath (takeDirectory, takeExtension, (</>))
+import System.FilePath (takeDirectory, (</>))
 import Network.HTTP (urlEncode)
 import Text.Read (readMaybe)
 import GHC.Stack (HasCallStack)
@@ -203,7 +203,7 @@ trimNbsp t = let s  = T.strip t
 
 -- `show` to `Text`, for building messages.
 tshow :: Show a => a -> T.Text
-tshow = T.pack . show
+tshow = T.pack . show -- OK: `show` produces a `String`
 
 -- The 3 commonest library boundaries which only take `String`, so that callers stay in `Text`:
 -- run a program (in the current directory, with the current environment) with `Text` arguments;
@@ -589,7 +589,20 @@ hasExtension ext p = extension p == ext
 
 
 extension :: T.Text -> T.Text
-extension = T.pack . maybe "" (System.FilePath.takeExtension . uriPath) . parseURIReference . T.unpack
+extension = maybe "" (pathExtension . uriPathT) . parseURIReferenceT
+
+-- `Network.URI` is a `String` library. These are the places where a URL is unpacked for its parser & a component of the
+-- answer packed again, so that callers stay in `Text`:
+parseURIReferenceT :: T.Text -> Maybe URI
+parseURIReferenceT = parseURIReference . T.unpack -- OK: `Network.URI` parses a `String`
+
+uriPathT, uriFragmentT :: URI -> T.Text
+uriPathT     = T.pack . uriPath     -- OK: a `Network.URI` component
+uriFragmentT = T.pack . uriFragment -- OK: a `Network.URI` component
+
+-- The host name ('en.wikipedia.org'), if the URI has an authority.
+uriHostT :: URI -> Maybe T.Text
+uriHostT = fmap (T.pack . uriRegName) . uriAuthority -- OK: a `Network.URI` component
 
 isLocal :: T.Text -> Bool
 isLocal "" = error "Utils.isLocal: Invalid empty string used as link."
@@ -605,7 +618,7 @@ ensure location fString f xs = deepseq evaluatedList evaluatedList
 
 -- Check if a string is a plausible domain or subdomain
 isDomain :: T.Text -> Bool
-isDomain domain = case parseURI ("http://" ++ T.unpack domain) of
+isDomain domain = case parseURI (T.unpack ("http://" <> domain)) of -- OK: `Network.URI` parses a `String`
     Just uri -> case uriAuthority uri of
         Just auth -> null (uriPath uri) && not (null (uriRegName auth))
         Nothing -> False
@@ -704,16 +717,18 @@ fixedPoint = fixedPoint' 5000 S.empty
 -- damage than a build which stops.
 sed :: T.Text -> T.Text -> T.Text -> T.Text
 sed before after =
-  let rule     = "'" ++ T.unpack before ++ "' → '" ++ T.unpack after ++ "'"
-      failed :: String -> SomeException -> IO a
-      failed context e = throwIO $ ErrorCall $ "Utils.sed: broken regex rewrite rule " ++ rule ++ context ++ ": " ++ show e
+  let rule     = "'" <> before <> "' → '" <> after <> "'"
+      broken :: T.Text -> String
+      broken why = T.unpack ("Utils.sed: broken regex rewrite rule " <> rule <> why) -- OK: an exception's message is a `String`
+      failed :: T.Text -> SomeException -> IO a
+      failed context e = throwIO $ ErrorCall $ broken (context <> ": " <> tshow e)
       regex    = unsafePerformIO $ catch (compileRegexCached before) (failed " (invalid pattern)")
-      template = compileTemplate (T.unpack after)
-  in if before == after then error ("Utils.sed: broken regex rewrite rule " ++ rule ++ ": it rewrites the pattern to itself (before == after)")
+      template = compileTemplate (T.unpack after) -- OK: the template compiler walks a `String`
+  in if before == after then error (broken ": it rewrites the pattern to itself (before == after)")
      -- (the input is forced first: if producing *it* fails, eg. in the rule applied before this one, that is not this rule's failure)
      else regex `seq` \s -> s `seq` unsafePerformIO $
              catch (evaluate (subRegexTemplate regex template s)) -- strict `Text`: forces the whole result here & now, so any exception is caught with the debugging info
-                   (failed (" while rewriting '" ++ T.unpack s ++ "'"))
+                   (failed (" while rewriting '" <> s <> "'"))
 
 -- Compiling a regex (parsing the pattern & building the TDFA automaton) costs far more than running it on a short string,
 -- and `sed`/`sedMany` are called with the same handful of patterns for every author/title/tag/URL in the databases.
@@ -926,8 +941,8 @@ hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
                 Just auth ->
                        if null (uriPath uri')  -- If the path is empty, it means the trailing slash is missing
                        then unsafePerformIO (printRed ("Utils.host: Root domain lacks trailing slash; original input was: " <> tshow p <> "; parsed URI was: " <> tshow uri') >>
-                                              return (T.pack $ uriRegName auth))
-                       else T.pack $ uriRegName auth
+                                              return (T.pack $ uriRegName auth)) -- OK: a `Network.URI` component
+                       else T.pack $ uriRegName auth -- OK: a `Network.URI` component
 
 -- The output of a subprocess (or any other UTF-8 bytes) as `Text`, decoded once; malformed input is replaced, not fatal.
 -- (This used to be spelled `T.pack . U.toString`: decoded into a `String`, then packed.)
@@ -935,12 +950,12 @@ outputText :: BL.ByteString -> T.Text
 outputText = TE.decodeUtf8With lenientDecode . BL.toStrict
 
 escapeUnicode :: T.Text -> T.Text
-escapeUnicode = T.pack . escapedURIString
+escapeUnicode = T.pack . escapedURIString -- OK: `Network.URI` escapes a `String`
 
 -- The escaped URL as `Network.URI` wants it, a `String`: its parsers are the only consumers here, so the escaped form is
 -- never packed just to be unpacked again.
 escapedURIString :: T.Text -> String
-escapedURIString = escapeURIString isUnescapedInURI . T.unpack
+escapedURIString = escapeURIString isUnescapedInURI . T.unpack -- OK: `Network.URI` escapes a `String`
 
 -- Note: an 'any' operator should not depend on the order of the set-like list input, since we operate on finite lists and do not need to short-circuit on infinite lists
 -- However, these helpers do not need `setLike` because `any` is already order-independent:

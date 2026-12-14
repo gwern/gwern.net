@@ -21,7 +21,6 @@ module Blog (writeOutBlogEntries, generateBlogLink) where
 
 import Data.Char (isAlphaNum, toLower)
 import Control.Monad (when, unless)
-import Data.List (isPrefixOf)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (toList, filterWithKey)
@@ -38,14 +37,14 @@ import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Typography (titlecase')
 import Unique (isUniqueList)
-import Utils (tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
+import Utils (errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
-prefix, authorID :: String
+prefix :: String
 prefix   = "blog"
+authorID, authorU :: T.Text
 authorID = C.authorL
-authorU :: T.Text
-authorU  = T.pack C.author
+authorU  = C.author
 lengthMin, lengthMax, titleMax :: Int
 lengthMin = 600
 lengthMax = 30000 -- at this character length, should probably be split out to a standalone essay
@@ -68,28 +67,27 @@ writeOutBlogEntries md =
      let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> T.length t > titleMax ) writings
      unless (null badTitles) $ printRed $ "Blog.writeOutBlogEntries: warning, entry title awkwardly long, please prune down: " <> tshow badTitles
 
-     let idents = map (\(u,mi) -> T.unpack $ metadataItem2ID md u mi) writings
+     let idents = map (uncurry (metadataItem2ID md)) writings
      let identsInvalid = filter (not . checkIdent) idents
      unless (null identsInvalid) $ error $ "Blog.writeOutBlogEntries: invalid IDs which can’t be turned into good /blog/YYYY/slug paths. Offending entries: " ++ show identsInvalid ++ ". Expected format: 'gwern-YYYY/slug' or 'gwern-YYYY-slug'. All IDs: " ++ show (zip idents writings)
 
      -- Construct paths like 'blog/YYYY/slug.md' regardless of input ID format
      let paths = isUniqueList $ map (\ident ->
-                                        let rest = drop (length authorID + 1) ident -- "YYYY/slug" or "YYYY-slug"
-                                            year = take 4 rest                     -- "YYYY"
-                                            separatorAndSlug = drop 4 rest         -- "/slug" or "-slug" or ""
-                                            slug = drop 5 rest                     -- "slug" or ""
-                                            separator = if null separatorAndSlug then '\0' else head separatorAndSlug
+                                        let rest = T.drop (T.length authorID + 1) ident -- "YYYY/slug" or "YYYY-slug"
+                                            year = T.take 4 rest                     -- "YYYY"
+                                            separator = T.take 1 (T.drop 4 rest)     -- "/" or "-" or ""
+                                            slug = T.drop 5 rest                     -- "slug" or ""
                                         -- Validate parsed components (partially redundant with checkIdent but good safety)
-                                        in if not (isYear (T.pack year)) then error $ "Blog.writeOutBlogEntries: Invalid year '"++year++"' parsed from ID '" ++ ident ++ "'"
-                                           else if separator /= '/' && separator /= '-' then error $ "Blog.writeOutBlogEntries: Invalid separator '"++[separator]++"' after year in ID '" ++ ident ++ "'. Expected '/' or '-'."
-                                           else if null slug then error $ "Blog.writeOutBlogEntries: Empty slug parsed from ID '" ++ ident ++ "'"
-                                           else if not (all (\c -> isAlphaNum c || c=='-') slug) then error $ "Blog.writeOutBlogEntries: Invalid characters in slug '"++slug++"' parsed from ID '" ++ ident ++ "'"
+                                        in if not (isYear year) then errorT $ "Blog.writeOutBlogEntries: Invalid year '"<>year<>"' parsed from ID '" <> ident <> "'"
+                                           else if separator /= "/" && separator /= "-" then errorT $ "Blog.writeOutBlogEntries: Invalid separator '"<>separator<>"' after year in ID '" <> ident <> "'. Expected '/' or '-'."
+                                           else if T.null slug then errorT $ "Blog.writeOutBlogEntries: Empty slug parsed from ID '" <> ident <> "'"
+                                           else if not (T.all (\c -> isAlphaNum c || c=='-') slug) then errorT $ "Blog.writeOutBlogEntries: Invalid characters in slug '"<>slug<>"' parsed from ID '" <> ident <> "'"
                                            -- Construct the consistent output path:
-                                           else prefix ++ "/" ++ year ++ "/" ++ slug ++ ".md" -- Always "blog/YYYY/slug.md"
+                                           else "blog/" <> year <> "/" <> slug <> ".md" -- Always "blog/YYYY/slug.md"
                                      )
                  idents
 
-     let targets = zipWith (\a (b,c) -> (a, b, c)) paths writings :: [(FilePath, Path, MetadataItem)]
+     let targets = zipWith (\a (b,c) -> (a, b, c)) paths writings :: [(T.Text, Path, MetadataItem)]
      C.cd
      mapM_ writeOutBlogEntry targets
      printGreen "Wrote out individual /blog/YYYY/slug.md entries."
@@ -102,24 +100,23 @@ writeOutBlogEntries md =
 
 -- Checks if an ID is valid for blog post generation.
 -- Expects format 'gwern-YYYY/slug' OR 'gwern-YYYY-slug'
-checkIdent :: String -> Bool
+checkIdent :: T.Text -> Bool
 checkIdent "" = False
 checkIdent ident
-  | length ident < (length authorID + 1 + 4 + 1 + 1) = False -- Minimum length for 'gwern-YYYY?s'
-  | length ident > 47 = False -- Arbitrary upper limit, set by "gwern-2025-you-could-have-invented-transformers"
+  | T.length ident < (T.length authorID + 1 + 4 + 1 + 1) = False -- Minimum length for 'gwern-YYYY?s'
+  | T.length ident > 47 = False -- Arbitrary upper limit, set by "gwern-2025-you-could-have-invented-transformers"
   -- Check prefix and overall structure
-  | authorID `isPrefixOf` ident &&
-    (let rest = drop (length authorID + 1) ident -- "YYYY/slug" or "YYYY-slug"
-         year = take 4 rest                     -- "YYYY"
-         separatorAndSlug = drop 4 rest         -- "/slug" or "-slug" or ""
-         slug = drop 5 rest                     -- "slug" or ""
-         separator = if null separatorAndSlug then '\0' else head separatorAndSlug
+  | authorID `T.isPrefixOf` ident &&
+    (let rest = T.drop (T.length authorID + 1) ident -- "YYYY/slug" or "YYYY-slug"
+         year = T.take 4 rest                     -- "YYYY"
+         separator = T.take 1 (T.drop 4 rest)     -- "/" or "-" or ""
+         slug = T.drop 5 rest                     -- "slug" or ""
      in -- Check Year:
-        year /= "" && isYear (T.pack year) && year >= "2009" && year < show (C.currentYear+1) &&
+        year /= "" && isYear year && year >= "2009" && year < tshow (C.currentYear+1) &&
         -- Check Separator: Must be '-' or '/'
-        (separator == '/' || separator == '-') &&
+        (separator == "/" || separator == "-") &&
         -- Check Slug: Must exist and have valid characters
-        not (null slug) && all (\c -> isAlphaNum c || c=='-') slug
+        not (T.null slug) && T.all (\c -> isAlphaNum c || c=='-') slug
     ) = True
   | otherwise = False
 
@@ -132,8 +129,9 @@ filterForAuthoredAnnotations md =
                                   T.compareLength abst lengthMin == GT)
   md
 
-writeOutBlogEntry :: (FilePath, Path, MetadataItem) -> IO ()
-writeOutBlogEntry (filepath, p,mi) = do
+writeOutBlogEntry :: (T.Text, Path, MetadataItem) -> IO ()
+writeOutBlogEntry (path, p,mi) = do
+    let filepath = T.unpack path -- OK: a file, to be written
     createDirectoryIfMissing True (takeDirectory filepath)
     writeUpdatedFile prefix filepath $ annotation2Markdown p mi
 
@@ -173,10 +171,10 @@ annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst)
        , "```"
        ]
 
-generateDirectoryBlog :: [(FilePath, Path, MetadataItem)] -> IO ()
+generateDirectoryBlog :: [(T.Text, Path, MetadataItem)] -> IO ()
 generateDirectoryBlog targets = do
   when (null targets) $ error "generateDirectory.generateDirectoryBlog: no blog entries found! This should be impossible."
-  let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> ("/" <> delete ".md" (T.pack fp), mi, origPath)) targets
+  let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> ("/" <> delete ".md" fp, mi, origPath)) targets
   when (null sortedPosts) $ error "generateDirectory.generateDirectoryBlog: sortedPosts is empty, processing failed."
 
   let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head sortedPosts
@@ -296,10 +294,10 @@ generateBlogTransclude (firstp, (urlPath, (tle,_,_,_,_,_,_), _)) =
                                       [RawInline (Format "html") (titlecase' tle)] (urlPath,"")
   in [Para [Strong [link]]]
 
-generateDirectoryBlogSimplified :: [(FilePath, Path, MetadataItem)] -> IO ()
+generateDirectoryBlogSimplified :: [(T.Text, Path, MetadataItem)] -> IO ()
 generateDirectoryBlogSimplified [] = error "Blog.generateDirectoryBlogSimplified: passed no blog posts, which is impossible!"
 generateDirectoryBlogSimplified items =
-  do let items' = take 29 $ sortByDatePublished $ map (\(fp, u, mi) -> (T.pack fp,mi,u)) items
+  do let items' = take 29 $ sortByDatePublished $ map (\(fp, u, mi) -> (fp,mi,u)) items
      when (null items') $ error "Blog.generateDirectoryBlogSimplified: items' list is empty after sorting/taking."
 
      let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head items'
