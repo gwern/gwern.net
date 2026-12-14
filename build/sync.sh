@@ -1239,6 +1239,11 @@ cleanClasses () {
      λ(){ gfc -e '– ' -e  ' –' -e '</>' -e "</div></span>" -e '&gt; &gt;' -e ' > > ' -- $PAGES | gfv -e '┃ | ┃ – ┃'; }
      wrap λ "Markdown: miscellaneous fixed-string errors."
 
+     λ(){ ge -e '(^|[^\\])\[\[[^]\\]*\]\]\{\.editorial\}' -- $PAGES | gfv -e 'style-guide.md:' -e 'poetry-html.md:';
+          grep --perl-regexp '(?<!\\\])\]\{\.editorial\}' -- $PAGES | \
+              gfv -e 'style-guide.md:' -e 'newsletter/2025/12.md:' -e 'poetry-html.md:' -e 'screwfly.md:' -e 'this-last-pain-graveyard.md:'; }
+     wrap λ "Markdown: malformed span.editorial; write [\[commentary\]]{.editorial} (escaped brackets inside the span; see /style-guide#editorial)."
+
      λ(){ gec -e '[a-zA-Z]→[a-zA-Z]' -e '[a-zA-Z]←[a-zA-Z]' -e '[a-zA-Z]↔[a-zA-Z]' -- $PAGES; }
      wrap λ "Markdown Unicode: Add spaces to arrows: more legible"
 
@@ -1404,6 +1409,12 @@ cleanClasses () {
          gf -e ' TeX' -e ' LaTeX' -e '>><' -e '</>' -e '<stronge>' -- ./metadata/*.gtx | gfv -e 'logotype-';
        }
     wrap λ "#3: Check possible syntax errors in GTX metadata database (fixed-string matches)." &
+
+    λ(){ ge -e 'class="?editorial"?>[^[<[:space:]]' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Literature review by ChatGPT' -e 'Linch commentary: ['; }
+    wrap λ "Annotations: span/div.editorial content must begin with a square bracket." &
+
+    λ(){ gf -e '<strong>Keywords</strong>' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '<!--'; }
+    wrap λ "Annotations: [Keywords: …] lines should be commented out (<!-- <p>[<strong>Keywords</strong>: …]</p> -->)." &
 
     λ(){ ge -e ' [0-9]/[0-9]+ ' -- ./metadata/*.gtx | gfv -e 'Toll-like' -e 'Adam' -e '0/1' -e 'My Little Pony Seasons' -e '9/11' -e 'TRFK 31/8' -e 'TRFK 303/577' -e 'TRFK 6/8'; }
     wrap λ "Possible uses of FRACTION SLASH ⁄ or EN DASH –?" &
