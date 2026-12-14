@@ -126,7 +126,7 @@ import Metadata.URLKey (invalidGTXKey)
 import ShowParser (parseAll, list, pair, string)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
-import Utils (errorT, tshowPretty, tshow, sed, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
+import Utils (errorT, tshowPretty, tshow, sed, trimNbsp, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
 import LinkID (isValidID)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
@@ -174,7 +174,7 @@ readGTXSlow path = do C.cd
      where postprocessing :: S.Set T.Text -> [T.Text] -> ((Path, MetadataItem) -> (Path, MetadataItem))
            postprocessing allTagsSet' allTags' (u, (t, a, d, dc, kvs, ts, s)) =
                 (T.replace "⁄" "/" u,
-                  (reformatTitle t, authorsCanonicalize (cleanAuthors a), guessDateFromLocalSchema u d, dc, sort kvs,
+                  (reformatTitle (trimNbsp t), authorsCanonicalize (cleanAuthors a), guessDateFromLocalSchema u d, dc, sort kvs,
                    uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts allTags' tg) $ pages2Tags u $ tag2TagsWithDefault u (T.unwords ts), s))
            reformatTitle :: T.Text -> T.Text
            reformatTitle = sed "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).

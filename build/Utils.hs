@@ -192,6 +192,15 @@ writeUpdatedFileOrEmpty template target contentsNew
 trim :: T.Text -> T.Text
 trim = T.dropAround (\c -> isSpace c || c == '-')
 
+-- Strip whitespace & non-breaking spaces written as the entity `&nbsp;` from both ends, eg. of a title pasted from a web page:
+-- > trimNbsp "Does Empirical Finance Replicate?&nbsp;" → "Does Empirical Finance Replicate?"
+-- (A literal U+00A0 is whitespace already; inner `&nbsp;`s are deliberate & left alone.)
+trimNbsp :: T.Text -> T.Text
+trimNbsp t = let s  = T.strip t
+                 s' = maybe s T.strip (T.stripSuffix "&nbsp;" s)
+                 p  = maybe s' T.strip (T.stripPrefix "&nbsp;" s')
+             in if p == s then s else trimNbsp p
+
 -- `show` to `Text`, for building messages.
 tshow :: Show a => a -> T.Text
 tshow = T.pack . show

@@ -13,7 +13,7 @@ import Text.Regex.TDFA ((=~))
 
 import Cycle (testInfixRewriteLoops)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
-import Utils (errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, delete)
+import Utils (errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, delete)
 import Unique (isUniqueList)
 import qualified Config.Metadata.Format as C
 
@@ -200,7 +200,7 @@ filterMeta ea = if anyInfixT ea C.filterMetaBadSubstrings || elem ea C.filterMet
 trimTitle :: T.Text -> T.Text
 trimTitle t = let t' = sedMany [("†.*", ""), -- eg. "Relation of Serum 25-Hydroxyvitamin D to Heart Rate and Cardiac Work (from the National Health and Nutrition Examination Surveys)†\n†Conflict of interest: Dr. Simpson receives support from Abbott Laboratories, Chicago, Illinois"
                                           ("([a-z])_ ", "\\1: ")] $ -- a lot of Elsevier papers replace colons with underscores (‽) in PDF metadata eg. "Compensatory conspicuous communication_ Low status increases jargon use"
-                       replaceMany [(" : ", ": "), ("\n ", " ")] $ trim t in
+                       replaceMany [(" : ", ": "), ("\n ", " ")] $ trim $ trimNbsp t in
                 if T.null t then "" else fromMaybe t' (T.stripSuffix "." t') -- delete a (single) final period
 
  -- eg. "foo.pdf#page=50&org=openai" → "50"; "foo.pdf" → ""

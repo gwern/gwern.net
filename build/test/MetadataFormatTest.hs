@@ -11,7 +11,7 @@ import Metadata.Date (isDate, isValidDate, isYear)
 import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
-import Utils (formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, tshow)
+import Utils (formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, trimNbsp, tshow)
 import System.FilePath (takeBaseName, takeDirectory, takeExtension, takeFileName)
 import Data.Char (isDigit)
 import Data.Bits (finiteBitSize)
@@ -321,6 +321,10 @@ testPathComponents = do
   check "an image, a video & neither" (isImagePath "/doc/a.png#x" && isVideoPath "/doc/a.mp4" && not (isImagePath "https://example.com/a.png") && not (isVideoPath "/doc/a.png"))
   equal "file type of a PDF page link" "PDF" (fileExtensionToEnglish (pathExtension "/doc/ai/2020-foo.pdf#page=3"))
   equal "file type of an unknown extension" "" (fileExtensionToEnglish (pathExtension "/doc/ai/2020-foo.unknown"))
+  equal "trailing &nbsp; of a title" "Does Empirical Finance Replicate?" (trimNbsp "Does Empirical Finance Replicate?&nbsp;")
+  equal "repeated & leading &nbsp;s, with spaces" "A&nbsp;B" (trimNbsp " &nbsp;&nbsp; A&nbsp;B &nbsp; ")
+  equal "nothing to trim" "plain title" (trimNbsp "plain title")
+  equal "only &nbsp;" "" (trimNbsp "&nbsp;")
   equal "file type of a page" "" (fileExtensionToEnglish (pathExtension "/doc/ai/index"))
 
 -- Range checks are made on the number as written, not on what is left of it in a machine word: an `Int` read of
