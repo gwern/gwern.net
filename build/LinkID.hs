@@ -225,14 +225,15 @@ shardByCharPrefix xs = [ (alphabet !! i, group) | (i, group) <- assocs arr ]
 
     arr :: Array Int [(T.Text,Path)]
     arr = accumArray (flip (:)) [] (0, 63)
-          [ (index (T.unpack (T.take 2 s)), (s, p)) | (s, p) <- xs ]
+          [ (index s, (s, p)) | (s, p) <- xs ]
 
-    index :: String -> Int
-    index []     = error "Key is empty"
-    -- hash-IDs are always prefixed with underscore, so detect those and strip '_' when looking it up:
-    index ('_':c:_) = fromMaybe 63 (elemIndex c alphabet)  -- dump Unicode-prefix IDs into final fallback entry, '-'
-    -- otherwise just look it up normally:
-    index (c:_) = fromMaybe 63 (elemIndex c alphabet)
+    index :: T.Text -> Int
+    index s = case T.uncons s of
+      Nothing -> error "Key is empty"
+      -- hash-IDs are always prefixed with underscore, so detect those and strip '_' when looking it up:
+      Just ('_', rest) | Just (c, _) <- T.uncons rest -> fromMaybe 63 (elemIndex c alphabet)  -- dump Unicode-prefix IDs into final fallback entry, '-'
+      -- otherwise just look it up normally:
+      Just (c, _) -> fromMaybe 63 (elemIndex c alphabet)
 
 tupleList2JSONString :: [(T.Text, T.Text)] -> T.Text
 tupleList2JSONString xs =

@@ -183,10 +183,10 @@ generateDirectoryBlog targets = do
   let sectionLinksByYear = generateBlogLinksByYears sortedPosts
   let sectionTranscludesByYear = generateBlogTranscludes (zip (True : repeat False) sortedPosts)
 
-  let header = unlines ["---", "title: Blog Posts"
+  let header = T.unlines ["---", "title: Blog Posts"
                        , "description: 'Index of my shorter or off-site writings, presented as annotations. (Sorted in reverse chronological order.)'"
                        , "created: 2009-01-27"
-                       , "modified: " ++ T.unpack lastEntryDate
+                       , "modified: " <> lastEntryDate
                        , "status: finished"
                        , "importance: 0"
                        , "confidence: log"
@@ -203,7 +203,7 @@ generateDirectoryBlog targets = do
 
   case p of
     Left e   -> printRed (show e)
-    Right p' -> do let contentsNew = T.pack header `T.append` p'
+    Right p' -> do let contentsNew = header `T.append` p'
                    writeUpdatedFile "directory" "blog/index.md" contentsNew
 
 generateBlogLinksByYears :: [(Path, MetadataItem, Path)] -> [Block]
@@ -214,14 +214,14 @@ generateBlogLinksByYears sortedPosts = let years = nubOrd $ map (\(_, (_,_,dc,_,
     generateBlogLinksByYear :: T.Text -> Block
     generateBlogLinksByYear year = let hits = filter (\(_, (_,_,dc,_,_,_,_), _) -> year `T.isPrefixOf` dc) sortedPosts
                                        list = BulletList $ map generateBlogLink hits
-                                   in if T.unpack year == C.currentYearS then Div ("year-current",[],[]) [list]
-                                      else if T.unpack year == C.lastYearS then Div ("year-last",[],[]) [list]
+                                   in if year == C.currentYearS then Div ("year-current",[],[]) [list]
+                                      else if year == C.lastYearS then Div ("year-last",[],[]) [list]
                                            else list
 
 generateBlogLink :: (Path, MetadataItem, Path) -> [Block]
 generateBlogLink (urlPath, (tle,_,dc,_,_,_,_), _) =
   let link = Link (dc, ["icon-not"], [("data-include-selector-not", "#return-to-blog-index-link")]) -- "link-annotated-not",
-                                      [RawInline (Format "html") (T.pack $ truncateBlogTitle $ T.unpack $ titlecase' tle)] (urlPath,"")
+                                      [RawInline (Format "html") (truncateBlogTitle $ titlecase' tle)] (urlPath,"")
       mm = T.take 2 $ T.drop 5 dc --- "YYYY-MM-DD" → "MM-DD" → "MM"
       dd = T.drop 8 dc --- "YYYY-MM-DD" → "DD"
   in [Para [Strong [link],
@@ -232,45 +232,45 @@ generateBlogLink (urlPath, (tle,_,dc,_,_,_,_), _) =
 -- length budget. Keep the old plain-text cutoff, but cut only text leaves;
 -- retained formatting branches always keep their closing tags. Title links
 -- lose their anchor wrapper because this label already sits inside a link.
-truncateBlogTitle :: String -> String
+truncateBlogTitle :: T.Text -> T.Text
 truncateBlogTitle title
   -- Do not let a permissive HTML parser discard an angle-wrapped URL or an
   -- unfinished tag. Ambiguous fragments are displayed as literal text.
-  | not (balancedHTMLFragment $ T.pack title) || any ambiguousName tags =
-      render [TagLeaf (TagText (if length title <= 70 then title else truncate70 title))]
-  | length visible <= 70 && not hasLink = title
-  | length visible <= 70 = render tree
-  | otherwise = render (snd (takeText (length shortened - 1) tree)) ++ "…"
+  | not (balancedHTMLFragment title) || any ambiguousName tags =
+      render [TagLeaf (TagText (if T.compareLength title 70 /= GT then title else truncateString 70 title))]
+  | visibleShort && not hasLink = title
+  | visibleShort = render tree
+  | otherwise = render (snd (takeText (T.length shortened - 1) tree)) <> "…"
   where
     -- HTML tag names are case-insensitive; TagSoup.Tree pairing is not.
     tags = parseTags title
     original = tagTree $ map lowerTag tags
-    lowerTag (TagOpen name attrs) = TagOpen (map toLower name) attrs
-    lowerTag (TagClose name) = TagClose (map toLower name)
+    lowerTag (TagOpen name attrs) = TagOpen (T.map toLower name) attrs
+    lowerTag (TagClose name) = TagClose (T.map toLower name)
     lowerTag tag = tag
     -- TagSoup can balance <https://example.org/> as a self-closing "https:"
     -- element. Colons in these names are URI syntax, not title formatting.
-    ambiguousName (TagOpen name _) = ':' `elem` name
+    ambiguousName (TagOpen name _) = T.any (== ':') name
     ambiguousName _ = False
     visible = innerText $ flattenTree original
-    shortened = truncate70 visible
-    truncate70 = T.unpack . truncateString 70 . T.pack -- (TagSoup trees of a title: `String`)
+    visibleShort = T.compareLength visible 70 /= GT
+    shortened = truncateString 70 visible
     hasLink = any isLink $ flattenTree original
-    isLink (TagOpen name _) = map toLower name == "a"
+    isLink (TagOpen name _) = T.map toLower name == "a"
     isLink _ = False
     tree = concatMap unlink original
     unlink (TagBranch name attrs children)
-      | map toLower name == "a" = concatMap unlink children
+      | T.map toLower name == "a" = concatMap unlink children
       | otherwise = [TagBranch name attrs (concatMap unlink children)]
     unlink leaf = [leaf]
     render = renderTagsOptions renderOptions{optMinimize = isHTMLVoidTag} . flattenTree
 
-    takeText :: Int -> [TagTree String] -> (Int, [TagTree String])
+    takeText :: Int -> [TagTree T.Text] -> (Int, [TagTree T.Text])
     takeText remaining [] = (remaining, [])
     takeText remaining _ | remaining <= 0 = (0, [])
     takeText remaining (TagLeaf (TagText text) : rest) =
-      let prefixText = take remaining text
-          (left, following) = takeText (remaining - length prefixText) rest
+      let prefixText = T.take remaining text
+          (left, following) = takeText (remaining - T.length prefixText) rest
       in (left, TagLeaf (TagText prefixText) : following)
     takeText remaining (TagBranch name attrs children : rest) =
       let (afterChildren, keptChildren) = takeText remaining children
@@ -303,9 +303,9 @@ generateDirectoryBlogSimplified items =
      when (null items') $ error "Blog.generateDirectoryBlogSimplified: items' list is empty after sorting/taking."
 
      let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head items'
-     let header = unlines ["---", "title: Recent Blog Posts"
+     let header = T.unlines ["---", "title: Recent Blog Posts"
                           , "description: 'Index of my most recent longer off-site writings, presented as annotations. (Sorted in reverse chronological order. Intended for transclusion onto the homepage index.)'"
-                          , "created: 2009-01-27", "modified: " ++ T.unpack lastEntryDate
+                          , "created: 2009-01-27", "modified: " <> lastEntryDate
                           , "status: finished", "importance: 0", "confidence: log", "css-extension: dropcaps-de-zs"
                           , "backlink: False", "placeholder: False", "index: True"
                           , "...\n"]
@@ -322,6 +322,6 @@ generateDirectoryBlogSimplified items =
      let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} document
      case p of
        Left e   -> printRed (show e)
-       Right p' -> do let contentsNew = T.pack header `T.append` p'
+       Right p' -> do let contentsNew = header `T.append` p'
                       writeUpdatedFile "directory" "blog/newest.md" contentsNew
 

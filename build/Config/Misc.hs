@@ -58,13 +58,13 @@ currentYear = unsafePerformIO $ do
     tz <- getCurrentTimeZone
     let localTime = utcToLocalTime tz now
     return $ (\(year,_,_) -> fromInteger year) . toGregorian . localDay $ localTime
-currentYearS :: String
-currentYearS = show currentYear
+currentYearS :: T.Text
+currentYearS = T.pack (show currentYear) -- OK: `show`n number
 
 lastYear :: Int
 lastYear = currentYear - 1
-lastYearS :: String
-lastYearS = show lastYear
+lastYearS :: T.Text
+lastYearS = T.pack (show lastYear) -- OK: `show`n number
 
 todayDay :: IO Integer
 todayDay = do

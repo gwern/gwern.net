@@ -6,7 +6,7 @@ module Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, pr
                       containsHTMLTag, balancedInlineHTMLReplacement) where
 
 import Data.Char (isAlpha, isAlphaNum, isSpace, toLower)
-import Data.List (mapAccumL)
+import Data.List (foldl', mapAccumL)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import qualified Data.Text as T
@@ -19,7 +19,7 @@ import qualified Data.Text as T
 protectNativeHTMLAttributes :: [T.Text] -> (T.Text -> T.Text) -> T.Text -> T.Text
 protectNativeHTMLAttributes rules rewrite = protect
   where
-    reserved = S.fromList (concatMap T.unpack rules)
+    reserved = foldl' (T.foldl' (flip S.insert)) S.empty rules
     protect input =
       let excluded = T.foldl' (flip S.insert) reserved input
           candidates = filter (`S.notMember` excluded) (map toEnum ([0xe000..0xf8ff] ++ [0xf0000..0xffffd] ++ [0x100000..0x10fffd]))
@@ -177,9 +177,11 @@ scanTag input
   | "<![CDATA[" `T.isPrefixOf` input = special "]]>" 9
   | "<?" `T.isPrefixOf` input = special "?>" 2
   | "<!" `T.isPrefixOf` input = quotedTag 2 "" False
-  | otherwise = case T.unpack (T.take 3 input) of
-      '<' : '/' : c : _ | isAlpha c -> ordinary True 2
-      '<' : c : _ | isAlpha c -> ordinary False 1
+  | otherwise = case T.uncons input of
+      Just ('<', afterOpen) -> case T.uncons afterOpen of
+        Just ('/', afterSlash) | Just (c, _) <- T.uncons afterSlash, isAlpha c -> ordinary True 2
+        Just (c, _) | isAlpha c -> ordinary False 1
+        _ -> NotTag
       _ -> NotTag
   where
     -- `start`: how many characters ('<' or '</') precede the tag name

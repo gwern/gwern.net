@@ -34,7 +34,6 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtensi
                     writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
-import Text.StringLike (StringLike, toString)
 import Unique (isUniqueList)
 
 import System.Random (randomRIO)
@@ -302,9 +301,8 @@ parseRawAllCleanAndInline = topDownBlocks cleanUpDivsEmpty .
                    walk (parseRawInline nullAttr)
 
 -- HTML void elements have no closing tag (including when TagSoup sees XHTML syntax).
--- (Polymorphic in the string type, like TagSoup itself: callers parse `Text` or `String` tags.)
-isHTMLVoidTag :: StringLike s => s -> Bool
-isHTMLVoidTag name = map toLower (toString name) `elem`
+isHTMLVoidTag :: T.Text -> Bool
+isHTMLVoidTag name = T.map toLower name `elem`
   ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
 
 -- Add the paragraph required by annotation styling only to bare inline content.

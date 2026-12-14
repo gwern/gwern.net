@@ -43,7 +43,7 @@ main = do
     null $ invalidURLAttributes "<!-- <a href='/x y'> --><a title='two words' href='/A%20B.pdf#page=15'>A B</a><img srcset='/a 1x, /b 2x'>"
 
   assert "void names are case insensitive" (all isHTMLVoidTag (["col", "IMG", "source", "wbr"] :: [T.Text]))
-  assert "ordinary elements aren't void" (not $ isHTMLVoidTag ("figure" :: String))
+  assert "ordinary elements aren't void" (not $ isHTMLVoidTag "figure")
   assert "balanced fragment with void child" (balancedHTMLFragment "<figure><IMG src='x'><figcaption>Caption</figcaption></figure>")
   assert "XHTML void elements are balanced" (balancedHTMLFragment "<p>a<br>b<img src=\"x\" /></p>")
   assert "split figure opener is partial" (not $ balancedHTMLFragment "<figure>")

@@ -110,4 +110,4 @@ annotateUniqueFallbackLinksWith annotate finish doc = do
     blockIDs _ = []
     rowIDs (Row attr cells) = attrIDs attr ++ concatMap (\(Cell cellAttr _ _ _ _) -> attrIDs cellAttr) cells
     rawIDs html = [ident | TagOpen _ attrs <- parseTags html,
-                          (key, ident) <- attrs, map toLower (T.unpack key) == "id", not $ T.null ident]
+                          (key, ident) <- attrs, T.map toLower key == "id", not $ T.null ident]
