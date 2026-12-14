@@ -667,6 +667,8 @@ else
     ### (We include plain text files in this in order to get truncated versions of them.)
     ###
     #### NOTE: for each new extension, add a `find` name, and an entry in `content.js`/`LinkMetadata.is{Doc,Code}Viewable`
+    # Clean the generated copies before producing the public source preview.
+    python3 ./static/build/site_access.py prepare
     bold "Generating syntax-highlighted versions of source code files…"
     syntaxHighlight () {
         local LENGTH=2000 FILE FILEORIGINAL FILENAME EXTENSION LANGUAGE OUTPUT DIAGNOSTIC
@@ -1619,6 +1621,7 @@ cleanClasses () {
 
     # Sync:
     set -e
+    python3 ./static/build/site_access.py check-build
     bash ./static/build/nginx-check.sh
     ## make sure nginx user can list all directories (x) and read all files (r)
     chmod a+x $(find ./ -type d) &
@@ -1629,6 +1632,7 @@ cleanClasses () {
     bold "Syncing static/…"
     REMOTE="gwern@176.9.41.242:/home/gwern/gwern.net/"
     el rsync --perms --exclude=".*" --exclude "*.elc" --exclude '#*' --chmod='a+r' --recursive --checksum --copy-links --verbose --itemize-changes --stats ./static/ "$REMOTE"/static &
+    STATIC_RSYNC_PID=$!
     ## Likewise, force checks of the Markdown pages but skip symlinks (ie. non-generated files):
     bold "Syncing pages…"
     el rsync --perms --exclude=".*" --chmod='a+r' --recursive --checksum --quiet --info=skip0 ./_site/ "$REMOTE"
@@ -1636,7 +1640,8 @@ cleanClasses () {
     bold "Syncing everything else…"
     SPEED=""; if [ "$SLOW" ] && everyNDays 14; then SPEED="--delete --checksum"; else SPEED="--size-only"; fi
     ## note we use `--copy-links` here, which pulls in all the symlinked static documents:
-    el rsync --perms --exclude=".*" --chmod='a+r' --recursive $SPEED --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE" || true
+    el rsync --perms --exclude=".*" --chmod='a+r' --recursive $SPEED --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
+    wait "$STATIC_RSYNC_PID"
     wait
     set +e
 
@@ -1649,6 +1654,21 @@ cleanClasses () {
         ( cloudflare-expire-urls "$URL" > /dev/null; ) & # defined in /static/build/bash.sh
     done
     echo
+
+    # Security failures must stop even --fast syncs. Unlike wrap, preserve failures.
+    python3 ./static/build/site_access.py check-live || exit 1
+
+    # Direct uploads can outlive local cleanup. Report drift without logging
+    # filenames or performing any additional deletion on the server.
+    report_misc_drift() (
+        set -o pipefail
+        rsync --dry-run --recursive --delete --exclude='.*' --out-format='%i' \
+            ./doc/www/misc/ "${REMOTE}doc/www/misc/" |
+            awk '/^[*]deleting/ {n++} END {if (n) print "Warning: server-only entries in /doc/www/misc/ = " n}'
+    )
+    if [ -d ./doc/www/misc/ ]; then
+        report_misc_drift || { red "Failed to check server-only misc uploads"; exit 1; }
+    fi
 
  if [ "$SLOW" ]; then
 
@@ -1837,22 +1857,6 @@ cleanClasses () {
     λ(){ curl --silent 'https://gwern.net/doc/sociology/index' 'https://gwern.net/doc/psychology/index' 'https://gwern.net/doc/economics/index' | \
              gf 'https://gwern.net/static/img/logo/logo-whitebg-large-border.png'; }
     wrap λ "Tag-directories missing their automatically-extracted-from-annotation thumbnails & instead having the site-wide default thumbnail?"
-
-    ## Check that password protection is working:
-    λ() { URL="https://gwern.net/private/canary"
-          USERNAME="guest"
-          PASSWORD="password"
-          CANARY_TOKEN_SUBSTRING="c1e1908dac358d40e7e2"
-
-          # Use curl with & without basic authentication to download the webpage:
-          RESPONSE=$(curl --silent --user "$USERNAME:$PASSWORD" "$URL"; curl --silent "$URL")
-
-          # Check if the canary token is present in the downloaded content:
-          if echo "$RESPONSE" | gf --quiet "$CANARY_TOKEN_SUBSTRING"; then
-              echo "Error: Canary token found! $RESPONSE"
-          fi
-    }
-    wrap λ "Canary token was downloadable; nginx password-protection security failed?"
 
     λ() { OUTPUT=$(./static/nginx/memoriam.sh) # NOTE: time is set to 'America/New_York' in the script
           if [[ ! -z "$OUTPUT" ]]; then
