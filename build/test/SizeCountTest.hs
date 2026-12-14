@@ -13,7 +13,7 @@ import Text.Pandoc (Inline(Link, Str), nullAttr)
 
 import LinkArchive (calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import LinkBacklink (countSimilarLinks)
-import LinkMetadata (addRecentlyChanged, annotationSizeDB, localSizeFile)
+import LinkMetadata (addRecentlyChanged, annotationSizeDB, authorLooksMangled, localSizeFile)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
 
 check :: String -> Bool -> IO ()
@@ -113,3 +113,14 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "no modification date" False (case addRecentlyChanged ("Tree", "", "", "", [], [], "") (Link nullAttr [Str "x"] ("https://example.org/tree", "")) of
                                         Link (_, classes, _) _ _ -> "link-modified-recently" `elem` classes
                                         _                        -> False)
+
+  -- 5. the author check: a '&' protected by a ZERO WIDTH SPACE is deliberate, an unprotected one is not
+  equal "protected ampersand in an author" False (authorLooksMangled "Revive &\8203 Restore")
+  equal "protected ampersand, among other authors" False (authorLooksMangled "Jane Doe, Present &\8203 Correct")
+  equal "unprotected ampersand in an author" True (authorLooksMangled "Smith & Jones")
+  equal "1 protected & 1 unprotected ampersand" True (authorLooksMangled "Revive &\8203 Restore & Co")
+  equal "other separators are still flagged next to a protected ampersand" True (authorLooksMangled "Revive &\8203 Restore; Jane Doe")
+  equal "trailing punctuation" True (authorLooksMangled "Jane Doe,")
+  equal "trailing period of an initial" False (authorLooksMangled "Jane D.")
+  equal "ordinary author list" False (authorLooksMangled "Jane Doe, John Smith")
+  equal "empty author" False (authorLooksMangled "")

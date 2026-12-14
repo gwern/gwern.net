@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, addRecentlyChanged, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, authorLooksMangled, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, addRecentlyChanged, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
@@ -372,8 +372,7 @@ readLinkMetadataAndCheck = do
              let authors = map (\(_,(_,aut,_,_,_,_,_)) -> aut) finalL
              mapM_ (\a -> unless (T.null a) $ when ((isDate a || isNumber (T.head a) || isPunctuation (T.head a)) && not (M.member a CA.authorLinkDB || a `elem` CA.authorWhitelist))
                                                   (printRed "Mixed up author & date?: " >> printGreen (T.unpack a)) ) authors
-             let authorsBadChars = nubOrd $ filter (\a -> a `notElem` CA.authorWhitelist &&
-                                                 (anyInfixT a C.badAuthorSubstrings || (T.last a /= '.' && isPunctuation (T.last a)))) $ filter (not . T.null) authors
+             let authorsBadChars = nubOrd $ filter authorLooksMangled authors
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (ppShow authorsBadChars))
 
              let yearLimit = T.pack $ show (CM.currentYear + C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
@@ -698,6 +697,14 @@ addClassPopupNot miscMetadata x = case lookup "css-extension" miscMetadata of
 
 -- checks if a Link was recently modified & sets a '.link-modified-recently' class (with usual negation '.link-modified-recently-not') for CSS styling.
 -- Exclusions: indexes/tag-directories, because they churn far too frequently (and contain intrinsically dated contents) to be worth highlighting to readers; Wikipedia links (too numerous).
+-- Does an author field look like a scraping accident: a separator or markup left in it, or trailing punctuation?
+-- A '&' followed by a ZERO WIDTH SPACE is not one: that is the documented way to protect a name like "Revive &​ Restore" from
+-- the " & " → ", " author-cleanup rule (see `Config.Metadata.Author`), so it was put there deliberately; flagging it
+-- would require whitelisting every protected name a second time. Whitelisted authors & the empty field are fine.
+authorLooksMangled :: T.Text -> Bool
+authorLooksMangled a = not (T.null a) && a `notElem` CA.authorWhitelist &&
+                       (anyInfixT (T.replace "&\8203" "" a) C.badAuthorSubstrings || (T.last a /= '.' && isPunctuation (T.last a)))
+
 addRecentlyChanged :: MetadataItem -> Inline -> Inline
 addRecentlyChanged (_,_,_,"",       _,_,_) x                     = x
 addRecentlyChanged (_,_,_,dtChanged,_,_,_) x@(Link _ _ (url,_))  = -- (the Wikipedia test is on the link's target: the item's 1st field is its title)
