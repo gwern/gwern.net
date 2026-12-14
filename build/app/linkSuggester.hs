@@ -14,17 +14,16 @@ import Data.Ord (Down(..))
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (difference, elems, filter, filterWithKey, fromListWith, toList, map, union, Map)
 import qualified Data.Set as S (fromList, member, Set)
-import qualified Data.Text as T (append, dropWhile, dropWhileEnd, head, length, lines, intercalate, unpack, toLower, Text, replace)
+import qualified Data.Text as T (append, dropWhile, dropWhileEnd, head, length, lines, intercalate, toLower, Text, replace)
 import Data.Char (isSpace, isPunctuation)
 import qualified Data.Text.IO as TIO (readFile)
-import Network.URI (isURI)
 import System.Environment (getArgs)
 
 
 import Control.Monad.Parallel as Par (mapM) -- 'monad-parallel' package
 
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (tshowPretty, tshow, writeUpdatedFile, printGreen, repeated)
+import Utils (isURIT, tshowPretty, tshow, writeUpdatedFile, printGreen, repeated)
 import qualified Config.LinkSuggester as C (filterURLs, whiteListDB, hitsMinimum, filterAnchors)
 
 -- | Map over the filenames
@@ -37,7 +36,7 @@ main = do
   printGreen $ "Parsed all files for links: " <> tshow (length pairs)
 
   -- blacklist bad URLs, which don't count
-  let db = M.filterWithKey (\k _ -> (k /= "") && (T.head k == '/' || isURI (T.unpack k)) && not (C.filterURLs k)) $ M.fromListWith (++) pairs :: M.Map T.Text [T.Text]
+  let db = M.filterWithKey (\k _ -> (k /= "") && (T.head k == '/' || isURIT k) && not (C.filterURLs k)) $ M.fromListWith (++) pairs :: M.Map T.Text [T.Text]
 
   -- we de-duplicate *after* checking for minimum. Particularly for citations, each use counts, but we don't need each instance of 'Foo et al 2021' in the DB (`/usr/share/dict/words`), so we unique the list of anchors
   let dbMinimumLess = M.union C.whiteListDB $ M.map (nubOrd . sort . cleanAnchors) $ M.filter (\texts -> length texts >= C.hitsMinimum) db

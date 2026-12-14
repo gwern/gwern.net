@@ -30,7 +30,7 @@ closeFigureCaptions :: T.Text -> T.Text
 closeFigureCaptions source = case scan [] (1, 1) [] tags of
   Nothing -> source
   Just [] -> source -- the usual case: nothing to repair
-  Just positions -> T.pack $ insertAt (reverse positions) (1, 1) (T.unpack source)
+  Just positions -> T.pack $ insertAt (reverse positions) (1, 1) (T.unpack source) -- OK: insertion at (line, column) positions walks a `String`
   where
     tags = parseTagsOptions parseOptions{optTagPosition = True} source
 

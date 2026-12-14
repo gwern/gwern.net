@@ -2,12 +2,11 @@
 module Config.LinkSuggester where
 
 import Data.List (intercalate)
-import qualified Data.Text as T (head, length, unpack, isPrefixOf, isSuffixOf, Text)
+import qualified Data.Text as T (head, length, isPrefixOf, isSuffixOf, Text)
 import qualified Data.Map.Strict as M (fromList, Map)
 import Text.Regex.TDFA ((=~))
-import Network.URI (isURI)
 
-import Utils (anyInfixT, anyPrefixT, setLike)
+import Utils (isURIT, anyInfixT, anyPrefixT, setLike)
 
 hitsMinimum, anchorLengthMaximum :: Int
 hitsMinimum = 4
@@ -234,7 +233,7 @@ badAnchorStrings = setLike ["", " ", "\n", "&", "#8", "#facebook", "& AI", "/r/S
 
 -- a whitelist of (URL, [possible anchors]) pairs which would be filtered out normally by the heuristic checks, but are valid anyway. Instances can be found looking at the generated `linkSuggests-deleted.hs` database, or written by hand when I notice useful links not being suggested in the formatting phase of writing annotations.
 whiteListDB :: M.Map T.Text [T.Text]
-whiteListDB = M.fromList $ filter (\(k,_) -> (k /= "") && (T.head k == '/' || isURI (T.unpack k))) whiteList
+whiteListDB = M.fromList $ filter (\(k,_) -> (k /= "") && (T.head k == '/' || isURIT k)) whiteList
 
 -- Testing: unique keys & values & key-values; first, is URI, second, none are URL (cannot require not-isURI because strings like "PALM" parse as valid URIs)
 whiteList :: [(T.Text, [T.Text])]

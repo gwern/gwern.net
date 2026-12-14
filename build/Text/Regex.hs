@@ -163,7 +163,7 @@ compileTemplate = go []
         go literal (c:rest)                                = go (c : literal) rest
         flush :: String -> Template -> Template
         flush []      template = template
-        flush literal template = Left (T.pack (reverse literal)) : template
+        flush literal template = Left (T.pack (reverse literal)) : template -- OK: 1 pack per literal run of the template
 
 -- | `subRegex` on `Text`, with a pre-parsed replacement. Identical results to `subRegex`, including its quirks: an empty input is
 -- returned as-is (even if the regex matches the empty string), and matching stops once the end of the input has been consumed

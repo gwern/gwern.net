@@ -6,7 +6,7 @@ import Data.Char (isDigit, isHexDigit)
 import Data.List (sort)
 import qualified Data.Map.Strict as M (toList, fromListWith, map)
 import Data.Maybe (fromJust, fromMaybe)
-import qualified Data.Text as T (isInfixOf, isPrefixOf, Text, splitOn, unpack, null, toLower, head, length)
+import qualified Data.Text as T (uncons, all, isInfixOf, isPrefixOf, Text, splitOn, unpack, null, toLower, head, length)
 import Text.Pandoc (Inline(Link), nullAttr)
 
 import LinkBacklink (readBacklinksDB)
@@ -197,15 +197,15 @@ isValidIconType li lit
 -- (Note that we allow uppercase 'A–F' but we emit only lowercase 'a–f' for consistency/readability.)
 isValidCssHexColor :: T.Text -> T.Text
 isValidCssHexColor ""    = ""
-isValidCssHexColor originalColor = case T.unpack color of
-    '#':rest -> if length rest /= 3 && length rest /= 6 then error $ "LinkIcon.isValidCssHexColor: hex value was an invalid length, neither 3 nor 6? Original input was: " ++ show color
-                else if not (all isHexDigit rest) then
-                       if length rest == 8 then
+isValidCssHexColor originalColor = case T.uncons color of
+    Just ('#', rest) -> if T.length rest /= 3 && T.length rest /= 6 then error $ "LinkIcon.isValidCssHexColor: hex value was an invalid length, neither 3 nor 6? Original input was: " ++ show color
+                else if not (T.all isHexDigit rest) then
+                       if T.length rest == 8 then
                          error $ "LinkIcon.isValidCssHexColor: hex value was length-8; does this have 2 opacity values at the end, and is RGBA? Convert to RGB if so. Original input was: " ++ show color
                        else
                          error $ "LinkIcon.isValidCssHexColor: hex value was proper length, but contained non-hexadecimal characters? Original input was: " ++ show color
                      else if color `elem` ["#ffffff", "#000000"] then error $ "LinkIcon.isValidCssHexColor: failed blacklist check of colors which are usually invalid as link-icon colors. Double-check this! Input was: " ++ show color
-                             else if not (isDistinctColor $ T.unpack color) then error $ "too gray: " ++ show color
+                             else if not (isDistinctColor $ T.unpack color) then error $ "too gray: " ++ show color -- OK: 7 characters, matched as a list
                                     else color
     _  -> error $ "LinkIcon.isValidCssHexColor: input CSS hex color failed hex check; did not start with a hash? Original input was: " ++ show color
   where color = T.toLower originalColor -- match addIcon and the lowercase channel decoder below

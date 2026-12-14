@@ -6,13 +6,13 @@ import Data.Char (toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (unlines, toUpper, cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
+import qualified Data.Text as T (unlines, toUpper, cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Text.Regex.TDFA ((=~))
 
 import Annotation.PDF (pdf)
-import Image (imageMagickDimensions, imageInversionClasses, thumbnailFilePath)
+import Image (imageMagickDimensionsInt, imageInversionClasses, thumbnailFilePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
@@ -113,13 +113,13 @@ gwernWith fetch md p
                         when (T.null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " <> p)
                         let thumbnailCSS = T.words $ safeContent $ head $ filter filterThumbnailCSS metas
 
-                        (h,w) <- if thumbnail' == "" then return ("","") else imageMagickDimensions $ thumbnailFilePath $ T.unpack thumbnail'
+                        (h,w) <- if thumbnail' == "" then return ("","") else (\(height, width) -> (tshow height, tshow width)) <$> imageMagickDimensionsInt (thumbnailFilePath (T.unpack thumbnail')) -- OK: a file
                         -- Do not turn an unreviewed color heuristic into a manual
                         -- invert-not override: leave unknown thumbnails unclassified.
                         let thumbnailClasses = imageInversionClasses md (T.cons '/' thumbnail') thumbnailCSS
                         let thumbnailFigure = if thumbnail'=="" then "" else
                               let imgClass =  "class=\"float-right page-thumbnail " <> T.unwords thumbnailClasses <> "\""
-                              in ("<figure><img " <> imgClass <> " height=\"" <> T.pack h <> "\" width=\"" <> T.pack w <> "\" src=\"/" <> thumbnail' <> "\" title=\"" <> thumbnailText <> "\" alt=\"\"></figure>")
+                              in ("<figure><img " <> imgClass <> " height=\"" <> h <> "\" width=\"" <> w <> "\" src=\"/" <> thumbnail' <> "\" title=\"" <> thumbnailText <> "\" alt=\"\"></figure>")
 
                         let doi = [] -- I explored the idea but DOIs are too expensive & ultimately do little useful
                         -- let footnotesP = "<section class=\"footnotes\"" `isInfixOf` b

@@ -79,7 +79,7 @@ currentMonthAgo = unsafePerformIO $ do
     let localTime = utcToLocalTime tz now
         today = localDay localTime
         monthAgo = addDays (-isNewWithinNDays) today
-    return $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d" monthAgo
+    return $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d" monthAgo -- OK: `formatTime` produces a `String`
 
 -- New generic function to format a day, relative to today, as 'YYYY-MM-DD' (`Text`, as every consumer compares it with, or stores it in, metadata dates)
 dayStringFromToday :: Integer -> IO T.Text

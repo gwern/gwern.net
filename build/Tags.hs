@@ -120,7 +120,7 @@ validateTagsSyntax = all validateTagSyntax
 
 listTagsAll :: IO [T.Text]
 listTagsAll = do Config.Misc.cd
-                 tags <- fmap (map (delete "doc/") . sort . filter (\f' -> not $ anyInfixT f' C.tagListBlacklist) . map T.pack) $ getDirFiltered (\f -> doesFileExist (f++"/index.md")) "doc/"
+                 tags <- fmap (map (delete "doc/") . sort . filter (\f' -> not $ anyInfixT f' C.tagListBlacklist) . map T.pack) $ getDirFiltered (\f -> doesFileExist (f++"/index.md")) "doc/" -- OK: directory names
                  let tagsBad = filter (not . validateTagSyntax) tags
                  if null tagsBad then return tags else error $ "Tags.listTagsAll: invalid tags found on-disk somehow? Bad tags were: " ++ show tagsBad ++ "; all tags were: " ++ show tags
 
@@ -142,8 +142,8 @@ listTagDirectoriesAll = listTagDirectories True
 -- Find the closest tag by Levenshtein edit distance, if within the max distance threshold
 findClosestTagByDistance :: Int -> [T.Text] -> T.Text -> Maybe T.Text
 findClosestTagByDistance maxDist allTags s =
-  let s' = T.unpack s -- `levenshteinDistance`: a `String` library function
-      distances = [(levenshteinDistance defaultEditCosts s' (T.unpack tag), tag) | tag <- allTags]
+  let s' = T.unpack s -- `levenshteinDistance`: a `String` library function -- OK: `levenshteinDistance` is a `String` library function
+      distances = [(levenshteinDistance defaultEditCosts s' (T.unpack tag), tag) | tag <- allTags] -- OK: `levenshteinDistance` is a `String` library function
       withinThreshold = filter (\(d, _) -> d > 0 && d <= maxDist) distances
   in case withinThreshold of
        [] -> Nothing

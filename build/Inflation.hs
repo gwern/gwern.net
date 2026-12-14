@@ -47,7 +47,7 @@ module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjuster
 
 import Control.Monad (unless)
 import Data.Array ((!), bounds)
-import Data.Maybe (isNothing)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Time (Day, defaultTimeLocale, diffDays, parseTimeM, toGregorian)
 import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
 import qualified Data.Map.Strict as M (fromList, lookupGE, lookupLE, Map)
@@ -165,7 +165,7 @@ dollarAdjuster _ x = x
 
 multiplyByUnits :: Inline -> T.Text -> T.Text
 multiplyByUnits l "" = error $ "Inflation.hs (dollarAdjuster): an empty amount was processed from 'text' variable. Original input: " ++ show l
-multiplyByUnits l amount = let (unit, rest) = (T.last amount, read (T.unpack $ T.init $ T.filter (/=',') amount) :: Double) in -- eg. '100m' → ('m',"100")
+multiplyByUnits l amount = let (unit, rest) = (T.last amount, fromMaybe (errorT ("Inflation.multiplyByUnits: not a number: " <> amount)) (readMaybeT (T.init $ T.filter (/=',') amount)) :: Double) in -- eg. '100m' → ('m',"100")
                            if unit `elem` ("0123456789"::String) then amount else tshow $ case unit of
                                                                               'k' -> rest*1000
                                                                               'm' -> rest*1000000
@@ -207,7 +207,7 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
                        Just ob -> ob
                        Nothing -> error $ "Inflation.bitcoinAdjuster: 'oldBitcoin' failed at reading 'oldBitcoingString' into a double; 'oldBitcoinString' was: " ++ show oldBitcoinString ++ "; Inline input was: " ++ show l
         oldYear = T.take 4 oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip
-        date = bitcoinDay (T.unpack oldDate)
+        date = bitcoinDay (T.unpack oldDate) -- OK: `parseTimeM` & the exchange-rate table are `String`
         (year, _, _) = toGregorian date
         nominalUSD = oldBitcoin * nominalBitcoinQuote bitcoinQuotes date
         adjustedBitcoinString = printDouble 2 (inflationAdjustUSD nominalUSD (fromInteger year) currentyear)

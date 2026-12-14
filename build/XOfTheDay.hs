@@ -113,7 +113,7 @@ annotated a url = Unsafe.unsafePerformIO $ do
 
 readAnnotDayDB :: FilePath -> IO AotD
 readAnnotDayDB path = do exists <- doesFileExist path
-                         if not exists then return [] else read . T.unpack <$> TIO.readFile path
+                         if not exists then return [] else read . T.unpack <$> TIO.readFile path -- OK: `Read` parses a `String`
 writeAnnotDayDB :: FilePath -> AotD -> IO ()
 writeAnnotDayDB path = writeFile path . ppShow
 

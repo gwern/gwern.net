@@ -9,7 +9,7 @@ import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, fromList, insert, map, Map)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
 import Data.Text.IO as TIO (readFile, writeFile, hPutStr)
-import Network.URI (URI, uriFragment, parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
+import Network.URI (URI, isURI, uriFragment, parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
 import System.Directory (createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
 import System.FilePath (takeDirectory, (</>))
 import Network.HTTP (urlEncode)
@@ -599,6 +599,9 @@ parseURIReferenceT = parseURIReference . T.unpack -- OK: `Network.URI` parses a 
 uriPathT, uriFragmentT :: URI -> T.Text
 uriPathT     = T.pack . uriPath     -- OK: a `Network.URI` component
 uriFragmentT = T.pack . uriFragment -- OK: a `Network.URI` component
+
+isURIT :: T.Text -> Bool
+isURIT = isURI . T.unpack -- OK: `Network.URI` parses a `String`
 
 -- The host name ('en.wikipedia.org'), if the URI has an authority.
 uriHostT :: URI -> Maybe T.Text

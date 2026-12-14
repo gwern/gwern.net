@@ -357,7 +357,7 @@ readLinkMetadataAndCheck = do
                                                let u = T.head x in
                                                if u `elem` ['/', '!'] || isInflationURL (T.singleton u) ||
                                                       anyInfixT x C.uriValidationExemptInfixes || not (anyPrefixT x C.ignoredMalformedURLPrefixes) then False
-                                                 else not (isURIReference (T.unpack x))) finalL
+                                                 else not (isURIReference (T.unpack x))) finalL -- OK: `Network.URI` parses a `String` (unescaped, unlike `isURIReferenceT`)
              unless (null urlsAll) $ printRed "Invalid URIs?" >> printGreen (tshowPretty urlsAll)
 
              -- look for duplicates due to missing affiliation:
@@ -528,7 +528,7 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
 
      -- check local link validity: every local link except tags should exist on-disk:
      when (T.head target'' == '/' && not ("/metadata/annotation/" `T.isPrefixOf` target'')) $
-       do let localPath = T.unpack (T.tail target'')
+       do let localPath = T.unpack (T.tail target'') -- OK: a file
           isDirectory <- doesDirectoryExist localPath
           when isDirectory $ errorT ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
           let target''' = (\f -> if '.' `notElem` f then f ++ ".md" else f) $ takeWhile (/='#') localPath
@@ -638,7 +638,7 @@ addCanPrefetch x@(Link (_,classes,_) _ (f,_))
                   if size < C.maxPrefetchBytes then return x else
                     -- >10MB seems a bit too much to spend speculatively, even these days
                     return $ addClass "prefetch-not" x
-  where f' = T.unpack f
+  where f' = T.unpack f -- OK: a file
 addCanPrefetch x = return x
 
 -- addHasAnnotation :: MetadataItem -> Inline -> Inline
@@ -823,7 +823,7 @@ generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFile
    localP = isLocal f'
    liveP  = alreadyLive $ linkLiveString f' -- for web pages which are link-live capable, we wish to file-transclude them; this is handled by annotations as usual, but for annotation-less URLs we have the same problem as we do for annotation-less local-file media - #Miscellaneous tag-directories get shafted. So we check for link-live here and force a fallback for links which are live but annotation-less.
    fileSizeMB       = if not localP then 0 else
-                        round (fromIntegral (unsafePerformIO $ getFileSize $ T.unpack $ T.takeWhile (/='#') $ T.tail f') / (1000000::Double)) :: Int
+                        round (fromIntegral (unsafePerformIO $ getFileSize $ T.unpack $ T.takeWhile (/='#') $ T.tail f') / (1000000::Double)) :: Int -- OK: a file
    fileSizeMBString = if fileSizeMB < CM.minFileSizeWarning then "" else tshow fileSizeMB <> "MB"
    fileTypeDescription | C.youtubeWatchPrefix `T.isPrefixOf` f = "YouTube video"
                        | C.twitterHostPrefix `T.isPrefixOf` f && C.twitterStatusInfix `T.isInfixOf` f = "Tweet"

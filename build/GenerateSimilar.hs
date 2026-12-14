@@ -365,7 +365,7 @@ import Text.Pandoc.Walk (walk)
 
 import qualified Data.Text as T (Text, append, concat, head, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, uncons, unlines, unpack, unwords, replace)
 import qualified Data.Text.Encoding as TE (decodeLatin1)
-import qualified Data.Text.IO as TIO (appendFile, hPutStr, readFile)
+import qualified Data.Text.IO as TIO (putStrLn, appendFile, hPutStr, readFile)
 
 import Control.Monad (foldM)
 import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
@@ -468,7 +468,7 @@ decodeEmbeddings bs = case BL.stripPrefix embeddingsMagic bs of
   whole (Left (_, _, err)) = Left err
   whole (Right (_, _, x))  = Right x
   fromLegacy :: (String, Integer, String, String, [Double]) -> Embedding
-  fromLegacy (p, age, doc, model, vec) = (T.pack p, age, T.pack doc, T.pack model, vec)
+  fromLegacy (p, age, doc, model, vec) = (T.pack p, age, T.pack doc, T.pack model, vec) -- OK: the legacy on-disk format is `String`
 
 validateEmbeddings :: FilePath -> Embeddings -> Embeddings
 validateEmbeddings source es =
@@ -586,8 +586,8 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
           else "\nReferences:\n\n" `T.append` T.unlines
             (map
               (\(n, (url, titles)) ->
-                 T.pack n `T.append` ". " `T.append` url `T.append` " " `T.append` T.intercalate ", " titles)
-              $ zip (map show [(1 :: Int)..]) documentURLs)
+                 tshow n `T.append` ". " `T.append` url `T.append` " " `T.append` T.intercalate ", " titles)
+              $ zip [(1 :: Int)..] documentURLs)
       plainText = simplifiedDoc parsedEither `T.append` documentURLsText
       gptPlainText = T.take C.maximumLength $ T.strip plainText
   in gptPlainText
@@ -1108,7 +1108,7 @@ writeOutMatchWithLinksWith minimumSuggestions bestN md linked (p, matches) = che
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
             f = fst $ getSimilarLink p
         writeUpdatedFile "similar" f similarLinksHtmlFragment
-        putStrLn $ "Wrote: " ++ T.unpack p ++ " (" ++ f ++ ")"
+        TIO.putStrLn $ "Wrote: " <> p <> " (" <> T.pack f <> ")" -- OK: a file name, for the message
 
 -- The candidates which will actually be listed for `p`: not itself, not something it links or is linked by, not something its
 -- abstract already links, and only annotations with a title & an abstract (the others render as nothing; cf. `generateItem`).
@@ -1661,7 +1661,7 @@ generateSimilarTest =
 
   , ("embeddings database round-trips, and the pre-#24 `String` encoding is still read (non-ASCII included)",
       let es = toyEmbedding "https://example.com/Erdős–Rényi" "modèle" [0.5, -1] : toyEmbeddings
-          legacy = [(T.unpack p, age, T.unpack doc, T.unpack model, xs) | (p, age, doc, model, xs) <- es]
+          legacy = [(T.unpack p, age, T.unpack doc, T.unpack model, xs) | (p, age, doc, model, xs) <- es] -- OK: the legacy on-disk format is `String`
       in decodeEmbeddings (encodeEmbeddings es) == Right es
          && decodeEmbeddings (DB.encode legacy) == Right es
          && decodeEmbeddings (encodeEmbeddings []) == Right [])

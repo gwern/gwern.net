@@ -92,7 +92,7 @@ writeBacklinksDB bldb = do
 getXLink :: String -> Path -> (FilePath, -- raw on-disk relative link like 'metatata/.../foo.html'
                                    Path)     -- URL-encoded absolute like '/metadata'.../%...foo.html': a URL, for a `href` (computed only if asked for)
 getXLink linkType "" = error $ "LinkBacklink.getXLink: called on empty URL/path; this should never happen; `linkType` was: " ++ show linkType
-getXLink linkType u = let p' = T.unpack $ (if isPagePath u && linkType == "backlink" then T.takeWhile (/='#') else id) u
+getXLink linkType u = let p' = T.unpack $ (if isPagePath u && linkType == "backlink" then T.takeWhile (/='#') else id) u -- OK: a file name
                           -- p' = (if head p == '/' then takeWhile (/='#') else id) p
                           -- p' = p
                           linkType' = "/metadata/annotation/" ++ linkType

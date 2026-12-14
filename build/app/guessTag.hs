@@ -9,4 +9,4 @@ import Tags (listTagsAll, guessTagFromShort)
 main :: IO ()
 main = do tags    <- listTagsAll
           (arg:_) <- getArgs
-          TIO.putStr (guessTagFromShort [] tags (T.pack arg))
+          TIO.putStr (guessTagFromShort [] tags (T.pack arg)) -- OK: CLI argument

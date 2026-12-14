@@ -61,7 +61,7 @@ printDouble :: Int -> Double -> T.Text
 printDouble precision x
     | x > 1.7976931348623157e308 || x < -1.7976931348623157e308 =
         error $ "printDouble: Extreme unsupported value past what showFFloat supports; you'll have to handle this differently: " ++ show x
-    | otherwise = T.pack $ addCommas $ removeTrailingZeros $ showFFloat (Just precision) x "" -- NOTE: `String` internally: `showFFloat` is a `String` function
+    | otherwise = T.pack $ addCommas $ removeTrailingZeros $ showFFloat (Just precision) x "" -- NOTE: `String` internally: `showFFloat` is a `String` function -- OK: `showFFloat` produces a `String`
   where
     removeTrailingZeros, drop1IfDot :: String -> String
     removeTrailingZeros "-0"   = "0"

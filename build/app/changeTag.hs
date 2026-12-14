@@ -43,7 +43,7 @@ import Utils (errorT, printRed, sed)
 main :: IO ()
 main = do
           -- read the regular CLI arguments (which become `Text` here, once)
-          args <- map (normalizeArgument . T.pack) <$> getArgs
+          args <- map (normalizeArgument . T.pack) <$> getArgs -- OK: CLI arguments
 
           when (null args) $ printRed "Error: 0 arguments (need 2)." >> error ""
           when (length args == 1) $ printRed "Error: only 1 argument (need ≥2): " >> error (show (head args))

@@ -20,7 +20,7 @@ import qualified Config.Misc as C (cd)
 pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 pdf _ "" = error "Fatal error: `Annotation.PDF.pdf` called on empty string argument; this should never happen."
 pdf md p = do C.cd
-              let p' = T.unpack $ T.takeWhile (/='#') $ if T.head p == '/' then T.tail p else p
+              let p' = T.unpack $ T.takeWhile (/='#') $ if T.head p == '/' then T.tail p else p -- OK: a file
               existsp <- doesFileExist p'
               unless existsp $ errorT $ "PDF file doesn't exist? Tried to query " <> p
               let pageNumber = pageNumberParse p

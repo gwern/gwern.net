@@ -8,7 +8,7 @@ import Data.ByteString.Lazy.Char8 as B8 (unpack)
 import Data.Char (isDigit, toLower)
 import Data.List (isPrefixOf, isSuffixOf, nubBy, sort)
 import Data.Containers.ListUtils (nubOrd)
-import Data.Maybe (isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
 import qualified Data.Map as M
 import Data.Ratio as R (denominator, numerator, (%))
 import Data.Time.Clock (diffUTCTime, getCurrentTime, nominalDay)
@@ -22,7 +22,7 @@ import System.IO.Temp (emptySystemTempFile)
 import System.Posix.Temp (mkstemp)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
-import qualified Data.Text as T (all, any, break, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
+import qualified Data.Text as T (take, all, any, break, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
 import qualified Data.Text.IO as TIO (putStrLn)
 
 import Data.FileStore.Utils (runShellCommand)
@@ -31,7 +31,7 @@ import Text.Pandoc (Inline(Image, Link))
 
 import LinkMetadataTypes (Metadata)
 import Data.String (IsString)
-import Utils (addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
+import Utils (outputText, addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -211,8 +211,7 @@ invertImageInline _ x = return x
 
 invertFile :: T.Text -> IO (Bool, String, String)
 invertFile "" = error "Image.invertFile called with empty filename; that should never happen."
-invertFile p = do let p' = T.unpack p
-                  let p'' = if head p' == '/' then tail p' else p'
+invertFile p = do let p'' = T.unpack (fromMaybe p (T.stripPrefix "/" p)) -- OK: a file
                   when (p'' == "") $ error $ "Image.invertFile: file argument became empty string, rendering it invalid; input was: " ++ show p
                   invertImage p''
 
@@ -285,7 +284,7 @@ outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (
                      case status of
                               ExitFailure _ ->  error $ "Image.outlineImage PHP command returned failure!" ++ show x ++ "; " ++ f
                               _ -> do
-                                let outline = take 1 $ T.unpack $ trim $ T.pack $ unpack bs
+                                let outline = T.take 1 $ trim $ outputText bs
                                 when (outline == "") $ error $ "Image.outlineImage called on a file but 'should_image_have_outline.php' returned nothing? File was: " ++ f ++ "; converted to: " ++ f'
                                 return $ outline == "1"
 

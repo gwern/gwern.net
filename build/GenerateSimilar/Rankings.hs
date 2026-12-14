@@ -8,7 +8,6 @@ import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as S
 import qualified Data.Text as T
-import Network.HTTP (urlEncode)
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile, renameFile)
 import System.FilePath ((</>))
 import System.IO (hClose)
@@ -19,7 +18,7 @@ import qualified Config.GenerateSimilar as C
 import qualified GenerateSimilar as GS
 import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
 import LinkMetadataTypes (Metadata, Path)
-import Utils (tshow, printGreen, printRed)
+import Utils (urlEncodeT, tshow, printGreen, printRed)
 
 -- A snapshot describes both the corpus used to rank and the last successful
 -- rendering of each target. Bump the format on changes to ranking/rendering
@@ -75,7 +74,7 @@ refreshRankingsWith minimumSuggestions bestN rewriteAll md bdb corpus targets = 
       outputPath = fst . getSimilarLink
       -- Old writers truncated after appending .html. Both spellings can share
       -- an existing file with another owner, even across the two schemes.
-      legacy p = take 274 ("metadata/annotation/similar/" ++ urlEncode (T.unpack p) ++ ".html")
+      legacy p = T.unpack (T.take 274 ("metadata/annotation/similar/" <> urlEncodeT p <> ".html")) -- OK: a file name
       aliases p = S.fromList [outputPath p, legacy p]
       claims = M.fromListWith S.union
         [(file, S.singleton p) | p <- targets, file <- S.toList (aliases p)]

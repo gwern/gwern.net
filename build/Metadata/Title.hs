@@ -34,7 +34,7 @@ tooltipToMetadata path s = case T.uncons s of
 
 wikipediaURLToTitle :: T.Text -> T.Text
 wikipediaURLToTitle "" = error "Metadata.Title.wikipediaURLToTitle: passed an empty string argument, which should never happen!"
-wikipediaURLToTitle u  = trimTitle $ cleanAbstractsHTML $ T.replace "#" " § " $ T.pack $ urlDecode $ T.unpack $ T.replace "% " "%25 " $ T.replace "_" " " $ -- `urlDecode`: a `String` library function
+wikipediaURLToTitle u  = trimTitle $ cleanAbstractsHTML $ T.replace "#" " § " $ T.pack $ urlDecode $ T.unpack $ T.replace "% " "%25 " $ T.replace "_" " " $ -- `urlDecode`: a `String` library function -- OK: `urlDecode` is a `String` library function
                           delete "https://en.wikipedia.org/wiki/" u
 
 htmlDownloadAndParseTitle :: T.Text -> IO T.Text
@@ -67,7 +67,7 @@ htmlDownloadAndParseTitleClean u  = if not (isURL u) then error $ "Metadata.Titl
 -- metadata/tooltips. Check again after the external cleaner and HTML rewrites.
 -- HTML whitespace is allowed; C1 controls such as a misdecoded U+0092 are not.
 invalidTitleControls :: T.Text -> [Char]
-invalidTitleControls = nubOrd . filter (\c -> isControl c && c `notElem` ("\t\n\r\f" :: String)) . T.unpack
+invalidTitleControls = nubOrd . filter (\c -> isControl c && c `notElem` ("\t\n\r\f" :: String)) . T.unpack -- OK: the offending characters, as a list
 
 checkTitleForCache :: T.Text -> T.Text -> IO T.Text
 checkTitleForCache = checkTitleForCacheWith printRed

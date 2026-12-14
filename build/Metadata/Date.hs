@@ -49,7 +49,7 @@ isYear "" = True
 isYear d = (T.length d == 4) && isValidDate "%Y" d
 
 isValidDate :: String -> T.Text -> Bool -- `parseTimeM` is a `String` library function
-isValidDate format str = case parseTimeM True defaultTimeLocale format (T.unpack str) :: Maybe Day of
+isValidDate format str = case parseTimeM True defaultTimeLocale format (T.unpack str) :: Maybe Day of -- OK: `parseTimeM` parses a `String`
     Just _ -> True
     Nothing -> False
 

@@ -88,9 +88,9 @@ typographyTransformPermanent = let year = CM.currentYear in
 mergeBlockquotes :: [Block] -> [Block]
 mergeBlockquotes []                                   = []
 mergeBlockquotes (BlockQuote a : BlockQuote b : rest) =
-    let endA   = T.unpack $ T.takeEnd 80 $ T.replace "\n" " " $ stringify a
-        startB = T.unpack $ T.take    80 $ T.replace "\n" " " $ stringify b
-    in  trace ("mergeBlockquotes: merging adjacent blockquotes at: …" ++ endA ++ "  ⇒  " ++ startB ++ "…")
+    let endA   = T.takeEnd 80 $ T.replace "\n" " " $ stringify a
+        startB = T.take    80 $ T.replace "\n" " " $ stringify b
+    in  trace (T.unpack ("mergeBlockquotes: merging adjacent blockquotes at: …" <> endA <> "  ⇒  " <> startB <> "…")) -- OK: `Debug.Trace` takes a `String`
               (mergeBlockquotes (BlockQuote (a ++ b) : rest))
 mergeBlockquotes (x : rest)                           = x : mergeBlockquotes rest
 
@@ -331,7 +331,7 @@ rulersCycle modulus doc
          modify (+1)
          count <- get
          let nth = (count - 1) `mod` modulus + 1  -- ensures cycling starts from 1
-         let nthClass = T.pack $ "horizontal-rule-nth-" ++ show nth
+         let nthClass = "horizontal-rule-nth-" <> tshow nth
          return $ Div ("", [nthClass], []) [HorizontalRule]
        addHrNth x = return x
 
@@ -399,8 +399,8 @@ identUniquefy doc = evalState (walkM addIdentNth doc) (protected, M.empty)
 -- Hopefully titlecase will do better and we can remove this.
 titlecase' :: T.Text -> T.Text
 titlecase' "" = ""
-titlecase' t = let s  = T.unpack t -- NOTE: `String` up to here: the `titlecase` library is `String`-only, so its 2 pre-passes are too
-                   t' = T.pack $ titlecase $ capitalizeAfterApostrophe $ capitalizeAfterHyphen s s
+titlecase' t = let s  = T.unpack t -- NOTE: `String` up to here: the `titlecase` library is `String`-only, so its 2 pre-passes are too -- OK: the `titlecase` library is `String`-only
+                   t' = T.pack $ titlecase $ capitalizeAfterApostrophe $ capitalizeAfterHyphen s s -- OK: the `titlecase` library is `String`-only
   -- TODO: `titlecase` strips whitespace <https://github.com/peti/titlecase/issues/7> so have to restore it
                    t'' = if T.head t == ' ' then " " <> t' else t'
                    t''' = if T.last t == ' ' then t'' <> " " else t''
