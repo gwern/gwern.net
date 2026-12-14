@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
--- Fixed-string rewrites enforced across the whole site: names, abbreviations, & spellings which have one correct form everywhere.
+-- Fixed-string rewrites enforced across the whole site: names, abbreviations, spellings & a little markup, which have one
+-- correct form everywhere.
 --
 -- This list has 2 users, and is their single source of truth (the rules used to be duplicated, and drifted apart):
 -- 1. the site-wide source cleanup in the sync script, which applies each rule with `gwsed` to every Markdown/GTX/Haskell/HTML
@@ -23,7 +24,7 @@ module Config.Metadata.Sitewide (sitewideRewrites) where
 import qualified Data.Text as T (Text)
 
 sitewideRewrites :: [(T.Text, T.Text)]
-sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapitalized]
+sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapitalized, markup]
   where
     -- names of people, organizations, models, datasets & terms of art (94 rules)
     names :: [(T.Text, T.Text)]
@@ -504,4 +505,20 @@ sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapit
       , (" Distils)", " Distills)")
       , (" Catalogued", " Cataloged")
       , ("Lacklustre", "Lackluster")
+      ]
+    -- punctuation & HTML tidying which is right in any source file (12 rules)
+    markup :: [(T.Text, T.Text)]
+    markup =
+      [ (",”", "”,")
+      , (",’", "’,")
+      , (" et al., ", " et al ")
+      , ("<p> ", "<p>")
+      , ("\8208", "-") -- HYPHEN (U+2010) → ASCII hyphen-minus
+      , ("<br/>", "<br>")
+      , ("<br />", "<br>")
+      , (" (”", " (“")
+      , ("</p></p>", "</p>")
+      , (" — ", "—")
+      , ("<hr />", "<hr>")
+      , ("</hr>", "<hr>")
       ]

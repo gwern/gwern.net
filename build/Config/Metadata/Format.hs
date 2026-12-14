@@ -1003,19 +1003,17 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , ("<sup>~</sup>", "~")
       , ("<i>25th", "<i>25<sup>th</sup>")
       ]
-    -- redundant, empty, obsolete, misspelled or misnested tags (49 rules)
+    -- redundant, empty, obsolete, misspelled or misnested tags (47 rules)
     markupRepair :: [(T.Text, T.Text)]
     markupRepair =
       [ ("<em><em>", "<em>")
       , ("</em></em>", "</em>")
       , ("<p><p>", "<p>")
-      , ("</p></p>", "</p>")
       , ("</a></p>", "</a>.</p>")
       , ("<sup></sup>", "")
       , ("<sub></sub>", "")
       , ("<i>", "<em>")
       , ("</i>", "</em>")
-      , ("</hr>", "<hr>")
       , ("<hr/>", "<hr>")
       , ("</h2>", "</strong></p>")
       , ("</h3>", "</strong></p>")
@@ -1056,7 +1054,7 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , (" <i> </i>", " ") -- Wikipedia {{ety}} weirdness, but just in Ancient Greek instances?
       , ("<wbr />", "")
       ]
-    -- whitespace & line-breaks around block tags (38 rules)
+    -- whitespace & line-breaks around block tags (34 rules)
     blockLayout :: [(T.Text, T.Text)]
     blockLayout =
       [ ("</p> <p>", "</p>\n<p>")
@@ -1065,13 +1063,11 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , ("</blockquote> <p>", "</blockquote>\n<p>")
       , ("</p>\n \n<p>", "</p>\n<p>")
       , (" </p>", "</p>")
-      , ("<hr />", "<hr>")
       , ("</li> <li>", "</li>\n<li>")
       , ("</p> <table>", "</p>\n<table>")
       , ("</table> <p>", "</table>\n<p>")
       , ("  <p>", "<p>")
       , ("<br> <br>", "<br>")
-      , ("<p> ", "<p>")
       , (" <p>", "<p>")
       , ("</p> ", "</p>")
       , (" </p>", "</p>")
@@ -1090,8 +1086,6 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , ("<p> ", "<p>")
       , ("</sup><br>", "</sup>")
       , ("\n \n ", "\n")
-      , ("<br/>", "<br>")
-      , ("<br />", "<br>")
       , ("</p><p>", "</p>\n<p>")
       , ("</p> <p>. ", ".</p> <p>")
       , ("</p> <div", "</p>\n<div")
@@ -1396,9 +1390,9 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , ("({\\lambda})", "(λ)")
       , ("\\(10^{-16}—10^{-10} \\sim \\textrm{M}_\\odot\\)", "10<sup>−16</sup>–10<sup>−10</sup>M<sub>☉</sub>")
       , ("\\aka", "a.k.a.")
-      , ("\\xmlpi{\\\\}", "")
+      , ("\\xmlpi{\\\\}", "") -- (also in the sync script: a deletion cannot go in `Config.Metadata.Sitewide`, `gwsed` takes no empty replacement there)
       ]
-    -- character-level damage: mojibake, broken entities, ligatures, control & formatting characters (29 rules)
+    -- character-level damage: mojibake, broken entities, ligatures, control & formatting characters (28 rules)
     encoding :: [(T.Text, T.Text)]
     encoding =
       [ ("Alzheimer9", "Alzheimer'")
@@ -1417,7 +1411,6 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , ("²", "<sup>2</sup>")
       , ("₂", "<sub>2</sub>")
       , ("\173", "") -- all web browsers now do hyphenation so strip soft-hyphens
-      , ("\8208", "-") -- remove "‐" HYPHEN (yes, really. "-" is "HYPHEN-MINUS")
       , ("‰", "%") -- PER MILLE SIGN https://en.wikipedia.org/wiki/Per_mille - only example I've ever seen was erroneous
       , (" â\200\224 ", "—")
       , ("â\128", "’")
@@ -1431,7 +1424,7 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , ("\8234", "") -- LEFT-TO-RIGHT EMBEDDING
       , ("�", "") -- REPLACEMENT CHARACTER
       ]
-    -- dashes, quotes, & spacing around operators (32 rules)
+    -- dashes, quotes, & spacing around operators (27 rules)
     punctuation :: [(T.Text, T.Text)]
     punctuation =
       [ (" \\) ", " )")
@@ -1444,7 +1437,6 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , (" - ", "—")
       , (" —", "—")
       , ("— ", "—")
-      , (" — ", "—")
       , (" -- ", "—") -- eg. 'Darknet Data Mining -- A Canadian Cyber-crime Perspective'
       , (" =  ", " = ")
       , (" = .",    " = 0.")
@@ -1452,16 +1444,12 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , (" ≥ .", " ≥ 0.")
       , (" >> ", " ≫ ")
       , (" << ", " ≪ ")
-      , (" ", " ")
       , ("∼", "~")
       , ("+/-", "±")
       , (" +- ", "±")
       , ("“ ", "“")
       , ("% ,", "%,")
       , (") ,", "),")
-      , (",”", "”,")
-      , (",’", "’,")
-      , (" (”", " (“")
       , (". . . ,", "…,")
       , (", … ,", ", …,")
       , ("‘’", "")
@@ -2239,7 +2227,7 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , (" Twenty", " 20")
       , ("twenty six", "26")
       ]
-    -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (61 rules)
+    -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (60 rules)
     houseStyle :: [(T.Text, T.Text)]
     houseStyle =
       [ ("(95% CI, ", "(95% CI: ")
@@ -2272,7 +2260,6 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , ("Prof. ", "Professor ")
       , (" et al ", " et al ") -- et al: try to ensure no linebreaking of citations
       , (" et al. ", " et al ")
-      , (" et al., ", " et al ")
       , ("(ie, ", "(ie. ")
       , ("(i.e.,", "(ie.")
       , (" e.g.", " eg.")
