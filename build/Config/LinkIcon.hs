@@ -562,7 +562,7 @@ linkIconRulesFiletypes "" = error "Config.LinkIcon.linkIconRulesFiletypes: passe
 linkIconRulesFiletypes u
  | iE ["tar", "zip", "xz", "img", "bin", "pkl", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3"] = ("archive", "svg", "")
  | iE ["maff"] = ("archive", "svg", "#e66000") -- Mozilla Archive File Format; color: Firefox orange
- | iE ["opml", "txt", "xml", "json", "jsonl", "md", "gtx"] || u'' u "pastebin.com" = ("txt", "svg", "")
+ | iE ["opml", "txt", "xml", "json", "jsonl", "md", "gtx", "srt", "ass"] || u'' u "pastebin.com" = ("txt", "svg", "")
  | iE ["conf", "sh", "patch", "diff"] = ("code", "svg", "")
  | iE ["r", "R"] = ("code", "svg", redR)
  | iE ["py"] = ("code", "svg", "#2f6592") -- color: green, based on official Python language logo (which has yellow too but that's much less associated with pythons)
