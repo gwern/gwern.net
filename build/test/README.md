@@ -384,6 +384,13 @@ backlink executable and run its lifecycle checks. To use an existing build, run
 directories. Run `ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/BacklinkGraphTest.hs -e main`
 to check graph import and forward-link queries.
 
+Use `doc/example.html` for an HTML fixture that links to another page.
+When rendering the backlink, `generateBacklinks` links back to the source
+document, so `LinkIcon` checks the source URL. It assigns the archive icon
+to `/doc/example.html` and the code icon to `/static/example.html`.
+A root-level `example.html` produces `/example.html`, which has no matching
+icon rule and stops the build. Markdown sources normally produce extensionless URLs.
+
 For an existing site, pass the normal **complete** list of Markdown and HTML
 source filenames on stdin to `generateBacklinks --full` once. Subsequent default
 runs replace listed files (including deleted filenames) and read all GTX

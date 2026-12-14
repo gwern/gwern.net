@@ -555,7 +555,9 @@ linkIconRulesSVG u
  | u' u "reddit.com" = ("reddit", "svg", "#ff4500") -- www.reddit.com; color: orange
  | otherwise = ("", "", "")
 
--- Filetypes: (we need to parse & extract the extension because many would be too short and match too many URLs if mere infix matching was used)
+-- Every local URL with a file extension must match an icon rule. For HTML, the
+-- directory distinguishes archives under /doc/ from code previews under /static/.
+-- Match the parsed extension because short extensions occur elsewhere in URLs.
 linkIconRulesFiletypes "" = error "Config.LinkIcon.linkIconRulesFiletypes: passed empty string as the URL; this should never happen!"
 linkIconRulesFiletypes u
  | iE ["tar", "zip", "xz", "img", "bin", "pkl", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3"] = ("archive", "svg", "")
@@ -589,11 +591,12 @@ linkIconRulesFiletypes u
  | isLocal u && hasExtension ".php" u                     = ("code", "svg", "#787cb4") -- color: light purple <https://commons.wikimedia.org/wiki/File:PHP-logo.svg>
  | aU' u [".pdf", ".PDF", "/pdf", "type=pdf", "pdfs.semanticscholar.org", "citeseerx.ist.psu.edu", "pdfs.semanticscholar.org", "www.semanticscholar.org"] = ("pdf", "svg", redAdobe) -- color: red (Adobe); NOTE: we do not attempt to check for PDFs very thoroughly because we assume that there are no treacherous URLs or that they are covered by LinkArchive mirroring PDFs locally by default to a '/doc/www/.../$HASH.pdf' URL which will match this reliably.
  --
- | Utils.isLocal u && "/doc/" `T.isPrefixOf` u && extWithDot == ".html" = ("internet-archive", "svg", "")
- | otherwise =
-        if Utils.isLocal u && ext /= "" then errorT $ "Config.LinkIcon.linkIconRulesFiletypes: Unhandled file extension: '" <> ext <> "' found in URL: " <> u
-        -- Otherwise (it's remote, or local without extension, or local but handled by a rule above)...
-        else ("", "", "")
+ | Utils.isLocal u && extWithDot == ".html" =
+        if "/doc/" `T.isPrefixOf` u then ("internet-archive", "svg", "")
+        else errorT $ "Config.LinkIcon.linkIconRulesFiletypes: No link-icon rule matches local URL '" <> u <>
+                      "'. Local HTML files normally belong under /doc/ or /static/."
+ | Utils.isLocal u && ext /= "" = errorT $ "Config.LinkIcon.linkIconRulesFiletypes: Unhandled file extension: '" <> ext <> "' found in URL: " <> u
+ | otherwise = ("", "", "")
  -- The URL is parsed for its extension once (lazily), not once per rule: ~30 rules ask about it, and each `extension` call parses the URL.
  where extWithDot = Utils.extension u
        ext        = T.drop 1 extWithDot -- extension without leading dot
