@@ -6,10 +6,9 @@ import Data.Char (toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (toUpper, cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
+import qualified Data.Text as T (unlines, toUpper, cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
-import System.FilePath (takeDirectory)
 import Text.Regex.TDFA ((=~))
 
 import Annotation.PDF (pdf)
@@ -18,7 +17,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
-import Utils (runShell, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
+import Utils (pathDirectory, runShell, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
@@ -180,8 +179,8 @@ gwernWith fetch md p
 -- skip the complex gwernAbstract logic: /doc/index is special because it has only subdirectories, is not tagged, and is the entry point. We just generate the ToC directly from a recursive tree of subdirectories with 'index.md' entries:
 gwerntoplevelDocAbstract :: IO (Either Failure (Path, MetadataItem))
 gwerntoplevelDocAbstract = do allDirs <- listTagDirectoriesAll ["doc/"]
-                              let allDirLinks = unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" ++ d ++ "\">" ++ T.unpack (abbreviateTag (delete "/doc/" $ T.pack $ takeDirectory d)) ++ "</a></li>") allDirs
-                              return $ Right ("/doc/index", ("doc tag","N/A","","",[],[], T.pack $ "<p>Bibliography for tag <em>doc</em>, most recent first: " ++ show (length allDirs) ++ " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" ++ allDirLinks ++ "</ul> </div>"))
+                              let allDirLinks = T.unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" <> d <> "\">" <> abbreviateTag (delete "/doc/" $ pathDirectory d) <> "</a></li>") allDirs
+                              return $ Right ("/doc/index", ("doc tag","N/A","","",[],[], "<p>Bibliography for tag <em>doc</em>, most recent first: " <> tshow (length allDirs) <> " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" <> allDirLinks <> "</ul> </div>"))
 
 gwernAbstract :: Bool -> T.Text -> T.Text -> T.Text -> [Tag T.Text] -> (T.Text,T.Text)
 gwernAbstract _ p' description toc f =

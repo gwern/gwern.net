@@ -13,7 +13,7 @@ import qualified Data.Text as T (all, append, isInfixOf, isPrefixOf, isSuffixOf,
 import Text.EditDistance (levenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
-import Utils (tshow, errorT, anyInfixT, pathDirectory, replace, replaceChecked, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
+import Utils (replaceCheckedT, tshow, errorT, anyInfixT, pathDirectory, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
 import qualified Config.Tags as C
 import qualified Config.Misc (cd)
 
@@ -126,17 +126,17 @@ listTagsAll = do Config.Misc.cd
 
 -- given a list of ["doc/foo/index.md"] directories, convert them to what will be the final absolute path ("/doc/foo/index"), while checking they exist (typos are easy, eg. dropping 'doc/' is common).
 -- Bool argument = whether to include all sub-directories recursively.
-listTagDirectories :: Bool -> [FilePath] -> IO [FilePath]
+listTagDirectories :: Bool -> [T.Text] -> IO [T.Text]
 listTagDirectories allp direntries' = do
-                       directories <- if allp then mapM (getSubdirsRecursive . tidy) direntries'
+                       directories <- if allp then mapM (fmap (map T.pack) . getSubdirsRecursive . T.unpack . tidy) direntries' -- OK: a directory & its sub-directories
                                       else return [map tidy direntries']
-                       let directoriesMi = map (replace "//" "/" . (++"/index")) (concat directories)
-                       directoriesVerified <- filterM (\f -> doesFileExist (f++".md")) directoriesMi
-                       return $ sort $ map ("/"++) directoriesVerified
-  where tidy :: FilePath -> FilePath -- (file paths: `String`)
-        tidy = T.unpack . sed "^/" "" . sed "/index$" "/" . T.pack . replaceChecked "/index.md" "/"
+                       let directoriesMi = map (T.replace "//" "/" . (<>"/index")) (concat directories)
+                       directoriesVerified <- filterM (\f -> doesFileExist (T.unpack (f<>".md"))) directoriesMi -- OK: a file
+                       return $ sort $ map ("/"<>) directoriesVerified
+  where tidy :: T.Text -> T.Text
+        tidy = sed "^/" "" . sed "/index$" "/" . replaceCheckedT "/index.md" "/"
 -- a `listTagDirectories` which includes all sub-directory/children as well:
-listTagDirectoriesAll :: [FilePath] -> IO [FilePath]
+listTagDirectoriesAll :: [T.Text] -> IO [T.Text]
 listTagDirectoriesAll = listTagDirectories True
 
 -- Find the closest tag by Levenshtein edit distance, if within the max distance threshold

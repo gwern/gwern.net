@@ -54,7 +54,7 @@ class TemplateHTMLTest(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT / 'build/Page.hs').read_text()
         field = source.split('thumbnailTextField ::', 1)[1].split('\nescapedMetadataField ::', 1)[0]
-        if 'Just t -> return (plainEscaped $ T.pack t)' not in field:
+        if 'Just t -> return (plainEscaped t)' not in field:
             raise AssertionError('Page.thumbnailTextField no longer uses the tested renderer')
         cls.values = [SOCKS, '<code>A "quoted" image</code> &amp; &lt;literal&gt;',
                       'A &amp; B&#39;s image', 'First<br>second', '',

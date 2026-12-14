@@ -62,30 +62,38 @@ imgUrls md item = do
     case rte of
         Nothing -> return item
         Just _  -> traverse (unsafeCompiler . fmap T.unpack . addImgDimensions . applyImageInversionHTML md . T.pack) item -- OK: Hakyll's `Item String`; the page is converted once, for both passes
+-- Hakyll's metadata fields & template fields are `String`s; the text between them is `Text`. These 2 are that boundary:
+-- a page's metadata field, read as `Text`;
+metadataText :: Item a -> String -> Compiler (Maybe T.Text)
+metadataText item key = fmap T.pack <$> getMetadataField (itemIdentifier item) key -- OK: Hakyll metadata fields are `String`
+-- & a template field computed as `Text`.
+textField :: String -> (Item String -> Compiler T.Text) -> Context String
+textField key f = field key (fmap T.unpack . f) -- OK: Hakyll field value
+
 lookupAuthorCanonical :: Item a -> Compiler T.Text
 lookupAuthorCanonical item = do
- metadataMaybe <- getMetadataField (itemIdentifier item) "author"
+ metadataMaybe <- metadataText item "author"
  case metadataMaybe of
   Nothing -> noResult "no author field"
   Just "" -> noResult "empty author field"
-  Just author -> return $ Author.authorsCanonicalize $ Author.cleanAuthors $ T.pack author -- OK: Hakyll metadata fields are `String`
+  Just author -> return $ Author.authorsCanonicalize $ Author.cleanAuthors author
 
 authorPlainField :: String -> Context String
-authorPlainField d = field d (fmap T.unpack . lookupAuthorCanonical) -- OK: Hakyll field value
+authorPlainField d = textField d lookupAuthorCanonical
 
 authorEscapedField :: String -> Context String
 authorEscapedField d = field d $ \item ->
  unicodeEscaped <$> lookupAuthorCanonical item
 
 authorHTMLField :: Metadata -> ArchiveMetadata -> String -> String -> Context String
-authorHTMLField md am indexp d = field d $ \item -> do
+authorHTMLField md am indexp d = textField d $ \item -> do
  author <- lookupAuthorCanonical item
  unsafeCompiler $ do
   let authorPandoc = Pandoc nullMeta [Plain $ Author.authorsLinkify author]
   authorPandoc' <- pandocTransform md am indexp authorPandoc
   case runPure $ writeHtml5String safeHtmlWriterOptions authorPandoc' of
    Left e -> error ("Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
-   Right html -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.strip html
+   Right html -> return $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.strip html
 
 postCtx :: Metadata -> ArchiveMetadata -> String -> String -> Context String
 postCtx md am indexp rts =
@@ -144,12 +152,12 @@ pageBodyClassesField = field "page-body-classes" $ \item -> do
         safeURLClass = map toLower . replace "." "" . replace "/" "-" . replace ".md" ""
 
 knownImportanceField :: String -> Context String
-knownImportanceField d = field d $ \item -> do
- metadataMaybe <- getMetadataField (itemIdentifier item) "importance"
+knownImportanceField d = textField d $ \item -> do
+ metadataMaybe <- metadataText item "importance"
  case metadataMaybe of
    Nothing -> noResult "no importance field"
    Just importance -> do
-     let importance' = T.unpack $ T.strip $ T.pack importance
+     let importance' = T.strip importance
      if importance' `elem` ["", "N/A", "\"N/A\"", "'N/A'"]
        then noResult "importance is N/A"
        else return importance'
@@ -163,12 +171,12 @@ pageCreatedRecentlyClass = "page-created-recently"
 lookupTags :: Metadata -> Item a -> Compiler (Maybe [T.Text])
 lookupTags m item = do
   let path = "/" ++ replace ".md" "" (toFilePath $ itemIdentifier item)
-  case M.lookup (T.pack path) m of
+  case M.lookup (T.pack path) m of -- OK: a Hakyll identifier
     Nothing                 -> return Nothing
     Just (_,_,_,_,_,tags,_) -> return $ Just tags
 
 fieldsTagHTML :: Metadata -> Context String
-fieldsTagHTML m = field "tagsHTML" $ \item -> do
+fieldsTagHTML m = textField "tagsHTML" $ \item -> do
   maybeTags <- lookupTags m item
   case maybeTags of
     Nothing   -> return "" -- noResult "no tag field"
@@ -176,7 +184,7 @@ fieldsTagHTML m = field "tagsHTML" $ \item -> do
     Just [""] -> return ""
     Just tags -> case runPure $ writeHtml5String safeHtmlWriterOptions (Pandoc nullMeta [tagsToLinksDiv tags]) of
                    Left e -> error ("Failed to compile tags to HTML fragment: " ++ show item ++ show tags ++ show e)
-                   Right html -> return (T.unpack html)
+                   Right html -> return html
 
 fieldsTagPlain :: Metadata -> Context String
 fieldsTagPlain m = field "tags-plain" $ \item -> do
@@ -189,7 +197,7 @@ fieldsTagPlain m = field "tags-plain" $ \item -> do
 -- HACK: uses unsafePerformIO. Not sure how to check up front without IO... Read the backlinks DB and thread it all the way through `postCtx`, and `main`?
 check :: (String -> Bool) -> (T.Text -> IO (FilePath, T.Text)) -> Item a -> Bool
 check filterfunc checkfunc i = unsafePerformIO $ do let p = pageIdentifierToPath i
-                                                    (_,path) <- checkfunc (T.pack p)
+                                                    (_,path) <- checkfunc (T.pack p) -- OK: a Hakyll identifier
                                                     return $ not (T.null path) && filterfunc p
 notNewsletterOrIndex :: String -> Bool
 notNewsletterOrIndex p = not ("newsletter/" `isInfixOf` p || "index" `isSuffixOf` p)
@@ -218,20 +226,20 @@ escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" .
 -- title. The value is still HTML-escaped because every template use is an HTML text/attribute context.
 titlePlainField :: String -> Context String
 titlePlainField d = field d $ \item -> do
-                  metadataMaybe <- getMetadataField (itemIdentifier item) "title"
+                  metadataMaybe <- metadataText item "title"
                   case metadataMaybe of
                     Nothing -> noResult "no title field"
-                    Just t -> return (plainEscaped $ T.pack t)
+                    Just t -> return (plainEscaped t)
 
 -- Thumbnail descriptions may contain rich HTML, but og:image:alt is plain text
 -- in a quoted attribute. Flatten complete HTML; preserve ambiguous literal
 -- angle-bracket text such as Markdown autolinks. Escape either result.
 thumbnailTextField :: String -> Context String
 thumbnailTextField d = field d $ \item -> do
-                  metadataMaybe <- getMetadataField (itemIdentifier item) "thumbnail-text"
+                  metadataMaybe <- metadataText item "thumbnail-text"
                   case metadataMaybe of
                     Nothing -> noResult "no thumbnail-text field"
-                    Just t -> return (plainEscaped $ T.pack t)
+                    Just t -> return (plainEscaped t)
 
 -- Literal attribute-only fields are not HTML prose: do not parse or decode
 -- them. Escaping preserves filenames, CSS class strings, and literal entities.
@@ -243,11 +251,11 @@ escapedMetadataField source destination = field destination $ \item -> do
                     Just value -> return (literalEscaped value)
 
 progressField :: String -> String -> Context String
-progressField d d' = field d' $ \item -> do
- metadataMaybe <- getMetadataField (itemIdentifier item) d
+progressField d d' = textField d' $ \item -> do
+ metadataMaybe <- metadataText item d
  case metadataMaybe of
    Nothing -> noResult ""
-   Just progress -> return $ T.unpack $ completionProgressHTML $ T.pack progress
+   Just progress -> return $ completionProgressHTML progress
 
 -- for 'page-created-recently' CSS body switch (eg. disable the recently-modified black-star link highlighting, which is a bad idea if many links on a page are 'new')
 -- $page-created-recently$ → " page-created recently" when the page is ≤ 90 d old, else ""; we always insert this into `default.html`, we just return either a space-prefixed string (so it can be concatenated) or an empty string, and we skip trying to do a conditional at all.
@@ -266,13 +274,13 @@ isNewField = field "page-created-recently" $ \item -> do
     pure $ if recent then " " ++ pageCreatedRecentlyClass else ""
 
 dateRangeHTMLField :: String -> Context String
-dateRangeHTMLField d = field d $ \item -> do
- metadataMaybe1 <- getMetadataField (itemIdentifier item) "created"
- metadataMaybe2 <- getMetadataField (itemIdentifier item) "modified"
+dateRangeHTMLField d = textField d $ \item -> do
+ metadataMaybe1 <- metadataText item "created"
+ metadataMaybe2 <- metadataText item "modified"
  case (metadataMaybe1, metadataMaybe2) of
-   (Just created, Just modified) -> let dateString = Str $ T.pack $ if created == modified then created else created ++ "–" ++ modified
+   (Just created, Just modified) -> let dateString = Str $ if created == modified then created else created <> "–" <> modified
                                         range = dateRangeDuration C.currentYear dateString
-                                    in return (T.unpack (toHTML range))
+                                    in return (toHTML range)
    (_,_) -> noResult "missing created and/or modified field, so could not adjust the date range subscript."
 
 descField :: Bool -> String -> String -> Context String
@@ -294,8 +302,8 @@ descField escape d d' = field d' $ \item -> do
                                 writeHtml5String safeHtmlWriterOptions pandocDesc'
                           in case cleanedDesc of
                                Left _          -> noResult "no description field"
-                               Right finalDesc -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] finalDesc
-                      where desc = T.pack descString
+                               Right finalDesc -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] finalDesc -- OK: Hakyll field value
+                      where desc = T.pack descString -- OK: Hakyll metadata fields are `String`
 
 pandocTransform :: Metadata -> ArchiveMetadata -> String -> Pandoc -> IO Pandoc
 pandocTransform md adb indexp' p =
@@ -336,7 +344,7 @@ validateYAMLMetadata hakyllMeta filepath = do
   let getString :: String -> Maybe String
       getString = flip lookupString hakyllMeta
       plausibleDate :: String -> Bool
-      plausibleDate = isDatePossibleGwernnet . T.pack
+      plausibleDate = isDatePossibleGwernnet . T.pack -- OK: Hakyll metadata fields are `String`
 
       -- NOTE: unknown field checking not implemented; would require extracting keys from Hakyll.Metadata
 
@@ -348,7 +356,7 @@ validateYAMLMetadata hakyllMeta filepath = do
   case getString "title" of
     Nothing -> return ()
     Just title -> do
-      let wordCount = length $ T.words $ plainHTMLMetadata $ T.pack title
+      let wordCount = length $ T.words $ plainHTMLMetadata $ T.pack title -- OK: Hakyll metadata fields are `String`
       when (wordCount >= C.pageTitleMaxWords) $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'title' must be <"++ show C.pageTitleMaxWords++" words, got " ++ show wordCount ++ ": " ++ title
 

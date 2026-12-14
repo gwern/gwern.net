@@ -42,7 +42,7 @@ class TemplateTitleTest(unittest.TestCase):
         self.assertEqual(len(lines), 3)
         source = (ROOT / 'build/Page.hs').read_text()
         field = source.split('titlePlainField ::', 1)[1].split('\nthumbnailTextField ::', 1)[0]
-        self.assertIn('Just t -> return (plainEscaped $ T.pack t)', field)
+        self.assertIn('Just t -> return (plainEscaped t)', field)
         program = '''module Main where
 import PageMetadata (plainEscaped)
 import Data.Aeson (encode)

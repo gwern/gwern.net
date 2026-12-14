@@ -50,7 +50,7 @@ class NativeMetadataTest(unittest.TestCase):
                 raise AssertionError('Missing production context: ' + registration)
 
         # The fields must be wired to the renderers which the fixture imports.
-        for wiring in ['Just t -> return (plainEscaped $ T.pack t)', 'unicodeEscaped <$> lookupAuthorCanonical item',
+        for wiring in ['Just t -> return (plainEscaped t)', 'unicodeEscaped <$> lookupAuthorCanonical item',
                        'return $ unicodeEscaped desc', 'Just value -> return (literalEscaped value)',
                        'Just tags -> return $ tagsPlainEscaped tags']:
             if wiring not in source:
