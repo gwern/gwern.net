@@ -54,6 +54,12 @@ fileViewableExtensions = [".html", ".pdf", ".txt"]
 badDOISubstrings :: [T.Text]
 badDOISubstrings = ["–", "—", " ", ",", "{", "}", "!", "@", "#", "$", "\"", "'", "arxiv", ".org", "http"]
 
+-- DOI prefixes which are never registered DOIs, but which turn up in scraped metadata & citation-manager exports:
+-- '10.5555/': the ACM Digital Library's placeholder prefix for items without a real DOI (doi.org returns 404 for all of them);
+-- '10.0000/': a nonexistent registrant, used by ProQuest for pseudo-DOIs like '10.0000/proquest/…'.
+badDOIPrefixes :: [T.Text]
+badDOIPrefixes = ["10.5555/", "10.0000/"]
+
 -- NOTE: '<' as a leading, and '>' as a trailing char, can be valid in a title due to HTML (especially italics); closed-parenthesis is a valid trailing character due to years like '<em>Film</em> (2012)'; open-parenthesis is valid leading character due to overly-cute titles (eg. "(Re)Considering Personality in Criminological Research"); '+' is a valid trailing character due to names like 'Google+' or 'C++'
 badTitleLeadingChars, badTitleTrailingChars :: String
 badTitleLeadingChars = "\\;,_~=-{"

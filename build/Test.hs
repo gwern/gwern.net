@@ -69,7 +69,7 @@ import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete)
 import LinkMetadata (readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
-import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
+import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
 
 import Utext (rawMarkdown2Utext, rawMarkdown2UtextStyled)
 import Config.Utext (utextTestSuite, defaultStyle, Style(sLigature))
@@ -226,6 +226,7 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length $ isUniqueList Config.Metadata.Title.badStrings, length $ isUniqueList Config.Metadata.Title.stringDelete, length $ isUniqueKeys Config.Metadata.Title.stringReplace
               , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAny Config.Paragraph.whitelist
               , length $ isUniqueList Config.LinkMetadata.badDOISubstrings
+              , length $ isUniqueList Config.LinkMetadata.badDOIPrefixes
               , length $ isUniqueList Config.LinkMetadata.allowedNonHttpURLPrefixes
               , length $ isUniqueList Config.LinkMetadata.uriValidationExemptInfixes
               , length $ isUniqueList Config.LinkMetadata.ignoredMalformedURLPrefixes
