@@ -345,7 +345,7 @@ rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- s
 stringConversionBaseline :: [(FilePath, Int)]
 stringConversionBaseline =
   [ ("static/build/Annotation.hs", 3)
-  , ("static/build/Annotation/Arxiv.hs", 11)
+  , ("static/build/Annotation/Arxiv.hs", 6)
   , ("static/build/Annotation/Biorxiv.hs", 8)
   , ("static/build/Annotation/Gwernnet.hs", 15)
   , ("static/build/Annotation/OpenReview.hs", 8)

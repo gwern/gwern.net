@@ -445,3 +445,10 @@ test-suite tag-edit-tests
   main-is: TagEditTest.hs
   hs-source-dirs: test
   build-depends: gwernnet
+
+test-suite arxiv-parse-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: ArxivParseTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
