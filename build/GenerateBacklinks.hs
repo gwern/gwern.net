@@ -10,16 +10,16 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool),
                     Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
 import Text.Pandoc.Walk (walk)
 import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, null, stripSuffix, Text)
-import qualified Data.Text.IO as TIO (readFile)
-import Data.List (isSuffixOf, sort)
-import Data.Maybe (catMaybes, fromMaybe, mapMaybe)
+import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
+import Data.List (find, isSuffixOf, sort)
+import Data.Maybe (catMaybes, fromMaybe, listToMaybe, mapMaybe)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile, renameFile)
 import System.FilePath (normalise, (</>))
 import System.Environment (getArgs)
-import System.Exit (die)
-import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, hClose, openTempFile)
+import System.Exit (die, exitFailure)
+import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, hClose, openTempFile, stderr)
 import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
 import Control.Exception (bracket, onException)
 import Control.Monad (forM_, unless, when)
@@ -68,22 +68,59 @@ main = do
     ["--full"] -> pure True
     _ -> die "usage: generateBacklinks [--full] < source-filenames"
   C.cd
-  createDirectoryIfMissing True "metadata/annotation/backlink"
   createDirectoryIfMissing True stateDir
   -- The OS releases the lock on exit. Keep the file so writers lock the same inode.
   bracket (openFile (stateDir </> "lock") AppendMode >>= handleToFd) closeFd $ \fd -> do
     waitToSetLock fd (WriteLock, AbsoluteSeek, 0, 0)
     generate full
 
+-- A DB key (including a pending retirement) must be a nonempty base URL.
+invalidBase :: T.Text -> Bool
+invalidBase key = T.null key || "#" `T.isInfixOf` key
+
+-- Report the first bad group per key, including targets with no callers.
+-- The source lookup is only needed on failure, after grouping has lost filenames.
+backlinkProblem :: (T.Text -> T.Text -> T.Text) -> T.Text -> [(T.Text, [T.Text])] -> Maybe T.Text
+backlinkProblem source key = check
+  where
+    check []
+      | invalidBase key = Just ("invalid base key=" <> tshow key)
+      | otherwise = Nothing
+    check ((target, callers):rest)
+      | T.null target = bad "empty target"
+      | T.null base = bad "fragment-only target"
+      | invalidBase key = bad "invalid base"
+      | key /= base = bad "target does not match key"
+      | Just caller <- find (T.null . truncateAnchors) callers = problem "caller has no base URL" caller
+      | otherwise = check rest
+      where
+        base = truncateAnchors target
+        bad reason = problem reason (fromMaybe "" (listToMaybe callers))
+        problem reason caller = Just (reason <> " key=" <> tshow key <> " target=" <> tshow target <>
+                                      " caller=" <> tshow caller <> source target caller)
+
+invalidBacklink :: T.Text -> IO ()
+invalidBacklink message = TIO.hPutStrLn stderr ("generateBacklinks: " <> message) >> exitFailure
+
 generate :: Bool -> IO ()
 generate full = do
   old <- readBacklinksDB
+  pending <- doesFileExist pendingTargets
+  interrupted <- if pending then readCache pendingTargets else pure S.empty
+  -- Validate the original keys before flattening legacy groups, even with a warm cache.
+  -- A full rebuild can replace bad rows, but cannot trust their file ownership.
+  let badOld = M.mapMaybeWithKey (backlinkProblem (\_ _ -> "")) old
+      badPending = S.filter invalidBase interrupted
+      untrusted = S.union (M.keysSet badOld) badPending
+      storedProblem message
+        | full = TIO.hPutStrLn stderr ("generateBacklinks: warning: " <> message <> " (preserving files during --full)")
+        | otherwise = invalidBacklink (message <> ". Rebuild with --full and the complete source list.")
+  forM_ badOld $ \problem -> storedProblem ("metadata/backlinks.hs: " <> problem)
+  forM_ badPending $ \key -> storedProblem (tshow pendingTargets <> ": invalid base key=" <> tshow key)
   md <- readLinkMetadata
   fs <- fmap (nubOrd . filter sourceFile . map normalise . lines) getContents
   cached <- doesFileExist fileCache
   previous <- if full || not cached then pure M.empty else readCache fileCache
-  pending <- doesFileExist pendingTargets
-  interrupted <- if pending then readCache pendingTargets else pure S.empty
   protectedExists <- doesFileExist protectedFragments
   previouslyProtected <- if protectedExists then readCache protectedFragments else pure S.empty
   changes <- Par.mapM scan fs
@@ -102,7 +139,14 @@ generate full = do
                         S.notMember path touched]
       edges = annotations ++ concat (M.elems files) ++ (if exact then [] else legacy)
       graph = mergeBacklinkRows [(truncateAnchors t, [(t,[c])]) | (t,c) <- edges]
-      owners = M.fromListWith S.union [(path, S.singleton key) | key <- M.keys graph, path <- backlinkNames key]
+      sourceOf target caller = case find (elem (target,caller) . snd) (M.toList files) of
+        Just (file,_) -> " source=" <> tshow file
+        Nothing -> ""
+  -- Traverse every group in IO before computing paths or writing any cache or HTML.
+  forM_ (M.toList graph) $ \(key, groups) ->
+    forM_ (backlinkProblem sourceOf key groups) $ \problem -> invalidBacklink ("generated graph: " <> problem)
+  createDirectoryIfMissing True "metadata/annotation/backlink"
+  let owners = M.fromListWith S.union [(path, S.singleton key) | key <- M.keys graph, path <- backlinkNames key]
       collisions = M.filter ((> 1) . S.size) owners
       colliding = S.unions $ M.elems collisions
       protected = S.union previouslyProtected $ S.fromList [path | key <- S.toList colliding, path <- backlinkNames key]
@@ -127,8 +171,8 @@ generate full = do
     unless exists $ printRed ("Backlinks: local file does not exist: " <> T.pack file) -- OK: a file name, for the message
   let oldKeys = M.keysSet old
       newKeys = M.keysSet graph
-      prior = S.union oldKeys interrupted
-      started = S.union interrupted (S.difference newKeys oldKeys)
+      prior = S.difference (S.union oldKeys interrupted) untrusted
+      started = S.union (S.difference interrupted untrusted) (S.difference newKeys oldKeys)
   unless (S.null started) $ saveCache pendingTargets started
   when exact $ saveCache fileCache (files :: FileEdges)
   mapM_ (uncurry $ writeOutCallers md) (M.toList $ M.withoutKeys graph colliding)

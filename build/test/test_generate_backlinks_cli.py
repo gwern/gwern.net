@@ -41,6 +41,16 @@ class BacklinksTest(unittest.TestCase):
     def html(self, key):
         return self.meta / 'annotation' / 'backlink' / (quote(key, safe='') + '.html')
 
+    def assert_rejected_without_writes(self, files, *diagnostics):
+        def snapshot():
+            return {p: (p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes())
+                    for p in self.root.rglob('*') if p.is_file() and p.name != 'lock'}
+        before = snapshot()
+        output = self.run_build(files, success=False)
+        self.assertEqual(snapshot(), before)
+        for message in diagnostics:
+            self.assertIn(message, output)
+
     def test_sources_fragments_and_deletions(self):
         a = self.root / 'a.md'
         a.write_text('[ordinary](/t) [explicit](/u#section){#figure.2} [skip](/ignore){.backlink-not}\n')
@@ -110,6 +120,77 @@ class BacklinksTest(unittest.TestCase):
         self.run_build([], full=True)
         self.assertEqual(self.callers(), {})
         self.assertFalse(self.html('/t').exists())
+
+    def test_invalid_stored_rows_fail_even_with_a_warm_cache(self):
+        source = self.root / 'a.md'
+        source.write_text('[old](/old)')
+        self.run_build(['a.md'], full=True)
+        source.write_text('[new](/new)')
+        for key, target, caller, reason in [
+                ('/t', '', '/a', 'empty target'),
+                ('/t', '#local', '/a', 'fragment-only target'),
+                ('/t', '/t#part', '', 'caller has no base URL'),
+                ('/wrong', '/t#part', '/a', 'target does not match key'),
+                ('', '/t', '/a', 'invalid base')]:
+            with self.subTest(key=key, target=target, caller=caller):
+                self.db.write_text(f'[("{key}",[("{target}",["{caller}"])])]')
+                self.assert_rejected_without_writes(
+                    ['a.md'], 'metadata/backlinks.hs', reason, f'key="{key}"',
+                    f'target="{target}"', f'caller="{caller}"', '--full')
+
+    def test_full_rebuild_recovers_without_retiring_untrusted_keys(self):
+        self.db.write_text('[("",[("#local",["/a"])]),("/wrong",[("/t#part",["/a"])]),'
+                           '("/old",[("/old",["/b"])])]')
+        self.html('').parent.mkdir(parents=True)
+        for key in ['', '/wrong', '/old']:
+            self.html(key).write_text('original')
+        (self.root / 'a.md').write_text('[local](#intro) [valid](/t#part)')
+        self.assert_rejected_without_writes(['a.md'], 'metadata/backlinks.hs')
+        output = self.run_build(['a.md'], full=True)
+        self.assertIn('warning: metadata/backlinks.hs', output)
+        self.assertIn('key=""', output)
+        self.assertIn('key="/wrong"', output)
+        self.assertEqual(self.callers(), {'/t': {'/t#part': ['/a']}})
+        self.assertEqual(self.html('').read_text(), 'original')
+        self.assertEqual(self.html('/wrong').read_text(), 'original')
+        self.assertFalse(self.html('/old').exists())
+        self.assertNotIn('warning: metadata/backlinks.hs', self.run_build())
+
+    def test_invalid_cached_edge_names_source_before_any_writes(self):
+        source = self.root / 'a.md'
+        source.write_text('[old](/old)')
+        (self.root / 'z.md').write_text('[target](/zz#part)')
+        self.run_build(['a.md', 'z.md'], full=True)
+        source.write_text('[new](/new)')
+        cache = self.root / '.backlinks/file-edges-v1'
+        original = cache.read_bytes()
+        # Keep the binary record lengths intact, but leave a fragment without a base.
+        self.assertEqual(original.count(b'/zz#part'), 1)
+        cache.write_bytes(original.replace(b'/zz#part', b'#zz#part'))
+        self.assert_rejected_without_writes(
+            ['a.md'], 'generated graph', 'fragment-only target', 'key=""',
+            'target="#zz#part"', 'caller="/z"', 'source="z.md"')
+        self.run_build(['a.md', 'z.md'], full=True)
+        self.assertEqual(self.callers()['/zz'], {'/zz#part': ['/z']})
+
+    def test_invalid_pending_key_cannot_drive_cleanup(self):
+        (self.root / 'a.md').write_text('[target](/zz)')
+        blocked = self.html('/zz')
+        blocked.mkdir(parents=True)
+        self.run_build(['a.md'], full=True, success=False)
+        blocked.rmdir()
+        pending = self.root / '.backlinks/pending-targets'
+        original = pending.read_bytes()
+        self.assertEqual(original.count(b'/zz'), 1)
+        pending.write_bytes(original.replace(b'/zz', b'#zz'))
+        self.html('#zz').write_text('unowned')
+        self.assert_rejected_without_writes(['a.md'], 'pending-targets', 'key="#zz"')
+        output = self.run_build(['a.md'], full=True)
+        self.assertIn('warning:', output)
+        self.assertIn('pending-targets', output)
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.html('#zz').read_text(), 'unowned')
+        self.assertTrue(self.html('/zz').is_file())
 
     def test_legacy_collisions_preserve_files_and_allow_unrelated_updates(self):
         prefix = 'https://example.org/' + 'x' * 260
