@@ -10,7 +10,7 @@ import qualified Data.Text as T (cons, any, concat, isInfixOf, isPrefixOf, isSuf
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Data.FileStore.Utils (runShellCommand)
-import System.FilePath (takeDirectory, takeExtension)
+import System.FilePath (takeDirectory)
 import Text.Regex.TDFA ((=~))
 
 import Annotation.PDF (pdf)
@@ -19,7 +19,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
-import Utils (outputText, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
+import Utils (outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
@@ -143,7 +143,7 @@ gwernWith fetch md p
                           else return $ Right (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation))
         where
           ext :: T.Text
-          ext =  T.map toLower $ delete "." $ T.pack $ takeExtension $ T.unpack $ T.takeWhile (/='#') p
+          ext =  T.map toLower $ delete "." $ pathExtension $ T.takeWhile (/='#') p
 
           filterThumbnail, filterThumbnailText, filterThumbnailCSS :: Tag T.Text -> Bool
           filterThumbnail     = isMetaTag "og:image"

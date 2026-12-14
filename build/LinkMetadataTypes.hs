@@ -2,10 +2,10 @@
 module LinkMetadataTypes where
 
 import qualified Data.Map.Strict as M (Map)
-import qualified Data.Text as T (isPrefixOf, unpack, Text)
-import System.FilePath (dropExtension, takeExtension)
+import qualified Data.Text as T (isPrefixOf, Text, null)
+import System.FilePath (dropExtension)
 
-import Utils (isLocal, anyInfixT, delete)
+import Utils (isLocal, anyInfixT, delete, pathExtension)
 
 type ArchiveMetadataItem = Either
   Integer -- Age: first seen date -- ModifiedJulianDay, eg. 2019-11-22 = 58810
@@ -41,7 +41,7 @@ markdownRoute = map replaceSpace . filter (\c -> c /= ',' && c /= '\'') . dropEx
 isPagePath :: T.Text -> Bool
 isPagePath f = let f' = delete "https://gwern.net" f in
                  (not (not ("/" `T.isPrefixOf` f') || ("/static/" `T.isPrefixOf` f')) &&
-                   (takeExtension (T.unpack f') == ""))
+                   T.null (pathExtension f'))
 
 -- Does this local file have a perfect HTML substitute usable for in-browser viewing, especially file-transclusion?
 -- This is to be distinguished from syntax-highlighted versions of files.

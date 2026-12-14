@@ -24,7 +24,6 @@ import qualified Data.Map as M (fromListWith, toList, lookup, keys)
 import Data.Maybe (isJust, isNothing)
 import Data.Char (toLower)
 import Network.URI (URI(..), URIAuth(..), escapeURIString, isUnescapedInURI, parseURIReference, relativeTo)
-import System.FilePath (takeDirectory, takeFileName)
 
 import Data.Text.IO as TIO (readFile)
 import qualified Data.Text as T (any, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
@@ -41,7 +40,7 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (markdownExtensions, differenceOrd, writeUpdatedFile, printRed, toPandoc)
+import Utils (markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
@@ -143,8 +142,8 @@ generateLinkBibliographyItem  :: ArchiveMetadata -> Path -> Bool -> (Path,T.Text
 generateLinkBibliographyItem _ pathParent False (f,ident,(t,_,_,_,_,_,""))  = -- short:
  let f'
        | "http" `T.isPrefixOf` f = f
-       | "index" `T.isSuffixOf` f = T.pack $ takeDirectory $ T.unpack f
-       | otherwise = T.pack $ takeFileName $ T.unpack f
+       | "index" `T.isSuffixOf` f = pathDirectory f
+       | otherwise = pathFileName f
        -- NOTE: this must include the parent URL, like '/design#gwern-sidenote' instead of just '#gwern-sidenote', otherwise it will be rewritten incorrectly when transcluded. Like in the link-bib for '/design', a href='#gwern-sidenote' would be rewritten by the transclude JS to point to the 'original within-page anchor', in this case, '/metadata/annotation/link-bibliography/%2fdesign.html', which is of course completely incorrect - we want it to point to the ID anchor in */design*.
      prefix = if T.null ident || not (isPagePath f) then [] else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (T.takeWhile (/='#') pathParent <> "#" <> ident, "Original context in page."), Space] -- ZERO WIDTH SPACE to make clear that 'this link intentionally left blank';
      -- Imagine we link to a target on another Gwern.net page like </question#feynman>. It has no full annotation and never will, not even a title.

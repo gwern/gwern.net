@@ -4,15 +4,14 @@ module Metadata.Date where
 
 import Data.Char (isDigit)
 import Data.List (intercalate)
-import System.FilePath (takeBaseName)
 import Data.FileStore.Utils (runShellCommand)
-import qualified Data.Text as T (any, append, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, pack, splitOn, take, uncons, unpack, length, Text, elem)
+import qualified Data.Text as T (any, append, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, splitOn, take, uncons, unpack, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (outputText, sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
+import Utils (outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
 import qualified Data.Text.Read as TR (decimal)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
@@ -68,7 +67,7 @@ guessDateFromLocalSchema :: T.Text -> T.Text -> T.Text
 guessDateFromLocalSchema ""  ""   = error "Date.guessDateFromLocalSchema: empty path *and* date passed in! This should definitely never happen."
 guessDateFromLocalSchema ""  dt   = error $ "Date.guessDateFromLocalSchema: empty path passed in! This should never happen. Non-empty date input was: " ++ show dt
 guessDateFromLocalSchema url date = if not ("/" `T.isPrefixOf` url) || date /= "" then date
-                                    else let f = T.pack $ takeBaseName $ T.unpack url in -- `takeBaseName`: a `FilePath` function
+                                    else let f = pathBaseName url in
                                            case T.uncons f of
                                              Nothing -> error $ "Date.guessDateFromLocalSchema: local path has an empty basename, so it cannot be a file with a date: " ++ show url
                                              Just (c, _) | c == '1' || c == '2' -> -- I don't have any documents from the future or from <1000 AD, so all viable matches start with '1' or '2', I think...

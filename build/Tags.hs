@@ -7,13 +7,13 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.List (sort, intersperse)
 import Data.Maybe (fromMaybe)
 import System.Directory (doesFileExist, doesDirectoryExist, listDirectory)
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath ((</>))
 import Text.Pandoc (Inline(Str, RawInline, Link, Span), Format(..), Block(Para, Div), nullAttr)
 import qualified Data.Text as T (all, append, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text, replace)
 import Text.EditDistance (levenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
-import Utils (anyInfixT, replace, replaceChecked, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
+import Utils (anyInfixT, pathDirectory, replace, replaceChecked, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
 import qualified Config.Tags as C
 import qualified Config.Misc (cd)
 
@@ -91,7 +91,7 @@ tag2TagsWithDefault path tags = let tags' = (\ts -> if T.null ts then [] else ma
                                   if defTag `elem` tags' || defTag == "" || defTag == "/doc" then tags' else defTag:tags'
 
 tag2Default :: T.Text -> T.Text
-tag2Default path = if "/doc/" `T.isPrefixOf` path && not ("/doc/" `T.isPrefixOf` path && ("/index" `T.isSuffixOf` path || "/index#" `T.isInfixOf` path)) then delete "/doc/" $ T.pack $ takeDirectory $ T.unpack path else "" -- `takeDirectory`: a `FilePath` function
+tag2Default path = if "/doc/" `T.isPrefixOf` path && not ("/doc/" `T.isPrefixOf` path && ("/index" `T.isSuffixOf` path || "/index#" `T.isInfixOf` path)) then delete "/doc/" $ pathDirectory path else ""
 
 -- de-duplicate tags: uniquefy, and remove the more general tags in favor of nested (more specific) tags. eg. ["ai", "ai/nn/transformer/gpt", "reinforcement-learning"] → ["ai/nn/transformer/gpt", "reinforcement-learning"]
 uniqTags :: [T.Text] -> [T.Text]

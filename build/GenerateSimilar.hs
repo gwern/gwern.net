@@ -388,7 +388,7 @@ import Network.HTTP (urlEncode)
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
 import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute, renameFile)
 import System.Exit (ExitCode(ExitFailure))
-import System.FilePath (takeBaseName, (</>))
+import System.FilePath ((</>))
 import System.IO (IOMode(AppendMode), hClose, withFile)
 import System.IO.Temp (emptySystemTempFile, withTempFile)
 import System.IO.Unsafe (unsafePerformIO)
@@ -407,7 +407,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (outputText, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -619,13 +619,13 @@ embed edb mdb bdb i@(path, _) =
       today <- CM.todayDay
       return (path, today, doc, modelType, embedding)
  where
-  new = takeBaseName (T.unpack path)
+  new = pathBaseName path
   olds = filter
    (\(pold, _, _, _, _) ->
      case T.uncons pold of
        Nothing       -> False
-       Just ('/', _) -> new == takeBaseName (T.unpack pold)
-       _             -> dehttp (T.pack new) == dehttp pold)
+       Just ('/', _) -> new == pathBaseName pold
+       _             -> dehttp new == dehttp pold)
    edb
   dehttp = deleteMany ["http://", "https://"]
 

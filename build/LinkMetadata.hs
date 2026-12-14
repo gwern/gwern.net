@@ -26,7 +26,7 @@ import Data.List (groupBy, sort, sortBy, (\\))
 import Network.HTTP (urlEncode)
 import Network.URI (isURIReference)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
-import System.FilePath (takeDirectory, takeFileName, takeExtension)
+import System.FilePath (takeFileName, takeExtension)
 import System.IO (hPutStrLn, stderr)
 import Text.Pandoc (Inline(Link, Span),
                     writeHtml5String, runPure,
@@ -54,7 +54,7 @@ import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
-import Utils (wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import Utils (pathDirectory, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
@@ -389,7 +389,7 @@ readLinkMetadataAndCheck = do
              unless (null titlesEmpty) $ error ("Link Annotation Error: missing title despite abstract!" ++ show titlesEmpty)
 
              let tagIsNarrowerThanFilename = M.map (\(title,_,_,_,_,tags,_) -> (title,tags)) $ M.filterWithKey (\f (_,_,_,_,_,tags,_) -> if not ("/doc/" `T.isPrefixOf` f) then False else
-                                                        let fileTag = delete "/doc/" $ T.pack $ takeDirectory $ T.unpack f
+                                                        let fileTag = delete "/doc/" $ pathDirectory f
                                                          in any ((fileTag <> "/") `T.isPrefixOf`) tags) final
              unless (null tagIsNarrowerThanFilename) (printRed "Files whose tags are more specific than their path: " >> printGreen (unlines $ map (\(f',(t',tag')) -> T.unpack t' ++ " : " ++ T.unpack f' ++ " " ++ T.unpack (T.unwords tag')) $ M.toList tagIsNarrowerThanFilename))
 

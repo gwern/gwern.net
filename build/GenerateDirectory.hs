@@ -36,7 +36,7 @@ import LinkBacklink (getLinkBibLinkCheck)
 import Query (extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
-import Utils (markdownExtensions, differenceOrd, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT, tshow)
+import Utils (markdownExtensions, differenceOrd, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT, tshow)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
@@ -284,8 +284,8 @@ generateLinkBibliographyItem x@(_,(_,_,_,_,_,_,_),"") = error $ "generateDirecto
 generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
   let f'
         | "http" `T.isPrefixOf` f = f
-        | "index" `T.isSuffixOf` f = T.pack $ takeDirectory $ T.unpack f
-        | otherwise = T.pack $ takeFileName $ T.unpack f
+        | "index" `T.isSuffixOf` f = pathDirectory f
+        | otherwise = pathFileName f
       authorSpan  = authorCollapse aut
       author = if aut=="" || aut=="N/A" then []
                else
@@ -346,9 +346,9 @@ listFiles linkBibLookup m direntries' = do
 listTagged :: (Path -> IO (FilePath, Path)) -> Bool -> Metadata -> FilePath -> IO [(Path,MetadataItem,Path)]
 listTagged linkBibLookup newestp m dir = if not ("doc/" `isPrefixOf` dir) then return [] else
                    let dirTag = T.pack (deleteS "doc/" dir)
-                       ownDirectory = "/" ++ dir in
+                       ownDirectory = T.pack ("/" ++ dir) in
                      -- (the tag is tested first: nearly every record fails it, and so never has its key unpacked & split into a directory)
-                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && takeDirectory (takeWhile (/='#') (T.unpack u)) /= ownDirectory) m in -- O(n) OK: 1 item's tags
+                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (T.takeWhile (/='#') u) /= ownDirectory) m in -- O(n) OK: 1 item's tags
                        do let files = nubOrd $ map truncateAnchors $ M.keys tagged
                           linkbiblios  <- mapM (fmap snd . linkBibLookup) files
                           let fileAnnotationsMi = map (lookupFallback m) files

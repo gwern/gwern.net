@@ -15,7 +15,7 @@ import System.FilePath (takeDirectory, takeExtension, (</>))
 import System.IO (stderr, hPutStr)
 import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (chunksOf, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
+import qualified Data.Text as T (chunksOf, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
 import qualified Data.Text.Encoding as TE (decodeUtf8With)
@@ -529,6 +529,32 @@ removeKey key (Link  (i, cl, ks) s (url, tt)) = Link  (i, cl, filter (\(k,_) -> 
 removeKey key (Span  (i, cl, ks) s)           = Span  (i, cl, filter (\(k,_) -> k/=key) ks) s
 removeKey key x = error $ "Utils.removeKey: attempted to remove a key from the key-value dict of an Inline where that makes no sense? " ++ show key ++ " : " ++ show x
 
+-- The components of a '/'-separated path, as "System.FilePath" (POSIX) has them, but on `Text`: a local link or URL need not
+-- be unpacked into a `String` & the result packed again to take one. (Compared with the `FilePath` functions on
+-- generated path by test/MetadataFormatTest.hs.)
+-- > pathDirectory "/doc/ai/index" → "/doc/ai"; "/index" → "/"; "index" → "."; "/doc/ai/" → "/doc/ai"
+pathDirectory :: T.Text -> T.Text
+pathDirectory path = let directory = T.dropWhileEnd (/='/') path
+                         trimmed   = T.dropWhileEnd (=='/') directory
+                     in if T.null directory then "." else if T.null trimmed then directory else trimmed
+
+-- > pathFileName "/doc/ai/2020-foo.pdf" → "2020-foo.pdf"; "/doc/ai/" → ""
+pathFileName :: T.Text -> T.Text
+pathFileName = T.takeWhileEnd (/='/')
+
+-- The file name without its last extension: > pathBaseName "/doc/ai/2020-foo.tar.gz" → "2020-foo.tar"; "/doc/.hidden" → ""
+pathBaseName :: T.Text -> T.Text
+pathBaseName path = let file = pathFileName path in
+                      case T.breakOnEnd "." file of
+                        ("", _)     -> file
+                        (prefix, _) -> T.dropEnd 1 prefix
+
+-- The last extension of the file name, with its dot: > pathExtension "/doc/ai/2020-foo.tar.gz" → ".gz"; "/doc.d/foo" → ""
+pathExtension :: T.Text -> T.Text
+pathExtension path = case T.breakOnEnd "." (pathFileName path) of
+                       ("", _)        -> ""
+                       (_, extension') -> T.cons '.' extension'
+
 hasExtension :: T.Text -> T.Text -> Bool
 hasExtension ext p = extension p == ext
 
@@ -997,8 +1023,10 @@ getMostRecentlyModifiedDir dir = do
       mostRecent = if null timestamps then (0::Integer) else maximum timestamps
   return (show mostRecent)
 
+-- > formatIntWithCommas 1234567 → "1,234,567"; (-100) → "-100" (the sign is not a digit to group: this gave "-,100")
 formatIntWithCommas :: Int -> T.Text
-formatIntWithCommas = T.reverse . T.intercalate "," . T.chunksOf 3 . T.reverse . tshow
+formatIntWithCommas n = let (sign, digits) = T.span (=='-') (tshow n)
+                        in sign <> T.reverse (T.intercalate "," (T.chunksOf 3 (T.reverse digits)))
 
 -- Format an Int number of days by days/months/years.
 -- unit-tests: `[(d,e,formatDaysInLargestUnit d) | (d,e) <- [(0, "0d"),(1, "1d"),(29, "29d"),(30, "30d"),(31, "1m"),(45, "1m"),(46, "1m"),(47, "2m"),(59, "2m"),(60, "2m"),(61, "2m"),(89, "3m"),(90, "3m"),(91, "3m"),(180, "6m"),(364, "12m"),(365, "1y"),(366, "1y"),(400, "1y"),(730, "2y"),(1095, "3y"),(3652, "10y")], formatDaysInLargestUnit d /= e]`
