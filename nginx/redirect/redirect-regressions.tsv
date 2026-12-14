@@ -34,7 +34,7 @@ request_uri	status	location	reason
 /Catnip-survey/	301	/catnip-survey	specific content repair before broad article/prefix fallback
 /Catnip-surveys	301	/catnip-survey	specific content repair before broad article/prefix fallback
 /Causality/Choosing-Software	301	/choosing-software	specific content repair before broad article/prefix fallback
-/About/./Culture-is-not-about-Esthetics	301	/culture-is-not-about-esthetics	specific content repair before broad article/prefix fallback
+/About/./Culture-is-not-about-Esthetics	301	/culture-is-not-about-aesthetics	specific content repair before broad article/prefix fallback
 /About:Gwern.net	301	/design	specific content repair before broad article/prefix fallback
 /Black-market&hx0025;20survival	301	/dnm-survival	specific content repair before broad article/prefix fallback
 /Danbooru2018/docs/anime/2019-lee.pdfx	301	/doc/ai/anime/danbooru/2019-lee-2.pdf	specific content repair before broad article/prefix fallback
