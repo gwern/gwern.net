@@ -398,7 +398,8 @@ staticImg x@(TagOpen "img" xs) = do
        not ("//" `T.isPrefixOf` p || "http" `T.isPrefixOf` p) &&
        ("/" `T.isPrefixOf` p && not ("data:image/" `T.isPrefixOf` p)) then
          do
-           let p' = urlDecode $ T.unpack $ T.takeWhile (/='#') $ T.drop 1 p -- OK: URL → file on disk
+           -- the file is the URL without its fragment or query (cut before decoding: an encoded '%23' is part of the filename)
+           let p' = urlDecode $ T.unpack $ T.takeWhile (\c -> c /= '#' && c /= '?') $ T.drop 1 p -- OK: URL → file on disk
            exists <- doesFileExist p'
            if not exists then printRed "staticImg: File does not exist: " >> TIO.putStrLn p >> return x else
             do (height,width) <- imageMagickDimensionsInt p'
@@ -406,7 +407,7 @@ staticImg x@(TagOpen "img" xs) = do
                -- will wind up being reflowed by the 'img { max-width: 100%; }' responsive-image CSS declaration;
                -- let's avoid that specific case by lying about its width, although this doesn't fix all the reflowing.
                let dims = sizeAspectRatioKV width height
-               if takeExtension (T.unpack p) == ".svg" then -- OK: `FilePath` API
+               if map toLower (takeExtension p') == ".svg" then -- the file's extension (as `imageMagickDimensionsInt` tests it), not the URL's: '/doc/plot.svg#view' is an SVG
                  return $ TagOpen "img" $ uniq $ loading ++ dims ++ xs
                else
                  -- lazy load & async render all raster images

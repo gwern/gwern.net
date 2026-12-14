@@ -176,6 +176,13 @@ ioSVGDimensions = do
       assert "SVG popup link uses positive proxy dimensions" $
         lookup "image-width" attributes == Just "16976" && lookup "image-height" attributes == Just "26755"
     _ -> error "imageLinkHeightWidthSet changed the SVG inline type"
+  -- A fragment or query is not part of the filename: the file is found, & recognized as an SVG (no `decoding`), with the `src` left as written.
+  plain <- addImgDimensions "<img src=\"/doc/explicit.svg\">"
+  forM_ ["#view", "?v=1", "?v=1#view"] $ \suffix -> do
+    suffixed <- addImgDimensions ("<img src=\"/doc/explicit.svg" <> suffix <> "\">")
+    forceShown suffixed
+    assert ("SVG with " ++ T.unpack suffix ++ " is sized as the bare SVG is: " ++ T.unpack suffixed) $
+      suffixed == T.replace "/doc/explicit.svg" ("/doc/explicit.svg" <> suffix) plain && not ("decoding" `T.isInfixOf` suffixed)
   explicit <- imageMagickDimensions "/doc/explicit.svg"
   assert "explicit SVG viewport dimensions take precedence over square viewBox" $
     explicit == ("50","100")
