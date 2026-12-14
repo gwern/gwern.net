@@ -7,7 +7,7 @@ import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString) -- TODO: why doesn't using U.toString fix the Unicode problems?
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
+import qualified Data.Text as T (cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Data.FileStore.Utils (runShellCommand)
@@ -119,7 +119,7 @@ gwernWith fetch md p
                         (h,w) <- if thumbnail' == "" then return ("","") else imageMagickDimensions $ thumbnailFilePath $ T.unpack thumbnail'
                         -- Do not turn an unreviewed color heuristic into a manual
                         -- invert-not override: leave unknown thumbnails unclassified.
-                        let thumbnailClasses = imageInversionClasses md ('/' : T.unpack thumbnail') thumbnailCSS
+                        let thumbnailClasses = imageInversionClasses md (T.cons '/' thumbnail') thumbnailCSS
                         let thumbnailFigure = if thumbnail'=="" then "" else
                               let imgClass =  "class=\"float-right page-thumbnail " <> T.unwords thumbnailClasses <> "\""
                               in ("<figure><img " <> imgClass <> " height=\"" <> T.pack h <> "\" width=\"" <> T.pack w <> "\" src=\"/" <> thumbnail' <> "\" title=\"" <> thumbnailText <> "\" alt=\"\"></figure>")

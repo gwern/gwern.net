@@ -22,7 +22,7 @@ import System.IO.Temp (emptySystemTempFile)
 import System.Posix.Temp (mkstemp)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
-import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, map, pack, takeWhile, toLower, unpack, unwords, words, Text, replace)
+import qualified Data.Text as T (all, any, break, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
 import qualified Data.Text.IO as TIO (putStrLn)
 
 import Data.FileStore.Utils (runShellCommand)
@@ -30,7 +30,7 @@ import Data.FileStore.Utils (runShellCommand)
 import Text.Pandoc (Inline(Image, Link))
 
 import LinkMetadataTypes (Metadata)
-import Utils (addClass, printRed, anySuffix, isLocal, replace, trim, isHTMLVoidTag, tshow)
+import Utils (addClass, printRed, anySuffix, replace, trim, isHTMLVoidTag, tshow)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -59,17 +59,18 @@ isVideoFilename i  = not ("http" `isPrefixOf` i) && anySuffix (takeWhile (/='#')
 -- behavior; this pass never calls a classifier or downloads a file.
 applyImageInversion :: Metadata -> Inline -> Inline
 applyImageInversion md (Image (htmlid, classes, kvs) xs target@(p,_)) =
-  Image (htmlid, imageInversionClasses md (T.unpack p) classes, kvs) xs target
+  Image (htmlid, imageInversionClasses md p classes, kvs) xs target
 applyImageInversion md x@(Link (htmlid, classes, kvs) xs target@(p,_))
-  | isImageInversionURL (T.unpack p) =
-      Link (htmlid, imageInversionClasses md (T.unpack p) classes, kvs) xs target
+  | isImageInversionURL p =
+      Link (htmlid, imageInversionClasses md p classes, kvs) xs target
   | otherwise = x
 applyImageInversion _ x = x
 
-imageInversionClasses :: Metadata -> FilePath -> [T.Text] -> [T.Text]
+-- (URLs are classified, & looked up in the metadata, as the `Text` they arrive & are keyed as: this runs on every link of every page & annotation.)
+imageInversionClasses :: Metadata -> T.Text -> [T.Text] -> [T.Text]
 imageInversionClasses md path = imageInversionClassesForPaths md [path]
 
-imageInversionClassesForPaths :: Metadata -> [FilePath] -> [T.Text] -> [T.Text]
+imageInversionClassesForPaths :: Metadata -> [T.Text] -> [T.Text] -> [T.Text]
 imageInversionClassesForPaths md paths classes
   | any (`elem` classes) ["invert", "invert-not"] = withoutAutomatic
   | otherwise = case listToMaybe $ mapMaybe (invertGlobalOverride md) paths of
@@ -80,18 +81,19 @@ imageInversionClassesForPaths md paths classes
 
 -- Image links become <img> elements in popups; their classes are inherited by
 -- Content.contentTypes.localImage. Keep this test independent of local-file IO.
-isImageInversionURL :: FilePath -> Bool
-isImageInversionURL path = anySuffix (map toLower $ takeWhile (`notElem` ("?#" :: String)) path)
-  [".avif", ".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".webp", ".xcf"]
+-- (Only the last 5 characters before any query/fragment can matter: the longest extension is 5 long.)
+isImageInversionURL :: T.Text -> Bool
+isImageInversionURL path = let ending = T.map toLower $ T.takeEnd 5 $ T.takeWhile (\c -> c /= '?' && c /= '#') path
+                           in any (`T.isSuffixOf` ending) [".avif", ".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".webp", ".xcf"]
 
 -- Prefer an exact metadata key (including a deliberately specific fragment),
 -- then the canonical image URL. Local query strings and fragments identify the
 -- same file; external query strings can select different image content.
-invertGlobalOverride :: Metadata -> FilePath -> Maybe Bool
+invertGlobalOverride :: Metadata -> T.Text -> Maybe Bool
 invertGlobalOverride md path = lookupKeys $ imageInversionPaths path
   where
     lookupKeys [] = Nothing
-    lookupKeys (key:keys) = case M.lookup (T.pack key) md of
+    lookupKeys (key:keys) = case M.lookup key md of
       Nothing -> lookupKeys keys
       Just (_,_,_,_,kvs,_,_) -> case lookup "invert" kvs of
         Nothing -> lookupKeys keys
@@ -100,39 +102,44 @@ invertGlobalOverride md path = lookupKeys $ imageInversionPaths path
           "false" -> Just False
           _ -> error $ "Image.invertGlobalOverride: expected invert=True/False for " ++ show key ++ "; got " ++ show value
 
-canonicalImagePath :: FilePath -> FilePath
+canonicalImagePath :: T.Text -> T.Text
 canonicalImagePath path =
   let withoutOrigin
-        | "https://gwern.net/" `isPrefixOf` path = drop 17 path
-        | "http://gwern.net/" `isPrefixOf` path = drop 16 path
-        | "//gwern.net/" `isPrefixOf` path = drop 11 path
-        | "./" `isPrefixOf` path = drop 1 path
-        | "doc/" `isPrefixOf` path || "static/" `isPrefixOf` path || "metadata/" `isPrefixOf` path = '/':path
+        | Just rest <- T.stripPrefix "https://gwern.net/" path = T.cons '/' rest
+        | Just rest <- T.stripPrefix "http://gwern.net/" path  = T.cons '/' rest
+        | Just rest <- T.stripPrefix "//gwern.net/" path       = T.cons '/' rest
+        | "./" `T.isPrefixOf` path = T.drop 1 path
+        | "doc/" `T.isPrefixOf` path || "static/" `T.isPrefixOf` path || "metadata/" `T.isPrefixOf` path = T.cons '/' path
         | otherwise = path
-  in if "/" `isPrefixOf` withoutOrigin && not ("//" `isPrefixOf` withoutOrigin)
-     then takeWhile (`notElem` ("?#" :: String)) withoutOrigin
-     else takeWhile (/='#') withoutOrigin
+  in if "/" `T.isPrefixOf` withoutOrigin && not ("//" `T.isPrefixOf` withoutOrigin)
+     then T.takeWhile (\c -> c /= '?' && c /= '#') withoutOrigin
+     else T.takeWhile (/='#') withoutOrigin
 
 -- Preserve the exact/encoded key first, then try a decoded local path. Never
 -- decode an external URL: reserved characters and query parameters can change
 -- the fetched image. Gwern thumbnails encode the original pathname twice;
 -- keep both that pathname and its once-decoded filename as fallback keys.
-imageInversionPaths :: FilePath -> [FilePath]
+imageInversionPaths :: T.Text -> [T.Text]
 imageInversionPaths path = nubOrd $ [path, canonical] ++ decoded ++ thumbnail
   where
     canonical = canonicalImagePath path
-    local = "/" `isPrefixOf` canonical && not ("//" `isPrefixOf` canonical)
-    decoded = [urlDecode canonical | local]
-    thumbnail
-      | "/metadata/thumbnail/" `isPrefixOf` canonical =
-          let (size, encoded) = break (=='/') $ drop (length ("/metadata/thumbnail/" :: String)) canonical
-              digits = take (length size - 2) size
-              original = urlDecode $ urlDecode $ drop 1 encoded
-          in if "px" `isSuffixOf` size && not (null digits) && all isDigit digits &&
-                "/" `isPrefixOf` original && not ("//" `isPrefixOf` original)
-             then [original, urlDecode original]
+    local = "/" `T.isPrefixOf` canonical && not ("//" `T.isPrefixOf` canonical)
+    decoded = [percentDecode canonical | local]
+    thumbnail = case T.stripPrefix "/metadata/thumbnail/" canonical of
+      Just rest ->
+          let (size, encoded) = T.break (=='/') rest
+              digits = T.dropEnd 2 size
+              original = percentDecode $ percentDecode $ T.drop 1 encoded
+          in if "px" `T.isSuffixOf` size && not (T.null digits) && T.all isDigit digits &&
+                "/" `T.isPrefixOf` original && not ("//" `T.isPrefixOf` original)
+             then [original, percentDecode original]
              else []
-      | otherwise = []
+      Nothing -> []
+
+-- `Network.HTTP.urlDecode` (a `String` function), entered only by the few names which it would change: those with an escape,
+-- or with a raw non-ASCII character (which it treats as a byte, & so replaces: kept for an identical list of candidate keys).
+percentDecode :: T.Text -> T.Text
+percentDecode t = if T.any (\c -> c == '%' || c > '\x7f') t then T.pack (urlDecode (T.unpack t)) else t -- OK: library adapter
 
 -- Apply the same rules after HTML rendering, including raw HTML in annotations
 -- and images introduced by the page template. Preserve raw script/style text and
@@ -156,14 +163,13 @@ applyImageInversionHTML md html =
       case lookupAttribute attribute attributes of
         Nothing -> tag
         Just path
-          | imageLink && not (isImageInversionURL path') -> tag
+          | imageLink && not (isImageInversionURL path) -> tag
           | otherwise ->
               let oldClasses = maybe [] T.words $ lookupAttribute "class" attributes
-                  paths = path' : (if imageLink then [] else map T.unpack $ maybeToList $ lookupAttribute "data-src-size-full" attributes) -- OK: the metadata-key candidates are percent-decoded as `FilePath`s
+                  paths = path : (if imageLink then [] else maybeToList $ lookupAttribute "data-src-size-full" attributes)
                   newClasses = imageInversionClassesForPaths md paths oldClasses
               in if oldClasses == newClasses then tag
                  else TagOpen name $ replaceClasses (T.unwords newClasses) attributes
-          where path' = T.unpack path -- OK: as above; only the URLs of images & links are converted, not the document
     lookupAttribute :: T.Text -> [(T.Text,T.Text)] -> Maybe T.Text
     lookupAttribute attribute = lookup attribute . map (\(name,value) -> (T.toLower name, value))
     replaceClasses value [] = [("class", value)]
@@ -176,14 +182,14 @@ applyImageInversionHTML md html =
 invertImageInline :: Metadata -> Inline -> IO Inline
 invertImageInline _ x@(Image _ _ ("",_)) = error $ "Image.invertImageInline called with a malformed image with no filename; this should never happen. Argument: " ++ show x
 invertImageInline md x@(Image (_, classes, _) _ (path,_))
-  | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md $ T.unpack path) =
+  | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md path) =
       return $ applyImageInversion md x
   | otherwise = do
       (invert,_,_) <- invertFile path
       return $ if invert then addClass "invert-auto" $ addLazyLoadingImage x else x
 invertImageInline md x@(Link (_, classes, _) _ (path,_))
-  | not (isImageInversionURL $ T.unpack path) = return x
-  | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md $ T.unpack path) =
+  | not (isImageInversionURL path) = return x
+  | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md path) =
       return $ applyImageInversion md x
   | otherwise = do
       (invert,_,_) <- invertFile path
@@ -438,10 +444,12 @@ imageLinkHeightWidthSet x@(Link _ _ ("",_)) = error $ "Image.imageLinkHeightWidt
 imageLinkHeightWidthSet x@(Link (htmlid, classes, kvs) xs (p,t)) =
   let dimensionp = lookup "image-height" kvs in
     if isJust dimensionp then return x else
-     let p' = T.unpack $ T.takeWhile (/='#') $ T.replace "https://gwern.net/" "/" p in
-      if p' == "" then return x -- if it was an empty string after the `takeWhile` but wasn't before, then `p` was an anchor self-link, presumably, and we skip it.
+     let target = T.takeWhile (/='#') $ T.replace "https://gwern.net/" "/" p
+         p' = T.unpack target -- OK: from here on it is a file path (unpacked only for site-local targets)
+     in
+      if T.null target then return x -- if it was an empty string after the `takeWhile` but wasn't before, then `p` was an anchor self-link, presumably, and we skip it.
       else
-        if (isImageFilename p' || isVideoFilename p') && isLocal (T.pack p') then
+        if "/" `T.isPrefixOf` target && (isImageFilename p' || isVideoFilename p') then
         do exists <- doesFileExist $ tail p'
            if not exists then printRed "imageLinkHeightWidthSet: " >> putStr (show x) >> printRed " does not exist?" >> return x else
              do let p'' = if isVideoFilename p' then p' ++ "-poster.jpg" else p'

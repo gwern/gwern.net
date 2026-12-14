@@ -124,5 +124,11 @@ inversionTests = do
   let exactMD = M.insert "/metadata/thumbnail/256px/%252Fdoc%252Fphoto.jpg" (item "true") md
   assert "exact thumbnail metadata wins over original fallback" $
     invertGlobalOverride exactMD "/metadata/thumbnail/256px/%252Fdoc%252Fphoto.jpg" == Just True
+  -- candidate keys: the URL as written, its canonical site path, the decoded filename; never a decoded external URL
+  let keyed key = M.singleton key (item "true")
+  forM_ [ ("//gwern.net/doc/a%20b.png?v=1#f", "/doc/a b.png", True), ("https://gwern.net/doc/a.PNG#f", "/doc/a.PNG", True), ("doc/a%2523b.jpg", "/doc/a%23b.jpg", True)
+        , ("./doc/a.png", "/doc/a.png", True), ("/doc/a+b.png", "/doc/a+b.png", True), ("/doc/a+b.png", "/doc/a b.png", False), ("//example.org/a%20b.png", "//example.org/a b.png", False)
+        , ("/doc/%C3%BC.png", "/doc/ü.png", True), ("/metadata/thumbnail/256px/%252Fdoc%252Fa%2520b.jpg", "/doc/a b.jpg", True), ("/metadata/thumbnail/px/%252Fdoc%252Fa.jpg", "/doc/a.jpg", False) ] $ \(url, key, found) ->
+    assert ("metadata key " <> key <> (if found then " serves " else " does not serve ") <> url) $ (invertGlobalOverride (keyed key) url == Just True) == found
   assert "external percent encoding is preserved" $
     isNothing (invertGlobalOverride md "https://example.org/plot.png?crop=%31")
