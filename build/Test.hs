@@ -356,7 +356,7 @@ stringConversionBaseline =
   , ("static/build/GenerateBacklinks.hs", 7)
   , ("static/build/GenerateDirectory.hs", 20)
   , ("static/build/GenerateDirectory/Section.hs", 3)
-  , ("static/build/GenerateSimilar.hs", 34)
+  , ("static/build/GenerateSimilar.hs", 24)
   , ("static/build/GenerateSimilar/Rankings.hs", 1)
   , ("static/build/Image.hs", 3)
   , ("static/build/Inflation.hs", 9)

@@ -1155,38 +1155,39 @@ generateMatchesWithLinks md linked singleShot p abst matches =
         Just ("", _, _, _, _, _, _) -> []
         Just (_, _, _, _, _, _, "") -> []
         Just (title, _, _, _, kvs, _, _) ->
-          let doi = T.unpack (kvDOI kvs)
-              doiEscaped = urlEncode doi
-              doiQuery = "doi:" ++ doiEscaped
-              title' = T.unpack (simplifiedString title)
-              titleQuery = urlEncode $ "\"" ++ title' ++ "\""
+          let encode = T.pack . urlEncode . T.unpack -- OK: `Network.HTTP.urlEncode` is a `String` function; the URLs & tooltips around it are `Text`
+              doi = kvDOI kvs
+              doiEscaped = encode doi
+              doiQuery = "doi:" <> doiEscaped
+              title' = simplifiedString title
+              titleQuery = encode $ "\"" <> title' <> "\""
               query
-                | null title' && not (null doi) = doiQuery
-                | null doi && not (T.null title) = titleQuery
-                | otherwise = doiQuery ++ "+OR+" ++ titleQuery
+                | T.null title' && not (T.null doi) = doiQuery
+                | T.null doi && not (T.null title) = titleQuery
+                | otherwise = doiQuery <> "+OR+" <> titleQuery
               linkMetadataG  = ("", ["backlink-not", "id-not", "link-live-not", "archive-not"], [("link-icon", "alphabet"), ("link-icon-type", "svg")])
               linkMetadataGS = ("", ["backlink-not", "id-not", "link-live-not", "archive-not"], [("link-icon", "google-scholar"), ("link-icon-type", "svg")])
               linkMetadataCP = ("", ["backlink-not", "id-not", "link-live-not", "archive-not"], [("link-icon", "connected-papers"), ("link-icon-type", "svg")])
           in [[Para [Span ("", ["similar-links-search"], [])
                 ([ Strong [Str "Search"], Str ": "
                  , Link linkMetadataGS [Str "GS"]
-                     (T.pack ("https://scholar.google.com/scholar?q=" ++ query),
-                      T.pack "Reverse citations of this paper in Google Scholar")
+                     ("https://scholar.google.com/scholar?q=" <> query,
+                      "Reverse citations of this paper in Google Scholar")
                  , Str "; "
                  ] ++
-                 (if null doi then [] else
+                 (if T.null doi then [] else
                    [ Link linkMetadataCP [Str "CP"]
-                       (T.pack ("https://www.connectedpapers.com/api/redirect/doi/" ++ doiEscaped),
-                        T.pack ("Connected Papers lookup for DOI ‘" ++ doiEscaped ++ "’."))
+                       ("https://www.connectedpapers.com/api/redirect/doi/" <> doiEscaped,
+                        "Connected Papers lookup for DOI ‘" <> doiEscaped <> "’.")
                    , Str "; "
                    ]) ++
                  [ Link linkMetadataG [Str "Google"]
-                     (T.pack ("https://www.google.com/search?q=" ++ titleQuery),
-                      T.pack ("Google search engine hits for ‘" ++ title' ++ "’."))
+                     ("https://www.google.com/search?q=" <> titleQuery,
+                      "Google search engine hits for ‘" <> title' <> "’.")
                  , Str "; "
                  , Link linkMetadataG [Str "site"]
-                     (T.pack ("https://www.google.com/search?q=site:gwern.net+-site:gwern.net/metadata/" ++ urlEncode title'),
-                      T.pack ("Gwern.net site-wide search hits for ‘" ++ title' ++ "’."))
+                     ("https://www.google.com/search?q=site:gwern.net+-site:gwern.net/metadata/" <> encode title',
+                      "Gwern.net site-wide search hits for ‘" <> title' <> "’.")
                  ])]]]
 
       preface = if singleShot then [] else [Para [Link ("", ["icon-special"], []) [Strong [Str "Similar Links:"]] ("/design#similar-links", "")]]
