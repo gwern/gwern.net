@@ -2103,7 +2103,7 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("Nonblind", "Non-blind")
       , (" mid ", " mid-")
       ]
-    -- misspellings (14 rules)
+    -- misspellings (16 rules)
     typos :: [(T.Text, T.Text)]
     typos =
       [ ("heterogenous", "heterogeneous")
@@ -2120,6 +2120,9 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("nuture", "nurture")
       , (" controled", " controlled")
       , (" model s ", " model’s ")
+      -- "homogeneous" is the standard spelling; "homogenous" is a variant (& an obsolete biology term), not an Americanism:
+      , ("homogenous", "homogeneous")
+      , ("Homogenous", "Homogeneous")
       ]
     -- names of people, models, datasets & organizations (22 rules)
     properNames :: [(T.Text, T.Text)]
@@ -2238,14 +2241,12 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , (" Twenty", " 20")
       , ("twenty six", "26")
       ]
-    -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (68 rules)
+    -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (66 rules)
     houseStyle :: [(T.Text, T.Text)]
     houseStyle =
       [ ("(95% CI, ", "(95% CI: ")
       , ("D1 receptor- and dopamine D2 receptor-expressing", "D1 receptor-expression & dopamine D2 receptor-expressing")
       , ("one- or five-shot", "one-shot or five-shot")
-      , (" homogeneous", " homogenous")
-      , (" Homogeneous", " Homogenous")
       , ("https://github.com/deepmind/ deepmind-research/", "https://github.com/deepmind/deepmind-research/")
       , ("i . e .,", "ie.")
       , (" the the ", " the ")
