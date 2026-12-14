@@ -1093,13 +1093,17 @@ writeOutMatch :: Metadata -> Backlinks -> (Path, [Path]) -> IO ()
 writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
 
 writeOutMatchWithLinks :: Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
-writeOutMatchWithLinks md linked (p, matches) = checkSimilarConfig `seq`
+writeOutMatchWithLinks = writeOutMatchWithLinksMin C.minimumSuggestions
+
+-- (The minimum is a parameter so that the cache's dependency on it can be tested: test/SimilarRankingsTest.hs.)
+writeOutMatchWithLinksMin :: Int -> Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
+writeOutMatchWithLinksMin minimumSuggestions md linked (p, matches) = checkSimilarConfigWith minimumSuggestions C.bestNEmbeddings `seq`
   case M.lookup p md of
       Nothing                  -> return ()
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst)
-        | not (similarFragmentWorthWriting md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " ++ T.unpack p)
+        | not (similarFragmentWorthWritingWith minimumSuggestions md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " ++ T.unpack p)
         | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
             f = fst $ getSimilarLink p
@@ -1121,16 +1125,22 @@ prunedMatches linked p abst matches = let inAbstract = S.fromList $ extractLinks
 -- exclusions above. (The minimum used to be checked on the candidates before the exclusions, so a fragment could be written
 -- with 2, 1 or 0 suggestions: just the heading & the search links.)
 similarFragmentWorthWriting :: Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
-similarFragmentWorthWriting md linked p matches = case M.lookup p md of
-  Just (title, _, _, _, _, _, abst) | not (T.null title || T.null abst) -> length (displayedMatches md linked p abst matches) >= C.minimumSuggestions
+similarFragmentWorthWriting = similarFragmentWorthWritingWith C.minimumSuggestions
+
+similarFragmentWorthWritingWith :: Int -> Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
+similarFragmentWorthWritingWith minimumSuggestions md linked p matches = case M.lookup p md of
+  Just (title, _, _, _, _, _, abst) | not (T.null title || T.null abst) -> length (displayedMatches md linked p abst matches) >= minimumSuggestions
   _ -> False
 
 -- An invalid configuration must stop us before anything is written or cleaned up: eg. with a minimum above the number of
 -- neighbors we look up, every output would look ineligible, & be retired.
 checkSimilarConfig :: ()
-checkSimilarConfig
-  | 0 < C.minimumSuggestions && C.minimumSuggestions <= C.bestNEmbeddings = ()
-  | otherwise = error $ "GenerateSimilar: invalid configuration: need 0 < minimumSuggestions <= bestNEmbeddings, but they are " ++ show (C.minimumSuggestions, C.bestNEmbeddings)
+checkSimilarConfig = checkSimilarConfigWith C.minimumSuggestions C.bestNEmbeddings
+
+checkSimilarConfigWith :: Int -> Int -> ()
+checkSimilarConfigWith minimumSuggestions bestN
+  | 0 < minimumSuggestions && minimumSuggestions <= bestN = ()
+  | otherwise = error $ "GenerateSimilar: invalid configuration: need 0 < minimumSuggestions <= bestNEmbeddings, but they are " ++ show (minimumSuggestions, bestN)
 
 generateMatches :: Metadata -> Backlinks -> Bool -> Path -> T.Text -> [Path] -> T.Text
 generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandidate bdb p) singleShot p

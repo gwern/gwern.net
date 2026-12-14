@@ -20,7 +20,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
-import GenerateSimilar.Rankings (refreshRankings)
+import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
 import LinkBacklink (getSimilarLink)
 import LinkMetadataTypes (Metadata)
 
@@ -36,6 +36,8 @@ main :: IO ()
 main = quietStdout $ do
   testBacklinkIdentities
   testNeighborCountChange
+  testDiscardedSnapshotIsReplaced
+  testMinimumIsADependency
   testPublishDecision
   testCollisions
   testRankings
@@ -167,6 +169,58 @@ testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> wi
   build False kept
   uninferred <- doesFileExist (file removed)
   check "ownership was inferred from a corrupt snapshot" uninferred
+
+-- A discarded snapshot must be replaced even when the new one is empty: otherwise its owners are retired again by every
+-- later refresh, which deletes whatever another owner has since put at their paths.
+testDiscardedSnapshotIsReplaced :: IO ()
+testDiscardedSnapshotIsReplaced = withSystemTempDirectory "gwern-similar-discarded" $ \tmp -> withCurrentDirectory tmp $ do
+  let paths = ["/discarded/" ++ show i | i <- [0..4 :: Int]]
+      file = fst . getSimilarLink . T.pack
+      snapshotFile = ".similar-rankings/rankings.bin"
+      refresh k ps = refreshRankingsWith 3 k False (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
+      decode = DB.decodeFile snapshotFile :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+  refresh 20 paths
+  written <- mapM (doesFileExist . file) paths
+  check "discarded-snapshot fixture: every target has a fragment" (and written)
+  -- k changes, and every target is removed, in the same refresh:
+  refresh 19 []
+  retired <- mapM (doesFileExist . file) paths
+  check "fragments of removed targets survived a change of k" (not (or retired))
+  (_, k, _, rows) <- decode
+  check "an obsolete snapshot was left on disk after an empty refresh" (k == 19 && M.null rows)
+  -- a file at a retired path now belongs to someone else:
+  let replacement = BSC.pack "someone else's file"
+  BS.writeFile (file (head paths)) replacement
+  refresh 19 []
+  kept <- readIfExists (file (head paths))
+  check "a later refresh deleted a replacement file at a retired path" (kept == Just replacement)
+  -- likewise for a snapshot which cannot be read:
+  BS.writeFile snapshotFile (BSC.pack "not a snapshot")
+  refresh 19 []
+  (_, k', _, rows') <- decode
+  check "an unreadable snapshot was left on disk after an empty refresh" (k' == 19 && M.null rows')
+
+-- The minimum number of suggestions is an input of the cached decision to publish: changing it must take effect on a warm
+-- refresh, as it does on a full one.
+testMinimumIsADependency :: IO ()
+testMinimumIsADependency = withSystemTempDirectory "gwern-similar-minimum" $ \tmp -> withCurrentDirectory tmp $ do
+  let target = "/minimum/target"
+      paths = target : ["/minimum/" ++ [c] | c <- "abc"] -- 3 suggestions survive
+      pathsT = map T.pack paths
+      md = fixture [(p,p) | p <- paths]
+      corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
+      file = fst $ getSimilarLink $ T.pack target
+      refresh full minimum = refreshRankingsWith minimum 20 full md M.empty corpus pathsT >> readIfExists file
+  three <- refresh False 3
+  check "minimum 3, 3 suggestions: no fragment" (isJust three)
+  four <- refresh False 4
+  check "raising the minimum to 4 left a cached decision to publish" (isNothing four)
+  fullFour <- refresh True 4
+  check "full refresh disagrees with the warm one at minimum 4" (fullFour == four)
+  back <- refresh False 3
+  check "lowering the minimum to 3 left a cached decision not to publish" (back == three)
+  fullThree <- refresh True 3
+  check "full refresh disagrees with the warm one at minimum 3" (fullThree == three)
 
 -- A fragment is published only if enough suggestions survive the exclusions; and retired & restored as that changes.
 testPublishDecision :: IO ()

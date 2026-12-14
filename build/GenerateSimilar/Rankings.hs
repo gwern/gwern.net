@@ -1,4 +1,4 @@
-module GenerateSimilar.Rankings (refreshRankings) where
+module GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith) where
 
 import Control.Monad (forM, unless, when)
 import qualified Data.Binary as DB
@@ -33,25 +33,34 @@ snapshotPath = C.cacheDirectory </> "rankings.bin"
 -- but its target keys are still the only record of which fragments on disk are ours to retire. (They used to be dropped
 -- too: a target removed in the same refresh as a change of k kept its fragment forever.)
 -- Nothing is inferred from a file which does not decode, or which is in another format.
-readSnapshot :: IO (RankingSnapshot, [Path])
-readSnapshot = do
+-- Also returned: whether the file on disk was discarded. It must then be replaced by this refresh's snapshot even if that
+-- one is empty, or its owners would be retired again by every later refresh: deleting whatever had since been put at
+-- their paths by another owner. (The new snapshot was only written if it differed from the *substituted* empty one, so
+-- a change of k together with the removal of every target left the obsolete snapshot in place.)
+readSnapshot :: Int -> IO (RankingSnapshot, [Path], Bool)
+readSnapshot bestN = do
   exists <- doesFileExist snapshotPath
-  if not exists then return (empty, []) else do
+  if not exists then return (empty, [], False) else do
     parsed <- DB.decodeFileOrFail snapshotPath
     case parsed of
       Right snapshot@(v,k,_,rows) | v == snapshotFormat ->
-        if k == C.bestNEmbeddings then return (snapshot, [])
-        else printGreen "Rebuilding similarity snapshot for a new number of neighbors." >> return (empty, M.keys rows)
-      _ -> printGreen "Rebuilding incompatible similarity snapshot." >> return (empty, [])
- where empty = (snapshotFormat, C.bestNEmbeddings, M.empty, M.empty)
+        if k == bestN then return (snapshot, [], False)
+        else printGreen "Rebuilding similarity snapshot for a new number of neighbors." >> return (empty, M.keys rows, True)
+      _ -> printGreen "Rebuilding incompatible similarity snapshot." >> return (empty, [], True)
+ where empty = (snapshotFormat, bestN, M.empty, M.empty)
 
 -- 2: paths, stamps & the hashed metadata item are `Text` (#24); a format-1 snapshot is rebuilt from scratch.
 snapshotFormat :: Int
 snapshotFormat = 2
 
 refreshRankings :: Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
-refreshRankings rewriteAll md bdb corpus targets = GS.checkSimilarConfig `seq` do
-  (snapshot@(_,_,old,oldRows), formerOwners) <- readSnapshot
+refreshRankings = refreshRankingsWith C.minimumSuggestions C.bestNEmbeddings
+
+-- The 2 settings which decide what is published are parameters, so that a change of configuration can be tested:
+-- the minimum number of suggestions for a fragment, & the number of neighbors looked up.
+refreshRankingsWith :: Int -> Int -> Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
+refreshRankingsWith minimumSuggestions bestN rewriteAll md bdb corpus targets = GS.checkSimilarConfigWith minimumSuggestions bestN `seq` do
+  (snapshot@(_,_,old,oldRows), formerOwners, discarded) <- readSnapshot bestN
   let dirtyFile = snapshotPath ++ ".pending"
       protectedFile = snapshotPath ++ ".protected"
   interrupted <- doesFileExist dirtyFile
@@ -61,7 +70,7 @@ refreshRankings rewriteAll md bdb corpus targets = GS.checkSimilarConfig `seq` d
   let full = rewriteAll || interrupted
       ix = GS.embeddings2Index corpus
       current = if null uniqueTargets then M.empty else GS.corpusStamp ix
-      lookupOne = GS.incrementalLookups C.bestNEmbeddings ix old current
+      lookupOne = GS.incrementalLookups bestN ix old current
       outputPath = fst . getSimilarLink
       -- Old writers truncated after appending .html. Both spellings can share
       -- an existing file with another owner, even across the two schemes.
@@ -98,22 +107,23 @@ refreshRankings rewriteAll md bdb corpus targets = GS.checkSimilarConfig `seq` d
   writeAtomic dirtyFile known
   rows <- forM uniqueTargets $ \p -> do
     let prev = M.lookup p oldRows
-        hits = if full then GS.lookupPathK ix C.bestNEmbeddings p else lookupOne p (fst <$> prev)
+        hits = if full then GS.lookupPathK ix bestN p else lookupOne p (fst <$> prev)
         candidates = map fst $ filter ((< C.maxDistance) . snd) hits
         -- Everything the fragment, & the decision to publish one, depend on. The decision itself is the stamp's last
         -- character, so that a warm refresh need not re-derive it (it parses the target's abstract for its links).
-        inputs = GS.sha256 (CM.currentYear, p, M.lookup p md,
+        -- The minimum is an input of the decision: without it, a change of that setting left every cached decision stale.
+        inputs = GS.sha256 (minimumSuggestions, CM.currentYear, p, M.lookup p md,
                   [(h, M.lookup h current, title h, linked p h) | h <- candidates])
         decided = case snd <$> prev of
           Just s | not full, T.dropEnd 1 s == inputs -> Just (T.takeEnd 1 s == T.singleton '+')
           _ -> Nothing
-        renderable = fromMaybe (GS.similarFragmentWorthWriting md (linked p) p candidates) decided
+        renderable = fromMaybe (GS.similarFragmentWorthWritingWith minimumSuggestions md (linked p) p candidates) decided
         stamp = inputs <> T.singleton (if renderable then '+' else '-')
         file = outputPath p
     exists <- doesFileExist file
     when (full || (snd <$> prev) /= Just stamp || exists /= renderable) $
       if renderable then case candidates of
-        first : _ -> GS.writeOutMatchWithLinks md (linked p) (p, GS.seriateGreedy ix candidates first)
+        first : _ -> GS.writeOutMatchWithLinksMin minimumSuggestions md (linked p) (p, GS.seriateGreedy ix candidates first)
         [] -> return ()
       else when (exists && S.notMember file protected) (removeFile file)
     return (p, (hits,stamp))
@@ -121,8 +131,8 @@ refreshRankings rewriteAll md bdb corpus targets = GS.checkSimilarConfig `seq` d
   -- entire filename *after* appending .html; recover those names as well.
   let obsolete = S.unions (map aliases known) `S.difference` S.union currentFiles protected
   mapM_ removeExisting obsolete
-  let next = (snapshotFormat, C.bestNEmbeddings, current, M.fromList rows)
-  when (next /= snapshot) $ writeAtomic snapshotPath next
+  let next = (snapshotFormat, bestN, current, M.fromList rows)
+  when (discarded || next /= snapshot) $ writeAtomic snapshotPath next
   removeFile dirtyFile
 
 writeAtomic :: DB.Binary a => FilePath -> a -> IO ()
