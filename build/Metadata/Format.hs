@@ -117,13 +117,17 @@ cleanAbstractsHTMLTest = testInfixRewriteLoops C.htmlRewriteFixed cleanAbstracts
 
 -- run all necessary rewrites on a string to clean up malformation, inconsistent formatting, errors, convert to house style, etc
 cleanAbstractsHTML :: T.Text -> T.Text
-cleanAbstractsHTML = protectNativeHTMLAttributes ruleStrings (fixedPoint cleanAbstractsHTML')
+cleanAbstractsHTML = cleanAbstractsHTMLWith C.htmlRewriteRegexpBefore C.htmlRewriteFixed C.htmlRewriteRegexpAfter C.htmlAutolinkRegexps
+
+-- The pipeline, parameterized by its 4 rule lists (before-regexps, fixed strings, after-regexps, autolink regexps), so that
+-- `Test.rewriteListsUnordered` can check that reordering any one of them does not change the results.
+cleanAbstractsHTMLWith :: [(T.Text,T.Text)] -> [(T.Text,T.Text)] -> [(T.Text,T.Text)] -> [(T.Text,T.Text)] -> T.Text -> T.Text
+cleanAbstractsHTMLWith before fixed after autolink = protectNativeHTMLAttributes ruleStrings (fixedPoint cleanAbstractsHTML')
  where cleanAbstractsHTML' :: T.Text -> T.Text
-       cleanAbstractsHTML' = trim . mapHTMLTextOutsideLinks (sedMany C.htmlAutolinkRegexps) .
-                            htmlRegexRewrites C.htmlRewriteRegexpAfter .
-                            htmlFixedRewrites C.htmlRewriteFixed . htmlRegexRewrites C.htmlRewriteRegexpBefore
-       ruleStrings = concatMap (\(before, after) -> [before, after]) $
-         C.htmlRewriteRegexpBefore ++ C.htmlRewriteFixed ++ C.htmlRewriteRegexpAfter ++ C.htmlAutolinkRegexps
+       cleanAbstractsHTML' = trim . mapHTMLTextOutsideLinks (sedMany autolink) .
+                            htmlRegexRewrites after .
+                            htmlFixedRewrites fixed . htmlRegexRewrites before
+       ruleStrings = concatMap (\(b, a) -> [b, a]) $ before ++ fixed ++ after ++ autolink
 
 -- Fixed rules are applied in a canonical order, longest key first (ties: reverse-alphabetical), whatever their order
 -- in the config list: a rule whose key contains another rule's key is the more specific & must get the first chance

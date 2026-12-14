@@ -160,6 +160,17 @@ htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 
                        , ("Code is available at github.com/microsoft/SPACH.</p>", "Code is available at <a href=\"https://github.com/microsoft/SPACH\">github.com/microsoft/SPACH</a>.</p>")
                        , ("...biochemical programs (preconditioning)2,3,4. Under...", "...biochemical programs (preconditioning)<sup>2,3,4</sup>. Under...")
                        , ("or strokes (n = 7). Both presurgical and", "or strokes (<em>n</em> = 7). Both presurgical and")
+                       -- (the regex rules must give these whatever order they are listed in: `Test.rewriteListsUnordered`)
+                       , ("<p>It cost $1,000,000. Then it rose.</p>", "<p>It cost $1,000,000. Then it rose.</p>") -- '$1,000,000.' is not a citation list
+                       , ("<p>biochemical programs (preconditioning)2,3,4,5. Under stress</p>", "<p>biochemical programs (preconditioning)<sup>2,3,4,5</sup>. Under stress</p>")
+                       , ("<p>generation of 1024 x 1024 images</p>", "<p>generation of 1024×1024 images</p>")
+                       , ("<p>features of 16 x 16 px each</p>", "<p>features of 16×16px each</p>")
+                       , ("<p>both **bold** and *italic*, but 5 * 3 * 2 is arithmetic</p>", "<p>both <strong>bold</strong> and <em>italic</em>, but 5 * 3 * 2 is arithmetic</p>")
+                       , ("<p>(95% CI: .10-.28) in adults aged 39 to 73</p>", "<p>(95% CI: 0.10–0.28) in adults aged 39–73</p>")
+                       , ("<p>sold 1234567 or 12345678901 units, not 123456</p>", "<p>sold 1,234,567 or 12,345,678,901 units, not 123456</p>") -- exact digit-groups; 6 digits are left alone
+                       , ("<p>about 10^4 or 10^-4.5, ie. <span class=\"math inline\">\\(12^12\\)</span></p>", "<p>about 10<sup>4</sup> or 10<sup>−4.5</sup>, ie. 12<sup>12</sup></p>")
+                       , ("<p>a 12 percent rise (10.1x faster)</p>", "<p>a 12% rise (10.1× faster)</p>")
+                       , ("<p>the correlation (r=-.25) held</p>", "<p>the correlation (<em>r</em> = −0.25) held</p>")
                        ]
 
 -- Run only on prose text outside anchors. In particular, a trial number in an
@@ -189,8 +200,9 @@ htmlRewriteRegexpAfter = [
          , ("\\\\emph\\{([a-zA-Z0-9-]+)\\}", "<em>\\1</em>")
          , ("\\\\textit\\{([a-zA-Z0-9-]+)\\}", "<em>\\1</em>")
          -- rewrite *Markdown italics* to <em>HTML italics</em>, and strong/bold:
-         , ("(.*)\\*(.+)\\*(.*)", "\\1<em>\\2</em>\\3")
-         , ("(.*)\\*\\*(.+)\\*\\*(.*)", "\\1<strong>\\2</strong>\\3")
+         -- (the italics rule must not match the asterisks of `**bold**`, or the result depends on which rule runs first)
+         , ("(^|[^*])\\*([^* ]|[^* ][^*]*[^* ])\\*([^*]|$)", "\\1<em>\\2</em>\\3") -- (no space inside the asterisks: '5 * 3 * 2' is arithmetic)
+         , ("\\*\\*([^*]+)\\*\\*", "<strong>\\1</strong>")
          , ("<p>This paper was accepted by [A-Z][a-z]+ [A-Z][a-z]+, .*\\.</p>", "")
          , (" ### Author Declarations .*$", "")
          , (" ### Competing Interest Statement .*$", "")
@@ -201,26 +213,23 @@ htmlRewriteRegexpAfter = [
          -- Autolinking is separate: these substitutions must not run in
          -- attributes, code, or the visible contents of existing links.
          -- citations: eg '...biochemical programs (preconditioning)2,3,4. Under...'; we require 2 because 1 number is ambiguous & collides with chemistry/genetics.
-         , ("([a-z[:punct:]])([0-9]+,[0-9]+)\\.", "\\1<sup>\\2</sup>.")
-         , ("([a-z[:punct:]])([0-9]+,[0-9]+,[0-9]+)\\.", "\\1<sup>\\2</sup>.") -- '2,3,4.'
-         , ("([a-z[:punct:]])([0-9]+,[0-9]+,[0-9]+,[0-9]+)\\.", "\\1<sup>\\2</sup>.")
-         , ("([a-z[:punct:]])([0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+)\\.", "\\1<sup>\\2</sup>.")
-         , ("([a-z[:punct:]])([0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+)\\.", "\\1<sup>\\2</sup>.")
-         , ("([a-z[:punct:]])([0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+)\\.", "\\1<sup>\\2</sup>.")
+         -- (1 rule for any length of list, rather than 1 per length, where a shorter rule could superscript just the tail of a longer list;
+         -- & only after a letter or closing punctuation, never '$' or ',': '$1,000,000.' is not a citation.)
+         , ("([a-z)”’\"'?!;:>]|\\])([0-9]{1,3}(,[0-9]{1,3})+)\\.", "\\1<sup>\\2</sup>.") -- '2,3,4.' 
          , ("([0-9]) x ([0-9]+)\\(([0-9−-]+)\\)", "\\1 × \\2<sup>\\3</sup>") -- '~2.5 x 10(13)' → '~2.5 × 10<sup>13</sup>'
          -- common spelling error, 'a' → 'an':
          , (" a ([aeio][a-z]+)", " an \\1")
          -- - comma-separate at thousands for consistency:
          -- skip thousands, since clobbers citations like 'Herring 2009' (which turns into 'Herring 2,009')
-         , (" ([0-9]+)([0-9][0-9][0-9])([0-9][0-9][0-9])",                                   " \\1,\\2,\\3")         -- millions
-         , (" ([0-9]+)([0-9][0-9][0-9])([0-9][0-9][0-9])([0-9][0-9][0-9])",                  " \\1,\\2,\\3,\\4")     -- billions
-         , (" ([0-9]+)([0-9][0-9][0-9])([0-9][0-9][0-9])([0-9][0-9][0-9])([0-9][0-9][0-9])", " \\1,\\2,\\3,\\4,\\5") -- trillions
+         -- (each rule matches an exact number of digit-groups, so no rule can half-format a number which belongs to a longer rule)
+         , (" ([0-9]{1,3})([0-9]{3})([0-9]{3})([^0-9]|$)",                     " \\1,\\2,\\3\\4")         -- millions
+         , (" ([0-9]{1,3})([0-9]{3})([0-9]{3})([0-9]{3})([^0-9]|$)",           " \\1,\\2,\\3,\\4\\5")     -- billions
+         , (" ([0-9]{1,3})([0-9]{3})([0-9]{3})([0-9]{3})([0-9]{3})([^0-9]|$)", " \\1,\\2,\\3,\\4,\\5\\6") -- trillions
          , ("([0-9]+) ([0-9]+)",                                                             "\\1,\\2") -- '50 000' → '50,000'
-         , ("([0-9]+) percent([ [:punct:]])", "\\1%\\2") -- eg '$22,000 (46 percent) higher annual early-career wages than they would'
-         , ("\\(([0-9\\.]+)[xX] ", "(\\1× ") -- "we are faster (10.1x faster) than a competitor" → "we are faster (10.1× faster) than a competitor"
-         , ("\\(([0-9\\.]+)[xX],", "(\\1×,") -- "to more than 3,000x,"
-         , ("([0-9][0-9]+) [xX] ([0-9][0-9]+) ", "\\1×\\2") -- "high fidelity generation of 1024 x 1024 images" / "0.85 X 30 mEq/kg"
-         , ("([0-9][0-9]+) ?[xX] ?([0-9][0-9]+) ?px", "\\1×\\2px") --  "Alexnet performance for 16 x16 px features)."
+         , ("([0-9]+) percent([ [:punct:]]|$)", "\\1%\\2") -- eg '$22,000 (46 percent) higher annual early-career wages than they would'
+         , ("\\(([0-9\\.]+)[xX]([ ,)]|$)", "(\\1×\\2") -- "we are faster (10.1x faster) than a competitor" → "we are faster (10.1× faster) than a competitor"; "to more than 3,000x,"
+         , ("([0-9][0-9]+) [xX] ([0-9][0-9]+) ", "\\1×\\2 ") -- "high fidelity generation of 1024 x 1024 images" / "0.85 X 30 mEq/kg"
+         , ("([0-9][0-9]+) ?[xX×] ?([0-9][0-9]+) ?px", "\\1×\\2px") --  "Alexnet performance for 16 x16 px features)."
          , ("([0-9]+)[ -]fold", "\\1×")
          , ("([0-9]+)[ -]times", "\\1×")
          , ("([0-9]+)×[-–]-?([0-9]+)×", "\\1–\\2×") -- '5×-10×' → '5--10×'
@@ -235,14 +244,28 @@ htmlRewriteRegexpAfter = [
          , (" ([0-9]) h ", " \\1h ") -- hour abbreviation
          , ("aged ([0-9.]+) to ([0-9.]+)", "aged \\1–\\2") -- eg "aged 39 to 73" → "aged 39–73"
          , (" ([0-9.]+)-([0-9.]+)", " \\1–\\2") -- CI EN DASH: "CI: 0.10-0.28" → "CI: 0.10–0.28"
-         , (" \\.([0-9])", " 0.\\1") -- restore missing zero: "CI: .91-1.28" → "CI: 0.91-1.28"
-         , (" 0\\.([0-9.]+)-\\.([0-9.]+)", " 0.\\1–0.\\2") -- restore missing zero: "CI: 0.10-.28" → "CI: 0.10-0.28"
-         , (" \\.([0-9.]+)-\\.([0-9.]+)", " 0.\\1–0.\\2") -- restore missing zeros: "CI: .10-.28" → "CI: 0.10-0.28"
+         -- restore missing zero: "CI: .91-1.28" → "CI: 0.91-1.28", "CI: 0.10-.28" → "CI: 0.10-0.28", "CI: .10-.28" → "CI: 0.10-0.28"
+         -- (after a range dash/operator as well as a space, so both ends of a range are fixed whether or not the dash has been rewritten yet; 1 rule per preceding character because a replacement cannot say "\1 then '0'": "\10" is group 10)
+         , ("^\\.([0-9])", "0.\\1")
+         , (" \\.([0-9])", " 0.\\1")
+         , ("\\(\\.([0-9])", "(0.\\1")
+         , ("–\\.([0-9])", "–0.\\1")
+         , ("−\\.([0-9])", "−0.\\1")
+         , ("×\\.([0-9])", "×0.\\1")
+         , ("≤\\.([0-9])", "≤0.\\1")
+         , ("≥\\.([0-9])", "≥0.\\1")
+         , ("=\\.([0-9])", "=0.\\1")
+         , ("<\\.([0-9])", "<0.\\1")
+         , (">\\.([0-9])", ">0.\\1")
+         , ("~\\.([0-9])", "~0.\\1")
+         , ("-\\.([0-9])", "-0.\\1")
+         , ("&lt;\\.([0-9])", "&lt;0.\\1")
+         , ("&gt;\\.([0-9])", "&gt;0.\\1")
          , ("range: ([0-9%.]+) to ([0-9%.]+)", "range: \\1–\\2") -- eg. "range: 0.59 to 43.89"
          , ("between ([0-9%]+) and ([0-9]+)", "\\1–\\2") -- "range between 2 and 10" → "range 2–10"
          , ("([0-9%]) – ([0-9])", "\\1–\\2") -- space-separated en-dash ranges eg. "with a range of ~0.60 – 0.71 for height"
          , ("([0-9%]) – ([a-z])", "\\1—\\2") -- a number-alphabet en-dash is usually an em-dash eg. "a Fréchet Inception Distance (FID) of 10.59 – beating the baseline BigGAN model—at"
-         , ("([a-zA-Z]) – ([[:punct:]])", "\\1—\\2") -- en dash errors in WP abstracts: usually meant em-dash. eg. 'disc format – <a href="https://en.wikipedia.org/wiki/Universal_Media_Disc">Universal'
+         , ("([a-zA-Z]) – ([[:punct:]]|$)", "\\1—\\2") -- en dash errors in WP abstracts: usually meant em-dash. eg. 'disc format – <a href="https://en.wikipedia.org/wiki/Universal_Media_Disc">Universal'
          , ("([[:punct:]]) – ([a-zA-Z])", "\\1—\\2")
          , ("([a-zA-Z’]) – ([a-zA-Z])", "\\1—\\2") -- eg: "Aspects of General Intelligence – a Deep Phenotyping Approach"
          , ("([a-zA-Z’]) - ([a-zA-Z])", "\\1—\\2") -- spaced hyphens: also usually em dashes: "Towards personalized human AI interaction - adapting the behavior of AI agents"
@@ -252,8 +275,8 @@ htmlRewriteRegexpAfter = [
          , ("([0-9]) [x×X] 10[-–—]([0-9]+)", "\\1 × 10<sup>−\\2</sup>")
          , ("([0-9]) [x×X] 10\\([-–—]([0-9]+)\\)", "\\1 × 10<sup>−\\2</sup>")
          , ("<sup>-([0-9]+)</sup>", "<sup>−\\1</sup>") -- eg. '10<sup>-7</sup>', HYPHEN to MINUS SIGN
-         , ("([0-9]+)\\^([0-9\\.]+)", "\\1<sup>\\2</sup>") -- eg '(p<10^4)'
-         , ("([0-9]+)\\^[-−]([0-9\\.]+)", "\\1<sup>−\\2</sup>") -- eg '(p<10^-4)'
+         , ("([0-9]+)\\^([0-9]+(\\.[0-9]+)?)([^\\\\0-9]|$)", "\\1<sup>\\2</sup>\\4") -- eg '(p<10^4)'; but not inside TeX like '\(10^4\)', which has its own rule
+         , ("([0-9]+)\\^[-−]([0-9]+(\\.[0-9]+)?)([^\\\\0-9]|$)", "\\1<sup>−\\2</sup>\\4") -- eg '(p<10^-4)'
          , (" ([0-9]+)%-([0-9]+%) ", " \\1–\\2 ") -- " of 95%-99%" → " 95–99%"
          , (" ([0-9]+)-([0-9]+%) ", " \\1–\\2 ") -- " of 95-99%" → " 95–99%"
          , ("([0-9]) %", "\\1%")
@@ -262,7 +285,7 @@ htmlRewriteRegexpAfter = [
          , (" ([0-9][0-9]?[0-9]?) of ([0-9][0-9]?[0-9]?) ", " \\1⁄\\2 ")
          , ("([0-9]+) of ([0-9]+)", "\\1⁄\\2")
          , (" ([~.0-9]+)[xX]", " \\1×")
-         , ("=-\\.([.0-9]+)", " = -0.\\1")
+         , ("=-0?\\.([.0-9]+)", " = -0.\\1")
          , ("([0-9]*[02456789])th ", "\\1<sup>th</sup> ")
          , ("([0-9]*[1])st ",        "\\1<sup>st</sup> ")
          , ("([0-9]*[3])rd ",        "\\1<sup>rd</sup> ")
