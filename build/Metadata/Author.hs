@@ -45,7 +45,7 @@ import Data.Char (isLetter, toUpper)
 import Data.List (intersperse, sortOn)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (lookup, map, fromList, toList, unionWithKey, Map)
-import qualified Data.Text as T (find, head, init, intercalate, last, length, null, pack, singleton, splitAt, splitOn, takeWhile, words, Text, append, unpack)
+import qualified Data.Text as T (find, head, replace, init, intercalate, last, length, null, pack, singleton, splitAt, splitOn, takeWhile, words, Text, append, unpack)
 import Data.Maybe (isJust, isNothing, fromMaybe)
 import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pandoc(Pandoc), Block(Para), nullMeta)
 import Network.HTTP (urlEncode)
@@ -115,10 +115,13 @@ cleanAuthors = cleanAuthorsWith CA.cleanAuthorsRegexps CA.cleanAuthorsFixedRewri
 -- - the rules are applied repeatedly until nothing changes, so a rule whose input is produced by another rule gets it whichever
 --   is listed first (a single pass gave "Joel Hawksley," for "Joel Hawksley MSc" in 1 order & "Joel Hawksley" in another);
 -- - the fixed-string rules are applied longest-first, so " PhD,1" is tried before " PhD".
+-- Likewise " and " is turned into ", " beforehand: the initials rules look at the following word, and would take the "and" of
+-- "RAY LC and Jane Doe" for a surname ("RAY L. C., Jane Doe"). (The regexps must still run before the fixed strings in each
+-- pass: the "Smith, J.; Doe, A." rules need the semicolons which the fixed strings then replace.)
 -- A leading "By " is removed once, beforehand: it is not part of any name, and the initials rules (which need a preceding space)
 -- must see the same text whether or not a byline had it.
 cleanAuthorsWith :: [(T.Text,T.Text)] -> [(T.Text,T.Text)] -> T.Text -> T.Text
-cleanAuthorsWith regexps fixed = fixedPoint (trim . replaceMany (sortOn (\(before, _) -> (T.length before, before)) fixed) . sedMany regexps) . sed "^By " ""
+cleanAuthorsWith regexps fixed = fixedPoint (trim . replaceMany (sortOn (\(before, _) -> (T.length before, before)) fixed) . sedMany regexps) . T.replace " and " ", " . sed "^By " ""
 
 cleanAuthorsTest :: [(T.Text,T.Text,T.Text)]
 cleanAuthorsTest = testInfixRewriteLoops CA.cleanAuthorsFixedRewrites cleanAuthors

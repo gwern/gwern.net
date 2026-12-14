@@ -104,6 +104,10 @@ cleanAuthorsTestCases =
   , ("By UK Biobank", "UK Biobank")
   , ("Revive &\8203 Restore", "Revive &\8203 Restore") -- ZERO WIDTH SPACE protects a name from a rule
   , ("Meghan O'Rourke", "Meghan O’Rourke")
+  -- all-caps names are not initials, whatever follows them:
+  , ("John Smith, RAY LC, Jane Doe", "John Smith, RAY LC, Jane Doe")
+  , ("RAY LC and Jane Doe", "RAY LC, Jane Doe")
+  , ("John HAB Smith and LK Barnes", "John H. A. B. Smith, L. K. Barnes")
   ]
 
 cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(T.Text,T.Text)]
@@ -120,7 +124,7 @@ cleanAuthorsRegexps = [
   , (" ([A-Z])([A-Z]) ([A-Z]?[^A-Z ,])", " \\1. \\2. \\3")       -- " LK Barnes"   → " L. K. Barnes"; the next word must not be all-caps, or it is an acronym in an organization name & not initials: "AI OR DIE", "THE NEW YORK TIMES"
   , ("([A-Z]\\.)([A-Z]\\.) ([A-Za-z]+)", "\\1 \\2 \\3")               -- "A.B. Smith"   → "A. B. Smith"
   , ("([A-Z]\\.)([A-Z]\\.)([A-Z]\\.) ([A-Za-z]+)", "\\1 \\2 \\3 \\4") -- "C.A.B. Smith" → "C. A. B. Smith"
-  , (" ([A-Z])([A-Z])([A-Z]) ([A-Z]?[^A-Z ,])", " \\1. \\2. \\3. \\4") -- "John HAB Smith" → "John H. A. B. Smith" (likewise, not before an all-caps word)
+  , (" ([A-Z])([A-Z])([A-Z]) ([A-Z]?[^A-Z ,.])", " \\1. \\2. \\3. \\4") -- "John HAB Smith" → "John H. A. B. Smith" (likewise, not before an all-caps word; nor before an initial: 3 capitals followed by initials are a name or acronym, "RAY L. C.", not 3 more initials)
   , (" ([A-Z]\\.) ([A-Z]) ", " \\1 \\2. ")                            -- "John H. A Smith"  → "John H. A. Smith"
   , (" ([A-Z]) ([A-Z]\\.) ", " \\1. \\2 ")                            -- "John H A. Smith"  → "John H. A. Smith"
   , (" ([A-Z]) ", " \\1. ")                                             -- "John H Smith"   → "John H. Smith"
