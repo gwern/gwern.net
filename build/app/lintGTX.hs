@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 {- lintGTX: fast fail-early lint of the GTX annotation databases, run by `sync.sh` right after compiling (& before any build).
 
 The full `checkMetadata` takes ~20 minutes & a site build longer, so a GTX file broken by a hand edit, a `gwsed` or an
