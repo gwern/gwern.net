@@ -132,6 +132,18 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> do
   [me7, _, half7', auto7'] <- readAll
   equal "edits after the emptying" (Just ["b","c"], Just ["a","c"], 0) (tagsOf "/auto-only" half7', tagsOf "/me" me7, length auto7')
 
+  -- 8. an edit which is undone within the run rewrites nothing: not even a file whose records the normalizing writer would alter (blank date-added)
+  reset
+  TIO.writeFile "metadata/full.gtx" (T.unlines ["---", "/full", "Title", "", "2020", "", "", "a", "<p>Abstract.</p>"] <> record "/full-2" ["a"])
+  before8 <- mapM TIO.readFile files
+  calls8 <- newIORef []
+  run (scraper calls8 [] []) [("/full", "zz"), ("/full-2", "a"), ("/full", "-zz"), ("/me", "-a"), ("/me", "a")]
+  after8 <- mapM TIO.readFile files
+  equal "edits which cancel out leave every file byte-identical" before8 after8
+  run (scraper calls8 [] []) [("/full", "zz")]
+  [_, full8, _, _] <- readAll
+  equal "a real edit is still written" (Just ["a","zz"]) (tagsOf "/full" full8)
+
   -- 6. the ownership decision itself reports a miss, rather than guessing a file
   db <- readDatabases
   missed <- evaluate (isNothing (editKnown db "x" "/nowhere"))

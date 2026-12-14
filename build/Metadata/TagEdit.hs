@@ -20,23 +20,28 @@ import Utils (printGreen)
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
 type Annotator = Path -> IO (Either Failure (Path, MetadataItem))
 
--- me.gtx, full.gtx, half.gtx & auto.gtx, as last read or as edited since; whether each has been edited;
+-- me.gtx, full.gtx, half.gtx & auto.gtx, as last read or as edited since; whether each has been edited; each as last read;
 -- and, for links annotated in this run, the key each was stored under where that differs from the one asked for.
 data Databases = Databases { dbMe, dbFull, dbHalf, dbAuto :: MetadataList
                            , dirtyMe, dirtyFull, dirtyHalf, dirtyAuto :: Bool
+                           , readMe, readFull, readHalf, readAuto :: MetadataList
                            , storedKeys :: M.Map Path Path }
 
 readDatabases :: IO Databases
 readDatabases = do [me,full,half,auto] <- mapM readGTXFast ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]
-                   return (Databases me full half auto False False False False M.empty)
+                   return (Databases me full half auto False False False False me full half auto M.empty)
 
 -- half.gtx is written before auto.gtx: a promotion interrupted between the two leaves a duplicate (which the next
 -- metadata check removes from auto.gtx), never a lost annotation.
+--
+-- 'Edited' is not 'changed': a tag added & then removed in the same run leaves the records as they were read, and the
+-- normalizing writer must not then be run over the file (it would fill in blank dates, & re-serialize every other record).
+-- So an edited file is written only if its records now differ from those read. (Compared only for edited files.)
 writeDatabases :: Databases -> IO ()
-writeDatabases db = do when (dirtyMe db)   $ writeGTX "metadata/me.gtx"   (dbMe db)
-                       when (dirtyFull db) $ writeGTX "metadata/full.gtx" (dbFull db)
-                       when (dirtyHalf db) $ writeGTX "metadata/half.gtx" (dbHalf db)
-                       when (dirtyAuto db) $ writeGTX "metadata/auto.gtx" (dbAuto db)
+writeDatabases db = do when (dirtyMe db   && dbMe db   /= readMe db)   $ writeGTX "metadata/me.gtx"   (dbMe db)
+                       when (dirtyFull db && dbFull db /= readFull db) $ writeGTX "metadata/full.gtx" (dbFull db)
+                       when (dirtyHalf db && dbHalf db /= readHalf db) $ writeGTX "metadata/half.gtx" (dbHalf db)
+                       when (dirtyAuto db && dbAuto db /= readAuto db) $ writeGTX "metadata/auto.gtx" (dbAuto db)
 
 -- Apply (link, tag) edits in order; a tag prefixed with '-' is removed. The caller writes the result (`writeDatabases`).
 applyTagEdits :: Annotator -> Databases -> [(Path, T.Text)] -> IO Databases
