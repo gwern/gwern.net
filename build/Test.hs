@@ -63,7 +63,7 @@ import qualified Config.XOfTheDay (siteBlackList, quoteDBPath, siteDBPath)
 import qualified XOfTheDay as XOTD (readTTDB)
 import qualified Config.Inflation (bitcoinUSDExchangeRateHistory, inflationDollarLinkTestCases)
 import qualified Config.LinkID (linkIDOverrides, affiliationAnchors)
-import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
+import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, htmlRewriteOrderSamples, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
@@ -316,7 +316,7 @@ rewriteListsUnordered titlesT =
                                   (map fst Config.Tags.abbreviateTagTestCases ++ map fst Config.Tags.tagsLong2Short ++ map snd Config.Tags.tagsLong2Short))
   ]
   where
-        htmlCases = map fst Config.Metadata.Format.htmlRewriteTestCases
+        htmlCases = map fst Config.Metadata.Format.htmlRewriteTestCases ++ Config.Metadata.Format.htmlRewriteOrderSamples
         authorCases = map fst Config.Metadata.Author.cleanAuthorsTestCases ++ map fst Config.Metadata.Author.cleanAuthorsFixedRewrites
         -- pairwise: for each input a rule changes, every other rule must commute with it; whole-list: several orders must agree.
         check :: (Show rule, Show s, Eq s) => (rule -> s -> s) -> ([rule] -> s -> s) -> [rule] -> [s] -> [String]
