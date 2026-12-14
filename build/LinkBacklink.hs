@@ -23,7 +23,7 @@ module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSim
 import Data.List (sort)
 import qualified Data.Map.Strict as M (empty, filter, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
 import Data.Char (isSpace)
-import qualified Data.Text as T (all, count, drop, isInfixOf, splitOn, take, toLower, unpack, takeWhile, words, Text)
+import qualified Data.Text as T (pack, all, count, drop, isInfixOf, splitOn, take, toLower, unpack, takeWhile, words, Text)
 import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
 import ShowParser (parseAll, list, pair, string, ppValue, vText, vString, Value(List, Tuple))
 import Data.Text.IO as TIO (readFile, hPutStr)
@@ -90,7 +90,7 @@ writeBacklinksDB bldb = do
 
 -- return the raw FilePath of an x-link, and also the URL-encoded version safe to substitute into HTML:
 getXLink :: String -> Path -> (FilePath, -- raw on-disk relative link like 'metatata/.../foo.html'
-                                   FilePath) -- URL-encoded absolute like '/metadata'.../%...foo.html'
+                                   Path)     -- URL-encoded absolute like '/metadata'.../%...foo.html': a URL, for a `href` (computed only if asked for)
 getXLink linkType "" = error $ "LinkBacklink.getXLink: called on empty URL/path; this should never happen; `linkType` was: " ++ show linkType
 getXLink linkType u = let p' = T.unpack $ (if isPagePath u && linkType == "backlink" then T.takeWhile (/='#') else id) u
                           -- p' = (if head p == '/' then takeWhile (/='#') else id) p
@@ -101,8 +101,8 @@ getXLink linkType u = let p' = T.unpack $ (if isPagePath u && linkType == "backl
                           -- create the doubly-URL-escaped version which decodes to the singly-escaped on-disk version (eg. `/metadata/annotation/$LINKTYPE/%252Fdocs%252Frl%252Findex.html` is how it should be in the final HTML href, but on disk it's only `metadata/annotation/$LINKTYPE/%2Fdocs%2Frl%2Findex.html`)
                           -- NOTE: we append '.html' to remove the ambiguity over whether `/metadata/annotation/%2Ffoo.pdf` is a PDF file, or a HTML snippet about a PDF file. This ensures that the MIME type is set to HTML etc. We could probably get away without it and ignore MIME types but meh.
                           link' = linkBase ++ urlEncode (concatMap (\t -> if t `elem` ['/', ':', '=', '?', '%', '&', '#', '(', ')', '+'] then urlEncode [t] else [t]) (p'++".html"))
-                      in (tail linkRaw,link')
-getXLinkExists :: String -> Path -> IO (FilePath,FilePath)
+                      in (tail linkRaw, T.pack link') -- OK: the URL is assembled by `urlEncode` (a `String` function); converted here, once, at construction
+getXLinkExists :: String -> Path -> IO (FilePath,Path)
 getXLinkExists linkType "" = error $ "LinkBacklink.getXLinkExists: called on empty URL/path; this should never happen; `linkType` was: " ++ show linkType
 getXLinkExists linkType p  = do C.cd
                                 let x@(linkRaw,_) = getXLink linkType p
@@ -112,14 +112,14 @@ getXLinkExists linkType p  = do C.cd
 
 -- convert a URL to the local path of its annotation (which may not exist because it hasn't been written yet so no need to do IO to check disk), eg. 'https://www.biology.ualberta.ca/locke.hp/dougandbill.htm' → 'metadata/annotation/https%3A%2F%2Fwww2.biology.ualberta.ca%2Flocke.hp%2Fdougandbill.htm.html'
 getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink :: Path -> (FilePath, -- on-disk
-                                                                               FilePath) -- URL-escaped
+                                                                               Path)     -- URL-escaped
 getAnnotationLink = getXLink ""
 getBackLink       = getXLink "backlink"
 getLinkBibLink    = getXLink "link-bibliography"
 getSimilarLink    = getXLink "similar"
 
 -- IO versions which check for existence on-disk: `("","")` means False/non-existence
-getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: Path -> IO (FilePath,FilePath)
+getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: Path -> IO (FilePath,Path)
 getAnnotationLinkCheck = getXLinkExists ""
 getBackLinkCheck       = getXLinkExists "backlink"
 getLinkBibLinkCheck    = getXLinkExists "link-bibliography"

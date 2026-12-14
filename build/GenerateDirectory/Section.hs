@@ -15,12 +15,12 @@ type SectionIDs = M.Map Path T.Text
 -- Keep its first entry before sorting/partitioning, rather than rendering it twice.
 -- Preserve the first available bibliography if the first alias has none; two
 -- nonempty alternatives retain the first. Do not merge or replace metadata.
-uniqueDirectoryEntries :: [(Path, a, FilePath)] -> [(Path, a, FilePath)]
+uniqueDirectoryEntries :: [(Path, a, Path)] -> [(Path, a, Path)] -- (URL, metadata, URL of its link-bibliography fragment or "")
 uniqueDirectoryEntries entries =
   [(url, metadata, M.findWithDefault bibliography url bibliographies)
   | (url, metadata, bibliography) <- nubOrdOn (\(url, _, _) -> url) entries]
   where
-    bibliographies = M.fromListWith (\new old -> if null old then new else old)
+    bibliographies = M.fromListWith (\new old -> if T.null old then new else old)
       [(url, bibliography) | (url, _, bibliography) <- entries]
 
 -- Allocate only generated directory headings, in their final document order.

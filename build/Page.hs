@@ -10,7 +10,7 @@ import Data.Char (toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup)
 import Data.Maybe (isNothing, fromMaybe)
-import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip, Text, intercalate)
+import qualified Data.Text as T (null, append, filter, isInfixOf, pack, unpack, length, strip, Text, intercalate)
 import Network.HTTP (urlEncode)
 import System.Directory (doesFileExist)
 import System.IO.Unsafe (unsafePerformIO)
@@ -187,10 +187,10 @@ fieldsTagPlain m = field "tags-plain" $ \item -> do
 
 -- should backlinks be in the metadata? We skip backlinks for newsletters & indexes (excluded from the backlink generation process as well) due to lack of any value of looking for backlinks to hose.
 -- HACK: uses unsafePerformIO. Not sure how to check up front without IO... Read the backlinks DB and thread it all the way through `postCtx`, and `main`?
-check :: (String -> Bool) -> (T.Text -> IO (String, String)) -> Item a -> Bool
+check :: (String -> Bool) -> (T.Text -> IO (FilePath, T.Text)) -> Item a -> Bool
 check filterfunc checkfunc i = unsafePerformIO $ do let p = pageIdentifierToPath i
                                                     (_,path) <- checkfunc (T.pack p)
-                                                    return $ path /= "" && filterfunc p
+                                                    return $ not (T.null path) && filterfunc p
 notNewsletterOrIndex :: String -> Bool
 notNewsletterOrIndex p = not ("newsletter/" `isInfixOf` p || "index" `isSuffixOf` p)
 

@@ -714,7 +714,8 @@ wasAnnotated x = error $ "LinkMetadata.wasAnnotated: tried to get annotation sta
 isAnnotatedInline :: Inline -> Bool
 isAnnotatedInline x = any (`hasClass` x) C.positiveAnnotationClasses
 
-generateAnnotationBlock :: Metadata -> ArchiveMetadata -> SizeDB -> (Path, Maybe MetadataItem) -> FilePath -> FilePath -> FilePath -> [Block]
+-- (`blp`, `slp` & `lb` are the URLs of the backlinks, similar-links & link-bibliography fragments; "" if there is none)
+generateAnnotationBlock :: Metadata -> ArchiveMetadata -> SizeDB -> (Path, Maybe MetadataItem) -> Path -> Path -> Path -> [Block]
 generateAnnotationBlock md am sdb (f, ann) blp slp lb =
   case ann of
      Nothing                 -> nonAnnotatedLink
@@ -736,13 +737,13 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
                                                  if T.length dt' > 4 then [("title",dt')] else []) -- don't set a redundant title
                                            [Str (T.take 4 dt')]]
            tags = if null ts then [] else [tagsToLinksSpan ts]
-           backlink = if blp=="" then [] else (if null tags then [] else [Str ";", Space]) ++  [Span ("", ["backlinks"], []) [Link ("",["aux-links", "link-page", "id-not", "backlinks"],[]) [Str "backlinks"] (T.pack blp, "Reverse citations for this page.")]]
+           backlink = if blp=="" then [] else (if null tags then [] else [Str ";", Space]) ++  [Span ("", ["backlinks"], []) [Link ("",["aux-links", "link-page", "id-not", "backlinks"],[]) [Str "backlinks"] (blp, "Reverse citations for this page.")]]
            similarlinkPadding = if (blp=="" && null tags) || lb=="" then [] else [Str ";", Space]
            similarlink =  if slp=="" then [] else
-                            similarlinkPadding++[Span ("", ["similars"], []) [Link ("",["aux-links", "link-page", "id-not", "similars"],[]) [Str "similar"] (T.pack slp, "Similar links for this link (by text embedding).")]]
+                            similarlinkPadding++[Span ("", ["similars"], []) [Link ("",["aux-links", "link-page", "id-not", "similars"],[]) [Str "similar"] (slp, "Similar links for this link (by text embedding).")]]
            linkBibliography = if lb=="" then [] else (if blp=="" && slp=="" && null tags then []
                                                        else [Str ";", Space]) ++ [Span ("", ["link-bibliography"], [])
-                                                                                   [Link ("",["aux-links", "link-page", "id-not", "link-bibliography"],[]) [Str "bibliography"] (T.pack lb, "Link-bibliography for this annotation (list of references/sources/links it cites).")]]
+                                                                                   [Link ("",["aux-links", "link-page", "id-not", "link-bibliography"],[]) [Str "bibliography"] (lb, "Link-bibliography for this annotation (list of references/sources/links it cites).")]]
            doi = kvDOI kvs
            values = if doi=="" then [] else [("doi",processDOI doi)]
            link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK: force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
@@ -762,11 +763,11 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
          , linkBibliography]) ++
          (if T.null abst then []
                   else [BlockQuote [RawBlock (Format "html") (rewriteAnchors f abst' `T.append`
-                                                   if (blp++slp++lb)=="" then ""
+                                                   if T.null blp && T.null slp && T.null lb then ""
                                                    else
-                                                        (if blp=="" then "" else "<div class=\"backlinks-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidBacklinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack blp `T.append` "\"><strong>Backlinks</strong>:</a></p>\n</div>") `T.append`
-                                                         (if slp=="" then "" else "<div class=\"similars-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidSimilarLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack slp `T.append` "\"><strong>Similar Links:</strong></a></p>\n</div>") `T.append`
-                                                          (if lb=="" then "" else "<div class=\"link-bibliography-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidLinkBibLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` T.pack lb `T.append` "\"><strong>Bibliography:</strong></a></p>\n</div>")
+                                                        (if blp=="" then "" else "<div class=\"backlinks-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidBacklinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` blp `T.append` "\"><strong>Backlinks</strong>:</a></p>\n</div>") `T.append`
+                                                         (if slp=="" then "" else "<div class=\"similars-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidSimilarLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` slp `T.append` "\"><strong>Similar Links:</strong></a></p>\n</div>") `T.append`
+                                                          (if lb=="" then "" else "<div class=\"link-bibliography-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidLinkBibLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` lb `T.append` "\"><strong>Bibliography:</strong></a></p>\n</div>")
                                                               )]
                        ]) ++
                 generateFileTransclusionBlock am (f, x)

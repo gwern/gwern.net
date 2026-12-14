@@ -101,11 +101,11 @@ generateDirectory :: Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.Li
 generateDirectory = generateDirectoryWith getLinkBibLinkCheck
 
 -- Inject the bibliography lookup so fixtures can run outside the site's ~/wiki root.
-generateDirectoryWith :: (Path -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
+generateDirectoryWith :: (Path -> IO (FilePath, Path)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
 generateDirectoryWith lookupBib newestp am md ldb sortDB edb =
   generateDirectoryIndexed lookupBib newestp am md ldb sortDB (GS.prepareSeriation edb)
 
-generateDirectoryIndexed :: (Path -> IO (FilePath, FilePath)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> [FilePath] -> FilePath -> IO ()
+generateDirectoryIndexed :: (Path -> IO (FilePath, Path)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> [FilePath] -> FilePath -> IO ()
 generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir'' = do
 
   -- remove the tag for *this* directory; it is redundant to display 'cat/psychology/drug/catnip' on every doc/link inside '/doc/cat/psychology/drug/catnip/index.md', after all.
@@ -209,7 +209,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
                             else if essayp then [Div ("manual-annotation", ["abstract-small", "abstract-tag-directory"], []) [Para [Link ("", ["include-annotation", "include-strict"], []) [Str "[essay on this tag topic]"] (T.pack ("/" ++ tagBase), T.pack ("Transclude link for " ++ dir'' ++ " annotation of essay on this topic."))]]]
                                  else []
 
-  let linkBibList = generateLinkBibliographyItems $ filter (\(_,(_,_,_,_,_,_,_),lb) -> not (null lb)) links
+  let linkBibList = generateLinkBibliographyItems $ filter (\(_,(_,_,_,_,_,_,_),lb) -> not (T.null lb)) links
 
   let body = abstract ++
 
@@ -275,10 +275,10 @@ filterDbNewest selfN annotationN linkN md = let -- ml = M.toList md
                                                               M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfixT` ["Gwern", "gwern"])) md
                                              in M.fromList $ selfs ++ annotations ++ links
 
-generateLinkBibliographyItems :: [(Path,MetadataItem,FilePath)] -> [Block]
+generateLinkBibliographyItems :: [(Path,MetadataItem,Path)] -> [Block]
 generateLinkBibliographyItems [] = []
 generateLinkBibliographyItems items = [OrderedList (1, DefaultStyle, DefaultDelim) $ map generateLinkBibliographyItem items]
-generateLinkBibliographyItem  :: (Path,MetadataItem,FilePath) -> [Block]
+generateLinkBibliographyItem  :: (Path,MetadataItem,Path) -> [Block]
 generateLinkBibliographyItem x@(_,(_,_,_,_,_,_,_),"") = error $ "generateDirectory.hs.generateLinkBibliographyItem asked to generate a link-bib entry for an item passed to it with no link-bib file defined! This should never happen. Data: " ++ show x
 generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
   let f'
@@ -294,7 +294,7 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
     let
         link = if t=="" then Link nullAttr [Code nullAttr f'] (f, "") : author
                else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (f, "") : author
-    in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (T.pack lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
+    in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
 
 generateYAMLHeader :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> String -> String -> (Int,Int,Int) -> String -> String -> String -> String
 generateYAMLHeader current parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
@@ -325,7 +325,7 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
         directoryType :: String
         directoryType = if "doc/" `isPrefixOf` current then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.
 
-listFiles :: (Path -> IO (FilePath, FilePath)) -> Metadata -> [FilePath] -> IO [(Path,MetadataItem,FilePath)]
+listFiles :: (Path -> IO (FilePath, Path)) -> Metadata -> [FilePath] -> IO [(Path,MetadataItem,Path)]
 listFiles linkBibLookup m direntries' = do
                    files <- filterM (doesFileExist . tail) direntries'
                    let files'          = (sort . filter (\f -> not $ anySuffix f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (dropSuffixS ".md") . filter ('#' `notElem`)) files
@@ -340,7 +340,7 @@ listFiles linkBibLookup m direntries' = do
 -- tags are only in "doc/*", so "haskell/" etc. is out. Tags drop the doc/ prefix, and we want to avoid
 -- the actual files inside the current directory, because they'll be covered by the `listFiles` version, of course.
 -- Only immediate files are covered there; sibling prefixes and explicitly tagged descendants must remain.
-listTagged :: (Path -> IO (FilePath, FilePath)) -> Bool -> Metadata -> FilePath -> IO [(Path,MetadataItem,FilePath)]
+listTagged :: (Path -> IO (FilePath, Path)) -> Bool -> Metadata -> FilePath -> IO [(Path,MetadataItem,Path)]
 listTagged linkBibLookup newestp m dir = if not ("doc/" `isPrefixOf` dir) then return [] else
                    let dirTag = T.pack (deleteS "doc/" dir)
                        ownDirectory = "/" ++ dir in
@@ -355,7 +355,7 @@ listTagged linkBibLookup newestp m dir = if not ("doc/" `isPrefixOf` dir) then r
     truncateAnchors :: Path -> Path
     truncateAnchors str = if T.any (=='.') str then str else T.takeWhile (/='#') str
 
-getDatesModified :: [(Path,MetadataItem,FilePath)] -> [String]
+getDatesModified :: [(Path,MetadataItem,Path)] -> [String]
 getDatesModified [] = ["N/A"]
 getDatesModified items = let results = filter (not . null) $ map (\(_,(_,_,_,date',_,_,_),_) -> T.unpack date') items
                          in if null results then getDatesModified [] else results
