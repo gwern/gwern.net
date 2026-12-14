@@ -29,14 +29,14 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
       self = ["#notes", "/x/foo#notes.1", "foo", "./foo", "../x/foo", "?v=2",
               "https://gwern.net/x/foo", "//gwern.net/x/foo#notes", "http://gwern.net:80/x/foo"]
       other = ["/x/foobar", "/x/foo/bar", "/x/file.pdf#part", "https://gwern.net.example/x/foo"]
-      parser = Bib.isEssaySelfLink (Bib.essayReference page)
+      parser = Bib.isEssaySelfLink (Bib.essayReference (T.pack page)) . T.pack
       assert ok msg = unless ok (fail msg)
       checkFile path wanted = doesFileExist path >>= \v -> assert (v == wanted) path
   forM_ self $ \u -> assert (parser u) ("self: " ++ u)
   forM_ other $ \u -> assert (not (parser u)) ("distinct: " ++ u)
   forM_ ["/file.pdf#one", "https://example.org/foo"] $ \u ->
-    assert (not (Bib.isEssaySelfLink (Bib.essayReference u) (takeWhile (/= '#') u ++ "#two"))) u
-  assert (Bib.essaySourcePath "https://gwern.net/x/café#section" == "x/café.md") "Unicode source"
+    assert (not (Bib.isEssaySelfLink (Bib.essayReference (T.pack u)) (T.pack (takeWhile (/= '#') u ++ "#two")))) u
+  assert (Bib.essaySourcePath (T.pack "https://gwern.net/x/café#section") == "x/café.md") "Unicode source"
   createDirectoryIfMissing True (takeDirectory source)
   writeFile source $ unlines ["[a](/x/foobar) [b](foo/bar) [c](/x/file.pdf#part)",
                               "[s](./foo#notes) [s](https://gwern.net/x/foo#one)"]

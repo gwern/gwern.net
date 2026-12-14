@@ -19,8 +19,8 @@ processLint :: FilePath -> T.Text -> T.Text
 processLint f x = do let parsed = runPure $ readMarkdown def{readerExtensions=markdownExtensions} x
                      case parsed of
                       Right x' -> let matches = lineCheck x' in
-                        if not (null matches) then T.pack $ unlines $ map (\b -> f++": " ++ show b) matches else T.empty
-                      Left err -> "Could not parse: " `T.append` T.pack f `T.append` T.pack (show err)
+                        if not (null matches) then T.pack $ unlines $ map (\b -> f++": " ++ show b) matches else T.empty -- OK: file name & `show`n blocks, for the report
+                      Left err -> "Could not parse: " `T.append` T.pack f `T.append` T.pack (show err) -- OK: a file name & `show`n error, for the message
 
 lineCheck :: Pandoc -> [Block]
 lineCheck = queryWith clean . topDown longCodeLines

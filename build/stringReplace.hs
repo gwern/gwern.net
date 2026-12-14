@@ -30,7 +30,7 @@ main = do (original:new:file) <- getArgs
           files <- if null file then fmap (nubOrd . lines) getContents else return file
           cores <- getNumCapabilities
           setNumCapabilities ((cores - 1) `max` 1)
-          Par.mapM_ (replace (T.pack original) (T.pack new)) files
+          Par.mapM_ (replace (T.pack original) (T.pack new)) files -- OK: CLI arguments
 
 replace :: T.Text -> T.Text -> FilePath -> IO ()
 replace "" _ _ = error "First argument to `replace` was an empty string, which is meaningless."

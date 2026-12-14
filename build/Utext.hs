@@ -222,12 +222,12 @@ rawMarkdown2Utext t = renderParsed pandocToUtext t (parseMarkdown t)
 
 parseMarkdown :: Text -> Either Text Pandoc
 parseMarkdown t = case runPure (readMarkdown markdownOpts t) of
-  Left err  -> Left (T.pack (show err))
+  Left err  -> Left (T.pack (show err)) -- OK: `show`n parse error
   Right doc -> Right doc
 
 parseHtml :: Text -> Either Text Pandoc
 parseHtml t = case runPure (readHtml def t) of
-  Left err  -> Left (T.pack (show err))
+  Left err  -> Left (T.pack (show err)) -- OK: `show`n parse error
   Right doc -> Right doc
 
 -- | Parse an HTML fragment and return its top-level blocks.
@@ -292,13 +292,13 @@ inlineMathToUtext _ x = return x
 latexToUtextViaScript :: Text -> IO Text
 latexToUtextViaScript tex = do
   (exitCode, stdout, stderr) <- readProcessWithExitCode
-    "python3" ["static/build/latex2unicode.py", T.unpack tex] ""
+    "python3" ["static/build/latex2unicode.py", T.unpack tex] "" -- OK: process argument
   case exitCode of
     ExitFailure code -> error $
       "Utext: latex2unicode.py failed (exit " ++ show code ++ ") on input "
       ++ show (T.take C.traceLimit tex) ++ ": " ++ stderr
     ExitSuccess -> do
-      let html = T.strip (T.pack stdout)
+      let html = T.strip (T.pack stdout) -- OK: process output
       -- latex2unicode.py returns HTML with <em>, <sup>, <sub>, <span>, etc.
       -- Parse it as HTML, then render the resulting AST to Utext.
       -- If parsing fails, that's a bug in the script output → fatal error.
@@ -325,7 +325,7 @@ renderBlock s (Header _ _ inlines)   = [renderInlines (s { C.sBold = True }) inl
 renderBlock s (BlockQuote blocks)    = [T.intercalate "\n" $ map ("  " <>) $ T.lines $ renderBlocks s blocks]
 renderBlock s (BulletList items)     = map (\item -> "• " <> renderBlocks s item) items
 -- NOTE: ignores Pandoc's start number / style / delimiter metadata.
-renderBlock s (OrderedList _ items)  = zipWith (\n item -> T.pack (show n) <> ". " <> renderBlocks s item)
+renderBlock s (OrderedList _ items)  = zipWith (\n item -> T.pack (show n) <> ". " <> renderBlocks s item) -- OK: `show`n number
                                               [(1 :: Int) ..] items
 renderBlock _ (CodeBlock _ code)     = [T.map codeMono code]
 renderBlock _ HorizontalRule         = ["———"]
@@ -715,7 +715,7 @@ charToScript table fallbackPrefix c = case M.lookup c table of
   Nothing
     | isAsciiUpper c -> case M.lookup (toLower c) table of
         Just c' -> T.singleton c'
-        Nothing -> T.pack [fallbackPrefix, c]
+        Nothing -> T.pack [fallbackPrefix, c] -- OK: 2 characters
     | c == ' '       -> " "
     | otherwise      -> T.singleton c
 

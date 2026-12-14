@@ -18,7 +18,6 @@ module LinkBibliography (writeBibliographies, isEssaySelfLink, essayReference, e
 -- link in the page metadata block, paired with the backlinks.
 
 import Control.Monad (guard, when)
-import Data.List (isPrefixOf)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromListWith, toList, lookup, keys)
 import Data.Maybe (isJust, isNothing)
@@ -26,7 +25,7 @@ import Data.Char (toLower)
 import Network.URI (URI(..), URIAuth(..), escapeURIString, isUnescapedInURI, parseURIReference, relativeTo)
 
 import Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (any, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
+import qualified Data.Text as T (toLower, take, stripPrefix, dropWhile, drop, any, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
 import System.Directory (doesFileExist, getModificationTime, removeFile)
 import Control.Monad.Parallel as Par (mapM_)
 
@@ -60,9 +59,9 @@ writeBibliographies rebuild am md = Par.mapM_ writeOwner $ M.toList owners
 siteURI :: URI
 siteURI = URI "https:" (Just (URIAuth "" "gwern.net" "")) "/" "" ""
 
-localReference :: URI -> String -> Maybe URI
+localReference :: URI -> T.Text -> Maybe URI
 localReference base raw = do
-  reference <- parseURIReference (escapeURIString (\c -> c == '%' || isUnescapedInURI c) raw)
+  reference <- parseURIReference (escapeURIString (\c -> c == '%' || isUnescapedInURI c) (T.unpack raw)) -- OK: `Network.URI` escapes & parses a `String`
   let url = reference `relativeTo` base
       scheme = map toLower (uriScheme url)
   authority <- uriAuthority url
@@ -70,14 +69,14 @@ localReference base raw = do
          (scheme, uriPort authority) `elem` [("http:", ""), ("http:", ":80"), ("https:", ""), ("https:", ":443")])
   return url
 
-essayReference :: String -> Maybe URI
+essayReference :: T.Text -> Maybe URI
 essayReference path = do
-  guard ("/" `isPrefixOf` path || any (\s -> s `isPrefixOf` map toLower (take 8 path)) ["http://", "https://"])
+  guard ("/" `T.isPrefixOf` path || any (`T.isPrefixOf` T.toLower (T.take 8 path)) ["http://", "https://"])
   url <- localReference siteURI path
   guard (isPagePath (uriPathT url))
   return url
 
-isEssaySelfLink :: Maybe URI -> String -> Bool
+isEssaySelfLink :: Maybe URI -> T.Text -> Bool
 isEssaySelfLink Nothing _ = False
 isEssaySelfLink (Just base) raw = (uriPath <$> localReference base raw) == Just (uriPath base)
 
@@ -85,14 +84,14 @@ writeLinkBibliographyFragment :: Bool -> ArchiveMetadata -> Metadata -> Path -> 
 writeLinkBibliographyFragment rebuild am md path file = do
   exists <- doesFileExist file
   let removeStale = when exists $ removeFile file
-      essay = essayReference (T.unpack path)
+      essay = essayReference path
   case M.lookup path md of
     Nothing -> return ()
     Just (_,_,_,_,_,_,abstract)
       | T.null abstract && (isNothing essay || T.any (=='#') path) -> removeStale
       | otherwise -> do
           let source = case essay of
-                Just _ -> essaySourcePath (T.unpack path)
+                Just _ -> essaySourcePath path
                 Nothing -> fst (getAnnotationLink path)
           sourceExists <- doesFileExist source
           if isJust essay && not sourceExists then
@@ -105,7 +104,7 @@ writeLinkBibliographyFragment rebuild am md path file = do
                 Just base -> extractLinksFromPage base source
                 Nothing -> return $ nubOrd $
                              extractLinkIDsWith (const True) path $ toPandoc abstract
-              let links = filter (\(l,_) -> not (isEssaySelfLink essay (T.unpack l) || isInflationURL l)) linksRaw
+              let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw
                   qualifies = length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links)
                               >= C.mininumLinkBibliographyFragment
               if qualifies then renderBibliography am md path file links else removeStale
@@ -173,12 +172,12 @@ generateLinkBibliographyItem am pathParent _ (f,ident,mi) =
 -- TODO: refactor out to Query?
 -- The public URI parser escapes non-ASCII characters. Read Markdown using
 -- its source spelling, which can itself contain Unicode or percent signs.
-essaySourcePath :: String -> FilePath
-essaySourcePath path = takeWhile (\c -> c /= '?' && c /= '#') local ++ ".md"
-  where local = case dropWhile (/= '/') path of
-                  '/':'/':authority -> drop 1 (dropWhile (/= '/') authority)
-                  '/':rest -> rest
-                  _ -> error ("Expected a local essay URL: " ++ path)
+essaySourcePath :: T.Text -> FilePath
+essaySourcePath path = T.unpack (T.takeWhile (\c -> c /= '?' && c /= '#') local <> ".md") -- OK: a file
+  where fromSlash = T.dropWhile (/= '/') path
+        local | Just authority <- T.stripPrefix "//" fromSlash = T.drop 1 (T.dropWhile (/= '/') authority)
+              | Just rest      <- T.stripPrefix "/"  fromSlash = rest
+              | otherwise = errorT ("Expected a local essay URL: " <> path)
 
 extractLinksFromPage :: URI -> FilePath -> IO [(Path,T.Text)]
 extractLinksFromPage base path = do
@@ -186,14 +185,14 @@ extractLinksFromPage base path = do
   case runPure $ readMarkdown def{readerExtensions=markdownExtensions} markdown of
     Left err -> fail ("Cannot parse bibliography source " ++ path ++ ": " ++ show err)
     Right doc -> return $ nubOrd
-      [(T.pack (localize raw), ident) | (url,ident) <- extractLinkIDsWith (const True) (T.pack path) doc,
-                                       let raw = T.unpack url, not (null raw || "#" `isPrefixOf` raw)]
+      [(localize raw, ident) | (raw,ident) <- extractLinkIDsWith (const True) (T.pack path) doc, -- OK: a file name, as the page's path
+                               not (T.null raw || "#" `T.isPrefixOf` raw)]
  where
   -- A relative link must retain the essay's base when transcluded elsewhere.
-  localize raw | "/" `isPrefixOf` raw && not ("//" `isPrefixOf` raw) = raw
+  localize raw | "/" `T.isPrefixOf` raw && not ("//" `T.isPrefixOf` raw) = raw
                | otherwise = case localReference base raw of
                    Nothing -> raw
-                   Just url -> uriPath url ++ uriQuery url ++ uriFragment url
+                   Just url -> T.pack (uriPath url ++ uriQuery url ++ uriFragment url) -- OK: `Network.URI` components
 
 linksToAnnotations :: Metadata -> Path -> [(Path,T.Text)] -- (URL, hash)
                    -> [(Path,T.Text,MetadataItem)] -- (URL, hash ID of its actual use within the parent, annotation)

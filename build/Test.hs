@@ -12,7 +12,6 @@ import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
-import Text.Read (readMaybe)
 import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
@@ -20,13 +19,13 @@ import Text.Regex (Regex)
 import Control.Exception (try, SomeException)
 
 import Text.Pandoc (Inline(Link, Span, Str, Note), Block(Div, Para, BlockQuote, BulletList), Pandoc(Pandoc), nullMeta, nullAttr, topDown)
-import Network.URI (parseURIReference, uriPath, uriScheme)
+import Network.URI (uriPath, uriScheme)
 
 import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML, cleanAbstractsHTMLWith, htmlFixedRewrites,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (tshow, redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
+import Utils (parseURIReferenceT, readMaybeT, tshow, redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
 import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
@@ -187,7 +186,7 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length $ isUniqueAll Config.Tags.tagsLong2Short, length $ isUniqueKeys Config.Tags.wholeTagRewritesRegexes, length $ isUniqueKeys Config.Tags.tagsShort2LongRewrites, length $ isCycleLess Config.Tags.tagsShort2LongRewrites, length $ isUniqueKeys Config.Tags.shortTagTestSuite
               , length $ ensure "Test.Config.Tags.tagsLong2Short" "isLower" (T.all Data.Char.isLower . T.filter Data.Char.isAlpha . fst) Config.Tags.tagsLong2Short
               , length $ isUniqueKeys Config.Typography.titleCaseTestCases
-              , length $ isUniqueList $ T.unpack Config.Typography.lowercaseUnicode
+              , length $ isUniqueList $ T.unpack Config.Typography.lowercaseUnicode -- OK: the characters, as a list
               , completionMapConfigTest "completionMap" Config.Typography.completionMap
               , completionMapConfigTest "essayCompletionMap" Config.Typography.essayCompletionMap
               , completionMapConfigTest "confidenceMap" Config.Typography.confidenceMap
@@ -199,10 +198,10 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length $ isUniqueKeys Config.Misc.arxivAbstractRegexps
               , length $ isUniqueKeys Config.Misc.arxivAbstractFixedRewrites
               , length $ isUniqueKeys Config.Inflation.bitcoinUSDExchangeRateHistory, length $ isUniqueAll Config.Inflation.inflationDollarLinkTestCases
-              , length $ ensure "Test.Inflation.dates" "isDate" (isDate . T.pack . fst) Config.Inflation.bitcoinUSDExchangeRateHistory
+              , length $ ensure "Test.Inflation.dates" "isDate" (isDate . T.pack . fst) Config.Inflation.bitcoinUSDExchangeRateHistory -- OK: the exchange-rate table is `String`
               , length $ isUniqueAll Config.LinkID.linkIDOverrides
               , length $ ensure "Test.linkIDOverrides" "HTML identifier lambda" (\(_,ident) -> -- NOTE: HTML identifiers *must* start with `[a-zA-Z]`, and not numbers or periods etc.; they must not contain periods for CSS/JS compatibility
-                                                                                        let ident' = T.unpack ident in '.' `notElem` ident' && isAlpha (head ident'))
+                                                                                        T.all (/= '.') ident && isAlpha (T.head ident))
                 Config.LinkID.linkIDOverrides
                , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAny u && not (isURL ident)) Config.LinkID.linkIDOverrides
                , length Metadata.Author.authorDB
@@ -219,7 +218,7 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
               , length $ ensure "Test.authorLink" "isURLAny (URL of second)" (all isURLAny) Config.Metadata.Author.authorLink
               -- Valid URL syntax alone does not enforce the root slash required by Utils.host.
               , length $ ensure "Test.authorLink" "HTTP(S) root URL has a slash before any query or fragment"
-                (\(_,u) -> case parseURIReference (T.unpack $ escapeUnicode u) of
+                (\(_,u) -> case parseURIReferenceT (escapeUnicode u) of
                              Just uri -> uriScheme uri `notElem` ["http:", "https:"] || not (null $ uriPath uri)
                              Nothing -> False) Config.Metadata.Author.authorLink
               , length $ ensure "Test.authorLink" "no broken HTML entities indicated by a '&'" (\name -> not ('&' `T.elem` name)) (map fst Config.Metadata.Author.authorLink)
@@ -265,7 +264,7 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
         completionPercentage :: (T.Text,T.Text) -> Bool
         completionPercentage (_, value) =
           not (T.null value) && T.all isDigit value &&
-          case readMaybe (T.unpack value) :: Maybe Integer of -- (not `Int`: an oversized number would wrap around into the range)
+          case readMaybeT value :: Maybe Integer of -- (not `Int`: an oversized number would wrap around into the range)
             Just n  -> n >= 0 && n <= 100
             Nothing -> False
 
@@ -357,12 +356,6 @@ stringConversionBaseline :: [(FilePath, Int)]
 stringConversionBaseline =
   [ ("static/build/Config/LinkArchive.hs", 4)
   , ("static/build/LinkArchive.hs", 5)
-  , ("static/build/LinkBibliography.hs", 6)
-  , ("static/build/Test.hs", 7)
-  , ("static/build/Utext.hs", 6)
-  , ("static/build/markdown-footnote-length.hs", 1)
-  , ("static/build/markdown-length-checker.hs", 3)
-  , ("static/build/stringReplace.hs", 2)
   ]
 
 testRewriteLists :: [T.Text] -> IO ()
@@ -459,8 +452,8 @@ testAll = do Config.Misc.cd
                    printGreen "Testing regexps for regex validity…"
                    testRegexPatterns $
                      [footnoteRegex, sectionAnonymousRegex, badUrlRegex] ++
-                     map (T.unpack . fst) (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter) ++
-                     map (T.unpack . fst) Config.Misc.arxivAbstractRegexps
+                     map (T.unpack . fst) (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter) ++ -- OK: the regex compiler under test takes a `String`
+                     map (T.unpack . fst) Config.Misc.arxivAbstractRegexps -- OK: the regex compiler under test takes a `String`
                    let regexUnitTests = filter (\(before,after) -> Metadata.Format.cleanAbstractsHTML before /= after) Config.Metadata.Format.htmlRewriteTestCases
                    unless (null regexUnitTests) $ printRed ("Regex rewrite unit test suite has errors in: " <> tshow regexUnitTests)
                    let twitterUsernameTests = filter (\(u,username) -> extractTwitterUsername u /= username) Config.Metadata.Author.extractTwitterUsernameTestSuite
