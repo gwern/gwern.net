@@ -44,6 +44,9 @@ scraper calls table vanishing p = do
   modifyIORef' calls (++ [p])
   case lookup p table of
     Nothing             -> error ("test scraper: unexpected request " ++ show p)
+    -- (a permanent failure is recorded as an empty entry under the requested key, as the annotation workflow does)
+    Just (Left Permanent) -> do unless (p `elem` vanishing) $ appendLinkMetadata p ("", "", "", "2024-06-01", [], [], "")
+                                return (Left Permanent)
     Just (Left failure) -> return (Left failure)
     Just (Right stored) -> do unless (p `elem` vanishing) $ appendLinkMetadata stored item
                               return (Right (stored, item))
@@ -105,14 +108,19 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> do
     Right () -> error "FAIL: a success which stored nothing was accepted"
   equal "no retry after a success which stored nothing" [http] =<< readIORef calls4
 
-  -- 5. a permanent failure leaves the link untagged & the files as they were; a temporary failure is an error
+  -- 5. a permanent failure is tagged like any other link (its empty entry is promoted), by the first tag as by later ones; a temporary failure is an error
   reset
-  before <- mapM TIO.readFile files
   calls5 <- newIORef []
-  run (scraper calls5 [("https://example.org/dead", Left Permanent)] []) [("https://example.org/dead", "x")]
-  after <- mapM TIO.readFile files
-  equal "permanent failure: files unchanged" before after
+  run (scraper calls5 [("https://example.org/dead", Left Permanent)] []) [("https://example.org/dead", "x"), ("https://example.org/dead", "y")]
+  [_, _, half5, auto5] <- readAll
+  equal "permanent failure: every tag applied, in order" (Just ["x","y"]) (tagsOf "https://example.org/dead" half5)
+  equal "permanent failure: entry promoted out of auto.gtx" ["/auto-1", "/auto-2"] (map fst auto5)
   equal "permanent failure: 1 scrape" 1 . length =<< readIORef calls5
+  calls5b <- newIORef []
+  lost <- try (run (scraper calls5b [("https://example.org/lost", Left Permanent)] ["https://example.org/lost"]) [("https://example.org/lost", "x")])
+  case lost of
+    Left (ErrorCall _) -> return ()
+    Right ()           -> error "FAIL: a permanent failure which recorded nothing was accepted"
   temporary <- try (run (scraper calls5 [("https://example.org/flaky", Left Temporary)] []) [("https://example.org/flaky", "x")])
   case temporary of
     Left (ErrorCall _) -> return ()

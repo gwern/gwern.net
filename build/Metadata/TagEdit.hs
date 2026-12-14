@@ -90,7 +90,8 @@ editKnown db t i
 --
 -- The record is edited under the key the annotator returned, exactly once: if it is not in the re-read files, that is an
 -- error, not a reason to annotate again (retrying under the requested key scraped, & appended a duplicate, on every pass).
--- A permanent failure leaves the link untagged (the annotation workflow records an empty entry for it in auto.gtx).
+-- A permanent failure is tagged too: the annotation workflow records an empty entry for the link in auto.gtx, and that is the
+-- record edited (& so promoted to half.gtx). (It used to be left untagged by the first tag of a run, but tagged by any later one.)
 addNewLink :: Annotator -> Databases -> T.Text -> Path -> IO Databases
 addNewLink annotate db tag p
   | T.null tag = error $ "changeTag.addNewLink: empty string passed in; other argument 'p' was: "   ++ T.unpack p
@@ -100,13 +101,14 @@ addNewLink annotate db tag p
                     db' <- (\fresh -> fresh { storedKeys = storedKeys db }) <$> readDatabases
                     case returnValue of
                      Left Temporary -> error ("changeTag.addNewLink: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
-                     Left Permanent -> return db'
+                     Left Permanent -> editStored db' "recorded a permanent failure" p
                      Right (stored, _) ->
-                       let db'' = if stored == p then db' else db' { storedKeys = M.insert p stored (storedKeys db') }
-                       in case editKnown db'' tag stored of
-                            Just edited -> return edited
-                            Nothing     -> error $ "changeTag.addNewLink: annotating " ++ show p ++ " reported success under the key " ++ show stored ++
-                                                   ", but no such record is in metadata/{me,full,half,auto}.gtx as re-read; not annotating it again. (Tag: " ++ show tag ++ ")"
+                       editStored (if stored == p then db' else db' { storedKeys = M.insert p stored (storedKeys db') }) "reported success" stored
+  where editStored fresh outcome stored =
+          case editKnown fresh tag stored of
+            Just edited -> return edited
+            Nothing     -> error $ "changeTag.addNewLink: annotating " ++ show p ++ " " ++ outcome ++ " under the key " ++ show stored ++
+                                   ", but no such record is in metadata/{me,full,half,auto}.gtx as re-read; not annotating it again. (Tag: " ++ show tag ++ ")"
 
 changeTag, addTag, removeTag :: Path -> MetadataList -> T.Text -> MetadataList
 changeTag i ml tag
