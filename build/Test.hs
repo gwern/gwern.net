@@ -8,7 +8,7 @@ import Control.Monad (unless, when)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
 import Data.Either (lefts)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, tails)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
@@ -45,6 +45,7 @@ import Typography (titleCaseTest, abstractBlockquotesTest, completionProgressInl
 import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTest, cleanAuthorsWith, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
+import SourceScan (stringConversions, stringConversionsTest)
 import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
 
@@ -378,11 +379,9 @@ stringConversionBaseline =
   , ("static/build/LinkBacklink.hs", 2)
   , ("static/build/LinkBibliography.hs", 10)
   , ("static/build/LinkID.hs", 6)
-  , ("static/build/LinkID/Unique.hs", 0)
   , ("static/build/LinkIcon.hs", 2)
   , ("static/build/LinkLive.hs", 3)
   , ("static/build/LinkMetadata.hs", 25)
-  , ("static/build/LinkMetadataTypes.hs", 0)
   , ("static/build/Metadata/Author.hs", 15)
   , ("static/build/Metadata/Date.hs", 5)
   , ("static/build/Metadata/Edit.hs", 6)
@@ -393,8 +392,7 @@ stringConversionBaseline =
   , ("static/build/Page.hs", 16)
   , ("static/build/Paragraph.hs", 7)
   , ("static/build/Tags.hs", 6)
-  , ("static/build/Test.hs", 9)
-  , ("static/build/TestHost.hs", 0)
+  , ("static/build/Test.hs", 7)
   , ("static/build/Text/Regex.hs", 1)
   , ("static/build/Typography.hs", 7)
   , ("static/build/Utext.hs", 6)
@@ -421,15 +419,18 @@ testRewriteLists titles = do
   unless (null arxiv) $ printRed ("Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`: " ++ show arxiv)
   -- 3. source checks (we are in the wiki root: `Config.Misc.cd`)
   let dirs = ["static/build/", "static/build/Annotation/", "static/build/Metadata/", "static/build/GenerateSimilar/", "static/build/LinkID/", "static/build/app/"]
-  sources <- fmap concat $ mapM (\d -> do fs <- listDirectory d
-                                          mapM (\f -> fmap (\c -> (d ++ f, c)) (readFile (d ++ f))) (filter (".hs" `isSuffixOf`) fs)) dirs
-  configs <- fmap concat $ mapM (\d -> do fs <- listDirectory d
-                                          mapM (readFile . (d ++)) (filter (".hs" `isSuffixOf`) fs)) ["static/build/Config/", "static/build/Config/Metadata/"]
+  -- (each file is read once: the checks below share these)
+  let readSources = fmap concat . mapM (\d -> do fs <- listDirectory d
+                                                 mapM (\f -> fmap (\c -> (d ++ f, c)) (readFile (d ++ f))) (filter (".hs" `isSuffixOf`) fs))
+  sources       <- readSources dirs                                                        -- scanned for uses of the rule lists, & for conversions
+  configSources <- readSources ["static/build/Config/", "static/build/Config/Metadata/"]   -- scanned for the lists' definitions, & for conversions
+  otherSources  <- readSources ["static/build/GenerateDirectory/", "static/build/Text/"]   -- scanned for conversions only
+  let configs = map snd configSources
   let registered = map fst (rewriteListsUnordered []) ++ rewriteListsOrdered
       helpers    = ["sedMany", "replaceMany", "deleteMany", "deleteMixedMany"]
       tokens src = filter (/= "rulesLongestFirst") $ words (map (\c -> if c `elem` ("()$,[]" :: String) then ' ' else c) src)
       -- a `*Many` helper immediately followed by a qualified config name, like `replaceMany C.stringReplace`:
-      uses       = [ (file, name) | (file, src) <- sources, (f, arg) <- zip (tokens src) (drop 1 (tokens src)), f `elem` helpers
+      uses       = [ (file, name) | (file, src) <- sources, let ts = tokens src, (f, arg) <- zip ts (drop 1 ts), f `elem` helpers
                                   , '.' `elem` arg, head arg == 'C', let name = reverse (takeWhile (/= '.') (reverse arg)) ]
       unregistered = filter (\(_, name) -> name `notElem` registered) uses
       -- an ordered list defined as `name = setLike …` (on the same or the following line):
@@ -443,17 +444,16 @@ testRewriteLists titles = do
   -- 4. `String`↔`Text` conversions (#24): the backend's text is `Data.Text`; `String` is for library boundaries (file paths,
   -- `Network.URI`, shell & CLI arguments, Hakyll fields). A conversion in the middle of ordinary code usually means a `String`
   -- crept back in, so this is a ratchet: a file may not have more `T.pack`/`T.unpack` than its recorded count.
-  -- A justified new one is marked `-- OK: reason` on its line (not counted); when a file's count falls, lower it here.
-  -- (Comment lines are not counted. The test-suites are not covered: their fixtures & labels convert freely.)
-  sourcesMore <- fmap concat $ mapM (\d -> do fs <- listDirectory d
-                                              mapM (\f -> fmap (\c -> (d ++ f, c)) (readFile (d ++ f))) (filter (".hs" `isSuffixOf`) fs))
-                                    ["static/build/Config/", "static/build/Config/Metadata/", "static/build/GenerateDirectory/", "static/build/Text/"]
-  let conversions src = length [ () | l <- lines src, not ("-- OK" `isInfixOf` l), not ("--" `isPrefixOf` dropWhile (== ' ') l)
-                                    , w <- tails l, "T.pack" `isPrefixOf` w || "T.unpack" `isPrefixOf` w ]
-      gained = [ (file, allowed, n) | (file, src) <- sources ++ sourcesMore, let n = conversions src
-                                    , let allowed = fromMaybe 0 (lookup file stringConversionBaseline), n > allowed ]
+  -- A justified new one is marked `-- OK: reason` on its line (counted separately); when a file's count falls, lower it here.
+  -- Only calls in code are counted, not mentions in comments or strings: see `SourceScan`, whose own test-cases are checked first.
+  -- (The test-suites are not covered: their fixtures & labels convert freely.)
+  unless (null stringConversionsTest) $
+    printRed ("The conversion scanner fails its test-cases; `(source, expected (unmarked, justified), actual)`: " ++ show stringConversionsTest)
+  let counts = [ (file, unmarked, marked) | (file, src) <- sources ++ configSources ++ otherSources, let (unmarked, marked) = stringConversions src ]
+      gained = [ (file, allowed, n) | (file, n, _) <- counts, let allowed = fromMaybe 0 (lookup file stringConversionBaseline), n > allowed ]
   unless (null gained) $
     printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, allowed, now)`: " ++ show gained)
+  printGreen ("String↔Text conversions: " ++ show (sum [ n | (_, n, _) <- counts ]) ++ " unmarked, " ++ show (sum [ n | (_, _, n) <- counts ]) ++ " justified (`-- OK: reason`).")
 
 --------------------------------------------------------------------------------------------------------
 

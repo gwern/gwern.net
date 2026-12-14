@@ -138,6 +138,7 @@ library
       Query
       RedirectGuesser
       ShowParser
+      SourceScan
       Tags
       Test
       TestHost
