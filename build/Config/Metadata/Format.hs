@@ -443,6 +443,9 @@ htmlRewriteOrderSamples =
 htmlAutolinkRegexps :: [(T.Text, T.Text)]
 htmlAutolinkRegexps =
   [ (" (NCT[0-9]+)([^[:alnum:]_]|$)", " <a href=\"https://clinicaltrials.gov/show/\\1\">\\1</a>\\2")
+  -- digit groups: joined only across a NO-BREAK/THIN/NARROW NO-BREAK SPACE, only in 3s; an ordinary space never joins 2 numbers:
+  , ("<p>A sample of 50\160\&000 people, 1\8201\&234\8201\&567 units, and 17\8239\&989 individuals.</p>", "<p>A sample of 50,000 people, 1,234,567 units, and 17,989 individuals.</p>")
+  , ("<p>In 2020 500 of 9\160\&000 people, see Table\160\&2 for 10 items; 5\160\&12345 or 12\160\&34 are not groups.</p>", "<p>In 2020 500 of 9,000 people, see Table\160\&2 for 10 items; 5\160\&12345 or 12\160\&34 are not groups.</p>")
   , ("(at:?) (github.com/[a-zA-Z0-9_.?/-]*[a-zA-Z0-9_?/-])(\\.?)$", "\\1 <a href=\"https://\\2\">\\2</a>\\3")
   , (" (" <> url <> ")(\\.?)$", " <a href=\"\\1\">\\1</a>\\2")
   , (" (" <> url <> ")\\)", " <a href=\"\\1\">\\1</a>)")
