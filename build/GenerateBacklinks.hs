@@ -106,7 +106,7 @@ generate full = do
       collisions = M.filter ((> 1) . S.size) owners
       colliding = S.unions $ M.elems collisions
       protected = S.union previouslyProtected $ S.fromList [path | key <- S.toList colliding, path <- backlinkNames key]
-  unless (M.null collisions) $ printRed ("Ambiguous backlink fragment paths; preserving existing files and skipping owners: " ++ show (M.toList collisions))
+  unless (M.null collisions) $ printRed ("Ambiguous backlink fragment paths; preserving existing files and skipping owners: " <> tshow (M.toList collisions))
   -- Save protection before writing fragments or advancing their input cache.
   -- A later run may no longer contain either owner of an ambiguous old file.
   unless (protected == previouslyProtected) $ saveCache protectedFragments protected
@@ -124,7 +124,7 @@ generate full = do
                           , not (anyInfix file ["/index","/link-bibliography/"])]
   forM_ localFiles $ \file -> do
     exists <- doesFileExist file
-    unless exists $ printRed ("Backlinks: local file does not exist: " ++ file)
+    unless exists $ printRed ("Backlinks: local file does not exist: " <> T.pack file) -- OK: a file name, for the message
   let oldKeys = M.keysSet old
       newKeys = M.keysSet graph
       prior = S.union oldKeys interrupted

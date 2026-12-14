@@ -4,7 +4,6 @@ module Annotation.Arxiv (arxiv, processArxivAbstract, arxivFields, arxivEntry, a
 import Control.Concurrent (threadDelay)
 import qualified Data.Text as T
 import Data.FileStore.Utils (runShellCommand)
-import Text.Show.Pretty (ppShow)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import Text.Pandoc (readerExtensions, writerWrapText, writerHTMLMathMethod, HTMLMathMethod(MathJax),
                     defaultMathJaxURL, def, readLaTeX, writeHtml5String, WrapOption(WrapNone), runPure, pandocExtensions)
@@ -15,7 +14,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI, trimTitle, processDOIArxiv)
 import Metadata.Author (cleanAuthors)
-import Utils (printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany, tshow, outputText)
+import Utils (tshowPretty, errorT, printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany, tshow, outputText)
 import Paragraph (processParagraphizer)
 import qualified Config.Misc as C -- (cd)
 
@@ -24,7 +23,7 @@ arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak t
                let url' = T.replace "https://www.arxiv.org" "https://arxiv.org" $ T.replace "http://" "https://" url
                (status, raw, tags, arxivid) <- arxivDownload url'
                case status of
-                 ExitFailure _ -> printRed ("Error: curl API call failed on Arxiv ID: " ++ T.unpack arxivid ++ "; Result: " ++ show raw) >> return (Left Temporary)
+                 ExitFailure _ -> printRed ("Error: curl API call failed on Arxiv ID: " <> arxivid <> "; Result: " <> tshow raw) >> return (Left Temporary)
                  _ -> do printGreen "Processing Arxiv metadata…"
                          let (titleRaw, authorNames, publishedRaw, doiTmp, summary) = arxivFields tags
                          -- compile the title string because it may include math (usually a superscript, like "S$^2$-MLP: Spatial-Shift MLP Architecture for Vision" or "RL$^2$" etc.)
@@ -39,7 +38,7 @@ arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak t
                          -- the API sometimes lags the website, and a valid Arxiv URL may not yet have obtainable abstracts, so it's a temporary failure:
                          if abst=="" || authors=="arXiv api core" || title=="Error" then
                            do printRed "Error: Arxiv parsing failed!"
-                              printGreen ("Error details: failure on Arxiv URL "++ T.unpack url' ++"; Arxiv ID: " ++ T.unpack arxivid ++ "; raw response: " ++ show raw ++ "; parsed data: " ++ show [tshow tags, title, authors, published, doiTmp, tshow doi, abst, tshow ts])
+                              printGreen ("Error details: failure on Arxiv URL " <> url' <> "; Arxiv ID: " <> arxivid <> "; raw response: " <> tshow raw <> "; parsed data: " <> tshow [tshow tags, title, authors, published, doiTmp, tshow doi, abst, tshow ts])
                               return (Left Temporary)
                            else return $ Right (url', (title,authors,published,"",doi,ts,abst))
 
@@ -63,7 +62,7 @@ arxivDownload url = do
                if a == ExitSuccess && not (null apiEntry)
                  then return (a,c,apiEntry,arxivid)
                  else do
-                   printRed ("Arxiv API failed; trying abstract page: " ++ T.unpack arxivid ++ "; " ++ T.unpack (T.take 200 c))
+                   printRed ("Arxiv API failed; trying abstract page: " <> arxivid <> "; " <> T.take 200 c)
                    threadDelay 3000000
                    (b,page) <- fetch $ "https://export.arxiv.org/abs/" <> arxivid
                    return $ if b /= ExitSuccess then (b,page,[],arxivid)
@@ -159,5 +158,5 @@ processArxivAbstract a = let cleaned = runPure $ do
 
                                     writeHtml5String safeHtmlWriterOptions{writerWrapText=WrapNone, writerHTMLMathMethod = MathJax defaultMathJaxURL} $ walk (unsafePerformIO . inlineMath2Text) pandoc
               in case cleaned of
-                 Left e -> error $ " : " ++ ppShow e ++ " : " ++ T.unpack a
+                 Left e -> errorT $ " : " <> tshowPretty e <> " : " <> a
                  Right output -> cleanAbstractsHTML $ replaceMany C.cleanArxivAbstracts output

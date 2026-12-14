@@ -227,7 +227,7 @@ invertImage f | "" == f = error "Image.invertImage: argument was empty! This sho
                         -- NOTE: while wget preserves it, curl erases the original modification time reported by server in favor of local file creation; this is useful for `invertImagePreview` --- we want to check downloaded images manually before their annotation gets stored permanently.
                         (status,_,_) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", "--user-agent", "gwern+imagescraping@gwern.net", f, "--output", temp]
                         case status of
-                          ExitFailure _ -> do printRed ("Download failed (unable to check image invertibility): " ++ f)
+                          ExitFailure _ -> do printRed ("Download failed (unable to check image invertibility): " <> T.pack f) -- OK: a file name, for the message
                                               removeFile temp
                                               return (False, "320", "320") -- NOTE: most WP thumbnails are 320/320px squares, so to be safe we'll use that as a default value
                           _ -> do c <- imageMagickColor f temp
@@ -244,7 +244,7 @@ invertImageLocal "" = error "Image.invertImageLocal called with an empty filenam
 invertImageLocal f = do let f' = takeWhile (/='#') f
                         if not (anySuffix f' [".png", ".jpg", ".webp"]) then return (False, "0", "0")  else
                          do does <- doesFileExist f'
-                            if not does then printRed ("invertImageLocal: " ++ f ++ " " ++ f' ++ " does not exist") >> return (False, "0", "0") else
+                            if not does then printRed ("invertImageLocal: " <> T.pack f <> " " <> T.pack f' <> " does not exist") >> return (False, "0", "0") else -- OK: a file name, for the message
                               do c <- imageMagickColor f' f'
                                  (h,w) <- imageMagickDimensions f'
                                  let invertp = c <= invertThreshold
@@ -269,10 +269,10 @@ imageMagickColor :: FilePath -> FilePath -> IO Float
 imageMagickColor f f' = do let temp = if null f' then f else f'
                            (status,_,bs) <- runShellCommand "./" Nothing "convert" [temp, "-colorspace", "HSL", "-channel", "g", "-separate", "+channel", "-format", "%[fx:mean]", "info:"]
                            case status of
-                             ExitFailure err ->  printRed ("imageMagickColor: " ++ f ++ " : ImageMagick color read error: " ++ show err ++ " " ++ temp) >> return 1.0
+                             ExitFailure err ->  printRed ("imageMagickColor: " <> T.pack f <> " : ImageMagick color read error: " <> tshow err <> " " <> T.pack temp) >> return 1.0 -- OK: a file name, for the message
                              _ -> do let color = readMaybe (take 4 $ unpack bs) :: Maybe Float -- WARNING: for GIFs, ImageMagick returns the mean for each frame; 'take 4' should give us the first frame, more or less
                                      case color of
-                                       Nothing -> printRed ("imageMagickColor: " ++ f ++ " : ImageMagick parsing error: " ++ show (unpack bs) ++ " " ++ temp) >> return 1.0
+                                       Nothing -> printRed ("imageMagickColor: " <> T.pack f <> " : ImageMagick parsing error: " <> tshow (unpack bs) <> " " <> T.pack temp) >> return 1.0 -- OK: a file name, for the message
                                        Just c -> return c
 
 outlineImage :: FilePath -> IO Bool

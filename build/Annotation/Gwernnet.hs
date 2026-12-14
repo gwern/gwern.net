@@ -2,11 +2,11 @@
 module Annotation.Gwernnet where
 
 import Control.Monad (when)
-import Data.Char (toUpper, toLower)
+import Data.Char (toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
+import qualified Data.Text as T (toUpper, cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Data.FileStore.Utils (runShellCommand)
@@ -19,7 +19,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
-import Utils (outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
+import Utils (tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
@@ -81,15 +81,15 @@ gwernWith fetch md p
         | "/newsletter/" `T.isPrefixOf` p && T.any (== '#') p = return (Left Permanent) -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
         | p =~ sectionAnonymousRegex = return (Left Permanent) -- unnamed sections are unstable, and also will never have abstracts because they would've gotten a name as part of writing it.
         | p =~ footnoteRegex= return (Left Permanent) -- shortcut optimization: footnotes will never have abstracts (right? that would just be crazy hahaha ・・；)
-        | T.any (== '.') p = error $ "Annotation.Gwernnet: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " ++ T.unpack p
+        | T.any (== '.') p = errorT $ "Annotation.Gwernnet: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " <> p
         | otherwise =
             do let p' = sed "^/" "" $ delete "https://gwern.net/" p
                let indexP = "doc/" `T.isPrefixOf` p' && "/index" `T.isInfixOf` p'
-               printGreen (T.unpack p')
+               printGreen p'
                checkURL p
                (status,bs) <- fetch p'
                case status of
-                 ExitFailure _ -> printRed ("Gwern.net download failed: " ++ T.unpack p) >> return (Left Permanent)
+                 ExitFailure _ -> printRed ("Gwern.net download failed: " <> p) >> return (Left Permanent)
                  _ -> do
                         when (Char8.length bs > 100000000) $ error $ "Annotation.Gwernnet.gwern: downloaded a file >100,000,000 characters in length? This probably shouldn’t’ve happened (maybe a new filetype needs to be excluded?). File was: " ++ show p'
                         let b = outputText bs
@@ -165,18 +165,18 @@ gwernWith fetch md p
           safeContent      = safeMetaContent
 
           safeKeywords (TagOpen _ (x:y)) = if snd x == "keywords" && not (T.null (snd (head y))) then T.splitOn ", " $ snd $ head y else []
-          safeKeywords x = error $ malformedError "safeKeywords" x
+          safeKeywords x = errorT $ malformedError "safeKeywords" x
 
           safeTagContent :: T.Text -> Tag T.Text -> T.Text
           safeTagContent key (TagOpen _ (k:v)) = if snd k == key then snd $ head v else ""
-          safeTagContent key x = error $ malformedError ("safe" ++ map toUpper (T.unpack key)) x
+          safeTagContent key x = errorT $ malformedError ("safe" <> T.toUpper key) x
 
           safeMetaContent :: Tag T.Text -> T.Text
           safeMetaContent (TagOpen _ [_, ("content", content)]) = content
-          safeMetaContent x = error $ malformedError "safeContent" x
+          safeMetaContent x = errorT $ malformedError "safeContent" x
 
-          malformedError :: String -> Tag T.Text -> String
-          malformedError func x = "Annotation.Gwernnet." ++ func ++ ": malformed tags failed to be TagOpen? original: " ++ show x
+          malformedError :: T.Text -> Tag T.Text -> T.Text
+          malformedError func x = "Annotation.Gwernnet." <> func <> ": malformed tags failed to be TagOpen? original: " <> tshow x
 
 -- skip the complex gwernAbstract logic: /doc/index is special because it has only subdirectories, is not tagged, and is the entry point. We just generate the ToC directly from a recursive tree of subdirectories with 'index.md' entries:
 gwerntoplevelDocAbstract :: IO (Either Failure (Path, MetadataItem))

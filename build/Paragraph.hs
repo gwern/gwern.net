@@ -3,18 +3,16 @@ module Paragraph where
 
 import Control.Concurrent (forkIO)
 import Control.Monad (unless, void)
-import Data.List (intercalate)
 import qualified Data.Map as M (member)
-import qualified Data.Text as T (breakOnAll, compareLength, isInfixOf, unpack, Text, replace)
+import qualified Data.Text as T (intercalate, breakOnAll, compareLength, isInfixOf, unpack, Text, replace)
 import Data.FileStore.Utils (runShellCommand)
-import Text.Show.Pretty (ppShow)
 import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc)
 import System.Exit (ExitCode(ExitFailure))
 
 import GTX (readGTXFast)
 import Metadata.Format (cleanAbstractsHTML)
 import LinkMetadataTypes (Metadata, Path)
-import Utils (outputText, markdownExtensions, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
+import Utils (errorT, tshowPretty, outputText, markdownExtensions, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
 import qualified Config.Paragraph as C
 import qualified Config.Misc as CD (cd)
 
@@ -31,7 +29,7 @@ processParagraphizer md p a = -- the path is necessary to check against the whit
               CD.cd
               (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/paragraphizer.py", T.unpack a'']
               case status of
-                ExitFailure err -> printGreen (intercalate " : " [T.unpack a, T.unpack a', ppShow status, ppShow err, ppShow mb]) >> printRed "Paragraphizer failed!" >> return a
+                ExitFailure err -> printGreen (T.intercalate " : " [a, a', tshowPretty status, tshowPretty err, tshowPretty mb]) >> printRed "Paragraphizer failed!" >> return a
                 _ -> do let a''' = trim $ outputText mb
                         if a''' == "" then return a else
                          do let clean = runPure $ do
@@ -39,7 +37,7 @@ processParagraphizer md p a = -- the path is necessary to check against the whit
                                   html <- writeHtml5String safeHtmlWriterOptions pandoc
                                   return (html, pandoc)
                             case clean of
-                              Left e -> error $ ppShow e ++ " : " ++ T.unpack a ++ " : " ++ T.unpack a'' ++ " : " ++ T.unpack a'''
+                              Left e -> errorT $ tshowPretty e <> " : " <> a <> " : " <> a'' <> " : " <> a'''
                               Right (output,document) -> do checkURLs md document
                                                             return (cleanAbstractsHTML output)
 
@@ -70,4 +68,4 @@ warnParagraphizeGTX :: FilePath -> IO ()
 warnParagraphizeGTX path = do CD.cd
                               gtx <- readGTXFast path
                               let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> abst /= "" && not (paragraphized f abst)) gtx
-                              unless (null unparagraphized) $ printGreen $ ppShow (map fst unparagraphized)
+                              unless (null unparagraphized) $ printGreen $ tshowPretty (map fst unparagraphized)

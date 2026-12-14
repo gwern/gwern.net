@@ -4,13 +4,12 @@ module Annotation.Biorxiv where
 import qualified Data.Text as T (concat, intercalate, isInfixOf, null, unpack, replace, Text)
 import Data.FileStore.Utils (runShellCommand)
 import Text.HTML.TagSoup (isTagOpenName, parseTags, Tag(TagOpen))
-import Text.Show.Pretty (ppShow)
 import System.Exit (ExitCode(ExitFailure))
 
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
 import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI)
 import Metadata.Author (cleanAuthors)
-import Utils (outputText, printRed)
+import Utils (tshowPretty, tshow, outputText, printRed)
 import Paragraph (processParagraphizer)
 
 -- handles medRxiv too (same codebase)
@@ -20,12 +19,12 @@ biorxiv md p =
                if ".pdf" `T.isInfixOf` p then return (Right (p, ("", "", "", "", [], [], ""))) else
                 do (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", T.unpack p, "--user-agent", "gwern+biorxivscraping@gwern.net"]
                    case status of
-                     ExitFailure _ -> printRed ("BioRxiv download failed: " ++ T.unpack p) >> return (Left Permanent)
+                     ExitFailure _ -> printRed ("BioRxiv download failed: " <> p) >> return (Left Permanent)
                      _ -> do
                             let f = parseTags (outputText bs)
                             let metas = filter (isTagOpenName "meta") f
                             let (title, date, doiRaw, authorRaw, abstractRaw, abstractRaw') = biorxivFields metas
-                            if title=="" then printRed ("BioRxiv parsing failed: " ++ T.unpack p ++ " : parsed metadata: " ++ ppShow metas ++ "\nParsed tags: " ++ show f) >> return (Left Permanent)
+                            if title=="" then printRed ("BioRxiv parsing failed: " <> p <> " : parsed metadata: " <> tshowPretty metas <> "\nParsed tags: " <> tshow f) >> return (Left Permanent)
                               else do
                                      let doi     = processDOI doiRaw
                                      let author  = cleanAuthors authorRaw

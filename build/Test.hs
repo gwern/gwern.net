@@ -13,7 +13,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
 import Text.Read (readMaybe)
-import qualified Data.Text as T (pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace)
+import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -26,7 +26,7 @@ import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML, cleanAbstractsHTMLWith, htmlFixedRewrites,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import Utils (redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
+import Utils (tshow, redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
 import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
@@ -289,7 +289,7 @@ completionProgressExpected status progress =
 -- is registered as one or the other: so a new rule list cannot be added without deciding which it is.
 
 -- (name, order-dependence violations on the test inputs); an empty list of violations is a pass.
-rewriteListsUnordered :: [T.Text] -> [(String, [String])]
+rewriteListsUnordered :: [T.Text] -> [(String, [T.Text])] -- (name, as it appears in the sources; violations)
 rewriteListsUnordered titlesT =
   [ ("stringReplace",           check (uncurry T.replace) replaceMany Config.Metadata.Title.stringReplace
                                   (pairInputs Config.Metadata.Title.stringReplace ++ titlesT))
@@ -322,13 +322,13 @@ rewriteListsUnordered titlesT =
         htmlCases = map fst Config.Metadata.Format.htmlRewriteTestCases ++ Config.Metadata.Format.htmlRewriteOrderSamples
         authorCases = map fst Config.Metadata.Author.cleanAuthorsTestCases ++ map fst Config.Metadata.Author.cleanAuthorsFixedRewrites
         -- pairwise: for each input a rule changes, every other rule must commute with it; whole-list: several orders must agree.
-        check :: (Show rule, Show s, Eq s) => (rule -> s -> s) -> ([rule] -> s -> s) -> [rule] -> [s] -> [String]
+        check :: (Show rule, Show s, Eq s) => (rule -> s -> s) -> ([rule] -> s -> s) -> [rule] -> [s] -> [T.Text]
         check applyOne applyAll rules inputs =
-          map (\(i,a,b,ab,ba) -> "input " ++ show i ++ ": rule " ++ show a ++ " then " ++ show b ++ " → " ++ show ab ++ ", but the reverse → " ++ show ba)
+          map (\(i,a,b,ab,ba) -> "input " <> tshow i <> ": rule " <> tshow a <> " then " <> tshow b <> " → " <> tshow ab <> ", but the reverse → " <> tshow ba)
               (take 5 (rewriteOrderDependence applyOne rules inputs)) ++ checkWhole applyAll rules inputs
-        checkWhole :: (Show s, Eq s) => ([rule] -> s -> s) -> [rule] -> [s] -> [String]
+        checkWhole :: (Show s, Eq s) => ([rule] -> s -> s) -> [rule] -> [s] -> [T.Text]
         checkWhole applyAll rules inputs =
-          take 5 [ "input " ++ show i ++ ": the whole list gives " ++ show r1 ++ ", but in another order " ++ show r2
+          take 5 [ "input " <> tshow i <> ": the whole list gives " <> tshow r1 <> ", but in another order " <> tshow r2
                  | let orders = [rules, reverse rules, rotate rules, reverse (rotate rules)]
                  , let rewriters = map applyAll orders -- 1 partial application per order, shared by all inputs: the `*Many` functions validate & compile their rule list once per partial application
                  , i <- inputs, let rs = map ($ i) rewriters, let r1 = head rs, r2 <- take 1 (filter (/= r1) rs) ]
@@ -355,50 +355,45 @@ rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- s
 -- (Files not listed: 0.)
 stringConversionBaseline :: [(FilePath, Int)]
 stringConversionBaseline =
-  [ ("static/build/Annotation.hs", 2)
-  , ("static/build/Annotation/Arxiv.hs", 6)
-  , ("static/build/Annotation/Biorxiv.hs", 3)
-  , ("static/build/Annotation/Gwernnet.hs", 12)
-  , ("static/build/Annotation/OpenReview.hs", 3)
-  , ("static/build/Annotation/PDF.hs", 6)
+  [ ("static/build/Annotation.hs", 1)
+  , ("static/build/Annotation/Biorxiv.hs", 1)
+  , ("static/build/Annotation/Gwernnet.hs", 8)
+  , ("static/build/Annotation/OpenReview.hs", 1)
+  , ("static/build/Annotation/PDF.hs", 2)
   , ("static/build/Blog.hs", 6)
   , ("static/build/Config/LinkArchive.hs", 4)
-  , ("static/build/Config/LinkIcon.hs", 2)
   , ("static/build/Config/LinkSuggester.hs", 1)
   , ("static/build/Config/Misc.hs", 1)
-  , ("static/build/GTX.hs", 5)
   , ("static/build/GenerateBacklinks.hs", 6)
   , ("static/build/GenerateDirectory.hs", 15)
-  , ("static/build/GenerateDirectory/Section.hs", 2)
-  , ("static/build/GenerateSimilar.hs", 20)
+  , ("static/build/GenerateSimilar.hs", 14)
   , ("static/build/GenerateSimilar/Rankings.hs", 1)
   , ("static/build/Image.hs", 3)
-  , ("static/build/Inflation.hs", 9)
+  , ("static/build/Inflation.hs", 5)
   , ("static/build/Interwiki.hs", 8)
-  , ("static/build/LinkArchive.hs", 7)
+  , ("static/build/LinkArchive.hs", 5)
   , ("static/build/LinkBacklink.hs", 2)
-  , ("static/build/LinkBibliography.hs", 10)
+  , ("static/build/LinkBibliography.hs", 7)
   , ("static/build/LinkID.hs", 6)
   , ("static/build/LinkIcon.hs", 2)
-  , ("static/build/LinkLive.hs", 3)
-  , ("static/build/LinkMetadata.hs", 25)
-  , ("static/build/Metadata/Author.hs", 15)
-  , ("static/build/Metadata/Date.hs", 5)
+  , ("static/build/LinkLive.hs", 2)
+  , ("static/build/LinkMetadata.hs", 11)
+  , ("static/build/Metadata/Author.hs", 4)
+  , ("static/build/Metadata/Date.hs", 2)
   , ("static/build/Metadata/Edit.hs", 6)
-  , ("static/build/Metadata/Format.hs", 2)
+  , ("static/build/Metadata/Format.hs", 1)
   , ("static/build/Metadata/HTMLStructure.hs", 2)
-  , ("static/build/Metadata/TagEdit.hs", 8)
-  , ("static/build/Metadata/Title.hs", 6)
+  , ("static/build/Metadata/Title.hs", 5)
   , ("static/build/Page.hs", 16)
-  , ("static/build/Paragraph.hs", 7)
-  , ("static/build/Tags.hs", 6)
+  , ("static/build/Paragraph.hs", 2)
+  , ("static/build/Tags.hs", 5)
   , ("static/build/Test.hs", 7)
   , ("static/build/Text/Regex.hs", 1)
-  , ("static/build/Typography.hs", 7)
+  , ("static/build/Typography.hs", 6)
   , ("static/build/Utext.hs", 6)
-  , ("static/build/Utils.hs", 20)
+  , ("static/build/Utils.hs", 13)
   , ("static/build/XOfTheDay.hs", 1)
-  , ("static/build/app/changeTag.hs", 2)
+  , ("static/build/app/changeTag.hs", 1)
   , ("static/build/app/guessTag.hs", 1)
   , ("static/build/app/linkSuggester.hs", 3)
   , ("static/build/link-prioritize.hs", 3)
@@ -411,12 +406,12 @@ testRewriteLists :: [T.Text] -> IO ()
 testRewriteLists titles = do
   -- 1. unordered lists must be order-independent:
   mapM_ (\(name, violations) -> unless (null violations) $
-          printRed ("Rewrite list `" ++ name ++ "` is unordered (a `setLike`, applied in a random order each run), but its result depends on the order of its rules: either make the rules independent, or make it an ordered list & move it to `Test.rewriteListsOrdered`. " ++ unlines violations))
+          printRed ("Rewrite list `" <> T.pack name <> "` is unordered (a `setLike`, applied in a random order each run), but its result depends on the order of its rules: either make the rules independent, or make it an ordered list & move it to `Test.rewriteListsOrdered`. " <> T.unlines violations)) -- OK: an identifier, matched against the sources' tokens
         (rewriteListsUnordered titles)
   -- 2. ordered lists: fixed test-cases
   let arxiv = [ (i, o, r) | (isClean, i, o) <- Config.Misc.arxivRewriteTestCases
                           , let r = replaceMany (if isClean then Config.Misc.cleanArxivAbstracts else Config.Misc.arxivAbstractFixedRewrites) i, r /= o ]
-  unless (null arxiv) $ printRed ("Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`: " ++ show arxiv)
+  unless (null arxiv) $ printRed ("Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`: " <> tshow arxiv)
   -- 3. source checks (we are in the wiki root: `Config.Misc.cd`)
   let dirs = ["static/build/", "static/build/Annotation/", "static/build/Metadata/", "static/build/GenerateSimilar/", "static/build/LinkID/", "static/build/app/"]
   -- (each file is read once: the checks below share these)
@@ -438,9 +433,9 @@ testRewriteLists titles = do
       shuffled     = [ name | name <- rewriteListsOrdered
                             , any (\(l, l') -> (name ++ " =") `isPrefixOf` l && ("setLike" `isInfixOf` l || ("setLike" `isInfixOf` l' && (name ++ " =") == reverse (dropWhile (== ' ') (reverse l))))) (zip configLines (drop 1 configLines)) ]
   unless (null unregistered) $
-    printRed ("These config rule lists are passed to a `*Many` rewrite function, but are not registered in `Test.rewriteListsUnordered` (if a `setLike`) or `Test.rewriteListsOrdered` (if order matters); `(file, list)`: " ++ show unregistered)
+    printRed ("These config rule lists are passed to a `*Many` rewrite function, but are not registered in `Test.rewriteListsUnordered` (if a `setLike`) or `Test.rewriteListsOrdered` (if order matters); `(file, list)`: " <> tshow unregistered)
   unless (null shuffled) $
-    printRed ("These rule lists are registered as ordered in `Test.rewriteListsOrdered`, but are defined as a `setLike` (ie. shuffled on every run): " ++ show shuffled)
+    printRed ("These rule lists are registered as ordered in `Test.rewriteListsOrdered`, but are defined as a `setLike` (ie. shuffled on every run): " <> tshow shuffled)
   -- 4. `String`↔`Text` conversions (#24): the backend's text is `Data.Text`; `String` is for library boundaries (file paths,
   -- `Network.URI`, shell & CLI arguments, Hakyll fields). A conversion in the middle of ordinary code usually means a `String`
   -- crept back in, so this is a ratchet: a file may not have more `T.pack`/`T.unpack` than its recorded count.
@@ -448,12 +443,12 @@ testRewriteLists titles = do
   -- Only calls in code are counted, not mentions in comments or strings: see `SourceScan`, whose own test-cases are checked first.
   -- (The test-suites are not covered: their fixtures & labels convert freely.)
   unless (null stringConversionsTest) $
-    printRed ("The conversion scanner fails its test-cases; `(source, expected (unmarked, justified), actual)`: " ++ show stringConversionsTest)
+    printRed ("The conversion scanner fails its test-cases; `(source, expected (unmarked, justified), actual)`: " <> tshow stringConversionsTest)
   let counts = [ (file, unmarked, marked) | (file, src) <- sources ++ configSources ++ otherSources, let (unmarked, marked) = stringConversions src ]
       gained = [ (file, allowed, n) | (file, n, _) <- counts, let allowed = fromMaybe 0 (lookup file stringConversionBaseline), n > allowed ]
   unless (null gained) $
-    printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, allowed, now)`: " ++ show gained)
-  printGreen ("String↔Text conversions: " ++ show (sum [ n | (_, n, _) <- counts ]) ++ " unmarked, " ++ show (sum [ n | (_, _, n) <- counts ]) ++ " justified (`-- OK: reason`).")
+    printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, allowed, now)`: " <> tshow gained)
+  printGreen ("String↔Text conversions: " <> tshow (sum [ n | (_, n, _) <- counts ]) <> " unmarked, " <> tshow (sum [ n | (_, _, n) <- counts ]) <> " justified (`-- OK: reason`).")
 
 --------------------------------------------------------------------------------------------------------
 
@@ -474,7 +469,7 @@ testAll :: IO ()
 testAll = do Config.Misc.cd
 
              -- NOTE: `testHost` must run alone: it captures the warnings it provokes by temporarily redirecting the process's stderr.
-             printGreen ("Testing URL host diagnostics…" :: String)
+             printGreen "Testing URL host diagnostics…"
              testHost
 
              -- The groups below are independent of each other, so they run concurrently (when the RTS has >1 capability);
@@ -483,81 +478,81 @@ testAll = do Config.Misc.cd
                [ do
                    testIdentUniquefy
 
-                   unless (null annotationWorthWritingTest) $ printRed ("Annotation fragment eligibility has errors in: " ++ show annotationWorthWritingTest)
+                   unless (null annotationWorthWritingTest) $ printRed ("Annotation fragment eligibility has errors in: " <> tshow annotationWorthWritingTest)
 
-                   printGreen ("Testing link icon matches…" :: String)
-                   unless (null linkIconTest) $ printRed ("Link icon rules have errors in: " ++ show linkIconTest)
+                   printGreen "Testing link icon matches…"
+                   unless (null linkIconTest) $ printRed ("Link icon rules have errors in: " <> tshow linkIconTest)
 
-                   printGreen ("Testing interwiki rewrite rules…" :: String)
-                   unless (null interwikiTestSuite) $ printRed ("Interwiki rules have errors in: " ++ show interwikiTestSuite)
-                   unless (null interwikiCycleTestSuite) $ printRed ("Interwiki redirect rewrite rules have errors in: " ++ show interwikiCycleTestSuite)
+                   printGreen "Testing interwiki rewrite rules…"
+                   unless (null interwikiTestSuite) $ printRed ("Interwiki rules have errors in: " <> tshow interwikiTestSuite)
+                   unless (null interwikiCycleTestSuite) $ printRed ("Interwiki redirect rewrite rules have errors in: " <> tshow interwikiCycleTestSuite)
 
-                   printGreen ("Tested config rules for uniqueness requirements, verified: " ++ show testConfigs)
+                   printGreen ("Tested config rules for uniqueness requirements, verified: " <> tshow testConfigs)
 
                    archives <- testLinkRewrites
-                   unless (null archives) $ printRed ("Link-archive rewrite test suite has errors in: " ++ show archives)
+                   unless (null archives) $ printRed ("Link-archive rewrite test suite has errors in: " <> tshow archives)
                    archiveHTML <- testLinkRewritesHTML
-                   unless (null archiveHTML) $ printRed ("Link-archive HTML roundtrip test suite has errors in: " ++ show archiveHTML)
-                   printGreen ("Testing regexps for regex validity…" :: String)
+                   unless (null archiveHTML) $ printRed ("Link-archive HTML roundtrip test suite has errors in: " <> tshow archiveHTML)
+                   printGreen "Testing regexps for regex validity…"
                    testRegexPatterns $
                      [footnoteRegex, sectionAnonymousRegex, badUrlRegex] ++
                      map (T.unpack . fst) (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter) ++
                      map (T.unpack . fst) Config.Misc.arxivAbstractRegexps
                    let regexUnitTests = filter (\(before,after) -> Metadata.Format.cleanAbstractsHTML before /= after) Config.Metadata.Format.htmlRewriteTestCases
-                   unless (null regexUnitTests) $ printRed ("Regex rewrite unit test suite has errors in: " ++ show regexUnitTests)
+                   unless (null regexUnitTests) $ printRed ("Regex rewrite unit test suite has errors in: " <> tshow regexUnitTests)
                    let twitterUsernameTests = filter (\(u,username) -> extractTwitterUsername u /= username) Config.Metadata.Author.extractTwitterUsernameTestSuite
-                   unless (null twitterUsernameTests) $ printRed ("Twitter username parsing unit test suite has errors in: " ++ show twitterUsernameTests)
+                   unless (null twitterUsernameTests) $ printRed ("Twitter username parsing unit test suite has errors in: " <> tshow twitterUsernameTests)
                , do
-                   printGreen ("Reading in metadata databases…" :: String)
+                   printGreen "Reading in metadata databases…"
                    md <- readLinkMetadata
                    am <- readArchiveMetadataAndCheck
                    concurrently_
                       (do
-                         printGreen ("Testing rewrite-rule lists for order-independence…" :: String)
+                         printGreen "Testing rewrite-rule lists for order-independence…"
                          testRewriteLists (take 3000 $ filter (not . T.null) $ map (\(t,_,_,_,_,_,_) -> t) $ M.elems md)
                       )
                       (do
                          let linkids = map url2ID $ M.keys md
                          let linkidLength = length $ isUniqueList linkids
-                         printGreen ("Checked URL hash uniqueness for: " ++ show linkidLength)
+                         printGreen ("Checked URL hash uniqueness for: " <> tshow linkidLength)
 
                          let invalidIDs = filter (\i -> not (isValidID i || isDate i)) linkids
-                         unless (null invalidIDs) $ printRed ("IDs: Some IDs are valid dates, which should never happen and indicates metadata corruption: " ++ show invalidIDs)
+                         unless (null invalidIDs) $ printRed ("IDs: Some IDs are valid dates, which should never happen and indicates metadata corruption: " <> tshow invalidIDs)
 
-                         printGreen ("Testing file-transclusions…" :: String)
+                         printGreen "Testing file-transclusions…"
                          let fileTranscludes = fileTranscludesTest generateFileTransclusionBlock md am
                          let fileTranscludesResults = filter (uncurry (/=)) fileTranscludes
-                         unless (null fileTranscludesResults) $ printRed ("File-transclude unit test suite has errors in: " ++ show fileTranscludesResults)
+                         unless (null fileTranscludesResults) $ printRed ("File-transclude unit test suite has errors in: " <> tshow fileTranscludesResults)
 
-                         unless (null authorCollapseTest) $ printRed ("Author-collapse test suite has errors in: " ++ show authorCollapseTest)
+                         unless (null authorCollapseTest) $ printRed ("Author-collapse test suite has errors in: " <> tshow authorCollapseTest)
 
                          xn <- testXOTD
-                         printGreen ("Testing X-of-the-day data… verified: " ++ show xn :: String)
+                         printGreen ("Testing X-of-the-day data… verified: " <> tshow xn)
                       )
                , do
-                   unless (null printDoubleTestSuite) $ printRed ("Double-printing function test suite has errors in: " ++ show printDoubleTestSuite)
+                   unless (null printDoubleTestSuite) $ printRed ("Double-printing function test suite has errors in: " <> tshow printDoubleTestSuite)
 
-                   unless (null Cycle.testCycleDetection) $ printRed ("Cycle-detection test suite has errors in: " ++ show Cycle.testCycleDetection)
+                   unless (null Cycle.testCycleDetection) $ printRed ("Cycle-detection test suite has errors in: " <> tshow Cycle.testCycleDetection)
 
-                   unless (null titleCaseTest) $ printRed ("Title-case typography test suite has errors in: " ++ show titleCaseTest)
-                   unless (null abstractBlockquotesTest) $ printRed ("Abstract-blockquote typography test suite has errors in: " ++ show abstractBlockquotesTest)
+                   unless (null titleCaseTest) $ printRed ("Title-case typography test suite has errors in: " <> tshow titleCaseTest)
+                   unless (null abstractBlockquotesTest) $ printRed ("Abstract-blockquote typography test suite has errors in: " <> tshow abstractBlockquotesTest)
 
                    let completionProgressTests =
                          filter (\(status,progress) -> completionProgressInline status /= completionProgressExpected status progress) $
                          Config.Typography.completionMap ++ [("0","0"), ("50","50"), ("100","100")]
-                   unless (null completionProgressTests) $ printRed ("Completion-progress typography test suite has errors in: " ++ show completionProgressTests)
+                   unless (null completionProgressTests) $ printRed ("Completion-progress typography test suite has errors in: " <> tshow completionProgressTests)
 
-                   unless (null dateRangeDurationTestCasesTestsuite) $ printRed ("Date-range-duration subscript typography test suite has errors in: " ++ show dateRangeDurationTestCasesTestsuite)
+                   unless (null dateRangeDurationTestCasesTestsuite) $ printRed ("Date-range-duration subscript typography test suite has errors in: " <> tshow dateRangeDurationTestCasesTestsuite)
 
-                   printGreen ("Tested HTML/author cleanup rules for infinite loops, verified: " ++ show (length (cleanAbstractsHTMLTest ++ cleanAuthorsTest)))
-                   unless (null testSitewideRewrites) $ printRed ("Site-wide rewrite rules unsafe for `gwsed` (empty, identical, self-containing, or with tabs/line-breaks): " ++ show testSitewideRewrites)
-                   unless (null cleanAuthorsUnitTest) $ printRed ("Author cleanup test-cases failed; `(input, intended output, current output)`: " ++ show cleanAuthorsUnitTest)
+                   printGreen ("Tested HTML/author cleanup rules for infinite loops, verified: " <> tshow (length (cleanAbstractsHTMLTest <> cleanAuthorsTest)))
+                   unless (null testSitewideRewrites) $ printRed ("Site-wide rewrite rules unsafe for `gwsed` (empty, identical, self-containing, or with tabs/line-breaks): " <> tshow testSitewideRewrites)
+                   unless (null cleanAuthorsUnitTest) $ printRed ("Author cleanup test-cases failed; `(input, intended output, current output)`: " <> tshow cleanAuthorsUnitTest)
 
-                   printGreen ("Testing tag rewrites…" :: String)
+                   printGreen "Testing tag rewrites…"
                    testTags
 
-                   printGreen ("Testing live-link-popup rules…" :: String)
-                   unless (null linkLiveTest) $ printRed ("Live link popup rules have errors in: " ++ show linkLiveTest)
+                   printGreen "Testing live-link-popup rules…"
+                   unless (null linkLiveTest) $ printRed ("Live link popup rules have errors in: " <> tshow linkLiveTest)
                , do
                    _ <- linkLivePrioritize -- generate testcases for new live-link targets
                    -- NOTE: we skip `linkLiveTestHeaders` due to requiring too much time & IO & bandwidth, and instead do it once in a while post-sync
@@ -565,10 +560,10 @@ testAll = do Config.Misc.cd
                    testInflation
 
                    let tooltipResults = filter (\((t1, t2), goodResult) -> tooltipToMetadata t1 t2 /= goodResult) Config.Misc.tooltipToMetadataTestcases
-                   unless (null tooltipResults) $ printRed ("Tooltip-parsing rules have errors in: " ++ show tooltipResults)
+                   unless (null tooltipResults) $ printRed ("Tooltip-parsing rules have errors in: " <> tshow tooltipResults)
 
                    let fileGuessResults = testGuessAuthorDate
-                   unless (null fileGuessResults) $ printRed ("File metadata-guessing unit-tests have errors in: " ++ show fileGuessResults)
+                   unless (null fileGuessResults) $ printRed ("File metadata-guessing unit-tests have errors in: " <> tshow fileGuessResults)
 
                    interwikiUnitTests <- do
                      a <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington_XYZ"
@@ -578,7 +573,7 @@ testAll = do Config.Misc.cd
                      pure (not a && b && c == Just True && d == Just False)
 
                    let utext = utextTestSuite rawMarkdown2Utext (rawMarkdown2UtextStyled (defaultStyle { sLigature = True }))
-                   unless (null utext) $ printRed ("Utext test suite has errors in: " ++ show utext)
+                   unless (null utext) $ printRed ("Utext test suite has errors in: " <> tshow utext)
 
                    unless interwikiUnitTests $
                      printRed "Interwiki disambig or non-existence checks failed?"
@@ -586,7 +581,7 @@ testAll = do Config.Misc.cd
                    generateSimilarTestSuite
 
                    unless (null redirectGuesserTest) $
-                     printRed ("Redirect guesser tests have errors in: " ++ show redirectGuesserTest)
+                     printRed ("Redirect guesser tests have errors in: " <> tshow redirectGuesserTest)
                ]
 
-             printGreen ("Testing finished." :: String)
+             printGreen "Testing finished."

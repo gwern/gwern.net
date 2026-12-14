@@ -2,10 +2,10 @@
 module Interwiki (convertInterwikiLinks, convertInterwikiLinksInline, wpPopupClasses, isWPLive, isWPAPI, interwikiTestSuite, interwikiCycleTestSuite, isWPDisambig, isWPArticle, escapeWikiArticleTitle, toWikipediaEnURL, toWikipediaEnURLSearch) where
 
 import Control.Monad (when)
-import Data.List (isInfixOf, intercalate)
+import Data.List (isInfixOf)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
-import qualified Data.Text as T (append, breakOn, head, isInfixOf, null, tail, take, toUpper, pack, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
+import qualified Data.Text as T (intercalate, append, breakOn, head, isInfixOf, null, tail, take, toUpper, pack, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
 import Network.URI (parseURIReference, uriPath, uriAuthority, uriRegName)
 import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
 
@@ -14,7 +14,7 @@ import Text.Pandoc.Walk (walk)
 
 import Cycle (isCycleLess, findCycles)
 import Inflation (isInflationURL)
-import Utils (intersectOrd, replaceMany, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
+import Utils (tshow, intersectOrd, replaceMany, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
 
 import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
@@ -127,13 +127,13 @@ convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (interwiki, arti
                                (article == refText || targetURLRaw == inferredURLRaw)
                           Nothing -> False
                       warnings =
-                        [ "Warning (Interwiki.convertInterwikiLinksInline): mismatched parentheses in interwiki article title? " ++ show x
+                        [ "Warning (Interwiki.convertInterwikiLinksInline): mismatched parentheses in interwiki article title? " <> tshow x
                         | not (balancedParentheses targetArticle)
-                        ] ++
-                        [ "Warning (Interwiki.convertInterwikiLinksInline): redundant interwiki title duplicates simple link text or pre-redirect inferred target; delete the explicit title? " ++ show x
+                        ] ++ -- (a list of messages)
+                        [ "Warning (Interwiki.convertInterwikiLinksInline): redundant interwiki title duplicates simple link text or pre-redirect inferred target; delete the explicit title? " <> tshow x
                         | redundantTitle                        ]
                         -- TODO: someday, when the entire Gwern.net corpus is clean, we can convert this to a fatal error
-                  in if null warnings then converted else printGreenIO (intercalate "\n" warnings) converted
+                  in if null warnings then converted else printGreenIO (T.intercalate "\n" warnings) converted
                 Nothing -> error $ "Attempted to use an interwiki link with no defined interwiki: " ++ show x
   | otherwise = let classes' = nubOrd (wpPopupClasses interwiki ++ classes) in
          if ".wikipedia.org/wiki/" `T.isInfixOf` interwiki || ".wikipedia.org/w/index.php" `T.isInfixOf` interwiki then

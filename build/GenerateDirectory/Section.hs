@@ -6,7 +6,7 @@ import Data.Containers.ListUtils (nubOrdOn)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import qualified Data.Text as T
-import Utils (tshow)
+import Utils (errorT, tshow)
 import LinkID (generateID)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 
@@ -36,7 +36,7 @@ allocateSectionIDs metadata items = allocate fixedIDs M.empty bases
     reserved = S.union fixedIDs $ S.fromList [base <> "-section" | (_, base) <- bases]
     allocate _ assigned [] = assigned
     allocate used assigned ((url, base) : remaining)
-      | T.null base = error ("GenerateDirectory.Section: empty generated ID for " ++ T.unpack url)
+      | T.null base = errorT ("GenerateDirectory.Section: empty generated ID for " <> url)
       | otherwise =
           let natural = base <> "-section"
               available n = let candidate = base <> "-" <> tshow n <> "-section"
@@ -48,4 +48,4 @@ allocateSectionIDs metadata items = allocate fixedIDs M.empty bases
 sectionIDFor :: SectionIDs -> Path -> T.Text
 sectionIDFor sectionIDs url = case M.lookup url sectionIDs of
   Just ident -> ident
-  Nothing -> error ("GenerateDirectory.Section: no generated section for " ++ T.unpack url)
+  Nothing -> errorT ("GenerateDirectory.Section: no generated section for " <> url)

@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith) where
 
 import Control.Monad (forM, unless, when)
@@ -18,7 +19,7 @@ import qualified Config.GenerateSimilar as C
 import qualified GenerateSimilar as GS
 import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
 import LinkMetadataTypes (Metadata, Path)
-import Utils (printGreen, printRed)
+import Utils (tshow, printGreen, printRed)
 
 -- A snapshot describes both the corpus used to rank and the last successful
 -- rendering of each target. Bump the format on changes to ranking/rendering
@@ -93,8 +94,8 @@ refreshRankingsWith minimumSuggestions bestN rewriteAll md bdb corpus targets = 
         Just (t,_,_,_,_,_,a) | not (T.null a) -> t
         _ -> T.empty
   unless (M.null collisions) $
-    printRed $ "Ambiguous similarity files; preserving files and skipping owners: " ++
-      show (M.toList $ M.map S.toList collisions)
+    printRed $ "Ambiguous similarity files; preserving files and skipping owners: " <>
+      tshow (M.toList $ M.map S.toList collisions)
   createDirectoryIfMissing True C.cacheDirectory
   -- Skipped owners leave no ranking rows. Remember their files separately so
   -- later cleanup cannot infer sole ownership after a collision disappears.

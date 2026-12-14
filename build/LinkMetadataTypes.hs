@@ -19,7 +19,7 @@ type Metadata = M.Map Path MetadataItem
 -- The fourth field is annotation addition time for ordinary links, but page modification time for scraped Gwern.net pages.
 type MetadataItem = (T.Text, T.Text, T.Text, T.Text, [(T.Text,T.Text)], [T.Text], T.Text) -- (Title, Author, Date-Published, Date-Added-Or-Modified, K-Vs, Tags, Abstract)
 type MetadataList = [(Path, MetadataItem)]
--- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (use `Utils.toFilePath` for that).
+-- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (strip the leading '/' & any '#fragment', then `T.unpack`, marked `-- OK: a file`; the `Utils.path*` functions take its components as `Text`).
 type Path = T.Text
 
 -- the size of each URL if known, in bytes and as a percentile; percentiles are normalized within 3 classes:

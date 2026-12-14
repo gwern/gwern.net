@@ -17,8 +17,8 @@ import System.IO (IOMode(AppendMode), withFile)
 import LinkBacklink (Backlinks, readBacklinksDB)
 import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import qualified Data.Text as T (isPrefixOf, isSuffixOf)
-import Utils (printGreen)
+import qualified Data.Text as T (unlines, isPrefixOf, isSuffixOf)
+import Utils (tshow, printGreen)
 
 import GenerateSimilar.Rankings (refreshRankings)
 import qualified GenerateSimilar as GS
@@ -59,7 +59,7 @@ run = do
 
   bdb <- readBacklinksDB
   edb <- GS.readEmbeddings
-  printGreen $ "Read databases. Mode: " ++ show mode
+  printGreen $ "Read databases. Mode: " <> tshow mode
 
   let todo = take C.maxEmbedAtOnce $ missingEmbeddingsByRecency md edb annotatedPaths
 
@@ -97,7 +97,7 @@ updateEmbeddings _ _ edb [] = do
   printGreen "All embeddings up to date."
   return edb
 updateEmbeddings md bdb edb todo = do
-  printGreen $ "Embedding…\n" ++ unlines (map show todo)
+  printGreen $ "Embedding…\n" <> T.unlines (map tshow todo)
   newEmbeddings <- mapM (GS.embed edb md bdb) todo
   printGreen "Generated embeddings."
 

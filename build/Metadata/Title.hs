@@ -3,15 +3,14 @@ module Metadata.Title where
 
 import Data.Char (isControl, ord, toUpper)
 import Data.Containers.ListUtils (nubOrd)
-import Data.List (intercalate)
-import qualified Data.Text as T (any, dropWhileEnd, init, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import qualified Data.Text as T (any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import Data.FileStore.Utils (runShellCommand)
 import System.Exit (ExitCode(ExitFailure))
 
 import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanAbstractsHTML)
-import Utils (outputText, delete, sed, anyInfixT, trim, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
+import Utils (tshow, outputText, delete, sed, anyInfixT, trim, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
 import qualified Config.Misc as CM (cd)
 import qualified Config.Metadata.Title as C (separators, badStrings, badStringPatterns, stringReplace, stringDelete)
 
@@ -47,7 +46,7 @@ htmlDownloadAndParseTitle url =
     let args = ["static/build/download-title.sh", T.unpack url]
     (status,stderr,mb) <- runShellCommand "./" Nothing "bash" args
     case status of
-        ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [T.unpack url, show status, show err, show mb, show stderr]) >> return ""
+        ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [url, tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
         _ -> checkTitleForCache url $ outputText mb
 
 htmlDownloadAndParseTitleClean :: T.Text -> IO T.Text
@@ -74,17 +73,17 @@ invalidTitleControls = nubOrd . filter (\c -> isControl c && c `notElem` ("\t\n\
 checkTitleForCache :: T.Text -> T.Text -> IO T.Text
 checkTitleForCache = checkTitleForCacheWith printRed
 
-checkTitleForCacheWith :: (String -> IO ()) -> T.Text -> T.Text -> IO T.Text
+checkTitleForCacheWith :: (T.Text -> IO ()) -> T.Text -> T.Text -> IO T.Text
 checkTitleForCacheWith report source title =
   case invalidTitleControls title of
     [] -> return title
     controls -> do
-      report $ "Metadata.Title: refusing title for " ++ show source ++
-               "; forbidden controls: " ++ intercalate ", " (map codePoint controls)
+      report $ "Metadata.Title: refusing title for " <> tshow source <>
+               "; forbidden controls: " <> T.intercalate ", " (map codePoint controls)
       return ""
   where
     codePoint c = let digits = map toUpper $ showHex (ord c) ""
-                  in "U+" ++ replicate (4 - length digits) '0' ++ digits
+                  in T.pack ("U+" ++ replicate (4 - length digits) '0' ++ digits) -- OK: `showHex` digits
 
 -- shell out to `title-cleaner.py` to clean a title using LLMs:
 cleanTitleWithAI :: T.Text -> IO T.Text
@@ -92,6 +91,6 @@ cleanTitleWithAI title =
   do CM.cd
      (status,stderr,mb) <- runShellCommand "./" Nothing "static/build/title-cleaner.py" [T.unpack title]
      case status of
-       ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [show status, show err, show mb, show stderr]) >> return ""
+       ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
        -- Accept the cleaner's punctuation, spelling, and markup normalizations.
        _ -> return $ trim $ outputText mb

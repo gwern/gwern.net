@@ -112,7 +112,7 @@ import Data.Maybe (fromMaybe)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (drop, isPrefixOf, replace, head, last, lines, null, splitOn, strip, take, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (pack, drop, isPrefixOf, replace, head, last, lines, null, splitOn, strip, take, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 
 import Text.Show.Pretty (ppShow)
@@ -126,7 +126,7 @@ import Metadata.URLKey (invalidGTXKey)
 import ShowParser (parseAll, list, pair, string)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
-import Utils (tshow, sed, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
+import Utils (errorT, tshowPretty, tshow, sed, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
 import LinkID (isValidID)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
@@ -135,7 +135,7 @@ readGTX :: FilePath -> IO MetadataList
 readGTX      f = do f' <- do filep <- doesFileExist f
                              if filep then return f
                                else do fileAbsoluteP <- doesFileExist (C.root ++ f)
-                                       if not fileAbsoluteP then printRed ("GTX path does not exist: " ++ f ++ "; refusing to continue. Create an empty or otherwise initialize the file to retry.") >> return f
+                                       if not fileAbsoluteP then printRed ("GTX path does not exist: " <> T.pack f <> "; refusing to continue. Create an empty or otherwise initialize the file to retry.") >> return f -- OK: a file name, for the message
                                          else return (C.root ++ f)
                     content <- TIO.readFile f'
                     return $ parseGTXWith authorsCanonicalize content
@@ -198,7 +198,7 @@ fixDate x@(p,(t,a,d,dd,doi,tags,abstract)) = if isDate d then return x else
               do d' <- guessDateFromString (d <> ", " <> p <> ", \"" <> t <> "\" by " <> a)
                  if d' == "" then return x else
                    if isDate d' then return (p,(t,a,d',dd,doi,tags,abstract))
-                   else error $ "GTX.readGTXSlow.fixDate: attempted to parse a malformed date but the result was also malformed; original 'date': " ++ T.unpack d ++ "; parsed 'date': " ++ T.unpack d' ++ "; original metadata item: " ++ show x
+                   else errorT $ "GTX.readGTXSlow.fixDate: attempted to parse a malformed date but the result was also malformed; original 'date': " <> d <> "; parsed 'date': " <> d' <> "; original metadata item: " <> tshow x
 
 parseGTX :: T.Text -> MetadataList
 parseGTX = parseGTXWith id
@@ -253,10 +253,10 @@ doiOrIDorKV :: [T.Text] -> T.Text -> [(T.Text,T.Text)]
 doiOrIDorKV mi s
              | s == ""       = []
              | s == "[]"     = []
-             | s == "[\"\"]" || s == "[(\"\",\"\")]"    = error $ "GTX.doiOrIDorKV: key-value parsing failed, empty KV? Input was: " ++ T.unpack s ++ " : " ++ show mi
+             | s == "[\"\"]" || s == "[(\"\",\"\")]"    = errorT $ "GTX.doiOrIDorKV: key-value parsing failed, empty KV? Input was: " <> s <> " : " <> tshow mi
              | T.head s == '[' = if T.last s == ']'
                                then validateKVList (fromMaybe (read (T.unpack s)) (parseAll (list (pair string string)) s)) -- OK: `Read`, for whatever `ShowParser` declines
-                               else error $ "GTX.doiOrIDorKV: key-value parsing failed, field started with '[' like a valid KV, but did not end with ']' like it must. Input was: " ++ T.unpack s ++ " : " ++ show mi
+                               else errorT $ "GTX.doiOrIDorKV: key-value parsing failed, field started with '[' like a valid KV, but did not end with ']' like it must. Input was: " <> s <> " : " <> tshow mi
              | otherwise     = case parseNakedKV s of
                                  Left message -> error $ "GTX.doiOrIDorKV: " ++ message ++ " : " ++ show mi
                                  Right kvs -> validateKVList kvs
@@ -288,7 +288,7 @@ rewriteLinkMetadata half full gtx
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
 appendLinkMetadata l i@(t,a,d,dc,kvs,ts,abst) = do validateGTXPaths "metadata/auto.gtx" [(l, i)]
-                                                   printGreen (T.unpack l ++ " : " ++ ppShow i)
+                                                   printGreen (l <> " : " <> tshowPretty i)
                                                    overnight <- C.lateNight
                                                    -- in comparison to `writeGTX`, entries generated using `appendLinkMetadata` have usually been found by compiling the site, which means, given slowness of compilation, they may well have been added the previous day, or day before that;
                                                    -- if we are running after midnight, assume all new links are from the *previous* day:

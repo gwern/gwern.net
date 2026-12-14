@@ -57,7 +57,7 @@ import qualified Data.Text as T (concat, filter, head, init, isInfixOf, isPrefix
 import qualified Config.Misc as CM (currentYear)
 import Metadata.Format (printDouble)
 import Metadata.Date (isDate)
-import Utils (inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
+import Utils (errorT, inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
 import qualified Config.Inflation as C (cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
 
 -- ad hoc dollar-only string-munging version of `nominalToRealInflationAdjuster`, which attempts to parse out an amount and adjust it to a specified date.
@@ -70,7 +70,7 @@ nominalToRealInflationAdjusterHTML date s
   | not ("$" `T.isInfixOf` s) = s -- no possible amount to adjust
   | "<span data-inflation=\"" `T.isInfixOf` s || "<span class=\"inflation-adjusted\"" `T.isInfixOf` s = s -- already adjusted
   -- invalid date to adjust to; NOTE: in theory, this is only called in LinkMetadata.hs & every date read from GTX should have passed `isDate` validation already, and the date is always valid; but we double-check anyway (might be interactive input or something)
-  | not (isDate date) = error ("nominalToRealInflationAdjusterHTML: passed a malformed date? " ++ T.unpack date ++ "; s: " ++ T.unpack s)
+  | not (isDate date) = errorT ("nominalToRealInflationAdjusterHTML: passed a malformed date? " <> date <> "; s: " <> s)
   -- All OK; start adjusting:
   | otherwise =
                let year = "$" <> T.take 4 date
@@ -158,7 +158,7 @@ dollarAdjuster currentyear l@(Link _ text (oldYears, _))
           oldYear = if T.length oldYears /= 5 || T.head oldYears /= '$' then error (show l) else T.tail oldYears
           -- '$50.50' → '50.50'; '$50.50k' → '50500.0'; '$50.50m' → 5.05e7; '$50.50b' → 5.05e10; '$50.50t' → 5.05e13
           oldDollarString = multiplyByUnits l $ T.filter (/= '$') text'
-          oldDollar = case (readMaybe $ T.unpack $ T.filter (/=',') oldDollarString :: Maybe Double) of { Just d -> d; Nothing -> error ("Inflation: oldDollar: " ++ show l ++ ":" ++ T.unpack oldDollarString) }
+          oldDollar = case (readMaybe $ T.unpack $ T.filter (/=',') oldDollarString :: Maybe Double) of { Just d -> d; Nothing -> errorT ("Inflation: oldDollar: " <> tshow l <> ":" <> oldDollarString) }
           oldDollarString' = printDouble 2 oldDollar
           adjustedDollar = dollarAdjust currentyear oldDollar oldYear
           adjustedDollarString = printDouble 2 adjustedDollar
@@ -177,7 +177,7 @@ multiplyByUnits l amount = let (unit, rest) = (T.last amount, read (T.unpack $ T
 dollarAdjust :: Int -> Double -> T.Text -> Double
 dollarAdjust cy amount year = case (readMaybe (T.unpack year) :: Maybe Int) of
                                 Just oldYear -> inflationAdjustUSD amount oldYear cy
-                                Nothing -> error (show amount ++ " " ++ T.unpack year)
+                                Nothing -> errorT (tshow amount <> " " <> year)
 
 -- Price levels are on the PCE scale. Ratios count each intervening year once,
 -- support reverse conversion, and project the last observed annual change.

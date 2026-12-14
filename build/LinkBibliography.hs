@@ -40,7 +40,7 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc)
+import Utils (errorT, tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
@@ -52,7 +52,7 @@ writeBibliographies rebuild am md = Par.mapM_ writeOwner $ M.toList owners
  where
   owners = M.fromListWith (++) [(fst (getLinkBibLink url), [url]) | url <- M.keys md]
   writeOwner (file, [url]) = writeLinkBibliographyFragment rebuild am md url file
-  writeOwner (file, urls) = printRed ("Ambiguous bibliography file " ++ file ++ ": " ++ show urls)
+  writeOwner (file, urls) = printRed ("Ambiguous bibliography file " <> T.pack file <> ": " <> tshow urls) -- OK: a file name, for the message
 
 -- The site's extensionless essay paths identify documents. Fragments and query
 -- strings identify views of an essay; different fragments of a PDF or an
@@ -96,7 +96,7 @@ writeLinkBibliographyFragment rebuild am md path file = do
                 Nothing -> fst (getAnnotationLink path)
           sourceExists <- doesFileExist source
           if isJust essay && not sourceExists then
-            printRed ("generateLinkBibliography: missing essay source: " ++ source)
+            printRed ("generateLinkBibliography: missing essay source: " <> T.pack source) -- OK: a file name, for the message
           else do
             shouldWrite <- if rebuild || not exists || not sourceExists then return True
                            else (>=) <$> getModificationTime source <*> getModificationTime file
@@ -120,9 +120,9 @@ renderBibliography am md path path' links = do
       html = runPure $ writeHtml5String def{writerExtensions = pandocExtensions} $
         walk typographyTransformTemporary $ convertInterwikiLinks $ walk (hasAnnotation md) document
   case html of
-    Left e   -> printRed (show e)
+    Left e   -> printRed (tshow e)
     -- compare with the old version, and update if there are any differences:
-    Right p' -> do when (path' == "") $ error ("generateLinkBibliography.hs: writeLinkBibliographyFragment: writing out failed because received empty path' from getLinkBibLink for original path: " ++ T.unpack path)
+    Right p' -> do when (path' == "") $ errorT ("generateLinkBibliography.hs: writeLinkBibliographyFragment: writing out failed because received empty path' from getLinkBibLink for original path: " <> path)
                    writeUpdatedFile "link-bibliography-fragment" path' p'
 
 generateLinkBibliographyItems :: ArchiveMetadata -> Path -> [(Path,T.Text,MetadataItem)] -> Block
@@ -200,7 +200,7 @@ linksToAnnotations :: Metadata -> Path -> [(Path,T.Text)] -- (URL, hash)
 linksToAnnotations _  _    [] = []
 linksToAnnotations m pt items = map (linkToAnnotation m pt) items
 linkToAnnotation :: Metadata -> Path -> (Path,T.Text) -> (Path,T.Text,MetadataItem)
-linkToAnnotation _ pt ("",ident) = error $ "generateLinkBibliography.linkToAnnotation: empty URL input; identifier: " ++ T.unpack ident ++ "; parent: " ++ T.unpack pt
+linkToAnnotation _ pt ("",ident) = errorT $ "generateLinkBibliography.linkToAnnotation: empty URL input; identifier: " <> ident <> "; parent: " <> pt
 linkToAnnotation m _ (u,ident) = case M.lookup u m of
                                  Just mi  ->
                                    let ident' = if ident /= "" then ident else LinkID.metadataItem2ID m u mi in

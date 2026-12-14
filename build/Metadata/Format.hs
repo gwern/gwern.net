@@ -6,14 +6,14 @@ module Metadata.Format where
 import Data.List (intercalate, partition, sortOn, unfoldr)
 import Data.Maybe (fromMaybe)
 import Data.Char (isSpace)
-import qualified Data.Text as T (dropWhile, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
+import qualified Data.Text as T (dropWhile, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
 import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
 
 import Cycle (testInfixRewriteLoops)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
-import Utils (anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, delete)
+import Utils (errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, delete)
 import Unique (isUniqueList)
 import qualified Config.Metadata.Format as C
 
@@ -99,7 +99,7 @@ badUrlRegex           = "http.*http|doc/.*doc/"::String
 -- Heuristic checks for specific link sources:
 checkURL :: T.Text -> IO ()
 checkURL u = do let doubleURL = u =~ badUrlRegex -- I keep accidentally concatenating Arxiv URLs when tagging.
-                if not doubleURL then return () else error ("Metadata.Format.checkURL: double URL check failed, was the URL mangled or accidentally duplicated or 2 URLs concatenated? Retry with fixed URL. Input: " ++ T.unpack u)
+                if not doubleURL then return () else errorT ("Metadata.Format.checkURL: double URL check failed, was the URL mangled or accidentally duplicated or 2 URLs concatenated? Retry with fixed URL. Input: " <> u)
 
 processDOI, processDOIArxiv :: T.Text -> T.Text
 processDOI "" = error "Metadata.Format.processDOI: passed an empty DOI string to clean up, which should never happen."

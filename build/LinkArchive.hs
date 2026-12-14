@@ -147,7 +147,7 @@ import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetad
 import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg))
 
 import qualified Config.Misc as CM (cd, todayDay)
-import Utils (writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
+import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, archiveDelay, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
 -- | Calculate file size and percentile rank for each entry in the archive database.
@@ -280,7 +280,7 @@ localizeLinkURL _   ""  = error "LinkArchive.localizeLinkURL: called on an empty
 localizeLinkURL adb url = do (Link (_,_,kvs) _ _) <- localizeLink adb (Link nullAttr [] (url,""))
                              case lookup "data-url-archive" kvs of
                                Nothing   -> return url
-                               Just ""   -> error $ "LinkArchive.localizeLinkURL: data-url-archive lookup returned an empty string; this should never happen! Tried to look up URL: " ++ T.unpack url ++ "; key-values were: " ++ show kvs
+                               Just ""   -> errorT $ "LinkArchive.localizeLinkURL: data-url-archive lookup returned an empty string; this should never happen! Tried to look up URL: " <> url <> "; key-values were: " <> tshow kvs
                                Just url' -> return url'
 
 testLinkRewrites :: IO [(Inline, Inline)]
@@ -436,19 +436,19 @@ readArchiveMetadataAndCheck =
  do pdl <- readArchiveMetadata
     -- check for failed archives:
     pdl' <- filterM (\(p,ami) -> case ami of
-             Right (Just "") -> printRed' "Error! Invalid empty archive link: " (show p ++ " : " ++ show ami) >> return False
-             Right u@(Just ('/':'/':_)) -> printRed' "Error! Invalid double-slash archive link: " (show p ++ show ami ++ show u) >> return False
+             Right (Just "") -> printRed' "Error! Invalid empty archive link: " (tshow p <> " : " <> tshow ami) >> return False
+             Right u@(Just ('/':'/':_)) -> printRed' "Error! Invalid double-slash archive link: " (tshow p <> tshow ami <> tshow u) >> return False
              Right (Just u)  -> if not ("http" `T.isPrefixOf` p || "\n" `T.isInfixOf` p) then
                                   printGreen "Warning: Did a local link slip in somehow? (this will be removed automatically): " >> print (show p ++ show u ++ show ami) >> return False
                                 else
                                   if isNothing (parseTLD (T.unpack p)) then
-                                   printRed' "Error! Invalid URI link in archive? " (show p ++ show u ++ show ami) >> return False
+                                   printRed' "Error! Invalid URI link in archive? " (tshow p <> tshow u <> tshow ami) >> return False
                                   else do let filepath = takeWhile (/='#') u
                                           exists <- doesFileExist filepath
                                           unless exists $ error ("Archive file not found: " ++ filepath ++ " (original path in archive.hs: " ++ u ++ "; original tuple: " ++ show (p,ami) ++ ")")
                                           size <- getFileStatus filepath >>= \s -> return $ fileSize s
                                           if size == 0 then
-                                            printRed' "Error! Empty archive file. Not using: " (show p ++ show u ++ show ami) >> return False
+                                            printRed' "Error! Empty archive file. Not using: " (tshow p <> tshow u <> tshow ami) >> return False
                                             else if size > 1024 then return True else return False
              Right Nothing   -> return True
              Left  _         -> return True)
@@ -481,7 +481,7 @@ rewriteLink adb url = fromMaybe url <$> if C.whiteList url then return Nothing e
       Nothing                -> do today <- CM.todayDay
                                    Nothing <$ insertLinkIntoDB (Left today) url
       Just (Left  _)         -> return Nothing
-      Just (Right (Just "")) -> printRed' "Error! Tried to return a link to a non-existent archive! " (T.unpack url) >> return Nothing
+      Just (Right (Just "")) -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> return Nothing
       Just (Right archive)   -> return (fmap T.pack archive)
 
 -- take a URL, archive it, and if successful return the hashed path
@@ -492,10 +492,10 @@ archiveURL url = do
                   (exit,stderr',stdout) <- runShellCommand "./" Nothing "linkArchive.sh" args
                   case exit of
                      ExitSuccess -> do let result = U.toString stdout
-                                       putStrStdErr (green "Archiving (LinkArchive.hs): " ++ l ++ green  " returned: "  ++ result ++ "\n")
+                                       putStrStdErr (green "Archiving (LinkArchive.hs): " <> url <> green  " returned: "  <> outputText stdout <> "\n")
                                        if result == "" then return Nothing else
                                          do let filepath = takeWhile (/='#') result
                                             exists <- doesFileExist filepath
                                             unless exists $ error ("LinkArchive.hs:archiveURL: Archived file not found: " ++ filepath ++ " (original path returned by linkArchive.sh: " ++ result ++ " for URL: " ++ l ++ "); this should never happen.")
                                             return $ Just result
-                     ExitFailure _ -> printRed' "LA: archiving script failed to run correctly: " (l ++ " result: " ++ U.toString stderr') >> return Nothing
+                     ExitFailure _ -> printRed' "LA: archiving script failed to run correctly: " (url <> " result: " <> outputText stderr') >> return Nothing

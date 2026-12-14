@@ -8,14 +8,15 @@ import Data.Data (Data, gmapT, cast)
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, fromList, insert, map, Map)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
-import Data.Text.IO as TIO (readFile, writeFile)
+import Data.Text.IO as TIO (readFile, writeFile, hPutStr)
 import Network.URI (parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
 import System.Directory (createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
 import System.FilePath (takeDirectory, takeExtension, (</>))
-import System.IO (stderr, hPutStr)
+import GHC.Stack (HasCallStack)
+import System.IO (stderr)
 import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (chunksOf, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons)
+import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
 import qualified Data.Text.Encoding as TE (decodeUtf8With)
@@ -164,14 +165,14 @@ getDirectoryContentsSizeRecursive dirPath = do
 -- to a temp file in /tmp/ (at a specified template name), and does an atomic rename to the final file.
 writeUpdatedFile :: String -> FilePath -> T.Text -> IO ()
 writeUpdatedFile template target contentsNew
- | "" == contentsNew = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show [template, target, T.unpack contentsNew]
+ | "" == contentsNew = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show (template, target, contentsNew)
  | otherwise = writeUpdatedFileOrEmpty template target contentsNew
 
 -- As `writeUpdatedFile`, for the rare file which may legitimately be written empty (an emptied GTX database);
 -- everything else goes through `writeUpdatedFile`, where empty contents mean that the generator failed.
 writeUpdatedFileOrEmpty :: String -> FilePath -> T.Text -> IO ()
 writeUpdatedFileOrEmpty template target contentsNew
- | "" == template || "" == target = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show [template, target, T.unpack (T.take 100 contentsNew)]
+ | "" == template || "" == target = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show (template, target, T.take 100 contentsNew)
  | otherwise =
   do existsOld <- doesFileExist target
      if not existsOld then do
@@ -193,9 +194,13 @@ trim = T.dropAround (\c -> isSpace c || c == '-')
 tshow :: Show a => a -> T.Text
 tshow = T.pack . show
 
--- The filesystem boundary: `System.FilePath`/`System.Directory` only take `String`.
-toFilePath :: T.Text -> FilePath
-toFilePath = T.unpack
+-- `error` with a `Text` message (which is what most messages are assembled from: URLs, titles, `tshow`n values).
+errorT :: HasCallStack => T.Text -> a
+errorT = error . T.unpack -- OK: `error` takes a `String`
+
+-- `Text.Show.Pretty.ppShow` to `Text`: a large value laid out over several lines, for a message.
+tshowPretty :: Show a => a -> T.Text
+tshowPretty = T.pack . ppShow -- OK: `ppShow` is a `String` library function
 
 simplifiedHtmlToString :: T.Text -> T.Text
 simplifiedHtmlToString = T.strip . simplifiedDoc . toPandoc
@@ -220,7 +225,7 @@ toMarkdownFromHTML abst = let clean = runPure $ do
                                    let pandoc' = parseRawAllClean pandoc
                                    writeMarkdown def{writerExtensions = pandocExtensions, writerColumns=100000} pandoc'
                              in case clean of
-                                  Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
+                                  Left e -> errorT $ tshowPretty e <> ": " <> abst
                                   Right output -> output
 
 simplifiedHTMLString :: T.Text -> T.Text
@@ -261,7 +266,7 @@ toHTML il = let clean = runPure $ do
 toPandoc :: T.Text -> Pandoc
 toPandoc abst = let clean = runPure $ readHtml def{readerExtensions=pandocExtensions} abst
                  in case clean of
-                      Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
+                      Left e -> errorT $ tshowPretty e <> ": " <> abst
                       Right output -> output
 
 
@@ -462,7 +467,7 @@ inlineMath2Text x@(Math InlineMath a) =
   do (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/latex2unicode.py", T.unpack a]
      let mb' = outputText mb -- NOTE: not trimmed: the script preserves the expression's own leading/trailing whitespace, which separates it from the surrounding text
      case status of
-       ExitFailure err -> printGreen (intercalate " : " [T.unpack a, T.unpack mb', ppShow status, ppShow err, ppShow mb']) >> printRed "latex2unicode.py failed!" >> return x
+       ExitFailure err -> printGreen (T.intercalate " : " [a, mb', tshowPretty status, tshowPretty err, tshowPretty mb']) >> printRed "latex2unicode.py failed!" >> return x
        _ -> return $ if mb' == a then x else RawInline (Format "html") mb'
 inlineMath2Text x = return x
 
@@ -612,21 +617,22 @@ isHostOrArchive domain url = let h = host url in
                                 h == domain || ("/doc/www/"`T.append`domain) `T.isPrefixOf` url
 
 -- enable printing of normal vs dangerous log messages to terminal stderr:
-green, red :: String -> String
-green s = "\x1b[32m" ++ s ++ "\x1b[0m"
-red   s = "\x1b[41m" ++ s ++ "\x1b[0m"
+-- (Messages are `Text`, like what they report: build them with `<>` & `tshow`.)
+green, red :: T.Text -> T.Text
+green s = "\x1b[32m" <> s <> "\x1b[0m"
+red   s = "\x1b[41m" <> s <> "\x1b[0m"
 
 -- print normal progress messages to stderr in bold green:
-putStrGreen, printGreen :: String -> IO ()
+putStrGreen, printGreen :: T.Text -> IO ()
 putStrGreen s = putStrStdErr $ green s
-printGreen  s = putStrGreen (s ++ "\n")
+printGreen  s = putStrGreen (s <> "\n")
 
 -- print danger or error messages to stderr in red background:
-putStrRed, printRed :: String -> IO ()
+putStrRed, printRed :: T.Text -> IO ()
 putStrRed s = do atomicModifyIORef' redMessages (\n -> (n+1, ()))
-                 when (length s > 2048) $ printRed "Warning: following error message was extremely long & truncated at 2048 characters!"
-                 putStrStdErr $ red $ take 2048 s
-printRed s = putStrRed (s ++ "\n")
+                 when (T.compareLength s 2048 == GT) $ printRed "Warning: following error message was extremely long & truncated at 2048 characters!"
+                 putStrStdErr $ red $ T.take 2048 s
+printRed s = putStrRed (s <> "\n")
 -- How many red messages this process has printed so far. The test suites report problems by printing them in red & carrying
 -- on, so a test runner compares this before & after to turn that into an exit status (`Test.exitIfRed`).
 redMessages :: IORef Int
@@ -635,17 +641,17 @@ redMessages = unsafePerformIO (newIORef 0)
 redMessageCount :: IO Int
 redMessageCount = readIORef redMessages
 -- special-case: the error message, then useful values:
-printRed' :: String -> String -> IO ()
+printRed' :: T.Text -> T.Text -> IO ()
 printRed' e l = putStrRed e >> printGreen l
 
 -- Print a green warning from pure code, then return the supplied value unchanged.
 -- This is intended for trace-like authoring diagnostics/messages.
-printGreenIO :: String -> a -> a
+printGreenIO :: T.Text -> a -> a
 printGreenIO msg x = unsafePerformIO (printGreen msg >> return x)
 {-# NOINLINE printGreenIO #-}
 
-putStrStdErr :: String -> IO ()
-putStrStdErr = hPutStr stderr
+putStrStdErr :: T.Text -> IO ()
+putStrStdErr = TIO.hPutStr stderr
 
 -- Repeatedly apply `f` to an input until the input stops changing. 'Show' constraint is required for better error reporting on the occasional infinite loop, and 'Ord' constraint is required for easy duplicate-checking via Sets. (If necessary, this could be removed with the Floyd tortoise-and-hare cycle detector <https://en.wikipedia.org/wiki/Cycle_detection#Floyd%27s_tortoise_and_hare>, although that is more complicated & probably a bit slower for our uses.)
 -- A deterministic lookup in a finite table of n whole keys needs at most n
@@ -895,7 +901,7 @@ hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
                 Nothing -> error $ "Utils.host: No authority in URL; input was: " ++ show p ++ "; parsed URI was: " ++ show uri'
                 Just auth ->
                        if null (uriPath uri')  -- If the path is empty, it means the trailing slash is missing
-                       then unsafePerformIO (printRed ("Utils.host: Root domain lacks trailing slash; original input was: " ++ show p ++ "; parsed URI was: " ++ show uri') >>
+                       then unsafePerformIO (printRed ("Utils.host: Root domain lacks trailing slash; original input was: " <> tshow p <> "; parsed URI was: " <> tshow uri') >>
                                               return (T.pack $ uriRegName auth))
                        else T.pack $ uriRegName auth
 

@@ -53,7 +53,7 @@ import Network.HTTP (urlEncode)
 import Data.FileStore.Utils (runShellCommand)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata)
-import Utils (frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
+import Utils (errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
 import Cycle (testInfixRewriteLoops)
@@ -73,11 +73,11 @@ import qualified Config.Metadata.Author as CA
 -- → [("I S Melle","Ingrid Sigfrid Melle"),("I Sigfrid Melle","Ingrid Sigfrid Melle"),("I. Melle","Ingrid Sigfrid Melle"),("I. S. Melle","Ingrid Sigfrid Melle"),("I. Sigfrid Melle","Ingrid Sigfrid Melle"),("I.S. Melle","Ingrid Sigfrid Melle"),("IS Melle","Ingrid Sigfrid Melle"),("Ingrid Melle","Ingrid Sigfrid Melle"),("Ingrid S Melle","Ingrid Sigfrid Melle"),("Ingrid S. Melle","Ingrid Sigfrid Melle")]
 name2Abbreviations :: T.Text -> [(T.Text, T.Text)]
 name2Abbreviations fullName
-  | T.null fullName                              = error $ "Author.name2Abbreviations: Name cannot be empty; input was: '" ++ T.unpack fullName ++ "'"
-  | length nameParts < 2 || length nameParts > 3 = error $ "Author.name2Abbreviations: Name must have 2 or 3 parts; input was: '" ++ T.unpack fullName ++ "'"
-  | any T.null nameParts                         = error $ "Author.name2Abbreviations: Name parts cannot be empty; input was: '" ++ T.unpack fullName ++ "'"
-  | (not . all (isLetter . T.head)) nameParts    = error $ "Author.name2Abbreviations: Each name part must start with a letter; input was: '" ++ T.unpack fullName ++ "'"
-  | any ((> 50) . T.length) nameParts            = error $ "Author.name2Abbreviations: Each name part must be 50 characters or less; input was: '" ++ T.unpack fullName ++ "'"
+  | T.null fullName                              = errorT $ "Author.name2Abbreviations: Name cannot be empty; input was: '" <> fullName <> "'"
+  | length nameParts < 2 || length nameParts > 3 = errorT $ "Author.name2Abbreviations: Name must have 2 or 3 parts; input was: '" <> fullName <> "'"
+  | any T.null nameParts                         = errorT $ "Author.name2Abbreviations: Name parts cannot be empty; input was: '" <> fullName <> "'"
+  | (not . all (isLetter . T.head)) nameParts    = errorT $ "Author.name2Abbreviations: Each name part must start with a letter; input was: '" <> fullName <> "'"
+  | any ((> 50) . T.length) nameParts            = errorT $ "Author.name2Abbreviations: Each name part must be 50 characters or less; input was: '" <> fullName <> "'"
   | otherwise = case nameParts of
       [first, lastName] ->
         let iFirst = i first
@@ -99,7 +99,7 @@ name2Abbreviations fullName
            , (first <> " " <> lastName, fullName)
            ] ++
            [ (first <> " " <> m <> " " <> lastName, fullName) | m <- middleAbbreviations, m /= middle ]
-      _ -> error $ "Author.name2Abbreviations: Unexpected number of name parts; input was: '" ++ T.unpack fullName ++ "'" -- This should never be reached due to earlier checks
+      _ -> errorT $ "Author.name2Abbreviations: Unexpected number of name parts; input was: '" <> fullName <> "'" -- This should never be reached due to earlier checks
   where
     nameParts :: [T.Text]
     nameParts = T.words fullName
@@ -134,7 +134,7 @@ cleanAuthorsUnitTest = [ (i, o, r) | (i, o) <- CA.cleanAuthorsTestCases, let r =
 -- must handle both "https://x.com/grantslatton/status/1703913578036904431" and "https://x.com/grantslatton":
 -- Unit-tests in `Config.Metadata.Format.extractTwitterUsernameTestSuite`.
 extractTwitterUsername :: T.Text -> T.Text
-extractTwitterUsername url = (\u -> if T.length u > 15 then error ("Metadata.Format.extractTwitterUsername: extracted username >15 characters in length, which is illegal; extracted: " ++ T.unpack u ++ "; URL:" ++ T.unpack url) else u) $
+extractTwitterUsername url = (\u -> if T.length u > 15 then errorT ("Metadata.Format.extractTwitterUsername: extracted username >15 characters in length, which is illegal; extracted: " <> u <> "; URL:" <> url) else u) $
    sedMany [("^https:\\/\\/x\\.com\\/([a-zA-Z0-9_]+)(/.*)?(\\?lang=[a-z]+)?$", "\\1")] url
 
 -- For link bibliographies / tag pages, better truncate author lists at a reasonable length.
@@ -205,7 +205,7 @@ authorsUnknownPrint "" = return ()
 authorsUnknownPrint auts = do let missing = authorsUnknown $ T.splitOn ", " auts
                               missingInWikipedia <- filterM (isWPArticle True . toWikipediaEnURL) missing
                               unless (null missing) $ do printRed (if length missing == 1 then "Author unknown: " else "Authors unknown: ")
-                                                         printGreen (T.unpack (T.intercalate ", " missing))
+                                                         printGreen (T.intercalate ", " missing)
                               unless (null missingInWikipedia) $ do printGreen "Unknown authors possibly in Wikipedia:"
                                                                     let urls = map (T.unpack . toWikipediaEnURL) missingInWikipedia
                                                                     mapM_ putStrLn urls
@@ -219,7 +219,7 @@ authorDB :: M.Map T.Text T.Text
 authorDB = M.unionWithKey e
              (M.fromList CA.canonicals)
             (M.fromList (concatMap name2Abbreviations CA.canonicalsWithInitials))
-  where e zero one _ = error $ "Author.authorDB: there were two overlapping canonicalized results (both '" ++ T.unpack one ++ "') for the input author name '" ++ T.unpack zero ++ "'"
+  where e zero one _ = errorT $ "Author.authorDB: there were two overlapping canonicalized results (both '" <> one <> "') for the input author name '" <> zero <> "'"
 
 -- we allow empty strings for convenience in processing annotations
 authorsLinkify :: T.Text -> [Inline]

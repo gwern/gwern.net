@@ -240,7 +240,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
            walk identUniquefy $ walk (hasAnnotation md') document  -- global rewrite to de-duplicate all of the inserted URLs
 
   case p of
-    Left e   -> printRed (show e)
+    Left e   -> printRed (tshow e)
     -- compare with the old version, and update if there are any differences:
     Right p' -> do let contentsNew = header `T.append` p'
                    writeUpdatedFile "directory" (dir'' ++ "index.md") contentsNew

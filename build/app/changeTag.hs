@@ -38,7 +38,7 @@ import LinkMetadata (annotateLink, readLinkMetadata)
 import Metadata.Format (linkCanonicalize)
 import Metadata.TagEdit (Annotator, applyTagEdits, readDatabases, writeDatabases)
 import Tags (guessTagFromShort, listTagsAll)
-import Utils (printRed, sed)
+import Utils (errorT, printRed, sed)
 
 main :: IO ()
 main = do
@@ -60,7 +60,7 @@ main = do
 
           when (null tags) $ error ("Error: Forgot tags? " ++ show args)
           mapM_ (\tag -> do filep <- doesDirectoryExist ("doc/" ++ T.unpack (untagged tag)) -- OK: a directory
-                            unless filep $ error ("Error: Specified tag not defined? '" ++ T.unpack tag ++ "'")) tags
+                            unless filep $ errorT ("Error: Specified tag not defined? '" <> tag <> "'")) tags
           edits <- if length tags == 2 && null links then
                      -- setting up a bidirectional tag, equivalent to: changeTag.hs /doc/$TAG1/index $TAG2 && changeTag.hs /doc/$TAG2/index $TAG1
                      return [("/doc/" <> head tags <> "/index", tags !! 1), ("/doc/" <> (tags !! 1) <> "/index", head tags)]

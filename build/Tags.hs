@@ -13,7 +13,7 @@ import qualified Data.Text as T (all, append, isInfixOf, isPrefixOf, isSuffixOf,
 import Text.EditDistance (levenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
-import Utils (anyInfixT, pathDirectory, replace, replaceChecked, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
+import Utils (tshow, errorT, anyInfixT, pathDirectory, replace, replaceChecked, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
 import qualified Config.Tags as C
 import qualified Config.Misc (cd)
 
@@ -157,7 +157,7 @@ guessTagFromShort raw l s = fixedPoint (f l) (T.replace "=" "-" s)
  where f m t = let allTags = nubOrd $ sort m in
                  if t `elem` allTags then t else -- exact match, no guessing required
                    -- hopelessly ambiguous ones which should be error (for now)
-                   if s `elem` C.shortTagBlacklist then error ("Tags.guessTagFromShort: tag was on short-tag blacklist as an error. Offending tag was: " ++ T.unpack s ++ "; original input: " ++ show raw)
+                   if s `elem` C.shortTagBlacklist then errorT ("Tags.guessTagFromShort: tag was on short-tag blacklist as an error. Offending tag was: " <> s <> "; original input: " <> tshow raw)
                    else
                  case lookup t C.tagsShort2Long of
                    Just tl -> tl -- is an existing short/petname

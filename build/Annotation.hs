@@ -1,14 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleClean, processItalicizer, testGuessAuthorDate) where
 
-import Data.List (findIndex, intercalate, isPrefixOf, tails)
+import Data.List (findIndex, isPrefixOf, tails)
 import Data.Maybe (fromMaybe)
 import Data.Char (digitToInt, isDigit)
-import qualified Data.Text as T (all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, takeWhileEnd, unpack, Text, replace)
+import qualified Data.Text as T (intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, takeWhileEnd, unpack, Text, replace)
 import System.Exit (ExitCode(ExitFailure))
 
 import Data.FileStore.Utils (runShellCommand)
-import Text.Show.Pretty (ppShow)
 import Text.Pandoc (Inline(Link))
 
 import Annotation.Biorxiv (biorxiv)
@@ -22,7 +21,7 @@ import Metadata.Date (guessDateFromString, isDate)
 import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint)
 import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean)
 import Typography (typesetHtmlFieldPermanent)
-import Utils (anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
+import Utils (tshowPretty, anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
 import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 
 -- 'new link' handler: if we have never seen a URL before (because it's not in the metadata database), we attempt to parse it or call out to external sources to get metadata on it, and hopefully a complete annotation.
@@ -96,7 +95,7 @@ processItalicizer t =
               C.cd
               (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/italicizer.py", T.unpack t]
               case status of
-                ExitFailure err -> printGreen (intercalate " : " [T.unpack t, ppShow status, ppShow err, ppShow mb]) >> printRed "Italicizer failed!" >> return t
+                ExitFailure err -> printGreen (T.intercalate " : " [t, tshowPretty status, tshowPretty err, tshowPretty mb]) >> printRed "Italicizer failed!" >> return t
                 _ -> let t' = trim $ outputText mb in
                   -- verify that no change happened other than adding italics:
                   if t' == "\"\"" || t' == ""

@@ -25,7 +25,7 @@ import Text.Show.Pretty (ppShow)
 import Control.Monad.Parallel as Par (mapM) -- 'monad-parallel' package
 
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (writeUpdatedFile, printGreen, repeated)
+import Utils (tshow, writeUpdatedFile, printGreen, repeated)
 import qualified Config.LinkSuggester as C (filterURLs, whiteListDB, hitsMinimum, filterAnchors)
 
 -- | Map over the filenames
@@ -33,9 +33,9 @@ main :: IO ()
 main = do
   (outputTarget:_) <- getArgs
   fs         <- fmap lines getContents
-  printGreen $ "Parsing all files for links… File count: " ++ show (length fs)
+  printGreen $ "Parsing all files for links… File count: " <> tshow (length fs)
   pairs <- fmap concat $ Par.mapM parseURLs fs
-  printGreen $ "Parsed all files for links: " ++ show (length pairs)
+  printGreen $ "Parsed all files for links: " <> tshow (length pairs)
 
   -- blacklist bad URLs, which don't count
   let db = M.filterWithKey (\k _ -> (k /= "") && (T.head k == '/' || isURI (T.unpack k)) && not (C.filterURLs k)) $ M.fromListWith (++) pairs :: M.Map T.Text [T.Text]

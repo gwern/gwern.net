@@ -407,7 +407,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -650,9 +650,9 @@ oaAPIEmbed p doc = do
     _ -> do
       let results = lines $ U.toString mb
       case results of
-        [] -> error $ "Failed to read any embed.sh output at all for the path: " ++ T.unpack p ++
-                      "\n" ++ show (T.length doc) ++ "\n" ++ T.unpack doc ++
-                      "\n" ++ U.toString mb ++ "\n" ++ show stderr
+        [] -> errorT $ "Failed to read any embed.sh output at all for the path: " <> p <>
+                      "\n" <> tshow (T.length doc) <> "\n" <> doc <>
+                      "\n" <> outputText mb <> "\n" <> tshow stderr
         (modelType:latents) ->
           case readMaybe (unlines latents) :: Maybe [Double] of
             Nothing -> error $ "Failed to read embed.sh's generated embeddings? " ++
@@ -709,9 +709,9 @@ rowDistance :: EmbeddingRow -> EmbeddingRow -> Maybe Double
 rowDistance a b
   | erModel a /= erModel b = Nothing
   | VU.length (erVec a) /= VU.length (erVec b) =
-      error $ "GenerateSimilar.rowDistance: dimension mismatch for " ++ T.unpack (erPath a) ++
-              " and " ++ T.unpack (erPath b) ++ ": " ++ show (VU.length $ erVec a) ++
-              " /= " ++ show (VU.length $ erVec b)
+      errorT $ "GenerateSimilar.rowDistance: dimension mismatch for " <> erPath a <>
+              " and " <> erPath b <> ": " <> tshow (VU.length $ erVec a) <>
+              " /= " <> tshow (VU.length $ erVec b)
   | otherwise =
       let !d = cosineDistance (erVec a) (erVec b)
       in Just d
@@ -981,7 +981,7 @@ seriateGreedy ix paths seed
   | otherwise =
       case rowByPath ix seed of
         Nothing ->
-          error $ "GenerateSimilar.seriateGreedy: seed has no embedding: " ++ T.unpack seed
+          errorT $ "GenerateSimilar.seriateGreedy: seed has no embedding: " <> seed
 
         Just seedRow ->
           let requested = nubOrd (seed : filter (/= seed) paths)
@@ -1106,7 +1106,7 @@ writeOutMatchWithLinksWith minimumSuggestions bestN md linked (p, matches) = che
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst)
-        | not (similarFragmentWorthWritingWith minimumSuggestions md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " ++ T.unpack p)
+        | not (similarFragmentWorthWritingWith minimumSuggestions md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " <> p)
         | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
             f = fst $ getSimilarLink p
@@ -1445,7 +1445,7 @@ processTitles parentTag blacklistTags a = do
   let a' = T.take (4096 * 3) $ T.unlines $ [parentTag, T.unwords blacklistTags] ++ take C.maxTitlesForTagGuessing a
   (status, _, mb) <- runShellCommand "./" Nothing "python3" ["static/build/tagguesser.py", T.unpack a']
   case status of
-    ExitFailure err -> printRed "tagguesser.py failed!" >> printRed (show err) >> print a' >> return ""
+    ExitFailure err -> printRed "tagguesser.py failed!" >> printRed (tshow err) >> print a' >> return ""
     _ -> return $ (last . T.lines . deleteMany ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
                    sed "[a-z0-9]\\) " "" . trim . outputText) mb
 

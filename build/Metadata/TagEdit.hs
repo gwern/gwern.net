@@ -14,7 +14,7 @@ import System.Directory (doesFileExist)
 
 import GTX (readGTXFast, writeGTX)
 import LinkMetadataTypes (MetadataList, MetadataItem, Path, Failure(Temporary, Permanent))
-import Utils (printGreen)
+import Utils (errorT, printGreen)
 
 -- Create an annotation for a link which is in none of the 4 files (appending it to auto.gtx), returning the key
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
@@ -48,17 +48,17 @@ applyTagEdits :: Annotator -> Databases -> [(Path, T.Text)] -> IO Databases
 applyTagEdits annotate = foldM (\db (link, tag) -> changeOneTag annotate db link tag)
 
 changeOneTag :: Annotator -> Databases -> Path -> T.Text -> IO Databases
-changeOneTag _ _ "" tag  = error $ "changeTag.changeOneTag: empty string; other was: " ++ T.unpack tag
-changeOneTag _ _ link "" = error $ "changeTag.changeOneTag: empty string; other was: " ++ T.unpack link
+changeOneTag _ _ "" tag  = errorT $ "changeTag.changeOneTag: empty string; other was: " <> tag
+changeOneTag _ _ link "" = errorT $ "changeTag.changeOneTag: empty string; other was: " <> link
 changeOneTag annotate db link tag = do
           let link' = T.replace "https://gwern.net/" "/" link
           -- allow shortcut additions like 'changeTag.hs doc/foo.pdf psychology'
           link'' <- if "/" `T.isPrefixOf` link' || T.take 4 link' == "http" then return link' else
                      do existP <- doesFileExist (T.unpack link') -- OK: a file
                         if existP then return $ T.cons '/' link' else
-                          error $ "File does not exist? : '" ++ T.unpack link' ++ "'"
-          when ("/" `T.isPrefixOf` tag || T.take 4 tag == "http") $ error $ "Arguments not 'changeTag.hs *tag* link'? : '" ++ T.unpack tag ++ "'"
-          printGreen ("Executing: " ++ T.unpack tag ++ " tag on link: " ++ T.unpack link'')
+                          errorT $ "File does not exist? : '" <> link' <> "'"
+          when ("/" `T.isPrefixOf` tag || T.take 4 tag == "http") $ errorT $ "Arguments not 'changeTag.hs *tag* link'? : '" <> tag <> "'"
+          printGreen ("Executing: " <> tag <> " tag on link: " <> link'')
           -- a link annotated earlier in this run is edited under the key it was stored as, not scraped a second time:
           let key = M.findWithDefault link'' link'' (storedKeys db)
           case editKnown db tag key of
@@ -94,8 +94,8 @@ editKnown db t i
 -- record edited (& so promoted to half.gtx). (It used to be left untagged by the first tag of a run, but tagged by any later one.)
 addNewLink :: Annotator -> Databases -> T.Text -> Path -> IO Databases
 addNewLink annotate db tag p
-  | T.null tag = error $ "changeTag.addNewLink: empty string passed in; other argument 'p' was: "   ++ T.unpack p
-  | T.null p   = error $ "changeTag.addNewLink: empty string passed in; other argument 'tag' was: " ++ T.unpack tag
+  | T.null tag = errorT $ "changeTag.addNewLink: empty string passed in; other argument 'p' was: "   <> p
+  | T.null p   = errorT $ "changeTag.addNewLink: empty string passed in; other argument 'tag' was: " <> tag
   | otherwise  = do writeDatabases db
                     returnValue <- annotate p
                     db' <- (\fresh -> fresh { storedKeys = storedKeys db }) <$> readDatabases

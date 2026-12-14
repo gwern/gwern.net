@@ -149,7 +149,7 @@ linkLiveTestHeaders = forM_ C.goodLinks
                 ExitFailure _ -> printRed "Error: curl download failed on URL " >> print (T.unpack u ++ " : " ++ show status ++ " : " ++ show bs)
                 _ -> do let s = map toLower $ U.toString bs
                         when ("x-frame" `isInfixOf` s && not ("x-archive-orig-x-frame-options" `isInfixOf` s) || "frame-ancestors" `isInfixOf` s) $ -- IA preserves the original FRAME for completeness, but it doesn't count for breaking live links, so we need to avoid false positives from string-matching on it
-                          printRed (T.unpack u) >> print (" : X-FRAME option detected on URL : " ++ show bs)
+                          printRed u >> print (" : X-FRAME option detected on URL : " ++ show bs)
   )
 
 linkLiveTestUnits :: [(T.Text,Bool)]

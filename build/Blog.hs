@@ -38,7 +38,7 @@ import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Typography (titlecase')
 import Unique (isUniqueList)
-import Utils (markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
+import Utils (tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
 prefix, authorID :: String
@@ -58,7 +58,7 @@ writeOutBlogEntries md =
      when (null writings) $ error "Blog.writeOutBlogEntries: no blog posts found‽"
 
      let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst lengthMax == GT) writings
-     unless (null writingsTooLong) $ do printRed ("Blog.writeOutBlogEntries.writingsTooLong: these " ++ show (length writingsTooLong) ++ " blog posts are getting rather long. Consider turning them into regular top-level pages?")
+     unless (null writingsTooLong) $ do printRed ("Blog.writeOutBlogEntries.writingsTooLong: these " <> tshow (length writingsTooLong) <> " blog posts are getting rather long. Consider turning them into regular top-level pages?")
                                         print writingsTooLong
 
      let dates = map (\(_,(_,_,dc,_,_,_,_)) -> dc) writings
@@ -66,7 +66,7 @@ writeOutBlogEntries md =
      let badEntries = filter (\(_,(_,_,dc,_,_,_,_)) -> dc `elem` badDates) writings -- O(n) OK: malformed dates only; normally empty
      unless (null badDates) $ error $ "Blog.writeOutBlogEntries: invalid dates of blog posts detected; bad dates were: " ++ show badDates ++ "; entries: " ++ show badEntries
      let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> T.length t > titleMax ) writings
-     unless (null badTitles) $ printRed $ "Blog.writeOutBlogEntries: warning, entry title awkwardly long, please prune down: " ++ show badTitles
+     unless (null badTitles) $ printRed $ "Blog.writeOutBlogEntries: warning, entry title awkwardly long, please prune down: " <> tshow badTitles
 
      let idents = map (\(u,mi) -> T.unpack $ metadataItem2ID md u mi) writings
      let identsInvalid = filter (not . checkIdent) idents
@@ -202,7 +202,7 @@ generateDirectoryBlog targets = do
   let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} document
 
   case p of
-    Left e   -> printRed (show e)
+    Left e   -> printRed (tshow e)
     Right p' -> do let contentsNew = header `T.append` p'
                    writeUpdatedFile "directory" "blog/index.md" contentsNew
 
@@ -321,7 +321,7 @@ generateDirectoryBlogSimplified items =
      let document = Pandoc nullMeta [body]
      let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} document
      case p of
-       Left e   -> printRed (show e)
+       Left e   -> printRed (tshow e)
        Right p' -> do let contentsNew = header `T.append` p'
                       writeUpdatedFile "directory" "blog/newest.md" contentsNew
 

@@ -57,31 +57,31 @@ main =
 
     C.cd
 
-    printGreen ("Local archives parsing…" :: String)
+    printGreen "Local archives parsing…"
     am           <- readArchiveMetadataAndCheck
 
-    printGreen ("Popup annotations parsing…" :: String)
+    printGreen "Popup annotations parsing…"
     meta <- readLinkMetadataSlow
 
     sizes <- annotationSizeDB meta am :: IO SizeDB
 
-    printGreen ("Writing blog entries…" :: String)
+    printGreen "Writing blog entries…"
     writeOutBlogEntries meta
 
     -- The 2 annotation-only modes compile no pages, so they do not need Hakyll at all (its startup alone, listing & stat-ing
     -- every file of the wiki, takes minutes):
-    unless (null annotationBuildAllForce) $ do printGreen ("Rewriting all annotations…" :: String)
+    unless (null annotationBuildAllForce) $ do printGreen "Rewriting all annotations…"
                                                writeAnnotationFragments am meta sizes False
                                                exitSuccess
-    unless (null annotationOneShot) $ do printGreen ("Writing missing annotations…" :: String)
+    unless (null annotationOneShot) $ do printGreen "Writing missing annotations…"
                                          writeAnnotationFragments am meta sizes True
-                                         printGreen ("Finished writing missing annotations, and one-shot mode specified, so exiting now." :: String)
+                                         printGreen "Finished writing missing annotations, and one-shot mode specified, so exiting now."
                                          exitSuccess
 
     -- NOTE: reset the `getArgs` to pass through just the first argument (ie. "build", converting it back to `hakyll build`), as `hakyll` internally calls `getArgs` and will fatally error out if we don't delete our own arguments:
     exitCode <- withArgs [head args] $ hakyllWithExitCode siteConfiguration $ do
 
-               preprocess $ do printGreen ("Writing missing annotations…" :: String)
+               preprocess $ do printGreen "Writing missing annotations…"
                                writeAnnotationFragments am meta sizes True
 
                when slow $ preprocess testAll
@@ -90,7 +90,7 @@ main =
                preprocess $ writeOutID2URLdb meta
                timestamp <- preprocess $ getMostRecentlyModifiedDir "metadata/annotation/id/"
 
-               preprocess $ printGreen ("Begin site compilation…" :: String)
+               preprocess $ printGreen "Begin site compilation…"
                let targets = if null args' then fromGlob "**.md" .&&. complement "doc/www/**.md" .&&. complement "static/**.md" -- exclude any temporary Markdown files in /doc/www/misc/ or mirrored somehow, or meant for Github, but compile ones anywhere else
                               else fromGlob $ head args'
                unless (null args') $ preprocess (printGreen "Essay targets specified, so compiling just: " >> print targets)
@@ -199,7 +199,7 @@ siteConfiguration :: Configuration
 siteConfiguration = defaultConfiguration { ignoreFile = \name -> ignoreFile defaultConfiguration name || name `elem` ["www", "annotation"] }
 
 staticBulk :: IO ()
-staticBulk = do printGreen ("Linking /doc/www/ & copying /metadata/annotation/ into the site…" :: String)
+staticBulk = do printGreen "Linking /doc/www/ & copying /metadata/annotation/ into the site…"
                 let ignore = shouldIgnoreFile defaultConfiguration -- what Hakyll itself would have skipped (dotfiles, editor backups)
                     place :: (FilePath -> FilePath -> IO ()) -> FilePath -> IO ()
                     place install dir = do

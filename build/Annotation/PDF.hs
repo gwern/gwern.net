@@ -8,13 +8,13 @@ import Data.Aeson (eitherDecode, FromJSON)
 import Data.FileStore.Utils (runShellCommand)
 import GHC.Generics (Generic)
 import qualified Data.ByteString.Lazy as BL (length, concat)
-import qualified Data.Text as T (head, length, null, tail, takeWhile, unpack, Text, replace)
+import qualified Data.Text as T (pack, head, length, null, tail, takeWhile, unpack, Text, replace)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
 import Metadata.Format (cleanAbstractsHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
 import Metadata.Author (cleanAuthors)
 import Paragraph (processParagraphizer)
-import Utils (outputText, printGreen, printRed, trim)
+import Utils (errorT, tshow, outputText, printGreen, printRed, trim)
 import qualified Config.Misc as C (cd)
 
 pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
@@ -22,7 +22,7 @@ pdf _ "" = error "Fatal error: `Annotation.PDF.pdf` called on empty string argum
 pdf md p = do C.cd
               let p' = T.unpack $ T.takeWhile (/='#') $ if T.head p == '/' then T.tail p else p
               existsp <- doesFileExist p'
-              unless existsp $ error $ "PDF file doesn't exist? Tried to query " ++ T.unpack p
+              unless existsp $ errorT $ "PDF file doesn't exist? Tried to query " <> p
               let pageNumber = pageNumberParse p
               let pageNumber' = if pageNumber == p then "" else pageNumber
 
@@ -32,7 +32,7 @@ pdf md p = do C.cd
               (_,_,mbDate)   <- runShellCommand "./" Nothing "exiftool" ["-printFormat", "$Date",    "-dateFormat", "%F", "-Date", p']
               (_,_,mbDoi)    <- runShellCommand "./" Nothing "exiftool" ["-printFormat", "$DOI",     "-DOI", p']
               if BL.length (BL.concat [mbTitle,mbAuthor,mbDate,mbDoi]) > 0 then
-                do printGreen (show [mbTitle,mbCreator,mbAuthor,mbDate,mbDoi])
+                do printGreen (tshow [mbTitle,mbCreator,mbAuthor,mbDate,mbDoi])
                    let titleBase = filterMeta (trimTitle $ cleanAbstractsHTML $ outputText mbTitle)
                    let title = titleBase <> (if T.null pageNumber' || T.null titleBase then "" else " § pg" <> pageNumber')
                    let edoi = trim $ outputText mbDoi
@@ -43,7 +43,7 @@ pdf md p = do C.cd
                    let eauthor' = filterMeta $ outputText mbAuthor
                    let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator then eauthor' else ecreator
                    let ts = [] -- TODO: replace with ML call to infer tags
-                   printGreen $ "PDF: " ++ T.unpack p ++" DOI: " ++ T.unpack edoi'
+                   printGreen $ "PDF: " <> p <> " DOI: " <> edoi'
                    at <- fmap (fromMaybe "") $ doi2Abstract md edoi'
                    let date = outputText mbDate
                    if not (T.null (title <> author <> date <> edoi')) then
@@ -65,7 +65,7 @@ doi2Abstract md doi = if T.length doi < 7 then return Nothing
                            if bs=="Resource not found." then return Nothing
                            else let j = eitherDecode bs :: Either String Crossref
                                 in case j of -- start unwrapping...
-                                    Left e -> printRed ("Error: Crossref request failed: " ++ T.unpack doi ++ " " ++ e) >> return Nothing
+                                    Left e -> printRed ("Error: Crossref request failed: " <> doi <> " " <> T.pack e) >> return Nothing -- OK: Aeson's error message
                                     Right j' -> let j'' = abstract $ message j' in
                                       case j'' of
                                        Nothing -> return Nothing

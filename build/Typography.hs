@@ -36,7 +36,7 @@ import Metadata.Date (dateRangeDuration)
 import Metadata.HTMLStructure (closeFigureCaptions)
 import LinkIcon (linkIcon)
 import LinkLive (linkLive)
-import Utils (sed, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML, tshow)
+import Utils (errorT, sed, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML, tshow)
 
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.Typography as C (titleCaseTestCases, cycleCount, surnameFalsePositivesWhiteList, dateSuffix, lowercaseUnicode, titlecaseCommonErrors, completionMap)
@@ -50,7 +50,7 @@ typesetHtmlFieldPermanent :: Bool -> T.Text -> T.Text
 typesetHtmlFieldPermanent _        "" = ""
 typesetHtmlFieldPermanent permanent t = let fieldPandocMaybe = runPure $ readHtml def{readerExtensions = pandocExtensions} (closeFigureCaptions t) in
                         case fieldPandocMaybe of
-                          Left errr -> error $ "Typography.typesetHtmlField: string failed to read as Pandoc AST from HTML via Pandoc, erroring out! : " ++ T.unpack t ++ show errr
+                          Left errr -> errorT $ "Typography.typesetHtmlField: string failed to read as Pandoc AST from HTML via Pandoc, erroring out! : " <> t <> tshow errr
                           Right fieldPandoc -> let (Pandoc _ fieldPandoc') = (if permanent then typographyTransformPermanent else typographyTransformTemporary) fieldPandoc in
                                                let compiledHTML = runPure $ writeHtml5String safeHtmlWriterOptions (Pandoc nullMeta fieldPandoc') in
                                                  case compiledHTML of

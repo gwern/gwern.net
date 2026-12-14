@@ -1,9 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkIcon (prioritizeLinkIconMin, prioritizeLinkIconBlackList, overrideLinkIcons, linkIconTestUnitsText, linkIconRules, linkIconTypes) where
 
-import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, unpack, Text)
+import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, Text)
 
-import Utils (extension, isLocal, hasExtension, isHostOrArchive, setLike)
+import Utils (errorT, extension, isLocal, hasExtension, isHostOrArchive, setLike)
 
 -- hardwire globally icons for exact-matches of specific URLs (`[(URL, (Link icon, Link icon type))]`).
 -- Useful in cases where we can't or won't edit the link directly to set link-icons
@@ -591,7 +591,7 @@ linkIconRulesFiletypes u
  --
  | Utils.isLocal u && "/doc/" `T.isPrefixOf` u && extWithDot == ".html" = ("internet-archive", "svg", "")
  | otherwise =
-        if Utils.isLocal u && ext /= "" then error $ "Config.LinkIcon.linkIconRulesFiletypes: Unhandled file extension: '" ++ T.unpack ext ++ "' found in URL: " ++ T.unpack u
+        if Utils.isLocal u && ext /= "" then errorT $ "Config.LinkIcon.linkIconRulesFiletypes: Unhandled file extension: '" <> ext <> "' found in URL: " <> u
         -- Otherwise (it's remote, or local without extension, or local but handled by a rule above)...
         else ("", "", "")
  -- The URL is parsed for its extension once (lazily), not once per rule: ~30 rules ask about it, and each `extension` call parses the URL.

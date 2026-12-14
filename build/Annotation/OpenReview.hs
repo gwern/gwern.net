@@ -20,7 +20,7 @@ openreview md p =
                   let p' = T.replace "/pdf?id=" "/forum?id=" p
                   (status,_,bs) <- runShellCommand "./" Nothing "openReviewAbstract.sh" [T.unpack p']
                   case status of
-                      ExitFailure _ -> printRed ("OpenReview download failed: " ++ T.unpack p) >> return (Left Permanent)
+                      ExitFailure _ -> printRed ("OpenReview download failed: " <> p) >> return (Left Permanent)
                       _ -> do
                              let results = T.lines $ outputText bs
                              case results of
@@ -37,4 +37,4 @@ openreview md p =
                                     return $ Right (p, (trimTitle title, cleanAuthors $ trim author, date, "", [], [],
                                                         -- due to pseudo-LaTeX
                                                           abstractCombined))
-                               _ -> printRed ("OpenReview failed to parse enough metadata fields? " ++ T.unpack (T.unlines results)) >> return (Left Permanent)
+                               _ -> printRed ("OpenReview failed to parse enough metadata fields? " <> T.unlines results) >> return (Left Permanent)

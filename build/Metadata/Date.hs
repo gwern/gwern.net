@@ -3,15 +3,14 @@
 module Metadata.Date where
 
 import Data.Char (isDigit)
-import Data.List (intercalate)
 import Data.FileStore.Utils (runShellCommand)
-import qualified Data.Text as T (any, append, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, splitOn, take, uncons, unpack, length, Text, elem)
+import qualified Data.Text as T (any, append, intercalate, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, splitOn, take, uncons, unpack, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
+import Utils (errorT, outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
 import qualified Data.Text.Read as TR (decimal)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
@@ -87,9 +86,9 @@ guessDateFromString u  =
         do CD.cd
            (status,stderr,mb) <- runShellCommand "./" Nothing "static/build/date-guesser.py" [T.unpack u]
            case status of
-               ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [T.unpack u, show status, show err, show mb, show stderr]) >> return ""
+               ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [u, tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
                _ -> let dateNew = delete "\"\"" $ trim $ outputText mb in
-                      if isDate dateNew then return dateNew else error $ "Metadata.Format.guessDateFromString: date-guesser.py returned an invalid date: " ++ T.unpack dateNew ++ "; input: " ++ T.unpack u
+                      if isDate dateNew then return dateNew else errorT $ "Metadata.Format.guessDateFromString: date-guesser.py returned an invalid date: " <> dateNew <> "; input: " <> u
 
 -- annotate 'YYYY--YYYY'/'YYYY-MM-DD--YYYY-MM-DD' date ranges with their range & duration since then; they are detected automatically, or can be constructed/manually written as span wrappers with the `date-range` class: eg. `<span class="date-range">1939–1945</span>` or
 -- `<span class="date-range" title="The date range 2020-09-27–2023-05-17 lasted 3 years (963 days), ending 2 years ago.">2020-09-27<span class="subsup"><sup>–</sup><sub>2y</sub></span>2023-05-17</span>`

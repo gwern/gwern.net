@@ -54,7 +54,7 @@ import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
-import Utils (tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import Utils (errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
@@ -172,7 +172,7 @@ walkAndUpdateLinkMetadataGTX :: ((Path, MetadataItem) -> IO (Path, MetadataItem)
 walkAndUpdateLinkMetadataGTX f file = do db <- readGTXSlow file -- TODO: refactor this to take a list of URLs to update, then I can do it incrementally & avoid the mysterious space leaks
                                          db' <-  mapM f db
                                          writeGTX file db'
-                                         printGreen $ "Updated " ++ file
+                                         printGreen $ "Updated " <> T.pack file -- OK: a file name, for the message
 
 -- This can be run every few months to update abstracts (they generally don't change much).
 updateGwernEntries :: IO ()
@@ -214,7 +214,7 @@ rescrapeItem gtx db@(dblist, dbindex) path =
 -- The scraped publication date must remain the work's first public release date; see GTX.hs for field/merge semantics.
 updateGwernEntry :: (Path, MetadataItem) -> IO (Path, MetadataItem)
 updateGwernEntry x@(path,(title,author,date,dc,kvs,tags,_)) = if False then return x -- || not ("index"`isInfixOf` path)
-    else do printGreen (T.unpack path)
+    else do printGreen path
             newEntry <- gwern M.empty path
             case newEntry of
               Left Temporary -> return x
@@ -264,7 +264,7 @@ readLinkMetadataAndCheck = do
              -- CHECK FULL-ONLY
              let urlsC = map fst full
              let normalizedUrlsC = map (delete "https://" . delete "http://") urlsC
-             when (length (nubOrd (sort normalizedUrlsC)) /=  length normalizedUrlsC) $ error $ "me/full.gtx: Duplicate URLs! " ++ T.unpack (T.unlines (normalizedUrlsC \\ nubOrd normalizedUrlsC)) -- O(n) OK: error path only
+             when (length (nubOrd (sort normalizedUrlsC)) /=  length normalizedUrlsC) $ errorT $ "me/full.gtx: Duplicate URLs! " <> T.unlines (normalizedUrlsC \\ nubOrd normalizedUrlsC) -- O(n) OK: error path only
 
              let tagsAllC = Set.fromList $ concatMap (\(_,(_,_,_,_,_,ts,_)) -> ts) full
 
@@ -280,18 +280,18 @@ readLinkMetadataAndCheck = do
              half <- readGTXSlow "metadata/half.gtx"
              let (fullPaths,halfPaths) = (map fst full, map fst half)
              let redundantHalfs = fullPaths `intersectOrd` halfPaths
-             unless (null redundantHalfs) (printRed "Redundant entries in half.gtx & me/full.gtx: " >> printGreen (show redundantHalfs))
-             when (length (nubOrd halfPaths) /= length halfPaths) $ printRed "Duplicate URLs in half.gtx: " >> printGreen (show (halfPaths \\ nubOrd halfPaths)) -- O(n) OK: error path only
+             unless (null redundantHalfs) (printRed "Redundant entries in half.gtx & me/full.gtx: " >> printGreen (tshow redundantHalfs))
+             when (length (nubOrd halfPaths) /= length halfPaths) $ printRed "Duplicate URLs in half.gtx: " >> printGreen (tshow (halfPaths \\ nubOrd halfPaths)) -- O(n) OK: error path only
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO: fix that.
 
              let urlsCP = map fst (full ++ half)
-             let files = map (T.unpack . T.takeWhile (/='#') . T.tail) $ filter (\u -> T.head u == '/') urlsCP
+             let files = map (T.takeWhile (/='#') . T.tail) $ filter (\u -> T.head u == '/') urlsCP
 
-             let ensureExtension f = if '.' `elem` f then f else f ++ ".md"
-             let checkFile f = fmap not $ doesFileExist $ ensureExtension f
+             let ensureExtension f = if T.elem '.' f then f else f <> ".md"
+             let checkFile f = fmap not $ doesFileExist $ T.unpack $ ensureExtension f -- OK: a file
              fileChecks <- Par.mapM checkFile files
              let missingFiles = map fst $ filter snd $ zip files fileChecks
-             let printError f = printRed ("Full+half annotation error: file does not exist? " ++ f ++ " (checked file name: " ++ ensureExtension f ++ ")")
+             let printError f = printRed ("Full+half annotation error: file does not exist? " <> f <> " (checked file name: " <> ensureExtension f <> ")")
              mapM_ printError missingFiles
 
              -- auto-generated cached definitions; can be deleted if gone stale
@@ -350,7 +350,7 @@ readLinkMetadataAndCheck = do
              let balancedBrackets = filter (\(_, badTitle, badAbstract) -> not (T.null badTitle && T.null badAbstract)) $
                                      map (\(p,(title',_,_,_,_,_,abst) ) -> (p, balanced title', balanced abst)) finalL
              unless (null balancedBrackets) $ do printRed "GTX: Link Annotation Error: unbalanced brackets!"
-                                                 printGreen $ ppShow balancedBrackets
+                                                 printGreen $ tshowPretty balancedBrackets
 
              -- check validity of all external links:
              let urlsAll = filter (\(x,_) -> if x == "" then error "LinkMetadata.urlsAll: empty URL!" else
@@ -358,11 +358,11 @@ readLinkMetadataAndCheck = do
                                                if u `elem` ['/', '!'] || isInflationURL (T.singleton u) ||
                                                       anyInfixT x C.uriValidationExemptInfixes || not (anyPrefixT x C.ignoredMalformedURLPrefixes) then False
                                                  else not (isURIReference (T.unpack x))) finalL
-             unless (null urlsAll) $ printRed "Invalid URIs?" >> printGreen (ppShow urlsAll)
+             unless (null urlsAll) $ printRed "Invalid URIs?" >> printGreen (tshowPretty urlsAll)
 
              -- look for duplicates due to missing affiliation:
              let urlsDuplicateAffiliation = findDuplicatesURLsByAffiliation final
-             unless (null urlsDuplicateAffiliation) $ printRed "Duplicated URLs by affiliation:" >> printGreen (show urlsDuplicateAffiliation)
+             unless (null urlsDuplicateAffiliation) $ printRed "Duplicated URLs by affiliation:" >> printGreen (tshow urlsDuplicateAffiliation)
 
              -- TODO: there are way too many duplicate titles to deal with right now:
              -- let titlesSimilar = sort $ map (\(u,(t,_,_,_,_,_,_)) -> (u, map toLower t)) $ filter (\(u,_) -> '.' `elem` u && not ("wikipedia.org" `isInfixOf` u)) $ M.toList final
@@ -371,9 +371,9 @@ readLinkMetadataAndCheck = do
 
              let authors = map (\(_,(_,aut,_,_,_,_,_)) -> aut) finalL
              mapM_ (\a -> unless (T.null a) $ when ((isDate a || isNumber (T.head a) || isPunctuation (T.head a)) && not (M.member a CA.authorLinkDB || a `elem` CA.authorWhitelist))
-                                                  (printRed "Mixed up author & date?: " >> printGreen (T.unpack a)) ) authors
+                                                  (printRed "Mixed up author & date?: " >> printGreen a) ) authors
              let authorsBadChars = nubOrd $ filter authorLooksMangled authors
-             unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (ppShow authorsBadChars))
+             unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (tshowPretty authorsBadChars))
 
              let yearLimit = tshow (CM.currentYear + C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
              let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> not (isDate dt || T.null dt) || not (isDate dc || T.null dc) ||
@@ -381,7 +381,7 @@ readLinkMetadataAndCheck = do
                                                                                 y' = T.take 4 dc
                                                                             in y > yearLimit || y' > yearLimit))
                                    ) finalL
-             unless (null datesBad) (printRed "Malformed date (not 'YYYY[-MM[-DD]]'): " >> printGreen (show datesBad))
+             unless (null datesBad) (printRed "Malformed date (not 'YYYY[-MM[-DD]]'): " >> printGreen (tshow datesBad))
 
              -- 'filterMeta' may delete some titles which are good; if any annotation has a long abstract, all data sources *should* have provided a valid title. Enforce that.
              let titlesEmpty = M.filter (\(t,_,_,_,_,_,abst) -> t=="" && T.compareLength abst C.missingTitleAbstractMinLength == GT) final
@@ -390,7 +390,7 @@ readLinkMetadataAndCheck = do
              let tagIsNarrowerThanFilename = M.map (\(title,_,_,_,_,tags,_) -> (title,tags)) $ M.filterWithKey (\f (_,_,_,_,_,tags,_) -> if not ("/doc/" `T.isPrefixOf` f) then False else
                                                         let fileTag = delete "/doc/" $ pathDirectory f
                                                          in any ((fileTag <> "/") `T.isPrefixOf`) tags) final
-             unless (null tagIsNarrowerThanFilename) (printRed "Files whose tags are more specific than their path: " >> printGreen (unlines $ map (\(f',(t',tag')) -> T.unpack t' ++ " : " ++ T.unpack f' ++ " " ++ T.unpack (T.unwords tag')) $ M.toList tagIsNarrowerThanFilename))
+             unless (null tagIsNarrowerThanFilename) (printRed "Files whose tags are more specific than their path: " >> printGreen (T.unlines $ map (\(f',(t',tag')) -> t' <> " : " <> f' <> " " <> T.unwords tag') $ M.toList tagIsNarrowerThanFilename))
 
              -- check tags (not just full but all of them, including half.gtx)
              let tagsSet = sort $ nubOrd $ concat $ M.elems $ M.map (\(_,_,_,_,_,tags,_) -> tags) $ M.filter (\(t,_,_,_,_,_,_) -> t /= "") final
@@ -401,21 +401,21 @@ readLinkMetadataAndCheck = do
 
              -- 'See Also' links in annotations get put in multi-columns due to their typical length, but if I cut them down to 1–2 items, the default columns will look bad. `preprocessMarkdown.hs` can't do a length check because it has no idea how I will edit the list of similar-links down, so I can't remove the .columns class *there*; only way to do it is check finished annotations for having .columns set but also too few similar-links:
              let badSeeAlsoColumnsUse = M.keys $ M.filterWithKey (\_ (_,_,_,_,_,_,abst) -> let count = T.count "data-embeddingdistance" abst in (count == 1 || count == 2) && "<div class=\"columns\">" `T.isInfixOf` abst ) final
-             unless (null badSeeAlsoColumnsUse) (printRed "Remove columns from skimpy See-Also annotations: " >> printGreen (show badSeeAlsoColumnsUse))
+             unless (null badSeeAlsoColumnsUse) (printRed "Remove columns from skimpy See-Also annotations: " >> printGreen (tshow badSeeAlsoColumnsUse))
 
              let manualIDs = M.keys $ M.filterWithKey (\_ (_,_,_,_,misc,_,_) -> let i = kvLookup "id" misc in i/="" && T.head i == '_') final
-             unless (null manualIDs) (printRed $ "Manual IDs start with an underscore, which is forbidden. Only hash-IDs are allowed to start with an underscore! Bad entries: " ++ show manualIDs)
+             unless (null manualIDs) (printRed $ "Manual IDs start with an underscore, which is forbidden. Only hash-IDs are allowed to start with an underscore! Bad entries: " <> tshow manualIDs)
 
              -- ensure that link IDs are unique, and report ambiguous ones for fixing:
              let disambigs = LinkID.getDisambiguatedPairs final
              unless (null disambigs) $ do
-               printRed $ "Ambiguous link IDs: " ++ show (length disambigs) ++ " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful ID on the key-value line of its GTX entry (field 6: either a naked ID, or `[(\"id\",\"smith-2020-replication\")]`; see <https://gwern.net/static/build/GTX.hs>); the `-n` IDs below are only provisional suggestions, not applied anywhere:"
+               printRed $ "Ambiguous link IDs: " <> tshow (length disambigs) <> " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful ID on the key-value line of its GTX entry (field 6: either a naked ID, or `[(\"id\",\"smith-2020-replication\")]`; see <https://gwern.net/static/build/GTX.hs>); the `-n` IDs below are only provisional suggestions, not applied anywhere:"
                let baseID = T.dropEnd 1 . T.dropWhileEnd isNumber -- 'smith-2013-2' → 'smith-2013'
                    describe (u,i) = "    " ++ T.unpack i ++ "  " ++ T.unpack u ++ case M.lookup u final of
                                                                   Just (t,_,d,_,_,_,_) -> "  (" ++ T.unpack (if T.length t > 70 then T.take 70 t <> "…" else t) ++ (if T.null d then "" else "; " ++ T.unpack d) ++ ")"
                                                                   Nothing              -> ""
                -- `getDisambiguatedPairs` sorts by suggested ID, so colliding annotations are already adjacent:
-               mapM_ (\collision -> printGreen (T.unpack (baseID (snd (head collision))) ++ ":") >> mapM_ (putStrLn . describe) collision) $
+               mapM_ (\collision -> printGreen (baseID (snd (head collision)) <> ":") >> mapM_ (putStrLn . describe) collision) $
                  groupBy ((==) `on` (baseID . snd)) disambigs
 
              return final
@@ -520,7 +520,7 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
   | otherwise =
   do let target = targetT
      when (T.null target) $ error (show x)
-     when (T.takeEnd 3 target == "%20" || T.last target == ' ') $ error $ "URL ends in space? " ++ T.unpack target ++ " (" ++ show x ++ ")"
+     when (T.takeEnd 3 target == "%20" || T.last target == ' ') $ errorT $ "URL ends in space? " <> target <> " (" <> tshow x <> ")"
      -- normalize: convert 'https://gwern.net/doc/foo.pdf' to '/doc/foo.pdf' and './doc/foo.pdf' to '/doc/foo.pdf'
      -- the leading '/' indicates this is a local Gwern.net file
      let target' = T.replace "https://gwern.net/" "/" target
@@ -530,12 +530,12 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
      when (T.head target'' == '/' && not ("/metadata/annotation/" `T.isPrefixOf` target'')) $
        do let localPath = T.unpack (T.tail target'')
           isDirectory <- doesDirectoryExist localPath
-          when isDirectory $ error ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " ++ T.unpack target' ++ " : " ++ T.unpack target ++ " (" ++ show x ++ ")")
+          when isDirectory $ errorT ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
           let target''' = (\f -> if '.' `notElem` f then f ++ ".md" else f) $ takeWhile (/='#') localPath
 
           unless (takeFileName target''' == "index" || takeFileName target''' == "index.md") $
              do exist <- doesFileExist target'''
-                unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " ++ target''' ++ " (" ++ T.unpack target ++ ")" ++ " (" ++ show x ++ ")")
+                unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> T.pack target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")") -- OK: a file name, for the message
 
      let annotated = M.lookup target'' md
      today <- CM.todayDayString
@@ -549,7 +549,7 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
                        -- cache the failures too, so we don't waste time rechecking the PDFs every build; return False because we didn't come up with any new useful annotations:
                        Left Permanent -> appendLinkMetadata target'' ("", "", "", today, [], [], "") >> return (Left Permanent)
                        Right y@(f,m) -> do
-                                       printGreen (T.unpack f ++ "; GTX:\n" ++ T.unpack (T.unlines (GTX.untupleize today y)) ++ "\nHaskell: " ++ show y)
+                                       printGreen (f <> "; GTX:\n" <> T.unlines (GTX.untupleize today y) <> "\nHaskell: " <> tshow y)
                                        -- return true because we *did* change the database & need to rebuild:
                                        appendLinkMetadata f m >> return (Right y)
 annotateLink _ x = error ("LM.annotateLink was passed an Inline which was not a Link: " ++ show x)
