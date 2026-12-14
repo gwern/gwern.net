@@ -12,6 +12,8 @@ import Data.Text.IO as TIO (readFile, writeFile, hPutStr)
 import Network.URI (parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
 import System.Directory (createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
 import System.FilePath (takeDirectory, takeExtension, (</>))
+import Network.HTTP (urlEncode)
+import Text.Read (readMaybe)
 import GHC.Stack (HasCallStack)
 import System.IO (stderr)
 import System.IO.Temp (emptySystemTempFile)
@@ -193,6 +195,19 @@ trim = T.dropAround (\c -> isSpace c || c == '-')
 -- `show` to `Text`, for building messages.
 tshow :: Show a => a -> T.Text
 tshow = T.pack . show
+
+-- The 3 commonest library boundaries which only take `String`, so that callers stay in `Text`:
+-- run a program (in the current directory, with the current environment) with `Text` arguments;
+runShell :: FilePath -> [T.Text] -> IO (ExitCode, BL.ByteString, BL.ByteString)
+runShell = runShellEnv Nothing
+runShellEnv :: Maybe [(String, String)] -> FilePath -> [T.Text] -> IO (ExitCode, BL.ByteString, BL.ByteString)
+runShellEnv env command = runShellCommand "./" env command . map T.unpack -- OK: process arguments are `String`
+-- `Text.Read.readMaybe`;
+readMaybeT :: Read a => T.Text -> Maybe a
+readMaybeT = readMaybe . T.unpack -- OK: `Read` parses a `String`
+-- & `Network.HTTP.urlEncode`, percent-encoding a whole URL into 1 path/query component.
+urlEncodeT :: T.Text -> T.Text
+urlEncodeT = T.pack . urlEncode . T.unpack -- OK: `urlEncode` is a `String` library function
 
 -- `error` with a `Text` message (which is what most messages are assembled from: URLs, titles, `tshow`n values).
 errorT :: HasCallStack => T.Text -> a
@@ -464,7 +479,7 @@ cleanUpDivsEmpty (r:rest) = r : cleanUpDivsEmpty rest -- if it is not a nullAttr
 -- [RawInline (Format "html") "<em>a</em> + <em>b</em> = <em>c</em>"]
 inlineMath2Text :: Inline -> IO Inline
 inlineMath2Text x@(Math InlineMath a) =
-  do (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/latex2unicode.py", T.unpack a]
+  do (status,_,mb) <- runShell "python3" ["static/build/latex2unicode.py", a]
      let mb' = outputText mb -- NOTE: not trimmed: the script preserves the expression's own leading/trailing whitespace, which separates it from the surrounding text
      case status of
        ExitFailure err -> printGreen (T.intercalate " : " [a, mb', tshowPretty status, tshowPretty err, tshowPretty mb']) >> printRed "latex2unicode.py failed!" >> return x

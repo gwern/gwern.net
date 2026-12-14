@@ -9,7 +9,6 @@ import qualified Data.ByteString.Lazy.Char8 as Char8 (length)
 import qualified Data.Text as T (toUpper, cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
-import Data.FileStore.Utils (runShellCommand)
 import System.FilePath (takeDirectory)
 import Text.Regex.TDFA ((=~))
 
@@ -19,7 +18,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
-import Utils (tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
+import Utils (runShell, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
@@ -50,7 +49,7 @@ findDivContent html = renderTags <$> extractDivContents 0 (parseTags html)
 
 gwern :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 gwern = gwernWith download
-  where download p' = do (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--silent", "--max-filesize", "100000000", "https://gwern.net/"++T.unpack p', "--user-agent", "gwern+gwernscraping@gwern.net"] -- we strip `--location` because we do *not* want to follow redirects. Redirects creating duplicate annotations is a problem.
+  where download p' = do (status,_,bs) <- runShell "curl" ["--silent", "--max-filesize", "100000000", "https://gwern.net/" <> p', "--user-agent", "gwern+gwernscraping@gwern.net"] -- we strip `--location` because we do *not* want to follow redirects. Redirects creating duplicate annotations is a problem.
                          return (status, bs)
 
 -- The scraper proper, given a way to fetch the HTML of a site-relative page name (`about`, `doc/ai/index`): split out so that it can be run on saved pages.
@@ -112,7 +111,7 @@ gwernWith fetch md p
                         let thumbnail' = if "https://gwern.net/static/img/logo/logo-whitebg-large-border.png" `T.isPrefixOf` thumbnail then "" else delete "https://gwern.net/" thumbnail
                         let thumbnailText = if not (any filterThumbnailText metas) then "" else -- WARNING: if there is no thumbnail-text, then bad things will happen downstream as the thumbnail gets rendered as solely an <img> rather than a <figure><img>. We will assume the author will always have a thumbnail-text set.
                                           safeContent $ head $ filter filterThumbnailText metas
-                        when (T.null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " ++ T.unpack p)
+                        when (T.null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " <> p)
                         let thumbnailCSS = T.words $ safeContent $ head $ filter filterThumbnailCSS metas
 
                         (h,w) <- if thumbnail' == "" then return ("","") else imageMagickDimensions $ thumbnailFilePath $ T.unpack thumbnail'

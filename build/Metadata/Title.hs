@@ -6,11 +6,10 @@ import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Text as T (any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
-import Data.FileStore.Utils (runShellCommand)
 import System.Exit (ExitCode(ExitFailure))
 
 import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanAbstractsHTML)
-import Utils (tshow, outputText, delete, sed, anyInfixT, trim, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
+import Utils (runShell, tshow, outputText, delete, sed, anyInfixT, trim, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
 import qualified Config.Misc as CM (cd)
 import qualified Config.Metadata.Title as C (separators, badStrings, badStringPatterns, stringReplace, stringDelete)
 
@@ -43,8 +42,8 @@ htmlDownloadAndParseTitle ""  = error "Metadata.Title.htmlDownloadAndParseTitle:
 htmlDownloadAndParseTitle url =
  if not (isURL url) then error $ "Metadata.Title.htmlDownloadAndParseTitle: passed a non-URL argument, which should never happen: " ++ show url else
  do CM.cd
-    let args = ["static/build/download-title.sh", T.unpack url]
-    (status,stderr,mb) <- runShellCommand "./" Nothing "bash" args
+    let args = ["static/build/download-title.sh", url]
+    (status,stderr,mb) <- runShell "bash" args
     case status of
         ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [url, tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
         _ -> checkTitleForCache url $ outputText mb
@@ -89,7 +88,7 @@ checkTitleForCacheWith report source title =
 cleanTitleWithAI :: T.Text -> IO T.Text
 cleanTitleWithAI title =
   do CM.cd
-     (status,stderr,mb) <- runShellCommand "./" Nothing "static/build/title-cleaner.py" [T.unpack title]
+     (status,stderr,mb) <- runShell "static/build/title-cleaner.py" [title]
      case status of
        ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
        -- Accept the cleaner's punctuation, spelling, and markup normalizations.

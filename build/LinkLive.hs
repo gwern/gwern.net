@@ -43,16 +43,15 @@ import Data.Char (toLower)
 import Data.List (isInfixOf, sort)
 import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (fromListWith, toList, map, keys)
-import qualified Data.Text as T (append, isInfixOf, isPrefixOf, unpack, Text)
+import qualified Data.Text as T (append, isInfixOf, isPrefixOf, Text)
 import Data.Text.IO as TIO (appendFile, readFile)
 import Text.Pandoc (Inline(Link), nullAttr)
-import Data.FileStore.Utils (runShellCommand)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import System.Exit (ExitCode(ExitFailure))
 
 import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
-import Utils (addClass, hasClass, host, intersectOrd, anySuffixT, printRed, anyInfixT, ensure, isURL)
+import Utils (tshow, runShell, addClass, hasClass, host, intersectOrd, anySuffixT, printRed, anyInfixT, ensure, isURL)
 import qualified Config.LinkLive as C
 import qualified Config.Misc as CM (userAgent)
 
@@ -144,9 +143,9 @@ linkLiveTest = filter (\(u, bool) -> bool /=
 -- check the live test-cases with curl for `X-Frame` HTTPS headers; the presence of these guarantees liveness no longer works and they need to be updated.
 linkLiveTestHeaders :: IO ()
 linkLiveTestHeaders = forM_ C.goodLinks
-  (\u -> do (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--max-filesize", "100000000", "--compressed", "--insecure", "--user-agent", CM.userAgent, "--location", "--silent", "--head", T.unpack u]
+  (\u -> do (status,_,bs) <- runShell "curl" ["--max-filesize", "100000000", "--compressed", "--insecure", "--user-agent", CM.userAgent, "--location", "--silent", "--head", u]
             case status of
-                ExitFailure _ -> printRed "Error: curl download failed on URL " >> print (T.unpack u ++ " : " ++ show status ++ " : " ++ show bs)
+                ExitFailure _ -> printRed "Error: curl download failed on URL " >> print (u <> " : " <> tshow status <> " : " <> tshow bs)
                 _ -> do let s = map toLower $ U.toString bs
                         when ("x-frame" `isInfixOf` s && not ("x-archive-orig-x-frame-options" `isInfixOf` s) || "frame-ancestors" `isInfixOf` s) $ -- IA preserves the original FRAME for completeness, but it doesn't count for breaking live links, so we need to avoid false positives from string-matching on it
                           printRed u >> print (" : X-FRAME option detected on URL : " ++ show bs)

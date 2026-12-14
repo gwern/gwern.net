@@ -32,10 +32,10 @@ import System.IO (hClose)
 import System.Posix.Files (setFileMode)
 import System.IO.Temp (withTempFile)
 import qualified Data.Set as S
-import Text.Read (readMaybe)
 import Network.HTTP (urlEncode)
 import System.Directory (doesFileExist, renameFile, copyPermissions)
 
+import Utils (readMaybeT)
 import LinkMetadataTypes (isPagePath, Path)
 import qualified Config.Misc as C (sectionizeWhiteList, sectionizeMinN, cd)
 
@@ -60,7 +60,7 @@ readBacklinksDB = do C.cd
                      bll <- if exists then TIO.readFile "metadata/backlinks.hs" else return ""
                      if bll=="" then return M.empty else
                        let bllM = case parseBacklinksText bll of
-                                    Nothing -> readMaybe (T.unpack bll) :: Maybe [(T.Text,[(T.Text,[T.Text])])] -- not the layout we expected: let `Read` decide
+                                    Nothing -> readMaybeT bll :: Maybe [(T.Text,[(T.Text,[T.Text])])] -- not the layout we expected: let `Read` decide
                                     parsed  -> parsed
                        in case bllM of
                          Nothing   -> error ("Failed to parse backlinks.hs; read string: " ++ show bll)

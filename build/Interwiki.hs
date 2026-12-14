@@ -5,6 +5,7 @@ import Control.Monad (when)
 import Data.List (isInfixOf)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
+import qualified Data.Text.IO as TIO (putStrLn)
 import qualified Data.Text as T (intercalate, append, breakOn, head, isInfixOf, null, tail, take, toUpper, pack, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
 import Network.URI (parseURIReference, uriPath, uriAuthority, uriRegName)
 import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
@@ -69,8 +70,8 @@ isWPArticle verbosep url = do
         Left err       -> when verbosep (putStrLn ("Warning (Interwiki.isWPArticle): HTTP error when checking Wikipedia article URL: " ++ err)) >> return False
         Right response -> case getResponseStatusCode response of
               code | code >= 200 && code < 300 -> return True
-              404 -> when verbosep (putStrLn ("Warning (Interwiki.isWPArticle): Wikipedia article does not exist (404 error): " ++ T.unpack url)) >> return False
-              code -> when verbosep (putStrLn ("Warning (Interwiki.isWPArticle): unexpected HTTP status " ++ show code ++ " for " ++ T.unpack url)) >> return False
+              404 -> when verbosep (TIO.putStrLn ("Warning (Interwiki.isWPArticle): Wikipedia article does not exist (404 error): " <> url)) >> return False
+              code -> when verbosep (TIO.putStrLn ("Warning (Interwiki.isWPArticle): unexpected HTTP status " <> tshow code <> " for " <> url)) >> return False
   where
     handleExceptionIO :: SomeException -> IO (Either String a)
     handleExceptionIO e = return $ Left $ show e

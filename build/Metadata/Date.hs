@@ -3,14 +3,13 @@
 module Metadata.Date where
 
 import Data.Char (isDigit)
-import Data.FileStore.Utils (runShellCommand)
 import qualified Data.Text as T (any, append, intercalate, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, splitOn, take, uncons, unpack, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (errorT, outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
+import Utils (runShell, errorT, outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
 import qualified Data.Text.Read as TR (decimal)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
@@ -84,7 +83,7 @@ guessDateFromString :: T.Text -> IO T.Text
 guessDateFromString "" = error "Metadata.Format.guessDateFromString: passed an empty string argument, which should never happen!"
 guessDateFromString u  =
         do CD.cd
-           (status,stderr,mb) <- runShellCommand "./" Nothing "static/build/date-guesser.py" [T.unpack u]
+           (status,stderr,mb) <- runShell "static/build/date-guesser.py" [u]
            case status of
                ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [u, tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
                _ -> let dateNew = delete "\"\"" $ trim $ outputText mb in

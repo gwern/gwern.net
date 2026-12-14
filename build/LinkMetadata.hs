@@ -23,7 +23,6 @@ import qualified Data.Text as T
 import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
 import Data.List (groupBy, sort, sortBy, (\\))
-import Network.HTTP (urlEncode)
 import Network.URI (isURIReference)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
 import System.FilePath (takeFileName)
@@ -54,7 +53,8 @@ import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
-import Utils (errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import qualified Data.Text.IO as TIO (putStrLn)
+import Utils (urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
@@ -411,11 +411,11 @@ readLinkMetadataAndCheck = do
              unless (null disambigs) $ do
                printRed $ "Ambiguous link IDs: " <> tshow (length disambigs) <> " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful ID on the key-value line of its GTX entry (field 6: either a naked ID, or `[(\"id\",\"smith-2020-replication\")]`; see <https://gwern.net/static/build/GTX.hs>); the `-n` IDs below are only provisional suggestions, not applied anywhere:"
                let baseID = T.dropEnd 1 . T.dropWhileEnd isNumber -- 'smith-2013-2' → 'smith-2013'
-                   describe (u,i) = "    " ++ T.unpack i ++ "  " ++ T.unpack u ++ case M.lookup u final of
-                                                                  Just (t,_,d,_,_,_,_) -> "  (" ++ T.unpack (if T.length t > 70 then T.take 70 t <> "…" else t) ++ (if T.null d then "" else "; " ++ T.unpack d) ++ ")"
+                   describe (u,i) = "    " <> i <> "  " <> u <> case M.lookup u final of
+                                                                  Just (t,_,d,_,_,_,_) -> "  (" <> (if T.length t > 70 then T.take 70 t <> "…" else t) <> (if T.null d then "" else "; " <> d) <> ")"
                                                                   Nothing              -> ""
                -- `getDisambiguatedPairs` sorts by suggested ID, so colliding annotations are already adjacent:
-               mapM_ (\collision -> printGreen (baseID (snd (head collision)) <> ":") >> mapM_ (putStrLn . describe) collision) $
+               mapM_ (\collision -> printGreen (baseID (snd (head collision)) <> ":") >> mapM_ (TIO.putStrLn . describe) collision) $
                  groupBy ((==) `on` (baseID . snd)) disambigs
 
              return final
@@ -435,9 +435,9 @@ duplicateAbstracts mdl = do
                  -- Extract the paths (URLs/keys) of these entries
                  -- Use nubOrd to list each problematic path only once, and sort them for clarity.
                  let offendingPaths = nubOrd $ map fst offendingEntries
-                 let errorMsg = "Duplicate non-empty annotations found. The following " ++ show (length offendingPaths) ++ " paths share annotation content with at least one other path:\n" ++
-                                unlines (map (("  - " ++) . T.unpack) offendingPaths)
-                 error errorMsg
+                 let errorMsg = "Duplicate non-empty annotations found. The following " <> tshow (length offendingPaths) <> " paths share annotation content with at least one other path:\n" <>
+                                T.unlines (map ("  - " <>) offendingPaths)
+                 errorT errorMsg
 
 -- Title/author/date fit in a tooltip; tags and other displayed content need an annotation fragment.
 annotationWorthWriting :: MetadataItem -> Bool -> Int -> Int -> Bool
@@ -496,9 +496,9 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
                       -- Disambiguate after all ID-producing transforms, including the header.
                       let finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions $ identUniquefy pandoc'
 
-                      let uEncoded = urlEncode (T.unpack u')
-                      when (length uEncoded > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
-                                                          putStrLn ("Was: " ++ uEncoded ++ " but truncated to: " ++ take C.annotationURLPreviewLength (T.unpack u') ++ "; (check that the truncated file name is still unique, otherwise some popups will be wrong)"))
+                      let uEncoded = urlEncodeT u'
+                      when (T.length uEncoded > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
+                                                          TIO.putStrLn ("Was: " <> uEncoded <> " but truncated to: " <> T.take C.annotationURLPreviewLength u' <> "; (check that the truncated file name is still unique, otherwise some popups will be wrong)"))
 
                       case finalHTMLEither of
                         Left er -> error ("Writing annotation fragment failed! " ++ show u ++ " : " ++ show i ++ " : " ++ show er)

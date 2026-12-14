@@ -165,7 +165,7 @@ backlinkBlackList e
 mininumLinkBibliographyFragment :: Int
 mininumLinkBibliographyFragment = 3
 
-userAgent :: String
+userAgent :: T.Text
 userAgent = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:110.0) Gecko/20100101 Firefox/112.0"
 
 -- Testing: unique keys

@@ -1,15 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Annotation.Biorxiv where
 
-import qualified Data.Text as T (concat, intercalate, isInfixOf, null, unpack, replace, Text)
-import Data.FileStore.Utils (runShellCommand)
+import qualified Data.Text as T (concat, intercalate, isInfixOf, null, replace, Text)
 import Text.HTML.TagSoup (isTagOpenName, parseTags, Tag(TagOpen))
 import System.Exit (ExitCode(ExitFailure))
 
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
 import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI)
 import Metadata.Author (cleanAuthors)
-import Utils (tshowPretty, tshow, outputText, printRed)
+import Utils (runShell, tshowPretty, tshow, outputText, printRed)
 import Paragraph (processParagraphizer)
 
 -- handles medRxiv too (same codebase)
@@ -17,7 +16,7 @@ biorxiv  :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 biorxiv md p =
             do checkURL p
                if ".pdf" `T.isInfixOf` p then return (Right (p, ("", "", "", "", [], [], ""))) else
-                do (status,_,bs) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", T.unpack p, "--user-agent", "gwern+biorxivscraping@gwern.net"]
+                do (status,_,bs) <- runShell "curl" ["--location", "--silent", p, "--user-agent", "gwern+biorxivscraping@gwern.net"]
                    case status of
                      ExitFailure _ -> printRed ("BioRxiv download failed: " <> p) >> return (Left Permanent)
                      _ -> do

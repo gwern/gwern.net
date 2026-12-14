@@ -1,15 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Annotation.OpenReview where
 
-import qualified Data.Text as T (concat, intercalate, lines, unlines, unpack, replace)
+import qualified Data.Text as T (concat, intercalate, lines, unlines, replace)
 import System.Exit (ExitCode(ExitFailure))
-import Data.FileStore.Utils (runShellCommand)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (cleanAbstractsHTML, trimTitle, checkURL)
 import Metadata.Author (cleanAuthors)
 
-import Utils (outputText, trim, printRed)
+import Utils (runShell, outputText, trim, printRed)
 import Paragraph (processParagraphizer)
 
 import Annotation.Arxiv (processArxivAbstract)
@@ -18,7 +17,7 @@ openreview :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 openreview md p =
                do checkURL p
                   let p' = T.replace "/pdf?id=" "/forum?id=" p
-                  (status,_,bs) <- runShellCommand "./" Nothing "openReviewAbstract.sh" [T.unpack p']
+                  (status,_,bs) <- runShell "openReviewAbstract.sh" [p']
                   case status of
                       ExitFailure _ -> printRed ("OpenReview download failed: " <> p) >> return (Left Permanent)
                       _ -> do

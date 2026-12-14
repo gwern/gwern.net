@@ -50,14 +50,13 @@ import Data.Array ((!), bounds)
 import Data.Maybe (isNothing)
 import Data.Time (Day, defaultTimeLocale, diffDays, parseTimeM, toGregorian)
 import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
-import Text.Read (readMaybe)
 import qualified Data.Map.Strict as M (fromList, lookupGE, lookupLE, Map)
 import qualified Data.Text as T (concat, filter, head, init, isInfixOf, isPrefixOf, last, length, take, unpack, tail, Text, replace)
 
 import qualified Config.Misc as CM (currentYear)
 import Metadata.Format (printDouble)
 import Metadata.Date (isDate)
-import Utils (errorT, inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
+import Utils (readMaybeT, errorT, inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
 import qualified Config.Inflation as C (cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
 
 -- ad hoc dollar-only string-munging version of `nominalToRealInflationAdjuster`, which attempts to parse out an amount and adjust it to a specified date.
@@ -158,7 +157,7 @@ dollarAdjuster currentyear l@(Link _ text (oldYears, _))
           oldYear = if T.length oldYears /= 5 || T.head oldYears /= '$' then error (show l) else T.tail oldYears
           -- '$50.50' → '50.50'; '$50.50k' → '50500.0'; '$50.50m' → 5.05e7; '$50.50b' → 5.05e10; '$50.50t' → 5.05e13
           oldDollarString = multiplyByUnits l $ T.filter (/= '$') text'
-          oldDollar = case (readMaybe $ T.unpack $ T.filter (/=',') oldDollarString :: Maybe Double) of { Just d -> d; Nothing -> errorT ("Inflation: oldDollar: " <> tshow l <> ":" <> oldDollarString) }
+          oldDollar = case (readMaybeT (T.filter (/=',') oldDollarString) :: Maybe Double) of { Just d -> d; Nothing -> errorT ("Inflation: oldDollar: " <> tshow l <> ":" <> oldDollarString) }
           oldDollarString' = printDouble 2 oldDollar
           adjustedDollar = dollarAdjust currentyear oldDollar oldYear
           adjustedDollarString = printDouble 2 adjustedDollar
@@ -175,7 +174,7 @@ multiplyByUnits l amount = let (unit, rest) = (T.last amount, read (T.unpack $ T
                                                                               e -> error $ "Inflation.hs (dollarAdjuster:multiplyByUnits): a malformed unit multiplier appeared in 'text' variable. Attempted unit multiplication by '" ++ show e ++ "'; original: " ++ show l
 
 dollarAdjust :: Int -> Double -> T.Text -> Double
-dollarAdjust cy amount year = case (readMaybe (T.unpack year) :: Maybe Int) of
+dollarAdjust cy amount year = case (readMaybeT year :: Maybe Int) of
                                 Just oldYear -> inflationAdjustUSD amount oldYear cy
                                 Nothing -> errorT (tshow amount <> " " <> year)
 
@@ -204,7 +203,7 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
       [Str ("$" <> adjustedBitcoinString),  Span ("",["subsup"],[]) [Superscript text, Subscript [Str oldYear]]]
   where oldDate = if T.length oldDates /= 11 || T.head oldDates /= '\8383' then error (show l) else T.tail oldDates
         oldBitcoinString = T.filter (/= '\8383') $ inlinesToText text
-        oldBitcoin = case (readMaybe (T.unpack $ T.filter (/=',') oldBitcoinString) :: Maybe Double) of
+        oldBitcoin = case (readMaybeT (T.filter (/=',') oldBitcoinString) :: Maybe Double) of
                        Just ob -> ob
                        Nothing -> error $ "Inflation.bitcoinAdjuster: 'oldBitcoin' failed at reading 'oldBitcoingString' into a double; 'oldBitcoinString' was: " ++ show oldBitcoinString ++ "; Inline input was: " ++ show l
         oldYear = T.take 4 oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip

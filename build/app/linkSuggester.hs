@@ -14,18 +14,17 @@ import Data.Ord (Down(..))
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (difference, elems, filter, filterWithKey, fromListWith, toList, map, union, Map)
 import qualified Data.Set as S (fromList, member, Set)
-import qualified Data.Text as T (append, dropWhile, dropWhileEnd, head, length, lines, intercalate, pack, unpack, toLower, Text, replace)
+import qualified Data.Text as T (append, dropWhile, dropWhileEnd, head, length, lines, intercalate, unpack, toLower, Text, replace)
 import Data.Char (isSpace, isPunctuation)
 import qualified Data.Text.IO as TIO (readFile)
 import Network.URI (isURI)
 import System.Environment (getArgs)
 
-import Text.Show.Pretty (ppShow)
 
 import Control.Monad.Parallel as Par (mapM) -- 'monad-parallel' package
 
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (tshow, writeUpdatedFile, printGreen, repeated)
+import Utils (tshowPretty, tshow, writeUpdatedFile, printGreen, repeated)
 import qualified Config.LinkSuggester as C (filterURLs, whiteListDB, hitsMinimum, filterAnchors)
 
 -- | Map over the filenames
@@ -71,7 +70,7 @@ main = do
   let elispDB = haskellListToElispList reversedDBSortedMerged
 
   writeUpdatedFile "linkSuggestions.el.tmp" outputTarget elispDB
-  writeUpdatedFile "linkSuggestions-deleted.hs.tmp" "metadata/linkSuggestions-deleted.hs" $ T.pack (ppShow [dbFailedAnchor, dbFailedDupe, dbFailedDict, dbFailedMinimum])
+  writeUpdatedFile "linkSuggestions-deleted.hs.tmp" "metadata/linkSuggestions-deleted.hs" $ tshowPretty [dbFailedAnchor, dbFailedDupe, dbFailedDict, dbFailedMinimum]
   printGreen "Wrote out link suggestion database."
 
 mergeAssocList :: [(T.Text, a)] -> [(T.Text, a)]
@@ -92,7 +91,7 @@ mergeAssocList xs = M.elems mergedMap
 haskellListToElispList :: [(T.Text, T.Text)] -> T.Text
 haskellListToElispList xs = "(setq markdown-rewrites '(\n                 "
                             `T.append`
-                            T.intercalate "\n                 " (map (T.pack . (\(t,u) -> "(" ++ show t ++ " " ++ show u ++ ")")) xs)
+                            T.intercalate "\n                 " (map (\(t,u) -> "(" <> tshow t <> " " <> tshow u <> ")") xs)
                             `T.append`
                             "\n                 )\n      )\n"
 

@@ -14,7 +14,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
 import Metadata.Format (cleanAbstractsHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
 import Metadata.Author (cleanAuthors)
 import Paragraph (processParagraphizer)
-import Utils (errorT, tshow, outputText, printGreen, printRed, trim)
+import Utils (runShell, errorT, tshow, outputText, printGreen, printRed, trim)
 import qualified Config.Misc as C (cd)
 
 pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
@@ -61,7 +61,7 @@ newtype Message = Message { abstract :: Maybe T.Text } deriving (Show,Generic)
 instance FromJSON Message
 doi2Abstract :: Metadata -> T.Text -> IO (Maybe T.Text)
 doi2Abstract md doi = if T.length doi < 7 then return Nothing
-                   else do (_,_,bs) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", "https://api.crossref.org/works/" ++ T.unpack doi, "--user-agent", "gwern+crossrefscraping@gwern.net"]
+                   else do (_,_,bs) <- runShell "curl" ["--location", "--silent", "https://api.crossref.org/works/" <> doi, "--user-agent", "gwern+crossrefscraping@gwern.net"]
                            if bs=="Resource not found." then return Nothing
                            else let j = eitherDecode bs :: Either String Crossref
                                 in case j of -- start unwrapping...

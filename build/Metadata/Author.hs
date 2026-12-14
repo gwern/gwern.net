@@ -45,15 +45,14 @@ import Data.Char (isLetter, toUpper)
 import Data.List (intersperse, sortOn)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (lookup, map, fromList, toList, unionWithKey, Map)
-import qualified Data.Text as T (find, head, replace, init, intercalate, last, length, null, pack, singleton, splitAt, splitOn, takeWhile, words, Text, append, unpack)
+import qualified Data.Text.IO as TIO (putStrLn)
+import qualified Data.Text as T (find, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, words, Text, append)
 import Data.Maybe (isJust, isNothing, fromMaybe)
 import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pandoc(Pandoc), Block(Para), nullMeta)
-import Network.HTTP (urlEncode)
 
-import Data.FileStore.Utils (runShellCommand)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata)
-import Utils (errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
+import Utils (urlEncodeT, runShellEnv, runShell, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
 import Cycle (testInfixRewriteLoops)
@@ -207,11 +206,11 @@ authorsUnknownPrint auts = do let missing = authorsUnknown $ T.splitOn ", " auts
                               unless (null missing) $ do printRed (if length missing == 1 then "Author unknown: " else "Authors unknown: ")
                                                          printGreen (T.intercalate ", " missing)
                               unless (null missingInWikipedia) $ do printGreen "Unknown authors possibly in Wikipedia:"
-                                                                    let urls = map (T.unpack . toWikipediaEnURL) missingInWikipedia
-                                                                    mapM_ putStrLn urls
+                                                                    let urls = map toWikipediaEnURL missingInWikipedia
+                                                                    mapM_ TIO.putStrLn urls
 
                  -- and open in web browser, using forkIO to ensure we don't block the main Hakyll process:
-                                                                    mapM_ (\aut -> forkIO $ void $ runShellCommand "./" Nothing "chromium" [aut]) urls
+                                                                    mapM_ (\aut -> forkIO $ void $ runShell "chromium" [aut]) urls
 
 -- final database of alias→author rewrites: combine the handwritten with the generated.
 -- WARNING: the two databases are required to be unique and non-overlapping; we could override generated with manual, but that kind of conflict indicates a semantic issue and must be dealt with by the user.
@@ -273,10 +272,10 @@ authorBrowseSearchEngines []   = error "Metadata.Author.authorBrowseSearchEngine
 authorBrowseSearchEngines [""] = error "Metadata.Author.authorBrowseSearchEngines: passed an empty string; this should never happen!"
 authorBrowseSearchEngines authors =
   let urls = concatMap authorURLs authors in
-    void $ forkIO $ void $ runShellCommand "./" (Just [("DISPLAY", ":0")]) "chromium" (map T.unpack urls)
+    void $ forkIO $ void $ runShellEnv (Just [("DISPLAY", ":0")]) "chromium" urls
  where authorURLs :: T.Text -> [T.Text]
        authorURLs "" = error "Metadata.Author.authorURLs: passed an empty string for an author; this should never happen!"
-       authorURLs author = let escapedAuthor = T.pack $ urlEncode $ T.unpack author
+       authorURLs author = let escapedAuthor = urlEncodeT author
                                wpSearchURL = toWikipediaEnURLSearch author
                                gsURL = "https://scholar.google.com/scholar?q=" `T.append` escapedAuthor
                                gURL  = "https://www.google.com/search?q="      `T.append` escapedAuthor

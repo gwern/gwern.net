@@ -374,8 +374,7 @@ import GHC.Float (castDoubleToWord64)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Binary as DB (Binary, decodeOrFail, encode)
 import qualified Data.ByteString.Lazy as BL (ByteString, readFile, stripPrefix, writeFile)
-import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import Data.List (foldl', intercalate, sort, sortBy, sortOn)
+import Data.List (foldl', sort, sortBy, sortOn)
 import qualified Data.Map.Strict as M (null, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Maybe (catMaybes, fromJust, fromMaybe, isJust, isNothing, mapMaybe)
@@ -384,7 +383,6 @@ import Data.Ord (Down(..))
 import qualified Data.Set as S (fromList, member, notMember, Set, union)
 import qualified Data.Vector as V (empty, foldl', fromList, imap, length, null, toList, (!), Vector)
 import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
-import Network.HTTP (urlEncode)
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
 import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute, renameFile)
 import System.Exit (ExitCode(ExitFailure))
@@ -395,7 +393,6 @@ import System.IO.Unsafe (unsafePerformIO)
 import Text.Read (readMaybe)
 import Text.Show.Pretty (ppShow)
 
-import Data.FileStore.Utils (runShellCommand)
 import System.GlobalLock as GL (lock)
 
 import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
@@ -407,7 +404,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -577,8 +574,8 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
       parsedEither =
         let parsed = runPure $ readHtml def{readerExtensions = pandocExtensions} document
         in case parsed of
-             Left e -> error $ "Failed to parse HTML document into Pandoc AST: error: " ++ show e ++
-                               " : " ++ show mi ++ " : " ++ T.unpack document
+             Left e -> errorT $ "Failed to parse HTML document into Pandoc AST: error: " <> tshow e <>
+                               " : " <> tshow mi <> " : " <> document
              Right p -> p
       documentURLs = filter
         (\(u, _) -> not (path `T.isPrefixOf` u) && anyPrefixT u ["/", "http"])
@@ -634,31 +631,31 @@ oaAPIEmbed :: Path -> T.Text -> IO (T.Text, [Double])
 oaAPIEmbed p doc = do
   let args =
         [ "static/build/embed.sh"
-        , T.unpack $ T.replace "\"" "\\\"" $ T.replace "\n" "\\n" doc
+        , T.replace "\"" "\\\"" $ T.replace "\n" "\\n" doc
         ]
-  (status, stderr, mb) <- runShellCommand "./" Nothing "bash" args
+  (status, stderr, mb) <- runShell "bash" args
   case status of
     ExitFailure err ->
-      error $ "Exit Failure: " ++ intercalate " ::: "
-        [ show (T.length doc)
-        , T.unpack doc
-        , ppShow status
-        , ppShow err
-        , ppShow mb
-        , show stderr
+      errorT $ "Exit Failure: " <> T.intercalate " ::: "
+        [ tshow (T.length doc)
+        , doc
+        , tshowPretty status
+        , tshowPretty err
+        , tshowPretty mb
+        , tshow stderr
         ]
     _ -> do
-      let results = lines $ U.toString mb
+      let results = T.lines $ outputText mb
       case results of
         [] -> errorT $ "Failed to read any embed.sh output at all for the path: " <> p <>
                       "\n" <> tshow (T.length doc) <> "\n" <> doc <>
                       "\n" <> outputText mb <> "\n" <> tshow stderr
         (modelType:latents) ->
-          case readMaybe (unlines latents) :: Maybe [Double] of
-            Nothing -> error $ "Failed to read embed.sh's generated embeddings? " ++
-                               "\n" ++ show (T.length doc) ++ "\n" ++ T.unpack doc ++
-                               "\n" ++ U.toString mb ++ "\n" ++ show stderr
-            Just embedding -> return (T.pack modelType, embedding)
+          case readMaybeT (T.unlines latents) :: Maybe [Double] of
+            Nothing -> errorT $ "Failed to read embed.sh's generated embeddings? " <>
+                               "\n" <> tshow (T.length doc) <> "\n" <> doc <>
+                               "\n" <> outputText mb <> "\n" <> tshow stderr
+            Just embedding -> return (modelType, embedding)
 
 --------------------------------------------------------------------------------
 -- Exact vector index and distance primitive
@@ -1168,7 +1165,7 @@ generateMatchesWithLinks md linked singleShot p abst matches =
         Just ("", _, _, _, _, _, _) -> []
         Just (_, _, _, _, _, _, "") -> []
         Just (title, _, _, _, kvs, _, _) ->
-          let encode = T.pack . urlEncode . T.unpack -- OK: `Network.HTTP.urlEncode` is a `String` function; the URLs & tooltips around it are `Text`
+          let encode = urlEncodeT
               doi = kvDOI kvs
               doiEscaped = encode doi
               doiQuery = "doi:" <> doiEscaped
@@ -1443,7 +1440,7 @@ processTitles :: T.Text -> [T.Text] -> [T.Text] -> IO T.Text
 processTitles _ _ [] = return ""
 processTitles parentTag blacklistTags a = do
   let a' = T.take (4096 * 3) $ T.unlines $ [parentTag, T.unwords blacklistTags] ++ take C.maxTitlesForTagGuessing a
-  (status, _, mb) <- runShellCommand "./" Nothing "python3" ["static/build/tagguesser.py", T.unpack a']
+  (status, _, mb) <- runShell "python3" ["static/build/tagguesser.py", a']
   case status of
     ExitFailure err -> printRed "tagguesser.py failed!" >> printRed (tshow err) >> print a' >> return ""
     _ -> return $ (last . T.lines . deleteMany ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .

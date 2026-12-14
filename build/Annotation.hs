@@ -4,10 +4,9 @@ module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleC
 import Data.List (findIndex, isPrefixOf, tails)
 import Data.Maybe (fromMaybe)
 import Data.Char (digitToInt, isDigit)
-import qualified Data.Text as T (intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, takeWhileEnd, unpack, Text, replace)
+import qualified Data.Text as T (intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, takeWhileEnd, Text, replace)
 import System.Exit (ExitCode(ExitFailure))
 
-import Data.FileStore.Utils (runShellCommand)
 import Text.Pandoc (Inline(Link))
 
 import Annotation.Biorxiv (biorxiv)
@@ -21,7 +20,7 @@ import Metadata.Date (guessDateFromString, isDate)
 import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint)
 import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean)
 import Typography (typesetHtmlFieldPermanent)
-import Utils (tshowPretty, anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
+import Utils (runShell, tshowPretty, anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
 import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 
 -- 'new link' handler: if we have never seen a URL before (because it's not in the metadata database), we attempt to parse it or call out to external sources to get metadata on it, and hopefully a complete annotation.
@@ -93,7 +92,7 @@ processItalicizer t =
       if "<em>" `T.isInfixOf` t || t `elem` whitelist then return t
       else do
               C.cd
-              (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/italicizer.py", T.unpack t]
+              (status,_,mb) <- runShell "python3" ["static/build/italicizer.py", t]
               case status of
                 ExitFailure err -> printGreen (T.intercalate " : " [t, tshowPretty status, tshowPretty err, tshowPretty mb]) >> printRed "Italicizer failed!" >> return t
                 _ -> let t' = trim $ outputText mb in
