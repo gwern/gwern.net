@@ -145,7 +145,7 @@ htmlFixedRewrites rules = apply
     -- the phrase is swapped for a private-use placeholder while the other rules run & then put back, so that no rule
     -- (here, `("Approximately ", "~")`) can touch it. Longest exception first, so that one may contain another.
     placeholders = zip (map fst (sortOn (\(before, _) -> (negate (T.length before), before)) exceptions))
-                       [ T.pack ['\xF8F0', toEnum (0xE000 + i), '\xF8F1'] | i <- [(0::Int)..] ]
+                       [ T.pack ['\xF8F0', toEnum (0xE000 + i), '\xF8F1'] | i <- [(0::Int)..] ] -- OK: placeholders built from code points
     apply input = case filter (\(phrase, _) -> phrase `T.isInfixOf` input) placeholders of
                     []   -> foldr ($) input rewrites
                     hits -> foldl (\x (phrase, placeholder) -> T.replace placeholder phrase x)
