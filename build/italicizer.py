@@ -350,7 +350,7 @@ Maybe Your Zoloft Stopped Working Because A Liver Fluke Tried To Turn Your <em>N
 ""
 - <text>30 years later: lessons from the Multics security evaluation</text>
 ""
-- <text>A Box, Darkly: Obfuscation, Weird Languages, and Code esthetics</text>
+- <text>A Box, Darkly: Obfuscation, Weird Languages, and Code aesthetics</text>
 ""
 - <text>Accelerating Self-Play Learning in Go</text>
 ""
