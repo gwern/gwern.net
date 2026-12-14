@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Sizes & counts which decide whether an annotation is worth writing:
 -- archive sizes of anchored URLs, sizes of local essays & files, and the number of similar-links.
+-- Also which links are marked as recently changed.
 module Main (main) where
 
 import Control.Monad (unless)
@@ -8,10 +9,11 @@ import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import System.Directory (createDirectoryIfMissing, setCurrentDirectory)
 import System.IO.Temp (withSystemTempDirectory)
+import Text.Pandoc (Inline(Link, Str), nullAttr)
 
 import LinkArchive (calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import LinkBacklink (countSimilarLinks)
-import LinkMetadata (annotationSizeDB, localSizeFile)
+import LinkMetadata (addRecentlyChanged, annotationSizeDB, localSizeFile)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
 
 check :: String -> Bool -> IO ()
@@ -99,3 +101,15 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "6 recommendations" 6 (countSimilarLinks (fragment 6))
   equal "7 recommendations" 7 (countSimilarLinks (fragment 7))
   equal "empty" 0 (countSimilarLinks "")
+
+  -- 4. recently-changed links: Wikipedia articles & indexes are excluded by their URL, whatever the title says
+  let changed title url = case addRecentlyChanged (title, "", "", "9999-01-01", [], [], "") (Link nullAttr [Str "x"] (url, "")) of
+                            Link (_, classes, _) _ _ -> "link-modified-recently" `elem` classes
+                            _                        -> False
+  equal "ordinary recent link" True (changed "Tree" "https://example.org/tree")
+  equal "recent Wikipedia link, with an ordinary title" False (changed "Tree" "https://en.wikipedia.org/wiki/Tree")
+  equal "ordinary recent link whose title mentions a Wikipedia URL" True (changed "On en.wikipedia.org/wiki/Tree" "https://example.org/on-tree")
+  equal "recent index" False (changed "Tree" "/doc/tree/index")
+  equal "no modification date" False (case addRecentlyChanged ("Tree", "", "", "", [], [], "") (Link nullAttr [Str "x"] ("https://example.org/tree", "")) of
+                                        Link (_, classes, _) _ _ -> "link-modified-recently" `elem` classes
+                                        _                        -> False)
