@@ -94,6 +94,8 @@ authorCollapseTestCases = setLike
 cleanAuthorsTestCases :: [(T.Text,T.Text)]
 cleanAuthorsTestCases =
   [ ("Joel Hawksley MSc", "Joel Hawksley")
+  , ("Bochan_bird (translator)", "Bochan_bird")
+  , ("Jane Doe (editor), John Smith (illustrator)", "Jane Doe, John Smith")
   , ("Bryan Denson | The Oregonian/OregonLive", "Bryan Denson")
   , ("Jane Doe | Reuters, John Smith", "Jane Doe, John Smith")
   , ("By J.K. Rowling and A.Smith", "J. K. Rowling, A. Smith")
@@ -133,6 +135,7 @@ cleanAuthorsRegexps = [
   , (" ([A-Z]) ", " \\1. ")                                             -- "John H Smith"   → "John H. Smith"
   ]
 cleanAuthorsFixedRewrites = [(". . ", ". "), ("?",""), (",,", ","), (", ,", ", "), (" MA,", ","), (", MA,", ","), (" MS,", ",")
+                            , (" (translator)", ""), (" (editor)", ""), (" (illustrator)", "") -- roles are not part of a name (style guide § Authors)
                             , ("Dr ", ""), (" Eh.D.", ""), (" PhD", ""), (" Ph.D.", ""), (" MRCGP", ""), (" OTR/L", ""), (" OTS", "")
                             , (" FMedSci", ""), ("Prof ", ""), (" FRCPE", ""), (" FRCP", ""), (" FRS", ""), (" MD", "")
                             , (",, ,", ", "), ("; ", ", "), (" ; ", ", "), (" , ", ", "), (" and ", ", "), (", & ", ", ")
@@ -191,6 +194,8 @@ authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatme
 canonicals :: [(T.Text, T.Text)]
 canonicals = setLike
   [ ("ESYudkowsky", "Eliezer Yudkowsky")
+  , ("_jackdk_", "Jack Kelly")
+  , ("m4r1k_", "Federico Iezzi")
   , ("AaronKoelker", "Aaron Koelker")
   , ("alexalbert__", "Alex Albert")
   , ("alicemazzy", "Alice Maz")
@@ -3304,6 +3309,10 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Swapnil Awasthi", "https://scholar.google.com/citations?user=HRbPSQ8AAAAJ")
     , ("Tatsunori Hashimoto","https://thashim.github.io/")
     , ("nseavia71501", "https://www.reddit.com/user/nseavia71501")
+    , ("CaptainTechno_", "https://www.reddit.com/user/CaptainTechno_")
+    , ("Federico Iezzi", "https://www.reddit.com/user/m4r1k_")
+    , ("Jack Kelly", "https://jackkelly.name/")
+    , ("eva_", "https://www.lesswrong.com/users/eva_")
     , ("foodforthought", "https://www.lesswrong.com/users/foodforthought")
     , ("CMG Lee", "https://en.wikipedia.org/wiki/User:Cmglee")
     , ("Richard Polt", "https://site.xavier.edu/polt/typewriters/about.html")

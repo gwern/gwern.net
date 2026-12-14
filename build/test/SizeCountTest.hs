@@ -126,6 +126,6 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "empty author" False (authorLooksMangled "")
   equal "handle ending in an underscore" False (authorLooksMangled "CaptainTechno_")
   equal "handle wrapped in underscores" False (authorLooksMangled "_jackdk_")
-  equal "role in parentheses" False (authorLooksMangled "Bochan_bird (translator)")
+  equal "role in parentheses" True (authorLooksMangled "Bochan_bird (translator)")
   equal "unopened closing parenthesis" True (authorLooksMangled "Jane Doe)")
   equal "trailing semicolon" True (authorLooksMangled "Jane Doe;")
