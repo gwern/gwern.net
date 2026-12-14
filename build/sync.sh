@@ -1410,7 +1410,7 @@ cleanClasses () {
        }
     wrap λ "#3: Check possible syntax errors in GTX metadata database (fixed-string matches)." &
 
-    λ(){ ge -e 'class="?editorial"?>[^[<[:space:]]' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Literature review by ChatGPT' -e 'Linch commentary: ['; }
+    λ(){ ge -e 'class="?editorial"?>[^[<[:space:]]' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Literature review by ChatGPT'; }
     wrap λ "Annotations: span/div.editorial content must begin with a square bracket." &
 
     λ(){ gf -e '<strong>Keywords</strong>' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '<!--'; }
