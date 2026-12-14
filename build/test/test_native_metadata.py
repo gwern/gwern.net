@@ -49,18 +49,12 @@ class NativeMetadataTest(unittest.TestCase):
             if registration not in source:
                 raise AssertionError('Missing production context: ' + registration)
 
-        def field(name, end):
-            body = source.split(name + ' ::', 1)[1].split('\n' + end + ' ::', 1)[0]
-            return re.search(r'Just (\w+) -> return \((.+)\)', body).groups()
-
-        title_var, title = field('titlePlainField', 'thumbnailTextField')
-        thumb_var, thumb = field('thumbnailTextField', 'escapedMetadataField')
-        literal_var, literal = field('escapedMetadataField', 'progressField')
-        unicode = re.search(r'^unicodeHTMLMetadata = (.+)$', source, re.M)[1]
-        author = re.search(r'^ (.+) <\$> lookupAuthorCanonical item$', source, re.M)[1]
-        desc = re.search(r'^\s+return \$ (escapeHtml \$ unicodeHTMLMetadata desc)$', source, re.M)[1]
-        tags = re.search(r'Just tags -> return \$ (.+)',
-                         source.split('fieldsTagPlain ::', 1)[1].split('\ncheck ::', 1)[0])[1]
+        # The fields must be wired to the renderers which the fixture imports.
+        for wiring in ['Just t -> return (plainEscaped $ T.pack t)', 'unicodeEscaped <$> lookupAuthorCanonical item',
+                       'return $ unicodeEscaped desc', 'Just value -> return (literalEscaped value)',
+                       'Just tags -> return $ tagsPlainEscaped tags']:
+            if wiring not in source:
+                raise AssertionError('Page.hs no longer uses the tested renderer: ' + wiring)
         cls.values = ['Local </doc/example.pdf> &amp; "quoted"',
                       'Credit <https://example.com/a?x=1&amp;y=2>',
                       'Incomplete <em>label &amp; text',
@@ -68,11 +62,9 @@ class NativeMetadataTest(unittest.TestCase):
                       '**Bold** and *italic*', 'A &amp; B&#39;s title']
         program = '''{-# LANGUAGE OverloadedStrings #-}
 module Main where
-import Utils (plainHTMLMetadata, preserveHTMLMetadata, balancedHTMLFragment)
+import PageMetadata (plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, unicodeHTMLMetadata)
+import Utils (balancedHTMLFragment)
 import Utext (rawMarkdown2Utext)
-import Data.List (intercalate)
-import Text.Blaze.Html (toHtml)
-import Text.Blaze.Html.Renderer.String (renderHtml)
 import Text.DocTemplates (compileTemplate, renderTemplate, Template)
 import Text.DocLayout (render)
 import qualified Data.Text as T
@@ -80,16 +72,11 @@ import qualified Data.Text.IO as T
 import Data.Aeson (encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as B
 import System.Environment (getArgs)
-escapeHtml :: String -> String
-escapeHtml = renderHtml . toHtml
-unicodeHTMLMetadata :: String -> String
-unicodeHTMLMetadata = ''' + unicode + '''
-renderTitle ''' + title_var + ' = ' + title + '''
-renderThumbnail ''' + thumb_var + ' = ' + thumb + '''
-renderLiteral ''' + literal_var + ' = ' + literal + '''
-renderAuthor = ''' + author + '''
-renderDescription desc = ''' + desc + '''
-renderTags tags = ''' + tags + '''
+renderTitle, renderThumbnail, renderAuthor, renderDescription :: String -> String
+renderTitle = plainEscaped . T.pack
+renderThumbnail = plainEscaped . T.pack
+renderAuthor = unicodeEscaped . T.pack
+renderDescription = unicodeEscaped . T.pack
 main :: IO ()
 main = do
   [templatePath, valuesPath] <- getArgs
@@ -104,11 +91,11 @@ main = do
         [ "title-plain" .= renderTitle t, "title-escaped" .= renderDescription t
         , "description-escaped" .= renderDescription t, "author-escaped" .= renderAuthor t
         , "title" .= ("Visible title" :: String), "author-HTML" .= ("Visible author" :: String)
-        , "thumbnail" .= thumbnail, "thumbnail-escaped" .= renderLiteral thumbnail
-        , "thumbnail-css-escaped" .= renderLiteral css, "tags-plain" .= renderTags tags
+        , "thumbnail" .= thumbnail, "thumbnail-escaped" .= literalEscaped thumbnail
+        , "thumbnail-css-escaped" .= literalEscaped css, "tags-plain" .= tagsPlainEscaped tags
         , "thumbnail-text" .= t, "thumbnail-text-escaped" .= renderThumbnail t
         , "body" .= ("<div id=\\"markdownBody\\"><p>Body</p>" :: String) ]
-  mapM_ (B.putStrLn . encode) [(output t, unicodeHTMLMetadata t,
+  mapM_ (B.putStrLn . encode) [(output t, T.unpack $ unicodeHTMLMetadata $ T.pack t,
                                T.unpack $ rawMarkdown2Utext $ T.pack t,
                                balancedHTMLFragment $ T.pack t) | t <- values]
 '''
@@ -118,7 +105,7 @@ main = do
             fixture.write_text(program)
             values = path / 'values.txt'
             values.write_text(json.dumps(cls.values, ensure_ascii=False))
-            result = subprocess.run(['runghc', '--ghc-arg=-package', '--ghc-arg=random', '--ghc-arg=-package', '--ghc-arg=blaze-html', '--ghc-arg=-package', '--ghc-arg=doctemplates', '--ghc-arg=-package', '--ghc-arg=doclayout', '-i' + str(ROOT / 'build'), str(fixture),
+            result = subprocess.run(['runghc', '--ghc-arg=-package', '--ghc-arg=random', '--ghc-arg=-package', '--ghc-arg=blaze-html', '--ghc-arg=-package', '--ghc-arg=doctemplates', '--ghc-arg=-package', '--ghc-arg=doclayout', '--ghc-arg=-package', '--ghc-arg=hakyll', '-i' + str(ROOT / 'build'), str(fixture),
                                      str(ROOT / 'template/default.html'), str(values)],
                                     check=False, capture_output=True, text=True)
         if result.returncode:

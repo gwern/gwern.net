@@ -41,18 +41,15 @@ class TemplateTitleTest(unittest.TestCase):
                  if '<title>' in line or 'type="text/markdown"' in line]
         self.assertEqual(len(lines), 3)
         source = (ROOT / 'build/Page.hs').read_text()
-        field = source.split('titlePlainField ::', 1)[1].split('\nprogressField ::', 1)[0]
-        expression = re.search(r'Just t -> return \((.+)\)', field)[1]
+        field = source.split('titlePlainField ::', 1)[1].split('\nthumbnailTextField ::', 1)[0]
+        self.assertIn('Just t -> return (plainEscaped $ T.pack t)', field)
         program = '''module Main where
-import Utils (plainHTMLMetadata)
-import Text.Blaze.Html (toHtml)
-import Text.Blaze.Html.Renderer.String (renderHtml)
+import PageMetadata (plainEscaped)
 import Data.Aeson (encode)
 import qualified Data.ByteString.Lazy.Char8 as B
-escapeHtml :: String -> String
-escapeHtml = renderHtml . toHtml
+import qualified Data.Text as T
 renderTitle :: String -> String
-renderTitle t = ''' + expression + '''
+renderTitle = plainEscaped . T.pack
 main :: IO ()
 main = mapM_ (B.putStrLn . encode . renderTitle)
   [ "Conferences As D&amp;D Tabletops"
@@ -66,7 +63,7 @@ main = mapM_ (B.putStrLn . encode . renderTitle)
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory) / 'TitleFixture.hs'
             fixture.write_text(program)
-            result = subprocess.run(['runghc', '--ghc-arg=-package', '--ghc-arg=random', '--ghc-arg=-package', '--ghc-arg=blaze-html', '--ghc-arg=-package', '--ghc-arg=doctemplates', '--ghc-arg=-package', '--ghc-arg=doclayout', '-i' + str(ROOT / 'build'), str(fixture)],
+            result = subprocess.run(['runghc', '--ghc-arg=-package', '--ghc-arg=random', '--ghc-arg=-package', '--ghc-arg=blaze-html', '--ghc-arg=-package', '--ghc-arg=doctemplates', '--ghc-arg=-package', '--ghc-arg=doclayout', '--ghc-arg=-package', '--ghc-arg=hakyll', '-i' + str(ROOT / 'build'), str(fixture)],
                                     check=False, text=True, capture_output=True)
         if result.returncode:
             raise RuntimeError(result.stderr or result.stdout)

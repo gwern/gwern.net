@@ -10,11 +10,11 @@ import Data.Char (toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup)
 import Data.Maybe (isNothing, fromMaybe)
-import qualified Data.Text as T (null, append, filter, isInfixOf, pack, unpack, length, strip, Text, intercalate)
+import qualified Data.Text as T (null, append, filter, isInfixOf, pack, unpack, length, strip, Text, words)
 import Network.HTTP (urlEncode)
 import System.Directory (doesFileExist)
 import System.IO.Unsafe (unsafePerformIO)
-import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, escapeHtml, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), MonadMetadata(getMetadata), Context)
+import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), MonadMetadata(getMetadata), Context)
 import qualified Hakyll (Metadata)
 import Text.Pandoc (Inline(Str, Link, Note), nullAttr, compileTemplate, runPure, defaultMathJaxURL, readMarkdown, writeHtml5String, nullMeta, def, HTMLMathMethod(MathJax), ObfuscationMethod(NoObfuscation), ReaderOptions(readerExtensions), WriterOptions(writerEmailObfuscation, writerSectionDivs, writerTableOfContents, writerColumns, writerTemplate, writerTOCDepth, writerHTMLMathMethod), WithDefaultPartials(runWithDefaultPartials), Block(Plain, Para, Header), Pandoc(..))
 import Text.Pandoc.Shared (stringify)
@@ -33,8 +33,8 @@ import qualified Metadata.Author as Author (authorsCanonicalize, authorsLinkify,
 import Metadata.Date (dateRangeDuration, isDatePossibleGwernnet)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
-import Utext (rawMarkdown2Utext)
-import Utils (plainHTMLMetadata, preserveHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
+import PageMetadata (plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped)
+import Utils (plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
 
 
 woptions :: Text.Pandoc.WriterOptions
@@ -53,7 +53,7 @@ woptions = defaultHakyllWriterOptions{ writerSectionDivs = True,
     tocTemplate =
         either error id $ either (error . show) id $
         runPure $ runWithDefaultPartials $
-        compileTemplate "" $ T.pack $ "<div id=\"TOC\" class=\"TOC\">$toc$</div> <div id=\"markdownBody\" class=\"markdownBody\">" ++
+        compileTemplate "" $ "<div id=\"TOC\" class=\"TOC\">$toc$</div> <div id=\"markdownBody\" class=\"markdownBody\">" <>
                               "$body$" -- we do the main $body$ substitution inside default.html so we can inject stuff inside the #markdownBody wrapper; the div is closed there
 
 imgUrls :: Metadata -> Item String -> Compiler (Item String)
@@ -62,26 +62,26 @@ imgUrls md item = do
     case rte of
         Nothing -> return item
         Just _  -> traverse (unsafeCompiler . fmap T.unpack . addImgDimensions . applyImageInversionHTML md . T.pack) item -- OK: Hakyll's `Item String`; the page is converted once, for both passes
-lookupAuthorCanonical :: Item a -> Compiler String
+lookupAuthorCanonical :: Item a -> Compiler T.Text
 lookupAuthorCanonical item = do
  metadataMaybe <- getMetadataField (itemIdentifier item) "author"
  case metadataMaybe of
   Nothing -> noResult "no author field"
   Just "" -> noResult "empty author field"
-  Just author -> return $ T.unpack $ Author.authorsCanonicalize $ Author.cleanAuthors $ T.pack author -- (Hakyll metadata fields: `String`)
+  Just author -> return $ Author.authorsCanonicalize $ Author.cleanAuthors $ T.pack author -- OK: Hakyll metadata fields are `String`
 
 authorPlainField :: String -> Context String
-authorPlainField d = field d lookupAuthorCanonical
+authorPlainField d = field d (fmap T.unpack . lookupAuthorCanonical) -- OK: Hakyll field value
 
 authorEscapedField :: String -> Context String
 authorEscapedField d = field d $ \item ->
- escapeHtml . unicodeHTMLMetadata <$> lookupAuthorCanonical item
+ unicodeEscaped <$> lookupAuthorCanonical item
 
 authorHTMLField :: Metadata -> ArchiveMetadata -> String -> String -> Context String
 authorHTMLField md am indexp d = field d $ \item -> do
  author <- lookupAuthorCanonical item
  unsafeCompiler $ do
-  let authorPandoc = Pandoc nullMeta [Plain $ Author.authorsLinkify $ T.pack author]
+  let authorPandoc = Pandoc nullMeta [Plain $ Author.authorsLinkify author]
   authorPandoc' <- pandocTransform md am indexp authorPandoc
   case runPure $ writeHtml5String safeHtmlWriterOptions authorPandoc' of
    Left e -> error ("Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
@@ -183,7 +183,7 @@ fieldsTagPlain m = field "tags-plain" $ \item -> do
     maybeTags <- lookupTags m item
     case maybeTags of
       Nothing -> return "" -- noResult "no tag field"
-      Just tags -> return $ escapeHtml $ T.unpack $ T.intercalate ", " tags
+      Just tags -> return $ tagsPlainEscaped tags
 
 -- should backlinks be in the metadata? We skip backlinks for newsletters & indexes (excluded from the backlink generation process as well) due to lack of any value of looking for backlinks to hose.
 -- HACK: uses unsafePerformIO. Not sure how to check up front without IO... Read the backlinks DB and thread it all the way through `postCtx`, and `main`?
@@ -221,7 +221,7 @@ titlePlainField d = field d $ \item -> do
                   metadataMaybe <- getMetadataField (itemIdentifier item) "title"
                   case metadataMaybe of
                     Nothing -> noResult "no title field"
-                    Just t -> return (escapeHtml $ plainHTMLMetadata t)
+                    Just t -> return (plainEscaped $ T.pack t)
 
 -- Thumbnail descriptions may contain rich HTML, but og:image:alt is plain text
 -- in a quoted attribute. Flatten complete HTML; preserve ambiguous literal
@@ -231,7 +231,7 @@ thumbnailTextField d = field d $ \item -> do
                   metadataMaybe <- getMetadataField (itemIdentifier item) "thumbnail-text"
                   case metadataMaybe of
                     Nothing -> noResult "no thumbnail-text field"
-                    Just t -> return (escapeHtml $ plainHTMLMetadata t)
+                    Just t -> return (plainEscaped $ T.pack t)
 
 -- Literal attribute-only fields are not HTML prose: do not parse or decode
 -- them. Escaping preserves filenames, CSS class strings, and literal entities.
@@ -240,7 +240,7 @@ escapedMetadataField source destination = field destination $ \item -> do
                   metadataMaybe <- getMetadataField (itemIdentifier item) source
                   case metadataMaybe of
                     Nothing -> noResult ("no " ++ source ++ " field")
-                    Just value -> return (escapeHtml value)
+                    Just value -> return (literalEscaped value)
 
 progressField :: String -> String -> Context String
 progressField d d' = field d' $ \item -> do
@@ -275,31 +275,27 @@ dateRangeHTMLField d = field d $ \item -> do
                                     in return (T.unpack (toHTML range))
    (_,_) -> noResult "missing created and/or modified field, so could not adjust the date range subscript."
 
--- Preserve literal angle-bracket text in native metadata when it cannot safely
--- be parsed as HTML. Complete HTML/Markdown retains the usual Utext styling.
-unicodeHTMLMetadata :: String -> String
-unicodeHTMLMetadata = preserveHTMLMetadata (T.unpack . rawMarkdown2Utext . T.pack)
-
 descField :: Bool -> String -> String -> Context String
 descField escape d d' = field d' $ \item -> do
                   metadata <- getMetadata (itemIdentifier item)
                   let descMaybe = lookupString d metadata
                   case descMaybe of
                     Nothing -> noResult "no description field"
-                    Just desc
+                    Just descString
                       | escape ->
                           -- For <meta> tags (og:description, etc.): render to plain Unicode text
                           -- via Utext, stripping all HTML/Markdown formatting like <span> wrappers.
-                          return $ escapeHtml $ unicodeHTMLMetadata desc
+                          return $ unicodeEscaped desc
                       | otherwise ->
                           let cleanedDesc = runPure $ do
-                                pandocDesc <- readMarkdown def{readerExtensions=markdownExtensions} (T.pack desc)
+                                pandocDesc <- readMarkdown def{readerExtensions=markdownExtensions} desc
                                 let pandocDesc' = convertInterwikiLinks $ linebreakingTransform pandocDesc
                                 -- NOTE: we need 'safeHtmlWriterOptions' here because while descriptions are always very simple & will never have anything complex like tables, they *usually* are long enough to trigger line-wrapping, which causes problems for anyone parsing <meta> tags
                                 writeHtml5String safeHtmlWriterOptions pandocDesc'
                           in case cleanedDesc of
                                Left _          -> noResult "no description field"
                                Right finalDesc -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] finalDesc
+                      where desc = T.pack descString
 
 pandocTransform :: Metadata -> ArchiveMetadata -> String -> Pandoc -> IO Pandoc
 pandocTransform md adb indexp' p =
@@ -352,7 +348,7 @@ validateYAMLMetadata hakyllMeta filepath = do
   case getString "title" of
     Nothing -> return ()
     Just title -> do
-      let wordCount = length $ words $ plainHTMLMetadata title
+      let wordCount = length $ T.words $ plainHTMLMetadata $ T.pack title
       when (wordCount >= C.pageTitleMaxWords) $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'title' must be <"++ show C.pageTitleMaxWords++" words, got " ++ show wordCount ++ ": " ++ title
 

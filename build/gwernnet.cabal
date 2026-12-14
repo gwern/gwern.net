@@ -132,6 +132,7 @@ library
       Metadata.Title
       Metadata.URLKey
       Page
+      PageMetadata
       Paragraph
       Query
       RedirectGuesser

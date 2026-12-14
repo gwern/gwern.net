@@ -53,17 +53,16 @@ class TemplateHTMLTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = (ROOT / 'build/Page.hs').read_text()
-        field = source.split('thumbnailTextField ::', 1)[1].split('\nprogressField ::', 1)[0]
-        expression = re.search(r'Just t -> return \((.+)\)', field)[1]
+        field = source.split('thumbnailTextField ::', 1)[1].split('\nescapedMetadataField ::', 1)[0]
+        if 'Just t -> return (plainEscaped $ T.pack t)' not in field:
+            raise AssertionError('Page.thumbnailTextField no longer uses the tested renderer')
         cls.values = [SOCKS, '<code>A "quoted" image</code> &amp; &lt;literal&gt;',
                       'A &amp; B&#39;s image', 'First<br>second', '',
                       'Credit: <https://example.com/a?b=1&amp;c=2>. Image: </doc/image.jpg>.',
                       'Unclosed <em>label &amp; "quoted" text']
         program = '''{-# LANGUAGE OverloadedStrings #-}
 module Main where
-import Utils (plainHTMLMetadata)
-import Text.Blaze.Html (toHtml)
-import Text.Blaze.Html.Renderer.String (renderHtml)
+import PageMetadata (plainEscaped)
 import Text.DocTemplates (compileTemplate, renderTemplate, Template)
 import Text.DocLayout (render)
 import qualified Data.Text as T
@@ -71,10 +70,8 @@ import qualified Data.Text.IO as T
 import Data.Aeson (encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as B
 import System.Environment (getArgs)
-escapeHtml :: String -> String
-escapeHtml = renderHtml . toHtml
 thumbnailText :: String -> String
-thumbnailText t = ''' + expression + '''
+thumbnailText = plainEscaped . T.pack
 main :: IO ()
 main = do
   [templatePath, valuesPath] <- getArgs
@@ -96,7 +93,7 @@ main = do
             # JSON string literals are also Haskell string literals for these
             # fixtures, with UTF-8 kept literal rather than JSON's \\u escapes.
             values.write_text(json.dumps(cls.values, ensure_ascii=False))
-            result = subprocess.run(['runghc', '--ghc-arg=-package', '--ghc-arg=random', '--ghc-arg=-package', '--ghc-arg=blaze-html', '--ghc-arg=-package', '--ghc-arg=doctemplates', '--ghc-arg=-package', '--ghc-arg=doclayout', '-i' + str(ROOT / 'build'), str(fixture),
+            result = subprocess.run(['runghc', '--ghc-arg=-package', '--ghc-arg=random', '--ghc-arg=-package', '--ghc-arg=blaze-html', '--ghc-arg=-package', '--ghc-arg=doctemplates', '--ghc-arg=-package', '--ghc-arg=doclayout', '--ghc-arg=-package', '--ghc-arg=hakyll', '-i' + str(ROOT / 'build'), str(fixture),
                                      str(ROOT / 'template/default.html'), str(values)],
                                     check=False, text=True, capture_output=True)
         if result.returncode:

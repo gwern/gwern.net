@@ -223,22 +223,22 @@ toMarkdownFromHTML abst = let clean = runPure $ do
                                   Left e -> error $ ppShow e ++ ": " ++ T.unpack abst
                                   Right output -> output
 
-simplifiedHTMLString :: String -> String
-simplifiedHTMLString arg = T.unpack $ trim $ simplified $ parseRawBlock nullAttr (RawBlock (Text.Pandoc.Format "html") (T.pack arg))
+simplifiedHTMLString :: T.Text -> T.Text
+simplifiedHTMLString arg = trim $ simplified $ parseRawBlock nullAttr (RawBlock (Text.Pandoc.Format "html") arg)
 
 -- Native metadata can mix rich HTML with literal angle-bracket URLs. Only
 -- flatten complete HTML: the raw-block guard would otherwise discard the whole
 -- value. For ambiguous fragments, preserve their text (including angle brackets)
 -- and decode entities once; the caller still must escape the resulting value.
-plainHTMLMetadata :: String -> String
+plainHTMLMetadata :: T.Text -> T.Text
 plainHTMLMetadata = preserveHTMLMetadata simplifiedHTMLString
 
 -- Apply the same preservation rule to other native metadata renderers (eg.
 -- Unicode-styled Markdown) without changing their handling of complete markup.
-preserveHTMLMetadata :: (String -> String) -> String -> String
+preserveHTMLMetadata :: (T.Text -> T.Text) -> T.Text -> T.Text
 preserveHTMLMetadata render html
-  | balancedHTMLFragment (T.pack html) = render html
-  | otherwise = innerText $ parseTags $ replace "<" "&lt;" html
+  | balancedHTMLFragment html = render html
+  | otherwise = innerText $ parseTags $ T.replace "<" "&lt;" html
 
 -- HACK: this is a workaround for an edge-case: Pandoc reads complex tables as 'grid tables', which then, when written using the default writer options, will break elements arbitrarily at newlines (breaking links in particular). We set the column width *so* wide that it should never need to break, and also enable 'reference links' to shield links by sticking their definition 'outside' the table. See <https://github.com/jgm/pandoc/issues/7641>.
 -- This also gives us somewhat cleaner HTML by making Pandoc not insert '\n'.
