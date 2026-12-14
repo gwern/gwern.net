@@ -407,7 +407,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (outputText, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -1434,7 +1434,7 @@ processTitles parentTag blacklistTags a = do
   case status of
     ExitFailure err -> printRed "tagguesser.py failed!" >> printRed (show err) >> print a' >> return ""
     _ -> return $ (last . T.lines . deleteMany ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
-                   sed "[a-z0-9]\\) " "" . trim . T.pack . U.toString) mb
+                   sed "[a-z0-9]\\) " "" . trim . outputText) mb
 
 withCacheLock :: IO a -> IO a
 withCacheLock = GL.lock

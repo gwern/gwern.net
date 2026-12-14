@@ -5,17 +5,16 @@ import Control.Concurrent (forkIO)
 import Control.Monad (unless, void)
 import Data.List (intercalate)
 import qualified Data.Map as M (member)
-import qualified Data.Text as T (breakOnAll, compareLength, isInfixOf, pack, unpack, Text, replace)
+import qualified Data.Text as T (breakOnAll, compareLength, isInfixOf, unpack, Text, replace)
 import Data.FileStore.Utils (runShellCommand)
 import Text.Show.Pretty (ppShow)
 import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc)
 import System.Exit (ExitCode(ExitFailure))
-import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 
 import GTX (readGTXFast)
 import Metadata.Format (cleanAbstractsHTML)
 import LinkMetadataTypes (Metadata, Path)
-import Utils (markdownExtensions, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
+import Utils (outputText, markdownExtensions, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
 import qualified Config.Paragraph as C
 import qualified Config.Misc as CD (cd)
 
@@ -33,7 +32,7 @@ processParagraphizer md p a = -- the path is necessary to check against the whit
               (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/paragraphizer.py", T.unpack a'']
               case status of
                 ExitFailure err -> printGreen (intercalate " : " [T.unpack a, T.unpack a', ppShow status, ppShow err, ppShow mb]) >> printRed "Paragraphizer failed!" >> return a
-                _ -> do let a''' = trim $ T.pack $ U.toString mb
+                _ -> do let a''' = trim $ outputText mb
                         if a''' == "" then return a else
                          do let clean = runPure $ do
                                   pandoc <- readMarkdown def{readerExtensions=markdownExtensions} a'''

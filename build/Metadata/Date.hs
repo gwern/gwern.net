@@ -6,14 +6,13 @@ import Data.Char (isDigit)
 import Data.List (intercalate)
 import System.FilePath (takeBaseName)
 import Data.FileStore.Utils (runShellCommand)
-import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import qualified Data.Text as T (any, append, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, pack, splitOn, take, uncons, unpack, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
+import Utils (outputText, sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
 import qualified Data.Text.Read as TR (decimal)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
@@ -90,7 +89,7 @@ guessDateFromString u  =
            (status,stderr,mb) <- runShellCommand "./" Nothing "static/build/date-guesser.py" [T.unpack u]
            case status of
                ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [T.unpack u, show status, show err, show mb, show stderr]) >> return ""
-               _ -> let dateNew = delete "\"\"" $ trim $ T.pack $ U.toString mb in
+               _ -> let dateNew = delete "\"\"" $ trim $ outputText mb in
                       if isDate dateNew then return dateNew else error $ "Metadata.Format.guessDateFromString: date-guesser.py returned an invalid date: " ++ T.unpack dateNew ++ "; input: " ++ T.unpack u
 
 -- annotate 'YYYY--YYYY'/'YYYY-MM-DD--YYYY-MM-DD' date ranges with their range & duration since then; they are detected automatically, or can be constructed/manually written as span wrappers with the `date-range` class: eg. `<span class="date-range">1939–1945</span>` or

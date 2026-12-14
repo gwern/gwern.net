@@ -4,9 +4,6 @@ module Annotation.Arxiv (arxiv, processArxivAbstract, arxivFields, arxivEntry, a
 import Control.Concurrent (threadDelay)
 import qualified Data.Text as T
 import Data.FileStore.Utils (runShellCommand)
-import qualified Data.ByteString.Lazy as BL (toStrict)
-import qualified Data.Text.Encoding as TE (decodeUtf8With)
-import Data.Text.Encoding.Error (lenientDecode)
 import Text.Show.Pretty (ppShow)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import Text.Pandoc (readerExtensions, writerWrapText, writerHTMLMathMethod, HTMLMathMethod(MathJax),
@@ -18,7 +15,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
 import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI, trimTitle, processDOIArxiv)
 import Metadata.Author (cleanAuthors)
-import Utils (printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany, tshow)
+import Utils (printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany, tshow, outputText)
 import Paragraph (processParagraphizer)
 import qualified Config.Misc as C -- (cd)
 
@@ -79,8 +76,7 @@ arxivDownload url = do
       (status,err,body) <- runShellCommand "./" Nothing "curl"
           ["--location","--silent","--show-error","--fail","--connect-timeout","10","--max-time","30",
            "--user-agent","gwern+arxivscraping@gwern.net", T.unpack u] -- OK: process argument
-      return (status, decode (if status == ExitSuccess then body else err))
-    decode = TE.decodeUtf8With lenientDecode . BL.toStrict
+      return (status, outputText (if status == ExitSuccess then body else err))
 
 -- The `<entry>` of an API response (as its tags, `<entry>` & `</entry>` included); `[]` if there is none.
 arxivEntry :: T.Text -> [Tag T.Text]

@@ -8,11 +8,10 @@ import qualified Data.Text as T (any, dropWhileEnd, init, length, lines, null, p
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import Data.FileStore.Utils (runShellCommand)
-import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import System.Exit (ExitCode(ExitFailure))
 
 import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanAbstractsHTML)
-import Utils (delete, sed, anyInfixT, trim, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
+import Utils (outputText, delete, sed, anyInfixT, trim, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
 import qualified Config.Misc as CM (cd)
 import qualified Config.Metadata.Title as C (separators, badStrings, badStringPatterns, stringReplace, stringDelete)
 
@@ -49,7 +48,7 @@ htmlDownloadAndParseTitle url =
     (status,stderr,mb) <- runShellCommand "./" Nothing "bash" args
     case status of
         ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [T.unpack url, show status, show err, show mb, show stderr]) >> return ""
-        _ -> checkTitleForCache url $ T.pack $ U.toString mb
+        _ -> checkTitleForCache url $ outputText mb
 
 htmlDownloadAndParseTitleClean :: T.Text -> IO T.Text
 htmlDownloadAndParseTitleClean "" = error "Metadata.Title.htmlDownloadAndParseTitleClean: passed an empty string argument, which should never happen!"
@@ -95,4 +94,4 @@ cleanTitleWithAI title =
      case status of
        ExitFailure err -> printRed ("Exit Failure: " ++ intercalate " ::: " [show status, show err, show mb, show stderr]) >> return ""
        -- Accept the cleaner's punctuation, spelling, and markup normalizations.
-       _ -> return $ trim $ T.pack $ U.toString mb
+       _ -> return $ trim $ outputText mb

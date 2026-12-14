@@ -17,7 +17,9 @@ import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
 import qualified Data.Text as T (chunksOf, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take)
 import System.Exit (ExitCode(ExitFailure))
-import qualified Data.ByteString.Lazy.UTF8 as U (toString)
+import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
+import qualified Data.Text.Encoding as TE (decodeUtf8With)
+import Data.Text.Encoding.Error (lenientDecode)
 import Data.FileStore.Utils (runShellCommand)
 import Control.DeepSeq (deepseq, NFData)
 
@@ -458,7 +460,7 @@ cleanUpDivsEmpty (r:rest) = r : cleanUpDivsEmpty rest -- if it is not a nullAttr
 inlineMath2Text :: Inline -> IO Inline
 inlineMath2Text x@(Math InlineMath a) =
   do (status,_,mb) <- runShellCommand "./" Nothing "python3" ["static/build/latex2unicode.py", T.unpack a]
-     let mb' = T.pack $ U.toString mb -- NOTE: not trimmed: the script preserves the expression's own leading/trailing whitespace, which separates it from the surrounding text
+     let mb' = outputText mb -- NOTE: not trimmed: the script preserves the expression's own leading/trailing whitespace, which separates it from the surrounding text
      case status of
        ExitFailure err -> printGreen (intercalate " : " [T.unpack a, T.unpack mb', ppShow status, ppShow err, ppShow mb']) >> printRed "latex2unicode.py failed!" >> return x
        _ -> return $ if mb' == a then x else RawInline (Format "html") mb'
@@ -870,6 +872,11 @@ hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
                        then unsafePerformIO (printRed ("Utils.host: Root domain lacks trailing slash; original input was: " ++ show p ++ "; parsed URI was: " ++ show uri') >>
                                               return (T.pack $ uriRegName auth))
                        else T.pack $ uriRegName auth
+
+-- The output of a subprocess (or any other UTF-8 bytes) as `Text`, decoded once; malformed input is replaced, not fatal.
+-- (This used to be spelled `T.pack . U.toString`: decoded into a `String`, then packed.)
+outputText :: BL.ByteString -> T.Text
+outputText = TE.decodeUtf8With lenientDecode . BL.toStrict
 
 escapeUnicode :: T.Text -> T.Text
 escapeUnicode = T.pack . escapedURIString

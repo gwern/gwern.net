@@ -1,15 +1,19 @@
 {-# LANGUAGE OverloadedStrings #-}
--- The Arxiv scraper's parsing, on saved responses (no network): the fields of an API `<entry>`, and of the entry
+-- The scrapers' parsing, on saved responses (no network). Arxiv: the fields of an API `<entry>`, and of the entry
 -- rebuilt from an abstract page's `citation_*` tags when the API fails. Each is compared with the previous
 -- `String` implementation, kept here as the reference (it parsed the response twice, and rendered the rebuilt
 -- entry to bytes only to parse it again).
 module Main (main) where
 
 import Control.Monad (forM_, unless)
+import qualified Data.ByteString.Lazy as BL
+import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import Text.HTML.TagSoup (Tag(..), isTagCloseName, isTagOpenName, parseTags, renderTags)
 
 import Annotation.Arxiv (arxivEntry, arxivEntryFromAbstractPage, arxivFields)
+import Utils (outputText)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
 equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
@@ -79,6 +83,17 @@ main = do
         (arxivFields <$> arxivEntryFromAbstractPage (abstractPage ["Vaswani, Ashish", "Shazeer, Noam"] "Attention Is All You Need" "2017/06/12" "" "An abstract."))
   equal "abstract page: a missing mandatory field is a failure" Nothing
         (arxivFields <$> arxivEntryFromAbstractPage (abstractPage ["Vaswani, Ashish"] "Attention Is All You Need" "" "" "An abstract."))
+
+  -- 3. the decoder which every scraper's subprocess output goes through: as the old `T.pack . U.toString` on valid UTF-8
+  --    (including a multi-byte character & NUL); malformed bytes are replaced, never fatal
+  forM_ ["", "plain", "naïve café — 日本語 🙂", "line 1\nline 2\r\n", "nul\0byte"] $ \text -> do
+    let bytes = BL.fromStrict (TE.encodeUtf8 text)
+    equal ("decoding round-trips " ++ show text) text (outputText bytes)
+    equal ("decoding agrees with the String decoder on " ++ show text) (T.pack (U.toString bytes)) (outputText bytes)
+  forM_ [[0xFF], [0x61, 0xC3], [0xE6, 0x97], [0x61, 0x80, 0x62], [0xC3, 0x28], [0xF0, 0x9F, 0x99]] $ \malformed -> do
+    let decoded = outputText (BL.pack malformed)
+    unless (T.any (== '\xFFFD') decoded && T.all (\c -> c == '\xFFFD' || c < '\x80') decoded) $
+      error ("FAIL: malformed bytes " ++ show malformed ++ " decoded to " ++ show decoded)
 
 -- The previous implementation, on `String` tags.
 referenceAPI :: T.Text -> Fields
