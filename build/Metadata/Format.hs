@@ -3,7 +3,7 @@
 
 module Metadata.Format where
 
-import Data.List (intercalate, sortOn, unfoldr)
+import Data.List (intercalate, partition, sortOn, unfoldr)
 import Data.Maybe (fromMaybe)
 import Data.Char (isSpace)
 import qualified Data.Text as T (dropWhile, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, unpack, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
@@ -131,15 +131,26 @@ cleanAbstractsHTMLWith before fixed after autolink = protectNativeHTMLAttributes
 
 -- Fixed rules are applied in a canonical order, longest key first (ties: reverse-alphabetical), whatever their order
 -- in the config list: a rule whose key contains another rule's key is the more specific & must get the first chance
--- to match. (The regex rules below are still applied in list order, right-to-left.) Only plain-prose
+-- to match. (The regex rules below are still applied in list order, right-to-left.) A rule of a phrase to itself
+-- is an exception, protecting that phrase from all the other rules. Only plain-prose
 -- patterns producing balanced inline markup are restricted to text tokens;
 -- explicit HTML repairs and plain-text URL canonicalization retain their scope.
 -- A no-match shortcut avoids reparsing HTML for every configured fixed rule.
 htmlFixedRewrites :: [(T.Text, T.Text)] -> T.Text -> T.Text
 htmlFixedRewrites rules = apply
   where
-    rewrites = map scoped (sortOn (\(before, _) -> (T.length before, before)) (isUniqueList rules)) -- canonical order: longest key first
-    apply input = foldr ($) input rewrites
+    (exceptions, rewriteRules) = partition (uncurry (==)) (isUniqueList rules)
+    rewrites = map scoped (sortOn (\(before, _) -> (T.length before, before)) rewriteRules) -- canonical order: longest key first
+    -- An *exception* is a rule which 'rewrites' a phrase to itself, like `("Approximately this", "Approximately this")`:
+    -- the phrase is swapped for a private-use placeholder while the other rules run & then put back, so that no rule
+    -- (here, `("Approximately ", "~")`) can touch it. Longest exception first, so that one may contain another.
+    placeholders = zip (map fst (sortOn (\(before, _) -> (negate (T.length before), before)) exceptions))
+                       [ T.pack ['\xF8F0', toEnum (0xE000 + i), '\xF8F1'] | i <- [(0::Int)..] ]
+    apply input = case filter (\(phrase, _) -> phrase `T.isInfixOf` input) placeholders of
+                    []   -> foldr ($) input rewrites
+                    hits -> foldl (\x (phrase, placeholder) -> T.replace placeholder phrase x)
+                                  (foldr ($) (foldl (\x (phrase, placeholder) -> T.replace phrase placeholder x) input hits) rewrites)
+                                  hits
     scoped (before, after)
       | not (containsHTMLTag before) && balancedInlineHTMLReplacement after =
           -- A rule which begins/ends with a space on both sides, like `(" L0", " 𝓁<sub>0</sub>")`, uses the space to mean
