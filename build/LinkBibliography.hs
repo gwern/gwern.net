@@ -40,7 +40,7 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc)
+import Utils (tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
@@ -114,7 +114,7 @@ renderBibliography :: ArchiveMetadata -> Metadata -> Path -> FilePath -> [(Path,
 renderBibliography am md path path' links = do
   let triplets  = linksToAnnotations md path links
       tripletsN = length triplets
-      countString = if tripletsN < 2 then [] else [Str " (", Str (T.pack $ show tripletsN), Str ")"]
+      countString = if tripletsN < 2 then [] else [Str " (", Str (tshow tripletsN), Str ")"]
       body = [Para [Link ("",["icon-special"], []) [Strong $ [Str "Bibliography"]++countString++[Str ":"]] ("/design#link-bibliographies", "")], generateLinkBibliographyItems am path triplets]
       document = Pandoc nullMeta body
       html = runPure $ writeHtml5String def{writerExtensions = pandocExtensions} $

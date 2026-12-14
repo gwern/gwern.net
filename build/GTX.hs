@@ -112,7 +112,7 @@ import Data.Maybe (fromMaybe)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (drop, isPrefixOf, replace, head, last, lines, null, splitOn, pack, strip, take, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (drop, isPrefixOf, replace, head, last, lines, null, splitOn, strip, take, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 
 import Text.Show.Pretty (ppShow)
@@ -126,7 +126,7 @@ import Metadata.URLKey (invalidGTXKey)
 import ShowParser (parseAll, list, pair, string)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
-import Utils (sed, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
+import Utils (tshow, sed, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
 import LinkID (isValidID)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
@@ -244,7 +244,7 @@ untupleize today (f, (t, aut, d, dc, kvs, tags, abstract)) =
                          , authorsCanonicalize aut
                          , d
                          , if T.null dc then today else dc
-                         , if null kvs then "" else T.pack $ show $ nubOrd kvs
+                         , if null kvs then "" else tshow $ nubOrd kvs
                          , T.unwords tags
                          , abstract
                          ]

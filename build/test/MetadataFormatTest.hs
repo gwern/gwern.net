@@ -5,7 +5,7 @@ import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Cycle (testInfixRewriteLoops)
 import Control.Monad (forM_, replicateM, unless)
 import Data.List (isInfixOf)
-import qualified Data.Text as T (any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
+import qualified Data.Text as T (any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Date (isDate, isValidDate, isYear)
 import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
@@ -16,6 +16,8 @@ import System.FilePath (takeBaseName, takeDirectory, takeExtension, takeFileName
 import Data.Char (isDigit)
 import Data.Bits (finiteBitSize)
 import PageMetadata (importanceValid)
+import Image (isImageFilename, isImagePath, isVideoFilename, isVideoPath)
+import Config.Misc (fileExtensionToEnglish)
 import Text.Pandoc (Inline(Span, Str))
 import Typography (completionProgressInline)
 import Text.Regex (compileTemplate)
@@ -312,6 +314,14 @@ testPathComponents = do
     equal (label "file name") (viaString takeFileName)  (pathFileName path)
     equal (label "base name") (viaString takeBaseName)  (pathBaseName path)
     equal (label "extension") (viaString takeExtension) (pathExtension path)
+    -- the link (`Text`) & file-name (`String`) media tests agree; so does the description of a file type
+    unless (T.null path) $ do
+      check (label "image test") (isImagePath path == isImageFilename (T.unpack path))
+      check (label "video test") (isVideoPath path == isVideoFilename (T.unpack path))
+  check "an image, a video & neither" (isImagePath "/doc/a.png#x" && isVideoPath "/doc/a.mp4" && not (isImagePath "https://example.com/a.png") && not (isVideoPath "/doc/a.png"))
+  equal "file type of a PDF page link" "PDF" (fileExtensionToEnglish (pathExtension "/doc/ai/2020-foo.pdf#page=3"))
+  equal "file type of an unknown extension" "" (fileExtensionToEnglish (pathExtension "/doc/ai/2020-foo.unknown"))
+  equal "file type of a page" "" (fileExtensionToEnglish (pathExtension "/doc/ai/index"))
 
 -- Range checks are made on the number as written, not on what is left of it in a machine word: an `Int` read of
 -- 2^64 + 5 is 5. The oversized examples are generated from the word size, each offset by an in-range value.

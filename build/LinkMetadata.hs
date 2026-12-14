@@ -26,7 +26,7 @@ import Data.List (groupBy, sort, sortBy, (\\))
 import Network.HTTP (urlEncode)
 import Network.URI (isURIReference)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
-import System.FilePath (takeFileName, takeExtension)
+import System.FilePath (takeFileName)
 import System.IO (hPutStrLn, stderr)
 import Text.Pandoc (Inline(Link, Span),
                     writeHtml5String, runPure,
@@ -42,7 +42,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, isInflationURL)
 import Interwiki (convertInterwikiLinks, isWPAPI)
 import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
-import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, isVideoFilename)
+import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
 import LinkBacklink (getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs)
@@ -54,7 +54,7 @@ import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
-import Utils (pathDirectory, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import Utils (tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
@@ -104,9 +104,9 @@ filesizeSpan sdb u =
     Nothing -> []
     Just (bytes, percentile) ->
       [Span ("", ["filesize"], [])
-        [Span ("", ["filesize-bytes"], []) [Str (T.pack $ show bytes)],
+        [Span ("", ["filesize-bytes"], []) [Str (tshow bytes)],
          Space,
-         Span ("", ["filesize-percentage"], []) [Str (T.pack $ show percentile)]]]
+         Span ("", ["filesize-percentage"], []) [Str (tshow percentile)]]]
 
 -- Should the current link get a 'G' icon because it's an essay or regular page of some sort?
 -- we exclude several directories (doc/, static/) entirely; a Gwern.net page is then any
@@ -375,7 +375,7 @@ readLinkMetadataAndCheck = do
              let authorsBadChars = nubOrd $ filter authorLooksMangled authors
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (ppShow authorsBadChars))
 
-             let yearLimit = T.pack $ show (CM.currentYear + C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
+             let yearLimit = tshow (CM.currentYear + C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
              let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> not (isDate dt || T.null dt) || not (isDate dc || T.null dc) ||
                                                               (dt /= "" && (let y = T.take 4 dt
                                                                                 y' = T.take 4 dc
@@ -820,16 +820,16 @@ generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFile
    liveP  = alreadyLive $ linkLiveString f' -- for web pages which are link-live capable, we wish to file-transclude them; this is handled by annotations as usual, but for annotation-less URLs we have the same problem as we do for annotation-less local-file media - #Miscellaneous tag-directories get shafted. So we check for link-live here and force a fallback for links which are live but annotation-less.
    fileSizeMB       = if not localP then 0 else
                         round (fromIntegral (unsafePerformIO $ getFileSize $ T.unpack $ T.takeWhile (/='#') $ T.tail f') / (1000000::Double)) :: Int
-   fileSizeMBString = if fileSizeMB < CM.minFileSizeWarning then "" else show fileSizeMB++"MB"
+   fileSizeMBString = if fileSizeMB < CM.minFileSizeWarning then "" else tshow fileSizeMB <> "MB"
    fileTypeDescription | C.youtubeWatchPrefix `T.isPrefixOf` f = "YouTube video"
                        | C.twitterHostPrefix `T.isPrefixOf` f && C.twitterStatusInfix `T.isInfixOf` f = "Tweet"
-                       | otherwise = CM.fileExtensionToEnglish $ takeExtension $ T.unpack f'
+                       | otherwise = CM.fileExtensionToEnglish $ pathExtension f'
    fileTypeDescriptionString  | fileTypeDescription/="" = fileTypeDescription
                               | liveP && not localP     = "External Link"
                               | otherwise               = "page"
-   fileDescription           = Str $ T.pack $
+   fileDescription           = Str $
                                      fileTypeDescriptionString
-                                  ++ (if null fileSizeMBString then "" else " ("++fileSizeMBString ++ ")")
+                                  <> (if T.null fileSizeMBString then "" else " (" <> fileSizeMBString <> ")")
    title        = if T.null tle then Code nullAttr f' else RawInline (Format "HTML") tle
    titleCaption = [Strong [Str "View ", fileDescription], Str ":"]
    dataArguments = if C.wikipediaArticleInfix `T.isInfixOf` f' && isWPAPI f' then [("include-template", "$annotationFileIncludeTemplate")] else [] -- use special template to exclude the duplicate title when we render WP articles via the API (which is irrelevant when it's just an iframe live-link); doesn't apply to Twitter transcludes yet, but if necessary, they can get a custom one too
@@ -858,7 +858,7 @@ isDocumentPreviewable f = isLocal f &&
 -- local source files have syntax-highlighted versions we can load. (NOTE: we cannot transclude remote files which match these, because many URLs are not 'cool URIs' and casually include extensions like '.php' or '.js' while being HTML outputs thereof.)
 isCodePreviewable     f = isLocal f && anySuffixT f C.codePreviewableExtensions -- we exclude `/static/*/.html` since that's not possible
 
-isMediaViewable f = let f' = T.unpack f in Image.isImageFilename f' || Image.isVideoFilename f' || hasExtension ".mp3" f
+isMediaViewable f = Image.isImagePath f || Image.isVideoPath f || hasExtension ".mp3" f
 isFileViewable f = isLocal f && (anySuffixT f C.fileViewableExtensions || isMediaViewable f)
 
 -- annotations, like </face>, often link to specific sections or anchors, like 'I clean the data with [Discriminator Ranking](#discriminator-ranking)'; when transcluded into other pages, these links are broken. But we don't want to rewrite the original abstract as `[Discriminator Ranking](/face#discriminator-ranking)` to make it absolute, because that screws with section-popups/link-icons! So instead, when we write out the body of each annotation inside the link bibliography, while we still know what the original URL was, we traverse it looking for any links starting with '#' and rewrite them to be absolute:

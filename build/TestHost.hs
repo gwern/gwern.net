@@ -16,7 +16,7 @@ import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import System.IO (hClose, hFlush, stderr)
 import System.IO.Temp (withSystemTempFile)
 
-import Utils (host, redMessages)
+import Utils (tshow, host, redMessages)
 
 testHost :: IO ()
 testHost = forM_ cases $ \(input, expected, warning) -> do
@@ -26,7 +26,7 @@ testHost = forM_ cases $ \(input, expected, warning) -> do
     (actual, diagnostic) <- captureStderr $ evaluate $ force $ host freshInput
     let correctDiagnostic = case warning of
           Nothing -> T.null diagnostic
-          Just prefix -> (prefix <> T.pack (show input)) `T.isInfixOf` diagnostic
+          Just prefix -> (prefix <> tshow input) `T.isInfixOf` diagnostic
     unless (actual == expected && correctDiagnostic) $
         ioError $ userError $ "Utils.host regression for " ++ show input ++
           ": expected " ++ show (expected, warning) ++

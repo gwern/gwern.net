@@ -40,7 +40,7 @@ import Utils (markdownExtensions, differenceOrd, pathDirectory, pathFileName, in
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
-import Image (isImageFilename)
+import Image (isImagePath)
 -- import Text.Show.Pretty (ppShow)
 
 main :: IO ()
@@ -182,7 +182,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   -- take the first image as the 'thumbnail', and preserve any caption/alt text and use as 'thumbnail-text'
   let imageFirst = take 1 $ filter safeSVGNot $ -- SVGs break as page thumbnails in many previews, so we exclude them
         concatMap (\(p,(_,_,_,_,_,_,abstract),_) ->
-                     if isImageFilename (T.unpack p) then [Image nullAttr [] (p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
+                     if isImagePath p then [Image nullAttr [] (p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
 
   -- (the header is assembled as `Text`, like the thumbnail URL, caption & dates which go into it)
   let thumbnailPath = if null imageFirst then "" else safeImageExtractURL (head imageFirst)

@@ -8,6 +8,7 @@ import Data.Functor.Identity (runIdentity)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as Set
 import qualified Data.Text as T
+import Utils (tshow)
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 import Text.Pandoc
 import Text.Pandoc.Walk (query, walkM)
@@ -52,7 +53,7 @@ annotateUniqueFallbackLinksWith annotate finish doc = do
             [] -> error "LinkID.Unique: annotator changed the number of links"
             fresh : rest
                 | not fresh -> put (rest, provenance, n) >> return x
-                | otherwise -> let marker = prefix <> T.pack (show n) in do
+                | otherwise -> let marker = prefix <> tshow n in do
                     put (rest, M.insert marker ident provenance, n + 1)
                     return $ Link (marker, classes, kvs) label target
     tag x = return x
@@ -74,7 +75,7 @@ annotateUniqueFallbackLinksWith annotate finish doc = do
                         return $ Link (ident, classes, kvs) label target
                       else do
                         let available n =
-                                let candidate = ident <> "-" <> T.pack (show n)
+                                let candidate = ident <> "-" <> tshow n
                                 in if candidate `Set.member` reserved || candidate `Set.member` used
                                      then available (n + 1)
                                      else (candidate, n + 1)

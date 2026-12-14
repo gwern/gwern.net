@@ -6,6 +6,7 @@ import Data.Containers.ListUtils (nubOrdOn)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import qualified Data.Text as T
+import Utils (tshow)
 import LinkID (generateID)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 
@@ -38,7 +39,7 @@ allocateSectionIDs metadata items = allocate fixedIDs M.empty bases
       | T.null base = error ("GenerateDirectory.Section: empty generated ID for " ++ T.unpack url)
       | otherwise =
           let natural = base <> "-section"
-              available n = let candidate = base <> "-" <> T.pack (show n) <> "-section"
+              available n = let candidate = base <> "-" <> tshow n <> "-section"
                             in if candidate `S.member` used || candidate `S.member` reserved
                                then available (n + 1) else candidate
               ident = if natural `S.member` used then available (2 :: Int) else natural

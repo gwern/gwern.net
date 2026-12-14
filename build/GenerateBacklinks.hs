@@ -35,7 +35,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute)
 import LinkBacklink (mergeBacklinkRows, getBackLink, readBacklinksDB, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
-import Utils (differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
+import Utils (tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
@@ -182,7 +182,7 @@ writeOutCallers md target callerPairs
                                        -- variant overrides...)
 
                                        let blN = length (concatMap snd callerPairs)
-                                       let preface = [Para [Link ("",["icon-special"], []) [Strong [Str (if blN > 1 then "Backlinks (" `T.append` T.pack (show blN) `T.append` ")" else "Backlink"), Str ":"]] ("/design#backlink", "")]] -- we need .icon-special to avoid arrow-up-rewrites from rewrite.js
+                                       let preface = [Para [Link ("",["icon-special"], []) [Strong [Str (if blN > 1 then "Backlinks (" `T.append` tshow blN `T.append` ")" else "Backlink"), Str ":"]] ("/design#backlink", "")]] -- we need .icon-special to avoid arrow-up-rewrites from rewrite.js
                                        let content = BulletList $ concatMap (generateCaller md target) callerPairs
 
                                        let pandoc = walk typographyTransformTemporary $ walk (hasAnnotation md) $ Pandoc nullMeta $ preface++[content]

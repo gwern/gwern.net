@@ -30,14 +30,20 @@ import Data.FileStore.Utils (runShellCommand)
 import Text.Pandoc (Inline(Image, Link))
 
 import LinkMetadataTypes (Metadata)
-import Utils (addClass, printRed, anySuffix, replace, trim, isHTMLVoidTag, tshow)
+import Data.String (IsString)
+import Utils (addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
 isImageFilename :: FilePath -> Bool
 isImageFilename "" = error "Image.isImageFilename: passed empty string as filepath!"
 isImageFilename i  = not ("http" `isPrefixOf` i) && -- we need to avoid doppelganger URLs like Wikimedia Commons where a '.jpg' or '.png' suffix is the HTML page *for* a file, but we also don't want to do IO to check arbitrary paths like 'doc/foo.jpg' for validity, so we just ignore anything starting with 'http' as that would have to be a hotlink and we avoid those to begin with
-                     anySuffix (takeWhile (/='#') i) [".bmp", ".gif", ".ico", ".jpg", ".png", ".svg", ".xcf"]
+                     anySuffix (takeWhile (/='#') i) imageExtensions
+
+-- (1 list each for the `FilePath` & `Text` tests)
+imageExtensions, videoExtensions :: IsString a => [a]
+imageExtensions = [".bmp", ".gif", ".ico", ".jpg", ".png", ".svg", ".xcf"]
+videoExtensions = [".mp4", ".webm", ".avi"] -- we support only 2 types of video on Gwern.net at present
 
 -- Resolve a raw thumbnail URL's filename without changing its metadata key or
 -- rendered URL. Strip the fragment before decoding: %23 can be a literal file
@@ -46,9 +52,16 @@ isImageFilename i  = not ("http" `isPrefixOf` i) && -- we need to avoid doppelga
 thumbnailFilePath :: FilePath -> FilePath
 thumbnailFilePath = urlDecode . takeWhile (/='#')
 
+-- The same 2 tests on a link (`Text`), for callers which hold a URL & not a file name:
+isImagePath, isVideoPath :: T.Text -> Bool
+isImagePath "" = error "Image.isImagePath: passed empty string as path!"
+isImagePath i  = not ("http" `T.isPrefixOf` i) && anySuffixT (T.takeWhile (/='#') i) imageExtensions
+isVideoPath "" = error "Image.isVideoPath: passed empty string as path!"
+isVideoPath i  = not ("http" `T.isPrefixOf` i) && anySuffixT (T.takeWhile (/='#') i) videoExtensions
+
 isVideoFilename :: FilePath -> Bool
 isVideoFilename "" = error "Image.isVideoFilename: passed empty string as filepath!"
-isVideoFilename i  = not ("http" `isPrefixOf` i) && anySuffix (takeWhile (/='#') i) [".mp4", ".webm", ".avi"] -- we support only 2 types of video on Gwern.net at present
+isVideoFilename i  = not ("http" `isPrefixOf` i) && anySuffix (takeWhile (/='#') i) videoExtensions
 
 -------------------------------------------
 -- Dark-mode

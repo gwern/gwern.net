@@ -216,9 +216,9 @@ cycleTestCases = [ ([], False) -- no rules, no cycles
      ]
 
 -- convert a file extension like 'webm' to a human-readable name like 'WebM' (not always simply an upcase).
-fileExtensionToEnglish :: String -> String
-fileExtensionToEnglish ext = fromMaybe "" (lookup (takeWhile (/= '#') ext) extensionMapping)
-  where extensionMapping = map (\(a,b) -> ("."++a,b)) $ setLike [("json", "JSON"), ("jsonl", "JSON Lines"), ("opml", "OPML"), ("md", "Markdown")
+fileExtensionToEnglish :: T.Text -> T.Text
+fileExtensionToEnglish ext = fromMaybe "" (lookup (T.takeWhile (/= '#') ext) extensionMapping)
+  where extensionMapping = map (\(a,b) -> ("." <> a,b)) $ setLike [("json", "JSON"), ("jsonl", "JSON Lines"), ("opml", "OPML"), ("md", "Markdown")
                            , ("pdf", "PDF"), ("txt", "text"), ("xml", "XML"), ("R", "R code"), ("css", "CSS")
                            , ("hs", "Haskell"), ("js", "JavaScript"), ("patch", "patch"), ("sh", "Bash")
                            , ("php", "PHP"), ("conf", "configuration"), ("mp3", "MP3"), ("webm", "WebM")

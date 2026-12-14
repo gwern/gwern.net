@@ -355,7 +355,7 @@ identUniquefy doc = evalState (walkM addIdentNth doc) (protected, M.empty)
            then do put (Set.insert ident used, next)
                    return x
            else do let start = fromMaybe 2 $ M.lookup ident next
-                       available n = let candidate = ident `T.append` "-" `T.append` T.pack (show n)
+                       available n = let candidate = ident `T.append` "-" `T.append` tshow n
                                      in if candidate `Set.member` reserved || candidate `Set.member` used
                                           then available (n + 1)
                                           else (candidate, n + 1)
