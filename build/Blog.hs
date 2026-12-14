@@ -57,7 +57,7 @@ writeOutBlogEntries md =
 
      when (null writings) $ error "Blog.writeOutBlogEntries: no blog posts found‽"
 
-     let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.length abst > lengthMax) writings
+     let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst lengthMax == GT) writings
      unless (null writingsTooLong) $ do printRed ("Blog.writeOutBlogEntries.writingsTooLong: these " ++ show (length writingsTooLong) ++ " blog posts are getting rather long. Consider turning them into regular top-level pages?")
                                         print writingsTooLong
 
@@ -129,7 +129,7 @@ filterForAuthoredAnnotations md =
                                  (T.head url /= '/' || "/blog/" `T.isPrefixOf` url) &&
                                  not ("/index" `T.isSuffixOf` url) &&
                                   authorU `T.isPrefixOf` aut &&
-                                  T.length abst > lengthMin)
+                                  T.compareLength abst lengthMin == GT)
   md
 
 writeOutBlogEntry :: (FilePath, Path, MetadataItem) -> IO ()

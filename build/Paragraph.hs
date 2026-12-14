@@ -5,7 +5,7 @@ import Control.Concurrent (forkIO)
 import Control.Monad (unless, void)
 import Data.List (intercalate)
 import qualified Data.Map as M (member)
-import qualified Data.Text as T (breakOnAll, isInfixOf, length, pack, unpack, Text, replace)
+import qualified Data.Text as T (breakOnAll, compareLength, isInfixOf, pack, unpack, Text, replace)
 import Data.FileStore.Utils (runShellCommand)
 import Text.Show.Pretty (ppShow)
 import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc)
@@ -26,7 +26,7 @@ import Query (extractURLs)
 processParagraphizer :: Metadata -> Path -> T.Text -> IO T.Text
 processParagraphizer _ _ "" = return ""
 processParagraphizer md p a = -- the path is necessary to check against the whitelist
-      if T.length a < C.minLength || paragraphized p a then return a
+      if T.compareLength a C.minLength == LT || paragraphized p a then return a
       else do let a' = delete "<p>" $ delete "</p>" a
               let a'' = trim $ T.replace "\160" " " $ toMarkdownFromHTML a'
               CD.cd

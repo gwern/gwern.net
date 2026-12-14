@@ -559,7 +559,7 @@ isDomain domain = case parseURI ("http://" ++ T.unpack domain) of
 -- Check if a string is a valid remote/external HTTP or HTTPS URL only. To check local paths, use `isURIReference`/`isURIReferenceT`. To check both, use `isURLAny`
 isURL :: T.Text -> Bool
 isURL "" = error "Utils.isURL: passed an empty string as a URL. This should never happen!"
-isURL url = case parseURI (T.unpack $ escapeUnicode url) of
+isURL url = case parseURI (escapedURIString url) of
               Just uri -> let scheme = uriScheme uri in
                             scheme == "http:" || scheme == "https:"
               Nothing -> False
@@ -576,10 +576,10 @@ isURLAny url
 -- this is equivalent to checking for the mandatory root slash, and then `isURIReferenceT`.
 isURILocal :: T.Text -> Bool
 isURILocal "" = error "Utils.isURILocal: passed an empty string as a URL. This should never happen!"
-isURILocal url = T.head url == '/' && isURIReferenceT (escapeUnicode url)
+isURILocal url = T.head url == '/' && isURIReference (escapeURIString isUnescapedInURI (escapedURIString url)) -- (escaped twice, as it always has been: `isURIReferenceT . escapeUnicode`)
 
 isURIReferenceT :: T.Text -> Bool
-isURIReferenceT = isURIReference . T.unpack . escapeUnicode
+isURIReferenceT = isURIReference . escapedURIString
 
 isHostOrArchive :: T.Text -> T.Text -> Bool
 isHostOrArchive domain url = let h = host url in
@@ -651,7 +651,7 @@ sed before after =
   let rule     = "'" ++ T.unpack before ++ "' → '" ++ T.unpack after ++ "'"
       failed :: String -> SomeException -> IO a
       failed context e = throwIO $ ErrorCall $ "Utils.sed: broken regex rewrite rule " ++ rule ++ context ++ ": " ++ show e
-      regex    = unsafePerformIO $ catch (compileRegexCached (T.unpack before)) (failed " (invalid pattern)")
+      regex    = unsafePerformIO $ catch (compileRegexCached before) (failed " (invalid pattern)")
       template = compileTemplate (T.unpack after)
   in if before == after then error ("Utils.sed: broken regex rewrite rule " ++ rule ++ ": it rewrites the pattern to itself (before == after)")
      -- (the input is forced first: if producing *it* fails, eg. in the rule applied before this one, that is not this rule's failure)
@@ -663,18 +663,18 @@ sed before after =
 -- and `sed`/`sedMany` are called with the same handful of patterns for every author/title/tag/URL in the databases.
 -- So we memoize compiled regexes by pattern string: recompiling was ~1/3 of `checkMetadata`'s runtime.
 -- The table is capped in case some caller generates patterns dynamically (it then simply stops caching new ones).
-regexCache :: IORef (Map.Map String Regex)
+regexCache :: IORef (Map.Map T.Text Regex)
 regexCache = unsafePerformIO (newIORef Map.empty)
 {-# NOINLINE regexCache #-}
 
-compileRegexCached :: String -> IO Regex
+compileRegexCached :: T.Text -> IO Regex -- (keyed by the pattern as `Text`: it is unpacked for regex-tdfa only on a miss)
 compileRegexCached pat = do
   cache <- readIORef regexCache
   case Map.lookup pat cache of
     Just regex -> return regex
     -- An invalid pattern throws here (`sed` adds which rule it was). It must throw *before* the cache is touched:
     -- stored unevaluated, the failure was written into the cache itself, and every later lookup of any pattern rethrew it.
-    Nothing    -> do regex <- evaluate (mkRegex pat)
+    Nothing    -> do regex <- evaluate (mkRegex (T.unpack pat)) -- OK: regex-tdfa compiles a `String`
                      atomicModifyIORef' regexCache (\c -> (if Map.size c >= 4096 then c else Map.insert pat regex c, ()))
                      return regex
 
@@ -704,12 +704,14 @@ sedManyUngrouped regexps = let fs = map (uncurry sed) (isUniqueList regexps) in 
 -- (eg. if the combined pattern does not compile, as when 1 of the rules is itself broken: `sed` then reports that rule).
 sedGroupMatches :: [(T.Text,T.Text)] -> (T.Text -> Bool)
 sedGroupMatches rules
-  | length rules < 2 || not (compiles combined) = const True
-  | otherwise = matchTestT (mkRegex combined)
+  | length rules < 2 = const True
+  | otherwise        = maybe (const True) matchTestT compiled
   where patterns = map (T.unpack . fst) rules -- OK: regex-tdfa compiles a `String`
         combined = intercalate "|" (map (\p -> "(" ++ p ++ ")") patterns)
-        compiles p = unsafePerformIO $ do r <- try (evaluate (matchTestT (mkRegex p) "")) :: IO (Either SomeException Bool)
-                                          return (either (const False) (const True) r)
+        -- compiled once: the same value is probed here (a match forces the whole compilation) & then used as the predicate
+        compiled = unsafePerformIO $ do let regex = mkRegex combined
+                                        r <- try (evaluate (matchTestT regex "")) :: IO (Either SomeException Bool)
+                                        return (either (const Nothing) (const (Just regex)) r)
 
 -- Test whether a list of rewrite rules gives the same result in any order, on a list of test inputs.
 -- A rule list which is a `setLike` is applied in a different random order on every run, so a pair of rules which do not commute
@@ -854,7 +856,7 @@ hostLast = unsafePerformIO (newIORef Nothing)
 
 hostParse :: T.Text -> T.Text
 hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
-  case parseURIReference (T.unpack $ escapeUnicode p) of
+  case parseURIReference (escapedURIString p) of
     Nothing -> DT.trace ("Utils.host: Invalid URL; input was: " ++ show p) ""
     Just uri' ->
         let scheme = uriScheme uri'
@@ -866,14 +868,18 @@ hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
            else case uriAuthority uri' of
                 Nothing -> error $ "Utils.host: No authority in URL; input was: " ++ show p ++ "; parsed URI was: " ++ show uri'
                 Just auth ->
-                    let path = T.pack $ uriPath uri'
-                    in if path == ""  -- If the path is empty, it means the trailing slash is missing
+                       if null (uriPath uri')  -- If the path is empty, it means the trailing slash is missing
                        then unsafePerformIO (printRed ("Utils.host: Root domain lacks trailing slash; original input was: " ++ show p ++ "; parsed URI was: " ++ show uri') >>
                                               return (T.pack $ uriRegName auth))
                        else T.pack $ uriRegName auth
 
 escapeUnicode :: T.Text -> T.Text
-escapeUnicode = T.pack . escapeURIString isUnescapedInURI . T.unpack
+escapeUnicode = T.pack . escapedURIString
+
+-- The escaped URL as `Network.URI` wants it, a `String`: its parsers are the only consumers here, so the escaped form is
+-- never packed just to be unpacked again.
+escapedURIString :: T.Text -> String
+escapedURIString = escapeURIString isUnescapedInURI . T.unpack
 
 -- Note: an 'any' operator should not depend on the order of the set-like list input, since we operate on finite lists and do not need to short-circuit on infinite lists
 -- However, these helpers do not need `setLike` because `any` is already order-independent:

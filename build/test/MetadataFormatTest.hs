@@ -12,6 +12,8 @@ import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlReg
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
 import Utils (sed, sedMany, sedManyUngrouped, tshow)
+import Data.Char (isDigit)
+import Text.Regex (compileTemplate)
 import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
 
 main :: IO ()
@@ -27,6 +29,7 @@ main = do
 
   testBalancedAndDates
   testSedManyGrouping
+  testReplacementTemplates
 
   forM_ C.htmlRewriteTestCases $ \(before, expected) ->
     equal ("existing rewrite: " <> before) expected (cleanAbstractsHTML before)
@@ -244,6 +247,25 @@ testBalancedAndDates = do
 -- `sedMany` skips a group of rules when their combined regex finds no match: it must give exactly what running every
 -- rule gives (`sedManyUngrouped`). And a broken rule must abort, naming itself, the first time its list is used,
 -- whether or not the input matches it or any other rule; and must not break the rules used after it.
+-- The replacement-string parser against its original definition (1 literal per character, merged afterwards).
+testReplacementTemplates :: IO ()
+testReplacementTemplates = do
+  let reference :: String -> [Either T.Text Int]
+      reference = merge . go
+        where go []                               = []
+              go ('\\':'\\':rest)                 = Left "\\" : go rest
+              go ('\\':rest@(c:_)) | isDigit c      = let (digits, rest') = span isDigit rest in Right (read digits) : go rest'
+              go (c:rest)                         = Left [c] : go rest
+              merge (Left a : Left b : xs) = merge (Left (a ++ b) : xs)
+              merge (Left a : xs)          = Left (T.pack a) : merge xs
+              merge (Right n : xs)         = Right n : merge xs
+              merge []                     = []
+      pieces = ["", "a", "é", "\\", "\\\\", "\\1", "\\0", "\\12", "\\x", "1", " ", "<b>"]
+      templates = [ concat [a, b, c, d] | a <- pieces, b <- pieces, c <- pieces, d <- pieces ] ++ map T.unpack (concatMap (\(a,b) -> [a,b]) C.htmlRewriteRegexpAfter)
+      wrong = [ t | t <- templates, compileTemplate t /= reference t ]
+  check ("compileTemplate == reference; differs on: " <> tshow (take 5 wrong)) (null wrong)
+  check "template: groups, escaped backslash, trailing backslash" (compileTemplate "a\\1b\\\\c\\0\\" == [Left "a", Right 1, Left "b\\c", Right 0, Left "\\"])
+
 testSedManyGrouping :: IO ()
 testSedManyGrouping = do
   let htmlInputs   = concatMap (\(a, b) -> [a, b]) C.htmlRewriteTestCases

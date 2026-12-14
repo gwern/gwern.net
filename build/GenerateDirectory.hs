@@ -342,8 +342,10 @@ listFiles linkBibLookup m direntries' = do
 -- Only immediate files are covered there; sibling prefixes and explicitly tagged descendants must remain.
 listTagged :: (Path -> IO (FilePath, FilePath)) -> Bool -> Metadata -> FilePath -> IO [(Path,MetadataItem,FilePath)]
 listTagged linkBibLookup newestp m dir = if not ("doc/" `isPrefixOf` dir) then return [] else
-                   let dirTag = deleteS "doc/" dir in
-                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> takeDirectory (takeWhile (/='#') (T.unpack u)) /= ("/" ++ dir) && T.pack dirTag `elem` tgs) m in -- O(n) OK: 1 item's tags
+                   let dirTag = T.pack (deleteS "doc/" dir)
+                       ownDirectory = "/" ++ dir in
+                     -- (the tag is tested first: nearly every record fails it, and so never has its key unpacked & split into a directory)
+                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && takeDirectory (takeWhile (/='#') (T.unpack u)) /= ownDirectory) m in -- O(n) OK: 1 item's tags
                        do let files = nubOrd $ map truncateAnchors $ M.keys tagged
                           linkbiblios  <- mapM (fmap snd . linkBibLookup) files
                           let fileAnnotationsMi = map (lookupFallback m) files

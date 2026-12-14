@@ -83,9 +83,6 @@ u'' url v = if "http://" `T.isPrefixOf` v || "https://" `T.isPrefixOf` v
             then error ("Config.LinkIcon: Overly strict prefix in infix matching (u''): " ++ show url ++ ":" ++ show v)
             else Utils.isHostOrArchive v url
 
-iE :: T.Text -> [T.Text] -> Bool
-iE ""  args = error $ "Config.LinkIcon.iE: passed an empty string as the first argument; rest were: " ++ show args
-iE url args = T.drop 1 (extension url) `elem` args
 aU', aU'' :: T.Text -> [T.Text] -> Bool
 aU'  url = any (u'  url)
 aU'' url = any (u'' url)
@@ -561,44 +558,46 @@ linkIconRulesSVG u
 -- Filetypes: (we need to parse & extract the extension because many would be too short and match too many URLs if mere infix matching was used)
 linkIconRulesFiletypes "" = error "Config.LinkIcon.linkIconRulesFiletypes: passed empty string as the URL; this should never happen!"
 linkIconRulesFiletypes u
- | iE u ["tar", "zip", "xz", "img", "bin", "pkl", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3"] = ("archive", "svg", "")
- | iE u ["maff"] = ("archive", "svg", "#e66000") -- Mozilla Archive File Format; color: Firefox orange
- | iE u ["opml", "txt", "xml", "json", "jsonl", "md", "gtx"] || u'' u "pastebin.com" = ("txt", "svg", "")
- | iE u ["conf", "sh", "patch", "diff"] = ("code", "svg", "")
- | iE u ["r", "R"] = ("code", "svg", redR)
- | iE u ["py"] = ("code", "svg", "#2f6592") -- color: green, based on official Python language logo (which has yellow too but that's much less associated with pythons)
- | iE u ["js"] = ("code", "svg", "#f6da19") -- color: yellow; the unofficial 2011 logo canonized by Ecmascript
- | iE u ["css"] = ("code", "svg", "#2465f1") -- color: blue <https://en.wikipedia.org/wiki/File:CSS3_logo_and_wordmark.svg>
- | iE u ["hs"] = ("code", "svg", purpleHaskell)
- | iE u ["doc", "docx", "odt"] = ("word-doc", "svg", "#277dd4") -- Microsoft Office Word doc; color: green (<https://en.m.wikipedia.org/wiki/File:Microsoft_Office_Word_(2019%E2%80%93present).svg>)
- | iE u ["xls", "xlsx"] = ("spreadsheet", "svg", "#1ba566") -- Microsoft Excel spreadsheet file format; color: green (picked middle green from <https://commons.wikimedia.org/wiki/File:Microsoft_Office_Excel_(2019%E2%80%93present).svg>)
- | iE u ["ods"] = ("spreadsheet", "svg", "#0586ce") -- Apache OpenOffice ODS spreadsheet file format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Apache_OpenOffice_logo_and_wordmark_(2014).svg>)
- | iE u ["csv"] = ("csv", "svg", "")
+ | iE ["tar", "zip", "xz", "img", "bin", "pkl", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3"] = ("archive", "svg", "")
+ | iE ["maff"] = ("archive", "svg", "#e66000") -- Mozilla Archive File Format; color: Firefox orange
+ | iE ["opml", "txt", "xml", "json", "jsonl", "md", "gtx"] || u'' u "pastebin.com" = ("txt", "svg", "")
+ | iE ["conf", "sh", "patch", "diff"] = ("code", "svg", "")
+ | iE ["r", "R"] = ("code", "svg", redR)
+ | iE ["py"] = ("code", "svg", "#2f6592") -- color: green, based on official Python language logo (which has yellow too but that's much less associated with pythons)
+ | iE ["js"] = ("code", "svg", "#f6da19") -- color: yellow; the unofficial 2011 logo canonized by Ecmascript
+ | iE ["css"] = ("code", "svg", "#2465f1") -- color: blue <https://en.wikipedia.org/wiki/File:CSS3_logo_and_wordmark.svg>
+ | iE ["hs"] = ("code", "svg", purpleHaskell)
+ | iE ["doc", "docx", "odt"] = ("word-doc", "svg", "#277dd4") -- Microsoft Office Word doc; color: green (<https://en.m.wikipedia.org/wiki/File:Microsoft_Office_Word_(2019%E2%80%93present).svg>)
+ | iE ["xls", "xlsx"] = ("spreadsheet", "svg", "#1ba566") -- Microsoft Excel spreadsheet file format; color: green (picked middle green from <https://commons.wikimedia.org/wiki/File:Microsoft_Office_Excel_(2019%E2%80%93present).svg>)
+ | iE ["ods"] = ("spreadsheet", "svg", "#0586ce") -- Apache OpenOffice ODS spreadsheet file format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Apache_OpenOffice_logo_and_wordmark_(2014).svg>)
+ | iE ["csv"] = ("csv", "svg", "")
  | u'' u "imgur.com" || u'' u "i.imgur.com"                = ("image", "svg", "#1bb76e") -- color: green
- | iE u ["gif", "bmp", "ico", "jpg", "jpeg", "png", "xcf"] = ("image", "svg", "")
- | iE u ["svg"] = ("image", "svg", "#ffb338") -- color: yellow (<https://en.wikipedia.org/wiki/File:SVG_Logo.svg>)
- | iE u ["psd"] = ("image", "svg", "#01c3f6") -- Adobe Photoshop logo; color: green
- | iE u ["mp3", "flac", "ogg"] = ("audio", "svg", "") -- MP3 logo has no color, surprisingly
- | iE u ["mp4", "avi"] = ("file-video", "svg", "")
- | iE u ["webm"] = ("file-video", "svg", "#acd147") -- WebM; color: green (picked most average-looking green from <https://en.wikipedia.org/wiki/File:WebM_logo.svg>)
- | iE u ["mkv"] = ("file-video", "svg", "#0067ad") -- Matroska video format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Matroska_Logo.svg>); NOTE: a '.m4v' == '.mp4' but worse, so we don't support it; just rename 'm4v' → 'mp4'
- | iE u ["swf"] = ("file-video", "svg", "#490202") -- color: red-purple (<https://en.wikipedia.org/wiki/File:Flash_Player_34_SWF_icon.png>)
- | iE u ["ebt", "mdb", "mht", "ttf"] = ("misc", "svg", "")
- | iE u ["mht"] = ("misc", "svg", "") -- TODO: Microsoft
- | iE u ["epub"] = ("EPUB", "text,quad,sans", "#87ba11") -- color: neon green <https://commons.wikimedia.org/wiki/File:Epub_logo.svg>
- | iE u ["el"] = ("emacs", "svg", "#c04c39") -- Elisp/Emacs Lisp
- | iE u ["lean"] = ("code", "svg", "#2D5FCE") -- Lean4, royal blue
+ | iE ["gif", "bmp", "ico", "jpg", "jpeg", "png", "xcf"] = ("image", "svg", "")
+ | iE ["svg"] = ("image", "svg", "#ffb338") -- color: yellow (<https://en.wikipedia.org/wiki/File:SVG_Logo.svg>)
+ | iE ["psd"] = ("image", "svg", "#01c3f6") -- Adobe Photoshop logo; color: green
+ | iE ["mp3", "flac", "ogg"] = ("audio", "svg", "") -- MP3 logo has no color, surprisingly
+ | iE ["mp4", "avi"] = ("file-video", "svg", "")
+ | iE ["webm"] = ("file-video", "svg", "#acd147") -- WebM; color: green (picked most average-looking green from <https://en.wikipedia.org/wiki/File:WebM_logo.svg>)
+ | iE ["mkv"] = ("file-video", "svg", "#0067ad") -- Matroska video format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Matroska_Logo.svg>); NOTE: a '.m4v' == '.mp4' but worse, so we don't support it; just rename 'm4v' → 'mp4'
+ | iE ["swf"] = ("file-video", "svg", "#490202") -- color: red-purple (<https://en.wikipedia.org/wiki/File:Flash_Player_34_SWF_icon.png>)
+ | iE ["ebt", "mdb", "mht", "ttf"] = ("misc", "svg", "")
+ | iE ["mht"] = ("misc", "svg", "") -- TODO: Microsoft
+ | iE ["epub"] = ("EPUB", "text,quad,sans", "#87ba11") -- color: neon green <https://commons.wikimedia.org/wiki/File:Epub_logo.svg>
+ | iE ["el"] = ("emacs", "svg", "#c04c39") -- Elisp/Emacs Lisp
+ | iE ["lean"] = ("code", "svg", "#2D5FCE") -- Lean4, royal blue
  | "/static/" `T.isPrefixOf` u && hasExtension ".html" u  = ("code", "svg", "")
  | isLocal u && hasExtension ".php" u                     = ("code", "svg", "#787cb4") -- color: light purple <https://commons.wikimedia.org/wiki/File:PHP-logo.svg>
  | aU' u [".pdf", ".PDF", "/pdf", "type=pdf", "pdfs.semanticscholar.org", "citeseerx.ist.psu.edu", "pdfs.semanticscholar.org", "www.semanticscholar.org"] = ("pdf", "svg", redAdobe) -- color: red (Adobe); NOTE: we do not attempt to check for PDFs very thoroughly because we assume that there are no treacherous URLs or that they are covered by LinkArchive mirroring PDFs locally by default to a '/doc/www/.../$HASH.pdf' URL which will match this reliably.
  --
- | Utils.isLocal u && "/doc/" `T.isPrefixOf` u && Utils.extension u == ".html" = ("internet-archive", "svg", "")
+ | Utils.isLocal u && "/doc/" `T.isPrefixOf` u && extWithDot == ".html" = ("internet-archive", "svg", "")
  | otherwise =
-     let extWithDot = Utils.extension u
-         ext = T.drop 1 extWithDot -- Get extension without leading dot
-     in if Utils.isLocal u && ext /= "" then error $ "Config.LinkIcon.linkIconRulesFiletypes: Unhandled file extension: '" ++ T.unpack ext ++ "' found in URL: " ++ T.unpack u
+        if Utils.isLocal u && ext /= "" then error $ "Config.LinkIcon.linkIconRulesFiletypes: Unhandled file extension: '" ++ T.unpack ext ++ "' found in URL: " ++ T.unpack u
         -- Otherwise (it's remote, or local without extension, or local but handled by a rule above)...
         else ("", "", "")
+ -- The URL is parsed for its extension once (lazily), not once per rule: ~30 rules ask about it, and each `extension` call parses the URL.
+ where extWithDot = Utils.extension u
+       ext        = T.drop 1 extWithDot -- extension without leading dot
+       iE         = (ext `elem`) -- 'is extension one of'
 
 -- lowest priority: color-only hover links
 linkIconRulesColors "" = error "Config.LinkIcon.linkIconRulesColors: passed empty string as the URL; this should never happen!"
