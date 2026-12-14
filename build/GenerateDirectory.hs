@@ -17,7 +17,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.List.Split (chunksOf)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
 import Data.Maybe (fromJust)
-import qualified Data.Text as T (any, append, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
+import qualified Data.Text as T (any, append, concat, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
 import System.Directory (listDirectory, doesFileExist)
 import System.Environment (getArgs)
 import System.FilePath (takeDirectory, takeFileName, splitPath)
@@ -36,7 +36,7 @@ import LinkBacklink (getLinkBibLinkCheck)
 import Query (extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
-import Utils (markdownExtensions, differenceOrd, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT)
+import Utils (markdownExtensions, differenceOrd, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anySuffix, anyInfixT, tshow)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
@@ -184,12 +184,13 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
         concatMap (\(p,(_,_,_,_,_,_,abstract),_) ->
                      if isImageFilename (T.unpack p) then [Image nullAttr [] (p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
 
-  let thumbnailPath = if null imageFirst then [] else T.unpack (safeImageExtractURL (head imageFirst))
-  let thumbnail = if null imageFirst then "" else "thumbnail: " ++ thumbnailPath
-  when (thumbnailPath /= "" && head thumbnailPath /= '/') $
+  -- (the header is assembled as `Text`, like the thumbnail URL, caption & dates which go into it)
+  let thumbnailPath = if null imageFirst then "" else safeImageExtractURL (head imageFirst)
+  let thumbnail = if null imageFirst then "" else "thumbnail: " <> thumbnailPath
+  when (not (T.null thumbnailPath) && not ("/" `T.isPrefixOf` thumbnailPath)) $
     error $ "generateDirectory.hs.generateDirectory.thumbnail: invalid thumbnail path: " ++ show thumbnailPath ++ "; directory was: " ++ show dir''
-  let thumbnailText = deleteS "fig:" $ if null imageFirst then "" else "thumbnail-text: '" ++ replace "'" "''" (T.unpack (safeImageExtractCaption (head imageFirst))) ++ "'"
-  let thumbnailCSS = if null thumbnail then "" else "thumbnail-css: \"outline\"" -- the thumbnails of tag-directories are usually screenshots of graphs/figures/software, so we will default to `.outline` for them
+  let thumbnailText = T.replace "fig:" "" $ if null imageFirst then "" else "thumbnail-text: '" <> T.replace "'" "''" (safeImageExtractCaption (head imageFirst)) <> "'"
+  let thumbnailCSS = if T.null thumbnail then "" else "thumbnail-css: \"outline\"" -- the thumbnails of tag-directories are usually screenshots of graphs/figures/software, so we will default to `.outline` for them
 
   let dates = getDatesModified (linksSelf ++ linksAll)
   let header = generateYAMLHeader dir'' parentDirectory' previous next tagSelf (minimum dates) (maximum dates) (length (dirsChildren++dirsSeeAlsos), length titledLinks, length untitledLinks) thumbnail thumbnailText thumbnailCSS
@@ -241,7 +242,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   case p of
     Left e   -> printRed (show e)
     -- compare with the old version, and update if there are any differences:
-    Right p' -> do let contentsNew = T.pack header `T.append` p'
+    Right p' -> do let contentsNew = header `T.append` p'
                    writeUpdatedFile "directory" (dir'' ++ "index.md") contentsNew
   -- putStrLn $ "dir'' done: " ++ dir''
   where indexPath :: FilePath -> FilePath
@@ -296,33 +297,35 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
                else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (f, "") : author
     in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
 
-generateYAMLHeader :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> String -> String -> (Int,Int,Int) -> String -> String -> String -> String
-generateYAMLHeader current parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
-  = unlines $ filter (not . null) [ "---"
-             , "title: '‘" ++ (if d=="" then "docs" else T.unpack (abbreviateTag (T.pack (deleteS "doc/" d)))) ++ "’ "++directoryType++"'" -- using double quotes is tricky because sometimes we substitute in complex formatting using <span>s.
-             , "description: \"Bibliography for "++directoryType++" <code>" ++ (if d=="" then "docs" else d) ++ "</code>, most recent first: " ++
-              (if directoryN == 0 then ""  else show directoryN ++ " <a class='icon-not' href='/doc/" ++ (if d=="" then "" else d++"/") ++ "index#see-alsos'>related tag" ++ pl directoryN ++ "</a>") ++
-              (if annotationN == 0 then "" else (if directoryN==0 then "" else ", ") ++ show annotationN ++ " <a class='icon-not' href='/doc/" ++ d ++ "/index#links'>annotation" ++ pl annotationN ++ "</a>") ++
-              (if linkN == 0 then ""       else (if directoryN/=0 && annotationN/=0 && linkN/=0 then ", & " else " & ") ++ show linkN ++ " <a class='icon-not' href='/doc/" ++ d ++ "/index#miscellaneous'>link" ++ pl linkN ++ "</a>") ++
-              " (<a href='" ++ parent ++ "' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>)" ++
-               ".\""
+-- (The directory names, & the 'previous:'/'next:' lines built from them, are `FilePath`s: each is converted here, once.)
+generateYAMLHeader :: FilePath -> FilePath -> FilePath -> FilePath -> FilePath -> T.Text -> T.Text -> (Int,Int,Int) -> T.Text -> T.Text -> T.Text -> T.Text
+generateYAMLHeader current parent previous next directory dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
+  = T.unlines $ filter (not . T.null) [ "---"
+             , "title: '‘" <> (if T.null d then "docs" else abbreviateTag (T.replace "doc/" "" d)) <> "’ " <> directoryType <> "'" -- using double quotes is tricky because sometimes we substitute in complex formatting using <span>s.
+             , T.concat [ "description: \"Bibliography for ", directoryType, " <code>", if T.null d then "docs" else d, "</code>, most recent first: "
+              , if directoryN == 0 then ""  else tshow directoryN <> " <a class='icon-not' href='/doc/" <> (if T.null d then "" else d <> "/") <> "index#see-alsos'>related tag" <> pl directoryN <> "</a>"
+              , if annotationN == 0 then "" else (if directoryN==0 then "" else ", ") <> tshow annotationN <> " <a class='icon-not' href='/doc/" <> d <> "/index#links'>annotation" <> pl annotationN <> "</a>"
+              , if linkN == 0 then ""       else (if directoryN/=0 && annotationN/=0 && linkN/=0 then ", & " else " & ") <> tshow linkN <> " <a class='icon-not' href='/doc/" <> d <> "/index#miscellaneous'>link" <> pl linkN <> "</a>"
+              , " (<a href='", T.pack parent, "' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>)" -- OK: a directory
+              , ".\"" ]
              , thumbnail
              , thumbnailText
              , thumbnailCSS
-             , "created: " ++ dateCreated
-             , "modified: " ++ dateModified
+             , "created: " <> dateCreated
+             , "modified: " <> dateModified
              , "status: in progress"
-             , previous
-             , next
+             , T.pack previous -- OK: built from a directory name
+             , T.pack next -- OK: built from a directory name
              , "confidence: log"
              , "importance: 0"
              , "css-extension: dropcaps-not"
              , "index: True"
              , "backlink: False"
              , "...\n"]
-  where pl :: Int -> String
+  where pl :: Int -> T.Text
         pl n = if n > 1 || n == 0 then "s" else "" -- pluralization helper: "2 links", "1 link", "0 links".
-        directoryType :: String
+        d = T.pack directory -- OK: a directory
+        directoryType :: T.Text
         directoryType = if "doc/" `isPrefixOf` current then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.
 
 listFiles :: (Path -> IO (FilePath, Path)) -> Metadata -> [FilePath] -> IO [(Path,MetadataItem,Path)]
@@ -355,9 +358,9 @@ listTagged linkBibLookup newestp m dir = if not ("doc/" `isPrefixOf` dir) then r
     truncateAnchors :: Path -> Path
     truncateAnchors str = if T.any (=='.') str then str else T.takeWhile (/='#') str
 
-getDatesModified :: [(Path,MetadataItem,Path)] -> [String]
+getDatesModified :: [(Path,MetadataItem,Path)] -> [T.Text]
 getDatesModified [] = ["N/A"]
-getDatesModified items = let results = filter (not . null) $ map (\(_,(_,_,_,date',_,_,_),_) -> T.unpack date') items
+getDatesModified items = let results = filter (not . T.null) $ map (\(_,(_,_,_,date',_,_,_),_) -> date') items
                          in if null results then getDatesModified [] else results
 
 generateDirectoryItems :: Maybe FilePath -> FilePath -> [FilePath] -> [[Block]]

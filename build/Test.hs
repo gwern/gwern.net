@@ -354,7 +354,7 @@ stringConversionBaseline =
   , ("static/build/Config/Misc.hs", 1)
   , ("static/build/GTX.hs", 6)
   , ("static/build/GenerateBacklinks.hs", 7)
-  , ("static/build/GenerateDirectory.hs", 26)
+  , ("static/build/GenerateDirectory.hs", 20)
   , ("static/build/GenerateDirectory/Section.hs", 3)
   , ("static/build/GenerateSimilar.hs", 34)
   , ("static/build/GenerateSimilar/Rankings.hs", 1)
