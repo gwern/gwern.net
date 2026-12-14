@@ -3,16 +3,21 @@ module Main where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Cycle (testInfixRewriteLoops)
-import Control.Monad (forM_, unless)
+import Control.Monad (forM_, replicateM, unless)
 import Data.List (isInfixOf)
-import qualified Data.Text as T (any, concat, drop, index, intercalate, isInfixOf, justifyRight, length, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
+import qualified Data.Text as T (any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Date (isDate, isValidDate, isYear)
 import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
-import Utils (sed, sedMany, sedManyUngrouped, tshow)
+import Utils (formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, tshow)
+import System.FilePath (takeBaseName, takeDirectory, takeExtension, takeFileName)
 import Data.Char (isDigit)
+import Data.Bits (finiteBitSize)
+import PageMetadata (importanceValid)
+import Text.Pandoc (Inline(Span, Str))
+import Typography (completionProgressInline)
 import Text.Regex (compileTemplate)
 import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
 
@@ -30,6 +35,8 @@ main = do
   testBalancedAndDates
   testSedManyGrouping
   testReplacementTemplates
+  testPathComponents
+  testNumericBounds
 
   forM_ C.htmlRewriteTestCases $ \(before, expected) ->
     equal ("existing rewrite: " <> before) expected (cleanAbstractsHTML before)
@@ -290,6 +297,46 @@ testSedManyGrouping = do
           Left err -> check ("broken rule is named: " <> name <> ": " <> T.pack (displayException err)) (mention `isInfixOf` displayException err)
           Right output -> error ("a broken regex rule (" <> T.unpack name <> ") did not abort on " <> show input <> "; it returned: " <> show output)
   equal "a valid rule still works after broken ones" "xbx" (sed "a+" "b" "xaaax")
+
+-- The `Text` path components are the "System.FilePath" (POSIX) ones: on every path assembled from these segments
+-- (empty ones, dots, slashes at either end & doubled, non-ASCII, anchors & queries), and on some real shapes.
+testPathComponents :: IO ()
+testPathComponents = do
+  let segments = ["", "doc", "ai", "index", "2020-foo.pdf", "a.tar.gz", ".hidden", "trailing.", "..", ".", "ü.png", "x#page=3", "q?a=b.c", "http:", "example.com", "a b"]
+      joined   = [ T.intercalate "/" parts | n <- [1..4 :: Int], parts <- replicateM n (take (if n < 4 then 16 else 7) segments) ]
+      paths    = joined ++ ["/doc/ai/index", "/index", "index", "/doc/ai/", "//index", "/doc//index", "https://example.com/", "https://example.com/a/b.html#c.d", "/doc/ai/2020-foo.pdf#page=3", "/", "//", "a//", ""]
+  forM_ paths $ \path -> do
+    let viaString f = T.pack (f (T.unpack path))
+        label what = what <> " of " <> tshow path
+    equal (label "directory") (viaString takeDirectory) (pathDirectory path)
+    equal (label "file name") (viaString takeFileName)  (pathFileName path)
+    equal (label "base name") (viaString takeBaseName)  (pathBaseName path)
+    equal (label "extension") (viaString takeExtension) (pathExtension path)
+
+-- Range checks are made on the number as written, not on what is left of it in a machine word: an `Int` read of
+-- 2^64 + 5 is 5. The oversized examples are generated from the word size, each offset by an in-range value.
+testNumericBounds :: IO ()
+testNumericBounds = do
+  let wordSpan = 2 ^ finiteBitSize (0 :: Int) :: Integer
+      wrapped inRange = [show (wordSpan + inRange), show (inRange - wordSpan), show (3 * wordSpan + inRange)]
+  forM_ (["N/A", "0", "5", "10"] :: [String]) $ \value -> check ("valid importance rejected: " <> T.pack value) (importanceValid value)
+  forM_ (["-1", "11", "5.0", "", "five", "N/A ", "1e1", "10 0"] ++ concatMap wrapped [0, 5, 10]) $ \value ->
+    check ("invalid importance accepted: " <> T.pack value) (not (importanceValid value))
+  let progress value = try (evaluate (completionProgressInline (T.pack value))) :: IO (Either ErrorCall Inline)
+      percentage value = Span ("", ["completion-status"], [("progress-percentage", T.pack value)]) [Str (T.pack value)]
+  forM_ (["0", "1", "42", "99", "100"] :: [String]) $ \value -> do
+    result <- progress value
+    check ("valid progress rejected or altered: " <> T.pack value) (either (const False) (== percentage value) result)
+  finished <- progress "finished"
+  check "named progress status lost" (either (const False) (== Span ("", ["completion-status"], [("progress-percentage", "100")]) [Str "finished"]) finished)
+  forM_ (["-1", "101", "4.2", "many"] ++ concatMap wrapped [0, 42, 100]) $ \value -> do
+    result <- progress value
+    check ("invalid progress accepted: " <> T.pack value) (either (const True) (const False) result)
+  -- the sign is not a digit to group
+  forM_ [(0, "0"), (999, "999"), (1000, "1,000"), (1234567, "1,234,567"), (-1, "-1"), (-100, "-100"), (-1000, "-1,000"), (-100000, "-100,000")] $ \(n, expected) ->
+    equal ("formatIntWithCommas " <> tshow n) expected (formatIntWithCommas n)
+  let digits = T.filter isDigit
+  check "formatIntWithCommas minBound" (formatIntWithCommas minBound == "-" <> T.intercalate "," (reverse (map T.reverse (T.chunksOf 3 (T.reverse (digits (tshow (minBound :: Int))))))))
 
 equal :: T.Text -> T.Text -> T.Text -> IO ()
 equal name expected actual = unless (expected == actual) $

@@ -263,7 +263,7 @@ testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURL
         completionPercentage :: (T.Text,T.Text) -> Bool
         completionPercentage (_, value) =
           not (T.null value) && T.all isDigit value &&
-          case readMaybe (T.unpack value) :: Maybe Int of
+          case readMaybe (T.unpack value) :: Maybe Integer of -- (not `Int`: an oversized number would wrap around into the range)
             Just n  -> n >= 0 && n <= 100
             Nothing -> False
 

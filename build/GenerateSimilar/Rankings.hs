@@ -123,7 +123,7 @@ refreshRankingsWith minimumSuggestions bestN rewriteAll md bdb corpus targets = 
     exists <- doesFileExist file
     when (full || (snd <$> prev) /= Just stamp || exists /= renderable) $
       if renderable then case candidates of
-        first : _ -> GS.writeOutMatchWithLinksMin minimumSuggestions md (linked p) (p, GS.seriateGreedy ix candidates first)
+        first : _ -> GS.writeOutMatchWithLinksWith minimumSuggestions bestN md (linked p) (p, GS.seriateGreedy ix candidates first)
         [] -> return ()
       else when (exists && S.notMember file protected) (removeFile file)
     return (p, (hits,stamp))

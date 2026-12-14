@@ -553,7 +553,7 @@ completionProgressInline :: T.Text -> Inline
 completionProgressInline "" = error "Typography.completionProgressInline: passed an empty string, that should never happen!"
 completionProgressInline status =
   case lookup status C.completionMap of
-   Nothing -> case readMaybe (T.unpack status) :: Maybe Int of
+   Nothing -> case readMaybe (T.unpack status) :: Maybe Integer of -- (not `Int`: a number beyond the machine word would wrap around into the range)
                 Nothing -> error $ "Typography.completionProgressInline: asked to provide percentage progress for unknown or malformed input status; requested: " ++ show status
                 Just n -> if n <= 100 && n >= 0 then completionProgressSpan (tshow n) status else
                             error $ "Typography.completionProgressInline: was passed an integer which cannot be interpreted as a percentage 0–100; erroring out. Original input: " ++ show status ++ "; parsed integer: " ++ show n

@@ -33,7 +33,7 @@ import qualified Metadata.Author as Author (authorsCanonicalize, authorsLinkify,
 import Metadata.Date (dateRangeDuration, isDatePossibleGwernnet)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
-import PageMetadata (plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped)
+import PageMetadata (plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
 import Utils (plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
 
 
@@ -389,10 +389,8 @@ validateYAMLMetadata hakyllMeta filepath = do
   -- `importance`: N/A, 0–10
   case getString "importance" of
     Nothing -> return ()
-    Just "N/A" -> return ()
-    Just imp -> case reads imp of
-      [(n, "")] | n >= (0 :: Int) && n <= 10 -> return ()
-      _ -> error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'importance' must be 0-10 or N/A, got: " ++ imp
+    Just imp -> unless (importanceValid imp) $
+           error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'importance' must be 0-10 or N/A, got: " ++ imp
 
   -- `css-extension`: known classes only
   case getString "css-extension" of

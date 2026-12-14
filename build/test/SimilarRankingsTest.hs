@@ -1,6 +1,6 @@
 module Main where
 
-import Control.Exception (bracket, bracket_)
+import Control.Exception (ErrorCall, bracket, bracket_, try)
 import Control.Monad (forM, forM_, unless, void)
 import qualified Data.Binary as DB
 import qualified Data.ByteString as BS
@@ -11,7 +11,7 @@ import Data.List (sort)
 import Data.Maybe (isJust, isNothing)
 import qualified Data.Set as S
 import Text.Show.Pretty (ppShow)
-import System.Directory (createDirectory, createDirectoryIfMissing, doesFileExist, getModificationTime, listDirectory, withCurrentDirectory)
+import System.Directory (createDirectory, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getModificationTime, listDirectory, withCurrentDirectory)
 import System.Exit (ExitCode(ExitSuccess))
 import System.Posix.Process (ProcessStatus(Exited), forkProcess, getProcessStatus)
 import System.FilePath ((</>))
@@ -38,6 +38,7 @@ main = quietStdout $ do
   testNeighborCountChange
   testDiscardedSnapshotIsReplaced
   testMinimumIsADependency
+  testCustomCapacity
   testPublishDecision
   testCollisions
   testRankings
@@ -210,7 +211,7 @@ testMinimumIsADependency = withSystemTempDirectory "gwern-similar-minimum" $ \tm
       md = fixture [(p,p) | p <- paths]
       corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
       file = fst $ getSimilarLink $ T.pack target
-      refresh full minimum = refreshRankingsWith minimum 20 full md M.empty corpus pathsT >> readIfExists file
+      refresh full minSuggestions = refreshRankingsWith minSuggestions 20 full md M.empty corpus pathsT >> readIfExists file
   three <- refresh False 3
   check "minimum 3, 3 suggestions: no fragment" (isJust three)
   four <- refresh False 4
@@ -221,6 +222,41 @@ testMinimumIsADependency = withSystemTempDirectory "gwern-similar-minimum" $ \tm
   check "lowering the minimum to 3 left a cached decision not to publish" (back == three)
   fullThree <- refresh True 3
   check "full refresh disagrees with the warm one at minimum 3" (fullThree == three)
+
+-- A refresh uses the minimum & number of neighbors it was given throughout, also above the configured 20: the writer
+-- must not check the minimum against the configured capacity. An invalid pair is rejected before anything is written.
+testCustomCapacity :: IO ()
+testCustomCapacity = do
+  let target = "/capacity/target"
+      paths = target : ["/capacity/" ++ show i | i <- [1..22 :: Int]] -- 22 suggestions survive: ≥21, so the writer runs
+      pathsT = map T.pack paths
+      md = fixture [(p,p) | p <- paths]
+      corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
+      file = fst $ getSimilarLink $ T.pack target
+      pendingFile = ".similar-rankings/rankings.bin.pending"
+      inFresh label action = withSystemTempDirectory "gwern-similar-capacity" $ \tmp -> withCurrentDirectory tmp (action (\what -> label ++ ": " ++ what))
+      refresh full pair = uncurry refreshRankingsWith pair full md M.empty corpus [T.pack target]
+  results <- forM [(1,1), (3,3), (3,20), (20,20), (3,21), (21,21), (21,22)] $ \pair -> inFresh (show pair) $ \label -> do
+    refresh False pair
+    warm <- readIfExists file
+    check (label "valid pair published no fragment") (isJust warm)
+    pending <- doesFileExist pendingFile
+    check (label "left a pending journal") (not pending)
+    refresh False pair
+    second <- readIfExists file
+    pendingAgain <- doesFileExist pendingFile
+    check (label "second pass changed the fragment or left a pending journal") (second == warm && not pendingAgain)
+    refresh True pair
+    full <- readIfExists file
+    check (label "full refresh disagrees with the warm one") (full == warm)
+    return (pair, warm)
+  -- the same number of neighbors gives the same fragment, whatever the (satisfied) minimum:
+  check "fragments differ between minimums at one capacity" (lookup (21,21) results == lookup (3,21) results && lookup (3,20) results == lookup (20,20) results)
+  forM_ [(0,3), (4,3), (-1,20), (22,21)] $ \pair -> inFresh (show pair) $ \label -> do
+    rejected <- try (refresh False pair) :: IO (Either ErrorCall ())
+    check (label "invalid pair accepted") (either (const True) (const False) rejected)
+    written <- (||) <$> doesFileExist file <*> doesDirectoryExist ".similar-rankings"
+    check (label "invalid pair wrote something before being rejected") (not written)
 
 -- A fragment is published only if enough suggestions survive the exclusions; and retired & restored as that changes.
 testPublishDecision :: IO ()

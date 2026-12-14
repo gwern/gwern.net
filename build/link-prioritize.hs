@@ -58,6 +58,7 @@ import qualified Data.Map.Strict as M (elems, fromListWith, lookup, map, size, t
 import Data.List (sort)
 import qualified Data.Set as S (fromList, notMember)
 import qualified Data.Text as T (isInfixOf, length, pack, unpack, Text, replace)
+import Text.Read (readMaybe)
 import System.Environment (getArgs)
 
 import LinkBacklink (readBacklinksDB)
@@ -67,8 +68,15 @@ import Utils ()
 import qualified Config.Metadata.Author as CA (authorLinkDB)
 
 main :: IO ()
-main = do printN:_ <- getArgs
-          let printN' = if null printN then maxBound else read printN :: Int
+main = do args <- getArgs
+          -- how many to print: no argument or an empty one means all of them (which is not the same as 0);
+          -- the number is read as an `Integer`, so an oversized one is a large limit & not a wrapped-around `Int`.
+          let limit = case args of
+                        []     -> id
+                        ("":_) -> id
+                        (n:_)  -> case readMaybe n :: Maybe Integer of
+                                    Just k | k >= 0 -> take (fromInteger (min k (toInteger (maxBound :: Int))))
+                                    _ -> error $ "link-prioritize.hs: the number of links to print must be a non-negative integer (or empty for all); was: " ++ show n
 
           db <- readLinkMetadata
           when (M.size db < 1000) $ error $ "link-prioritize.hs: GTX databases are suspiciously small? final database was: " ++ show db
@@ -82,7 +90,7 @@ main = do printN:_ <- getArgs
 
           let uses = reverse $ sort $ map (\(a,b) -> (b,a)) urls'
 
-          putStrLn $ unlines $ take printN' $ map (\(n,url) -> show n ++ " " ++ T.unpack url) uses
+          putStrLn $ unlines $ limit $ map (\(n,url) -> show n ++ " " ++ T.unpack url) uses
 
 isAnnotated :: Metadata -> T.Text -> Bool
 isAnnotated md target =

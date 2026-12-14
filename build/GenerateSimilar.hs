@@ -1093,11 +1093,14 @@ writeOutMatch :: Metadata -> Backlinks -> (Path, [Path]) -> IO ()
 writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
 
 writeOutMatchWithLinks :: Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
-writeOutMatchWithLinks = writeOutMatchWithLinksMin C.minimumSuggestions
+writeOutMatchWithLinks = writeOutMatchWithLinksWith C.minimumSuggestions C.bestNEmbeddings
 
--- (The minimum is a parameter so that the cache's dependency on it can be tested: test/SimilarRankingsTest.hs.)
-writeOutMatchWithLinksMin :: Int -> Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
-writeOutMatchWithLinksMin minimumSuggestions md linked (p, matches) = checkSimilarConfigWith minimumSuggestions C.bestNEmbeddings `seq`
+-- The minimum & the number of neighbors are parameters so that the cache's dependency on them can be tested
+-- (test/SimilarRankingsTest.hs). A caller passes the pair it validated itself; the pair is checked here too, for direct calls.
+-- (The minimum used to be checked here against the *configured* number of neighbors, whatever the caller's: a refresh with a
+-- valid pair above it failed at its first write, after its recovery journal had been created.)
+writeOutMatchWithLinksWith :: Int -> Int -> Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
+writeOutMatchWithLinksWith minimumSuggestions bestN md linked (p, matches) = checkSimilarConfigWith minimumSuggestions bestN `seq`
   case M.lookup p md of
       Nothing                  -> return ()
       Just (_, _, _, _, _, _, "") -> return ()

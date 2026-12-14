@@ -4,6 +4,8 @@
 
 module Main where
 
+import Control.Exception (evaluate)
+import Control.Monad (when)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
@@ -48,6 +50,9 @@ run :: IO ()
 run = do
   args <- getArgs
   let !mode = parseMode args
+  -- An invalid ranking configuration must stop us before the embedding service is called & the embeddings saved, not only
+  -- before the rankings are refreshed (which checks again, for library callers). Embedding alone does not depend on it.
+  when (mode /= EmbedOnly) $ evaluate GS.checkSimilarConfig
 
   md <- readLinkMetadata
   let annotatedPaths = annotatedMetadataPaths md
