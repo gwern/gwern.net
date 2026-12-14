@@ -82,28 +82,28 @@ currentMonthAgo = unsafePerformIO $ do
         monthAgo = addDays (-isNewWithinNDays) today
     return $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d" monthAgo
 
--- New generic function to format a day, relative to today, as a string
-dayStringFromToday :: Integer -> IO String
+-- New generic function to format a day, relative to today, as 'YYYY-MM-DD' (`Text`, as every consumer compares it with, or stores it in, metadata dates)
+dayStringFromToday :: Integer -> IO T.Text
 dayStringFromToday offset = do
     now <- getCurrentTime
     tz <- getCurrentTimeZone
     let localTime = utcToLocalTime tz now
         localDay' = localDay localTime
         targetDay = addDays offset localDay'
-    return $ formatTime defaultTimeLocale "%Y-%m-%d" targetDay
+    return $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d" targetDay -- OK: `Data.Time` formats to `String`
 
-todayDayString :: IO String
+todayDayString :: IO T.Text
 todayDayString = dayStringFromToday 0
 
 {-# NOINLINE todayDayStringUnsafe #-}
-todayDayStringUnsafe :: String
+todayDayStringUnsafe :: T.Text
 todayDayStringUnsafe = unsafePerformIO $ dayStringFromToday 0
 
-yesterdayDayString :: IO String
+yesterdayDayString :: IO T.Text
 yesterdayDayString = dayStringFromToday (-1)
 
 {-# NOINLINE tomorrowDayStringUnsafe #-}
-tomorrowDayStringUnsafe :: String
+tomorrowDayStringUnsafe :: T.Text
 tomorrowDayStringUnsafe = unsafePerformIO $ dayStringFromToday 1
 
 -- | True when (later − earlier) > n days.

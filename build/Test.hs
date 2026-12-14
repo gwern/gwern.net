@@ -23,7 +23,7 @@ import Text.Pandoc (Inline(Link, Span, Str, Note), Block(Div, Para, BlockQuote, 
 import Network.URI (parseURIReference, uriPath, uriScheme)
 
 import Cycle (isCycleLess)
-import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML, htmlFixedRewrites,
+import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML, cleanAbstractsHTMLWith, htmlFixedRewrites,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
 import Utils (redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
@@ -63,7 +63,7 @@ import qualified Config.XOfTheDay (siteBlackList, quoteDBPath, siteDBPath)
 import qualified XOfTheDay as XOTD (readTTDB)
 import qualified Config.Inflation (bitcoinUSDExchangeRateHistory, inflationDollarLinkTestCases)
 import qualified Config.LinkID (linkIDOverrides, affiliationAnchors)
-import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
+import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, extractTwitterUsernameTestSuite, authorWhitelist)
@@ -294,6 +294,13 @@ rewriteListsUnordered titlesT =
   -- (likewise: `Metadata.Format.htmlFixedRewrites` sorts its rules longest-key-first, so a specific rule like "</ol> <p>" beats a general one like " <p>" wherever it is in the list)
   , ("htmlRewriteFixed",        checkWhole Metadata.Format.htmlFixedRewrites Config.Metadata.Format.htmlRewriteFixed
                                   (map fst Config.Metadata.Format.htmlRewriteFixed))
+  -- (the regex lists have no canonical order; instead their rules are written not to overlap, checked on the test-cases through the whole pipeline)
+  , ("htmlRewriteRegexpBefore", checkWhole (\rs -> cleanAbstractsHTMLWith rs Config.Metadata.Format.htmlRewriteFixed Config.Metadata.Format.htmlRewriteRegexpAfter Config.Metadata.Format.htmlAutolinkRegexps)
+                                  Config.Metadata.Format.htmlRewriteRegexpBefore htmlCases)
+  , ("htmlRewriteRegexpAfter",  checkWhole (\rs -> cleanAbstractsHTMLWith Config.Metadata.Format.htmlRewriteRegexpBefore Config.Metadata.Format.htmlRewriteFixed rs Config.Metadata.Format.htmlAutolinkRegexps)
+                                  Config.Metadata.Format.htmlRewriteRegexpAfter htmlCases)
+  , ("htmlAutolinkRegexps",     checkWhole (cleanAbstractsHTMLWith Config.Metadata.Format.htmlRewriteRegexpBefore Config.Metadata.Format.htmlRewriteFixed Config.Metadata.Format.htmlRewriteRegexpAfter)
+                                  Config.Metadata.Format.htmlAutolinkRegexps htmlCases)
   , ("stringDelete",            checkWhole (deleteMixedMany . rulesLongestFirst) Config.Metadata.Title.stringDelete
                                   (concatMap (\d -> [d, "Title" <> d, d <> "Title", "Title" <> d <> "Title"]) Config.Metadata.Title.stringDelete ++ titlesT))
   , ("titlecaseCommonErrors",   check (uncurry T.replace) replaceMany Config.Typography.titlecaseCommonErrors
@@ -306,6 +313,7 @@ rewriteListsUnordered titlesT =
                                   (map fst Config.Tags.abbreviateTagTestCases ++ map fst Config.Tags.tagsLong2Short ++ map snd Config.Tags.tagsLong2Short))
   ]
   where
+        htmlCases = map fst Config.Metadata.Format.htmlRewriteTestCases
         -- pairwise: for each input a rule changes, every other rule must commute with it; whole-list: several orders must agree.
         check :: (Show rule, Show s, Eq s) => (rule -> s -> s) -> ([rule] -> s -> s) -> [rule] -> [s] -> [String]
         check applyOne applyAll rules inputs =
@@ -326,7 +334,6 @@ rewriteListsUnordered titlesT =
 rewriteListsOrdered :: [String]
 rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- specific-before-general; normalize-then-escape (test-cases: `arxivRewriteTestCases`)
                       , "cleanAuthorsFixedRewrites", "cleanAuthorsRegexps" -- test-cases: `cleanAuthorsTest`
-                      , "htmlRewriteRegexpBefore", "htmlRewriteRegexpAfter", "htmlAutolinkRegexps" -- test-cases: `htmlRewriteTestCases`
                       , "tagsLong2Short" -- 'first one wins' (test-cases: `abbreviateTagTestCases`)
                       ]
 
@@ -334,7 +341,7 @@ rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- s
 -- (Files not listed: 0.)
 stringConversionBaseline :: [(FilePath, Int)]
 stringConversionBaseline =
-  [ ("static/build/Annotation.hs", 9)
+  [ ("static/build/Annotation.hs", 3)
   , ("static/build/Annotation/Arxiv.hs", 11)
   , ("static/build/Annotation/Biorxiv.hs", 8)
   , ("static/build/Annotation/Gwernnet.hs", 16)
@@ -345,7 +352,7 @@ stringConversionBaseline =
   , ("static/build/Config/LinkIcon.hs", 2)
   , ("static/build/Config/LinkSuggester.hs", 1)
   , ("static/build/Config/Misc.hs", 1)
-  , ("static/build/GTX.hs", 7)
+  , ("static/build/GTX.hs", 6)
   , ("static/build/GenerateBacklinks.hs", 7)
   , ("static/build/GenerateDirectory.hs", 27)
   , ("static/build/GenerateDirectory/Section.hs", 3)
@@ -361,10 +368,10 @@ stringConversionBaseline =
   , ("static/build/LinkID/Unique.hs", 3)
   , ("static/build/LinkIcon.hs", 2)
   , ("static/build/LinkLive.hs", 3)
-  , ("static/build/LinkMetadata.hs", 40)
+  , ("static/build/LinkMetadata.hs", 39)
   , ("static/build/LinkMetadataTypes.hs", 1)
   , ("static/build/Metadata/Author.hs", 15)
-  , ("static/build/Metadata/Date.hs", 9)
+  , ("static/build/Metadata/Date.hs", 8)
   , ("static/build/Metadata/Edit.hs", 6)
   , ("static/build/Metadata/Format.hs", 2)
   , ("static/build/Metadata/HTML.hs", 2)

@@ -1,18 +1,16 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleClean, processItalicizer, testGuessAuthorDate) where
 
-import Data.List (intercalate)
+import Data.List (findIndex, intercalate, isPrefixOf, tails)
 import Data.Maybe (fromMaybe)
-import Data.Char (isDigit)
-import System.FilePath (takeBaseName)
-import qualified Data.Text as T (head, isInfixOf, isPrefixOf, null, pack, unpack, Text, replace)
+import Data.Char (digitToInt, isDigit)
+import qualified Data.Text as T (all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, pack, splitOn, takeWhileEnd, unpack, Text, replace)
 import System.Exit (ExitCode(ExitFailure))
 
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import Data.FileStore.Utils (runShellCommand)
 import Text.Show.Pretty (ppShow)
 import Text.Pandoc (Inline(Link))
-import Data.List.Split  (splitOn)
 
 import Annotation.Biorxiv (biorxiv)
 import Annotation.Gwernnet (gwern)
@@ -39,7 +37,7 @@ linkDispatcher md (Link _ _ (l, tooltip)) =
  do let l' = MF.linkCanonicalize l
     mi <- linkDispatcherURL md l'
 
-    today <- fmap T.pack C.todayDayString
+    today <- C.todayDayString
     let defaultCreatedToToday d = if T.null d then today else d
 
     case mi of
@@ -109,10 +107,10 @@ processItalicizer t =
 
 guessAuthorDateFromPath :: (Path, MetadataItem) -> (Path, MetadataItem)
 guessAuthorDateFromPath x@(l, (title,author,dateRaw,dc,kvs,tags,abstract))
- | T.null title || T.null author = let (author',date') = guessAuthorDateFromString (T.unpack l)
+ | T.null title || T.null author = let (author',date') = guessAuthorDateFromString l
                                      in (l, (title
-                                            , if T.null author  then T.pack author' else author
-                                            , if T.null dateRaw then T.pack date'   else dateRaw
+                                            , if T.null author  then author' else author
+                                            , if T.null dateRaw then date'   else dateRaw
                                             , dc,kvs,tags,abstract))
  | otherwise = x
 
@@ -141,61 +139,61 @@ guessAuthorDateFromPath x@(l, (title,author,dateRaw,dc,kvs,tags,abstract))
 -- - Dates should be sensible, defined as: not set in the future (ie. no later than `Config.Misc.todayDayStringUnsafe :: String`, which returns a string like "2025-03-13"), and not too far in the past (let's say, before "1900-01-01" is too old). Spurious precision is not added: a filename of '2010' is stored as '2010', to avoid a spuriously precise '2010-01-01', and '2010-01' as '2010-01', and so on. Finally, we check that dates are in fact valid with `Metadata.Date.isDate :: String -> Bool` (as a simple number regex can match invalid dates); all dates must be valid, because if they are not, that suggests we have misparsed a strange filename and are risking confabulating bogus dates (perhaps there's a typo, perhaps it's not a date at all), so file prefixes like '2012-13' or '2012-00' result in no date at all.
 --
 -- TODO: once this has been used for a while and shaken out, run it on all existing annotations to look at what annotations they change, as a final check, and if it's good, commit the changes.
-guessAuthorDateFromString :: FilePath -> (String, String)
+guessAuthorDateFromString :: Path -> (T.Text, T.Text)
 guessAuthorDateFromString "" = error "Annotation.guessAuthorDateFromString: called on empty string!"
-guessAuthorDateFromString fp =
-  let base           = takeBaseName fp
-      tokens         = splitOn "-" base
+guessAuthorDateFromString fp
+  | T.head fp /= '/' = ("","") -- only local files follow the naming schema
+  | otherwise =
+  let tokens         = T.splitOn "-" (baseName (T.takeWhileEnd (/= '/') fp)) -- tokenized once
       dateCandidates = allDateCandidates tokens
-      validDates     = filter (\d -> isDate (T.pack d) && d >= "1900" && d <= C.todayDayStringUnsafe) dateCandidates
+      validDates     = filter (\d -> isDate d && d >= "1900" && d <= C.todayDayStringUnsafe) dateCandidates
       chosenDate     = if null validDates || length validDates < length dateCandidates
                           then ""
                           else safeLast validDates
       chosenAuthor   = pickAuthor chosenDate tokens
-  in if head fp /= '/' then ("","") else (chosenAuthor, chosenDate)
+  in (chosenAuthor, chosenDate)
+
+-- A filename without its last extension, as `System.FilePath.takeBaseName` has it: 'a.tar.gz' → 'a.tar'; 'name' → 'name'; '.hidden' → ''.
+baseName :: T.Text -> T.Text
+baseName file = case T.breakOnEnd "." file of
+                  ("", _)     -> file
+                  (prefix, _) -> T.dropEnd 1 prefix
 
 -------------------------------------------------------------------------------
 -- Build date candidates by scanning tokens in slices of 1-3,
 -- ensuring each piece is purely numeric & in valid ranges.
 -- For example, "2020", "2020-08", "2020-08-05".
 -------------------------------------------------------------------------------
-allDateCandidates :: [String] -> [String]
-allDateCandidates [] = []
-allDateCandidates tokens = go tokens []
-  where
-    go [] acc = acc
-    go (t:ts) acc =
-      let possibleDates = buildDateStrings (t:ts)
-      in go ts (acc ++ possibleDates)
+allDateCandidates :: [T.Text] -> [T.Text]
+allDateCandidates = concatMap buildDateStrings . tails
 
-buildDateStrings :: [String] -> [String]
+buildDateStrings :: [T.Text] -> [T.Text]
 buildDateStrings (y:rest) =
-  let d1 = if isYearS y then [y] else []
+  let d1 = [ y | isYearS y ]
       d2 = case rest of
              (m:_) | not (null d1) && isMonth m ->
-               [ head d1 ++ "-" ++ m ]
+               [ y <> "-" <> m ]
              _ -> []
       d3 = case rest of
-             (_:d:_) | not (null d2) && isDay d ->
-               [ head d2 ++ "-" ++ d ]
+             (m:d:_) | not (null d2) && isDay d ->
+               [ y <> "-" <> m <> "-" <> d ]
              _ -> []
   in d1 ++ d2 ++ d3
 buildDateStrings [] = []
 
-isYearS :: String -> Bool
-isYearS s = length s == 4 && all isDigit s
+isYearS :: T.Text -> Bool
+isYearS s = T.length s == 4 && T.all isDigit s
 
-isMonth :: String -> Bool
-isMonth s =
-  length s == 2 && all isDigit s &&
-  let n = read s :: Int
-  in n >= 1 && n <= 12
+isMonth :: T.Text -> Bool
+isMonth s = twoDigits s && let n = twoDigitValue s in n >= 1 && n <= 12
 
-isDay :: String -> Bool
-isDay s =
-  length s == 2 && all isDigit s &&
-  let d = read s :: Int
-  in d >= 1 && d <= 31
+isDay :: T.Text -> Bool
+isDay s = twoDigits s && let d = twoDigitValue s in d >= 1 && d <= 31
+
+twoDigits :: T.Text -> Bool
+twoDigits s = T.length s == 2 && T.all isDigit s
+twoDigitValue :: T.Text -> Int
+twoDigitValue = T.foldl' (\n c -> n * 10 + digitToInt c) 0
 
 safeLast :: [a] -> a
 safeLast [] = error "Annotation.safeLast: called on empty list!"
@@ -205,35 +203,23 @@ safeLast xs = last xs
 -- If we have a chosen date like "2020-08-05" (3 tokens), we skip 3 tokens in the
 -- original list, then pick the next as author. If "YYYY-MM", skip 2. If "YYYY", skip 1.
 --------------------------------------------------------------------------------
-pickAuthor :: String -> [String] -> String
+pickAuthor :: T.Text -> [T.Text] -> T.Text
 pickAuthor dateCandidate tokens =
-  let idx = fromMaybe 0 (locateDateInTokens dateCandidate tokens)
+  let needed = if T.null dateCandidate then [] else T.splitOn "-" dateCandidate -- eg. ["2020","08","05"]
+      idx    = fromMaybe 0 (locateDateInTokens needed tokens)
    in
-      case drop (idx + numTokens dateCandidate) tokens of
+      case drop (idx + length needed) tokens of
         (t:_) ->
-          let candidate = takeBaseName t
-          in if isAuthor (T.pack candidate) then candidate else ""
+          let candidate = baseName t
+          in if isAuthor candidate then candidate else ""
         [] -> ""
 
-numTokens :: String -> Int
-numTokens "" = 0
-numTokens dateStr = length (splitOn "-" dateStr)
-
-locateDateInTokens :: String -> [String] -> Maybe Int
-locateDateInTokens "" _ = Nothing
+locateDateInTokens :: [T.Text] -> [T.Text] -> Maybe Int
+locateDateInTokens [] _ = Nothing
 locateDateInTokens _ [] = Nothing
-locateDateInTokens dateStr tokens =
-  go 0
-  where
-    needed = splitOn "-" dateStr  -- eg. ["2020","08","05"]
-    lenNeeded = length needed
-    maxI   = length tokens - lenNeeded
-    go i
-      | i > maxI = Nothing
-      | take lenNeeded (drop i tokens) == needed = Just i
-      | otherwise = go (i+1)
+locateDateInTokens needed tokens = findIndex (needed `isPrefixOf`) (take (length tokens - length needed + 1) (tails tokens))
 
-testGuessAuthorDate :: [(FilePath, (String,String), (String,String))]
+testGuessAuthorDate :: [(Path, (T.Text,T.Text), (T.Text,T.Text))]
 testGuessAuthorDate =
   let examples =
         [ ("/doc/ai/scaling/hardware/2020-08-05-hippke-measuringhardwareoverhang-chessscaling19902020.png", ("hippke", "2020-08-05"))

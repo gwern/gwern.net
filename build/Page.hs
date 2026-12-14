@@ -258,7 +258,7 @@ isPageCreatedRecently item = do
       Nothing -> pure False
       Just created -> do
         let createdIsNA = created == "N/A" || created == "\"N/A\"" || created == "'N/A'"
-        pure $ not createdIsNA && maybe False (\c -> not (C.isOlderThan C.isNewWithinNDays c C.todayDayStringUnsafe)) mCreated
+        pure $ not createdIsNA && maybe False (\c -> not (C.isOlderThan C.isNewWithinNDays c (T.unpack C.todayDayStringUnsafe))) mCreated -- OK: `Data.Time` parses a `String`
 
 isNewField :: Context String
 isNewField = field "page-created-recently" $ \item -> do

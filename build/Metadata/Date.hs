@@ -46,7 +46,7 @@ isDate d
 
 -- verify that a supposed Gwern.net page creation date is not too far in the past, nor too far in the future
 isDatePossibleGwernnet :: T.Text -> Bool
-isDatePossibleGwernnet d = isDate d && "2008-01-01" < d && T.pack CD.tomorrowDayStringUnsafe > d
+isDatePossibleGwernnet d = isDate d && "2008-01-01" < d && CD.tomorrowDayStringUnsafe > d
 
 isYear :: T.Text -> Bool
 isYear "" = True

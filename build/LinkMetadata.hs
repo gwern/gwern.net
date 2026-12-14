@@ -537,8 +537,7 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
                 unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " ++ target''' ++ " (" ++ T.unpack target ++ ")" ++ " (" ++ show x ++ ")")
 
      let annotated = M.lookup target'' md
-     todayS <- CM.todayDayString
-     let today = T.pack todayS
+     today <- CM.todayDayString
      case annotated of
        -- the link has a valid annotation already defined, so we're done: nothing changed.
        Just i  -> return (Right (target'', i))
@@ -549,7 +548,7 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
                        -- cache the failures too, so we don't waste time rechecking the PDFs every build; return False because we didn't come up with any new useful annotations:
                        Left Permanent -> appendLinkMetadata target'' ("", "", "", today, [], [], "") >> return (Left Permanent)
                        Right y@(f,m) -> do
-                                       printGreen (T.unpack f ++ "; GTX:\n" ++ T.unpack (T.unlines (GTX.untupleize todayS y)) ++ "\nHaskell: " ++ show y)
+                                       printGreen (T.unpack f ++ "; GTX:\n" ++ T.unpack (T.unlines (GTX.untupleize today y)) ++ "\nHaskell: " ++ show y)
                                        -- return true because we *did* change the database & need to rebuild:
                                        appendLinkMetadata f m >> return (Right y)
 annotateLink _ x = error ("LM.annotateLink was passed an Inline which was not a Link: " ++ show x)

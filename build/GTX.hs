@@ -236,14 +236,14 @@ writeGTX f ml = do validateGTXPaths f ml
                    -- generated page, a GTX database may legitimately become empty (the last auto.gtx entry is promoted or cleaned up).
                    void $ GL.lock $ (if null ml then writeUpdatedFileOrEmpty else writeUpdatedFile) "gtx" f $ T.unlines lists
 
-untupleize :: String -> (Path, MetadataItem) -> [T.Text]
+untupleize :: T.Text -> (Path, MetadataItem) -> [T.Text]
 untupleize today (f, (t, aut, d, dc, kvs, tags, abstract)) =
   map T.strip           ["---"
                          , f
                          , t
                          , authorsCanonicalize aut
                          , d
-                         , if T.null dc then T.pack today else dc
+                         , if T.null dc then today else dc
                          , if null kvs then "" else T.pack $ show $ nubOrd kvs
                          , T.unwords tags
                          , abstract
