@@ -12,7 +12,7 @@ module GenerateDirectory where
 
 import Control.Monad (filterM, void, unless, when)
 import qualified Control.Monad.Parallel as Par (mapM_)
-import Data.List (elemIndex, isPrefixOf, isInfixOf, isSuffixOf, partition, sort)
+import Data.List (dropWhileEnd, elemIndex, isPrefixOf, isInfixOf, isSuffixOf, partition, sort)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List.Split (chunksOf)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
@@ -51,7 +51,7 @@ main = do C.cd
           let fast = dirs == ["--fast"] -- skip all regular directories (ie. do only 'newest')
 
           let newestp = any ("newest" `isInfixOf`) dirs
-          let dirs' = filter (\d -> d/="doc/newest/" && d/="blog/") $ sort $ map (\dir -> dropSuffixS "/index" $ deleteS "/index.md" $ replace "//" "/" ((if "./" `isPrefixOf` dir then drop 2 dir else dir) ++ "/")) dirs
+          let dirs' = filter (\d -> d/="doc/newest/" && d/="blog/") $ sort $ map directoryArgument dirs
 
           meta <- readLinkMetadataSlow
           am <- readArchiveMetadata
@@ -79,9 +79,23 @@ main = do C.cd
 -- Directory & file names are `FilePath`s, hence `String` versions of two `Utils` helpers:
 deleteS :: String -> String -> String
 deleteS x = replace x ""
--- `dropSuffixS "/index" "doc/ai/index"` → "doc/ai" (these are `FilePath`s; this was a regex, `sed "/index$" ""`, with a round trip through `Text`)
+-- `dropSuffixS ".md" "doc/ai/note.md"` → "doc/ai/note"
 dropSuffixS :: String -> FilePath -> FilePath
 dropSuffixS suffix path = if suffix `isSuffixOf` path then take (length path - length suffix) path else path
+
+-- A tag-directory as named on the command line → 'doc/ai/': with exactly 1 trailing slash, and without a leading './'
+-- or a final 'index'/'index.md' component (so the directory may be named by its index page).
+-- Only the final component is examined: an interior component which happens to be called 'index.md' is left alone.
+-- (The trailing slash used to be added first, so that 'doc/ai/index' became 'doc/ai/index/', which is not a directory.)
+directoryArgument :: FilePath -> FilePath
+directoryArgument dir = let relative = replace "//" "/" (if "./" `isPrefixOf` dir then drop 2 dir else dir)
+                            bare     = dropWhileEnd (== '/') relative
+                            parent   = case takeFileName bare of
+                                         "index"    -> dropWhileEnd (== '/') (dropEnd 5 bare)
+                                         "index.md" -> dropWhileEnd (== '/') (dropEnd 8 bare)
+                                         _          -> bare
+                        in parent ++ "/"
+  where dropEnd n xs = take (length xs - n) xs
 
 generateDirectory :: Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [FilePath] -> FilePath -> IO ()
 generateDirectory = generateDirectoryWith getLinkBibLinkCheck

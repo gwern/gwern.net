@@ -41,6 +41,13 @@ targets _ = []
 -- The real transclusion producer records sizes for local documents, so run in a scratch directory which has them.
 main :: IO ()
 main = withSystemTempDirectory "directory-sections" $ \directory -> do
+  -- a directory may be named with or without its trailing slash, './' or index page; only a final index component is removed
+  forM_ [ ("doc/ai", "doc/ai/"), ("doc/ai/", "doc/ai/"), ("./doc/ai/", "doc/ai/"), ("doc/ai/index", "doc/ai/"), ("./doc/ai/index", "doc/ai/")
+        , ("doc/ai/index.md", "doc/ai/"), ("doc/ai//nn", "doc/ai/nn/"), ("doc/ai/nn//", "doc/ai/nn/"), ("doc", "doc/"), ("doc/index", "doc/"), ("doc/index.md", "doc/")
+        , ("doc/index.md/notes", "doc/index.md/notes/"), ("doc/index/notes/", "doc/index/notes/"), ("doc/reindex", "doc/reindex/"), ("doc/ai/myindex.md", "doc/ai/myindex.md/")
+        , ("doc/newest", "doc/newest/"), ("blog/", "blog/"), ("doc/ai/index/index", "doc/ai/index/") ] $ \(argument, expected) ->
+    assert ("directory argument " ++ show argument ++ " → " ++ show (Directory.directoryArgument argument) ++ ", expected " ++ show expected)
+           (Directory.directoryArgument argument == expected)
   forM_ [law, wiki] $ \document -> do
     let file = directory </> drop 1 (T.unpack document)
     createDirectoryIfMissing True (takeDirectory file)
