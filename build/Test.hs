@@ -347,7 +347,7 @@ stringConversionBaseline :: [(FilePath, Int)]
 stringConversionBaseline =
   [ ("static/build/Annotation.hs", 2)
   , ("static/build/Annotation/Arxiv.hs", 6)
-  , ("static/build/Annotation/Biorxiv.hs", 8)
+  , ("static/build/Annotation/Biorxiv.hs", 3)
   , ("static/build/Annotation/Gwernnet.hs", 14)
   , ("static/build/Annotation/OpenReview.hs", 3)
   , ("static/build/Annotation/PDF.hs", 6)
