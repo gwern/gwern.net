@@ -1951,7 +1951,6 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , (" Centre ", " Center ")
       , (" behaviour", " behavior")
       , (" neighbour", " neighbor")
-      , (" aesthetic", " esthetic")
       , (" Utilisation", " Utilization")
       , (" summarising", " summarizing")
       , ("factorisation", "factorization")

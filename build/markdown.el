@@ -498,6 +498,8 @@ Mostly string search-and-replace to enforce house style in terms of format."
                      (" utilization" . " usage")
                      ("\n• " . " • ")
                      (" colour" . " color")
+                     (" esthetic" . " aesthetic")
+                     (" Esthetic" . " Aesthetic")
                      ("](/docs/" . "](/doc/")
                      ("href=\"/docs/" . "href=\"/doc/")
                      ("href='/docs/" . "href='/doc/")
