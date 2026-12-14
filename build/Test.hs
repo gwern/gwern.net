@@ -63,6 +63,7 @@ import qualified Config.XOfTheDay (siteBlackList, quoteDBPath, siteDBPath)
 import qualified XOfTheDay as XOTD (readTTDB)
 import qualified Config.Inflation (bitcoinUSDExchangeRateHistory, inflationDollarLinkTestCases)
 import qualified Config.LinkID (linkIDOverrides, affiliationAnchors)
+import qualified Config.Metadata.Sitewide (sitewideRewrites)
 import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, htmlRewriteOrderSamples, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
@@ -335,6 +336,14 @@ rewriteListsUnordered titlesT =
         pairInputs :: [(T.Text,T.Text)] -> [T.Text]
         pairInputs rules = map fst rules ++ filter (not . T.null) (map snd rules)
 
+-- `Config.Metadata.Sitewide.sitewideRewrites` is also applied by `gwsed` to raw source files, repeatedly; so each rule must
+-- be one which `gwsed` accepts (non-empty, different, no tabs/line-breaks) & which does not grow on re-application (the
+-- replacement must not contain the key). Returns the offending rules; empty is a pass.
+testSitewideRewrites :: [(T.Text,T.Text)]
+testSitewideRewrites = [ r | r@(before, after) <- isUniqueKeys Config.Metadata.Sitewide.sitewideRewrites -- (errors on a duplicate key)
+                           , T.null before || T.null after || before == after || before `T.isInfixOf` after
+                             || any (\c -> T.elem c before || T.elem c after) ("\t\n\r" :: String) ]
+
 -- ordered by design; must not be a `setLike`.
 rewriteListsOrdered :: [String]
 rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- specific-before-general; normalize-then-escape (test-cases: `arxivRewriteTestCases`)
@@ -541,6 +550,7 @@ testAll = do Config.Misc.cd
                    unless (null dateRangeDurationTestCasesTestsuite) $ printRed ("Date-range-duration subscript typography test suite has errors in: " ++ show dateRangeDurationTestCasesTestsuite)
 
                    printGreen ("Tested HTML/author cleanup rules for infinite loops, verified: " ++ show (length (cleanAbstractsHTMLTest ++ cleanAuthorsTest)))
+                   unless (null testSitewideRewrites) $ printRed ("Site-wide rewrite rules unsafe for `gwsed` (empty, identical, self-containing, or with tabs/line-breaks): " ++ show testSitewideRewrites)
                    unless (null cleanAuthorsUnitTest) $ printRed ("Author cleanup test-cases failed; `(input, intended output, current output)`: " ++ show cleanAuthorsUnitTest)
 
                    printGreen ("Testing tag rewrites…" :: String)

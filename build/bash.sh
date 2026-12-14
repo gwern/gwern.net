@@ -128,21 +128,30 @@ path2File () {
 }
 export -f path2File
 
+# Purge the given *URLs* from the CloudFlare cache in 1 API call, printing the API's JSON reply. (CloudFlare accepts ≤30 URLs per call.)
+# This is the only place which talks to the purge API: `cloudflare-expire` (files) & the sync script (URLs) both call it.
+# Authentication is by API token (`$CLOUDFLARE_CACHE_TOKEN`), which needs no `X-Auth-Email` header (that is for legacy global keys);
+# the zone is `$CLOUDFLARE_TARGET`, defaulting to the Gwern.net zone.
+cloudflare-expire-urls () {
+    local URL FILES=""
+    for URL in "$@"; do FILES+="${FILES:+,}\"$URL\""; done
+    if [ -z "$FILES" ]; then return 0; fi
+    curl --silent --request POST "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_TARGET:-57d8c26bc34c5cfa11749f1226e5da69}/purge_cache" \
+        --header "Authorization: Bearer $CLOUDFLARE_CACHE_TOKEN" \
+        --header "Content-Type: application/json" \
+        --data "{\"files\":[$FILES]}"
+}
 cloudflare-expire () {
     local ARGS FILE URL
     ARGS=$(path2File "$@")
     for FILE in $(realpath $ARGS); do
         URL="$(echo $FILE | sed -e 's/\.md$//' -e 's/\/home\/gwern\/wiki\/\(.*\)/https:\/\/gwern.net\/\1/g' | sort )"
         echo -n "Expiring: $FILE → $URL : "
-        curl --silent --request POST "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_TARGET/purge_cache" \
-            --header "X-Auth-Email:gwern@gwern.net" \
-            --header "Authorization: Bearer $CLOUDFLARE_CACHE_TOKEN" \
-            --header "Content-Type: application/json" \
-            --data "{\"files\":[\"$URL\"]}" | jq '.success'
+        cloudflare-expire-urls "$URL" | jq '.success'
         (curl --silent "$URL" &) > /dev/null
     done
 }
-export -f cloudflare-expire
+export -f cloudflare-expire-urls cloudflare-expire
 cloudflare-expire-all () {
     (find ~/wiki/ -name "*.md" -type f -not -wholename "*/\.*/*" -not -wholename "*/_*/*" | sort; find ~/wiki/static/ -type f | sort) | \
         sed -e 's/\.md//' -e 's/^\.\/\(.*\)$/https:\/\/gwern\.net\/\1/' | sort | parallel cloudflare-expire;

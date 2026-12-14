@@ -96,6 +96,7 @@ library
       Config.LinkSuggester
       Config.Metadata.Author
       Config.Metadata.Format
+      Config.Metadata.Sitewide
       Config.Metadata.Title
       Config.Misc
       Config.Paragraph

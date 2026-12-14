@@ -5,6 +5,7 @@ module Config.Metadata.Format where
 import qualified Data.Text as T (Text)
 
 import Utils (setLike)
+import Config.Metadata.Sitewide (sitewideRewrites)
 
 -- Testing: unique keys
 balancedBracketTestCases :: [(T.Text, T.Text)]
@@ -602,7 +603,8 @@ htmlRewriteRegexpAfter = [
 
 -- simple string substitutions:
 -- Testing: unique keys
-htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, markupRepair, blockLayout, mathInline, tex,
+htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source cleanup: `Config.Metadata.Sitewide`
+                           sectionHeadings, publisherXML, statisticsMarkup, markupRepair, blockLayout, mathInline, tex,
                            encoding, punctuation, fractions, ordinals, unitsExponents, notation, statisticalVariables,
                            speciesNames, statisticalSignificance, americanize, articles, pdfExtraction, hyphenation,
                            typos, properNames, enumerations, numberWords, houseStyle]
@@ -1866,13 +1868,12 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , (" Equus ", " <em>Equus</em> ")
       , ("<em>C</em>. <em>elegans</em>", "<em>C. elegans</em>")
       ]
-    -- "significant" → "statistically-significant" (or "important", where that is what was meant) (59 rules)
+    -- "significant" → "statistically-significant" (or "important", where that is what was meant) (58 rules)
     statisticalSignificance :: [(T.Text, T.Text)]
     statisticalSignificance =
       [ (" statistically insignificant", " non-statistically-significant")
       , (" significant allele-phenotype associations", " statistically-significant allele-phenotype associations")
       , ("statistically significant", "statistically-significant")
-      , ("statistical significance", "statistical-significance")
       , ("clinical significance", "clinical-significance")
       , ("clinically significant", "clinically-significant")
       , ("signifi- cantly", "significantly")
@@ -1929,7 +1930,8 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("their scientific significance", "their scientific importance")
       , ("behavioral significance", "behavioral importance")
       ]
-    -- British → American spelling (83 rules)
+    -- spellings which should also be enforced in the essays themselves go in `Config.Metadata.Sitewide` instead.
+    -- British → American spelling, as /style-guide requires ("Adhere strictly to American spelling", even in quotes & titles) (85 rules)
     americanize :: [(T.Text, T.Text)]
     americanize =
       [ ("Hazard Ratio", "hazard ratio")
@@ -1938,23 +1940,27 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ( "optimisation", "optimization")
       , ("organise", "organize")
       , ("totall ", "total ")
-      , ("minimis", "minimiz")
-      , ("maximis", "maximiz")
+      -- (the "-is-" stems are spelled out with their following vowel, because the bare stem also matches "-ism"/"-ist" & Latin:
+      -- "initialisms" → "initializms", "localism" → "localizm", "de minimis" → "de minimiz")
+      , ("minimise", "minimize")
+      , ("minimisi", "minimizi")
+      , ("minimisa", "minimiza")
+      , ("maximise", "maximize")
+      , ("maximisi", "maximizi")
+      , ("maximisa", "maximiza")
       , (" Bacopa Monnieri", " Bacopa monnieri")
-      , ("regularise", "regularize")
       , (" standardised", " standardized")
       , (" Standardised", " Standardized")
       , (" memoise", " memoize")
       , (" hypothesise" ," hypothesize")
       , ("factorise" ,"factorize")
-      , ("initialis", "initializ")
+      , ("initialise", "initialize")
+      , ("initialisi", "initializi")
+      , ("initialisa", "initializa")
       , (" signalling", " signaling")
       , (" metre", " meter")
       , (" centre ", " center ")
       , (" Centre ", " Center ")
-      , ("multicentre", "multicenter")
-      , ("Multicentre", "Multicenter")
-      , ("categoris", "categoriz")
       , (" behaviour", " behavior")
       , (" neighbour", " neighbor")
       , (" aesthetic", " esthetic")
@@ -1964,7 +1970,9 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("synthesising", "synthesizing")
       , (" rivall", " rival")
       , ("hospitalisation", "hospitalization")
-      , (" localis", " localiz")
+      , (" localise", " localize")
+      , (" localisi", " localizi")
+      , (" localisa", " localiza")
       , ("capitalise ", "capitalize ")
       , ("capitalised", "capitalized")
       , ("capitalisation", "capitalization")
@@ -1975,15 +1983,15 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("memorisation", "memorization")
       , ("Memorisation", "Memorization")
       , ("parameterise", "parameterize")
-      , ("normalis", "normaliz")
+      , ("normalise", "normalize")
+      , ("normalisi", "normalizi")
+      , ("normalisa", "normaliza")
       , ("generalise", "generalize")
       , ("generalisi", "generalizi")
       , ("generalisa", "generaliza")
       , ("Generalisation", "Generalization")
       , (" visualisation", " visualization")
       , (" incentivis", " incentiviz")
-      , (" randomis", " randomiz")
-      , (" Randomis", " Randomiz")
       , ("stabilising", "stabilizing")
       , ("stabilisation", "stabilization")
       , ("personalised ", "personalized ")
@@ -2000,8 +2008,6 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("systematise", "systematize")
       , ("contextualise", "contextualize")
       , ("metabolising", "metabolizing")
-      , (" colour", " color")
-      , (" Colour", " Color")
       , ("PsycArticles", "PsycARTICLES")
       , ("behaviour", "behavior")
       , (" rigour", " rigor")
@@ -2075,13 +2081,12 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("Weuse", "We use")
       , ("weuse", "we use")
       ]
-    -- house hyphenation: `nonstationary` → `non-stationary`, `long term` compounds (24 rules)
+    -- house hyphenation: `nonstationary` → `non-stationary`, `long term` compounds (23 rules)
     hyphenation :: [(T.Text, T.Text)]
     hyphenation =
       [ (" back-prop", " backprop")
       , ("genetically informative", "genetically-informative")
       , ("Genetically Informative", "Genetically-Informative")
-      , ("genomewide", "genome-wide")
       , ("longstanding", "long-standing")
       , ("eyetracking", "eye tracking")
       , ("apriori", "a priori")
@@ -2103,7 +2108,7 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("Nonblind", "Non-blind")
       , (" mid ", " mid-")
       ]
-    -- misspellings (16 rules)
+    -- misspellings (14 rules)
     typos :: [(T.Text, T.Text)]
     typos =
       [ ("heterogenous", "heterogeneous")
@@ -2120,26 +2125,18 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("nuture", "nurture")
       , (" controled", " controlled")
       , (" model s ", " model’s ")
-      -- "homogeneous" is the standard spelling; "homogenous" is a variant (& an obsolete biology term), not an Americanism:
-      , ("homogenous", "homogeneous")
-      , ("Homogenous", "Homogeneous")
       ]
-    -- names of people, models, datasets & organizations (22 rules)
+    -- names of people, models, datasets & organizations (18 rules)
     properNames :: [(T.Text, T.Text)]
     properNames =
-      [ (" GPT2", " GPT-2")
-      , (" GPT3", " GPT-3")
-      , ("GPT 4", "GPT-4")
+      [ ("GPT 4", "GPT-4")
       , ("GPT 2", "GPT-2")
       , ("GPT 3", "GPT-3")
-      , ("GPT-4V", "GPT-4-V")
       , ("UCF-101", "UCF101")
       , ("WikiText103", "WikiText-103")
       , ("ADE20k", "ADE20K")
       , (" Imagenet-1k", " ImageNet-1k")
-      , ("Yann Le Cun", "Yann LeCun")
       , ("Oliver Bryne", "Oliver Byrne")
-      , ("PsychINFO", "PsycINFO")
       , ("Norbert Weiner",  "Norbert Wiener")
       , (" UNet", " U-Net")
       , ("Lee Sidol", "Lee Sedol")
@@ -2151,6 +2148,7 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , ("Lempel–Ziv–Markov", "Lempel-Ziv-Markov")
       , ("Fr’echet", "Fréchet")
       , ("Frechet", "Fréchet")
+      , ("Frechette", "Frechette") -- exception: the surname
       ]
     -- inline list markers: `(i)`, `a)` → `(1)` (39 rules)
     enumerations :: [(T.Text, T.Text)]
@@ -2241,7 +2239,7 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , (" Twenty", " 20")
       , ("twenty six", "26")
       ]
-    -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (66 rules)
+    -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (61 rules)
     houseStyle :: [(T.Text, T.Text)]
     houseStyle =
       [ ("(95% CI, ", "(95% CI: ")
@@ -2276,16 +2274,11 @@ htmlRewriteFixed = concat [sectionHeadings, publisherXML, statisticsMarkup, mark
       , (" et al. ", " et al ")
       , (" et al., ", " et al ")
       , ("(ie, ", "(ie. ")
-      , ("(ie ", "(ie. ")
       , ("(i.e.,", "(ie.")
-      , ("(i.e.", "(ie.")
       , (" e.g.", " eg.")
       , ("(e.g.", "(eg.")
-      , ("(eg ", "(eg. ")
-      , (" eg ", " eg. ")
       , ("eg., ", "eg. ")
       , ("e.g., ", "eg. ")
-      , ("e.g. ", "eg. ")
       , ("semi– structured", "semi-structure")
       , ("resp. ", "respectively ")
       , ("zero- and few-shot", "zero-shot & few-shot")
