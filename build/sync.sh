@@ -206,6 +206,8 @@ else
     CABAL_DIRS=( "$HOME"/.cabal/store/ghc-*/gwernnet-* )
     [[ $(du --summarize --block-size=1G --total "${CABAL_DIRS[@]}" 2>/dev/null | tail --lines=1 | cut --fields=1) -gt $MAX_CABAL_SIZE_GB ]] && rm --recursive --force "${CABAL_DIRS[@]}"
     el cabal install ; cabal clean
+    ## fail early on a broken GTX database (unparseable record, invalid ID or DOI) instead of ~20 minutes into the build:
+    (cd ../../ && lintGTX) || (red "lintGTX: a GTX metadata database is broken; fix it before building."; exit 4)
     ## NOTE: the generateSimilarLinks & linkSuggester runs are done at midnight by a cron job because
     ## they are too slow to run during a regular site build & don't need to be super-up-to-date
     ## anyway

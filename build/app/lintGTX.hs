@@ -1,0 +1,43 @@
+{- lintGTX: fast fail-early lint of the GTX annotation databases, run by `sync.sh` right after compiling (& before any build).
+
+The full `checkMetadata` takes ~20 minutes & a site build longer, so a GTX file broken by a hand edit, a `gwsed` or an
+external script (eg. an explicit `id` key containing a '/', which `isValidID` rejects) was only discovered when the build
+died. This only parses the 4 databases with the real `GTX` reader, forcing every record (which runs the format checks:
+record structure, key-value syntax, valid IDs), plus a few cheap per-record checks the build also enforces (DOIs), so it
+takes seconds. Errors exit non-zero; suspicious-but-legal fields (mangled-looking authors) are printed as warnings.
+
+Usage (from the wiki root): `lintGTX` -}
+module Main where
+
+import Control.DeepSeq (force)
+import Control.Exception (ErrorCall (..), evaluate, try)
+import Control.Monad (forM, unless)
+import qualified Data.Text as T (Text, isPrefixOf, pack)
+import System.Exit (exitFailure)
+
+import qualified Config.LinkMetadata as C (badDOIPrefixes, badDOISubstrings)
+import GTX (readGTX)
+import LinkMetadata (authorLooksMangled)
+import LinkMetadataTypes (MetadataList)
+import Metadata.Author (cleanAuthors)
+import Utils (anyInfixT, kvDOI, printGreen, printRed)
+
+databases :: [FilePath]
+databases = ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]
+
+main :: IO ()
+main = do
+  results <- forM databases $ \f -> do
+    parsed <- try (readGTX f >>= evaluate . force) :: IO (Either ErrorCall MetadataList)
+    case parsed of
+      Left (ErrorCall msg) -> printRed (T.pack f <> ": unparseable: ") >> printGreen (T.pack msg) >> return False
+      Right ml -> do
+        let badDOIs = [ (u, d) | (u, (_,_,_,_,kvs,_,_)) <- ml, let d = kvDOI kvs, d /= "",
+                        anyInfixT d C.badDOISubstrings || any (`T.isPrefixOf` d) C.badDOIPrefixes ]
+            mangled = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksMangled (cleanAuthors a) ]
+        unless (null badDOIs) $ printRed (T.pack f <> ": invalid or placeholder DOIs: ") >> printGreen (showPairs badDOIs)
+        unless (null mangled) $ printRed (T.pack f <> ": warning: mangled-looking authors: ") >> printGreen (showPairs mangled)
+        return (null badDOIs)
+  unless (and results) exitFailure
+  where showPairs :: [(T.Text, T.Text)] -> T.Text
+        showPairs = mconcat . map (\(u, x) -> u <> " : " <> x <> "\n")

@@ -94,6 +94,8 @@ authorCollapseTestCases = setLike
 cleanAuthorsTestCases :: [(T.Text,T.Text)]
 cleanAuthorsTestCases =
   [ ("Joel Hawksley MSc", "Joel Hawksley")
+  , ("Bryan Denson | The Oregonian/OregonLive", "Bryan Denson")
+  , ("Jane Doe | Reuters, John Smith", "Jane Doe, John Smith")
   , ("By J.K. Rowling and A.Smith", "J. K. Rowling, A. Smith")
   , ("Smith, J.; Doe, A.", "J. Smith, A. Doe")
   , ("John Smith PhD, Jane Doe MD, and LK Barnes", "John Smith, Jane Doe, L. K. Barnes")
@@ -114,6 +116,7 @@ cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(T.Text,T.Text)]
 cleanAuthorsRegexps = [
   ("([a-zA-Z]+),([A-Z][a-z]+)", "\\1, \\2") -- "Foo Bar,Quuz Baz" → "Foo Bar, Quuz Baz"
   , (",$", "")
+  , (" \\| [^,]*", "") -- "Bryan Denson | The Oregonian/OregonLive" → "Bryan Denson": a CMS byline which appends the publication
   , (",  +", ", ") -- collapse runs of spaces after a comma (2+: with `, +`, every ordinary ", " matched, & was rewritten to itself)
   -- (a leading "By " is removed separately, before these rules: `Metadata.Author.cleanAuthorsWith`)
   , ("^([A-Z][a-z]+), ([A-Z]\\.)$", "\\2 \\1") -- "Smith, J." → "J. Smith"; for single words followed by a single letter, we can assume that it is a 'surname, initial' rather than 2 authors, 'surname1, surname2'

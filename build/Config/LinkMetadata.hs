@@ -68,7 +68,7 @@ badTitleLeadingChars = "\\;,_~=-{"
 badTitleTrailingChars = "\\;,_~=-}:"
 
 badAuthorSubstrings :: [T.Text]
-badAuthorSubstrings = [";", "&", "?", "!", " >", "< ", " <"]
+badAuthorSubstrings = [";", "&", "?", "!", " >", "< ", " <", "|"]
 
 allowedNonHttpURLPrefixes :: [T.Text]
 allowedNonHttpURLPrefixes = ["mailto:", "irc://", "rsync://"]
