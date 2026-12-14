@@ -449,7 +449,8 @@ imageLinkHeightWidthSet x@(Link (htmlid, classes, kvs) xs (p,t)) =
      in
       if T.null target then return x -- if it was an empty string after the `takeWhile` but wasn't before, then `p` was an anchor self-link, presumably, and we skip it.
       else
-        if "/" `T.isPrefixOf` target && (isImageFilename p' || isVideoFilename p') then
+        -- a site-relative URL, not merely a leading slash: '//example.org/a.png' is another host, not the file '/example.org/a.png'
+        if "/" `T.isPrefixOf` target && not ("//" `T.isPrefixOf` target) && (isImageFilename p' || isVideoFilename p') then
         do exists <- doesFileExist $ tail p'
            if not exists then printRed "imageLinkHeightWidthSet: " >> putStr (show x) >> printRed " does not exist?" >> return x else
              do let p'' = if isVideoFilename p' then p' ++ "-poster.jpg" else p'

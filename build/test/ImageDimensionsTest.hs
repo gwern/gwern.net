@@ -11,7 +11,7 @@ import Data.Maybe (isNothing)
 import qualified Data.Text as T
 import qualified Data.Text.Read as TR (decimal)
 import Utils (tshow)
-import System.Directory (createDirectory, doesFileExist, getPermissions, setPermissions,
+import System.Directory (createDirectory, doesFileExist, getCurrentDirectory, getPermissions, setPermissions,
                          executable, withCurrentDirectory)
 import System.Environment (getEnv, setEnv)
 import System.FilePath ((</>))
@@ -222,6 +222,15 @@ ioDimensions = do
         assert "popup link preserves its source ratio" $ lookup "data-aspect-ratio" attributes == Just ratio
         assert "popup link keeps its intrinsic height" $ lookup "image-height" attributes == Just "1"
       _ -> error "imageLinkHeightWidthSet changed the inline type"
+
+  -- A network-path reference is another host, not a file: '//HOST/doc/normal.png' must not be probed as the local file '/HOST/doc/normal.png'
+  -- (which exists here: the working directory is absolute, so '/' ++ it names another "host" whose path is a real file).
+  here <- getCurrentDirectory
+  let networkPath = Link ("",[],[]) [Str "image"] (T.pack ("/" ++ here ++ "/doc/normal.png"), "")
+  unchanged <- imageLinkHeightWidthSet networkPath
+  assert "a network-path image link is not measured as a local file" $ unchanged == networkPath
+  anchorOnly <- imageLinkHeightWidthSet (Link ("",[],[]) [Str "self"] ("#figure.png", ""))
+  assert "an anchor-only link is skipped" $ anchorOnly == Link ("",[],[]) [Str "self"] ("#figure.png", "")
 
   forM_ [("zero.png",["0","1200"]),
          ("negative.png",["-7"]),
