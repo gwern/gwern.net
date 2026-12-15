@@ -41,7 +41,7 @@ module Text.Regex (
     matchTestT
   ) where
 
-import Data.Array((!))
+import Data.Array (Array, bounds, inRange, (!))
 import Text.Regex.Base(RegexMaker(makeRegexOpts),defaultCompOpt,defaultExecOpt,RegexLike(matchAll,matchAllText,matchTest),RegexContext(matchM),MatchText)
 import Text.Regex.TDFA(Regex,caseSensitive,multiline,newSyntax)
 import Text.Regex.TDFA.Text () -- instances: matching a compiled `Regex` against `Data.Text`
@@ -125,9 +125,9 @@ subRegex regexp inp repl =
         let i' = off+len
             pre = take (off-i) str
             str' = drop (i'-i) str
-            x = read xstr
-        in if null str' then \ m -> (pre++) . (fst (m!x)++)
-             else \ m -> (pre++) . (fst (m!x)++) . compile i' str' rest m
+            x = groupNumber xstr
+        in if null str' then \ m -> (pre++) . (fst (capture m x)++)
+             else \ m -> (pre++) . (fst (capture m x)++) . compile i' str' rest m
       compiled :: MatchText String -> String -> String
       compiled = compile 0 repl findrefs where
         -- bre matches a backslash then capture either a backslash or some digits
@@ -142,6 +142,19 @@ subRegex regexp inp repl =
         in if null str' then pre ++ compiled m ""
              else pre ++ compiled m (go i' str' ms)
   in go 0 inp (matchAllText regexp inp)
+
+-- The grammar supplies a nonempty run of digits. Reading straight into Int
+-- could silently wrap an invalid reference into a different, valid group.
+groupNumber :: String -> Int
+groupNumber digits
+  | n <= toInteger (maxBound :: Int) = fromInteger n
+  | otherwise = error $ "Regex group number too large: " ++ digits
+ where n = read digits :: Integer
+
+capture :: Array Int a -> Int -> a
+capture groups i
+  | inRange (bounds groups) i = groups ! i
+  | otherwise = error $ "Unknown regex group " ++ show i ++ " in match with bounds " ++ show (bounds groups)
 
 -- * `Data.Text` versions
 --
@@ -159,7 +172,7 @@ compileTemplate = go []
   where go :: String -> String -> Template
         go literal []                                      = flush literal []
         go literal ('\\':'\\':rest)                        = go ('\\' : literal) rest
-        go literal ('\\':rest@(c:_)) | isDigit c             = let (digits, rest') = span isDigit rest in flush literal (Right (read digits) : go [] rest')
+        go literal ('\\':rest@(c:_)) | isDigit c             = let (digits, rest') = span isDigit rest in flush literal (Right (groupNumber digits) : go [] rest')
         go literal (c:rest)                                = go (c : literal) rest
         flush :: String -> Template -> Template
         flush []      template = template
@@ -182,7 +195,7 @@ subRegexTemplate regexp template inp
               pre       = T.take (off-i) str
               str'      = T.drop (i'-i) str
               -- extract groups relative to the unconsumed remainder (cheap), instead of from the start of the input:
-              group x   = let (goff,glen) = m ! x in if goff < 0 then T.empty else T.take glen (T.drop (goff-i) str)
+              group x   = let (goff,glen) = capture m x in if goff < 0 then T.empty else T.take glen (T.drop (goff-i) str)
               expanded  = map (either id group) template
           in if T.null str' then pre : expanded
              else pre : expanded ++ go i' str' ms

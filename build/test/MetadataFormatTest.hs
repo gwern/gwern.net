@@ -20,7 +20,7 @@ import Image (isImageFilename, isImagePath, isVideoFilename, isVideoPath)
 import Config.Misc (fileExtensionToEnglish)
 import Text.Pandoc (Inline(Span, Str))
 import Typography (completionProgressInline)
-import Text.Regex (compileTemplate)
+import Text.Regex (compileTemplate, mkRegex, subRegex)
 import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
 
 main :: IO ()
@@ -259,6 +259,17 @@ testBalancedAndDates = do
 -- The replacement-string parser against its original definition (1 literal per character, merged afterwards).
 testReplacementTemplates :: IO ()
 testReplacementTemplates = do
+  let beyond = show ((2 :: Integer) ^ finiteBitSize (0 :: Int) + 1)
+      repl = '\\' : beyond
+  forM_ [length (subRegex (mkRegex "(a)b") "ab" repl), T.length (sed "(a)b" (T.pack repl) "ab")] $ \size -> do
+    result <- try (evaluate size) :: IO (Either ErrorCall Int)
+    check "oversized group cannot wrap to group 1" $
+      case result of
+        Left e -> beyond `isInfixOf` displayException e
+        Right _ -> False
+  equal "multi-digit references and full match" "jab/abcdefghij"
+    (sed "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)" "\\10\\1\\2/\\0" "abcdefghij")
+  equal "absent optional group" "a" (sed "(a)(b)?" "\\1\\2" "a")
   let reference :: String -> [Either T.Text Int]
       reference = merge . go
         where go []                               = []
