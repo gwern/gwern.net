@@ -9,6 +9,7 @@ import Numeric.Natural (Natural)
 
 import Count (Count, queryLimit)
 import LinkMetadataTypes (Path)
+import Utils (isFinite)
 
 type Hit = (Path, Double)
 data TopK = TopK !Int ![Hit] !(Maybe Hit) deriving (Eq, Show)
@@ -37,7 +38,8 @@ topKBy limit score rows =
   in topKToList $ V.foldl' step emptyTopK rows
 
 insertTopK :: Count -> Hit -> TopK -> TopK
-insertTopK limit = let !k = queryLimit limit in uncurry (insertBounded k)
+insertTopK limit = let !k = queryLimit limit in \(p,d) ->
+  if isFinite d then insertBounded k p d else error "insertTopK: non-finite score"
 
 -- Pass the fields separately so losing candidates need no pair allocation.
 insertBounded :: Int -> Path -> Double -> TopK -> TopK

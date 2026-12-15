@@ -21,7 +21,7 @@ import Utils (tshow, printGreen)
 
 import GenerateSimilar.Rankings (refreshRankings)
 import qualified GenerateSimilar as GS
-import qualified Config.GenerateSimilar as C (cacheDirectory, maxEmbedAtOnce, rankingLimits)
+import qualified Config.GenerateSimilar as C (cacheDirectory, maxDistance, maxEmbedAtOnce, rankingLimits)
 import qualified Config.Misc as CM (cd)
 
 data Mode = MissingOnly | EmbedOnly | RewriteAll deriving (Eq, Show)
@@ -40,7 +40,9 @@ main :: IO ()
 main = do
   mode <- parseMode <$> getArgs
   -- Reject bad settings before creating the lock, reading databases or contacting the service.
-  when (mode /= EmbedOnly) $ void $ evaluate C.rankingLimits
+  when (mode /= EmbedOnly) $ do
+    void $ evaluate C.rankingLimits
+    void $ evaluate C.maxDistance
   void $ evaluate C.maxEmbedAtOnce
   CM.cd
 

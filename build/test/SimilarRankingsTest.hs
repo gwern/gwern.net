@@ -24,7 +24,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
 import Count (countToInt, countValue, mkCount, one, queryLimit)
-import qualified GenerateSimilar as GS (corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
+import qualified GenerateSimilar as GS (validEmbedding, validateEmbeddings, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
@@ -42,6 +42,7 @@ check label ok = unless ok (error label)
 main :: IO ()
 main = quietStdout $ do
   testCounts
+  testInvalidDistances
   testCapacityChanges
   testBacklinkIdentities
   testNeighborCountChange
@@ -93,6 +94,42 @@ testCounts = do
   invalid "empty index accepted" (evaluate $ GS.embeddings2Index [])
   invalid "dimension mismatch accepted" (query [1])
   invalid "zero vector accepted" (query [0,0])
+  check "valid service result" (GS.validEmbedding [1,-1])
+  check "empty service result" (not $ GS.validEmbedding [])
+  forM_ [0,0/0,1/0,-1/0,1e200,1e-200] $ \x -> do
+    let xs = [x,0]
+    check "unusable service result" (not $ GS.validEmbedding xs)
+    invalid "bad vector in database" (evaluate $ GS.validateEmbeddings "fixture" [toyEmbedding GS.toyA toyModel xs])
+    invalid "invalid query norm accepted" (query xs)
+    invalid "invalid pairwise norm accepted" (evaluate $ GS.pairwiseDistance xs [1,0])
+  forM_ [0/0,1/0,-1/0] $ \x ->
+    invalid "non-finite top-k score" (evaluate $ GS.insertTopK one (GS.toyA,x) GS.emptyTopK)
+  forM_ [-0.1,2.1,0/0,1/0,-1/0] $ \x ->
+    invalid "invalid cosine cutoff" (evaluate $ GS.findN ix one one (Just x) (toyEmbedding GS.toyA toyModel [1,0]))
+  check "zero cutoff excludes exact matches" $
+    null $ snd $ GS.findN ix one one (Just 0) (toyEmbedding GS.toyA toyModel [1,0])
+
+testInvalidDistances :: IO ()
+testInvalidDistances = withSystemTempDirectory "gwern-scores" $ \tmp -> withCurrentDirectory tmp $ do
+  let a = GS.toyA
+      b = GS.toyB
+      corpus = [toyEmbedding a toyModel [1,0], toyEmbedding b toyModel [0,1]]
+      run force = refreshRankings force M.empty M.empty corpus [a]
+      file = ".similar-rankings/rankings.bin"
+      decode = DB.decodeFile file :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+      ix = GS.embeddings2Index corpus
+      stamps = GS.corpusStamp ix
+      reuse d = GS.incrementalLookups one ix stamps stamps a (Just [(b,d)])
+  run True
+  expected@(version,k,hashes,rows) <- decode
+  check "orthogonal pair" (fst (rows M.! a) == [(b,1)])
+  forM_ [0,2] $ \d -> check "valid distance endpoint" (reuse d == [(b,d)])
+  forM_ [-1,3,0/0,1/0,-1/0] $ \d -> do
+    check "recompute invalid score" (reuse d == [(b,1)])
+    DB.encodeFile file (version,k,hashes,M.adjust (\(_,stamp) -> ([(b,d)],stamp)) a rows)
+    run False
+    repaired <- decode
+    check "corrupt cache repair disagrees with a full refresh" (repaired == expected)
 
 -- Vary both settings against a single snapshot. A suppressed fragment still owns its raw ranking.
 testCapacityChanges :: IO ()

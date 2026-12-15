@@ -49,7 +49,7 @@ import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
 
 -- test the tests as configuration files for duplicates etc.:
-import qualified Config.GenerateSimilar (blackListURLs, maxEmbedAtOnce, maxTitlesForTagGuessing, maximumLength, minTagAuto, rankingLimits)
+import qualified Config.GenerateSimilar (blackListURLs, maxDistance, maxEmbedAtOnce, maxTitlesForTagGuessing, maximumLength, minTagAuto, rankingLimits)
 import qualified Config.Interwiki (testCases, quoteOverrides, redirectDB)
 import qualified Config.LinkArchive (whiteListMatchesFixed, localizeLinktestCases)
 import qualified Config.LinkIcon (prioritizeLinkIconBlackList, linkIconTestUnitsText)
@@ -151,7 +151,7 @@ as a pass/fail result. -}
 testConfigs :: Int
 testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateSimilar.maxEmbedAtOnce `seq`
                       Config.GenerateSimilar.maximumLength `seq` Config.GenerateSimilar.maxTitlesForTagGuessing `seq`
-                      Config.GenerateSimilar.minTagAuto `seq` 5
+                      Config.GenerateSimilar.minTagAuto `seq` Config.GenerateSimilar.maxDistance `seq` 6
               , length $ ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
                                  isUniqueList Config.GenerateSimilar.blackListURLs
                                ] ++ -- String

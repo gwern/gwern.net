@@ -60,7 +60,7 @@ refreshRankings = refreshRankingsWith C.rankingLimits
 -- The 2 settings which decide what is published are parameters, so that a change of configuration can be tested:
 -- the minimum number of suggestions for a fragment, & the number of neighbors looked up.
 refreshRankingsWith :: RankingLimits -> Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
-refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` do
+refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.maxDistance `seq` do
   let bestN = neighborInt limits
       k = neighborCount limits
   (snapshot@(_,_,old,oldRows), formerOwners, discarded) <- readSnapshot bestN

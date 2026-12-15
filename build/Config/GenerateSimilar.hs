@@ -8,7 +8,7 @@ import qualified Data.Text as T (Text, isPrefixOf, isSuffixOf)
 import Numeric.Natural (Natural)
 
 import Count (Count, countToInt, mkCount)
-import GenerateSimilar.Limits (RankingLimits, minimumCount, mkRankingLimits, neighborCount)
+import GenerateSimilar.Limits (RankingLimits, distanceCutoff, minimumCount, mkRankingLimits, neighborCount)
 
 -- testing: Test.testConfigs forces all checked settings. Zero pauses embedding
 -- while still permitting the current corpus to be ranked.
@@ -58,7 +58,7 @@ blackListURLs :: [T.Text]
 blackListURLs = ["/index", "/changelog", "/help"]
 
 maxDistance :: Double
-maxDistance = 0.95 -- [chosen ad hoc by looking at a small sample and noting there seemed to be a cliff of relevancy at ~0.60 as of 2023-09-04 using text-embedding-ada-002 - WARNING: must be rechecked for every engine change!] [rechosen 2024-08-28 for new smaller truncated embedding]
+maxDistance = distanceCutoff 0.95 -- [chosen ad hoc by looking at a small sample and noting there seemed to be a cliff of relevancy at ~0.60 as of 2023-09-04 using text-embedding-ada-002 - WARNING: must be rechecked for every engine change!] [rechosen 2024-08-28 for new smaller truncated embedding]
 
 -- tag title guessing of clusters
 -- after 30 titles, I can't imagine that you get much better at suggesting a tag name, and then it's just wasting tokens:

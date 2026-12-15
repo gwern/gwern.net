@@ -1,11 +1,20 @@
 -- | Validate the publication threshold and the search capacity together.
 -- The exact Int projections preserve the version 2 snapshot and decision hash.
 module GenerateSimilar.Limits
-  ( RankingLimits, LimitsError(..), mkRankingLimits
+  ( RankingLimits, LimitsError(..), mkRankingLimits, validDistance, distanceCutoff
   , minimumCount, neighborCount, minimumInt, neighborInt
   ) where
 
 import Count (Count, countToInt, mkCount)
+
+-- Both comparisons are necessary. NaN fails the positive range test.
+validDistance :: Double -> Bool
+validDistance d = 0 <= d && d <= 2
+
+distanceCutoff :: Double -> Double
+distanceCutoff d
+  | validDistance d = d
+  | otherwise = error $ "Cosine distance cutoff must be finite and in [0,2], got " ++ show d
 
 data RankingLimits = RankingLimits !Count !Count !Int !Int
 

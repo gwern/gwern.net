@@ -401,7 +401,7 @@ import Text.Show.Pretty (ppShow)
 import System.GlobalLock as GL (lock)
 
 import Count (Count, countValue, mkCount, nextCount, one, queryLimit)
-import GenerateSimilar.Limits (RankingLimits, minimumCount)
+import GenerateSimilar.Limits (RankingLimits, minimumCount, validDistance, distanceCutoff)
 import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
 import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
 import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLink)
@@ -412,7 +412,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (isFinite, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -490,9 +490,17 @@ validateEmbeddings source es =
  where
   bad =
     [ (i, p)
-    | (i, (p, _, _, _, _)) <- zip [(0::Int)..] es
-    , T.null p
+    | (i, (p, _, _, _, xs)) <- zip [(0::Int)..] es
+    , T.null p || (not (null xs) && not (validEmbedding xs))
     ]
+
+-- Empty legacy rows are ignored by embeddings2Index. Fresh service results
+-- must be usable. Finite components alone do not rule out norm overflow.
+validEmbedding :: [Double] -> Bool
+validEmbedding = validSquaredNorm . foldl' (\acc x -> acc + x*x) 0
+
+validSquaredNorm :: Double -> Bool
+validSquaredNorm n = n > 0 && isFinite n
 
 -- called in 'app/generateSimilar.hs'
 writeEmbeddings :: Embeddings -> IO ()
@@ -663,7 +671,9 @@ oaAPIEmbed p doc = do
             Nothing -> errorT $ "Failed to read embed.sh's generated embeddings? " <>
                                "\n" <> tshow (T.length doc) <> "\n" <> doc <>
                                "\n" <> outputText mb <> "\n" <> tshow stderr
-            Just embedding -> return (modelType, embedding)
+            Just embedding
+              | validEmbedding embedding -> return (modelType, embedding)
+              | otherwise -> errorT $ "GenerateSimilar.oaAPIEmbed: invalid embedding norm for " <> p
 
 --------------------------------------------------------------------------------
 -- Exact vector index and distance primitive
@@ -736,7 +746,7 @@ embeddingQueryVector (p, _, _, model, xs) = (p, model, normalizeVector p $ VU.fr
 normalizeVector :: Path -> VU.Vector Double -> VU.Vector Double
 normalizeVector p v
   | VU.null v = error $ "GenerateSimilar.normalizeVector: empty vector for " ++ show p
-  | n2 <= 0   = error $ "GenerateSimilar.normalizeVector: zero vector for " ++ show p
+  | not (validSquaredNorm n2) = error $ "GenerateSimilar.normalizeVector: invalid squared norm " ++ show n2 ++ " for " ++ show p
   | otherwise = let !n = sqrt n2 in VU.map (/ n) v
  where
   !n2 = dotRaw v v
@@ -840,7 +850,9 @@ incrementalLookups k ix old new = lookupOne
   changed a b = if a == b then Nothing else Just a
   candidates = filter (\r -> S.member (erPath r) additions) (V.toList $ eiRows ix)
   lookupOne p (Just prev)
-    | S.notMember p affected && all ((`S.notMember` affected) . fst) prev =
+    -- A corrupt winner may have displaced a valid one. Recompute the row
+    -- instead of dropping that hit or discarding the snapshot's owner keys.
+    | S.notMember p affected && all (\(q,d) -> validDistance d && S.notMember q affected) prev =
       case rowByPath ix p of
         Nothing -> []
         Just q -> let added = mapMaybe (scoreNeighbor (not . C.blackList) q) candidates
@@ -853,7 +865,7 @@ sortNeighbors = sortBy compareNeighbor
 -- Compatibility wrapper. The old iteration limit is obsolete under exact scan.
 findN :: Forest -> Count -> Count -> Maybe Double -> Embedding -> (Path, [Path])
 findN ix k _iter cutoff e@(p1, _, _, _, _) =
-  let mx = fromMaybe C.maxDistance cutoff
+  let !mx = maybe C.maxDistance distanceCutoff cutoff
       hits = map fst $ filter ((< mx) . snd) $ lookupEmbeddingK ix k e
   in (p1, take (queryLimit C.bestNEmbeddings) $ nubOrd hits)
 
@@ -983,7 +995,7 @@ distanceOrError a b =
 -- Similar-link generation
 
 singleShotMaxDistance :: Double
-singleShotMaxDistance = 1
+singleShotMaxDistance = distanceCutoff 1
 
 -- | Generate a transient “See Also” list for anonymous HTML/text.
 --
