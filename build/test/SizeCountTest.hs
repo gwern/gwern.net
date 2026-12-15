@@ -13,7 +13,7 @@ import Text.Pandoc (Inline(Link, Str), nullAttr)
 
 import LinkArchive (calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import LinkBacklink (countSimilarLinks)
-import LinkMetadata (addRecentlyChanged, annotationSizeDB, authorLooksMangled, localSizeFile)
+import LinkMetadata (addRecentlyChanged, annotationSizeDB, authorLooksMangled, localSizeFile, titleHasTeX)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
 
 check :: String -> Bool -> IO ()
@@ -115,6 +115,10 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
                                         _                        -> False)
 
   -- 5. the author check: a '&' protected by a ZERO WIDTH SPACE is deliberate, an unprotected one is not
+  equal "TeX math in a title" True (titleHasTeX "expressions like $\\frac{\\Xi}{\\overline{\\Xi}}$.")
+  equal "two dollar amounts in a title" False (titleHasTeX "A $700 GPU and a $1,000 CPU")
+  equal "a TeX command outside math in a title" False (titleHasTeX "The \\marginnote command costs $5")
+  equal "an unclosed dollar sign in a title" False (titleHasTeX "$5 for \\Xi")
   equal "protected ampersand in an author" False (authorLooksMangled "Revive &\8203 Restore")
   equal "protected ampersand, among other authors" False (authorLooksMangled "Jane Doe, Present &\8203 Correct")
   equal "unprotected ampersand in an author" True (authorLooksMangled "Smith & Jones")

@@ -10,12 +10,12 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksMangled, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, addRecentlyChanged, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, authorLooksMangled, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, addRecentlyChanged, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
 
-import Data.Char (isPunctuation, isNumber)
+import Data.Char (isAlpha, isPunctuation, isNumber)
 import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, size, member, keysSet, Map) -- traverseWithKey, union, Map
 import qualified Data.Set as Set (fromList, member, null)
@@ -318,6 +318,9 @@ readLinkMetadataAndCheck = do
              -- NOTE: titles can validly begin/end with a forward-slash if they are, say, a subreddit. Titles also often end in colons for Twitter, where it is about an implied attached screenshot or image or retweet. And '+' ends a number of technology-related titles ('Google+', 'DC++', 'C++').
              let badTitles = filter (\(_,(t,_,_,_,_,_,_)) -> t /= "" && (T.last t `elem` C.badTitleTrailingChars || T.head t `elem` C.badTitleLeadingChars)) finalL
              unless (null badTitles) $ error $ "GTXes: Link Annotation Error: mangled title? Begins/ends in a strange character that should probably never happen a well-formed title: " ++ show badTitles
+             -- Titles are plain text/HTML, never TeX: math must already have been converted to Unicode/HTML (as `latex2unicode.py` does for Arxiv titles).
+             let texTitles = filter (\(_,(t,_,_,_,_,_,_)) -> titleHasTeX t) finalL
+             unless (null texTitles) $ error $ "GTXes: Link Annotation Error: TeX math in a title; convert it to Unicode/HTML (cf. `latex2unicode.py`): " ++ show texTitles
 
              let badKVs = filter (\(_,(_,_,_,_,kvs,_,_)) -> any (\(k,v) -> k `notElem` CM.gtxKeyValueKeyNames || k == "" || v == "") kvs) finalL
              unless (null badKVs) $ error $ "GTX: bad key-values in annotations, with unknown keys (not in the whitelist `Config.Misc.gtxKeyValueKeyNames`), or null keys/values: " ++ show badKVs
@@ -704,6 +707,13 @@ addClassPopupNot miscMetadata x = case lookup "css-extension" miscMetadata of
 -- Trailing punctuation which is part of a name is fine too: the period of an initial ("Jane D.") & the underscore of a
 -- handle ("m4r1k_", "_jackdk_"). A bracketed role is not part of a name, & is banned by the style guide (§ Authors), so
 -- "Scott DiBerardino (translator)" is flagged, by its closing bracket.
+-- Does a title contain TeX math, ie. a '$…$' span with a TeX command inside ('$\\frac{a}{b}$')? Dollar amounts ('$5 & $10') & mentions of a command outside math ('the `\\marginnote` command') do not count.
+titleHasTeX :: T.Text -> Bool
+titleHasTeX t = any hasCommand (odds (T.splitOn "$" t))
+  where odds (_:inside:rest@(_:_)) = inside : odds (drop 1 rest) -- only spans closed by a second '$'
+        odds _ = []
+        hasCommand = any (maybe False (isAlpha . fst) . T.uncons) . drop 1 . T.splitOn "\\"
+
 authorLooksMangled :: T.Text -> Bool
 authorLooksMangled a = not (T.null a) && a `notElem` CA.authorWhitelist &&
                        (anyInfixT (T.replace "&\8203" "" a) C.badAuthorSubstrings || (isPunctuation end && end `notElem` ['.', '_']))
