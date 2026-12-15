@@ -38,6 +38,10 @@
 (setq markdown-command
    "pandoc --mathjax --metadata title=markdown-preview --to=html5 --standalone --number-sections --toc --reference-links --css=https://gwern.net/static/css/default.css -f markdown+smart --template=/home/gwern/wiki/static/template/pandoc/template-html5-articleedit.html5 -V lang=en-us")
 (setq markdown-enable-math t)
+;; Gwern.net pages close their YAML front matter with Pandoc's `...', not a second `---'. Without this, markdown-mode
+;; treats everything down to the first horizontal rule as metadata, and font-lock errors out on HTML tags inside it
+;; ("Error during redisplay: (jit-lock-function …) signaled (wrong-type-argument integer-or-marker-p nil)").
+(setq markdown-use-pandoc-style-yaml-metadata t)
 (setq markdown-italic-underscore t)
 
 ;"Set up highlighting of special words for selected modes."
