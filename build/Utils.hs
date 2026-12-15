@@ -42,7 +42,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtensi
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
 import Count (Count, countValue, queryLimit)
-import Percentile (Percentile, percentileRanks)
+import Percentile (Percentile, percentileRanks, percentileValue)
 import Unique (isUniqueList)
 
 import System.Random (randomRIO)
@@ -51,65 +51,18 @@ import qualified Data.Vector as V (freeze, fromList, thaw, toList)
 
 import qualified Debug.Trace as DT (trace)
 
-import qualified Data.Map.Strict as Map (Map, delete, empty, fromList, insert, lookup, size)
+import qualified Data.Map.Strict as Map (Map, delete, empty, insert, lookup, size, (!))
 
 -- Local histograms include zero-byte files. Archives exclude them before ranking.
 calculateSizeToPercentileMap :: [Natural] -> M.Map Natural Percentile
 calculateSizeToPercentileMap = percentileRanks
 
--- | Calculates the percentile rank (0–100) for each positive integer in a list.
---   Non-positive values (< 1) are ignored.
---
---   The order of the returned percentiles corresponds to the order of the
---   original positive values in the input list.
---   Percentile is calculated as: round( (rank / (count − 1)) ⋅ 100 )
---   where 'rank' is the 0-based index in the sorted list (using the highest
---   rank for duplicate values), and 'count' is the total number of positive values.
---
---   Returns an empty list if there are no positive values.
---   Returns [100] if there is exactly one positive value.
+-- | Keep the GHCi helper's filtering, order and multiplicity.
 calculatePercentilesFromWholeNumbers :: [Int] -> [Int]
-calculatePercentilesFromWholeNumbers [] = []
-calculatePercentilesFromWholeNumbers fileSizes =
-    let -- 1. Filter out non-positive values
-        positiveSizes = filter (> 0) fileSizes
-        -- 2. Get the count of positive values
-        n = length positiveSizes
-    in case n of
-        -- 3. Handle edge cases
-        0 -> [] -- No positive values, result is empty
-        1 -> [100] -- Only one value, it's the 100th percentile by definition here
-        _ -> -- 4. Main calculation for n > 1
-            let -- a. Sort the positive values to determine ranks
-                sortedSizes = sort positiveSizes
-
-                -- b. Create pairs of (value, 0-based rank/index)
-                -- Example: [50, 100, 150, 200, 200] -> [(50,0), (100,1), (150,2), (200,3), (200,4)]
-                rankedSizes = zip sortedSizes [(0::Int)..]
-
-                -- c. Create a map from each unique value to its *highest* rank.
-                --    `Map.fromList` handles duplicates by keeping the last entry for a given key.
-                -- Example: Map.fromList [(50,0), (100,1), (150,2), (200,3), (200,4)]
-                --       -> Map { 50 => 0, 100 => 1, 150 => 2, 200 => 4 }
-                rankMap = Map.fromList rankedSizes
-
-                -- d. Pre-calculate the denominator for percentile calculation (as Double)
-                --    Using n-1 ensures the smallest value gets 0 and the largest gets 100.
-                n_minus_1 = fromIntegral (n - 1) :: Double
-
-                -- e. Function to calculate percentile for a single size using the rank map
-                calculatePerc size =
-                    -- Look up the highest rank for this size
-                    case Map.lookup size rankMap of
-                        -- This should ideally not happen if size came from positiveSizes
-                        Nothing -> error $ "Utils.calculatePercentilesFromWholeNumbers: Internal error: size " ++ show size ++ " not found in rank map."
-                        Just rank ->
-                            -- Calculate percentile: (rank / (n-1)) * 100, then round
-                            round $ (fromIntegral rank / n_minus_1) * 100.0
-
-            -- f. Map the calculation function over the *original* filtered list
-            --    to preserve the order corresponding to the input.
-            in map calculatePerc positiveSizes
+calculatePercentilesFromWholeNumbers xs =
+  let positive = filter (> 0) xs
+      ranks = percentileRanks positive
+  in map (percentileValue . (ranks Map.!)) positive
 
 safeGetFileSize :: FilePath -> IO Natural
 safeGetFileSize ""   = error "Utils.safeGetFileSize: passed empty string."

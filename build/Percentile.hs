@@ -1,6 +1,7 @@
 -- | Whole-number percentile ranks in the inclusive range 0–100.
 module Percentile (Percentile, mkPercentile, percentileValue, percentileRanks) where
 
+import Data.Ratio ((%))
 import Data.List (sort)
 import qualified Data.Map.Strict as M (Map, empty, fromList, map, singleton)
 
@@ -19,13 +20,13 @@ mkPercentile n
 percentileValue :: Percentile -> Int
 percentileValue (Percentile n) = n
 
--- | Ties take the highest zero-based rank. Only ranks enter the floating-point
--- calculation. With two or more observations each rank lies in [0, n-1].
+-- | Ties take the highest zero-based rank. Round exact halves to even,
+-- including cases such as 23/40, where Double would round 57.5 down to 57.
 percentileRanks :: Ord a => [a] -> M.Map a Percentile
 percentileRanks [] = M.empty
 percentileRanks [x] = M.singleton x (Percentile 100)
 percentileRanks xs =
   let ranks = M.fromList $ zip (sort xs) [(0 :: Int)..]
-      denominator = fromIntegral (length xs - 1) :: Double
-      percentile rank = Percentile $ round (fromIntegral rank / denominator * 100)
+      denominator = toInteger (length xs - 1)
+      percentile rank = Percentile $ round ((100 * toInteger rank) % denominator)
   in M.map percentile ranks

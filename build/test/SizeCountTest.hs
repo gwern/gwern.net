@@ -23,7 +23,7 @@ import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePe
 import LinkBacklink (countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksMangled, localSizeFile, titleHasTeX)
 import Percentile (mkPercentile, percentileValue)
-import Utils (calculateSizeToPercentileMap)
+import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
 
 check :: String -> Bool -> IO ()
@@ -148,6 +148,10 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "highest rank for ties" [(50,0),(100,67),(150,100)] (ranks [100,50,150,100])
   equal "all tied" [(0,100)] (ranks [0,0,0])
   equal "round half to even" [0,12,25,38,50,62,75,88,100] (map snd $ ranks [0..8])
+  equal "exact half above an odd integer" (Just 58) (lookup 23 $ ranks [0..40])
+  equal "exact half above an even integer" (Just 62) (lookup 25 $ ranks [0..40])
+  equal "legacy helper skips nonpositive values and keeps ties in input order"
+        [100,0,67,67] (calculatePercentilesFromWholeNumbers [4,0,1,2,-1,2])
   equal "unbounded sizes" [(b,0),(b+1,50),(huge,100)] (ranks [huge,b+1,b])
   Just top <- return $ mkPercentile 100
   let sdb = M.insert "/huge" (huge,top) small
