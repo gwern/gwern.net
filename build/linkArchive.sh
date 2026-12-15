@@ -202,7 +202,7 @@ else
                 # NOTE: we must specify '--network="host"' to Docker, so that the Single-file app running inside Docker (which is its own private network namespace) can 'see' the local Nitter instance (running normally) for making Twitter snapshots; if we forget to do this, we get unhelpful 'connection error' messages like "$ docker run singlefile http://localhost:8081/novelaiofficial/status/1723601550927356343 → net::ERR_CONNECTION_REFUSED at http://localhost:8081/novelaiofficial/status/1723601550927356343"
                 timeout --kill-after=30s 200s \
                         nice --adjustment=19 \
-                        docker run --cpus 0.5 --network="host" --stop-timeout=15 \
+                        docker run --rm --cpus 0.5 --network="host" --stop-timeout=15 \
                         --volume "$PWD/static/build/linkArchive-killsticky.js:/linkArchive-killsticky.js:ro" \
                         singlefile "$URL" --compress-CSS \
                         --block-scripts "$REMOVE_SCRIPTS" --block-videos false --block-audios false \
