@@ -42,14 +42,16 @@ module Metadata.Author where
 import Control.Concurrent (forkIO)
 import Control.Monad (filterM, void, unless)
 import Data.Char (isLetter, toUpper)
-import Data.List (intersperse, sortOn)
+import Data.List (intersperse, sort, sortOn)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map.Strict as M (lookup, map, fromList, toList, unionWithKey, Map)
+import qualified Data.Map.Strict as M (lookup, fromListWith, fromList, toList, unionWithKey, Map)
 import qualified Data.Text.IO as TIO (putStrLn)
 import qualified Data.Text as T (find, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, words, Text, append)
 import Data.Maybe (isJust, isNothing, fromMaybe)
+import Numeric.Natural (Natural)
 import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pandoc(Pandoc), Block(Para), nullMeta)
 
+import Count (Count, mkMachineCount, queryLimit)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata)
 import Utils (urlEncodeT, runShellEnv, runShell, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
@@ -242,9 +244,10 @@ linkify aut -- skip anything which might be HTML:
         aut' = T.takeWhile (/= '#') aut -- author disambiguation is done by appending an anchor-style disambig like '#foo'; once we have done the lookup, we no longer need it and delete it for display
 
 authorPrioritize :: [T.Text] -> [(Int,T.Text)]
-authorPrioritize auts = reverse $ frequency $ map fst $
-  filter (\(_,b) -> isNothing b) $ map (\a -> (a, M.lookup a CA.authorLinkDB)) $
-  filter (`notElem` CA.authorLinkBlacklist) auts
+authorPrioritize = reverse . frequency . filter authorNeedsLink
+
+authorNeedsLink :: T.Text -> Bool
+authorNeedsLink a = not (T.null a) && a `notElem` CA.authorLinkBlacklist && isNothing (M.lookup a CA.authorLinkDB)
 
 -- Compile a list of all authors, and calculate a weighted frequency list for them.
 -- We weight authors by: # of annotations × # of backlinks (of each annotation).
@@ -255,15 +258,26 @@ authorPrioritize auts = reverse $ frequency $ map fst $
 -- so it exposes the full set of backlinks).
 -- Then open a set of search queries in a web browser to help define
 -- the bio link of the ones without bio links.
-authorBrowseTopN :: Metadata -> Int -> IO ()
-authorBrowseTopN md n = do let mdl = M.toList md
-                           bldb <- BL.readBacklinksDB
-                           let bldbN = M.map (length . concatMap snd) bldb
-                           let urlAuthorList = concatMap (\(u,(_,aut,_,_,_,_,_)) -> zip (repeat u) (if T.null aut then [] else T.splitOn ", " aut)) mdl
-                           let weightedList = map (\(u,a) -> (u, a, 1 + fromMaybe 0 (M.lookup u bldbN))) urlAuthorList
-                           let unweightedList = concatMap (\(_,a,n') -> replicate n' a) weightedList
-                           let authorsTop = take n $ map snd $ authorPrioritize unweightedList
-                           authorBrowseSearchEngines authorsTop
+authorBrowseTopN :: Metadata -> Integer -> IO ()
+authorBrowseTopN md n = case mkMachineCount n of
+  Nothing -> error $ "authorBrowseTopN: expected a positive Int, got " ++ show n
+  Just quota -> do
+    backlinks <- BL.readBacklinksDB
+    case authorsToBrowse quota md backlinks of
+      [] -> printGreen "No eligible authors to browse."
+      authors -> authorBrowseSearchEngines authors
+
+-- Sum weights directly, preserving the old descending (frequency, name) order.
+authorsToBrowse :: Count -> Metadata -> BL.Backlinks -> [T.Text]
+authorsToBrowse quota md backlinks =
+  take (queryLimit quota) $ map snd $ reverse $ sort
+    [(weight, author) | (author, weight) <- M.toList totals, authorNeedsLink author]
+ where
+  totals :: M.Map T.Text Natural
+  totals = M.fromListWith (+)
+    [(author, weight) | (url, (_,names,_,_,_,_,_)) <- M.toList md
+                      , let weight = 1 + sum [fromIntegral (length xs) | (_,xs) <- fromMaybe [] (M.lookup url backlinks)]
+                      , author <- T.splitOn ", " names]
 
 -- search for an author in various search engines to conveniently define a URL for an author:
 -- generally, we want the WP article first, then a GS profile is often second-best, and if we can't find anything there, something in the wild west of the general Internet may be the only option.

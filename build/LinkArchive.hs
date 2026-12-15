@@ -117,7 +117,7 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless)
 import Data.Either (isLeft)
@@ -144,6 +144,7 @@ import System.Directory (doesFileExist, makeAbsolute)
 import Control.Concurrent.Async (mapConcurrently)
 import qualified Control.Monad.Parallel as Par (mapM)
 
+import Count (Count, mkMachineCount, queryLimit)
 import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetadata, Path, SizeDB)
 import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg))
 
@@ -294,10 +295,13 @@ testLinkRewritesHTML = do
 
 -- archive the first _n_ links which are due, and all pending 'cheap' archives.
 -- Can be scripted like `$ cd ~/wiki/ && ghci -istatic/build/ ./static/build/LinkArchive.hs -e 'manualArchive 10'`
-manualArchive :: Int -> IO ()
-manualArchive n | n < 1 = error $ "manualArchive called with no work to do (𝑛 = " ++ show n ++ "); this was probably a mistake?"
-                | otherwise =
- do
+manualArchive :: Integer -> IO ()
+manualArchive n = case mkMachineCount n of
+  Nothing -> error $ "manualArchive: expected a positive Int, got " ++ show n
+  Just quota -> archiveDue quota
+
+archiveDue :: Count -> IO ()
+archiveDue quota = do
   adb <- readArchiveMetadataAndCheck
   today <- CM.todayDay
 
@@ -305,10 +309,8 @@ manualArchive n | n < 1 = error $ "manualArchive called with no work to do (𝑛
   print $ "All pending URLs: " ++ show (M.size adbPendingAll)
   let adbPending = M.filter (archiveItemDue today) adbPendingAll
   let itemsWithDates = [(url, date) | (url, Left date) <- M.toList adbPending]
-  let cheapItems = filter (\(u,_) -> C.isCheapArchive u) itemsWithDates
-
+  let (cheapItems, sortedItems) = archiveSelections quota itemsWithDates
   unless (null cheapItems) $ putStrLn ("Cheap: " ++ show cheapItems)
-  let sortedItems = take n $ Data.List.sortOn snd itemsWithDates
   unless (null sortedItems) $ putStrLn ("n due: " ++ show sortedItems)
 
   let urlsToArchive = nubOrd $ map fst $ cheapItems ++ sortedItems
@@ -316,6 +318,11 @@ manualArchive n | n < 1 = error $ "manualArchive called with no work to do (𝑛
 
   let adb' = M.union (M.fromList $ zip urlsToArchive adbExecuted) adb
   writeArchiveMetadata adb'
+
+-- Include all cheap items and the oldest N due items. They can overlap.
+archiveSelections :: Count -> [(Path, Integer)] -> ([(Path, Integer)], [(Path, Integer)])
+archiveSelections quota items =
+  (filter (C.isCheapArchive . fst) items, take (queryLimit quota) $ sortOn snd items)
 
 archiveItemDue :: Integer -> ArchiveMetadataItem -> Bool
 archiveItemDue _    (Right _)        = False -- already been tried

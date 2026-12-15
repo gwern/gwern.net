@@ -4,14 +4,17 @@ module Main (main) where
 import Control.Exception (ErrorCall, evaluate, try)
 import Control.Monad (forM_, unless)
 import Data.Either (isLeft)
-import Data.Maybe (fromMaybe)
+import qualified Data.Map.Strict as M
+import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Text as T (Text)
 import Text.Pandoc (Block(BlockQuote, Div, HorizontalRule), Pandoc(Pandoc), nullMeta)
 
 import Config.Typography (cycleCount)
-import Count (Count, countValue, mkCount, one)
+import Count (Count, countValue, mkCount, mkMachineCount, one)
 import GTX (metadataChunkSize, parChunksDeep)
 import Typography (rulersCycle)
+import LinkArchive (archiveSelections)
+import Metadata.Author (authorsToBrowse)
 import Utils (truncateString)
 
 check :: String -> Bool -> IO ()
@@ -22,6 +25,23 @@ positive n = fromMaybe (error "invalid positive length fixture") (mkCount n)
 
 main :: IO ()
 main = do
+  let bound = toInteger (maxBound :: Int)
+  forM_ [-1,0,bound+1,2*bound+3] $ \n ->
+    check "invalid manual quota" (isNothing $ mkMachineCount n)
+  forM_ [1,bound] $ \n -> check "exact manual quota" ((countValue <$> mkMachineCount n) == Just (fromInteger n))
+  let cheap = ("https://example.org/first.pdf", 1)
+      extra = ("https://example.org/third.pdf", 3)
+      second = ("https://example.org/second", 2)
+  check "all cheap items plus the oldest due items, including overlap" $
+    archiveSelections (positive 2) [extra, second, cheap] == ([extra, cheap], [cheap, second])
+  let entry names = ("", names, "", "", [], [], "")
+      md = M.fromList [("/a", entry "Fixture A, Fixture B"), ("/b", entry "Fixture A"), ("/c", entry "Fixture C")]
+      links = M.singleton "/c" [("/c", ["/x", "/y"])]
+  check "empty author pool" (null $ authorsToBrowse one M.empty M.empty)
+  check "weighted authors" (authorsToBrowse one md links == ["Fixture C"])
+  check "short list and descending ties" $
+    authorsToBrowse (positive 5) md M.empty == ["Fixture A","Fixture C","Fixture B"]
+
   let huge = positive (2^(1024 :: Int))
       rows = [1..513 :: Int]
   check "metadata chunk size" (countValue metadataChunkSize == 256)

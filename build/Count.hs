@@ -1,6 +1,6 @@
 -- | Positive, unbounded counts. The constructor and arithmetic which could
 -- produce zero are deliberately unavailable to callers.
-module Count (Count, mkCount, countValue, one, nextCount, countToInt, queryLimit) where
+module Count (Count, mkCount, mkMachineCount, countValue, one, nextCount, countToInt, queryLimit) where
 
 import Numeric.Natural (Natural)
 
@@ -10,6 +10,12 @@ mkCount :: Integer -> Maybe Count
 mkCount n
   | n > 0     = Just (Count (fromInteger n))
   | otherwise = Nothing
+
+-- | For requests that must fit exactly, especially before starting IO.
+mkMachineCount :: Integer -> Maybe Count
+mkMachineCount n = do
+  c <- mkCount n
+  c <$ countToInt c
 
 countValue :: Count -> Natural
 countValue (Count n) = n
