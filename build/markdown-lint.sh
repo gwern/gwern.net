@@ -102,7 +102,7 @@ do
 
         ## reused later as well:
         HTML=$(mktemp  --suffix=".html")
-        cat "$PAGE" | pandoc --metadata lang=en --metadata title="Test" --mathml --to=html5 --standalone --number-sections --toc --reference-links --css=https://gwern.net/static/css/default.css --from=markdown+smart --template=/home/gwern/bin/bin/pandoc-template-html5-articleedit.html5 - --output="$HTML"
+        cat "$PAGE" | pandoc --metadata lang=en --metadata title="Test" --mathml --to=html5 --standalone --number-sections --toc --reference-links --css=https://gwern.net/static/css/default.css --from=markdown+smart --template=/home/gwern/wiki/static/template/pandoc/template-html5-articleedit.html5 - --output="$HTML"
 
         λ() {  COLLAPSED=$(cat "$HTML" | grep --extended-regexp --after-context=3 '<h[0-7] class="collapse"')
                COLLAPSED_SECTION_COUNT=$(echo "$COLLAPSED" | grep --extended-regexp '<h[0-7] class="collapse"' | wc --lines)
