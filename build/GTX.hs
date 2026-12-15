@@ -128,7 +128,7 @@ import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
 import Utils (errorT, tshowPretty, tshow, sed, trimNbsp, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
 import LinkID (isValidID)
-import Count (Count, mkCount, queryLimit)
+import Count (Count, chunksOfCount, positiveSetting)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
 -- Keep parseGTX as the raw format parser.
@@ -146,17 +146,15 @@ readGTXFast = readGTX
 
 -- Use the same chunk size for reading, checking and dumping metadata.
 metadataChunkSize :: Count
-metadataChunkSize = fromMaybe (error "GTX.metadataChunkSize must be positive") (mkCount 256)
+metadataChunkSize = positiveSetting "metadataChunkSize" 256
 
 -- Evaluate a list to normal form in parallel, in chunks of _n_: every chunk is sparked up front, and whichever chunks no spare
 -- core picked up are evaluated by the consumer as it reaches them. This is `withStrategy (parListChunk n rdeepseq)` of the
 -- `parallel` package, written out with `base` & `deepseq` so that this module (& so nearly every test and `ghci -e` one-liner)
 -- loads in a bare `ghc`, where `parallel` is a hidden package.
 parChunksDeep :: NFData a => Count -> [a] -> [a]
-parChunksDeep chunkSize = concat . sparkAll . chunks
-  where n = queryLimit chunkSize
-        chunks [] = []
-        chunks xs = let (a,b) = splitAt n xs in a : chunks b
+parChunksDeep chunkSize = concat . sparkAll . chunksOfCount chunkSize
+  where
         sparkAll []     = []
         sparkAll (c:cs) = let c'  = force c
                               cs' = sparkAll cs

@@ -43,6 +43,7 @@ import LinkMetadata (annotationSizeDB, readLinkMetadataSlow, writeAnnotationFrag
 import LinkMetadataTypes (SizeDB, markdownRoute)
 import Page (postCtx, pandocTransform, validateYAMLMetadata, imgUrls, woptions)
 import Test (testAll)
+import Count (chunksOfCount, positiveSetting)
 import Utils (markdownExtensions, printGreen, getMostRecentlyModifiedDir)
 
 
@@ -206,14 +207,11 @@ staticBulk = do printGreen "Linking /doc/www/ & copying /metadata/annotation/ in
                       files <- map (dir </>) <$> getRecursiveContents ignore dir
                       let destination = (destinationDirectory defaultConfiguration </>)
                       mapM_ (createDirectoryIfMissing True . destination) (nubOrd (map takeDirectory files))
-                      Par.mapM_ (mapM_ (\f -> install f (destination f))) (chunksOf 4096 files)
+                      Par.mapM_ (mapM_ (\f -> install f (destination f))) (chunksOfCount (positiveSetting "file batch size" 4096) files)
                     replacing action src dst = do removeFile dst `catchIOError` const (return ()) -- (a fragment new in this build is already there)
                                                   action src dst
                 place (replacing (\src dst -> createFileLink (C.root ++ ("." </> src)) dst)) "doc/www"
                 place (replacing copyFileWithMetadata) "metadata/annotation"
-  where chunksOf :: Int -> [a] -> [[a]]
-        chunksOf _ [] = []
-        chunksOf n xs = let (a,b) = splitAt n xs in a : chunksOf n b
 
 --------------------------------------------------------------------------------
 -- Efficient symlink static file compilation

@@ -1,6 +1,6 @@
 -- | Positive, unbounded counts. The constructor and arithmetic which could
 -- produce zero are deliberately unavailable to callers.
-module Count (Count, mkCount, mkMachineCount, countValue, one, nextCount, countToInt, queryLimit, naturalLimit) where
+module Count (Count, mkCount, mkMachineCount, countValue, one, nextCount, countToInt, queryLimit, naturalLimit, positiveSetting, chunksOfCount) where
 
 import Numeric.Natural (Natural)
 
@@ -40,3 +40,17 @@ queryLimit = naturalLimit . countValue
 -- | Like queryLimit, for collections where a zero limit is meaningful.
 naturalLimit :: Natural -> Int
 naturalLimit n = fromIntegral (min n (fromIntegral (maxBound :: Int)))
+
+-- | Validate fixed settings once, before using a machine-sized library API.
+positiveSetting :: String -> Integer -> Count
+positiveSetting name n
+  | Just c <- mkMachineCount n = c
+  | otherwise = error $ name ++ " must be a positive Int, got " ++ show n
+
+-- | A nonempty input always advances, including for a very large Count.
+chunksOfCount :: Count -> [a] -> [[a]]
+chunksOfCount width = go
+ where
+  n = queryLimit width
+  go [] = []
+  go xs = let (a,b) = splitAt n xs in a : go b

@@ -7,7 +7,7 @@ module Config.GenerateSimilar
 import qualified Data.Text as T (Text, isPrefixOf, isSuffixOf)
 import Numeric.Natural (Natural)
 
-import Count (Count, countToInt, mkCount)
+import Count (Count, positiveSetting)
 import GenerateSimilar.Limits (RankingLimits, distanceCutoff, minimumCount, mkRankingLimits, neighborCount)
 
 -- testing: Test.testConfigs forces all checked settings. Zero pauses embedding
@@ -27,12 +27,6 @@ rankingLimits = either (error . show) id (mkRankingLimits 3 20)
 minimumSuggestions, bestNEmbeddings :: Count
 minimumSuggestions = minimumCount rankingLimits
 bestNEmbeddings = neighborCount rankingLimits
-
--- Check the source Integer before passing any setting to a machine-sized API.
-positiveSetting :: String -> Integer -> Count
-positiveSetting name n
-  | Just c <- mkCount n, Just _ <- countToInt c = c
-  | otherwise = error $ name ++ " must be a positive Int, got " ++ show n
 
 -- how long is too long? OA guesstimates 1 BPE = 4 characters on average (<https://platform.openai.com/tokenizer>), so text-embedding-ada-002's 8,191 BPEs ~ 32,764 characters. If a call fails, the shell script will truncate the input and retry until it works so we don't need to set the upper limit too low.
 maximumLength :: Count

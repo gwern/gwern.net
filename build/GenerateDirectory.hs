@@ -15,7 +15,6 @@ import Control.Monad (filterM, void, unless, when)
 import qualified Control.Monad.Parallel as Par (mapM_)
 import Data.List (dropWhileEnd, elemIndex, isPrefixOf, isInfixOf, partition, sort)
 import Data.Containers.ListUtils (nubOrd)
-import Data.List.Split (chunksOf)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
 import Data.Maybe (fromJust, fromMaybe)
 import qualified Data.Text as T (tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, concat, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
@@ -27,7 +26,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExten
                     Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc))
 import Text.Pandoc.Walk (walk)
 
-import Count (countValue, naturalLimit)
+import Count (chunksOfCount, countValue, naturalLimit, positiveSetting)
 import LinkArchive (readArchiveMetadata, ArchiveMetadata)
 import LinkID (authorsToCite)
 import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
@@ -65,8 +64,8 @@ main = do C.cd
             generateDirectory True am meta M.empty M.empty [] ["doc/", "doc/newest/", "/"] "doc/newest/"
           -- /blog/, for off-site writings which get generated Markdown file stubs to transclude their annotation, is unique enough that we won't try to make the regular generateDirectory cover that case too; see Blog.hs
 
-          let directoryParallelism = 10
-          let dirChunks = chunksOf directoryParallelism dirs'
+          let directoryParallelism = positiveSetting "directoryParallelism" 10
+          let dirChunks = chunksOfCount directoryParallelism dirs'
 
           -- Run bounded parallel batches: at most 'directoryParallelism' directories at once.
           unless (fast || null dirs') $ do

@@ -3,7 +3,7 @@
 
 module Metadata.Format where
 
-import Data.List (intercalate, partition, sortOn, unfoldr)
+import Data.List (intercalate, partition, sortOn)
 import Data.Maybe (fromMaybe)
 import Data.Char (isAlphaNum, isSpace)
 import qualified Data.Text as T (span, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
@@ -12,6 +12,7 @@ import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
 
+import Count (chunksOfCount, positiveSetting)
 import Cycle (testInfixRewriteLoops)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import Utils (isFinite, errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, delete)
@@ -84,10 +85,7 @@ printDouble precision x
         | otherwise = addCommasToIntPart str
 
     addCommasToIntPart :: String -> String
-    addCommasToIntPart = reverse . intercalate "," . chunksOf 3 . reverse
-
-    chunksOf :: Int -> [a] -> [[a]]
-    chunksOf n = takeWhile (not . null) . unfoldr (Just . splitAt n)
+    addCommasToIntPart = reverse . intercalate "," . chunksOfCount (positiveSetting "digit group width" 3) . reverse
 
 printDoubleTestSuite :: [(Double, Natural, T.Text, T.Text)]
 printDoubleTestSuite = filter (\(_,_,expected,actual) -> expected /= actual) $ map (\(n,prec,s) -> (n,prec,s, printDouble prec n )) C.printDoubleTests

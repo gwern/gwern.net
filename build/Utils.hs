@@ -41,7 +41,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtensi
                     writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
-import Count (Count, countValue, queryLimit)
+import Count (Count, chunksOfCount, countValue, positiveSetting, queryLimit)
 import Percentile (Percentile, percentileRanks, percentileValue)
 import Unique (isUniqueList)
 
@@ -724,14 +724,11 @@ compileRegexCached pat = do
 -- leaves the string as it is, so the next rule sees the same string & does likewise, etc. That is 1 scan of the string per
 -- group instead of 1 per rule (the 17 author-cleanup patterns were ~20% of `checkMetadata`).
 sedMany :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
-sedMany regexps = let groups = map (\g -> (sedGroupMatches g, map (uncurry sed) g)) (groupsOf 24 (isUniqueList regexps))
+sedMany regexps = let groups = map (\g -> (sedGroupMatches g, map (uncurry sed) g)) (chunksOfCount (positiveSetting "regex group size" 24) (isUniqueList regexps))
                       -- every rule is compiled the first time the list is used, so that a broken rule aborts then & there
                       -- (see `sed`), rather than whenever, if ever, some string gets as far as its group:
                       valid  = foldr seq () (concatMap snd groups)
                   in \s -> valid `seq` foldr (\(mayMatch, fs) s' -> if mayMatch s' then foldr ($) s' fs else s') s groups
-  where groupsOf :: Int -> [a] -> [[a]]
-        groupsOf _ [] = []
-        groupsOf n xs = let (a,b) = splitAt n xs in a : groupsOf n b
 
 -- `sedMany` without the skipping of groups of rules: every rule is run on every string. The reference for tests.
 sedManyUngrouped :: [(T.Text,T.Text)] -> (T.Text -> T.Text)

@@ -10,7 +10,7 @@ import qualified Data.Text as T (Text)
 import Text.Pandoc (Block(BlockQuote, Div, HorizontalRule), Pandoc(Pandoc), nullMeta)
 
 import Config.Typography (cycleCount)
-import Count (Count, countValue, mkCount, mkMachineCount, one)
+import Count (Count, chunksOfCount, countValue, mkCount, mkMachineCount, one)
 import GTX (metadataChunkSize, parChunksDeep)
 import Typography (rulersCycle)
 import LinkArchive (archiveSelections)
@@ -44,6 +44,9 @@ main = do
 
   let huge = positive (2^(1024 :: Int))
       rows = [1..513 :: Int]
+  check "last partial group" (chunksOfCount (positive 2) (take 5 rows) == [[1,2],[3,4],[5]])
+  check "huge width" (chunksOfCount huge rows == [rows])
+  check "no empty groups" (null $ chunksOfCount one ([] :: [Int]))
   check "metadata chunk size" (countValue metadataChunkSize == 256)
   forM_ [one, positive 2, metadataChunkSize, huge] $ \n -> do
     check "empty chunks" (null $ parChunksDeep n ([] :: [Int]))
