@@ -24,9 +24,11 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
 import Data.List (groupBy, sort, sortBy, (\\))
 import Network.URI (isURIReference)
+import Numeric.Natural (Natural)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
 import System.FilePath (takeFileName)
 import System.IO (hPutStrLn, stderr)
+import System.IO.Error (isDoesNotExistError, tryIOError)
 import Text.Pandoc (Inline(Link, Span),
                     writeHtml5String, runPure,
                     nullAttr, nullMeta, Attr, Target,
@@ -633,18 +635,29 @@ addID md maybeMetadataItem inline = case inline of
             show inlineBad ++
             "; This should never happen."
 
--- the prefetch JS defaults to assuming all URLs can be prefetched; however, for local large-files or files that can't be viewed in-browser and so there's little point in prefetching them, we want to explicitly disable them by adding a '.prefetch-not' class:
+-- Unlike the size histogram, prefetch must distinguish a missing file from
+-- an empty one. Handle disappearance at the stat itself, including during a build.
+localFileSize :: Path -> IO (Maybe Natural)
+localFileSize url = do
+  let path = T.unpack $ T.takeWhile (/='#') $ T.drop 1 url -- OK: a file
+  result <- tryIOError (getFileSize path)
+  case result of
+    Left err | not (isDoesNotExistError err) -> ioError err
+    Right n | n >= 0 -> return (Just (fromInteger n))
+    _ -> return Nothing
+
+-- The JS prefetches by default. Opt out for missing, large or unviewable local files.
 addCanPrefetch :: Inline -> IO Inline
 addCanPrefetch x@(Link (_,classes,_) _ (f,_))
  | "prefetch" `elem` classes || "prefetch-not" `elem` classes = return x
  | not (isLocal f) = return x
  | "/metadata/" `T.isPrefixOf` f = return x
- | isLocal f && not (isFileViewable f) = return $ addClass "prefetch-not" x
- | otherwise = do size <- getFileSize $ takeWhile (/='#') $ tail f'
-                  if size < C.maxPrefetchBytes then return x else
-                    -- >10MB seems a bit too much to spend speculatively, even these days
-                    return $ addClass "prefetch-not" x
-  where f' = T.unpack f -- OK: a file
+ | not (isFileViewable f) = return $ addClass "prefetch-not" x
+ | otherwise = do
+    size <- localFileSize f
+    case size of
+      Just n | toInteger n < C.maxPrefetchBytes -> return x
+      _ -> return $ addClass "prefetch-not" x
 addCanPrefetch x = return x
 
 -- addHasAnnotation :: MetadataItem -> Inline -> Inline
@@ -835,9 +848,11 @@ generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFile
    f'     = unsafePerformIO $ localizeLinkURL am f
    localP = isLocal f'
    liveP  = alreadyLive $ linkLiveString f' -- for web pages which are link-live capable, we wish to file-transclude them; this is handled by annotations as usual, but for annotation-less URLs we have the same problem as we do for annotation-less local-file media - #Miscellaneous tag-directories get shafted. So we check for link-live here and force a fallback for links which are live but annotation-less.
-   fileSizeMB       = if not localP then 0 else
-                        round (fromIntegral (unsafePerformIO $ getFileSize $ T.unpack $ T.takeWhile (/='#') $ T.tail f') / (1000000::Double)) :: Int -- OK: a file
-   fileSizeMBString = if fileSizeMB < CM.minFileSizeWarning then "" else tshow fileSizeMB <> "MB"
+   fileSizeMBString
+     | localP, Just bytes <- unsafePerformIO (localFileSize f')
+     , let mb = round (fromIntegral bytes / (1000000 :: Double))
+     , mb >= CM.minFileSizeWarning = tshow mb <> "MB"
+     | otherwise = ""
    fileTypeDescription | C.youtubeWatchPrefix `T.isPrefixOf` f = "YouTube video"
                        | C.twitterHostPrefix `T.isPrefixOf` f && C.twitterStatusInfix `T.isInfixOf` f = "Tweet"
                        | otherwise = CM.fileExtensionToEnglish $ pathExtension f'

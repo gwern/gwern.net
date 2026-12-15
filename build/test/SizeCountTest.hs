@@ -9,12 +9,15 @@ import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Numeric.Natural (Natural)
 import System.Directory (createDirectoryIfMissing, setCurrentDirectory)
+import System.IO (IOMode(WriteMode), hSetFileSize, withBinaryFile)
 import System.IO.Temp (withSystemTempDirectory)
 import Text.Pandoc (Inline(Link, Space, Span, Str), nullAttr)
+import Text.Pandoc.Shared (stringify)
 
+import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import LinkBacklink (countSimilarLinks)
-import LinkMetadata (addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, authorLooksMangled, localSizeFile, titleHasTeX)
+import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksMangled, localSizeFile, titleHasTeX)
 import Utils (calculateSizeToPercentileMap)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
 
@@ -102,6 +105,18 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   small <- annotationSizeDB (M.fromList [(u,item) | u <- documents]) M.empty
   equal "independent local histograms include ties at zero"
         [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (small M.!) documents)
+
+  -- A missing PDF still gets an annotation. Both prefetch and its caption inspect the file.
+  let pdf u classes = Link ("id", classes, []) [Str "Paper"] (u, "Title")
+      missing = pdf "/missing.pdf"
+  equal "missing PDF disables automatic prefetch" (missing ["prefetch-not"]) =<< addCanPrefetch (missing [])
+  equal "explicit prefetch wins" (missing ["prefetch"]) =<< addCanPrefetch (missing ["prefetch"])
+  equal "empty PDF is present" (pdf "/empty.pdf" []) =<< addCanPrefetch (pdf "/empty.pdf" [])
+  equal "small PDF is prefetchable" (pdf "/one.pdf" []) =<< addCanPrefetch (pdf "/one.pdf" [])
+  withBinaryFile "limit.pdf" WriteMode (`hSetFileSize` maxPrefetchBytes)
+  equal "PDF at prefetch limit" (pdf "/limit.pdf" ["prefetch-not"]) =<< addCanPrefetch (pdf "/limit.pdf" [])
+  check "missing PDF caption omits the size" $
+    "View PDF:" `T.isPrefixOf` stringify (generateFileTransclusionBlock M.empty ("/missing.pdf", item))
 
   let b = fromIntegral (maxBound :: Int) :: Natural
       huge = 2^(1024 :: Int)
