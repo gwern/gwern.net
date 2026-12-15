@@ -9,6 +9,7 @@ License: CC-0
 module Config.LinkMetadata where
 
 import Data.Maybe (fromMaybe)
+import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
 import qualified Data.Map.Strict as M (lookup, singleton)
 import Text.Pandoc (Format(..), Block(Div, Para), Inline(Link, Str, Code, Strong, RawInline))
@@ -23,14 +24,17 @@ maxPrefetchBytes :: Integer
 maxPrefetchBytes = 10000000
 
 -- magic numbers for 'scoring the quality of an annotation', used in 'LM.writeAnnotationFragments'
-partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength :: Int
+partialAnnotationIgnoredTagCount, annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength :: Int
 -- Even one tag needs a fragment: directory annotation transclusions cannot display tags from tooltips.
 partialAnnotationIgnoredTagCount = 0
-partialAnnotationBacklinkThreshold = 1
-partialAnnotationSimilarThreshold = 6
 annotationURLWarningLength = 270 -- past a certain length, we can no longer write out full URL → filenames, which causes weird glitches like repeatedly trying to write out '/metadata/annotation/similars/foo...html'; these rare absurdly long URLs must be localized or a URL-shortener used or something.
 annotationURLPreviewLength = 247
 missingTitleAbstractMinLength = 100
+
+-- A count must strictly exceed its threshold to justify a fragment.
+partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold :: Natural
+partialAnnotationBacklinkThreshold = 1
+partialAnnotationSimilarThreshold = 6
 
 -- a date too many years in the future is suspicious:
 futureYearSlack :: Int

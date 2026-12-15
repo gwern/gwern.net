@@ -121,7 +121,7 @@ testCapacityChanges = withSystemTempDirectory "gwern-similar-limits" $ \tmp -> w
     check "snapshot header" (v == 2 && capacity == neighborInt pair)
     check "raw winners" (hits == [(p,0) | p <- take n (sort $ tail ps)])
     check "decision stamp" (T.length stamp == 65 && T.last stamp == if publish then '+' else '-')
-    check "publication count" ((countSimilarLinks . TE.decodeUtf8 <$> html) == if publish then Just n else Nothing)
+    check "publication count" ((countSimilarLinks . TE.decodeUtf8 <$> html) == if publish then Just (fromIntegral n) else Nothing)
     mapM_ (\f -> setModificationTime f (posixSecondsToUTCTime 1600000000)) files
     times <- mapM getModificationTime files
     warm <- run False

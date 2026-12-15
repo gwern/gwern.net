@@ -33,6 +33,7 @@ import System.Posix.Files (setFileMode)
 import System.IO.Temp (withTempFile)
 import qualified Data.Set as S
 import Network.HTTP (urlEncode)
+import Numeric.Natural (Natural)
 import System.Directory (doesFileExist, renameFile, copyPermissions)
 
 import Utils (readMaybeT)
@@ -126,13 +127,13 @@ getLinkBibLinkCheck    = getXLinkExists "link-bibliography"
 getSimilarLinkCheck    = getXLinkExists "similar"
 
 -- avoid use of backlinks/similar-links database for one-off convenience (use the database for global searches, of course) and just quickly grep the on-disk snippet:
-getBackLinkCount :: Path -> IO Int
+getBackLinkCount :: Path -> IO Natural
 getBackLinkCount "" = return 0
 getBackLinkCount p = do (file,_) <- getBackLinkCheck p
                         if null file then return 0 else do
                           fileContents <- TIO.readFile file
-                          return $ T.count "[backlink context]" fileContents -- WARNING: cannot count '.backlink-not' because not necessarily 1:1 with the bl count
-getSimilarLinkCount :: Path -> IO Int
+                          return $ fromIntegral $ T.count "[backlink context]" fileContents -- WARNING: cannot count '.backlink-not' because not necessarily 1:1 with the bl count
+getSimilarLinkCount :: Path -> IO Natural
 getSimilarLinkCount "" = return 0
 getSimilarLinkCount p = do (file,_) <- getSimilarLinkCheck p
                            if null file then return 0 else do
@@ -145,8 +146,8 @@ getSimilarLinkCount p = do (file,_) <- getSimilarLinkCheck p
 -- Only the `<a …>` tags are handed to the HTML parser, since this runs for every annotation written & parsing each whole
 -- fragment is far slower than the old substring count. (This relies on the fragments being serialized by Pandoc, which escapes
 -- a `<` inside an attribute; a raw one would cut that tag short.)
-countSimilarLinks :: T.Text -> Int
-countSimilarLinks html = length [ () | chunk <- drop 1 (T.splitOn "<" html)
+countSimilarLinks :: T.Text -> Natural
+countSimilarLinks html = fromIntegral $ length [ () | chunk <- drop 1 (T.splitOn "<" html)
                                      , T.take 1 chunk `elem` ["a", "A"], T.all isSpace (T.take 1 (T.drop 1 chunk))
                                      , TagOpen _ attributes <- take 1 (parseTags ("<" <> chunk))
                                      , Just classes <- [lookup "class" (map (\(key, value) -> (T.toLower key, value)) attributes)]

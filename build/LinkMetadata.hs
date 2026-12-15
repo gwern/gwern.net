@@ -440,7 +440,7 @@ duplicateAbstracts mdl = do
                  errorT errorMsg
 
 -- Title/author/date fit in a tooltip; tags and other displayed content need an annotation fragment.
-annotationWorthWriting :: MetadataItem -> Bool -> Int -> Int -> Bool
+annotationWorthWriting :: MetadataItem -> Bool -> Natural -> Natural -> Bool
 annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars =
   not (null (drop C.partialAnnotationIgnoredTagCount tags)) || not (T.null abstract) || hasFilesize ||
   backlinks > C.partialAnnotationBacklinkThreshold || similars > C.partialAnnotationSimilarThreshold

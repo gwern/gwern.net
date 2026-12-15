@@ -7,8 +7,11 @@ module Main (main) where
 import Control.Monad (unless)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
+import qualified Data.Text.IO as TIO (writeFile)
 import Numeric.Natural (Natural)
 import System.Directory (createDirectoryIfMissing, setCurrentDirectory)
+import System.Environment (setEnv)
+import System.FilePath ((</>), takeDirectory)
 import System.IO (IOMode(WriteMode), hSetFileSize, withBinaryFile)
 import System.IO.Temp (withSystemTempDirectory)
 import Text.Pandoc (Inline(Link, Space, Span, Str), nullAttr)
@@ -16,7 +19,7 @@ import Text.Pandoc.Shared (stringify)
 
 import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
-import LinkBacklink (countSimilarLinks)
+import LinkBacklink (countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksMangled, localSizeFile, titleHasTeX)
 import Utils (calculateSizeToPercentileMap)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
@@ -35,7 +38,11 @@ item = ("", "", "", "", [], [], "")
 
 main :: IO ()
 main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
-  setCurrentDirectory root
+  -- The fragment readers change directory to $HOME/wiki.
+  let wiki = root </> "wiki"
+  setEnv "HOME" root
+  createDirectoryIfMissing True wiki
+  setCurrentDirectory wiki
   mapM_ (createDirectoryIfMissing True) ["doc/www/example.org/split/css", "doc/www/example.org/split/img/deep", "doc/ai", "doc/personal/2011-gwern-yourmorals.org", "doc/fiction/hardtruthsfromsoftcats.tumblr.com"]
   -- 1. archives: the fragment is part of the URL (the key), not of the file
   bytes "doc/www/example.org/book.pdf" 5000
@@ -151,6 +158,29 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "6 recommendations" 6 (countSimilarLinks (fragment 6))
   equal "7 recommendations" 7 (countSimilarLinks (fragment 7))
   equal "empty" 0 (countSimilarLinks "")
+
+  let target = "/count-test"
+      writeFragment locate contents = do
+        let file = wiki </> fst (locate target)
+        createDirectoryIfMissing True (takeDirectory file)
+        TIO.writeFile file contents
+      publish = annotationWorthWriting item False
+      beyondInt = fromIntegral (maxBound :: Int) + 1 :: Natural
+  equal "missing backlink file" 0 =<< getBackLinkCount target
+  equal "missing recommendation file" 0 =<< getSimilarLinkCount target
+  writeFragment getBackLink "<a class='backlink-not'>[backlink context]</a><a class='backlink-not'>other</a>"
+  writeFragment getSimilarLink (fragment 6)
+  bl <- getBackLinkCount target
+  sl <- getSimilarLinkCount target
+  equal "markers and recommendation anchors only" (1,6) (bl,sl)
+  check "neither threshold is inclusive" (not (publish bl sl))
+  writeFragment getBackLink "[backlink context] [backlink context]"
+  writeFragment getSimilarLink (fragment 7)
+  bl' <- getBackLinkCount target
+  sl' <- getSimilarLinkCount target
+  equal "counts above thresholds" (2,7) (bl',sl')
+  check "either count can justify a fragment" (publish bl' 0 && publish 0 sl')
+  check "large counts do not wrap" (publish beyondInt 0 && publish 0 beyondInt)
 
   -- 4. recently-changed links: Wikipedia articles & indexes are excluded by their URL, whatever the title says
   let changed title url = case addRecentlyChanged (title, "", "", "9999-01-01", [], [], "") (Link nullAttr [Str "x"] (url, "")) of
