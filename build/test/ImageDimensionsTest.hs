@@ -21,7 +21,8 @@ import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import Text.HTML.TagSoup (Tag(..))
 import Text.Pandoc (Inline(..))
 
-import Image (addImgDimensions, imageLinkHeightWidthSet, imageMagickDimensions,
+import LinkIcon (isValidCssHexColor)
+import Image (imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet, imageMagickDimensions,
               imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
 
 assert :: String -> Bool -> IO ()
@@ -67,11 +68,19 @@ main = do
   withSystemTempDirectory "image-dimensions-test" $ \directory -> do
     let bin = directory </> "bin"
         identify = bin </> "identify"
+        convert = bin </> "convert"
     createDirectory bin
     createDirectory $ directory </> "doc"
     writeFile identify fakeIdentify
     permissions <- getPermissions identify
     setPermissions identify permissions{executable=True}
+    writeFile convert $ unlines
+      [ "#!/bin/sh"
+      , "test \"$9.\" = \"$(printf '%%[fx:mean]\\n.')\" || exit 1"
+      , "test \"$1\" != fail || exit 1"
+      , "printf '%s' \"$1\""
+      ]
+    setPermissions convert permissions{executable=True}
     forM_ ["wide.png", "wider.png", "normal.png", "tall.png", "animated.gif",
            "zero.png", "negative.png", "empty.png", "malformed.png", "overflow.png",
            "identify-fail.png", "movie.mp4", "movie.mp4-poster.jpg", "no-poster.mp4"] $ \name ->
@@ -82,9 +91,26 @@ main = do
     oldPath <- getEnv "PATH"
     (_,warnings) <- captureStderr $
       bracket_ (setEnv "PATH" (bin ++ ":" ++ oldPath)) (setEnv "PATH" oldPath) $
-        withCurrentDirectory directory (ioDimensions >> ioSVGDimensions)
+        withCurrentDirectory directory (ioDimensions >> ioSVGDimensions >> ioColors)
     forM_ ["doc/wide.png", "2800x1", "doc/wider.png", "3000x1"] $ \piece ->
       assert ("thin-image warning identifies " ++ piece) $ piece `isInfixOf` warnings
+
+ioColors :: IO ()
+ioColors = do
+  forM_ [("0",0), ("1",1), ("1.23e-05",1.23e-05), ("1e-05",1e-05),
+         ("0.09",0.09), ("0.092314",0.092314), ("0.1\n0.01\n",0.1)] $ \(raw,expected) -> do
+    observed <- imageMagickColor "test.gif" raw
+    assert ("first complete mean " ++ show raw) (observed == Just expected)
+    assert "inclusive threshold" (shouldInvert observed == (expected <= 0.09))
+  forM_ ["fail","bad","NaN","Infinity","-0.01","1.01","0.1junk","\n0.5"] $ \raw -> do
+    observed <- imageMagickColor "test.gif" raw
+    assert ("bad mean " ++ show raw) (isNothing observed && not (shouldInvert observed))
+  assert "short hex uses expanded channels" (isValidCssHexColor "#F00" == "#f00" && isValidCssHexColor "#002" == "#002")
+  forM_ ["#001","#aaa","#fff","#zz0"] $ \color -> do
+    result <- try (evaluate $ isValidCssHexColor color) :: IO (Either SomeException T.Text)
+    case result of
+      Left _ -> return ()
+      Right _ -> fail "invalid or gray short color"
 
 pureDimensions :: IO ()
 pureDimensions = do

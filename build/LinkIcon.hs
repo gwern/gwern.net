@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module LinkIcon (addIcon, linkIcon, linkIconTest, linkIconPrioritize) where
+module LinkIcon (isValidCssHexColor, addIcon, linkIcon, linkIconTest, linkIconPrioritize) where
 
 import Data.Char (isDigit, isHexDigit)
 import Data.List (sort)
@@ -205,7 +205,7 @@ isValidCssHexColor originalColor = case T.uncons color of
                        else
                          error $ "LinkIcon.isValidCssHexColor: hex value was proper length, but contained non-hexadecimal characters? Original input was: " ++ show color
                      else if color `elem` ["#ffffff", "#000000"] then error $ "LinkIcon.isValidCssHexColor: failed blacklist check of colors which are usually invalid as link-icon colors. Double-check this! Input was: " ++ show color
-                             else if not (isDistinctColor $ T.unpack color) then error $ "too gray: " ++ show color -- OK: 7 characters, matched as a list
+                             else if not (isDistinctColor $ T.unpack color) then error $ "too gray: " ++ show color -- OK: 4 or 7 characters, matched as a list
                                     else color
     _  -> error $ "LinkIcon.isValidCssHexColor: input CSS hex color failed hex check; did not start with a hash? Original input was: " ++ show color
   where color = T.toLower originalColor -- match addIcon and the lowercase channel decoder below
@@ -214,6 +214,7 @@ isValidCssHexColor originalColor = case T.uncons color of
 -- To implement this, we try a threshold on the channel differences. If all three channels are very close to each other, it’s effectively a grayish color. For example, define a tolerance and check if the difference between the max and min channel values is small. If it’s below a certain threshold, consider it gray. This considers a color “distinct” only if the range between its darkest and brightest channel is greater than 30. You can adjust the threshold to taste.
 -- eg. a maximum gray should be something like '#7a7a99' and a minimum is '#00001f'.
 isDistinctColor :: String -> Bool
+isDistinctColor ['#', r, g, b] = isDistinctColor ['#', r, r, g, g, b, b]
 isDistinctColor ['#', r1, r2, g1, g2, b1, b2] =
   let hexVal c = if isDigit c
                  then fromEnum c - fromEnum '0'

@@ -15,7 +15,7 @@ import Data.Time.Clock (diffUTCTime, getCurrentTime, nominalDay)
 import Network.HTTP (urlDecode)
 import Numeric (readFloat)
 import System.Directory (doesFileExist, getModificationTime, removeFile)
-import System.Exit (ExitCode(ExitFailure))
+import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import System.FilePath (takeExtension)
 import System.IO (hPutStrLn, stderr)
 import System.IO.Temp (emptySystemTempFile)
@@ -31,7 +31,7 @@ import Text.Pandoc (Inline(Image, Link))
 
 import LinkMetadataTypes (Metadata)
 import Data.String (IsString)
-import Utils (outputText, addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
+import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -231,7 +231,7 @@ invertImage f | "" == f = error "Image.invertImage: argument was empty! This sho
                                               return (False, "320", "320") -- NOTE: most WP thumbnails are 320/320px squares, so to be safe we'll use that as a default value
                           _ -> do c <- imageMagickColor f temp
                                   (h,w) <- imageMagickDimensions temp
-                                  let invertp = c < invertThreshold
+                                  let invertp = shouldInvert c
                                   when invertp $ invertImagePreview temp
                                   removeFile temp
                                   return (invertp, h, w)
@@ -246,10 +246,11 @@ invertImageLocal f = do let f' = takeWhile (/='#') f
                             if not does then printRed ("invertImageLocal: " <> T.pack f <> " " <> T.pack f' <> " does not exist") >> return (False, "0", "0") else -- OK: a file name, for the message
                               do c <- imageMagickColor f' f'
                                  (h,w) <- imageMagickDimensions f'
-                                 let invertp = c <= invertThreshold
+                                 let invertp = shouldInvert c
                                  return (invertp, h, w)
-invertThreshold :: Float
-invertThreshold = 0.09
+-- Use the same inclusive threshold for local and remote images.
+shouldInvert :: Maybe Double -> Bool
+shouldInvert = maybe False (<= 0.09)
 
 -- Manually check the inverted version of new images which trigger the inversion heuristic. I don't
 -- want to store a database of image inversion status, so I'll use the cheaper heuristic of just
@@ -264,15 +265,20 @@ invertImagePreview f = do utcFile <- getModificationTime f
                             void $ runShellCommand "./" Nothing "convert" ["-negate", f, f']
                             void $ runShellCommand "./" Nothing "x-www-browser" [f']
 
-imageMagickColor :: FilePath -> FilePath -> IO Float
-imageMagickColor f f' = do let temp = if null f' then f else f'
-                           (status,_,bs) <- runShellCommand "./" Nothing "convert" [temp, "-colorspace", "HSL", "-channel", "g", "-separate", "+channel", "-format", "%[fx:mean]", "info:"]
-                           case status of
-                             ExitFailure err ->  printRed ("imageMagickColor: " <> T.pack f <> " : ImageMagick color read error: " <> tshow err <> " " <> T.pack temp) >> return 1.0 -- OK: a file name, for the message
-                             _ -> do let color = readMaybe (take 4 $ unpack bs) :: Maybe Float -- WARNING: for GIFs, ImageMagick returns the mean for each frame; 'take 4' should give us the first frame, more or less
-                                     case color of
-                                       Nothing -> printRed ("imageMagickColor: " <> T.pack f <> " : ImageMagick parsing error: " <> tshow (unpack bs) <> " " <> T.pack temp) >> return 1.0 -- OK: a file name, for the message
-                                       Just c -> return c
+-- ImageMagick produces a result for every frame. Delimit them explicitly
+-- so we never truncate the first frame's mantissa or exponent.
+imageMagickColor :: FilePath -> FilePath -> IO (Maybe Double)
+imageMagickColor f f' = do
+  let temp = if null f' then f else f'
+      failed msg = printRed ("imageMagickColor: " <> T.pack f <> " : " <> msg) >> return Nothing -- OK: filename
+  (status,_,bs) <- runShellCommand "./" Nothing "convert"
+    [temp, "-colorspace", "HSL", "-channel", "g", "-separate", "+channel", "-format", "%[fx:mean]\n", "info:"]
+  let first = takeWhile (/= '\n') (unpack bs)
+  case status of
+    ExitFailure err -> failed ("ImageMagick color read error: " <> tshow err)
+    ExitSuccess -> case readMaybe first of
+      Just c | isFinite c && c >= 0 && c <= 1 -> return (Just c)
+      _ -> failed ("Invalid saturation: " <> tshow first)
 
 outlineImage :: FilePath -> IO Bool
 outlineImage "" = error "Image.outlineImage called with an empty filename, that should never happen!"
