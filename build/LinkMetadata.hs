@@ -60,7 +60,7 @@ import Utils (OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPr
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
-import GTX (appendLinkMetadata, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadata, writeGTX, untupleize)
+import GTX (appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadata, writeGTX, untupleize)
 import Metadata.Author (authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
@@ -335,7 +335,7 @@ readLinkMetadataAndCheck = do
              unless (null brokenUrlsFinal) $ error $ "GTX: Broken URLs: " ++ show brokenUrlsFinal
 
              -- (an HTML parse of every title, author & abstract: ~1/4 of the whole check when serial; each entry is independent, so check them in parallel chunks)
-             let badAttributes = concat $ parChunksDeep 256
+             let badAttributes = concat $ parChunksDeep metadataChunkSize
                                  [ [ (url, attribute, value) | field <- [title', author', abst], (attribute, value) <- invalidURLAttributes field ]
                                  | (url,(title',author',_,_,_,_,abst)) <- finalL ]
              unless (null badAttributes) $ error $

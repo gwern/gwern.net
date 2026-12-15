@@ -2,9 +2,11 @@
 
 module Config.Typography where
 
+import Data.Maybe (fromMaybe)
 import Text.Pandoc (Inline(Str, Subscript, Superscript, Span))
 import qualified Data.Text as T (Text)
 
+import Count (Count, mkCount)
 import Utils (setLike)
 
 -- handle cases like 'Foo 1956/1999', 'Foo in press', 'Foo 1999a':
@@ -38,8 +40,8 @@ titlecaseCommonErrors = setLike [("<span class=\"Smallcaps\">", "<span class=\"s
 
 
 -- how many 1–n we want to generate `<hr>` versions of, to let us cycle ruler stylings instead of using a single ruler appearance everywhere.
-cycleCount :: Int
-cycleCount = 3
+cycleCount :: Count
+cycleCount = fromMaybe (error "Config.Typography.cycleCount must be positive") (mkCount 3)
 
 -- Testing: unique keys
 titleCaseTestCases :: [(T.Text, T.Text)]

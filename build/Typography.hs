@@ -11,9 +11,9 @@
 --    like with blockquotes/lists).
 -- 4. promoting unquoted blocks inside `div.abstract` to blockquotes, so Markdown authors do not
 --    have to manually quote every abstract paragraph.
-module Typography (linebreakingTransform, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline) where
+module Typography (linebreakingTransform, rulersCycle, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline) where
 
-import Control.Monad.State.Lazy (evalState, get, modify, put, State)
+import Control.Monad.State.Lazy (evalState, get, put, State)
 import Data.Char (isPunctuation, isSpace, toLower, toUpper)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (all, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
@@ -31,6 +31,7 @@ import Text.Pandoc.Walk (walk, walkM, query)
 import Debug.Trace (trace)
 import Text.Pandoc.Shared (stringify)
 
+import Count (Count, countValue, nextCount, one)
 import Metadata.Date (dateRangeDuration)
 import Metadata.HTMLStructure (closeFigureCaptions)
 import LinkIcon (linkIcon)
@@ -318,20 +319,18 @@ breakEquals = id
 ---
 -- (NOTE: As a rewrite pass, this does not affect the horizontal ruler in the endnotes section, nor
 -- any horizontal rulers in the outer HTML document.)
-rulersCycle :: Int -> Pandoc -> Pandoc
-rulersCycle modulus doc
-  | modulus <= 0 = error $ "Typography.rulersCycle: cycle length must be positive (it is a divisor); was: " ++ show modulus
-  | otherwise    = evalState (walkM addHrNth doc) 0
- where addHrNth :: Block -> State Int Block
+-- Store the next class number directly, so even a very long document never overflows.
+rulersCycle :: Count -> Pandoc -> Pandoc
+rulersCycle cycleLength doc = evalState (walkM addHrNth doc) one
+ where addHrNth :: Block -> State Count Block
        addHrNth (Div (_, ["horizontal-rule-nth-1"], _) [Div _ [x]]) = return x
        addHrNth x@(Div (_, ["horizontal-rule-nth-1"], _) _) = return x
        addHrNth x@(Div (_, ["horizontal-rule-nth-2"], _) _) = return x
        addHrNth x@(Div (_, ["horizontal-rule-nth-3"], _) _) = return x
        addHrNth HorizontalRule = do
-         modify (+1)
-         count <- get
-         let nth = (count - 1) `mod` modulus + 1  -- ensures cycling starts from 1
-         let nthClass = "horizontal-rule-nth-" <> tshow nth
+         nth <- get
+         put $ if nth == cycleLength then one else nextCount nth
+         let nthClass = "horizontal-rule-nth-" <> tshow (countValue nth)
          return $ Div ("", [nthClass], []) [HorizontalRule]
        addHrNth x = return x
 

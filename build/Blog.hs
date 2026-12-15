@@ -32,6 +32,7 @@ import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 
 import Metadata.Date (isYear)
+import Count (mkCount, queryLimit)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
@@ -235,7 +236,7 @@ truncateBlogTitle title
   -- Do not let a permissive HTML parser discard an angle-wrapped URL or an
   -- unfinished tag. Ambiguous fragments are displayed as literal text.
   | not (balancedHTMLFragment title) || any ambiguousName tags =
-      render [TagLeaf (TagText (if T.compareLength title 70 /= GT then title else truncateString 70 title))]
+      render [TagLeaf (TagText (if fits title then title else truncateString titleLimit title))]
   | visibleShort && not hasLink = title
   | visibleShort = render tree
   | otherwise = render (snd (takeText (T.length shortened - 1) tree)) <> "…"
@@ -251,8 +252,10 @@ truncateBlogTitle title
     ambiguousName (TagOpen name _) = T.any (== ':') name
     ambiguousName _ = False
     visible = innerText $ flattenTree original
-    visibleShort = T.compareLength visible 70 /= GT
-    shortened = truncateString 70 visible
+    titleLimit = fromMaybe (error "Blog title limit must be positive") (mkCount 70)
+    fits text = T.compareLength text (queryLimit titleLimit) /= GT
+    visibleShort = fits visible
+    shortened = truncateString titleLimit visible
     hasLink = any isLink $ flattenTree original
     isLink (TagOpen name _) = T.map toLower name == "a"
     isLink _ = False

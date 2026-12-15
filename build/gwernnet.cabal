@@ -450,6 +450,13 @@ test-suite test-all
   build-depends: gwernnet
   ghc-options: -threaded -rtsopts
 
+test-suite positive-length-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: PositiveLengthTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
 test-suite size-count-tests
   import: gwern-common
   type: exitcode-stdio-1.0

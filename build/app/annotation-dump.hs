@@ -12,7 +12,7 @@ import Data.Text.IO as TIO (getContents, putStrLn)
 import qualified Config.Misc as C (root)
 import LinkID (authorsToCite, generateURL)
 import LinkMetadata (sortItemPathDate)
-import GTX (parChunksDeep, readGTXFast)
+import GTX (metadataChunkSize, parChunksDeep, readGTXFast)
 import LinkMetadataTypes (Metadata, MetadataItem, MetadataList, Path)
 import Utils (anyInfixT, tshow)
 import Metadata.Author (authorsTruncateString)
@@ -33,7 +33,7 @@ main = do -- We read the databases as-is (`readGTXFast`), like the site compilat
           let finalDB = M.union (M.fromList $ blacklist "m" me) $ M.union (M.fromList $ blacklist "f" full) $ M.union (M.fromList $ blacklist "h" half) (M.fromList $ blacklist "a" auto)
           let final = sortItemPathDate $ M.toList finalDB
           -- formatting a line costs ~0.3ms (citation & ID generation), ×40k lines; the lines are independent, so format them in parallel chunks:
-          let finalSingleLine = parChunksDeep 256 $ map (toSingleLine incompleteDB) final
+          let finalSingleLine = parChunksDeep metadataChunkSize $ map (toSingleLine incompleteDB) final
 
           stdin <- fmap (nubOrd . T.lines) TIO.getContents
           if null stdin then TIO.putStrLn (T.unlines finalSingleLine)

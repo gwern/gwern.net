@@ -41,6 +41,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtensi
                     writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
+import Count (Count, countValue, queryLimit)
 import Unique (isUniqueList)
 
 import System.Random (randomRIO)
@@ -1114,10 +1115,9 @@ isInflationLink _                         = False
 --   if it's within the limit. Handles edge cases for short max lengths.
 --
 --   This is useful for, eg. truncating titles to fit in a certain column length, like on /index, where titles can't be >30 without risking line-wrapping.
-truncateString :: Int -> T.Text -> T.Text
-truncateString maxLen string
-    | T.null string = error $ "Utils.truncateString called on an empty string; this makes no sense. Truncation length: " ++ show maxLen
-    | maxLen < 1 = error $ "Utils.truncateString called with a nonsensical max string length: " ++ show maxLen ++ "; on the string: " ++ show string
+truncateString :: Count -> T.Text -> T.Text
+truncateString limit string
+    | T.null string = error $ "Utils.truncateString called on an empty string; this makes no sense. Truncation length: " ++ show (countValue limit)
     | T.length string <= maxLen = string            -- Already fits
     | maxLen < 3                = T.take maxLen string -- Too short for ellipsis
     | otherwise =
@@ -1128,6 +1128,7 @@ truncateString maxLen string
         in if T.null prefixSpaced
            then prefix <> "…"                                        -- No suitable space found: hard truncate the prefix
            else T.take (T.length prefixSpaced - 1) string <> "…"     -- truncate just before that last space
+  where maxLen = queryLimit limit
 
 -- use Data.Vector to permute a list:
 shuffleList :: [a] -> IO [a]
