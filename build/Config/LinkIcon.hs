@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkIcon (prioritizeLinkIconMin, prioritizeLinkIconBlackList, overrideLinkIcons, linkIconTestUnitsText, linkIconRules, linkIconTypes) where
 
+import Numeric.Natural (Natural)
 import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, Text)
 
 import Utils (errorT, extension, isLocal, hasExtension, isHostOrArchive, setLike)
@@ -16,7 +17,7 @@ overrideLinkIcons = setLike [("/index#abstract", ("","",""))]
 ------------------------------------------------------------------------------------------
 
 -- don't bother trying to come up with link-icons until a domain has been used repeatedly:
-prioritizeLinkIconMin :: Int
+prioritizeLinkIconMin :: Natural
 prioritizeLinkIconMin = 4
 
 prioritizeLinkIconBlackList :: [T.Text] -- dead, icon-less, bad icon, overly-obscure, no real unifying nature worth knowing, etc.:

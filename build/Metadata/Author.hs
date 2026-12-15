@@ -243,7 +243,7 @@ linkify aut -- skip anything which might be HTML:
   where aut' :: T.Text
         aut' = T.takeWhile (/= '#') aut -- author disambiguation is done by appending an anchor-style disambig like '#foo'; once we have done the lookup, we no longer need it and delete it for display
 
-authorPrioritize :: [T.Text] -> [(Int,T.Text)]
+authorPrioritize :: [T.Text] -> [(Natural,T.Text)]
 authorPrioritize = reverse . frequency . filter authorNeedsLink
 
 authorNeedsLink :: T.Text -> Bool

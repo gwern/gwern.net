@@ -10,6 +10,7 @@ module GenerateDirectory where
 -- Very nifty. Much nicer than simply browsing a list of filenames or even the Google search of a
 -- directory (mostly showing random snippets).
 
+import Numeric.Natural (Natural)
 import Control.Monad (filterM, void, unless, when)
 import qualified Control.Monad.Parallel as Par (mapM_)
 import Data.List (dropWhileEnd, elemIndex, isPrefixOf, isInfixOf, partition, sort)
@@ -26,7 +27,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExten
                     Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc))
 import Text.Pandoc.Walk (walk)
 
-import Count (countValue)
+import Count (countValue, naturalLimit)
 import LinkArchive (readArchiveMetadata, ArchiveMetadata)
 import LinkID (authorsToCite)
 import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
@@ -125,7 +126,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
 
   -- subset the Metadata database down to just the relevant entries for this particular tag-directory
   -- handle the special-case of 'newest', which is a meta-tag-directory, so we need to process it down before passing it to `listTagged` (which needs to do a ton of I/O work)
-  let md' = if not newestp then md else filterDbNewest 10 50 50 md
+  let md' = if not newestp then md else filterDbNewest NewestLimits { newestSelf = 10, newestAnnotations = 50, newestLinks = 50 } md
   tagged <- listTagged linkBibLookup newestp md' (T.init dir'')
 
   -- We allow tags to be cross-listed, not just children.
@@ -190,7 +191,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   let thumbnailCSS = if T.null thumbnail then "" else "thumbnail-css: \"outline\"" -- the thumbnails of tag-directories are usually screenshots of graphs/figures/software, so we will default to `.outline` for them
 
   let dates = getDatesModified (linksSelf ++ linksAll)
-  let header = generateYAMLHeader dir'' parentDirectory' previous next tagSelf (minimum dates) (maximum dates) (length (dirsChildren++dirsSeeAlsos), length titledLinks, length untitledLinks) thumbnail thumbnailText thumbnailCSS
+  let header = generateYAMLHeader dir'' parentDirectory' previous next tagSelf (minimum dates) (maximum dates) (fromIntegral (length dirsChildren) + fromIntegral (length dirsSeeAlsos), fromIntegral (length titledLinks), fromIntegral (length untitledLinks)) thumbnail thumbnailText thumbnailCSS
   let sectionDirectoryChildren = generateDirectoryItems (Just parentDirectory') dir'' dirsChildren
   let sectionDirectorySeeAlsos = generateDirectoryItems Nothing dir'' dirsSeeAlsos
   let sectionDirectory = Div ("see-alsos", ["directory-indexes", "columns"], []) [BulletList $ sectionDirectoryChildren ++ sectionDirectorySeeAlsos]
@@ -261,17 +262,21 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
 -- And for new essays, but not annotations/links, we want to use a broader definition of 'new' to include *modified*: as modified >= created, we just use modification time instead
 -- Own works need a title for their section heading, but not an abstract (eg. reports and comics).
 -- Keep them out of the general link quota so the three limits remain independent.
-filterDbNewest :: Int -> Int -> Int -> Metadata -> Metadata
-filterDbNewest selfN annotationN linkN md = let -- ml = M.toList md
-                                                mdEligible = M.filterWithKey (\p _ -> not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
-                                                mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> abst /= "") mdEligible
-                                                selfs      = take selfN $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (t,aut,_,_,_,_,_) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (T.any (=='#') p)) mdEligible
+data NewestLimits = NewestLimits
+  { newestSelf :: Natural, newestAnnotations :: Natural, newestLinks :: Natural }
 
-                                                annotations = take annotationN $ sortItemPathDateCreated $ M.toList $
-                                                              M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfixT` ["Gwern", "gwern"])) mdAnnotated
-                                                links       = take linkN $ sortItemPathDateCreated $ M.toList $
-                                                              M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfixT` ["Gwern", "gwern"])) md
-                                             in M.fromList $ selfs ++ annotations ++ links
+filterDbNewest :: NewestLimits -> Metadata -> Metadata
+filterDbNewest limits md =
+  let
+      mdEligible = M.filterWithKey (\p _ -> not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
+      mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> abst /= "") mdEligible
+      selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (t,aut,_,_,_,_,_) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (T.any (=='#') p)) mdEligible
+
+      annotations = take (naturalLimit $ newestAnnotations limits) $ sortItemPathDateCreated $ M.toList $
+                    M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfixT` ["Gwern", "gwern"])) mdAnnotated
+      links       = take (naturalLimit $ newestLinks limits) $ sortItemPathDateCreated $ M.toList $
+                    M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfixT` ["Gwern", "gwern"])) md
+  in M.fromList $ selfs ++ annotations ++ links
 
 generateLinkBibliographyItems :: [(Path,MetadataItem,Path)] -> [Block]
 generateLinkBibliographyItems [] = []
@@ -294,7 +299,7 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
                else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (f, "") : author
     in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
 
-generateYAMLHeader :: T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> (Int,Int,Int) -> T.Text -> T.Text -> T.Text -> T.Text
+generateYAMLHeader :: T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> (Natural,Natural,Natural) -> T.Text -> T.Text -> T.Text -> T.Text
 generateYAMLHeader current parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
   = T.unlines $ filter (not . T.null) [ "---"
              , "title: '‘" <> (if T.null d then "docs" else abbreviateTag (T.replace "doc/" "" d)) <> "’ " <> directoryType <> "'" -- using double quotes is tricky because sometimes we substitute in complex formatting using <span>s.
@@ -318,7 +323,7 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
              , "index: True"
              , "backlink: False"
              , "...\n"]
-  where pl :: Int -> T.Text
+  where pl :: Natural -> T.Text
         pl n = if n > 1 || n == 0 then "s" else "" -- pluralization helper: "2 links", "1 link", "0 links".
         directoryType :: T.Text
         directoryType = if "doc/" `T.isPrefixOf` current then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.

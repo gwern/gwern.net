@@ -17,7 +17,8 @@ import Text.HTML.TagSoup (Tag(..), parseTags)
 import GenerateDirectory.Section
 import LinkID (generateID)
 import LinkMetadataTypes (MetadataItem, Path)
-import Utils (safeHtmlWriterOptions)
+import Utils (frequency, safeHtmlWriterOptions)
+import Numeric.Natural (Natural)
 
 assert :: String -> Bool -> IO ()
 assert label condition = unless condition $ error ("DirectorySectionFixture: " ++ label)
@@ -41,6 +42,16 @@ targets _ = []
 -- The real transclusion producer records sizes for local documents, so run in a scratch directory which has them.
 main :: IO ()
 main = withSystemTempDirectory "directory-sections" $ \directory -> do
+  let entry author abstract = ("Title",author,"2020","2020",[],[],abstract)
+      newest = M.fromList [("/self",entry "Gwern" "text"), ("/other",entry "Anon" "text"), ("/link",entry "Anon" "")]
+      chosen a b c = M.keys $ Directory.filterDbNewest (Directory.NewestLimits a b c) newest
+      huge = fromIntegral (maxBound :: Int) + 1
+  unless (null (chosen 0 0 0) && chosen 1 0 0 == ["/self"] && chosen 0 1 0 == ["/other"] &&
+          chosen 0 0 huge == ["/link"]) $ error "newest quotas are independent"
+  unless (frequency "abb" == ([(1,'a'),(2,'b')] :: [(Natural,Char)])) $ error "frequency counts"
+  let header a b c = Directory.generateYAMLHeader "" "" "" "" "" "" "" (a,b,c) "" "" ""
+  unless (all (\piece -> piece `T.isInfixOf` header 0 1 2) ["1 <a","2 <a","annotation</a>","links</a>"]) $
+    error "directory counts and plurals"
   -- a directory may be named with or without its trailing slash, './' or index page; only a final index component is removed
   forM_ [ ("doc/ai", "doc/ai/"), ("doc/ai/", "doc/ai/"), ("./doc/ai/", "doc/ai/"), ("doc/ai/index", "doc/ai/"), ("./doc/ai/index", "doc/ai/")
         , ("doc/ai/index.md", "doc/ai/"), ("doc/ai//nn", "doc/ai/nn/"), ("doc/ai/nn//", "doc/ai/nn/"), ("doc", "doc/"), ("doc/index", "doc/"), ("doc/index.md", "doc/")

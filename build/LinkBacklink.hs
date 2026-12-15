@@ -170,10 +170,10 @@ forwardCallerKeys caller =
   in if base /= caller && isPagePath base then [caller, base] else [caller]
 
 -- look for candidates to refactor into standalone pages, by reading the backlinks database to get internal frequency use, and ranking.
-suggestAnchorsToSplitOut :: IO [(Int,T.Text)]
+suggestAnchorsToSplitOut :: IO [(Natural,T.Text)]
 suggestAnchorsToSplitOut = do bdb <- readBacklinksDB
                               let anchors = filter (\(a,_) -> isPagePath a && "#" `T.isInfixOf` a && a `notElem` C.sectionizeWhiteList) $ concatMap snd $ M.toList bdb
-                              let anchorsPopular = reverse $ sort $ filter (\(b,_) -> b > C.sectionizeMinN) $ map (\(a,b) -> (length b, a)) anchors
+                              let anchorsPopular = reverse $ sort $ filter (\(b,_) -> b > C.sectionizeMinN) $ map (\(a,b) -> (fromIntegral (length b), a)) anchors
                               return anchorsPopular
 
 ----------------------

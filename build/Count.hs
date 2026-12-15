@@ -1,6 +1,6 @@
 -- | Positive, unbounded counts. The constructor and arithmetic which could
 -- produce zero are deliberately unavailable to callers.
-module Count (Count, mkCount, mkMachineCount, countValue, one, nextCount, countToInt, queryLimit) where
+module Count (Count, mkCount, mkMachineCount, countValue, one, nextCount, countToInt, queryLimit, naturalLimit) where
 
 import Numeric.Natural (Natural)
 
@@ -35,4 +35,8 @@ countToInt (Count n)
 -- | A request for /up to/ this many results from an Int-indexed collection.
 -- A larger limit already includes every possible result. Never allocate by this limit.
 queryLimit :: Count -> Int
-queryLimit (Count n) = fromIntegral (min n (fromIntegral (maxBound :: Int)))
+queryLimit = naturalLimit . countValue
+
+-- | Like queryLimit, for collections where a zero limit is meaningful.
+naturalLimit :: Natural -> Int
+naturalLimit n = fromIntegral (min n (fromIntegral (maxBound :: Int)))

@@ -38,6 +38,7 @@ For an independent JS NPM library implementation, see <https://github.com/Stvad/
 {-# LANGUAGE OverloadedStrings #-}
 module LinkLive (linkLive, linkLiveP, wikipediaLiveP, linkLiveString, alreadyLive, linkLiveTest, linkLiveTestHeaders, urlLive, linkLivePrioritize) where
 
+import Numeric.Natural (Natural)
 import Control.Monad (forM_, when, unless)
 import Data.Char (toLower)
 import Data.List (isInfixOf, sort)
@@ -94,9 +95,9 @@ urlLive u | u'     `elem`   C.badDomainsSimple  = Just False
           | otherwise                           = C.miscUrlRules u
    where u' = host u
 
-linkLivePrioritize :: IO [(Int, T.Text)]
+linkLivePrioritize :: IO [(Natural, T.Text)]
 linkLivePrioritize = do b <- readBacklinksDB
-                        let b' = M.toList $ M.map length b
+                        let b' = M.toList $ M.map (fromIntegral . length) b
                         let b'' = map (\(c,d) -> (host c,d)) $
                               filter (\(url',_) ->
                                    not ("pdf" `T.isInfixOf` url' || "PDF" `T.isInfixOf` url' || ".ps" `T.isInfixOf` url') &&

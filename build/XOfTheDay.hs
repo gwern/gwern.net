@@ -145,7 +145,7 @@ sitePrioritize :: IO [T.Text]
 sitePrioritize = do sotdb <- readTTDB C.siteDBPath
                     let sotdbl = map (\(u,_,_) -> u) sotdb
                     b <- LinkBacklink.readBacklinksDB
-                    let b' = M.toList $ M.map length b
+                    let b' = M.toList $ M.map (fromIntegral . length) b
                     let b'' = map (\(y,z) -> (host y,z)) $ filter (\(url,_) ->  host url `notElem` C.siteBlackList &&
                                                                                 not (anyInfixT url sotdbl) &&
                                                                                 ("." `T.isInfixOf` url)) b'

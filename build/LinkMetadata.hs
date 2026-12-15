@@ -24,6 +24,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
 import Data.List (groupBy, sort, sortBy, (\\))
 import Network.URI (isURIReference)
+import Count (naturalLimit)
 import Data.Ratio ((%))
 import Numeric.Natural (Natural)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
@@ -444,7 +445,7 @@ duplicateAbstracts mdl = do
 -- Title/author/date fit in a tooltip; tags and other displayed content need an annotation fragment.
 annotationWorthWriting :: MetadataItem -> Bool -> Natural -> Natural -> Bool
 annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars =
-  not (null (drop C.partialAnnotationIgnoredTagCount tags)) || not (T.null abstract) || hasFilesize ||
+  not (null (drop (naturalLimit C.partialAnnotationIgnoredTagCount) tags)) || not (T.null abstract) || hasFilesize ||
   backlinks > C.partialAnnotationBacklinkThreshold || similars > C.partialAnnotationSimilarThreshold
 
 writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()

@@ -863,8 +863,8 @@ replaceCheckedT before after str
 -- TODO: would it be useful to have a 'replaceDeleteStrict' which allows a "" `after` argument, since that's one of the most common use-cases?
 
 -- a count, in ascending order:
-frequency :: Ord a => [a] -> [(Int,a)]
-frequency list = sort $ map (\l -> (length l, head l)) (group (sort list))
+frequency :: Ord a => [a] -> [(Natural,a)]
+frequency list = sort $ map (\l -> (fromIntegral (length l), head l)) (group (sort list))
 
 pairs :: [b] -> [(b, b)]
 pairs l = [(x,y) | (x:ys) <- tails l, y <- ys]

@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.XOfTheDay where
 
+import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
 
 import Utils (setLike)
@@ -21,7 +22,7 @@ annotPath = "metadata/today-annotation.html"
 minAnnotationAbstractLength :: Int
 minAnnotationAbstractLength = 2000
 
-siteLinkMin :: Int
+siteLinkMin :: Natural
 siteLinkMin = 3
 
 -- Testing: unique list, is domain (rather than URI or URL)

@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkLive where
 
+import Numeric.Natural (Natural)
 import qualified Data.Text as T (isPrefixOf, isInfixOf, Text)
 
 import Utils (setLike)
@@ -11,7 +12,7 @@ testPage = "lorem-link.md"
 
 linkLivePrioritizeBlacklist :: [T.Text]
 linkLivePrioritizeBlacklist = setLike ["omega.albany.edu"]
-linkLivePrioritizeMinimum :: Int
+linkLivePrioritizeMinimum :: Natural
 linkLivePrioritizeMinimum = 3
 
 -- hardwire URLs which should/should not be live

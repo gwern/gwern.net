@@ -2,6 +2,7 @@
 
 module LinkIcon (isValidCssHexColor, addIcon, linkIcon, linkIconTest, linkIconPrioritize) where
 
+import Numeric.Natural (Natural)
 import Data.Char (isDigit, isHexDigit)
 import Data.List (sort)
 import qualified Data.Map.Strict as M (toList, fromListWith, map)
@@ -146,9 +147,9 @@ removeIcon x        = x
 --
 -- The original raw results are particularly useful when piped into <https://gwern.net/haskell/lcp.hs> to
 -- get suggested prefixes/domains worth adding link-icons for, or one can just look at the domains by `host`:
-linkIconPrioritize :: IO [(Int,T.Text)]
+linkIconPrioritize :: IO [(Natural,T.Text)]
 linkIconPrioritize = do b <- LinkBacklink.readBacklinksDB
-                        let b' = M.toList $ M.map length b
+                        let b' = M.toList $ M.map (fromIntegral . length) b
                         let b'' = map (\(y,z) -> (host y,z)) $ filter (\(url,_) ->  host url `notElem` C.prioritizeLinkIconBlackList &&
                                                                                     not (hasIconURL url) &&
                                                                                     ("." `T.isInfixOf` url)) b'
