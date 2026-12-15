@@ -77,7 +77,9 @@ nominalToRealInflationAdjusterHTML date s
                             sed "^.*(\\$[1-9][0-9,.]*).*$" "\\1" s
                    inflated = nominalToRealInflationAdjuster $ Link nullAttr [Str amount] (year, "")
                    inflatedString = Utils.toHTML inflated
-               in if amount == inflatedString then s else replaceCheckedT amount inflatedString s -- NOTE: `replace`/`replaceChecked` requires the arguments to be different to avoid bugs, so we must guarantee that we do not attempt to run an identity transform; and we ensure that the replacement happened.
+               in if not ("$" `T.isPrefixOf` amount) -- the regexp did not match, so `amount` is the whole string: a '$' without an amount, eg. TeX math like '$\\frac{x}{y}$'
+                  then s else
+                  if amount == inflatedString then s else replaceCheckedT amount inflatedString s -- NOTE: `replace`/`replaceChecked` requires the arguments to be different to avoid bugs, so we must guarantee that we do not attempt to run an identity transform; and we ensure that the replacement happened.
 
 nominalToRealInflationAdjuster :: Inline -> Inline
 nominalToRealInflationAdjuster x@(Span (a, b, [(k, v)]) inlines) = if  k /= "inflation" then x
@@ -124,6 +126,9 @@ testInflation = do
           displayed "$2023" 1960 == Just "12.9" &&
           isNothing (displayed "$2023" 2022)) $
     error "Inflation: large decreases must be displayed and small decreases suppressed"
+  let math = "Pro Tip: Get Expressions like <span class=\"math inline\">$\\frac{\\Xi}{\\overline{\\Xi}}$</span>."
+  unless (nominalToRealInflationAdjusterHTML "2021-06-04" math == math) $
+    error "Inflation: a title with a dollar sign but no amount (TeX math) must be left alone"
   -- ₿10,000 × $0.003 × (120.505 / 90.514) = $39.94 in 2023 dollars.
   let rendered = bitcoinAdjuster 2023 (Link nullAttr [Str "₿10,000"] ("₿2010-05-22", ""))
   case rendered of
