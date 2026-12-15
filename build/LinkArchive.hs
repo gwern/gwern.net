@@ -117,14 +117,15 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless)
 import Data.Either (isLeft)
-import qualified Data.Map.Strict as M (toList, fromList, insert, lookup, toAscList, union, filter, size, keys, Map)
+import qualified Data.Map.Strict as M (toList, fromList, insert, lookup, toAscList, union, filter, size, keys, (!))
 import Data.List (sortOn, sort)
 import Data.Containers.ListUtils (nubOrd)
-import Data.Maybe (isNothing, fromMaybe, mapMaybe)
+import Data.Maybe (isNothing, fromMaybe)
+import Numeric.Natural (Natural)
 import Text.Read (readMaybe)
 import qualified Data.Text.IO as TIO (readFile)
 import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, tail, takeWhile, Text)
@@ -139,7 +140,7 @@ import Data.ByteString.Base16 (encode) -- base16-bytestring
 import Crypto.Hash.SHA1 (hash) -- cryptohash
 import Data.ByteString.Char8 (pack, unpack)
 import System.FilePath (takeFileName, takeExtension, dropExtension)
-import System.Directory (doesFileExist, makeAbsolute, doesDirectoryExist)
+import System.Directory (doesFileExist, makeAbsolute)
 import Control.Concurrent.Async (mapConcurrently)
 import qualified Control.Monad.Parallel as Par (mapM)
 
@@ -155,99 +156,38 @@ import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, 
 --   Returns a map from URL to (Size, Percentile).
 calculateArchiveSizePercentiles :: ArchiveMetadata -> IO SizeDB
 calculateArchiveSizePercentiles am = do
-    let keys :: [Path]
-        keys = M.keys am
-
-    -- Get (Maybe Int) size for each key
+    let keys = M.keys am
     sizes <- Par.mapM (getTotalSizeArchiveURL am) keys
+    -- Each URL (including its fragment) contributes independently, even
+    -- when several URLs refer to the same bytes on disk.
+    let measured = [(url, n) | (url, Measured n) <- zip keys sizes, n > 0]
+        ranks = calculateSizeToPercentileMap (map snd measured)
+    return $ M.fromList [(url, (n, ranks M.! n)) | (url, n) <- measured]
 
-    -- Pair keys with their maybe sizes
-    let keyedSizes :: [(Path, Int)]
-        keyedSizes = zip keys sizes
+data ArchiveSize = Unarchived | MissingArchive | Measured Natural deriving (Eq, Show)
 
-    -- Filter out non-positive sizes, keeping valid (Path, Size) pairs
-    let validPairs :: [(Path, Int)]
-        validPairs = [ (fp, size) | (fp, size) <- keyedSizes, size > 0 ]
+getTotalSizeArchiveURL :: ArchiveMetadata -> Path -> IO ArchiveSize
+getTotalSizeArchiveURL _ "" = error "LinkArchive.getTotalSizeArchiveURL: passed empty URL."
+getTotalSizeArchiveURL am url = do
+    archive <- localizeLinkURL am url
+    -- Compare before stripping the leading slash and fragment for disk lookup.
+    if archive == url then return Unarchived else do
+        size <- getTotalSizeArchive (T.unpack (T.takeWhile (/='#') (T.tail archive))) -- OK: a file
+        return $ maybe MissingArchive Measured size
 
-    -- Extract just the positive sizes to calculate the percentile map
-    let positiveSizes :: [Int]
-        positiveSizes = map snd validPairs
-
-    -- Create the lookup map from Size -> Percentile using the helper
-    let sizeToPercentileMap :: M.Map Int Int
-        sizeToPercentileMap = calculateSizeToPercentileMap positiveSizes
-
-    -- Build the final list of (Path, (Size, Percentile)) tuples
-    -- Use mapMaybe to handle potential lookup failures gracefully (though unlikely here)
-    let finalData :: [(Path, (Int, Int))]
-        finalData = mapMaybe (\x@(fp, size) ->
-                                -- Look up the percentile for this size
-                                let percentMaybe = M.lookup size sizeToPercentileMap in
-                                case percentMaybe of
-                                  Just percentile -> Just (fp, (size, percentile))
-                                  Nothing         -> error $ "LinkArchive.calculateArchiveSizePercentiles.finalData: yielded a Nothing! Should never happen? case was: " ++ show x ++ " : " ++ show percentMaybe
-                             ) validPairs
-
-    -- Create the final Map and return it (we are already in IO)
-    return $ M.fromList finalData
-
-getTotalSizeArchiveURL :: ArchiveMetadata -> T.Text -> IO Int
-getTotalSizeArchiveURL _ ""   = error "LinkArchive.getTotalSizeArchiveURL: passed empty URL."
-getTotalSizeArchiveURL am url = do archive <- localizeLinkURL am url
-                                   -- (compare before dropping the archive path's leading slash: comparing after it made an un-archived
-                                   -- `https://…` look archived as `ttps://…`, costing a doomed file lookup for each)
-                                   if archive == url
-                                     then return (-1)
-                                     -- The fragment belongs to the URL, not to the file: `/doc/www/…/abc.pdf#page=133` is `abc.pdf` on disk
-                                     -- (as archive validation & ingestion already assume). Looked up with it, every archived link with an
-                                     -- anchor 'did not exist', got size 0, and was dropped from the size database.
-                                     else do size <- getTotalSizeArchive (T.unpack (T.takeWhile (/='#') (T.tail archive))) -- OK: a file
-                                             case size of
-                                               Nothing -> return 0
-                                               Just i -> return i
-
--- | Calculates the total size of a Gwern.net local-archive file path.
---   If the file ends in '.html', it *adds* the size of all files
---   in a potential subdirectory named without the '.html' extension,
---   accounting for the splitting.
---
---   Returns Nothing if the initial file path does not exist or is not a file.
---   Returns Just Int representing the total size in bytes otherwise.
-getTotalSizeArchive :: FilePath -> IO (Maybe Int)
-getTotalSizeArchive ""   = error "LinkArchive.getTotalSizeArchive: passed empty URL."
+-- | A missing primary file has no measurement. Split HTML archives include
+-- all resources beneath the directory named for the file without its extension.
+getTotalSizeArchive :: FilePath -> IO (Maybe Natural)
+getTotalSizeArchive "" = error "LinkArchive.getTotalSizeArchive: passed empty URL."
 getTotalSizeArchive relativeFilePath = do
-    -- *** Convert to absolute path immediately ***
-    absFilePath <- makeAbsolute relativeFilePath
-
-    fileExists <- doesFileExist absFilePath -- Use absolute path
-    if not fileExists then
-        return Nothing
-    else do
-        -- Get size of the primary file (using absolute path)
-        initialFileSize <- safeGetFileSize absFilePath
-
-        -- Check if it's an HTML file
-        let extension = takeExtension absFilePath -- Ext from abs path (no functional diff)
-        if extension == ".html" then do
-            -- *** Derive potential directory from the absolute path ***
-            let potentialDirPath = dropExtension absFilePath
-            -- putStrLn $ "DEBUG: Checking for resource directory: " ++ potentialDirPath -- Keep if needed
-
-            -- *** Check existence using the derived absolute path ***
-            isResourceDir <- doesDirectoryExist potentialDirPath
-            -- putStrLn $ "DEBUG: Does resource directory exist? " ++ show isResourceDir -- Keep if needed
-
-            if isResourceDir then do
-                -- Get the size of the resource directory contents (pass absolute path)
-                resourceDirSize <- getDirectoryContentsSizeRecursive potentialDirPath
-                let totalSize = initialFileSize + resourceDirSize
-                return $ Just (fromIntegral totalSize)
-            else do
-                -- HTML file exists, but corresponding directory doesn't. Return only HTML size.
-                return $ Just (fromIntegral initialFileSize)
-        else do
-            -- Not an HTML file, just return its size
-            return $ Just (fromIntegral initialFileSize)
+    path <- makeAbsolute relativeFilePath
+    exists <- doesFileExist path
+    if not exists then return Nothing else do
+        primary <- safeGetFileSize path
+        resources <- if takeExtension path == ".html"
+                     then getDirectoryContentsSizeRecursive (dropExtension path)
+                     else return 0
+        return $ Just (primary + resources)
 
 localizeLink :: ArchiveMetadata -> Inline -> IO Inline
 localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescription)) = do

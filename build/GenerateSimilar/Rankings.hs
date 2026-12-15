@@ -16,6 +16,7 @@ import System.IO.Temp (withTempFile)
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.GenerateSimilar as C
 import qualified GenerateSimilar as GS
+import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, neighborCount, neighborInt)
 import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
 import LinkMetadataTypes (Metadata, Path)
 import Utils (urlEncodeT, tshow, printGreen, printRed)
@@ -54,12 +55,14 @@ snapshotFormat :: Int
 snapshotFormat = 2
 
 refreshRankings :: Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
-refreshRankings = refreshRankingsWith C.minimumSuggestions C.bestNEmbeddings
+refreshRankings = refreshRankingsWith C.rankingLimits
 
 -- The 2 settings which decide what is published are parameters, so that a change of configuration can be tested:
 -- the minimum number of suggestions for a fragment, & the number of neighbors looked up.
-refreshRankingsWith :: Int -> Int -> Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
-refreshRankingsWith minimumSuggestions bestN rewriteAll md bdb corpus targets = GS.checkSimilarConfigWith minimumSuggestions bestN `seq` do
+refreshRankingsWith :: RankingLimits -> Bool -> Metadata -> Backlinks -> GS.Embeddings -> [Path] -> IO ()
+refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` do
+  let bestN = neighborInt limits
+      k = neighborCount limits
   (snapshot@(_,_,old,oldRows), formerOwners, discarded) <- readSnapshot bestN
   let dirtyFile = snapshotPath ++ ".pending"
       protectedFile = snapshotPath ++ ".protected"
@@ -70,7 +73,7 @@ refreshRankingsWith minimumSuggestions bestN rewriteAll md bdb corpus targets = 
   let full = rewriteAll || interrupted
       ix = GS.embeddings2Index corpus
       current = if null uniqueTargets then M.empty else GS.corpusStamp ix
-      lookupOne = GS.incrementalLookups bestN ix old current
+      lookupOne = GS.incrementalLookups k ix old current
       outputPath = fst . getSimilarLink
       -- Old writers truncated after appending .html. Both spellings can share
       -- an existing file with another owner, even across the two schemes.
@@ -107,23 +110,23 @@ refreshRankingsWith minimumSuggestions bestN rewriteAll md bdb corpus targets = 
   writeAtomic dirtyFile known
   rows <- forM uniqueTargets $ \p -> do
     let prev = M.lookup p oldRows
-        hits = if full then GS.lookupPathK ix bestN p else lookupOne p (fst <$> prev)
+        hits = if full then GS.lookupPathK ix k p else lookupOne p (fst <$> prev)
         candidates = map fst $ filter ((< C.maxDistance) . snd) hits
         -- Everything the fragment, & the decision to publish one, depend on. The decision itself is the stamp's last
         -- character, so that a warm refresh need not re-derive it (it parses the target's abstract for its links).
         -- The minimum is an input of the decision: without it, a change of that setting left every cached decision stale.
-        inputs = GS.sha256 (minimumSuggestions, CM.currentYear, p, M.lookup p md,
+        inputs = GS.sha256 (minimumInt limits, CM.currentYear, p, M.lookup p md,
                   [(h, M.lookup h current, title h, linked p h) | h <- candidates])
         decided = case snd <$> prev of
           Just s | not full, T.dropEnd 1 s == inputs -> Just (T.takeEnd 1 s == T.singleton '+')
           _ -> Nothing
-        renderable = fromMaybe (GS.similarFragmentWorthWritingWith minimumSuggestions md (linked p) p candidates) decided
+        renderable = fromMaybe (GS.similarFragmentWorthWritingWith (minimumCount limits) md (linked p) p candidates) decided
         stamp = inputs <> T.singleton (if renderable then '+' else '-')
         file = outputPath p
     exists <- doesFileExist file
     when (full || (snd <$> prev) /= Just stamp || exists /= renderable) $
       if renderable then case candidates of
-        first : _ -> GS.writeOutMatchWithLinksWith minimumSuggestions bestN md (linked p) (p, GS.seriateGreedy ix candidates first)
+        first : _ -> GS.writeOutMatchWithLinksWith limits md (linked p) (p, GS.seriateGreedy ix candidates first)
         [] -> return ()
       else when (exists && S.notMember file protected) (removeFile file)
     return (p, (hits,stamp))

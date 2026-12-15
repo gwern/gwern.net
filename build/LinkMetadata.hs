@@ -10,14 +10,14 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksMangled, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, addRecentlyChanged, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, authorLooksMangled, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
 
 import Data.Char (isAlpha, isPunctuation, isNumber)
-import Data.Maybe (fromMaybe, isNothing)
-import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, size, member, keysSet, Map) -- traverseWithKey, union, Map
+import Data.Maybe (isNothing)
+import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, size, member, keysSet, Map, (!)) -- traverseWithKey, union, Map
 import qualified Data.Set as Set (fromList, member, null)
 import qualified Data.Text as T
 import Data.Containers.ListUtils (nubOrd)
@@ -69,25 +69,19 @@ import qualified Config.LinkMetadata as C (badDOISubstrings, badDOIPrefixes, bad
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
 -- TODO: we don't seem to use the percentile information anymore. Should we remove it (and simplify the code/data considerably, and let us remove the span.filesize wrapper too)?
 annotationSizeDB :: Metadata -> ArchiveMetadata -> IO SizeDB
-annotationSizeDB md am =
-  do archiveSizes <- calculateArchiveSizePercentiles am :: IO SizeDB
-
-     let local = [ (u, localSizeFile u) | u <- M.keys md, isLocal u ]
-     let localFiles = [ u | (u, Right _) <- local ] :: [Path]
-     fileSizesRaw <- Par.mapM (fmap fromIntegral . safeGetFileSize) [ f | (_, Right f) <- local ]
-     let fileHistogram = calculateSizeToPercentileMap fileSizesRaw
-     let filePercentiles = zipWith (\u s -> (u, (s, fromMaybe 0 $ M.lookup s fileHistogram))) localFiles fileSizesRaw :: [(Path, (Int,Int))]
-     let fileSizes = M.fromList filePercentiles :: SizeDB
-
-     let localEssays = [ u | (u, Left _) <- local ] :: [Path]
-     essaySizesRaw <- Par.mapM (fmap fromIntegral . safeGetFileSize) [ f | (_, Left f) <- local ]
-     let essayHistogram = calculateSizeToPercentileMap essaySizesRaw
-     let essayPercentiles = zipWith (\u s -> (u, (s, fromMaybe 0 $ M.lookup s essayHistogram))) localEssays essaySizesRaw :: [(Path, (Int,Int))]
-     let essaySizes = M.fromList essayPercentiles :: SizeDB
-
-     let sizes = essaySizes `M.union` archiveSizes `M.union` fileSizes
-
-     return sizes
+annotationSizeDB md am = do
+  archiveSizes <- calculateArchiveSizePercentiles am
+  let local = [(u, localSizeFile u) | u <- M.keys md, isLocal u]
+  fileSizes <- localSizes [(u, f) | (u, Right f) <- local]
+  essaySizes <- localSizes [(u, f) | (u, Left f) <- local]
+  return $ essaySizes `M.union` archiveSizes `M.union` fileSizes
+ where
+  -- Rank essays and files separately, retaining zero measurements in both.
+  localSizes :: [(Path, FilePath)] -> IO SizeDB
+  localSizes paths = do
+    sizes <- Par.mapM (safeGetFileSize . snd) paths
+    let ranks = calculateSizeToPercentileMap sizes
+    return $ M.fromList [(u, (n, ranks M.! n)) | ((u, _), n) <- zip paths sizes]
 
 -- The file on disk whose size stands for a local URL: `Left` the Markdown source of an essay (`/gpt-3#prompts` → "gpt-3.md"),
 -- `Right` a file (`/doc/ai/2020-foo.pdf#page=3` → "doc/ai/2020-foo.pdf"). An essay is a path whose *last component*, without

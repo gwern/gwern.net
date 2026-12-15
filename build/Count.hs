@@ -1,0 +1,32 @@
+-- | Positive, unbounded counts. The constructor and arithmetic which could
+-- produce zero are deliberately unavailable to callers.
+module Count (Count, mkCount, countValue, one, nextCount, countToInt, queryLimit) where
+
+import Numeric.Natural (Natural)
+
+newtype Count = Count Natural deriving (Eq, Ord)
+
+mkCount :: Integer -> Maybe Count
+mkCount n
+  | n > 0     = Just (Count (fromInteger n))
+  | otherwise = Nothing
+
+countValue :: Count -> Natural
+countValue (Count n) = n
+
+one :: Count
+one = Count 1
+
+nextCount :: Count -> Count
+nextCount (Count n) = Count (n + 1)
+
+-- | Exact conversion for a value which must fit in a machine word, e.g. a cache header.
+countToInt :: Count -> Maybe Int
+countToInt (Count n)
+  | n <= fromIntegral (maxBound :: Int) = Just (fromIntegral n)
+  | otherwise = Nothing
+
+-- | A request for /up to/ this many results from an Int-indexed collection.
+-- A larger limit already includes every possible result. Never allocate by this limit.
+queryLimit :: Count -> Int
+queryLimit (Count n) = fromIntegral (min n (fromIntegral (maxBound :: Int)))

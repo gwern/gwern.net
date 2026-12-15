@@ -3,6 +3,7 @@ module LinkMetadataTypes where
 
 import qualified Data.Map.Strict as M (Map)
 import qualified Data.Text as T (isPrefixOf, Text, null)
+import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
 import Utils (isLocal, anyInfixT, delete, pathExtension)
@@ -24,7 +25,7 @@ type Path = T.Text
 
 -- the size of each URL if known, in bytes and as a percentile; percentiles are normalized within 3 classes:
 -- essays (Markdown), local file sizes (PDFs, HTML files etc.), and local-archive snapshots of external URLs (taking into account the split-HTML archives as well).
-type SizeDB = M.Map Path (Int,Int)
+type SizeDB = M.Map Path (Natural, Int)
 
 data Failure = Temporary | Permanent deriving Show
 

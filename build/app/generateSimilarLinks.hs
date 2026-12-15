@@ -1,11 +1,10 @@
 #!/usr/bin/env runghc
-{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Main where
 
 import Control.Exception (evaluate)
-import Control.Monad (when)
+import Control.Monad (void, when)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
@@ -22,7 +21,7 @@ import Utils (tshow, printGreen)
 
 import GenerateSimilar.Rankings (refreshRankings)
 import qualified GenerateSimilar as GS
-import qualified Config.GenerateSimilar as C (cacheDirectory, maxEmbedAtOnce)
+import qualified Config.GenerateSimilar as C (cacheDirectory, maxEmbedAtOnce, rankingLimits)
 import qualified Config.Misc as CM (cd)
 
 data Mode = MissingOnly | EmbedOnly | RewriteAll deriving (Eq, Show)
@@ -39,21 +38,19 @@ parseMode args =
 
 main :: IO ()
 main = do
+  mode <- parseMode <$> getArgs
+  -- Reject bad settings before creating the lock, reading databases or contacting the service.
+  when (mode /= EmbedOnly) $ void $ evaluate C.rankingLimits
+  void $ evaluate C.maxEmbedAtOnce
   CM.cd
 
   createDirectoryIfMissing True C.cacheDirectory
   withFile (C.cacheDirectory </> "worker.lock") AppendMode $ \lockHandle -> do
     hLock lockHandle ExclusiveLock
-    run
+    run mode
 
-run :: IO ()
-run = do
-  args <- getArgs
-  let !mode = parseMode args
-  -- An invalid ranking configuration must stop us before the embedding service is called & the embeddings saved, not only
-  -- before the rankings are refreshed (which checks again, for library callers). Embedding alone does not depend on it.
-  when (mode /= EmbedOnly) $ evaluate GS.checkSimilarConfig
-
+run :: Mode -> IO ()
+run mode = do
   md <- readLinkMetadata
   let annotatedPaths = annotatedMetadataPaths md
 
@@ -61,7 +58,7 @@ run = do
   edb <- GS.readEmbeddings
   printGreen $ "Read databases. Mode: " <> tshow mode
 
-  let todo = take C.maxEmbedAtOnce $ missingEmbeddingsByRecency md edb annotatedPaths
+  let todo = take (fromIntegral C.maxEmbedAtOnce) $ missingEmbeddingsByRecency md edb annotatedPaths
 
   edbUpdated <- updateEmbeddings md bdb edb todo
   case mode of

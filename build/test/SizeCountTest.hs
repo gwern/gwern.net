@@ -7,13 +7,15 @@ module Main (main) where
 import Control.Monad (unless)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
+import Numeric.Natural (Natural)
 import System.Directory (createDirectoryIfMissing, setCurrentDirectory)
 import System.IO.Temp (withSystemTempDirectory)
-import Text.Pandoc (Inline(Link, Str), nullAttr)
+import Text.Pandoc (Inline(Link, Space, Span, Str), nullAttr)
 
-import LinkArchive (calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
+import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import LinkBacklink (countSimilarLinks)
-import LinkMetadata (addRecentlyChanged, annotationSizeDB, authorLooksMangled, localSizeFile, titleHasTeX)
+import LinkMetadata (addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, authorLooksMangled, localSizeFile, titleHasTeX)
+import Utils (calculateSizeToPercentileMap)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
 
 check :: String -> Bool -> IO ()
@@ -34,8 +36,9 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   mapM_ (createDirectoryIfMissing True) ["doc/www/example.org/split/css", "doc/www/example.org/split/img/deep", "doc/ai", "doc/personal/2011-gwern-yourmorals.org", "doc/fiction/hardtruthsfromsoftcats.tumblr.com"]
   -- 1. archives: the fragment is part of the URL (the key), not of the file
   bytes "doc/www/example.org/book.pdf" 5000
-  bytes "doc/www/example.org/split.html" 100
-  bytes "doc/www/example.org/split/css/a.css" 20
+  bytes "doc/www/example.org/empty.pdf" 0
+  bytes "doc/www/example.org/split.html" 3
+  bytes "doc/www/example.org/split/css/a.css" 2
   bytes "doc/www/example.org/split/img/deep/b.png" 3
   let archived path = Right (Just path)
       am :: ArchiveMetadata
@@ -44,19 +47,26 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
                       , ("http://example.org/book.pdf#page=7",   archived "doc/www/example.org/book.pdf#page=7")
                       , ("http://example.org/split",             archived "doc/www/example.org/split.html")
                       , ("http://example.org/split#section",     archived "doc/www/example.org/split.html#section")
+                      , ("http://example.org/empty",             archived "doc/www/example.org/empty.pdf")
+                      , ("http://example.org/failed",            Right Nothing)
                       , ("http://example.org/gone#x",            archived "doc/www/example.org/gone.html#x")
                       , ("http://example.org/pending",           Left 61000) ]
+  equal "missing primary" Nothing =<< getTotalSizeArchive "doc/www/example.org/gone.html"
+  equal "empty primary" (Just 0) =<< getTotalSizeArchive "doc/www/example.org/empty.pdf"
   sizes <- mapM (\u -> (,) u <$> getTotalSizeArchiveURL am u) (M.keys am)
   equal "archive sizes by URL"
-        [ ("http://example.org/book.pdf", 5000), ("http://example.org/book.pdf#page=133", 5000), ("http://example.org/book.pdf#page=7", 5000)
-        , ("http://example.org/gone#x", 0), ("http://example.org/pending", -1)
-        , ("http://example.org/split", 123), ("http://example.org/split#section", 123) ] sizes
+        [ ("http://example.org/book.pdf", Measured 5000), ("http://example.org/book.pdf#page=133", Measured 5000), ("http://example.org/book.pdf#page=7", Measured 5000)
+        , ("http://example.org/empty", Measured 0), ("http://example.org/failed", Unarchived)
+        , ("http://example.org/gone#x", MissingArchive), ("http://example.org/pending", Unarchived)
+        , ("http://example.org/split", Measured 8), ("http://example.org/split#section", Measured 8) ] sizes
   db <- calculateArchiveSizePercentiles am
   equal "each anchored URL keeps its own entry; missing & unarchived URLs have none"
         ["http://example.org/book.pdf", "http://example.org/book.pdf#page=133", "http://example.org/book.pdf#page=7", "http://example.org/split", "http://example.org/split#section"] (M.keys db)
   equal "anchors share the base file's size & percentile" (M.lookup "http://example.org/book.pdf" db) (M.lookup "http://example.org/book.pdf#page=133" db)
   equal "nested resources are counted through an anchor" (M.lookup "http://example.org/split" db) (M.lookup "http://example.org/split#section" db)
   check "percentiles are ordered by size" (fmap snd (M.lookup "http://example.org/split" db) < fmap snd (M.lookup "http://example.org/book.pdf" db))
+
+  equal "each anchor contributes to the histogram" (Just (8,25)) (M.lookup "http://example.org/split" db)
 
   -- 2. local essays & files
   equal "essay" (Left "gpt-3.md") (localSizeFile "/gpt-3")
@@ -84,6 +94,31 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   -- essays & files are 2 separate populations for the percentiles: the biggest of each is at the top of its own
   equal "biggest essay & biggest file are both top of their own histogram"
         (fmap snd (M.lookup "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index" local)) (fmap snd (M.lookup "/doc/ai/2020-foo.pdf" local))
+
+  bytes "empty.pdf" 0
+  bytes "one.pdf" 1
+  bytes "short.md" 3
+  let documents = ["/missing.pdf", "/empty.pdf", "/one.pdf", "/missing", "/short", "/short#x.y"]
+  small <- annotationSizeDB (M.fromList [(u,item) | u <- documents]) M.empty
+  equal "independent local histograms include ties at zero"
+        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (small M.!) documents)
+
+  let b = fromIntegral (maxBound :: Int) :: Natural
+      huge = 2^(1024 :: Int)
+      ranks xs = M.toList (calculateSizeToPercentileMap xs)
+  equal "empty histogram" [] (ranks [])
+  equal "singleton zero" [(0,100)] (ranks [0])
+  equal "highest rank for ties" [(50,0),(100,67),(150,100)] (ranks [100,50,150,100])
+  equal "unbounded sizes" [(b,0),(b+1,50),(huge,100)] (ranks [huge,b+1,b])
+  let sdb = M.insert "/huge" (huge,100) small
+      spanFor = filesizeSpan sdb
+      eligible u = annotationWorthWriting item (not $ null $ spanFor u) 0 0
+  equal "absent size" [] (spanFor "/unknown")
+  equal "exact byte and percentile markup"
+    [Span ("", ["filesize"], [])
+      [Span ("", ["filesize-bytes"], []) [Str (T.pack (show (toInteger huge)))], Space,
+       Span ("", ["filesize-percentage"], []) [Str "100"]]] (spanFor "/huge")
+  check "a zero measurement still enables publication" (eligible "/empty.pdf" && not (eligible "/unknown"))
 
   -- 3. similar-links
   let a classes = "<li><p><a href=\"/x\" class=\"" <> classes <> "\" data-link-icon=\"pdf\">x</a></p></li>"

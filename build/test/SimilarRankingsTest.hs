@@ -1,8 +1,12 @@
 module Main where
 
-import Control.Exception (ErrorCall, bracket, bracket_, try)
-import Control.Monad (forM, forM_, unless, void)
+import Control.Exception (ErrorCall, bracket, bracket_, evaluate, try)
+import Control.Monad (forM, forM_, unless, void, when)
 import qualified Data.Binary as DB
+import Data.Bits (finiteBitSize)
+import Data.Either (isLeft)
+import qualified Data.Text.Encoding as TE (decodeUtf8)
+import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BSC
 import qualified Data.Map.Strict as M
@@ -11,7 +15,7 @@ import Data.List (sort)
 import Data.Maybe (isJust, isNothing)
 import qualified Data.Set as S
 import Text.Show.Pretty (ppShow)
-import System.Directory (createDirectory, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getModificationTime, listDirectory, withCurrentDirectory)
+import System.Directory (createDirectory, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getModificationTime, listDirectory, setModificationTime, withCurrentDirectory)
 import System.Exit (ExitCode(ExitSuccess))
 import System.Posix.Process (ProcessStatus(Exited), forkProcess, getProcessStatus)
 import System.FilePath ((</>))
@@ -19,9 +23,12 @@ import System.IO (SeekMode(AbsoluteSeek), hClose, hFlush, hSeek, stderr, stdout)
 import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
+import Count (countToInt, countValue, mkCount, one, queryLimit)
+import qualified GenerateSimilar as GS (corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
+import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
-import LinkBacklink (getSimilarLink)
+import LinkBacklink (countSimilarLinks, getSimilarLink)
 import LinkMetadataTypes (Metadata)
 
 -- An annotated fixture item: a path, its title, and a fixed abstract.
@@ -34,6 +41,8 @@ check label ok = unless ok (error label)
 
 main :: IO ()
 main = quietStdout $ do
+  testCounts
+  testCapacityChanges
   testBacklinkIdentities
   testNeighborCountChange
   testDiscardedSnapshotIsReplaced
@@ -42,6 +51,84 @@ main = quietStdout $ do
   testPublishDecision
   testCollisions
   testRankings
+
+limits :: Integer -> Integer -> RankingLimits
+limits m k = either (error . show) id (mkRankingLimits m k)
+
+testCounts :: IO ()
+testCounts = do
+  let b = toInteger (maxBound :: Int)
+      w = finiteBitSize (0 :: Int)
+      hits = GS.lookupPathK GS.toyIndex (neighborCount (limits 3 20)) GS.toyA
+  check "zero or negative count" (all (isNothing . mkCount) [-1, 0])
+  check "one neighbor" (GS.lookupPathK GS.toyIndex one GS.toyA == take 1 hits)
+  forM_ [1, 20, b, b+1, 2^w+1, 2^(1024 :: Int)] $ \n -> do
+    Just count <- return (mkCount n)
+    check "count did not round-trip" (toInteger (countValue count) == n)
+    check "capped query" (toInteger (queryLimit count) == min b n)
+    check "exact conversion" (countToInt count == if n > b then Nothing else Just (fromInteger n))
+    when (n >= b) $ do
+      check "large query wrapped" (GS.lookupPathK GS.toyIndex count GS.toyA == hits)
+      let es = [toyEmbedding (T.pack (show i)) toyModel [1,0] | i <- [1..23 :: Int]]
+          (_, found) = GS.findN (GS.embeddings2Index es) count one Nothing (toyEmbedding T.empty toyModel [1,0])
+      check "findN lost its independent cap" (length found == 20)
+  forM_ [(1,1), (b,b), (3,20)] $ \(m,k) -> do
+    let pair = limits m k
+    check "limit projections disagree" (toInteger (minimumInt pair) == m && toInteger (neighborInt pair) == k &&
+      countToInt (minimumCount pair) == Just (minimumInt pair) && countToInt (neighborCount pair) == Just (neighborInt pair))
+  forM_ [(0,3), (-1,20), (4,3), (22,21), (1,0), (1,-1), (1,b+1), (b+1,b+1)] $ \pair ->
+    check ("invalid settings " ++ show pair) (isLeft (uncurry mkRankingLimits pair))
+  -- A previously eligible winner is blacklisted in the new corpus.
+  let blocked = T.pack "/index"
+      ix = GS.embeddings2Index [toyEmbedding p toyModel [1,0] | p <- [blocked, GS.toyA, GS.toyB]]
+      now = GS.corpusStamp ix
+      before = M.insert blocked T.empty now
+      update = GS.incrementalLookups one ix before now
+  check "eligibility change" (update GS.toyA (Just [(blocked,0)]) == [(GS.toyB,0)])
+  check "global tie order" (map fst (GS.lookupEmbeddingK ix (neighborCount (limits 1 2)) (toyEmbedding T.empty toyModel [1,0])) == [GS.toyA, GS.toyB])
+  let invalid label action = do
+        result <- try (void action) :: IO (Either ErrorCall ())
+        check label (isLeft result)
+      query xs = evaluate $ length $ GS.lookupEmbeddingK GS.toyIndex one (toyEmbedding T.empty toyModel xs)
+  invalid "empty index accepted" (evaluate $ GS.embeddings2Index [])
+  invalid "dimension mismatch accepted" (query [1])
+  invalid "zero vector accepted" (query [0,0])
+
+-- Vary both settings against a single snapshot. A suppressed fragment still owns its raw ranking.
+testCapacityChanges :: IO ()
+testCapacityChanges = withSystemTempDirectory "gwern-similar-limits" $ \tmp -> withCurrentDirectory tmp $ do
+  let ps = [T.pack ("/check/" ++ show i) | i <- [1..23 :: Int]]
+      target = head ps
+      md = M.fromList [(p, (p, T.empty, T.empty, T.empty, [], [], T.pack "Abstract.")) | p <- ps]
+      corpus = [toyEmbedding p toyModel [1,0] | p <- ps]
+      file = fst $ getSimilarLink target
+      snap = ".similar-rankings/rankings.bin"
+      capture = (,) <$> BS.readFile snap <*> readIfExists file
+      order = [(3,20), (21,21), (3,21), (21,22), (22,22), (23,23), (1,1), (3,3), (20,20), (3,20)]
+  forM_ order $ \(m,k) -> do
+    let pair = limits m k
+        run force = do
+          refreshRankingsWith pair force md M.empty corpus [target]
+          pending <- doesFileExist (snap ++ ".pending")
+          check "left pending snapshot" (not pending)
+          capture
+        n = min 22 (neighborInt pair)
+        publish = n >= minimumInt pair
+        files = snap : [file | publish]
+    first@(_,html) <- run False
+    (v,capacity,_,rows) <- DB.decodeFile snap :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+    let (hits,stamp) = rows M.! target
+    check "snapshot header" (v == 2 && capacity == neighborInt pair)
+    check "raw winners" (hits == [(p,0) | p <- take n (sort $ tail ps)])
+    check "decision stamp" (T.length stamp == 65 && T.last stamp == if publish then '+' else '-')
+    check "publication count" ((countSimilarLinks . TE.decodeUtf8 <$> html) == if publish then Just n else Nothing)
+    mapM_ (\f -> setModificationTime f (posixSecondsToUTCTime 1600000000)) files
+    times <- mapM getModificationTime files
+    warm <- run False
+    times' <- mapM getModificationTime files
+    check "warm refresh rewrote a snapshot or fragment" (first == warm && times == times')
+    forced <- run True
+    check "forced refresh changed bytes" (first == forced)
 
 -- The production writer reports each fixture it changes; failures still reach
 -- stderr after stdout is restored, and compiler diagnostics remain visible.
@@ -164,6 +251,10 @@ testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> wi
   build True kept
   full <- fragments kept
   check "fragments after a change of k differ from a full refresh" (full == afterChange)
+  DB.encodeFile snapshotFile (format, -1 :: Int, stamps, rows)
+  build False kept
+  (_, repaired, _, _) <- decode
+  check "negative capacity was not rebuilt" (repaired == k)
   -- nothing is inferred from a snapshot which cannot be read: its fragments stay.
   build False paths
   BS.writeFile snapshotFile (BSC.pack "not a snapshot")
@@ -178,7 +269,7 @@ testDiscardedSnapshotIsReplaced = withSystemTempDirectory "gwern-similar-discard
   let paths = ["/discarded/" ++ show i | i <- [0..4 :: Int]]
       file = fst . getSimilarLink . T.pack
       snapshotFile = ".similar-rankings/rankings.bin"
-      refresh k ps = refreshRankingsWith 3 k False (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
+      refresh k ps = refreshRankingsWith (limits 3 k) False (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
       decode = DB.decodeFile snapshotFile :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
   refresh 20 paths
   written <- mapM (doesFileExist . file) paths
@@ -211,7 +302,7 @@ testMinimumIsADependency = withSystemTempDirectory "gwern-similar-minimum" $ \tm
       md = fixture [(p,p) | p <- paths]
       corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
       file = fst $ getSimilarLink $ T.pack target
-      refresh full minSuggestions = refreshRankingsWith minSuggestions 20 full md M.empty corpus pathsT >> readIfExists file
+      refresh full minSuggestions = refreshRankingsWith (limits minSuggestions 20) full md M.empty corpus pathsT >> readIfExists file
   three <- refresh False 3
   check "minimum 3, 3 suggestions: no fragment" (isJust three)
   four <- refresh False 4
@@ -235,7 +326,7 @@ testCustomCapacity = do
       file = fst $ getSimilarLink $ T.pack target
       pendingFile = ".similar-rankings/rankings.bin.pending"
       inFresh label action = withSystemTempDirectory "gwern-similar-capacity" $ \tmp -> withCurrentDirectory tmp (action (\what -> label ++ ": " ++ what))
-      refresh full pair = uncurry refreshRankingsWith pair full md M.empty corpus [T.pack target]
+      refresh full pair = refreshRankingsWith (uncurry limits pair) full md M.empty corpus [T.pack target]
   results <- forM [(1,1), (3,3), (3,20), (20,20), (3,21), (21,21), (21,22)] $ \pair -> inFresh (show pair) $ \label -> do
     refresh False pair
     warm <- readIfExists file

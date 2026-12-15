@@ -166,25 +166,29 @@ Use 'readEmbeddings' to load the serialized database.
 
 Use 'embeddings2Index' to build a compact normalized in-memory index.
 
+A 'Count' requests at least one neighbor. Use 'mkCount' to check a signed
+input. A query can return fewer neighbors, including none. 'indexSize'
+and 'tkSize' therefore return 'Natural'.
+
 Use 'lookupPathK' when the query URL/path is already in the index:
 
 @
-lookupPathK :: EmbeddingIndex -> Int -> Path -> [(Path, Double)]
+lookupPathK :: EmbeddingIndex -> Count -> Path -> [(Path, Double)]
 @
 
 Use 'lookupEmbeddingK' when the query is an anonymous or newly generated
 embedding that may not be in the index:
 
 @
-lookupEmbeddingK :: EmbeddingIndex -> Int -> Embedding -> [(Path, Double)]
+lookupEmbeddingK :: EmbeddingIndex -> Count -> Embedding -> [(Path, Double)]
 @
 
 Use 'distancesK' or 'distancesIndexK' only when a reusable top-𝑘 cache is wanted:
 
 @
-distancesK      :: Int -> Embeddings -> Distances
-distancesIndexK :: Int -> EmbeddingIndex -> Distances
-lookupK         :: Distances -> Int -> String -> [(String, Double)]
+distancesK      :: Count -> Embeddings -> Distances
+distancesIndexK :: Count -> EmbeddingIndex -> Distances
+lookupK         :: Distances -> Count -> Path -> [(Path, Double)]
 @
 
 A 'Distances' value is a top-𝑘 cache, not a full global pairwise matrix.
@@ -358,7 +362,7 @@ retention where sorting all candidates would be wasteful, and complete local
 distance caches where correctness requires all local pairwise distances.
 -}
 
-module GenerateSimilar where
+module GenerateSimilar (module GenerateSimilar, module GenerateSimilar.TopK) where
 
 import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walk)
@@ -381,9 +385,10 @@ import Data.Maybe (catMaybes, fromJust, fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Time.Clock (UTCTime)
 import Data.Ord (Down(..))
 import qualified Data.Set as S (fromList, member, notMember, Set, union)
-import qualified Data.Vector as V (empty, foldl', fromList, imap, length, null, toList, (!), Vector)
+import qualified Data.Vector as V (empty, fromList, imap, length, null, toList, (!), Vector)
 import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
+import Numeric.Natural (Natural)
 import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute, renameFile)
 import System.Exit (ExitCode(ExitFailure))
 import System.FilePath ((</>))
@@ -395,6 +400,9 @@ import Text.Show.Pretty (ppShow)
 
 import System.GlobalLock as GL (lock)
 
+import Count (Count, countValue, mkCount, nextCount, one, queryLimit)
+import GenerateSimilar.Limits (RankingLimits, minimumCount)
+import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
 import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
 import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLink)
 import qualified Columns as CL (listLength)
@@ -406,7 +414,7 @@ import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
 import Utils (urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
-import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions)
+import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
 
 --------------------------------------------------------------------------------
@@ -586,10 +594,10 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
           else "\nReferences:\n\n" `T.append` T.unlines
             (map
               (\(n, (url, titles)) ->
-                 tshow n `T.append` ". " `T.append` url `T.append` " " `T.append` T.intercalate ", " titles)
-              $ zip [(1 :: Int)..] documentURLs)
+                 tshow (countValue n) `T.append` ". " `T.append` url `T.append` " " `T.append` T.intercalate ", " titles)
+              $ zip (iterate nextCount one) documentURLs)
       plainText = simplifiedDoc parsedEither `T.append` documentURLsText
-      gptPlainText = T.take C.maximumLength $ T.strip plainText
+      gptPlainText = T.take (queryLimit C.maximumLength) $ T.strip plainText
   in gptPlainText
 
 embed :: Embeddings -> Metadata -> Backlinks -> (Path, MetadataItem) -> IO Embedding
@@ -693,8 +701,8 @@ embeddingToRow (p, age, _, model, xs) =
   let v = VU.fromList xs
   in EmbeddingRow p age model (normalizeVector p v)
 
-indexSize :: EmbeddingIndex -> Int
-indexSize = V.length . eiRows
+indexSize :: EmbeddingIndex -> Natural
+indexSize = fromIntegral . V.length . eiRows
 
 rowByPath :: EmbeddingIndex -> Path -> Maybe EmbeddingRow
 rowByPath ix p = do
@@ -717,13 +725,10 @@ rowDistance a b
 --
 -- Returns ascending cosine distances. Missing query paths return the empty list.
 -- Candidates blacklisted by 'C.blackList' are excluded.
-lookupPathK :: EmbeddingIndex -> Int -> Path -> [(Path, Double)]
-lookupPathK ix k p
-  | k <= 0 = []
-  | otherwise =
-      case rowByPath ix p of
-        Nothing -> []
-        Just q  -> nearestRowKWith (not . C.blackList) ix k q
+lookupPathK :: EmbeddingIndex -> Count -> Path -> [(Path, Double)]
+lookupPathK ix k p = case rowByPath ix p of
+  Nothing -> []
+  Just q  -> nearestRowKWith (not . C.blackList) ix k q
 
 embeddingQueryVector :: Embedding -> (Path, T.Text, VU.Vector Double)
 embeddingQueryVector (p, _, _, model, xs) = (p, model, normalizeVector p $ VU.fromList xs)
@@ -764,7 +769,7 @@ distances :: Embeddings -> Distances
 distances = distancesK C.bestNEmbeddings
 
 -- | Build a global top-𝑘 cache from serialized embeddings.
-distancesK :: Int -> Embeddings -> Distances
+distancesK :: Count -> Embeddings -> Distances
 distancesK k = distancesIndexK k . embeddings2Index
 
 -- | Build a reusable global top-𝑘 cache from an in-memory index.
@@ -772,38 +777,23 @@ distancesK k = distancesIndexK k . embeddings2Index
 -- This stores only the nearest @k@ neighbors per path. It is not a full
 -- pairwise distance matrix and should not be used when a complete local graph
 -- is required.
-distancesIndexK :: Int -> EmbeddingIndex -> Distances
-distancesIndexK k ix
-  | k <= 0 = Distances M.empty
-  | otherwise = Distances $ M.fromList $ map oneRow [0 .. indexSize ix - 1]
+distancesIndexK :: Count -> EmbeddingIndex -> Distances
+distancesIndexK k ix = Distances $ M.fromList $ map oneRow $ V.toList $ eiRows ix
  where
-  rows = eiRows ix
-  oneRow i =
-    let q = rows V.! i
-        ns = V.fromList $ nearestRowKWith (not . C.blackList) ix k q
-    in (erPath q, ns)
+  oneRow q = (erPath q, V.fromList $ nearestRowKWith (not . C.blackList) ix k q)
 
-lookupK :: Distances -> Int -> Path -> [(Path, Double)]
-lookupK (Distances m) k p
-  | k <= 0 = []
-  | otherwise = maybe [] (take k . V.toList) $ M.lookup p m
+lookupK :: Distances -> Count -> Path -> [(Path, Double)]
+lookupK (Distances m) k p = maybe [] (take (queryLimit k) . V.toList) $ M.lookup p m
 
 -- | Exact k-NN lookup for a query embedding, which need not already be in the index.
 -- Look up the nearest embedded corpus items to an arbitrary query embedding.
 --
 -- Use this for anonymous text, fresh embeddings, or other queries not already
 -- present in the index.
-lookupEmbeddingK :: EmbeddingIndex -> Int -> Embedding -> [(Path, Double)]
-lookupEmbeddingK ix k e
-  | k <= 0 = []
-  | otherwise = topKToList $ V.foldl' step emptyTopK (eiRows ix)
+lookupEmbeddingK :: EmbeddingIndex -> Count -> Embedding -> [(Path, Double)]
+lookupEmbeddingK ix k e = topKBy k scoreRow (eiRows ix)
  where
   (qPath, qModel, qVec) = embeddingQueryVector e
-
-  step !acc r =
-    case scoreRow r of
-      Nothing  -> acc
-      Just hit -> insertTopK k hit acc
 
   scoreRow r
     | erPath r == "" = Nothing
@@ -818,12 +808,8 @@ lookupEmbeddingK ix k e
         in Just (erPath r, d)
 
 
-nearestRowKWith :: (Path -> Bool) -> EmbeddingIndex -> Int -> EmbeddingRow -> [(Path, Double)]
-nearestRowKWith pathOK ix k q
-  | k <= 0 = []
-  | otherwise = topKToList $ V.foldl' step emptyTopK (eiRows ix)
- where
-  step !acc r = maybe acc (\hit -> insertTopK k hit acc) (scoreNeighbor pathOK q r)
+nearestRowKWith :: (Path -> Bool) -> EmbeddingIndex -> Count -> EmbeddingRow -> [(Path, Double)]
+nearestRowKWith pathOK ix k q = topKBy k (scoreNeighbor pathOK q) (eiRows ix)
 
 scoreNeighbor :: (Path -> Bool) -> EmbeddingRow -> EmbeddingRow -> Maybe (Path, Double)
 scoreNeighbor pathOK q r
@@ -844,10 +830,11 @@ corpusStamp ix = M.fromList
 -- any previously discarded runner-up. If every old winner is intact, only
 -- added/modified candidates can displace one of them. Symmetric distances
 -- do not imply symmetric top-k membership.
-incrementalLookups :: Int -> EmbeddingIndex -> CorpusStamp -> CorpusStamp
+incrementalLookups :: Count -> EmbeddingIndex -> CorpusStamp -> CorpusStamp
                    -> Path -> Maybe Neighbors -> Neighbors
 incrementalLookups k ix old new = lookupOne
  where
+  limit = queryLimit k
   additions = M.keysSet $ M.differenceWith changed new old
   affected = S.union additions (M.keysSet $ M.difference old new)
   changed a b = if a == b then Nothing else Just a
@@ -857,61 +844,18 @@ incrementalLookups k ix old new = lookupOne
       case rowByPath ix p of
         Nothing -> []
         Just q -> let added = mapMaybe (scoreNeighbor (not . C.blackList) q) candidates
-                  in take k (sortNeighbors $ prev ++ added)
+                  in take limit (sortNeighbors $ prev ++ added)
   lookupOne p _ = lookupPathK ix k p
-
-data TopK = TopK
-  { tkSize  :: !Int
-  , tkHits  :: ![(Path, Double)]              -- ascending, best first
-  , tkWorst :: !(Maybe (Path, Double))        -- last item in tkHits
-  } deriving (Eq, Show)
-
-emptyTopK :: TopK
-emptyTopK = TopK 0 [] Nothing
-
-topKToList :: TopK -> [(Path, Double)]
-topKToList (TopK _ xs _) = xs
-
-insertTopK :: Int -> (Path, Double) -> TopK -> TopK
-insertTopK !k !x tk@(TopK !len !xs !worst)
-  | k <= 0 = emptyTopK
-  -- An accumulator built under a larger limit is cut down first: otherwise a candidate which loses left it
-  -- untouched, with more than `k` hits. (Production scans use 1 fixed limit, so this is only a guard.)
-  | len > k = let kept = take k xs in insertTopK k x (TopK k kept (lastMaybe kept))
-  | len >= k
-  , Just w <- worst
-  , compareNeighbor x w /= LT = tk
-  | otherwise =
-      let xsInserted = insertSortedNeighbor x xs
-          xsKept     = take k xsInserted
-          !len'      = min k (len + 1)
-          !worst'    = lastMaybe xsKept
-      in TopK len' xsKept worst'
-
-insertSortedNeighbor :: (Path, Double) -> [(Path, Double)] -> [(Path, Double)]
-insertSortedNeighbor !x [] = [x]
-insertSortedNeighbor !x ys@(y:ys')
-  | compareNeighbor x y /= GT = x : ys
-  | otherwise                 = y : insertSortedNeighbor x ys'
-
-lastMaybe :: [a] -> Maybe a
-lastMaybe [] = Nothing
-lastMaybe xs = Just $ last xs
 
 sortNeighbors :: [(Path, Double)] -> [(Path, Double)]
 sortNeighbors = sortBy compareNeighbor
 
-compareNeighbor :: Ord a => (a, Double) -> (a, Double) -> Ordering
-compareNeighbor (p1, d1) (p2, d2) = compare d1 d2 <> compare p1 p2
-
 -- Compatibility wrapper. The old iteration limit is obsolete under exact scan.
-findN :: Forest -> Int -> Int -> Maybe Double -> Embedding -> (Path, [Path])
-findN _  k iter _ e | k <= 0    = error $ "findN called for k<=0 (" ++ show k ++ "); embedding target: " ++ show e
-                    | iter <= 0 = error $ "findN called with iteration limit <=0 (" ++ show iter ++ "); embedding target: " ++ show e
-findN ix k _iter Nothing e = findN ix k 1 (Just C.maxDistance) e
-findN ix k _iter (Just mx) e@(p1, _, _, _, _) =
-  let hits = map fst $ filter ((< mx) . snd) $ lookupEmbeddingK ix k e
-  in (p1, take C.bestNEmbeddings $ nubOrd hits)
+findN :: Forest -> Count -> Count -> Maybe Double -> Embedding -> (Path, [Path])
+findN ix k _iter cutoff e@(p1, _, _, _, _) =
+  let mx = fromMaybe C.maxDistance cutoff
+      hits = map fst $ filter ((< mx) . snd) $ lookupEmbeddingK ix k e
+  in (p1, take (queryLimit C.bestNEmbeddings) $ nubOrd hits)
 
 --------------------------------------------------------------------------------
 -- Complete local distance cache for greedy seriation
@@ -953,13 +897,10 @@ distancesLocal ix paths =
       , Just d <- [rowDistance q (rowsV V.! j)]
       ]
 
-lookupLocalK :: LocalDistances -> Int -> Path -> [(Path, Double)]
-lookupLocalK ld k p
-  | k <= 0 = []
-  | otherwise =
-      case M.lookup p (ldByPath ld) of
-        Nothing -> []
-        Just i  -> map resolve $ take k $ V.toList $ ldRows ld V.! i
+lookupLocalK :: LocalDistances -> Count -> Path -> [(Path, Double)]
+lookupLocalK ld k p = case M.lookup p (ldByPath ld) of
+  Nothing -> []
+  Just i  -> map resolve $ take (queryLimit k) $ V.toList $ ldRows ld V.! i
  where
   resolve (j, d) = (ldPaths ld V.! j, d)
 
@@ -1051,7 +992,7 @@ singleShotMaxDistance = 1
 --
 -- Make it easy to generate a HTML list of recommendations for an arbitrary piece of text. This is useful for eg. getting the list of recommendations while writing an annotation, to whitelist links or incorporate into the annotation directly (freeing up slots in the 'similar' tab for additional links). Used in `preprocessMarkdown.hs`.
 singleShotRecommendations :: T.Text -> IO T.Text
-singleShotRecommendations html = do
+singleShotRecommendations html = C.rankingLimits `seq` do
   let emptyMetadata  = M.empty :: Metadata
       emptyBacklinks = M.empty :: Backlinks
 
@@ -1085,25 +1026,23 @@ singleShotRecommendations html = do
 --
 -- The input paths should already be selected and, if desired, seriated.
 -- NOTE: for one item at a time: `linkedCandidate` scans the whole backlinks database (`getForwardLinks`). The bulk path
--- (`GenerateSimilar.Rankings`) builds an index once and calls `writeOutMatchWithLinks` directly.
+-- (`GenerateSimilar.Rankings`) builds an index once and calls `writeOutMatchWithLinksWith` directly.
 writeOutMatch :: Metadata -> Backlinks -> (Path, [Path]) -> IO ()
 writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
 
 writeOutMatchWithLinks :: Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
-writeOutMatchWithLinks = writeOutMatchWithLinksWith C.minimumSuggestions C.bestNEmbeddings
+writeOutMatchWithLinks = writeOutMatchWithLinksWith C.rankingLimits
 
--- The minimum & the number of neighbors are parameters so that the cache's dependency on them can be tested
--- (test/SimilarRankingsTest.hs). A caller passes the pair it validated itself; the pair is checked here too, for direct calls.
--- (The minimum used to be checked here against the *configured* number of neighbors, whatever the caller's: a refresh with a
--- valid pair above it failed at its first write, after its recovery journal had been created.)
-writeOutMatchWithLinksWith :: Int -> Int -> Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
-writeOutMatchWithLinksWith minimumSuggestions bestN md linked (p, matches) = checkSimilarConfigWith minimumSuggestions bestN `seq`
+-- Carry the caller's validated configuration all the way to the writer.
+-- A custom minimum may exceed the default capacity.
+writeOutMatchWithLinksWith :: RankingLimits -> Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
+writeOutMatchWithLinksWith limits md linked (p, matches) = limits `seq`
   case M.lookup p md of
       Nothing                  -> return ()
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst)
-        | not (similarFragmentWorthWritingWith minimumSuggestions md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " <> p)
+        | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " <> p)
         | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
             f = fst $ getSimilarLink p
@@ -1127,20 +1066,11 @@ prunedMatches linked p abst matches = let inAbstract = S.fromList $ extractLinks
 similarFragmentWorthWriting :: Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
 similarFragmentWorthWriting = similarFragmentWorthWritingWith C.minimumSuggestions
 
-similarFragmentWorthWritingWith :: Int -> Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
+similarFragmentWorthWritingWith :: Count -> Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
 similarFragmentWorthWritingWith minimumSuggestions md linked p matches = case M.lookup p md of
-  Just (title, _, _, _, _, _, abst) | not (T.null title || T.null abst) -> length (displayedMatches md linked p abst matches) >= minimumSuggestions
+  Just (title, _, _, _, _, _, abst) | not (T.null title || T.null abst) ->
+    fromIntegral (length (displayedMatches md linked p abst matches)) >= countValue minimumSuggestions
   _ -> False
-
--- An invalid configuration must stop us before anything is written or cleaned up: eg. with a minimum above the number of
--- neighbors we look up, every output would look ineligible, & be retired.
-checkSimilarConfig :: ()
-checkSimilarConfig = checkSimilarConfigWith C.minimumSuggestions C.bestNEmbeddings
-
-checkSimilarConfigWith :: Int -> Int -> ()
-checkSimilarConfigWith minimumSuggestions bestN
-  | 0 < minimumSuggestions && minimumSuggestions <= bestN = ()
-  | otherwise = error $ "GenerateSimilar: invalid configuration: need 0 < minimumSuggestions <= bestNEmbeddings, but they are " ++ show (minimumSuggestions, bestN)
 
 generateMatches :: Metadata -> Backlinks -> Bool -> Path -> T.Text -> [Path] -> T.Text
 generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandidate bdb p) singleShot p
@@ -1439,7 +1369,7 @@ sortNewestPrepared index md sortDB items = do
 processTitles :: T.Text -> [T.Text] -> [T.Text] -> IO T.Text
 processTitles _ _ [] = return ""
 processTitles parentTag blacklistTags a = do
-  let a' = T.take (4096 * 3) $ T.unlines $ [parentTag, T.unwords blacklistTags] ++ take C.maxTitlesForTagGuessing a
+  let a' = T.take (4096 * 3) $ T.unlines $ [parentTag, T.unwords blacklistTags] ++ take (queryLimit C.maxTitlesForTagGuessing) a
   (status, _, mb) <- runShell "python3" ["static/build/tagguesser.py", a']
   case status of
     ExitFailure err -> printRed "tagguesser.py failed!" >> printRed (tshow err) >> print a' >> return ""
@@ -1551,71 +1481,78 @@ generateSimilarTest =
   [ ("toy test paths are not blacklisted",
       all (not . C.blackList) [toyA, toyB, toyC, toyD, toyOtherModel])
 
+  , ("'formatDoc' numbers only eligible references, starting at one and keeping titles",
+      let doc html = formatDoc ("/self", ("", "", "", "", [], [], html))
+          link p = "<a href=\"" <> p <> "\" title=\"Tooltip\">Example</a>"
+          urls = ["/other-" <> tshow i | i <- [1..10 :: Int]]
+          rendered = doc (T.unwords $ map link ("/self#top" : urls))
+      in doc "Plain text." == ". Plain text." && doc (link "/self#top") == ". Example" &&
+         rendered == ". " <> T.unwords (replicate 11 "Example") <> "\n\nReferences:\n\n" <>
+           T.intercalate "\n" [tshow i <> ". " <> u <> " Example, Tooltip" | (i,u) <- zip [1 :: Int ..] urls])
+
   , ("'embeddings2Index' drops empty paths and empty vectors",
       indexSize toyIndex == 4)
 
   , ("'lookupPathK' excludes self and returns ascending cosine distances",
       neighborsNear
-        (lookupPathK toyIndex 10 toyA)
+        (lookupPathK toyIndex ten toyA)
         [(toyB, 0.2), (toyC, 1.0), (toyD, 2.0)])
 
   , ("'lookupPathK' respects 𝑘",
       neighborsNear
-        (lookupPathK toyIndex 2 toyA)
+        (lookupPathK toyIndex two toyA)
         [(toyB, 0.2), (toyC, 1.0)])
 
-  , ("'lookupPathK' with 𝑘 ≤ 0 returns no results",
-      null (lookupPathK toyIndex 0 toyA))
+  , ("a positive request can have no eligible neighbors",
+      let ix = embeddings2Index [toyEmbedding toyA toyModel [1,0], toyEmbedding "/index" toyModel [1,0]]
+      in null (lookupPathK ix one toyA) && null (lookupEmbeddingK ix one (toyEmbedding toyA toyModel [1,0])))
+
+  , ("an empty vector index has no distances",
+      let ix = EmbeddingIndex V.empty M.empty
+      in indexSize ix == 0 && distancesIndexK one ix == Distances M.empty)
 
   , ("'lookupPathK' missing query path returns no results",
-      null (lookupPathK toyIndex 10 toyMissing))
+      null (lookupPathK toyIndex ten toyMissing))
 
   , ("'lookupEmbeddingK' supports anonymous query embeddings",
       neighborsNear
-        (lookupEmbeddingK toyIndex 10 (toyEmbedding toyQuery toyModel [1, 0]))
+        (lookupEmbeddingK toyIndex ten (toyEmbedding toyQuery toyModel [1, 0]))
         [(toyA, 0.0), (toyB, 0.2), (toyC, 1.0), (toyD, 2.0)])
 
   , ("'lookupEmbeddingK' excludes same-path candidate",
       neighborsNear
-        (lookupEmbeddingK toyIndex 10 (toyEmbedding toyA toyModel [1, 0]))
+        (lookupEmbeddingK toyIndex ten (toyEmbedding toyA toyModel [1, 0]))
         [(toyB, 0.2), (toyC, 1.0), (toyD, 2.0)])
 
   , ("'findN' applies distance threshold",
-      findN toyIndex 10 1 (Just 0.5) (toyEmbedding toyA toyModel [1, 0]) ==
+      findN toyIndex ten one (Just 0.5) (toyEmbedding toyA toyModel [1, 0]) ==
         (toyA, [toyB]))
+
+  , ("'findN' excludes an exact cutoff tie and uses the default cutoff",
+      let query mx = findN toyIndex ten one mx (toyEmbedding toyA toyModel [1,0])
+      in query (Just 1) == (toyA, [toyB]) && query Nothing == (toyA, [toyB]))
 
   , ("'distancesIndexK' and 'lookupK' agree with 'lookupPathK'",
       neighborsNear
-        (lookupK (distancesIndexK 2 toyIndex) 10 toyA)
+        (lookupK (distancesIndexK two toyIndex) ten toyA)
         [(toyB, 0.2), (toyC, 1.0)])
 
   , ("'distancesK' works from serialized embeddings",
       neighborsNear
-        (lookupK (distancesK 2 toyEmbeddingsWithInvalid) 10 toyA)
+        (lookupK (distancesK two toyEmbeddingsWithInvalid) ten toyA)
         [(toyB, 0.2), (toyC, 1.0)])
 
-  , ("TopK keeps only the best 𝑘 candidates",
-      topKToList
-        (insertTopK 2 (toyC, 3.0) $
-         insertTopK 2 (toyA, 1.0) $
-         insertTopK 2 (toyB, 2.0)
-         emptyTopK)
-      == [(toyA, 1.0), (toyB, 2.0)])
-
-  , ("TopK keeps at most 𝑘 when the limit is lowered & the new candidate loses",
-      map (\k -> topKToList (insertTopK k (toyC, 9.0) $ insertTopK 3 (toyC, 3.0) $ insertTopK 3 (toyA, 1.0) $ insertTopK 3 (toyB, 2.0) emptyTopK)) [3, 2, 1, 0, -1]
-      == [[(toyA, 1.0), (toyB, 2.0), (toyC, 3.0)], [(toyA, 1.0), (toyB, 2.0)], [(toyA, 1.0)], [], []])
-
-  , ("TopK keeps at most 𝑘 when the limit is lowered & the new candidate wins",
-      topKToList (insertTopK 2 (toyC, 0.5) $ insertTopK 3 (toyC, 3.0) $ insertTopK 3 (toyA, 1.0) $ insertTopK 3 (toyB, 2.0) emptyTopK)
-      == [(toyC, 0.5), (toyA, 1.0)])
-
-  , ("TopK tie-breaks deterministically by path",
-      topKToList
-        (insertTopK 2 (toyB, 1.0) $
-         insertTopK 2 (toyA, 1.0)
-         emptyTopK)
-      == [(toyA, 1.0), (toyB, 1.0)])
+  , ("TopK agrees with sorting after every insertion, including ties, shrinking and growing",
+      let check tk kept [] = topKToList tk == kept
+          check tk kept ((limit, hit):more) =
+            let tk' = insertTopK limit hit tk
+                expected = take (queryLimit limit) $ sortOn (\(p,d) -> (d,p)) (hit : kept)
+            in topKToList tk' == expected && tkSize tk' == fromIntegral (length expected)
+               && tkWorst tk' == Just (last expected) && check tk' expected more
+          trial k distance = check emptyTopK []
+            [(three, (toyC,3)), (three, (toyB,1)), (three, (toyA,1)), (k, (toyD,distance)), (three, (toyC,2))]
+      in tkSize emptyTopK == 0 && isNothing (tkWorst emptyTopK) &&
+         and [trial k d | k <- [one,two,three], d <- [0.5,1,9]])
 
   , ("mixed model rows are not compared",
       case (rowByPath toyMixedModelIndex toyA, rowByPath toyMixedModelIndex toyOtherModel) of
@@ -1623,20 +1560,20 @@ generateSimilarTest =
         _                -> False)
 
   , ("'lookupPathK' excludes candidates from other embedding models",
-      toyOtherModel `notElem` map fst (lookupPathK toyMixedModelIndex 10 toyA))
+      toyOtherModel `notElem` map fst (lookupPathK toyMixedModelIndex ten toyA))
 
   , ("'distancesLocal' drops missing paths and is complete over local embedded paths",
       neighborsNear
-        (lookupLocalK toyLocalDistances 10 toyA)
+        (lookupLocalK toyLocalDistances ten toyA)
         [(toyB, 0.2), (toyC, 1.0), (toyD, 2.0)])
 
   , ("'lookupLocalK' respects 𝑘",
       neighborsNear
-        (lookupLocalK toyLocalDistances 1 toyA)
+        (lookupLocalK toyLocalDistances one toyA)
         [(toyB, 0.2)])
 
   , ("'lookupLocalK' missing local path returns no results",
-      null (lookupLocalK toyLocalDistances 10 toyMissing))
+      null (lookupLocalK toyLocalDistances ten toyMissing))
 
   , ("seriation key distinguishes seeds and unembedded input order",
       let key seed ps = fst $ seriationInputs (prepareSeriation toyEmbeddings) seed ps
@@ -1676,17 +1613,21 @@ generateSimilarTest =
           compareBatch (prev, next) =
             let ix = embeddings2Index prev
                 ix' = embeddings2Index next
-                refresh = incrementalLookups 1 ix' (corpusStamp ix) (corpusStamp ix')
-            in all (\q -> refresh q (lookupPathK ix 1 q <$ rowByPath ix q) == lookupPathK ix' 1 q)
+                refresh = incrementalLookups one ix' (corpusStamp ix) (corpusStamp ix')
+            in all (\q -> refresh q (lookupPathK ix one q <$ rowByPath ix q) == lookupPathK ix' one q)
                    (M.keys $ eiByPath ix')
           fresh = embeddings2Index insert
-      in map fst (lookupPathK fresh 1 toyA) == [toyC] && map fst (lookupPathK fresh 1 toyC) == [toyB]
-          && all compareBatch [(base,insert), (insert,moved), (insert,removed), (insert,otherModel)])
+      in map fst (lookupPathK fresh one toyA) == [toyC] && map fst (lookupPathK fresh one toyC) == [toyB]
+          && all compareBatch [(base,base), (base,insert), (insert,moved), (insert,removed), (insert,otherModel)])
 
   , ("'seriateGreedy' starts with seed, walks nearest local neighbors, deduplicates, and appends unembedded paths",
       seriateGreedy toyIndex [toyD, toyMissing, toyC, toyB, toyA, toyB] toyA ==
         [toyA, toyB, toyC, toyD, toyMissing])
   ]
+ where
+  two = nextCount one
+  three = nextCount two
+  ten = fromMaybe (error "invalid toy count") (mkCount 10)
 
 toyModel, toyOtherModelName :: T.Text
 toyModel          = "generate-similar-test-model"

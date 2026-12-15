@@ -26,6 +26,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExten
                     Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc))
 import Text.Pandoc.Walk (walk)
 
+import Count (countValue)
 import LinkArchive (readArchiveMetadata, ArchiveMetadata)
 import LinkID (authorsToCite)
 import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
@@ -165,7 +166,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   let titledLinks     = map (\(f,a,_) -> (f,a)) $ filter (\(_,(t,_,_,_,_,_,_),_) -> t /= "") links
   let untitledLinks   = map (\(f,a,_) -> (f,a)) $ filter (\(_,(t,_,_,_,_,_,_),_) -> t == "") links
   titledLinksSorted <-
-    if newestp || length titledLinks < CGS.minTagAuto
+    if newestp || not (enoughForAutoTags titledLinks)
     then return []
     -- sort-by-magic: NOTE: we skip clustering on the /doc/newest virtual-tag because by being so heterogeneous, the clusters are garbage compared to clustering within a regular tag, and can't be handled heuristically reasonably.
     else GS.sortWithTagPrepared index ldb sortDB md' tagSelf titledLinks
@@ -400,9 +401,13 @@ generateDirectoryItems parent current ds =
 generateListItems :: ArchiveMetadata -> [(Path, MetadataItem)] -> Block
 generateListItems am p = BulletList (map (\(f,a) -> LM.generateAnnotationTransclusionBlock am (f,a)) p)
 
+-- Apply the same minimum to titled links before clustering and to clusters before display.
+enoughForAutoTags :: [a] -> Bool
+enoughForAutoTags xs = fromIntegral (length xs) >= countValue CGS.minTagAuto
+
 generateSections :: SectionIDs -> ArchiveMetadata -> [(Path, MetadataItem)] -> [(T.Text,[(Path, MetadataItem)])] -> [(Path, MetadataItem)] -> [Block]
 generateSections sectionIDs am links linksSorted linkswp = (if null links then [] else annotated) ++
-                                                (if length linksSorted < CGS.minTagAuto then [] else sorted) ++
+                                                (if enoughForAutoTags linksSorted then sorted else []) ++
                                                 (if null linkswp then [] else wp)
     where annotated = generateSections' sectionIDs am 2 links
           sorted

@@ -65,6 +65,11 @@ test = do
       archives = M.fromList [(url, Right Nothing) | (url, _) <- items]
       blocks = Directory.generateSections' sections archives 2 items
       references = Directory.generateReferenceToPreviousSection sections ("Fixture", reverse items)
+  forM_ [2,3,4] $ \n -> do
+    let clusters = replicate n ("Topic", items)
+        rendered = Directory.generateSections sections archives [] clusters []
+    assert "minimum titled links" (Directory.enoughForAutoTags (replicate n (law,lawItem)) == (n >= 3))
+    assert "minimum clusters" (not (null rendered) == (n >= 3))
   assert "actual Astra entries reproduce the global-ID collision"
     (generateID metadata law (second lawItem) (third lawItem) == "astra-et-al-2026" &&
      generateID metadata wiki (second wikiItem) (third wikiItem) == "astra-et-al-2026")

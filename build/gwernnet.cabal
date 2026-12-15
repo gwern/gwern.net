@@ -104,12 +104,14 @@ library
       Config.Typography
       Config.Utext
       Config.XOfTheDay
+      Count
       Cycle
       GTX
       GenerateBacklinks
       GenerateDirectory
       GenerateDirectory.Section
       GenerateSimilar
+      GenerateSimilar.Limits
       GenerateSimilar.Rankings
       Image
       Inflation
@@ -149,6 +151,7 @@ library
       Utext
       Utils
       XOfTheDay
+  other-modules: GenerateSimilar.TopK
 
 executable hakyll
   import: exe-common

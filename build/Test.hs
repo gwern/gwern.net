@@ -49,7 +49,7 @@ import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
 
 -- test the tests as configuration files for duplicates etc.:
-import qualified Config.GenerateSimilar (blackListURLs)
+import qualified Config.GenerateSimilar (blackListURLs, maxEmbedAtOnce, maxTitlesForTagGuessing, maximumLength, minTagAuto, rankingLimits)
 import qualified Config.Interwiki (testCases, quoteOverrides, redirectDB)
 import qualified Config.LinkArchive (whiteListMatchesFixed, localizeLinktestCases)
 import qualified Config.LinkIcon (prioritizeLinkIconBlackList, linkIconTestUnitsText)
@@ -149,7 +149,10 @@ these pure checks and reports roughly how many config entries were inspected. Fa
 during evaluation with their own error messages; callers should not interpret the numeric value
 as a pass/fail result. -}
 testConfigs :: Int
-testConfigs = sum $ [length $ ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
+testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateSimilar.maxEmbedAtOnce `seq`
+                      Config.GenerateSimilar.maximumLength `seq` Config.GenerateSimilar.maxTitlesForTagGuessing `seq`
+                      Config.GenerateSimilar.minTagAuto `seq` 5
+              , length $ ensure "Test.GenerateSimilar.blackListURLs" "isURLAny (URL & file)" isURLAny $
                                  isUniqueList Config.GenerateSimilar.blackListURLs
                                ] ++ -- String
                                map length [isUniqueList Config.LinkIcon.prioritizeLinkIconBlackList
@@ -304,7 +307,7 @@ rewriteListsUnordered titlesT =
   , ("htmlAutolinkRegexps",     checkWhole (cleanAbstractsHTMLWith Config.Metadata.Format.htmlRewriteRegexpBefore Config.Metadata.Format.htmlRewriteFixed Config.Metadata.Format.htmlRewriteRegexpAfter)
                                   Config.Metadata.Format.htmlAutolinkRegexps htmlCases)
   -- (applied to a fixed point, the fixed strings longest-first: `Metadata.Author.cleanAuthorsWith`)
-  , ("cleanAuthorsRegexps",     checkWhole (\rs -> cleanAuthorsWith rs Config.Metadata.Author.cleanAuthorsFixedRewrites) Config.Metadata.Author.cleanAuthorsRegexps authorCases)
+  , ("cleanAuthorsRegexps",     checkWhole (`cleanAuthorsWith` Config.Metadata.Author.cleanAuthorsFixedRewrites) Config.Metadata.Author.cleanAuthorsRegexps authorCases)
   , ("cleanAuthorsFixedRewrites", checkWhole (cleanAuthorsWith Config.Metadata.Author.cleanAuthorsRegexps) Config.Metadata.Author.cleanAuthorsFixedRewrites authorCases)
   , ("stringDelete",            checkWhole (deleteMixedMany . rulesLongestFirst) Config.Metadata.Title.stringDelete
                                   (concatMap (\d -> [d, "Title" <> d, d <> "Title", "Title" <> d <> "Title"]) Config.Metadata.Title.stringDelete ++ titlesT))

@@ -13,6 +13,7 @@ import Network.URI (URI, isURI, uriFragment, parseURIReference, uriAuthority, ur
 import System.Directory (createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
 import System.FilePath (takeDirectory, (</>))
 import Network.HTTP (urlEncode)
+import Numeric.Natural (Natural)
 import Text.Read (readMaybe)
 import GHC.Stack (HasCallStack)
 import System.IO (stderr)
@@ -50,29 +51,15 @@ import qualified Debug.Trace as DT (trace)
 
 import qualified Data.Map.Strict as Map (Map, delete, empty, fromList, insert, lookup, size)
 
--- Helper function to create a map from size to its percentile rank (0–100)
--- Takes the list of all positive sizes found.
-calculateSizeToPercentileMap :: [Int] -> M.Map Int Int
+-- | Use the highest zero-based rank for ties. Local histograms include
+-- zero-byte files. Only the ranks, never the sizes, pass through Double.
+calculateSizeToPercentileMap :: [Natural] -> M.Map Natural Int
 calculateSizeToPercentileMap [] = M.empty
-calculateSizeToPercentileMap positiveSizes =
-    let n = length positiveSizes
-    in case n of
-        0 -> M.empty
-        1 -> M.fromList [(head positiveSizes, 100)] -- Only value is 100th percentile
-        _ ->
-            let sortedSizes = sort positiveSizes
-                -- Create pairs of (value, 0-based rank), handling duplicates correctly for lookup
-                -- Example: [50, 100, 100, 150] -> [(50,0), (100,1), (100,2), (150,3)]
-                rankedSizes = zip sortedSizes [(0::Int)..]
-                -- Create a map from each unique value to its *highest* rank
-                -- Example: Map { 50 => 0, 100 => 2, 150 => 3 }
-                rankMap = M.fromList rankedSizes
-                -- Pre-calculate denominator
-                n_minus_1 = fromIntegral (n - 1) :: Double
-                -- Function to calculate percentile from rank
-                calculatePerc rank = round $ (fromIntegral rank / n_minus_1) * 100.0
-            -- Create the final map by applying calculation to each rank in the rankMap
-            in M.map calculatePerc rankMap
+calculateSizeToPercentileMap [size] = M.fromList [(size, 100)]
+calculateSizeToPercentileMap sizes =
+    let ranks = M.fromList $ zip (sort sizes) [(0 :: Int)..]
+        denominator = fromIntegral (length sizes - 1) :: Double
+    in M.map (\rank -> round (fromIntegral rank / denominator * 100)) ranks
 
 -- | Calculates the percentile rank (0–100) for each positive integer in a list.
 --   Non-positive values (< 1) are ignored.
@@ -128,15 +115,15 @@ calculatePercentilesFromWholeNumbers fileSizes =
             --    to preserve the order corresponding to the input.
             in map calculatePerc positiveSizes
 
-safeGetFileSize :: FilePath -> IO Integer
+safeGetFileSize :: FilePath -> IO Natural
 safeGetFileSize ""   = error "Utils.safeGetFileSize: passed empty string."
 safeGetFileSize path = do
     result <- try (getFileSize path) :: IO (Either SomeException Integer)
     case result of
-        Left _  -> return 0
-        Right size -> return size
+        Right size | size >= 0 -> return (fromInteger size)
+        _ -> return 0
 
-getDirectoryContentsSizeRecursive :: FilePath -> IO Integer
+getDirectoryContentsSizeRecursive :: FilePath -> IO Natural
 getDirectoryContentsSizeRecursive "" = error "Utils.getDirectoryContentsSizeRecursive: passed empty string."
 getDirectoryContentsSizeRecursive dirPath = do
     isDir <- doesDirectoryExist dirPath
@@ -150,7 +137,7 @@ getDirectoryContentsSizeRecursive dirPath = do
                 let fullPaths = map (dirPath </>) entries
                 foldM processEntry 0 fullPaths
   where
-    processEntry :: Integer -> FilePath -> IO Integer
+    processEntry :: Natural -> FilePath -> IO Natural
     processEntry currentTotal entryPath = do
         isFile <- doesFileExist entryPath
         if isFile then do
