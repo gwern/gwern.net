@@ -68,7 +68,7 @@ Details:
 - a mirror attempt can 'succeed' (HTTP 200, a non-trivial file) and still be worthless, so every
   fresh snapshot must pass [`linkArchiveCheck.py`](https://gwern.net/static/build/linkArchiveCheck.py)
   before `linkArchive.sh` accepts it (a 2026-12 audit of all of `/doc/www/` found ~13% of snapshots
-  broken or degraded, and catalogued how):
+  broken or degraded, and cataloged how):
 
     - static rules (error-page titles & text, paywall phrases, redirects to a site root or login
       host), a soft-404 probe of the live site, and a render in headless Chromium (does the snapshot

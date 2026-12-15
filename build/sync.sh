@@ -20,7 +20,7 @@ cd ~/wiki/
 . ./static/build/bash.sh # import a bunch of Bash utilities for output formatting, checks, file IO etc: red/bold, wrap, gf/gfc/gfv/ge/gec/gev, png2JPGQualityCheck, gwmv...
 
 DEPENDENCIES=(
-  bc curl shuf dos2unix du elinks emacs exiftool fdupes feh ffmpeg file find firefox
+  bc cabal flock curl shuf dos2unix du elinks emacs exiftool fdupes feh ffmpeg file find firefox
   ghc ghci runghc hlint gifsicle git identify inotifywait jpegtran jq libreoffice
   linkchecker locate mogrify ocrmypdf pandoc parallel pdftk pdftotext img2pdf php ping
   nginx openssl optipng rm rsync sed tidy urlencode x-www-browser xargs xmllint xprintidle
@@ -201,11 +201,10 @@ else
     cd ./static/build
     everyNDays 7 && cabal update &
 
-    # WARNING: every cabal install generates potentially gigabytes of new installed binaries, and cabal has no good garbage-collection, so we reap it manually once it gets big:
-    MAX_CABAL_SIZE_GB=50
-    CABAL_DIRS=( "$HOME"/.cabal/store/ghc-*/gwernnet-* )
-    [[ $(du --summarize --block-size=1G --total "${CABAL_DIRS[@]}" 2>/dev/null | tail --lines=1 | cut --fields=1) -gt $MAX_CABAL_SIZE_GB ]] && rm --recursive --force "${CABAL_DIRS[@]}"
-    el cabal install ; cabal clean
+    # Rebuild local executables in place. A cabal install per edit leaves a new
+    # copy of the whole site toolchain in the shared, content-addressed store.
+    el bash ./build-tools.sh
+    cabal clean # also keep any in-tree dist-newstyle out of the static upload
     ## fail early on a broken GTX database (unparseable record, invalid ID or DOI) instead of ~20 minutes into the build:
     (cd ../../ && lintGTX) || (red "lintGTX: a GTX metadata database is broken; fix it before building."; exit 4)
     ## NOTE: the generateSimilarLinks & linkSuggester runs are done at midnight by a cron job because
