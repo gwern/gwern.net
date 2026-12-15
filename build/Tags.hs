@@ -9,8 +9,8 @@ import Data.Maybe (fromMaybe)
 import System.Directory (doesFileExist, doesDirectoryExist, listDirectory)
 import System.FilePath ((</>))
 import Text.Pandoc (Inline(Str, RawInline, Link, Span), Format(..), Block(Para, Div), nullAttr)
-import qualified Data.Text as T (all, append, intercalate, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text, replace)
-import Text.EditDistance (levenshteinDistance, restrictedDamerauLevenshteinDistance, defaultEditCosts)
+import qualified Data.Text as T (all, append, intercalate, isInfixOf, length, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text, replace)
+import Text.EditDistance (restrictedDamerauLevenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
 import Utils (replaceCheckedT, tshow, errorT, anyInfixT, pathDirectory, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
@@ -139,16 +139,24 @@ listTagDirectories allp direntries' = do
 listTagDirectoriesAll :: [T.Text] -> IO [T.Text]
 listTagDirectoriesAll = listTagDirectories True
 
--- Find the closest tag by Levenshtein edit distance, if within the max distance threshold.
+-- Find the closest tag by edit distance (Damerau-Levenshtein: a transposition 'vidoe' → 'video' costs 1, not 2), if within
+-- the max distance threshold. The threshold shrinks with the input's length (`typoMaxDistance`), since a no-guess is a
+-- cheap error but a bad guess silently mistags.
 -- If no whole tag is close enough, fall back to `findClosestTagBySegmentSuffix`.
 findClosestTagByDistance :: Int -> [T.Text] -> T.Text -> Maybe T.Text
 findClosestTagByDistance maxDist allTags s =
-  let s' = T.unpack s -- `levenshteinDistance`: a `String` library function -- OK: `levenshteinDistance` is a `String` library function
-      distances = [(levenshteinDistance defaultEditCosts s' (T.unpack tag), tag) | tag <- allTags] -- OK: `levenshteinDistance` is a `String` library function
-      withinThreshold = filter (\(d, _) -> d > 0 && d <= maxDist) distances
+  let s' = T.unpack s -- OK: `restrictedDamerauLevenshteinDistance` is a `String` library function
+      maxDist' = typoMaxDistance maxDist s
+      distances = [(restrictedDamerauLevenshteinDistance defaultEditCosts s' (T.unpack tag), tag) | tag <- allTags] -- OK: a `String` library function
+      withinThreshold = filter (\(d, _) -> d > 0 && d <= maxDist') distances
   in case withinThreshold of
        [] -> findClosestTagBySegmentSuffix maxDist allTags s
        xs -> Just $ snd $ minimum xs
+
+-- A typo is ~1 edit per few characters: any 5-letter string is within 4 edits of some 2-letter tag (eg. 'vidoe' → 'cs').
+-- Deliberate abbreviations or misremembered names are not typos, & belong in `Config.Tags.tagsShort2Long` instead.
+typoMaxDistance :: Int -> T.Text -> Int
+typoMaxDistance maxDist s = min maxDist (max 1 (T.length s `div` 3))
 
 -- Typos are usually made in a shortened tag, and so are far from every whole tag: 'vidoe/generation' is 5 edits from
 -- 'ai/video/generation', but only 1 (a transposition, under Damerau-Levenshtein) from its trailing path segments
@@ -162,7 +170,7 @@ findClosestTagBySegmentSuffix maxDist allTags s =
       canonical tag = fromMaybe tag (lookup tag C.tagsShort2Long)
       withinThreshold = [ (d, canonical tag) | tag <- nubOrd allTags, suffix <- segmentSuffixes tag
                                              , let d = restrictedDamerauLevenshteinDistance defaultEditCosts s' (T.unpack suffix) -- OK: a `String` library function
-                                             , d <= maxDist ]
+                                             , d <= typoMaxDistance maxDist s ]
   in case withinThreshold of
        [] -> Nothing
        xs -> let best = minimum (map fst xs) in

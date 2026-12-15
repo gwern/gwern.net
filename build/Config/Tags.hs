@@ -194,6 +194,13 @@ tagsShort2LongRewrites =
    , ("fable", "mythos"), ("lllt", "quantified-self"), ("distilation", "distillation")
    , ("GA", "guardian-angel"), ("guardianangel", "guardian-angel"), ("gai", "guardian-angel")
    , ("modelfree", "model-free"), ("evangelion", "anime/eva"), ("gpt6", "ai/nn/transformer/gpt/6"), ("astra", "ai/nn/transformer/gpt/6"), ("starcraft", "alphastar"), ("legal", "law"), ("preference-learing", "preference-learning")
+   -- shorthands & misspellings too far from the tag to be guessed as typos (see `Tags.typoMaxDistance`):
+   , ("japanese", "japan"), ("quaker", "sociology/small-groups/quakers"), ("seriate", "cs/algorithm/sorting/seriation")
+   , ("jlborges", "borges"), ("ai/clip", "ai/nn/transformer/clip"), ("extravert", "psychology/personality/extraversion")
+   , ("queuetheory", "statistics/probability/queueing"), ("queue-theory", "statistics/probability/queueing"), ("chemical", "science/chemistry")
+   , ("rl/chess", "reinforcement-learning/chess"), ("rl/scale", "reinforcement-learning/scaling")
+   , ("mlpfim", "anime/my-little-pony"), ("mlp-fim", "anime/my-little-pony"), ("o-4", "ai/nn/transformer/gpt/dall-e/4o")
+   , ("gpt-astra", "ai/nn/transformer/gpt/6"), ("low/iq", "iq/low")
    ]
    -- , ("genetics/artificial", "genetics/selection/artificial"), ("artificial", "ai"),  ("genetics/selection/artificial/apple-breeding","genetics/selection/artificial/apple"), ("apples", "genetics/selection/artificial/apple"),
 
@@ -1005,6 +1012,7 @@ shortTagTestSuite = setLike
  , ("video/analysis" , "ai/video/analysis")
  , ("video/generatio" , "ai/video/generation")
  , ("vidoe/generation" , "ai/video/generation")
+ , ("vidoe" , "ai/video")
  , ("video/generation" , "ai/video/generation")
  , ("vision" , "psychology/vision")
  , ("visual" , "design/visualization")
