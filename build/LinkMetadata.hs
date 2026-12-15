@@ -24,6 +24,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
 import Data.List (groupBy, sort, sortBy, (\\))
 import Network.URI (isURIReference)
+import Data.Ratio ((%))
 import Numeric.Natural (Natural)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
 import System.FilePath (takeFileName)
@@ -657,7 +658,7 @@ addCanPrefetch x@(Link (_,classes,_) _ (f,_))
  | otherwise = do
     size <- localFileSize f
     case size of
-      Just n | toInteger n < C.maxPrefetchBytes -> return x
+      Just n | n < C.maxPrefetchBytes -> return x
       _ -> return $ addClass "prefetch-not" x
 addCanPrefetch x = return x
 
@@ -851,7 +852,7 @@ generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFile
    liveP  = alreadyLive $ linkLiveString f' -- for web pages which are link-live capable, we wish to file-transclude them; this is handled by annotations as usual, but for annotation-less URLs we have the same problem as we do for annotation-less local-file media - #Miscellaneous tag-directories get shafted. So we check for link-live here and force a fallback for links which are live but annotation-less.
    fileSizeMBString
      | localP, Just bytes <- unsafePerformIO (localFileSize f')
-     , let mb = round (fromIntegral bytes / (1000000 :: Double))
+     , let mb = round (toInteger bytes % 1000000)
      , mb >= CM.minFileSizeWarning = tshow mb <> "MB"
      | otherwise = ""
    fileTypeDescription | C.youtubeWatchPrefix `T.isPrefixOf` f = "YouTube video"

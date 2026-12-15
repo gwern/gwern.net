@@ -4,7 +4,7 @@
 -- Also which links are marked as recently changed.
 module Main (main) where
 
-import Control.Monad (unless)
+import Control.Monad (forM_, unless)
 import qualified Data.Map.Strict as M
 import Data.Maybe (isNothing)
 import qualified Data.Text as T
@@ -122,8 +122,17 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "explicit prefetch wins" (missing ["prefetch"]) =<< addCanPrefetch (missing ["prefetch"])
   equal "empty PDF is present" (pdf "/empty.pdf" []) =<< addCanPrefetch (pdf "/empty.pdf" [])
   equal "small PDF is prefetchable" (pdf "/one.pdf" []) =<< addCanPrefetch (pdf "/one.pdf" [])
-  withBinaryFile "limit.pdf" WriteMode (`hSetFileSize` maxPrefetchBytes)
-  equal "PDF at prefetch limit" (pdf "/limit.pdf" ["prefetch-not"]) =<< addCanPrefetch (pdf "/limit.pdf" [])
+  let limit = toInteger maxPrefetchBytes
+  forM_ [(limit-1, []), (limit, ["prefetch-not"]), (limit+1, ["prefetch-not"])] $ \(size,classes) -> do
+    withBinaryFile "limit.pdf" WriteMode (`hSetFileSize` size)
+    equal "PDF prefetch boundary" (pdf "/limit.pdf" classes) =<< addCanPrefetch (pdf "/limit.pdf" [])
+  forM_ [(16500000, ""), (16500001, "17MB"), (17500000, "18MB"), (18500000, "18MB")] $ \(size,label) -> do
+    let name = "warning-" ++ show size ++ ".pdf"
+    withBinaryFile name WriteMode (`hSetFileSize` size)
+    let caption = stringify (generateFileTransclusionBlock M.empty ("/" <> T.pack name,item)) -- OK: a local filename
+    check ("rounded MB warning " ++ show size) $
+      if T.null label then not ("MB" `T.isInfixOf` caption) else label `T.isInfixOf` caption
+
   check "missing PDF caption omits the size" $
     "View PDF:" `T.isPrefixOf` stringify (generateFileTransclusionBlock M.empty ("/missing.pdf", item))
 

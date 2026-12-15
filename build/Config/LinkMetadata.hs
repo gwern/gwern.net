@@ -20,7 +20,7 @@ annotationClasses = ["link-annotated-not", "link-annotated", "link-annotated-par
 positiveAnnotationClasses = ["link-annotated", "link-annotated-partial", "image-annotated", "image-annotated-partial"]
 
 -- do not prefetch large URLs:
-maxPrefetchBytes :: Integer
+maxPrefetchBytes :: Natural
 maxPrefetchBytes = 10000000
 
 -- magic numbers for 'scoring the quality of an annotation', used in 'LM.writeAnnotationFragments'
