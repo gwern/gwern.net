@@ -1,9 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Metadata.Title where
 
-import Data.Char (isControl, isSpace, ord, toUpper)
+import Data.Char (isAlphaNum, isControl, ord, toUpper)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Text as T (all, any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import qualified Data.Text as T (any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import System.Exit (ExitCode(ExitFailure))
@@ -60,7 +60,7 @@ htmlDownloadAndParseTitleClean u  = if not (isURL u) then error $ "Metadata.Titl
   if title' `elem` C.badStrings || anyInfixT title' C.badStringPatterns || T.length title' < 5 || T.length title' > 500
   then return "" -- no need to shell out to an LLM for cleaning if it is a known-bad title
   else do
-        cleaned <- cleanTitleWithAI title'
+        cleaned <- cleanTitleWithAI u title'
         checkTitleForCache u $ cleanAbstractsHTML cleaned
 
 -- A failed title is reported and discarded, not allowed to contaminate cached
@@ -84,19 +84,26 @@ checkTitleForCacheWith report source title =
     codePoint c = let digits = map toUpper $ showHex (ord c) ""
                   in T.pack ("U+" ++ replicate (4 - length digits) '0' ++ digits) -- OK: `showHex` digits
 
--- shell out to `title-cleaner.py` to clean a title using LLMs:
-cleanTitleWithAI :: T.Text -> IO T.Text
-cleanTitleWithAI title =
+-- shell out to `title-cleaner.py` to clean a title using LLMs. The URL is prepended as context (the prompt's
+-- "URL title" form, as in about half its few-shots): it is often the only way to tell a site name or boilerplate
+-- from the real title, eg. a bare personal name is the right title of a Google Scholar profile, but junk for a blog post.
+cleanTitleWithAI :: T.Text -> T.Text -> IO T.Text
+cleanTitleWithAI url title =
   do CM.cd
-     (status,stderr,mb) <- runShell "static/build/title-cleaner.py" [title]
+     (status,stderr,mb) <- runShell "static/build/title-cleaner.py" [cleanerInput url title]
      case status of
        ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
        -- Accept the cleaner's punctuation, spelling, and markup normalizations.
-       _ -> return $ cleanerOutputToTitle $ outputText mb
+       _ -> return $ cleanerOutputToTitle $ delete url $ outputText mb -- in case the URL context is echoed back
+
+cleanerInput :: T.Text -> T.Text -> T.Text
+cleanerInput url title = url <> " " <> title
 
 -- The cleaner is told to answer a useless title with the empty string, written `""`; a model does write those 2 quote
--- characters literally. They are not a title (and would be typeset into the '“”' pseudo-title), so an answer made of
--- nothing but quotes & whitespace means 'no title'.
+-- characters literally, and sometimes mangles them further: escaped (`\"\"`, a lone `\"`) or with a stray closing
+-- bracket (`"")`, `""]`). None of these is a title, but they used to slip through and be typeset into pseudo-titles
+-- like '“”', '\”' or '“”)'. So an answer without a single letter or digit means 'no title'. (No real title in the
+-- GTX databases lacks one.)
 cleanerOutputToTitle :: T.Text -> T.Text
 cleanerOutputToTitle output = let title = trim output in
-                                if T.all (\c -> isSpace c || c `elem` ("\"'`“”‘’" :: String)) title then "" else title
+                                if T.any isAlphaNum title then title else ""

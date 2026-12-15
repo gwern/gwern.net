@@ -4,7 +4,7 @@ module Main where
 import Control.Monad (unless)
 import Data.IORef (newIORef, modifyIORef', readIORef)
 import qualified Data.Text as T (elem, isInfixOf, null, Text)
-import Metadata.Title (checkTitleForCacheWith, cleanerOutputToTitle, invalidTitleControls)
+import Metadata.Title (checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, invalidTitleControls)
 
 main :: IO ()
 main = do
@@ -25,10 +25,12 @@ main = do
   check "rejection names source and code point without raw control" $
     length messages == 1 && "https://example.org/cleaner-output" `T.isInfixOf` head messages &&
     "U+0092" `T.isInfixOf` head messages && not (T.elem '\146' (head messages))
-  check "a cleaner answer of only quote marks means no title" $
-    all (T.null . cleanerOutputToTitle) ["\"\"", " \"\"\n", "''", "“”", "``", "", "\" \""]
+  check "a cleaner answer with no letter or digit means no title" $
+    all (T.null . cleanerOutputToTitle) ["\"\"", " \"\"\n", "''", "“”", "``", "", "\" \"", "\"", "\\\"\\\"", "\\\"", "\\”", "\"\")", "\"\"]", "“”)", "…", "—"]
+  check "the cleaner is given the URL as context, in the prompt's 'URL title' form" $
+    cleanerInput "https://example.org/a" "Foo - Example" == "https://example.org/a Foo - Example"
   check "a real title from the cleaner is kept, quotes included" $
-    map cleanerOutputToTitle ["“Foo” and Bar\n", "\"Quoted\""] == ["“Foo” and Bar", "\"Quoted\""]
+    map cleanerOutputToTitle ["“Foo” and Bar\n", "\"Quoted\"", "日本語", "42"] == ["“Foo” and Bar", "\"Quoted\"", "日本語", "42"]
 
 check :: String -> Bool -> IO ()
 check label result = unless result $ error $ "Title controls regression: " ++ label

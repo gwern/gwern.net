@@ -35,6 +35,8 @@ if not target: # short-circuit the empty title to avoid a pointless API call
 PROMPT_PREFIX = """
 Task: Clean website titles parsed from <title> tags.
 If a title input is useless or meaningless or an error, print out the empty string `""` instead of the original title.
+The empty answer is exactly those 2 characters `""` and nothing else: no backslashes, brackets, or other punctuation.
+A bare personal name (eg. from a profile page or personal homepage) is a meaningful title: keep the name, minus credentials/affiliation boilerplate.
 If the title can be fixed, remove the junk (spam, cruft, boilerplate) from the title.
 If the title has obviously been truncated, end with an ellipsis "…". Drop words (but not phrases) which are mangled by truncation and do not guess them.
 Convert inline Markdown to HTML, like '*foo*' → '<em>foo</em>'; convert inline code to use '<code>'.
@@ -539,6 +541,18 @@ What a carve up! Playful, intricate Japanese leaf art—in pictures
 The Neruda Factory
 - "Eric Tang �" # strip mojibake which can't be fixed
 Eric Tang
+- "Dan Arking, PhD" # a bare personal name is a valid title (profile pages, homepages): keep the name, strip credentials
+Dan Arking
+- "‪Jascha Sohl-Dickstein‬" # keep the name; strip invisible bidi/formatting control characters (Google Scholar profiles)
+Jascha Sohl-Dickstein
+- "‪Ulman Lindenberger‬ - ‪Google Scholar‬"
+Ulman Lindenberger
+- "Martina Müller-Nurasyid | Helmholtz Munich" # institutional profile page: the person is the title
+Martina Müller-Nurasyid
+- "Sameer Singh"
+Sameer Singh
+- "People | Department of Statistics" # but a generic directory page with no name is useless
+""
 - "lamag.com https://lamag.com/books/harlan-ellison-last-words-dangerous-visions-sci-fi-writer-posthumous-comeback"
 ""
 - "The V*mpire - Reactor https://reactormag.com/the-vampire-p-h-lee/"
