@@ -1,9 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Metadata.Title where
 
-import Data.Char (isControl, ord, toUpper)
+import Data.Char (isControl, isSpace, ord, toUpper)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Text as T (any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import qualified Data.Text as T (all, any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import System.Exit (ExitCode(ExitFailure))
@@ -92,4 +92,11 @@ cleanTitleWithAI title =
      case status of
        ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
        -- Accept the cleaner's punctuation, spelling, and markup normalizations.
-       _ -> return $ trim $ outputText mb
+       _ -> return $ cleanerOutputToTitle $ outputText mb
+
+-- The cleaner is told to answer a useless title with the empty string, written `""`; a model does write those 2 quote
+-- characters literally. They are not a title (and would be typeset into the '“”' pseudo-title), so an answer made of
+-- nothing but quotes & whitespace means 'no title'.
+cleanerOutputToTitle :: T.Text -> T.Text
+cleanerOutputToTitle output = let title = trim output in
+                                if T.all (\c -> isSpace c || c `elem` ("\"'`“”‘’" :: String)) title then "" else title
