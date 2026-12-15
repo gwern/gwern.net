@@ -5,10 +5,11 @@ import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Cycle (testInfixRewriteLoops)
 import Control.Monad (forM_, replicateM, unless)
 import Data.List (isInfixOf)
+import Data.Maybe (isJust)
 import qualified Data.Text as T (any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
-import Metadata.Date (isDate, isValidDate, isYear)
-import Inflation (nominalToRealInflationAdjuster, testInflation)
+import Metadata.Date (isDate, isValidDate, isYear, readYear)
+import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, testInflation)
 import qualified Config.Inflation as Prices
 import Metadata.Format (printDouble, printDoubleTestSuite, balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
@@ -51,6 +52,30 @@ main = do
     check "invalid bitcoin quote" (not $ Prices.validPrice x)
   forM_ ["$1e309","$1e308k","$1e308"] $ \amount -> rejected "overflowing dollars" (adjust amount "$1913")
   forM_ ["₿NaN","₿Infinity","₿1e308"] $ \amount -> rejected "invalid bitcoin" (adjust amount "₿2019-01-01")
+  forM_ ["0x10","0o12","(10)","1,2.3,4",",191","1,,000","1234,567","1.2,345","1e1,000","1e-400"," 12","12 "] $ \bad -> do
+    rejected "malformed dollars" (adjust ("$" <> bad) "$1913")
+    rejected "malformed bitcoin" (adjust ("₿" <> bad) "₿2019-01-01")
+  forM_ ["$0x10k","$1,2m","$$1","$1$2","$1 23","$1 23"] $ \bad ->
+    rejected "malformed dollar syntax" (adjust bad "$1913")
+  rejected "repeated bitcoin symbol" (adjust "₿1₿2" "₿2019-01-01")
+  forM_ ["$0xFF","$ 999","$123","$20000","$-123"] $ \bad ->
+    rejected "a zero amount must still validate the target year" (adjust "$0" bad)
+  let current value = case value of
+        Span (_,_,attrs) _ -> lookup "amount-current" attrs
+        _ -> Nothing
+      sameAmount date a b = do
+        let result = current (adjust a date)
+        check ("different adjusted amounts: " <> a <> ", " <> b)
+          (isJust result && result == current (adjust b date))
+  forM_ ["$1,234.50","$1 234.50","$1 234.50","$1.2345k","$1.2345e+3"] $
+    sameAmount "$1913" "$1234.5"
+  sameAmount "$1913" "$-1.5E2" "$-150"
+  sameAmount "₿2019-01-01" "₿1,000.5" "₿1000.5"
+  let title = "A malformed $1,2.3,4 price"
+  equal "skip unparseable automatic title prices" title (nominalToRealInflationAdjusterHTML "1913" title)
+  forM_ ["","999","12345"," 999","0xFF","１２３４","18446744073709553642"] $ \bad ->
+    rejected "invalid year" (readYear bad)
+  check "four-digit year, including leading zero" (readYear "0999" == 999 && readYear "2026" == 2026)
   testBalancedAndDates
   testSedManyGrouping
   testReplacementTemplates
@@ -361,8 +386,9 @@ testNumericBounds :: IO ()
 testNumericBounds = do
   let wordSpan = 2 ^ finiteBitSize (0 :: Int) :: Integer
       wrapped inRange = [show (wordSpan + inRange), show (inRange - wordSpan), show (3 * wordSpan + inRange)]
-  forM_ (["N/A", "0", "5", "10"] :: [String]) $ \value -> check ("valid importance rejected: " <> T.pack value) (importanceValid value)
-  forM_ (["-1", "11", "5.0", "", "five", "N/A ", "1e1", "10 0"] ++ concatMap wrapped [0, 5, 10]) $ \value ->
+      malformed = ["0xA","0o10","(5)"," 5","5 ","-0","５"]
+  forM_ (["N/A", "0", "5", "05", "10"] :: [String]) $ \value -> check ("valid importance rejected: " <> T.pack value) (importanceValid value)
+  forM_ (["-1", "11", "5.0", "", "five", "N/A ", "1e1", "10 0"] ++ malformed ++ concatMap wrapped [0, 5, 10]) $ \value ->
     check ("invalid importance accepted: " <> T.pack value) (not (importanceValid value))
   let progress value = try (evaluate (completionProgressInline (T.pack value))) :: IO (Either ErrorCall Inline)
       percentage value = Span ("", ["completion-status"], [("progress-percentage", T.pack value)]) [Str (T.pack value)]
@@ -371,7 +397,7 @@ testNumericBounds = do
     check ("valid progress rejected or altered: " <> T.pack value) (either (const False) (== percentage value) result)
   finished <- progress "finished"
   check "named progress status lost" (either (const False) (== Span ("", ["completion-status"], [("progress-percentage", "100")]) [Str "finished"]) finished)
-  forM_ (["-1", "101", "4.2", "many"] ++ concatMap wrapped [0, 42, 100]) $ \value -> do
+  forM_ (["-1", "101", "4.2", "many"] ++ malformed ++ concatMap wrapped [0, 42, 100]) $ \value -> do
     result <- progress value
     check ("invalid progress accepted: " <> T.pack value) (either (const True) (const False) result)
   -- the sign is not a digit to group

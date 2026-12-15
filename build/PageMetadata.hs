@@ -8,6 +8,7 @@
 -- field holds, and every result is HTML-escaped because every template use is an HTML text/attribute context.
 module PageMetadata (plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, unicodeHTMLMetadata, importanceValid) where
 
+import Data.Char (isDigit)
 import qualified Data.Text as T (intercalate, unpack, Text)
 import Hakyll (escapeHtml)
 
@@ -37,9 +38,9 @@ tagsPlainEscaped = escapeHtml . T.unpack . T.intercalate ", " -- OK: Hakyll fiel
 -- "18446744073709551621" passed the range check as 5.
 importanceValid :: String -> Bool
 importanceValid "N/A" = True
-importanceValid value = case reads value :: [(Integer, String)] of
-                          [(n, "")] -> 0 <= n && n <= 10
-                          _         -> False
+importanceValid value = all isDigit value && case reads value :: [(Integer, String)] of
+  [(n, "")] -> n <= 10
+  _         -> False
 
 -- | Preserve literal angle-bracket text in native metadata when it cannot safely be parsed as HTML.
 -- Complete HTML/Markdown retains the usual Utext styling.

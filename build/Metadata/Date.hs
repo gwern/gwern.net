@@ -3,7 +3,7 @@
 module Metadata.Date where
 
 import Data.Char (isDigit)
-import qualified Data.Text as T (any, append, intercalate, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, splitOn, take, uncons, unpack, length, Text, elem)
+import qualified Data.Text as T (all, any, append, intercalate, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, splitOn, take, uncons, unpack, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
@@ -46,7 +46,7 @@ isDatePossibleGwernnet d = isDate d && "2008-01-01" < d && CD.tomorrowDayStringU
 
 isYear :: T.Text -> Bool
 isYear "" = True
-isYear d = (T.length d == 4) && isValidDate "%Y" d
+isYear d = T.length d == 4 && T.all isDigit d
 
 isValidDate :: String -> T.Text -> Bool -- `parseTimeM` is a `String` library function
 isValidDate format str = case parseTimeM True defaultTimeLocale format (T.unpack str) :: Maybe Day of -- OK: `parseTimeM` parses a `String`
@@ -162,9 +162,10 @@ dateRangeDurationRaw todayYear x s =
 
 -- the digits of a year matched by one of the regexps above (like `read`, an error on anything else)
 readYear :: T.Text -> Int
-readYear t = case TR.decimal t of
-               Right (year, "") -> year
-               _ -> error $ "Metadata.Date.readYear: not a year: " ++ show t
+-- Bound the input before the Int parser, which would otherwise wrap.
+readYear t
+  | T.length t == 4, Right (year, "") <- TR.decimal t = year
+  | otherwise = error $ "Metadata.Date.readYear: not a year: " ++ show t
 
 dateDurationSingle :: Int -> Int -> Inline
 -- dateDurationSingle todayYear "" = error $ "Typography.dateDurationSingle: passed an empty string year to update, with current year " ++ show todayYear

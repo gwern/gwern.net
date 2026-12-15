@@ -36,7 +36,7 @@ import Metadata.Date (dateRangeDuration)
 import Metadata.HTMLStructure (closeFigureCaptions)
 import LinkIcon (linkIcon)
 import LinkLive (linkLive)
-import Utils (readMaybeT, errorT, sed, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML, tshow)
+import Utils (errorT, sed, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML, tshow)
 
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.Typography as C (titleCaseTestCases, cycleCount, surnameFalsePositivesWhiteList, dateSuffix, lowercaseUnicode, titlecaseCommonErrors, completionMap)
@@ -551,10 +551,9 @@ completionProgressInline :: T.Text -> Inline
 completionProgressInline "" = error "Typography.completionProgressInline: passed an empty string, that should never happen!"
 completionProgressInline status =
   case lookup status C.completionMap of
-   Nothing -> case readMaybeT status :: Maybe Integer of -- (not `Int`: a number beyond the machine word would wrap around into the range)
-                Nothing -> error $ "Typography.completionProgressInline: asked to provide percentage progress for unknown or malformed input status; requested: " ++ show status
-                Just n -> if n <= 100 && n >= 0 then completionProgressSpan (tshow n) status else
-                            error $ "Typography.completionProgressInline: was passed an integer which cannot be interpreted as a percentage 0–100; erroring out. Original input: " ++ show status ++ "; parsed integer: " ++ show n
+   Nothing -> case decimal status :: Either String (Integer, T.Text) of
+     Right (n, "") | n <= 100 -> completionProgressSpan (tshow n) status
+     _ -> error $ "Typography.completionProgressInline: expected a named status or decimal percentage 0–100, got " ++ show status
    Just value -> completionProgressSpan value status
 
 -- Testing: covered through completionProgressInline in Test.
