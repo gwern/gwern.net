@@ -1004,6 +1004,7 @@ shortTagTestSuite = setLike
  , ("vae" , "ai/nn/vae")
  , ("video/analysis" , "ai/video/analysis")
  , ("video/generatio" , "ai/video/generation")
+ , ("vidoe/generation" , "ai/video/generation")
  , ("video/generation" , "ai/video/generation")
  , ("vision" , "psychology/vision")
  , ("visual" , "design/visualization")

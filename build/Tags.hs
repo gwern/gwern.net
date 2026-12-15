@@ -4,13 +4,13 @@ module Tags where
 import Data.Char (toLower, isLower, isAlpha, isAlphaNum)
 import Control.Monad (filterM, unless)
 import Data.Containers.ListUtils (nubOrd)
-import Data.List (sort, intersperse)
+import Data.List (sort, intersperse, tails)
 import Data.Maybe (fromMaybe)
 import System.Directory (doesFileExist, doesDirectoryExist, listDirectory)
 import System.FilePath ((</>))
 import Text.Pandoc (Inline(Str, RawInline, Link, Span), Format(..), Block(Para, Div), nullAttr)
-import qualified Data.Text as T (all, append, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text, replace)
-import Text.EditDistance (levenshteinDistance, defaultEditCosts)
+import qualified Data.Text as T (all, append, intercalate, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text, replace)
+import Text.EditDistance (levenshteinDistance, restrictedDamerauLevenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
 import Utils (replaceCheckedT, tshow, errorT, anyInfixT, pathDirectory, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
@@ -139,15 +139,36 @@ listTagDirectories allp direntries' = do
 listTagDirectoriesAll :: [T.Text] -> IO [T.Text]
 listTagDirectoriesAll = listTagDirectories True
 
--- Find the closest tag by Levenshtein edit distance, if within the max distance threshold
+-- Find the closest tag by Levenshtein edit distance, if within the max distance threshold.
+-- If no whole tag is close enough, fall back to `findClosestTagBySegmentSuffix`.
 findClosestTagByDistance :: Int -> [T.Text] -> T.Text -> Maybe T.Text
 findClosestTagByDistance maxDist allTags s =
   let s' = T.unpack s -- `levenshteinDistance`: a `String` library function -- OK: `levenshteinDistance` is a `String` library function
       distances = [(levenshteinDistance defaultEditCosts s' (T.unpack tag), tag) | tag <- allTags] -- OK: `levenshteinDistance` is a `String` library function
       withinThreshold = filter (\(d, _) -> d > 0 && d <= maxDist) distances
   in case withinThreshold of
-       [] -> Nothing
+       [] -> findClosestTagBySegmentSuffix maxDist allTags s
        xs -> Just $ snd $ minimum xs
+
+-- Typos are usually made in a shortened tag, and so are far from every whole tag: 'vidoe/generation' is 5 edits from
+-- 'ai/video/generation', but only 1 (a transposition, under Damerau-Levenshtein) from its trailing path segments
+-- 'video/generation'. So compare against every trailing segment-suffix of every tag ('a/b/c' → 'a/b/c', 'b/c', 'c').
+-- Short/petname candidates are resolved to their long tag; if different long tags tie for the closest, it is ambiguous,
+-- and we do not guess.
+findClosestTagBySegmentSuffix :: Int -> [T.Text] -> T.Text -> Maybe T.Text
+findClosestTagBySegmentSuffix maxDist allTags s =
+  let s' = T.unpack s -- OK: `restrictedDamerauLevenshteinDistance` is a `String` library function
+      segmentSuffixes tag = map (T.intercalate "/") $ init $ tails $ T.splitOn "/" tag
+      canonical tag = fromMaybe tag (lookup tag C.tagsShort2Long)
+      withinThreshold = [ (d, canonical tag) | tag <- nubOrd allTags, suffix <- segmentSuffixes tag
+                                             , let d = restrictedDamerauLevenshteinDistance defaultEditCosts s' (T.unpack suffix) -- OK: a `String` library function
+                                             , d <= maxDist ]
+  in case withinThreshold of
+       [] -> Nothing
+       xs -> let best = minimum (map fst xs) in
+               case nubOrd [ tag | (d, tag) <- xs, d == best ] of
+                 [tag] -> Just tag
+                 _     -> Nothing
 
 -- try to infer a long tag from a short tag, first by exact match, then by suffix, then by prefix, then by infix, then edit-distance, then give up.
 -- so eg. 'sr1' → 'SR1' → 'darknet-markets/silk-road/1', 'road/1' → 'darknet-markets/silk-road/1', 'darknet-markets/silk' → 'darknet-markets/silk-road', 'silk-road' → 'darknet-markets/silk-road'
