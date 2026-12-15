@@ -10,7 +10,12 @@ import Config.Metadata.Sitewide (sitewideRewrites)
 -- Testing: unique keys
 balancedBracketTestCases :: [(T.Text, T.Text)]
 balancedBracketTestCases = setLike
-    [ ("(abc [de] {fg} \"hi\")", "")
+    [ ("PRs welcome (sorry for the backlog) :-)", "")
+  , ("smile ;) and [wink ;-)]", "")
+  , ("(Except for the last one :-) (GPT-3 output in red).", "")
+  , ("frown :( unclosed", "( unclosed")
+  , ("not an emoticon:) here", ") here")
+  , ("(abc [de] {fg} \"hi\")", "")
     , ("((abc)", "((abc)")
     , ("[abc]]", "]")
     , ("{[(abc)]}", "")

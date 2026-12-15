@@ -5,8 +5,8 @@ module Metadata.Format where
 
 import Data.List (intercalate, partition, sortOn, unfoldr)
 import Data.Maybe (fromMaybe)
-import Data.Char (isSpace)
-import qualified Data.Text as T (dropWhile, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
+import Data.Char (isAlphaNum, isSpace)
+import qualified Data.Text as T (span, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
 import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
@@ -36,10 +36,11 @@ balanced str = go str [] str
     -- Runs on every title & abstract of every metadata check, so it skips from one bracket or quote to the next
     -- on the `Text`, rather than unpacking megabytes of abstracts into `String`s.
     go :: T.Text -> String -> T.Text -> T.Text
-    go t stack outer = let rest = T.dropWhile (not . special) t in
+    go t stack outer = let (skipped, rest) = T.span (not . special) t in
       case T.uncons rest of
         Nothing -> if null stack then "" else outer
         Just (s, ss)
+          | emoticon skipped s ss && take 1 stack /= "(" -> go ss stack outer -- (inside parentheses, it closes them: '(Except the last one :-)')
           | s == '"' -> case stack of
                           ('"':stack') -> go ss stack' outer
                           _            -> go ss ('"':stack) outer'
@@ -48,6 +49,9 @@ balanced str = go str [] str
                            (top:stack') | top == matchingBracket s -> go ss stack' outer
                            _                                       -> rest
           where outer' = if null stack then rest else outer
+    -- A smiley's mouth is not a bracket: ' :-)', ' ;)' etc, set off by a space before & not running into a word after.
+    emoticon skipped s ss = s == ')' && any (`T.isSuffixOf` skipped) [" :", " ;", " :-", " ;-"] &&
+                            maybe True (not . isAlphaNum . fst) (T.uncons ss)
     special c = c == '"' || c == '(' || c == ')' || c == '[' || c == ']' || c == '{' || c == '}'
     openBrackets = "([{" :: String
     matchingBracket ')' = '('

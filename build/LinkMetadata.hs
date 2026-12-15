@@ -373,8 +373,9 @@ readLinkMetadataAndCheck = do
              -- unless (length (nubOrd titles) == length titles) $ printRed  "Duplicate titles in GTXs!: " >> printGreen (show (sort (titles \\ nubOrd titles)))
 
              let authors = map (\(_,(_,aut,_,_,_,_,_)) -> aut) finalL
-             mapM_ (\a -> unless (T.null a) $ when ((isDate a || isNumber (T.head a) || isPunctuation (T.head a)) && not (M.member a CA.authorLinkDB || a `elem` CA.authorWhitelist))
-                                                  (printRed "Mixed up author & date?: " >> printGreen a) ) authors
+             -- A date in the author field, or a stray leading punctuation mark. (Handles may begin with a digit or an underscore: '17th-angel', '_delirium'.)
+             let authorsDates = nubOrd $ filter (\a -> not (T.null a) && (isDate a || (isPunctuation (T.head a) && T.head a /= '_')) && not (M.member a CA.authorLinkDB || a `elem` CA.authorWhitelist)) authors
+             unless (null authorsDates) (printRed "Mixed up author & date?: " >> printGreen (tshowPretty authorsDates))
              let authorsBadChars = nubOrd $ filter authorLooksMangled authors
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (tshowPretty authorsBadChars))
 
