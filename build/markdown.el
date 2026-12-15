@@ -41,6 +41,7 @@
 ;; Gwern.net pages close their YAML front matter with Pandoc's `...', not a second `---'. Without this, markdown-mode
 ;; treats everything down to the first horizontal rule as metadata, and font-lock errors out on HTML tags inside it
 ;; ("Error during redisplay: (jit-lock-function …) signaled (wrong-type-argument integer-or-marker-p nil)").
+;; Crash reported upstream: <https://github.com/jrblevin/markdown-mode/issues/965>.
 (setq markdown-use-pandoc-style-yaml-metadata t)
 (setq markdown-italic-underscore t)
 
