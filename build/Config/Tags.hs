@@ -1,13 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.Tags where
 
+import Numeric.Natural (Natural)
 import Data.Char (toLower)
 import qualified Data.Text as T (isInfixOf, isPrefixOf, map, Text)
 
 import Utils (anyInfixT, anyPrefixT, setLike)
 
 -- Maximum edit distance for typo correction in tag guessing using Levenshtein edit-distance (eg. 'sunkcost' → 'sunk-cost'):
-tagTypoMaxDistance :: Int
+tagTypoMaxDistance :: Natural
 tagTypoMaxDistance = 4
 
 -- sub-directories where directory ≠ tag; this is usually the case in projects or archives/mirrors/dumps. We don't consider them to be tags.

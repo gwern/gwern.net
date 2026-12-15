@@ -121,7 +121,7 @@ generateAnnotationOfTheDay :: Metadata -> FilePath -> FilePath -> (T.Text -> T.T
 generateAnnotationOfTheDay md dbpath annotpath formatter =
   do db <- readAnnotDayDB dbpath
      let md' = M.toList $ M.filterWithKey (\k (_,author,_,_,_,_,abstract1) ->
-                                              T.length abstract1 > C.minAnnotationAbstractLength &&
+                                              fromIntegral (T.length abstract1) > C.minAnnotationAbstractLength &&
                                               -- we exclude my writings as vanity to recommend, but we'll allow jointly-authored work to be an AotD:
                                               author /= "Gwern Branwen" && author /= "gwern" && author /= "Gwern" && not ("/blog/" `T.isPrefixOf` k) &&
                                               k `notElem` db &&

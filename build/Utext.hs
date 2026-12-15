@@ -118,6 +118,7 @@ module Utext
   , rawMarkdown2UtextStyled
   ) where
 
+import Count (naturalLimit)
 import Data.Char (chr, isAlphaNum, isAsciiLower, isAsciiUpper, isDigit, ord, toLower)
 import Data.List (foldl') -- NOTE: re-exported from Prelude since base 4.16 / GHC 9.2; drop this import if it causes a redundant-import warning
 import Debug.Trace (trace)
@@ -296,7 +297,7 @@ latexToUtextViaScript tex = do
   case exitCode of
     ExitFailure code -> error $
       "Utext: latex2unicode.py failed (exit " ++ show code ++ ") on input "
-      ++ show (T.take C.traceLimit tex) ++ ": " ++ stderr
+      ++ show (T.take (naturalLimit C.traceLimit) tex) ++ ": " ++ stderr
     ExitSuccess -> do
       let html = T.strip (T.pack stdout) -- OK: process output
       -- latex2unicode.py returns HTML with <em>, <sup>, <sub>, <span>, etc.
@@ -305,8 +306,8 @@ latexToUtextViaScript tex = do
       case parseHtmlBlocks html of
         Left err -> error $
           "Utext: failed to parse latex2unicode.py HTML output: " ++ show err
-          ++ "\n  Input:  " ++ show (T.take C.traceLimit tex)
-          ++ "\n  Output: " ++ show (T.take (C.traceLimit * 2) html)
+          ++ "\n  Input:  " ++ show (T.take (naturalLimit C.traceLimit) tex)
+          ++ "\n  Output: " ++ show (T.take (naturalLimit $ C.traceLimit * 2) html)
         Right blocks -> return $ T.strip (renderBlocks C.defaultStyle blocks)
 
 -----------------------------------------------------------------------
@@ -754,7 +755,7 @@ traceWarn msg = trace ("Utext: " ++ msg)
 
 -- | 'traceWarn' with a truncated 'Text' excerpt appended.
 traceWarnT :: String -> Text -> a -> a
-traceWarnT msg t = traceWarn (msg ++ ": " ++ show (T.take C.traceLimit t))
+traceWarnT msg t = traceWarn (msg ++ ": " ++ show (T.take (naturalLimit C.traceLimit) t))
 
 -- | Apply Unicode ligature substitutions to plain-text segments only.
 -- The replacement table is ordered longest-first so "ffl"/"ffi" win before

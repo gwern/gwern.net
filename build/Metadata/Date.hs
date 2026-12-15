@@ -139,8 +139,8 @@ dateRangeDurationRaw todayYear x s =
                                           if not dateLongP then "" else (if dateRangeDaysInt < 365 then " " <> dateRangeDays <> " days" else " (" <> dateRangeDays <> " days)"),
                                          if dateDuration < 2 then "." else T.concat [", ending ", dateDurationT, " years ago."]
                                         ]
-               rangeP    = (dateFirst == dateSecond || dateRangeInt < C.minRange)
-               durationP = todayYear < dateSecondInt || dateDuration < C.minDuration || dateSecondInt > C.maxDateSecond
+               rangeP    = (dateFirst == dateSecond || toInteger dateRangeInt < toInteger C.minRange)
+               durationP = todayYear < dateSecondInt || toInteger dateDuration < toInteger C.minDuration || dateSecondInt > C.maxDateSecond
            -- parseDate accepts partial dates by falling back to month/year;
            -- validate first so an impossible day cannot silently lose precision.
            -- The inclusive span must also be positive, even within one year.
@@ -174,7 +174,7 @@ dateDurationSingle todayYear oldYear
                     yearsSince  = todayYear - oldYear
                     yearsSinceT = formatIntWithCommas yearsSince
                 in
-                  if yearsSince < C.minDuration || oldYear < C.minDateFirst then Str oldYearT else
+                  if toInteger yearsSince < toInteger C.minDuration || oldYear < C.minDateFirst then Str oldYearT else
                     Span ("", ["date-range"], []) [Str oldYearT,
                                                    Subscript [Span ("", [], [("title", oldYearT`T.append`" was "`T.append`yearsSinceT`T.append`" years ago.")]) [Str (yearsSinceT`T.append`"ya")]]
                                                   ]

@@ -16,6 +16,8 @@
 
 module Columns where -- (listsTooLong, listLength, main) where
 
+import Count (naturalLimit)
+import Numeric.Natural (Natural)
 import Text.Pandoc (def, queryWith, readerExtensions, readHtml, readMarkdown, runPure,
                     pandocExtensions, Block(BulletList, OrderedList), Pandoc(Pandoc))
 import Data.List (isSuffixOf)
@@ -45,7 +47,7 @@ printLists printfilenamep file = do
          when printfilenamep $ putStrLn $ file ++ ":"
          TIO.putStrLn $ T.unlines $ map simplified long
 
-getLongLists :: Int -> Bool -> T.Text -> [Block]
+getLongLists :: Natural -> Bool -> T.Text -> [Block]
 getLongLists conf htmlp txt = let parsedEither = if htmlp then runPure $ readHtml def{readerExtensions = pandocExtensions } txt else runPure $ readMarkdown def{readerExtensions=markdownExtensions} txt
                         -- if we don't explicitly enable footnotes, Pandoc interprets the footnotes
                         -- as broken links, which throws many spurious warnings to stdout
@@ -53,9 +55,9 @@ getLongLists conf htmlp txt = let parsedEither = if htmlp then runPure $ readHtm
                               Left _ -> []
                               Right (Pandoc _ pnd) -> listsTooLong conf pnd
 
-listsTooLong :: Int -> [Block] -> [Block]
+listsTooLong :: Natural -> [Block] -> [Block]
 listsTooLong c ls = let lists = extractLists ls in
-                                             filter (\x -> listLength x < c) lists
+                                             filter (\x -> listLength x < naturalLimit c) lists
 
 extractLists :: [Block] -> [Block]
 extractLists = queryWith extractList

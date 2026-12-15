@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
+import Numeric.Natural (Natural)
 import Control.Exception (ErrorCall, evaluate, try)
 import Control.Monad (forM_, unless)
 import Data.Either (isLeft)
@@ -10,7 +11,7 @@ import qualified Data.Text as T (Text)
 import Text.Pandoc (Block(BlockQuote, Div, HorizontalRule), Pandoc(Pandoc), nullMeta)
 
 import Config.Typography (cycleCount)
-import Count (Count, chunksOfCount, countValue, mkCount, mkMachineCount, one)
+import Count (Count, lengthRange, chunksOfCount, countValue, mkCount, mkMachineCount, one)
 import GTX (metadataChunkSize, parChunksDeep)
 import Typography (rulersCycle)
 import LinkArchive (archiveSelections)
@@ -41,6 +42,11 @@ main = do
   check "weighted authors" (authorsToBrowse one md links == ["Fixture C"])
   check "short list and descending ties" $
     authorsToBrowse (positive 5) md M.empty == ["Fixture A","Fixture C","Fixture B"]
+
+  check "zero minimum" (lengthRange "test" 0 5 == (0,5))
+  forM_ [(6,5),(0,fromIntegral (maxBound :: Int) + 1)] $ \(lo,hi) -> do
+    result <- try (evaluate $ lengthRange "test" lo hi)
+    check "invalid length range" (isLeft (result :: Either ErrorCall (Natural,Natural)))
 
   let huge = positive (2^(1024 :: Int))
       rows = [1..513 :: Int]

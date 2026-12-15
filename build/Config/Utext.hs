@@ -7,10 +7,11 @@
 
 module Config.Utext where
 
+import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
 
 -- | Truncation limit for trace/error messages showing input excerpts.
-traceLimit :: Int
+traceLimit :: Natural
 traceLimit = 80
 
 -----------------------------------------------------------------------

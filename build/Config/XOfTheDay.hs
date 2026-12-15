@@ -19,7 +19,7 @@ annotDayDB = "metadata/annotations.hs"
 annotPath = "metadata/today-annotation.html"
 
 -- at >500, yielded 10,046 on 2023-03-08; >2,000 yielded a more reasonable 3,313 (still far above requirements of 1⧸day)
-minAnnotationAbstractLength :: Int
+minAnnotationAbstractLength :: Natural
 minAnnotationAbstractLength = 2000
 
 siteLinkMin :: Natural

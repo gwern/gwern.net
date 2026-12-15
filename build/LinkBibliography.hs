@@ -105,7 +105,7 @@ writeLinkBibliographyFragment rebuild am md path file = do
                 Nothing -> return $ nubOrd $
                              extractLinkIDsWith (const True) path $ toPandoc abstract
               let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw
-                  qualifies = length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links)
+                  qualifies = fromIntegral (length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links))
                               >= C.mininumLinkBibliographyFragment
               if qualifies then renderBibliography am md path file links else removeStale
 

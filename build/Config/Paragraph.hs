@@ -1,10 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.Paragraph where
 
+import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
 import Utils (setLike)
 
-minLength :: Int
+minLength :: Natural
 minLength = 768
 
 -- Testing: unique list, all URLs

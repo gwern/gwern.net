@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Tags where
 
+import Numeric.Natural (Natural)
+import Count (naturalLimit)
 import Data.Char (toLower, isLower, isAlpha, isAlphaNum)
 import Control.Monad (filterM, unless)
 import Data.Containers.ListUtils (nubOrd)
@@ -143,7 +145,7 @@ listTagDirectoriesAll = listTagDirectories True
 -- the max distance threshold. The threshold shrinks with the input's length (`typoMaxDistance`), since a no-guess is a
 -- cheap error but a bad guess silently mistags.
 -- If no whole tag is close enough, fall back to `findClosestTagBySegmentSuffix`.
-findClosestTagByDistance :: Int -> [T.Text] -> T.Text -> Maybe T.Text
+findClosestTagByDistance :: Natural -> [T.Text] -> T.Text -> Maybe T.Text
 findClosestTagByDistance maxDist allTags s =
   let s' = T.unpack s -- OK: `restrictedDamerauLevenshteinDistance` is a `String` library function
       maxDist' = typoMaxDistance maxDist s
@@ -155,15 +157,15 @@ findClosestTagByDistance maxDist allTags s =
 
 -- A typo is ~1 edit per few characters: any 5-letter string is within 4 edits of some 2-letter tag (eg. 'vidoe' → 'cs').
 -- Deliberate abbreviations or misremembered names are not typos, & belong in `Config.Tags.tagsShort2Long` instead.
-typoMaxDistance :: Int -> T.Text -> Int
-typoMaxDistance maxDist s = min maxDist (max 1 (T.length s `div` 3))
+typoMaxDistance :: Natural -> T.Text -> Int
+typoMaxDistance maxDist s = min (naturalLimit maxDist) (max 1 (T.length s `div` 3))
 
 -- Typos are usually made in a shortened tag, and so are far from every whole tag: 'vidoe/generation' is 5 edits from
 -- 'ai/video/generation', but only 1 (a transposition, under Damerau-Levenshtein) from its trailing path segments
 -- 'video/generation'. So compare against every trailing segment-suffix of every tag ('a/b/c' → 'a/b/c', 'b/c', 'c').
 -- Short/petname candidates are resolved to their long tag; if different long tags tie for the closest, it is ambiguous,
 -- and we do not guess.
-findClosestTagBySegmentSuffix :: Int -> [T.Text] -> T.Text -> Maybe T.Text
+findClosestTagBySegmentSuffix :: Natural -> [T.Text] -> T.Text -> Maybe T.Text
 findClosestTagBySegmentSuffix maxDist allTags s =
   let s' = T.unpack s -- OK: `restrictedDamerauLevenshteinDistance` is a `String` library function
       segmentSuffixes tag = map (T.intercalate "/") $ init $ tails $ T.splitOn "/" tag

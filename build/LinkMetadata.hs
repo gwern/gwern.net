@@ -387,7 +387,7 @@ readLinkMetadataAndCheck = do
              unless (null datesBad) (printRed "Malformed date (not 'YYYY[-MM[-DD]]'): " >> printGreen (tshow datesBad))
 
              -- 'filterMeta' may delete some titles which are good; if any annotation has a long abstract, all data sources *should* have provided a valid title. Enforce that.
-             let titlesEmpty = M.filter (\(t,_,_,_,_,_,abst) -> t=="" && T.compareLength abst C.missingTitleAbstractMinLength == GT) final
+             let titlesEmpty = M.filter (\(t,_,_,_,_,_,abst) -> t=="" && T.compareLength abst (naturalLimit C.missingTitleAbstractMinLength) == GT) final
              unless (null titlesEmpty) $ error ("Link Annotation Error: missing title despite abstract!" ++ show titlesEmpty)
 
              let tagIsNarrowerThanFilename = M.map (\(title,_,_,_,_,tags,_) -> (title,tags)) $ M.filterWithKey (\f (_,_,_,_,_,tags,_) -> if not ("/doc/" `T.isPrefixOf` f) then False else
@@ -454,7 +454,7 @@ writeAnnotationFragments am md sizes writeOnlyMissing =
          writeFragment (url,item) = writeAnnotationFragment am md sizes writeOnlyMissing url item
            `onException` hPutStrLn stderr ("LinkMetadata.writeAnnotationFragment: while writing annotation for " ++ show url)
      -- first pass: process all possible partials, so they are written out & on-disk for the` getAnnotationLinkCheck` in `addHasAnnotation`
-     mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst CM.minimumAnnotationLength /= GT) ml
+     mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst (naturalLimit CM.minimumAnnotationLength) /= GT) ml
      -- second pass: process all possible annotations. (This is awkward but without building in a whole dependency system or a global database or keeping the per-annotation processing, it's hard to see how to ensure no race condition with the annotation checking.)
      mapM_ writeFragment ml
 writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> Path -> MetadataItem -> IO ()
@@ -500,8 +500,8 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
                       let finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions $ identUniquefy pandoc'
 
                       let uEncoded = urlEncodeT u'
-                      when (T.length uEncoded > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
-                                                          TIO.putStrLn ("Was: " <> uEncoded <> " but truncated to: " <> T.take C.annotationURLPreviewLength u' <> "; (check that the truncated file name is still unique, otherwise some popups will be wrong)"))
+                      when (fromIntegral (T.length uEncoded) > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
+                                                          TIO.putStrLn ("Was: " <> uEncoded <> " but truncated to: " <> T.take (naturalLimit C.annotationURLPreviewLength) u' <> "; (check that the truncated file name is still unique, otherwise some popups will be wrong)"))
 
                       case finalHTMLEither of
                         Left er -> error ("Writing annotation fragment failed! " ++ show u ++ " : " ++ show i ++ " : " ++ show er)
@@ -697,7 +697,7 @@ addHasAnnotationLinkLike :: MetadataItem
                          -> Inline
 addHasAnnotationLinkLike (title,aut,dt,_,miscMetadata,_,abstrct) prefix mkInline (a,b,c) e (f,g) x
   | wasAnnotated x = x'
-  | T.compareLength abstrct CM.minimumAnnotationLength == GT = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated") x'
+  | T.compareLength abstrct (naturalLimit CM.minimumAnnotationLength) == GT = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated") x'
   | not $ unsafePerformIO $ doesFileExist $ fst $ getAnnotationLink f = x'
   | otherwise = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated-partial") x'
   where

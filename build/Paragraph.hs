@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Paragraph where
 
+import Count (naturalLimit)
 import Control.Concurrent (forkIO)
 import Control.Monad (unless, void)
 import qualified Data.Map as M (member)
@@ -22,7 +23,7 @@ import Query (extractURLs)
 processParagraphizer :: Metadata -> Path -> T.Text -> IO T.Text
 processParagraphizer _ _ "" = return ""
 processParagraphizer md p a = -- the path is necessary to check against the whitelist
-      if T.compareLength a C.minLength == LT || paragraphized p a then return a
+      if T.compareLength a (naturalLimit C.minLength) == LT || paragraphized p a then return a
       else do let a' = delete "<p>" $ delete "</p>" a
               let a'' = trim $ T.replace "\160" " " $ toMarkdownFromHTML a'
               CD.cd

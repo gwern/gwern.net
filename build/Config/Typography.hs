@@ -2,6 +2,7 @@
 
 module Config.Typography where
 
+import Numeric.Natural (Natural)
 import Data.Maybe (fromMaybe)
 import Text.Pandoc (Inline(Str, Subscript, Superscript, Span))
 import qualified Data.Text as T (Text)
@@ -133,7 +134,8 @@ surnameFalsePositivesWhiteList = setLike ["Et", "et", "Al", "al", "Accurate", "A
                                  , "Publications", "Instructions", "That", "England", "Some", "Online", "Manifest", "Easter", "Was", "Results"]
 
 
-minRange, minDuration, maxDateSecond, minDateFirst :: Int
+minRange, minDuration :: Natural
+maxDateSecond, minDateFirst :: Int
 minRange = 4
 minDuration = 11
 maxDateSecond = 2100 -- the latest serious AD year I see on Gwern.net currently seems to be '2561 AD', from Charles Stross’s "USENIX 2011 Keynote: Network Security in the Medium Term, 2061–2561 AD" talk. But dates past 2100 AD are too rare to care about, and much more likely to be an ordinary number

@@ -1,6 +1,6 @@
 -- | Positive, unbounded counts. The constructor and arithmetic which could
 -- produce zero are deliberately unavailable to callers.
-module Count (Count, mkCount, mkMachineCount, countValue, one, nextCount, countToInt, queryLimit, naturalLimit, positiveSetting, chunksOfCount) where
+module Count (Count, mkCount, mkMachineCount, countValue, one, nextCount, countToInt, queryLimit, naturalLimit, positiveSetting, chunksOfCount, lengthRange) where
 
 import Numeric.Natural (Natural)
 
@@ -54,3 +54,9 @@ chunksOfCount width = go
   n = queryLimit width
   go [] = []
   go xs = let (a,b) = splitAt n xs in a : go b
+
+-- | Keep related character cutoffs in order and representable by Text.
+lengthRange :: String -> Natural -> Natural -> (Natural, Natural)
+lengthRange name lo hi
+  | lo <= hi && hi <= fromIntegral (maxBound :: Int) = (lo,hi)
+  | otherwise = error $ name ++ ": invalid length range " ++ show (lo,hi)

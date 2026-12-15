@@ -1,6 +1,8 @@
 #!/usr/bin/env runghc
 
 -- Parse the website & quote databases for the X-of-the-day, and use edit-distance to check for duplicates.
+import Count (naturalLimit)
+import Numeric.Natural (Natural)
 import Data.List (sortOn)
 import Text.Read (readMaybe)
 import Text.EditDistance (levenshteinDistance, defaultEditCosts)
@@ -20,8 +22,8 @@ readData path = do
 sortData :: [Site] -> [Site]
 sortData = sortOn (\(site, _, _) -> site)
 
-rankData :: Int -> [Site] -> [(Site, [(Site, Int)])]
-rankData maxDist dta = [(datum, filter ((<= maxDist) . snd) . sortOn snd $ [(other, levenshteinDistance defaultEditCosts d o) | other@(o, _, _) <- dta, datum /= other]) | datum@(d, _, _) <- dta]
+rankData :: Natural -> [Site] -> [(Site, [(Site, Int)])]
+rankData maxDist dta = [(datum, filter ((<= naturalLimit maxDist) . snd) . sortOn snd $ [(other, levenshteinDistance defaultEditCosts d o) | other@(o, _, _) <- dta, datum /= other]) | datum@(d, _, _) <- dta]
 
 main :: IO ()
 main = do
@@ -33,13 +35,13 @@ main = do
 
     quotes <- readData C.quoteDBPath
     let sortedQuotes = sortData quotes
-    let filteredQuotes = filter (\(q,_,_) -> length q > minQuoteLength) sortedQuotes
+    let filteredQuotes = filter (\(q,_,_) -> fromIntegral (length q) > minQuoteLength) sortedQuotes
     let rankedQuotes = rankData maxDistanceQuote filteredQuotes
     let nonEmptyMatchesQuotes = filter (not . null . snd) rankedQuotes
     mapM_ print nonEmptyMatchesQuotes
 
 -- heuristically chosen:
-maxDistanceQuote, minQuoteLength, maxDistanceSite :: Int
+maxDistanceQuote, minQuoteLength, maxDistanceSite :: Natural
 maxDistanceQuote = 18
 minQuoteLength = 26
 

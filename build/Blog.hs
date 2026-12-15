@@ -19,6 +19,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Blog (writeOutBlogEntries, generateBlogLink) where
 
+import Numeric.Natural (Natural)
 import Data.Char (isAlphaNum, toLower)
 import Control.Monad (when, unless)
 import Data.Containers.ListUtils (nubOrd)
@@ -32,7 +33,7 @@ import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 
 import Metadata.Date (isYear)
-import Count (mkCount, queryLimit)
+import Count (lengthRange, mkCount, naturalLimit, queryLimit)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
@@ -46,9 +47,8 @@ prefix   = "blog"
 authorID, authorU :: T.Text
 authorID = C.authorL
 authorU  = C.author
-lengthMin, lengthMax, titleMax :: Int
-lengthMin = 600
-lengthMax = 30000 -- at this character length, should probably be split out to a standalone essay
+lengthMin, lengthMax, titleMax :: Natural
+(lengthMin, lengthMax) = lengthRange "blog body" 600 30000 -- at this character length, should probably be split out to a standalone essay
 titleMax = 51 -- chosen empirically based on what lengths seem to trigger line-wrapping when transcluded on /index in Firefox/Chromium in my Google Pixel 9 smartphone
 
 writeOutBlogEntries :: Metadata -> IO ()
@@ -57,7 +57,7 @@ writeOutBlogEntries md =
 
      when (null writings) $ error "Blog.writeOutBlogEntries: no blog posts found‽"
 
-     let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst lengthMax == GT) writings
+     let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst (naturalLimit lengthMax) == GT) writings
      unless (null writingsTooLong) $ do printRed ("Blog.writeOutBlogEntries.writingsTooLong: these " <> tshow (length writingsTooLong) <> " blog posts are getting rather long. Consider turning them into regular top-level pages?")
                                         print writingsTooLong
 
@@ -65,7 +65,7 @@ writeOutBlogEntries md =
      let badDates = filter (\x -> T.length x /= 10) dates
      let badEntries = filter (\(_,(_,_,dc,_,_,_,_)) -> dc `elem` badDates) writings -- O(n) OK: malformed dates only; normally empty
      unless (null badDates) $ error $ "Blog.writeOutBlogEntries: invalid dates of blog posts detected; bad dates were: " ++ show badDates ++ "; entries: " ++ show badEntries
-     let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> T.length t > titleMax ) writings
+     let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> fromIntegral (T.length t) > titleMax ) writings
      unless (null badTitles) $ printRed $ "Blog.writeOutBlogEntries: warning, entry title awkwardly long, please prune down: " <> tshow badTitles
 
      let idents = map (uncurry (metadataItem2ID md)) writings
@@ -127,7 +127,7 @@ filterForAuthoredAnnotations md =
                                  (T.head url /= '/' || "/blog/" `T.isPrefixOf` url) &&
                                  not ("/index" `T.isSuffixOf` url) &&
                                   authorU `T.isPrefixOf` aut &&
-                                  T.compareLength abst lengthMin == GT)
+                                  T.compareLength abst (naturalLimit lengthMin) == GT)
   md
 
 writeOutBlogEntry :: (T.Text, Path, MetadataItem) -> IO ()

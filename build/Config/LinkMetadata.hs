@@ -28,7 +28,7 @@ partialAnnotationIgnoredTagCount :: Natural
 -- Even one tag needs a fragment: directory annotation transclusions cannot display tags from tooltips.
 partialAnnotationIgnoredTagCount = 0
 
-annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength :: Int
+annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength :: Natural
 annotationURLWarningLength = 270 -- past a certain length, we can no longer write out full URL → filenames, which causes weird glitches like repeatedly trying to write out '/metadata/annotation/similars/foo...html'; these rare absurdly long URLs must be localized or a URL-shortener used or something.
 annotationURLPreviewLength = 247
 missingTitleAbstractMinLength = 100

@@ -15,7 +15,7 @@ main :: IO ()
 main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do
   let db = dir </> "history.hs"
       snippet = dir </> "today.html"
-      item n = ("", "Someone", "", "", [], [], T.replicate (minAnnotationAbstractLength + n) "a")
+      item n = ("", "Someone", "", "", [], [], T.replicate (fromIntegral minAnnotationAbstractLength + n) "a")
       metadata = M.fromList [("/long", item 2), ("/short", item 1)]
       run m = generateAnnotationOfTheDay m db snippet id
       check history displayed = do

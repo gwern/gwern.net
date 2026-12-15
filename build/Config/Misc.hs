@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.Misc where
 
+import Count (lengthRange)
 import Numeric.Natural (Natural)
 
 import Data.Maybe (fromMaybe)
@@ -28,10 +29,9 @@ cd = setCurrentDirectory root
 pageMetadataFieldsMandatory :: [String]
 pageMetadataFieldsMandatory = setLike ["title", "description", "created", "status"]
 
-pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength :: Int
+pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength :: Natural
 pageTitleMaxWords = 13
-pageDescriptionMaxLength = 650
-pageDescriptionMinLength = 20
+(pageDescriptionMinLength, pageDescriptionMaxLength) = lengthRange "page description" 20 650
 -------------------
 -- YAML METADATA --
 -------------------
@@ -142,7 +142,7 @@ lateNight = do
   return $ hour < 8
 
 -- for Columns.hs:
-listLengthMaxN :: Int
+listLengthMaxN :: Natural
 listLengthMaxN = 75
 
 -- LinkBacklinks:
@@ -163,7 +163,7 @@ backlinkBlackList e
 
 -- generateLinkbibliography.hs:
 -- don't waste the user's time if the annotation is not heavily linked, as most are not, or if all the links are WP links:
-mininumLinkBibliographyFragment :: Int
+mininumLinkBibliographyFragment :: Natural
 mininumLinkBibliographyFragment = 3
 
 userAgent :: T.Text
@@ -244,7 +244,7 @@ minFileSizeWarning :: Natural
 minFileSizeWarning = 17
 
 -- how long should a URL's annotation's abstract be if we consider it worth marking as 'annotated' and thus showing the reader & transcluding it etc.?
-minimumAnnotationLength :: Int
+minimumAnnotationLength :: Natural
 minimumAnnotationLength = 250
 
 -- Arxiv

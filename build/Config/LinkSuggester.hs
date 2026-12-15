@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkSuggester where
 
+import Numeric.Natural (Natural)
 import Data.List (intercalate)
 import qualified Data.Text as T (head, length, isPrefixOf, isSuffixOf, Text)
 import qualified Data.Map.Strict as M (fromList, Map)
@@ -8,7 +9,7 @@ import Text.Regex.TDFA ((=~))
 
 import Utils (isURIT, anyInfixT, anyPrefixT, setLike)
 
-hitsMinimum, anchorLengthMaximum :: Int
+hitsMinimum, anchorLengthMaximum :: Natural
 hitsMinimum = 4
 anchorLengthMaximum = 80
 
@@ -20,7 +21,7 @@ filterURLs u = anyPrefixT u ["$","\8383","#","/static/img/","/metadata/","/newsl
                "https://gwern.net/doc/" `T.isPrefixOf` u && "/index" `T.isSuffixOf` u
 
 filterAnchors :: T.Text -> Bool
-filterAnchors   t = T.length t > anchorLengthMaximum ||
+filterAnchors   t = fromIntegral (T.length t) > anchorLengthMaximum ||
                     -- filter out tag-directories: I don't usually want to link them because they are either redundant with the tag that will be on the annotation as a whole, or they have probably a better definition link. This comes up a lot with 'IQ' or 'heritability' or 'GPT' etc.
                     t =~ regex ||
                     anyInfixT t ["$","%","[","]"] ||

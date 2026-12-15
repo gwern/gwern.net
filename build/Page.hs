@@ -357,7 +357,7 @@ validateYAMLMetadata hakyllMeta filepath = do
     Nothing -> return ()
     Just title -> do
       let wordCount = length $ T.words $ plainHTMLMetadata $ T.pack title -- OK: Hakyll metadata fields are `String`
-      when (wordCount >= C.pageTitleMaxWords) $
+      when (fromIntegral wordCount >= C.pageTitleMaxWords) $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'title' must be <"++ show C.pageTitleMaxWords++" words, got " ++ show wordCount ++ ": " ++ title
 
   -- `description`: length range limits
@@ -365,9 +365,9 @@ validateYAMLMetadata hakyllMeta filepath = do
     Nothing -> return ()
     -- /blog/ posts are deliberate exceptions to the description rule, because they exist to be 'lightweight' pages which skip polish like descriptions. It would be nice if all blog posts had descriptions, and maybe at some point I'll make an LLM pass for that, but they don't.
     Just desc -> unless ("blog/" `isPrefixOf` filepath || "newsletter/20"`isPrefixOf`filepath || "/index.md" `isSuffixOf` filepath || "/abstract.md" `isSuffixOf` filepath) $ do
-      when (length desc > C.pageDescriptionMaxLength) $
+      when (fromIntegral (length desc) > C.pageDescriptionMaxLength) $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'description' should be <"++show C.pageDescriptionMaxLength++" characters, was " ++ show (length desc) ++ " characters; string: " ++ show desc
-      when (length desc < C.pageDescriptionMinLength) $
+      when (fromIntegral (length desc) < C.pageDescriptionMinLength) $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'description' should be >"++show C.pageDescriptionMinLength++" characters: " ++ show desc
 
   -- `created`: YYYY-MM-DD or N/A
