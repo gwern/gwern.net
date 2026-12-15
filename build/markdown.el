@@ -338,7 +338,6 @@ Mostly string search-and-replace to enforce house style in terms of format."
        (goto-char (point-min))
        (de-unicode)
        (de-unicode)
-       (flyspell-buffer)
        (delete-trailing-whitespace)
        (clean-pdf-text)
 
@@ -1838,7 +1837,6 @@ Mostly string search-and-replace to enforce house style in terms of format."
 
        (message "%s %s" begin end)
        )
-     (flyspell-buffer)
      (query-inflation-adjust)
      (ispell) ; spellcheck
      (message "Getting suggested links…")
@@ -2652,7 +2650,8 @@ Runs ORIG-FUN on ARGS to create the selected text (ie. original `gui-get-selecti
 ;; A GTX record (see GTX.hs) is a `---' separator line followed by 1 field per line:
 ;; 0 = URL, 1 = title, 2 = author, 3 = date, 4 = date-modified, 5 = key-values, 6 = tags, 7+ = abstract (HTML; all remaining lines).
 ;; The URL/key-value/tag fields are full of non-words (`eva', DOIs, path fragments) which should never be
-;; spellchecked, so both ispell (`ispell', `ispell-buffer', `ispell-region') & flyspell skip them in `gtx-mode'.
+;; spellchecked, so both ispell (`ispell', `ispell-buffer', `ispell-region') & the on-the-fly checkers skip them in `gtx-mode':
+;; `jit-spell-mode' (the one in use) reads the same `flyspell-mode-predicate' property as flyspell does.
 (require 'cl-lib)
 (require 'sgml-mode)
 (require 'ispell)
