@@ -2817,8 +2817,7 @@ only looks at the title, author, date, & abstract fields of each record."
 
                                         ;flycheck mode: meant for code errors, but useful for prose linting & Markdown syntax checking as well
                                         ;Supported languages: <https://www.flycheck.org/en/latest/languages.html#flycheck-languages>
-                                        ;Currently used CLI: 'mdl' for text Markdown writing; 'hlint'/'ghc' for Haskell; 'tidy' for HTML, 'flake8' (`apt-get install python-flake8`) for Python; 'jshint' (`npm install --prefix ~/src/ jshint`, configured in ~/.jshintrc) for JavaScript
-                                        ; NOTE: aside from the 'flycheck' package (from MELPA), you also need a CLI tool to do the actual checking, either <https://github.com/markdownlint/markdownlint/> (`mdl`, Ruby) or <https://github.com/DavidAnson/markdownlint> + <https://github.com/igorshubovych/markdownlint-cli> (`markdown-lint-cli`, a Node.js clone/fork)
+                                        ;Currently used CLI: 'hlint'/'ghc' for Haskell; 'tidy' for HTML, 'flake8' (`apt-get install python-flake8`) for Python; 'jshint' (`npm install --prefix ~/src/ jshint`, configured in ~/.jshintrc) for JavaScript
 (when (require 'flycheck nil 'noerror)
   (eval-when-compile (require 'flycheck nil 'noerror))
   (require 'flycheck)
@@ -2829,8 +2828,6 @@ only looks at the title, author, date, & abstract fields of each record."
         (flycheck-mode -1))))
   (add-hook 'after-init-hook #'global-flycheck-mode)
   (add-hook 'flycheck-before-syntax-check-hook #'my/flycheck-disable-for-gtx-files)
-                                        ; syntax checkers must be whitelisted/enabled individually, so turn on mdl
-  (add-to-list 'flycheck-checkers 'markdown-mdl) ; configured in ~/.mdlrc ; list & explanation of rules: <https://github.com/markdownlint/markdownlint/blob/master/docs/RULES.md>
   )
 
 ; 'langtool': a Java tool for grammar checking: <https://github.com/mhayashi1120/Emacs-langtool> <https://languagetool.org/dev>
