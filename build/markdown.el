@@ -2832,7 +2832,7 @@ only looks at the title, author, date, & abstract fields of each record."
 ; 'langtool': a Java tool for grammar checking: <https://github.com/mhayashi1120/Emacs-langtool> <https://languagetool.org/dev>
 (when (require 'langtool nil 'noerror)
   (eval-when-compile (require 'langtool nil 'noerror))
-  (setq langtool-language-tool-jar "~/bin/bin/LanguageTool-4.7/languagetool-commandline.jar")
+  (setq langtool-language-tool-jar "~/bin/bin/LanguageTool-6.6/languagetool-commandline.jar")
   (setq langtool-default-language "en-US")
                                         ; <http://wiki.languagetool.org/command-line-options> <https://community.languagetool.org/rule/list> ; can look up in there or run a command like
                                         ; $ java -jar languagetool-commandline.jar -b --line-by-line --language en-US  --disable "EN_QUOTES,MULTIPLICATION_SIGN,WORD_CONTAINS_UNDERSCORE,ET_AL,SENTENCE_WHITESPACE,DASH_RULE,MORFOLOGIK_RULE_EN_US,EN_UNPAIRED_BRACKETS,WHITESPACE_RULE" ~/wiki/research-criticism.md
