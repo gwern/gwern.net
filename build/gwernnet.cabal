@@ -137,6 +137,7 @@ library
       Page
       PageMetadata
       Paragraph
+      Percentile
       Query
       RedirectGuesser
       ShowParser

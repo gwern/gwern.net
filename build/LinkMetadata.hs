@@ -50,6 +50,7 @@ import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), ge
 import LinkID.Unique (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
 import LinkMetadataTypes (Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
+import Percentile (percentileValue)
 import Query (extractLinksInlines)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
@@ -102,7 +103,7 @@ filesizeSpan sdb u =
       [Span ("", ["filesize"], [])
         [Span ("", ["filesize-bytes"], []) [Str (tshow bytes)],
          Space,
-         Span ("", ["filesize-percentage"], []) [Str (tshow percentile)]]]
+         Span ("", ["filesize-percentage"], []) [Str (tshow (percentileValue percentile))]]]
 
 -- Should the current link get a 'G' icon because it's an essay or regular page of some sort?
 -- we exclude several directories (doc/, static/) entirely; a Gwern.net page is then any

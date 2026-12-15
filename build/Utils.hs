@@ -6,7 +6,7 @@ import Data.Char (isSpace, toLower)
 import Data.List (foldl', group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Data (Data, gmapT, cast)
 import Data.Maybe (fromMaybe, isJust)
-import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, fromList, insert, map, Map)
+import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, insert, Map)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
 import Data.Text.IO as TIO (readFile, writeFile, hPutStr)
 import Network.URI (URI, isURI, uriFragment, parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
@@ -42,6 +42,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtensi
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
 import Count (Count, countValue, queryLimit)
+import Percentile (Percentile, percentileRanks)
 import Unique (isUniqueList)
 
 import System.Random (randomRIO)
@@ -52,15 +53,9 @@ import qualified Debug.Trace as DT (trace)
 
 import qualified Data.Map.Strict as Map (Map, delete, empty, fromList, insert, lookup, size)
 
--- | Use the highest zero-based rank for ties. Local histograms include
--- zero-byte files. Only the ranks, never the sizes, pass through Double.
-calculateSizeToPercentileMap :: [Natural] -> M.Map Natural Int
-calculateSizeToPercentileMap [] = M.empty
-calculateSizeToPercentileMap [size] = M.fromList [(size, 100)]
-calculateSizeToPercentileMap sizes =
-    let ranks = M.fromList $ zip (sort sizes) [(0 :: Int)..]
-        denominator = fromIntegral (length sizes - 1) :: Double
-    in M.map (\rank -> round (fromIntegral rank / denominator * 100)) ranks
+-- Local histograms include zero-byte files. Archives exclude them before ranking.
+calculateSizeToPercentileMap :: [Natural] -> M.Map Natural Percentile
+calculateSizeToPercentileMap = percentileRanks
 
 -- | Calculates the percentile rank (0–100) for each positive integer in a list.
 --   Non-positive values (< 1) are ignored.

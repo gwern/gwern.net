@@ -6,6 +6,7 @@ import qualified Data.Text as T (isPrefixOf, Text, null)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
+import Percentile (Percentile)
 import Utils (isLocal, anyInfixT, delete, pathExtension)
 
 type ArchiveMetadataItem = Either
@@ -25,7 +26,7 @@ type Path = T.Text
 
 -- the size of each URL if known, in bytes and as a percentile; percentiles are normalized within 3 classes:
 -- essays (Markdown), local file sizes (PDFs, HTML files etc.), and local-archive snapshots of external URLs (taking into account the split-HTML archives as well).
-type SizeDB = M.Map Path (Natural, Int)
+type SizeDB = M.Map Path (Natural, Percentile)
 
 data Failure = Temporary | Permanent deriving Show
 

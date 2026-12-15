@@ -6,6 +6,7 @@ module Main (main) where
 
 import Control.Monad (unless)
 import qualified Data.Map.Strict as M
+import Data.Maybe (isNothing)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO (writeFile)
 import Numeric.Natural (Natural)
@@ -21,6 +22,7 @@ import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import LinkBacklink (countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksMangled, localSizeFile, titleHasTeX)
+import Percentile (mkPercentile, percentileValue)
 import Utils (calculateSizeToPercentileMap)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
 
@@ -76,7 +78,7 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "nested resources are counted through an anchor" (M.lookup "http://example.org/split" db) (M.lookup "http://example.org/split#section" db)
   check "percentiles are ordered by size" (fmap snd (M.lookup "http://example.org/split" db) < fmap snd (M.lookup "http://example.org/book.pdf" db))
 
-  equal "each anchor contributes to the histogram" (Just (8,25)) (M.lookup "http://example.org/split" db)
+  equal "each anchor contributes to the histogram" (Just (8,25)) (fmap percentileValue <$> M.lookup "http://example.org/split" db)
 
   -- 2. local essays & files
   equal "essay" (Left "gpt-3.md") (localSizeFile "/gpt-3")
@@ -111,7 +113,7 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   let documents = ["/missing.pdf", "/empty.pdf", "/one.pdf", "/missing", "/short", "/short#x.y"]
   small <- annotationSizeDB (M.fromList [(u,item) | u <- documents]) M.empty
   equal "independent local histograms include ties at zero"
-        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (small M.!) documents)
+        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (fmap percentileValue . (small M.!)) documents)
 
   -- A missing PDF still gets an annotation. Both prefetch and its caption inspect the file.
   let pdf u classes = Link ("id", classes, []) [Str "Paper"] (u, "Title")
@@ -127,15 +129,26 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
 
   let b = fromIntegral (maxBound :: Int) :: Natural
       huge = 2^(1024 :: Int)
-      ranks xs = M.toList (calculateSizeToPercentileMap xs)
+      ranks xs = M.toList (M.map percentileValue (calculateSizeToPercentileMap xs))
+  check "all whole percentiles round-trip" $
+    all (\n -> (percentileValue <$> mkPercentile (toInteger n)) == Just n) [0..100]
+  check "reject out-of-range percentiles before narrowing" $
+    all (isNothing . mkPercentile) [-1, 101, 2 * toInteger b + 3, toInteger huge]
   equal "empty histogram" [] (ranks [])
   equal "singleton zero" [(0,100)] (ranks [0])
   equal "highest rank for ties" [(50,0),(100,67),(150,100)] (ranks [100,50,150,100])
+  equal "all tied" [(0,100)] (ranks [0,0,0])
+  equal "round half to even" [0,12,25,38,50,62,75,88,100] (map snd $ ranks [0..8])
   equal "unbounded sizes" [(b,0),(b+1,50),(huge,100)] (ranks [huge,b+1,b])
-  let sdb = M.insert "/huge" (huge,100) small
+  Just top <- return $ mkPercentile 100
+  let sdb = M.insert "/huge" (huge,top) small
       spanFor = filesizeSpan sdb
       eligible u = annotationWorthWriting item (not $ null $ spanFor u) 0 0
   equal "absent size" [] (spanFor "/unknown")
+  equal "zero percentile renders as decimal digits"
+    [Span ("", ["filesize"], [])
+      [Span ("", ["filesize-bytes"], []) [Str "0"], Space,
+       Span ("", ["filesize-percentage"], []) [Str "0"]]] (spanFor "/missing")
   equal "exact byte and percentile markup"
     [Span ("", ["filesize"], [])
       [Span ("", ["filesize-bytes"], []) [Str (T.pack (show (toInteger huge)))], Space,
