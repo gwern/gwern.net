@@ -24,7 +24,7 @@ count=len(log.read_text().splitlines())+1 if log.exists() else 1
 with log.open('a') as f:f.write(json.dumps(payload)+'\n')
 mode=os.environ['EMBED_MODE']
 length={'error':{'code':'context_length_exceeded','message':'maximum context length exceeded'}}
-success={'model':'text-embedding-3-large','data':[{'embedding':[0.25,-0.5]}]}
+success={'model':'text-embedding-3-large','data':[{'embedding':[0.25,-0.5]*256}]}
 if mode.startswith('retry-'):
     response=length if count<=int(mode.split('-')[1]) else success
 elif mode=='length':response=length
@@ -38,7 +38,12 @@ elif mode=='transport':
 elif mode=='malformed':print('not JSON');sys.exit(0)
 elif mode=='missing-vector':response={'model':'text-embedding-3-large'}
 elif mode=='empty-vector':response={'model':'text-embedding-3-large','data':[{'embedding':[]}]}
-elif mode=='invalid-vector':response={'model':'text-embedding-3-large','data':[{'embedding':['bad']} ]}
+elif mode in ('short-vector','long-vector','invalid-vector'):
+    response=success
+    vector=response['data'][0]['embedding']
+    if mode=='short-vector':vector.pop()
+    elif mode=='long-vector':vector.append(0)
+    else:vector[-1]='bad'
 else:response=success
 print(json.dumps(response))
 '''
@@ -74,7 +79,7 @@ def check(root):
             result,calls,sleeps=run('success',escaped,stdin,trace)
             assert result.returncode==0 and len(calls)==1 and calls[0]['input']==doc and not sleeps, result
             model,vector=result.stdout.split('\n',1)
-            assert model=='text-embedding-3-large' and json.loads(vector)==[0.25,-0.5],result
+            assert model=='text-embedding-3-large' and json.loads(vector)==[0.25,-0.5]*256,result
             if not trace:assert result.stderr=='',result
             cases+=1
 
@@ -82,7 +87,7 @@ def check(root):
             result,calls,sleeps=run('retry-'+str(failures))
             assert result.returncode==0 and len(calls)==failures+1 and len(sleeps)==failures,result
             assert [len(c['input']) for c in calls]==list(range(1000,1000-100*(failures+1),-100)),calls
-            assert json.loads(result.stdout.split('\n',1)[1])==[0.25,-0.5],result
+            assert json.loads(result.stdout.split('\n',1)[1])==[0.25,-0.5]*256,result
             assert result.stderr.count('truncating another')==failures,result
             cases+=1
 
@@ -97,7 +102,7 @@ def check(root):
         assert result.returncode==0 and len(calls)==2 and len(sleeps)==1,result
         cases+=1
 
-        for mode in ('quota','quota-message','invalid-request','malformed','missing-vector','empty-vector','invalid-vector','transport'):
+        for mode in ('quota','quota-message','invalid-request','malformed','missing-vector','empty-vector','short-vector','long-vector','invalid-vector','transport'):
             result,calls,sleeps=run(mode)
             assert result.returncode!=0 and len(calls)==1 and not sleeps and not result.stdout and result.stderr,result
             if mode=='transport':assert result.returncode==28,result

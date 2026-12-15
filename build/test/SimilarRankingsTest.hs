@@ -12,6 +12,7 @@ import qualified Data.ByteString.Char8 as BSC
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Data.List (sort)
+import qualified Data.Vector as V (fromList, singleton)
 import Data.Maybe (isJust, isNothing)
 import qualified Data.Set as S
 import Text.Show.Pretty (ppShow)
@@ -24,7 +25,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
 import Count (countToInt, countValue, mkCount, one, queryLimit)
-import qualified GenerateSimilar as GS (validEmbedding, validateEmbeddings, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
+import qualified GenerateSimilar as GS (validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
@@ -42,7 +43,9 @@ check label ok = unless ok (error label)
 main :: IO ()
 main = quietStdout $ do
   testCounts
+  testEmbeddingDimensions
   testInvalidDistances
+  testInvalidNeighbors
   testCapacityChanges
   testBacklinkIdentities
   testNeighborCountChange
@@ -96,18 +99,42 @@ testCounts = do
   invalid "zero vector accepted" (query [0,0])
   check "valid service result" (GS.validEmbedding [1,-1])
   check "empty service result" (not $ GS.validEmbedding [])
-  forM_ [0,0/0,1/0,-1/0,1e200,1e-200] $ \x -> do
+  forM_ [0,0/0,1/0,-1/0,1e200,1e-200,1.6e-162] $ \x -> do
     let xs = [x,0]
     check "unusable service result" (not $ GS.validEmbedding xs)
     invalid "bad vector in database" (evaluate $ GS.validateEmbeddings "fixture" [toyEmbedding GS.toyA toyModel xs])
     invalid "invalid query norm accepted" (query xs)
     invalid "invalid pairwise norm accepted" (evaluate $ GS.pairwiseDistance xs [1,0])
-  forM_ [0/0,1/0,-1/0] $ \x ->
+  let tiny = [1.6e-153,0]
+  check "small normal squared norm" (GS.validEmbedding tiny && abs (GS.pairwiseDistance tiny tiny) < 1e-14)
+  check "generic scores need not be cosine distances" $
+    GS.topKBy one Just (V.fromList [(GS.toyA,3),(GS.toyB,-1)]) == [(GS.toyB,-1)]
+  forM_ [0/0,1/0,-1/0] $ \x -> do
+    invalid "non-finite bulk score" (evaluate $ GS.topKBy one Just (V.singleton (GS.toyA,x)))
+    invalid "non-finite losing score" (evaluate $ GS.topKBy one Just (V.fromList [(GS.toyA,0),(GS.toyB,x)]))
     invalid "non-finite top-k score" (evaluate $ GS.insertTopK one (GS.toyA,x) GS.emptyTopK)
   forM_ [-0.1,2.1,0/0,1/0,-1/0] $ \x ->
     invalid "invalid cosine cutoff" (evaluate $ GS.findN ix one one (Just x) (toyEmbedding GS.toyA toyModel [1,0]))
   check "zero cutoff excludes exact matches" $
     null $ snd $ GS.findN ix one one (Just 0) (toyEmbedding GS.toyA toyModel [1,0])
+
+testEmbeddingDimensions :: IO ()
+testEmbeddingDimensions = withSystemTempDirectory "gwern-dimensions" $ \tmp -> withCurrentDirectory tmp $ do
+  let file = "metadata/embeddings.bin"
+      row = toyEmbedding GS.toyA toyModel [1,0]
+      legacy = toyEmbedding (T.pack "/legacy") toyModel []
+      other = toyEmbedding GS.toyB (T.pack "another-model") [1]
+      mixed = [row, toyEmbedding GS.toyB toyModel [1]]
+      valid = [legacy,row,other]
+  createDirectory "metadata"
+  GS.writeEmbeddings valid
+  before <- BS.readFile file
+  restored <- GS.readEmbeddingsPath file
+  check "legacy empties and independent model dimensions" (restored == valid)
+  result <- try (GS.writeEmbeddings mixed) :: IO (Either ErrorCall ())
+  check "mixed dimensions accepted for one model" (isLeft result)
+  after <- BS.readFile file
+  check "failed merge changed embeddings" (before == after)
 
 testInvalidDistances :: IO ()
 testInvalidDistances = withSystemTempDirectory "gwern-scores" $ \tmp -> withCurrentDirectory tmp $ do
@@ -130,6 +157,36 @@ testInvalidDistances = withSystemTempDirectory "gwern-scores" $ \tmp -> withCurr
     run False
     repaired <- decode
     check "corrupt cache repair disagrees with a full refresh" (repaired == expected)
+
+-- All scores here are individually plausible. Recompute the complete row,
+-- including any displaced winner, without losing the other snapshot owner.
+testInvalidNeighbors :: IO ()
+testInvalidNeighbors = withSystemTempDirectory "gwern-neighbors" $ \tmp -> withCurrentDirectory tmp $ do
+  let a = GS.toyA
+      b = GS.toyB
+      c = T.pack "/c"
+      d = T.pack "/d"
+      blocked = T.pack "/index"
+      foreignModel = T.pack "/other"
+      corpus = [toyEmbedding p toyModel [1,0] | p <- [a,b,c,d,blocked]] ++
+               [toyEmbedding foreignModel (T.pack "elsewhere") [1]]
+      file = ".similar-rankings/rankings.bin"
+      decode = DB.decodeFile file :: IO (Int,Int,CorpusStamp,M.Map T.Text (Neighbors,T.Text))
+      run force = refreshRankingsWith (limits 1 2) force M.empty M.empty corpus [a,b]
+      malformed = [ [(b,0),(c,0.2),(d,0.3)]
+                  , [(b,0),(b,0)]
+                  , [(a,0)]
+                  , [(T.pack "/missing",0)]
+                  , [(blocked,0)]
+                  , [(foreignModel,0)] ]
+  run True
+  expected@(version,k,hashes,rows) <- decode
+  check "two distinct winners" (length (fst $ rows M.! a) == 2)
+  forM_ malformed $ \hits -> do
+    DB.encodeFile file (version,k,hashes,M.adjust (\(_,stamp) -> (hits,stamp)) a rows)
+    run False
+    repaired <- decode
+    check ("bad cached neighbors survived refresh: " ++ show hits) (repaired == expected)
 
 -- Vary both settings against a single snapshot. A suppressed fragment still owns its raw ranking.
 testCapacityChanges :: IO ()

@@ -384,7 +384,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Maybe (catMaybes, fromJust, fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Time.Clock (UTCTime)
 import Data.Ord (Down(..))
-import qualified Data.Set as S (fromList, member, notMember, Set, union)
+import qualified Data.Set as S (empty, insert, fromList, member, notMember, Set, union)
 import qualified Data.Vector as V (empty, fromList, imap, length, null, toList, (!), Vector)
 import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
@@ -403,6 +403,7 @@ import System.GlobalLock as GL (lock)
 import Count (Count, countValue, mkCount, nextCount, one, queryLimit)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, validDistance, distanceCutoff)
 import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
+import qualified GenerateSimilar.TopK as TK (scanTopK)
 import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
 import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLink)
 import qualified Columns as CL (listLength)
@@ -488,11 +489,24 @@ validateEmbeddings source es =
         show source ++ ":\n" ++
         unlines (map show (take 20 xs))
  where
-  bad =
-    [ (i, p)
-    | (i, (p, _, _, _, xs)) <- zip [(0::Int)..] es
-    , T.null p || (not (null xs) && not (validEmbedding xs))
-    ]
+  -- Remember the first nonempty dimension per model. A malformed merge
+  -- must fail before writeEmbeddings replaces a usable database.
+  bad = check M.empty (0 :: Int) es
+  check _ _ [] = []
+  check dims !i ((p, _, _, model, xs):rest)
+    | T.null p = problem "empty path"
+    | null xs = next dims
+    | not (validEmbedding xs) = problem "invalid squared norm"
+    | otherwise = case M.lookup model dims of
+        Nothing -> next (M.insert model n dims)
+        Just expected
+          | n == expected -> next dims
+          | otherwise -> problem $ "dimension mismatch for " ++ show model ++
+                                   ": expected " ++ show expected ++ ", got " ++ show n
+   where
+    n = length xs
+    next d = check d (i+1) rest
+    problem reason = (i,p,reason) : next dims
 
 -- Empty legacy rows are ignored by embeddings2Index. Fresh service results
 -- must be usable. Finite components alone do not rule out norm overflow.
@@ -500,7 +514,9 @@ validEmbedding :: [Double] -> Bool
 validEmbedding = validSquaredNorm . foldl' (\acc x -> acc + x*x) 0
 
 validSquaredNorm :: Double -> Bool
-validSquaredNorm n = n > 0 && isFinite n
+-- In the subnormal range, rounding x*x can change the direction's
+-- measured length enough to put identical vectors far apart.
+validSquaredNorm n = n > 0 && isFinite n && not (isDenormalized n)
 
 -- called in 'app/generateSimilar.hs'
 writeEmbeddings :: Embeddings -> IO ()
@@ -801,7 +817,7 @@ lookupK (Distances m) k p = maybe [] (take (queryLimit k) . V.toList) $ M.lookup
 -- Use this for anonymous text, fresh embeddings, or other queries not already
 -- present in the index.
 lookupEmbeddingK :: EmbeddingIndex -> Count -> Embedding -> [(Path, Double)]
-lookupEmbeddingK ix k e = topKBy k scoreRow (eiRows ix)
+lookupEmbeddingK ix k e = TK.scanTopK k scoreRow (eiRows ix)
  where
   (qPath, qModel, qVec) = embeddingQueryVector e
 
@@ -819,7 +835,7 @@ lookupEmbeddingK ix k e = topKBy k scoreRow (eiRows ix)
 
 
 nearestRowKWith :: (Path -> Bool) -> EmbeddingIndex -> Count -> EmbeddingRow -> [(Path, Double)]
-nearestRowKWith pathOK ix k q = topKBy k (scoreNeighbor pathOK q) (eiRows ix)
+nearestRowKWith pathOK ix k q = TK.scanTopK k (scoreNeighbor pathOK q) (eiRows ix)
 
 scoreNeighbor :: (Path -> Bool) -> EmbeddingRow -> EmbeddingRow -> Maybe (Path, Double)
 scoreNeighbor pathOK q r
@@ -852,12 +868,22 @@ incrementalLookups k ix old new = lookupOne
   lookupOne p (Just prev)
     -- A corrupt winner may have displaced a valid one. Recompute the row
     -- instead of dropping that hit or discarding the snapshot's owner keys.
-    | S.notMember p affected && all (\(q,d) -> validDistance d && S.notMember q affected) prev =
-      case rowByPath ix p of
-        Nothing -> []
-        Just q -> let added = mapMaybe (scoreNeighbor (not . C.blackList) q) candidates
-                  in take limit (sortNeighbors $ prev ++ added)
+    | S.notMember p affected
+    , Just q <- rowByPath ix p
+    , reusable q limit S.empty prev =
+        let added = mapMaybe (scoreNeighbor (not . C.blackList) q) candidates
+        in take limit (sortNeighbors $ prev ++ added)
   lookupOne p _ = lookupPathK ix k p
+
+  -- A short list is valid when there are fewer than k eligible candidates.
+  -- Check eligibility without repeating the dot products on a warm cache.
+  reusable _ _ _ [] = True
+  reusable q !remaining seen ((p,d):rest)
+    | remaining > 0, validDistance d, S.notMember p affected
+    , p /= erPath q, S.notMember p seen, not (C.blackList p)
+    , Just r <- rowByPath ix p, erModel r == erModel q
+    = reusable q (remaining-1) (S.insert p seen) rest
+    | otherwise = False
 
 sortNeighbors :: [(Path, Double)] -> [(Path, Double)]
 sortNeighbors = sortBy compareNeighbor
