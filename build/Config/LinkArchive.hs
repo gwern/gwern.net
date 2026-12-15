@@ -140,7 +140,7 @@ localizeLinkTestDB = M.fromList $
 -- → "https://www.greaterwrong.com/posts/thePw6qdyabD8XR4y/interpreting-openai-s-whisper?format=preview&theme=classic#3_1__Whisper_learns_language_modelling_bigrams"
 transformURItoGW :: T.Text -> T.Text
 transformURItoGW u = if not (anyInfixT u ["lesswrong.com", "alignmentforum.org", "effectivealtruism.org", "arbital.com"]) then u -- fast path: cannot have a mirror (see `originalDomains`), so skip parsing the URL
-                     else T.pack $ transformURItoGWString $ T.unpack u
+                     else T.pack $ transformURItoGWString $ T.unpack u -- OK: `Network.URI` is `String`-only
 -- (`Network.URI` is `String`-only)
 transformURItoGWString :: String -> String
 transformURItoGWString uri = fromMaybe uri $ do
@@ -218,7 +218,7 @@ transformURItoGWString uri = fromMaybe uri $ do
 -- > transformWPtoMobileWP "https://en.wikipedia.org/wiki/George_Washington"
 -- → "https://en.​m.​wikipedia.org/wiki/George_Washington#bodyContent"
 transformWPtoMobileWP :: T.Text -> T.Text
-transformWPtoMobileWP u = if not (wikipediaLiveP u) then u else T.pack $ transformWPtoMobileWPString $ T.unpack u
+transformWPtoMobileWP u = if not (wikipediaLiveP u) then u else T.pack $ transformWPtoMobileWPString $ T.unpack u -- OK: `Network.URI` is `String`-only
 transformWPtoMobileWPString :: String -> String
 transformWPtoMobileWPString uri = fromMaybe uri $ do
     parsedURI <- parseURI uri

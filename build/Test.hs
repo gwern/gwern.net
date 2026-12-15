@@ -353,10 +353,7 @@ rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- s
 -- Number of `T.pack`/`T.unpack` per source file when the `String`→`Text` migration (#24) finished; see `testRewriteLists`, check 4.
 -- (Files not listed: 0.)
 stringConversionBaseline :: [(FilePath, Int)]
-stringConversionBaseline =
-  [ ("static/build/Config/LinkArchive.hs", 4)
-  , ("static/build/LinkArchive.hs", 5)
-  ]
+stringConversionBaseline = []
 
 testRewriteLists :: [T.Text] -> IO ()
 testRewriteLists titles = do

@@ -201,7 +201,7 @@ getTotalSizeArchiveURL am url = do archive <- localizeLinkURL am url
                                      -- The fragment belongs to the URL, not to the file: `/doc/www/…/abc.pdf#page=133` is `abc.pdf` on disk
                                      -- (as archive validation & ingestion already assume). Looked up with it, every archived link with an
                                      -- anchor 'did not exist', got size 0, and was dropped from the size database.
-                                     else do size <- getTotalSizeArchive (T.unpack (T.takeWhile (/='#') (T.tail archive)))
+                                     else do size <- getTotalSizeArchive (T.unpack (T.takeWhile (/='#') (T.tail archive))) -- OK: a file
                                              case size of
                                                Nothing -> return 0
                                                Just i -> return i
@@ -441,7 +441,7 @@ readArchiveMetadataAndCheck =
              Right (Just u)  -> if not ("http" `T.isPrefixOf` p || "\n" `T.isInfixOf` p) then
                                   printGreen "Warning: Did a local link slip in somehow? (this will be removed automatically): " >> print (show p ++ show u ++ show ami) >> return False
                                 else
-                                  if isNothing (parseTLD (T.unpack p)) then
+                                  if isNothing (parseTLD (T.unpack p)) then -- OK: `parseTLD` (`Network.URI.TLD`) takes a `String`
                                    printRed' "Error! Invalid URI link in archive? " (tshow p <> tshow u <> tshow ami) >> return False
                                   else do let filepath = takeWhile (/='#') u
                                           exists <- doesFileExist filepath
@@ -466,7 +466,7 @@ checksumIsValid _ (Left _) = True
 checksumIsValid _ (Right Nothing) = True
 checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Char8.unpack $
                                                 Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
-                                                Data.ByteString.Char8.pack (T.unpack (C.transformURLsForArchiving (T.takeWhile (/='#') url)) ++ "\n")
+                                                Data.ByteString.Char8.pack (T.unpack (C.transformURLsForArchiving (T.takeWhile (/='#') url)) ++ "\n") -- OK: must stay byte-identical to the shell `sha1sum` of the URL that names existing snapshots
                                               storedChecksum = takeWhile (/= '.') $ takeFileName file
                                           in derivedChecksum == storedChecksum
 
@@ -482,12 +482,12 @@ rewriteLink adb url = fromMaybe url <$> if C.whiteList url then return Nothing e
                                    Nothing <$ insertLinkIntoDB (Left today) url
       Just (Left  _)         -> return Nothing
       Just (Right (Just "")) -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> return Nothing
-      Just (Right archive)   -> return (fmap T.pack archive)
+      Just (Right archive)   -> return (fmap T.pack archive) -- OK: a file path, as the rewritten link target
 
 -- take a URL, archive it, and if successful return the hashed path
 archiveURL :: Path -> IO (Maybe FilePath)
 archiveURL url = do
-                  let l = T.unpack url
+                  let l = T.unpack url -- OK: a process argument
                   let args = if C.isCheapArchive url then ["--no-preview", l] else [l]
                   (exit,stderr',stdout) <- runShellCommand "./" Nothing "linkArchive.sh" args
                   case exit of
