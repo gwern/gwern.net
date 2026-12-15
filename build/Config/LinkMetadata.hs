@@ -39,7 +39,7 @@ partialAnnotationBacklinkThreshold = 1
 partialAnnotationSimilarThreshold = 6
 
 -- a date too many years in the future is suspicious:
-futureYearSlack :: Int
+futureYearSlack :: Natural
 futureYearSlack = 2
 
 -- media magic variables

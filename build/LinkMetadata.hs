@@ -378,7 +378,7 @@ readLinkMetadataAndCheck = do
              let authorsBadChars = nubOrd $ filter authorLooksMangled authors
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (tshowPretty authorsBadChars))
 
-             let yearLimit = tshow (CM.currentYear + C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
+             let yearLimit = tshow (toInteger CM.currentYear + toInteger C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
              let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> not (isDate dt || T.null dt) || not (isDate dc || T.null dc) ||
                                                               (dt /= "" && (let y = T.take 4 dt
                                                                                 y' = T.take 4 dc

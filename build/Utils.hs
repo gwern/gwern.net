@@ -998,7 +998,7 @@ repeated xs = M.keys $ M.filter (> (1::Int)) $ M.fromListWith (+) [(x,1) | x <- 
 -- eg. 'calculateDateSpan "1939-09-01" "1945-05-08"' → 2077
 -- or 'calculateDateSpan "1939-09" "1945-05"' → 2070 (where the day is assumed to be the first of the month)
 -- or mixed, 'calculateDateSpan "1939-09" "1945-05-02"' → 2071
-calculateDateSpan :: T.Text -> T.Text -> Int
+calculateDateSpan :: T.Text -> T.Text -> Integer
 calculateDateSpan start end =
     let startDate = parseDate start
         endDate = parseDate end
@@ -1017,8 +1017,8 @@ parseDate date
                          Nothing  -> error $ "Utils.parseDate: Invalid date format (could not be parsed as YYYY-MM-DD, YYYY-MM, or YYYY): " ++ dateStr
   where dateStr = T.unpack date -- OK: `Data.Time`'s parser takes a `String`
 
-calculateDays :: Day -> Day -> Int
-calculateDays start end = fromInteger $ succ $ diffDays end start  -- succ to make it inclusive
+calculateDays :: Day -> Day -> Integer
+calculateDays start end = succ $ diffDays end start  -- succ to make it inclusive
 
 -- return the Unix timestamp ('%D') of the most recently modified file in a given directory:
 getMostRecentlyModifiedDir :: FilePath -> IO String
@@ -1036,14 +1036,16 @@ getMostRecentlyModifiedDir dir = do
 
 -- > formatIntWithCommas 1234567 → "1,234,567"; (-100) → "-100" (the sign is not a digit to group: this gave "-,100")
 formatIntWithCommas :: Int -> T.Text
-formatIntWithCommas n = let (sign, digits) = T.span (=='-') (tshow n)
+formatIntWithCommas = formatIntegerWithCommas . toInteger
+
+formatIntegerWithCommas :: Integer -> T.Text
+formatIntegerWithCommas n = let (sign, digits) = T.span (=='-') (tshow n)
                         in sign <> T.reverse (T.intercalate "," (T.chunksOf 3 (T.reverse digits)))
 
--- Format an Int number of days by days/months/years.
+-- Format a nonnegative number of days by days/months/years.
 -- unit-tests: `[(d,e,formatDaysInLargestUnit d) | (d,e) <- [(0, "0d"),(1, "1d"),(29, "29d"),(30, "30d"),(31, "1m"),(45, "1m"),(46, "1m"),(47, "2m"),(59, "2m"),(60, "2m"),(61, "2m"),(89, "3m"),(90, "3m"),(91, "3m"),(180, "6m"),(364, "12m"),(365, "1y"),(366, "1y"),(400, "1y"),(730, "2y"),(1095, "3y"),(3652, "10y")], formatDaysInLargestUnit d /= e]`
-formatDaysInLargestUnit :: Int -> T.Text
+formatDaysInLargestUnit :: Natural -> T.Text
 formatDaysInLargestUnit days
-    | days < 0   = error $ "Utils.formatDaysInLargestUnit: passed a negative number of days, which is nonsensical? Was: " ++ show days
     | days < 31  = tshow days <> "d"
     | days < 365 = let
                      monthsFloat = (fromIntegral days * 12 :: Double) / 365.25

@@ -80,7 +80,7 @@ currentMonthAgo = unsafePerformIO $ do
     tz <- getCurrentTimeZone
     let localTime = utcToLocalTime tz now
         today = localDay localTime
-        monthAgo = addDays (-isNewWithinNDays) today
+        monthAgo = addDays (negate $ toInteger isNewWithinNDays) today
     return $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d" monthAgo -- OK: `formatTime` produces a `String`
 
 -- New generic function to format a day, relative to today, as 'YYYY-MM-DD' (`Text`, as every consumer compares it with, or stores it in, metadata dates)
@@ -109,12 +109,12 @@ tomorrowDayStringUnsafe = unsafePerformIO $ dayStringFromToday 1
 
 -- | True when (later − earlier) > n days.
 --   Example:  isOlderThan 90 "2025-01-01" "2025-06-02"  == True
-isOlderThan :: Integer        -- ^ threshold in days
+isOlderThan :: Natural        -- ^ threshold in days
             -> String     -- ^ earlier date (YYYY-MM-DD)
             -> String     -- ^ later   date (YYYY-MM-DD)
             -> Bool
 isOlderThan n earlier later =
-    diffDays (toDay later) (toDay earlier) > n
+    diffDays (toDay later) (toDay earlier) > toInteger n
 -- | Parse YYYY-MM-DD, YYYY-MM, or YYYY into a Day.
 --   Missing parts default to the first day of the period.
 --     "1999"      -> 1999-01-01
@@ -129,7 +129,7 @@ toDay s = parseTimeOrError True defaultTimeLocale "%Y-%m-%d" padded
         10 -> s              -- YYYY-MM-DD
         _  -> error $ "Config.Misc.toDay: bad date (by length): '" ++ show s ++ "'"
 
-isNewWithinNDays :: Integer
+isNewWithinNDays :: Natural
 isNewWithinNDays = 31 * 2
 
 -- is the current time before 9AM & after midnight, suggesting a late-night operation being done after a day of work? If so, we probably want to adjust any dates

@@ -5,6 +5,8 @@ import Control.Monad (forM_, unless)
 import qualified Data.Text as T
 import Text.Pandoc (Inline(..))
 import Text.Pandoc.Walk (query)
+import Data.Time (Day(..))
+import Utils (calculateDays, formatDaysInLargestUnit)
 import Metadata.Date (dateRangeDuration, dateRangeDurationTestCasesTestsuite)
 
 assert :: String -> Bool -> IO ()
@@ -12,6 +14,12 @@ assert label result = unless result $ error $ "DateRangeBoundaryTest: " ++ label
 
 main :: IO ()
 main = do
+  let start = ModifiedJulianDay 0
+      huge = 2 * (toInteger (maxBound :: Int) + 1)
+  assert "inclusive unbounded days" (calculateDays start (ModifiedJulianDay huge) == huge + 1)
+  assert "inclusive single day" (calculateDays start start == 1)
+  assert "reversed days stay signed" (calculateDays start (ModifiedJulianDay (-2)) == -1)
+  assert "display unit boundaries" (map formatDaysInLargestUnit [0,30,31,364,365] == ["0d","30d","1m","12m","1y"])
   forM_ ["1939-12-31--1939-01-01", "1939-01-02--1939-01-01",
          "1939-02-31--1945-05-08", "1939-02-29--1945-05-08",
          "1900-02-29--1945-05-08", "1939-00-01--1945-05-08",

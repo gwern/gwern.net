@@ -326,7 +326,7 @@ archiveSelections quota items =
 
 archiveItemDue :: Integer -> ArchiveMetadataItem -> Bool
 archiveItemDue _    (Right _)        = False -- already been tried
-archiveItemDue date (Left firstSeen) = date - firstSeen >= C.archiveDelay
+archiveItemDue date (Left firstSeen) = date - firstSeen >= toInteger C.archiveDelay
 
 archiveItem :: Path -> IO ArchiveMetadataItem
 archiveItem url =

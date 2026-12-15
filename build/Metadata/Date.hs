@@ -9,7 +9,7 @@ import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
-import Utils (runShell, errorT, outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
+import Utils (runShell, errorT, outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, formatIntegerWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
 import qualified Data.Text.Read as TR (decimal)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
@@ -126,8 +126,8 @@ dateRangeDurationRaw todayYear x s =
            let dateLongP     = T.length dateFirst > 4 && T.length dateSecond > 4 -- is full date-pair?
                datesValid    = isDate dateFirst && isDate dateSecond
                dateRangeDaysInt = calculateDateSpan dateFirst dateSecond -- eg. '170' days
-               dateRangeDays = formatIntWithCommas dateRangeDaysInt -- eg. '1,000 days'
-               dateRangeDaysRounded = formatDaysInLargestUnit dateRangeDaysInt -- eg. '9' → "9d" '170' -> "6m" (6 months)
+               dateRangeDays = formatIntegerWithCommas dateRangeDaysInt -- eg. '1,000 days'
+               dateRangeDaysRounded = formatDaysInLargestUnit (fromInteger dateRangeDaysInt) -- eg. '9' → "9d" '170' -> "6m" (6 months)
                dateFirstInt  = readYear (T.take 4 dateFirst) -- 'YYYY-MM-DD' → 'YYYY'
                dateSecondInt = readYear (T.take 4 dateSecond)
                dateRangeInt  = dateSecondInt - dateFirstInt

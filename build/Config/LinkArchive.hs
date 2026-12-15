@@ -4,6 +4,7 @@ module Config.LinkArchive where
 import Data.Char (isAlphaNum)
 import Data.Maybe (fromMaybe, isJust)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, find, delete)
+import Numeric.Natural (Natural)
 import Utils (sed, anyInfixT, anyInfixOfList, anyPrefixT, anySuffixT)
 import Network.URI (parseURI, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, URI, URIAuth)
 import Network.HTTP.Types.URI (parseQuery, renderQuery)
@@ -14,7 +15,7 @@ import qualified Data.Map.Strict as M (fromList)
 import LinkMetadataTypes (ArchiveMetadata, hasHTMLSubstitute)
 import LinkLive (linkLiveP, wikipediaLiveP)
 
-archiveDelay :: Integer
+archiveDelay :: Natural
 archiveDelay = 60
 
 -- some URLs are so cheap & easy & reliable to archive that we don't need to count them
