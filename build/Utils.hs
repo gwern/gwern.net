@@ -31,7 +31,8 @@ import Data.Time.Calendar (Day, diffDays)
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 
 import Text.Regex (mkRegex, Regex, compileTemplate, subRegexTemplate, matchTestT) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
-import Control.Exception (catch, evaluate, throwIO, try, ErrorCall(ErrorCall), SomeException)
+import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newEmptyMVar, newMVar, putMVar, readMVar)
+import Control.Exception (catch, evaluate, onException, throwIO, try, ErrorCall(ErrorCall), SomeException)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -47,7 +48,7 @@ import qualified Data.Vector as V (freeze, fromList, thaw, toList)
 
 import qualified Debug.Trace as DT (trace)
 
-import qualified Data.Map.Strict as Map (Map, empty, fromList, insert, lookup, size)
+import qualified Data.Map.Strict as Map (Map, delete, empty, fromList, insert, lookup, size)
 
 -- Helper function to create a map from size to its percentile rank (0–100)
 -- Takes the list of all positive sizes found.
@@ -187,6 +188,28 @@ writeUpdatedFileOrEmpty template target contentsNew
 
 -- NOTE: the string helpers below are all on `Text` (#24). `String` survives only at library boundaries (file paths, `Network.URI`,
 -- shell arguments, Hakyll, TagSoup, CLI arguments): convert there, at the call, rather than adding `String` twins of these.
+
+-- Run an expensive, side-effecting action at most once per key per process: the 1st caller for a key runs it; concurrent &
+-- later callers for that key block until it finishes & share its result. (A plain cache checked before the action would
+-- let N simultaneous callers all miss & all run it.) If the action throws, the key is forgotten & its waiters retry.
+-- Used by `LinkMetadata.annotateLink`: a link missing from the metadata read at startup is seen once per page that uses
+-- it, and each sighting used to re-scrape it (network + LLM calls) & append another record to auto.gtx.
+type OncePerRun k v = MVar (Map.Map k (MVar (Maybe v)))
+
+newOncePerRun :: IO (OncePerRun k v)
+newOncePerRun = newMVar Map.empty
+
+oncePerRun :: Ord k => OncePerRun k v -> k -> IO v -> IO v
+oncePerRun table key action = do
+  claim <- modifyMVar table $ \m -> case Map.lookup key m of
+             Just slot -> return (m, Left slot)
+             Nothing   -> do slot <- newEmptyMVar
+                             return (Map.insert key slot m, Right slot)
+  case claim of
+    Left slot  -> readMVar slot >>= maybe (oncePerRun table key action) return
+    Right slot -> do result <- action `onException` (modifyMVar_ table (return . Map.delete key) >> putMVar slot Nothing)
+                     putMVar slot (Just result)
+                     return result
 
 -- Strip leading/trailing whitespace *and hyphens* (so this is not `T.strip`).
 trim :: T.Text -> T.Text

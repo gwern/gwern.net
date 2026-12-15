@@ -380,6 +380,14 @@ test-suite title-controls-tests
   hs-source-dirs: test
   build-depends: gwernnet
 
+test-suite once-per-run-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: OncePerRunTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet, async
+  ghc-options: -threaded
+
 test-suite backlink-target-id-tests
   import: gwern-common
   type: exitcode-stdio-1.0

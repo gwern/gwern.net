@@ -54,7 +54,7 @@ import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
 import qualified Data.Text.IO as TIO (putStrLn)
-import Utils (urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import Utils (OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import LinkIcon (linkIcon)
@@ -546,7 +546,10 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
      case annotated of
        -- the link has a valid annotation already defined, so we're done: nothing changed.
        Just i  -> return (Right (target'', i))
-       Nothing -> do new <- linkDispatcher md x
+       -- `md` is the metadata as read at startup, so it never learns of what this run has since scraped; without
+       -- `oncePerRun`, every page using a new link would scrape it again & append another record for it:
+       Nothing -> oncePerRun annotatedThisRun target'' $
+                  do new <- linkDispatcher md x
                      case new of
                        -- some failures we don't want to cache because they may succeed when checked differently or later on or should be fixed:
                        Left Temporary -> return (Left Temporary)
@@ -557,6 +560,11 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
                                        -- return true because we *did* change the database & need to rebuild:
                                        appendLinkMetadata f m >> return (Right y)
 annotateLink _ x = error ("LM.annotateLink was passed an Inline which was not a Link: " ++ show x)
+
+-- The links which `annotateLink` has scraped (or is scraping) in this process, & what each returned.
+annotatedThisRun :: OncePerRun Path (Either Failure (Path, MetadataItem))
+annotatedThisRun = unsafePerformIO newOncePerRun
+{-# NOINLINE annotatedThisRun #-}
 
 -- walk the page, and modify each URL to specify if it has an annotation available or not, and add its link ID:
 -- WARNING: all pseudo-URLs like interwikis ('!W') or inflation-adjustments ('$2025') must be gone at this point, and converted to proper URLs. Assigning link IDs based on a link like '!W' is useless and collides all WP links.
