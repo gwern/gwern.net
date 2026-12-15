@@ -56,8 +56,8 @@ import qualified Data.Text as T (concat, filter, head, init, isInfixOf, isPrefix
 import qualified Config.Misc as CM (currentYear)
 import Metadata.Format (printDouble)
 import Metadata.Date (isDate)
-import Utils (readMaybeT, errorT, inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
-import qualified Config.Inflation as C (cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
+import Utils (isFinite, readMaybeT, errorT, inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
+import qualified Config.Inflation as C (validPrice, cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
 
 -- ad hoc dollar-only string-munging version of `nominalToRealInflationAdjuster`, which attempts to parse out an amount and adjust it to a specified date.
 -- Intended for use with titles of annotations where dates are available.
@@ -141,6 +141,11 @@ testInflation = do
         check (name, actual, expected) = unless (abs (actual - expected) < 1e-8) $
           error $ "Inflation: " ++ name ++ ": got " ++ show actual ++ ", expected " ++ show expected
 
+finiteAmount :: String -> Double -> Double
+finiteAmount context x
+  | isFinite x = x
+  | otherwise = error $ "Inflation: non-finite " ++ context ++ " " ++ show x
+
 dollarAdjuster :: Int -> Inline -> Inline
 dollarAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation.hs: dollarAdjuster: Inflation adjustment failed on malformed link (no old-date specified): " ++ show l
 dollarAdjuster currentyear l@(Link _ text (oldYears, _))
@@ -162,7 +167,7 @@ dollarAdjuster currentyear l@(Link _ text (oldYears, _))
           oldYear = if T.length oldYears /= 5 || T.head oldYears /= '$' then error (show l) else T.tail oldYears
           -- '$50.50' → '50.50'; '$50.50k' → '50500.0'; '$50.50m' → 5.05e7; '$50.50b' → 5.05e10; '$50.50t' → 5.05e13
           oldDollarString = multiplyByUnits l $ T.filter (/= '$') text'
-          oldDollar = case (readMaybeT (T.filter (/=',') oldDollarString) :: Maybe Double) of { Just d -> d; Nothing -> errorT ("Inflation: oldDollar: " <> tshow l <> ":" <> oldDollarString) }
+          oldDollar = case (readMaybeT (T.filter (/=',') oldDollarString) :: Maybe Double) of { Just d -> finiteAmount "dollar amount" d; Nothing -> errorT ("Inflation: oldDollar: " <> tshow l <> ":" <> oldDollarString) }
           oldDollarString' = printDouble 2 oldDollar
           adjustedDollar = dollarAdjust currentyear oldDollar oldYear
           adjustedDollarString = printDouble 2 adjustedDollar
@@ -171,7 +176,7 @@ dollarAdjuster _ x = x
 multiplyByUnits :: Inline -> T.Text -> T.Text
 multiplyByUnits l "" = error $ "Inflation.hs (dollarAdjuster): an empty amount was processed from 'text' variable. Original input: " ++ show l
 multiplyByUnits l amount = let (unit, rest) = (T.last amount, fromMaybe (errorT ("Inflation.multiplyByUnits: not a number: " <> amount)) (readMaybeT (T.init $ T.filter (/=',') amount)) :: Double) in -- eg. '100m' → ('m',"100")
-                           if unit `elem` ("0123456789"::String) then amount else tshow $ case unit of
+                           if unit `elem` ("0123456789"::String) then amount else tshow $ finiteAmount "scaled amount" $ case unit of
                                                                               'k' -> rest*1000
                                                                               'm' -> rest*1000000
                                                                               'b' -> rest*1000000000
@@ -195,7 +200,7 @@ priceLevel year
 inflationAdjustUSD :: Double -> Int -> Int -> Double
 inflationAdjustUSD amount fromYear toYear
   | fromYear == toYear || min fromYear toYear < fst (bounds C.cpiLevels) = amount
-  | otherwise = amount * (priceLevel toYear / priceLevel fromYear)
+  | otherwise = finiteAmount "adjusted dollars" $ amount * (priceLevel toYear / priceLevel fromYear)
 
 bitcoinAdjuster :: Int -> Inline -> Inline
 bitcoinAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation adjustment (bitcoinAdjuster) failed on malformed link: " ++ show l
@@ -209,19 +214,22 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
   where oldDate = if T.length oldDates /= 11 || T.head oldDates /= '\8383' then error (show l) else T.tail oldDates
         oldBitcoinString = T.filter (/= '\8383') $ inlinesToText text
         oldBitcoin = case (readMaybeT (T.filter (/=',') oldBitcoinString) :: Maybe Double) of
-                       Just ob -> ob
+                       Just ob -> finiteAmount "bitcoin amount" ob
                        Nothing -> error $ "Inflation.bitcoinAdjuster: 'oldBitcoin' failed at reading 'oldBitcoingString' into a double; 'oldBitcoinString' was: " ++ show oldBitcoinString ++ "; Inline input was: " ++ show l
         oldYear = T.take 4 oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip
         date = bitcoinDay (T.unpack oldDate) -- OK: `parseTimeM` & the exchange-rate table are `String`
         (year, _, _) = toGregorian date
-        nominalUSD = oldBitcoin * nominalBitcoinQuote bitcoinQuotes date
+        nominalUSD = finiteAmount "nominal dollars" $ oldBitcoin * nominalBitcoinQuote bitcoinQuotes date
         adjustedBitcoinString = printDouble 2 (inflationAdjustUSD nominalUSD (fromInteger year) currentyear)
 bitcoinAdjuster _ x = x
 
 -- Quotes are nominal dollars per bitcoin. Interpolate or carry the nominal
 -- quote first, then convert dollars of the requested year to the display year.
 bitcoinQuotes :: M.Map Day Double
-bitcoinQuotes = M.fromList [(bitcoinDay date, quote) | (date, quote) <- C.bitcoinUSDExchangeRateHistory]
+bitcoinQuotes = M.fromList [(bitcoinDay date, checked date quote) | (date, quote) <- C.bitcoinUSDExchangeRateHistory]
+ where
+  checked date x | C.validPrice x = x
+                 | otherwise = error $ "Invalid bitcoin quote for " ++ date
 
 bitcoinDay :: String -> Day -- NOTE: `String`: `parseTimeM` & the exchange-rate table are `String`
 bitcoinDay date = case parseTimeM False defaultTimeLocale "%F" date of

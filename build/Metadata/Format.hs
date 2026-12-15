@@ -7,13 +7,14 @@ import Data.List (intercalate, partition, sortOn, unfoldr)
 import Data.Maybe (fromMaybe)
 import Data.Char (isAlphaNum, isSpace)
 import qualified Data.Text as T (span, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
+import Numeric.Natural (Natural)
 import Numeric (showFFloat)
 
 import Text.Regex.TDFA ((=~))
 
 import Cycle (testInfixRewriteLoops)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
-import Utils (errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, delete)
+import Utils (isFinite, errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, delete)
 import Unique (isUniqueList)
 import qualified Config.Metadata.Format as C
 
@@ -61,20 +62,19 @@ balanced str = go str [] str
 
 -- print out Doubles long-form, not in scientific notation. By default, Haskell will print values like '10e8', which is bad for downstream users like the inflation-adjuster JavaScript. But it turns out to be surprisingly hard to print out the literal of a Double/Float without rounding, scientific notation, fractions, precision limitations, or other issues. This tries to do so using Numeric.showFFloat, and includes a test-suite of examples to ensure the String is as expected. For very small amounts like '1.0000000000000002', they will be rounded (to '1').
 -- Precision '0' means nothing after the decimal point, like '0'; '1' means 1 digit after the decimal like '0.1', etc.
-printDouble :: Int -> Double -> T.Text
+printDouble :: Natural -> Double -> T.Text
 printDouble precision x
-    | x > 1.7976931348623157e308 || x < -1.7976931348623157e308 =
-        error $ "printDouble: Extreme unsupported value past what showFFloat supports; you'll have to handle this differently: " ++ show x
-    | otherwise = T.pack $ addCommas $ removeTrailingZeros $ showFFloat (Just precision) x "" -- NOTE: `String` internally: `showFFloat` is a `String` function -- OK: `showFFloat` produces a `String`
+    | not (isFinite x) = error $ "printDouble: non-finite input " ++ show x
+    | precision > fromIntegral (maxBound :: Int) = error "printDouble: precision exceeds Int"
+    | otherwise = T.pack $ addCommas $ trimFraction $ showFFloat (Just places) x "" -- OK: showFFloat produces a String
   where
-    removeTrailingZeros, drop1IfDot :: String -> String
-    removeTrailingZeros "-0"   = "0"
-    removeTrailingZeros "-0."  = "0"
-    removeTrailingZeros "-0.0" = "0"
-    removeTrailingZeros "0.0"  = "0"
-    removeTrailingZeros "0"    = "0"
-    removeTrailingZeros y = drop1IfDot $ reverse $ dropWhile (== '0') $ reverse y
-    drop1IfDot xs = if last xs == '.' then init xs else xs
+    -- A binary64 value needs at most 1074 fractional decimal places.
+    places = fromIntegral (min 1074 precision)
+    trimFraction s =
+      let (whole, suffix) = break (== '.') s
+          digits = reverse $ dropWhile (== '0') $ reverse $ drop 1 suffix
+      in if null digits then if whole == "-0" then "0" else whole
+         else whole ++ "." ++ digits
 
     addCommas :: String -> String
     addCommas str
@@ -89,7 +89,7 @@ printDouble precision x
     chunksOf :: Int -> [a] -> [[a]]
     chunksOf n = takeWhile (not . null) . unfoldr (Just . splitAt n)
 
-printDoubleTestSuite :: [(Double, Int, T.Text, T.Text)]
+printDoubleTestSuite :: [(Double, Natural, T.Text, T.Text)]
 printDoubleTestSuite = filter (\(_,_,expected,actual) -> expected /= actual) $ map (\(n,prec,s) -> (n,prec,s, printDouble prec n )) C.printDoubleTests
 
 footnoteRegex, sectionAnonymousRegex, badUrlRegex :: String -- regex patterns (for `=~`), not data

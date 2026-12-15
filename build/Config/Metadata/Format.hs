@@ -2,6 +2,7 @@
 
 module Config.Metadata.Format where
 
+import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
 
 import Utils (setLike)
@@ -45,7 +46,7 @@ balancedBracketTestCases = setLike
     ]
 
 -- Testing: none; no `isUniqueKeys` check for zeros because keys are not unique by value (eg. −0.0 == 0 == 0.00 etc), but we need to test that they print out the same in the test-suite anyway
-printDoubleTests :: [(Double, Int, T.Text)]
+printDoubleTests :: [(Double, Natural, T.Text)]
 printDoubleTests = setLike
             [
             (-0, 0, "0")
@@ -56,6 +57,10 @@ printDoubleTests = setLike
             , (0.00, 0, "0")
             ] ++ [
             (1.0, 0, "1")
+            , (100, 0, "100")
+            , (-1200, 0, "-1,200")
+            , (99.9, 0, "100")
+            , (-0.001, 2, "0")
             , (1.1, 1, "1.1")
             , (10.01, 2, "10.01")
             , (1000000.01, 2, "1,000,000.01")

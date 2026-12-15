@@ -53,6 +53,10 @@ import qualified Debug.Trace as DT (trace)
 
 import qualified Data.Map.Strict as Map (Map, delete, empty, insert, lookup, size, (!))
 
+-- | Comparisons alone cannot reject NaN and both infinities.
+isFinite :: RealFloat a => a -> Bool
+isFinite x = not (isNaN x || isInfinite x)
+
 -- Local histograms include zero-byte files. Archives exclude them before ranking.
 calculateSizeToPercentileMap :: [Natural] -> M.Map Natural Percentile
 calculateSizeToPercentileMap = percentileRanks

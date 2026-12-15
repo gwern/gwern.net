@@ -1,13 +1,19 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.Inflation where
 
+import Utils (isFinite)
 import Data.Array (Array, listArray)
 import qualified Data.Text as T (Text)
 import Text.Pandoc (nullAttr, Inline(Span, Str, Superscript, Subscript))
 
 -- we avoid the overhead of inflation-adjusting until we hit 20% slippage, which feels roughly where the error is serious enough to matter, and also happens faster than you intuitively expect because of compounding.
 minRelativeChange :: Double
-minRelativeChange = 0.20
+minRelativeChange = checked 0.20
+  where checked x | isFinite x && x >= 0 = x
+                  | otherwise = error "minRelativeChange must be finite and nonnegative"
+
+validPrice :: Double -> Bool
+validPrice x = isFinite x && x > 0
 
 -- Annual US price levels, as downloaded 2026-12-07. CPIAUCNS is the BLS
 -- all-items CPI-U (1982–84 = 100), averaged over all 12 months by FRED.
@@ -37,7 +43,9 @@ pceLevels = annualLevels 1958
     ]
 
 annualLevels :: Int -> [Double] -> Array Int Double
-annualLevels first levels = listArray (first, first + length levels - 1) levels
+annualLevels first levels
+  | all validPrice levels = listArray (first, first + length levels - 1) levels
+  | otherwise = error $ "Invalid price level in series starting in " ++ show first
 
 inflationDollarLinkTestCases :: [((T.Text,T.Text), Inline)]
 inflationDollarLinkTestCases =

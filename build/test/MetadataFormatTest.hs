@@ -8,7 +8,9 @@ import Data.List (isInfixOf)
 import qualified Data.Text as T (any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Date (isDate, isValidDate, isYear)
-import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
+import Inflation (nominalToRealInflationAdjuster, testInflation)
+import qualified Config.Inflation as Prices
+import Metadata.Format (printDouble, printDoubleTestSuite, balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
 import Utils (formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, trimNbsp, tshow)
@@ -18,7 +20,7 @@ import Data.Bits (finiteBitSize)
 import PageMetadata (importanceValid)
 import Image (isImageFilename, isImagePath, isVideoFilename, isVideoPath)
 import Config.Misc (fileExtensionToEnglish)
-import Text.Pandoc (Inline(Span, Str))
+import Text.Pandoc (Inline(Link, Span, Str), nullAttr)
 import Typography (completionProgressInline)
 import Text.Regex (compileTemplate, mkRegex, subRegex)
 import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
@@ -34,6 +36,21 @@ main = do
     Right _ -> fail "Counted a cyclic rewrite as verified"
   check "counted convergent rewrite" (count (const True) == 1)
 
+  testInflation
+  check "decimal formatting including precision zero" (null printDoubleTestSuite)
+  let rejected label value = do
+        result <- try (evaluate $ length $ show value) :: IO (Either ErrorCall Int)
+        case result of
+          Left _ -> return ()
+          Right _ -> fail label
+      adjust text date = nominalToRealInflationAdjuster (Link nullAttr [Str text] (date, ""))
+  rejected "oversized precision" (printDouble (fromIntegral (maxBound :: Int) + 1) 10)
+  forM_ [0/0,1/0,-1/0] $ \x -> rejected "non-finite formatted amount" (printDouble 2 x)
+  forM_ [0,-1,0/0,1/0,-1/0] $ \x -> do
+    rejected "invalid annual level" (Prices.annualLevels 2000 [1,x])
+    check "invalid bitcoin quote" (not $ Prices.validPrice x)
+  forM_ ["$1e309","$1e308k","$1e308"] $ \amount -> rejected "overflowing dollars" (adjust amount "$1913")
+  forM_ ["₿NaN","₿Infinity","₿1e308"] $ \amount -> rejected "invalid bitcoin" (adjust amount "₿2019-01-01")
   testBalancedAndDates
   testSedManyGrouping
   testReplacementTemplates
