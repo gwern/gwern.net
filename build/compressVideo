@@ -42,6 +42,10 @@
 #   $ FORCE=1 compressVideo already-hevc.mp4          # recompress an existing HEVC file
 #   $ AUDIO_BITRATE=96k compressVideo lecture-or-screen-recording.mp4 # smaller audio if speech-heavy
 #
+# Exit status: 0 if every file was recompressed or deliberately left alone (already HEVC, too little saved, SSIM too low,
+# frame count changed); 1 if anything actually failed (missing/unreadable/truncated video, ffmpeg error, bad output).
+# The original is kept in either case. `upload` relies on this to refuse broken videos.
+#
 # Dependencies: ffmpeg (with libx265, libzimg), ffprobe, awk, GNU coreutils.
 #
 # See also: /static/build/{compressJPG,upload}, https://gwern.net/style-guide#video-recompression
@@ -76,6 +80,7 @@ MAX_DURATION_DRIFT="${MAX_DURATION_DRIFT:-0.2}" # seconds
 # HDR → SDR tone-mapping chain (Hable operator, no desaturation, output Rec. 709 limited-range yuv420p):
 HDR_TONEMAP="zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
 
+FAILED=0 # set to 1 by any real failure; the final exit status
 TMP=""
 cleanup() {
     if [ -n "${TMP:-}" ] && [ -f "$TMP" ]; then
@@ -139,7 +144,7 @@ media_duration() {
 ssim_score() {
     nice ffmpeg -nostdin -hide_banner -i "$2" -i "$1" -lavfi \
          "[0:v]format=yuv420p,setpts=N/TB/30[a];[1:v]format=yuv420p,setpts=N/TB/30[b];[a][b]ssim" \
-         -f null - 2>&1 | grep --only-matching --perl-regexp 'All:\K[0-9.]+' | tail -1 || echo 0
+         -f null - 2>&1 | grep --only-matching --perl-regexp 'All:\K[0-9.]+' | tail -1 || true
 }
 
 if [ $# -eq 0 ]; then
@@ -153,11 +158,13 @@ for ARG in "$@"; do
 
     if [ ! -f "$INPUT" ]; then
         red "File does not exist: $INPUT" >&2
+        FAILED=1
         continue
     fi
 
     if [[ ! "$INPUT" =~ \.[mM][pP]4$ ]]; then
         red "Skipping non-MP4 file: $INPUT (other containers require manual conversion to avoid URL changes)" >&2
+        FAILED=1
         continue
     fi
 
@@ -166,6 +173,7 @@ for ARG in "$@"; do
     if [ "$FINAL" != "$INPUT" ]; then
         if [ -e "$FINAL" ] && ! [ "$INPUT" -ef "$FINAL" ] 2>/dev/null; then
             red "Refusing to normalize extension: destination already exists: $FINAL" >&2
+            FAILED=1
             continue
         fi
         bold "  Note: may normalize extension: $INPUT → $FINAL"
@@ -182,6 +190,12 @@ for ARG in "$@"; do
                        -of default=noprint_wrappers=1:nokey=1 "$INPUT" || true)
     AUDIO_CODEC=$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name \
                           -of default=noprint_wrappers=1:nokey=1 "$INPUT" || true)
+
+    if [ -z "$CODEC" ]; then
+        red "  No readable video stream (corrupt or not a video?): $INPUT" >&2
+        FAILED=1
+        continue
+    fi
 
     IS_HDR=0
     case "$TRANSFER" in
@@ -215,6 +229,7 @@ for ARG in "$@"; do
                       -movflags +faststart \
                       -f mp4 "$TMP"; then
             red "  ffmpeg remux failed for $INPUT; keeping original." >&2
+            FAILED=1
             rm --force -- "$TMP"
             TMP=""
             continue
@@ -226,6 +241,7 @@ for ARG in "$@"; do
                              -of default=noprint_wrappers=1:nokey=1 "$TMP" || true)
         if [ "$OUTPUT_CODEC" != "hevc" ] || [ "$OUTPUT_TAG" != "hvc1" ]; then
             red "  Remux sanity-check failed: output is $OUTPUT_CODEC/$OUTPUT_TAG, not hevc/hvc1; keeping original." >&2
+            FAILED=1
             rm --force -- "$TMP"
             TMP=""
             continue
@@ -257,6 +273,11 @@ for ARG in "$@"; do
 
     IN_FRAMES=$(frame_count "$INPUT")
     IN_DURATION=$(media_duration "$INPUT")
+    if [[ ! "$IN_FRAMES" =~ ^[1-9][0-9]*$ ]]; then
+        red "  No decodable video frames (corrupt?): $INPUT" >&2
+        FAILED=1
+        continue
+    fi
     COMMITTED=0
     # Try CRF, then CRF-4, then CRF-8 until the quality check passes; stop early once the size threshold can no longer be met
     # (a lower CRF only makes the file bigger).
@@ -280,14 +301,14 @@ for ARG in "$@"; do
                       -movflags +faststart \
                       -f mp4 "$TMP"; then
             red "  ffmpeg failed for $INPUT; keeping original." >&2
-            discard_tmp; break
+            FAILED=1; discard_tmp; break
         fi
 
         OUTPUT_CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name \
                                -of default=noprint_wrappers=1:nokey=1 "$TMP" || true)
         if [ "$OUTPUT_CODEC" != "hevc" ]; then
             red "  Output sanity-check failed: no HEVC video stream in temp file; keeping original." >&2
-            discard_tmp; break
+            FAILED=1; discard_tmp; break
         fi
 
         # Quality checks. Structural (always): every frame kept, same duration. A CRF retry cannot fix these.
@@ -298,8 +319,8 @@ for ARG in "$@"; do
         fi
         OUT_DURATION=$(media_duration "$TMP")
         if ! awk -v a="$IN_DURATION" -v b="$OUT_DURATION" -v t="$MAX_DURATION_DRIFT" 'BEGIN { d = a - b; if (d < 0) d = -d; exit (d <= t) ? 0 : 1 }'; then
-            red "  Duration changed (${IN_DURATION}s → ${OUT_DURATION}s); keeping original." >&2
-            discard_tmp; break
+            red "  Duration changed (${IN_DURATION}s → ${OUT_DURATION}s); keeping original. (Truncated source?)" >&2
+            FAILED=1; discard_tmp; break
         fi
 
         OUTPUT_SIZE=$(stat --format='%s' "$TMP")
@@ -315,6 +336,10 @@ for ARG in "$@"; do
             SSIM="n/a"
         else
             SSIM=$(ssim_score "$INPUT" "$TMP")
+            if [ -z "$SSIM" ]; then
+                red "  SSIM comparison crashed; keeping original." >&2
+                FAILED=1; discard_tmp; break
+            fi
             if ! awk -v s="$SSIM" -v m="$MIN_SSIM" 'BEGIN { exit (s >= m) ? 0 : 1 }'; then
                 red "  SSIM $SSIM at CRF $TRY_CRF is below $MIN_SSIM ($(size_change); ${REDUCTION}% reduction); retrying at a lower CRF." >&2
                 discard_tmp; continue
@@ -329,4 +354,4 @@ for ARG in "$@"; do
     if [ "$COMMITTED" -eq 0 ] && [ -z "${TMP:-}" ]; then
         red "  Not recompressed: $INPUT" >&2
     fi
-done
+done; exit "$FAILED"  # `exit` on the same line: Bash reads scripts incrementally, so if this file is edited during a long encode, it would otherwise resume reading at a stale offset & run garbage.

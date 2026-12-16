@@ -25,7 +25,7 @@ set -e
 if [ ! -f "$1" ] || [ ! -s "$1" ]; then red "l25: '$1' is not a file or is empty‽" && exit 1; fi
 
 # Check for required dependencies upfront
-for cmd in firefox chromium exiftool fold rsync curl git compressPDF cloudflare-expire png2JPGQualityCheck convert locate sha256sum ssh xz; do
+for cmd in firefox chromium exiftool fold rsync curl git compressPDF cloudflare-expire png2JPGQualityCheck convert locate pdfinfo sha256sum ssh xz; do
     command -v "$cmd" >/dev/null 2>&1 || { missing="${missing:+$missing, }$cmd"; }
 done
 [ -n "$missing" ] && { red "Missing required tools: $missing"; exit 2; }
@@ -40,6 +40,29 @@ check_xz() {
     fi
     return 0
 }
+
+# Refuse to upload PDFs which are so corrupt they cannot be opened (`compressPDF` failures do not tell us this, as `ocrmypdf` rejects many valid PDFs).
+check_pdf() {
+    if [[ "$1" =~ \.pdf$ ]] && ! pdfinfo -- "$1" > /dev/null; then
+        red "Error: '$1' cannot be opened by \`pdfinfo\` (corrupt, not a PDF, or password-protected?); refusing to upload!"
+        return 16
+    fi
+    return 0
+}
+
+# Transfers run in the background, in parallel; on any exit, wait for them all, report failures, and exit nonzero if any failed.
+# (We wait only on these PIDs, because a freshly-launched browser would block until closed.)
+TRANSFER_PIDS=(); TRANSFER_NAMES=(); STATUS=0
+finish() {
+    local exit_status=$? i
+    set +e
+    if (( exit_status == 0 )); then exit_status=$STATUS; fi
+    for i in "${!TRANSFER_PIDS[@]}"; do
+        wait "${TRANSFER_PIDS[$i]}" || { exit_status=$?; red "Error: upload of '/${TRANSFER_NAMES[$i]}' FAILED (exit $exit_status)!"; }
+    done
+    exit "$exit_status"
+}
+trap finish EXIT
 
 # Verify upload integrity: compare local SHA-256 hash against the on-server hash (computed remotely via SSH),
 # to rule out corruption during transfer. Prints both hashes on mismatch for debugging.
@@ -63,8 +86,6 @@ verify_upload() {
 
 # the fundamental function which does all the real work. Jump to the bottom for the actual argument-handling loop of `upload`.
 _upload() {
-  wait
-
   # immediately lowercase it with a blind move to get that requirement out of the way:
   FILENAME="$(echo "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/\.jpeg$/.jpg/')"
   mv "$1" "$FILENAME" 2> /dev/null || true
@@ -201,6 +222,7 @@ _upload() {
       # 'prettier' is not installed and I don't like Pandoc's default formatting choices for text or Markdown, so we'll just do a simple 'fold' to avoid unreadably-long newlines:
       if [[ "$FILENAME" =~ \.md$ || "$FILENAME" =~ \.txt$ ]]; then fold --spaces --width=80 "$FILENAME" >> "$TEMPFILE" && mv "$TEMPFILE" "$FILENAME"; fi
 
+      check_pdf "$FILENAME" || return 16
       mv "$FILENAME" ~/wiki/doc/www/misc/
       cd ~/wiki/ || exit 4
       TARGET2="./doc/www/misc/$TARGET"
@@ -240,6 +262,7 @@ _upload() {
                   mv "$FILE" "$SWAP"
                   FILE="$SWAP"
               fi
+              check_pdf "$FILE" || return 16
               TARGET=$TARGET_DIR/$(basename "$FILE")
               # NOTE: Unlike the initial `rename_file()` function which auto-renames files with
               # numeric suffixes when there's a collision, for convenience in uploading files with
@@ -249,22 +272,28 @@ _upload() {
               # rather than just a filename coincidence, so we require manual intervention
               # to prevent accidental duplicates.
               if [ ! -e ~/wiki/"$TARGET" ]; then
+                  ORIGINAL="$(realpath -- "$FILE")"
                   mv "$FILE" ~/wiki/"$TARGET"
                   cd ~/wiki/ || return 9
                   chmod a+r "$TARGET"
                   if [[ "$TARGET" =~ \.pdf$ ]]; then
                       METADATA=$(crossref "$TARGET") && echo "$METADATA" & # background for speed, but print it out mostly-atomically to avoid being mangled & impeding copy-paste of the annotation metadata
                       # run ocrmypdf to try to shrink the PDF w/JBIG2, convert it to PDF/A format for archival longevity, and otherwise generally ensure its validity; we modify the PDF only if it saves X% size to avoid excessive churn from trivial improvements like 1% file size savings (or even getting *larger*!).
-                      compressPDF "$TARGET" || true; # sometimes PDFs error out in `ocrmypdf` and yield a size of 0, so we explicitly ignore errors from the 'compressPDF' wrapper
+                      compressPDF "$TARGET" || red "Warning: \`compressPDF\` failed on '$TARGET' (exit $?); uploading it uncompressed." # sometimes valid PDFs error out in `ocrmypdf` and yield a size of 0, so this is non-fatal; corrupt PDFs were already rejected by `check_pdf`
                       chmod a+r "$TARGET";
                   fi
                   if [[ "$TARGET" =~ \.mp4$ ]]; then
                       # recompress poorly-bitrated MP4s (publisher supplementary materials, iPhone footage, etc.)
                       # to H.265+Opus; `compressVideo` preserves the original if savings fall below the
                       # size-reduction threshold (default 20%), so this is safe to run unconditionally.
-                      # ffmpeg can hang or fault on malformed inputs, so failures are non-fatal.
+                      # Keeping the original is a success (exit 0); nonzero means a corrupt video or a crash, so do not
+                      # upload it, and move it back so it is not left in the wiki & a retry does not hit 'already exists'.
                       bold "Possibly recompressing video file…"
-                      compressVideo "$TARGET" || true;
+                      compressVideo "$TARGET" || {
+                          red "Error: \`compressVideo\` failed on '$TARGET' (exit $?); not uploading. Moving it back to '$ORIGINAL'."
+                          mv --no-clobber -- "$TARGET" "$ORIGINAL"
+                          return 14
+                      }
                       chmod a+r "$TARGET";
                   fi
 
@@ -285,7 +314,13 @@ _upload() {
                   FILESIZE=$(stat --format=%s "$TARGET")
                   SIZE_THRESHOLD=200000000  # 200MB; TODO: maybe lower this to 100MB to mirror Github's longstanding (and much copied) blob-filesize limit?
                   IS_SMALL_FILE=$([[ "$FILESIZE" -le "$SIZE_THRESHOLD" ]] && echo true || echo false)
-                  $IS_SMALL_FILE && (git add "$TARGET" &) || {
+                  if $IS_SMALL_FILE; then
+                      if git check-ignore --quiet "$TARGET"; then
+                          bold "Not adding to git, as it is covered by '.gitignore': /$TARGET"
+                      else
+                          git add "$TARGET" || { red "Error: \`git add\` failed (exit $?); uploading anyway, but must be added by hand: $TARGET"; STATUS=15; }
+                      fi
+                  else
                       # Only add to '.gitignore' if not already ignored
                       git check-ignore --quiet "$TARGET" || {
                           # We will document every file ignored this way, to look at usage later & make it easy to rollback or switch to an alternative:
@@ -293,7 +328,7 @@ _upload() {
                           echo "$TARGET" >> ./.gitignore
                       }
                       bold "Added large file /$TARGET to '.gitignore' (size: $(numfmt --to=iec-i --suffix=B $FILESIZE))"
-                  }
+                  fi
 
                   bold "Uploading: /$TARGET ($(numfmt --to=iec-i --suffix=B $FILESIZE))"
                   (check_xz "$TARGET" || return 13
@@ -301,17 +336,20 @@ _upload() {
                       rsync --chmod='a+r' --mkpath --verbose "$TARGET" gwern@176.9.41.242:"/home/gwern/gwern.net/$TARGET_DIR/"
                   verify_upload "$TARGET" "/home/gwern/gwern.net/$TARGET_DIR/$(basename "$TARGET")"
                   URL="https://gwern.net/$TARGET_DIR/$(basename "$TARGET")"
-                  curl --head --max-filesize 200000000 "$URL" > /dev/null # verify it's downloadable
+                  # expire any possible 404s from previous failure or similar cache staleness, before checking the URL:
+                  if $IS_SMALL_FILE; then cloudflare-expire "$TARGET" > /dev/null || red "Warning: Cloudflare cache expiration failed for '$TARGET'."; fi
+                  # verify it's downloadable (retrying, as cache expiration is not instant):
+                  curl --head --fail --silent --show-error --retry 3 --retry-delay 5 --retry-all-errors "$URL" > /dev/null || { red "Error: uploaded, but not downloadable: $URL"; exit 17; }
                   echo ""
                   echo "/$TARGET $URL"
 
                   # Check PNG and preview in browser only for small files
                   $IS_SMALL_FILE && {
                       [[ "$TARGET" =~ \.png$ ]] && png2JPGQualityCheck ~/wiki/"$TARGET"
-                      cloudflare-expire "$TARGET_DIR/$(basename "$FILE")" > /dev/null # expire any possible 404s from previous failure or similar cache staleness
                       ("$BROWSER" "$URL" 2> /dev/null) &
                   } || bold "File is too large to preview in browser ($(numfmt --to=iec-i --suffix=B $FILESIZE)). Access directly at $URL"
                   ) &
+                  TRANSFER_PIDS+=($!); TRANSFER_NAMES+=("$TARGET")
 
               else red "Error: ~/wiki/$TARGET already exists at this exact path & filename! Will not try to automatically rename & upload, as this may be a duplicate: the user must check & rename manually to override."
                    echo
@@ -335,12 +373,13 @@ else
     files=("$@")
 fi
 
+# NOTE: `_upload` must not be run in a subshell, or `finish` could not wait on its background transfers; so undo its `cd` instead.
+START_DIR="$PWD"
 for file in "${files[@]}"; do
+    cd "$START_DIR"
     if [[ -n "$dir" ]]; then
-        (_upload "$file" "$dir")
+        _upload "$file" "$dir"
     else
-        (_upload "$file")
+        _upload "$file"
     fi
-done
-
-wait
+done; exit  # runs `finish`; on one line so Bash never resumes reading this file after a long run (it may have been edited meanwhile)
