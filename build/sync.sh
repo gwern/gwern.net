@@ -11,22 +11,26 @@
 # generates a sitemap XML file, optimizes the MathJax use, checks for many kinds of errors, uploads,
 # and cleans up.
 
-# key dependencies: GHC, Hakyll, emacs, curl, tidy (HTML5 version), git, regex-compat-tdfa (Unicode Haskell regexps), urlencode
+# key dependencies: GHC, Hakyll, curl, tidy (HTML5 version), git, urlencode
 # ('gridsite-clients' package), linkchecker, fdupes, ImageMagick, exiftool, mathjax-node-page (eg.
-# `npm i -g mathjax-node-page`), parallel, xargs, php-cli, php-xml, php-masterminds-html5, libreoffice, gifsicle, tidy, libxml2-utils, nginx,libnginx-mod-http-lua…
+# `git clone https://github.com/pkra/mathjax-node-page/ ~/src/mathjax-node-page && cd ~/src/mathjax-node-page && npm install`), parallel, xargs, php-cli, php-xml, libreoffice, gifsicle, tidy, libxml2-utils, nginx, libnginx-mod-http-lua, lua-filesystem,
+# wget, python3 (python3-pil, python3-websockets, python3-bs4, python3-openai), php-gd, poppler-utils, ocrmypdf (with tesseract-ocr,
+# ghostscript, pngquant, jbig2), docker (with a SingleFile image tagged `singlefile`: see `linkArchive.sh`)…
+# optional: aspell (pre-commit spellcheck), evince (PDF viewing), par2 (`deconstruct_singlefile.php --add-fec-data`)
 
 cd ~/wiki/
 # shellcheck source=~/wiki/static/build/bash.sh
 . ./static/build/bash.sh # import a bunch of Bash utilities for output formatting, checks, file IO etc: red/bold, wrap, gf/gfc/gfv/ge/gec/gev, png2JPGQualityCheck, gwmv...
 
 DEPENDENCIES=(
-  bc cabal flock curl shuf dos2unix du elinks emacs exiftool fdupes feh ffmpeg file find firefox
+  bc cabal flock curl shuf dos2unix du elinks exiftool fdupes ffmpeg file find firefox
   ghc ghci runghc hlint gifsicle git identify inotifywait jpegtran jq libreoffice
   linkchecker locate mogrify ocrmypdf pandoc parallel pdftk pdftotext img2pdf php ping
-  nginx openssl optipng rm rsync sed tidy urlencode x-www-browser xargs xmllint xprintidle
-  anchor-checker.php openai chromium inkscape node pngnq advpng docker
-  should_image_have_outline.php mp3val
-) # ~/src/node_modules/mathjax-node-page/bin/mjpage, beautifulsoup-4
+  nginx openssl optipng rm rsync sed tidy urlencode x-www-browser xargs xmllint
+  anchor-checker.php chromium node pngnq docker
+  should_image_have_outline.php mp3val wget python3
+  tesseract gs pngquant jbig2 # `compressPDF` hides the `ocrmypdf` errors about these
+) # libraries & other non-commands are checked by `checkDependency` below
 declare -A ERROR_OUTPUTS
 DEPENDENCIES_MISSING=()
 
@@ -38,6 +42,26 @@ for DEP in "${DEPENDENCIES[@]}"; do
         ERROR_OUTPUTS["$DEP"]="$error_msg"
     fi
 done
+
+# Check dependencies which `command -v` cannot see: `checkDependency NAME COMMAND…` records NAME as missing if COMMAND fails.
+checkDependency () {
+    local name="$1" error_msg; shift
+    if ! error_msg=$("$@" 2>&1); then
+        DEPENDENCIES_MISSING+=("$name")
+        ERROR_OUTPUTS["$name"]="$error_msg"
+    fi
+}
+for MODULE in PIL websockets bs4 openai; do
+    checkDependency "Python module '$MODULE'" python3 -c "import $MODULE"
+done
+for EXTENSION in gd dom; do
+    checkDependency "PHP extension '$EXTENSION'" php -r "exit(extension_loaded('$EXTENSION') ? 0 : 1);"
+done
+# nginx's Lua module uses the Lua 5.1 ABI; there may be no standalone Lua 5.1 interpreter to ask, so look for the library itself:
+luaFileSystemExists () { compgen -G '/usr/lib/*/lua/5.1/lfs.so' || compgen -G '/usr/local/lib/lua/5.1/lfs.so'; }
+checkDependency "lua-filesystem (Lua 5.1 'lfs')" luaFileSystemExists
+checkDependency "$HOME/src/mathjax-node-page/bin/mjpage" test -x ~/src/mathjax-node-page/bin/mjpage
+checkDependency "Docker image 'singlefile' (or the Docker daemon is unavailable)" docker image inspect --format '{{.Id}}' singlefile
 
 if [ ${#DEPENDENCIES_MISSING[@]} -ne 0 ]; then
     red "Error: missing dependencies!"
@@ -757,7 +781,7 @@ else
     done &
 
     ## use https://github.com/pkra/mathjax-node-page/ to statically compile the MathJax rendering of the MathML to display math instantly on page load
-    ## background: https://joashc.github.io/posts/2015-09-14-prerender-mathjax.html installation: `npm install --prefix ~/src/ mathjax-node-page`
+    ## background: https://joashc.github.io/posts/2015-09-14-prerender-mathjax.html installation: `git clone https://github.com/pkra/mathjax-node-page/ ~/src/mathjax-node-page && cd ~/src/mathjax-node-page && npm install`
     bold "Compiling LaTeX JS+HTML into static CSS+HTML…"
     staticCompileMathJax () {
       (

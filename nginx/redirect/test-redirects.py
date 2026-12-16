@@ -15,6 +15,7 @@ import http.client
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import urljoin, urlsplit
@@ -185,7 +186,14 @@ def main():
         server = Server(directory, args.nginx, tables, args.fallback)
         try:
             if args.fallback:
-                check_fallback(server)
+                try:
+                    check_fallback(server)
+                except (AssertionError, OSError, http.client.HTTPException) as exc:
+                    log = (server.directory/'stderr.log').read_text()
+                    print(f'FAIL: {exc}\n\nnginx error log:\n{log}', file=sys.stderr)
+                    if "module 'lfs' not found" in log:
+                        print('Missing dependency: sudo apt install lua-filesystem', file=sys.stderr)
+                    return 1
                 return 0
             with args.fixtures.open() as source:
                 cases = list(csv.DictReader(source, delimiter='\t'))
@@ -200,7 +208,6 @@ def main():
             print(f'{len(cases) - len(failures)}/{len(cases)} redirect regressions passed')
             targets_failed = False
             if args.site_root:
-                import sys
                 sys.dont_write_bytecode = True
                 from redirect_targets import lint
                 targets_failed = lint(tables, args.site_root, server.request, args.known_missing)
