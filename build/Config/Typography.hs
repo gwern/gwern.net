@@ -37,7 +37,7 @@ titlecaseCommonErrors = setLike [("<span class=\"Smallcaps\">", "<span class=\"s
                                        , ("<span class=\"Date-Range\">", "<span class=\"date-range\">")
                                        , ("<span class=\"Poem\"", "<span class=\"poem\""), ("<div class=\"Poem\"", "<div class=\"poem\"")
                                        , ("<span class=\"Editorial\"","<span class=\"editorial\""), ("<span class='Editorial'","<span class='editorial'"), ("<span class=Editorial","<span class=editorial"), ("<span class=EDITORIAL","<span class=editorial"), ("<span class=\"EDITORIAL\"","<span class=\"editorial\"")
-                                       , ("<span class=\"SUbsup\"><sup>", "<span class=\"subsup\"><sup>") ]
+                                       , ("<span class=\"SUbsup\">", "<span class=\"subsup\">") ]
 
 
 -- how many 1–n we want to generate `<hr>` versions of, to let us cycle ruler stylings instead of using a single ruler appearance everywhere.
@@ -160,35 +160,35 @@ dateRangeDurationTestCases = setLike [
     , Str "(5) 404 1984\8211\&1986"
     )
   , (2025, Str "(6) foo 2019-2024"
-    , Span ("",[],[]) [Str "(6) foo ",Span ("",["date-range"],[("title","The date range 2019\8211\&2024 lasted 5 years.")]) [Str "2019",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "5"]],Str "2024"]])
+    , Span ("",[],[]) [Str "(6) foo ",Span ("",["date-range"],[("title","The date range 2019\8211\&2024 lasted 5 years.")]) [Str "2019",Span ("",["subsup"],[]) [Subscript [Str "5"], Superscript [Str "\8211"]],Str "2024"]])
   , (2025, Str "(7) foo 2019-2019"
     , Str "(7) foo 2019-2019")
   , (2025, Str "(8) foo 2019-2025"
-    , Span ("",[],[]) [Str "(8) foo ",Span ("",["date-range"],[("title","The date range 2019\8211\&2025 lasted 6 years.")]) [Str "2019",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "6"]],Str "2025"]])
+    , Span ("",[],[]) [Str "(8) foo ",Span ("",["date-range"],[("title","The date range 2019\8211\&2025 lasted 6 years.")]) [Str "2019",Span ("",["subsup"],[]) [Subscript [Str "6"], Superscript [Str "\8211"]],Str "2025"]])
   , (2025, Str "(9) foo 2019-2563"
     , Str "(9) foo 2019-2563")
   , (2025, Str "(10) foo 2563-2560"
     , Str "(10) foo 2563-2560")
   , (1980, Str "(11) foo 1941-1962"
-    , Span ("",[],[]) [Str "(11) foo ",Span ("",["date-range"],[("title","The date range 1941\8211\&1962 lasted 21 years, ending 18 years ago.")]) [Str "1941",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "21"]],Str "1962",Subscript [Span ("",[],[("title","1962 was 18 years ago.")]) [Str "18ya"]]]]
+    , Span ("",[],[]) [Str "(11) foo ",Span ("",["date-range"],[("title","The date range 1941\8211\&1962 lasted 21 years, ending 18 years ago.")]) [Str "1941",Span ("",["subsup"],[]) [Subscript [Str "21"], Superscript [Str "\8211"]],Str "1962",Subscript [Span ("",[],[("title","1962 was 18 years ago.")]) [Str "18ya"]]]]
     )
   , (2000,  Str "(12) 405 patients tested 1984-01-01--1987-01-01"
     , Span ("",[],[]) [Str "(12) 405 patients tested ",Span ("",["date-range"],[("title","The date range 1984-01-01\8211\&1987-01-01 lasted 3 years (1,097 days), ending 13 years ago.")]) [Str "1984-01-01",Str "\8211",Str "1987-01-01",Subscript [Span ("",[],[("title","1987-01-01 was 13 years ago.")]) [Str "13ya"]]]]
     )
   , (2024, Str "1. (13) WII was 1939--1945, or more specifically, 1939-09-01--1945-09-02."
-    , Span ("",[],[]) [Str "1. (13) WII was ",Span ("",["date-range"],[("title","The date range 1939\8211\&1945 lasted 6 years, ending 79 years ago.")]) [Str "1939",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "6"]],Str "1945",Subscript [Span ("",[],[("title","1945 was 79 years ago.")]) [Str "79ya"]]],Span ("",[],[]) [Str ", or more specifically, ",Span ("",["date-range"],[("title","The date range 1939-09-01\8211\&1945-09-02 lasted 6 years (2,194 days), ending 79 years ago.")]) [Str "1939-09-01",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "6y"]],Str "1945-09-02",Subscript [Span ("",[],[("title","1945-09-02 was 79 years ago.")]) [Str "79ya"]]],Str "."]]
+    , Span ("",[],[]) [Str "1. (13) WII was ",Span ("",["date-range"],[("title","The date range 1939\8211\&1945 lasted 6 years, ending 79 years ago.")]) [Str "1939",Span ("",["subsup"],[]) [Subscript [Str "6"], Superscript [Str "\8211"]],Str "1945",Subscript [Span ("",[],[("title","1945 was 79 years ago.")]) [Str "79ya"]]],Span ("",[],[]) [Str ", or more specifically, ",Span ("",["date-range"],[("title","The date range 1939-09-01\8211\&1945-09-02 lasted 6 years (2,194 days), ending 79 years ago.")]) [Str "1939-09-01",Span ("",["subsup"],[]) [Subscript [Str "6y"], Superscript [Str "\8211"]],Str "1945-09-02",Subscript [Span ("",[],[("title","1945-09-02 was 79 years ago.")]) [Str "79ya"]]],Str "."]]
     )
   , (2024, Str "2. (14) WII was 1939-01-01--1939-06-06"
     , Span ("",[],[]) [Str "2. (14) WII was ",Span ("",["date-range"],[("title","The date range 1939-01-01\8211\&1939-06-06 lasted 157 days, ending 85 years ago.")]) [Str "1939-01-01",Str "\8211",Str "1939-06-06",Subscript [Span ("",[],[("title","1939-06-06 was 85 years ago.")]) [Str "85ya"]]]]
     )
   , (2024, Str "3. (15) WII was 1939-01-01--1946-06-06"
-    , Span ("",[],[]) [Str "3. (15) WII was ",Span ("",["date-range"],[("title","The date range 1939-01-01\8211\&1946-06-06 lasted 7 years (2,714 days), ending 78 years ago.")]) [Str "1939-01-01",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "7y"]],Str "1946-06-06",Subscript [Span ("",[],[("title","1946-06-06 was 78 years ago.")]) [Str "78ya"]]]]
+    , Span ("",[],[]) [Str "3. (15) WII was ",Span ("",["date-range"],[("title","The date range 1939-01-01\8211\&1946-06-06 lasted 7 years (2,714 days), ending 78 years ago.")]) [Str "1939-01-01",Span ("",["subsup"],[]) [Subscript [Str "7y"], Superscript [Str "\8211"]],Str "1946-06-06",Subscript [Span ("",[],[("title","1946-06-06 was 78 years ago.")]) [Str "78ya"]]]]
     )
   , (2024, Span ("", ["date-range"], []) [Str "(16) 4. 1945-1946"]
     , Span ("",[],[]) [Str "(16) 4. ",Span ("",["date-range"],[("title","The date range 1945\8211\&1946 lasted 1 year, ending 78 years ago.")]) [Str "1945",Str "\8211",Str "1946",Subscript [Span ("",[],[("title","1946 was 78 years ago.")]) [Str "78ya"]]]]
     )
   , (2024, Span ("", ["date-range"], []) [Str "(17) 5. 2001-01-01-2005-08-19"]
-    , Span ("",[],[]) [Str "(17) 5. ",Span ("",["date-range"],[("title","The date range 2001-01-01\8211\&2005-08-19 lasted 4 years (1,692 days), ending 19 years ago.")]) [Str "2001-01-01",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "4y"]],Str "2005-08-19",Subscript [Span ("",[],[("title","2005-08-19 was 19 years ago.")]) [Str "19ya"]]]]
+    , Span ("",[],[]) [Str "(17) 5. ",Span ("",["date-range"],[("title","The date range 2001-01-01\8211\&2005-08-19 lasted 4 years (1,692 days), ending 19 years ago.")]) [Str "2001-01-01",Span ("",["subsup"],[]) [Subscript [Str "4y"], Superscript [Str "\8211"]],Str "2005-08-19",Subscript [Span ("",[],[("title","2005-08-19 was 19 years ago.")]) [Str "19ya"]]]]
     )
   , (2024, Str "(18) The new program launched in 1980. 400 patients studied from 1984\8211\&1987, expanded to 500, also tested 1984-02-10\8211\&1987-11-30"
     , Span ("",[],[]) [Str "(18) The new program launched in ",Span ("",["date-range"],[]) [Str "1980",Subscript [Span ("",[],[("title","1980 was 44 years ago.")]) [Str "44ya"]]],Span ("",[],[]) [Str ". 400 patients studied from ",Span ("",["date-range"],[("title","The date range 1984\8211\&1987 lasted 3 years, ending 37 years ago.")]) [Str "1984",Str "\8211",Str "1987",Subscript [Span ("",[],[("title","1987 was 37 years ago.")]) [Str "37ya"]]],Span ("",[],[]) [Str ", expanded to 500, also tested ",Span ("",["date-range"],[("title","The date range 1984-02-10\8211\&1987-11-30 lasted 3 years (1,390 days), ending 37 years ago.")]) [Str "1984-02-10",Str "\8211",Str "1987-11-30",Subscript [Span ("",[],[("title","1987-11-30 was 37 years ago.")]) [Str "37ya"]]]]]]
@@ -203,16 +203,16 @@ dateRangeDurationTestCases = setLike [
     , Str "(21) Test 3,850. Bar 1900-2,000"
     )
   , (2024, Str "(22) Hirohito reigned 1926–1989."
-    , Span ("",[],[]) [Str "(22) Hirohito reigned ",Span ("",["date-range"],[("title","The date range 1926\8211\&1989 lasted 63 years, ending 35 years ago.")]) [Str "1926",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "63"]],Str "1989",Subscript [Span ("",[],[("title","1989 was 35 years ago.")]) [Str "35ya"]]],Str "."]
+    , Span ("",[],[]) [Str "(22) Hirohito reigned ",Span ("",["date-range"],[("title","The date range 1926\8211\&1989 lasted 63 years, ending 35 years ago.")]) [Str "1926",Span ("",["subsup"],[]) [Subscript [Str "63"], Superscript [Str "\8211"]],Str "1989",Subscript [Span ("",[],[("title","1989 was 35 years ago.")]) [Str "35ya"]]],Str "."]
     )
   , (2025, Str "(23) The first atomic bombing to surrender speech interval was 1945-08-06–1945-08-15."
     , Span ("",[],[]) [Str "(23) The first atomic bombing to surrender speech interval was ",Span ("",["date-range"],[("title","The date range 1945-08-06\8211\&1945-08-15 lasted 10 days, ending 80 years ago.")]) [Str "1945-08-06",Str "\8211",Str "1945-08-15",Subscript [Span ("",[],[("title","1945-08-15 was 80 years ago.")]) [Str "80ya"]]],Str "."]
     )
   , (2024, Str "(24) Hirohito reigned 1926-01–1989-05."
-    , Span ("",[],[]) [Str "(24) Hirohito reigned ",Span ("",["date-range"],[("title","The date range 1926-01\8211\&1989-05 lasted 63 years (23,132 days), ending 35 years ago.")]) [Str "1926-01",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "63y"]],Str "1989-05",Subscript [Span ("",[],[("title","1989-05 was 35 years ago.")]) [Str "35ya"]]],Str "."]
+    , Span ("",[],[]) [Str "(24) Hirohito reigned ",Span ("",["date-range"],[("title","The date range 1926-01\8211\&1989-05 lasted 63 years (23,132 days), ending 35 years ago.")]) [Str "1926-01",Span ("",["subsup"],[]) [Subscript [Str "63y"], Superscript [Str "\8211"]],Str "1989-05",Subscript [Span ("",[],[("title","1989-05 was 35 years ago.")]) [Str "35ya"]]],Str "."]
     )
   , (2024, Str "(25) William Shakespeare lived 1564-04--1616-04, dying in the Jacobean era."
-    , Span ("",[],[]) [Str "(25) William Shakespeare lived ",Span ("",["date-range"],[("title","The date range 1564-04\8211\&1616-04 lasted 52 years (18,994 days), ending 408 years ago.")]) [Str "1564-04",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "52y"]],Str "1616-04",Subscript [Span ("",[],[("title","1616-04 was 408 years ago.")]) [Str "408ya"]]],Str ", dying in the Jacobean era."]
+    , Span ("",[],[]) [Str "(25) William Shakespeare lived ",Span ("",["date-range"],[("title","The date range 1564-04\8211\&1616-04 lasted 52 years (18,994 days), ending 408 years ago.")]) [Str "1564-04",Span ("",["subsup"],[]) [Subscript [Str "52y"], Superscript [Str "\8211"]],Str "1616-04",Subscript [Span ("",[],[("title","1616-04 was 408 years ago.")]) [Str "408ya"]]],Str ", dying in the Jacobean era."]
     )
   ,(2024, Str "(26) a good book costs $1541 to print in the medieval era"
         , Str "(26) a good book costs $1541 to print in the medieval era"
@@ -269,7 +269,7 @@ dateRangeDurationTestCases = setLike [
 -- Arity regression: exercises dateRangeRegex (year-only) with trailing `after` text,
   -- confirming the two padding () groups still align with the seven captures.
   , (2024, Str "(36) arity check 1960-1980 end"
-    , Span ("",[],[]) [Str "(36) arity check ",Span ("",["date-range"],[("title","The date range 1960\8211\&1980 lasted 20 years, ending 44 years ago.")]) [Str "1960",Span ("",["subsup"],[]) [Superscript [Str "\8211"],Subscript [Str "20"]],Str "1980",Subscript [Span ("",[],[("title","1980 was 44 years ago.")]) [Str "44ya"]]],Str " end"]
+    , Span ("",[],[]) [Str "(36) arity check ",Span ("",["date-range"],[("title","The date range 1960\8211\&1980 lasted 20 years, ending 44 years ago.")]) [Str "1960",Span ("",["subsup"],[]) [Subscript [Str "20"], Superscript [Str "\8211"]],Str "1980",Subscript [Span ("",[],[("title","1980 was 44 years ago.")]) [Str "44ya"]]],Str " end"]
     )
   -- Negative: stranded `YYYY-MM-` (the Shakespeare bug) must NOT parse as a date component.
   -- Under the old regex this produced dateFirst="1984-01-" with trailing hyphen.
@@ -287,7 +287,7 @@ dateRangeDurationTestCases = setLike [
     )
   -- Preserve text outside bounded matches: /danbooru lost both its quantities and final image ID.
   , (2026, Str "Danbooru2021 ~4.5T of 4.9m images with 162m tag instances (of 498k defined tags, ~32⧸image) covering Danbooru uploads 2005-05-24–2021-12-31 (final ID: #5,020,995), providing the image files & a JSONL export of the metadata."
-    , Span ("",[],[]) [Str "Danbooru",Str "2021",Span ("",[],[]) [Str " ~4.5T of 4.9m images with 162m tag instances (of 498k defined tags, ~32⧸image) covering Danbooru uploads ",Span ("",["date-range"],[("title","The date range 2005-05-24–2021-12-31 lasted 16 years (6,066 days), ending 5 years ago.")]) [Str "2005-05-24",Span ("",["subsup"],[]) [Superscript [Str "–"],Subscript [Str "16y"]],Str "2021-12-31"],Str " (final ID: #5,020,995), providing the image files & a JSONL export of the metadata."]]
+    , Span ("",[],[]) [Str "Danbooru",Str "2021",Span ("",[],[]) [Str " ~4.5T of 4.9m images with 162m tag instances (of 498k defined tags, ~32⧸image) covering Danbooru uploads ",Span ("",["date-range"],[("title","The date range 2005-05-24–2021-12-31 lasted 16 years (6,066 days), ending 5 years ago.")]) [Str "2005-05-24",Span ("",["subsup"],[]) [Subscript [Str "16y"], Superscript [Str "–"]],Str "2021-12-31"],Str " (final ID: #5,020,995), providing the image files & a JSONL export of the metadata."]]
     )
   , (2024, Str "Released in 2001. ID #2002."
     , Span ("",[],[]) [Str "Released in ",Span ("",["date-range"],[]) [Str "2001",Subscript [Span ("",[],[("title","2001 was 23 years ago.")]) [Str "23ya"]]],Str ". ID #2002."]

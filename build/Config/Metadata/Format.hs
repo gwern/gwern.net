@@ -1161,7 +1161,7 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
       , ("<span class=\"math inline\">\\(c\\)</span>", "<em>c</em>")
       , ("<span class=\"math inline\">\\(d^{3/2}\\)</span>", "<em>d</em><sup>3⁄2</sup>")
       , ("<span class=\"math inline\">\\(d^{5/4}\\)</span>", "<em>d</em><sup>5⁄5</sup>")
-      , ("<span class=\"math inline\">\\(\\Delta^0_n\\)</span>", "Δ<span class=\"subsup\"><sup>0</sup><sub><em>n</em></sub></span>")
+      , ("<span class=\"math inline\">\\(\\Delta^0_n\\)</span>", "Δ<span class=\"subsup\"><sub><em>n</em></sub><sup>0</sup></span>")
       , ("<span class=\"math inline\">\\(\\dot{M}\\)</span>", "<em>̇M</em>")
       , ("<span class=\"math inline\">\\(\\dot{x} = Ax + Bu, y = Cx + Du\\)</span>", "<em>͘x</em> = <em>Ax</em> + <em>Bu</em>, <em>y</em> = <em>Cx</em> + <em>Du</em>")
       , ("<span class=\"math inline\">\\(D\\)</span>", "<em>D</em>")

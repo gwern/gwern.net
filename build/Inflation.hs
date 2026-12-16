@@ -163,7 +163,7 @@ dollarAdjuster currentyear l@(Link _ text (oldYears, _))
                ("year-current",tshow currentyear),("amount-current",adjustedDollarString),
                ("title", T.concat ["Inflation-adjusted US dollar: from nominal $", oldDollarString', " in ", oldYear, " → real $", adjustedDollarString, " in ", tshow currentyear]) ])
         -- [Str ("$" ++ oldDollarString), Subscript [Str oldYear, Superscript [Str ("$"++adjustedDollarString)]]]
-        [Str ("$" <> adjustedDollarString),  Span ("",["subsup"],[]) [Superscript [Str $ "$" <> oldDollarString'], Subscript [Str oldYear]]]
+        [Str ("$" <> adjustedDollarString),  Span ("",["subsup"],[]) [Subscript [Str oldYear], Superscript [Str $ "$" <> oldDollarString']]]
     where oldYear = T.tail oldYears
           (oldDollarString,oldDollar) = case dollarAmount (inlinesToText text) of
             Just pair -> pair
@@ -226,7 +226,7 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
             [("year-original",oldDate),         ("amount-original",oldBitcoinString),
              ("year-current",tshow currentyear), ("amount-current", adjustedBitcoinString),
              ("title", T.concat ["Bitcoin converted to US dollars: ₿", oldBitcoinString, " on ", oldDate, " → $", adjustedBitcoinString, " in ", tshow currentyear]) ])
-      [Str ("$" <> adjustedBitcoinString),  Span ("",["subsup"],[]) [Superscript text, Subscript [Str oldYear]]]
+      [Str ("$" <> adjustedBitcoinString),  Span ("",["subsup"],[]) [Subscript [Str oldYear], Superscript text]]
   where oldDate = if T.length oldDates /= 11 || T.head oldDates /= '\8383' then error (show l) else T.tail oldDates
         (oldBitcoinString,oldBitcoin) = case T.stripPrefix "₿" (inlinesToText text) of
           Just amount | Just value <- decimalAmount amount -> (amount,value)

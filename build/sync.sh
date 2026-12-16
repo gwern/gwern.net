@@ -980,15 +980,8 @@ cleanClasses () {
 
     λ(){
          echo "$PAGES_ALL" | xargs grep --fixed-strings -l --color=always -e '<span class="math inline">' -e '<span class="math display">' -e '<span class="mjpage">' | \
-                                     gfv -e '/1955-nash' -e '/backstop' -e '/death-note-anonymity' -e '/difference' \
-                                                          -e '/lorem' -e '/modus' -e '/order-statistics' -e '/conscientiousness-and-online-education' \
-                                -e 'doc%2Fmath%2Fhumor%2F2001-borwein.pdf' -e 'statistical_paradises_and_paradoxes.pdf' -e '1959-shannon.pdf' \
-                                -e '/math-error' -e '/replication' \
-                                -e 'performance-pay-nobel.html' -e '/coin-flip' \
-                                -e '/nootropic/magnesium' -e '/selection' -e 'doc/statistics/bayes/1994-falk' -e '/zeo/zeo' \
-                                -e '/mail-delivery' -e '/rock-paper-scissors' \
-                                -e '/variable' -e '1400861560180858880' \
-                                -e 'w28340%2Fw28340.pdf' -e 'conference-size';
+                                     gfv -e '/coin-flip' -e '_site/conscientiousness' -e '/lorem' -e '/order-statistic' -e 'conference-size' \
+                                -e 'doc%2Fmath%2Fhumor%2F2001-borwein.pdf' -e 'performance-pay-nobel.html' -e 'w28340%2Fw28340.pdf';
        }
     wrap λ "Warning: unauthorized LaTeX users somewhere"
 

@@ -2185,12 +2185,16 @@ sub {
 }
 
 /*  SUBSCRIPT+SUPERSCRIPT (necessary for inflation adjuster, and other math)
+
+    The source order is always `<sub>` then `<sup>` (a leading `<sup>` risks
+    Pandoc misreading it as a footnote in HTML↔Markdown round-trips); the
+    reversed column puts the superscript on top.
  */
 .subsup {
     margin-left: 0.15em;
     margin-right: 0.1em;
     display: inline-flex;
-    flex-flow: column;
+    flex-flow: column-reverse;
     align-items: flex-start;
     vertical-align: text-bottom;
     position: relative;
