@@ -1933,7 +1933,7 @@ cleanClasses () {
     λ() { find . -perm u=r -path '.git' -prune; }
     wrap λ "Read-only file check" ## check for read-only outside ./.git/ (weird but happened):
 
-    λ() { find . -executable -type f | gfv -e 'static/build/' -e 'nginx/memoriam.sh' -e 'haskell/lcp.hs' -e '.git/hooks/post-commit'; }
+    λ() { find . -executable -type f | gfv -e 'static/build/' -e 'nginx/memoriam.sh' -e 'haskell/lcp.hs' -e '.git/hooks/post-commit' -e '.git/hooks/pre-commit'; }
     wrap λ "Executable bit set on files that shouldn't be executable?"
 
     λ(){ gf -e 'RealObjects' -e '404 Not Found Error: No Page' -e '403 Forbidden' ./metadata/auto.gtx; }
@@ -2103,7 +2103,7 @@ cleanClasses () {
     wrap λ "Corrupted SVGs" &
 
     λ(){  find ./doc/ -type f -mtime -31 -name "*.png" | gfv -e '/static/img/' -e '/doc/www/misc/' | \
-              xargs identify -ping -format '%F %[opaque]\n' | gf ' false' | cut --delimiter=' ' --field=1 | \
+              xargs identify -ping -format '%i %[opaque]\n' | gf ' false' | cut --delimiter=' ' --field=1 | \
               xargs mogrify -background white -alpha remove -alpha off |
               gfv -e ': ICC profile tag start not a multiple of 4' | \
               gfv -e '2024-12-04-gwern-claude36-secondlifesentence-sls-square-thumbnail-512px.png'; }
@@ -2136,7 +2136,7 @@ cleanClasses () {
     wrap λ "Gwtar archive file found which likely does not contain any PAR2 FEC (no hit for the string 'PAR2')? Add PAR2 to it."
 
     λ(){ JPGS_BIG="$(find ./doc/ -type f -mtime -31 -name "*.jpg" | gfv -e 'doc/www/misc/' | \
-                          parallel --jobs "$N" --max-args=500 "identify -ping -format '%Q %F\n'" {} | sort --numeric-sort | \
+                          parallel --jobs "$N" --max-args=500 "identify -ping -format '%Q %i\n'" {} | sort --numeric-sort | \
                           ge -e '^[7-9][0-9] ' -e '^6[6-9]' -e '^100')"
          echo "$JPGS_BIG"
          compressJPG $(echo "$JPGS_BIG" | cut --delimiter=' ' --field=2); }
