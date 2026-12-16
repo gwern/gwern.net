@@ -17169,17 +17169,19 @@ addContentLoadHandler("designatePoemEpigraphsInPoems", (eventInfo) => {
 addContentLoadHandler("designateEpigraphAttributions", (eventInfo) => {
 	eventInfo.container.querySelectorAll(".epigraph").forEach(epigraph => {
 		let lastGraf = Array.from(epigraph.querySelectorAll("p")).last;
-		if (lastGraf.firstTextNode.textContent.startsWith("—")) {
-			lastGraf.firstTextNode.textContent = lastGraf.firstTextNode.textContent.slice(1);
-			lastGraf.classList.add("attribution");
+
+		/*	Check for malformed epigraphs (no paragraphs, or no text in the
+			last paragraph); if malformed, log error and do nothing.
+		 */
+		let attributionTextNode = lastGraf?.firstTextNode;
+		if (attributionTextNode == null) {
+			GWServerLogError((eventInfo.loadLocation ?? location).href + `--malformed-epigraph`, "malformed epigraph");
+
+			return;
 		}
 
-		/*	TEMPORARY FIX. (Only until gwern adds the proper em-dash markers
-			to attributions in all epigraphs on all pages.)
-				—SA 2025-12-27
-		 */
-		if (   isOnlyChild(lastGraf) == false
-			&& epigraph.classList.contains("poem") == false) {
+		if (attributionTextNode.textContent.startsWith("—")) {
+			attributionTextNode.textContent = attributionTextNode.textContent.slice(1);
 			lastGraf.classList.add("attribution");
 		}
 	});
@@ -18225,8 +18227,8 @@ addContentLoadHandler("rewriteDirectoryIndexTOC", (eventInfo) => {
 	page sections.
  */
 addContentLoadHandler("addRecentlyModifiedDecorationsToPageTOC", (eventInfo) => {
-	//	On the 404 page, location.pathname is the missing resource.
-	if (document.body.classList.contains("page-404"))
+	//	No decorations needed if the page TOC is not displayed.
+	if (document.body.classList.contains("toc-not"))
 		return;
 
 	let excludedPaths = [

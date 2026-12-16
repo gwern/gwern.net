@@ -7603,11 +7603,7 @@ a.include-loading.include-spinner[data-link-icon]:not(:empty)::after {
     #page-metadata .page-confidence:not(:has(+ .page-importance))::after {
         display: none;
     }
-    /*  Omit the bibliography from the contents and avoid an empty box
-        when it was the only entry.
-     */
-    .TOC li:has(> #toc-link-bibliography-section),
-    #TOC:not(:has(figure, li > a:not(#toc-link-bibliography-section))) {
+    .TOC li:has(#toc-link-bibliography-section) {
         display: none;
     }
     .similars-list li:has(.similar-links-search) {
