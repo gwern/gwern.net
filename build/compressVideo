@@ -87,6 +87,11 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
+# 'BEFORE → AFTER' file sizes of the current encode, for reports.
+size_change() {
+    echo "$(numfmt --to=iec-i --suffix=B "$INPUT_SIZE") → $(numfmt --to=iec-i --suffix=B "$OUTPUT_SIZE")"
+}
+
 commit_tmp() {
     local input="$1"
     local final="$2"
@@ -231,7 +236,7 @@ for ARG in "$@"; do
                         'BEGIN { if (input_size <= 0) printf "0.00"; else printf "%.2f", (1 - output_size / input_size) * 100 }')
 
         commit_tmp "$INPUT" "$FINAL"
-        bold "  $(numfmt --to=iec-i --suffix=B "$INPUT_SIZE") → $(numfmt --to=iec-i --suffix=B "$OUTPUT_SIZE") (${REDUCTION}% reduction; video stream copied)"
+        bold "  $(size_change) (${REDUCTION}% reduction; video stream copied)"
         continue
     fi
 
@@ -301,7 +306,7 @@ for ARG in "$@"; do
         REDUCTION=$(awk -v input_size="$INPUT_SIZE" -v output_size="$OUTPUT_SIZE" \
                         'BEGIN { if (input_size <= 0) printf "0.00"; else printf "%.2f", (1 - output_size / input_size) * 100 }')
         if [ "$MUST_REPLACE" -ne 1 ] && ! awk -v r="$REDUCTION" -v t="$SIZE_REDUCTION_THRESHOLD" 'BEGIN { exit (r >= t) ? 0 : 1 }'; then
-            red "  Size reduction ${REDUCTION}% (CRF $TRY_CRF) below threshold ${SIZE_REDUCTION_THRESHOLD}%; keeping original." >&2
+            red "  $(size_change) (${REDUCTION}% reduction; CRF $TRY_CRF): below threshold ${SIZE_REDUCTION_THRESHOLD}%; keeping original." >&2
             discard_tmp; break
         fi
 
@@ -311,13 +316,13 @@ for ARG in "$@"; do
         else
             SSIM=$(ssim_score "$INPUT" "$TMP")
             if ! awk -v s="$SSIM" -v m="$MIN_SSIM" 'BEGIN { exit (s >= m) ? 0 : 1 }'; then
-                red "  SSIM $SSIM at CRF $TRY_CRF is below $MIN_SSIM; retrying at a lower CRF." >&2
+                red "  SSIM $SSIM at CRF $TRY_CRF is below $MIN_SSIM ($(size_change); ${REDUCTION}% reduction); retrying at a lower CRF." >&2
                 discard_tmp; continue
             fi
         fi
 
         commit_tmp "$INPUT" "$FINAL"
-        bold "  $(numfmt --to=iec-i --suffix=B "$INPUT_SIZE") → $(numfmt --to=iec-i --suffix=B "$OUTPUT_SIZE") (${REDUCTION}% reduction; CRF $TRY_CRF; SSIM $SSIM; $OUT_FRAMES frames)"
+        bold "  $(size_change) (${REDUCTION}% reduction; CRF $TRY_CRF; SSIM $SSIM; $OUT_FRAMES frames)"
         COMMITTED=1
         break
     done
