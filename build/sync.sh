@@ -161,8 +161,8 @@ else
 
           ## names, abbreviations, spelling errors & Americanization: the rules live in `Config.Metadata.Sitewide.sitewideRewrites`,
           ## which the annotation cleaner (`Config.Metadata.Format.htmlRewriteFixed`) shares, so they are defined exactly once.
-          ## (`gwsed` takes a single tab-separated pair as its 2 arguments; the dump needs only `runghc` & `text`, no build.)
-          while IFS= read -r RULE; do s "$RULE"; done < <(runghc -i./static/build ./static/build/sitewide-rewrites.hs)
+          # Apply this contiguous block in order, searching the corpus only once.
+          gwsed --sitewide 2>&3 || echo "gwsed: site-wide cleanup failed. Check the shared rewrite rules and inputs." >&3
 
           ## abbreviation consistency: (ie./eg./cf. are in the shared list above)
           s ' etc ' ' etc. '; s ' etc)' ' etc.)'; s ' etc,' ' etc.,'; s ' etc]' ' etc.]'; s ' etc’' ' etc.’'; s ' etc---' ' etc.---'; s ' etc|' ' etc.|'; s ' etc?' ' etc.?'; s ' etc;' ' etc.;'; s ' etc:' ' etc.:'; s ' etc"' ' etc."'; s ' etc[' ' etc.['; s " etc'" " etc.'"; s ' etc!' ' etc.!'; s 'etc</p>' 'etc.</p>'; s 'etc</td>' 'etc.</td>'; s ' etc—' ' etc.—'; s ' etc”' ' etc.”'; s 'etc</a>' 'etc.</a>'
@@ -226,7 +226,7 @@ else
               gwsed "$URL" "$NEW_URL"
           done
 
-        ) &> /dev/null &
+        ) 3>&2 &> /dev/null &
     sed -i -e 's/ data-link-?[Tt]ags="[a-z0-9 \/-]\+">/>/' ./metadata/*.gtx;
     fi
 

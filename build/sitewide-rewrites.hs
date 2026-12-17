@@ -1,8 +1,7 @@
 #! /usr/bin/env runghc
 {-# LANGUAGE OverloadedStrings #-}
 -- Print `Config.Metadata.Sitewide.sitewideRewrites` as 'before<TAB>after' lines, for the sync script's site-wide cleanup:
--- $ runghc -i./static/build ./static/build/sitewide-rewrites.hs | while IFS= read -r RULE; do gwsed "$RULE"; done
--- (`gwsed` accepts a single tab-separated pair as its 2 arguments.) Depends only on `text`, so it needs no build.
+-- `gwsed --sitewide` reads this list once and preserves its order. Depends only on `text`, so it needs no build.
 -- (That the rules contain no tabs or line-breaks is checked by `Test.testSitewideRewrites`.)
 import Data.List (sortOn)
 import qualified Data.Text as T (concat, length)

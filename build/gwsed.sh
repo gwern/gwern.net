@@ -3,6 +3,7 @@
 # Do fixed-string rewrites across the Gwern.net source corpus, inclusive of both code & generated snippets & GTX & Markdown.
 # gwsed OLD NEW edits and verifies sources now, then rewrites generated annotations in order.
 # gwsed --wait finishes pending annotation edits and reports failures. Use before consuming generated HTML.
+# gwsed --sitewide applies the shared cleanup rules synchronously in one batch.
 # GWSED_SYNC=1 gwsed OLD NEW waits for earlier edits and performs the entire rewrite in the foreground.
 
 # Keep metadata/annotation/ in the rewrite, even though its HTML is generated.
@@ -16,14 +17,15 @@
 # case-variant report below. Rooted globs are relative to the wiki directory.
 gwsed_matches() (
     cd "$HOME/wiki" || return 2
-    local -a scope exclude extra=()
+    local -a scope exclude extra=() query=( -- "${2-}" )
+    [[ $1 != sitewide ]] || query=( --file - -- )
     local path root="$HOME/wiki/"
     if [[ $1 == annotations ]]; then
         root="$HOME/wiki/metadata/annotation"
         [[ -d $root && ! -L $root ]] || return 0
         scope=( -g '*.{md,gtx,hs,html}' )
         exclude=("${EXCLUDE_SEARCH_AND_REPLACE[@]}")
-    elif [[ $1 == sources || $1 == all ]]; then
+    elif [[ $1 == sources || $1 == all || $1 == sitewide ]]; then
         scope=( -g '*.md' -g '/{metadata,haskell,static}/**/*.{gtx,hs,html}' -g '!/static/build/test/' )
         exclude=("${EXCLUDE_SEARCH_AND_REPLACE[@]}")
         [[ $1 != sources ]] || scope+=( -g '!/metadata/annotation/' )
@@ -41,7 +43,7 @@ gwsed_matches() (
     # Only sort matching paths. Both rg and grep return 1 for a clean miss.
     set -o pipefail
     { command rg --no-config --hidden --no-ignore --threads 8 --encoding none --text \
-          --files-with-matches --null --fixed-strings "${scope[@]}" -- "$2" "$root" "${extra[@]}" ||
+          --files-with-matches --null --fixed-strings "${scope[@]}" "${query[@]}" "$root" "${extra[@]}" ||
         [[ $? == 1 ]]; } |
         { command grep --null-data --fixed-strings -v "${exclude[@]}" || [[ $? == 1 ]]; } |
         sort --zero-terminated
@@ -83,6 +85,22 @@ rewrite() {
         rewrite "$scope" "#$suffix#$suffix" "#$suffix" || return 1
     fi
 }
+
+# sync.sh used to discard the diagnostics from hundreds of individual gwsed
+# calls. One fixed-string search finds the union of possible targets. A later
+# rule can only gain a match in a file that an earlier rule already changed.
+rewrite_sitewide() (
+    cd "$HOME/wiki" || exit 1
+    local rules keys
+    local -a files
+    rules=$(runghc -i./static/build ./static/build/sitewide-rewrites.hs) || exit 1
+    [[ -n $rules ]] || { echo 'gwsed: empty site-wide rule list' >&2; exit 1; }
+    keys=$(cut -f1 <<< "$rules") || exit 1
+    mapfile -d '' -t files < <(gwsed_matches sitewide <<< "$keys")
+    wait "$!" || { echo 'gwsed: site-wide search failed before rewriting' >&2; exit 1; }
+    (( ${#files[@]} )) || exit 0
+    printf '%s\0' "${files[@]}" | python3 ./static/build/rewrite_sitewide.py "$rules"
+)
 
 # Source edits hold lock 8 only through publication of the corresponding rule.
 # A separate lock (9) keeps A→B, B→C in order even if the second worker starts
@@ -144,6 +162,8 @@ run_rewrite() {
     flock 8 || return 1
     if (( $# == 0 )); then
         wait_annotations
+    elif (( $# == 1 )) && [[ $1 == --sitewide ]]; then
+        wait_annotations && rewrite_sitewide
     elif [[ ${GWSED_SYNC:-} == 1 ]]; then
         wait_annotations && rewrite all "$1" "$2"
     else
@@ -174,6 +194,10 @@ EXCLUDE=( -e '.#' -e 'static/js/tablesorter.js' -e 'Config/Metadata/Format.hs' -
 EXCLUDE_SEARCH=("${EXCLUDE[@]}" -e 'auto.hs' -e 'metadata/annotation/' -e 'backlink/')
 EXCLUDE_SEARCH_AND_REPLACE=("${EXCLUDE[@]}" -e 'Config/LinkArchive.hs' -e 'Config/Metadata/Author.hs' -e 'Config/Metadata/Title.hs' -e 'Typography.hs' -e 'Metadata/Format.hs' -e 'include/inlined-head.html' -e 'include/inlined-standalone.html' -e 'static/build/test/' -e 'static/build/sitewide-rewrites.hs' -e 'Metadata/TagEdit.hs') # -e 'static/includes/' -e 'Utils.hs'
 
+if (( $# == 1 )) && [[ $1 == --sitewide ]]; then
+    run_rewrite --sitewide
+    exit $?
+fi
 if (( $# == 1 )) && [[ $1 == --wait ]]; then
     run_rewrite
     exit $?
