@@ -1883,8 +1883,19 @@ allows groups and an optional required substring."
 
 (defun gwern-format-markdown (selected)
   "Run the formatting passes on accessible text, a region if SELECTED."
-  ;; Start Java during the earlier passes. Send only the finished text.
-  (when (featurep 'langtool) (gwern-langtool--worker))
+  ;; Suspend expiry throughout the prompts, even if no check is eventually
+  ;; made.  A quit in an earlier pass must not leave Java running forever.
+  (if (not (featurep 'langtool))
+      (gwern-format--passes selected)
+    (gwern-langtool--cancel-timer)
+    (unwind-protect
+        (progn
+          (gwern-langtool--worker)
+          (gwern-format--passes selected))
+      (gwern-langtool--schedule-stop))))
+
+(defun gwern-format--passes (selected)
+  "Run the editing passes, sending only the final text for checking."
   (save-excursion
     (let ((end (copy-marker (point-max) t)))
       (unwind-protect
@@ -2226,24 +2237,29 @@ the file changes during loading, or if another caller replaces the rules."
 (defconst gwern-link--width 6
   "Length of the substrings indexed for large selections.")
 
-(defun gwern-link--index (text &optional previous index)
-  "Add six-character substrings of folded TEXT to INDEX.
-If PREVIOUS was indexed, only windows touching the changed span can
-be new.  Removed windows are harmless because hits need a literal check."
-  (let ((n gwern-link--width) (start 0) (end (length text)))
-    (if (not previous)
-        (setq index (make-hash-table :test 'equal :size (min end 65536)))
-      ;; `compare-strings' reports one plus the common prefix length.
-      ;; Take the suffix only from the remainder so repeated runs cannot
-      ;; make the two unchanged parts overlap.
-      (let ((diff (compare-strings previous nil nil text nil nil)))
-        (if (eq diff t)
-            (setq end 0)
-          (let* ((prefix (1- (abs diff)))
-                 (back (compare-strings (reverse previous) nil nil (reverse text) nil nil))
-                 (suffix (min (1- (abs back)) (- end prefix))))
-            (setq start (max 0 (- prefix (1- n)))
-                  end (min end (+ (- end suffix) (1- n))))))))
+(defun gwern-link--edit (old new begin)
+  "Return (START OLD-END NEW-END) if the latest match covers the edit.
+Positions are relative to BEGIN.  `replace-match' usually leaves the
+replacement bounds in match data, but hooks and recursive edits can
+change either the bounds or the text.  Verify both unchanged parts."
+  (when-let* ((left (match-beginning 0))
+              (right (match-end 0))
+              (start (- left begin))
+              (stop (- right begin))
+              (old-stop (+ stop (- (length old) (length new)))))
+    (when (and (<= 0 start stop (length new))
+               (<= start old-stop)
+               (eq t (compare-strings old 0 start new 0 start))
+               (eq t (compare-strings old old-stop nil new stop nil)))
+      (list start old-stop stop))))
+
+(defun gwern-link--index (text &optional index edit)
+  "Index folded TEXT, adding only windows touching a verified EDIT.
+Removed windows are harmless because hits need a literal check."
+  (let* ((n gwern-link--width)
+         (start (if edit (max 0 (- (car edit) (1- n))) 0))
+         (end (if edit (min (length text) (+ (nth 2 edit) (1- n))) (length text))))
+    (unless index (setq index (make-hash-table :test 'equal :size (min end 65536))))
     (while (<= (+ start n) end)
       (puthash (substring text start (+ start n)) t index)
       (setq start (1+ start)))
@@ -2279,16 +2295,26 @@ buffer's actual syntax at each hit, including outside the selection."
   "Process FOLDED rules in order from BEGIN to END using case TABLE."
   (let* ((text (gwern-link--text begin end table))
          (index (and (> (length text) 4096) (gwern-link--index text)))
+         (raw (and index (buffer-substring-no-properties begin end)))
          (tick (buffer-chars-modified-tick)))
     (dolist (entry folded)
       (let ((start (gwern-link--first (car entry) text index begin)))
         (when start
-          ;; The live regexp still confirms the match and handles n/y/q.
           (gwern-link--offer (cdr entry) start end)
           (unless (= tick (buffer-chars-modified-tick))
-            (let ((new (gwern-link--text begin end table)))
-              (when index (gwern-link--index new text index))
-              (setq tick (buffer-chars-modified-tick) text new))))))))
+            ;; The case map is character-for-character.  Reuse folded
+            ;; prefixes and suffixes only when their original text agrees.
+            (let* ((new (and index (buffer-substring-no-properties begin end)))
+                   (edit (and index (gwern-link--edit raw new begin))))
+              (setq text
+                    (if edit
+                        (concat (substring text 0 (car edit))
+                                (gwern-link--text (+ begin (car edit))
+                                                  (+ begin (nth 2 edit)) table)
+                                (substring text (cadr edit)))
+                      (gwern-link--text begin end table)))
+              (when index (gwern-link--index text index edit))
+              (setq tick (buffer-chars-modified-tick) raw new))))))))
 
 (defun getLinkSuggestions (rewriteFile)
   "Offer links from REWRITEFILE in order in the region or accessible buffer.
@@ -3044,6 +3070,33 @@ the newlines from there to the beginning of the current line."
    ((proper-list-p spec) (mapcar #'gtx--position-template spec))
    (t spec)))
 
+(defun gtx--needs-xml-guess-p ()
+  "Can Emacs 29's `sgml-xml-guess' possibly succeed here?
+An ordinary GTX header rules out an initial XML declaration.  Check for
+the literal required by the expensive doctype regexp, with the same case
+folding.  Leave all ambiguous cases to SGML."
+  (or (/= emacs-major-version 29)
+      (not (and buffer-file-name (string-suffix-p ".gtx" buffer-file-name)))
+      (save-excursion
+        (save-match-data
+          (goto-char (point-min))
+          (or (not (looking-at "---$"))
+              (looking-at "\\s-*<\\?xml")
+              (search-forward "<!DOCTYPE" nil t))))))
+
+(advice-add 'sgml-xml-guess :before-while #'gtx--needs-xml-guess-p)
+
+(defun gtx--restore-jit-spell (_locals)
+  "Avoid a second local-word scan and duplicate predicates on GTX restore."
+  (when (and (fboundp 'jit-spell-mode)
+             (not (and (derived-mode-p 'gtx-mode) (bound-and-true-p jit-spell-mode))))
+    (jit-spell-mode 1)))
+
+(defvar desktop-minor-mode-handlers)
+(with-eval-after-load 'desktop
+  (unless (assq 'jit-spell-mode desktop-minor-mode-handlers)
+    (push '(jit-spell-mode . gtx--restore-jit-spell) desktop-minor-mode-handlers)))
+
 (define-derived-mode gtx-mode html-mode "GTX"
   "Edit Gwern.net GTX files using HTML mode and its key bindings.
 Highlight HTML and match parentheses within each record.  Spellcheck
@@ -3134,15 +3187,82 @@ only the title, author, date and abstract."
 (defvar gwern-langtool-timeout 300
   "Maximum seconds to wait for one grammar check in `fmt'.")
 
+(defvar gwern-langtool-idle-seconds (* 30 60)
+  "Seconds to retain the JVM after formatting.  Nil keeps it until exit.")
+(defvar gwern-langtool--timer nil)
+
+(defun gwern-langtool--cancel-timer ()
+  (when gwern-langtool--timer
+    (cancel-timer gwern-langtool--timer)
+    (setq gwern-langtool--timer nil)))
+
+(defun gwern-langtool--schedule-stop ()
+  "Measure time since formatting, even if the user keeps editing."
+  (gwern-langtool--cancel-timer)
+  (when (and gwern-langtool-idle-seconds (process-live-p gwern-langtool--process))
+    (let ((worker gwern-langtool--process))
+      (setq gwern-langtool--timer
+            (run-at-time gwern-langtool-idle-seconds nil
+                         (lambda ()
+                           (when (eq worker gwern-langtool--process)
+                             (if gwern-langtool--busy
+                                 (gwern-langtool--schedule-stop)
+                               (gwern-langtool-stop)))))))))
+
+(defvar gwern-langtool--cache-dir
+  (expand-file-name (locate-user-emacs-file "gwern-langtool/"))
+  "Private directory holding the optional precompiled Java helper.")
+
+(defun gwern-langtool--fingerprint (jar)
+  "Identify the exact source, command-line JAR and worker bytecode."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (dolist (file (list gwern-langtool--source jar
+                        (expand-file-name "LanguageToolWorker.class" gwern-langtool--cache-dir)))
+      (insert-file-contents-literally file))
+    (insert (file-truename (or (executable-find langtool-java-bin) langtool-java-bin)))
+    (secure-hash 'sha256 (current-buffer))))
+
+(defun gwern-langtool--compiled-p (jar)
+  "Fall back to source if the cached worker is missing, stale or damaged."
+  (condition-case nil
+      (with-temp-buffer
+        (insert-file-contents (expand-file-name "sha256" gwern-langtool--cache-dir))
+        (equal (buffer-string) (gwern-langtool--fingerprint jar)))
+    (file-error nil)))
+
+(defun gwern-langtool-compile ()
+  "Compile the local worker once with the installed JDK.  No daemon is started."
+  (interactive)
+  (when gwern-langtool--busy (user-error "LanguageTool is already checking"))
+  (let* ((dir gwern-langtool--cache-dir)
+         (jar (expand-file-name langtool-language-tool-jar))
+         (stamp (expand-file-name "sha256" dir))
+         (default-directory (file-name-directory gwern-langtool--source)))
+    (make-directory dir t)
+    (with-current-buffer (get-buffer-create " *fmt LanguageTool errors*")
+      (erase-buffer)
+      (unless (equal 0 (call-process langtool-java-bin nil t nil
+                                     "-m" "jdk.compiler/com.sun.tools.javac.Main"
+                                     "-proc:none" "-encoding" "UTF-8"
+                                     "-cp" jar "-d" dir gwern-langtool--source))
+        (error "Compilation failed, see buffer ` *fmt LanguageTool errors*'")))
+    (with-temp-file stamp (insert (gwern-langtool--fingerprint jar)))
+    (gwern-langtool-stop)))
+
 (defun gwern-langtool--command ()
   "Build a local worker command using the current rules and language."
   (gwern-langtool-refresh-arguments)
-  (let ((rules (cadr (member "--disable" langtool-user-arguments)))
+  (let ((jar (expand-file-name langtool-language-tool-jar))
+        (rules (cadr (member "--disable" langtool-user-arguments)))
         (categories (cadr (member "--disablecategories" langtool-user-arguments))))
     (append (list langtool-java-bin "-XX:TieredStopAtLevel=1" "-Xmx2g")
             (langtool--custom-arguments 'langtool-java-user-arguments)
-            (list "-cp" (expand-file-name langtool-language-tool-jar)
-                  gwern-langtool--source langtool-default-language
+            (if (gwern-langtool--compiled-p jar)
+                (list "-cp" (concat gwern-langtool--cache-dir path-separator jar)
+                      "LanguageToolWorker")
+              (list "-cp" jar gwern-langtool--source))
+            (list langtool-default-language
                   (or langtool-mother-tongue "")
                   (string-join (delete "" (list rules (langtool--disabled-rules))) ",")
                   (or categories "")))))
@@ -3150,6 +3270,7 @@ only the title, author, date and abstract."
 (defun gwern-langtool-stop ()
   "Stop the private grammar checker.  The next `fmt' will start a fresh JVM."
   (interactive)
+  (gwern-langtool--cancel-timer)
   (when (process-live-p gwern-langtool--process)
     (delete-process gwern-langtool--process))
   (setq gwern-langtool--process nil))

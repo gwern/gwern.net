@@ -39,22 +39,28 @@ at Emacs startup or on an idle timer would pay that cost even on days
 when the grammar checker is never used.
 
 The first `fmt` starts a local Java worker during the earlier passes.
-Later calls reuse it until it is stopped or Emacs exits. There is no
-automatic idle shutdown. The formatter sends just the final accessible
-text over a private pipe, waits for the complete reply and opens langtool's
-correction UI before annotation rendering can continue. This also works
-for a narrowed region in a saved file. The worker uses no network listener
-or temporary document file. Manual `M-x langtool-check` keeps the package's
-own behavior.
+Calls within 30 minutes reuse the worker. The timer runs from the end of
+formatting, including an early quit. Typing or using unrelated commands
+does not keep it alive. Set `gwern-langtool-idle-seconds` to change this
+interval or use `M-x gwern-langtool-stop` to free the memory immediately.
 
-Keep `LanguageToolWorker.java` beside `markdown.el`. Java 21 runs the source
-directly using the installed LanguageTool 6.6 command-line jar and its
-libraries. The heap limit is 2 GiB. `M-x gwern-langtool-stop` releases the
-JVM early. Changes to the language or disabled rules and categories restart
-it on the next request. After replacing the Java source or jars in place,
-stop the worker to pick them up. `C-g` while waiting or a timeout (default
-300 seconds) discards the process. The next call starts fresh. Worker
-diagnostics go to the buffer named ` *fmt LanguageTool errors*`.
+The formatter sends just the final accessible text over a private pipe,
+waits for the complete reply and opens langtool's correction UI before
+annotation rendering can continue. The worker uses no network listener
+or temporary document file. Manual `M-x langtool-check` keeps the
+package's own behavior.
+
+Keep `LanguageToolWorker.java` beside `markdown.el`. Run
+`M-x gwern-langtool-compile` once with the local JDK (tested on Java 21)
+to cache the helper in `~/.emacs.d/gwern-langtool/`. The cache holds the
+class and a SHA-256 fingerprint of the source, command-line jar, bytecode
+and Java executable path. Missing, stale or damaged cache files select
+Java's source launcher. Recompile after changing the helper or replacing
+Java or LanguageTool. This uses the local LanguageTool 6.6 libraries and
+keeps the 2 GiB heap limit. Changes to the language or disabled rules and
+categories restart the worker on the next request. A quit during a check
+or a request timeout (300 seconds by default) discards the process.
+Diagnostics go to the buffer named ` *fmt LanguageTool errors*`.
 
 Run the suite above with `GWERN_TEST_LANGUAGETOOL=1` before `emacs` to
 include the local Java integration test. It checks reuse, recovery, rule
@@ -74,17 +80,29 @@ map on every ASCII character. Check the fallback with a custom case
 table, Unicode equivalents, flexible spaces and a replaced database.
 
 For selections over 4,096 characters the command indexes six-character
-substrings. Both ends of a long anchor must be present. After an edit,
-refresh the folded text and add every window crossing the change. Stale
-entries can cause extra searches, so always confirm hits against current
-text. Check word boundaries outside the selection, overlapping matches
-and URLs anywhere in the accessible buffer. Accept a link that creates
-a later anchor, then compare prompt positions and final text.
+substrings. Both ends of a long anchor must be present. A second string
+holds the original text during the command. After an edit, compare both
+sides of the proposed replacement with that snapshot. If both agree,
+fold only the replacement and add every window crossing it. If either
+differs or the bounds are unavailable, fold and index the whole selection
+again. Stale index entries only cause extra searches because matches
+are checked against current text. Check word boundaries outside the
+selection, overlapping matches and URLs anywhere in the accessible
+buffer. Accept a link that creates a later anchor, then compare prompt
+positions and final text.
 
 Time first use in a fresh Emacs and repeat use in the same process.
 Use the same generated rules for both versions. Script `q` for each
 anchor, then cycle through `q`, `y`, `n` on a fresh copy of the text.
 Include a large file such as `style-guide.md` both cold and warm.
+
+When visiting a GTX file, Emacs 29's SGML parent mode checks for XML.
+A leading `---` rules out the normal XML declaration. A literal search
+can rule out the doctype regexp. Pass ambiguous inputs and other Emacs
+versions through the stock detector. Desktop restore also skips enabling
+jit-spell a second time in GTX buffers where the mode hook already did
+so. Compare restored modes, text, cursor, mark and encoding, then time
+switching to the buffer and typing the first character.
 
 GTX display and idle parenthesis matching use the same boundaries as
 `GTX.hs`. Only an exact `---` line starts a new record. Within a record,

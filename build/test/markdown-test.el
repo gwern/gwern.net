@@ -30,6 +30,87 @@
         (should-not answers)
         (should (equal (buffer-string) "xy"))))))
 
+(ert-deftest gwern-gtx-xml-guess ()
+  ;; Compare the stock detector on an ordinary filename with the GTX path.
+  (dolist (text '("---\nNo declaration."
+                  "---\n<!-- a comment -->\n<!DOCTYPE bogus>"
+                  "---\n<!DOCTYPE html PUBLIC \"XHTML\" \"url\">"
+                  "---\n<!doctype html public \"xhtml\" \"url\">"
+                  "<?xml version=\"1.0\"?>\n---\n"))
+    (dolist (case-fold-search '(nil t))
+      (with-temp-buffer
+        (insert text)
+        (let* ((buffer-file-name "normal.txt")
+               (expected (sgml-xml-guess)))
+          (setq buffer-file-name "test.gtx")
+          (should (equal expected (sgml-xml-guess)))
+          (should (= (point) (point-max))))))))
+
+(ert-deftest gwern-gtx-jit-spell-restore ()
+  (let ((calls 0))
+    (cl-letf (((symbol-function 'jit-spell-mode)
+               (lambda (n) (should (= n 1)) (cl-incf calls))))
+      (with-temp-buffer
+        (setq major-mode 'gtx-mode)
+        (setq-local jit-spell-mode t)
+        (gtx--restore-jit-spell nil)
+        (should (zerop calls))
+        (setq-local jit-spell-mode nil)
+        (gtx--restore-jit-spell nil)
+        (should (= calls 1))
+        (setq major-mode 'text-mode)
+        (setq-local jit-spell-mode t)
+        (gtx--restore-jit-spell nil)
+        (should (= calls 2))))))
+
+(ert-deftest gwern-langtool-expiry ()
+  (skip-unless (featurep 'langtool))
+  (let ((gwern-langtool--process (make-process :name "test worker" :command '("cat")
+                                              :connection-type 'pipe :noquery t))
+        (gwern-langtool--timer nil)
+        (gwern-langtool-idle-seconds 60))
+    (unwind-protect
+        (progn
+          (gwern-langtool--schedule-stop)
+          (let ((first gwern-langtool--timer))
+            (should (timerp first))
+            (cl-letf (((symbol-function 'gwern-langtool--worker) #'ignore)
+                      ((symbol-function 'gwern-format--passes)
+                       (lambda (_) (should-not gwern-langtool--timer) (error "Interrupted"))))
+              (should-error (gwern-format-markdown nil)))
+            (should (timerp gwern-langtool--timer))
+            (should-not (eq first gwern-langtool--timer))
+            (should-not (memq first timer-list)))
+          (let ((gwern-langtool--busy t))
+            (funcall (timer--function gwern-langtool--timer))
+            (should (process-live-p gwern-langtool--process)))
+          (funcall (timer--function gwern-langtool--timer))
+          (should-not gwern-langtool--timer)
+          (should-not gwern-langtool--process))
+      (gwern-langtool-stop))))
+
+(ert-deftest gwern-langtool-class-invalidation ()
+  (let* ((dir (make-temp-file "test-jvm" t))
+         (gwern-langtool--cache-dir dir)
+         (gwern-langtool--source (expand-file-name "Test.java" dir))
+         (jar (expand-file-name "test.jar" dir))
+         (class (expand-file-name "LanguageToolWorker.class" dir))
+         (stamp (expand-file-name "sha256" dir)))
+    (unwind-protect
+        (progn
+          (should-not (gwern-langtool--compiled-p jar))
+          (dolist (file (list jar class gwern-langtool--source))
+            (with-temp-file file (insert "original")))
+          (with-temp-file stamp (insert (gwern-langtool--fingerprint jar)))
+          (dolist (file (list jar class gwern-langtool--source))
+            (should (gwern-langtool--compiled-p jar))
+            (with-temp-file file (insert "modified"))
+            (should-not (gwern-langtool--compiled-p jar))
+            (with-temp-file file (insert "original")))
+          (delete-file class)
+          (should-not (gwern-langtool--compiled-p jar)))
+      (delete-directory dir t))))
+
 (ert-deftest gwern-link-suggestions-selection ()
   (with-temp-buffer
     (insert "outside /skip /ABC ")
@@ -142,20 +223,52 @@
                       (not (buffer-contains-substring (cadr rule))))))))))
 
 (ert-deftest gwern-link-index-windows ()
-  ;; Edits at both ends, a deletion joining two words, repeated text and
-  ;; a complete replacement.  Every live window must survive the filter.
-  (let ((previous "abcXYZdefgh") (width gwern-link--width))
-    (let ((index (gwern-link--index previous)))
-      (dolist (text '("abcdefgh" "Σabcdefgh" "Σabcdefghi" "Σabcdefghi"
-                      "abcabcabc" "abcabc" "abcabcabcabc" "" "another"))
-        (gwern-link--index text previous index)
+  ;; Insertions at either edge, deletion, repeated text, no-op and reset.
+  ;; Each tuple supplies the new text and the bounds of the replacement.
+  (let* ((previous "abcXYZdefgh") (width gwern-link--width)
+         (index (gwern-link--index previous)))
+    (save-match-data
+      (pcase-dolist (`(,text ,left ,right)
+                     '(("abcdefgh" 3 3) ("Σabcdefgh" 0 1)
+                       ("Σabcdefghi" 9 10) ("Σabcdefghi" 10 10)
+                       ("abcabcabc" 0 9) ("abcabc" 3 3)
+                       ("abcabcabcabc" 3 9) ("" 0 0) ("another" 0 7)))
+        (set-match-data (list (+ 7 left) (+ 7 right)))
+        (let ((edit (gwern-link--edit previous text 7)))
+          (should edit)
+          (gwern-link--index text index edit))
         (dotimes (i (max 0 (1+ (- (length text) width))))
           (should (gethash (substring text i (+ i width)) index)))
-        (setq previous text))
-      ;; Obsolete windows must never cause a match.
-      (with-temp-buffer
-        (insert previous)
-        (should-not (gwern-link--first "abcdef" previous index (point-min)))))))
+        (setq previous text)))
+    (with-temp-buffer
+      (insert previous)
+      (should-not (gwern-link--first "abcdef" previous index (point-min))))))
+
+(ert-deftest gwern-link-stale-match-fallback ()
+  (save-match-data
+    (set-match-data '(4 7))
+    (should (equal (gwern-link--edit "abc-def" "abcXYZdef" 1) '(3 4 6)))
+    (should-not (gwern-link--edit "abc-def" "AbcXYZdef" 1))
+    (should-not (gwern-link--edit "abc-def" "abcXYZdef!" 1))
+    (set-match-data nil)
+    (should-not (gwern-link--edit "abc-def" "abcXYZdef" 1)))
+  ;; A second edit made outside the last match must introduce a later anchor.
+  (with-temp-buffer
+    (insert "Missing " (make-string 4200 ?z) " sample")
+    (let ((table (gwern-link--translation)) asked)
+      (cl-letf (((symbol-function 'gwern-link--offer)
+                 (lambda (rule start end)
+                   (push (car rule) asked)
+                   (when (equal (car rule) "sample")
+                     (goto-char (point-min))
+                     (delete-char 7)
+                     (insert "Created")
+                     (goto-char start)
+                     (search-forward "sample" end)
+                     (replace-match "expanded" t t)))))
+        (gwern-link--scan '(("sample" "sample" "/1") ("created" "created" "/2"))
+                          1 (copy-marker (point-max) t) table))
+      (should (equal asked '("created" "sample"))))))
 
 (ert-deftest gwern-link-first-boundaries ()
   (with-temp-buffer
