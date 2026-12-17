@@ -11,6 +11,8 @@
 
 ;;; Code:
 
+(require 'subr-x)
+
 ; since I hardly ever write elisp, and often start writing things in the *scratch* buffer, save time by defaulting to Markdown.
 (setq initial-major-mode 'markdown-mode)
 (setq initial-scratch-message "")
@@ -73,7 +75,7 @@
                   (" significance" 0 'taylor-special-words-warning t)
               ))
               (setq show-trailing-whitespace t)
-              (highlight-changes-mode)
+              (when (display-color-p) (highlight-changes-mode 1))
               ))
 (add-hook 'html-mode-hook
           (lambda ()
@@ -81,7 +83,7 @@
                                           (" significant" 0 'taylor-special-words-warning t)
                                           (" significance" 0 'taylor-special-words-warning t)
                                           ))
-            (highlight-changes-mode)
+            (when (display-color-p) (highlight-changes-mode 1))
             )
 )
 
@@ -113,44 +115,33 @@ upper-case)."
   (zap-to-char (- arg) char t))
 (keymap-global-set "M-Z" #'zap-to-char-backward)
 
-(defun replace-all (original replacement)
-  "Do regexp search-and-replace in the current buffer of ORIGINAL to REPLACEMENT.
-This defines a local equivalent of `replace-string'
-which won't throw annoying errors about only interactive use: exact string replacement (case-sensitive)."
-  (save-excursion
-    (let ((case-fold-search nil))
-      (progn (goto-char (point-min))
-             (while (re-search-forward original nil t)
-               (replace-match replacement nil t))
-             ))))
+(defun replace-all (regexp replacement)
+  "Replace REGEXP with literal REPLACEMENT throughout the accessible buffer."
+  (replace-regexp-auto regexp (replace-quote replacement)))
 
 (defun de-unicode ()
-  "Replace a subset of Unicode punctuation in the buffer with their ASCII equivalents. Most useful for Markdown mode."
-  (interactive
+  "Convert selected Unicode punctuation to ASCII in the accessible text."
+  (interactive)
   (save-excursion
     (goto-char (point-min))
     ; (replace-all "−" "\-") ; Pandoc Markdown→HTML does not support an escape for the 'minus sign'/−, so we write it literally & disable de-unicoding
-    (replace-all "\\u2013" "--")
+    (replace-all "\\\\u2013" "--")
     (replace-all "â" "")
-    (replace-all "\\u2022\n\n    " "- ")
-    (replace-all "\\u2022\n" "- ")
-    (replace-all "\\u2018" "‘")
-    (replace-all "\\u2019" "’")
+    (replace-all "\\\\u2022\n\n    " "- ")
+    (replace-all "\\\\u2022\n" "- ")
+    (replace-all "\\\\u2018" "‘")
+    (replace-all "\\\\u2019" "’")
     (replace-all "–" "--")
     (replace-all "—" "---")
-    (replace-all "-" "-")
-    (replace-all "­" "-")
     (replace-all "­" "-")
     (replace-all "‐" "-")
     (replace-all "‘" "'")
     (replace-all "’" "'")
-    (replace-all "’" "'")
-    (replace-all "’" "'")
     (replace-all "‛" "'")
     (replace-all "" "'")
+    (replace-all ",”" "”,")
     (replace-all "“" "\"")
     (replace-all "”" "\"")
-    (replace-all ",”" "”,")
     (replace-all "„" "\"")
     (replace-all "ﬂ" "fl")
     (replace-all "ﬁ" "fi")
@@ -162,14 +153,7 @@ which won't throw annoying errors about only interactive use: exact string repla
     ; (replace-all "•" "-")
     (replace-all "" "-")
     (replace-all "" "-")
-    (delete-trailing-whitespace)
-    nil)))
-(add-hook 'markdown-mode-hook
-          (lambda ()
-            (when buffer-file-name
-              (add-hook 'before-save-hook
-                        'de-unicode
-                        nil t))))
+    nil))
 
 ; do *one* replacement and then quit. This is particularly useful in doing rewrites of hyperlinks: typically, we only want to hyperlink one instance (usually the first) of a word or phrase, and then skip the rest. The default `query-replace` requires us to either manually `n` them all, or `q` to quit. It can be toilsome to go through a lot of this. So we write our own to auto-exit on the first replacement.
 ; GPT-4-written. (Tried GPT-3.5 for most of it, but kept screwing up on parenthesis-matching. Neither version could remove the highlighting on substitutions.)
@@ -199,33 +183,26 @@ START and END specify the region to search."
            (region-beginning))
          (when (use-region-p)
            (region-end))))
-  (let ((inhibit-read-only t)
-        ; (case-fold-search nil)
-        (search-function (if delimited 're-search-forward-word 're-search-forward))
-        (replace-done nil))
+  (let ((pattern (if delimited (concat "\\b\\(?:" regexp "\\)\\b") regexp)))
     (save-excursion
       (goto-char (or start (point-min)))
-      (while (and (not replace-done) (funcall search-function regexp end t))
-        (isearch-highlight (match-beginning 0) (match-end 0))
-        (let ((response (read-char-choice
-                         (concat "Replace this occurrence? (y/n/q): "
-                                 (substring-no-properties (match-string 0)))
-                         '(?y ?n ?q))))
-          (cond ((eq response ?y)
-                 (replace-match to-string t nil) ; NOTE: fixed-string replacement, not matched-case. We do not want to mangle URLs and create rewrites like 'Twitter' → '[Twitter](Https://En.Wikipedia.Org/Wiki/Twitter)'!
-                 (setq replace-done t))
-                ((eq response ?n)
-                 (forward-char))
-                ((eq response ?q)
-                 (setq replace-done t) ; treat as successfully finished and exit politely
-                 ))))
-      (lazy-highlight-cleanup t))))
-(defun re-search-forward-word (regexp &optional bound noerror count)
-  "Search forward from point for a whole-word occurrence of REGEXP.
-This is a wrapper around `re-search-forward' that ensures word boundaries.
-BOUND, NOERROR, and COUNT have the same meaning as in `re-search-forward'."
-  (let ((word-regexp (concat "\\b" regexp "\\b")))
-    (re-search-forward word-regexp bound noerror count)))
+      (unwind-protect
+          (catch 'done
+            (while (re-search-forward pattern end t)
+              (let ((response
+                     (save-match-data
+                       (isearch-highlight (match-beginning 0) (match-end 0))
+                       (read-char-choice
+                        (format "Replace %s? (y/n/q) " (match-string-no-properties 0))
+                        '(?y ?n ?q)))))
+                (pcase response
+                  (?y (replace-match to-string t) (throw 'done t))
+                  (?q (throw 'done nil))
+                  (?n (when (= (match-beginning 0) (match-end 0))
+                        (if (>= (point) (or end (point-max)))
+                            (throw 'done nil)
+                          (forward-char))))))))
+        (lazy-highlight-cleanup t)))))
 
 (defun replace-regexp-auto (regexp replacement &optional delimited start end)
   "Replace REGEXP with REPLACEMENT in buffer or region.
@@ -238,21 +215,19 @@ START and END specify the region to operate on."
            (y-or-n-p "Respect word boundaries? ")
            (if (use-region-p) (region-beginning))
            (if (use-region-p) (region-end)))))
-  (let ((case-fold-search nil))
+  (let ((case-fold-search nil)
+        (pattern (if delimited (concat "\\b\\(?:" regexp "\\)\\b") regexp)))
     (save-excursion
-      (goto-char (or start (point-min)))
-      (while (re-search-forward regexp (or end (point-max)) t)
-        (unless (and delimited
-                     (or (and (> (match-beginning 0) (point-min))
-                              (save-excursion
-                                (goto-char (match-beginning 0))
-                                (not (looking-at-p "\\<"))))
-                         (and (< (match-end 0) (point-max))
-                              (save-excursion
-                                (goto-char (match-end 0))
-                                (not (looking-at-p "\\>"))))))
-          (replace-match replacement t nil))))))
-
+      (save-restriction
+        (narrow-to-region (or start (point-min)) (or end (point-max)))
+        (goto-char (point-min))
+        (catch 'done
+          (while (re-search-forward pattern nil t)
+            (let ((empty (= (match-beginning 0) (match-end 0))))
+              (replace-match replacement t)
+              ;; Advance over one original character after an empty match.
+              (when empty
+                (if (eobp) (throw 'done nil) (forward-char))))))))))
 
 ; Easy Unicode insertion mnemonics; uses the unusual X modifier key 'Super'.
 ; This is not bound by default to a key usually, but on my 102-key US layout, I rebind the useless 'Menu' key to it: `$ modmap -e 'keysym Menu = Super_R'`.
@@ -312,104 +287,103 @@ START and END specify the region to operate on."
     ))
 
 (defun fmt-range ()
-  (interactive
-   (let ((begin (if (region-active-p) (region-beginning) (point-min)))
-         (end (if (region-active-p) (region-end) (point-max)))
-         )
-     (save-excursion
-       (goto-char (point-min))
-       (query-replace-regexp "from \\([0-9\\.]+\\) to \\([0-9\\.]+\\)" "\\1–\\2" nil begin end)
-       (query-replace-regexp "from \\([0-9\\.]+\\) to \\([0-9\\.]+\\)" "\\1 → \\2" nil begin end)
-       )
-     (save-buffer)
-     (kill-buffer nil)
-     )
-   )
-  )
+  "Query numeric ranges in the selection or buffer, then save and close."
+  (interactive)
+  (save-excursion
+    (save-restriction
+      (when (use-region-p) (narrow-to-region (region-beginning) (region-end)))
+      (dolist (replacement '("\\1–\\2" "\\1 → \\2"))
+        (goto-char (point-min))
+        (query-replace-regexp "from \\([0-9.]+\\) to \\([0-9.]+\\)"
+                              replacement nil (point-min) (point-max)))))
+  (save-buffer)
+  (kill-buffer nil))
 
 (defun fmt ()
-  "Update gwern.net Markdown files & annotations with latest conventions.
-Mostly string search-and-replace to enforce house style in terms of format."
-  (interactive
-   (progn
-     (check-parens) ; run this before the save-excursion so we error out immediately & jump to the location of the typo
-     (save-excursion ; ensure a blank line at the end in case of off-by-1 errors in utilities
-         (goto-char (point-max))
-         (insert "\n")
-         (let ((begin (if (region-active-p) (region-beginning) (point-min)))
-               (end (if (region-active-p) (region-end) (point-max)))
-               )
-           (save-excursion
-       (goto-char (point-min))
+  "Format the active region or buffer according to gwern.net conventions."
+  (interactive)
+  (save-mark-and-excursion
+    (save-restriction
+      (let ((selected (use-region-p)))
+        (when selected (narrow-to-region (region-beginning) (region-end)))
+        ;; Every pass, including the external checks, shares the same bounds.
+        (let ((mark-active nil))
+          (check-parens)
+          (unless selected
+            (goto-char (point-max))
+            (unless (bolp) (insert "\n")))
+          (gwern-format-markdown selected))))))
+
+(defun gwern-format-markdown (selected)
+  "Run the formatting passes on accessible text, a region if SELECTED."
+  (let ((begin (point-min))
+        (end (copy-marker (point-max) t)))
+    (save-excursion
+       (goto-char begin)
        (de-unicode)
-       (de-unicode)
-       (delete-trailing-whitespace)
        (clean-pdf-text)
 
-       (let ; Blind unconditional rewrites:
+       (let ; Literal, unconditional rewrites. Keep regexps in their own pass.
            ((blind '(("﻿" . "") ; byte order mark?
                      (" " . " ")
                      ("" . "fi")
                      ("" . "fl")
-                     ("\\\u2013" . "--")
+                     ("–" . "--")
                      ("â" . "")
                      ("â" . "“")
-                     ("ì" . "“")
                      ("â" . "”")
-                     ("í" . "’")
                      ("â" . "–")
-                     ("â" . "−")
-                     ("\n    \\\\u2022\n" . "\n- ")
-                     ("\\\\u2022\n\n    " . "- ")
-                     ("    \\\\u2022\n\n    " . "- ")
-                     ("\n\\\\u2022 " . "\n- ")
+                     ("\n    \\u2022\n" . "\n- ")
+                     ("\\u2022\n\n    " . "- ")
+                     ("    \\u2022\n\n    " . "- ")
+                     ("\n\\u2022 " . "\n- ")
                      (" Âµg" . " µg")
                      ("Î¼g" . "µg")
                      ("\nâ¢\n" . "- ")
                      ("â¢ " . "- ")
                      ("<br><br>" . "\n\n")
                      ("Kendall's Ï" . "Kendall's <em>τ</em>")
-                     ("\\\\u03bc" . "μ")
-                     ("\\\\u2018" . "‘")
-                     ("\\\\u2019" . "’")
+                     ("\\u03bc" . "μ")
+                     ("\\u2018" . "‘")
+                     ("\\u2019" . "’")
                      ("\u2009" . " ")
-                     ("\\\\u2013" . "–")
+                     ("\\u2013" . "–")
                      ("â\\" . "'")
                      ("â" . "'")
                      ("â\\" . "—")
                      ("â" . "−")
-                     ("\\\\u2014" . "—")
-                     ("\\\\u201c" . "“")
-                     ("\\\\u201d" . "”")
-                     ("\\\\u2009" . " ")
-                     ("\\\\u2212" . "−")
-                     ("\\\\u2192" . "→")
-                     ("\\\\u221e" . "𝓁<sub>∞</sub>")
-                     ("\\\\u03b5" . "𝜀")
-                     ("\\\\u223c" . "~")
-                     ("\\\\u2217" . "✱")
-                     ("\\\\u2020" . "†")
-                     ("\\\\u2021" . "‡")
-                     ("\\\\u2194" . "↔")
-                     ("\\\\u2248 " . "~")
-                     ("\\\\u03b1" . "α")
-                     ("\\\\u03b8i" . "θ<sub><em>i</em></sub>")
-                     ("\\\\u2265" . "≥")
-                     ("\\\\u03b8" . "θ")
-                     (" \\\\u2022 " . ", ")
-                     ("\\\\u2022" . "·")
-                     ("\\\\u2264" . "≤")
-                     ("\\\\U0001d442" . "𝒪")
-                     ("\\\\U0001d4412" . "_N_^2^")
-                     ("\\\\u2208" . "∈")
-                     ("\\\\U0001d45a" . "𝑚")
-                     ("\\\\u2113" . "𝓁")
+                     ("\\u2014" . "—")
+                     ("\\u201c" . "“")
+                     ("\\u201d" . "”")
+                     ("\\u2009" . " ")
+                     ("\\u2212" . "−")
+                     ("\\u2192" . "→")
+                     ("\\u221e" . "𝓁<sub>∞</sub>")
+                     ("\\u03b5" . "𝜀")
+                     ("\\u223c" . "~")
+                     ("\\u2217" . "✱")
+                     ("\\u2020" . "†")
+                     ("\\u2021" . "‡")
+                     ("\\u2194" . "↔")
+                     ("\\u2248 " . "~")
+                     ("\\u03b1" . "α")
+                     ("\\u03b8i" . "θ<sub><em>i</em></sub>")
+                     ("\\u2265" . "≥")
+                     ("\\u03b8" . "θ")
+                     (" \\u2022 " . ", ")
+                     ("\\u2022" . "·")
+                     ("\\u2264" . "≤")
+                     ("\\U0001d442" . "𝒪")
+                     ("\\U0001d4412" . "_N_^2^")
+                     ("\\u2208" . "∈")
+                     ("\\U0001d45a" . "𝑚")
+                     ("\\u2113" . "𝓁")
                      ("â¤" . "≤")
                      ("](wiki/" . "](/")
                      ("](//doc" . "](/doc")
                      ("]]http" . "](https")
                      ("]]/" . "](/")
-                     (" \\[\" . " " [\"")
+                     (" [\" " . " [\"")
                      (" \"](" . "\"](")
                      ("" . "=")
                      ("  " . ", ")
@@ -471,7 +445,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
                      ("Author links open overlay" . "")
                      ("Get rights and content" . "")
                      ("https://doi.org/" . "DOI: ")
-                     ("e\\. g\\." . "eg")
+                     ("e. g." . "eg")
                      ("₁" . "<sub>1</sub>")
                      ("₂" . "<sub>2</sub>")
                      ("₃" . "<sub>3</sub>")
@@ -487,7 +461,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
                      (",”" . "”,")
                      ("‘‘" . "\"")
                      ("’’" . "\"")
-                     (" . " " ") ; replace THIN SPACE
+                     (" . " . " ") ; replace THIN SPACE
                      ("](!)" . "](!W)")
                      ("˜" . "~")
                      ("randomis" . "randomiz")
@@ -526,16 +500,16 @@ Mostly string search-and-replace to enforce house style in terms of format."
                      ("(n " . "(_n_ ")
                      ("(ie, " . "(ie ")
                      ("(ie " . "(ie ")
-                     ("(i\\.e\\.," . "(ie")
-                     ("(i\\.e\\." . "(ie")
-                     ("(ie\\." . "(ie")
-                     ("e\\.g\\., " . "eg ")
-                     (" e\\.g\\." . " eg")
-                     ("(e\\.g\\." . "(eg")
-                     ("eg\\., " . "eg ")
-                     ("(eg\\." . "(eg")
-                     ("Na\\+" . "Na⁺")
-                     ("K\\+" . "K⁺")
+                     ("(i.e.," . "(ie")
+                     ("(i.e." . "(ie")
+                     ("(ie." . "(ie")
+                     ("e.g., " . "eg ")
+                     (" e.g." . " eg")
+                     ("(e.g." . "(eg")
+                     ("eg., " . "eg ")
+                     ("(eg." . "(eg")
+                     ("Na+" . "Na⁺")
+                     ("K+" . "K⁺")
                      ("Ca2+" . "Ca<sup>2</sup>⁺")
                      ("<sup>+</sup>" . "⁺")
                      ("+-" . "±")
@@ -551,14 +525,14 @@ Mostly string search-and-replace to enforce house style in terms of format."
                      ("F1-ATPase" . "F<sub>1</sub>-ATPase")
                      ("α3β3" . "α<sub>3</sub>β<sub>3</sub>")
                      (" Escherichia coli" . " <em>Escherichia coli</em>")
-                     (" E\\. coli" . " <em>E. coli</em>")
+                     (" E. coli" . " <em>E. coli</em>")
                      (" Saccharomyces cerevisiae" . " <em>Saccharomyces cerevisiae</em>")
                      (" in vivo " . " _in vivo_ ")
                      (" ex vivo " . " _ex vivo_ ")
                      ("two-by-two" . "2×2")
-                     (" B\\.M\\.I\\." . " BMI")
-                     (" A\\.I\\." . " AI")
-                     (" C\\.E\\.O\\." . " CEO")
+                     (" B.M.I." . " BMI")
+                     (" A.I." . " AI")
+                     (" C.E.O." . " CEO")
                      ("controled" . "controlled")
                      ("one-fourth" . "1⁄4")
                      ("one-half" . "1⁄2")
@@ -568,7 +542,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
                      ("two-thirds" . "2⁄3<sup>rds</sup>")
                      ("2 thirds" . "2⁄3<sup>rds</sup>")
                      ("and/ or" . "and/or")
-                     ("\\[\\]\\(\\!W\\)" . " ERROR ")
+                     ("[](!W)" . " ERROR ")
                      ("( <em>" . "(<em>")
                      ("<Sup>" . "<sup>")
                      ("</Sup>" . "</sup>")
@@ -580,7 +554,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
                      (" X (formerly known as Twitter)" . " Twitter")
                      ("Elon Musk’s X" . "Elon Musk’s Twitter")
                      (" target=\"_blank\"" . "")
-                     ("\\.," . ". ")
+                     (".," . ". ")
                      ("**: : " . ": ")
                      (">: : " . ">: ")
                      ("-»" . "→")
@@ -589,7 +563,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
                    )
             )
          (dolist (pair blind)
-           (replace-all (car pair) (cdr pair)))
+           (replace-string-in-region (car pair) (cdr pair) (point-min) (point-max)))
          )
 
        (let ((queries '( ; do non-regexp fixed-string query-replace queries:
@@ -599,7 +573,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
                         (",”" . "”,")
                         ("'''''" . "**_")
                         ("'''" . "**")
-                        (" . " " ")
+                        (" . " . " ")
                         ("''" . "\"")
                         ("( " . "(")
                         ("| " . "|")
@@ -824,8 +798,8 @@ Mostly string search-and-replace to enforce house style in terms of format."
                         ("Ntotal" . "_N_~total~")
                         (" Ne " . " <em>N<sub>e</sub></em> ")
                         ("$N_e$" . "_N_~_e_~")
-                        ("n<sub>total</sub>", "<em>n</em><sub>total</sub>")
-                        ("n~total~", "<em>n</em><sub>total</sub>")
+                        ("n<sub>total</sub>" . "<em>n</em><sub>total</sub>")
+                        ("n~total~" . "<em>n</em><sub>total</sub>")
                         ("$\frac{n}{2}$" . "_n_⧸2")
                         ("$\frac{N}{2}$" . "_n_⧸2")
                         ("<em>b</em> = " . "β = ")
@@ -1252,7 +1226,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
          (replace-all "Background\n" "\n**Background**: ")
          (replace-all "\nBackground " "**Background**: ")
          (replace-all "Introduction: " "\n**Introduction**: ")
-         (replace-all "\nIntroduction. " "\n**Introduction**: ")
+         (replace-all "\nIntroduction\\. " "\n**Introduction**: ")
          (replace-all "\nAims\n" "\n**Aims**: ")
          (replace-all "\nStudy Design\n" "\n**Design**: ")
          (replace-all "\nDesign\n" "\n**Design**: ")
@@ -1263,7 +1237,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
          (replace-all "\nMethods and materials\n" "\n\n**Method & Materials**: " )
          (replace-all "Methods\n" "\n**Method**: ")
          (replace-all "\nMethods " "\n**Method**: ")
-         (replace-all "\nMethod. " "\n**Method**: ")
+         (replace-all "\nMethod\\. " "\n**Method**: ")
          (replace-all "Highlights\n" "\n**Highlights**:\n\n")
          (replace-all "Interpretation\n" "\n**Interpretation**: ")
          (replace-all "Funding\n" "\n**Funding**: ")
@@ -1424,7 +1398,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
          (replace-all "Research limitations/implications\n\n" "\n**Research Limitations/Implications**: ")
          (replace-all "Strengths and Limitations\n\n" "\n**Strengths & Limitations**: ")
          (replace-all "\nLimitations\n" "\n\n**Limitations**: ")
-         (replace-all "\nLimitations.\n" "\n**Limitations**: ")
+         (replace-all "\nLimitations\\.\n" "\n**Limitations**: ")
          (replace-all "\nData Sources\n" "\n**Data Sources**: ")
          (replace-all "\nData Sources " "\n**Data Sources**: ")
          (replace-all "\nData sources " "\n**Data Sources**: ")
@@ -1459,8 +1433,7 @@ Mostly string search-and-replace to enforce house style in terms of format."
          (replace-all "\\[<strong>Keywords</strong>:" "\n\n[**Keywords**:")
          (replace-all "\\[Keyword(s):" "\n\n[**Keywords**:")
        )
-       (replace-all ",”" "”,")
-       (replace-all ";”" "”;")
+          (replace-all ";”" "”;")
        (replace-all " “ " " “")
        (replace-all " \\?”" "?”")
        (replace-all " I Q " " IQ ")
@@ -1840,18 +1813,16 @@ Mostly string search-and-replace to enforce house style in terms of format."
          (markdown-remove-newlines-in-paragraphs) ; once all the hyphenation is dealt with, remove the hard-newlines which are common in PDF copy-pastes. These hard newlines are a problem because they break many string matches, and they make `langcheck` highlight every line beginning/ending in red as an error.
          )
 
-       (message "%s %s" begin end)
        )
-     (query-inflation-adjust)
-     (ispell) ; spellcheck
-     (message "Getting suggested links…")
-     (getLinkSuggestions "~/wiki/metadata/linkSuggestions.el")
-     (message "Checking grammar/language…")
-     (langtool-check)
-     (call-interactively #'langtool-correct-buffer) ; grammar
-     (message "Remember to collapse appendices, annotate links, add inflation-adjustments to all '$'/'₿'s, add margin notes, 'invert' images, and run `markdown-lint`")
-     nil
-     )))))
+    (query-inflation-adjust)
+    (if selected (ispell-region (point-min) (point-max)) (ispell))
+    (message "Getting suggested links…")
+    (getLinkSuggestions "~/wiki/metadata/linkSuggestions.el")
+    (when (and (fboundp 'langtool-check) (fboundp 'langtool-correct-buffer))
+      (message "Checking grammar/language…")
+      (langtool-check)
+      (call-interactively #'langtool-correct-buffer))
+    (message "Remember to collapse appendices, annotate links, add inflation-adjustments to all '$'/'₿'s, add margin notes, 'invert' images, and run `markdown-lint`")))
 
 (defun pdf-fix-spaced-words (begin end)
   "Query-collapse spaced-glyph-runs like “I n”, “W h e n”.
@@ -1876,11 +1847,23 @@ Keys during prompt: y = replace, n = skip, ! = replace rest, q = quit."
               (cl-case c
                 (?y (replace-match fixed t t))
                 (?n nil)
-                (?! (setq replace-all t)
-                    (replace-match fixed t t))
+                (?! (setq replace-all t))
                 (?q (throw 'done nil)))))
           (when replace-all
             (replace-match fixed t t)))))))
+
+(defun gwern-filter-text (program text)
+  "Run PROGRAM on TEXT.  Return nonblank stdout on success, else nil."
+  (condition-case err
+      (with-temp-buffer
+        (insert text)
+        (let ((status (call-process-region (point-min) (point-max)
+                                           program t '(t nil) nil)))
+          (if (and (eq status 0) (not (string-blank-p (buffer-string))))
+              (buffer-string)
+            (message "%s failed or returned no text (status %s)" program status)
+            nil)))
+    (file-error (message "%s" (error-message-string err)) nil)))
 
 (defun clean-pdf-text (&optional start end)
   "Clean PDF-ish text in buffer/region using `/static/build/clean-pdf.py`.
@@ -1897,66 +1880,34 @@ paragraph that contains lines ending with '-' is sent to the external
 The cleaned text replaces the original text in the buffer. All changes are
 grouped as a single, atomic operation for undo purposes.
 
-Note: This function assumes that `clean-pdf.py` is in Emacs's executable path."
+Requires `clean-pdf.py' on the executable search path."
   (interactive)
-  (unless (executable-find "clean-pdf.py")
-    (error "Error: Python `clean-pdf.py` script not found in path"))
-
-  (let* ((region-is-active (region-active-p))  ; simplified this check
-         (process-start (cond (start start)
-                            (region-is-active (region-beginning))
-                            (t (point-min))))
-         (process-end (cond (end end)
-                          (region-is-active (region-end))
-                          (t (point-max)))))
-
-    (atomic-change-group
-      (save-excursion
-        (let ((case-fold-search nil))  ; Make search case-sensitive
-          (goto-char process-start)
-          (while (and (< (point) process-end)
-                     (not (eobp)))
-            (let* ((current-point (point))
-                   (found-boundary (save-excursion
-                                   (search-forward "\n\n\n" process-end t)))
-                   (paragraph-end (if found-boundary
-                                    (match-beginning 0)
-                                    (min process-end (point-max))))
-                   (paragraph (when (and (< current-point paragraph-end)
-                                       (<= paragraph-end (point-max)))
-                              (buffer-substring-no-properties current-point paragraph-end)))
-                   (needs-cleaning (and paragraph
-                                      (not (string-empty-p paragraph))
-                                      (string-match-p "-\n" paragraph)
-                                      (not (string-match-p "—\n" paragraph))
-                                      (not (string-match-p "---\n" paragraph)))))
-
-              (when needs-cleaning
-                (let ((cleaned-paragraph
-                       (with-temp-buffer
-                         (insert paragraph)
-                         (condition-case err
-                             (progn
-                               (call-process-region (point-min) (point-max)
-                                                  "clean-pdf.py"
-                                                  t t nil)
-                               (buffer-string))
-                           (error
-                            (message "Error in clean-pdf.py: %s" (error-message-string err))
-                            paragraph)))))
-
-                  (unless (string= paragraph cleaned-paragraph)
-                    (when (and (<= current-point (point-max))
-                              (<= paragraph-end (point-max)))
-                      (delete-region current-point paragraph-end)
-                      (insert cleaned-paragraph)))))
-
-              (if found-boundary
-                  (goto-char (+ (match-end 0) 1))
-                (goto-char (min (1+ paragraph-end) (point-max))))))))
-
-    (message "PDF text cleaning completed for %s"
-             (if region-is-active "selected region" "entire buffer")))))
+  (let ((start (or start (and (use-region-p) (region-beginning)) (point-min)))
+        (end (or end (and (use-region-p) (region-end)) (point-max)))
+        spans)
+    (save-excursion
+      (save-restriction
+        (narrow-to-region start end)
+        (goto-char (point-min))
+        ;; Work backwards so replacements cannot invalidate later offsets.
+        (while (not (eobp))
+          (let ((beg (point)))
+            (if (search-forward "\n\n\n" nil t)
+                (push (cons beg (match-beginning 0)) spans)
+              (push (cons beg (point-max)) spans)
+              (goto-char (point-max)))))
+        (atomic-change-group
+          (dolist (span spans)
+            (let* ((beg (car span))
+                   (finish (cdr span))
+                   (text (buffer-substring-no-properties beg finish)))
+              (when (and (string-match-p "-\n" text)
+                         (not (string-match-p "—\n\\|---\n" text)))
+                (let ((cleaned (gwern-filter-text "clean-pdf.py" text)))
+                  (when (and cleaned (not (equal text cleaned)))
+                    (goto-char beg)
+                    (delete-region beg finish)
+                    (insert cleaned)))))))))))
 
 (defun query-inflation-adjust ()
   "Interactively inflation-adjust all dollar amounts in the buffer.
@@ -2038,8 +1989,8 @@ This is more convenient than accepting & quitting."
                      ; The point might be at the beginning or end of the URL, which might not have the expected face property.
                      ; To fix this issue, we check for the face property not only at the point but also at the previous and next characters.
                      ; This way, we ensure the function returns non-nil if the point is at the beginning or end of a URL.
-                     (get-text-property (1- (point)) 'face)
-                     (get-text-property (1+ (point)) 'face))))
+                     (unless (bobp) (get-text-property (1- (point)) 'face))
+                     (unless (eobp) (get-text-property (1+ (point)) 'face)))))
     (cl-some (lambda (face) (or (eq face 'markdown-url-face)
                                 (eq face 'html-attr-value-face)))
              faces)))
@@ -2109,43 +2060,29 @@ By setting a `skip-replacement` flag upon a `quit` signal, somehow it works?
 (defgroup markdown-newline-removal nil
   "Options for removing newlines within paragraphs in Markdown text."
   :group 'markdown)
-(defcustom markdown-excluded-chars (rx (any ?- ?\n ?\d ?# ?* ?> ?. ?? ?|))
+(defcustom markdown-excluded-chars (rx (any ?- ?\n "0-9" ?# ?* ?> ?. ?? ?|))
   "Characters to exclude when removing newlines within paragraphs in Markdown text."
   :type 'regexp
   :group 'markdown-newline-removal)
 (defun markdown-remove-newlines-in-paragraphs (&optional buffer use-region)
-  "Replace newlines with spaces within paragraphs of Markdown text in BUFFER.
-It then adds a newline between each sentence.
-
-If BUFFER is nil, use the current buffer. If USE-REGION is non-nil,
-operate on the current region instead of the entire buffer.
-This assumes you have already removed hyphenation (either by removing the
-hyphen+newline for line-breaking-only hyphens, or just the newline when the
-hyphen is in the original word regardless of line-breaking)."
-  (interactive "P")
+  "Join wrapped lines, then put each sentence on its own line in BUFFER.
+Use the current buffer by default.  With USE-REGION (prefix), restrict both
+passes to the selected text."
+  (interactive (list nil current-prefix-arg))
   (with-current-buffer (or buffer (current-buffer))
-    ;; Save the current point position and restore it after the operation
     (save-excursion
-      ;; Determine the search range based on the use-region argument
-      (let ((start (if use-region (region-beginning) (point-min)))
-            (end (if use-region (region-end) (point-max))))
-        ;; Move the point to the start of the search range
-        (goto-char start)
-        ;; Define the regex pattern using the excluded characters custom variable
-        (let* ((excluded-chars (replace-regexp-in-string "^\\[\\|\\]$" "" markdown-excluded-chars))
-               (pattern (concat "\\([^" excluded-chars "]\\)\\(\n\\)\\([^" excluded-chars "]\\)")))
-          ;; Search and replace newlines within paragraphs
-          (save-match-data
-            (while (re-search-forward pattern end t)
-              (replace-match "\\1 \\3" nil nil)))))
-      ;; Insert a newline at the end of each sentence
-      (save-excursion
+      (save-restriction
+        (when use-region (narrow-to-region (region-beginning) (region-end)))
         (goto-char (point-min))
-        (while (re-search-forward "\\([.!?]\\)\\([[:space:]]\\)" nil t)
-          (replace-match "\\1\n"))))
-
-    ;; Inform the user when the operation is complete
-    (message "Newlines removed within paragraphs.")))
+        (while (search-forward "\n" nil t)
+          (let ((left (char-before (1- (point))))
+                (right (char-after)))
+            (when (and left right
+                       (not (string-match-p markdown-excluded-chars (string left right))))
+              (replace-match " " t t))))
+        (goto-char (point-min))
+        (while (re-search-forward "\\([.!?]\\)[ \t]+" nil t)
+          (replace-match "\\1\n" t))))))
 
 (defvar markdown-rewrites '())
 (defun buffer-contains-substring (string)
@@ -2170,7 +2107,7 @@ and it will be updated based on any manually-added links."
           (load-file rewriteFile)
 
           (let ((begin (if (region-active-p) (region-beginning) (point-min)))
-                (end (if (region-active-p) (region-end) (point-max)))
+                (end (copy-marker (if (region-active-p) (region-end) (point-max)) t))
                 )
             (save-excursion
               (goto-char (point-min))
@@ -2185,59 +2122,60 @@ and it will be updated based on any manually-added links."
                         (query-replace-once original (concat "[" original "](" replacement ")") t begin end)
                         ))))))))
 
+(defun gwern-annotation-html (html)
+  "Clean up the generated HTML fragment without touching the Markdown."
+  (with-temp-buffer
+    (setq-local case-fold-search nil)
+    (insert html)
+    (replace-all "<p> " "<p>")
+    (replace-all " </p>" "</p>")
+    ;; Remove Pandoc's generated block IDs, leaving the tag intact.
+    (goto-char (point-min))
+    (while (re-search-forward "\\(<[[:alpha:]][^<>]*?\\) id=\"cb[0-9]+\"" nil t)
+      (replace-match "\\1" t))
+    ;; Only standalone image paragraphs get a figure wrapper.
+    (goto-char (point-min))
+    (while (re-search-forward "<p>\\(<img [^>]*>\\)</p>" nil t)
+      (replace-match "<figure>\\1</figure>" t))
+    (replace-all "’’" "’")
+    (replace-all "</a>’s" "’s</a>")
+    (replace-all "%3Csup%3Est%3C/sup%3E" "st")
+    (replace-all "%3Csup%3End%3C/sup%3E" "nd")
+    (replace-all "%3Csup%3Erd%3C/sup%3E" "rd")
+    (replace-all "<!-- -->" "")
+    (replace-all " ?class=\"id-not link-live\"" "")
+    (delete-trailing-whitespace)
+    (buffer-string)))
+
 (defun markdown-annotation-compile ()
-  "Turn Markdown buffer into HTML5 without newlines & escaped quotes.
-Suitable for a GTX  of annotated gwern.net links (`{me,full,half}.gtx`)."
+  "Format Markdown and append a cleaned HTML annotation for GTX."
   (interactive)
-  (call-interactively #'fmt)
-  (save-window-excursion
+  ;; Pin the rendered range across edits at either boundary of a selection.
+  (let ((beg (and (use-region-p) (region-beginning)))
+        (end (and (use-region-p) (copy-marker (region-end) t))))
+    (fmt)
+    (save-window-excursion
+      (message "Preprocessing and compiling into HTML…")
+      ;; The annotation helpers need OPENAI_API_KEY in the Emacs environment.
+      ;; Load it at runtime from private configuration, including for GUI Emacs.
+      (let* ((markdown-command "preprocess-annotation.sh")
+             (output (save-restriction
+                       (when beg (narrow-to-region beg end))
+                       (let ((mark-active nil)) (markdown))))
+             (html (gwern-annotation-html
+                    (with-current-buffer output
+                      (buffer-substring-no-properties (point-min) (point-max))))))
+        (when (string-blank-p html)
+          (user-error "Annotation renderer returned no HTML"))
+        (kill-new html)
+        (goto-char (point-max))
+        (insert "\n---\n")
+        (save-excursion (insert html))
+        (html-mode)
+        (my-frame-urgent-hint-set)
+        (ding)
+        (message "Done.")))))
 
-    (defvar $pos 1)
-    (message "Preprocessing and compiling into HTML…")
-    ; Pandoc converts the Markdown to HTML. Then the HTML goes through `preprocess-markdown` which runs additional typographic/formatting rewrites, and then runs through GenerateSimilar to provide a list of relevant annotations to curate as the 'see-also' section at the bottom of annotations (if they are approved).
-    ; NOTE: because `preprocess-markdown` is calling the OA API via the embedder, $OPENAI_API_KEY must be defined in the Emacs environment, either via `(setenv "OPENAI_API_KEY" "sk-xyz123456789")` or by putting it in `~/.bash_profile`. (Putting it in `.env` or `.bashrc` is not enough, because they won't apply to GUI/X Emacs)
-    (let ((markdown-command "preprocess-annotation.sh")) ;  (visible-bell nil)
-      (markdown-kill-ring-save)
-
-      (setq $pos (point-max))
-      (goto-char $pos)
-      (insert "\n---\n")
-      (yank)
-      (goto-char $pos)
-
-      ; (replace-all "\n" " ")
-      (let ( ; (begin (if (region-active-p) (region-beginning) (+ $pos 1)))
-             ; (end (if (region-active-p) (region-end) (point-max)))
-            )
-      (replace-all "<p> " "<p>")
-      (replace-all " </p>" "</p>")
-      ; (replace-all "</p> <p>" "</p>\n<p>")
-      ; (replace-all "</p><p>" "</p>\n<p>")
-      (replace-all " id=\"cb1\">" "") ; the Pandoc syntax-highlighting IDs cause ID clashes when substituted into pages, so delete all
-      (replace-all " id=\"cb2\">" "")
-      (replace-all " id=\"cb3\">" "")
-      (replace-all " id=\"cb4\">" "")
-      (replace-all "<p><img " "<figure><img ")
-      ; (replace-all "\" /></p>" "\" /></figure>")
-      (replace-all "’’" "’")
-      (replace-all "</a>’s" "’s</a>")
-      (replace-all "%3Csup%3Est%3C/sup%3E" "th")
-      (replace-all "%3Csup%3End%3C/sup%3E" "nd")
-      (replace-all "%3Csup%3Erd%3C/sup%3E" "rd")
-      (replace-all "<!-- -->" "")
-      ; unnecessary in annotations for WP links because they will be regenerated by the single-source-of-truth:
-      (replace-all " class=\"id-not link-live\"" "")
-      (replace-all "class=\"id-not link-live\"" "")
-      (delete-trailing-whitespace)
-      (forward-line)
-      (html-mode)
-      (my-frame-urgent-hint-set) ; XMonad is set to use XMonad.Hooks.UrgencyHook.withUrgencyHook’s FocusHook to yank focus to X11 frames with urgent hint set
-      (ding)
-      (message "Done.")
-      )
-      )
-    )
-  )
 (add-hook 'markdown-mode-hook
           (lambda ()
             (define-key markdown-mode-map "\C-c\ w" 'markdown-annotation-compile)))
@@ -2248,41 +2186,17 @@ Suitable for a GTX  of annotated gwern.net links (`{me,full,half}.gtx`)."
 
 ; for the `foo` buffer I do most of my annotation work in, on the first copy-paste of a block of text, detect if it has any paragraph breaks (ie. double newlines), and if it does not, then automatically run paragraphizer.py on it to try to break it up into logical paragraphs.
 (defun markdown-paragraphize ()
-  "Automatically paragraphize single-paragraph abstracts.
-Intended for Markdown mode with double-newlines for newlines;
-may malfunction if run on other formats like HTML
-\(where `</p><p>` pairs can come in many forms, not to mention other block elements like blockquotes\)."
+  "Split a single-paragraph abstract if the helper returns plausible text."
   (interactive)
-  (delete-trailing-whitespace)
-  (let ((double-newline-found nil))
-    (save-excursion
-      (goto-char (point-min))
-      (unless (search-forward-regexp "\n\n" nil t)
-        (message "Paragraphizing abstract…")
-        (let* ((paragraphizer-path (executable-find "paragraphizer.py"))
-               (original-text (buffer-substring-no-properties (point-min) (point-max)))
-               (original-length (length original-text)))
-          (if paragraphizer-path
-              (progn
-                ; NOTE: we do *not* want to capture stderr output
-                (call-process-region (point-min) (point-max) paragraphizer-path t (list t nil) nil)
-                (let* ((new-length (- (point-max) (point-min)))
-                       (has-double-newline (save-excursion
-                                             (goto-char (point-min))
-                                             (search-forward-regexp "\n\n" nil t))))
-                  (if (and (>= new-length original-length)
-                           has-double-newline)
-                      (progn
-                        (setq double-newline-found t)
-                        (message "Paragraphizing abstract done. New text is valid (%d chars, has paragraphs)." new-length))
-                    (progn
-                      (delete-region (point-min) (point-max))
-                      (insert original-text)
-                      (message "Paragraphizing skipped: new text invalid [char-length change: %d → %d, has \\n\\n: %s]."
-                               original-length new-length (if has-double-newline "True" "False"))))))
-            (error "Error: Python `paragraphizer.py` script not found in path")))))
-    (when double-newline-found
-      (goto-char (point-max)))))
+  (let ((original (buffer-substring-no-properties (point-min) (point-max))))
+    (unless (string-match-p "\n\n" original)
+      (let ((result (gwern-filter-text "paragraphizer.py" original)))
+        (when (and result
+                   (>= (length result) (length original))
+                   (string-match-p "\n\n" (string-trim result)))
+          (atomic-change-group
+            (delete-region (point-min) (point-max))
+            (insert result)))))))
 (defun markdown-paragraphize-hook ()
   "Hook function for `markdown-paragraphize`."
   (when (and (equal (buffer-name) "foo")
@@ -2822,19 +2736,45 @@ only looks at the title, author, date, & abstract fields of each record."
                                         ;flycheck mode: meant for code errors, but useful for prose linting & Markdown syntax checking as well
                                         ;Supported languages: <https://www.flycheck.org/en/latest/languages.html#flycheck-languages>
                                         ;Currently used CLI: 'hlint'/'ghc' for Haskell; 'tidy' for HTML, 'flake8' (`apt-get install python-flake8`) for Python; 'jshint' (`npm install --prefix ~/src/ jshint`, configured in ~/.jshintrc) for JavaScript
+(defun my/flycheck-disable-for-gtx-files ()
+  "Disable flycheck for files ending with '.gtx' due to filesize/length."
+  (let ((filename (buffer-file-name)))
+    (when (and filename (string-match "\\.gtx\\'" filename))
+      (flycheck-mode -1))))
+
 (when (require 'flycheck nil 'noerror)
   (eval-when-compile (require 'flycheck nil 'noerror))
-  (require 'flycheck)
-  (defun my/flycheck-disable-for-gtx-files ()
-    "Disable flycheck for files ending with '.gtx' due to filesize/length."
-    (let ((filename (buffer-file-name)))
-      (when (and filename (string-match "\\.gtx\\'" filename))
-        (flycheck-mode -1))))
   (add-hook 'after-init-hook #'global-flycheck-mode)
   (add-hook 'flycheck-before-syntax-check-hook #'my/flycheck-disable-for-gtx-files)
   )
 
 ; 'langtool': a Java tool for grammar checking: <https://github.com/mhayashi1120/Emacs-langtool> <https://languagetool.org/dev>
+(defvar langtool-user-arguments)
+(defvar gwern-langtool-disabled-file (expand-file-name "~/wiki/static/build/languagetool-disabled.txt")
+  "File of LanguageTool rule IDs (and 'CATEGORY: ID' lines) to disable.")
+(defvar gwern-langtool-fallback-disabled "EN_QUOTES,MULTIPLICATION_SIGN,WORD_CONTAINS_UNDERSCORE,ET_AL,SENTENCE_WHITESPACE,DASH_RULE,MORFOLOGIK_RULE_EN_US,EN_UNPAIRED_BRACKETS,WHITESPACE_RULE,UNIT_SPACE,TR"
+  "Rules to disable if `gwern-langtool-disabled-file' is missing.")
+(defun gwern-langtool-read-disabled ()
+  "Return (RULES . CATEGORIES) as comma-separated strings from `gwern-langtool-disabled-file'."
+  (let (rules cats)
+    (with-temp-buffer
+      (insert-file-contents gwern-langtool-disabled-file)
+      (dolist (line (split-string (buffer-string) "\n"))
+        (let ((l (string-trim (replace-regexp-in-string "#.*" "" line))))
+          (cond ((string-empty-p l))
+                ((string-prefix-p "CATEGORY:" l) (push (string-trim (substring l (length "CATEGORY:"))) cats))
+                (t (push l rules))))))
+    (cons (mapconcat #'identity (nreverse rules) ",")
+          (mapconcat #'identity (nreverse cats) ","))))
+(defun gwern-langtool-refresh-arguments (&rest _)
+  "Set `langtool-user-arguments' from `gwern-langtool-disabled-file'."
+  (setq langtool-user-arguments
+        (if (file-readable-p gwern-langtool-disabled-file)
+            (let ((d (gwern-langtool-read-disabled)))
+              (append (list "-b" "--line-by-line" "--disable" (car d))
+                      (unless (string-empty-p (cdr d)) (list "--disablecategories" (cdr d)))))
+          (list "-b" "--line-by-line" "--disable" gwern-langtool-fallback-disabled))))
+
 (when (require 'langtool nil 'noerror)
   (eval-when-compile (require 'langtool nil 'noerror))
   (setq langtool-language-tool-jar "~/bin/bin/LanguageTool-6.6/languagetool-commandline.jar")
@@ -2844,31 +2784,6 @@ only looks at the title, author, date, & abstract fields of each record."
                                         ; to disable specific rules.
                                         ; The ban list lives in `gwern-langtool-disabled-file` (one rule ID per line, '#' comments, 'CATEGORY: X' lines for whole
                                         ; categories), shared with batch scripts; it is re-read before every check, so adding a rule there takes effect immediately.
-  (require 'subr-x)
-  (defvar gwern-langtool-disabled-file (expand-file-name "~/wiki/static/build/languagetool-disabled.txt")
-    "File of LanguageTool rule IDs (and 'CATEGORY: ID' lines) to disable.")
-  (defvar gwern-langtool-fallback-disabled "EN_QUOTES,MULTIPLICATION_SIGN,WORD_CONTAINS_UNDERSCORE,ET_AL,SENTENCE_WHITESPACE,DASH_RULE,MORFOLOGIK_RULE_EN_US,EN_UNPAIRED_BRACKETS,WHITESPACE_RULE,UNIT_SPACE,TR"
-    "Rules to disable if `gwern-langtool-disabled-file' is missing.")
-  (defun gwern-langtool-read-disabled ()
-    "Return (RULES . CATEGORIES) as comma-separated strings from `gwern-langtool-disabled-file'."
-    (let (rules cats)
-      (with-temp-buffer
-        (insert-file-contents gwern-langtool-disabled-file)
-        (dolist (line (split-string (buffer-string) "\n"))
-          (let ((l (string-trim (replace-regexp-in-string "#.*" "" line))))
-            (cond ((string-empty-p l))
-                  ((string-prefix-p "CATEGORY:" l) (push (string-trim (substring l (length "CATEGORY:"))) cats))
-                  (t (push l rules))))))
-      (cons (mapconcat #'identity (nreverse rules) ",")
-            (mapconcat #'identity (nreverse cats) ","))))
-  (defun gwern-langtool-refresh-arguments (&rest _)
-    "Set `langtool-user-arguments' from `gwern-langtool-disabled-file'."
-    (setq langtool-user-arguments
-          (if (file-readable-p gwern-langtool-disabled-file)
-              (let ((d (gwern-langtool-read-disabled)))
-                (append (list "-b" "--line-by-line" "--disable" (car d))
-                        (unless (string-empty-p (cdr d)) (list "--disablecategories" (cdr d)))))
-            (list "-b" "--line-by-line" "--disable" gwern-langtool-fallback-disabled))))
   (gwern-langtool-refresh-arguments)
   (advice-add 'langtool-check :before #'gwern-langtool-refresh-arguments)
 )
