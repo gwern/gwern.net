@@ -25,7 +25,7 @@ set -e
 if [ ! -f "$1" ] || [ ! -s "$1" ]; then red "l25: '$1' is not a file or is empty‽" && exit 1; fi
 
 # Check for required dependencies upfront
-for cmd in firefox chromium exiftool fold rsync curl git compressPDF cloudflare-expire png2JPGQualityCheck convert locate pdfinfo sha256sum ssh xz; do
+for cmd in firefox chromium exiftool fold rsync curl git compressPDF cloudflare-expire png2JPGQualityCheck convert locate pdfinfo sha256sum ssh xz rg; do
     command -v "$cmd" >/dev/null 2>&1 || { missing="${missing:+$missing, }$cmd"; }
 done
 [ -n "$missing" ] && { red "Missing required tools: $missing"; exit 2; }
@@ -115,12 +115,12 @@ _upload() {
   ## Check whether there are any files with the same extension as the upload candidate; if not, it is likely erroneous in some way and we bail out to the user:
   ## TODO: allow an override `--force` option: in the case of large-files, we have no easy way to 'manually' add files, we're supposed to always go through `upload.sh`.
   EXT="${FILENAME##*.}"
-  ext_lower=$(echo "$EXT" | tr '[:upper:]' '[:lower:]')
-  ALLOWED_EXTENSIONS=$(find ~/wiki/ -type f -not -path '*/metadata/annotation/*' -not -path '*/.git/*' -printf '%f\n' \
-                    | awk --field-separator '.' 'NF>1 {print $NF}' \
-                    | sort --ignore-case --unique | tr '[:upper:]' '[:lower:]')
-
-  if ! echo "$ALLOWED_EXTENSIONS" | grep --word-regexp --quiet "$ext_lower"; then
+  # A single example is enough. Prune entire trees instead of filtering their
+  # contents, and treat glob characters in the extension literally.
+  local ext_pattern
+  ext_pattern=$(printf '%s' "$EXT" | sed -E 's/[][?*\\]/\\&/g')
+  if [[ -z $EXT || -z $(find "$HOME/wiki/" -type d \( -name .git -o -path '*/metadata/annotation' \) -prune \
+                           -o -type f -iname "*.$ext_pattern" -printf 1 -quit) ]]; then
     red "Error: Unsupported file extension '.$EXT' in file '$FILENAME'?"
     bold "This extension has never been used before. Please manually add it, to verify that this is a new but valid extension."
     exit 3
@@ -151,37 +151,43 @@ _upload() {
 
   # Attempt to make filename globally unique, due to repetition of surnames.
   #
-  # eg. I go to do `upload 2023-liu-2.pdf economics`, and it turns out `/doc/psychology/2023-liu-2.pdf` already exists...
-  # as do `/doc/biology/2023-liu-3.pdf` and `/doc/technology/2023-liu-4.pdf`. (Liu is an *extremely* common Asian surname.)
-  # So this function will try to loop over numeric suffixes 1–9 to rename it to the first workable filename, in this case, `2023-liu-5.pdf`.
+  # eg. I go to do `upload 2023-liu.pdf economics`, and it turns out `/doc/psychology/2023-liu.pdf` already exists...
+  # as do `/doc/biology/2023-liu-2.pdf`, `/doc/biology/2023-liu-3.pdf` and `/doc/technology/2023-liu-4.pdf`. (Liu is an *extremely* common Asian surname.)
+  # So this function will try to loop over numeric suffixes 2–99 to rename it to the first workable filename, in this case, `2023-liu-5.pdf`.
   function rename_file() {
-    local filename="$1"
-    local base_name extension new_filename new_file_path
+    local filename="$1" leaf="${1##*/}" pattern path new_filename i
+    local -a matches
+    local -A taken=()
 
-    base_name="${filename%.*}"
-    extension="${filename##*.}"
+    # One fresh walk for the original and all numbered alternatives, even for
+    # common surnames. Quote the filename before adding our own glob syntax.
+    pattern=$(printf '%s' "$leaf" | sed -E 's/[][?*!,{}\\]/\\&/g')
+    mapfile -d '' -t matches < <(
+      _gwern_files --null -g "$pattern" -g "${pattern%.*}-[0-9]*.${pattern##*.}" -- "$HOME/wiki/" || [[ $? == 1 ]]
+    )
+    wait "$!" || { red "Could not check for duplicate filenames."; return 5; }
 
-    new_file_path=$(find ~/wiki/ -type f -name "$(basename "$filename")" -print -quit)
-
-    # if filename already exists, try to rename it
-    if [[ -n "$new_file_path" ]]; then
-      for ((i=2; i<=100; i++)); do
-        if [[ $i -eq 100 ]]; then
-            red "Failed to find unique filename after 100 attempts."
-            return 5
-        fi
-
-        new_filename="$(echo ${base_name}-${i}.${extension})"
-        # avoid spurious collisions with temporary/working files in the infrastructure repo or the scratch directory:
-        new_file_path=$(find ~/wiki/ -type f ! -path "$HOME/wiki/static/*" ! -path "$HOME/wiki/doc/www/*" -name "$new_filename" -print -quit)
-
-        if [[ -z "$new_file_path" ]]; then
-          mv "$filename" "$new_filename"
+    for path in "${matches[@]}"; do
+      # Only numbered alternatives may ignore infrastructure and temporary files.
+      if [[ ${path##*/} != "$leaf" && ( $path == "$HOME/wiki/static/"* || $path == "$HOME/wiki/doc/www/"* ) ]]; then
+        continue
+      fi
+      taken["${path##*/}"]=1
+    done
+    if [[ ${taken[$leaf]+yes} ]]; then
+      for ((i=2; i<100; i++)); do
+        new_filename="${filename%.*}-$i.${filename##*.}"
+        if [[ ! ${taken[${new_filename##*/}]+yes} && ! -e $new_filename && ! -L $new_filename ]]; then
+          mv -- "$filename" "$new_filename"
           bold "File '$filename' has been renamed to '$new_filename'"
           filename="$new_filename"
           break
         fi
       done
+      if (( i == 100 )); then
+        red "Failed to find unique filename after 100 attempts."
+        return 5
+      fi
     fi
 
     # if filename after possible renaming does not exist, that means we're using a new filename
@@ -213,7 +219,7 @@ _upload() {
 
   if (( $# == 1 )) || [[ "$2" == "" ]]; then
       # convenience function: timestamps are useful for files, but it's annoying to manually add the date. We can't assume that a regular file was created 'today' because it is usually a historical paper or something, but temporary files are almost always just-created, and even if not, it's useful to know *when* it was uploaded.
-      if ! [[ "$FILENAME" =~ ^20[1-9][0-9]-[0-9][0-9]-[0-9][0-9] ]]; then
+      if ! [[ "${FILENAME##*/}" =~ ^20[1-9][0-9]-[0-9][0-9]-[0-9][0-9] ]]; then
           DIRNAME=$(dirname "$FILENAME")  # Extract the directory path
           BASENAME=$(basename "$FILENAME")  # Extract the filename
           TIMESTAMPED="$(date '+%F')-$BASENAME"  # Prefix the filename with the timestamp
