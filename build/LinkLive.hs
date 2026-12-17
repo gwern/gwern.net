@@ -35,24 +35,25 @@ automatically generate a live-link test-case appended to /lorem for manual revie
 For an independent JS NPM library implementation, see <https://github.com/Stvad/link-summoner>.
 -}
 
-{-# LANGUAGE OverloadedStrings #-}
-module LinkLive (linkLive, linkLiveP, wikipediaLiveP, linkLiveString, alreadyLive, linkLiveTest, linkLiveTestHeaders, urlLive, linkLivePrioritize) where
+{-# LANGUAGE LambdaCase, OverloadedStrings #-}
+module LinkLive (linkLive, linkLiveP, wikipediaLiveP, linkLiveString, alreadyLive, linkLiveTest, linkLiveTestHeaders, linkLiveTestHeadersBad, linkLiveHeadersTest, urlLive, linkLivePrioritize) where
 
 import Numeric.Natural (Natural)
-import Control.Monad (forM_, when, unless)
-import Data.Char (toLower)
-import Data.List (isInfixOf, sort)
+import Control.Concurrent.Async (mapConcurrently)
+import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
+import Control.Exception (bracket_)
+import Control.Monad (forM_, unless)
+import Data.List (sort)
 import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (fromListWith, toList, map, keys)
-import qualified Data.Text as T (append, isInfixOf, isPrefixOf, Text)
+import qualified Data.Text as T (append, breakOn, breakOnEnd, drop, dropWhile, intercalate, isInfixOf, isPrefixOf, lines, replace, splitOn, strip, take, takeWhile, toLower, words, Text)
 import Data.Text.IO as TIO (appendFile, readFile)
 import Text.Pandoc (Inline(Link), nullAttr)
-import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import System.Exit (ExitCode(ExitFailure))
+import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 
 import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
-import Utils (tshow, runShell, addClass, hasClass, host, intersectOrd, anySuffixT, printRed, anyInfixT, ensure, isURL)
+import Utils (tshow, runShell, addClass, hasClass, host, intersectOrd, anySuffixT, outputText, printGreen, printRed, printRed', anyInfixT, ensure, isURL)
 import qualified Config.LinkLive as C
 import qualified Config.Misc as CM (userAgent)
 
@@ -141,16 +142,115 @@ linkLiveTest = filter (\(u, bool) -> bool /=
           overlap C.goodLinks C.badLinks
           ]
 
--- check the live test-cases with curl for `X-Frame` HTTPS headers; the presence of these guarantees liveness no longer works and they need to be updated.
+-- What fetching a 'good' link says about whether it still works as a live popup:
+data LiveStatus = Live
+                | Blocked T.Text -- the page loaded, and its headers forbid framing by Gwern.net: the domain should be moved to the bad lists
+                | Broken T.Text  -- the URL is gone (no such domain, 404, redirected to a homepage…): says nothing about the rest of the domain, but the test-case must be replaced (or the domain dropped, if it is dead)
+                | Unknown T.Text -- we were not served the page (bot-blocking, timeouts, server errors, TLS problems), so its headers tell us nothing: needs a manual check in a browser
+                deriving (Eq, Show)
+
+-- Download all the live test-cases to check that they still exist & can still be framed, and print a report by category.
 linkLiveTestHeaders :: IO ()
-linkLiveTestHeaders = forM_ C.goodLinks
-  (\u -> do (status,_,bs) <- runShell "curl" ["--max-filesize", "100000000", "--compressed", "--insecure", "--user-agent", CM.userAgent, "--location", "--silent", "--head", u]
-            case status of
-                ExitFailure _ -> printRed "Error: curl download failed on URL " >> print (u <> " : " <> tshow status <> " : " <> tshow bs)
-                _ -> do let s = map toLower $ U.toString bs
-                        when ("x-frame" `isInfixOf` s && not ("x-archive-orig-x-frame-options" `isInfixOf` s) || "frame-ancestors" `isInfixOf` s) $ -- IA preserves the original FRAME for completeness, but it doesn't count for breaking live links, so we need to avoid false positives from string-matching on it
-                          printRed u >> print (" : X-FRAME option detected on URL : " ++ show bs)
-  )
+linkLiveTestHeaders = do
+  results <- linkLiveFetchAll C.goodLinks
+  let report describe select = do
+        let hits = [ (u, reason) | (u, status) <- results, Just reason <- [select status] ]
+        unless (null hits) $ do
+          printRed (tshow (length hits) <> " " <> describe)
+          forM_ hits $ \(u, reason) -> printRed' (u <> " ") reason
+  report "link(s) could not be checked automatically; check by hand in a browser:" (\case { Unknown r -> Just r; _ -> Nothing })
+  report "link(s) are broken; replace the test-case, or blacklist the domain if it is dead:" (\case { Broken r -> Just r; _ -> Nothing })
+  report "link(s) now forbid framing; move the domain to `badDomainsSimple` & the link to `badLinks`:" (\case { Blocked r -> Just r; _ -> Nothing })
+  printGreen (tshow (length (filter ((== Live) . snd) results)) <> " of " <> tshow (length results) <> " live links verified.")
+
+-- The reverse check: which blacklisted links have since become frameable (over HTTPS, even if blacklisted as HTTP)?
+-- WARNING: these are only candidates, to be looked at in a popup before moving any to the good lists: headers cannot show that a page is blank without JS, is covered by a cookie dialog, or that a dead domain has come back as a casino.
+linkLiveTestHeadersBad :: IO ()
+linkLiveTestHeadersBad = do
+  results <- linkLiveFetchAll (map (T.replace "http://" "https://") C.badLinks)
+  printGreen "Blacklisted links whose headers now allow framing; review by hand:"
+  forM_ [ u | (u, Live) <- results ] printGreen
+
+linkLiveFetchAll :: [T.Text] -> IO [(T.Text, LiveStatus)]
+linkLiveFetchAll urls = do
+  slots <- newQSem 20 -- most of the time is spent waiting on a few slow or dead servers
+  mapConcurrently (\u -> bracket_ (waitQSem slots) (signalQSem slots) $ (,) u <$> linkLiveFetch u) urls
+
+-- NOTE: a GET rather than a HEAD, because some servers reject HEAD or answer it with different headers; and no `--insecure`, because a browser will not load a bad certificate in a frame either.
+linkLiveFetch :: T.Text -> IO LiveStatus
+linkLiveFetch u = do
+  (status,err,out) <- runShell "curl" ["--max-filesize", "100000000", "--max-time", "60", "--compressed", "--user-agent", CM.userAgent, "--location", "--silent", "--show-error"
+                                      , "--output", "/dev/null", "--dump-header", "-", "--write-out", "\n\n%{url_effective}", u]
+  return $ case status of
+    ExitFailure 6 -> Broken "domain does not resolve"
+    ExitFailure n -> Unknown ("curl error " <> tshow n <> ": " <> T.takeWhile (/= '\n') (outputText err))
+    ExitSuccess   -> let (headers, final) = T.breakOnEnd "\n\n" (T.replace "\r" "" (outputText out))
+                     in liveStatus u final headers
+
+-- Classify a fetched URL, given the final URL after redirects, and the headers of every response on the way there.
+liveStatus :: T.Text -> T.Text -> T.Text -> LiveStatus
+liveStatus u final dump
+  | any ((== "cf-mitigated") . fst) headers            = Unknown ("HTTP " <> code <> ", Cloudflare challenge")
+  | code `elem` ["404", "410"]                         = Broken ("HTTP " <> code <> redirected)
+  | not ("2" `T.isPrefixOf` code)                      = Unknown ("HTTP " <> code <> redirected)
+  | isRoot final && not (isRoot u)                     = Broken ("redirects to homepage " <> final)
+  | otherwise                                          = maybe Live (\reason -> Blocked (reason <> redirected)) (frameBlocked headers)
+  where (code, headers) = finalResponse dump
+        redirected = if host final == host u then "" else " (redirects to " <> final <> ")"
+        isRoot x = T.dropWhile (/= '/') (T.drop 3 (snd (T.breakOn "://" x))) `elem` ["", "/"]
+
+-- The status code & headers (lower-cased names) of the last response in a `curl --location --dump-header`: the browser only applies the framing rules of the page it ends up on, not of the redirects before it.
+finalResponse :: T.Text -> (T.Text, [(T.Text, T.Text)])
+finalResponse dump = case reverse (filter ("HTTP/" `T.isPrefixOf`) (map T.strip (T.splitOn "\n\n" (T.replace "\r" "" dump)))) of
+  []           -> ("", [])
+  (response:_) -> case T.lines response of
+    []             -> ("", [])
+    (status:lines') -> ( T.take 3 (T.strip (T.dropWhile (/= ' ') status))
+                       , map (\l -> let (k,v) = T.breakOn ":" l in (T.toLower (T.strip k), T.strip (T.drop 1 v))) lines')
+
+-- Why a browser would refuse to show a page with these headers in a frame on <https://gwern.net>, if it would. This follows the standards, because merely looking for the header names gives many false positives:
+-- - an enforced CSP `frame-ancestors` overrides any `X-Frame-Options`, and may well allow us (eg. `frame-ancestors *`); if there are several policies, all must allow us <https://www.w3.org/TR/CSP3/#directive-frame-ancestors>
+-- - `Content-Security-Policy-Report-Only` blocks nothing (eg. Wikipedia)
+-- - an invalid `X-Frame-Options` (eg. `ALLOWALL`) is ignored, unless it is mixed with other values <https://html.spec.whatwg.org/multipage/document-lifecycle.html#the-x-frame-options-header>
+-- - other headers which merely contain the name do not count (eg. the Internet Archive's `X-Archive-Orig-X-Frame-Options`)
+frameBlocked :: [(T.Text, T.Text)] -> Maybe T.Text
+frameBlocked headers
+  | not (null ancestors) = if all (any allowsUs) ancestors then Nothing
+                           else Just ("CSP frame-ancestors " <> T.intercalate " | " (map (T.take 100 . T.intercalate " ") ancestors))
+  | any (`elem` ["deny", "sameorigin"]) xframe || ("allowall" `elem` xframe && any (/= "allowall") xframe)
+                         = Just ("X-Frame-Options " <> T.intercalate ", " xframe)
+  | otherwise            = Nothing
+  where values name = [ T.toLower (T.strip v) | (k, vs) <- headers, k == name, v <- T.splitOn "," vs ]
+        xframe      = values "x-frame-options"
+        ancestors   = [ sources | policy <- values "content-security-policy"
+                                , sources <- take 1 [ rest | ("frame-ancestors":rest) <- map T.words (T.splitOn ";" policy) ] ] -- duplicates within a policy are ignored
+        allowsUs    = (`elem` ["*", "http:", "https:", "http://*", "https://*", "gwern.net", "http://gwern.net", "https://gwern.net"])
+
+-- Unit-tests of the header rules: (description, intended, actual) of each failure.
+linkLiveHeadersTest :: [(T.Text, LiveStatus, LiveStatus)]
+linkLiveHeadersTest = [ (name, want, got) | (name, final, dump, want) <- cases, let got = liveStatus page final dump, got /= want ]
+  where
+    page = "https://example.com/page"
+    ok hs = T.intercalate "\r\n" ("HTTP/2 200 " : hs) <> "\r\n\r\n"
+    cases =
+      [ ("no headers",               page, ok [], Live)
+      , ("XFO",                      page, ok ["X-Frame-Options: SAMEORIGIN"], Blocked "X-Frame-Options sameorigin")
+      , ("XFO invalid",              page, ok ["x-frame-options: ALLOWALL"], Live)
+      , ("XFO conflicting",          page, ok ["x-frame-options: ALLOWALL", "x-frame-options: DENY"], Blocked "X-Frame-Options allowall, deny")
+      , ("archived XFO",             page, ok ["x-archive-orig-x-frame-options: DENY"], Live)
+      , ("CSP without ancestors",    page, ok ["content-security-policy: default-src 'self'; frame-src 'none'"], Live)
+      , ("CSP self",                 page, ok ["content-security-policy: default-src *; frame-ancestors 'self' https://a.com;"], Blocked "CSP frame-ancestors 'self' https://a.com")
+      , ("CSP overrides XFO",        page, ok ["content-security-policy: frame-ancestors *;", "x-frame-options: DENY"], Live)
+      , ("CSP report-only",          page, ok ["content-security-policy-report-only: frame-ancestors 'self'"], Live)
+      , ("CSP: all must allow",      page, ok ["content-security-policy: frame-ancestors *", "content-security-policy: frame-ancestors 'none'"], Blocked "CSP frame-ancestors * | 'none'")
+      , ("only final response",      page, "HTTP/2 301 \r\nx-frame-options: DENY\r\n\r\n" <> ok [], Live)
+      , ("early hints",              page, "HTTP/2 103 \r\nlink: <https://a.com>\r\n\r\n" <> ok ["x-frame-options: DENY"], Blocked "X-Frame-Options deny")
+      , ("blocked after redirect",   "https://b.com/page", ok ["x-frame-options: DENY"], Blocked "X-Frame-Options deny (redirects to https://b.com/page)")
+      , ("challenge",                page, "HTTP/2 403 \r\ncf-mitigated: challenge\r\nx-frame-options: SAMEORIGIN\r\n\r\n", Unknown "HTTP 403, Cloudflare challenge")
+      , ("server error",             page, "HTTP/1.1 502 Bad Gateway\r\nx-frame-options: SAMEORIGIN\r\n\r\n", Unknown "HTTP 502")
+      , ("404",                      page, "HTTP/2 404 \r\n\r\n", Broken "HTTP 404")
+      , ("redirected to homepage",   "https://example.com/", ok [], Broken "redirects to homepage https://example.com/")
+      ]
 
 linkLiveTestUnits :: [(T.Text,Bool)]
 linkLiveTestUnits = map (\u -> (u,True)) good ++

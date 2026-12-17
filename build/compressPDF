@@ -6,21 +6,47 @@
 # Date: 2021-01-01
 # When:  Time-stamp: "2025-03-28 18:24:39 gwern"
 # License: CC-0
+#
+# Usage: compressPDF [FILE...]
+# With no arguments, compresses every PDF in the current directory (like `compressJPG`/`compressPNG`).
+# Exit status: 0 if every PDF was compressed or deliberately left alone; otherwise, that of the last failure.
 
 set -e
+
+# Any number of files but 1: run this script on each in turn, so that one bad PDF does not stop the rest.
+if (( $# != 1 )); then
+    args=("$@")
+    if (( ${#args[@]} == 0 )); then
+        mapfile -t args < <(find . -maxdepth 1 -type f -iname "*.pdf" | sort --version-sort)
+        if (( ${#args[@]} == 0 )); then echo "Error: no arguments, and no PDFs in the current directory." >&2; exit 1; fi
+        echo "Attempting to use implied arguments: ${args[*]}"
+    fi
+    FAILED=0
+    for FILE in "${args[@]}"; do
+        "$BASH" -- "${BASH_SOURCE[0]}" "$FILE" || { FAILED=$?; echo "Error: failed on $FILE (exit $FAILED)" >&2; }
+    done
+    exit "$FAILED"
+fi
+if [ ! -f "$1" ]; then echo "Error: file does not exist: '$1'" >&2; exit 1; fi
 
 # 0. Skip digitally-signed PDFs entirely (eg. Docusign/Adobe Sign): any rewrite by ocrmypdf/Ghostscript/exiftool invalidates the embedded signature.
 # A real signature always has an uncompressed `/ByteRange` entry; `pdfsig` (Poppler) is a second opinion which also catches oddly-serialized ones.
 # Empty, not-yet-signed signature form fields do not count.
 is_signed_pdf () {
-    if grep --text --quiet --fixed-strings -e '/ByteRange' -- "$1"; then return 0; fi
+    local BYTERANGE=0
+    if grep --text --quiet --fixed-strings -e '/ByteRange' -- "$1"; then BYTERANGE=1; fi
     if command -v pdfsig > /dev/null; then
         local SIGS FIELDS UNSIGNED
-        SIGS=$(pdfsig -nocert "$1" 2> /dev/null || true)
+        SIGS=$(pdfsig -nocert "$1" 2>&1 || true)
         FIELDS=$(echo "$SIGS"   | grep --count '^Signature #' || true)
         UNSIGNED=$(echo "$SIGS" | grep --count 'is not signed' || true)
         if (( FIELDS > UNSIGNED )); then return 0; fi
+        # A `/ByteRange` with no signature according to `pdfsig` is an Adobe 'usage rights' signature (`/Perms /UR3`, 'Reader-enabled' PDFs),
+        # which signs nothing a reader cares about; only trust that when `pdfsig` positively reports there are no signatures:
+        if (( BYTERANGE == 1 )) && echo "$SIGS" | grep --quiet --fixed-strings 'does not contain any signatures' \
+                && grep --text --quiet --extended-regexp -e '/UR3? *(<<|[0-9]+ +[0-9]+ +R)' -- "$1"; then return 1; fi
     fi
+    if (( BYTERANGE == 1 )); then return 0; fi
     return 1
 }
 if is_signed_pdf "$1"; then
@@ -65,7 +91,10 @@ if (( SMALL < 4096 )); then
     exit 1
 fi
 
-if (( $(echo "$RATIO > 1.5" | bc --mathlib) ));
+# Replace the original if the compressed version is ≥1.5× smaller, *or* if it saves ≥10MB outright:
+# on a very large scan (eg. a 265MB, 4,000-page court file → 187MB), a ratio below 1.5× is still a large absolute saving in hosting & bandwidth.
+MIN_BYTES_SAVED=10000000
+if (( $(echo "$RATIO > 1.5" | bc --mathlib) )) || (( ORIGINAL - SMALL >= MIN_BYTES_SAVED ));
 then
     # overwrite original with compressed
     exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || true # copy over all the metadata that ocrmypdf/Ghostscript erases by default: <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>

@@ -142,6 +142,8 @@ import Data.ByteString.Char8 (pack, unpack)
 import System.FilePath (takeFileName, takeExtension, dropExtension)
 import System.Directory (doesFileExist, makeAbsolute)
 import Control.Concurrent.Async (mapConcurrently)
+import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
+import Control.Exception (bracket_)
 import qualified Control.Monad.Parallel as Par (mapM)
 
 import Count (Count, mkMachineCount, queryLimit)
@@ -314,7 +316,10 @@ archiveDue quota = do
   unless (null sortedItems) $ putStrLn ("n due: " ++ show sortedItems)
 
   let urlsToArchive = nubOrd $ map fst $ cheapItems ++ sortedItems
-  adbExecuted <- mapConcurrently archiveItem urlsToArchive
+  -- WARNING: bound the concurrency: the quota does not limit cheap items, and hundreds of simultaneous downloads/Dockers/OCRs
+  -- exhaust the RAM, so archiving times out, which is then recorded as a permanent failure (`Right Nothing`).
+  slots <- newQSem 8
+  adbExecuted <- mapConcurrently (bracket_ (waitQSem slots) (signalQSem slots) . archiveItem) urlsToArchive
 
   let adb' = M.union (M.fromList $ zip urlsToArchive adbExecuted) adb
   writeArchiveMetadata adb'

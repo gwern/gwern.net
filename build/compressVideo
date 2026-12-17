@@ -36,6 +36,7 @@
 # Usage:
 #
 #   $ compressVideo input.mp4 [input2.mp4 ...]
+#   $ compressVideo                                   # every MP4 in the current directory
 #   $ CRF=24 compressVideo noisy-jungle-footage.mp4   # less aggressive; preserves more texture
 #   $ CRF=28 compressVideo slides-or-talking-head.mp4 # more aggressive; smaller output
 #   $ SIZE_REDUCTION_THRESHOLD=10 compressVideo edge-case.mp4
@@ -148,8 +149,13 @@ ssim_score() {
 }
 
 if [ $# -eq 0 ]; then
-    red "Usage: compressVideo <video-file.mp4> [<video-file.mp4> ...]" >&2
-    exit 2
+    mapfile -t args < <(find . -maxdepth 1 -type f -iname "*.mp4" | sort --version-sort)
+    if [ ${#args[@]} -eq 0 ]; then
+        red "Error: no arguments, and no MP4s in the current directory. Usage: compressVideo [<video-file.mp4> ...]" >&2
+        exit 2
+    fi
+    bold "Attempting to use implied arguments: ${args[*]}"
+    set -- "${args[@]}"
 fi
 
 for ARG in "$@"; do

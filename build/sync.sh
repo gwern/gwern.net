@@ -1799,6 +1799,8 @@ cleanClasses () {
 
     # some of the live popups have probably broken, since websites keep adding X-FRAME options…
     everyNDays 50 && ghci -istatic/build/ ./static/build/LinkLive.hs -e 'linkLiveTestHeaders'
+    # …and a few blacklisted ones may have become frameable again (eg. a dead domain revived, or a site dropping X-Frame-Options); candidates only, to check in a popup by hand:
+    everyNDays 180 && ghci -istatic/build/ ./static/build/LinkLive.hs -e 'linkLiveTestHeadersBad'
 
     # it is rare, but some duplicates might've crept into the X-of-the-day databases:
     everyNDays 30 && (runghc --ghc-arg="-package random" -istatic/build/ ./static/build/duplicatequotesitefinder.hs &)
@@ -2198,7 +2200,7 @@ cleanClasses () {
     compressPNG $(find ./doc/ -type f -name "*.png" -mtime -3 | gfv -e './doc/www/misc/' -e '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png') &> /dev/null &
 
     # because GIF videos are *so* big, we lossily-compress GIFs in the WWW split archives using `gifsicle`:
-    λ(){ find ./doc/www/ -type f -name "*.gif" -mtime -3 | compressGIF; }
+    λ(){ find ./doc/www/ -type f -name "*.gif" -mtime -3 -print0 | xargs --null --no-run-if-empty compressGIF; }
     wrap λ "Optimized WWW archive GIFs."
 
     ## Find JPGs/PNGs which are too wide (1600px is an entire screen width on even wide monitors, which is too large for a figure/illustration):

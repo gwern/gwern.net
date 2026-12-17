@@ -1170,7 +1170,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://perfdynamics.blogspot.com/2013/09/laplace-bayesianista-and-mass-of-saturn.html"
     , [ "Laplace the Bayesianista and the Mass of Saturn" ]
     )
-  , ( "https://predictionbook.com/"
+  , ( "https://web.archive.org/web/20250130141803/https://predictionbook.com/"
     , [ "PredictionBook" , "PredictionBook.com" ]
     )
   , ( "https://x.com/theshawwn" , [ "Shawn Presser" ] )

@@ -5,7 +5,8 @@
 # When:  Time-stamp: "2026-03-24 09:28:40 gwern"
 # License: CC-0
 #
-# Usage: stdin or file arguments.
+# Usage: compressGIF [FILE...]
+# With no arguments, compresses every GIF in the current directory. Does not read filenames from stdin: use `xargs`.
 
 set -e
 
@@ -22,9 +23,10 @@ get_image_files () {
 args=("$@")
 if [ ${#args[@]} -eq 0 ]; then
     get_image_files args
+    if [ ${#args[@]} -gt 0 ]; then green "Attempting to use implied arguments: ${args[*]}"; fi
 fi
 if [ ${#args[@]} -eq 0 ]; then
-    # no arguments provided, so exit silently; we don't throw an error to allow clean use in pipelines, eg. `find | compressGIF`
+    # no arguments & no GIFs here, so exit silently
     exit 0
 else
     command -v gifsicle > /dev/null
