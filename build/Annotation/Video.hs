@@ -23,7 +23,7 @@ import Data.Foldable (toList)
 import System.Directory (doesFileExist)
 import System.Exit (ExitCode(ExitSuccess))
 import qualified Data.Map.Strict as M (Map, empty, findWithDefault, fromList, lookup, mapKeys, union)
-import qualified Data.Text as T (all, any, drop, intercalate, isPrefixOf, length, null, pack, split, strip, tail, take, takeWhile, toLower, unpack, Text)
+import qualified Data.Text as T (all, any, drop, intercalate, isPrefixOf, length, null, split, strip, tail, take, takeWhile, toLower, unpack, Text)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
 import Metadata.Author (cleanAuthors)
@@ -44,14 +44,14 @@ video = media
 audio = media
 media _ "" = error "Fatal error: `Annotation.Video.media` called on empty string argument; this should never happen."
 media _ p = do C.cd
-               let p' = T.unpack $ T.takeWhile (/='#') $ if "/" `T.isPrefixOf` p then T.tail p else p -- OK: a file
-               existsp <- doesFileExist p'
+               let file = T.takeWhile (/='#') $ if "/" `T.isPrefixOf` p then T.tail p else p
+               existsp <- doesFileExist (T.unpack file) -- OK: a file
                unless existsp $ errorT $ "Media file doesn't exist? Tried to query " <> p
                -- `-json` yields `[{"SourceFile": …, "Title": …}]`, simply omitting absent tags. (RIFF/AVI text is UTF-8 as `ffmpeg` writes it, not exiftool's default of Latin-1.)
                -- NOTE: we do *not* ask for `CreateDate`/`ModifyDate`/`DateTimeOriginal`/`creation_time`: those record when the *file* was muxed, not when the work was published.
-               (status1,_,bs1) <- runShell "exiftool" (["-json", "-quiet", "-charset", "riff=utf8"] ++ map ("-" <>) exiftoolTags ++ ["--", T.pack p'])
+               (status1,_,bs1) <- runShell "exiftool" (["-json", "-quiet", "-charset", "riff=utf8"] ++ map ("-" <>) exiftoolTags ++ ["--", file])
                -- `{"format": {"tags": {"title": …, "ARTIST": …}}}`
-               (status2,_,bs2) <- runShell "ffprobe" ["-v", "error", "-show_entries", "format_tags", "-of", "json", "--", T.pack p']
+               (status2,_,bs2) <- runShell "ffprobe" ["-v", "error", "-show_entries", "format_tags", "-of", "json", "--", file]
                let exifTags = case (status1, eitherDecode bs1 :: Either String [M.Map T.Text Value]) of
                                 (ExitSuccess, Right (tags:_)) -> tags
                                 _                             -> M.empty
