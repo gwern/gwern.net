@@ -315,4 +315,60 @@
           (when jit-lock--antiblink-grace-timer
             (cancel-timer jit-lock--antiblink-grace-timer)))))))
 
+(ert-deftest gwern-gtx-line-cache-edits ()
+  (with-temp-buffer
+    ;; Enough short lines to activate the large-buffer mode-line path.
+    (insert (apply #'concat (make-list 10000 (concat (make-string 100 ?α) "\n"))))
+    (gtx-mode)
+    (should (memq #'gtx--line-change after-change-functions))
+    (buffer-enable-undo)
+    (cl-labels ((check ()
+                  (let ((p (point)))
+                    (should (= (gtx--line-number) (line-number-at-pos)))
+                    (should (= p (point))))))
+      (dolist (p (list 1 16384 16385 16464 700000 (point-max)))
+        (goto-char p)
+        (check))
+      (let ((saved (car gtx--line-cache)))
+        (undo-boundary)
+        (insert "a\nβ\n")
+        (check)
+        ;; Don't rescan the prefix on every key or newline.
+        (should (memq saved gtx--line-cache))
+        (undo-boundary)
+        (undo-only 1)
+        (check))
+      (let ((original (point)))
+        (save-restriction
+          (narrow-to-region 5 10)
+          (goto-char 5)
+          (insert "\n"))
+        (goto-char original)
+        (check))
+      ;; Invalidate even when the earlier edit bypassed change hooks.
+      (let ((inhibit-modification-hooks t))
+        (save-excursion (goto-char 1) (insert "\n")))
+      (insert "x")
+      (check)
+      (delete-region 1 101)
+      (check))))
+
+(ert-deftest gwern-gtx-line-format-fallbacks ()
+  (with-temp-buffer
+    (insert "a\nb\n")
+    (gtx-mode)
+    (should-not (memq #'gtx--line-change after-change-functions))
+    (let ((mode-line-position-line-format '(" L%l"))
+          (line-number-display-limit nil)
+          (line-number-display-limit-width 200)
+          (field 'mode-line-position-line-format))
+      (should (equal (gtx--position-format field) " L3"))
+      (save-restriction
+        (narrow-to-region 3 5)
+        (should (eq (gtx--position-format field) field)))
+      (let ((mode-line-position-line-format '(" at %l")))
+        (should (eq (gtx--position-format field) field)))
+      (let ((line-number-display-limit 1))
+        (should (eq (gtx--position-format field) field))))))
+
 ;;; markdown-test.el ends here

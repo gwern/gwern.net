@@ -2804,10 +2804,69 @@ Include the whole joined line even when deleting a newline while narrowed."
         (kill-local-variable 'long-line-threshold))
       (remove-hook 'after-change-functions #'gtx--check-edited-lines t))))
 
+(defvar-local gtx--line-cache nil
+  "Alist of buffer positions and their absolute line numbers.")
+(defvar-local gtx--line-tick nil)
+
+(defun gtx--line-change (beg _end &optional old-length)
+  "Keep only line counts whose prefix is unchanged by an edit at BEG.
+Called both before and after the change.  OLD-LENGTH is supplied only
+afterward.  Check the character tick in case a change bypassed our hooks."
+  (let ((tick (buffer-chars-modified-tick)))
+    (unless (eql tick gtx--line-tick)
+      (setq gtx--line-cache
+            (and old-length
+                 (cl-delete-if (lambda (entry) (> (car entry) beg))
+                               gtx--line-cache))
+            gtx--line-tick tick))))
+
+(defun gtx--line-number ()
+  "Return the absolute line number in a wide GTX buffer.
+Cache a line count at the start of each visited block.  Count only
+the newlines from there to the beginning of the current line."
+  (unless (eql gtx--line-tick (buffer-chars-modified-tick))
+    (setq gtx--line-cache nil
+          gtx--line-tick (buffer-chars-modified-tick)))
+  (let* ((bol (pos-bol))
+         (start (- bol (% (1- bol) 16384)))
+         (line (cdr (assq start gtx--line-cache))))
+    (unless line
+      (setq line (line-number-at-pos start))
+      (push (cons start line) gtx--line-cache))
+    (+ line (count-lines start bol))))
+
+(defun gtx--position-format (variable)
+  "Use a cached line count for the standard position format in VARIABLE."
+  (let ((spec (symbol-value variable)))
+    (if (and (member spec '((" (%l,%c)") (" L%l")))
+             (not (buffer-narrowed-p)) (not line-number-display-limit)
+             ;; Respect a nonstandard threshold for omitting line numbers.
+             (eq line-number-display-limit-width 200)
+             (not (eq selective-display t)))
+        (string-replace "%l" (number-to-string (gtx--line-number)) (car spec))
+      variable)))
+
+(defun gtx--position-template (spec)
+  "Keep Emacs's mode-line layout, keymaps and column counter in SPEC."
+  (cond
+   ((or (not (consp spec)) (eq (car spec) :eval)) spec)
+   ((eq (car spec) :propertize)
+    (if (memq (cadr spec) '(mode-line-position-column-line-format
+                            mode-line-position-line-format))
+        `(:propertize (:eval (gtx--position-format ',(cadr spec))) ,@(cddr spec))
+      spec))
+   ((proper-list-p spec) (mapcar #'gtx--position-template spec))
+   (t spec)))
+
 (define-derived-mode gtx-mode html-mode "GTX"
   "Edit Gwern.net GTX files using HTML mode and its key bindings.
 Highlight HTML and match parentheses within each record.  Spellcheck
 only the title, author, date and abstract."
+  ;; Narrowing for JIT Lock invalidates Emacs's mode-line line count.
+  (when (and (>= (buffer-size) 1000000) (consp mode-line-position))
+    (setq-local mode-line-position (gtx--position-template mode-line-position))
+    (add-hook 'before-change-functions #'gtx--line-change nil t)
+    (add-hook 'after-change-functions #'gtx--line-change nil t))
   (add-function :around (local 'font-lock-fontify-region-function) #'gtx--fontify-region)
   (add-function :around (local 'show-paren-data-function) #'gtx--show-paren)
   ;; In Emacs 29, redisplay can scan every line of a large multibyte GTX

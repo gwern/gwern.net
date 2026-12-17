@@ -52,6 +52,19 @@ Two separate scans matter in Emacs 29.3.
   still sees multiline comments within a record and never parses the
   preceding records.
 
+Measure sustained typing in the same window as well. Send a series of
+key events and report the first separately from the rest. On Emacs 29.3,
+narrowing for JIT Lock can invalidate the mode line’s line count. A
+diagnostic run replacing only `%l` with a literal can isolate that cost.
+Use the real position field for timing comparisons.
+
+In GTX buffers of at least a million characters, the standard position
+fields cache line counts at the start of visited 16,384-character blocks.
+Check the displayed line against `line-number-at-pos`, including in two
+windows and after edits before a cached block. The cache can show the
+exact number where Emacs normally shows `??` for long lines. Narrowing,
+custom formats and explicit line-number limits use the native formatter.
+
 ## Native metadata ingestion and directory identifiers
 
 `test_download_title.py` exercises the real shell entry point with offline
