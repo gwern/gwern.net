@@ -83,6 +83,7 @@ library
       Annotation.Gwernnet
       Annotation.OpenReview
       Annotation.PDF
+      Annotation.Video
       Blog
       Columns
       Config.GenerateSimilar

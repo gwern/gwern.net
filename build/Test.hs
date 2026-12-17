@@ -32,6 +32,7 @@ import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUnique
 
 -- module self-tests:
 import Annotation (testGuessAuthorDate)
+import Annotation.Video (videoTest)
 import Metadata.Title (tooltipToMetadata)
 import qualified Cycle (testCycleDetection)
 import Inflation (testInflation)
@@ -520,6 +521,7 @@ testAll = do Config.Misc.cd
 
                    let fileGuessResults = testGuessAuthorDate
                    unless (null fileGuessResults) $ printRed ("File metadata-guessing unit-tests have errors in: " <> tshow fileGuessResults)
+                   unless (null videoTest) $ printRed ("Video metadata-parsing unit-tests have errors in: " <> tshow videoTest)
 
                    interwikiUnitTests <- do
                      a <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington_XYZ"

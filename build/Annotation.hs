@@ -12,6 +12,7 @@ import Text.Pandoc (Inline(Link))
 import Annotation.Biorxiv (biorxiv)
 import Annotation.Gwernnet (gwern)
 import Annotation.PDF (pdf)
+import Annotation.Video (media, isMediaPath)
 import Annotation.OpenReview (openreview)
 import Annotation.Arxiv (arxiv)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
@@ -77,6 +78,8 @@ linkDispatcherURL md l
   | T.null l = return (Left Permanent)
   -- locally-hosted PDF?
   | ".pdf" `T.isInfixOf` l = let l' = MF.linkCanonicalize l in if T.head l' == '/' then pdf md l' else return (Left Permanent)
+  -- locally-hosted audio/video? (embedded title/author/date tags, if any; else falls back to the tooltip & filename guesses like any other file)
+  | isMediaPath l = media md l
   | otherwise = let l' = MF.linkCanonicalize l in if T.head l' == '/' then gwern md l
   -- And everything else is unhandled:
      else do title <- htmlDownloadAndParseTitleClean l

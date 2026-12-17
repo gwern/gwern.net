@@ -124,5 +124,8 @@ videoTest = [ (i, e, a) | (i, e) <- dateCases, let a = videoDateClean i, a /= e 
                      , ( [("title", String "Foo"), ("date_released", String "1997-05"), ("year", Number 0)], ("Foo", "", "1997-05") )
                      , ( [("recordingtime", String "2019:10:31"), ("year", Number 2019)], ("", "", "2019-10-31") )
                      , ( [("year", Number 0)], ("", "", "") )
+                     , ( [("title", String "Brain Workshop 4.8.1 Tutorial (Windows)")], ("Brain Workshop 4.8.1 Tutorial (Windows)", "", "") )
+                     , ( [("title", String "Interpolation video of the 2019-02-11 anime face StyleGAN")], ("Interpolation video of the 2019-02-11 anime face StyleGAN", "", "") )
+                     , ( [("title", String "Untitled")], ("", "", "") )
                      , ( [], ("", "", "") )
                      ]

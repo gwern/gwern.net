@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksMangled, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, authorLooksMangled, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
@@ -62,6 +62,7 @@ import qualified Data.Text.IO as TIO (putStrLn)
 import Utils (OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
+import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
 import GTX (appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadata, writeGTX, untupleize)
 import Metadata.Author (authorCollapse)
@@ -185,9 +186,29 @@ updateGwernEntries = do -- rescrapeGTX gwernEntries "metadata/me.gtx"
 -- eg. to rescrape a specific page from the CLI:
 -- `cd ~/wiki/ && ghci -istatic/build/ ./static/build/LinkMetadata.hs -e 'rescrapeGTX (\p -> p == "/fiction/christmas") "metadata/half.gtx"'`
 rescrapeGTX :: (Path -> Bool) -> FilePath -> IO ()
-rescrapeGTX filterF gtxpath = do dbl <- readGTXFast gtxpath
-                                 let paths = filter filterF $ map fst dbl
-                                 foldM_ (rescrapeItem gtxpath) (dbl, firstEntries dbl) paths
+rescrapeGTX = rescrapeGTXWith updateGwernEntry
+
+-- `rescrapeGTX`, parameterized by how an entry is refreshed.
+rescrapeGTXWith :: ((Path, MetadataItem) -> IO (Path, MetadataItem)) -> (Path -> Bool) -> FilePath -> IO ()
+rescrapeGTXWith update filterF gtxpath = do dbl <- readGTXFast gtxpath
+                                            let paths = filter filterF $ map fst dbl
+                                            foldM_ (rescrapeItem update gtxpath) (dbl, firstEntries dbl) paths
+
+-- Refresh the title/author/date of locally-hosted audio & video files from their embedded metadata (see `Annotation.Video`), eg. after retagging them with </static/build/media-metadata.py>:
+-- `cd ~/wiki/ && ghci -istatic/build/ ./static/build/LinkMetadata.hs -e 'rescrapeMediaGTX "metadata/half.gtx"' -e 'rescrapeMediaGTX "metadata/auto.gtx"'`
+rescrapeMediaGTX :: FilePath -> IO ()
+rescrapeMediaGTX = rescrapeGTXWith updateMediaEntry isMediaPath
+
+-- The file is the source of truth for the fields it has; a field it lacks keeps its old value (as do the date-added, K-Vs, tags & abstract), and a missing or untagged file changes nothing.
+updateMediaEntry :: (Path, MetadataItem) -> IO (Path, MetadataItem)
+updateMediaEntry x@(path,(title,author,date,dc,kvs,tags,abstract)) =
+  do existsP <- doesFileExist (T.unpack $ T.takeWhile (/='#') $ T.drop 1 path) -- OK: a file
+     if not existsP then return x else
+       do new <- media M.empty path
+          case new of
+            Right (_, (title',author',date',_,_,_,_)) -> return (path, (title' `orOld` title, author' `orOld` author, date' `orOld` date, dc, kvs, tags, abstract))
+            Left _ -> return x
+  where orOld new old = if T.null new then old else new
 
 -- The index of a database: each path's *first* entry (as `lookup` on the list would find).
 firstEntries :: MetadataList -> M.Map Path MetadataItem
@@ -198,10 +219,10 @@ firstEntries = M.fromListWith (\_ firstSeen -> firstSeen)
 -- oversight. A rescrape runs for a long time while the GTX file may be edited by hand, and batching the writes would silently
 -- revert every edit made during the run; writing per change keeps that window down to a single scrape (& saves progress on a crash).
 -- Few entries change in any one run, so the rewrites are not what costs time.
-rescrapeItem :: FilePath -> (MetadataList, M.Map Path MetadataItem) -> Path -> IO (MetadataList, M.Map Path MetadataItem)
-rescrapeItem gtx db@(dblist, dbindex) path =
+rescrapeItem :: ((Path, MetadataItem) -> IO (Path, MetadataItem)) -> FilePath -> (MetadataList, M.Map Path MetadataItem) -> Path -> IO (MetadataList, M.Map Path MetadataItem)
+rescrapeItem update gtx db@(dblist, dbindex) path =
   case M.lookup path dbindex of
-   Just old -> do new <- updateGwernEntry (path,old)
+   Just old -> do new <- update (path,old)
                   if untupleize "" (path,old) /= untupleize "" new then do let dblist' = map (\entry -> if fst entry == path then new else entry) dblist
                                                                            writeGTX gtx dblist'
                                                                            dblist'' <- readGTXFast gtx

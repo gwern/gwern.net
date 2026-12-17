@@ -115,15 +115,15 @@ printDoubleTests = setLike
 -- 'author' metadata to be blacklisted: usually either nonsense, a third party, software tool, etc
 -- Testing: unique list
 filterMetaBadSubstrings, filterMetaBadWholes :: [T.Text]
-filterMetaBadSubstrings = setLike ["ABBYY", "Adobe", "InDesign", "Arbortext", "Unicode", "Total Publishing", "pdftk", "aBBYY"
-                          , "FineReader", "LaTeX", "hyperref", "Microsoft", "Office Word", "Acrobat", "Plug-in", "Capture", "ocrmypdf"
-                          , "tesseract", "Windows", "JstorPdfGenerator", "Linux", "Mozilla", "Chromium", "Gecko", "QuarkXPress", "AppleWorks"
-                          , "Apache", ".tif", "2001", "2014", "3628", "4713", "AR PPG", "ActivePDF", "Administrator"
-                          , "Administratör", "American Association for the Advancement of Science", "Appligent", "BAMAC6", "CDPUBLICATIONS", "CDPublications", "Chennai India", "Copyright", "DesktopOperator"
-                          , "Emacs", "G42", "GmbH", "IEEE", "Image2PDF", "J-00", "JN-00", "LSA User", "LaserWriter"
-                          , "Org-mode", "PDF Generator", "PScript5.dll", "PageMaker", "PdfCompressor", "Penta", "Preview", "PrimoPDF", "PrincetonImaging.com"
+filterMetaBadSubstrings = setLike ["ABBYY", "Adobe", "InDesign", "Arbortext", "Total Publishing", "pdftk", "aBBYY"
+                          , "FineReader", "LaTeX", "hyperref", "Microsoft", "Office Word", "Acrobat", "Plug-in", "ocrmypdf"
+                          , "tesseract", "JstorPdfGenerator", "Mozilla", "Chromium", "Gecko", "QuarkXPress", "AppleWorks"
+                          , ".tif", "3628", "4713", "AR PPG", "ActivePDF", "Administrator"
+                          , "Administratör", "American Association for the Advancement of Science", "Appligent", "BAMAC6", "CDPUBLICATIONS", "CDPublications", "Chennai India", "DesktopOperator"
+                          , "G42", "GmbH", "IEEE", "Image2PDF", "J-00", "JN-00", "LSA User", "LaserWriter"
+                          , "Org-mode", "PDF Generator", "PScript5.dll", "PageMaker", "PdfCompressor", "PrimoPDF", "PrincetonImaging.com"
                           , "Print Plant", "Radical Eye", "RealPage", "SDK", "SYSTEM400", "Sci Publ Svcs", "Scientific American", "Springer", "TIF"
-                          , "Unknown", "Utilities", "XPP", "apark", "bhanson", "cairo 1", "cairographics.org", "dvips", "easyPDF"
+                          , "XPP", "apark", "bhanson", "cairo 1", "cairographics.org", "dvips", "easyPDF"
                           , "eguise", "epfeifer", "fdz", "ftfy", "gscan2pdf", "jsalvatier", "jwh1975", "kdx", "pdf"
                           , " OVID ", "imogenes", "firefox", "Firefox", "Mac1", "EBSCO", "faculty.vp", ".book", "PII"
                           , "Typeset", ".pmd", "affiliations", "list of authors", ".doc", "untitled", "Untitled", "FrameMaker", "PSPrinter"
@@ -131,7 +131,7 @@ filterMetaBadSubstrings = setLike ["ABBYY", "Adobe", "InDesign", "Arbortext", "U
                           , "- AAAS", "Science Journals", "Serif Affinity", "Google Analytics", "rnvb085", ".indd", "hred_", "penta@", "WorkStation"
                           , "ORDINATO+", ":Gold:", "XeTeX", "Aspose", "Abbyy", "Archetype Publishing Inc.", "AmornrutS", "OVID-DS", "PAPER Template"
                           , "IATED", "TECHBOOKS", "Word 6.01", "TID Print Plant", "8.indd", "pdftk-java", "OP-ESRJ", "JRC5", "klynch"
-                          , "pruich", "Micron", "Anonymous Submission", "Asterisk", "KBarry2", ",-0", "fi-5530C2dj", "FUJIT S. U."
+                          , "pruich", "Anonymous Submission", "KBarry2", ",-0", "fi-5530C2dj", "FUJIT S. U."
                           , "LEVET_Layout", "Digitized by the ", "shaniahl", ".orig.pdf", ".dvi", ".qxd", ".ps", "doi:10", "DOI"
                           , ".tmp", ".pdf", ".eps", ".PDF", "APA template", "Author Guidelines", "156x234mm", "C:\\", "D:\\"
                           , "CUP_JBS", ".vp", ".wpd", "EBSCOhost", ".docx", ".qxp", "PDF_Banner", "MergedFile", "No Job Name"
@@ -140,18 +140,21 @@ filterMetaBadSubstrings = setLike ["ABBYY", "Adobe", "InDesign", "Arbortext", "U
                           , "RYALS327-SCAN", "WWS-5ZM9", "<unknown>", "[ M1C44 ]", "WWS-5ZM", "html2ps ", "version 1.0 beta2", "jason.richwine", "jmaynard"
                           , "jmcfadde", "k.albert", "kstange", "macftz01", "markj", "mcdonaldm", "mchahino", "meiersa", "mkc43"
                           , "pilc2501", "pm016", "pm025", "pm054", "pubdat", "randerer", "renee.lojewski", "tiff2ps", "yeh"
-                          , "Admin", "C U. P. Printing", "Debenu ", "Quick P. D. F. Library 9.12", "www.debenu.com", "JPL 99", "MinnickD", "Office", "Owner"
-                          , "SPDF", "Writer", "jcpham", "DLE4&lt;8", "8AB@0B&gt", "Paperless", "psjoin 0.2", "Apex", "Elsevier Science"
-                          , "PsycINFO", "kristine gallo", "TeX", "PDFplus", "Elsevier", "N/A", "OmniPage", "scansoft", "Articlizer"
-                          , "ARTICLIZER", "c:/ncn", "1QS4P", "2-0crc", "Trove", "REV_ISS", "WEB_CDEV", "HelenMartin"
+                          , "C U. P. Printing", "Debenu ", "Quick P. D. F. Library 9.12", "www.debenu.com", "JPL 99", "MinnickD"
+                          , "SPDF", "jcpham", "DLE4&lt;8", "8AB@0B&gt", "psjoin 0.2", "Elsevier Science"
+                          , "PsycINFO", "kristine gallo", "PDFplus", "Elsevier", "N/A", "OmniPage", "scansoft", "Articlizer"
+                          , "ARTICLIZER", "c:/ncn", "1QS4P", "2-0crc", "REV_ISS", "WEB_CDEV", "HelenMartin"
                           , "DALiM", "HP PDF", "PDF Formatter", "Xerox D125", "Copier-Printer", "PubTeX"
                           , "C:My Documents", ".wp", "Nova India", "/var/www", "oup_cercor"
                           , "oup_humrep", "Print Publisher", "11.1.4012/W", "PDFium"
                           , "Internet Archive (Scribe Version", "4.0-initial-155-gbba175a5"
+                          -- specific junk phrases, replacing bare ordinary words ("Office", "TeX", "Copyright"…) which blanked real titles & are now whole-string-only below:
+                          , "OpenOffice", "LibreOffice", "PDF Writer", "PDFWriter", "pdfTeX", "TeX output", "MiKTeX", "TeX Live", "Apache FOP", "GNU Emacs", "Copyright ©", "Copyright (c)", "Copyright (C)", "Acrobat Capture"
                           , "Asura Version", "(SR 3)", "EPSON", "Perfection 3170", "Nature User", "DVIPSONE"
                           , "(32) 2.1.3", "http://www.YandY. com", "XyEnterprise", "XPP 8.0", "AppleWebKit", "Intel Mac OS X", "KHTML"]
 
-filterMetaBadWholes = setLike ["P", "b", "cretu", "user", "yeh", "Canon", "times", "is2020", "downes", "American Medical Association"
+filterMetaBadWholes = setLike ["Linux", "2001", "2014", "Copyright", "Preview", "Capture", "Unicode", "Office", "Writer", "Owner", "Admin", "Apex", "Asterisk", "Emacs", "Micron", "Utilities", "Trove", "Penta", "TeX", "Apache" -- ordinary words/years: junk only as the entire field (as substrings they blanked eg. "… Tutorial (Windows)")
+                      , "P", "b", "cretu", "user", "yeh", "Canon", "times", "is2020", "downes", "American Medical Association"
                       , "om", "lhf", "comp", "Science Magazine", "Josh Lerner, Scott Stern (Editors)", "arsalan", "rssa_a0157 469..482", "Schniederjans_lo"
                       , "mcdonaldm", "ET35-4G.vp", "spco_037.fm", "LaTeX2e", "Paperless", "fulvio", "Winter", "markj"
                       , "Vahrenhorst", "vahrenhorst", "Vahrenhorst 2004", "Vahrenhorst 2008", "pilc2501", "yeh 2008", "markj 2009", "021186U129", "02_ASQ523602 1..33"
@@ -177,6 +180,9 @@ filterMetaBadWholes = setLike ["P", "b", "cretu", "user", "yeh", "Canon", "times
 -- tests: unique-all
 htmlRewriteTestCases :: [(T.Text, T.Text)]
 htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 8 → 256 GPUs")
+                                , ("the model of 2019-02-11 was retrained", "the model of 2019-02-11 was retrained")
+                                , ("released on 2019-02-11.", "released on 2019-02-11.")
+                                , ("with a CI of 0.10-0.28.", "with a CI of 0.10–0.28.")
                        , ("*foo* bar", "<em>foo</em> bar")
                        , ("Code is available at github.com/microsoft/SPACH.</p>", "Code is available at <a href=\"https://github.com/microsoft/SPACH\">github.com/microsoft/SPACH</a>.</p>")
                        , ("...biochemical programs (preconditioning)2,3,4. Under...", "...biochemical programs (preconditioning)<sup>2,3,4</sup>. Under...")
@@ -534,7 +540,7 @@ htmlRewriteRegexpAfter = [
          , ("^en$", "")
          , (" ([0-9]) h ", " \\1h ") -- hour abbreviation
          , ("aged ([0-9.]+) to ([0-9.]+)", "aged \\1–\\2") -- eg "aged 39 to 73" → "aged 39–73"
-         , (" ([0-9.]+)-([0-9.]+)", " \\1–\\2") -- CI EN DASH: "CI: 0.10-0.28" → "CI: 0.10–0.28"
+         , (" ([0-9.]+)-([0-9.]+)([^-0-9.]|$)", " \\1–\\2\\3") -- CI EN DASH: "CI: 0.10-0.28" → "CI: 0.10–0.28"; but not when a 3rd hyphenated number follows, which is an ISO date ("2019-02-11"), phone number, or version, not a range
          -- restore missing zero: "CI: .91-1.28" → "CI: 0.91-1.28", "CI: 0.10-.28" → "CI: 0.10-0.28", "CI: .10-.28" → "CI: 0.10-0.28"
          -- (after a range dash/operator as well as a space, so both ends of a range are fixed whether or not the dash has been rewritten yet; 1 rule per preceding character because a replacement cannot say "\1 then '0'": "\10" is group 10)
          , ("^\\.([0-9])", "0.\\1")

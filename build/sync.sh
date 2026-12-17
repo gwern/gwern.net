@@ -29,6 +29,7 @@ DEPENDENCIES=(
   nginx openssl optipng rm rsync sed tidy urlencode x-www-browser xargs xmllint
   anchor-checker.php chromium node pngnq docker
   should_image_have_outline.php mp3val wget python3
+  ffprobe mid3v2 mkvpropedit mkvextract # `media-metadata.py`: audio/video title/author/date tags, read back by Annotation.Video
   tesseract gs pngquant jbig2 # `compressPDF` hides the `ocrmypdf` errors about these
 ) # libraries & other non-commands are checked by `checkDependency` below
 declare -A ERROR_OUTPUTS
