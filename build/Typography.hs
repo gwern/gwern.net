@@ -14,9 +14,9 @@
 module Typography (linebreakingTransform, rulersCycle, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline) where
 
 import Control.Monad.State.Lazy (evalState, get, put, State)
-import Data.Char (isPunctuation, isSpace, toLower, toUpper)
+import Data.Char (isAsciiLower, isAsciiUpper, isPunctuation, isSpace, toLower, toUpper)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (all, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
+import qualified Data.Text as T (all, break, breakOn, drop, length, uncons, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import qualified Data.Map.Strict as M (empty, insert, lookup, Map)
@@ -403,9 +403,41 @@ titlecase' t = let s  = T.unpack t -- NOTE: `String` up to here: the `titlecase`
   -- TODO: `titlecase` strips whitespace <https://github.com/peti/titlecase/issues/7> so have to restore it
                    t'' = if T.head t == ' ' then " " <> t' else t'
                    t''' = if T.last t == ' ' then t'' <> " " else t''
-             in cleanTitlecase t'''
+             in cleanTitlecase $ restoreHtmlTags t t'''
 
--- HACK: repair what the title-casing did to any inline HTML.
+-- Title-casing treats inline HTML as prose, & mangles attributes: `<span class="date-range" title="The date">` → `<span Class="Date-Range" Title="The Date">`.
+-- Changing case cannot add, remove, or reorder tags, so we put back each tag of the original verbatim, by position.
+restoreHtmlTags :: T.Text -> T.Text -> T.Text
+restoreHtmlTags original titled
+  | length originals == length titleds = T.concat $ zipWith (\(_,tag) (text,_) -> text <> tag) originals titleds
+  | otherwise = titled
+  where originals = splitHtmlTags original
+        titleds   = splitHtmlTags titled
+
+-- Split into pairs of text & the HTML tag following it (empty for the last pair). A '<' which does not open a complete tag ('_p_ < 0.05', '<3') is text.
+splitHtmlTags :: T.Text -> [(T.Text, T.Text)]
+splitHtmlTags = go ""
+  where
+    go before t = let (a, b) = T.breakOn "<" t
+                      before' = before <> a in
+                    if T.null b then [(before', "")] else
+                      case tagLength b of
+                        Just n  -> (before', T.take n b) : go "" (T.drop n b)
+                        Nothing -> go (before' <> "<") (T.drop 1 b)
+    tagLength b = case T.uncons (T.drop 1 b) of
+                    Just (c, _) | isAsciiLower c || isAsciiUpper c || c == '/' -> tagEnd 1 (T.drop 1 b)
+                    _ -> Nothing
+    -- a '>' inside a quoted attribute value does not close the tag:
+    tagEnd :: Int -> T.Text -> Maybe Int
+    tagEnd n t = let (a, b) = T.break (\c -> c == '>' || c == '"' || c == '\'') t
+                     n' = n + T.length a + 1 in
+                   case T.uncons b of
+                     Nothing       -> Nothing
+                     Just ('>', _) -> Just n'
+                     Just (q, b')  -> let (value, rest) = T.break (== q) b' in
+                                        if T.null rest then Nothing else tagEnd (n' + T.length value + 1) (T.drop 1 rest)
+
+-- HACK: repair inline HTML which was already mangled in the input (eg. a title title-cased & saved before `restoreHtmlTags` existed).
 cleanTitlecase :: T.Text -> T.Text
 cleanTitlecase = replaceMany C.titlecaseCommonErrors . T.replace "Class=" "class=" -- first: the rules all assume a lowercase `class=`
 

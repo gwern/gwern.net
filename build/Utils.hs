@@ -37,7 +37,7 @@ import Control.Exception (catch, evaluate, onException, throwIO, try, ErrorCall(
 import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
-import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtension, Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists),
+import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtension, Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists, Ext_citations),
                     writerColumns, writePlain, Block(CodeBlock, Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
@@ -261,11 +261,14 @@ toPandoc abst = let clean = runPure $ readHtml def{readerExtensions=pandocExtens
 -- any of them changes the parse of none of the 1,324 pages). A syntax nobody uses deliberately can only be triggered by
 -- accident, silently changing how a page parses: eg. a paragraph starting with '| ' (line block), a line followed by ': …'
 -- (definition list), a list item starting '(@)' (example list), or a `\\newcommand` (LaTeX macro).
+-- (Citations are the exception: 8 pages *did* trigger them, but only by accident, writing a Twitter or IRC '@handle', which became a
+-- bogus `<span class="citation" data-cites="handle">`; Gwern.net does not use Pandoc bibliographies.
+-- Handles should still be escaped as '\\@handle' in page sources: see /style-guide.)
 -- Every Markdown reader should use this, and so should every Markdown *writer* whose output we read back (generated blog &
 -- directory pages), so that it never emits a syntax (eg. a grid table) which the reader would then not understand.
 -- To start using one of these syntaxes, delete it here.
 markdownExtensions :: Extensions
-markdownExtensions = foldr disableExtension pandocExtensions [Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists]
+markdownExtensions = foldr disableExtension pandocExtensions [Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists, Ext_citations]
 
 -- | `Text.Pandoc.Generic.topDown` (ie. `everywhere' (mkT f)`), specialized to a rewrite of block lists, which does not descend
 -- into `Text`. The generic traversal visits *every* node of the document, and `Data.Text`'s `Data` instance presents a `Text`

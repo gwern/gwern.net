@@ -201,7 +201,7 @@ else
           s 'link-icon-not' 'icon-not'; s '<!--<p>' '<!-- <p>'; s '</p>-->' '</p> -->';
           s '](W!' '](!W'; s '<em>𝛽</em>' '<em>β</em>'; s 'class="table-simple' 'class="table-small';
           s ' > > ' ' >> '; s '</pan>' '</span>'; s 'display:none;' 'display: none;'; s '</spam>' '</span>'; s '\U0001D4AA' '𝒪̃';
-          s 'class="Editorial"' 'class="editorial"'; s '<a herf=' '<a href='; s '<a ref=' '<a href='; s '<a hrfe=' '<a href='; s '<a rhef=' '<a href='; s '<a href"$' '<a href="$'; s '<a hrref=' '<a href='; s '1-5 stars' '1–5 stars'; s '_p_<.' '_p_ < 0.'; s '<div clss=' '<div class='; s '<a hre=f"' '<a href="';
+          s 'class="Editorial"' 'class="editorial"'; s '<a herf=' '<a href='; s '<a ref=' '<a href='; s '<a hrfe=' '<a href='; s '<a rhef=' '<a href='; s '<a href"$' '<a href="$'; s '<a hrref=' '<a href='; s '<a hre=' '<a href='; s '<a hef=' '<a href='; s '1-5 stars' '1–5 stars'; s '_p_<.' '_p_ < 0.'; s '<div clss=' '<div class='; s '<a hre=f"' '<a href="';
 
           ## TODO: duplicate HTML classes from Pandoc reported as issue #8705 & fixed; fix should be in >pandoc 3.1.1 (2023-03-05), so can remove these two rewrites once I upgrade past that:
           s 'class="odd odd' 'class="odd'; s 'class="even even' 'class="even';
@@ -970,7 +970,7 @@ cleanClasses () {
                                  stringReplace '</aside>' '</section>' "$@"; }; export -f cleanFootnotes
     echo "$PAGES" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 cleanFootnotes || true
 
-    # HACK: still haven't figured out how these keep getting reintroduced when the titlecase code responsible should be fixing them automatically now. So hack around by replacing them manually...
+    # HACK: clean up classes mangled by title-casing in the sources. (The cause was `Typography.titlecase'` capitalizing inside HTML tags; it now preserves tags, so this should only matter for old text.)
     (s 'cite-author-Plural' 'cite-author-plural' ; s 'Date-Range' 'date-range' ; s 'Inflation-Adjusted' 'inflation-adjusted' ; s 'Logotype-Latex-A' 'logotype-latex-a' ; s 'Logotype-Latex-E' 'logotype-latex-e' ; s 'SUbsup' 'subsup'; s 'Cite-Joiner' 'cite-joiner'; s '<span class="Poem"' '<span class="poem"'; s '<div class="Poem"' '<div class="poem"'; s '<span class="SMallcaps">' '<span class="smallcaps">'; ) &> /dev/null;
     wait;
 
@@ -1058,7 +1058,7 @@ cleanClasses () {
             "book-review-meta" "book-review-review" "tip" "xml" "yaml" "YAML" "warning" "al" "an"
             "bn" "cn" "cv" "do" "dt" "er"
             "error" "ex" "fl" "im" "in" "ot"
-            "pp" "re" "sc" "ss" "va" "citation"
+            "pp" "re" "sc" "ss" "va" # NOTE: no "citation": it would mean Pandoc citation syntax is enabled again & is parsing '@handles' (see `Utils.markdownExtensions`)
             "directory-indexes" "directory-indexes-sideways" "display-pop-not" "footnote-back" "footnotes" "image-focus-not"
             "include" "include-strict" "include-lazy" "include-annotation" "include-even-when-collapsed" "include-spinner-not"
             "include-unwrap" "include-block-context" "include-omit-metadata" "include-content"
@@ -1092,10 +1092,11 @@ cleanClasses () {
             "link-bibliography-context" "extract-not" "fraction" "separator-inline" "dark-mode-invert" "dark-mode-enable-when-here" "dark-mode" "light-mode-re-enable-when-here"
             "prefetch" "prefetch-not" "poem" "poem-html" "redirect-from-id" "toc-not" "index" "editorial" "wrap-not" "display-not"
             "noscript-container" "filesize" "filesize-bytes" "filesize-percentage" "filesize-not"
-            "line-numbered" "line-numbered-reverse"
+            "line-numbered" "line-numbered-reverse" "poem-interlude" "clear-floats"
+            "default" # `~~~{.default}`: code block without syntax highlighting
         )
         html_dataattributes_whitelist=("data-amount-current" "data-amount-original" "data-href-mobile" "data-image-height" "data-image-width" "data-include-selector-not" "data-include-template" "data-inflation" "data-link-content-type" "data-link-icon" "data-link-icon-color" "data-link-icon-type" "data-progress-percentage" "data-redirect-from-id" "data-target-id" "data-url-archive" "data-url-iframe" "data-url-original" "data-year-current" "data-year-original" "data-icon-x-position" "data-aspect-ratio" "data-demo-type" "data-doi" "data-id-ref")
-        html_classes_regexpattern=$(IFS='|'; echo "${html_classes_whitelist[*]}" "${html_dataattributes_whitelist[*]}")
+        html_classes_regexpattern=$(IFS='|'; echo "${html_classes_whitelist[*]}|${html_dataattributes_whitelist[*]}") # NOTE: must be joined by '|', not a space, or the 2 entries at the seam never match
         html_classes=$(echo "$PAGES_ALL" | xargs --max-procs=0 --max-args=500 ./static/build/htmlAttributesExtract.py | tr ' ' '\n' | sort --unique)
 
         echo "$html_classes" | gev --line-regexp "$html_classes_regexpattern" --
@@ -1145,6 +1146,10 @@ cleanClasses () {
         fi
     }
     wrap λ "Mysterious HTML classes in compiled HTML? (Add to whitelist or fix.)"
+
+    # The class check above cannot see this, because its HTML parser lowercases attribute names; nor can Tidy, because HTML attribute names are case-insensitive.
+    λ(){ echo "$PAGES_ALL" | xargs --max-procs=0 --max-args=500 grep --extended-regexp --only-matching --with-filename -e '<[a-z]+ ([^>]* )?(Class|Title|Href|Id|Style|Data-[A-Za-z-]+)="[^"]*"' | cut --characters=1-300; }
+    wrap λ "Capitalized HTML attributes in compiled HTML: title-casing mangled a tag? (See 'Typography.titlecase''.)"
 
     λ(){ echo "$PAGES_ALL" | gfv 'hafu' | xargs grep --fixed-strings --with-filename --invert-match -e ' tell what Asahina-san' -e 'contributor to the Global Fund to Fight AIDS' -e 'collective name of the project' -e 'model resides in the' -e '{.cite-' -e '<span class="op">?' -e '<td class="c' -e '<td style="text-align: left;">?' -e '>?</span>' -e '<pre class="sourceCode xml">' | \
              gfc -e ")'s " -e "}'s " -e '">?' -e '</a>s';
@@ -1363,6 +1368,10 @@ cleanClasses () {
 
     λ(){ gf -e 'amp#' -- ./metadata/*.gtx; }
     wrap λ "Unicode/HTML entity encoding error?" &
+
+    # A misspelled 'href' (eg. '<a hre=') is not an error to Pandoc or Tidy: it silently compiles to an unlinked '<span data-hre=…>'.
+    λ(){ grep --perl-regexp --line-number --only-matching -e '<a (?![^>]*\bhref=)[^>]{0,90}' -- ./metadata/*.gtx; }
+    wrap λ "Links in GTX metadata database without an 'href' (misspelled?)." &
 
     λ(){ gfc -e 'en.m.wikipedia.org' -- ./metadata/me.gtx ./metadata/full.gtx; }
     wrap λ "Check possible syntax errors in full.gtx GTX metadata database (fixed-string matches)." &

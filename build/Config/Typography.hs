@@ -110,6 +110,11 @@ titleCaseTestCases = setLike [
             , ("Simpler doesn't mean what Tesla thinks it means", "Simpler Doesn't Mean What Tesla Thinks It Means")
             , ("Yes, But Can the Steam Engine Do This? [invention of sandwiches]", "Yes, But Can the Steam Engine Do This? [Invention of Sandwiches]")
             , ("a janken (rock-paper-scissors) playing robot", "A Janken (Rock-Paper-Scissors) Playing Robot")
+            -- inline HTML tags must pass through verbatim, while the text around them is still title-cased:
+            , ("leukemia among survivors: <span class=\"date-range\" title=\"The date range 1950–2001 lasted 51 years.\">1950<span class=\"subsup\"><sub>51</sub><sup>–</sup></span>2001</span> data", "Leukemia among Survivors: <span class=\"date-range\" title=\"The date range 1950–2001 lasted 51 years.\">1950<span class=\"subsup\"><sub>51</sub><sup>–</sup></span>2001</span> Data")
+            , ("more than <span class=\"inflation-adjusted\" data-year-original=\"2014\" data-amount-current=\"268.02\">$268</span> million", "More Than <span class=\"inflation-adjusted\" data-year-original=\"2014\" data-amount-current=\"268.02\">$268</span> Million")
+            , ("∏<span class=\"subsup\"><sub><em>n</em> = 1</sub><sup>566</sup></span> odds", "∏<span class=\"subsup\"><sub><em>n</em> = 1</sub><sup>566</sup></span> Odds")
+            , ("a <span title=\"if x > y\">big</span> test", "A <span title=\"if x > y\">big</span> Test")
               ]
 
 -- Testing: unique list
