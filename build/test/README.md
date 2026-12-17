@@ -33,6 +33,25 @@ first edit. Measure through the first redraw. Emacs reports initialization
 time before desktop restoration, and an idle scan can stall the first edit
 even when the window appears quickly.
 
+Test an actual key through the command loop as well as a timed call to
+`self-insert-command`. On a private Xvfb display, make the frame visible,
+select the restored GTX buffer and let it idle. Send an `x` key event on
+that display and force redisplay late in `post-command-hook`. Time the
+command and redraw separately. Check that the inserted character is
+visible and fontified, then discard the private copy.
+
+Two separate scans matter in Emacs 29.3.
+
+- Redisplay checks for long lines. `buffer-line-statistics` measures bytes,
+  which give an upper bound on characters. GTX mode skips the repeated
+  check only for buffers known to have short lines. Test an existing long
+  line, pasting many short lines and deleting a newline while narrowed.
+- `jit-lock--antiblink-post-command` checks for an open string or comment
+  on successive commands on one line. Calling the insertion function
+  directly skips that hook. After an Emacs upgrade, check that the hook
+  still sees multiline comments within a record and never parses the
+  preceding records.
+
 ## Native metadata ingestion and directory identifiers
 
 `test_download_title.py` exercises the real shell entry point with offline

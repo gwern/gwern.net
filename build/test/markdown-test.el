@@ -4,6 +4,7 @@
 ;; No annotation service, real document or interactive answer is required.
 (require 'ert)
 (require 'cl-lib)
+(require 'jit-lock)
 
 (ert-deftest gwern-replacement-boundaries ()
   (with-temp-buffer
@@ -241,5 +242,77 @@
         (font-lock-fontify-region (point) (line-end-position))
         (should (eq (get-text-property (point) 'face)
                     (if separate 'font-lock-function-name-face 'font-lock-comment-face)))))))
+
+(ert-deftest gwern-gtx-long-line-detection ()
+  (let ((long-line-threshold 20))
+    (with-temp-buffer
+      (insert "---\n/a\nTitle\nA\n\n\n\n\nShort text\n")
+      (gtx-mode)
+      (should-not long-line-threshold)
+      (should (= 20 (default-value 'long-line-threshold)))
+      (goto-char (point-max))
+      (insert "multiple\nshort lines\nin a large paste\n")
+      (should-not long-line-threshold)
+      (insert "still short")
+      (should-not long-line-threshold)
+      (insert (make-string 10 ?x))
+      (should (= 20 long-line-threshold))
+      (should-not (memq #'gtx--check-edited-lines after-change-functions)))
+    (with-temp-buffer
+      ;; An existing long line, even an unterminated one, needs the
+      ;; normal display shortcuts from the outset.
+      (insert "---\n/a\n" (make-string 25 ?x))
+      (gtx-mode)
+      (should (= 20 long-line-threshold)))
+    (with-temp-buffer
+      (insert "---\n/a\n" (make-string 12 ?a) "\n" (make-string 12 ?b))
+      (gtx-mode)
+      (should-not long-line-threshold)
+      (search-backward "\n")
+      (narrow-to-region (point) (1+ (point)))
+      (delete-char 1)
+      (should (buffer-narrowed-p))
+      (should (= 20 long-line-threshold))))
+  (let ((long-line-threshold nil))
+    (with-temp-buffer
+      (insert "---\n/a\n" (make-string 100 ?x))
+      (gtx-mode)
+      (should-not (memq #'gtx--check-edited-lines after-change-functions)))))
+
+(ert-deftest gwern-gtx-antiblink-stays-in-record ()
+  ;; A real key runs this hook after insertion.  A direct call to
+  ;; self-insert-command alone misses the expensive syntax check.
+  (with-temp-buffer
+    (insert "---\n/a\nTitle\nA\n\n\n\n\n<!-- unfinished\n")
+    (let ((second (point)))
+      (insert "---\n/b\nTitle\nB\n\n\n\n\nword\nmore\n")
+      (gtx-mode)
+      (search-backward "word")
+      (let* ((parse syntax-propertize-function)
+             (syntax-propertize-function
+              (lambda (start end)
+                (should (>= start second))
+                (funcall parse start end)))
+             (jit-lock-antiblink-grace 2)
+             (jit-lock--antiblink-line-beginning-position (make-marker))
+             (jit-lock--antiblink-string-or-comment nil)
+             (jit-lock--antiblink-grace-timer nil))
+        (unwind-protect
+            (progn
+              (jit-lock--antiblink-post-command)
+              (insert "x")
+              (jit-lock--antiblink-post-command)
+              (should-not jit-lock--antiblink-string-or-comment)
+              (insert "<!-- ")
+              (jit-lock--antiblink-post-command)
+              (should jit-lock--antiblink-string-or-comment)
+              (should (timerp jit-lock--antiblink-grace-timer))
+              (insert " -->")
+              (jit-lock--antiblink-post-command)
+              (should-not jit-lock--antiblink-string-or-comment)
+              (should-not jit-lock--antiblink-grace-timer)
+              (should (< syntax-propertize--done second)))
+          (when jit-lock--antiblink-grace-timer
+            (cancel-timer jit-lock--antiblink-grace-timer)))))))
 
 ;;; markdown-test.el ends here

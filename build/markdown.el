@@ -2772,12 +2772,53 @@ Report any extra lines highlighted by the HTML fontifier to JIT Lock."
   "Keep idle parenthesis matching in FUNCTION within the current record."
   (gtx--in-record (point) function))
 
+(defun gtx--antiblink (function)
+  "Keep JIT Lock's check for an unfinished string or comment in its record."
+  (if (derived-mode-p 'gtx-mode)
+      (gtx--in-record (point) function)
+    (funcall function)))
+
+;; On a second command on the same line, this hook calls syntax-ppss
+;; outside the fontifier.  Preserve its grace timer and hook lifetime.
+(with-eval-after-load 'jit-lock
+  (when (fboundp 'jit-lock--antiblink-post-command)
+    (advice-add 'jit-lock--antiblink-post-command :around #'gtx--antiblink)))
+
+(defun gtx--edited-line-span (beg end)
+  "Count characters across all lines touched by an edit at BEG to END.
+Include the whole joined line even when deleting a newline while narrowed."
+  (save-restriction
+    (widen)
+    (- (save-excursion (goto-char end) (pos-eol))
+       (save-excursion (goto-char beg) (pos-bol)))))
+
+(defun gtx--check-edited-lines (beg end _old-length)
+  "Restore long-line detection if the edit at BEG to END needs it."
+  (let ((limit (default-value 'long-line-threshold)))
+    (when (or long-line-threshold (not limit)
+              ;; A large paste might consist of many short lines.  Check
+              ;; the buffer again only if a long line is possible.
+              (and (>= (gtx--edited-line-span beg end) limit)
+                   (>= (cadr (buffer-line-statistics)) limit)))
+      (unless long-line-threshold
+        (kill-local-variable 'long-line-threshold))
+      (remove-hook 'after-change-functions #'gtx--check-edited-lines t))))
+
 (define-derived-mode gtx-mode html-mode "GTX"
   "Edit Gwern.net GTX files using HTML mode and its key bindings.
 Highlight HTML and match parentheses within each record.  Spellcheck
 only the title, author, date and abstract."
   (add-function :around (local 'font-lock-fontify-region-function) #'gtx--fontify-region)
   (add-function :around (local 'show-paren-data-function) #'gtx--show-paren)
+  ;; In Emacs 29, redisplay can scan every line of a large multibyte GTX
+  ;; on the first edit.  One cheap byte scan suffices to rule out long
+  ;; lines: a line has at most as many characters as bytes.
+  (when (and (bound-and-true-p long-line-threshold)
+             (not (local-variable-p 'long-line-threshold))
+             (>= (buffer-size) long-line-threshold)
+             (< (cadr (buffer-line-statistics)) long-line-threshold))
+    (setq-local long-line-threshold nil)
+    (add-hook 'after-change-functions #'gtx--check-edited-lines nil t))
   (setq-local ispell-skip-html t) ; ispell guesses this from the mode *name*, which no longer contains 'html'
   (setq-local flyspell-generic-check-word-predicate #'gtx-flyspell-verify))
 
