@@ -29,6 +29,48 @@
         (should-not answers)
         (should (equal (buffer-string) "xy"))))))
 
+(ert-deftest gwern-link-suggestions-selection ()
+  (with-temp-buffer
+    (insert "outside /skip /ABC ")
+    (set-mark (point))
+    (insert "skip axb xa.b A.B last")
+    (save-excursion (insert " outside"))
+    (let ((transient-mark-mode t) (mark-active t) (case-fold-search nil)
+          (markdown-rewrites '(("outside" "/no") ("skip" "/skip")
+                               ("a.b" "/abc") ("last" "/end"))))
+      (cl-letf (((symbol-function 'load-file) #'ignore)
+                ((symbol-function 'read-char-choice) (lambda (&rest _) ?y)))
+        (getLinkSuggestions "unused"))
+      ;; Match anchors case-insensitively, URLs with the caller's case setting.
+      ;; The first replacement expands the selection before the last match.
+      (should (equal (buffer-string)
+                     "outside /skip /ABC skip axb xa.b [a.b](/abc) [last](/end) outside")))))
+
+(ert-deftest gwern-link-suggestions-use-current-text ()
+  (with-temp-buffer
+    (insert "one ONE two")
+    (let ((markdown-rewrites '(("one" "/new") ("two" "/new") ("new" "/more")))
+          (answers '(?n ?y ?q)) prompts)
+      (cl-letf (((symbol-function 'load-file) #'ignore)
+                ((symbol-function 'read-char-choice)
+                 (lambda (&rest _)
+                   (push (match-string 0) prompts)
+                   (or (pop answers) (ert-fail "Unexpected prompt")))))
+        (getLinkSuggestions "unused"))
+      ;; The first accepted link supplies both a duplicate URL and a new anchor.
+      (should (equal (nreverse prompts) '("one" "ONE" "new")))
+      (should (equal (buffer-string) "one [one](/new) two")))))
+
+(ert-deftest gwern-link-suggestions-flexible-spaces ()
+  (with-temp-buffer
+    (insert "New   York")
+    (let ((search-spaces-regexp "[[:space:]]+")
+          (markdown-rewrites '(("New York" "/ny"))))
+      (cl-letf (((symbol-function 'load-file) #'ignore)
+                ((symbol-function 'read-char-choice) (lambda (&rest _) ?y)))
+        (getLinkSuggestions "unused"))
+      (should (equal (buffer-string) "[New York](/ny)")))))
+
 (ert-deftest gwern-punctuation-explicit-only ()
   (with-temp-buffer
     (setq buffer-file-name "sample.md")
@@ -128,5 +170,76 @@
             (should (equal (buffer-string)
                            "source <!-- --> here  \n---\n<p>new</p>")))
         (kill-buffer output)))))
+
+(ert-deftest gwern-gtx-record-highlighting ()
+  ;; Request a range spanning records, including a malformed first record.
+  ;; Each should look exactly as it does when fontified independently.
+  (let* ((records '("---\n/a\nTitle\nA\n\n\n\n\n<!-- unfinished\n"
+                    "---\n/b\nTitle\nB\n\n\n\n\n<!-- multi\n--- more\nline -->\n"
+                    "---\n/c\nTitle\nC\n\n\n\n\n<a href=\"/foo\"\n title=\"one > two\">foo</a>"))
+         (expected
+          (mapconcat
+           (lambda (record)
+             (with-temp-buffer
+               (insert record)
+               (gtx-mode)
+               (font-lock-set-defaults)
+               (font-lock-default-fontify-region (point-min) (point-max) nil)
+               (buffer-string)))
+           records "")))
+    (with-temp-buffer
+      (insert (apply #'concat records))
+      (gtx-mode)
+      (set-buffer-modified-p nil)
+      (let ((pos (point)) (tick (buffer-chars-modified-tick)))
+        (should (equal (font-lock-fontify-region 2 (1- (point-max)))
+                       (cons 'jit-lock-bounds (cons 1 (point-max)))))
+        (should (equal-including-properties expected (buffer-string)))
+        (should (= (point) pos))
+        (should (= (buffer-chars-modified-tick) tick))
+        (should-not (buffer-modified-p))))))
+
+(ert-deftest gwern-gtx-fontify-out-of-order ()
+  (with-temp-buffer
+    (insert "---\n/a\nTitle\nA\n\n\n\n\n<!-- first\ncomment -->\n")
+    (let ((second (point)))
+      (insert "---\n/b\nTitle\nB\n\n\n\n\n<!-- second\ncomment -->\n<p> (abc)</p>\n")
+      (gtx-mode)
+      ;; Both display and idle matching should leave the prefix alone.
+      (let* ((parse syntax-propertize-function)
+             (syntax-propertize-function
+              (lambda (start end)
+                (should (>= start second))
+                (funcall parse start end))))
+        (goto-char (point-max))
+        (search-backward "comment")
+        (font-lock-fontify-region (point) (line-end-position))
+        (should (eq (get-text-property (point) 'face) 'font-lock-comment-face))
+        (search-forward "(")
+        (backward-char)
+        (let ((pos (point)))
+          (should (equal (funcall show-paren-data-function)
+                         (list pos (1+ pos) (+ pos 4) (+ pos 5) nil)))))
+      ;; Jumping backwards must still apply the earlier HTML syntax properties.
+      (goto-char second)
+      (search-backward "comment")
+      (font-lock-fontify-region (point) (line-end-position))
+      (should (eq (get-text-property (point) 'face) 'font-lock-comment-face))
+      (should (nth 4 (syntax-ppss))))))
+
+(ert-deftest gwern-gtx-edit-separator ()
+  (with-temp-buffer
+    (insert "---\n/a\nTitle\nA\n\n\n\n\n<!-- open\n")
+    (let ((separator (point)))
+      (insert "---\n/b\nTitle\nB\n\n\n\n\n<em>next</em>\n")
+      (gtx-mode)
+      (dolist (separate '(t nil t))
+        (goto-char (+ separator 3))
+        (if separate (unless (eolp) (delete-char 1)) (insert "x"))
+        (search-forward "<em")
+        (backward-char)
+        (font-lock-fontify-region (point) (line-end-position))
+        (should (eq (get-text-property (point) 'face)
+                    (if separate 'font-lock-function-name-face 'font-lock-comment-face)))))))
 
 ;;; markdown-test.el ends here

@@ -1,5 +1,38 @@
 # Backend/content regression checks
 
+## Emacs Markdown and GTX editing
+
+Run the ERT suite from the static repository with Emacs 29.3, the local
+Markdown mode checkout in `~/src/markdown-mode/` and the usual Emacs packages
+(including `visual-fill-column`). The absolute test path matters because
+`markdown.el` changes the default directory. The tests use temporary buffers
+and simulated prompts and do not require a live Emacs server or API access.
+
+```bash
+emacs -Q --batch \
+  --eval "(progn (require 'package) (package-initialize))" \
+  -l "$PWD/build/markdown.el" -l "$PWD/build/test/markdown-test.el" \
+  -f ert-run-tests-batch-and-exit
+```
+
+The link suggester skips absent anchor text with a literal search. Keep its
+word-boundary check, flexible-whitespace fallback and separate URL search.
+Test with a selection and accept a link that changes a later suggestion.
+
+GTX display and idle parenthesis matching use the same boundaries as
+`GTX.hs`. Only an exact `---` line starts a new record. Within a record,
+HTML attributes and comments can span lines. After an Emacs upgrade, rerun
+the out-of-order test because the code temporarily binds the internal
+`syntax-propertize--done` variable. A jump to the end must leave earlier
+records available for parsing.
+
+For performance checks, use a private home, display, server socket and
+copies of the desktop and its files. Restore a view near the end of a large
+GTX file. Compare cursor and mark, highlighting, idle matching and the
+first edit. Measure through the first redraw. Emacs reports initialization
+time before desktop restoration, and an idle scan can stall the first edit
+even when the window appears quickly.
+
 ## Native metadata ingestion and directory identifiers
 
 `test_download_title.py` exercises the real shell entry point with offline
