@@ -184,7 +184,13 @@ else
 
           # Markup-producing prose rules run on rendered text below; raw GTX edits
           # would also insert tags into native title/alt values and code examples.
-          stringReplace '<sup>St</sup>' '<sup>st</sup>' ./metadata/*.gtx; stringReplace '<sup>Nd</sup>' '<sup>nd</sup>' ./metadata/*.gtx; stringReplace '<sup>Rd</sup>' '<sup>rd</sup>' ./metadata/*.gtx;
+          # These direct GTX edits bypass gwsed. Use the same directory
+          # lock, scoped to each pass so the next gwsed can acquire it.
+          ( flock 7 || exit 1
+            stringReplace '<sup>St</sup>' '<sup>st</sup>' ./metadata/*.gtx &&
+            stringReplace '<sup>Nd</sup>' '<sup>nd</sup>' ./metadata/*.gtx &&
+            stringReplace '<sup>Rd</sup>' '<sup>rd</sup>' ./metadata/*.gtx
+          ) 7< ./metadata 2>&3 || echo 'GTX ordinal cleanup failed.' >&3
 
 
           ## citation consistency:
@@ -194,14 +200,16 @@ else
           # Match both patterns in one pass per file. Keep GNU grep's locale-sensitive
           # ranges for accented names. Only sed actual hits, preserving clean mtimes.
           ( set -o pipefail
-            rg --files --no-config --hidden --no-ignore --threads 8 -0 -g '*.md' -g '*.gtx' . |
+            flock 7 || exit 1
+            rg --files --no-config --hidden --no-ignore --threads 8 -0 -g '*.md' -g '*.gtx' \
+                -g '!**/metadata/changeMetadata-backup-*/**' . |
                 xargs -0r bash -c 'grep -ElZ -e "$1" -e "$2" -- "${@:3}" || [[ $? == 1 ]]' bash \
                     '[A-Z][a-z]+ et al \([1-2][0-9]{3}[a-z]?\)' \
                     '[A-Z][a-z]+ and [A-Z][a-z]+ \([1-2][0-9]{3}[a-z]?\)' |
                 xargs -0r sed -i \
                     -e 's/\([A-Z][a-z]\+\) et al (\([1-2][0-9][0-9][0-9][a-z]\?\))/\1 et al \2/g' \
                     -e 's/\([A-Z][a-z]\+\) and \([A-Z][a-z]\+\) (\([1-2][0-9][0-9][0-9][a-z]\?\))/\1 \& \2 \3/g' --
-          ) 2>&3 || echo 'Citation cleanup failed.' >&3
+          ) 7< ./metadata 2>&3 || echo 'Citation cleanup failed.' >&3
 
           ## anchor errors:
           s '#allen#allen' '#allen'; s '#deepmind#deepmind' '#deepmind'; s '&org=deepmind&org=deepmind' '&org=deepmind'; s '#nvidia#nvidia' '#nvidia'; s '#openai#openai' '#openai'; s '#google#google' '#google'; s '#uber#uber' '#uber';
@@ -240,7 +248,7 @@ else
           done
 
         ) 3>&2 &> /dev/null &
-    sed -i -e 's/ data-link-?[Tt]ags="[a-z0-9 \/-]\+">/>/' ./metadata/*.gtx;
+    flock ./metadata sed -i -e 's/ data-link-?[Tt]ags="[a-z0-9 \/-]\+">/>/' ./metadata/*.gtx;
     fi
 
     bold "Compiling…"

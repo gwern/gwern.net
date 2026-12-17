@@ -114,6 +114,8 @@ import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
 import qualified Data.Text    as T (any, drop, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, take, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
+import System.FilePath (takeDirectory)
+import Metadata.GTXLock (withGTXLock)
 
 import Text.Show.Pretty (ppShow)
 import System.GlobalLock as GL (lock) -- global-lock
@@ -233,12 +235,18 @@ tupleize _ [] = error   "GTX.tuplize: empty record (a '---' separator followed b
 tupleize _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
 
 writeGTX :: FilePath -> MetadataList -> IO ()
-writeGTX f ml = do validateGTXPaths f ml
-                   today <- C.todayDayString -- fill missing added/modified dates, not publication dates
-                   let lists = concatMap (untupleize today) ml
-                   -- 0 records are written as a zero-byte file (which `parseGTX` reads back as 0 records): unlike a
-                   -- generated page, a GTX database may legitimately become empty (the last auto.gtx entry is promoted or cleaned up).
-                   void $ GL.lock $ (if null ml then writeUpdatedFileOrEmpty else writeUpdatedFile) "gtx" f $ T.unlines lists
+writeGTX f ml = withGTXLock (takeDirectory f) $ writeGTXLocked f ml
+
+-- The caller of the Locked variants already holds the directory lock
+-- across the whole read/modify/write. A second flock would self-deadlock.
+writeGTXLocked :: FilePath -> MetadataList -> IO ()
+writeGTXLocked f ml = do
+  validateGTXPaths f ml
+  today <- C.todayDayString -- fill missing added/modified dates, not publication dates
+  let lists = concatMap (untupleize today) ml
+  -- 0 records are written as a zero-byte file (which `parseGTX` reads back as 0 records): unlike a
+  -- generated page, a GTX database may legitimately become empty (the last auto.gtx entry is promoted or cleaned up).
+  void $ GL.lock $ (if null ml then writeUpdatedFileOrEmpty else writeUpdatedFile) "gtx" f $ T.unlines lists
 
 untupleize :: T.Text -> (Path, MetadataItem) -> [T.Text]
 untupleize today (f, (t, aut, d, dc, kvs, tags, abstract)) =
@@ -288,7 +296,11 @@ doiOrIDorKV mi s
 
 -- Clean the auto.gtx cache by sorting/deduplicating & re-normalizing titles (so that new title rules reach old entries); not a merger for curated GTX records (see format documentation above).
 rewriteLinkMetadata :: MetadataList -> MetadataList -> FilePath -> IO ()
-rewriteLinkMetadata half full gtx
+rewriteLinkMetadata half full gtx =
+  withGTXLock (takeDirectory gtx) $ rewriteLinkMetadataLocked half full gtx
+
+rewriteLinkMetadataLocked :: MetadataList -> MetadataList -> FilePath -> IO ()
+rewriteLinkMetadataLocked half full gtx
   = do old <- readGTXFast gtx
        -- Validate before sorting, deduplication or the writer's whitespace trimming.
        validateGTXPaths gtx old
@@ -300,7 +312,7 @@ rewriteLinkMetadata half full gtx
        let new = M.fromList old' :: Metadata -- NOTE: constructing a Map data structure automatically sorts/dedupes
        let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a,(normalizeTitle b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
                      M.toList new
-       writeGTX gtx newGTX
+       writeGTXLocked gtx newGTX
 
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
@@ -313,4 +325,4 @@ appendLinkMetadata l i@(t,a,d,dc,kvs,ts,abst) = do validateGTXPaths "metadata/au
 
                                                    -- GTX removes as much delimiting as possible for easier editing/generation. This lack of explicit closing becomes a problem in one case: hand-editing 'auto.gtx' if the final entry lacks a tag and our text editor removes all but the final blank line (which then truncates the GTX entry). We solve this by simply tagging the last entry by hand, so there is exactly one trailing newline but that's the 'abstract' line and so it's fine.
                                                    let newGTX = T.unlines $ untupleize today (l, (t,a,d,dc,kvs,ts,abst))
-                                                   void $ GL.lock $ TIO.appendFile "metadata/auto.gtx" newGTX
+                                                   withGTXLock "metadata" $ void $ GL.lock $ TIO.appendFile "metadata/auto.gtx" newGTX

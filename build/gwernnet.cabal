@@ -130,6 +130,7 @@ library
       Metadata.Author
       Metadata.Date
       Metadata.Edit
+      Metadata.GTXLock
       Metadata.Format
       Metadata.HTML
       Metadata.HTMLStructure

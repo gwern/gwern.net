@@ -28,7 +28,9 @@ import Count (naturalLimit)
 import Data.Ratio ((%))
 import Numeric.Natural (Natural)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
-import System.FilePath (takeFileName)
+import System.FilePath (takeDirectory, takeFileName)
+import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
+import Metadata.GTXLock (withGTXLock)
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (isDoesNotExistError, tryIOError)
 import Text.Pandoc (Inline(Link, Span),
@@ -64,11 +66,11 @@ import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
-import GTX (appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadata, writeGTX, untupleize)
+import GTX (appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataLocked, writeGTX, writeGTXLocked, untupleize)
 import Metadata.Author (authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
-import qualified Config.Misc as CM (fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, todayDayString, currentYear, gtxKeyValueKeyNames)
+import qualified Config.Misc as CM (cd, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, todayDayString, currentYear, gtxKeyValueKeyNames)
 import qualified Config.Metadata.Author as CA (authorLinkDB, authorWhitelist)
 import qualified Config.LinkMetadata as C (badDOISubstrings, badDOIPrefixes, badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
 import Boundary (fileT, doesFileExistT, unEscapeT)
@@ -169,11 +171,27 @@ walkAndUpdateLinkMetadata check f = do walkAndUpdateLinkMetadataGTX f "metadata/
                                        walkAndUpdateLinkMetadataGTX f "metadata/auto.gtx"
                                        when check (printGreen "Checking…" >> readLinkMetadataAndCheck >> printGreen "Validated all GTX post-update; exiting.")
 
+-- Do not hold up interactive edits during a long check or title scrape.
+-- Take a version snapshot before the slow read and verify it under the
+-- writer lock before committing anything derived from that read.
+checkVersions :: [FilePath] -> IO (IO ())
+checkVersions paths = do
+    let version path = do
+          st <- getFileStatus path
+          pure (deviceID st, fileID st, fileSize st, modificationTimeHiRes st, statusChangeTimeHiRes st)
+    original <- mapM version paths
+    pure $ do
+      current <- mapM version paths
+      unless (current == original) $ ioError $ userError ("GTX changed during processing, retry: " ++ show paths)
+
 walkAndUpdateLinkMetadataGTX :: ((Path, MetadataItem) -> IO (Path, MetadataItem)) -> FilePath -> IO ()
-walkAndUpdateLinkMetadataGTX f file = do db <- readGTXSlow file -- TODO: refactor this to take a list of URLs to update, then I can do it incrementally & avoid the mysterious space leaks
-                                         db' <-  mapM f db
-                                         writeGTX file db'
-                                         printGreen $ "Updated " <> fileT file
+walkAndUpdateLinkMetadataGTX f file = do
+    CM.cd
+    verify <- checkVersions [file]
+    db <- readGTXSlow file
+    db' <- mapM f db
+    withGTXLock (takeDirectory file) $ verify >> writeGTXLocked file db'
+    printGreen $ "Updated " <> fileT file
 
 -- This can be run every few months to update abstracts (they generally don't change much).
 updateGwernEntries :: IO ()
@@ -221,14 +239,19 @@ firstEntries = M.fromListWith (\_ firstSeen -> firstSeen)
 -- revert every edit made during the run; writing per change keeps that window down to a single scrape (& saves progress on a crash).
 -- Few entries change in any one run, so the rewrites are not what costs time.
 rescrapeItem :: ((Path, MetadataItem) -> IO (Path, MetadataItem)) -> FilePath -> (MetadataList, M.Map Path MetadataItem) -> Path -> IO (MetadataList, M.Map Path MetadataItem)
-rescrapeItem update gtx db@(dblist, dbindex) path =
+rescrapeItem update gtx db@(_, dbindex) path =
   case M.lookup path dbindex of
-   Just old -> do new <- update (path,old)
-                  if untupleize "" (path,old) /= untupleize "" new then do let dblist' = map (\entry -> if fst entry == path then new else entry) dblist
-                                                                           writeGTX gtx dblist'
-                                                                           dblist'' <- readGTXFast gtx
-                                                                           return (dblist'', firstEntries dblist'')
-                   else return db
+   Just old -> do
+     new <- update (path,old)
+     if untupleize "" (path,old) == untupleize "" new then return db
+     else withGTXLock (takeDirectory gtx) $ do
+       -- The scrape ran without a lock. Keep intervening edits to other
+       -- entries and refuse to replace a record that itself changed.
+       fresh <- readGTXFast gtx
+       unless (lookup path fresh == Just old) $ ioError $ userError ("GTX entry changed during scrape, retry: " ++ show path)
+       writeGTXLocked gtx $ map (\entry -> if fst entry == path then new else entry) fresh
+       latest <- readGTXFast gtx
+       return (latest, firstEntries latest)
    Nothing -> return db
 
 -- Preserve curated K-Vs/tags; refresh source fields, including page modification time (not annotation creation time).
@@ -267,6 +290,8 @@ readLinkMetadataSlow = do
 -- TODO: split out into 3 functions at different levels of intensity: 1 full, 1 half, 1 auto and the composition; many of these functions would be better off in Metadata.Format or somewhere
 readLinkMetadataAndCheck :: IO Metadata
 readLinkMetadataAndCheck = do
+             CM.cd
+             verifyCurated <- checkVersions ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx"]
              -- for hand created definitions, to be saved; since it's handwritten and we need line errors, we use GTX:
              me      <- readGTXSlow "metadata/me.gtx"
              fullGTX <- readGTXSlow "metadata/full.gtx"
@@ -321,7 +346,9 @@ readLinkMetadataAndCheck = do
              mapM_ printError missingFiles
 
              -- auto-generated cached definitions; can be deleted if gone stale
-             rewriteLinkMetadata half full "metadata/auto.gtx" -- do auto-cleanup first
+             withGTXLock "metadata" $ do
+               verifyCurated
+               rewriteLinkMetadataLocked half full "metadata/auto.gtx"
              auto <- readGTXSlow "metadata/auto.gtx"
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) auto)
 

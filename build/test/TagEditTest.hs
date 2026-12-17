@@ -17,6 +17,7 @@ import System.IO.Temp (withSystemTempDirectory)
 
 import GTX (appendLinkMetadata, readGTXFast)
 import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
+import Metadata.GTXLock (tryGTXLock)
 import Metadata.Edit (parseDocument, renderDocument)
 import Metadata.TagEdit (Annotator, Databases(..), editKnown, readDatabases, runTagEdits)
 
@@ -42,6 +43,9 @@ item = ("Scraped", "", "2024", "2024-06-01", [], [], "<p>Scraped abstract.</p>")
 -- (as the annotation workflow does) unless listed in `vanishing`.
 scraper :: IORef [Path] -> [(Path, Either Failure Path)] -> [Path] -> Annotator
 scraper calls table vanishing p = do
+  -- The network phase must run outside the GTX lock. Our simulated
+  -- append below acquires that very same directory lock independently.
+  tryGTXLock "metadata" (pure ())
   modifyIORef' calls (++ [p])
   case lookup p table of
     Nothing             -> error ("test scraper: unexpected request " ++ show p)

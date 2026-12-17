@@ -20,7 +20,8 @@ import System.Posix.Files (FileStatus, deviceID, fileID, fileSize, getFileStatus
 import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
 import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, pack, replace, splitOn, take, uncons, unwords, words, Text)
 
-import GTX (parseGTXWith, readGTXFast, writeGTX)
+import GTX (parseGTXWith, readGTXFast, writeGTXLocked)
+import Metadata.GTXLock (withGTXLock, withGTXLockPausing)
 import Metadata.Author (authorsCanonicalize)
 import LinkMetadataTypes (MetadataList, MetadataItem, Path, Failure(Temporary, Permanent))
 import Utils (errorT, printGreen)
@@ -48,16 +49,20 @@ readDatabases = do [me,full,half,auto] <- mapM readGTXFast ["metadata/me.gtx", "
 -- normalizing writer must not then be run over the file (it would fill in blank dates, & re-serialize every other record).
 -- So an edited file is written only if its records now differ from those read. (Compared only for edited files.)
 writeDatabases :: Databases -> IO ()
-writeDatabases db = do when (dirtyMe db   && dbMe db   /= readMe db)   $ writeGTX "metadata/me.gtx"   (dbMe db)
-                       when (dirtyFull db && dbFull db /= readFull db) $ writeGTX "metadata/full.gtx" (dbFull db)
-                       when (dirtyHalf db && dbHalf db /= readHalf db) $ writeGTX "metadata/half.gtx" (dbHalf db)
-                       when (dirtyAuto db && dbAuto db /= readAuto db) $ writeGTX "metadata/auto.gtx" (dbAuto db)
+writeDatabases db = withGTXLock "metadata" $ writeLocked db
+
+writeLocked :: Databases -> IO ()
+writeLocked db = do
+    when (dirtyMe db   && dbMe db   /= readMe db)   $ writeGTXLocked "metadata/me.gtx"   (dbMe db)
+    when (dirtyFull db && dbFull db /= readFull db) $ writeGTXLocked "metadata/full.gtx" (dbFull db)
+    when (dirtyHalf db && dbHalf db /= readHalf db) $ writeGTXLocked "metadata/half.gtx" (dbHalf db)
+    when (dirtyAuto db && dbAuto db /= readAuto db) $ writeGTXLocked "metadata/auto.gtx" (dbAuto db)
 
 -- For a single link in a curated file, locate its record before parsing anything
 -- else. Keep the ordinary path for batches, ambiguous records, promotions and
 -- scraping. A second tag on the same link still costs just one lookup and write.
 runTagEdits :: Annotator -> [(Path, T.Text)] -> IO ()
-runTagEdits annotate edits = do
+runTagEdits annotate edits = withGTXLockPausing "metadata" $ \outside -> do
     handled <- case edits of
         ((link,_):_) | T.words link == [link], all (\(p,t) -> p == link && valid t) edits,
                        "/" `T.isPrefixOf` link || "http" `T.isPrefixOf` link ->
@@ -66,7 +71,7 @@ runTagEdits annotate edits = do
         _ -> pure False
     unless handled $ do
         db <- readDatabases
-        applyTagEdits annotate db edits >>= writeDatabases
+        applyLocked (outside . annotate) db edits >>= writeLocked
   where valid t = not (T.null t || "/" `T.isPrefixOf` t || "http" `T.isPrefixOf` t) && T.words t == [t]
 
 singleLink :: Path -> [T.Text] -> [FilePath] -> IO Bool
@@ -101,7 +106,7 @@ singleLink link tags (path:rest) = do
                             renameFile tmp path
                       else do
                         let ml = parseGTXWith authorsCanonicalize text
-                        writeGTX path (foldl (changeTag link) ml tags)
+                        writeGTXLocked path (foldl (changeTag link) ml tags)
                     remember path updated
                 pure True
             _ -> pure False
@@ -154,7 +159,11 @@ remember path expected = void $ tryIOError $ do
 
 -- Apply (link, tag) edits in order; a tag prefixed with '-' is removed. The caller writes the result (`writeDatabases`).
 applyTagEdits :: Annotator -> Databases -> [(Path, T.Text)] -> IO Databases
-applyTagEdits annotate = foldM (\db (link, tag) -> changeOneTag annotate db link tag)
+applyTagEdits annotate db edits = withGTXLockPausing "metadata" $ \outside ->
+    applyLocked (outside . annotate) db edits
+
+applyLocked :: Annotator -> Databases -> [(Path, T.Text)] -> IO Databases
+applyLocked annotate = foldM (\db (link, tag) -> changeOneTag annotate db link tag)
 
 changeOneTag :: Annotator -> Databases -> Path -> T.Text -> IO Databases
 changeOneTag _ _ "" tag  = errorT $ "changeTag.changeOneTag: empty string; other was: " <> tag
@@ -205,7 +214,9 @@ addNewLink :: Annotator -> Databases -> T.Text -> Path -> IO Databases
 addNewLink annotate db tag p
   | T.null tag = errorT $ "changeTag.addNewLink: empty string passed in; other argument 'p' was: "   <> p
   | T.null p   = errorT $ "changeTag.addNewLink: empty string passed in; other argument 'tag' was: " <> tag
-  | otherwise  = do writeDatabases db
+  -- The annotator runs outside the directory lock, which it needs for
+  -- its own append. Flush first and reload only after reacquiring it.
+  | otherwise  = do writeLocked db
                     returnValue <- annotate p
                     db' <- (\fresh -> fresh { storedKeys = storedKeys db }) <$> readDatabases
                     case returnValue of

@@ -41,6 +41,9 @@ gwsed_matches() (
         exclude=("${EXCLUDE_SEARCH[@]}")
     fi
 
+    # Recovery copies must survive later literal, batch and site-wide edits.
+    scope+=( -g '!**/metadata/changeMetadata-backup-*/**' )
+
     # Only sort matching paths. Both rg and grep return 1 for a clean miss.
     set -o pipefail
     { command rg --no-config --hidden --no-ignore --threads 8 --encoding none --text \
@@ -171,6 +174,13 @@ wait_annotations() {
     fi
 }
 
+# Match the Haskell writers' directory flock. Cover discovery as well as
+# replacement. Release fd 7 before queueing or forking the annotation worker.
+with_gtx_lock() (
+    flock 7 || exit 1
+    "$@"
+) 7< "$HOME/wiki/metadata"
+
 run_rewrite() {
     # Serialise source edits and publish jobs atomically. Even a source miss
     # must run the annotation search (eg. an HTML-only replacement).
@@ -181,14 +191,14 @@ run_rewrite() {
     if (( $# == 0 )); then
         wait_annotations
     elif [[ $1 == --batch ]] || { (( $# == 1 )) && [[ $1 == --sitewide ]]; }; then
-        wait_annotations && rewrite_sitewide "$@"
+        wait_annotations && with_gtx_lock rewrite_sitewide "$@"
     elif [[ ${GWSED_SYNC:-} == 1 ]]; then
-        wait_annotations && rewrite all "$1" "$2"
+        wait_annotations && with_gtx_lock rewrite all "$1" "$2"
     else
         if [[ -s $state/errors ]]; then
             echo "gwsed: background errors. Run gwsed --wait for details." >&2
         fi
-        rewrite sources "$1" "$2" || return 1
+        with_gtx_lock rewrite sources "$1" "$2" || return 1
         queue_annotation "$1" "$2" || { echo "gwsed: could not queue annotation rewrite." >&2; return 1; }
         # Close the foreground lock and all terminal/pipe streams. Otherwise
         # command substitutions and the next source edit would still block.

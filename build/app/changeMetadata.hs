@@ -15,13 +15,17 @@ import qualified Data.ByteString as B
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
-import System.Directory (copyFile, copyPermissions, createDirectory, doesDirectoryExist, doesFileExist,
-                         getCurrentDirectory, getHomeDirectory, makeAbsolute, removeDirectory,
-                         removeFile, renameFile)
+import System.Directory (copyPermissions, createDirectory, doesDirectoryExist, doesFileExist,
+                         getCurrentDirectory, getHomeDirectory, getPermissions, makeAbsolute,
+                         removeFile, renameFile, writable)
 import System.Environment (getArgs)
 import System.Exit (die)
 import System.FilePath ((</>), dropTrailingPathSeparator, takeFileName)
-import System.IO (hClose, openBinaryTempFile)
+import System.IO (hClose, hFlush, openBinaryTempFile)
+import System.Posix.IO (closeFd, handleToFd)
+import System.Posix.Unistd (fileSynchronise)
+
+import Metadata.GTXLock (syncDirectory, tryGTXLock)
 
 import Metadata.Edit
 
@@ -91,8 +95,7 @@ run args = do
   forM_ paths $ \p -> do
     exists <- doesFileExist p
     unless exists $ die $ "Missing GTX file: " ++ p
-  bracket (createDirectory $ directory </> ".changeMetadata.lock")
-          (const $ removeDirectory $ directory </> ".changeMetadata.lock") $ \_ -> do
+  tryGTXLock directory $ do
     -- Preserve the exact source bytes for the pre-install check. Check UTF-8
     -- once, independent of the locale, including files with CRLF endings.
     originals <- mapM B.readFile paths
@@ -101,23 +104,36 @@ run args = do
     changed <- either dieT pure $ planEditsBytes today edits originals
     -- Leave unchanged documents as slices of their input. Even for changed
     -- documents, a dry run needs only the count, never the rendered bytes.
-    let updates = [(p,new) | (p,Just new) <- zip paths changed]
+    let backup = directory </> ("changeMetadata-backup-" ++ formatTime defaultTimeLocale "%Y%m%dT%H%M%S%q" now)
+        updates = [(p,old,new) | (p,old,Just new) <- zip3 paths originals changed]
     forM_ edits $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, fromMaybe "<delete>" v]
-    putStrLn $ show (length updates) ++ " GTX file(s) changed" ++ if optDryRun o then " (dry run)" else ""
     unless (optDryRun o || null updates) $ do
+      -- A writable directory permits replacing a read-only file by rename.
+      -- Direct staging writes through an already open handle, so check each
+      -- destination explicitly before backing up or staging the batch.
+      forM_ updates $ \(p,_,_) -> do
+        permissions <- getPermissions p
+        unless (writable permissions) $ die $ "Cannot replace read-only GTX file: " ++ p
       -- All parsing and validation finished before any write. Stage every file,
       -- retain originals for recovery, and check for changes by another writer.
-      let backup = directory </> ("changeMetadata-backup-" ++ formatTime defaultTimeLocale "%Y%m%dT%H%M%S%q" now)
       createDirectory backup
-      forM_ updates $ \(p,_) -> copyFile p (backup </> takeFileName p)
-      withStaged directory updates $ \staged -> do
+      -- Back up the very bytes we parsed. Sync both levels of the new
+      -- directory tree before installing even the first replacement.
+      withStaged backup [(p,old) | (p,old,_) <- updates] $ \copies ->
+        forM_ copies $ \(p,temp) -> renameFile temp (backup </> takeFileName p)
+      syncDirectory backup
+      syncDirectory directory
+      withStaged directory [(p,new) | (p,_,new) <- updates] $ \staged -> do
         forM_ (zip paths originals) $ \(p,old) -> do
           current <- B.readFile p
           unless (current == old) $ die "GTX changed while preparing edits; no edits installed. Retry after the other writer exits."
-        -- half is installed before auto: interrupted promotion leaves a safe
-        -- duplicate, never a lost annotation. Every replacement is atomic.
-        forM_ staged $ \(p,temporary) -> renameFile temporary p
-      putStrLn $ "Originals: " ++ backup
+        -- Persist half.gtx before removing a promoted entry from auto.gtx.
+        -- If a sync fails, stop here. Prior renames may already be visible.
+        forM_ staged $ \(p,temporary) -> do
+          renameFile temporary p
+          syncDirectory directory
+    putStrLn $ show (length updates) ++ " GTX file(s) changed" ++ if optDryRun o then " (dry run)" else ""
+    unless (optDryRun o || null updates) $ putStrLn $ "Originals: " ++ backup
   where
     dieT :: T.Text -> IO a
     dieT = die . T.unpack -- OK: an exit message is a `String`
@@ -134,10 +150,14 @@ withStaged _ [] install = install []
 withStaged directory ((p,new):rest) install =
   bracketOnError (openBinaryTempFile directory (takeFileName p ++ ".changeMetadata-"))
                  cleanup $ \(temporary,handle) -> do
-    B.hPut handle new `finally` hClose handle
+    B.hPut handle new
+    hFlush handle
     copyPermissions p temporary
+    -- Transfer the original writing descriptor to fsync, so that delayed
+    -- write errors cannot be missed by closing and reopening the file.
+    bracket (handleToFd handle) closeFd fileSynchronise
     withStaged directory rest $ \staged -> install ((p,temporary):staged)
   where
-    cleanup (temporary,_) = do
+    cleanup (temporary,handle) = hClose handle `finally` do
       exists <- doesFileExist temporary
       when exists $ removeFile temporary

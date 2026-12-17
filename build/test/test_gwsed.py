@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise gwsed with a disposable wiki and a controllable annotation writer."""
 from pathlib import Path
+import fcntl
 import os
 import subprocess
 import tempfile
@@ -9,6 +10,8 @@ import time
 SCRIPT = Path(__file__).resolve().parents[1] / "gwsed.sh"
 WRITER = r'''#!/usr/bin/env python3
 from pathlib import Path
+import fcntl
+import os
 import sys
 import time
 
@@ -17,6 +20,16 @@ home = Path.home()
 for name in files:
     path = Path(name)
     assert path.is_relative_to(home)
+    if path.suffix == ".gtx":
+        fd = os.open(home / "wiki/metadata", os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pass
+        else:
+            sys.exit("GTX rewrite without an exclusive metadata lock")
+        finally:
+            os.close(fd)
     if home / "wiki/metadata/annotation" in path.parents:
         (home / "started").touch()
         deadline = time.monotonic() + 30
@@ -43,6 +56,11 @@ def test_rewrites():
         popup = wiki / "metadata/annotation/odd 'name'\nfile.html"
         popup.parent.mkdir(parents=True)
         (wiki / "metadata/archive.hs").touch()
+        backup = wiki / "metadata/changeMetadata-backup-123/half.gtx"
+        backup.parent.mkdir()
+        backup.write_text("alpha")
+        database = wiki / "metadata/half.gtx"
+        database.write_text("alpha")
         source = wiki / "page.md"
         source.write_text("alpha")
         popup.write_text("alpha")
@@ -62,6 +80,15 @@ def test_rewrites():
         pause.touch()
         try:
             run("alpha", "beta")
+            assert database.read_text() == "beta"
+            # An annotation worker waiting on the test fixture cannot
+            # keep the GTX lock after the foreground command returns.
+            fd = os.open(wiki / "metadata", os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                os.close(fd)
+            assert backup.read_text() == "alpha"
             eventually((home / "started").exists)
             run("beta\tgamma")
             assert source.read_text() == "gamma" and popup.read_text() == "alpha"
@@ -76,6 +103,8 @@ def test_rewrites():
         assert popup.read_text() == "updated"
         run("updated", "synchronous", sync=True)
         assert popup.read_text() == "synchronous"
+        run("alpha", "sync-test", sync=True)
+        assert backup.read_text() == "alpha"
 
         (home / "fail").touch()
         run("synchronous", "failed")
@@ -111,6 +140,9 @@ def test_sitewide():
         article = home / "two words.md"
         archive = wiki / "metadata/archive.hs"
         large = wiki / "metadata/full.gtx"
+        backup = wiki / "metadata/changeMetadata-backup-123/full.gtx"
+        backup.parent.mkdir()
+        backup.write_bytes(b"alpha beta")
         article.write_bytes(b"alpha beta .*")
         popup.write_bytes(b"alpha")
         padding = b"unchanged\r\n" * 15000
@@ -121,11 +153,13 @@ def test_sitewide():
         assert popup.read_bytes() == archive.read_bytes() == b"omega"
         assert large.read_bytes() == padding + b"omega\r\nliteral omega"
         assert excluded.read_bytes() == b"alpha"
+        assert backup.read_bytes() == b"alpha beta"
         # Sync's literal groups can delete, cascade, and repeat a key.
         # archive.hs gets a second pass for EACH rule, including overlaps.
         archive.write_bytes(b"xxxx")
         popup.write_bytes(b"alpha--!")
         run("--batch", "xx", "x", "alpha", "beta", "--", "", "beta", "alpha", "alpha", "z", "!", "")
+        assert backup.read_bytes() == b"alpha beta"
         assert popup.read_bytes() == b"z" and archive.read_bytes() == b"x"
         for args in [(), ("a",), ("", "a"), ("a", "aa"), ("a", "b\nc"), ("a", "b\tc")]:
             run("--batch", *args, ok=False)

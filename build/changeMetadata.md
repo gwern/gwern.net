@@ -59,14 +59,39 @@ miscellaneous field only for the winning records. It keeps runs of untouched
 records as slices of the original bytes. Dry runs and no-ops skip rendering
 and backups. No persistent index or cache is needed.
 
-Every changed file gets a backup under `metadata/changeMetadata-backup-*`.
-All edits are validated and staged before replacement, and originals are checked
-again before installation. Replacements are atomic per file, with `half.gtx`
-installed before removing promoted records from `auto.gtx`. The four-file update
-is not a filesystem transaction. Do not run another metadata-writing tool at
-the same time. A lock directory prevents concurrent `changeMetadata` processes;
-if interrupted, inspect the backup and staged files before removing a leftover
-`metadata/.changeMetadata.lock`.
+## Concurrent edits and recovery
+
+The site tools use an exclusive OS lock (`flock`) on the `metadata/` directory.
+File replacements leave that lock intact. `changeMetadata` reports contention
+immediately, before reading or changing any database. Retry when the other
+writer finishes. Process exit releases the lock, even after a kill.
+
+`changeTag`, `gwsed` source rewrites, direct GTX cleanup in `sync.sh` and
+build-time GTX writes use the same lock. An annotation worker which only
+updates generated snippets does not hold it. Slow checks and title updates
+verify their inputs under the lock before writing. A tag edit flushes pending
+changes before releasing the lock for a scrape and reloads after reacquiring it.
+
+Editors and unrelated scripts can ignore an advisory lock. Avoid overlapping
+those writes with site tools. The final byte comparison catches changes up to
+the last read of each file. For another standalone writer, acquire the lock
+across its entire read and write, for example `flock -x metadata ./my-writer`
+from the wiki root. Do not wrap a tool that already takes this lock.
+
+`changeMetadata` rejects read-only destinations before starting a write.
+It saves the original bytes under `metadata/changeMetadata-backup-*`.
+`gwsed` and the citation cleanup pass skip these backups. The command uses
+`fsync` on backup files, the backup directory, its parent and all staged
+replacements before installing any edit. It syncs the parent after **each**
+atomic rename so that a promotion reaches `half.gtx` before removal from
+`auto.gtx`. Dry runs and no-ops do no such writes.
+
+The group of renames is not a transaction. An error or interruption during
+installation can leave a partial batch or a promoted record in both files.
+After an error, compare the affected files against the backup before retrying.
+A failed final sync can mean a rename is visible but its persistence is unknown.
+A hard kill during preparation may leave temporary files or an incomplete
+backup directory. Check for running writers before cleaning up leftover files.
 
 Run the focused tests with:
 

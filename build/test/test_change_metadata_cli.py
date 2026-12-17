@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Run against a compiled changeMetadata executable; no site data/network needed."""
+import fcntl
+import os
 import pathlib
 import subprocess
 import sys
@@ -40,7 +42,7 @@ class ChangeMetadataTest(unittest.TestCase):
 
     def run_cli(self, *args, succeeds=True):
         result = subprocess.run([EXECUTABLE, '--root', str(self.root), *args],
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, timeout=20)
         if succeeds:
             self.assertEqual(result.returncode, 0, result.stderr)
         else:
@@ -166,11 +168,33 @@ class ChangeMetadataTest(unittest.TestCase):
         self.run_cli('--delete', 'note', '/doc/half.jpg')
         self.assertIn(b'[("doi","10.1000/xyz")]', self.read('half'))
 
-    def test_lock_refuses_concurrent_writer(self):
-        (self.metadata / '.changeMetadata.lock').mkdir()
+    def test_read_only_destination_aborts_whole_batch(self):
+        path = self.metadata / 'half.gtx'
+        path.chmod(0o444)
+        if os.access(path, os.W_OK):
+            self.skipTest('User can write files with no write bits')
         before = self.snapshot()
-        self.run_cli('invert=true', '/doc/curated.png', succeeds=False)
+        args = ('note=added', '/doc/curated.png', '/doc/half.jpg')
+        self.run_cli('--dry-run', *args)
+        result = self.run_cli(*args, succeeds=False)
+        self.assertIn('read-only GTX file', result.stderr)
         self.assertEqual(before, self.snapshot())
+        self.assertFalse((self.metadata / '.changeMetadata.lock').exists())
+        self.assertEqual(list(self.metadata.glob('changeMetadata-backup-*')), [])
+
+    def test_lock_refuses_concurrent_writer(self):
+        before = self.snapshot()
+        fd = os.open(self.metadata, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            result = self.run_cli('invert=true', '/doc/curated.png', succeeds=False)
+            self.assertIn('GTX lock', result.stderr)
+            self.assertEqual(before, self.snapshot())
+            self.assertEqual(list(self.metadata.glob('changeMetadata-backup-*')), [])
+        finally:
+            os.close(fd)
+        self.run_cli('invert=true', '/doc/curated.png')
+        self.assertNotEqual(before, self.snapshot())
 
     def test_missing_local_images_reject_entire_batch_before_writes(self):
         (self.root / 'doc' / 'curated.png').unlink()
