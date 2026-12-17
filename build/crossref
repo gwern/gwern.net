@@ -89,7 +89,7 @@ if [ "${*##*.}" = "pdf" ]; then
         ( cd ~/wiki/
             AUTHORS_UNKNOWN=""
             AUTHORS_UNKNOWN=$(echo "$AUTHOR" | ghci -istatic/build/ ./static/build/Metadata/Author.hs \
-                                                    -e 'getContents >>= Metadata.Author.authorsUnknownPrint' | \
+                                                    -e 'fmap Data.Text.strip Data.Text.IO.getContents >>= Metadata.Author.authorsUnknownPrint' | \
                                   gfv -e ' secs,' -e 'it :: ()' -e '[]' -e 'Wikipedia article does not exist')
             if [[ -n "$AUTHORS_UNKNOWN" ]]; then bold "Unknown authors: "; echo "$AUTHORS_UNKNOWN"; fi
         ) &
