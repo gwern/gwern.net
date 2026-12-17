@@ -1656,7 +1656,12 @@ cleanClasses () {
     # Sync:
     set -e
     python3 ./static/build/site_access.py check-build
-    bash ./static/build/nginx-check.sh
+    ## silent on success (test tallies & `nginx -t` chatter are noise); on failure, print the full log & abort the sync:
+    if ! NGINX_CHECK_LOG="$(bash ./static/build/nginx-check.sh 2>&1)"; then
+        printf '%s\n' "$NGINX_CHECK_LOG"
+        red "Nginx redirect/configuration checks failed; not syncing."
+        exit 1
+    fi
     ## make sure nginx user can list all directories (x) and read all files (r)
     chmod a+x $(find ./ -type d) &
     chmod --recursive a+r ./* &

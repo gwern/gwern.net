@@ -1,17 +1,2 @@
 # Unresolved local destinations present on 2026-12-13. Remove the entry when repairing a rule.
 # Exact table, parsed map key and destination, separated by tabs. No patterns or directory exemptions.
-broken.conf	~^/9c8dbfe09250562d067ed63e81b980fe0724c3a6/9c8dbfe09250562d067ed63e81b980fe0724c3a6-asset-17\.webp$	/doc/www/www.understandingai.org/9c8dbfe09250562d067ed63e81b980fe0724c3a6/9c8dbfe09250562d067ed63e81b980fe0724c3a6-asset-17.webp
-broken.conf	~^/doc/anime/eva/2003-evangelion-p.*$	/doc/anime/eva/2003-evangelion
-broken.conf	~^/doc/darknet-market/rapture.png$	/doc/gwern-darknet-market/rapture.png
-broken.conf	~^/doc/darknet-market/rutor.png$	/doc/gwern-darknet-market/rapture.png
-broken.conf	~^/doc/genetics/heritable/2019-plomin-22\.pdf.+$	/doc/genetics/heritable/2019-plomin.pdf
-broken.conf	~^/doc/genetics/heritable/2019-plomin-29\.pdf.+$	/doc/genetics/heritable/2019-plomin.pdf
-broken.conf	~^/doc/genetics/heritable/2019-plomin-60\.pdf.+$	/doc/genetics/heritable/2019-plomin.pdf
-broken.conf	~^/doc/genetics/heritable/2019-plomin-62\.pdf.+$	/doc/genetics/heritable/2019-plomin.pdf
-broken.conf	~^/doc/genetics/heritable/2019-plomin-92\.pdf.+$	/doc/genetics/heritable/2019-plomin.pdf
-broken.conf	~^/doc/psychology/2012-Dutton\.pdf.+$	/doc/psychology/2012-dutton.pdf
-broken.conf	~^/doc/psychology/spacedrepetition/2011-rawson\.pdf.+$	/doc/psychology/spaced-repetition/2011-rawson.pdf
-broken.conf	~^/doc/rotten.com/library/bio/usa/patrick-buchanan/index$	/doc/rotten.com/library/bio/usa/patrick-buchanan/indexindex.html
-broken.conf	~^/doc/rotten.com/library/history/images-without-.*$	/doc/rotten.com/library/history/iiiindex
-broken.conf	~^/doc/statistics/decision/brecher-1980\.pdf.+$	/doc/statistics/decision/1980-brecher.pdf
-broken.conf	~^/doc/www/findarticles.com/c2de32c34be5dd17a071cbde4a019532bd3bed60.html/index.html.*$	/doc/www/findarticles.com/c2de32c34be5dd17a071cbde4a019532bd3bed60.html
