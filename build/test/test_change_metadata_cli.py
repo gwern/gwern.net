@@ -78,6 +78,48 @@ class ChangeMetadataTest(unittest.TestCase):
         self.assertEqual(mtimes, {p.name: p.stat().st_mtime_ns for p in self.metadata.glob('*.gtx')})
         self.assertEqual(len(list(self.metadata.glob('changeMetadata-backup-*'))), 1)
 
+    def test_single_url_preserves_everything_outside_kv(self):
+        url = '/doc/été'
+        other = entry(url + '-longer', 'unparsed extra words').replace(
+            'Original title', url).replace('<p>Original abstract.</p>', '  α---\n' + url + '\n---text ')
+        for nl in ['\n', '\r\n']:
+            for place in range(3):
+                with self.subTest(newline=nl, place=place):
+                    def contents(kv):
+                        records = [other, other]
+                        records.insert(place, entry(url, kv))
+                        return ''.join(records).rstrip('\n').replace('\n', nl)
+                    self.write('full', contents('stable-id'))
+                    path = self.metadata / 'full.gtx'
+                    path.chmod(0o640)
+                    self.run_cli('a=1', 'b=2', url)
+                    self.assertEqual(self.read('full'), contents(
+                        '[("id","stable-id"),("b","2"),("a","1")]').encode())
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+
+    def test_unrelated_malformed_records_abort_before_backup(self):
+        for bad in [b'---\n', b'---\n/short\nx\n', entry('/a\u2003b').encode(),
+                    entry('/abc').encode().replace(b'abstract', b'\xff')]:
+            with self.subTest(bad=bad):
+                (self.metadata / 'auto.gtx').write_bytes(entry('/ok').encode() + bad)
+                before = self.snapshot()
+                for options in [(), ('--dry-run',)]:
+                    self.run_cli(*options, 'note=changed', '/doc/curated.png', succeeds=False)
+                    self.assertEqual(self.snapshot(), before)
+                    self.assertFalse((self.metadata / '.changeMetadata.lock').exists())
+                    self.assertEqual(list(self.metadata.glob('changeMetadata-backup-*')), [])
+
+    def test_promotion_adopts_destination_newlines(self):
+        for src, dest in [('\r\n', '\n'), ('\n', '\r\n')]:
+            with self.subTest(src=src):
+                self.write('auto', (entry('/a') + entry('/b') + entry('/c')).replace('\n', src))
+                self.write('half', entry('/d').replace('\n', dest))
+                self.run_cli('note=keep', '/b')
+                self.assertEqual(self.read('auto'), (entry('/a') + entry('/c')).replace('\n', src).encode())
+                # The final newline before the next separator belongs to the separator.
+                expected = entry('/d') + '\n' + entry('/b', '[("note","keep")]').rstrip('\n')
+                self.assertEqual(self.read('half'), expected.replace('\n', dest).encode())
+
     def test_invert_case_variants(self):
         for value, canonical in [('True', 'True'), ('true', 'True'), ('tRuE', 'True'),
                                  ('False', 'False'), ('FALSE', 'False'), ('fAlSe', 'False')]:
@@ -111,7 +153,7 @@ class ChangeMetadataTest(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
 
     def test_precedence_keeps_lower_copies(self):
-        self.write('auto', entry('/doc/curated.png', '10.1000/lower'))
+        self.write('auto', entry('/doc/curated.png', '10.1000/lower') * 2)
         auto = self.read('auto')
         self.run_cli('invert=true', '/doc/curated.png')
         self.assertEqual(self.read('auto'), auto)

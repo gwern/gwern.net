@@ -15,8 +15,8 @@ changeMetadata --batch inversion.tsv
 
 `--batch` accepts UTF-8, headerless TSV, with one `URL<TAB>KEY<TAB>VALUE` edit per
 line. Blank lines and `#` comments are ignored. `--batch -` reads standard input.
-It reads each GTX file once and rewrites each changed file once; use it for the
-site-wide inversion audit instead of launching one process per image.
+Use one batch for a site-wide audit so all edits share a single scan and each
+changed file is rewritten just once.
 Duplicate identical edits are harmless; conflicting edits fail before writing.
 The `invert` key accepts `true` or `false` in any case and stores canonical
 Haskell Boolean spelling inside strings: `[("invert","True")]` or
@@ -52,6 +52,13 @@ normalized to `/doc/...`. Image URLs drop fragments; local images also drop quer
 strings. External image query strings remain part of their keys. Non-image URL
 fragments and query strings are preserved.
 
+A single URL (even with multiple keys) uses a direct comparison against each
+record’s URL line. Batches look up only the requested URLs. The scan checks
+UTF-8, record structure and URL whitespace in all four files, then parses the
+miscellaneous field only for the winning records. It keeps runs of untouched
+records as slices of the original bytes. Dry runs and no-ops skip rendering
+and backups. No persistent index or cache is needed.
+
 Every changed file gets a backup under `metadata/changeMetadata-backup-*`.
 All edits are validated and staged before replacement, and originals are checked
 again before installation. Replacements are atomic per file, with `half.gtx`
@@ -68,10 +75,10 @@ runghc -ibuild build/test/MetadataEditTest.hs
 python3 build/test/test_change_metadata_cli.py /path/to/changeMetadata
 ```
 
-The pure module and CLI depend only on GHC's standard packages, so they can also
-be compiled for testing without the full site dependency stack:
+With the dependencies of `Metadata.Edit` and its imports available to GHC,
+you can compile the command directly for testing from `static/`.
 
 ```bash
-ghc -Wall -ibuild -outputdir /tmp/changeMetadata-build \
+ghc -O2 -Wall -ibuild -outputdir /tmp/changeMetadata-build \
   build/app/changeMetadata.hs -o /tmp/changeMetadata
 ```

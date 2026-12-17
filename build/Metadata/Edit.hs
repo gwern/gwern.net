@@ -3,17 +3,19 @@
 -- deliberately independent of the scraper and GTX's normalizing writer: changing
 -- inversion must not rewrite authors, dates, tags, abstracts, or other records.
 module Metadata.Edit
-  ( Edit(..), Document, parseDocument, renderDocument, planEdits
+  ( Edit(..), Document, parseDocument, renderDocument, planEdits, planEditsBytes
   , canonicalizeURL, parseBatch, validateEdit, localInvertFiles, setKV, parseKV, parseNakedKV
   ) where
 
 import Control.Monad (foldM, unless, when)
 import qualified Data.ByteString as B
+import qualified Data.ByteString.Char8 as C
 import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
 import Data.Containers.ListUtils (nubOrd)
-import Data.List (partition)
+import Data.List (intersperse, partition)
 import qualified Data.Map.Strict as M
 import Data.Maybe (isJust)
+import qualified Data.Set as S
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
@@ -23,10 +25,12 @@ import Text.Read (readEither)
 data Edit = Edit { editURL :: T.Text, editKey :: T.Text, editValue :: Maybe T.Text }
   deriving (Eq, Show)
 
-data Record = Record { recordURL :: T.Text, recordLines :: [T.Text] }
+-- In a one-shot edit, keep each run of unrelated records as a single
+-- slice, including the separators within it. Only targets need URL keys.
+data Record = Record T.Text [T.Text] | Unchanged B.ByteString
   deriving (Eq, Show)
 
-data Document = Document { documentNewline :: T.Text, documentRecords :: [Record] }
+data Document = Document { documentNewline :: B.ByteString, documentRecords :: [Record] }
   deriving (Eq, Show)
 
 -- (Local, not `Utils.tshow`: this module & the `changeMetadata` tool built on it stay free of `Utils` & its package dependencies.)
@@ -34,25 +38,78 @@ tshow :: Show a => a -> T.Text
 tshow = T.pack . show -- OK: `show` produces a `String`
 
 parseDocument :: T.Text -> Either T.Text Document
-parseDocument raw
-  | T.null raw = Right $ Document "\n" []
-  | otherwise = do
-      let nl = if "---\r\n" `T.isPrefixOf` raw then "\r\n" else "\n"
-          header = "---" <> nl
-      unless (header `T.isPrefixOf` raw) $ Left "GTX must begin with --- followed by a newline"
-      records <- mapM (parseRecord nl) $ T.splitOn (nl <> "---" <> nl) $ T.drop (T.length header) raw
-      pure $ Document nl records
+parseDocument = parseFor (const True) . TE.encodeUtf8
+
+-- A filtered document is only valid for these edits. Keep it private and
+-- return a lazy replacement for each changed file, in input order.
+planEditsBytes :: T.Text -> [Edit] -> [B.ByteString] -> Either T.Text [Maybe B.ByteString]
+planEditsBytes today edits inputs = do
+  let targets = S.fromList $ map (TE.encodeUtf8 . editURL) edits
+      wanted = case S.toList targets of
+        [url] -> (== url)
+        _ -> (`S.member` targets)
+  docs <- mapM (parseFor wanted) inputs
+  changed <- planEdits today edits docs
+  pure [if old == new then Nothing else Just (renderDocumentBytes new) | (old,new) <- zip docs changed]
+
+-- Validate all files, even if an earlier file owns the target. A record
+-- consists of its URL, five more mandatory fields and at least a tag line.
+parseFor :: (B.ByteString -> Bool) -> B.ByteString -> Either T.Text Document
+parseFor wanted raw
+  | B.null raw = Right $ Document "\n" []
+  | not (B.isValidUtf8 raw) = Left "Invalid UTF-8 in GTX file"
+  | not (header `B.isPrefixOf` raw) = Left "GTX must begin with --- followed by a newline"
+  | otherwise = Document nl <$> scan body body
   where
-    parseRecord nl rawRecord = do
-      let ls = T.splitOn nl rawRecord
-      unless (length ls >= 7) $ Left "GTX record is missing mandatory fields"
-      let url = head ls
-      when (T.null url || T.any isSpace url) $ Left $ "Invalid GTX URL: " <> tshow url
-      pure $ Record url ls
+    nl = if "---\r\n" `B.isPrefixOf` raw then "\r\n" else "\n"
+    header = "---" <> nl
+    body = B.drop (B.length header) raw
+    -- 'pending' starts at the first unreported record. 'current' starts
+    -- at the record being checked. Both are suffixes of the input.
+    scan pending current = do
+      let (record,rest) = splitRecord nl header current
+          fields = if nl == "\n" then C.count '\n' record else T.count "\r\n" (TE.decodeUtf8 record)
+      unless (fields >= 6) $ Left "GTX record is missing mandatory fields"
+      let key = fst $ B.breakSubstring nl record
+          url = TE.decodeUtf8 key
+          -- Printable ASCII needs no Unicode whitespace check.
+          suspicious = C.any (\c -> c <= ' ' || c > '~') key
+      when (B.null key || (suspicious && T.any isSpace url)) $ Left $ "Invalid GTX URL: " <> tshow url
+      if wanted key
+        then do
+          more <- maybe (Right []) (\next -> scan next next) rest
+          let prefix = B.length pending - B.length current - B.length nl - B.length header
+              fieldsText = T.splitOn (TE.decodeUtf8 nl) (TE.decodeUtf8 record)
+              records = Record url fieldsText : more
+          pure $ if prefix > 0 then Unchanged (B.take prefix pending) : records else records
+        else case rest of
+          Nothing -> Right [Unchanged pending]
+          Just next -> scan pending next
+
+-- Look only at line boundaries. Both sides of a separator must match the
+-- file's newline. Distinguish EOF from a separator with no record after it.
+splitRecord :: B.ByteString -> B.ByteString -> B.ByteString -> (B.ByteString, Maybe B.ByteString)
+splitRecord nl header body = search body
+  where
+    search remaining = case C.elemIndex '\n' remaining of
+      Nothing -> (body, Nothing)
+      Just n ->
+        let rest = B.drop (n+1) remaining
+            end = B.length body - B.length rest - B.length nl
+        in if header `B.isPrefixOf` rest && nl `B.isPrefixOf` B.drop end body
+           then (B.take end body, Just (B.drop (B.length header) rest))
+           else search rest
 
 renderDocument :: Document -> T.Text
-renderDocument (Document _ []) = ""
-renderDocument (Document nl rs) = "---" <> nl <> T.intercalate (nl <> "---" <> nl) (map (T.intercalate nl . recordLines) rs)
+renderDocument = TE.decodeUtf8 . renderDocumentBytes
+
+renderDocumentBytes :: Document -> B.ByteString
+renderDocumentBytes (Document _ []) = ""
+renderDocumentBytes (Document nl rs) = B.concat $ header : intersperse (nl <> header) (map bytes rs)
+  where
+    header = "---" <> nl
+    bytes (Record _ ls) = TE.encodeUtf8 $ T.intercalate (TE.decodeUtf8 nl) ls
+    bytes (Unchanged body) = body
 
 -- Match the GTX dictionary forms without normalizing any other field. Refuse
 -- ambiguous naked values instead of guessing which metadata should be discarded.
@@ -160,7 +217,7 @@ parseBatch root raw = mapM parseLine $ filter significant $ zip [(1 :: Int)..] $
       _ -> Left $ "Batch line " <> tshow n <> ": expected URL<TAB>KEY<TAB>VALUE"
 
 -- The four inputs are me, full, half, auto, in lookup precedence order. Resolve
--- edits once, traverse each database once, and append promoted/new entries once.
+-- ownership before applying edits, then append promoted and new entries once.
 -- Duplicate *targeted* URL records in the winning file are errors. Other records
 -- are never deduplicated by converting an entire GTX file into a Map.
 planEdits :: T.Text -> [Edit] -> [Document] -> Either T.Text [Document]
@@ -168,37 +225,44 @@ planEdits today edits docs = do
   unless (length docs == 4) $ Left "Expected me/full/half/auto GTX documents"
   normalized <- mapM validateEdit edits
   editMap <- foldM insertEdit M.empty normalized
-  let indices = map (M.fromListWith (++) . map (\r -> (recordURL r,[r])) . documentRecords) docs
-      byURL = M.fromListWith (++) [(u,[(k,v)]) | ((u,k),v) <- M.toList editMap]
-  destinations <- mapM (destination indices) $ M.toList byURL
+  let byURL = M.fromListWith (++) [(u,[(k,v)]) | ((u,k),v) <- M.toList editMap]
+      -- With one URL, count matches directly. Only the winning file must
+      -- have a unique match. Lower-precedence copies are left alone.
+      counts rs
+        | M.size byURL == 1 = \url -> length [() | Record u _ <- rs, u == url]
+        | otherwise = let index = M.fromListWith (+) [(u,1 :: Int) | Record u _ <- rs, M.member u byURL]
+                      in \url -> M.findWithDefault 0 url index
+      lookups = map (counts . documentRecords) docs
+  destinations <- mapM (destination lookups) $ M.toList byURL
   let changes = M.fromList [(u,(i,kvs)) | (u,i,kvs) <- destinations]
   modified <- mapM (modifyDoc changes) $ zip [(0 :: Int)..] docs
   let half = modified !! 2
-      promoted = [r | r <- documentRecords (modified !! 3), maybe False ((== 3) . fst) (M.lookup (recordURL r) changes)]
-      auto = (modified !! 3) { documentRecords = filter (\r -> maybe True ((/= 3) . fst) (M.lookup (recordURL r) changes)) $ documentRecords (modified !! 3) }
+      auto = modified !! 3
+      promote (Record u _) = maybe False ((== 3) . fst) (M.lookup u changes)
+      promote (Unchanged _) = False
+      (promoted,kept) = partition promote (documentRecords auto)
       new = [newRecord today u kvs | (u,i,kvs) <- destinations, i == 4, any (isJust . snd) kvs]
       half' = half { documentRecords = documentRecords half ++ promoted ++ new }
-  pure [head modified, modified !! 1, half', auto]
+  pure [head modified, modified !! 1, half', auto { documentRecords = kept }]
   where
     insertEdit m (Edit u k v) = case M.lookup (u,k) m of
       Just old | old /= v -> Left $ "Conflicting batch values for " <> u <> " / " <> k
       _ -> Right $ M.insert (u,k) v m
-    destination indices (u,kvs) = do
-      let found = [(i,rs) | (i,index) <- zip [(0 :: Int)..] indices, Just rs <- [M.lookup u index]]
+    destination lookups (u,kvs) = do
+      let found = [(i,n) | (i,count) <- zip [(0 :: Int)..] lookups, let n = count u, n > 0]
       case found of
         [] -> pure (u,4,kvs)
-        ((i,rs):_) -> do
-          unless (length rs == 1) $ Left $ "Duplicate targeted URL in " <> ["me","full","half","auto"] !! i <> ".gtx: " <> u
+        ((i,n):_) -> do
+          unless (n == 1) $ Left $ "Duplicate targeted URL in " <> ["me","full","half","auto"] !! i <> ".gtx: " <> u
           pure (u,i,kvs)
     modifyDoc changes (i,doc) = do
       rs <- mapM (modifyRecord changes i) $ documentRecords doc
       pure $ doc { documentRecords = rs }
-    modifyRecord changes i r = case M.lookup (recordURL r) changes of
-      Just (source,kvs) | i == source -> do
-        old <- parseKV $ recordLines r !! 5
-        let new = foldl (\xs (k,v) -> setKV k v xs) old kvs
-        pure $ if new == old then r else r { recordLines = take 5 (recordLines r) ++
-                          [if null new then "" else T.pack (show new)] ++ drop 6 (recordLines r) } -- OK: `show`n dictionary
-      _ -> Right r
+    modifyRecord changes i r@(Record u ls) | Just (source,kvs) <- M.lookup u changes, i == source = do
+      old <- parseKV (ls !! 5)
+      let new = foldl (\xs (k,v) -> setKV k v xs) old kvs
+          field = if null new then "" else tshow new
+      pure $ if new == old then r else Record u (take 5 ls ++ [field] ++ drop 6 ls)
+    modifyRecord _ _ r = Right r
     newRecord date u kvs = Record u
-      [u,"","","",date,T.pack (show [(k,v) | (k,Just v) <- kvs]),"",""] -- OK: `show`n dictionary
+      [u,"","","",date,tshow [(k,v) | (k,Just v) <- kvs],"",""]

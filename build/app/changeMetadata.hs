@@ -6,21 +6,22 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main where
 
-import Control.Exception (bracket, onException)
-import Control.Monad (filterM, forM, forM_, unless, when)
+import Control.Exception (bracket, bracketOnError, finally)
+import Control.Monad (filterM, forM_, unless, when)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as S
+import qualified Data.ByteString as B
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
-import System.Directory (copyFile, createDirectory, doesDirectoryExist, doesFileExist,
+import System.Directory (copyFile, copyPermissions, createDirectory, doesDirectoryExist, doesFileExist,
                          getCurrentDirectory, getHomeDirectory, makeAbsolute, removeDirectory,
                          removeFile, renameFile)
 import System.Environment (getArgs)
 import System.Exit (die)
 import System.FilePath ((</>), dropTrailingPathSeparator, takeFileName)
-import System.IO (hClose, openTempFile)
+import System.IO (hClose, openBinaryTempFile)
 
 import Metadata.Edit
 
@@ -92,12 +93,15 @@ run args = do
     unless exists $ die $ "Missing GTX file: " ++ p
   bracket (createDirectory $ directory </> ".changeMetadata.lock")
           (const $ removeDirectory $ directory </> ".changeMetadata.lock") $ \_ -> do
-    originals <- mapM TIO.readFile paths
-    docs <- either dieT pure $ mapM parseDocument originals
+    -- Preserve the exact source bytes for the pre-install check. Check UTF-8
+    -- once, independent of the locale, including files with CRLF endings.
+    originals <- mapM B.readFile paths
     now <- getCurrentTime
     let today = T.pack $ formatTime defaultTimeLocale "%F" now -- OK: `Data.Time` formats to `String`
-    changed <- either dieT pure $ planEdits today edits docs
-    let updates = [(p,old,new) | (p,old,new) <- zip3 paths originals (map renderDocument changed), old /= new]
+    changed <- either dieT pure $ planEditsBytes today edits originals
+    -- Leave unchanged documents as slices of their input. Even for changed
+    -- documents, a dry run needs only the count, never the rendered bytes.
+    let updates = [(p,new) | (p,Just new) <- zip paths changed]
     forM_ edits $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, fromMaybe "<delete>" v]
     putStrLn $ show (length updates) ++ " GTX file(s) changed" ++ if optDryRun o then " (dry run)" else ""
     unless (optDryRun o || null updates) $ do
@@ -105,22 +109,14 @@ run args = do
       -- retain originals for recovery, and check for changes by another writer.
       let backup = directory </> ("changeMetadata-backup-" ++ formatTime defaultTimeLocale "%Y%m%dT%H%M%S%q" now)
       createDirectory backup
-      forM_ updates $ \(p,_,_) -> copyFile p (backup </> takeFileName p)
-      staged <- forM updates $ \(p,_,new) -> do
-        (temporary,handle) <- openTempFile directory (takeFileName p ++ ".changeMetadata-")
-        hClose handle
-        (do copyFile p temporary
-            TIO.writeFile temporary new) `onException` removeFile temporary
-        pure (p,temporary)
-      let cleanup = forM_ staged $ \(_,temporary) -> do
-            exists <- doesFileExist temporary
-            when exists $ removeFile temporary
-      (do current <- mapM TIO.readFile paths
-          unless (current == originals) $ die "GTX changed while preparing edits; no edits installed. Retry after the other writer exits."
-          -- half is installed before auto: interrupted promotion leaves a safe
-          -- duplicate, never a lost annotation. Every replacement is atomic.
-          forM_ staged $ \(p,temporary) -> renameFile temporary p
-        ) `onException` cleanup
+      forM_ updates $ \(p,_) -> copyFile p (backup </> takeFileName p)
+      withStaged directory updates $ \staged -> do
+        forM_ (zip paths originals) $ \(p,old) -> do
+          current <- B.readFile p
+          unless (current == old) $ die "GTX changed while preparing edits; no edits installed. Retry after the other writer exits."
+        -- half is installed before auto: interrupted promotion leaves a safe
+        -- duplicate, never a lost annotation. Every replacement is atomic.
+        forM_ staged $ \(p,temporary) -> renameFile temporary p
       putStrLn $ "Originals: " ++ backup
   where
     dieT :: T.Text -> IO a
@@ -130,3 +126,18 @@ run args = do
     urlEdit root key value input = do
       url <- canonicalizeURL root (T.pack input) -- OK: CLI argument
       validateEdit $ Edit url (T.pack key) (fmap T.pack value) -- OK: CLI arguments
+
+-- Write each replacement directly to its temporary file. Keep earlier
+-- files under cleanup protection while staging subsequent replacements.
+withStaged :: FilePath -> [(FilePath,B.ByteString)] -> ([(FilePath,FilePath)] -> IO ()) -> IO ()
+withStaged _ [] install = install []
+withStaged directory ((p,new):rest) install =
+  bracketOnError (openBinaryTempFile directory (takeFileName p ++ ".changeMetadata-"))
+                 cleanup $ \(temporary,handle) -> do
+    B.hPut handle new `finally` hClose handle
+    copyPermissions p temporary
+    withStaged directory rest $ \staged -> install ((p,temporary):staged)
+  where
+    cleanup (temporary,_) = do
+      exists <- doesFileExist temporary
+      when exists $ removeFile temporary
