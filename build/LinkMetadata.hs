@@ -144,7 +144,7 @@ addPageLink x = x
 --
 -- To execute a command read-only over a specific part of the DB, like checking how the title-italicizer works:
 --
--- > let f = \x@(path,(title,_,_,_,_,_,_)) -> do { title' <- Annotation.processItalicizer title; Control.Monad.when (title /= title')(print title >> print title'); return x; }
+-- > let f = \x@(path,(title,author,date,_,_,_,_)) -> do { title' <- Annotation.processItalicizer path author date title; Control.Monad.when (title /= title')(print title >> print title'); return x; }
 -- > walkAndUpdateLinkMetadataGTX f "metadata/half.gtx"
 --
 -- To test the date-guesser against ground truths:

@@ -8,6 +8,13 @@
 # License: CC-0
 #
 # Usage: $ echo [...] | OPENAI_API_KEY="sk-XXX" python italicizer.py
+#        $ python3 italicizer.py --metadata "file: /doc/sociology/2003-murray-humanaccomplishment.pdf; author: Charles Murray; date: 2003" "Human Accomplishment"
+# Metadata is optional, but resolves otherwise-ambiguous titles (is 'Visual Thinking' a book or an essay?). If `file` is a local PDF, its page count is added automatically.
+#
+# Cost: ~$0.001 per title, so ~$1 per 1,000 titles (gpt-6.1-terra, 2026-12-16: $1/$0.05/$5 per million uncached-input/cached-input/output tokens; the ~20k-token prompt is ~$0.02 for the first call, and then cached for 30 minutes).
+# This is trivial: do not worry about it, or shrink the prompt or downgrade the model to save money.
+# But the caching requires the fixed prompt to be in its own `developer` message: if the title is put in the same message, nothing is cached, and the cost is ~25x higher. (Check `usage.prompt_tokens_details.cached_tokens` after any change.)
+#
 # Test: OPENAI_MODEL=gpt-6.1-terra python3 italicizer.py --test --limit 32
 #
 # Italicizer tries to remove a common annoyance in PDF & HTML-sourced titles: loss of italics formatting.
@@ -34,6 +41,7 @@ import argparse
 import os
 import random
 import re
+import subprocess
 import sys
 import time
 from openai import OpenAI
@@ -44,24 +52,51 @@ MODEL = os.environ.get("OPENAI_MODEL", "gpt-6.1-terra")
 REASONING_EFFORT = os.environ.get("OPENAI_REASONING_EFFORT", "none")
 TEST_MODE = sys.argv[1:2] == ["--test"]
 
+args = sys.argv[1:]
+metadata = ""
+if args[:1] == ["--metadata"]:
+    if len(args) < 2:
+        sys.exit("italicizer.py: --metadata requires an argument")
+    metadata = " ".join(args[1].split())
+    args = args[2:]
+
 if TEST_MODE:
     target = ""
-elif len(sys.argv) == 1:
+elif not args:
     target = sys.stdin.read().strip()
 else:
-    target = " ".join(sys.argv[1:]).strip()
+    target = " ".join(args).strip()
+
+
+def add_page_count(meta):
+    """Append the page count of a local PDF: length is the best single clue that a title is a book."""
+    match = re.search(r"(?:^|; )file: (/[^;#]+\.pdf)", meta)
+    if not match or "pages: " in meta:
+        return meta
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    path = os.path.join(root, match.group(1).lstrip("/"))
+    try:
+        pages = subprocess.run(["exiftool", "-s3", "-PageCount", path], capture_output=True,
+                               text=True, timeout=60, check=False).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return meta
+    return f"{meta}; pages: {pages}" if pages.isdigit() else meta
+
+
+def format_item(text, meta=""):
+    return "- " + (f"<metadata>{meta}</metadata> " if meta else "") + f"<text>{text}</text>"
 
 # short-circuit empty input: avoid a billed API call & an ambiguous response
 if not target and not TEST_MODE:
     print("")
     sys.exit(0)
 
-# The whole task lives in a single user turn; a system message ("You are a Wikipedia
+# The fixed prompt is a `developer` message (so it can be cached), and the title is the user turn. A persona ("You are a Wikipedia
 # copyeditor; consult MOS:ITALIC <https://en.wikipedia.org/wiki/Wikipedia:Manual_of_Style/Text_formatting#Italic_type>")
 # was tried but did not help, so it is omitted.
 # self_test() holds out only "- <text>..." pairs. Reviewed "* <text>..."
 # reference pairs remain in every prompt and are excluded from scoring.
-prompt = f"""Task: Add HTML <em></em> italics to text according to formal English style.
+prompt = """Task: Add HTML <em></em> italics to text according to formal English style.
 
 Conservative policy (takes priority over the category rules and examples): Unwanted italics are more costly than missed italics. Add italics only when you are confident both about the intended referent and that it requires italics. If uncertain about either, leave that span roman. Missing an italicizable title is preferable to introducing spurious italics; do not increase coverage by guessing.
 
@@ -102,7 +137,7 @@ Key decision rule: Capitalization or recognizing the name of a familiar book, fi
 Scope and boundaries: An article or short-story title stays roman as a whole, but may contain a confidently identified book, game, or other work title that independently qualifies for italics. A review, illustration, or discussion of a short story, article, or short poem does not make that referenced title italicizable. A review headline need not name a book at all; a phrase before a colon is not automatically the reviewed book's title. Do not expand a known title to include descriptive lead-ins such as "The Making of" unless you confidently identify the whole phrase as an independently italicizable title. When an initial article such as "The" belongs to a confirmed title, include it in that title's italics.
 
 Output format:
-- Inputs may be prefixed with a source URL or local file path as contextual metadata to help you identify the work (eg. "/doc/foo/bar.pdf Some Title" or "https://example.com/ Some Title"). Do NOT reproduce the prefix in your output: operate only on the title text following it, and return that title (with italics added) or "".
+- The <text> may be preceded by <metadata> (any of: file path or URL, author, date, PDF page count). Use it only to identify what kind of work the title names. It can resolve the ambiguity of a bare title: a PDF of 100+ pages is usually a book (italicize the whole title, including any subtitle), unless it is a thesis, dissertation, report, manual, or paper, which stay roman; a PDF of a few pages is usually an article or chapter, even if a book has the same title. Never reproduce the metadata: return only the title text (with italics added) or "".
 - If italicization is needed: return the full text with <em></em> tags inserted around the italicized span. Keep trailing punctuation outside the tags.
 - Otherwise (no italicization needed, or text is already correct): return the empty string "".
 - Do not add quotes, correct spelling, or make other changes.
@@ -1632,19 +1667,56 @@ Note: This is MIRI research technical report 2013-1 by Eliezer Yudkowsky. Under 
 * <text>Tallis, Spem in alium (40-voice motet)</text>
 <em>Tallis, Spem in alium</em> (40-voice motet)
 
-[End of examples. Reminder: add missing italics only when you are SURE they apply to the intended referent. Leave uncertain spans roman; if there are no confident additions, return "".]
+Note: The following examples show how metadata resolves titles which would be ambiguous on their own.
+- <metadata>file: /doc/sociology/2003-murray-humanaccomplishment.pdf; author: Charles Murray; date: 2003-01-01; pages: 692</metadata> <text>Human Accomplishment</text>
+<em>Human Accomplishment</em>
+- <text>Human Accomplishment</text>
+""
+- <metadata>author: Jane Doe; date: 2011; pages: 9</metadata> <text>Human Accomplishment</text>
+""
+- <metadata>file: /doc/iq/high/anne-roe/1953-roe-makingscientist.pdf; author: Anne Roe; date: 1953-01-01; pages: 127</metadata> <text>The Making of a Scientist</text>
+<em>The Making of a Scientist</em>
+- <metadata>file: /doc/psychology/1969-arnheim-visualthinking.pdf; author: Rudolf Arnheim; date: 1967-01-01; pages: 359</metadata> <text>Visual Thinking</text>
+<em>Visual Thinking</em>
+- <metadata>file: /doc/iq/1985-wolman-handbookofintelligencetheoriesmeasurementsapplications.pdf; author: Benjamin B. Wolman; date: 1985-01-01; pages: 1014</metadata> <text>Handbook of Intelligence: Theories, Measurements, And Applications</text>
+<em>Handbook of Intelligence: Theories, Measurements, And Applications</em>
+- <metadata>file: /doc/history/1993-mcraven.pdf; author: William H. McRaven; date: 1993-06; pages: 618</metadata> <text>The Theory of Special Operations</text>
+"" # NOTE: a master's thesis, despite its length
+- <metadata>file: /doc/tea/2018-cornwell.pdf; author: Graham Hough Cornwell; date: 2018-06-22; pages: 324</metadata> <text>Sweetening the Pot: A History of Tea and Sugar in Morocco, 1850–1960</text>
+"" # NOTE: a doctoral dissertation
+- <metadata>file: /doc/cs/hardware/2007-drepper.pdf; author: Ulrich Drepper; date: 2007-11-12; pages: 114</metadata> <text>What Every Programmer Should Know About Memory</text>
+"" # NOTE: a long technical paper
+- <metadata>file: /doc/genetics/heritable/1962-mcclearn.pdf; author: Gerald E. McClearn; date: 1962; pages: 109</metadata> <text>The Inheritance of Behavior</text>
+"" # NOTE: a long book chapter; a filename of just 'year-surname' is usually an article or chapter, while books usually have the title in the filename
+- <metadata>file: /doc/cat/psychology/1960-guthrie-thepsychologyoflearning.pdf; author: E. R. Guthrie; date: 1960-01-01; pages: 320</metadata> <text>The Psychology of Learning, Revised Edition</text>
+<em>The Psychology of Learning, Revised Edition</em>
+- <metadata>file: /doc/psychology/animal/maze/1964-maier-principlesofanimalpsychologyenlarged2ndedition.pdf; author: Norman R. F. Maier, T. C. Schneirla; date: 1964-01-01; pages: 704</metadata> <text>Principles Of Animal Psychology (Enlarged Edition)</text>
+<em>Principles Of Animal Psychology (Enlarged Edition)</em>
+- <metadata>file: /doc/science/physics/1983-wheeler.pdf; author: John Archibald Wheeler; date: 1983-01-01; pages: 32</metadata> <text>Law Without Law</text>
+"" # NOTE: an essay in a collected volume, despite the book-like title
+- <metadata>file: /doc/iq/low/1922-terman-2.pdf; author: Lewis M. Terman; date: 1922-12-27; pages: 8</metadata> <text>The Great Conspiracy, or The Impulse Imperious of Intelligence Testers, Psychoanalyzed and Exposed by Mr. Lippmann</text>
+"" # NOTE: a magazine article, despite the old-fashioned 'X, or Y' book-style title
+- <metadata>file: /doc/economics/1966-boulding-2.pdf; author: Kenneth E. Boulding; date: 1966-03-01; pages: 13</metadata> <text>The Economics of Knowledge and the Knowledge of Economics</text>
+"" # NOTE: a published lecture in a journal
+- <metadata>file: /doc/economics/automation/2001-jorgenson.pdf; author: Dale W. Jorgenson; date: 2001-03-01; pages: 34</metadata> <text>Information Technology and the U.S. Economy</text>
+"" # NOTE: a journal article (a presidential address)
+- <metadata>file: /doc/psychology/animal/maze/1933-honzik.pdf; author: Charles H. Honzik; date: 1933; pages: 57</metadata> <text>Maze learning in rats in the absence of specific intra-maze and extra-maze stimuli</text>
+"" # NOTE: a numbered paper in a university monograph series, which is a periodical, not a book
+- <metadata>file: /doc/psychology/vision/2025-arden.pdf; author: Peter C. Arden, Maria J. Talayero Schettino, Matthew D. Ramey, David Welch; date: 2025-08-03; pages: 8</metadata> <text>Chronic Far-UVC (222nm) Light Exposure of SKH-1 Hairless Mice Does Not Cause Detectable Eye Pathology or Visual Deficits</text>
+"" # NOTE: a journal article
 
-- <text>{target}</text>
+[End of examples. Reminder: add missing italics only when you are SURE they apply to the intended referent. Leave uncertain spans roman; if there are no confident additions, return "".]
 """
 
-def ask(request_prompt):
+def ask(system_prompt, item):
     # Keep the existing bounded retry; surface failures to the caller.
     for attempt in range(3):
         try:
             completion = client.chat.completions.create(
                 model=MODEL,
                 extra_body={"reasoning_effort": REASONING_EFFORT},
-                messages=[{"role": "user", "content": request_prompt}],
+                messages=[{"role": "developer", "content": system_prompt},
+                          {"role": "user", "content": item}],
             )
             result = completion.choices[0].message.content
             if result is None:
@@ -1664,20 +1736,18 @@ def self_test():
     if args.limit < 0:
         parser.error("--limit must be nonnegative")
 
-    # TEST_MODE supplied an empty target. Separate the final task from the examples.
-    prefix, suffix = prompt.rsplit("\n- <text></text>", 1)
-    pattern = re.compile(r"(?m)^- <text>([^\n]+)</text>\n([^\n]+)")
+    pattern = re.compile(r"(?m)^- (?:<metadata>([^\n]*?)</metadata> )?<text>([^\n]+)</text>\n([^\n]+)")
     fixtures = {}
-    for match in pattern.finditer(prefix):
-        text, expected = match.groups()
-        expected = expected.strip()
+    for match in pattern.finditer(prompt):
+        meta, text, expected = match.groups()
+        expected = re.sub(r" # NOTE:.*", "", expected).strip()
         if text != text.strip():
             continue
         if expected == '""':
             expected = text
         # Test only single-line examples satisfying the production preservation contract.
         if expected.replace("<em>", "").replace("</em>", "") == text:
-            fixtures.setdefault(text, set()).add(expected)
+            fixtures.setdefault((meta or "", text), set()).add(expected)
     cases = [(text, next(iter(outputs))) for text, outputs in sorted(fixtures.items())
              if len(outputs) == 1]
     random.Random(args.seed).shuffle(cases)
@@ -1689,12 +1759,12 @@ def self_test():
     print(f"model={MODEL} reasoning={REASONING_EFFORT}; {len(cases)} cases", flush=True)
     failures = 0
     started = time.perf_counter()
-    for index, (text, expected) in enumerate(cases, 1):
+    for index, ((meta, text), expected) in enumerate(cases, 1):
         # Remove every exact occurrence of this example before asking about its input.
         test_prefix = pattern.sub(
-            lambda match: "" if match.group(1) == text else match.group(0), prefix
+            lambda match: "" if match.group(2) == text else match.group(0), prompt
         )
-        actual = ask(test_prefix + "\n- <text>" + text + "</text>" + suffix).strip()
+        actual = ask(test_prefix, format_item(text, meta)).strip()
         if actual in ("", '""'):
             actual = text
         ok = actual == expected
@@ -1710,7 +1780,7 @@ def self_test():
 try:
     if TEST_MODE:
         sys.exit(self_test())
-    print(ask(prompt))
+    print(ask(prompt, format_item(target, add_page_count(metadata))))
 except Exception as error:
     print(f"italicizer.py: {error}", file=sys.stderr)
     sys.exit(1)

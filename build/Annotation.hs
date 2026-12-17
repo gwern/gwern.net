@@ -4,7 +4,7 @@ module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleC
 import Data.List (findIndex, isPrefixOf, tails)
 import Data.Maybe (fromMaybe)
 import Data.Char (digitToInt, isDigit)
-import qualified Data.Text as T (intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, takeWhileEnd, Text, replace)
+import qualified Data.Text as T (intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, take, takeWhileEnd, Text, replace)
 import System.Exit (ExitCode(ExitFailure))
 
 import Text.Pandoc (Inline(Link))
@@ -42,13 +42,13 @@ linkDispatcher md (Link _ _ (l, tooltip)) =
       Right (l'',(title,authorRaw,dateRaw,dc,kvs,tags,abstract)) ->
         do let author = fixMojibake authorRaw
            date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title <> " : " <> l'')
-           title' <- checkTitleForCache l'' =<< reformatTitle title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
+           title' <- checkTitleForCache l'' =<< reformatTitle l'' author date title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
            print $ "guessAuthorDateFromPath : " ++ show (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
            authorsUnknownPrint author
            return $ Right $ guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
       Left Permanent -> do let (title,author,date') = tooltipToMetadata l' tooltip
                            date'' <- if date' /= "" then return date' else guessDateFromString (title <> " : " <> l')
-                           title' <- reformatTitle title
+                           title' <- reformatTitle l' author date'' title
                            print ("Left Permanent"::String)
                            let guess = guessAuthorDateFromPath (l',(title',author,date'',defaultCreatedToToday "",[],[],""))
                            authorsUnknownPrint author
@@ -57,9 +57,9 @@ linkDispatcher md (Link _ _ (l, tooltip)) =
 linkDispatcher _ x = error ("Annotation.linkDispatcher passed a non-Link Inline element: " ++ show x)
 
 -- NOTE: we cannot simply put this in `typesetHtmlField`/`MF.cleanTitleHTML` because while a space-separated hyphen in a *title* is almost always an em-dash, in an *abstract*, it often is meant to be an en-dash or a minus sign instead. So if we want to clean those up across all titles, we have to confine it to title fields only.
-reformatTitle :: T.Text -> IO T.Text
-reformatTitle t = do
-  t' <- processItalicizer t
+reformatTitle :: Path -> T.Text -> T.Text -> T.Text -> IO T.Text
+reformatTitle path author date t = do
+  t' <- processItalicizer path author date t
   return $ normalizeTitle . typesetHtmlFieldPermanent True . MF.cleanTitleHTML . normalizeTitle $ t' -- (again at the end, so that what is cached is always already in normal form)
 
 linkDispatcherURL :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
@@ -87,13 +87,15 @@ linkDispatcherURL md l
 twitter :: Path -> IO (Either Failure (Path, MetadataItem))
 twitter u = return $ Right (u, ("", extractTwitterUsername u, "", "", [], [], ""))
 
-processItalicizer :: T.Text -> IO T.Text
-processItalicizer "" = return ""
-processItalicizer t =
+-- The path/author/date (any of which may be empty) are passed as separate metadata, because a bare title is often ambiguous:
+-- "Human Accomplishment" could be an essay, but by 'Charles Murray' in a 692-page PDF (`italicizer.py` looks up the page count), it must be a book.
+processItalicizer :: Path -> T.Text -> T.Text -> T.Text -> IO T.Text
+processItalicizer _ _ _ "" = return ""
+processItalicizer path author date t =
       if "<em>" `T.isInfixOf` t || t `elem` whitelist then return t
       else do
               C.cd
-              (status,_,mb) <- runShell "python3" ["static/build/italicizer.py", t]
+              (status,_,mb) <- runShell "python3" (["static/build/italicizer.py"] ++ (if T.null metadata then [] else ["--metadata", metadata]) ++ [t])
               case status of
                 ExitFailure err -> printGreen (T.intercalate " : " [t, tshowPretty status, tshowPretty err, tshowPretty mb]) >> printRed "Italicizer failed!" >> return t
                 _ -> let t' = trim $ outputText mb in
@@ -102,6 +104,8 @@ processItalicizer t =
                   || delete "<em>" (delete "</em>" t') /= t then return t
                   else return t'
   where whitelist = setLike ["Guys and Dolls", "A critique of pure reason"] :: [T.Text]
+        fields   = [k <> ": " <> v | (k,v) <- [("file", path), ("author", T.take 200 author), ("date", date)], not (T.null v)]
+        metadata = T.intercalate "; " fields
 
 guessAuthorDateFromPath :: (Path, MetadataItem) -> (Path, MetadataItem)
 guessAuthorDateFromPath x@(l, (title,author,dateRaw,dc,kvs,tags,abstract))
