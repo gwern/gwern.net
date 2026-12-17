@@ -401,7 +401,9 @@ testRewriteLists titles = do
   -- (The test-suites are not covered: their fixtures & labels convert freely.)
   unless (null stringConversionsTest) $
     printRed ("The conversion scanner fails its test-cases; `(source, expected (unmarked, justified), actual)`: " <> tshow stringConversionsTest)
-  let counts = [ (file, unmarked, marked) | (file, src) <- sources ++ configSources ++ otherSources, let (unmarked, marked) = stringConversions src ]
+  -- (`Boundary` is the quarantine module of wrapped library boundaries, so its conversions are by design & not counted.)
+  let counts = [ (file, unmarked, marked) | (file, src) <- sources ++ configSources ++ otherSources, file /= "static/build/Boundary.hs"
+                                          , let (unmarked, marked) = stringConversions src ]
       gained = [ (file, allowed, n) | (file, n, _) <- counts, let allowed = fromMaybe 0 (lookup file stringConversionBaseline), n > allowed ]
   unless (null gained) $
     printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, allowed, now)`: " <> tshow gained)

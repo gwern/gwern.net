@@ -3,6 +3,7 @@ module Metadata.Title where
 
 import Data.Char (isAlphaNum, isControl, ord, toUpper)
 import Data.Containers.ListUtils (nubOrd)
+import Data.Either (fromRight)
 import Data.List (foldl')
 import qualified Data.ByteString as B (pack)
 import Data.Text.Encoding (decodeUtf8')
@@ -84,7 +85,7 @@ fixMojibake t
   | T.all (\c -> c < '\x80' || c > '\xFF') t = t -- every UTF-8 lead byte (0xC2–0xF4) is misread as a Latin-1 character
   | otherwise = case traverse toByte (T.unpack t) of -- OK: converting to bytes
                   Nothing    -> t
-                  Just bytes -> either (const t) id $ decodeUtf8' $ B.pack bytes
+                  Just bytes -> fromRight t $ decodeUtf8' $ B.pack bytes
   where toByte c | c <= '\xFF' = Just $ fromIntegral $ ord c
                  | otherwise   = lookup c windows1252
         windows1252 = zip "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"

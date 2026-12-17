@@ -14,7 +14,7 @@ import qualified Config.Inflation as Prices
 import Metadata.Format (printDouble, printDoubleTestSuite, balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import qualified Config.Metadata.Format as C
-import Utils (formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, trimNbsp, tshow)
+import Utils (formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, trimNbsp, tshow, escapeBareAmpersands)
 import System.FilePath (takeBaseName, takeDirectory, takeExtension, takeFileName)
 import Data.Char (isDigit)
 import Data.Bits (finiteBitSize)
@@ -378,6 +378,9 @@ testPathComponents = do
   equal "repeated & leading &nbsp;s, with spaces" "A&nbsp;B" (trimNbsp " &nbsp;&nbsp; A&nbsp;B &nbsp; ")
   equal "nothing to trim" "plain title" (trimNbsp "plain title")
   equal "only &nbsp;" "" (trimNbsp "&nbsp;")
+  equal "bare ampersands escaped, references kept" "AT&amp;T &amp; P&amp;G: 3 &amp; 4 &#38; &#x26; ?a=1&amp;b=2 &amp;" (escapeBareAmpersands "AT&T &amp; P&G: 3 & 4 &#38; &#x26; ?a=1&b=2 &")
+  equal "unterminated or empty references are bare" "&amp;oldid=5 &amp;#; &amp;#x; &amp;;" (escapeBareAmpersands "&oldid=5 &#; &#x; &;")
+  equal "no ampersand" "plain" (escapeBareAmpersands "plain")
   equal "file type of a page" "" (fileExtensionToEnglish (pathExtension "/doc/ai/index"))
 
 -- Range checks are made on the number as written, not on what is left of it in a machine word: an `Int` read of

@@ -32,6 +32,7 @@ import Text.Pandoc (Inline(Image, Link))
 import LinkMetadataTypes (Metadata)
 import Data.String (IsString)
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
+import Boundary (fileT)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -226,7 +227,7 @@ invertImage f | "" == f = error "Image.invertImage: argument was empty! This sho
                         -- NOTE: while wget preserves it, curl erases the original modification time reported by server in favor of local file creation; this is useful for `invertImagePreview` --- we want to check downloaded images manually before their annotation gets stored permanently.
                         (status,_,_) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", "--user-agent", "gwern+imagescraping@gwern.net", f, "--output", temp]
                         case status of
-                          ExitFailure _ -> do printRed ("Download failed (unable to check image invertibility): " <> T.pack f) -- OK: a file name, for the message
+                          ExitFailure _ -> do printRed ("Download failed (unable to check image invertibility): " <> fileT f)
                                               removeFile temp
                                               return (False, "320", "320") -- NOTE: most WP thumbnails are 320/320px squares, so to be safe we'll use that as a default value
                           _ -> do c <- imageMagickColor f temp
@@ -243,7 +244,7 @@ invertImageLocal "" = error "Image.invertImageLocal called with an empty filenam
 invertImageLocal f = do let f' = takeWhile (/='#') f
                         if not (anySuffix f' [".png", ".jpg", ".webp"]) then return (False, "0", "0")  else
                          do does <- doesFileExist f'
-                            if not does then printRed ("invertImageLocal: " <> T.pack f <> " " <> T.pack f' <> " does not exist") >> return (False, "0", "0") else -- OK: a file name, for the message
+                            if not does then printRed ("invertImageLocal: " <> fileT f <> " " <> fileT f' <> " does not exist") >> return (False, "0", "0") else
                               do c <- imageMagickColor f' f'
                                  (h,w) <- imageMagickDimensions f'
                                  let invertp = shouldInvert c
@@ -270,7 +271,7 @@ invertImagePreview f = do utcFile <- getModificationTime f
 imageMagickColor :: FilePath -> FilePath -> IO (Maybe Double)
 imageMagickColor f f' = do
   let temp = if null f' then f else f'
-      failed msg = printRed ("imageMagickColor: " <> T.pack f <> " : " <> msg) >> return Nothing -- OK: filename
+      failed msg = printRed ("imageMagickColor: " <> fileT f <> " : " <> msg) >> return Nothing
   (status,_,bs) <- runShellCommand "./" Nothing "convert"
     [temp, "-colorspace", "HSL", "-channel", "g", "-separate", "+channel", "-format", "%[fx:mean]\n", "info:"]
   let first = takeWhile (/= '\n') (unpack bs)

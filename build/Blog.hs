@@ -39,7 +39,7 @@ import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
 import Typography (titlecase')
 import Unique (isUniqueList)
-import Utils (errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment)
+import Utils (errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment, escapeBareAmpersands)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
 prefix :: String
@@ -294,7 +294,7 @@ generateBlogTransclude (firstp, (urlPath, (tle,_,_,_,_,_,_), _)) =
   let link = Link (""
                   , ["id-not", "link-annotated-not", "icon-not", "include-content"]++ (if firstp then ["include-even-when-collapsed"] else [])
                   , [("data-include-selector-not", "#return-to-blog-index-link")])
-                                      [RawInline (Format "html") (titlecase' tle)] (urlPath,"")
+                                      [RawInline (Format "html") (escapeBareAmpersands $ titlecase' tle)] (urlPath,"")
   in [Para [Strong [link]]]
 
 generateDirectoryBlogSimplified :: [(T.Text, Path, MetadataItem)] -> IO ()
@@ -314,7 +314,7 @@ generateDirectoryBlogSimplified items =
            BulletList (
                map (\(f, (tle, _, _, _, _, _, _), u) ->
                    [Para [Link ("",["link-modified-recently-not", "icon-not"],[]) -- "link-annotated-not",
-                        [RawInline (Format "html") (titlecase' tle)]
+                        [RawInline (Format "html") (escapeBareAmpersands $ titlecase' tle)]
                         ("/" <> delete ".md" f, if T.head u == '/' then "" else "Original URL: <" <> u <> ">")]]) items' ++
                 [ [Para [Link ("",["link-modified-recently-not", "link-annotated-not", "icon-not"],[]) [Str "[…]"] ("/blog/index", "Full index of blog entries.")]] ]
                )

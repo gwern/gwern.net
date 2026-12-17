@@ -8,7 +8,7 @@ import Data.Aeson (eitherDecode, FromJSON)
 import Data.FileStore.Utils (runShellCommand)
 import GHC.Generics (Generic)
 import qualified Data.ByteString.Lazy as BL (length, concat)
-import qualified Data.Text as T (pack, head, length, null, tail, takeWhile, unpack, Text, replace)
+import qualified Data.Text as T (pack, length, null, Text, replace)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
@@ -16,11 +16,12 @@ import Metadata.Author (cleanAuthors)
 import Paragraph (processParagraphizer)
 import Utils (runShell, errorT, tshow, outputText, printGreen, printRed, trim)
 import qualified Config.Misc as C (cd)
+import Boundary (sitePathToFile)
 
 pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 pdf _ "" = error "Fatal error: `Annotation.PDF.pdf` called on empty string argument; this should never happen."
 pdf md p = do C.cd
-              let p' = T.unpack $ T.takeWhile (/='#') $ if T.head p == '/' then T.tail p else p -- OK: a file
+              let p' = sitePathToFile p
               existsp <- doesFileExist p'
               unless existsp $ errorT $ "PDF file doesn't exist? Tried to query " <> p
               let pageNumber = pageNumberParse p

@@ -23,6 +23,7 @@ import qualified Config.Misc (cd)
 -- original code: `import System.Directory.Recursive (getDirFiltered, getSubdirsRecursive) -- dir-traverse`
 -- NOTE: removed `unsafeInterleaveIO` <https://hackage.haskell.org/package/base-4.19.1.0/docs/src/GHC.IO.Unsafe.html#unsafeInterleaveIO> because we read tags strictly, for immediate use, and there's no benefit to deferring it.
 import Data.Foldable (fold)
+import Boundary (doesFileExistT)
 
 -- | Recursively get all subdirectories in the given directory.
 getSubdirsRecursive :: FilePath -> IO [FilePath]
@@ -133,7 +134,7 @@ listTagDirectories allp direntries' = do
                        directories <- if allp then mapM (fmap (map T.pack) . getSubdirsRecursive . T.unpack . tidy) direntries' -- OK: a directory & its sub-directories
                                       else return [map tidy direntries']
                        let directoriesMi = map (T.replace "//" "/" . (<>"/index")) (concat directories)
-                       directoriesVerified <- filterM (\f -> doesFileExist (T.unpack (f<>".md"))) directoriesMi -- OK: a file
+                       directoriesVerified <- filterM (\f -> doesFileExistT (f<>".md")) directoriesMi
                        return $ sort $ map ("/"<>) directoriesVerified
   where tidy :: T.Text -> T.Text
         tidy = sed "^/" "" . sed "/index$" "/" . replaceCheckedT "/index.md" "/"

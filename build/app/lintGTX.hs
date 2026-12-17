@@ -24,6 +24,7 @@ import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
 import Utils (anyInfixT, kvDOI, printGreen, printRed)
+import Boundary (fileT)
 
 databases :: [FilePath]
 databases = ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]
@@ -31,7 +32,7 @@ databases = ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metad
 main :: IO ()
 main = do
   results <- forM databases $ \f -> do
-    let name = T.pack f -- OK: a file name, for the messages
+    let name = fileT f
     parsed <- try (readGTX f >>= evaluate . force) :: IO (Either ErrorCall MetadataList)
     case parsed of
       Left (ErrorCall msg) -> printRed (name <> ": unparseable: ") >> printGreen (T.pack msg) >> return False -- OK: an exception message

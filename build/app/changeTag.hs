@@ -28,7 +28,6 @@
 module Main where
 
 import Control.Monad (unless, when)
-import System.Environment (getArgs)
 import System.Directory (doesDirectoryExist)
 import Text.Pandoc (Inline(Link), nullAttr)
 import qualified Data.Text as T (cons, drop, filter, isPrefixOf, pack, replace, uncons, unpack, Text)
@@ -39,11 +38,12 @@ import Metadata.Format (linkCanonicalize)
 import Metadata.TagEdit (Annotator, applyTagEdits, readDatabases, writeDatabases)
 import Tags (guessTagFromShort, listTagsAll)
 import Utils (errorT, printRed, sed)
+import Boundary (getArgsT)
 
 main :: IO ()
 main = do
           -- read the regular CLI arguments (which become `Text` here, once)
-          args <- map (normalizeArgument . T.pack) <$> getArgs -- OK: CLI arguments
+          args <- map normalizeArgument <$> getArgsT
 
           when (null args) $ printRed "Error: 0 arguments (need 2)." >> error ""
           when (length args == 1) $ printRed "Error: only 1 argument (need ≥2): " >> error (show (head args))

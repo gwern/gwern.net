@@ -9,12 +9,12 @@ module Metadata.TagEdit
 
 import Control.Monad (foldM, when)
 import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
-import qualified Data.Text as T (cons, isPrefixOf, null, replace, take, uncons, unpack, Text)
-import System.Directory (doesFileExist)
+import qualified Data.Text as T (cons, isPrefixOf, null, replace, take, uncons, Text)
 
 import GTX (readGTXFast, writeGTX)
 import LinkMetadataTypes (MetadataList, MetadataItem, Path, Failure(Temporary, Permanent))
 import Utils (errorT, printGreen)
+import Boundary (doesFileExistT)
 
 -- Create an annotation for a link which is in none of the 4 files (appending it to auto.gtx), returning the key
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
@@ -54,7 +54,7 @@ changeOneTag annotate db link tag = do
           let link' = T.replace "https://gwern.net/" "/" link
           -- allow shortcut additions like 'changeTag.hs doc/foo.pdf psychology'
           link'' <- if "/" `T.isPrefixOf` link' || T.take 4 link' == "http" then return link' else
-                     do existP <- doesFileExist (T.unpack link') -- OK: a file
+                     do existP <- doesFileExistT link'
                         if existP then return $ T.cons '/' link' else
                           errorT $ "File does not exist? : '" <> link' <> "'"
           when ("/" `T.isPrefixOf` tag || T.take 4 tag == "http") $ errorT $ "Arguments not 'changeTag.hs *tag* link'? : '" <> tag <> "'"

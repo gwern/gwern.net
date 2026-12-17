@@ -2,7 +2,7 @@
 module Utils where
 
 import Control.Monad (when, forM, foldM)
-import Data.Char (isDigit, isSpace, toLower)
+import Data.Char (isAlpha, isAlphaNum, isDigit, isHexDigit, isSpace, toLower)
 import Data.List (foldl', group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Data (Data, gmapT, cast)
 import Data.Maybe (fromMaybe, isJust)
@@ -19,7 +19,7 @@ import GHC.Stack (HasCallStack)
 import System.IO (stderr)
 import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons)
+import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons, splitOn)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
 import qualified Data.Text.Encoding as TE (decodeUtf8With)
@@ -163,6 +163,21 @@ trimNbsp t = let s  = T.strip t
                  s' = maybe s T.strip (T.stripSuffix "&nbsp;" s)
                  p  = maybe s' T.strip (T.stripPrefix "&nbsp;" s')
              in if p == s then s else trimNbsp p
+
+-- Escape every `&` which does not begin a character reference (`&amp;`, `&#38;`, `&#x26;`), for metadata HTML fields
+-- (which keep a bare `&` for readability, eg. 'AT&T', 'P&G', 'MQ 3&4') inserted as a `RawInline` without a Pandoc round-trip:
+-- > escapeBareAmpersands "AT&T &amp; P&G: 3 & 4 &#38; ?a=1&b=2" → "AT&amp;T &amp; P&amp;G: 3 &amp; 4 &#38; ?a=1&amp;b=2"
+escapeBareAmpersands :: T.Text -> T.Text
+escapeBareAmpersands t = case T.splitOn "&" t of
+                           []     -> t
+                           (x:xs) -> T.concat (x : map (\p -> (if isReference p then "&" else "&amp;") <> p) xs)
+  where isReference p = case T.uncons p of
+          Just ('#', r) -> case T.uncons r of
+                             Just (c, r') | c `elem` ("xX" :: String) -> terminated isHexDigit r'
+                             _                                       -> terminated isDigit r
+          Just (c, _) | isAlpha c -> terminated isAlphaNum p
+          _ -> False
+        terminated f p = let (ds, rest) = T.span f p in not (T.null ds) && ";" `T.isPrefixOf` rest
 
 -- `show` to `Text`, for building messages.
 tshow :: Show a => a -> T.Text

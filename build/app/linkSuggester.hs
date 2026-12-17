@@ -6,6 +6,12 @@
 --
 -- This extracts URLs from Markdown/HTML files, but with a focus on compiling `(anchor/target, URL)`
 -- pairs to be used for semi-automated link rewrites in Emacs.
+--
+-- Operations: it runs nightly at 04:00 from the user crontab, in `~/wiki`, using the *installed* `~/.cabal/bin/linkSuggester`,
+-- so a source fix does nothing until that binary is rebuilt & installed. It writes `metadata/linkSuggestions-deleted.hs`
+-- relative to the current directory (& the `.el` to its argument), so a test run must `cd` into a scratch directory with its
+-- own `metadata/`. The full input (~760 essays & ~60k annotation fragments) takes over an hour & a lot of RAM: test on a
+-- `shuf -n` sample first, check that 'Parsed all files for links: N' is nonzero, & keep outputs out of `/tmp`.
 
 module Main where
 

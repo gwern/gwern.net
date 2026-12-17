@@ -38,6 +38,7 @@ import Utils (urlEncodeT, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, an
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
+import Boundary (fileT)
 
 -- stdin lists site-root-relative Markdown/HTML source filenames. The default
 -- replaces the listed files; a missing listed file is a deletion. --full takes
@@ -167,7 +168,7 @@ generate full = do
                           , not (anyInfix file ["/index","/link-bibliography/"])]
   forM_ localFiles $ \file -> do
     exists <- doesFileExist file
-    unless exists $ printRed ("Backlinks: local file does not exist: " <> T.pack file) -- OK: a file name, for the message
+    unless exists $ printRed ("Backlinks: local file does not exist: " <> fileT file)
   let oldKeys = M.keysSet old
       newKeys = M.keysSet graph
       prior = S.difference (S.union oldKeys interrupted) untrusted

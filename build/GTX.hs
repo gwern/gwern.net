@@ -112,7 +112,7 @@ import Data.Maybe (fromMaybe)
 import Control.Monad (void)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (pack, any, drop, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, take, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (any, drop, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, take, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 
 import Text.Show.Pretty (ppShow)
@@ -130,6 +130,7 @@ import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
 import Utils (errorT, tshowPretty, tshow, sed, trimNbsp, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
 import LinkID (isValidID)
 import Count (Count, chunksOfCount, positiveSetting)
+import Boundary (fileT)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
 -- Keep parseGTX as the raw format parser.
@@ -137,7 +138,7 @@ readGTX :: FilePath -> IO MetadataList
 readGTX      f = do f' <- do filep <- doesFileExist f
                              if filep then return f
                                else do fileAbsoluteP <- doesFileExist (C.root ++ f)
-                                       if not fileAbsoluteP then printRed ("GTX path does not exist: " <> T.pack f <> "; refusing to continue. Create an empty or otherwise initialize the file to retry.") >> return f -- OK: a file name, for the message
+                                       if not fileAbsoluteP then printRed ("GTX path does not exist: " <> fileT f <> "; refusing to continue. Create an empty or otherwise initialize the file to retry.") >> return f
                                          else return (C.root ++ f)
                     content <- TIO.readFile f'
                     return $ parseGTXWith authorsCanonicalize content

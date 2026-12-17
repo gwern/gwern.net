@@ -18,7 +18,7 @@ import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
 import Data.Maybe (fromJust, fromMaybe)
 import qualified Data.Text as T (tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, concat, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
-import System.Directory (listDirectory, doesFileExist)
+import System.Directory (listDirectory)
 import System.Environment (getArgs)
 import System.FilePath (takeFileName)
 
@@ -42,6 +42,7 @@ import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
 import Image (isImagePath)
+import Boundary (doesFileExistT)
 -- import Text.Show.Pretty (ppShow)
 
 main :: IO ()
@@ -200,8 +201,8 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   abstract <- if not ("doc/" `T.isPrefixOf` dir'') then return [] else
                 do let tagBase = pathFileName $ T.dropWhileEnd (=='/') dir'' -- 'doc/cat/psychology/catnip/' -> 'catnip'
                    let abstractf = "/" <> dir'' <> "abstract" --- construct absolute path in the final website, '/doc/cat/psychology/catnip/abstract'
-                   abstractp <- doesFileExist (T.unpack (T.tail abstractf <> ".md")) -- check existence of (relative) file -- OK: a file
-                   essayp    <- doesFileExist (T.unpack (tagBase <> ".md")) -- ie. './catnip.md' -- OK: a file
+                   abstractp <- doesFileExistT (T.tail abstractf <> ".md") -- check existence of (relative) file
+                   essayp    <- doesFileExistT (tagBase <> ".md") -- ie. './catnip.md'
                    return $ if abstractp then [Div ("manual-annotation", ["abstract-small", "abstract-tag-directory"], []) [Para [Link ("", ["include-content-core", "include-strict", "link-page"], [])
                                                                                                                              [Str "[page summary]"] (abstractf, "Transclude link for " <> dir'' <> " tag-abstract page.")]]]
                             else if essayp then [Div ("manual-annotation", ["abstract-small", "abstract-tag-directory"], []) [Para [Link ("", ["include-annotation", "include-strict"], []) [Str "[essay on this tag topic]"] ("/" <> tagBase, "Transclude link for " <> dir'' <> " annotation of essay on this topic.")]]]
@@ -329,7 +330,7 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
 
 listFiles :: (Path -> IO (FilePath, Path)) -> Metadata -> [T.Text] -> IO [(Path,MetadataItem,Path)]
 listFiles linkBibLookup m direntries' = do
-                   files <- filterM (doesFileExist . T.unpack . T.tail) direntries' -- OK: a file
+                   files <- filterM (doesFileExistT . T.tail) direntries'
                    let files'          = (sort . filter (\f -> not $ anySuffixT f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (\f -> fromMaybe f (T.stripSuffix ".md" f)) . filter (not . T.elem '#')) files
                    let fileAnnotationsMi = map (lookupFallback m) files'
                    -- NOTE: files may be annotated only under a hash, eg. '/doc/ai/scaling/hardware/2021-norrie.pdf#google'; so we can't look for their backlinks/similar-links under '/doc/ai/scaling/hardware/2021-norrie.pdf', but we ask 'lookupFallback' for the best reference; 'lookupFallback' will tell us that '/doc/ai/scaling/hardware/2021-norrie.pdf' → `('/doc/ai/scaling/hardware/2021-norrie.pdf#google',_)`. This is also true of PDF page-anchors.

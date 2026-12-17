@@ -181,7 +181,9 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "Tyler Shultz", "Yifu Chen", "Yoon Shin Cho"
                     , "Amanda J. Bennett", "Angelika Dienel", "Asif Rasheed", "B. H. Yoo", "Dominique Arveiler", "Elodie Eury"
                     , "Janina S. Ried", "Katja E. Petrovic", "Richard E. Straub", "Sayan Ghosh", "Stéphane Lobbens", "Tuan Anh Nguyen-Viet"
-                    , "William C. George"]
+                    , "William C. George"
+                    , "Division Two" -- court subdivision (eg. "California Court of Appeal, First Appellate District, Division Two"): no page of its own, & ambiguous across districts
+                    ]
 
 -- Odd author names which look like a typo or error, but are real or the best that can be done. Used in `LinkMetadata.readLinkMetadataAndCheck`.
 -- Config tests: unique list
@@ -2623,6 +2625,13 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Dzmitry Bahdanau", "https://rizar.github.io/")
     , ("Janus", "https://cyborgism.wiki/hypha/janus")
     , ("Helena Schmidt", "https://forschung.medunigraz.at/fodok/suchen.person_uebersicht?sprache_in=de&menue_id_in=101&id_in=90775539")
+    , ("Reinhold Schmidt", "https://orcid.org/0000-0002-6406-7584") -- the Graz neurologist (CHARGE/ASPS GWASes), not the WP sprinter
+    , ("David M. Evans", "https://scholar.google.com/citations?user=N219V2EAAAAJ") -- statistical geneticist (UQ/Bristol); WP 'David M. Evans' is the film director
+    , ("17th-angel", "https://17th-angel.tumblr.com/")
+    , ("GPT-2", "/doc/ai/nn/transformer/gpt/2/2019-radford.pdf")
+    , ("Carl Menger", "https://en.wikipedia.org/wiki/Carl_Menger")
+    , ("California Court of Appeal", "https://en.wikipedia.org/wiki/California_Courts_of_Appeal")
+    , ("First Appellate District", "https://en.wikipedia.org/wiki/California_Courts_of_Appeal#First_District")
     , ("Elisabeth Widen", "https://projects.au.dk/nordic-embl-partnership/show-news/artikel/elisabeth-widen-group-leader-fimm")
     , ("Eli Ayumi Stahl", "https://scholar.google.com/citations?user=EP728cwAAAAJ")
     , ("Eco J. C. de Geus", "https://loop.frontiersin.org/people/163383/bio")

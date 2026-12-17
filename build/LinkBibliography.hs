@@ -39,10 +39,11 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (uriPathT, errorT, tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc)
+import Utils (uriPathT, errorT, tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc, escapeBareAmpersands)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
+import Boundary (fileT)
 
 -- Only update or remove current filenames with one owner. Old truncated
 -- files can have several possible owners; never guess from their prefixes.
@@ -51,7 +52,7 @@ writeBibliographies rebuild am md = Par.mapM_ writeOwner $ M.toList owners
  where
   owners = M.fromListWith (++) [(fst (getLinkBibLink url), [url]) | url <- M.keys md]
   writeOwner (file, [url]) = writeLinkBibliographyFragment rebuild am md url file
-  writeOwner (file, urls) = printRed ("Ambiguous bibliography file " <> T.pack file <> ": " <> tshow urls) -- OK: a file name, for the message
+  writeOwner (file, urls) = printRed ("Ambiguous bibliography file " <> fileT file <> ": " <> tshow urls)
 
 -- The site's extensionless essay paths identify documents. Fragments and query
 -- strings identify views of an essay; different fragments of a PDF or an
@@ -95,7 +96,7 @@ writeLinkBibliographyFragment rebuild am md path file = do
                 Nothing -> fst (getAnnotationLink path)
           sourceExists <- doesFileExist source
           if isJust essay && not sourceExists then
-            printRed ("generateLinkBibliography: missing essay source: " <> T.pack source) -- OK: a file name, for the message
+            printRed ("generateLinkBibliography: missing essay source: " <> fileT source)
           else do
             shouldWrite <- if rebuild || not exists || not sourceExists then return True
                            else (>=) <$> getModificationTime source <*> getModificationTime file
@@ -158,7 +159,7 @@ generateLinkBibliographyItem _ pathParent False (f,ident,(t,_,_,_,_,_,""))  = --
     if t=="" then
       Para (prefix ++ [Link ("",["id-not"],[]) [Code nullAttr f'] (f, "")]) : transcludeTarget
     else
-      Para (prefix ++ [Link ("",["id-not"],[]) [RawInline (Format "HTML") (titlecase' t)] (f, "")]) : transcludeTarget
+      Para (prefix ++ [Link ("",["id-not"],[]) [RawInline (Format "HTML") (escapeBareAmpersands $ titlecase' t)] (f, "")]) : transcludeTarget
 -- long items:
 generateLinkBibliographyItem am pathParent _ (f,ident,mi) =
   let prefix = if T.null ident || not (isPagePath f) then []

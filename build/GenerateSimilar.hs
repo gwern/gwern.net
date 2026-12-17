@@ -417,6 +417,7 @@ import Utils (isFinite, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, t
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
+import Boundary (fileT)
 
 --------------------------------------------------------------------------------
 -- Public embedding storage type
@@ -1085,7 +1086,7 @@ writeOutMatchWithLinksWith limits md linked (p, matches) = limits `seq`
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
             f = fst $ getSimilarLink p
         writeUpdatedFile "similar" f similarLinksHtmlFragment
-        TIO.putStrLn $ "Wrote: " <> p <> " (" <> T.pack f <> ")" -- OK: a file name, for the message
+        TIO.putStrLn $ "Wrote: " <> p <> " (" <> fileT f <> ")"
 
 -- The candidates which will actually be listed for `p`: not itself, not something it links or is linked by, not something its
 -- abstract already links, and only annotations with a title & an abstract (the others render as nothing; cf. `generateItem`).

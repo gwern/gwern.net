@@ -75,6 +75,10 @@ if [ ${#DEPENDENCIES_MISSING[@]} -ne 0 ]; then
     exit 1
 fi
 
+# The Snap Chromium is chatty when handing URLs to an existing session ('Opening in existing browser session.', zygote 'Broken pipe'
+# errors, ibus symlink complaints), all harmless; shadow it so the tabs opened for manual checks don't spam the sync log:
+chromium () { command chromium "$@" &> /dev/null; }
+
 # cleanup:
 rm --recursive --force -- ./_cache/ ./_site/ &
 ## delete Emacs temporary files which tend to break the build in unpredictable ways:
@@ -1023,6 +1027,11 @@ cleanClasses () {
          gf -- '–' ./metadata/*.hs || true; }
     wrap λ "En-dashes in URLs?"
 
+    # eg. 'forum.evageeks.org/index.phpprofile.php?…': a bulk rewrite once glued 'index.php' onto the following path segment.
+    λ(){ find . -name '*.md' -not -path './_site/*' -not -path './doc/www/*' -print0 | xargs -0 cat -- ./metadata/*.gtx | \
+             grep -E -o 'https?://[^ )"<>]*\.(php|aspx?|cgi|html?|jsp)[a-z]+\.(php|aspx?|cgi|html?|jsp)\b[^ )"<>]*' | sort -u; }
+    wrap λ "URLs with 2 file extensions glued together (a mangled path, like 'index.phpprofile.php')?"
+
     λ(){ gf -e 'http' ./metadata/*.hs ./metadata/*.gtx | gfv -e 'https://en.wikipedia.org/wiki/' -e '10/arc-1-gestation/1' -e 'the-elves-leave-middle-earth-' -e '2011/05/from-the-bookcase-no-2' -e 'd-a-rovinskiis-collection-of-russian-lubki-18th' -e 'commons.wikimedia.org/wiki/File:Flag_of_the_NSDAP_' | gf -e "%E2%80%93" -e "%E2%80%94" -e "%E2%88%92"; }
     wrap λ "*Escaped* En/em/minus dashes in URLs?"
 
@@ -1644,7 +1653,17 @@ cleanClasses () {
                                   -e 'Warning: <img> lacks "alt" attribute' \
                                   -e 'fix-style-tags: yes to move' \
                        || true)
-            if [[ -n $TIDY ]]; then echo -e "\n\e[31m$PAGE\e[0m:\n$TIDY"; fi
+            if [[ -n $TIDY ]]; then echo -e "\n\e[31m$PAGE\e[0m:\n$TIDY"
+               # A normal build writes an annotation fragment only if it is missing, so a fragment keeps a bug fixed since
+               # (in the code or its GTX source) until the monthly expiry, & this lint keeps reporting it. So expire an invalid
+               # fragment's *source* copy now: the next build regenerates it with current code & data (the built copy in
+               # _site/, already validated & uploaded, stays live meanwhile, so popups do not break); if the bug is live, it
+               # is reported again next time. (Only plain & link-bibliography fragments: those are rewritten when missing.)
+               case "$PAGE" in
+                   metadata/annotation/link-bibliography/*.html|metadata/annotation/*.html)
+                       [[ "$PAGE" == metadata/annotation/*/* && "$PAGE" != metadata/annotation/link-bibliography/* ]] || rm -f -- "./$PAGE" ;;
+               esac
+            fi
         done
 
         set -e;
@@ -1957,7 +1976,7 @@ cleanClasses () {
     λ(){ fdupes --quiet --sameline --size --nohidden $(find ./* -type d | gev -e 'static' -e '.git' -e 'gwern/wiki/$' -e 'metadata/annotation/backlink' -e 'metadata/annotation/similar' -e 'metadata/annotation/link-bibliography' -e 'doc/www/') | gfv -e 'bytes each' -e 'trimfill.png' -e 'logarithmicspiralsunflower-schematic' | gev -e 'doc/www/.*/.*\.woff2'; }
     wrap λ "Duplicate file check"
 
-    λ(){ find ./ -type f | gfv -e 'git/' -e 'newsletter/' -e 'doc/rotten.com/' -e 'doc/www/' -e 'metadata/annotation/' -e 'doc/personal/2011-gwern-yourmorals.org/' -e 'index.md' -e 'abstract.md' -e 'index.html' -e 'favicon.ico' -e 'generator_config.txt' -e '.gitignore' -e 'static/build/Config/' -e 'static/font/dropcap/' -e 'static/img/ornament/' -e '2024-11-22-gwern-midjourneyv6-logarithmicspiralsunflower-schematic' | xargs --max-procs=0 --max-args=1 basename  | sort | uniq --count | gev -e '^ +1 ' | sort --numeric-sort; }
+    λ(){ find ./ -type f | gfv -e 'git/' -e 'newsletter/' -e 'doc/rotten.com/' -e 'doc/www/' -e 'metadata/annotation/' -e 'doc/personal/2011-gwern-yourmorals.org/' -e 'index.md' -e 'abstract.md' -e 'index.html' -e 'favicon.ico' -e 'generator_config.txt' -e '.gitignore' -e 'static/build/Config/' -e 'README.md' -e 'static/build/test/fixtures/' -e 'static/font/dropcap/' -e 'static/img/ornament/' -e '2024-11-22-gwern-midjourneyv6-logarithmicspiralsunflower-schematic' | xargs --max-procs=0 --max-args=1 basename  | sort | uniq --count | gev -e '^ +1 ' | sort --numeric-sort; }
     wrap λ "File base names are preferably globally-unique, to avoid issues with duplicate search results and clashing link IDs."
 
     λ() { find . -perm u=r -path '.git' -prune; }

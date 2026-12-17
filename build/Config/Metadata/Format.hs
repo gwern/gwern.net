@@ -634,7 +634,7 @@ htmlRewriteRegexpAfter = [
 -- Put any new rule which is appropriate only to running prose in `proseOnly`.
 (htmlRewriteFixed, htmlRewriteFixedTitle) = (titleSafe ++ proseOnly, titleSafe)
   where
-    proseOnly = concat [enumerations, numberWords]
+    proseOnly = enumerations ++ numberWords
     titleSafe = concat    [sitewideRewrites, -- shared with the site-wide source cleanup: `Config.Metadata.Sitewide`
                            sectionHeadings, publisherXML, statisticsMarkup, markupRepair, blockLayout, mathInline, tex,
                            encoding, punctuation, fractions, ordinals, unitsExponents, notation, statisticalVariables,

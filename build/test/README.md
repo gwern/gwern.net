@@ -514,3 +514,53 @@ Run `python3 build/test/test_thumbnail_anchors.py`. It is silent on success,
 requires the normal GHC packages and ImageMagick, and runs in slow sync.
 The low-level dimension reader still accepts literal filesystem names; it must
 not strip hashes from paths already decoded by a caller.
+
+## Running the site generator off the live tree
+
+To benchmark, profile or compare `hakyll build` output without touching the live
+site, the network or paid APIs:
+
+- **Scratch root**: a directory whose entries are symlinks to `~/wiki/*`, except
+  real copies of `metadata/` (including `annotation/`; large read-only files like
+  `embeddings.bin` may stay symlinks) and `blog/`, plus empty `_site/` and
+  `_cache/`. Run with `HOME` set to a directory whose `wiki` entry is the scratch
+  root, because the tools `cd` to `$HOME/wiki`. A build writes blog pages,
+  annotation fragments, `metadata/annotation/id/*`, `archive.hs` and `auto.gtx`.
+- **Guard stubs first in `PATH`**: `curl`, `wget`, `linkArchive.sh` and browsers
+  log and exit 1; a `python3` wrapper refuses `italicizer.py`, `date-guesser.py`,
+  `paragraphizer.py`, `latex2unicode.py`, `tagguesser.py`, `title-cleaner.py`,
+  `invertornot.py` and `download_title.py`. Unset `DISPLAY`. Page compilation
+  really does call `date-guesser.py`/`italicizer.py` (paid) for un-annotated
+  Wikipedia links.
+- **Invocation**: production is `hakyll build +RTS -N14 -RTS` on an empty
+  `_cache`/`_site`; `hakyll build 'review/*.md'` compiles only matching pages.
+  Hakyll's own log lines are buffered when piped; only the stderr phase lines
+  carry usable timestamps.
+- **Profiling**: `cabal build exe:hakyll --enable-profiling
+  --profiling-detail=toplevel-functions --builddir=<scratch>` (~15 minutes).
+- **Same-state A/B**: every build mutates `metadata/` and `blog/`, so save both
+  with `cp -a` and restore them between runs; build both binaries from committed
+  sources (the working tree includes other uncommitted edits). Expect a
+  wall-clock `refMappingFileVersion` stamp to differ in a few pages. Compare
+  with `find -printf '%y %p %l'` plus `diff -rq --no-dereference`. A saved
+  `_site` is ~4 GB: delete it afterwards.
+
+## LinkLive popup checks
+
+Whether a URL works as a live-link popup is best checked in a real browser: a
+localhost page iframing the URL with the popup attributes
+(`sandbox="allow-same-origin" referrerpolicy="same-origin"`, no scripts),
+screenshotted with `chromium --headless=new --screenshot` (the Snap Chromium
+cannot write `/tmp`; use `~/snap/chromium/common/`). A frame-blocked or failed
+page renders as a flat #dddddd page with a sad-document icon, detectable by
+pixel statistics.
+
+- Always pass a normal Chrome `--user-agent`: the default `HeadlessChrome` UA
+  made ~30% of real pages look blocked (Cloudflare, Akamai).
+- curl is no evidence for Cloudflare sites, which challenge it by TLS
+  fingerprint; a challenge seen in the browser is.
+- Stanford hosts (171.64.x.x) refuse connections from the build machine: treat
+  connection failures as inconclusive.
+- The Internet Archive rate-limits (HTTP 429) after ~10 quick fetches: sleep ~5s
+  between requests and minutes after a 429; check `id_` URLs and the page text,
+  as snapshots can be login pages.

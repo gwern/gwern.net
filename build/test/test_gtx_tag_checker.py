@@ -13,13 +13,16 @@ class GTXTagCheckerTest(unittest.TestCase):
         for html in ['<p>the <cdoe>sort</code> tool</p>', '<div><p>x</p></dov>', '<p>CO<sub>2</sup.></p>', 'Design Graveyard § srcset</code>',
                      'Radiance: A Novel § 75</sup>', '<ul><li><p>One<ul><li><p>Two</p></li></ul></li></ul>', '<p>one<p>two</p>', '<p>[See also foo]',
                      '<p><a href="/x">SAM2<a></p>', '<figure><img src="/x.jpg"><figcaption><p>y</p></figure>', '<p>x</p></p>', '<p><hr /></p>',
-                     '<figure><img src="/x.jpg" title="Logo. <!-- NOTE: see /y.png -->"></figure>']:
+                     '<figure><img src="/x.jpg" title="Logo. <!-- NOTE: see /y.png -->"></figure>',
+                     '<figure><img src="/x.jpg" alt="Figure 2: editing of <em>PCSK9</em>"></figure>', '<p><em>see <a href="/x"><em>Title</em></a></em></p>',
+                     '<p>tweet @ &quot;2025-02-13&quot</p>', '<p>&#8212 dash</p>']:
             with self.subTest(html): self.assertTrue(checker.problems(html))
 
     def test_valid(self):
         for html in ['', 'Plain &amp; simple: 1 &lt; 2', '<p>a<br>b<br />c <img src="/x.jpg" alt="if a<b> then c > d"></p>', '<p><em>a <strong>b</strong></em></p>',
                      '<ul><li><p>One</p><ul><li>Two</li></ul></li></ul>', '<p>x</p><!-- <p>commented <dov> --><hr><p>y</p>',
-                     '<table><tbody><tr><td><p>1</p></td></tr></tbody></table>', '<P>upper</p>']:
+                     '<table><tbody><tr><td><p>1</p></td></tr></tbody></table>', '<P>upper</p>',
+                     '<p>AT&T, P&G, ?a=1&oldid=2 &amp; &#8212; &#x2014;</p>', '<p><em>a</em> <em>b</em></p>']:
             with self.subTest(html): self.assertEqual(checker.problems(html), [])
 
     def test_key_value_field_is_skipped_and_line_numbers(self):

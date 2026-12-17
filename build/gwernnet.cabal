@@ -85,6 +85,7 @@ library
       Annotation.PDF
       Annotation.Video
       Blog
+      Boundary
       Columns
       Config.GenerateSimilar
       Config.Inflation
@@ -121,7 +122,7 @@ library
       LinkBacklink
       LinkBibliography
       LinkID
-      LinkID.Unique
+      LinkID.UniqueFallback
       LinkIcon
       LinkLive
       LinkMetadata

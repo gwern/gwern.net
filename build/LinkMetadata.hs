@@ -49,7 +49,7 @@ import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, im
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
 import LinkBacklink (getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs)
-import LinkID.Unique (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
+import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
 import LinkMetadataTypes (Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
 import Percentile (percentileValue)
@@ -71,6 +71,7 @@ import qualified Config.LinkID as CLID (affiliationAnchors)
 import qualified Config.Misc as CM (fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, todayDayString, currentYear, gtxKeyValueKeyNames)
 import qualified Config.Metadata.Author as CA (authorLinkDB, authorWhitelist)
 import qualified Config.LinkMetadata as C (badDOISubstrings, badDOIPrefixes, badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
+import Boundary (fileT, doesFileExistT)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
 -- TODO: we don't seem to use the percentile information anymore. Should we remove it (and simplify the code/data considerably, and let us remove the span.filesize wrapper too)?
@@ -172,7 +173,7 @@ walkAndUpdateLinkMetadataGTX :: ((Path, MetadataItem) -> IO (Path, MetadataItem)
 walkAndUpdateLinkMetadataGTX f file = do db <- readGTXSlow file -- TODO: refactor this to take a list of URLs to update, then I can do it incrementally & avoid the mysterious space leaks
                                          db' <-  mapM f db
                                          writeGTX file db'
-                                         printGreen $ "Updated " <> T.pack file -- OK: a file name, for the message
+                                         printGreen $ "Updated " <> fileT file
 
 -- This can be run every few months to update abstracts (they generally don't change much).
 updateGwernEntries :: IO ()
@@ -308,7 +309,7 @@ readLinkMetadataAndCheck = do
              let files = map (T.takeWhile (/='#') . T.tail) $ filter (\u -> T.head u == '/') urlsCP
 
              let ensureExtension f = if T.elem '.' f then f else f <> ".md"
-             let checkFile f = fmap not $ doesFileExist $ T.unpack $ ensureExtension f -- OK: a file
+             let checkFile f = fmap not $ doesFileExistT $ ensureExtension f
              fileChecks <- Par.mapM checkFile files
              let missingFiles = map fst $ filter snd $ zip files fileChecks
              let printError f = printRed ("Full+half annotation error: file does not exist? " <> f <> " (checked file name: " <> ensureExtension f <> ")")
@@ -469,6 +470,10 @@ annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars 
   not (null (drop (naturalLimit C.partialAnnotationIgnoredTagCount) tags)) || not (T.null abstract) || hasFilesize ||
   backlinks > C.partialAnnotationBacklinkThreshold || similars > C.partialAnnotationSimilarThreshold
 
+-- NOTE: with `writeOnlyMissing` (every normal sync), an existing fragment is never rewritten, so a code or GTX fix reaches
+-- old fragments only when they expire (`sync.sh` deletes them all on the last day of each month) or on `--annotation-rebuild`;
+-- until then, the sync's HTML-validation lint would report bugs already fixed at the source, so it deletes each invalid fragment
+-- for regeneration by the next build.
 writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()
 writeAnnotationFragments am md sizes writeOnlyMissing =
   do let ml = M.toList md
@@ -559,7 +564,7 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
 
           unless (takeFileName target''' == "index" || takeFileName target''' == "index.md") $
              do exist <- doesFileExist target'''
-                unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> T.pack target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")") -- OK: a file name, for the message
+                unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> fileT target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")")
 
      let annotated = M.lookup target'' md
      today <- CM.todayDayString
