@@ -24,7 +24,7 @@ main = do
   assert "URL used as a title is HTML-escaped" (T.pack "<code>https://example.com/?v=foo&amp;t=1s</code>" `T.isInfixOf` untitled)
   -- Highlighted code which has already been through Pandoc must not accumulate wrappers with duplicate IDs:
   let code  = "<pre class=\"sourceCode haskell\"><code class=\"sourceCode haskell\">x = 1</code></pre>"
-      wrap  = \attr html -> "<div class=\"sourceCode\"" ++ attr ++ ">" ++ html ++ "</div>"
+      wrap attr html = "<div class=\"sourceCode\"" ++ attr ++ ">" ++ html ++ "</div>"
       codeHTML = render . (:[]) . RawBlock (Format (T.pack "html")) . T.pack
   forM_ [code, wrap "" code, wrap " id=\"cb1\"" code, wrap "" (wrap " id=\"cb1\"" code)] $ \html ->
     assert ("code block gets exactly 1 'cb1' ID: " ++ html) (T.count (T.pack "id=\"cb1\"") (codeHTML html) == 1)

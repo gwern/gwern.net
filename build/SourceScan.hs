@@ -91,7 +91,7 @@ stringConversionsTestCases =
   , ("f = error \"use T.pack, not T.unpack\"", (0,0))                     -- string literals
   , ("f = error (\"-- OK: not a comment\" ++ T.unpack x)", (1,0))         -- a comment marker inside a string
   , ("f = g \"a \\\" T.pack \\\\\" (T.pack x)", (1,0))                    -- escaped quote & backslash
-  , ("f = \"a \\\n     \\ T.pack\" ++ T.unpack x", (1,0))                 -- string gap
+  , ("f = \"a \\\n     \\ T.pack\" ++ T.unpack x", (1,0))                 -- string gap (O(n) OK: not a list difference)
   , ("f = \"{- \" ++ T.pack x ++ \" -}\"", (1,0))                         -- comment brackets inside strings
   , ("f c = c == '\"' || T.pack [c] == \"\\\"\"", (1,0))                  -- a quote as a character literal
   , ("f c = c == '\\'' || g (T.pack [c])", (1,0))

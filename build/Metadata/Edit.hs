@@ -10,7 +10,8 @@ module Metadata.Edit
 import Control.Monad (foldM, unless, when)
 import qualified Data.ByteString as B
 import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
-import Data.List (nub, partition)
+import Data.Containers.ListUtils (nubOrd)
+import Data.List (partition)
 import qualified Data.Map.Strict as M
 import Data.Maybe (isJust)
 import qualified Data.Text as T
@@ -145,7 +146,7 @@ localInvertFiles root (Edit url "invert" (Just _))
             either (const $ Left ()) (Right . T.unpack) $ TE.decodeUtf8' $ B.pack decodedBytes -- OK: a file path
           alternatives = either (const []) (\p -> [p | safe p]) decoded
       unless (safe literal) $ Left $ "Invalid local image path: " <> url
-      pure $ map (root </>) $ nub $ literal : alternatives
+      pure $ map (root </>) $ nubOrd $ literal : alternatives
 localInvertFiles _ _ = Right []
 
 parseBatch :: FilePath -> T.Text -> Either T.Text [Edit]

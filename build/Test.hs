@@ -384,7 +384,7 @@ testRewriteLists titles = do
       -- a `*Many` helper immediately followed by a qualified config name, like `replaceMany C.stringReplace`:
       uses       = [ (file, name) | (file, src) <- sources, let ts = tokens src, (f, arg) <- zip ts (drop 1 ts), f `elem` helpers
                                   , '.' `elem` arg, head arg == 'C', let name = reverse (takeWhile (/= '.') (reverse arg)) ]
-      unregistered = filter (\(_, name) -> name `notElem` registered) uses
+      unregistered = filter (\(_, name) -> name `notElem` registered) uses -- O(n) OK: a few dozen config lists
       -- an ordered list defined as `name = setLike …` (on the same or the following line):
       configLines  = lines (unlines configs)
       shuffled     = [ name | name <- rewriteListsOrdered

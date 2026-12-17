@@ -87,7 +87,7 @@ verify_upload() {
 # the fundamental function which does all the real work. Jump to the bottom for the actual argument-handling loop of `upload`.
 _upload() {
   # immediately lowercase it with a blind move to get that requirement out of the way:
-  FILENAME="$(echo "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/\.jpeg$/.jpg/')"
+  FILENAME="$(echo "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/\.jpeg$/.jpg/' -e 's/\.yml$/.yaml/')"
   mv "$1" "$FILENAME" 2> /dev/null || true
   (locate "$FILENAME" &)
 

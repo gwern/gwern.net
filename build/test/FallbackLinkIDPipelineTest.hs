@@ -4,7 +4,7 @@
 -- of the passes. The archive database is supplied explicitly; no network or DB writes. Quiet on success.
 -- Run as the Cabal test-suite `fallback-link-id-pipeline-tests`, or interpreted via test_fallback_link_id_pipeline.py.
 module Main (main) where
-import Control.Monad ((<=<), forM_, unless)
+import Control.Monad ((<=<), forM_, unless, when)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import Text.Pandoc
@@ -41,7 +41,7 @@ main = forM_ cases $ \(label, doc, expected) ->
             error $ label ++ ": wrong surviving IDs: " ++ show (query ids actual)
         unless (walk eraseIDs old == walk eraseIDs actual) $
             error $ label ++ ": changed non-ID AST fields"
-        unless (not $ "_gwern:fallback:" `T.isInfixOf` T.pack (show actual)) $
+        when ("_gwern:fallback:" `T.isInfixOf` T.pack (show actual)) $
             error $ label ++ ": leaked temporary provenance"
   where
     url = "https://fallback-fixture.invalid/entry"

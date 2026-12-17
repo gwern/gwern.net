@@ -24,7 +24,7 @@ import Control.Monad (when)
 import qualified Data.Set as S (delete, empty, filter, fromList, toList, insert, map)
 import System.Directory (doesFileExist)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, unpack, Text)
+import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, unpack, Text)
 import qualified Data.Map.Strict as M (toList, filterWithKey, map, fromListWith)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import Data.List (sortOn, sort)
@@ -143,11 +143,12 @@ generateAnnotationOfTheDay md dbpath annotpath formatter =
 -- get suggested prefixes/domains, or one can just look at the domains by `host`:
 sitePrioritize :: IO [T.Text]
 sitePrioritize = do sotdb <- readTTDB C.siteDBPath
-                    let sotdbl = map (\(u,_,_) -> u) sotdb
+                    let https = T.replace "http://" "https://" -- ignore the scheme, or old HTTP links to a listed site will recommend it again
+                    let sotdbl = map (\(u,_,_) -> https u) sotdb
                     b <- LinkBacklink.readBacklinksDB
                     let b' = M.toList $ M.map (fromIntegral . length) b
                     let b'' = map (\(y,z) -> (host y,z)) $ filter (\(url,_) ->  host url `notElem` C.siteBlackList &&
-                                                                                not (anyInfixT url sotdbl) &&
+                                                                                not (anyInfixT (https url) sotdbl) &&
                                                                                 ("." `T.isInfixOf` url)) b'
                     let b''' =  M.fromListWith (+) b''
                     return $ map snd $ reverse $ sort $ filter (\(e,f) -> e >= C.siteLinkMin && f /="") $ map (\(c,d) -> (d,c)) $ M.toList b'''

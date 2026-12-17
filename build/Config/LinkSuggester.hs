@@ -9,13 +9,17 @@ import Text.Regex.TDFA ((=~))
 
 import Utils (isURIT, anyInfixT, anyPrefixT, setLike)
 
+-- an anchor used for several URLs is kept for the one URL with at least this share of its uses:
+anchorDominanceMinimum :: Double
+anchorDominanceMinimum = 0.8
+
 hitsMinimum, anchorLengthMaximum :: Natural
 hitsMinimum = 4
 anchorLengthMaximum = 80
 
 -- return True if matches any blacklist conditions
 filterURLs :: T.Text -> Bool
-filterURLs u = anyPrefixT u ["$","\8383","#","/static/img/","/metadata/","/newsletter/20","dropbox.com","https://www.harney.com"] ||
+filterURLs u = anyPrefixT u ["$","\8383","#","/static/img/","/metadata/","/doc/www/","/newsletter/20","dropbox.com","https://www.harney.com"] ||
                u `elem` ["https://www.reuters.com/article/us-germany-cyber-idUSKCN1071KW"] ||
                "/doc/" `T.isPrefixOf` u && "/index" `T.isSuffixOf` u ||
                "https://gwern.net/doc/" `T.isPrefixOf` u && "/index" `T.isSuffixOf` u
@@ -25,7 +29,7 @@ filterAnchors   t = fromIntegral (T.length t) > anchorLengthMaximum ||
                     -- filter out tag-directories: I don't usually want to link them because they are either redundant with the tag that will be on the annotation as a whole, or they have probably a better definition link. This comes up a lot with 'IQ' or 'heritability' or 'GPT' etc.
                     t =~ regex ||
                     anyInfixT t ["$","%","[","]"] ||
-                    anyPrefixT t ["(",".", "Wikipedia link about "] ||
+                    anyPrefixT t ["(",".", "Wikipedia link about ", "Original URL", "http://", "https://", "www.", "doc/"] ||
                     elem t badAnchorStrings
   where regex = intercalate "|" $ map (\r -> "^"++r++"$") ["[0-9]+[kmgbt]?", "[0-9]+[\\.,;–-][0-9]+", "pg[0-9]+", "p\\.[0-9]+",
                                                            "[0-9]+[a-f]", "in [12][0-9][0-9][0-9]", "[Ff]igure S?[0-9]+[a-f]?",
@@ -60,7 +64,8 @@ badAnchorStrings = setLike ["", " ", "\n", "&", "#8", "#facebook", "& AI", "/r/S
              , "December 2017", "Dell monitor", "DoJ", "Donald Trump", "Dune-like"
              , "Dwarf", "Echoes", "English translation", "Episode One", "Episode Six"
              , "Erowid", "FAQ", "FDA", "FDA-approved", "For example", "GOS", "GPS"
-             , "GQ", "Gainax.fr", "Genius", "Goog", "H+", "HN", "HTML", "Hackage", "Her"
+             , "GQ", "Christmas", "Crusoe", "Halloween", "Henry", "Gainax.fr"
+             , "CodeLLaMa-7B", "Emu2", "Gemini Pro", "Llama3-8B", "SOE", "DNA.Land", "widely used", "recognized scales", "intelligence testing", "distorted data", "Bayesian dropout", "MoE transformers", "Nash clustering", "hippocampo", "deep depression", "control trial", "control trials", "companion paper", "Mollick 2026", "Wei et al 2022b", "Genius", "Goog", "H+", "HN", "HTML", "Hackage", "Her"
              , "Hero", "Hoogle", "How often", "Howes", "Human Intelligence", "I conclude"
              , "I estimate", "I expected", "I found it", "I had predicted", "I have"
              , "I have been", "I have recorded", "I love", "I make", "I read", "I set up"

@@ -30,7 +30,7 @@ main :: IO ()
 main = do
   -- values → text (both `show` & the pretty-printer the writers use) → the same values, including every kind of escape:
   let backlinks = [ [], [("/a", [])], [("/a", [("/a#b", ["/c", "/d"]), ("/a", [])]), ("", [("x", [""])])]
-                  , [("quote \" backslash \\ newline \n tab \t unicode λ\1234 nul \0 del \DEL", [("\\", ["\"", "\\\""])])] ] :: [BacklinkRows]
+                  , [("quote \" backslash \\ newline \n tab \t unicode λ\1234 nul \0 del \DEL", [("\\", ["\"", "\\\""])])] ] :: [BacklinkRows] -- O(n) OK: a string escape, not a list difference
       archives  = [ [], [("https://a.example/", Left 61381)], [("https://a.example/?q=\"x\"\\", Right Nothing), ("u", Right (Just "doc/www/a/b.html")), ("v", Left 0)]
                   , [("w", Right (Just "odd \"name\"\n.html"))] ] :: [ArchiveMetadataList]
   forM_ backlinks $ \v -> forM_ [show v, ppShow v, "\n  " ++ show v ++ " \n"] $ \s ->

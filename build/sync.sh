@@ -1565,8 +1565,8 @@ cleanClasses () {
     wrap λ "Files in root wiki directory which should be in docs/ (perhaps a move gone awry)?" &
 
     # (annotation fragments are named after URLs & truncated to fit filesystem limits, so can end in '.htm' by chance)
-    λ(){ find ./ -type f \( -name '*gwner*' -or -name '*\.htm' \) -not -path '*/metadata/annotation/*'; }
-    wrap λ "Malformed filenames: dangerous strings in them?" &
+    λ(){ find ./ -type f \( -name '*gwner*' -or -name '*\.htm' -or -iname '*.yml' \) -not -path '*/metadata/annotation/*'; }
+    wrap λ "Malformed filenames: dangerous strings in them, or a forbidden variant extension ('.htm' → '.html', '.yml' → '.yaml')?" &
 
     # Foreign-script filenames are OK if a Latin transliteration/description precedes or follows the original script (see /style-guide#files);
     # directories must still be ASCII. Scratch uploads in /doc/www/misc/ are sanitized by `upload`; older ones keep their names because their URLs have been shared.
@@ -2214,12 +2214,12 @@ cleanClasses () {
     wrap λ "Lorem/Help content regressions?"
 
     ## Look for domains that may benefit from link icons or link live status now:
-    λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]'; }
+    λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Natural, T.Text)]' -e '[]'; }
     wrap λ "Need link icons?" &
     λ() { gf '>{.archive-not .link-annotated-not .link-live}' ./lorem-link.md; }
     wrap λ "Sites needing link live whitelist/blacklisting? (see <https://gwern.net/lorem-link#live-link-testcases>)"
 
-    λ() { ghci -istatic/build/ ./static/build/LinkBacklink.hs  -e 'suggestAnchorsToSplitOut' | gfv -e ' secs,' -e 'it :: [(Int, T.Text)]' -e '[]' -e '/me#contact'; }
+    λ() { ghci -istatic/build/ ./static/build/LinkBacklink.hs  -e 'suggestAnchorsToSplitOut' | gfv -e ' secs,' -e 'it :: [(Natural, T.Text)]' -e '[]' -e '/me#contact'; }
     wrap λ "Refactor out pages?" &
 
     λ() { find ./metadata/annotation/similar/ -type f -name "*.html" | xargs --max-args=1000 grep --fixed-strings --no-filename -e '<a href="' -- | sort | uniq --count | sort --numeric-sort | ge '^ +[4-9][0-9][0-9][0-9]+ +' | gfv '/design#similar-links'; }
@@ -2270,7 +2270,8 @@ cleanClasses () {
               BASE_URL="https://gwern.net"
               DEFAULT_MIME_TYPE="text/html"
               # Define paths to exclude (relative to the starting directory)
-              EXCLUDE_PATHS=( \( -path './.git' -o -path './static/.git' -o -path './metadata' \) )
+              # (the rsyncs skip all dotfiles/dot-directories, so those are never on the live site)
+              EXCLUDE_PATHS=( \( -path '*/.*' -o -path './metadata' \) )
 
               # Step 1: Get unique, lowercase extensions, respecting exclusions
               find . \
@@ -2305,8 +2306,8 @@ cleanClasses () {
                   example_rel=$(echo "$example_rel_with_dot_slash" | sed 's#^\./##')
                   file_url="${BASE_URL}/${example_rel}"
 
-                  # Step 4: Get Content-Type via curl
-                  mime_type=$(curl --fail --silent --location --max-time 10 --output /dev/null --write-out '%{content_type}' "$file_url")
+                  # Step 4: Get Content-Type via curl (HEAD request, because some samples are gigabytes)
+                  mime_type=$(curl --head --fail --silent --location --max-time 10 --output /dev/null --write-out '%{content_type}' "$file_url")
                   curl_status=$?
 
                   if [[ "$curl_status" -ne 0 ]]; then

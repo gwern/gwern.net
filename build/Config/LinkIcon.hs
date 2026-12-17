@@ -563,13 +563,13 @@ linkIconRulesFiletypes "" = error "Config.LinkIcon.linkIconRulesFiletypes: passe
 linkIconRulesFiletypes u
  | iE ["tar", "zip", "xz", "img", "bin", "pkl", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3"] = ("archive", "svg", "")
  | iE ["maff"] = ("archive", "svg", "#e66000") -- Mozilla Archive File Format; color: Firefox orange
- | iE ["opml", "txt", "xml", "json", "jsonl", "md", "gtx", "srt", "ass"] || u'' u "pastebin.com" = ("txt", "svg", "")
+ | iE ["opml", "txt", "xml", "json", "jsonl", "md", "gtx", "srt", "ass", "yaml"] || u'' u "pastebin.com" = ("txt", "svg", "")
  | iE ["conf", "sh", "patch", "diff"] = ("code", "svg", "")
  | iE ["r", "R"] = ("code", "svg", redR)
  | iE ["py"] = ("code", "svg", "#2f6592") -- color: green, based on official Python language logo (which has yellow too but that's much less associated with pythons)
  | iE ["js"] = ("code", "svg", "#f6da19") -- color: yellow; the unofficial 2011 logo canonized by Ecmascript
  | iE ["css"] = ("code", "svg", "#2465f1") -- color: blue <https://en.wikipedia.org/wiki/File:CSS3_logo_and_wordmark.svg>
- | iE ["hs"] = ("code", "svg", purpleHaskell)
+ | iE ["hs", "cabal"] = ("code", "svg", purpleHaskell)
  | iE ["doc", "docx", "odt"] = ("word-doc", "svg", "#277dd4") -- Microsoft Office Word doc; color: green (<https://en.m.wikipedia.org/wiki/File:Microsoft_Office_Word_(2019%E2%80%93present).svg>)
  | iE ["xls", "xlsx"] = ("spreadsheet", "svg", "#1ba566") -- Microsoft Excel spreadsheet file format; color: green (picked middle green from <https://commons.wikimedia.org/wiki/File:Microsoft_Office_Excel_(2019%E2%80%93present).svg>)
  | iE ["ods"] = ("spreadsheet", "svg", "#0586ce") -- Apache OpenOffice ODS spreadsheet file format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Apache_OpenOffice_logo_and_wordmark_(2014).svg>)
@@ -868,6 +868,7 @@ linkIconTestUnitsText = setLike
          , ("https://examine.com/supplements/bacopa-monnieri/", "Eχ", "text,sans", "#5e3b76")
          , ("https://wiki.haskell.org/Xmonad/Config_archive/Gwern's_xmonad.hs",  "code","svg", purpleHaskell)
          , ("/static/build/app/hakyll.hs",  "code","svg", purpleHaskell)
+         , ("/static/build/gwernnet.cabal",  "code","svg", purpleHaskell)
          , ("https://www.haskell.org/",  "\120524","text", purpleHaskell)
          , ("https://web.archive.org/web/20110415182316/http://packdeps.haskellers.com/",  "\120524","text", purpleHaskell)
          , ("https://tvtropes.org/pmwiki/pmwiki.php/Anime/MobileSuitGundamCharscounterattack",  "TV","text", "#1c6486")
@@ -1141,6 +1142,7 @@ linkIconTestUnitsText = setLike
          , ("/doc/touhou/2013-c84-downloads.json",  "txt","svg", "")
          , ("/doc/ai/poetry/2019-10-17-117m-poetry-cleanprojectgutenberg-samples.txt",  "txt","svg", "")
          , ("/doc/anime/eva/rebuild/3/2012-eva3-rebuild30-fantranslation-en.srt",  "txt","svg", "")
+         , ("/static/build/.hlint.yaml",  "txt","svg", "")
          , ("/doc/anime/eva/rebuild/3/2012-eva3-rebuild30-fantranslation-es.ass",  "txt","svg", "")
          , ("/doc/cat/psychology/drug/catnip/survey/2017-07-30-gs-pilot.csv",  "csv","svg", "")
          , ("https://ctan.org/pkg/marginnote", "tex","svg", "")
