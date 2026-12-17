@@ -14,7 +14,10 @@
 #
 # See also: </static/build/{upload, gwa, crossref, compressJpg2}>
 
-source /usr/share/bash-completion/bash_completion || true # useful for better `upload` tab-completion
+# Login shells may already have loaded bash-completion via /etc/profile.d.
+if [[ $- == *i* && ! -v BASH_COMPLETION_VERSINFO && -r /usr/share/bash-completion/bash_completion ]]; then
+    source /usr/share/bash-completion/bash_completion || true
+fi
 
 length () { awk '{ print length, $0 }' | sort --general-numeric-sort | \
                 awk '{$1=""; print $0}' | sed -e 's/^ //'; }
@@ -1576,67 +1579,159 @@ alias ea="exiftool -All"
 alias exiftool="exiftool -overwrite_original"
 
 # Gwern.net searches:
-## fixed-grep gwern.net specifically:
-gw () {
-    if (( $# == 0 )); then red "Missing search query." >&2 && return 2; fi
+# Fresh parallel walks, including hidden and ignored files just like find.
+# No index to rebuild after an upload.
+_gwern_files () { command rg --no-config --files --hidden --no-ignore --threads 8 "$@"; }
 
-    QUERY=$(echo "$*" | tr -d '\n') # remove newlines, which are usually spurious (and also not supported by grep by default?) thanks to browsers injecting newlines everywhere when copy-pasting...
-    # Construct the filename list as NUL-delimited records throughout the
-    # find/filter/sort/xargs pipeline. Pathnames may contain spaces, tabs,
-    # quotes, backslashes, or even literal newlines—so ordinary xargs would
-    # split a single pathname into several arguments. Accordingly, every stage
-    # must agree on NUL delimiters: `find -print0`, `grep -z`, `sort -z`, and `xargs -0`.
-    # The NULs do not enter $RESULTS, since xargs consumes them before the final
-    # grep emits ordinary line-oriented matches (and Bash variables cannot
-    # contain NUL bytes anyway). Also parenthesize find's `-name` alternatives so
-    # that predicates such as `-type f` apply to every listed extension.
-    RESULTS=$(
-        (
-            find "$HOME/wiki/" -type f -name '*.md' -print0
-
-            printf '%s\0' "$HOME/.emacs"
-            find "$HOME/" -maxdepth 1 -type f -name '*.md' -print0
-
-            find "$HOME/wiki/metadata/" "$HOME/wiki/haskell/" -type f \
-                \( -name '*.hs' -o -name '*.gtx' \) -print0
-
-            find "$HOME/wiki/static/" -type f \
-                \( -name '*.js'   -o \
-                   -name '*.css'  -o \
-                   -name '*.hs'   -o \
-                   -name '*.conf' -o \
-                   -name '*.gtx'  -o \
-                   -name '*.py'   -o \
-                   -name '*.sh'   -o \
-                   -name '*.el' \) -print0
-
-            find "$HOME/wiki/" -type f -name '*.html' \
-                -not -wholename '*/doc/*' -print0
-        ) |
-            grep --null-data --fixed-strings --invert-match \
-                -e '.#' \
-                -e 'auto.hs' \
-                -e 'doc/link-bibliography/' \
-                -e 'metadata/annotation/' \
-                -e 'metadata/listsortedmagic.hs' \
-                -e 'metadata/listname.hs' \
-                -e '_site/' \
-                -e '_cache/' |
-            sort --zero-terminated --unique |
-            xargs --null --no-run-if-empty \
-                grep --fixed-strings --color=always --ignore-case \
-                    --with-filename -- "$QUERY" |
-            cut -c 1-2548
-    )
-    if [ -z "$RESULTS" ]; then
-        gwl "$QUERY" # fall back to double-checking IRC logs
-    else
-        echo "$RESULTS"
+# Search wiki sources and home files. Both engines take a query and scope.
+# The full scope keeps the original file types, including Markdown under doc/.
+_gwern_search_rg () (
+    cd "$HOME/wiki" || return 2
+    local -a extra=() skip=()
+    if [[ ${2-} != all ]]; then
+        skip=(
+            -g '!/doc/www/' -g '!/doc/rotten.com/' -g '!/.git/'
+            -g '!/metadata/thumbnail/' -g '!/metadata/snapshot/' -g '!/static/build/__pycache__/'
+            -g '!/doc/**/index.md' -g '!/metadata/backlinks.hs' -g '!/metadata/today-*.html'
+            -g '!/static/build/dist-newstyle/' -g '!/static/include/inlined-*.html'
+            -g '!/static/js/*-GENERATED.js' -g '!/static/css/*-GENERATED.css' -g '!/static/css/*-VERSIONED.css'
+        )
     fi
+    mapfile -d '' -t extra < <(find "$HOME/" -maxdepth 1 -type f -name '*.md' \
+        ! -name '*.#*' ! -name '*auto.hs*' -print0)
+    [[ ! -f $HOME/.emacs ]] || extra+=("$HOME/.emacs")
+    # Use grep's highlight codes so long lines are cut at the same point.
+    set -o pipefail
+    command rg --no-config --hidden --no-ignore --threads 8 \
+        -g '*.md' -g '*.html' -g '!**/doc/**/*.html' \
+        -g '/metadata/**/*.{hs,gtx}' -g '/haskell/**/*.{hs,gtx}' \
+        -g '/static/**/*.{js,css,hs,conf,gtx,py,sh,el}' \
+        -g '!*.#*' -g '!*auto.hs*' -g '!**/*doc/link-bibliography/' \
+        -g '!**/*metadata/annotation/' -g '!**/*metadata/listsortedmagic.hs*' \
+        -g '!**/*metadata/listname.hs*' -g '!**/*_site/' -g '!**/*_cache/' \
+        "${skip[@]}" \
+        --no-heading --no-line-number --with-filename --null \
+        --fixed-strings --ignore-case --encoding none --color=never \
+        --replace $'\e[01;31m\e[K$0\e[m\e[K' \
+        -- "$1" "$HOME/wiki/" "${extra[@]}" |
+        perl -e '
+            use POSIX qw(strcoll);
+            my %hits;
+            # Read path NUL line LF. Sort file groups, preserving line order.
+            while (defined(my $path = do { local $/ = "\0"; <STDIN> })) {
+                chop $path;
+                my $line = <STDIN>;
+                # Bound large matching lines before buffering and sorting.
+                chomp $line;
+                my $hit = "\e[35m\e[K$path\e[m\e[K\e[36m\e[K:\e[m\e[K$line";
+                $hits{$path} .= substr($hit, 0, 2548) . "\n";
+            }
+            print @hits{sort { strcoll($a, $b) } keys %hits};
+        '
+)
+
+# Portable fallback, also used for an empty pattern (no highlighting).
+_gwern_search_grep () {
+    local -a prune=(-path '*/metadata/annotation') skip=()
+    if [[ ${2-} != all ]]; then
+        prune+=(
+            -o -path "$HOME/wiki/doc/www" -o -path "$HOME/wiki/doc/rotten.com" -o -path "$HOME/wiki/.git"
+            -o -path "$HOME/wiki/metadata/thumbnail" -o -path "$HOME/wiki/metadata/snapshot"
+            -o -path "$HOME/wiki/static/build/__pycache__" -o -path "$HOME/wiki/static/build/dist-newstyle"
+        )
+        skip=(
+            ! -path "$HOME/wiki/doc/index.md" ! -path "$HOME/wiki/doc/*/index.md"
+            ! -path "$HOME/wiki/metadata/backlinks.hs" ! -path "$HOME/wiki/metadata/today-*.html"
+            ! -path "$HOME/wiki/static/include/inlined-*.html" ! -path "$HOME/wiki/static/js/*-GENERATED.js"
+            ! -path "$HOME/wiki/static/css/*-GENERATED.css" ! -path "$HOME/wiki/static/css/*-VERSIONED.css"
+        )
+    fi
+    (
+        printf '%s\0' "$HOME/.emacs"
+        find "$HOME/" -maxdepth 1 -type f -name '*.md' -print0
+        find "$HOME/wiki/" -type d \( "${prune[@]}" \) -prune -o \
+            -type f \( -name '*.md' -o \( -name '*.html' ! -path '*/doc/*' \) \
+                -o \( \( -path "$HOME/wiki/metadata/*" -o -path "$HOME/wiki/haskell/*" \) \
+                      \( -name '*.hs' -o -name '*.gtx' \) \) \
+                -o \( -path "$HOME/wiki/static/*" \
+                      \( -name '*.js' -o -name '*.css' -o -name '*.hs' -o -name '*.conf' \
+                         -o -name '*.gtx' -o -name '*.py' -o -name '*.sh' -o -name '*.el' \) \) \
+            \) "${skip[@]}" -print0
+    ) |
+        grep --null-data --fixed-strings --invert-match \
+            -e '.#' \
+            -e 'auto.hs' \
+            -e 'doc/link-bibliography/' \
+            -e 'metadata/annotation/' \
+            -e 'metadata/listsortedmagic.hs' \
+            -e 'metadata/listname.hs' \
+            -e '_site/' \
+            -e '_cache/' |
+        sort --zero-terminated --unique |
+        xargs --null --no-run-if-empty \
+            grep --fixed-strings --color=always --ignore-case \
+                --with-filename -- "$1" |
+        cut -c 1-2548
 }
 
-## file names only (include home-directory in case of duplicate or not-yet-uploaded files)
-gwf () { (cd ~/wiki/ && (find ~/ -maxdepth 1 -type f; find . -type f) | grep --fixed-strings -v -e '.#' -e '_cache/' -e '_site/' -e '.git/' | grep --ignore-case "$@" | sed -e 's/^\.\//\//g') | sort; } # path2File?
+# gw --all restores the pre-optimization scope. Use gw -- --all for the literal flag.
+gw () {
+    local scope=default
+    if [[ ${1-} == --all ]]; then scope=all; shift; fi
+    if [[ ${1-} == -- ]]; then shift; fi
+    if (( $# == 0 )); then
+        red "Usage: gw [--all] [--] QUERY" >&2
+        return 2
+    fi
+    # Browsers sometimes insert unwanted newlines into a pasted query.
+    local query="$*" status=0 results
+    query=${query//$'\n'/}
+    if [[ -n $query ]] && command -v rg >/dev/null && command -v perl >/dev/null; then
+        _gwern_search_rg "$query" "$scope" || status=$?
+        # Only a clean miss should start a second search of the IRC logs.
+        (( status == 1 )) || return "$status"
+    else
+        results=$(_gwern_search_grep "$query" "$scope") || status=$?
+        if [[ -n $results ]]; then printf '%s\n' "$results"; return; fi
+        # With pipefail, xargs reports 123 when grep found no matches.
+        (( status == 0 || status == 123 )) || return "$status"
+    fi
+    gwl "$query"
+}
+
+## Search filenames, including top-level files at home (possible duplicates or pending uploads).
+## Use gwf --all PATTERN to also search archived webpages and generated annotations.
+gwf () {
+    local -a exclude=(--fixed-strings -v -e '.#' -e '_cache/' -e '_site/' -e '.git/')
+    local -a globs=()
+    local -a prune=(-name .git -o -name _cache -o -name _site)
+    if [[ ${1-} == --all ]]; then
+        shift
+    else
+        # Checking globs on the whole tree slows down --all. Its grep filter
+        # already handles Git, cache and site paths after matching.
+        globs=(-g '!**/.git/' -g '!**/_cache/' -g '!**/_site/'
+               -g '!/doc/www/' -g '!/metadata/annotation/')
+        prune+=(-o -path ./doc/www -o -path ./metadata/annotation)
+    fi
+    if (( $# == 0 )); then
+        printf 'Usage: gwf [--all] [grep options] PATTERN\n  --all includes doc/www and metadata/annotation.\n' >&2
+        return 2
+    fi
+    (
+        cd "$HOME/wiki" || return 1
+        # For a single pattern, discard nonmatches before filtering paths.
+        # Options such as -m and -A need the original order and context.
+        if (( $# == 1 )) && [[ $1 != -* ]] && command -v rg >/dev/null; then
+            (find "$HOME/" -maxdepth 1 -type f; _gwern_files "${globs[@]}" -- .) |
+                grep --ignore-case -- "$1" | grep "${exclude[@]}"
+        else
+            (find "$HOME/" -maxdepth 1 -type f
+             find . -type d \( "${prune[@]}" \) -prune -o -type f -print) |
+                grep "${exclude[@]}" | grep --ignore-case "$@"
+        fi | sed -e 's/^\.\//\//g'
+    ) | sort
+}
 ## Newsletter only:
 gwn () { if (( $# != 1 )); then QUERY="$*"; else QUERY="$@"; fi
         find ~/wiki/newsletter/ -type f -name "*.md" | \
@@ -1779,11 +1874,26 @@ gwmvdir () {
 }
 
 ## 'Move' or tag an annotation:
+# Limit the parallel path to literal basenames. find handles its own glob
+# syntax for everything else. Only readable, nonempty files may be expanded.
+_gwern_tag_files () {
+    local path
+    if [[ $1 =~ ^[[:alnum:]_.][[:alnum:]_.-]*$ ]] && command -v rg >/dev/null; then
+        while IFS= read -r -d '' path; do
+            if [[ ${path##*/} == "$1" && -r $path && -s $path ]]; then
+                printf '%s\0' "$path"
+            fi
+        done < <(_gwern_files -0 -g "$1" -- "$HOME/wiki/" 2>/dev/null)
+    else
+        find "$HOME/wiki/" -type f -name "$1" -readable ! -empty -print0 2>/dev/null
+    fi
+}
+
 ## gwtag URL [tag]
 ## eg. `gwtag https://foo iq psychology sociology`
 ## As a convenience, a bare filename argument (no '/', ends in '.xxx' with 3
 ## alphanumeric chars, ≥9 chars) is expanded to its '/doc/…' path by searching
-## ~/wiki/ with `find`, when exactly one readable non-empty match exists. This
+## ~/wiki/ when exactly one readable non-empty match exists. This
 ## lets you run `gwtag imagen humor 2026-04-16-gwern-foo.jpg` after `upload`
 ## without having to predict the final uploaded path. Ambiguous or missing
 ## names pass through unchanged (and let `changeTag` complain normally).
@@ -1794,7 +1904,7 @@ gwtag () {
     local arg match
     for arg in "$@"; do
         if [[ "$arg" != */* && ${#arg} -ge 9 && "$arg" =~ ^.+\.[a-zA-Z0-9]{3}$ ]]; then
-            mapfile -t matches < <(find ~/wiki/ -type f -name "$arg" -readable ! -empty 2>/dev/null)
+            mapfile -d '' -t matches < <(_gwern_tag_files "$arg")
             if (( ${#matches[@]} == 1 )); then
                 # Normalize '/home/gwern/wiki/doc/…' → '/doc/…' (form changeTag expects).
                 match="${matches[0]#"$HOME/wiki"}"
@@ -1816,25 +1926,39 @@ gwtag () {
     )
 }
 
-# eg. `"ai ai/anime ai/anime/danbooru ... ai/scaling ai/scaling/economics ... japan/poetry/shotetsu japan/poetry/teika ... technology/digital-antiquarian ... zeo/short-sleeper"`
-GWERNNET_DIRS_FULL="$(cd ~/ && find wiki/doc/ -type d | grep --fixed-strings -v -e 'doc/rotten.com' -e 'doc/www/' \
-                         -e 2000-iapac-norvir -e mountimprobable.com -e personal/2011-gwern-yourmorals.org \
-                         -e psychology/european-journal-of-parapsychology -e reinforcement-learning/armstrong-controlproblem \
-                         -e statistics/order/beanmachine-multistage -e gwern.net-gitstats -e metadata/annotation | \
-                         cut --delimiter='/' --fields=3- | sort)"
-# eg. `"1 2 2010-crc 2013-cicadas 3 4 5 abandoned-footnotes ab-testing ... www zeami zeo"`
-GWERNNET_DIRS_SHORT="$(echo $GWERNNET_DIRS_FULL | tr '/' '\n' | tr ' ' '\n' | sort --unique)"
-# for completing tags which may need to be disambiguated, like 'gpt/nonfiction':
-# eg. `"1/lsd 2/2010-crc 3/fiction 3/nonfiction ... palm/2 personality/conscientiousness personality/psychopathy ... video/analysis video/generation vision/dream"`
-GWERNNET_DIRS_SUFFIXES="$(echo $GWERNNET_DIRS_FULL | tr ' ' '\n' | grep --extended-regexp -e '[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+' | \
-                               rev | cut --delimiter='/' --fields=1-2 | rev | sort --unique)"
-complete -W "$GWERNNET_DIRS_FULL $GWERNNET_DIRS_SHORT $GWERNNET_DIRS_SUFFIXES" u gwtag gwt t
+# Build tags on the first tag completion in this shell. Skip archived sites
+# during traversal. www itself is a tag, but its thousands of hosts are not.
+_gwern_tags () (
+    cd "$HOME/wiki/doc" || return 1
+    find . -mindepth 1 -type d \
+        \( -path './www' -printf '%P\n' -prune -o \
+           \( -path './rotten.com*' -o -path '*2000-iapac-norvir*' -o -path '*mountimprobable.com*' \
+              -o -path '*personal/2011-gwern-yourmorals.org*' -o -path '*psychology/european-journal-of-parapsychology*' \
+              -o -path '*reinforcement-learning/armstrong-controlproblem*' -o -path '*statistics/order/beanmachine-multistage*' \
+              -o -path '*gwern.net-gitstats*' -o -path '*metadata/annotation*' \) -prune -o -printf '%P\n' \) |
+        awk -F/ '{
+            print
+            for (i = 1; i <= NF; i++) print $i
+            if (NF >= 3) print $(NF-1) "/" $NF
+        }' | sort -u
+)
+
+_gwern_complete_tag () {
+    if [[ ! -v _gwern_tag_words ]]; then
+        local -a tags
+        mapfile -t tags < <(_gwern_tags)
+        (( ${#tags[@]} )) || return 0
+        # compgen -W performs shell expansions. Quote the directory names.
+        printf -v _gwern_tag_words '%q ' "${tags[@]}"
+    fi
+    mapfile -t COMPREPLY < <(compgen -W "$_gwern_tag_words" -- "$2")
+}
 
 alias u="upload"
 # 'upload' moved to ~/wiki/static/build/upload for easier calling from XMonad
 ## tab-complete the first argument as the local file, and the second argument as the remote directory:
 _upload () {
-    local cur cword
+    local cur prev words cword
     _init_completion || return ## assumes `bash-completion` package is installed & sourced previously
 
     if [[ $cword -eq 1 ]]; then
@@ -1842,10 +1966,9 @@ _upload () {
         _filedir
     elif [[ $cword -eq 2 ]]; then
         # Directory completion on second argument
-        COMPREPLY=( $(compgen -W "${GWERNNET_DIRS_FULL} ${GWERNNET_DIRS_SHORT} ${GWERNNET_DIRS_SUFFIXES}" -- "$cur") )
+        _gwern_complete_tag upload "$cur"
     fi
 }
-complete -F _upload upload
 
 ## tab-complete compress* commands to only the file extensions each accepts (plus directories);
 ## assumes `bash-completion` package is installed & sourced previously (see top of file)
@@ -1860,38 +1983,29 @@ _compress_complete () {
         *)           _filedir ;;
     esac
 }
-complete -F _compress_complete compressGIF compressJPG compressPDF compressPNG
+if [[ $- == *i* ]]; then
+    complete -F _gwern_complete_tag u gwtag gwt t
+    complete -F _upload upload
+    complete -F _compress_complete compressGIF compressJPG compressPDF compressPNG
+fi
 
 # wait for a file (first argument) to become quiescent because eg. the web browser is still downloading it; optional second argument is the minimum size in kilobytes (eg. archived webpages are almost always >10kb these days, even if it's an old-school all-text HTML page):
 is_downloading () {
-  file="$1"
-  min_size_kb="${2:-0}"  # Default to 0 if not provided
-  min_size_bytes=$((min_size_kb * 1024))
-  current_time=$(date +%s)
-
-  # Check if the file exists and is non-zero in size
-  if [ -s "$file" ]; then
-    file_size=$(stat -c %s "$file")
-    modified_time=$(stat -c %Y "$file")
-    elapsed_time=$((current_time - modified_time))
-
-    # Check if file size meets the minimum requirement
-    if [ "$file_size" -lt "$min_size_bytes" ]; then
-      sleep 3
-      is_downloading "$file" "$min_size_kb"
-      return
-    fi
-
-    # Sleep if last-modified time is not at least 3 seconds ago
-    if [ $elapsed_time -lt 3 ]; then
-      sleep $((3 - elapsed_time))
-      is_downloading "$file" "$min_size_kb"
-    fi
-  else
-    # File doesn't exist or is zero-sized, wait and check again
-    sleep 3
-    is_downloading "$file" "$min_size_kb"
-  fi
+    local file=$1 min_size_kb=${2:-0} file_size modified_time now elapsed
+    local min_size_bytes=$((min_size_kb * 1024))
+    # Sample size and mtime together. Recheck after each wait, including
+    # when a download is still missing, empty or below the minimum size.
+    while :; do
+        now=$EPOCHSECONDS
+        if [[ -s $file ]] && IFS=' ' read -r file_size modified_time < <(stat -c '%s %Y' -- "$file") &&
+            (( file_size > 0 && file_size >= min_size_bytes )); then
+            elapsed=$((now - modified_time))
+            (( elapsed >= 3 )) && return 0
+            sleep "$((3 - elapsed))" || return 1
+        else
+            sleep 3 || return 1
+        fi
+    done
 }
 export -f is_downloading
 
