@@ -13,6 +13,7 @@
 
 (require 'subr-x)
 (require 'replace)
+(require 'case-table)
 
 ; since I hardly ever write elisp, and often start writing things in the *scratch* buffer, save time by defaulting to Markdown.
 (setq initial-major-mode 'markdown-mode)
@@ -120,41 +121,43 @@ upper-case)."
   "Replace REGEXP with literal REPLACEMENT throughout the accessible buffer."
   (replace-regexp-auto regexp (replace-quote replacement)))
 
+(defconst gwern--punctuation
+  '(("–" . "--") ("—" . "---") ("­" . "-") ("‐" . "-")
+    ("‘" . "'") ("’" . "'") ("‛" . "'") ("\u0092" . "'")
+    ("“" . "\"") ("”" . "\"") ("„" . "\"")
+    ("ﬂ" . "fl") ("ﬁ" . "fi") ("…" . "...")
+    ("\u200e" . " ") ("\u200b" . " ") ("\ufeff" . "") (" " . " ")
+    ("\u0096" . "-") ("\u0085" . "-"))
+  "Independent single-character substitutions.  Keep minus signs and bullets.")
+
+(defconst gwern--punctuation-regexp (regexp-opt (mapcar #'car gwern--punctuation)))
+
 (defun de-unicode ()
-  "Convert selected Unicode punctuation to ASCII in the accessible text."
+  "Convert selected Unicode punctuation to ASCII in the accessible text.
+In unibyte buffers, decode only explicit ASCII escape sequences."
   (interactive)
   (save-excursion
-    (goto-char (point-min))
-    ; (replace-all "−" "\-") ; Pandoc Markdown→HTML does not support an escape for the 'minus sign'/−, so we write it literally & disable de-unicoding
-    (replace-all "\\\\u2013" "--")
-    (replace-all "â" "")
-    (replace-all "\\\\u2022\n\n    " "- ")
-    (replace-all "\\\\u2022\n" "- ")
-    (replace-all "\\\\u2018" "‘")
-    (replace-all "\\\\u2019" "’")
-    (replace-all "–" "--")
-    (replace-all "—" "---")
-    (replace-all "­" "-")
-    (replace-all "‐" "-")
-    (replace-all "‘" "'")
-    (replace-all "’" "'")
-    (replace-all "‛" "'")
-    (replace-all "" "'")
-    (replace-all ",”" "”,")
-    (replace-all "“" "\"")
-    (replace-all "”" "\"")
-    (replace-all "„" "\"")
-    (replace-all "ﬂ" "fl")
-    (replace-all "ﬁ" "fi")
-    (replace-all "…" "...")
-    (replace-all "‎" " ")
-    (replace-all "​" " ")
-    (replace-all "﻿" "")
-    (replace-all " " " ")
-    ; (replace-all "•" "-")
-    (replace-all "" "-")
-    (replace-all "" "-")
-    nil))
+    (let ((case-fold-search nil))
+      ;; A Unicode regexp can match its low byte in a unibyte buffer.
+      ;; For example, an ellipsis would also replace ASCII ampersands.
+      (goto-char (point-min))
+      (when (re-search-forward (if enable-multibyte-characters
+                                   "\\\\u\\|â\u0080\u0089\\|,”"
+                                 "\\\\u")
+                               nil t)
+        (replace-all "\\\\u2013" "--")
+        (when enable-multibyte-characters (replace-all "â\u0080\u0089" ""))
+        (replace-all "\\\\u2022\n\n    " "- ")
+        (replace-all "\\\\u2022\n" "- ")
+        (replace-all "\\\\u2018" "'")
+        (replace-all "\\\\u2019" "'")
+        ;; Move the comma before straightening the curly quote.
+        (when enable-multibyte-characters (replace-all ",”" "”,")))
+      (when enable-multibyte-characters
+        (goto-char (point-min))
+        (while (re-search-forward gwern--punctuation-regexp nil t)
+          (replace-match (cdr (assoc (match-string-no-properties 0) gwern--punctuation))
+                         t t))))))
 
 ; do *one* replacement and then quit. This is particularly useful in doing rewrites of hyperlinks: typically, we only want to hyperlink one instance (usually the first) of a word or phrase, and then skip the rest. The default `query-replace` requires us to either manually `n` them all, or `q` to quit. It can be toilsome to go through a lot of this. So we write our own to auto-exit on the first replacement.
 ; GPT-4-written. (Tried GPT-3.5 for most of it, but kept screwing up on parenthesis-matching. Neither version could remove the highlighting on substitutions.)
@@ -1928,110 +1931,78 @@ Keys during prompt: y = replace, n = skip, ! = replace rest, q = quit."
   (condition-case err
       (with-temp-buffer
         (insert text)
-        (let ((status (call-process-region (point-min) (point-max)
-                                           program t '(t nil) nil)))
-          (if (and (eq status 0) (not (string-blank-p (buffer-string))))
-              (buffer-string)
+        (let* ((status (call-process-region (point-min) (point-max)
+                                            program t '(t nil) nil))
+               (output (and (eq status 0) (buffer-string))))
+          (if (and output (not (string-blank-p output)))
+              output
             (message "%s failed or returned no text (status %s)" program status)
             nil)))
     (file-error (message "%s" (error-message-string err)) nil)))
 
 (defun clean-pdf-text (&optional start end)
-  "Clean PDF-ish text in buffer/region using `/static/build/clean-pdf.py`.
-If START and END are provided or a region is active, only region processed.
-Otherwise, the entire buffer will be processed.
-
-This function processes the text paragraph by paragraph, where paragraphs
-are defined as text blocks separated by triple newlines (\\n\\n\\n). Each
-paragraph that contains lines ending with '-' is sent to the external
-`clean-pdf.py` script, which uses AI to correct common PDF extraction issues:
-- Removing spurious hyphens at line breaks
-- Joining words split across lines
-- Fixing ligature and character encoding problems
-The cleaned text replaces the original text in the buffer. All changes are
-grouped as a single, atomic operation for undo purposes.
-
-Requires `clean-pdf.py' on the executable search path."
+  "Repair PDF line breaks from START to END with `clean-pdf.py'.
+Default to the active region or accessible text.  Triple newlines delimit
+paragraphs.  Only send paragraphs with a line ending in a hyphen, excluding
+those with a line ending in an em dash or three hyphens.  Apply successful
+changes as one undo group."
   (interactive)
   (let ((start (or start (and (use-region-p) (region-beginning)) (point-min)))
-        (end (or end (and (use-region-p) (region-end)) (point-max)))
-        spans)
+        (end (or end (and (use-region-p) (region-end)) (point-max))))
     (save-excursion
       (save-restriction
         (narrow-to-region start end)
         (goto-char (point-min))
-        ;; Work backwards so replacements cannot invalidate later offsets.
-        (while (not (eobp))
-          (let ((beg (point)))
-            (if (search-forward "\n\n\n" nil t)
-                (push (cons beg (match-beginning 0)) spans)
-              (push (cons beg (point-max)) spans)
-              (goto-char (point-max)))))
-        (atomic-change-group
-          (dolist (span spans)
-            (let* ((beg (car span))
-                   (finish (cdr span))
-                   (text (buffer-substring-no-properties beg finish)))
-              (when (and (string-match-p "-\n" text)
-                         (not (string-match-p "—\n\\|---\n" text)))
-                (let ((cleaned (gwern-filter-text "clean-pdf.py" text)))
-                  (when (and cleaned (not (equal text cleaned)))
-                    (goto-char beg)
-                    (delete-region beg finish)
-                    (insert cleaned)))))))))))
+        (let ((candidate (save-excursion (search-forward "-\n" nil t)))
+              spans)
+          ;; Locate delimiters from the left, including in runs of four or
+          ;; more newlines.  A hyphen touching a delimiter is outside the
+          ;; paragraph's interior.  Keep only spans that need the helper.
+          (while candidate
+            (let* ((beg (point))
+                   (finish (if (search-forward "\n\n\n" nil t)
+                               (match-beginning 0)
+                             (goto-char (point-max)))))
+              (when (and (<= candidate finish)
+                         (not (save-excursion
+                                (goto-char beg)
+                                (re-search-forward "—\n\\|---\n" finish t))))
+                (push (cons beg finish) spans))
+              (when (<= candidate (point))
+                (setq candidate (save-excursion (search-forward "-\n" nil t))))))
+          ;; Work backwards so replacements cannot invalidate earlier offsets.
+          (atomic-change-group
+            (dolist (span spans)
+              (let* ((beg (car span)) (finish (cdr span))
+                     (text (buffer-substring-no-properties beg finish))
+                     (cleaned (gwern-filter-text "clean-pdf.py" text)))
+                (when (and cleaned (not (equal text cleaned)))
+                  (goto-char beg)
+                  (delete-region beg finish)
+                  (insert cleaned))))))))))
 
 (defun query-inflation-adjust ()
-  "Interactively inflation-adjust all dollar amounts in the buffer.
-This replaces all dollar amounts in the buffer with a Pandoc Markdown
- Span element in Gwern.net inflation-adjuster format.
-
-The function checks first if there are any dollar amounts in the buffer.
-If there are, it prompts the user for a year, defaulting to the current year,
-and then replaces all dollar amounts with the dollar amount wrapped in a
-Pandoc Markdown Span element tagged with the year, following the format
-`[$Y]($YEAR)`.
-
-For example, `$20` would be replaced with `[$20]($2023)` if the year 2023
-was input. If there are no dollar amounts in the buffer, the function exits
-without prompting the user.
-
-The function handles negative dollar amounts, and dollar amounts followed
-immediately by punctuation. It does not handle dollar amounts in
-scientific notation or with currency symbols, or dollar amounts with unusual
-formatting following some European conventions.
-
-The function checks if the year input by the user is a numeric string.
-If it is not, the function outputs an error message and does not perform
-the replacement.
-
-The user can exit the function by appending `q` to the year input (e.g., `2024q`).
-This is more convenient than accepting & quitting."
-(interactive)
-  (let ((from "\\([-−]?\\$\\([0-9,.]+\\)\\([kmbt]?\\)\\)\\>"))
-    (if (not (string-match-p from (buffer-string)))
-        (message "query-inflation-adjust: No dollar amounts to adjust; exiting.")
-      (let* ((year-input (read-string "Year ('q' skips): " (format-time-string "%Y")))
-             (year (replace-regexp-in-string "q$" "" year-input)))
+  "Offer inflation links for dollar amounts in the accessible buffer.
+Prompt for a year only if there are amounts to adjust.  Append q to skip.
+Keep a leading minus and any unit suffix outside the link, for example
+`−$20k' becomes `−[$20]($2023)k' for 2023."
+  (interactive)
+  (let ((from "\\$\\([0-9,.]+\\)\\([kmbt]?\\)\\>"))
+    (if (not (save-excursion
+               (save-match-data
+                 (goto-char (point-min))
+                 (skip-chars-forward "^$")
+                 (and (not (eobp)) (re-search-forward from nil t)))))
+        (message "No dollar amounts to adjust.")
+      (let ((year (read-string "Year ('q' skips): " (format-time-string "%Y"))))
         (cond
-         ((string-match-p "q$" year-input)
-          (message "query-inflation-adjust: User chose to skip."))
+         ((string-match-p "q$" year) (message "Skipped inflation adjustment."))
          ((string-match-p "\\`[0-9]+\\'" year)
-          (let ((to (concat "[$\\2]($" year ")\\3")))
-            (query-replace-regexp from to nil (point-min) (point-max))
-            (message "Inflation adjustment completed for year %s." year)))
-         (t (message "Invalid year input. Please enter a valid year or append 'q' to skip.")))))))
+          (query-replace-regexp from (concat "[$\\1]($" year ")\\2") nil
+                                (point-min) (point-max))
+          (message "Inflation adjustment completed for year %s." year))
+         (t (message "Invalid year. Enter a number or append 'q' to skip.")))))))
 
-;; (defun number-with-commas (num)
-;;   "Format a number `NUM` with commas."
-;;   (let ((num-str (number-to-string num))
-;;         (pos 0)
-;;         (result ""))
-;;     (dotimes (i (length num-str))
-;;       (when (and (> pos 0) (= 0 (mod pos 3)))
-;;         (setq result (concat "," result)))
-;;       (setq pos (1+ pos)
-;;             result (concat (substring num-str (- (length num-str) pos) (- (length num-str) (1- pos))) result)))
-;;     result))
 (defun comma-format-number (num-str)
   "Insert commas into a number string `NUM-STR`."
   (let ((num (string-to-number num-str)))
@@ -2165,34 +2136,121 @@ The bounds default to the accessible buffer.  Preserve point and match data."
       (goto-char (or start (point-min)))
       (search-forward string end t))))
 
-(defun getLinkSuggestions (rewriteFile)
-  "Offer Markdown links for anchors in the active region or accessible buffer.
-REWRITEFILE sets `markdown-rewrites' to a list of (ANCHOR URL) pairs.
-Reload it each time to pick up changes from the Gwern.net link generator.
+(defconst gwern-link--file "~/wiki/metadata/linkSuggestions.el"
+  "Data file generated by linkSuggester.hs, containing one literal assignment.")
 
-Process anchors in order, offering at most one replacement per pair.
-Skip a URL already present anywhere in the accessible buffer."
-  (load-file rewriteFile)
-  (let ((begin (if (region-active-p) (region-beginning) (point-min)))
-        (end (copy-marker (if (region-active-p) (region-end) (point-max)) t)))
+(defvar gwern-link--cache nil
+  "File stamp, original rules, case map and folded rules for the last database.")
+
+(defun gwern-link--stamp (file)
+  "Identify the generated local FILE, omitting access time which reads update."
+  (when (and (equal file (expand-file-name gwern-link--file))
+             (not (file-remote-p file))
+             (not (find-file-name-handler file 'load)))
+    (let ((attrs (file-attributes file)))
+      (when (and attrs (not (file-attribute-type attrs)))
+        (list file (file-attribute-size attrs)
+              (file-attribute-modification-time attrs)
+              (file-attribute-status-change-time attrs)
+              (file-attribute-device-number attrs)
+              (file-attribute-inode-number attrs))))))
+
+(defun gwern-link--translation ()
+  "Make the single-character mapping used by case-insensitive search.
+Plain downcasing can miss equivalents such as the two lowercase sigmas."
+  (let ((canon (case-table-get-table (current-case-table) 'canon))
+        (table (make-char-table 'translation-table)))
+    (when canon
+      (map-char-table (lambda (key value)
+                        (unless (eq key value)
+                          (set-char-table-range table key value)))
+                      canon)
+      table)))
+
+(defun gwern-link--fold-rules (rules table)
+  "Fold the anchors in RULES with TABLE in one pass, retaining file order."
+  (with-temp-buffer
+    (insert (mapconcat #'car rules ""))
+    (translate-region (point-min) (point-max) table)
+    (goto-char (point-min))
+    (mapcar (lambda (rule)
+              (let ((beg (point)))
+                (forward-char (length (car rule)))
+                (cons (buffer-substring-no-properties beg (point)) rule)))
+            rules)))
+
+(defun gwern-link--load (file table)
+  "Load FILE and return folded rules when the generated database is usable.
+Always run custom Lisp files.  Discard the cache if a load fails, if
+the file changes during loading, or if another caller replaces the rules."
+  (let ((stamp (gwern-link--stamp file)))
+    (if (and stamp (equal stamp (car gwern-link--cache))
+             (eq markdown-rewrites (nth 1 gwern-link--cache))
+             (equal table (nth 2 gwern-link--cache)))
+        (nth 3 gwern-link--cache)
+      (setq gwern-link--cache nil)
+      (load-file file)
+      (when (and stamp table (equal stamp (gwern-link--stamp file)))
+        (let ((folded (gwern-link--fold-rules markdown-rewrites table)))
+          (setq gwern-link--cache (list stamp markdown-rewrites table folded))
+          folded)))))
+
+(defun gwern-link--text (begin end table)
+  "Fold the live selection from BEGIN to END according to TABLE."
+  (let ((source (current-buffer)))
+    (with-temp-buffer
+      (insert-buffer-substring-no-properties source begin end)
+      (translate-region (point-min) (point-max) table)
+      (buffer-string))))
+
+(defun gwern-link--prefixes (text)
+  "Index eight-character substrings to reject long anchors in large TEXT."
+  (when (> (length text) 4096)
+    (let ((index (make-hash-table :test 'equal)) (pos 0))
+      (while (<= (+ pos 8) (length text))
+        (puthash (substring text pos (+ pos 8)) t index)
+        (setq pos (1+ pos)))
+      index)))
+
+(defun gwern-link--offer (rule begin end)
+  "Offer RULE between BEGIN and END if its URL is absent from the buffer."
+  (let ((anchor (car rule)) (url (cadr rule)))
+    (unless (buffer-contains-substring url)
+      (let ((case-fold-search t) (search-upper-case nil) (case-replace nil))
+        (query-replace-once anchor (concat "[" anchor "](" url ")") t begin end)))))
+
+(defun getLinkSuggestions (rewriteFile)
+  "Offer links from REWRITEFILE in order in the region or accessible buffer.
+Recheck the generated file on every call.  Use a folded snapshot only to
+reject absent anchors.  Always use live text for word boundaries and URLs."
+  (let* ((table (and enable-multibyte-characters (not search-spaces-regexp)
+                     (gwern-link--translation)))
+         (folded (gwern-link--load (expand-file-name rewriteFile) table))
+         (begin (if (region-active-p) (region-beginning) (point-min)))
+         (end (copy-marker (if (region-active-p) (region-end) (point-max)) t)))
     (save-excursion
       (goto-char (point-min))
-      (dolist (pair markdown-rewrites)
-        (let ((original (car pair))
-              (replacement (cadr pair)))
-          ;; Most anchors are absent.  Check the literal first, then let the
-          ;; original regexp decide word boundaries.  Flexible whitespace can
-          ;; match without a literal occurrence.  Recheck the live text for
-          ;; each rule since an accepted link can affect later suggestions.
-          (when (and (or search-spaces-regexp
-                         (let ((case-fold-search t))
-                           (buffer-contains-substring original begin end)))
-                     ;; Keep the caller's case setting and full accessible
-                     ;; buffer for URL checks, even with an active region.
-                     (not (buffer-contains-substring replacement)))
-            (let ((case-fold-search t) (search-upper-case nil) (case-replace nil))
-              (query-replace-once original (concat "[" original "](" replacement ")")
-                                  t begin end))))))))
+      (if (not folded)
+          (dolist (rule markdown-rewrites)
+            (when (or search-spaces-regexp
+                      (let ((case-fold-search t))
+                        (buffer-contains-substring (car rule) begin end)))
+              (gwern-link--offer rule begin end)))
+        (let* ((text (gwern-link--text begin end table))
+               (prefixes (gwern-link--prefixes text))
+               (tick (buffer-chars-modified-tick)))
+          (dolist (entry folded)
+            (let ((anchor (car entry)))
+              (when (and (or (not prefixes) (< (length anchor) 8)
+                             (gethash (substring anchor 0 8) prefixes))
+                         (string-search anchor text))
+                (gwern-link--offer (cdr entry) begin end)
+                ;; An accepted link can introduce another anchor or URL.
+                ;; Do not rebuild the large prefix index after each answer.
+                (unless (= tick (buffer-chars-modified-tick))
+                  (setq tick (buffer-chars-modified-tick)
+                        prefixes nil
+                        text (gwern-link--text begin end table)))))))))))
 
 (defun gwern-annotation-html (html)
   "Clean up the generated HTML fragment without touching the Markdown."
@@ -2256,25 +2314,25 @@ Skip a URL already present anywhere in the accessible buffer."
           (lambda ()
             (define-key html-mode-map "\C-c\ w" 'markdown-annotation-compile)))
 
-; for the `foo` buffer I do most of my annotation work in, on the first copy-paste of a block of text, detect if it has any paragraph breaks (ie. double newlines), and if it does not, then automatically run paragraphizer.py on it to try to break it up into logical paragraphs.
 (defun markdown-paragraphize ()
   "Split a single-paragraph abstract if the helper returns plausible text."
   (interactive)
-  (let ((original (buffer-substring-no-properties (point-min) (point-max))))
-    (unless (string-match-p "\n\n" original)
-      (let ((result (gwern-filter-text "paragraphizer.py" original)))
-        (when (and result
-                   (>= (length result) (length original))
-                   (string-match-p "\n\n" (string-trim result)))
-          (atomic-change-group
-            (delete-region (point-min) (point-max))
-            (insert result)))))))
+  (unless (buffer-contains-substring "\n\n")
+    (let* ((original (buffer-substring-no-properties (point-min) (point-max)))
+           (result (gwern-filter-text "paragraphizer.py" original)))
+      (when (and result
+                 (>= (length result) (length original))
+                 (string-match-p "\n\n" (string-trim result)))
+        (atomic-change-group
+          (delete-region (point-min) (point-max))
+          (insert result))))))
+
 (defun markdown-paragraphize-hook ()
-  "Hook function for `markdown-paragraphize`."
+  "Check long pastes in the annotation buffer for missing paragraphs."
   (when (and (equal (buffer-name) "foo")
              (derived-mode-p 'markdown-mode)
              (eq this-command 'yank)
-             (>= (buffer-size) 500)) ; ensure that there is enough in the buffer to plausibly be a full copy-pasted abstract, as opposed to a random snippet or line.
+             (>= (buffer-size) 500))
     (markdown-paragraphize)))
 (add-hook 'post-command-hook #'markdown-paragraphize-hook)
 

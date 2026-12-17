@@ -72,6 +72,162 @@
         (getLinkSuggestions "unused"))
       (should (equal (buffer-string) "[New York](/ny)")))))
 
+(ert-deftest gwern-link-generated-database ()
+  ;; Use a real generated file, including a replacement with unchanged mtime.
+  (let* ((file (make-temp-file "links" nil ".el"))
+         (gwern-link--file file) (gwern-link--cache nil)
+         (markdown-rewrites nil) (loads 0)
+         (load-original (symbol-function 'load-file)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'load-file)
+                   (lambda (name)
+                     (when (equal name file) (cl-incf loads))
+                     (funcall load-original name)))
+                  ((symbol-function 'read-char-choice) (lambda (&rest _) ?y)))
+          (with-temp-file file
+            (insert "(setq markdown-rewrites '((\"alphabet\" \"/one\")))"))
+          (with-temp-buffer
+            (insert "ALPHABET")
+            (getLinkSuggestions file)
+            (should (equal (buffer-string) "[alphabet](/one)"))
+            (getLinkSuggestions file)
+            (should (= loads 1))
+            (let ((mtime (file-attribute-modification-time (file-attributes file)))
+                  (new (make-temp-file "links" nil ".el")))
+              (with-temp-file new
+                (insert "(setq markdown-rewrites '((\"alphabet\" \"/two\")))"))
+              (set-file-times new mtime)
+              (rename-file new file t))
+            (erase-buffer)
+            (insert "alphabet")
+            (getLinkSuggestions file)
+            (should (= loads 2))
+            (should (equal (buffer-string) "[alphabet](/two)"))
+            (delete-file file)
+            (should-error (getLinkSuggestions file) :type 'file-error)))
+      (when (file-exists-p file) (delete-file file)))))
+
+(ert-deftest gwern-link-index-follows-edits ()
+  (with-temp-buffer
+    (insert "outside /already /NEWANCHOR ")
+    (set-mark (point))
+    (insert (make-string 5000 ?z) " ALPHABET alphabet skip another")
+    (save-excursion (insert " outside"))
+    (let ((transient-mark-mode t) (mark-active t) (case-fold-search nil)
+          (markdown-rewrites '(("outside" "/no") ("alphabet" "/newanchor")
+                               ("skip" "/already") ("another" "/newanchor")
+                               ("newanchor" "/created")))
+          (answers '(?n ?y ?q)) seen)
+      (cl-letf (((symbol-function 'gwern-link--load)
+                 (lambda (_ table) (gwern-link--fold-rules markdown-rewrites table)))
+                ((symbol-function 'read-char-choice)
+                 (lambda (&rest _)
+                   (push (match-string-no-properties 0) seen)
+                   (or (pop answers) (ert-fail "Unexpected question")))))
+        (getLinkSuggestions "unused")
+        (should (equal (nreverse seen) '("ALPHABET" "alphabet" "newanchor")))
+        (should (string-suffix-p " ALPHABET [alphabet](/newanchor) skip another outside"
+                                 (buffer-string)))))))
+
+(ert-deftest gwern-link-fold-equivalence ()
+  (with-temp-buffer
+    (let* ((table (gwern-link--translation))
+           (rules '(("ΟΣ" "/a") ("μ" "/b") ("Æther" "/c") ("Foo.Bar123" "/d")))
+           (folded (gwern-link--fold-rules rules table))
+           (case-fold-search t))
+      (insert "ος µ æTHER FooXBar123")
+      (let ((text (gwern-link--text (point-min) (point-max) table)))
+        (dolist (rule folded)
+          (should (eq (not (string-search (car rule) text))
+                      (not (buffer-contains-substring (cadr rule))))))))))
+
+(ert-deftest gwern-punctuation-cascades-and-region ()
+  (with-temp-buffer
+    (insert "…")
+    (let ((beg (point)))
+      (insert "\\u2013 \\u2022\n\n    \\u2018yes\\u2019 ,” ﬁﬂ… —−•\ufeff")
+      (save-excursion (insert "…"))
+      (save-restriction
+        (narrow-to-region beg (point))
+        (de-unicode))
+      (should (equal (buffer-string) "…-- - 'yes' \", fifl... ---−•…")))))
+
+(ert-deftest gwern-pdf-delimiters-and-skipped-text ()
+  (with-temp-buffer
+    (insert "untouched-\n\n\n\nfirst-\npart\n\n\nkeep-\nthis—\nhere\n\n\n\n"
+            "keep-\nthat---\nend\n\n\nlast-\npart")
+    (let (seen)
+      (cl-letf (((symbol-function 'gwern-filter-text)
+                 (lambda (_ text)
+                   (push text seen)
+                   (replace-regexp-in-string "-\n" "" text))))
+        (clean-pdf-text)
+        (should (equal (nreverse seen) '("last-\npart" "\nfirst-\npart")))
+        (should (equal (buffer-string)
+                       (concat "untouched-\n\n\n\nfirstpart\n\n\nkeep-\nthis—\nhere\n\n\n\n"
+                               "keep-\nthat---\nend\n\n\nlastpart")))))))
+
+(ert-deftest gwern-editing-skip-unnecessary-helpers ()
+  (with-temp-buffer
+    (insert "Already split.\n\nNo prices or broken lines.\n\n\nLast paragraph.")
+    (let ((inhibit-message t) (text (buffer-string)))
+      (cl-letf (((symbol-function 'gwern-filter-text)
+                 (lambda (&rest _) (ert-fail "Unexpected filter")))
+                ((symbol-function 'read-string)
+                 (lambda (&rest _) (ert-fail "Unexpected year prompt"))))
+        (markdown-paragraphize)
+        (clean-pdf-text)
+        (query-inflation-adjust)
+        (should (equal text (buffer-string)))))))
+
+(ert-deftest gwern-inflation-preserves-signs-and-suffixes ()
+  (with-temp-buffer
+    (insert "$5 ")
+    (let ((start (point)) (answers '(?y ?y ?n ?y)) (inhibit-message t))
+      (insert "-$3, −$20k $4 $1.25.")
+      (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "2020"))
+                ((symbol-function 'read-event)
+                 (lambda (&rest _) (or (pop answers) (ert-fail "Extra price")))))
+        (save-restriction
+          (narrow-to-region start (point-max))
+          (query-inflation-adjust))
+        (should-not answers)
+        (should (equal (buffer-string)
+                       "$5 -[$3]($2020), −[$20]($2020)k $4 [$1.25]($2020)."))))))
+
+(ert-deftest gwern-paragraphize-validates-and-respects-narrowing ()
+  (with-temp-buffer
+    (insert "before single block after")
+    (save-restriction
+      (narrow-to-region 8 20)
+      (dolist (reply '("tiny\n\nx" "single block\n\n" "single\n\nblock"))
+        (cl-letf (((symbol-function 'gwern-filter-text)
+                   (lambda (program text)
+                     (should (equal program "paragraphizer.py"))
+                     (should (equal text "single block"))
+                     reply)))
+          (markdown-paragraphize))))
+    (should (equal (buffer-string) "before single\n\nblock after"))))
+
+(ert-deftest gwern-inflation-skip-and-invalid-year ()
+  (with-temp-buffer
+    (insert "Cost $42.")
+    (let ((inhibit-message t))
+      (dolist (answer '("q" "2026q" "yesterday" ""))
+        (cl-letf (((symbol-function 'read-string) (lambda (&rest _) answer))
+                  ((symbol-function 'query-replace-regexp)
+                   (lambda (&rest _) (ert-fail "Unexpected replacement"))))
+          (query-inflation-adjust)))
+      (should (equal (buffer-string) "Cost $42.")))))
+
+(ert-deftest gwern-punctuation-unibyte ()
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (let ((bytes (apply #'unibyte-string (number-sequence 0 255))))
+      (insert bytes " A & B \\u2018yes\\u2019")
+      (de-unicode)
+      (should (equal (buffer-string) (concat bytes " A & B 'yes'"))))))
+
 (ert-deftest gwern-punctuation-explicit-only ()
   (with-temp-buffer
     (setq buffer-file-name "sample.md")
