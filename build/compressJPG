@@ -26,9 +26,9 @@ run_compressPNG () {
     fi
 }
 get_image_files () {
-    mapfile -t "$1" < <(find . -maxdepth 1 -type f \
-                             \( -iname "*.jpg" -o -iname "*.jpeg" \) \
-                            | sort --version-sort)
+    mapfile -d '' -t "$1" < <(find . -maxdepth 1 -type f \
+                             \( -iname "*.jpg" -o -iname "*.jpeg" \) -print0 \
+                            | sort --zero-terminated --version-sort)
 }
 
 # Usage: compressJPG [--force] [FILE...]
@@ -57,15 +57,19 @@ gps_files () {
     for F in "$@"; do
         case "$F" in -*) paths+=("./$F") ;; *) paths+=("$F") ;; esac # avoid filenames being parsed as exiftool options
     done
+    # ExifTool returns 2 when no files meet the condition. Other errors are fatal.
     exiftool -quiet -quiet -m -if '$GPSLatitude or $GPSLongitude or $GPSPosition' \
-             -printFormat '$Directory/$FileName' "${paths[@]}" 2>/dev/null || true
+             -printFormat '$Directory/$FileName' "${paths[@]}" 2>/dev/null || [[ $? == 2 ]]
 }
 if [ ${#args[@]} -gt 0 ] && [ "$FORCE" -eq 0 ]; then
     if ! command -v exiftool > /dev/null; then
         red "Error: 'exiftool' not found, so cannot check images for embedded GPS coordinates; install it, or pass '--force' to skip the check." >&2
         exit 3
     fi
-    GPS_FILES="$(gps_files "${args[@]}")"
+    GPS_FILES="$(gps_files "${args[@]}")" || {
+        red "Error: could not complete GPS check. No files changed." >&2
+        exit 3
+    }
     if [ -n "$GPS_FILES" ]; then
         red "Error: embedded GPS coordinates found; refusing to compress anything:" >&2
         printf '%s\n' "$GPS_FILES" >&2
@@ -76,58 +80,98 @@ fi
 
 if [ ${#args[@]} -eq 0 ]; then
     red "Error: no arguments available!"; exit 1
-else
-    command -v file > /dev/null
-    for FILE in "${args[@]}"; do
+fi
+command -v file > /dev/null
 
-        MIME_TYPE="$(file --brief --mime-type -- "$FILE" 2>/dev/null)" || {
-            red "Error: unable to determine file type for $FILE" >&2
-            continue
-        }
-        case "$MIME_TYPE" in
-            image/png)
-                red "compressJPG was called on PNG data in '$FILE'!"
-                warn "Continuing by using 'compressPNG'…"
-                run_compressPNG "$FILE"
-                continue
-                ;;
-            image/jpeg)
-                command -v jpegtran > /dev/null
-                command -v mogrify > /dev/null
-                ;;
-            *)
-                red "Error: $FILE is neither JPEG nor PNG data (file reports: $MIME_TYPE). Skipping." >&2
-                continue
-                ;;
-        esac
+compress_one () (
+    FILE=$1
+    TMP_NEW=
+    MIME_TYPE="$(file --brief --mime-type -- "$FILE" 2>/dev/null)" || {
+        red "Error: unable to determine file type for $FILE" >&2
+        return 0
+    }
+    case "$MIME_TYPE" in
+        image/png)
+            red "compressJPG was called on PNG data in '$FILE'!"
+            warn "Continuing by using 'compressPNG'…"
+            run_compressPNG "$FILE"
+            return 0
+            ;;
+        image/jpeg)
+            command -v jpegtran > /dev/null
+            command -v mogrify > /dev/null
+            ;;
+        *)
+            red "Error: $FILE is neither JPEG nor PNG data (file reports: $MIME_TYPE). Skipping." >&2
+            return 0
+            ;;
+    esac
 
-        NORMALIZED="${FILE%.*}.jpg"
-        if [ "$FILE" != "$NORMALIZED" ]; then
-            mv --no-clobber --no-target-directory -- "$FILE" "$NORMALIZED" || exit 2
-            if [[ -e "$FILE" || -L "$FILE" ]]; then
-                red "Error: refusing to overwrite $NORMALIZED" >&2
-                continue
-            fi
-            FILE="$NORMALIZED"
+    NORMALIZED="${FILE%.*}.jpg"
+    if [ "$FILE" != "$NORMALIZED" ]; then
+        if ! mv --no-clobber --no-target-directory -- "$FILE" "$NORMALIZED" || [[ -e "$FILE" || -L "$FILE" ]]; then
+            red "Error: could not safely rename $FILE to $NORMALIZED" >&2
+            exit 2
         fi
+        FILE="$NORMALIZED"
+    fi
 
-        JPG_OLD="$(mktemp /tmp/XXXXXX-original.jpg)"
-        TMP_NEW="$(mktemp /tmp/XXXXXX-temp.jpg)"
-        cp "$FILE" "$JPG_OLD"
-        # NOTE: `-copy all` keeps EXIF (capture date, camera, orientation, GPS); `mogrify -quality` also preserves it.
-        # (GPS coordinates are refused above unless `--force`.)
-        # Stripping it (`-copy none`) silently destroyed the dates of archived photos.
-        jpegtran -copy all -progressive -optimize -outfile "$TMP_NEW" "$JPG_OLD"
-        mogrify -quality 60 "$TMP_NEW"
-        ORIGINAL=$(wc -c < "$JPG_OLD") # NOTE: '-c' instead of '--bytes' for portability
-        SMALL=$(wc -c < "$TMP_NEW")
-        RATIO=$(echo "$ORIGINAL / $SMALL" | bc --mathlib)
-        echo "$FILE : from $ORIGINAL to $SMALL ($RATIO)"
-        if (( $(echo "$RATIO > 1.2" | bc --mathlib) )); then
-            mv "$TMP_NEW" "$FILE"
-        else
-            green "(Not updating $FILE because savings insufficient.)"
+    JPG_OLD="$(mktemp /tmp/XXXXXX-original.jpg)"
+    trap 'rm --force -- "$JPG_OLD" "${TMP_NEW:-}"' EXIT
+    TMP_NEW="$(mktemp /tmp/XXXXXX-temp.jpg)"
+    cp -- "$FILE" "$JPG_OLD"
+    # NOTE: `-copy all` keeps EXIF (capture date, camera, orientation, GPS); `mogrify -quality` also preserves it.
+    # (GPS coordinates are refused above unless `--force`.)
+    # Stripping it (`-copy none`) silently destroyed the dates of archived photos.
+    jpegtran -copy all -progressive -optimize -outfile "$TMP_NEW" "$JPG_OLD"
+    mogrify -quality 60 "$TMP_NEW"
+    ORIGINAL=$(wc -c < "$JPG_OLD") # NOTE: '-c' instead of '--bytes' for portability
+    SMALL=$(wc -c < "$TMP_NEW")
+    (( SMALL > 0 )) || { red "Empty compression output for $FILE." >&2; exit 1; }
+    RATIO=$(echo "$ORIGINAL / $SMALL" | bc --mathlib)
+    echo "$FILE : from $ORIGINAL to $SMALL ($RATIO)"
+    if (( ORIGINAL * 5 > SMALL * 6 )); then
+        mv -- "$TMP_NEW" "$FILE"
+    else
+        green "(Not updating $FILE because savings insufficient.)"
+    fi
+)
+
+# Only overlap independent inputs. Repeated names, links or competing
+# normalizations (photo.jpeg and photo.jpg) retain the old serial order.
+# Comparing basenames also catches paths through aliased parent directories.
+jobs=4
+if (( ${#args[@]} > 1 )); then
+    declare -A seen=()
+    for path in "${args[@]}"; do
+        name=${path##*/}
+        stem=/${name%.*}
+        if [[ -L $path || -n ${seen[$stem]+yes} || $name != *.* ]]; then
+            jobs=1
+            break
         fi
-        rm --force "$JPG_OLD" "$TMP_NEW"
+        seen[$stem]=1
     done
+fi
+
+# The single GPS preflight above must finish before ANY worker starts.
+# Reap every child, including outstanding jobs after an error.
+if (( jobs == 1 || ${#args[@]} == 1 )); then
+    for path in "${args[@]}"; do compress_one "$path"; done
+else
+    workers=()
+    status=0
+    for path in "${args[@]}"; do
+        if (( ${#workers[@]} == jobs )); then
+            wait "${workers[0]}" || status=$?
+            workers=("${workers[@]:1}")
+            (( status == 0 )) || break
+        fi
+        compress_one "$path" &
+        workers+=("$!")
+    done
+    for pid in "${workers[@]}"; do
+        wait "$pid" || status=$?
+    done
+    exit "$status"
 fi
