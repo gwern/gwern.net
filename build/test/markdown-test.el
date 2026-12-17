@@ -141,6 +141,55 @@
           (should (eq (not (string-search (car rule) text))
                       (not (buffer-contains-substring (cadr rule))))))))))
 
+(ert-deftest gwern-link-index-windows ()
+  ;; Edits at both ends, a deletion joining two words, repeated text and
+  ;; a complete replacement.  Every live window must survive the filter.
+  (let ((previous "abcXYZdefgh") (width gwern-link--width))
+    (let ((index (gwern-link--index previous)))
+      (dolist (text '("abcdefgh" "Σabcdefgh" "Σabcdefghi" "Σabcdefghi"
+                      "abcabcabc" "abcabc" "abcabcabcabc" "" "another"))
+        (gwern-link--index text previous index)
+        (dotimes (i (max 0 (1+ (- (length text) width))))
+          (should (gethash (substring text i (+ i width)) index)))
+        (setq previous text))
+      ;; Obsolete windows must never cause a match.
+      (with-temp-buffer
+        (insert previous)
+        (should-not (gwern-link--first "abcdef" previous index (point-min)))))))
+
+(ert-deftest gwern-link-first-boundaries ()
+  (with-temp-buffer
+    (set-syntax-table (copy-syntax-table))
+    (modify-syntax-entry ?- ".")
+    (insert "xa-a-a foos")
+    ;; The first substring is inside a word and overlaps the valid hit.
+    (should (= (gwern-link--first "a-a" (buffer-string) nil 1) 4))
+    ;; Neither edge of a selection creates a word boundary.
+    (should-not (gwern-link--first "a-a" "a-a" nil 2))
+    (should-not (gwern-link--first "foo" "foo" nil 8))
+    (modify-syntax-entry ?- "w")
+    (should-not (gwern-link--first "a-a" (buffer-string) nil 1))))
+
+(ert-deftest gwern-link-custom-translation ()
+  (let* ((table (gwern-link--translation))
+         (rules (list '("ABC" "/a") (list (unibyte-string 163) "/b"))))
+    ;; The ASCII shortcut must defer to a nonstandard canonical table.
+    (aset table ?A ?z)
+    (should (equal (caar (gwern-link--fold-rules rules table)) "zbc"))
+    (dolist (entry (gwern-link--fold-rules rules table))
+      (with-temp-buffer
+        (insert (cadr entry))
+        (should (equal (car entry) (gwern-link--text (point-min) (point-max) table)))))))
+
+(ert-deftest gwern-link-load-failure ()
+  (let ((gc-cons-threshold 30000000)
+        (gwern-link--cache '(old)))
+    (cl-letf (((symbol-function 'gwern-link--stamp) (lambda (_) '(new)))
+              ((symbol-function 'load-file) (lambda (_) (signal 'file-error '("bad rules")))))
+      (should-error (gwern-link--load "unused" (gwern-link--translation)) :type 'file-error)
+      (should-not gwern-link--cache)
+      (should (= gc-cons-threshold 30000000)))))
+
 (ert-deftest gwern-punctuation-cascades-and-region ()
   (with-temp-buffer
     (insert "…")

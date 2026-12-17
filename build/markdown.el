@@ -2167,17 +2167,27 @@ Plain downcasing can miss equivalents such as the two lowercase sigmas."
                       canon)
       table)))
 
-(defun gwern-link--fold-rules (rules table)
-  "Fold the anchors in RULES with TABLE in one pass, retaining file order."
+(defun gwern-link--fold-rules (pairs table)
+  "Fold the anchors in PAIRS with TABLE, retaining file order.
+Most generated anchors are ASCII.  Use the built-in string conversion
+only when it agrees with TABLE on the entire ASCII range.  For Unicode
+and raw bytes keep the same buffer translation as the search text."
   (with-temp-buffer
-    (insert (mapconcat #'car rules ""))
-    (translate-region (point-min) (point-max) table)
-    (goto-char (point-min))
-    (mapcar (lambda (rule)
-              (let ((beg (point)))
-                (forward-char (length (car rule)))
-                (cons (buffer-substring-no-properties beg (point)) rule)))
-            rules)))
+    (let ((ascii (apply #'string (number-sequence 0 127)))
+          (case-fold-search nil))
+      (insert ascii)
+      (translate-region (point-min) (point-max) table)
+      (let ((simple (equal (buffer-string) (downcase ascii))))
+        (mapcar (lambda (rule)
+                  (let ((s (car rule)))
+                    (cons (if (and simple (not (string-match-p "[^[:ascii:]]" s)))
+                              (downcase s)
+                            (erase-buffer)
+                            (insert s)
+                            (translate-region (point-min) (point-max) table)
+                            (buffer-string))
+                          rule)))
+                pairs)))))
 
 (defun gwern-link--load (file table)
   "Load FILE and return folded rules when the generated database is usable.
@@ -2189,11 +2199,20 @@ the file changes during loading, or if another caller replaces the rules."
              (equal table (nth 2 gwern-link--cache)))
         (nth 3 gwern-link--cache)
       (setq gwern-link--cache nil)
-      (load-file file)
-      (when (and stamp table (equal stamp (gwern-link--stamp file)))
-        (let ((folded (gwern-link--fold-rules markdown-rewrites table)))
-          (setq gwern-link--cache (list stamp markdown-rewrites table folded))
-          folded)))))
+      (if (not (and stamp table))
+          (progn (load-file file) nil)
+        ;; The init file loads this source directly.  Compile only the hot
+        ;; loops, in memory, on demand.  Keep normal GC during prompts.
+        (let ((gc-cons-threshold (max gc-cons-threshold 128000000)))
+          (dolist (fn '(gwern-link--fold-rules gwern-link--index
+                        gwern-link--first gwern-link--scan))
+            (when (eq (car-safe (symbol-function fn)) 'closure)
+              (byte-compile fn)))
+          (load-file file)
+          (when (equal stamp (gwern-link--stamp file))
+            (let ((folded (gwern-link--fold-rules markdown-rewrites table)))
+              (setq gwern-link--cache (list stamp markdown-rewrites table folded))
+              folded)))))))
 
 (defun gwern-link--text (begin end table)
   "Fold the live selection from BEGIN to END according to TABLE."
@@ -2203,14 +2222,50 @@ the file changes during loading, or if another caller replaces the rules."
       (translate-region (point-min) (point-max) table)
       (buffer-string))))
 
-(defun gwern-link--prefixes (text)
-  "Index eight-character substrings to reject long anchors in large TEXT."
-  (when (> (length text) 4096)
-    (let ((index (make-hash-table :test 'equal)) (pos 0))
-      (while (<= (+ pos 8) (length text))
-        (puthash (substring text pos (+ pos 8)) t index)
-        (setq pos (1+ pos)))
-      index)))
+(defconst gwern-link--width 6
+  "Length of the substrings indexed for large selections.")
+
+(defun gwern-link--index (text &optional previous index)
+  "Add six-character substrings of folded TEXT to INDEX.
+If PREVIOUS was indexed, only windows touching the changed span can
+be new.  Removed windows are harmless because hits need a literal check."
+  (let ((n gwern-link--width) (start 0) (end (length text)))
+    (if (not previous)
+        (setq index (make-hash-table :test 'equal :size (min end 65536)))
+      ;; `compare-strings' reports one plus the common prefix length.
+      ;; Take the suffix only from the remainder so repeated runs cannot
+      ;; make the two unchanged parts overlap.
+      (let ((diff (compare-strings previous nil nil text nil nil)))
+        (if (eq diff t)
+            (setq end 0)
+          (let* ((prefix (1- (abs diff)))
+                 (back (compare-strings (reverse previous) nil nil (reverse text) nil nil))
+                 (suffix (min (1- (abs back)) (- end prefix))))
+            (setq start (max 0 (- prefix (1- n)))
+                  end (min end (+ (- end suffix) (1- n))))))))
+    (while (<= (+ start n) end)
+      (puthash (substring text start (+ start n)) t index)
+      (setq start (1+ start)))
+    index))
+
+(defun gwern-link--first (anchor text index begin)
+  "Locate the first possible whole-word ANCHOR in folded TEXT from BEGIN.
+Check both ends of long anchors in INDEX before scanning.  Use the
+buffer's actual syntax at each hit, including outside the selection."
+  (let ((n gwern-link--width) (len (length anchor)))
+    (when (or (not index) (< len n)
+              (and (gethash (substring anchor 0 n) index)
+                   (or (= len n) (gethash (substring anchor (- n)) index))))
+      (let ((offset 0) hit)
+        (while (and (not hit) (<= offset (length text))
+                    (setq offset (string-search anchor text offset)))
+          (goto-char (+ begin offset))
+          (when (and (looking-at-p "\\b")
+                     (progn (forward-char len) (looking-at-p "\\b")))
+            (setq hit (+ begin offset)))
+          ;; A rejected substring can overlap the next valid occurrence.
+          (setq offset (1+ offset)))
+        hit))))
 
 (defun gwern-link--offer (rule begin end)
   "Offer RULE between BEGIN and END if its URL is absent from the buffer."
@@ -2218,6 +2273,21 @@ the file changes during loading, or if another caller replaces the rules."
     (unless (buffer-contains-substring url)
       (let ((case-fold-search t) (search-upper-case nil) (case-replace nil))
         (query-replace-once anchor (concat "[" anchor "](" url ")") t begin end)))))
+
+(defun gwern-link--scan (folded begin end table)
+  "Process FOLDED rules in order from BEGIN to END using case TABLE."
+  (let* ((text (gwern-link--text begin end table))
+         (index (and (> (length text) 4096) (gwern-link--index text)))
+         (tick (buffer-chars-modified-tick)))
+    (dolist (entry folded)
+      (let ((start (gwern-link--first (car entry) text index begin)))
+        (when start
+          ;; The live regexp still confirms the match and handles n/y/q.
+          (gwern-link--offer (cdr entry) start end)
+          (unless (= tick (buffer-chars-modified-tick))
+            (let ((new (gwern-link--text begin end table)))
+              (when index (gwern-link--index new text index))
+              (setq tick (buffer-chars-modified-tick) text new))))))))
 
 (defun getLinkSuggestions (rewriteFile)
   "Offer links from REWRITEFILE in order in the region or accessible buffer.
@@ -2236,21 +2306,7 @@ reject absent anchors.  Always use live text for word boundaries and URLs."
                       (let ((case-fold-search t))
                         (buffer-contains-substring (car rule) begin end)))
               (gwern-link--offer rule begin end)))
-        (let* ((text (gwern-link--text begin end table))
-               (prefixes (gwern-link--prefixes text))
-               (tick (buffer-chars-modified-tick)))
-          (dolist (entry folded)
-            (let ((anchor (car entry)))
-              (when (and (or (not prefixes) (< (length anchor) 8)
-                             (gethash (substring anchor 0 8) prefixes))
-                         (string-search anchor text))
-                (gwern-link--offer (cdr entry) begin end)
-                ;; An accepted link can introduce another anchor or URL.
-                ;; Do not rebuild the large prefix index after each answer.
-                (unless (= tick (buffer-chars-modified-tick))
-                  (setq tick (buffer-chars-modified-tick)
-                        prefixes nil
-                        text (gwern-link--text begin end table)))))))))))
+        (gwern-link--scan folded begin end table)))))
 
 (defun gwern-annotation-html (html)
   "Clean up the generated HTML fragment without touching the Markdown."

@@ -31,9 +31,25 @@ answers. Leave custom replacement searches to Emacs. For local timings,
 stub external PDF cleanup, spelling, inflation, link suggestions and
 grammar checks, and include a long single line in the fixtures.
 
-The link suggester skips absent anchor text with a literal search. Keep its
-word-boundary check, flexible-whitespace fallback and separate URL search.
-Test with a selection and accept a link that changes a later suggestion.
+`getLinkSuggestions` loads the generated link database on demand. On a
+cache miss it temporarily allows at least 128 MB between collections
+and byte-compiles the search loops in memory when loaded from source.
+ASCII anchors use `downcase` only if it agrees with the canonical case
+map on every ASCII character. Check the fallback with a custom case
+table, Unicode equivalents, flexible spaces and a replaced database.
+
+For selections over 4,096 characters the command indexes six-character
+substrings. Both ends of a long anchor must be present. After an edit,
+refresh the folded text and add every window crossing the change. Stale
+entries can cause extra searches, so always confirm hits against current
+text. Check word boundaries outside the selection, overlapping matches
+and URLs anywhere in the accessible buffer. Accept a link that creates
+a later anchor, then compare prompt positions and final text.
+
+Time first use in a fresh Emacs and repeat use in the same process.
+Use the same generated rules for both versions. Script `q` for each
+anchor, then cycle through `q`, `y`, `n` on a fresh copy of the text.
+Include a large file such as `style-guide.md` both cold and warm.
 
 GTX display and idle parenthesis matching use the same boundaries as
 `GTX.hs`. Only an exact `---` line starts a new record. Within a record,
