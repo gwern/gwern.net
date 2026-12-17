@@ -1732,18 +1732,36 @@ gwf () {
         fi | sed -e 's/^\.\//\//g'
     ) | sort
 }
-## Newsletter only:
-gwn () { if (( $# != 1 )); then QUERY="$*"; else QUERY="$@"; fi
-        find ~/wiki/newsletter/ -type f -name "*.md" | \
-             grep --fixed-strings -v -e '.#' |
-            sort --unique  | xargs grep --extended-regexp --ignore-case --color=always --with-filename "$QUERY" | cut --characters 1-2048; }
+## Newsletter only. Expand the small tree in Bash and pass each name intact.
+gwn () (
+    local query="$*" path
+    local -a files=()
+    unset GLOBIGNORE
+    shopt -s globstar dotglob nullglob
+    for path in "$HOME"/wiki/newsletter/**/*.md; do
+        [[ $path != *'.#'* && -f $path && ! -L $path ]] && files+=("$path")
+    done
+    (( ${#files[@]} )) || return 1
+    grep --extended-regexp --ignore-case --color=always --with-filename -- "$query" "${files[@]}" |
+        cut --characters 1-2048
+)
 ## Annotations:
 # gwa: defined in ~/wiki/static/build/gwa
 gwal () { gwa "$@" | less -p "$@"; }
 
 ## #lesswrong IRC logs
-gwl () { if (( $# != 1 )); then QUERY="$*"; else QUERY="$@"; fi
-         grep --extended-regexp --context=1 --text --ignore-case -- "$QUERY" ~/doc/irclogs/*/\#lesswrong.log; }
+gwl () {
+    local query="$*"
+    local -a logs=("$HOME"/doc/irclogs/*/\#lesswrong.log)
+    # Keep GNU grep's extended regular expressions for anything beyond plain words.
+    local plain='^[[:alnum:][:blank:]_/@,:=%-]+$'
+    if [[ $query =~ $plain ]] && command -v rg >/dev/null; then
+        command rg --no-config --no-heading --no-line-number --sort path --encoding none \
+            --fixed-strings --ignore-case --text --context 1 -- "$query" "${logs[@]}"
+    else
+        grep --extended-regexp --context=1 --text --ignore-case -- "$query" "${logs[@]}"
+    fi
+}
 
 # Gwern.net modifications:
 ## gwsed shortcut for the common use case of updating a domain HTTP → HTTPS; typically the URLs are otherwise unchanged, and don't need to be individually updated.
@@ -2009,6 +2027,57 @@ is_downloading () {
 }
 export -f is_downloading
 
+# Each object file corresponds to a source module. On a warm run, check
+# just these dependencies in Bash and avoid launching the compiler.
+_gwern_metadata_current () (
+    local dir=$1 obj src
+    [[ -x $dir/metadata && -f $dir/Main.o && -f $dir/LinkArchive.o && -f $dir/Metadata/Author.o ]] || return 1
+    unset GLOBIGNORE
+    shopt -s globstar nullglob
+    for obj in "$dir"/**/*.o; do
+        src=static/build/${obj#"$dir/"}
+        src=${src%.o}.hs
+        if [[ $obj == "$dir/Main.o" ]]; then src=static/build/app/shellMetadata.hs; fi
+        [[ -f $src && ! $src -nt $obj && ! $obj -nt $dir/metadata ]] || return 1
+    done
+)
+
+_gwern_metadata () (
+    local dir="${XDG_CACHE_HOME:-$HOME/.cache}/gwernnet/shell-metadata"
+    cd "$HOME/wiki" || exit 1
+    if ! _gwern_metadata_current "$dir"; then
+        # Serialize rebuilds. Another caller may have finished while we waited.
+        mkdir -p -m 700 -- "$dir" || exit 1
+        (
+            flock 9 || exit 1
+            _gwern_metadata_current "$dir" && exit 0
+            GHCRTS="" command ghc --make -v0 -O0 -dynamic -j2 -package random -XOverloadedStrings -istatic/build/ \
+                -outputdir "$dir" -o "$dir/metadata" static/build/app/shellMetadata.hs
+        ) 9>"$dir/build.lock" || exit 1
+    fi
+    if [[ $1 == archive ]]; then
+        local source=$2 target=$3 url=$4
+        mkdir -p -- "${target%/*}" || exit 1
+        mv -nT -- "$source" "$target" || exit 1
+        [[ ! -e $source ]] || { red "Refusing to overwrite $target" >&2; exit 2; }
+        "$dir/metadata" archive "$target" "$url"
+    else
+        "$dir/metadata" "$@"
+    fi
+)
+
+# The oldest browser save goes first, even if later downloads have started.
+_mvuri_oldest () (
+    unset GLOBIGNORE
+    shopt -s nullglob dotglob
+    local p oldest=
+    for p in "$HOME"/*.html; do
+        [[ -f $p ]] || continue
+        if [[ -z $oldest || $p -ot $oldest ]]; then oldest=$p; fi
+    done
+    printf '%s' "$oldest"
+)
+
 # shortcut for handling link-archiving review:
 # `mvuri`: takes a filename with a URI encoding
 # like `file:///home/gwern/wiki/doc/www/www.patterns.app/d7aaf7b7491492af22c98dae1079fbfa93961b5b.html`
@@ -2024,29 +2093,24 @@ export -f is_downloading
 mvuri () {
     # URL case: argument begins with 'http'/'https', which means we are doing a manual insertion of a particular URL into the local-archive as a whole, rather than overwriting an existing snapshot, so we need to update the database once we've injected the new one:
     if [[ "$1" =~ ^https?:// ]]; then
-        TARGET_PATH=$(linkArchive.sh --dry-run "$1")
+        local TARGET_PATH NEW
+        TARGET_PATH=$(cd "$HOME/wiki" && linkArchive.sh --dry-run "$1") || return 1
+        [[ $TARGET_PATH == doc/www/*/*.html ]] || { red "Invalid or existing archive path: $TARGET_PATH" >&2; return 2; }
 
-        if [[ -e "$TARGET_PATH" ]]; then
+        if [[ -e "$HOME/wiki/$TARGET_PATH" || -L "$HOME/wiki/$TARGET_PATH" ]]; then
             red "Refusing to overwrite existing $TARGET_PATH for $1. Do it manually if intended."
             return 2
         fi
 
-        # Oldest *.html in $HOME (browser just saved)
-        NEW=$(find "$HOME" -maxdepth 1 -name '*.html' -printf '%T@ %p\n' \
-              | sort --numeric-sort | cut --delimiter=' ' --fields=2- | head --lines=1)
+        NEW=$(_mvuri_oldest)
 
         if [[ -z "$NEW" ]]; then
             red "No freshly-saved HTML file found in \$HOME to move to $TARGET_PATH."
             return 3
         fi
 
-        (cd ~/wiki/
-         mkdir $(dirname "$TARGET_PATH") || true
-         mv -- "$NEW" "$TARGET_PATH"
-         ghci -XOverloadedStrings -istatic/build/ ./static/build/LinkArchive.hs \
-              -e "LinkArchive.insertLinkIntoDB (Right (Just \"$TARGET_PATH\")) \"$1\""
-        )
-        return 0
+        _gwern_metadata archive "$NEW" "$TARGET_PATH" "$1"
+        return $?
     fi
 
     # Check if inotifywait is installed
@@ -2062,7 +2126,7 @@ mvuri () {
 
   # Check if DECODED_PATH starts with 'doc/', if so prepend with '/home/gwern/wiki/'
   if [[ $DECODED_PATH == doc/* ]]; then
-    DECODED_PATH="/home/gwern/wiki/$DECODED_PATH"
+    DECODED_PATH="$HOME/wiki/$DECODED_PATH"
   fi
 
   local -r DESTINATION="$DECODED_PATH"
@@ -2072,21 +2136,21 @@ mvuri () {
   # the browser may not have yet begun writing the file, so make sure we wait until it does:
   while true; do
       # we target the oldest .html file, in case others have started being created in the mean time:
-    SOURCE="$(find ~/ -maxdepth 1 -name "*.html" -printf '%T+ %p\n' | sort --key=1,1 | cut --delimiter=' ' --fields=2- | head --lines=1)"
+    SOURCE=$(_mvuri_oldest)
     if [ -n "$SOURCE" ]; then
       break
     else
-      inotifywait --quiet --event create ~/
+      inotifywait --quiet --event create --event moved_to --timeout 2 "$HOME" >/dev/null || [[ $? == 2 ]] || return 1
     fi
   done
   # the file may not yet be fully written, so we additionally wait until it's (probably) complete:
-  is_downloading "$SOURCE" 10 # most web pages <10kb are broken or error pages
+  is_downloading "$SOURCE" 10 || return 1 # most web pages <10kb are broken or error pages
   bold "$SOURCE" "$(du -ch "$SOURCE")" "$DESTINATION"
   if [[ $(stat -c%s "$SOURCE") -ge 10000000 ]]; then # EXPERIMENTAL: optimize large HTML files (>10MB) by splitting back into separate files to avoid strict downloads
-      mv -- "$SOURCE" "$DESTINATION"
-      php ~/wiki/static/build/deconstruct_singlefile.php "$DESTINATION"
+      mv -- "$SOURCE" "$DESTINATION" || return 1
+      php ~/wiki/static/build/deconstruct_singlefile.php "$DESTINATION" || return 1
   else
-      mv -- "$SOURCE" "$DESTINATION"
+      mv -- "$SOURCE" "$DESTINATION" || return 1
   fi
 
   echo -n -e '\a'; # ring bell because done

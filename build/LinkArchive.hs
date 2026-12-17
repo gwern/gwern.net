@@ -117,7 +117,7 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless)
 import Data.Either (isLeft)

@@ -1,0 +1,18 @@
+-- Small command-line entry points used by mvuri and crossref.
+module Main where
+
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
+import qualified LinkArchive
+import qualified Metadata.Author
+import System.Environment (getArgs)
+
+main :: IO ()
+main = do
+    args <- getArgs
+    case args of
+        ["archive", path, url] ->
+            LinkArchive.insertLinkIntoDB (Right (Just path)) (T.pack url)
+        ["authors"] ->
+            TIO.getContents >>= Metadata.Author.authorsUnknownPrint . T.strip
+        _ -> fail "Expected archive PATH URL or authors"
