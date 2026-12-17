@@ -15,6 +15,22 @@ emacs -Q --batch \
   -f ert-run-tests-batch-and-exit
 ```
 
+`fmt` runs its rule tables in order on the accessible text. A replacement
+can create a later match, so check each rule against the current buffer.
+The first three tables contain fixed replacements, literal queries and
+regexp queries. In the mixed tables, `auto` searches with a case-sensitive
+regexp and inserts literal text, `query` asks about literal text and
+`query-regexp` supports capture groups. Only supply a fourth argument for
+a literal required by **every** match. The four-asterisk rule uses this
+to avoid backtracking over long lines with no such punctuation.
+
+When changing a pass, exercise a selection that grows at its right edge,
+a scratch abstract and a file-backed buffer. Compare the sequence of
+questions as well as the final text with scripted yes, no and mixed
+answers. Leave custom replacement searches to Emacs. For local timings,
+stub external PDF cleanup, spelling, inflation, link suggestions and
+grammar checks, and include a long single line in the fixtures.
+
 The link suggester skips absent anchor text with a literal search. Keep its
 word-boundary check, flexible-whitespace fallback and separate URL search.
 Test with a selection and accept a link that changes a later suggestion.
