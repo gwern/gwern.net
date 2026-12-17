@@ -12,7 +12,7 @@ import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, renderTags, 
 import System.IO.Unsafe (unsafePerformIO)
 
 import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
-import Metadata.Format (checkURL, cleanAbstractsHTML, processDOI, trimTitle, processDOIArxiv)
+import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML, processDOI, trimTitle, processDOIArxiv)
 import Metadata.Author (cleanAuthors)
 import Utils (tshowPretty, errorT, printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany, tshow, outputText)
 import Paragraph (processParagraphizer)
@@ -28,7 +28,7 @@ arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak t
                          let (titleRaw, authorNames, publishedRaw, doiTmp, summary) = arxivFields tags
                          -- compile the title string because it may include math (usually a superscript, like "S$^2$-MLP: Spatial-Shift MLP Architecture for Vision" or "RL$^2$" etc.)
                          C.cd -- ensure we are in the right place to enable calling `latex2unicode.py`
-                         let title = delete "<p>" $ delete "</p>" $ cleanAbstractsHTML $ processArxivAbstract $ trimTitle titleRaw
+                         let title = delete "<p>" $ delete "</p>" $ cleanTitleHTML $ processArxivAbstract $ trimTitle titleRaw
                          let authors = cleanAuthors $ T.intercalate ", " authorNames
                          let published = T.take 10 publishedRaw -- "2017-12-01T17:13:14Z" → "2017-12-01"
                          -- NOTE: Arxiv used to not provide its own DOIs; that changed in 2022: <https://blog.arxiv.org/2022/02/17/new-arxiv-articles-are-now-automatically-assigned-dois/>; so look for DOI and if not set, try to construct it automatically using their schema `10.48550/arXiv.2202.01037`

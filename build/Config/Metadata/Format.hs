@@ -8,6 +8,16 @@ import qualified Data.Text as T (Text)
 import Utils (setLike)
 import Config.Metadata.Sitewide (sitewideRewrites)
 
+-- Titles, for `Metadata.Format.cleanTitleHTML`:
+titleHTMLTestCases :: [(T.Text, T.Text)]
+titleHTMLTestCases = setLike
+    [ ("El Ten Eleven—‘You Are Enough’", "El Ten Eleven—‘You Are Enough’")
+    , ("Scientific Reproducibility: Begley’s Six Rules", "Scientific Reproducibility: Begley’s Six Rules")
+    , ("The Big Five correlates of GPA", "The Big Five correlates of GPA")
+    , ("dlau/sr-data: accompanying data for http://lau.im/articles/", "dlau/sr-data: accompanying data for http://lau.im/articles/") -- no links inside titles, which are themselves links
+    , ("Polygenic Penetrance in the 20th Century", "Polygenic Penetrance in the 20<sup>th</sup> Century") -- but typography & markup do still apply
+    ]
+
 -- Testing: unique keys
 balancedBracketTestCases :: [(T.Text, T.Text)]
 balancedBracketTestCases = setLike
@@ -465,7 +475,7 @@ htmlAutolinkRegexps =
   where url = "https?://[a-zA-Z0-9_.?/-]*[a-zA-Z0-9_?/-]"
 
 -- Testing: unique keys, valid regex keys; used with `sedMany`
-htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteFixed :: [(T.Text, T.Text)]
+htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteFixed, htmlRewriteFixedTitle :: [(T.Text, T.Text)]
 htmlRewriteRegexpAfter = [
          ("from ([0-9\\.]+) to ([0-9\\.]+)", "\\1 → \\2") -- "when moving from 8 to 256 GPUs" → "when moving 8 → 256 GPUs"
          , ("\\(-([0-9])", "(−\\1") -- "5.5 (-10 to +10)" → "5.5 (−10 to +10)"
@@ -613,11 +623,17 @@ htmlRewriteRegexpAfter = [
 
 -- simple string substitutions:
 -- Testing: unique keys
-htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source cleanup: `Config.Metadata.Sitewide`
+-- Titles get only `htmlRewriteFixedTitle`: a title is a name, so its typography, markup & spelling may be converted to house style, but
+-- not its wording: the rules for prose turned the band "El Ten Eleven" into 'El 10 11' & a "Plan (f)" into 'Plan (6)'.
+-- Put any new rule which is appropriate only to running prose in `proseOnly`.
+(htmlRewriteFixed, htmlRewriteFixedTitle) = (titleSafe ++ proseOnly, titleSafe)
+  where
+    proseOnly = concat [enumerations, numberWords]
+    titleSafe = concat    [sitewideRewrites, -- shared with the site-wide source cleanup: `Config.Metadata.Sitewide`
                            sectionHeadings, publisherXML, statisticsMarkup, markupRepair, blockLayout, mathInline, tex,
                            encoding, punctuation, fractions, ordinals, unitsExponents, notation, statisticalVariables,
                            speciesNames, statisticalSignificance, americanize, articles, pdfExtraction, hyphenation,
-                           typos, properNames, enumerations, numberWords, houseStyle]
+                           typos, properNames, houseStyle]
   -- Sub-lists by purpose. The order of the rules, & of the sub-lists, does not matter: `Metadata.Format.htmlFixedRewrites`
   -- applies them longest-key-first, so a specific rule (`"</ol> <p>"`) always runs before a general one it contains (`" <p>"`),
   -- and `Test.rewriteListsUnordered` checks that reordering the list changes nothing. Corollaries when adding a rule:
@@ -626,7 +642,6 @@ htmlRewriteFixed = concat [sitewideRewrites, -- shared with the site-wide source
   --   phrase by listing it as a rule to itself: `("Approximately this", "Approximately this")` is never touched by any rule.
   -- - a rule's replacement should not contain its own key (anchor the key on a preceding space/parenthesis instead).
   -- - these are literal strings, not regexps: regexps go in `htmlRewriteRegexpBefore`/`htmlRewriteRegexpAfter`.
-  where
     -- abstract section headings (Background/Methods/Results…) in their many publisher variants → `<strong>Heading</strong>: `, & boilerplate lines (190 rules)
     sectionHeadings :: [(T.Text, T.Text)]
     sectionHeadings =

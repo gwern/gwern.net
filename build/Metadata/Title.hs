@@ -3,15 +3,18 @@ module Metadata.Title where
 
 import Data.Char (isAlphaNum, isControl, ord, toUpper)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Text as T (any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import Data.List (foldl')
+import qualified Data.ByteString as B (pack)
+import Data.Text.Encoding (decodeUtf8')
+import qualified Data.Text as T (all, any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import System.Exit (ExitCode(ExitFailure))
 
-import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanAbstractsHTML)
-import Utils (runShell, tshow, outputText, delete, sed, anyInfixT, trim, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
+import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanTitleHTML)
+import Utils (runShell, tshow, outputText, delete, sed, anyInfixT, trim, trimNbsp, fixedPoint, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
 import qualified Config.Misc as CM (cd)
-import qualified Config.Metadata.Title as C (separators, badStrings, badStringPatterns, stringReplace, stringDelete)
+import qualified Config.Metadata.Title as C (separators, badStrings, badStringPatterns, stringReplace, stringDelete, titleRewrites, titleRewriteTestCases)
 
 -- Attempt to parse tooltips back into citation metadata:
 tooltipToMetadata :: T.Text -> T.Text -> (T.Text,T.Text,T.Text)
@@ -34,7 +37,7 @@ tooltipToMetadata path s = case T.uncons s of
 
 wikipediaURLToTitle :: T.Text -> T.Text
 wikipediaURLToTitle "" = error "Metadata.Title.wikipediaURLToTitle: passed an empty string argument, which should never happen!"
-wikipediaURLToTitle u  = trimTitle $ cleanAbstractsHTML $ T.replace "#" " § " $ T.pack $ urlDecode $ T.unpack $ T.replace "% " "%25 " $ T.replace "_" " " $ -- `urlDecode`: a `String` library function -- OK: `urlDecode` is a `String` library function
+wikipediaURLToTitle u  = trimTitle $ cleanTitleHTML $ T.replace "#" " § " $ T.pack $ urlDecode $ T.unpack $ T.replace "% " "%25 " $ T.replace "_" " " $ -- `urlDecode`: a `String` library function -- OK: `urlDecode` is a `String` library function
                           delete "https://en.wikipedia.org/wiki/" u
 
 htmlDownloadAndParseTitle :: T.Text -> IO T.Text
@@ -61,13 +64,42 @@ htmlDownloadAndParseTitleClean u  = if not (isURL u) then error $ "Metadata.Titl
   then return "" -- no need to shell out to an LLM for cleaning if it is a known-bad title
   else do
         cleaned <- cleanTitleWithAI u title'
-        checkTitleForCache u $ cleanAbstractsHTML cleaned
+        checkTitleForCache u $ cleanTitleHTML cleaned
+
+-- Normalize the spacing & punctuation of a title to house style (`C.titleRewrites`).
+--
+-- Every path by which an automatic title can enter or stay in auto.gtx must pass through here: new titles by
+-- `Annotation.reformatTitle`, and already-cached ones by `GTX.rewriteLinkMetadata`. The latter matters because auto.gtx is a
+-- cache which is never re-scraped, so without it a new rule fixed only future titles & left all the old ones wrong forever.
+-- So this is kept pure, cheap (it runs on every cached title at every check), & idempotent.
+normalizeTitle :: T.Text -> T.Text
+normalizeTitle = fixedPoint (\t -> trimNbsp $ foldl' (\t' (before,after) -> sed before after t') (fixMojibake t) C.titleRewrites)
+
+-- Repair a title which is UTF-8 misdecoded as Latin-1 or Windows-1252: "childrenâ€™s" → "children’s". Our own downloader no
+-- longer does that (`download_title.py`), but some PDFs embed such a title in their metadata.
+-- This is safe because it applies only if *every* character is in the legacy encoding & the bytes are then valid UTF-8, which
+-- properly-decoded non-ASCII text essentially never is ("café" is not: a lone 0xE9 byte is invalid UTF-8).
+fixMojibake :: T.Text -> T.Text
+fixMojibake t
+  | T.all (\c -> c < '\x80' || c > '\xFF') t = t -- every UTF-8 lead byte (0xC2–0xF4) is misread as a Latin-1 character
+  | otherwise = case traverse toByte (T.unpack t) of -- OK: converting to bytes
+                  Nothing    -> t
+                  Just bytes -> either (const t) id $ decodeUtf8' $ B.pack bytes
+  where toByte c | c <= '\xFF' = Just $ fromIntegral $ ord c
+                 | otherwise   = lookup c windows1252
+        windows1252 = zip "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"
+                          [0x80,0x82,0x83,0x84,0x85,0x86,0x87,0x88,0x89,0x8A,0x8B,0x8C,0x8E,0x91,0x92,0x93,0x94,0x95,0x96,0x97,0x98,0x99,0x9A,0x9B,0x9C,0x9E,0x9F]
+
+-- `(input, expected, actual)` for every failing case, including any expected output which is not itself stable.
+normalizeTitleTest :: [(T.Text, T.Text, T.Text)]
+normalizeTitleTest = [ (i, o, r) | (i, o) <- cases, let r = normalizeTitle i, r /= o ]
+  where cases = C.titleRewriteTestCases ++ [ (o, o) | (_, o) <- C.titleRewriteTestCases ]
 
 -- A failed title is reported and discarded, not allowed to contaminate cached
 -- metadata/tooltips. Check again after the external cleaner and HTML rewrites.
--- HTML whitespace is allowed; C1 controls such as a misdecoded U+0092 are not.
+-- HTML whitespace is allowed; C1 controls such as a misdecoded U+0092, or the replacement character U+FFFD, are not.
 invalidTitleControls :: T.Text -> [Char]
-invalidTitleControls = nubOrd . filter (\c -> isControl c && c `notElem` ("\t\n\r\f" :: String)) . T.unpack -- OK: the offending characters, as a list
+invalidTitleControls = nubOrd . filter (\c -> c == '\xFFFD' || isControl c && c `notElem` ("\t\n\r\f" :: String)) . T.unpack -- OK: the offending characters, as a list
 
 checkTitleForCache :: T.Text -> T.Text -> IO T.Text
 checkTitleForCache = checkTitleForCacheWith printRed

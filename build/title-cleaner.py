@@ -45,6 +45,7 @@ First remove boilerplate sections such as site name, domain, author, newsletter,
 Fix initial lowercase letters in titles. (Full titlecasing is optional.)
 Always strip a trailing period (but keep “…”, “?”, “!”, or periods belonging to abbreviations like “U.S.”).
 Fix obvious typos and mojibake when the intended text is unambiguous.
+Otherwise keep the wording of the title exactly: do not paraphrase, abbreviate, or convert spelled-out numbers to digits (“Ten” stays “Ten”).
 Convert “x” between numbers to “×” (eg. “5x5” → “5×5”); convert hardwired Unicode subscripts/superscripts to <sub>/<sup>.
 Normalize separators between a title and a sub-section to “§”; normalize spaced hyphens or en-dashes used as title separators to em-dashes (“—”).
 Exception: literal search-query strings are reproduced verbatim, including straight quotes.
@@ -1042,6 +1043,30 @@ Notes from inside China’s AI labs
 - "https://sotazine.com/no-2/showrunners ‘’"
 ""
 - "https://coevcon.com/ ”"
+""
+- "https://www.youtube.com/watch?v=ngrp9_18rIE El Ten Eleven - “You Are Enough”" # a band name; spelled-out numbers are kept as-is
+El Ten Eleven—“You Are Enough”
+- "https://slatestarcodex.com/2014/10/20/in-the-future-everyone-will-be-famous-to-fifteen-people/ In The Future, Everyone Will Be Famous To Fifteen People | Slate Star Codex"
+In The Future, Everyone Will Be Famous To Fifteen People
+- "http://jpkoning.blogspot.com/2024/12/after-twelve-years-of-writing-about.html Moneyness: After twelve years of writing about bitcoin, here's how my thinking has changed" # blog name as a prefix
+After twelve years of writing about Bitcoin, here’s how my thinking has changed
+- "Equal spacing and expanding schedules in childrenâ€™s categorization and generalization" # mojibake: UTF-8 misread as Windows-1252
+Equal spacing and expanding schedules in children’s categorization and generalization
+- "Long-term efficacy and safety of modafinil (PROVIGILÂ®) for the treatment of excessive daytime sleepiness associated with narcolepsy"
+Long-term efficacy and safety of modafinil (PROVIGIL®) for the treatment of excessive daytime sleepiness associated with narcolepsy
+- "https://longbets.org/289/ The great contest of the 21st century ? the individual vs. society and the state ? will progress - Long Bets" # a ‘ ? ’ in mid-sentence is a dash lost to a bad encoding conversion
+The great contest of the 21<sup>st</sup> century—the individual vs. society and the state—will progress
+- "https://www.npr.org/2010/08/17/129112147/why-a-brush-with-death-triggers-the-slow-mo-effect Why A Brush With Death Triggers The Slow-Mo Effect : NPR" # ‘ : ’ may also set off a site name
+Why A Brush With Death Triggers The Slow-Mo Effect
+- "https://archive.org/details/homersbatrachomy00chapuoft Homer's Batrachomyomachia : hymns and epigrams" # or a subtitle
+Homer’s Batrachomyomachia: hymns and epigrams
+- "Arthur Robert Jensen memorial site – Dedicated to the memory and works of the great psychologist (1923 – 2012)" # a range keeps its en-dash, without spaces
+Arthur Robert Jensen memorial site—Dedicated to the memory and works of the great psychologist (1923–2012)
+- "https://lostpinesyaupontea.com/products/dark-roast-yaupon-tea 404 Not Found – Lost Pines Yaupon Tea" # an error message plus a site name is still only an error
+""
+- "https://tomodachi.de/html/archiv/funime/f27_kurz_1.html Seite nicht gefunden – Anime no Tomodachi e.V." # errors in other languages
+""
+- "https://web.stanford.edu/dept/SUSE/SEAL/Reports_Papers/YuanEtal_WorkingMemory.pdf Access forbidden : Stanford University"
 ""
 
 """

@@ -1,8 +1,11 @@
 module Main (main) where
 
 import Control.Monad (forM_, unless)
-import qualified Data.Text as T (pack, unpack)
-import qualified Utils (wrapInlineHTMLInParagraph)
+import qualified Data.Map.Strict as M (empty)
+import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
+import Text.Pandoc (nullMeta, runPure, writeHtml5String, Block(RawBlock), Format(Format), Pandoc(Pandoc))
+import LinkMetadata (generateAnnotationTransclusionBlock)
+import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error ("AnnotationBlockTest: " ++ label)
@@ -11,8 +14,21 @@ assert label result = unless result $ error ("AnnotationBlockTest: " ++ label)
 wrapInlineHTMLInParagraph :: String -> String
 wrapInlineHTMLInParagraph = T.unpack . Utils.wrapInlineHTMLInParagraph . T.pack
 
+render :: [Block] -> T.Text
+render = either (error . show) id . runPure . writeHtml5String Utils.safeHtmlWriterOptions . Utils.parseRawAllClean . Pandoc nullMeta
+
 main :: IO ()
 main = do
+  -- An untitled link displays its URL through a raw HTML inline, so it must be escaped by us:
+  let untitled = render $ generateAnnotationTransclusionBlock M.empty (T.pack "https://example.com/?v=foo&t=1s", (mempty,mempty,mempty,mempty,[],[],mempty))
+  assert "URL used as a title is HTML-escaped" (T.pack "<code>https://example.com/?v=foo&amp;t=1s</code>" `T.isInfixOf` untitled)
+  -- Highlighted code which has already been through Pandoc must not accumulate wrappers with duplicate IDs:
+  let code  = "<pre class=\"sourceCode haskell\"><code class=\"sourceCode haskell\">x = 1</code></pre>"
+      wrap  = \attr html -> "<div class=\"sourceCode\"" ++ attr ++ ">" ++ html ++ "</div>"
+      codeHTML = render . (:[]) . RawBlock (Format (T.pack "html")) . T.pack
+  forM_ [code, wrap "" code, wrap " id=\"cb1\"" code, wrap "" (wrap " id=\"cb1\"" code)] $ \html ->
+    assert ("code block gets exactly 1 'cb1' ID: " ++ html) (T.count (T.pack "id=\"cb1\"") (codeHTML html) == 1)
+  assert "code block wrapper with a hand-written ID is kept" (T.pack "id=\"cb-custom\"" `T.isInfixOf` codeHTML (wrap " id=\"cb-custom\"" code))
   let inlineCases =
         [ "Bare text &amp; entities."
         , "<em>Emphasis.</em> A <a href=\"/source\">link</a>."

@@ -14,7 +14,7 @@ import Text.Regex.TDFA ((=~))
 import Annotation.PDF (pdf)
 import Image (imageMagickDimensionsInt, imageInversionClasses, thumbnailFilePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
-import Metadata.Format (checkURL, cleanAbstractsHTML, sectionAnonymousRegex, footnoteRegex)
+import Metadata.Format (checkURL, cleanTitleHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
 import Utils (pathDirectory, runShell, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, replaceMany, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
@@ -91,9 +91,9 @@ gwernWith fetch md p
                  _ -> do
                         when (Char8.length bs > 100000000) $ error $ "Annotation.Gwernnet.gwern: downloaded a file >100,000,000 characters in length? This probably shouldn’t’ve happened (maybe a new filetype needs to be excluded?). File was: " ++ show p'
                         let b = outputText bs
-                        let f = parseTags b
+                        let f = unwrapFigures $ parseTags b
                         let metas = filter (isTagOpenName "meta") f
-                        let title = cleanAbstractsHTML $ T.concat $ map safeTitle metas
+                        let title = cleanTitleHTML $ T.concat $ map safeTitle metas
                         let date = let dateTmp = T.concat $ map safeDateIssued metas
                                        in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then "" else dateTmp
                         -- GTX field 5 intentionally tracks page modification, not annotation addition, for Gwern.net pages.
@@ -191,9 +191,7 @@ gwernAbstract _ p' description toc f =
         -- Examples of this are appendices like /Timing#reverse-salients, which have not been split out to a standalone page, but also have their own abstract which is more relevant than the top-level abstract of /Timing.
                 else let
                          beginning = dropWhile (dropToID anchor) $ dropWhile dropToBody f
-                         -- complicated titles like `## Loehlin & Nichols 1976: _A Study of 850 Sets of Twins_` won't be just a single TagText, so grab everything inside the <a></a>:
-                         title = renderTags $ takeWhile dropToLinkEnd $ dropWhile dropToText $ drop 1 $ dropWhile dropToLink beginning
-                         titleClean = trim $ sed "<span>(.*)</span>" "\\1" $ replaceMany [("\n", " "), ("<span class=\"smallcaps\">",""), ("<span class=\"link-auto-first\">","")] title
+                         titleClean = sectionTitle anchor beginning
                          abstractRaw = takeWhile takeToAbstract $ dropWhile dropToAbstract $ takeWhile dropToSectionEnd $ drop 1 beginning
                          restofpageAbstract = delete "<p><span class=\"print-mode-not reader-mode-not\"><strong>Note</strong>: to hide apparatus like the links, you can use reader-mode (<span class=\"reader-mode-selector-inline\"><!-- non-empty span placeholder --></span>).</div></p>" $
                                               trim $ renderTags $ filter filterAbstract abstractRaw
@@ -213,7 +211,48 @@ gwernAbstract _ p' description toc f =
        if "scrape-abstract-not" `T.isInfixOf` renderTags abstrctRw then (t,"") else
          (t,abstrct'''') -- if shortAllowed then (t,abstrct'''') else (t,abstrct'''')
 
-dropToAbstract, takeToAbstract, filterAbstract, dropToBody, dropToSectionEnd, dropToLink, dropToLinkEnd, dropToText :: Tag T.Text -> Bool
+-- Our compiled pages wrap a figure's image & caption in paragraphs, `<figure><p><img></p><figcaption><p>Foo</p></figcaption></figure>`,
+-- but annotations do not (& `sync.sh` lints for it), so we convert them when scraping our pages. A caption of several paragraphs is left alone.
+unwrapFigures :: [Tag T.Text] -> [Tag T.Text]
+unwrapFigures (TagOpen "p" [] : img@(TagOpen "img" _) : TagClose "p" : ts) = img : unwrapFigures ts
+unwrapFigures (caption@(TagOpen "figcaption" _) : TagOpen "p" [] : ts)
+  | (contents, TagClose "p" : ts'@(TagClose "figcaption" : _)) <- break (== TagClose "p") ts = caption : contents ++ unwrapFigures ts'
+unwrapFigures (t : ts) = t : unwrapFigures ts
+unwrapFigures [] = []
+
+-- The title (inline HTML) of the section with a given ID, from the page's tags starting at the element with that ID: the contents
+-- of the self-link which every heading has, `<section id="foo"><h1><a href="#foo">_Foo_ Bar</a></h1>`.
+--
+-- An anchor need not be a section: it may be a `<span id="foo">` in the middle of a paragraph, which has no title, so the
+-- result is then "". (We used to take whatever link came next after the anchor, which labeled such annotations with unrelated
+-- text like 'Radiance: A Novel § 75</sup>', from a footnote link.) The contents are kept whole, aside from removing
+-- presentational spans *with* their closing tags: skipping to the first text dropped any tag which opened the heading but not
+-- its closing tag, eg. "`srcset` Mobile Optimization" → 'srcset</code> Mobile Optimization'.
+sectionTitle :: T.Text -> [Tag T.Text] -> T.Text
+sectionTitle anchor = go
+  where go (TagOpen h as : rest)
+          | h `elem` ["h1", "h2", "h3", "h4", "h5", "h6"] || (h == "p" && lookup "class" as == Just "heading") -- (there is no <h7>, so deeper headings are paragraphs)
+          , (TagOpen _ attrs : link) <- dropWhile (not . isTagOpenName "a") $ takeWhile (/= TagClose h) rest
+          , lookup "href" attrs == Just ("#" <> anchor)
+              = T.unwords $ T.words $ renderTags $ unspan [] $ dropDateSubscripts $ takeWhile (/= TagClose "a") link
+        go (_ : rest) = go rest
+        go []         = ""
+        -- A page shows dates with the years elapsed, as of that compile: `1976<sub><span title="1976 was 50 years ago.">50ya</span></sub>`.
+        -- That must not be stored in a permanent title, where it would be wrong by next year.
+        dropDateSubscripts :: [Tag T.Text] -> [Tag T.Text]
+        dropDateSubscripts (TagOpen "sub" _ : TagOpen "span" attrs : ts)
+          | maybe False (" ago." `T.isSuffixOf`) (lookup "title" attrs) = dropDateSubscripts $ drop 1 $ dropWhile (/= TagClose "sub") ts
+        dropDateSubscripts (t : ts) = t : dropDateSubscripts ts
+        dropDateSubscripts [] = []
+        -- the stack records, for each open span, whether it was kept:
+        unspan :: [Bool] -> [Tag T.Text] -> [Tag T.Text]
+        unspan stack (t@(TagOpen "span" attrs) : ts) = let kept = maybe (not $ null attrs) (`notElem` ["smallcaps", "link-auto-first", "date-range"]) (lookup "class" attrs)
+                                                       in [t | kept] ++ unspan (kept:stack) ts
+        unspan (kept:stack) (t@(TagClose "span") : ts) = [t | kept] ++ unspan stack ts
+        unspan stack (t : ts) = t : unspan stack ts
+        unspan _ [] = []
+
+dropToAbstract, takeToAbstract, filterAbstract, dropToBody, dropToSectionEnd :: Tag T.Text -> Bool
 dropToClass, dropToID :: T.Text -> Tag T.Text -> Bool
 dropToClass    i (TagOpen "div" attrs) = case lookup "class" attrs of
                                              Nothing -> True
@@ -236,14 +275,6 @@ dropToBody _ = True
 dropToSectionEnd (TagClose "section") = False
 dropToSectionEnd (TagOpen "section" _) = False -- sections are recursively nested, and we want just the *current* section, not all the nested subsections as well!
 dropToSectionEnd _ = True
-dropToLink (TagOpen "a" _) = False
-dropToLink _ = True
-dropToLinkEnd (TagClose "a") = False
-dropToLinkEnd _ = True
-dropToText (TagText _) = False
-dropToText (TagOpen "em" _) = False
-dropToText (TagClose "em") = False
-dropToText _ = True
 
 -- gwernTOC :: Bool -> Bool -> String -> [Tag String] -> String
 -- gwernTOC footnotesP indexP p' f =

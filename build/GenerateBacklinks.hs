@@ -193,6 +193,11 @@ generate full = do
         pure $ Just (f, edges)
       else pure Nothing
 
+-- FIXME: for very long URLs, the name written here is not the name which is read. We append '.html' & *then* truncate the whole path to 274 characters,
+-- which can cut off some or all of the '.html'; `LinkBacklink.getXLink` truncates the encoded URL to 246 characters & *then* appends '.html'.
+-- So `getBackLinkCheck` never finds those fragments, and the page silently has no backlinks. (Symptom: files in `metadata/annotation/backlink/` named '*.htm', '*.h', or without any extension.)
+-- A fix must change, together: `writeOutCallers` (below), `backlinkNames`, the expected names in `test/test_generate_backlinks_cli.py`,
+-- and the `href` in `getXLink` (which is not truncated at all, and so would 404 once the fragment is found); then delete the old misnamed files.
 backlinkNames :: T.Text -> [FilePath]
 backlinkNames key =
   [ fst $ getBackLink key

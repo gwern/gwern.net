@@ -3,13 +3,14 @@ module Config.Metadata.Title where
 
 import qualified Data.Text as T (Text)
 
+import Unique (isUniqueKeys)
 import Utils (setLike)
 
 separators :: [Char] -- a set of characters, not a string
 separators = "—·|"
 
 badStringPatterns, badStrings :: [T.Text]
-badStringPatterns = setLike ["Redirecting to ", "404 ", "Page Unavailable", "Page not found", "Page Not Found", "CAPTCHA", "s shortform feed", "Item not found"]
+badStringPatterns = setLike ["Redirecting to ", "404 ", "Page Unavailable", "Page not found", "Page Not Found", "CAPTCHA", "s shortform feed", "Item not found", "Access forbidden", "nicht gefunden", "Pagina non trovata", "User not found", "- Not Found", "Page unavailable"]
 
 -- Testing: unique keys
 stringReplace :: [(T.Text,T.Text)]
@@ -19,6 +20,52 @@ stringReplace = setLike [("  ", " ")
                 , ("Â ", " ")
                 , (" â\200\224 ", "—")
                 , ("\128\200\231", "’")]
+
+-- House-style spacing & punctuation of *titles*, applied (in list order) by `Metadata.Title.normalizeTitle` to every newly
+-- scraped title, and again to every title cached in auto.gtx by `GTX.rewriteLinkMetadata`.
+-- These are for titles only: in an *abstract*, a spaced hyphen or en-dash is often a minus sign or a range.
+-- Testing: unique keys; `titleRewriteTestCases`
+titleRewrites :: [(T.Text,T.Text)]
+titleRewrites = isUniqueKeys [
+                  ("([0-9]|[0-9] BC|[0-9] AD) +[–-] +([0-9])", "\\1–\\2") -- ranges: "(1923 – 2012)"; must precede the next rule
+                , ("[ \160]+[–—-][ \160]+", "—") -- "Title – Site", "Title - Subtitle"
+                , ("[ \160]+: +", ": ")   -- "The Creative Process : A Symposium"
+                , (" +([,;]) +", "\\1 ")
+                , ("\\. \\. \\.", "…")
+                -- a ' ? ' before a lowercase word is not a question, but a dash which the website itself has lost to a bad
+                -- character encoding conversion: "the 21st century ? the individual versus society"
+                , ("([[:alnum:]>]) \\? ([a-z])", "\\1—\\2")
+                , ("([[:alnum:]>’”)]) \\?( |$)", "\\1?\\2") -- French-style spacing: "Not Much More Than g ?"
+                , (" et al\\.( |$)", " et al\\1")
+                ]
+
+titleRewriteTestCases :: [(T.Text,T.Text)]
+titleRewriteTestCases = setLike [
+    ("Ancient And Modern Imperialism : The Earl Of Cromer", "Ancient And Modern Imperialism: The Earl Of Cromer")
+  , ("EC2 High Memory Update – New 18 TB and 24 TB Instances", "EC2 High Memory Update—New 18 TB and 24 TB Instances")
+  , ("Artificial Intelligence - Part II", "Artificial Intelligence—Part II")
+  , ("Foo - Bar – Baz : Quux", "Foo—Bar—Baz: Quux")
+  , ("memorial site (1923 – 2012)", "memorial site (1923–2012)")
+  , ("How Interest Rates Were Set, 2500 BC – 1000 AD", "How Interest Rates Were Set, 2500 BC–1000 AD")
+  , ("the 21<sup>st</sup> century ? the individual versus society", "the 21<sup>st</sup> century—the individual versus society")
+  , ("Not Much More Than <em>g</em> ? An Examination", "Not Much More Than <em>g</em>? An Examination")
+  , ("creating life. . . It is a dream", "creating life… It is a dream")
+  , ("Kurzban et al. on opportunity cost", "Kurzban et al on opportunity cost")
+  , ("Reinterpretation of Jaeggi et al.", "Reinterpretation of Jaeggi et al")
+  -- misdecoded UTF-8:
+  , ("schedules in childrenâ€™s categorization", "schedules in children’s categorization")
+  , ("ä¹± -Ran", "乱 -Ran")
+  , ("Double Dynamo \226\128\147 Official Trailer", "Double Dynamo—Official Trailer")
+  -- must not change:
+  , ("Café Müller: £5–10, 2×2, Ægypt", "Café Müller: £5–10, 2×2, Ægypt")
+  , ("夏への扉", "夏への扉")
+  , ("Chess annotation symbols § ?! (Dubious move)", "Chess annotation symbols § ?! (Dubious move)")
+  , ("02003-??? (? years): DNA Emulation", "02003-??? (? years): DNA Emulation")
+  , ("‘Do Robots Increase Wealth Dispersion?’, Gomes et\160al\160\&2023", "‘Do Robots Increase Wealth Dispersion?’, Gomes et\160al\160\&2023")
+  , ("Laura J. Bierut, M.D.", "Laura J. Bierut, M.D.")
+  , ("GPT-3: 1821–1880, 10:30", "GPT-3: 1821–1880, 10:30")
+  , ("The <code>sort --key</code> Trick", "The <code>sort --key</code> Trick")
+  ]
 
 -- Testing: unique list; we do not bother unit-testing these because they are often used as few-shot examples
 -- in `/static/build/title-cleaner.py` instead, and shouldn't matter much.

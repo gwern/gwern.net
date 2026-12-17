@@ -193,6 +193,18 @@ _upload() {
     FILENAME="$filename"
     return 0
   }
+
+  # Temporary uploads keep whatever name the browser/OS/app gave them (eg. 'ChatGPT Image Sep 25, 2026, 03_27_09 PM (2).png'),
+  # so replace whitespace & punctuation with hyphens to get a filename/URL that needs no escaping; non-Latin letters are preserved:
+  if (( $# == 1 )) || [[ "$2" == "" ]]; then
+      SANITIZED="$(basename -- "$FILENAME" | perl -CSD -pe 'chomp; s/[^\p{L}\p{M}\p{N}_.~-]+/-/g; s/--+/-/g; s/-+(?=\.)//g; s/^-+|-+$//g')"
+      if [[ "$SANITIZED" != "$(basename -- "$FILENAME")" ]]; then
+          SANITIZED="$(dirname -- "$FILENAME")/$SANITIZED"
+          if [[ -e "$SANITIZED" ]]; then red "Error: refusing to overwrite existing '$SANITIZED' while sanitizing '$FILENAME'."; return 7; fi
+          mv -- "$FILENAME" "$SANITIZED"
+          FILENAME="$SANITIZED"
+      fi
+  fi
   rename_file "$FILENAME"
 
   BROWSER=""
@@ -277,6 +289,7 @@ _upload() {
                   cd ~/wiki/ || return 9
                   chmod a+r "$TARGET"
                   if [[ "$TARGET" =~ \.pdf$ ]]; then
+                      ~/wiki/static/build/pdf-metadata-checker.py --fix "$TARGET" || red "Warning: '$TARGET' has misencoded metadata, which must be fixed by hand (eg. \`e -Title='…' '$TARGET'\`)." # before anything reads the metadata
                       METADATA=$(crossref "$TARGET") && echo "$METADATA" & # background for speed, but print it out mostly-atomically to avoid being mangled & impeding copy-paste of the annotation metadata
                       # run ocrmypdf to try to shrink the PDF w/JBIG2, convert it to PDF/A format for archival longevity, and otherwise generally ensure its validity; we modify the PDF only if it saves X% size to avoid excessive churn from trivial improvements like 1% file size savings (or even getting *larger*!).
                       compressPDF "$TARGET" || red "Warning: \`compressPDF\` failed on '$TARGET' (exit $?); uploading it uncompressed." # sometimes valid PDFs error out in `ocrmypdf` and yield a size of 0, so this is non-fatal; corrupt PDFs were already rejected by `check_pdf`

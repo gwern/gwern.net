@@ -756,6 +756,10 @@ wasAnnotated x = error $ "LinkMetadata.wasAnnotated: tried to get annotation sta
 isAnnotatedInline :: Inline -> Bool
 isAnnotatedInline x = any (`hasClass` x) C.positiveAnnotationClasses
 
+-- Untitled links display their URL instead. This becomes a *raw* HTML inline, which Pandoc will not escape for us, so query-strings like `?v=foo&t=1s` must be escaped here.
+urlAsTitleHTML :: Path -> T.Text
+urlAsTitleHTML u = "<code>" <> T.replace ">" "&gt;" (T.replace "<" "&lt;" (T.replace "&" "&amp;" u)) <> "</code>"
+
 -- (`blp`, `slp` & `lb` are the URLs of the backlinks, similar-links & link-bibliography fragments; "" if there is none)
 generateAnnotationBlock :: Metadata -> ArchiveMetadata -> SizeDB -> (Path, Maybe MetadataItem) -> Path -> Path -> Path -> [Block]
 generateAnnotationBlock md am sdb (f, ann) blp slp lb =
@@ -764,7 +768,7 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
      -- Just ("",   _,_,_,_,_,_)  -> nonAnnotatedLink
      -- Just (_,    _,_,_,_,_,"") -> nonAnnotatedLink
      Just x@(tle,aut,dt,_,kvs,ts,abst) ->
-       let tle' = if T.null tle then "<code>" <> f <> "</code>" else Typography.titleWrap tle
+       let tle' = if T.null tle then urlAsTitleHTML f else Typography.titleWrap tle
            lid  = generateID md f aut dt
            lid' = if lid/="" then "annotation-" `T.append` lid else
                      error ("LinkMetadata.generateAnnotationBlock: `generateID` failed to yield a non-empty ID on a link. Input was: " ++ show x)
@@ -824,7 +828,7 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
 -- generate an 'annotation block' except we leave the actual heavy-lifting of 'generating the annotation' to transclude.js, which will pull the popups annotation instead dynamically/lazily at runtime. As such, this is a simplified version of `generateAnnotationBlock`.
 generateAnnotationTransclusionBlock :: ArchiveMetadata -> (Path, MetadataItem) -> [Block]
 generateAnnotationTransclusionBlock am (f, x@(tle,_,_,_,_,_,_)) =
-                                let tle' = if T.null tle then "<code>" <> f <> "</code>" else tle
+                                let tle' = if T.null tle then urlAsTitleHTML f else tle
                                     -- NOTE: we set this on special-case links like Twitter links anyway, even if they technically do not have 'an annotation'; the JS will handle `.include-annotation` correctly anyway
                                     link = linkIcon $ addRecentlyChanged x $ addHasAnnotation x $ Link ("", ["id-not", "include-annotation"], [])
                                       [RawInline (Format "html") tle'] (f,"")

@@ -15,10 +15,10 @@ import Annotation.PDF (pdf)
 import Annotation.OpenReview (openreview)
 import Annotation.Arxiv (arxiv)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
-import Metadata.Format as MF (linkCanonicalize, cleanAbstractsHTML)
+import Metadata.Format as MF (linkCanonicalize, cleanTitleHTML)
 import Metadata.Date (guessDateFromString, isDate)
 import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint)
-import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean)
+import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean, normalizeTitle, checkTitleForCache, fixMojibake)
 import Typography (typesetHtmlFieldPermanent)
 import Utils (runShell, tshowPretty, anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
 import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
@@ -39,9 +39,10 @@ linkDispatcher md (Link _ _ (l, tooltip)) =
 
     case mi of
       -- apply global per-field rewrites here
-      Right (l'',(title,author,dateRaw,dc,kvs,tags,abstract)) ->
-        do date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title <> " : " <> l'')
-           title' <- reformatTitle title
+      Right (l'',(title,authorRaw,dateRaw,dc,kvs,tags,abstract)) ->
+        do let author = fixMojibake authorRaw
+           date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title <> " : " <> l'')
+           title' <- checkTitleForCache l'' =<< reformatTitle title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
            print $ "guessAuthorDateFromPath : " ++ show (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
            authorsUnknownPrint author
            return $ Right $ guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
@@ -55,11 +56,11 @@ linkDispatcher md (Link _ _ (l, tooltip)) =
       Left Temporary -> return mi
 linkDispatcher _ x = error ("Annotation.linkDispatcher passed a non-Link Inline element: " ++ show x)
 
--- NOTE: we cannot simply put this in `typesetHtmlField`/`MF.cleanAbstractsHTML` because while a space-separated hyphen in a *title* is almost always an em-dash, in an *abstract*, it often is meant to be an en-dash or a minus sign instead. So if we want to clean those up across all titles, we have to confine it to title fields only.
+-- NOTE: we cannot simply put this in `typesetHtmlField`/`MF.cleanTitleHTML` because while a space-separated hyphen in a *title* is almost always an em-dash, in an *abstract*, it often is meant to be an en-dash or a minus sign instead. So if we want to clean those up across all titles, we have to confine it to title fields only.
 reformatTitle :: T.Text -> IO T.Text
 reformatTitle t = do
   t' <- processItalicizer t
-  return $ typesetHtmlFieldPermanent True . MF.cleanAbstractsHTML . T.replace " – " "—" . T.replace " - " "—" $ t'
+  return $ normalizeTitle . typesetHtmlFieldPermanent True . MF.cleanTitleHTML . normalizeTitle $ t' -- (again at the end, so that what is cached is always already in normal form)
 
 linkDispatcherURL :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 linkDispatcherURL md l

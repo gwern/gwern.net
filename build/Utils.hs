@@ -2,7 +2,7 @@
 module Utils where
 
 import Control.Monad (when, forM, foldM)
-import Data.Char (isSpace, toLower)
+import Data.Char (isDigit, isSpace, toLower)
 import Data.List (foldl', group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Data (Data, gmapT, cast)
 import Data.Maybe (fromMaybe, isJust)
@@ -38,7 +38,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
 import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtension, Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists),
-                    writerColumns, writePlain, Block(Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
+                    writerColumns, writePlain, Block(CodeBlock, Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
 import Count (Count, chunksOfCount, countValue, positiveSetting, queryLimit)
@@ -283,9 +283,21 @@ topDownBlocks f = go
         isText x = isJust (cast x :: Maybe T.Text)
 
 parseRawAllClean :: Pandoc -> Pandoc
-parseRawAllClean = topDownBlocks cleanUpDivsEmpty .
+parseRawAllClean = walk unwrapSourceCodeDiv .
+                   topDownBlocks cleanUpDivsEmpty .
                    walk cleanUpSpans .
                    walk (parseRawBlock nullAttr)
+
+-- Pandoc writes a highlighted code block as `<div class="sourceCode"><pre>…`, but reads that wrapper back as an ordinary Div around a CodeBlock;
+-- so each HTML → AST → HTML round-trip nests it in another wrapper, with a duplicate 'cb1' ID. Drop the redundant wrapper (the writer will add it back);
+-- but keep wrappers with a hand-written ID, as those may be link targets. (`walk` is bottom-up, so nested wrappers collapse too.)
+unwrapSourceCodeDiv :: Block -> Block
+unwrapSourceCodeDiv (Div (ident, ["sourceCode"], []) [code@CodeBlock{}])
+  | T.null ident || automatic = code
+  where automatic = case T.stripPrefix "cb" ident of
+                      Just n  -> not (T.null n) && T.all isDigit n
+                      Nothing -> False
+unwrapSourceCodeDiv x = x
 
 -- parse raw blocks and inlines too
 parseRawAllCleanAndInline :: Pandoc -> Pandoc

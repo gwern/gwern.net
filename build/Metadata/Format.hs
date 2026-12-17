@@ -121,6 +121,14 @@ cleanAbstractsHTMLTest = testInfixRewriteLoops C.htmlRewriteFixed cleanAbstracts
 cleanAbstractsHTML :: T.Text -> T.Text
 cleanAbstractsHTML = cleanAbstractsHTMLWith C.htmlRewriteRegexpBefore C.htmlRewriteFixed C.htmlRewriteRegexpAfter C.htmlAutolinkRegexps
 
+-- The same for titles, without the rules which alter wording or add links: see `C.htmlRewriteFixedTitle`. Every scraper must
+-- use this for titles, as `cleanAbstractsHTML` damages them irreversibly.
+cleanTitleHTML :: T.Text -> T.Text
+cleanTitleHTML = cleanAbstractsHTMLWith C.htmlRewriteRegexpBefore C.htmlRewriteFixedTitle C.htmlRewriteRegexpAfter []
+
+cleanTitleHTMLTest :: [(T.Text,T.Text,T.Text)]
+cleanTitleHTMLTest = [ (i, o, r) | (i, o) <- C.titleHTMLTestCases, let r = cleanTitleHTML i, r /= o ]
+
 -- The pipeline, parameterized by its 4 rule lists (before-regexps, fixed strings, after-regexps, autolink regexps), so that
 -- `Test.rewriteListsUnordered` can check that reordering any one of them does not change the results.
 cleanAbstractsHTMLWith :: [(T.Text,T.Text)] -> [(T.Text,T.Text)] -> [(T.Text,T.Text)] -> [(T.Text,T.Text)] -> T.Text -> T.Text

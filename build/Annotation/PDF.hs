@@ -11,7 +11,7 @@ import qualified Data.ByteString.Lazy as BL (length, concat)
 import qualified Data.Text as T (pack, head, length, null, tail, takeWhile, unpack, Text, replace)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
-import Metadata.Format (cleanAbstractsHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
+import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
 import Metadata.Author (cleanAuthors)
 import Paragraph (processParagraphizer)
 import Utils (runShell, errorT, tshow, outputText, printGreen, printRed, trim)
@@ -33,7 +33,7 @@ pdf md p = do C.cd
               (_,_,mbDoi)    <- runShellCommand "./" Nothing "exiftool" ["-printFormat", "$DOI",     "-DOI", p']
               if BL.length (BL.concat [mbTitle,mbAuthor,mbDate,mbDoi]) > 0 then
                 do printGreen (tshow [mbTitle,mbCreator,mbAuthor,mbDate,mbDoi])
-                   let titleBase = filterMeta (trimTitle $ cleanAbstractsHTML $ outputText mbTitle)
+                   let titleBase = filterMeta (trimTitle $ cleanTitleHTML $ outputText mbTitle)
                    let title = titleBase <> (if T.null pageNumber' || T.null titleBase then "" else " § pg" <> pageNumber')
                    let edoi = trim $ outputText mbDoi
                    let edoi' = if T.null edoi then "" else processDOI edoi

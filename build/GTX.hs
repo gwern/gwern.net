@@ -125,6 +125,7 @@ import Metadata.Edit (parseNakedKV)
 import Metadata.URLKey (invalidGTXKey)
 import ShowParser (parseAll, list, pair, string)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
+import Metadata.Title (normalizeTitle)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
 import Utils (errorT, tshowPretty, tshow, sed, trimNbsp, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
 import LinkID (isValidID)
@@ -284,7 +285,7 @@ doiOrIDorKV mi s
          then kvs
          else error $ "GTX.doiOrIDorKV: invalid ID in key-value list: " ++ show invalidIDs ++ " : " ++ show mi
 
--- Clean the auto.gtx cache by sorting/deduplicating; not a merger for curated GTX records (see format documentation above).
+-- Clean the auto.gtx cache by sorting/deduplicating & re-normalizing titles (so that new title rules reach old entries); not a merger for curated GTX records (see format documentation above).
 rewriteLinkMetadata :: MetadataList -> MetadataList -> FilePath -> IO ()
 rewriteLinkMetadata half full gtx
   = do old <- readGTXFast gtx
@@ -296,7 +297,7 @@ rewriteLinkMetadata half full gtx
        let betterURLs = S.fromList (halfURLs ++ fullURLs)
        let old' = filter (\(p,_) -> p `S.notMember` betterURLs) old
        let new = M.fromList old' :: Metadata -- NOTE: constructing a Map data structure automatically sorts/dedupes
-       let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a,(b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
+       let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a,(normalizeTitle b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
                      M.toList new
        writeGTX gtx newGTX
 

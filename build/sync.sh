@@ -1367,23 +1367,24 @@ cleanClasses () {
     λ(){ gfc -e 'en.m.wikipedia.org' -- ./metadata/me.gtx ./metadata/full.gtx; }
     wrap λ "Check possible syntax errors in full.gtx GTX metadata database (fixed-string matches)." &
 
-    λ(){ gec -e '^- - /docs/.*' -e '^  -  ' -e "\. '$" -e '[a-zA-Z]\.[0-9]+ [A-Z]' \
+    λ(){ gec -e '^- - /docs/.*' -e '^  -  ' -e "\. '$" -e '([a-z][a-z]|[A-Z][A-Z])\.[0-9]+ [A-Z]' \
             -e 'href="[a-ce-gi-ln-zA-Z]' -e '>\.\.[a-zA-Z]' -e '\]\([0-9]' \
             -e '[⁰ⁱ⁴⁵⁶⁷⁸⁹⁻⁼⁽⁾ⁿ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₔₕₖₗₘₙₚₛₜ]' -e '<p>Table [0-9]' -e '<p>Figure [0-9]' \
-            -e '</[a-z][a-z]+\?' -e 'via.*ihub' -e " '$" -e "’’" -e '</[0-9]+' \
+            -e '</[a-z][a-z]+\?' -e 'via.*ihub' -e " '$" -e "‘‘[^’]*’’" -e "’’ [a-z]" -e '</[0-9]+' \
             -e ' - 20[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' -e '#googl$' -e "#googl$'" -e 'gwtag' -e ' <p><strong>[A-Z][A-Z][A-Z]+</strong>' \
-            -e '&org=.*&org=' -e '[0-9]⁄[0-9]\.[0-9]' -e '[0-9]\.[0-9]⁄[0-9]' -e '\[[Kk]eywords\?: ' \
+            -e '&org=[^"<> ]*&org=' -e '[0-9]⁄[0-9]\.[0-9]' -e '[0-9]\.[0-9]⁄[0-9]' -e '\[[Kk]eywords\?: ' \
             -e ' 19[0-9][0-9]–[1-9][0-9]–[0-9][0-9]' -e ' 20[0-9][0-9]–[1-9][0-9]–[0-9][0-9]' -e "''.*''" \
             `# match both single & double-quotation versions of erroneous inflation-adjusters like "<a href='$2022'>148,749</a>":` \
             -e '<a href=.\$[12][0-9][0-9][0-9].>[0-9a-zA-Z,.-]' -e '<ul>[ a-zA-Z][ a-zA-Z]' \
             -e '<a href="\$[12][0-9][0-9][0-9]">\$<su[bp]>.*</a>' \
-            -e '[12][0-9][0-9][0-9]–[01][0-9]–[0-3][0-9]' -e '[12][0-9][0-9][0-9]–[01][0-9]-[0-3][0-9]' -e '[12][0-9][0-9][0-9]-[01][0-9]–[0-3][0-9]' \
+            -e '[12][0-9][0-9][0-9]–[01][0-9]–[0-3][0-9]' -e '[12][0-9][0-9][0-9]–[01][0-9]-[0-3][0-9]' -e '[12][0-9][0-9][0-9]-[01][0-9]–[0-3][0-9]([^0-9]|$)' \
             -e '[12][0-9][0-9][0-9]—[01][0-9]—[0-3][0-9]' -e '[12][0-9][0-9][0-9]—[01][0-9]-[0-3][0-9]' -e '[12][0-9][0-9][0-9]-[01][0-9]—[0-3][0-9]' \
-            -e '[12][0-9][0-9][0-9]—[12][0-9][0-9][0-9]' -e '[\[( ~#"][12][0-9][0-9][0-9]-[12][0-9][0-9][0-9]' \
+            -e '[12][0-9][0-9][0-9]—[12][0-9][0-9][0-9]' -e '[\[ ~"][12][0-9][0-9][0-9]-[12][0-9][0-9][0-9]' -e '(^|[^_])\([12][0-9][0-9][0-9]-[12][0-9][0-9][0-9]' \
             -e ' -\$[1-9][0-9]+' -e ' -\$[1-9][0-9][0-9]' -e ' -\$[1-9][0-9][0-9]+' -e ' \$[0-9][0-9][0-9][0-9]' -e ' \$[0-9][0-9][0-9][0-9][0-9]' -e ' \$[1-9][0-9][0-9][0-9]' -e '[^=]\$[1-9][0-9][0-9][0-9][^)>kmg"]' -e '\$[0-9][0-9][0-9][0-9][0-9]' -e '\[\$[12][0-9][0-9][0-9]' \
             -e '[12][0-9][0-9][0-9]-[012][0-9]-[12][0-9][0-9][0-9]-[012][0-9]' -e '[0-9][0-9]−[0-9][0-9]' \
             -e '<p>\.\.[A-Z]' -e '^p>' -e '^hr>' -e '^ol>' -e '^ul>' -e '^li>' -e '^figure>' -e '^code>' -e '^blockquote>' -e '^div>' \
-            -e '^div class=.*>' -e '\. [A-Z]</p>' -e '[a-z]+\?s ' -- ./metadata/*.gtx;
+            -e '^div class=.*>' -e '\. [A-Z]</p>' -e '[a-z]+\?s ' -- ./metadata/*.gtx | \
+             gfv -e 'X’ tag' -e 'ldest Possible Food: 20' -e 'ldest possible food: 20' -e 'Psycho-Pass: Sinners of the System';
          ge -e ' I[0-9][0-9][0-9]' -e '</span> <[A-Z]' -- ./metadata/*.gtx | gfv ' I432'; }
     wrap λ "Check possible syntax errors in GTX metadata database (regexp matches)." &
 
@@ -1393,7 +1394,8 @@ cleanClasses () {
             -e '</i></i>' -e '<i><i>' -e 'font-style:italic' -e '<p><p>' -e '</p></p>' -e 'fnref' \
             -e '<figure class="invertible">' -e '</a<' -e 'href="%5Bhttps' -e '<jats:inline-graphic' \
             -e '<figure-inline' -e '<small></small>' -e '<inline-formula' -e '<inline-graphic' -e '<ahref=' \
-            -e '](/' -e '-, ' -e '<abstract abstract-type="' -e '- pdftk' -e 'thumb|' -e ' <span>' -e "''''" -e '<em>𝒪' -- ./metadata/*.gtx | gfv -e 'righto.com/2025/01/'; }
+            -e '](/' -e '<abstract abstract-type="' -e '- pdftk' -e 'thumb|' -e ' <span>' -e "''''" -e '<em>𝒪' \
+            -e '<cdoe' -e '</dov>' -e '</poem>' -e '</sup.>' -e '<related-article' -e '< a' -e '<p><hr' -e '<p><ul' -e '<p><ol' -e '</ul></p>' -e '</ol></p>' -e '</figure></p>' -- ./metadata/*.gtx | gfv -e 'righto.com/2025/01/'; }
     wrap λ "#1: Check possible syntax errors in GTX metadata database (fixed-string matches)."
     λ(){ gfc -e '<sec ' -e '<list' -e '</list>' -e '<wb<em>r</em>' -e '<abb<em>' -e '<ext-link' -e '<title>' -e '</title>' \
             -e ' {{' -e '<<' -e '[Formula: see text]' -e '<p><img' -e '<p> <img' -e '- - /./' -e '[Keyword' -e '[KEYWORD' \
@@ -1401,31 +1403,40 @@ cleanClasses () {
             -e '<strongfigure' -e ' ,' -e ' ,' -e 'href="Wikipedia"' -e 'href="W"' -e 'href="(' -e '>/em>' -e '<figure>[' \
             -e '<figcaption></figcaption>' -e '&Ouml;' -e '&uuml;' -e '&amp;gt;' -e '&amp;lt;' -e '&amp;ge;' -e '&amp;le;' \
             -e '<ul class="columns"' -e '<ol class="columns"' -e ',/div>' -e '](https://' -e ' the the ' \
-            -e 'Ꜳ' -e 'ꜳ'  -e 'ꬱ' -e 'Ꜵ' -e 'ꜵ' -e 'Ꜷ' -e 'ꜷ' -e 'Ꜹ' -e 'ꜹ' -e 'Ꜻ' -e 'ꜻ' -e 'Ꜽ' -e 'ꜽ' -- ./metadata/*.gtx | gfv 'Jamais Vu'; }
+            -e 'Ꜳ' -e 'ꜳ'  -e 'ꬱ' -e 'Ꜵ' -e 'ꜵ' -e 'Ꜷ' -e 'ꜷ' -e 'Ꜹ' -e 'ꜹ' -e 'Ꜻ' -e 'ꜻ' -e 'Ꜽ' -e 'ꜽ' -- ./metadata/*.gtx | gfv -e 'Jamais Vu'; }
     wrap λ "#2: Check possible syntax errors in GTX metadata database (fixed-string matches)." &
     λ(){ gfc -e '🙰' -e 'ꭁ' -e 'ﬀ' -e 'ﬃ' -e 'ﬄ' -e 'ﬁ' -e 'ﬂ' -e 'ﬅ' -e 'ﬆ ' -e 'ᵫ' -e 'ꭣ' -e ']9h' -e ']9/' \
-            -e ']https' -e 'STRONG>' -e '\1' -e '\2' -e '\3' -e ']($' -e '](₿' -e 'M age ' -e '….' -e '((' -e ' %' \
+            -e ']https' -e 'STRONG>' -e ']($' -e '](₿' -e 'M age ' \
             -e '<h1' -e '</h1>' -e '<h2' -e '</h2>' -e '<h3' -e '</h3>' -e '<h4' -e '</h4>' -e '<h5' -e '</h5>' \
             -e '</strong>::' -e ' bya ' -e '?gi=' -e ' ]' -e 'gwsed' -e 'full.full' -e ',,' \
             -e '"!"' -e '</sub<' -e 'xref>' -e '<xref' -e '<e>' -e '\\$' -e 'title="http' -e '%3Csup%3E' -e 'sup%3E' -e ' et la ' \
             -e '<strong>Abstract' -e ' ]' -e "</a>’s" -e 'title="&#39; ' -e 'collapseAbstract' -e 'utm_' \
-            -e ' JEL' -e '(JEL' -e 'top-k' -e '</p> </p>' -e '</sip>' -e '<sip>' -e ' : ' -e " ' " -e '>/>a' -e '</a></a>' -e '(, ' \
-            -e '&lt;figcaption' -e '{.' -e ' ?' -e " ’’" -e 'lt;/td&gt;' -e "‘’" -e "’‘" -e "’’" -e '<li></li>' -e '</em<em>' -e '𝑂' \
-            -e '</a.>' -e ' . ' -e ' , ' -e ' ; ' -e 'class=”collapse”' -e "‘’" -e " ’" -e '<bold>' -e '</bold>' -e '<jats:bold>' \
+            -e ' JEL' -e '(JEL' -e 'top-k' -e '</p> </p>' -e '</sip>' -e '<sip>' -e " ' " -e '>/>a' -e '</a></a>' -e '(, ' \
+            -e '&lt;figcaption' -e '{.' -e " ’’" -e 'lt;/td&gt;' -e "‘’" -e "’‘" -e '<li></li>' -e '</em<em>' -e '𝑂' \
+            -e '</a.>' -e 'class=”collapse”' -e "‘’" -e '<bold>' -e '</bold>' -e '<jats:bold>' \
             -e  '</jats:bold>' -e 'Ã©' -e '</a>s' -e '/&gt;'  -e '&lt;figcaption'  -e 'aria-hidden=">' -e '&gt;</a>' -e '<A Href' \
-            -e '</strong>:,' -e ' et al.' -e '<em>et al</em>' -e '<span class="latex">LaTeX</span>' -e '<div>' -e '>LaTeX</a>' -e '>TeX</a>' -e '<em><em>' \
+            -e '</strong>:,' -e '<em>et al</em>' -e '<span class="latex">LaTeX</span>' -e '>LaTeX</a>' -e '>TeX</a>' -e '<em><em>' \
             -e '</em></em>' -e '<strong><strong>' -e '</strong></strong>' -e 'doi:' -e '\\\' -e 'href"http' \
-            -e '… .' -e '... .'  -e '– ' -e  ' –' -e '### Competing' -e '<strong></strong>' -e '<span style="font-weight: 400;">' \
+            -e '… .' -e '... .'  -e '### Competing' -e '<strong></strong>' -e '<span style="font-weight: 400;">' \
             -e '</p> </figcaption>' -e '</p></figcaption>' -e '<figcaption aria-hidden="true"><p>' -e '<figcaption aria-hidden="true"> <p>' \
             -e '<figcaption><p>' -e '<figcaption> <p>' -e 'Your input seems to be incomplete.' -e 'tercile' -e 'tertile' -e '\\x01' \
             -e '</strong>:. ' -e 'http://https://' -e '#"' -e "#'" -e '<strong>Highlights</strong>: ' -e 'jats:styled-content' \
-            -e 'inline-formula' -e 'inline-graphic' -e '<sec' -e '”(' -e '’(' -e '#.' -e 'href="#page=' \
+            -e 'inline-formula' -e 'inline-graphic' -e '<sec' -e '”(' -e '’(' -e 'href="#page=' \
             -e '%7E' -e '<p>. ' -e '<p>, ' -e '<p>; ' -e '= ~' -e 'data-cites="' \
-            -e '=“”' -e '““{' -e '““}' -e '““[' -e '““]' -e 'Ã' -e '’S ' -e '<span id="#' -e 'href=/' -e 'href=http' \
+            -e '=“”' -e '““{' -e '““}' -e '““[' -e '““]' -e 'Ã' -e 'â€' -e 'ï¿½' -e '�' -e 'Â£' -e 'Â®' -e '’S ' -e '<span id="#' -e 'href=/' -e 'href=http' \
             -e '<n/em>' -e '!=' -e '%3Cem%3E' -e '%3C/em%3E' -e '%3Cstrong%3E' -e '%3C/strong%3E' \
             -e ' r-squared' -e ' R-squared' -e '&gt ' -e '&lt ' -e '&lte ' -e '&gte ' -e 'Error occurred. Exception: ' \
             -e '"editorial"[' -e ' data-;' -e ' data-$' -e ' data-1' -e ' data-2' -e 'ttle="' -e ' href"https' -- ./metadata/*.gtx | \
-             gfv -e 'popular_shelves' -e 'Le corps dans les étoiles: l’homme zodiacal';
+             gfv -e 'popular_shelves' -e 'Le corps dans les étoiles: l’homme zodiacal' -e 'persistentId=' -e '<code>' -e 'class="sc"' -e 'class="dv"' -e 'tabindex="-1"' \
+                 -e 'interwiki link syntax' -e 'Proof Search' -e '/static/build/' -e '𝐺𝑎𝑖𝑛𝑎𝑥' -e '_GVVZC-Bd' \
+                 `# canonical URLs which do use '%7E':` -e 'cims.nyu.edu/' -e 'www.cs.cmu.edu/' -e 'www-cs-faculty.stanford.edu/';
+         `# unexpanded regexp backreferences; but Haskell escapes non-ASCII characters in the key-value field, like '[("id","m\252ller-2022")]':` \
+         gf -e '\1' -e '\2' -e '\3' -- ./metadata/*.gtx | gfv -e '[("';
+         `# closing quote/apostrophe after a space, excluding elisions like "the ’60s" or "’em":` \
+         gec -e '<div>.' -e ' ’([^0-9a-zA-Z]|$)' -e '#\.["<]' -e '\(\((http|[12][0-9][0-9][0-9])' -- ./metadata/*.gtx | gfv -e '‘Wolfe’s ‘Delage';
+         `# spacing & punctuation style. (If these hit a title in auto.gtx, fix the cause by adding a rule to 'Config.Metadata.Title.titleRewrites', which also cleans all existing titles:)` \
+         gec -e '…\.' -e '[0-9] %' -e ' : ' -e ' \?([^/]|$)' -e ' \. ' -e ' , ' -e ' ; ' -e ' et al\.([^’]|$)' -e '– ' -e ' –' -- ./metadata/*.gtx | \
+             gfv -e '𝚜𝚘𝚛𝚝' -e 'Chess annotation symbols' -e 'xcorr.net' -e 'llama' -e 'deepdream’' -e 'Butt dial' -e 'dynamic evaluation</a>' -e 'class="dv"' -e '版本号' -e 'ℝ' -e 'ℙ' -e 'question mark';
          gf -e ' TeX' -e ' LaTeX' -e '>><' -e '</>' -e '<stronge>' -- ./metadata/*.gtx | gfv -e 'logotype-';
        }
     wrap λ "#3: Check possible syntax errors in GTX metadata database (fixed-string matches)." &
@@ -1435,6 +1446,9 @@ cleanClasses () {
 
     λ(){ gf -e '<strong>Keywords</strong>' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '<!--'; }
     wrap λ "Annotations: [Keywords: …] lines should be commented out (<!-- <p>[<strong>Keywords</strong>: …]</p> -->)." &
+
+    λ(){ python3 ./static/build/gtx-tag-checker.py ./metadata/*.gtx; }
+    wrap λ "Malformed HTML in GTX metadata databases: unknown, unclosed, or misnested elements." &
 
     λ(){ python3 ./static/build/gtx-quote-checker.py ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
     wrap λ "Annotations: straight quotes, or unbalanced curly quotes (odd parity: missing/backwards “ or ”; nested quotes should be ‘’)." &
@@ -1540,13 +1554,17 @@ cleanClasses () {
     λ(){ ls | gf -e '.pdf' -e '.jpg' -e '.png' 2> /dev/null; ls | ge -e '^[014-9]' 2> /dev/null; }
     wrap λ "Files in root wiki directory which should be in docs/ (perhaps a move gone awry)?" &
 
-    λ(){ find ./ -type f -name '*gwner*' -or -name '*\.htm'; }
+    # (annotation fragments are named after URLs & truncated to fit filesystem limits, so can end in '.htm' by chance)
+    λ(){ find ./ -type f \( -name '*gwner*' -or -name '*\.htm' \) -not -path '*/metadata/annotation/*'; }
     wrap λ "Malformed filenames: dangerous strings in them?" &
 
-    λ(){ find ./ -type f -wholename '*[^-a-zA-Z0-9_./~%#]*' | gfv -e 'cattleya幻想写景' -e '緑華野菜子' -e '.par2'; }
+    # Foreign-script filenames are OK if a Latin transliteration/description precedes or follows the original script (see /style-guide#files);
+    # directories must still be ASCII. Scratch uploads in /doc/www/misc/ are sanitized by `upload`; older ones keep their names because their URLs have been shared.
+    foreignFilenamesOK () { grep --invert-match --perl-regexp -e '^[!-~]*/(?=[^/.]*[a-z]{3})[-\p{L}\p{M}\p{N}_.~%#]+$' | gfv -e '/doc/www/misc/'; }
+    λ(){ find ./ -type f -wholename '*[^-a-zA-Z0-9_./~%#]*' | foreignFilenamesOK | gfv -e '.par2'; }
     wrap λ "Malformed filenames: dangerous characters in them?" &
 
-    λ(){ find . -type f | grep --perl-regexp -e "[^\x21-\x7E]" | gfv -e 'cattleya幻想写景' -e '緑華野菜子'; }
+    λ(){ find . -type f | grep --perl-regexp -e "[^\x21-\x7E]" | foreignFilenamesOK; }
     wrap λ "Malformed filenames: dangerous non-ASCII/Unicode characters in them?" &
 
     λ(){ find ./ -type f -name "[12][0-9][0-9]-*" -or -name "[12][0-9][0-9][0-9][0-9]-*"; }
@@ -2014,6 +2032,9 @@ cleanClasses () {
              echo "$BROKEN_PDF"; grep --before-context=3 "$BROKEN_PDF" ./metadata/archive.hs;
          done; }
     wrap λ "Corrupted or broken PDFs" &
+
+    λ(){ find ./doc/ -path ./doc/www -prune -o -type f -mtime -31 -name "*.pdf" -size +0 -print0 | xargs --null --no-run-if-empty ./static/build/pdf-metadata-checker.py; }
+    wrap λ "PDFs with misencoded metadata (which would be scraped into annotations); fix with 'pdf-metadata-checker.py --fix'." &
 
     λ(){
         LL="$(curl --silent https://ifconfig.me/ip)"
