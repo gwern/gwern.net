@@ -38,7 +38,10 @@ of resident memory in the December 2026 GUI tests. Starting it at login,
 at Emacs startup or on an idle timer would pay that cost even on days
 when the grammar checker is never used.
 
-The first `fmt` starts a local Java worker during the earlier passes.
+The Emacs `langtool` package also waits until first use. Loading it pulls
+in `compile` and `comint`. Manual commands are available through autoloads.
+The first `fmt` loads the optional package and starts a local Java worker
+during the earlier passes. Without the package, the other passes still run.
 Calls within 30 minutes reuse the worker. The timer runs from the end of
 formatting, including an early quit. Typing or using unrelated commands
 does not keep it alive. Set `gwern-langtool-idle-seconds` to change this

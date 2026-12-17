@@ -1885,7 +1885,7 @@ allows groups and an optional required substring."
   "Run the formatting passes on accessible text, a region if SELECTED."
   ;; Suspend expiry throughout the prompts, even if no check is eventually
   ;; made.  A quit in an earlier pass must not leave Java running forever.
-  (if (not (featurep 'langtool))
+  (if (not (require 'langtool nil t))
       (gwern-format--passes selected)
     (gwern-langtool--cancel-timer)
     (unwind-protect
@@ -3162,8 +3162,27 @@ only the title, author, date and abstract."
                       (unless (string-empty-p (cdr d)) (list "--disablecategories" (cdr d)))))
           (list "-b" "--line-by-line" "--disable" gwern-langtool-fallback-disabled))))
 
-(when (require 'langtool nil 'noerror)
-  (eval-when-compile (require 'langtool nil 'noerror))
+;; Many sessions never run fmt.  Loading langtool also pulls in compile
+;; and comint.  Keep its manual commands available before the first check.
+(defvar langtool-java-bin)
+(defvar langtool-language-tool-jar)
+(defvar langtool-default-language)
+(defvar langtool-mother-tongue)
+(defvar langtool-buffer-process)
+(declare-function langtool--custom-arguments "langtool")
+(declare-function langtool--disabled-rules "langtool")
+(declare-function langtool--clear-buffer-overlays "langtool")
+(declare-function langtool--create-overlay "langtool")
+(declare-function langtool-correct-buffer "langtool")
+(when (or (featurep 'langtool) (locate-library "langtool"))
+  (dolist (command '(langtool-check langtool-check-buffer langtool-check-done
+                     langtool-correct-at-point langtool-correct-buffer
+                     langtool-goto-next-error langtool-goto-previous-error
+                     langtool-interactive-correction langtool-server-stop
+                     langtool-show-brief-message-at-point langtool-show-message-at-point
+                     langtool-switch-default-language langtool-toggle-debug))
+    (unless (fboundp command)
+      (autoload command "langtool" nil t)))
   (setq langtool-language-tool-jar "~/bin/bin/LanguageTool-6.6/languagetool-commandline.jar")
   (setq langtool-default-language "en-US")
                                         ; <http://wiki.languagetool.org/command-line-options> <https://community.languagetool.org/rule/list> ; can look up in there or run a command like
@@ -3171,9 +3190,9 @@ only the title, author, date and abstract."
                                         ; to disable specific rules.
                                         ; The ban list lives in `gwern-langtool-disabled-file` (one rule ID per line, '#' comments, 'CATEGORY: X' lines for whole
                                         ; categories), shared with batch scripts; it is re-read before every check, so adding a rule there takes effect immediately.
-  (gwern-langtool-refresh-arguments)
-  (advice-add 'langtool-check :before #'gwern-langtool-refresh-arguments)
-)
+  (with-eval-after-load 'langtool
+    (gwern-langtool-refresh-arguments)
+    (advice-add 'langtool-check :before #'gwern-langtool-refresh-arguments)))
 
 ;; Keep a private JVM for fmt.  The CLI widens buffers before writing them,
 ;; and its asynchronous check returns before the correction UI can run.
@@ -3234,6 +3253,7 @@ only the title, author, date and abstract."
 (defun gwern-langtool-compile ()
   "Compile the local worker once with the installed JDK.  No daemon is started."
   (interactive)
+  (require 'langtool)
   (when gwern-langtool--busy (user-error "LanguageTool is already checking"))
   (let* ((dir gwern-langtool--cache-dir)
          (jar (expand-file-name langtool-language-tool-jar))
@@ -3252,6 +3272,7 @@ only the title, author, date and abstract."
 
 (defun gwern-langtool--command ()
   "Build a local worker command using the current rules and language."
+  (require 'langtool)
   (gwern-langtool-refresh-arguments)
   (let ((jar (expand-file-name langtool-language-tool-jar))
         (rules (cadr (member "--disable" langtool-user-arguments)))
@@ -3278,7 +3299,8 @@ only the title, author, date and abstract."
 (defun gwern-langtool--worker ()
   "Reuse a live worker only while its arguments still match."
   (when gwern-langtool--busy (user-error "LanguageTool is already checking"))
-  (when langtool-buffer-process (user-error "Another LanguageTool check is running"))
+  (when (bound-and-true-p langtool-buffer-process)
+    (user-error "Another LanguageTool check is running"))
   (let ((command (gwern-langtool--command))
         (default-directory (file-name-directory gwern-langtool--source)))
     (unless (and (process-live-p gwern-langtool--process)

@@ -63,8 +63,51 @@
         (gtx--restore-jit-spell nil)
         (should (= calls 2))))))
 
+(ert-deftest gwern-format-optional-langtool ()
+  ;; No grammar package must still run the editing passes.  Exercise both
+  ;; branches without depending on which tests already loaded langtool.
+  (let ((real-require (symbol-function 'require)))
+    (dolist (available '(nil t))
+      (let (calls)
+        (cl-letf (((symbol-function 'require)
+                   (lambda (feature &rest args)
+                     (if (eq feature 'langtool)
+                         (progn
+                           (push 'require calls)
+                           (when available 'langtool))
+                       (apply real-require feature args))))
+                  ((symbol-function 'gwern-langtool--worker) (lambda () (push 'worker calls)))
+                  ((symbol-function 'gwern-langtool--cancel-timer) #'ignore)
+                  ((symbol-function 'gwern-langtool--schedule-stop) #'ignore)
+                  ((symbol-function 'gwern-format--passes)
+                   (lambda (selection) (push selection calls))))
+          (gwern-format-markdown 'selection)
+          (should (equal (nreverse calls)
+                         (if available '(require worker selection) '(require selection)))))))))
+
+(ert-deftest gwern-langtool-manual-check ()
+  (skip-unless (locate-library "langtool"))
+  (dolist (cmd '(langtool-check langtool-check-buffer langtool-correct-at-point
+                 langtool-correct-buffer langtool-check-done langtool-toggle-debug
+                 gwern-langtool-compile))
+    (should (commandp cmd)))
+  (require 'langtool)
+  (let ((gwern-langtool-disabled-file (make-temp-file "test-rules"))
+        (langtool-user-arguments nil)
+        observed)
+    (unwind-protect
+        (with-temp-buffer
+          (cl-letf (((symbol-function 'langtool--check-command) #'ignore)
+                    ((symbol-function 'langtool--invoke-checker-process)
+                     (lambda (&rest _) (setq observed langtool-user-arguments))))
+            (dolist (rule '("FIRST_RULE" "NEW_RULE"))
+              (with-temp-file gwern-langtool-disabled-file (insert rule "\n"))
+              (call-interactively #'langtool-check)
+              (should (equal (cadr (member "--disable" observed)) rule)))))
+      (delete-file gwern-langtool-disabled-file))))
+
 (ert-deftest gwern-langtool-expiry ()
-  (skip-unless (featurep 'langtool))
+  (skip-unless (require 'langtool nil t))
   (let ((gwern-langtool--process (make-process :name "test worker" :command '("cat")
                                               :connection-type 'pipe :noquery t))
         (gwern-langtool--timer nil)
@@ -90,6 +133,7 @@
       (gwern-langtool-stop))))
 
 (ert-deftest gwern-langtool-class-invalidation ()
+  (skip-unless (require 'langtool nil t))
   (let* ((dir (make-temp-file "test-jvm" t))
          (gwern-langtool--cache-dir dir)
          (gwern-langtool--source (expand-file-name "Test.java" dir))
@@ -429,7 +473,7 @@
 (ert-deftest gwern-langtool-format-selection ()
   ;; Exercise the actual formatter and correction loop, including one accepted
   ;; suggestion.  Only the checker is simulated for this part of the pipeline.
-  (skip-unless (featurep 'langtool))
+  (skip-unless (require 'langtool nil t))
   (with-temp-buffer
     (insert "She are outside.\n")
     (set-mark (point))
@@ -462,7 +506,7 @@
                        "She are outside.\n🙂 She is ready. Now. She are outside."))))))
 
 (ert-deftest gwern-langtool-clean-selection ()
-  (skip-unless (featurep 'langtool))
+  (skip-unless (require 'langtool nil t))
   (with-temp-buffer
     (insert "outside good")
     (langtool--create-overlay nil '(nil nil 7 nil "old" "old" "TEST" nil 0))
@@ -479,7 +523,7 @@
       (should (= 1 (overlay-start (car left)))))))
 
 (ert-deftest gwern-langtool-reject-bad-results ()
-  (skip-unless (featurep 'langtool))
+  (skip-unless (require 'langtool nil t))
   (with-temp-buffer
     (insert "two words")
     (dolist (bad '([[0 "two" "TEST" "message" []] [4 "wrong" "TEST" "message" []]]
