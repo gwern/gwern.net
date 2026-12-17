@@ -11,13 +11,14 @@ import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
-import System.Directory (createDirectoryIfMissing, setCurrentDirectory)
+import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
+import System.Environment (setEnv)
 import System.IO.Temp (withSystemTempDirectory)
 
 import GTX (appendLinkMetadata, readGTXFast)
 import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
 import Metadata.Edit (parseDocument, renderDocument)
-import Metadata.TagEdit (Annotator, Databases(..), applyTagEdits, editKnown, readDatabases, writeDatabases)
+import Metadata.TagEdit (Annotator, Databases(..), editKnown, readDatabases, runTagEdits)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
 equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
@@ -55,11 +56,11 @@ tagsOf :: Path -> MetadataList -> Maybe [T.Text]
 tagsOf p ml = (\(_,_,_,_,_,ts,_) -> ts) <$> lookup p ml
 
 run :: Annotator -> [(Path, T.Text)] -> IO ()
-run annotate edits = readDatabases >>= \db -> applyTagEdits annotate db edits >>= writeDatabases
+run = runTagEdits
 
 main :: IO ()
-main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> do
-  setCurrentDirectory root
+main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirectory root $ do
+  setEnv "XDG_CACHE_HOME" root
   createDirectoryIfMissing True "metadata"
   let http  = "http://arxiv.org/abs/2406.20053"
       https = "https://arxiv.org/abs/2406.20053"
@@ -157,3 +158,31 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> do
   missed <- evaluate (isNothing (editKnown db "x" "/nowhere"))
   equal "editKnown: a link in no file is a miss" True missed
   equal "editKnown: a no-op does not dirty its file" (Just False) (dirtyMe <$> editKnown db "a" "/me")
+
+  -- Single-link lookups must respect record boundaries, ownership and edit order.
+  reset
+  let noScrape = scraper calls1 [] []
+      half = "metadata/half.gtx"
+      sample ts = record "/first" ["a"] <> record "/half" ts <> record "/half-long" ["a"]
+  TIO.writeFile half (sample ["a"])
+  run noScrape [("/half", "b")]
+  equal "normalizing writer" (sample ["a","b"]) =<< TIO.readFile half
+  run noScrape [("/half", "-a"), ("/half", "c"), ("/half", "c")]
+  equal "two tags on the middle record" (sample ["b","c"]) =<< TIO.readFile half
+  run noScrape [("/half-long", "c")]
+  equal "last record" (record "/first" ["a"] <> record "/half" ["b","c"] <> record "/half-long" ["a","c"]) =<< TIO.readFile half
+  -- An outside edit invalidates normalization, including work in OTHER records.
+  let raw = T.replace "2021-01-01" "" (record "/other" ["z"]) <> sample ["a"]
+  TIO.writeFile half raw
+  run noScrape [("/half", "a"), ("/half", "b"), ("/half", "-b")]
+  equal "no-op preserves even blank dates" raw =<< TIO.readFile half
+  run noScrape [("/half", "d")]
+  other <- readGTXFast half
+  equal "external edit invalidated" True (any (\(p,(_,_,_,added,_,_,_)) -> p == "/other" && not (T.null added)) other)
+  let duplicate = record "/half" ["z"] <> record "/half" ["a"] <> record "/me" ["a"]
+  TIO.writeFile half duplicate
+  run noScrape [("/me", "d")]
+  equal "me wins over half" duplicate =<< TIO.readFile half
+  run noScrape [("/half", "b")]
+  equal "duplicates use normal edits" (record "/half" ["z","b"] <> record "/half" ["a","b"] <> record "/me" ["a"]) =<< TIO.readFile half
+  equal "curated links never scraped" [] =<< readIORef calls1

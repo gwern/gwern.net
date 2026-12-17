@@ -30,15 +30,16 @@ module Main where
 import Control.Monad (unless, when)
 import System.Directory (doesDirectoryExist)
 import Text.Pandoc (Inline(Link), nullAttr)
-import qualified Data.Text as T (cons, drop, filter, isPrefixOf, pack, replace, uncons, unpack, Text)
+import qualified Data.Text as T (cons, drop, filter, isPrefixOf, pack, replace, splitOn, uncons, unpack, Text)
 
-import qualified Config.Misc as C (root)
+import qualified Config.Misc as C (cd, root)
+import qualified Config.Tags as CT (tagListBlacklist, tagsShort2Long)
 import LinkMetadata (annotateLink, readLinkMetadata)
 import Metadata.Format (linkCanonicalize)
-import Metadata.TagEdit (Annotator, applyTagEdits, readDatabases, writeDatabases)
-import Tags (guessTagFromShort, listTagsAll)
-import Utils (errorT, printRed, sed)
-import Boundary (getArgsT)
+import Metadata.TagEdit (Annotator, runTagEdits)
+import Tags (guessTagFromShort, listTagsAll, validateTagSyntax)
+import Utils (anyInfixT, errorT, printRed, sed)
+import Boundary (doesFileExistT, getArgsT)
 
 main :: IO ()
 main = do
@@ -50,13 +51,16 @@ main = do
           when ("gwt" `elem` args || "gwtag" `elem` args || "t" `elem` args) $ error "Invalid tag/URL 'gwt'/'gwtag'/'t' detected! Is this entire command malformed? Exiting immediately."
 
           let links = filter (\arg -> " " /= arg && "/" `T.isPrefixOf` arg || "http" `T.isPrefixOf` arg) args
-          allTags <- listTagsAll
-          let guess = guessTagFromShort [] allTags . T.filter (/=',') -- we store tags comma-separated so sometimes we might leave in a stray tag when copy-pasting
+              raw = filter (\t -> t `notElem` links && T.cons '-' t `notElem` links) args
+              clean = T.filter (/=',') -- stray commas from copy-pasting
+          C.cd
+          choices <- mapM (directTag . T.replace "=" "-" . clean . untagged) raw
+          allTags <- maybe listTagsAll pure (sequence choices)
+          let guess = guessTagFromShort [] allTags . clean
           let tags = map (\t -> case T.uncons t of
                                   Just ('-', t') -> T.cons '-' (guess t')
                                   Just _         -> guess t
-                                  Nothing        -> error ("Error: empty argument? " ++ show args)) $
-                filter (\t -> t `notElem` links && T.cons '-' t `notElem` links) args -- O(n) OK: CLI arguments
+                                  Nothing        -> error ("Error: empty argument? " ++ show args)) raw
 
           when (null tags) $ error ("Error: Forgot tags? " ++ show args)
           mapM_ (\tag -> do filep <- doesDirectoryExist ("doc/" ++ T.unpack (untagged tag)) -- OK: a directory
@@ -66,11 +70,28 @@ main = do
                      return [("/doc/" <> head tags <> "/index", tags !! 1), ("/doc/" <> (tags !! 1) <> "/index", head tags)]
                     else do when (null links) $ error ("Error: Forgot links?" ++ show args)
                             return [ (link, tag) | link <- links, tag <- tags ]
-          -- The 4 databases are read once, every edit is applied in memory (in the order given), and each changed
-          -- file is written once. (They used to be read, & the owning file rewritten, once per link × tag.)
-          db <- readDatabases
-          applyTagEdits annotate db edits >>= writeDatabases
+          runTagEdits annotate edits
   where untagged tag = if "-" `T.isPrefixOf` tag then T.drop 1 tag else tag
+
+-- Exact names precede explicit shortcuts in guessTagFromShort. A complete
+-- set of direct hits needs no fuzzy search. Check every ancestor index as
+-- listTagsAll does, and keep using the normal guesser (including its blacklist).
+-- An unknown, chained or partial name falls back to the full tag list.
+directTag :: T.Text -> IO (Maybe T.Text)
+directTag t = do
+    exact <- indexed t
+    if exact then pure (Just t) else case lookup t CT.tagsShort2Long of
+        Nothing -> pure Nothing
+        Just target -> do
+            exists <- indexed target
+            pure (if exists then Just target else Nothing)
+  where
+    indexed tag
+      | not (validateTagSyntax tag) || any (`elem` ["", ".", ".."]) parts ||
+        anyInfixT ("doc/" <> tag) CT.tagListBlacklist = pure False
+      | otherwise = and <$> mapM (doesFileExistT . (<> "/index.md")) dirs
+      where parts = T.splitOn "/" tag
+            dirs = drop 1 $ scanl (\path part -> path <> "/" <> part) "doc" parts
 
 -- A link as typed: a URL, a site path, or a file in the wiki (absolute, or relative to it, with or without `.md`).
 normalizeArgument :: T.Text -> T.Text
