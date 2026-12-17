@@ -7,15 +7,64 @@
 # When:  Time-stamp: "2025-03-19 12:45:53 gwern"
 # License: CC-0
 
-QUERY="$(echo $* | sed -e 's/^https:\/\/gwern\.net//g' -e 's/^\///' -e 's/^https\?//g')" # strip the leading '/' because that is syntax-highlighted in the 'annotation-dump' format now
-if (( $# != 1 )); then
-    # paste into a single string, so we can drop the need to quote everything
-    echo "" | annotation-dump | grep -E --ignore-case "$QUERY";
-else
-    if (( $# == 1 )); then
-        # unless of course it's already quoted or is a single word
-        echo "" | annotation-dump | grep -E --ignore-case "$QUERY";
-    else # $# == 0
-        echo "" | annotation-dump;
+# Cache only the complete listing. The four inputs are the ones read by
+# app/annotation-dump.hs. Include inode and nanosecond change time so atomic
+# saves, preserved mtimes and replacement executables invalidate the snapshot.
+set -o pipefail
+umask 077
+dump=$(type -P annotation-dump) || { echo 'gwa: annotation-dump unavailable' >&2; exit 2; }
+cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/gwa
+fingerprint() {
+    LC_ALL=C TZ=UTC0 stat -L --format='%d:%i:%s:%y:%z' -- "$dump" "$HOME"/wiki/metadata/{me,full,half,auto}.gtx |
+        sha256sum | cut -d ' ' -f 1
+}
+
+# Open stdin while holding the lock. Readers then keep their own snapshot
+# even if another process publishes a replacement and unlinks the old one.
+open_dump() {
+    local key now file old attempt
+    # A shell with read-only access can still use an existing snapshot.
+    if [[ ! -f $cache/lock ]]; then
+        { mkdir -p -- "$cache" && : >> "$cache/lock"; } 2>/dev/null || return 1
     fi
+    exec 9< "$cache/lock" && flock 9 || return 1
+    for attempt in 1 2 3; do
+        key=$(fingerprint) || return 1
+        file="$cache/dump-$key"
+        if [[ ! -s $file ]]; then
+            [[ -w $cache ]] || return 1
+            # Only one writer can use this staging path. A failed run never
+            # replaces a good dump, and a changed input forces a fresh read.
+            if ! printf '\n' | "$dump" > "$cache/new" || [[ ! -s $cache/new ]]; then
+                rm -f -- "$cache/new"
+                echo 'gwa: annotation-dump failed or returned no data' >&2
+                return 2
+            fi
+            now=$(fingerprint) || return 1
+            if [[ $now != "$key" ]]; then
+                rm -f -- "$cache/new"
+                continue
+            fi
+            mv -fT -- "$cache/new" "$file" || return 1
+            for old in "$cache"/dump-*; do
+                if [[ $old != "$file" && ${old##*/} =~ ^dump-[0-9a-f]{64}$ ]]; then rm -f -- "$old"; fi
+            done
+        fi
+        exec 0< "$file" || return 1
+        exec 9>&-
+        return 0
+    done
+    return 1
+}
+
+# Keep the same URL normalization and case-insensitive extended regex search.
+query=$(printf '%s\n' "$*" | sed -e 's/^https:\/\/gwern\.net//g' -e 's/^\///' -e 's/^https\?//g')
+if open_dump; then
+    if (( $# )); then grep -E --ignore-case -- "$query"; else cat; fi
+else
+    status=$?
+    exec 9>&-
+    (( status == 1 )) || exit "$status"
+    # An unwritable cache or constantly changing inputs must not hide edits.
+    printf '\n' | "$dump" | grep -E --ignore-case -- "$query"
 fi
