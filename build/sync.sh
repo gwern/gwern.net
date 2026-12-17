@@ -111,6 +111,10 @@ else
             *) N="$ARG" ;;
         esac
     done
+    # Drain interactive edits before the build consumes generated HTML.
+    # The cleanup loops below already run in the background and need ordered, synchronous edits.
+    export GWSED_SYNC=1
+    gwsed --wait || exit 1
     s() { gwsed "$@"; }
     export SLOW SKIP_DIRECTORIES N
     export -f s

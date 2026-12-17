@@ -1836,6 +1836,9 @@ else
             return 5
         fi
 
+        # Catch earlier background failures before moving the file.
+        gwsed --wait || { set +x; return 1; }
+
         # Check if OLD is a PNG and NEW is a JPG for conversion
         if [[ "$OLD" =~ \.png$ && "$NEW" =~ \.jpg$ ]]; then
             # preserve the git history by stashing the converted JPG, doing a `git mv` to tell git about the file renaming, and then overwriting the 'JPG' (actually the original PNG) with an actual JPG
@@ -1851,7 +1854,8 @@ else
         fi
 
         rsync --mkpath --chmod='a+r' --quiet -- ~/wiki"$NEW" gwern@176.9.41.242:"/home/gwern/gwern.net$NEW" > /dev/null || red "gwmv: rsync failed?" >&2 &
-        gwsed "$OLD" "$NEW"
+        # Finish the annotation edits before deleting obsolete fragments below.
+        GWSED_SYNC=1 gwsed "$OLD" "$NEW" || { set +x; return 1; }
         # there are likely many Nginx redirects pointing from an inbound path to the old original URL as as a target.
         # These look like a single line like '"~^/inbound$" "/old";'
         # Update the target (tricky!):
