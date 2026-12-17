@@ -1883,6 +1883,8 @@ allows groups and an optional required substring."
 
 (defun gwern-format-markdown (selected)
   "Run the formatting passes on accessible text, a region if SELECTED."
+  ;; Start Java during the earlier passes. Send only the finished text.
+  (when (featurep 'langtool) (gwern-langtool--worker))
   (save-excursion
     (let ((end (copy-marker (point-max) t)))
       (unwind-protect
@@ -1892,10 +1894,9 @@ allows groups and an optional required substring."
   (if selected (ispell-region (point-min) (point-max)) (ispell))
   (message "Getting suggested links…")
   (getLinkSuggestions "~/wiki/metadata/linkSuggestions.el")
-  (when (and (fboundp 'langtool-check) (fboundp 'langtool-correct-buffer))
+  (when (featurep 'langtool)
     (message "Checking grammar/language…")
-    (langtool-check)
-    (call-interactively #'langtool-correct-buffer))
+    (gwern-langtool-correct))
   (message "Remember to collapse appendices, annotate links, add inflation-adjustments to all '$'/'₿'s, add margin notes, 'invert' images, and run `markdown-lint`"))
 
 (defun pdf-fix-spaced-words (begin end)
@@ -3120,6 +3121,114 @@ only the title, author, date and abstract."
   (gwern-langtool-refresh-arguments)
   (advice-add 'langtool-check :before #'gwern-langtool-refresh-arguments)
 )
+
+;; Keep a private JVM for fmt.  The CLI widens buffers before writing them,
+;; and its asynchronous check returns before the correction UI can run.
+;; Manual M-x langtool-check continues to use the package's own adapter.
+(defconst gwern-langtool--source
+  (expand-file-name "LanguageToolWorker.java"
+                    (file-name-directory (or load-file-name buffer-file-name
+                                             "~/wiki/static/build/markdown.el"))))
+(defvar gwern-langtool--process nil)
+(defvar gwern-langtool--busy nil)
+(defvar gwern-langtool-timeout 300
+  "Maximum seconds to wait for one grammar check in `fmt'.")
+
+(defun gwern-langtool--command ()
+  "Build a local worker command using the current rules and language."
+  (gwern-langtool-refresh-arguments)
+  (let ((rules (cadr (member "--disable" langtool-user-arguments)))
+        (categories (cadr (member "--disablecategories" langtool-user-arguments))))
+    (append (list langtool-java-bin "-XX:TieredStopAtLevel=1" "-Xmx2g")
+            (langtool--custom-arguments 'langtool-java-user-arguments)
+            (list "-cp" (expand-file-name langtool-language-tool-jar)
+                  gwern-langtool--source langtool-default-language
+                  (or langtool-mother-tongue "")
+                  (string-join (delete "" (list rules (langtool--disabled-rules))) ",")
+                  (or categories "")))))
+
+(defun gwern-langtool-stop ()
+  "Stop the private grammar checker.  The next `fmt' will start a fresh JVM."
+  (interactive)
+  (when (process-live-p gwern-langtool--process)
+    (delete-process gwern-langtool--process))
+  (setq gwern-langtool--process nil))
+
+(defun gwern-langtool--worker ()
+  "Reuse a live worker only while its arguments still match."
+  (when gwern-langtool--busy (user-error "LanguageTool is already checking"))
+  (when langtool-buffer-process (user-error "Another LanguageTool check is running"))
+  (let ((command (gwern-langtool--command))
+        (default-directory (file-name-directory gwern-langtool--source)))
+    (unless (and (process-live-p gwern-langtool--process)
+                 (equal command (process-command gwern-langtool--process)))
+      (gwern-langtool-stop)
+      (with-current-buffer (get-buffer-create " *fmt LanguageTool errors*")
+        (erase-buffer)
+        (setq gwern-langtool--process
+              (make-process :name "fmt LanguageTool" :command command
+                            :connection-type 'pipe :coding 'utf-8-unix
+                            :stderr (current-buffer) :sentinel #'ignore :noquery t))))
+    gwern-langtool--process))
+
+(defun gwern-langtool--request (text)
+  "Send TEXT over the private pipe and wait for one complete JSON reply.
+Discard the process on quit, timeout or failure so the next request
+cannot consume part of an earlier reply."
+  (let ((worker (gwern-langtool--worker))
+        (gwern-langtool--busy t)
+        (deadline (+ (float-time) gwern-langtool-timeout))
+        done)
+    (unwind-protect
+        (with-temp-buffer
+          (set-process-buffer worker (current-buffer))
+          (set-marker (process-mark worker) (point-min))
+          (process-send-string worker (concat (json-serialize text) "\n"))
+          (while (not (eq (char-before (point-max)) ?\n))
+            (unless (process-live-p worker)
+              (error "LanguageTool failed, see buffer ` *fmt LanguageTool errors*'"))
+            (when (> (float-time) deadline) (error "LanguageTool timed out"))
+            (accept-process-output worker 0.1))
+          (goto-char (point-min))
+          (let ((reply (json-parse-buffer)))
+            (unless (and (vectorp reply) (= (point) (1- (point-max))))
+              (error "Invalid LanguageTool reply"))
+            (set-process-buffer worker nil)
+            (setq done t)
+            reply))
+      (unless done (gwern-langtool-stop)))))
+
+(defun gwern-langtool--check (finding)
+  "Validate FINDING against live text and convert to a langtool check.
+Offsets count Emacs characters from the start of the accessible text."
+  (pcase-let ((`[,offset ,original ,rule ,message ,suggestions] finding))
+    (unless (and (natnump offset) (stringp original) (not (string-empty-p original))
+                 (stringp rule) (stringp message) (vectorp suggestions)
+                 (seq-every-p #'stringp suggestions)
+                 (<= (+ offset (length original)) (- (point-max) (point-min)))
+                 (equal original (buffer-substring-no-properties
+                                  (+ (point-min) offset)
+                                  (+ (point-min) offset (length original)))))
+      (error "Invalid or stale LanguageTool match"))
+    (list nil nil (length original) (append suggestions nil) message
+          (format "Rule ID: %s\n%s" rule message) rule nil offset)))
+
+(defun gwern-langtool-correct ()
+  "Finish checking the accessible text before offering corrections.
+In particular, `markdown-annotation-compile' must wait for corrections
+before rendering the annotation.  C-g cancels the check and the caller."
+  (let* ((tick (buffer-chars-modified-tick))
+         (start (point-min))
+         (end (point-max))
+         (reply (gwern-langtool--request (buffer-substring-no-properties start end))))
+    (unless (and (= tick (buffer-chars-modified-tick))
+                 (= start (point-min)) (= end (point-max))
+                 (not langtool-buffer-process))
+      (user-error "Buffer changed during LanguageTool check"))
+    (let ((checks (mapcar #'gwern-langtool--check reply)))
+      (langtool--clear-buffer-overlays)
+      (dolist (check checks) (langtool--create-overlay nil check))
+      (when checks (langtool-correct-buffer)))))
 
 ; mismatched quotes are no good either
 ; <http://stackoverflow.com/questions/9527593/customizing-check-parens-to-check-double-quotes>

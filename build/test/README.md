@@ -29,7 +29,34 @@ a scratch abstract and a file-backed buffer. Compare the sequence of
 questions as well as the final text with scripted yes, no and mixed
 answers. Leave custom replacement searches to Emacs. For local timings,
 stub external PDF cleanup, spelling, inflation, link suggestions and
-grammar checks, and include a long single line in the fixtures.
+grammar checks (both `gwern-langtool--worker` and `gwern-langtool-correct`),
+and include a long single line in the fixtures.
+
+The grammar step of `fmt` starts a **local** Java worker during the earlier
+passes. It sends just the final accessible text over a private pipe, waits
+for the complete reply and opens langtool's correction UI before annotation
+rendering can continue. This also works for a narrowed region in a saved
+file. There is no listener, document file or background start at Emacs
+launch. Manual `M-x langtool-check` keeps the package's own behavior.
+
+Keep `LanguageToolWorker.java` beside `markdown.el`. Java 21 runs the source
+directly using the installed LanguageTool 6.6 command-line jar and its
+libraries. The heap limit is 2 GiB. `M-x gwern-langtool-stop` releases the
+JVM early. Changes to the language or disabled rules and categories restart
+it on the next request. After replacing the Java source or jars in place,
+stop the worker to pick them up. `C-g` while waiting or a timeout (default
+300 seconds) discards the process. The next call starts fresh. Worker
+diagnostics go to the buffer named ` *fmt LanguageTool errors*`.
+
+Run the suite above with `GWERN_TEST_LANGUAGETOOL=1` before `emacs` to
+include the local Java integration test. It checks reuse, recovery, rule
+changes, Unicode offsets, and markup. On a LanguageTool upgrade compare
+rule IDs, positions, messages and replacements with the CLI using
+`-b --line-by-line` and the shared `languagetool-disabled.txt`. Check a
+selection with errors on either side and accept a suggestion after an
+emoji and a tag. Matches that span removed markup may be reviewed but
+must never offer to replace the markup. For timing, measure through the
+completed check and record first use separately from subsequent checks.
 
 `getLinkSuggestions` loads the generated link database on demand. On a
 cache miss it temporarily allows at least 128 MB between collections
