@@ -32,12 +32,20 @@ stub external PDF cleanup, spelling, inflation, link suggestions and
 grammar checks (both `gwern-langtool--worker` and `gwern-langtool-correct`),
 and include a long single line in the fixtures.
 
-The grammar step of `fmt` starts a **local** Java worker during the earlier
-passes. It sends just the final accessible text over a private pipe, waits
-for the complete reply and opens langtool's correction UI before annotation
-rendering can continue. This also works for a narrowed region in a saved
-file. There is no listener, document file or background start at Emacs
-launch. Manual `M-x langtool-check` keeps the package's own behavior.
+Start LanguageTool on demand. Whole days and entire Emacs sessions often
+pass without a call to `fmt`, and keeping the JVM warm cost about 366 MiB
+of resident memory in the December 2026 GUI tests. Starting it at login,
+at Emacs startup or on an idle timer would pay that cost even on days
+when the grammar checker is never used.
+
+The first `fmt` starts a local Java worker during the earlier passes.
+Later calls reuse it until it is stopped or Emacs exits. There is no
+automatic idle shutdown. The formatter sends just the final accessible
+text over a private pipe, waits for the complete reply and opens langtool's
+correction UI before annotation rendering can continue. This also works
+for a narrowed region in a saved file. The worker uses no network listener
+or temporary document file. Manual `M-x langtool-check` keeps the package's
+own behavior.
 
 Keep `LanguageToolWorker.java` beside `markdown.el`. Java 21 runs the source
 directly using the installed LanguageTool 6.6 command-line jar and its
