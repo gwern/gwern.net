@@ -60,6 +60,13 @@ import qualified Config.LinkIcon as C (prioritizeLinkIconMin, prioritizeLinkIcon
 -- 'foo.com/bar/*' and 'foo.com/quux/*' would collide when trying to match just '/doc/www/foo.com/$ARCHIVE.html'.
 -- For this case, we detect & exploit the `data-url-original` attribute which is around for just such problems,
 -- and we run matches on the original URL, and everything should work as expected then.
+--
+-- Why not set link-icons by tag?
+-- We deliberately do not support defining link-icons on tags (eg. a Quaker hat for everything tagged `sociology/small-groups/quakers`):
+-- 1. tags often have no good symbolic or logo form; and a tag means only 'relevant to', not 'is about' or 'is by', so the icon would often be baffling (eg. 'Trichromacy' or 'Rosetta Stone' are tagged 'Quakers').
+-- 2. `linkIcon` is a pure function of the link itself; supporting tags would require threading the link metadata database through to it (or setting icons in `LinkMetadata`), reducing modularity.
+-- 3. precedence is a problem: if domain/filetype icons win, the tag icon would often be invisible (most such links are already Wikipedia or PDF links etc.); if the tag icon wins, we lose that more useful information; and many links have multiple tags, which would then need a priority order of their own.
+-- 4. the desired goal can usually be achieved by explicitly opting in specific URLs: either by a hash/query parameter which a rule matches on (eg. `#deepmind` or `org=openai`), or by manually setting the `link-icon`/`link-icon-type` attributes on the link.
 linkIcon :: Inline -> Inline
 linkIcon x@(Link (_,cl,attributes) _ (u, _))
  -- Short-circuits for manual control (one can either disable icons with a `[Foo](URL){.icon-not}`
