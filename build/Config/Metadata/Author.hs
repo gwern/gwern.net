@@ -7344,4 +7344,4 @@ authorWpLinkDB = setLike
     , "Thibault Sottiaux", "Thomas Brox", "Tsvi Tlusty", "Ursula Vernon", "Vincent Conitzer"
     , "Walt Whitman", "Xing Xie", "Xiran Jay Zhao", "Yossi Yovel", "Yutaka Izubuchi"
     , "Yutaka Matsuo", "Zach Weinersmith", "Zhigang He", "Zoë Schiffer"
-    , "EleutherAI", "Gainax"]
+    , "EleutherAI", "Gainax", "Animerica", "Claude J. Pelletier", "Susan J. Napier", "Ron Broglio"]
