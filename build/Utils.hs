@@ -1,5 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Utils where
+-- (The `String`↔`Text` library adapters live in `Boundary`, & are re-exported here for the many modules importing them from `Utils`.)
+module Utils (module Utils, tshow, tshowPretty, errorT, readMaybeT, runShell, runShellEnv, urlEncodeT, parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString) where
 
 import Control.Monad (when, forM, foldM)
 import Data.Char (isAlpha, isAlphaNum, isDigit, isHexDigit, isSpace, toLower)
@@ -9,13 +10,10 @@ import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, insert, Map)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
 import Data.Text.IO as TIO (readFile, writeFile, hPutStr)
-import Network.URI (URI, isURI, uriFragment, parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
+import Network.URI (parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
 import System.Directory (createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
 import System.FilePath (takeDirectory, (</>))
-import Network.HTTP (urlEncode)
 import Numeric.Natural (Natural)
-import Text.Read (readMaybe)
-import GHC.Stack (HasCallStack)
 import System.IO (stderr)
 import System.IO.Temp (emptySystemTempFile)
 import Text.Show.Pretty (ppShow)
@@ -24,7 +22,6 @@ import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
 import qualified Data.Text.Encoding as TE (decodeUtf8With)
 import Data.Text.Encoding.Error (lenientDecode)
-import Data.FileStore.Utils (runShellCommand)
 import Control.DeepSeq (deepseq, NFData)
 
 import Data.Time.Format (parseTimeM, defaultTimeLocale)
@@ -44,6 +41,7 @@ import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
 import Count (Count, chunksOfCount, countValue, positiveSetting, queryLimit)
 import Percentile (Percentile, percentileRanks, percentileValue)
 import Unique (isUniqueList)
+import Boundary (tshow, tshowPretty, errorT, readMaybeT, runShell, runShellEnv, urlEncodeT, parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString)
 
 import System.Random (randomRIO)
 import qualified Data.Vector.Mutable as MV (length, swap)
@@ -180,29 +178,6 @@ escapeBareAmpersands t = case T.splitOn "&" t of
         terminated f p = let (ds, rest) = T.span f p in not (T.null ds) && ";" `T.isPrefixOf` rest
 
 -- `show` to `Text`, for building messages.
-tshow :: Show a => a -> T.Text
-tshow = T.pack . show -- OK: `show` produces a `String`
-
--- The 3 commonest library boundaries which only take `String`, so that callers stay in `Text`:
--- run a program (in the current directory, with the current environment) with `Text` arguments;
-runShell :: FilePath -> [T.Text] -> IO (ExitCode, BL.ByteString, BL.ByteString)
-runShell = runShellEnv Nothing
-runShellEnv :: Maybe [(String, String)] -> FilePath -> [T.Text] -> IO (ExitCode, BL.ByteString, BL.ByteString)
-runShellEnv env command = runShellCommand "./" env command . map T.unpack -- OK: process arguments are `String`
--- `Text.Read.readMaybe`;
-readMaybeT :: Read a => T.Text -> Maybe a
-readMaybeT = readMaybe . T.unpack -- OK: `Read` parses a `String`
--- & `Network.HTTP.urlEncode`, percent-encoding a whole URL into 1 path/query component.
-urlEncodeT :: T.Text -> T.Text
-urlEncodeT = T.pack . urlEncode . T.unpack -- OK: `urlEncode` is a `String` library function
-
--- `error` with a `Text` message (which is what most messages are assembled from: URLs, titles, `tshow`n values).
-errorT :: HasCallStack => T.Text -> a
-errorT = error . T.unpack -- OK: `error` takes a `String`
-
--- `Text.Show.Pretty.ppShow` to `Text`: a large value laid out over several lines, for a message.
-tshowPretty :: Show a => a -> T.Text
-tshowPretty = T.pack . ppShow -- OK: `ppShow` is a `String` library function
 
 simplifiedHtmlToString :: T.Text -> T.Text
 simplifiedHtmlToString = T.strip . simplifiedDoc . toPandoc
@@ -584,21 +559,6 @@ hasExtension ext p = extension p == ext
 extension :: T.Text -> T.Text
 extension = maybe "" (pathExtension . uriPathT) . parseURIReferenceT
 
--- `Network.URI` is a `String` library. These are the places where a URL is unpacked for its parser & a component of the
--- answer packed again, so that callers stay in `Text`:
-parseURIReferenceT :: T.Text -> Maybe URI
-parseURIReferenceT = parseURIReference . T.unpack -- OK: `Network.URI` parses a `String`
-
-uriPathT, uriFragmentT :: URI -> T.Text
-uriPathT     = T.pack . uriPath     -- OK: a `Network.URI` component
-uriFragmentT = T.pack . uriFragment -- OK: a `Network.URI` component
-
-isURIT :: T.Text -> Bool
-isURIT = isURI . T.unpack -- OK: `Network.URI` parses a `String`
-
--- The host name ('en.wikipedia.org'), if the URI has an authority.
-uriHostT :: URI -> Maybe T.Text
-uriHostT = fmap (T.pack . uriRegName) . uriAuthority -- OK: a `Network.URI` component
 
 isLocal :: T.Text -> Bool
 isLocal "" = error "Utils.isLocal: Invalid empty string used as link."
@@ -642,8 +602,6 @@ isURILocal :: T.Text -> Bool
 isURILocal "" = error "Utils.isURILocal: passed an empty string as a URL. This should never happen!"
 isURILocal url = T.head url == '/' && isURIReference (escapeURIString isUnescapedInURI (escapedURIString url)) -- (escaped twice, as it always has been: `isURIReferenceT . escapeUnicode`)
 
-isURIReferenceT :: T.Text -> Bool
-isURIReferenceT = isURIReference . escapedURIString
 
 isHostOrArchive :: T.Text -> T.Text -> Bool
 isHostOrArchive domain url = let h = host url in
@@ -942,13 +900,6 @@ hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
 outputText :: BL.ByteString -> T.Text
 outputText = TE.decodeUtf8With lenientDecode . BL.toStrict
 
-escapeUnicode :: T.Text -> T.Text
-escapeUnicode = T.pack . escapedURIString -- OK: `Network.URI` escapes a `String`
-
--- The escaped URL as `Network.URI` wants it, a `String`: its parsers are the only consumers here, so the escaped form is
--- never packed just to be unpacked again.
-escapedURIString :: T.Text -> String
-escapedURIString = escapeURIString isUnescapedInURI . T.unpack -- OK: `Network.URI` escapes a `String`
 
 -- Note: an 'any' operator should not depend on the order of the set-like list input, since we operate on finite lists and do not need to short-circuit on infinite lists
 -- However, these helpers do not need `setLike` because `any` is already order-independent:

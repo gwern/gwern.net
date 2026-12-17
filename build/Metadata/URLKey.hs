@@ -1,12 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Which URLs may be a URL at all, and which may be the key of a GTX record: one rule for every writer of GTX
 -- (the normalizing writer in `GTX` & the exact editor in `Metadata.Edit`), so that neither can store a key
--- which the other, or the next metadata check, rejects. Kept free of Pandoc & of the other site modules.
+-- which the other, or the next metadata check, rejects. Kept free of Pandoc & of the other site modules (but `Boundary`, which imports only libraries).
 module Metadata.URLKey (invalidURL, invalidGTXKey, reservedGTXKeys) where
 
 import Data.Char (isControl, isSpace)
-import qualified Data.Text as T (any, isInfixOf, unpack, Text)
-import Network.URI (unEscapeString)
+import qualified Data.Text as T (any, isInfixOf, Text)
+import Boundary (unEscapeT)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 
 -- Check the original URL for forbidden characters. Decode once only to look
@@ -16,7 +16,7 @@ invalidURL url =
   T.any (\c -> isSpace c || isControl c || c == '<' || c == '>' || c == '"') url ||
   (("%3C" `T.isInfixOf` url || "%3c" `T.isInfixOf` url) &&
    ("%3E" `T.isInfixOf` url || "%3e" `T.isInfixOf` url) &&
-   any tag (parseTags (unEscapeString (T.unpack url)))) -- OK: `Network.URI` decodes a `String`
+   any tag (parseTags (unEscapeT url)))
   where
     tag (TagOpen _ _) = True
     tag (TagClose _)  = True

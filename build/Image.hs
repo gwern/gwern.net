@@ -22,7 +22,7 @@ import System.IO.Temp (emptySystemTempFile)
 import System.Posix.Temp (mkstemp)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
-import qualified Data.Text as T (take, all, any, break, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, pack, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
+import qualified Data.Text as T (take, all, break, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
 import qualified Data.Text.IO as TIO (putStrLn)
 
 import Data.FileStore.Utils (runShellCommand)
@@ -32,7 +32,7 @@ import Text.Pandoc (Inline(Image, Link))
 import LinkMetadataTypes (Metadata)
 import Data.String (IsString)
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
-import Boundary (fileT)
+import Boundary (fileT, percentDecode)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -150,10 +150,6 @@ imageInversionPaths path = nubOrd $ [path, canonical] ++ decoded ++ thumbnail
              else []
       Nothing -> []
 
--- `Network.HTTP.urlDecode` (a `String` function), entered only by the few names which it would change: those with an escape,
--- or with a raw non-ASCII character (which it treats as a byte, & so replaces: kept for an identical list of candidate keys).
-percentDecode :: T.Text -> T.Text
-percentDecode t = if T.any (\c -> c == '%' || c > '\x7f') t then T.pack (urlDecode (T.unpack t)) else t -- OK: library adapter
 
 -- Apply the same rules after HTML rendering, including raw HTML in annotations
 -- and images introduced by the page template. Preserve raw script/style text and
