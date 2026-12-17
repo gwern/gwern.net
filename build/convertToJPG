@@ -184,7 +184,8 @@ convert_one () {
     trap "rm --force -- '$tmp'" EXIT HUP INT TERM
 
     if ! nice --adjustment=19 \
-         convert "$format:-" \
+         `# -quiet: hide harmless warnings like ImageMagick 6 "ParseError missing >" on Photoshop XMP; real errors still print & fail` \
+         convert -quiet "$format:-" \
          `# JPG has no alpha channel: composite onto a solid color (a bare '-background' does nothing by itself)` \
          -background "$BACKGROUND" -alpha remove -alpha off \
          -quality "$QUALITY" \
