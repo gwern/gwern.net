@@ -6,12 +6,14 @@ import subprocess
 import sys
 
 
-def parse_rules(tsv):
+def parse_rules(tsv, batch=False):
     rules = []
     seen = set()
     for line in tsv.split(b"\n"):
         old, new = line.split(b"\t")
-        if not old or not new or old in new or old in seen or b"\r" in line:
+        # The hand-written cleanup blocks deliberately repeat some rules
+        # and use empty replacements to remove tracking parameters.
+        if not old or old in new or b"\r" in line or (not batch and (not new or old in seen)):
             raise ValueError(f"unsafe or duplicate site-wide rule {line!r}")
         seen.add(old)
         rules.append((old, new))
@@ -47,7 +49,7 @@ def transform(data, rules, archive):
 
 
 def main():
-    rules = parse_rules(os.fsencode(sys.argv[1]))
+    rules = parse_rules(os.fsencode(sys.argv[1]), batch=sys.argv[2:] == ["--batch"])
     archive = Path.home() / "wiki/metadata/archive.hs"
     for name in sys.stdin.buffer.read().split(b"\0"):
         if not name:

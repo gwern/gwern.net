@@ -4,6 +4,7 @@
 # gwsed OLD NEW edits and verifies sources now, then rewrites generated annotations in order.
 # gwsed --wait finishes pending annotation edits and reports failures. Use before consuming generated HTML.
 # gwsed --sitewide applies the shared cleanup rules synchronously in one batch.
+# gwsed --batch OLD NEW ... applies ordered literal pairs from sync.sh, including deletions.
 # GWSED_SYNC=1 gwsed OLD NEW waits for earlier edits and performs the entire rewrite in the foreground.
 
 # Keep metadata/annotation/ in the rewrite, even though its HTML is generated.
@@ -91,15 +92,32 @@ rewrite() {
 # rule can only gain a match in a file that an earlier rule already changed.
 rewrite_sitewide() (
     cd "$HOME/wiki" || exit 1
-    local rules keys
-    local -a files
-    rules=$(runghc -i./static/build ./static/build/sitewide-rewrites.hs) || exit 1
+    local rules keys from to
+    local -a files options=()
+    if [[ $1 == --batch ]]; then
+        shift
+        (( $# > 0 && $# % 2 == 0 )) || { echo 'gwsed: expected OLD NEW pairs' >&2; exit 2; }
+        rules=
+        while (( $# )); do
+            from=$1 to=$2
+            if [[ -z $from || $from$to == *[$'\t\r\n']* || $to == *"$from"* ]]; then
+                echo 'gwsed: invalid literal rule' >&2
+                exit 2
+            fi
+            rules+="$from"$'\t'"$to"$'\n'
+            shift 2
+        done
+        rules=${rules%$'\n'}
+        options=(--batch)
+    else
+        rules=$(runghc -i./static/build ./static/build/sitewide-rewrites.hs) || exit 1
+    fi
     [[ -n $rules ]] || { echo 'gwsed: empty site-wide rule list' >&2; exit 1; }
     keys=$(cut -f1 <<< "$rules") || exit 1
     mapfile -d '' -t files < <(gwsed_matches sitewide <<< "$keys")
     wait "$!" || { echo 'gwsed: site-wide search failed before rewriting' >&2; exit 1; }
     (( ${#files[@]} )) || exit 0
-    printf '%s\0' "${files[@]}" | python3 ./static/build/rewrite_sitewide.py "$rules"
+    printf '%s\0' "${files[@]}" | python3 ./static/build/rewrite_sitewide.py "$rules" "${options[@]}"
 )
 
 # Source edits hold lock 8 only through publication of the corresponding rule.
@@ -162,8 +180,8 @@ run_rewrite() {
     flock 8 || return 1
     if (( $# == 0 )); then
         wait_annotations
-    elif (( $# == 1 )) && [[ $1 == --sitewide ]]; then
-        wait_annotations && rewrite_sitewide
+    elif [[ $1 == --batch ]] || { (( $# == 1 )) && [[ $1 == --sitewide ]]; }; then
+        wait_annotations && rewrite_sitewide "$@"
     elif [[ ${GWSED_SYNC:-} == 1 ]]; then
         wait_annotations && rewrite all "$1" "$2"
     else
@@ -194,8 +212,8 @@ EXCLUDE=( -e '.#' -e 'static/js/tablesorter.js' -e 'Config/Metadata/Format.hs' -
 EXCLUDE_SEARCH=("${EXCLUDE[@]}" -e 'auto.hs' -e 'metadata/annotation/' -e 'backlink/')
 EXCLUDE_SEARCH_AND_REPLACE=("${EXCLUDE[@]}" -e 'Config/LinkArchive.hs' -e 'Config/Metadata/Author.hs' -e 'Config/Metadata/Title.hs' -e 'Typography.hs' -e 'Metadata/Format.hs' -e 'include/inlined-head.html' -e 'include/inlined-standalone.html' -e 'static/build/test/' -e 'static/build/sitewide-rewrites.hs' -e 'Metadata/TagEdit.hs') # -e 'static/includes/' -e 'Utils.hs'
 
-if (( $# == 1 )) && [[ $1 == --sitewide ]]; then
-    run_rewrite --sitewide
+if { (( $# == 1 )) && [[ $1 == --sitewide ]]; } || [[ $1 == --batch ]]; then
+    run_rewrite "$@"
     exit $?
 fi
 if (( $# == 1 )) && [[ $1 == --wait ]]; then

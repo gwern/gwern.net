@@ -101,8 +101,8 @@ def test_sitewide():
         mock.chmod(0o700)
         env = dict(HOME=tmp, PATH=tmp + os.pathsep + os.environ["PATH"], LANG="C.UTF-8")
 
-        def run(ok=True):
-            p = subprocess.run(["bash", SCRIPT, "--sitewide"], cwd=home, env=env,
+        def run(*args, ok=True):
+            p = subprocess.run(["bash", SCRIPT, *(args or ["--sitewide"])], cwd=home, env=env,
                                capture_output=True, timeout=15)
             assert (p.returncode == 0) == ok, p
 
@@ -121,6 +121,14 @@ def test_sitewide():
         assert popup.read_bytes() == archive.read_bytes() == b"omega"
         assert large.read_bytes() == padding + b"omega\r\nliteral omega"
         assert excluded.read_bytes() == b"alpha"
+        # Sync's literal groups can delete, cascade, and repeat a key.
+        # archive.hs gets a second pass for EACH rule, including overlaps.
+        archive.write_bytes(b"xxxx")
+        popup.write_bytes(b"alpha--!")
+        run("--batch", "xx", "x", "alpha", "beta", "--", "", "beta", "alpha", "alpha", "z", "!", "")
+        assert popup.read_bytes() == b"z" and archive.read_bytes() == b"x"
+        for args in [(), ("a",), ("", "a"), ("a", "aa"), ("a", "b\nc"), ("a", "b\tc")]:
+            run("--batch", *args, ok=False)
         article.write_bytes(b"alpha")
         (home / "rules").write_bytes(rules + b"extra\textra-extra\n")
         run(ok=False)
