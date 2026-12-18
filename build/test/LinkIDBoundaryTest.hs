@@ -33,6 +33,15 @@ main = do
          ("/essay#section", "Gwern", "2020", "gwern-essay--section"),
          ("https://example.org/paper", "Jane Doe", "2020", "doe-2020")] $ \(url, author, date, expected) ->
     assert ("ordinary ID unchanged: " ++ T.unpack url) $ generateID M.empty url author date == expected
+  -- organizations cite by their short name from `Config.LinkID.authorCiteNames`, not their last word ('Research 2026');
+  -- names merely *shaped* like organizations ('Ofir Press') still cite by their last word:
+  forM_ [("Blue Rose Research", "2026-03-17", "brr-2026"),
+         ("Long Now Foundation", "2019", "long-now-2019"),
+         ("Alice Jones, The New York Times", "2020", "jones-nyt-2020"),
+         ("Blue Rose Research, Bob Lee, Carol Wu", "2026", "brr-et-al-2026"),
+         ("Ofir Press", "2023", "press-2023")] $ \(author, date, expected) ->
+    assert ("organization short citation name: " ++ T.unpack author) $
+      generateID M.empty "https://example.org/report" author date == expected
   let overridden = M.fromList [("/", ("Title", "Gwern", "2020", "", [("id", "custom-home")], ["test"], "Abstract"))]
   assert "manual homepage ID still takes precedence" $ generateID overridden "/" "" "" == "custom-home"
   empty <- try $ evaluate $ generateID M.empty "" "" ""

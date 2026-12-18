@@ -64,7 +64,7 @@ import qualified Config.Typography (surnameFalsePositivesWhiteList, titleCaseTes
 import qualified Config.XOfTheDay (siteBlackList, quoteDBPath, siteDBPath)
 import qualified XOfTheDay as XOTD (readTTDB)
 import qualified Config.Inflation (bitcoinUSDExchangeRateHistory, inflationDollarLinkTestCases)
-import qualified Config.LinkID (linkIDOverrides, affiliationAnchors)
+import qualified Config.LinkID (linkIDOverrides, affiliationAnchors, authorCiteNames)
 import qualified Config.Metadata.Sitewide (sitewideRewrites)
 import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, htmlRewriteOrderSamples, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
@@ -209,6 +209,8 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
                                                                                         T.all (/= '.') ident && isAlpha (T.head ident))
                 Config.LinkID.linkIDOverrides
                , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAny u && not (isURL ident)) Config.LinkID.linkIDOverrides
+               , length $ isUniqueKeys Config.LinkID.authorCiteNames
+               , length $ ensure "Test.authorCiteNames" "short name: starts with a letter, no periods, differs from the full name" (\(full,short) -> not (T.null short) && isAlpha (T.head short) && T.all (/= '.') short && short /= full) Config.LinkID.authorCiteNames
                , length Metadata.Author.authorDB
                , testAuthorCanonicalization
               , length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsFixedRewrites, length $ isUniqueKeys Config.Misc.cycleTestCases, length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsRegexps, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpBefore, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpAfter, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteFixed, length $ isUniqueKeys Config.Metadata.Author.extractTwitterUsernameTestSuite

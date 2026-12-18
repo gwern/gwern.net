@@ -7,7 +7,7 @@ import Data.Char (isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isLetter
 import Data.List (sortOn, elemIndex, sort)
 import Data.Maybe (fromJust, fromMaybe, mapMaybe)
 import qualified Data.Text as T
-import qualified Data.Map.Strict as M (toList, fromListWith, (!), mapWithKey, lookup)
+import qualified Data.Map.Strict as M (toList, fromList, fromListWith, (!), mapWithKey, lookup, Map)
 
 import Data.Array (accumArray, assocs, Array)
 
@@ -26,7 +26,7 @@ import Metadata.Date (isDate)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Utils (uriFragmentT, parseURIReferenceT, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
-import qualified Config.LinkID as C (linkIDOverrides)
+import qualified Config.LinkID as C (linkIDOverrides, authorCiteNames)
 
 -- Convert a URL/path to a 9-character URL-safe Base64 (the 64-character range [a-zA-Z0-9_-] or "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") ID, using SHA-1.
 -- This ID must start with an underscore, to uniquely identify hash-IDs from manually-written or citation-inferred cites (which themselves must not start with an underscore).
@@ -137,7 +137,8 @@ generateIDWithOrigin md url author date
 authorsToCite :: Path -> T.Text -> T.Text -> T.Text
 authorsToCite url author date =
   let year = if date=="" then tshow CM.currentYear else T.take 4 date -- YYYY-MM-DD
-      surname = T.filter (\c -> isAlphaNum c || isPunctuation c) . T.takeWhileEnd (/=' ')
+      -- an organization's short name (eg. 'Blue Rose Research' → 'BRR'), else the last word ('John Smith' → 'Smith'):
+      surname a = fromMaybe (T.filter (\c -> isAlphaNum c || isPunctuation c) $ T.takeWhileEnd (/=' ') a) (M.lookup (trim a) authorCiteNamesMap)
       authors = (\a -> if T.null a then [] else map (T.takeWhile (/= '#')) (T.splitOn ", " a)) (if T.any (\c -> c == '(' || c == '[') author then stripAffiliations author else author) -- affiliations like "Schizophrenia Working Group of the Psychiatric Genomics Consortium (PGC), Stephan Foo" or "Foo Bar (Atlas Obscura)" or /doc/math/humor/lion-hunting/1976-barrington.pdf's "John Barrington [Ian Stewart]" (the former is a pseudonym) would break the later string-munging & eventually the HTML
       authorCount = length authors
       firstAuthorSurname = if authorCount==0 then "" else surname $ deleteSeniority $ (\a -> if isPlainName a then a else simplifiedHtmlToString a) $ head authors -- 'John Smith Junior 2020' is a weird cite if it turns into 'Junior 2020'! easiest fix is to just delete it, so as to get the expected 'Smith 2020'.
@@ -168,6 +169,9 @@ authorsToCite url author date =
 
 -- `authorsToCite` is called for every annotation (& again by `generateID`), so its rewrites are built once here rather than
 -- per call, and each is skipped when the input cannot match it: that made it ~8× faster on the full metadata databases.
+authorCiteNamesMap :: M.Map T.Text T.Text
+authorCiteNamesMap = M.fromList C.authorCiteNames
+
 stripAffiliations, docSuffix, deleteSeniority :: T.Text -> T.Text
 stripAffiliations = sedMany [(" \\([A-Za-z ]+\\)", ""), (" \\[[A-Za-z ]+\\]", "")]
 docSuffix         = sedMany [("^/doc/.*-([0-9][0-9]?)\\.[a-z]+$", "\\1")]
