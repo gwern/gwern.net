@@ -86,6 +86,7 @@ verify_upload() {
 
 # the fundamental function which does all the real work. Jump to the bottom for the actual argument-handling loop of `upload`.
 _upload() {
+  local FILENAME MP3_FILENAME EXT NEW_FILENAME PNG_FILENAME pattern path i new_filename SANITIZED BROWSER DIRNAME BASENAME TIMESTAMPED TARGET TEMPFILE TARGET2 URL TARGET_DIR GUESS FILE SWAP DUPLICATE_STATUS DUPLICATES ORIGINAL METADATA GWTAR_TARGET FILESIZE SIZE_THRESHOLD IS_SMALL_FILE
   # immediately lowercase it with a blind move to get that requirement out of the way:
   FILENAME="$(echo "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/\.jpeg$/.jpg/' -e 's/\.yml$/.yaml/')"
   mv "$1" "$FILENAME" 2> /dev/null || true

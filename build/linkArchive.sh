@@ -83,6 +83,7 @@ USER_AGENT="Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Fir
 ## Exit codes of an attempt: 1/3 = curl failed; 2 = dead (404/410/other 4xx); 7 = rate-limited or server error; 4 = bad PDF; 5 = snapshot rejected; 6 = snapshot empty.
 if [[ -z "$LINKARCHIVE_ATTEMPT" && $CHECK != 1 && $DRY_RUN != 1 ]]; then
     attempt() { # attempt FETCH_URL PATIENT
+        local RESULT
         local FLAGS=(); if [[ $NO_PREVIEW == 1 ]]; then FLAGS+=(--no-preview); fi
         RESULT=$(LINKARCHIVE_ATTEMPT=1 LINKARCHIVE_FETCH="$1" LINKARCHIVE_PATIENT="$2" "$0" "${FLAGS[@]}" "$URL"); STATUS=$?
         if [[ $STATUS == 0 && -n "$RESULT" ]]; then echo -n "$RESULT"; exit 0; fi

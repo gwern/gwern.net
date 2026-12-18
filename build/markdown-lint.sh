@@ -7,7 +7,7 @@
 set +x
 
 # function to wrap checks and print highlighted warning if non-zero output (self-documenting):
-wrap() { OUTPUT=$($1 2>&1)
+wrap() { local OUTPUT WARN; OUTPUT=$($1 2>&1)
          WARN="$2"
          if [ -n "$OUTPUT" ]; then
              echo -e "\e[41m$WARN\e[0m":
