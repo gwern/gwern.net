@@ -303,20 +303,167 @@ START and END specify the region to operate on."
   (save-buffer)
   (kill-buffer nil))
 
-(defun fmt ()
-  "Format the active region or buffer according to gwern.net conventions."
-  (interactive)
+(defvar gwern-format--origin nil
+  "Source buffer when formatting a private copy.")
+(defvar gwern-format--automatic-only nil
+  "Skip questions and external helpers in a local formatting preview.")
+
+(defun gwern-format--target (action)
+  "Check and narrow to the target, then call ACTION with the selection flag."
   (save-mark-and-excursion
     (save-restriction
       (let ((selected (use-region-p)))
         (when selected (narrow-to-region (region-beginning) (region-end)))
-        ;; Every pass, including the external checks, shares the same bounds.
         (let ((mark-active nil))
           (check-parens)
-          (unless selected
-            (goto-char (point-max))
-            (unless (bolp) (insert "\n")))
-          (gwern-format-markdown selected))))))
+          (funcall action selected))))))
+
+(defun gwern-format--local ()
+  "Run the shared ordered rules, tracking edits at both ends."
+  (save-excursion
+    (let ((end (copy-marker (point-max) t)))
+      (unwind-protect
+          (gwern-format--rewrites (point-min) end)
+        (set-marker end nil)))))
+
+(defun gwern-format--stage (text selected automatic)
+  "Format TEXT on a private copy and return the proposed plain text.
+SELECTED preserves region behavior.  AUTOMATIC runs local rules only."
+  (let ((gwern-format--origin (current-buffer))
+        (gwern-format--automatic-only automatic)
+        (multi enable-multibyte-characters)
+        (syntax (syntax-table)) (cases (current-case-table))
+        (mode major-mode) (fold case-fold-search)
+        (directory default-directory))
+    (save-window-excursion
+      (with-temp-buffer
+        (set-buffer-multibyte multi)
+        (setq default-directory directory)
+        (insert text)
+        ;; Keep URL fontification for number queries.  Do not visit the
+        ;; original file or start its mode hooks in a second buffer.
+        (when (and (not automatic)
+                   (memq mode '(markdown-mode gfm-mode html-mode sgml-mode gtx-mode)))
+          (delay-mode-hooks (funcall mode)))
+        (set-syntax-table syntax)
+        (set-case-table cases)
+        (setq-local case-fold-search fold)
+        (unless selected
+          (goto-char (point-max))
+          (unless (bolp) (insert "\n")))
+        (if automatic (gwern-format--local)
+          (buffer-enable-undo)
+          (switch-to-buffer (current-buffer) t)
+          (font-lock-ensure)
+          (save-current-buffer
+            (save-restriction (gwern-format-markdown selected))))
+        (buffer-substring-no-properties (point-min) (point-max))))))
+
+(defun gwern-format--diff (before after)
+  "Return a unified diff of BEFORE and AFTER without visiting either file."
+  (if (equal before after) "No changes.\n"
+    (let* ((default-directory temporary-file-directory)
+           (multi enable-multibyte-characters)
+           (inhibit-message t)
+           (coding-system-for-write (if multi 'utf-8-unix 'no-conversion))
+           (coding-system-for-read coding-system-for-write)
+           (old (make-temp-file "fmt-" nil nil before)))
+      (unwind-protect
+          (with-temp-buffer
+            (set-buffer-multibyte multi)
+            (insert after)
+            (unless (eq 1 (call-process-region (point-min) (point-max) "diff" t t nil
+                                               "-au" "-L" "original" "-L" "formatted" old "-"))
+              (user-error "Cannot produce formatting diff"))
+            (buffer-string))
+        (delete-file old)))))
+
+(defun fmt-preview ()
+  "Preview automatic edits to the region or accessible buffer.
+Return the unified diff as a string.  No prompts, PDF helper, spelling,
+inflation, link suggestions or grammar checks run.  See also `fmt'."
+  (interactive)
+  (let ((diff (gwern-format--target
+               (lambda (selected)
+                 (let ((before (buffer-substring-no-properties (point-min) (point-max))))
+                   (gwern-format--diff before (gwern-format--stage before selected t)))))))
+    (when (called-interactively-p 'interactive)
+      (with-current-buffer (generate-new-buffer "*fmt-preview*")
+        (insert "Automatic edits only. Skipped prompts, PDF cleanup, spelling, inflation, links and grammar.\n\n"
+                diff)
+        (goto-char (point-min))
+        (diff-mode)
+        (setq buffer-read-only t)
+        (set-buffer-modified-p nil)
+        (display-buffer (current-buffer))))
+    diff))
+
+(defun gwern-format--review (diff)
+  "Show DIFF and return the final review key."
+  (save-window-excursion
+    (with-temp-buffer
+      (insert diff)
+      (goto-char (point-min))
+      (diff-mode)
+      (setq buffer-read-only t)
+      (switch-to-buffer (current-buffer) t)
+      (let (key)
+        (while (not (memq key '(?a ?r ?q)))
+          (setq key (read-char-choice
+                     "Apply (a), retry from original (r), discard (q), scroll (SPC/DEL)? "
+                     '(?a ?r ?q ?\s ?\C-?)))
+          (pcase key
+            (?\s (ignore-error end-of-buffer (scroll-up-command)))
+            (?\C-? (ignore-error beginning-of-buffer (scroll-down-command)))))
+        key))))
+
+(defun gwern-format--edit (selected review)
+  "Stage the real prompts for SELECTED text.  If REVIEW, loop until decided."
+  (barf-if-buffer-read-only)
+  (let ((before (buffer-substring-no-properties (point-min) (point-max)))
+        (tick (buffer-chars-modified-tick)) (start (point-min)) (stop (point-max))
+        (source (current-buffer)) done)
+    (while (not done)
+      (let* ((after (gwern-format--stage before selected nil))
+             (changed (not (equal before after)))
+             (answer (if (and changed review)
+                         (gwern-format--review (gwern-format--diff before after))
+                       ?a)))
+        (unless (and (eq source (current-buffer)) (= tick (buffer-chars-modified-tick))
+                     (= start (point-min)) (= stop (point-max)))
+          (user-error "Source changed during formatting. Run fmt again"))
+        (pcase answer
+          (?r nil)
+          (?a
+           (when changed
+             (with-temp-buffer
+               (set-buffer-multibyte (buffer-local-value 'enable-multibyte-characters source))
+               (insert after)
+               (let ((proposal (current-buffer)))
+                 (with-current-buffer source
+                   (atomic-change-group
+                     (replace-buffer-contents proposal)
+                     (unless (equal after (buffer-substring-no-properties (point-min) (point-max)))
+                       (user-error "Applied text differs from the proposal")))))))
+           (setq done t))
+          (_ (user-error "Formatting discarded")))))))
+
+(defun fmt (&optional review)
+  "Format a private copy of the active region or accessible buffer.
+Interactively, REVIEW the diff and apply, retry or discard it.  Lisp
+callers can pass non-nil REVIEW to request the same final confirmation.
+See `fmt-preview' for a noninteractive preview of automatic edits."
+  (interactive (list t))
+  ;; An ordinary saved point stays before text inserted exactly at the
+  ;; right edge.  Keep the whole result selected for undo-in-region.
+  (let ((forward (and (use-region-p) (> (point) (mark)))) start end)
+    (gwern-format--target
+     (lambda (selected)
+       (gwern-format--edit selected review)
+       (when selected (setq start (point-min) end (point-max)))))
+    (when start
+      (goto-char (if forward end start))
+      (set-marker (mark-marker) (if forward start end)))))
 
 (defconst gwern-format--literals
   '(("﻿" . "") ; byte order mark?
@@ -1195,8 +1342,10 @@ allows groups and an optional required substring."
     (let ((from (nth 1 rule)) (to (nth 2 rule)))
       (pcase-exhaustive (car rule)
         ('auto (replace-all from to))
-        ('query (gwern-format--query from to begin end))
-        ('query-regexp (gwern-format--query from to begin end t (nth 3 rule)))))))
+        ('query (unless gwern-format--automatic-only
+                  (gwern-format--query from to begin end)))
+        ('query-regexp (unless gwern-format--automatic-only
+                         (gwern-format--query from to begin end t (nth 3 rule))))))))
 
 (defconst gwern-format--abstract
   '((query " -\n    " "")
@@ -1846,36 +1995,44 @@ allows groups and an optional required substring."
   "Run the ordered editing passes on the narrowed buffer from BEGIN to END."
   (goto-char begin)
   (de-unicode)
-  (clean-pdf-text)
+  (unless gwern-format--automatic-only
+    (clean-pdf-text))
   (dolist (pair gwern-format--literals)
     (replace-string-in-region (car pair) (cdr pair) begin end))
-  (dolist (pair gwern-format--questions)
-    (gwern-format--query (car pair) (cdr pair) begin end))
-  (dolist (pair gwern-format--regexps)
-    (gwern-format--query (car pair) (cdr pair) begin end t))
+  (unless gwern-format--automatic-only
+    (dolist (pair gwern-format--questions)
+      (gwern-format--query (car pair) (cdr pair) begin end))
+    (dolist (pair gwern-format--regexps)
+      (gwern-format--query (car pair) (cdr pair) begin end t)))
   ;; Thousands separated by narrow nonbreaking spaces in JAMA abstracts.
   (replace-regexp-auto "\\([0-9]\\) \\([0-9][0-9][0-9]\\)" "\\1,\\2" nil begin end)
-  (unless (buffer-file-name)
+  (unless (buffer-file-name gwern-format--origin)
     (gwern-format--rules gwern-format--abstract begin end))
   (gwern-format--rules gwern-format--terminology begin end)
-  (gwern-format--significance begin end)
+  (unless gwern-format--automatic-only
+    (gwern-format--significance begin end))
   (gwern-format--rules gwern-format--names begin end)
   (let ((case-fold-search t) (search-upper-case t))
     (gwern-format--rules gwern-format--notation begin end))
   (gwern-format--rules gwern-format--references begin end)
-  (query-replace-regexp " pg?\\.? \\([0-9]\\)" " pg\\1")
+  (unless gwern-format--automatic-only
+    (query-replace-regexp " pg?\\.? \\([0-9]\\)" " pg\\1"))
   (gwern-format--rules gwern-format--numbers begin end)
-  ;; Comma formatting must skip URLs and other commands.
-  (my-markdown-or-html-query-replace-regexp "\\([[:digit:]][[:digit:]][[:digit:]][[:digit:]][[:digit:]]+\\)" #'comma-format-number begin end) ; 5+ digit numbers
-  (my-markdown-or-html-query-replace-regexp "\\([1-9][[:digit:]][[:digit:]][[:digit:]]\\)" #'comma-format-number begin end) ; 4-digit numbers, which might be years/dates, like '5000', but skipping ones starting in 0, which might be a year or number; we need to enforce comma-separation even on numbers like '1000', for the date-range adjuster
-  (my-markdown-or-html-query-replace-regexp "[[:punct:]] \\([3-9][[:digit:]][[:digit:]][[:digit:]]\\)" #'comma-format-number begin end) ; 4-digit numbers, which might be years/dates: if preceded by punctuation, this is *usually* a number, because it'd be odd to write the year at the stard of a phrase. No one says 'Foo bar. 2023 is the date, June the month.' It'd always be 'Foo bar. In June 2023' etc.
+  (unless gwern-format--automatic-only
+    ;; Skip URLs.  Ask separately about four digits (possibly years)
+    ;; and numbers after punctuation.
+    (my-markdown-or-html-query-replace-regexp "\\([[:digit:]][[:digit:]][[:digit:]][[:digit:]][[:digit:]]+\\)" #'comma-format-number begin end)
+    (my-markdown-or-html-query-replace-regexp "\\([1-9][[:digit:]][[:digit:]][[:digit:]]\\)" #'comma-format-number begin end)
+    (my-markdown-or-html-query-replace-regexp "[[:punct:]] \\([3-9][[:digit:]][[:digit:]][[:digit:]]\\)" #'comma-format-number begin end))
   (gwern-format--rules gwern-format--typography begin end)
-  (query-replace-regexp "\\([A-Z][a-z]+\\) and \\([A-Z][a-z]+\\),? \\([0-9]+\\)" "\\1 & \\2 \\3") ; eg 'Lofquist and Dawis 1991' → 'Lofquist & Dawis 1991'
+  (unless gwern-format--automatic-only
+    (query-replace-regexp "\\([A-Z][a-z]+\\) and \\([A-Z][a-z]+\\),? \\([0-9]+\\)" "\\1 & \\2 \\3")) ; eg 'Lofquist and Dawis 1991' → 'Lofquist & Dawis 1991'
   (gwern-format--rules gwern-format--editorial begin end)
-  (pdf-fix-spaced-words begin end)
+  (unless gwern-format--automatic-only
+    (pdf-fix-spaced-words begin end))
   ;; Join PDF lines last.  Numbered lists, headings and interview markup
   ;; depend on indentation and line breaks.
-  (when (and (equal (buffer-name) "foo")
+  (when (and (equal (buffer-name gwern-format--origin) "foo")
              (not (save-excursion
                     (goto-char begin)
                     (re-search-forward "^[0-9#]\\|<div class=\"interview\">" end t))))
@@ -1896,11 +2053,7 @@ allows groups and an optional required substring."
 
 (defun gwern-format--passes (selected)
   "Run the editing passes, sending only the final text for checking."
-  (save-excursion
-    (let ((end (copy-marker (point-max) t)))
-      (unwind-protect
-          (gwern-format--rewrites (point-min) end)
-        (set-marker end nil))))
+  (gwern-format--local)
   (query-inflation-adjust)
   (if selected (ispell-region (point-min) (point-max)) (ispell))
   (message "Getting suggested links…")
@@ -2367,7 +2520,7 @@ reject absent anchors.  Always use live text for word boundaries and URLs."
   ;; Pin the rendered range across edits at either boundary of a selection.
   (let ((beg (and (use-region-p) (region-beginning)))
         (end (and (use-region-p) (copy-marker (region-end) t))))
-    (fmt)
+    (fmt t)
     (save-window-excursion
       (message "Preprocessing and compiling into HTML…")
       ;; The annotation helpers need OPENAI_API_KEY in the Emacs environment.

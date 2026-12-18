@@ -15,6 +15,33 @@ emacs -Q --batch \
   -f ert-run-tests-batch-and-exit
 ```
 
+### Preview and review formatting
+
+Use `M-x fmt-preview` for a read-only unified diff of automatic edits
+to the active region or accessible buffer. In Lisp, `(fmt-preview)`
+returns the diff string, or `"No changes.\n"` when unchanged. It uses
+the same rule tables as `fmt` and skips questions, PDF helpers, spelling,
+inflation, link suggestions and LanguageTool. No JVM is started.
+The diff uses local GNU `diff` and a private temporary file, deleted on
+return or error. The preview contains the selected text, so keep it
+private when reviewing unpublished material.
+
+`M-x fmt` runs the actual questions and helpers on a working copy.
+Earlier decisions affect later matches. Review the resulting diff with
+Space and Delete to scroll. Press `a` to apply, `r` to retry from the
+original text or `q` to discard. There is no final prompt if nothing
+changed. Retry runs the helpers again. Discarding protects the source
+text but cannot undo external effects such as dictionary additions.
+
+An accepted proposal replaces only the original bounds in one undo
+group. If the source changed while you were deciding, the proposal is
+refused. Annotation compilation uses the same review and stops on
+discard. A Lisp caller can use `(fmt t)` for review or `(fmt)` to keep
+the earlier prompts without a final confirmation. In particular,
+`(fmt)` is **not** a batch preview.
+
+### Formatting rules
+
 `fmt` runs its rule tables in order on the accessible text. A replacement
 can create a later match, so check each rule against the current buffer.
 The first three tables contain fixed replacements, literal queries and
