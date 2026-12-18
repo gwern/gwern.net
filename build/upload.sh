@@ -290,6 +290,18 @@ _upload() {
               # rather than just a filename coincidence, so we require manual intervention
               # to prevent accidental duplicates.
               if [ ! -e ~/wiki/"$TARGET" ]; then
+                  # A different filename does not mean a different document: refuse a PDF whose DOI or title is already
+                  # annotated under another name (a hosted copy, or an external link the hosted copy should replace).
+                  # This must block rather than warn, because warnings are lost in batch uploads. Override with `UPLOAD_ALLOW_DUPLICATE=1 upload …`.
+                  if [[ "$FILE" =~ \.pdf$ && -z "${UPLOAD_ALLOW_DUPLICATE:-}" ]]; then
+                      DUPLICATES="$(~/wiki/static/build/gtx-duplicate-check.py "$FILE" "/$TARGET")"
+                      if [[ $? == 3 ]]; then
+                          red "Error: '$FILE' looks like a document which is already annotated; not uploading:"
+                          echo "$DUPLICATES"
+                          red "If it is already hosted, delete this copy; if it is an external link, upload with 'UPLOAD_ALLOW_DUPLICATE=1' & then 'gwsed' the URL to the new path."
+                          return 17
+                      fi
+                  fi
                   ORIGINAL="$(realpath -- "$FILE")"
                   mv "$FILE" ~/wiki/"$TARGET"
                   cd ~/wiki/ || return 9

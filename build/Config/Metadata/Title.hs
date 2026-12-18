@@ -37,6 +37,12 @@ titleRewrites = isUniqueKeys [
                 , ("([[:alnum:]>]) \\? ([a-z])", "\\1—\\2")
                 , ("([[:alnum:]>’”)]) \\?( |$)", "\\1?\\2") -- French-style spacing: "Not Much More Than g ?"
                 , (" et al\\.( |$)", " et al\\1")
+                -- a space before a hyphenated suffix: publisher XML (eg. Crossref JATS) pretty-prints inline tags onto their own
+                -- lines ("A surge of\n <i>p</i>\n -values"), so collapsing whitespace leaves "<em>p</em> -values" or "p -values".
+                -- Deliberately narrow (after an inline tag, or a statistic's letter), because " -x" is legitimate elsewhere:
+                -- command-line flags ("ls -l"), stylized names ("乱 -Ran").
+                , ("(</em>|</i>|</sub>|</sup>) +-([[:alpha:]])", "\\1-\\2")
+                , ("(^| )([pPtFzZ]) +-(values?|tests?|scores?|statistics?|hacking|curves?)( |$|[,:;.?)])", "\\1\\2-\\3\\4")
                 ]
 
 titleRewriteTestCases :: [(T.Text,T.Text)]
@@ -52,6 +58,9 @@ titleRewriteTestCases = setLike [
   , ("creating life. . . It is a dream", "creating life… It is a dream")
   , ("Kurzban et al. on opportunity cost", "Kurzban et al on opportunity cost")
   , ("Reinterpretation of Jaeggi et al.", "Reinterpretation of Jaeggi et al")
+  , ("A surge of <em>p</em> -values between 0.041 and 0.049 in recent decades", "A surge of <em>p</em>-values between 0.041 and 0.049 in recent decades")
+  , ("A surge of p -values between 0.041 and 0.049", "A surge of p-values between 0.041 and 0.049")
+  , ("Estimating <i>R</i><sub>0</sub> -based thresholds", "Estimating <i>R</i><sub>0</sub>-based thresholds")
   -- misdecoded UTF-8:
   , ("schedules in childrenâ€™s categorization", "schedules in children’s categorization")
   , ("ä¹± -Ran", "乱 -Ran")
@@ -59,6 +68,7 @@ titleRewriteTestCases = setLike [
   -- must not change:
   , ("Café Müller: £5–10, 2×2, Ægypt", "Café Müller: £5–10, 2×2, Ægypt")
   , ("夏への扉", "夏への扉")
+  , ("Why `ls -l` is slow: p -adic numbers", "Why `ls -l` is slow: p -adic numbers")
   , ("Chess annotation symbols § ?! (Dubious move)", "Chess annotation symbols § ?! (Dubious move)")
   , ("02003-??? (? years): DNA Emulation", "02003-??? (? years): DNA Emulation")
   , ("‘Do Robots Increase Wealth Dispersion?’, Gomes et\160al\160\&2023", "‘Do Robots Increase Wealth Dispersion?’, Gomes et\160al\160\&2023")
