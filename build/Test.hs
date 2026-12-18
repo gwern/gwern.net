@@ -70,7 +70,7 @@ import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteReg
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
-import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete)
+import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions)
 import LinkMetadata (readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
 
@@ -232,6 +232,7 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
               , length $ isCycleLess Config.Metadata.Author.canonicals, length $ isCycleLess Config.Metadata.Author.authorLink
               , length $ map fst Config.Metadata.Author.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
               , length $ isUniqueList Config.Metadata.Title.badStrings, length $ isUniqueList Config.Metadata.Title.stringDelete, length $ isUniqueKeys Config.Metadata.Title.stringReplace
+              , length $ isUniqueList Config.Metadata.Title.titleSkipHosts, length $ isUniqueList Config.Metadata.Title.titleSkipExtensions
               , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAny Config.Paragraph.whitelist
               , length $ isUniqueList Config.LinkMetadata.badDOISubstrings
               , length $ isUniqueList Config.LinkMetadata.badDOIPrefixes

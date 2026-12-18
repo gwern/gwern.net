@@ -4,18 +4,19 @@ module Metadata.Title where
 import Data.Char (isAlphaNum, isControl, ord, toUpper)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (fromRight)
+import Data.Maybe (fromMaybe)
 import Data.List (foldl')
 import qualified Data.ByteString as B (pack)
 import Data.Text.Encoding (decodeUtf8')
-import qualified Data.Text as T (all, any, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import qualified Data.Text as T (all, any, stripPrefix, toLower, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import System.Exit (ExitCode(ExitFailure))
 
 import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanTitleHTML)
-import Utils (runShell, tshow, outputText, delete, sed, anyInfixT, trim, trimNbsp, fixedPoint, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst)
+import Utils (runShell, tshow, outputText, delete, sed, anyInfixT, trim, trimNbsp, fixedPoint, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst, host, extension)
 import qualified Config.Misc as CM (cd)
-import qualified Config.Metadata.Title as C (separators, badStrings, badStringPatterns, stringReplace, stringDelete, titleRewrites, titleRewriteTestCases)
+import qualified Config.Metadata.Title as C (titleSkipHosts, titleSkipExtensions, separators, badStrings, badStringPatterns, stringReplace, stringDelete, titleRewrites, titleRewriteTestCases)
 
 -- Attempt to parse tooltips back into citation metadata:
 tooltipToMetadata :: T.Text -> T.Text -> (T.Text,T.Text,T.Text)
@@ -45,12 +46,19 @@ htmlDownloadAndParseTitle :: T.Text -> IO T.Text
 htmlDownloadAndParseTitle ""  = error "Metadata.Title.htmlDownloadAndParseTitle: passed an empty string argument, which should never happen!"
 htmlDownloadAndParseTitle url =
  if not (isURL url) then error $ "Metadata.Title.htmlDownloadAndParseTitle: passed a non-URL argument, which should never happen: " ++ show url else
+ if titleUnfetchable url then return "" else
  do CM.cd
     let args = ["static/build/download-title.sh", url]
     (status,stderr,mb) <- runShell "bash" args
     case status of
         ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [url, tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
         _ -> checkTitleForCache url $ outputText mb
+
+-- Known never to give a usable title, so not worth a download: see `C.titleSkipHosts` & `C.titleSkipExtensions`.
+titleUnfetchable :: T.Text -> Bool
+titleUnfetchable url = hostname `elem` C.titleSkipHosts || T.toLower (extension url) `elem` C.titleSkipExtensions
+  where h = T.toLower (host url)
+        hostname = fromMaybe h (T.stripPrefix "www." h)
 
 htmlDownloadAndParseTitleClean :: T.Text -> IO T.Text
 htmlDownloadAndParseTitleClean "" = error "Metadata.Title.htmlDownloadAndParseTitleClean: passed an empty string argument, which should never happen!"

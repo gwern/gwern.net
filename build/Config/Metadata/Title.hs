@@ -141,6 +141,26 @@ badStrings = setLike ["", " ", "Quanta Magazine", "OSF", "CAIDA Resource Catalog
      , "Michael Wolf", "L.B.Stanza", "Blog Post - Alex Litzenberger", "The American Society of Cinematographers"
      , "archiveofourown.org", "Reddit - Please wait for verification", "Newsletter", "429 Too Many Requests", "Health", "ISRCTN", "Epic Research", "Internal Server Error", "Surya Narreddi", "Plain Form", "Security Verification", "Your access has been blocked - The Atlantic", "nyt.net", "Tibane Labs—Solana R&amp;D", "“”", "“", "”", "‘", "’", "‘’"]
 
+-- Hosts whose pages never yield a usable title to `download-title.sh` (checked 2026-12-18, by re-fetching a sample of the
+-- title-less auto.gtx entries): they refuse curl (orcid.org, nytimes.com, profiles.mountsinai.org: 403), serve a bot-check
+-- page (dblp: "Making sure you're not a bot!"), or give only the site's name (reddit.com: "Reddit"; claude.ai: "Claude").
+-- Skipping them saves a download & an 'Exit Failure' line per new link; the link is still cached as title-less, as before.
+-- Matched exactly, after dropping a leading "www.": so eg. old.reddit.com, which can work, is not skipped.
+-- (amazon.com & openai.com look as bad in auto.gtx, but their downloads do return real titles, so they are not here.)
+-- Testing: unique list
+titleSkipHosts :: [T.Text]
+titleSkipHosts = setLike ["orcid.org", "nytimes.com", "profiles.mountsinai.org", "dblp.org", "dblp.uni-trier.de"
+                         , "reddit.com", "claude.ai"]
+
+-- URL file extensions (lowercase) which are never HTML pages & so have no `<title>`: eg. the image-CDN links (miro.medium.com,
+-- cdn.dribbble.com avatars) which were all title-less in auto.gtx. Downloading them only to find no title could cost up to
+-- `download-title.sh`'s 100MB limit each. (Remote PDFs never get here: `Annotation.linkDispatcherURL` handles them first.)
+-- Testing: unique list
+titleSkipExtensions :: [T.Text]
+titleSkipExtensions = setLike [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".bmp", ".tif", ".tiff"
+                              , ".mp4", ".webm", ".mkv", ".mov", ".avi", ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus"
+                              , ".zip", ".gz", ".tar", ".7z", ".xz", ".bz2", ".rar", ".epub", ".djvu"]
+
 -- A list of bad substrings to remove. Note this is used with `Utils.deleteMixedMany` to specialize down to either prefix or suffix deletion based on the trailing vs leading space (respectively). This should greatly reduce the risk of unintended deletions.
 -- Testing: unique list
 stringDelete :: [T.Text]
