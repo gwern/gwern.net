@@ -2697,6 +2697,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("András Kornai", "https://en.wikipedia.org/wiki/Andr%C3%A1s_Kornai")
     , ("Scott L. Delp", "https://en.wikipedia.org/wiki/Scott_L._Delp")
     , ("Jens Ludwig", "https://en.wikipedia.org/wiki/Jens_Ludwig_(economist)")
+    , ("Incorrect", "https://www.lesswrong.com/users/incorrect") -- a real 2011 LessWrong username, not an error
     , ("David M. Evans", "https://scholar.google.com/citations?user=N219V2EAAAAJ") -- statistical geneticist (UQ/Bristol); WP 'David M. Evans' is the film director
     , ("17th-angel", "https://17th-angel.tumblr.com/")
     , ("GPT-2", "/doc/ai/nn/transformer/gpt/2/2019-radford.pdf")

@@ -4,11 +4,12 @@ module Annotation.PDF where
 import System.Directory (doesFileExist)
 import Control.Monad (unless)
 import Data.Maybe (fromMaybe)
+import Data.Char (isDigit)
 import Data.Aeson (eitherDecode, FromJSON)
 import Data.FileStore.Utils (runShellCommand)
 import GHC.Generics (Generic)
 import qualified Data.ByteString.Lazy as BL (length, concat)
-import qualified Data.Text as T (pack, length, null, Text, replace)
+import qualified Data.Text as T (pack, length, null, Text, replace, isInfixOf, toLower, words, map, any, all)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
@@ -43,7 +44,7 @@ pdf md p = do C.cd
                    -- PDFs have both a 'Creator' and 'Author' metadata field sometimes. Usually Creator refers to the (single) person who created the specific PDF file in question, and Author refers to the (often many) authors of the content; however, sometimes PDFs will reverse it: 'Author' means the PDF-maker and 'Creators' the writers. If the 'Creator' field is longer than the 'Author' field, then it's a reversed PDF and we want to use that field instead of omitting possibly scores of authors from our annotation.
                    let ecreator = filterMeta $ outputText mbCreator
                    let eauthor' = filterMeta $ outputText mbAuthor
-                   let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator then eauthor' else ecreator
+                   let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator || isPDFSoftware ecreator then eauthor' else ecreator
                    let ts = [] -- TODO: replace with ML call to infer tags
                    printGreen $ "PDF: " <> p <> " DOI: " <> edoi'
                    at <- fmap (fromMaybe "") $ doi2Abstract md edoi'
@@ -53,6 +54,20 @@ pdf md p = do C.cd
                      else
                      return (Left Permanent)
               else printRed "PDF annotation failed, insufficient data or unreadable file; exiftool returned: " >> putStrLn ("title/author/date: " ++ show mbTitle ++ " ; DOI: " ++ show mbDoi) >> return (Left Permanent)
+
+
+-- | Is a PDF 'Creator' field the software which made the file ("PubLink Inc. Version 15.50", "Microsoft® Word 2016",
+-- "LaTeX with hyperref"), rather than reversed author metadata? Then it must never displace a shorter real 'Author'.
+isPDFSoftware :: T.Text -> Bool
+isPDFSoftware c = any (`T.isInfixOf` lc) pdfSoftwareInfixes || any (`elem` pdfSoftwareWords) ws || any isVersion ws
+  where lc = T.toLower c
+        ws = T.words $ T.map (\x -> if x `elem` (",;:()®™" :: String) then ' ' else x) lc
+        isVersion w = T.any isDigit w && T.any (== '.') w && T.all (\x -> isDigit x || x `elem` (".-_v" :: String)) w -- "15.50", "v2.1"
+
+pdfSoftwareInfixes, pdfSoftwareWords :: [T.Text]
+pdfSoftwareInfixes = ["version", "acrobat", "adobe", "distiller", "microsoft", "latex", "pdftex", "hyperref", "indesign", "quarkxpress"
+                     , "arbortext", "ghostscript", "pscript", "dvips", "publink"]
+pdfSoftwareWords = ["word", "pdf", "tex", "scan", "scanner", "xerox", "canon", "printer", "writer", "3b2", "inc", "inc."]
 
 ---
 
