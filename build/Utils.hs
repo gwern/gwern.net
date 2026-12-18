@@ -204,7 +204,7 @@ toMarkdownFromHTML :: T.Text -> T.Text
 toMarkdownFromHTML abst = let clean = runPure $ do
                                    pandoc <- readHtml def{readerExtensions=pandocExtensions} abst
                                    let pandoc' = parseRawAllClean pandoc
-                                   writeMarkdown def{writerExtensions = pandocExtensions, writerColumns=100000} pandoc'
+                                   writeMarkdown def{writerExtensions = pandocExtensions, writerWrapText=WrapNone} pandoc' -- WrapNone, not a huge 'writerColumns': see 'simplifiedDoc'
                              in case clean of
                                   Left e -> errorT $ tshowPretty e <> ": " <> abst
                                   Right output -> output
