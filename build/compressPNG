@@ -122,13 +122,18 @@ fi
 if [ ${#args[@]} -eq 0 ]; then
     red "Error: no arguments available!"; exit 1
 else
+    MISSING=0
     for ITEM in "${args[@]}"; do
         if [ -f "$ITEM" ]; then
             pngOne "$ITEM" &
         elif [ -d "$ITEM" ]; then
             command -v parallel > /dev/null
             find "$ITEM" -type f -iname "*.png" | sort | parallel --jobs "$N" -- pngOne
+        else
+            # an explicitly named file which is not there is an error (probably a typo), not something to skip silently:
+            red "Error: no such file or directory: $ITEM" >&2; MISSING=1
         fi
     done
     wait
+    if (( MISSING )); then exit 1; fi
 fi

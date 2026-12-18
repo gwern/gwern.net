@@ -79,4 +79,8 @@ else
        }
        export -f optimize_gif
        printf '%s\n' "${args[@]}" | parallel optimize_gif
+       # an explicitly named file which is not there is an error (probably a typo), not something to skip silently:
+       MISSING=0
+       for ITEM in "${args[@]}"; do if [ ! -e "$ITEM" ]; then red "Error: no such file: $ITEM" >&2; MISSING=1; fi; done
+       if (( MISSING )); then exit 1; fi
 fi
