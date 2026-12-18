@@ -971,12 +971,18 @@ rewriteAnchors f = T.replace "href=\"#" ("href=\"" <> f <> "#")
 findDuplicatesURLsByAffiliation :: Metadata -> [(Path, [Path])]
 findDuplicatesURLsByAffiliation md = let urls  = filter (T.any (=='.')) $ M.keys md
                                          -- only a URL with 2+ variants can be reported, so drop the singletons (nearly every URL) before
-                                         -- searching each URL for each of the ~100 affiliation patterns:
+                                         -- checking the fragment & query of each URL against the affiliation set:
                                          urlDB = M.filter (\v -> length v > 1) $ M.fromListWith (++) $ map (\u -> (T.takeWhile (/= '#') u, [u])) urls
-                                         affiliationURLPatterns = map ("#" <>) CLID.affiliationAnchors ++
-                                                                   map ("org=" <>) CLID.affiliationAnchors
-                                         affiliationURLs = M.filter (any (`anyInfixT` affiliationURLPatterns)) urlDB
+                                         affiliationURLs = M.filter (any hasAffiliation) urlDB
                                      in M.toList $ M.filter (\v -> length (filter (\v' -> not (anyInfixT v' C.duplicateAffiliationWhitelist)) v) > 1) affiliationURLs
+  where
+    -- an exact '#org' fragment or 'org=org' query parameter: a substring match would take '#architecture' for '#arc', or
+    -- '/silk-road#archives-of-sr-pages' for an affiliation variant of '/silk-road'
+    affiliations = Set.fromList CLID.affiliationAnchors
+    hasAffiliation u = let fragment = T.drop 1 $ T.dropWhile (/= '#') u
+                           parameters = T.splitOn "&" $ T.takeWhile (/= '#') $ T.drop 1 $ T.dropWhile (/= '?') u
+                       in fragment `Set.member` affiliations ||
+                          any (maybe False (`Set.member` affiliations) . T.stripPrefix "org=") parameters
 
 -- how do we handle files with appended data, which are linked like '/doc/reinforcement-learning/model-free/2020-bellemare.pdf#google' but exist as files as '/doc/reinforcement-learning/model-free/2020-bellemare.pdf'? We can't just look up the *filename* because it's missing the # fragment, and the annotation is usually for the full path including the fragment. If a lookup fails, we fallback to looking for any annotation with the file as a *prefix*, and accept the first match.
 lookupFallback :: Metadata -> Path -> (Path, MetadataItem)

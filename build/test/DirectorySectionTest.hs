@@ -68,11 +68,11 @@ main = withSystemTempDirectory "directory-sections" $ \directory -> do
 test :: IO ()
 test = do
   let later = "https://example.com/later"
-      existing = item "Existing suffixed ID" "Later Author" "2026" [("id","astra-et-al-2026-2")] []
+      existing = item "Existing suffixed ID" "Later Author" "2026" [("id","gpt-62-et-al-2026-2")] []
       items = [(law,lawItem),(wiki,wikiItem),(later,existing)]
       metadata = M.fromList items
       sections = allocateSectionIDs metadata items
-      expected = ["astra-et-al-2026-section", "astra-et-al-2026-3-section", "astra-et-al-2026-2-section"]
+      expected = ["gpt-62-et-al-2026-section", "gpt-62-et-al-2026-3-section", "gpt-62-et-al-2026-2-section"]
       archives = M.fromList [(url, Right Nothing) | (url, _) <- items]
       blocks = Directory.generateSections' sections archives 2 items
       references = Directory.generateReferenceToPreviousSection sections ("Fixture", reverse items)
@@ -82,8 +82,8 @@ test = do
     assert "minimum titled links" (Directory.enoughForAutoTags (replicate n (law,lawItem)) == (n >= 3))
     assert "minimum clusters" (not (null rendered) == (n >= 3))
   assert "actual Astra entries reproduce the global-ID collision"
-    (generateID metadata law (second lawItem) (third lawItem) == "astra-et-al-2026" &&
-     generateID metadata wiki (second wikiItem) (third wikiItem) == "astra-et-al-2026")
+    (generateID metadata law (second lawItem) (third lawItem) == "gpt-62-et-al-2026" &&
+     generateID metadata wiki (second wikiItem) (third wikiItem) == "gpt-62-et-al-2026")
   assert "first ID survives and a later natural suffix is reserved" (map (sectionIDFor sections . fst) items == expected)
   assert "actual header producer uses assigned section IDs" (concatMap headers blocks == expected)
   assert "Sort By Magic references follow their own entry, even in another order"

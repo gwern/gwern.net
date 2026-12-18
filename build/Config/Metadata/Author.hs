@@ -6084,7 +6084,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
 -- Config tests: none, tested via `authorLinkDB` as a whole
 authorWpLinkDB :: [T.Text]
 authorWpLinkDB = setLike
-    ["Andrew G. Gosler", "A. A. Brill", "A. Bradford Hill", "A. C. Littleton", "A. G. W. Cameron", "Russell Impagliazzo"
+    ["European Medicines Agency", "Andrew G. Gosler", "A. A. Brill", "A. Bradford Hill", "A. C. Littleton", "A. G. W. Cameron", "Russell Impagliazzo"
     ,"A. K. Bera", "A. L. Barker", "A. L. Sadler", "A. Murat Eren"
     ,"A. Tversky", "Aanund Hylland", "Aaron Clauset"
     ,"Aaron D. Ames", "Aaron E. Carroll", "Aaron Klein"

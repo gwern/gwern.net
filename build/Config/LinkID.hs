@@ -7,24 +7,30 @@ import Utils (setLike)
 
 -- Testing: unique list
 affiliationAnchors :: [T.Text]
-affiliationAnchors = setLike ["ai21", "adobe", "alibaba", "allen", "amazon", "anthropic", "apple", "baai", "baidu", "bair", "bytedance"
-                     , "cerebras", "cohere", "deepmind", "deepseek", "eleutherai", "elementai", "facebook", "flickr", "github", "google"
-                     , "google-graphcore", "googledeepmind", "graphcore", "huawei", "huggingface", "ibm", "intel", "jd", "kakao"
-                     , "laion", "lighton", "microsoft", "microsoftnvidia", "miri", "moonshot", "naver", "nvidia", "openai", "pinterest", "pdf"
-                     , "salesforce", "samsung", "sberbank", "schmidhuber", "sensetime", "snapchat", "sony", "spotify", "tencent"
-                     , "tensorfork", "twitter", "uber", "yandex"]
+affiliationAnchors = setLike ["adobe", "ai21", "alephalpha", "alibaba", "allen", "amazon", "anthropic", "apollo", "apple", "arc", "autodesk"
+                     , "baai", "baidu", "bair", "bilibili", "bloomberg", "borealis", "bytedance", "cerebras", "cohere", "conjecture"
+                     , "databricks", "deepmind", "deepseek", "disney", "elementai", "eleutherai", "elicit", "epoch", "facebook"
+                     , "flickr", "futurehouse", "github", "goodfire", "google", "google-graphcore", "googledeepmind", "graphcore"
+                     , "huawei", "huggingface", "ibm", "inspur", "intel", "jd", "jetbrains", "kakao", "laion", "layer6ai", "lg"
+                     , "lighton", "meituan", "microsoft", "microsoftnvidia", "minimax", "miri", "mistral", "moonshot", "naver"
+                     , "netflix", "nnaisense", "nous", "novelai", "nvidia", "openai", "pangram", "pdf", "pinterest", "redwood"
+                     , "sakana", "salesforce", "samsung", "sberbank", "scale", "schmidhuber", "sensetime", "snapchat", "sony"
+                     , "spotify", "square", "stability", "stepfun", "tencent", "tensorfork", "twitter", "uber", "vivo", "yandex"
+                     , "zhipu"]
 
 -- Short citation names for organizational (or otherwise multi-word) authors, used by `LinkID.authorsToCite` in place of
 -- the last word of the name: otherwise 'Blue Rose Research' cites as 'Research 2026' (& gets the ID 'research-2026',
 -- which collides with every other '… Research'), & 'Pew Research Center' cites as 'Center 2007'.
 -- Prefer an established abbreviation or nickname (as the organization or its readers use it: 'OSC', 'PGC-SCZ', 'SDNY', 'WaPo');
 -- else the distinctive part ('Andon Labs' → 'Andon'); a short name with no better form may stay whole ('China Daily').
+-- AI models credited as authors cite by model & version, without tier suffixes ('GPT-5.4 Pro' → 'GPT-5.4', 'Google Nano Banana Pro'
+-- → 'Nano Banana'), as their last word is meaningless ('Pro') or a bare version number ('Nano Banana 2' → '2').
 -- Keys must match the author as `authorsToCite` sees it: zero-width spaces included ('U.\8203S.'), & a parenthesized
 -- acronym removed ('… (GWAS) Consortium' → '… Consortium'). Leave out people & pseudonyms which merely look like
 -- organizations ('Ofir Press', 'Matt Post', 'The Cultural Tutor').
 -- Keys are the exact (canonical) author name as it appears in the GTX author field; list 'The …' variants separately.
 -- Changing an entry changes the generated ID of every annotation by that author: check that nothing links to the old ID.
--- Testing: unique keys; values start with a letter & have no periods
+-- Testing: unique keys; values start with a letter (periods are fine: `citeToID` drops them, 'GPT-5.4' → 'gpt-54')
 authorCiteNames :: [(T.Text, T.Text)]
 authorCiteNames = setLike
   [ ("ABC News", "ABC")
@@ -33,6 +39,7 @@ authorCiteNames = setLike
   , ("Agricultural Statistics Board", "ASB")
   , ("AI Digest", "AI Digest")
   , ("Airlines for America", "A4A")
+  , ("Allen Institute For Artificial Intelligence", "AI2")
   , ("American Academy of Pediatrics Ohio Chapter", "AAP Ohio")
   , ("American Governance Foundation Inc", "AGF")
   , ("American Medical Association", "AMA")
@@ -62,6 +69,9 @@ authorCiteNames = setLike
   , ("Cell Press", "Cell")
   , ("Central Committee of the Communist Party of China", "CCP")
   , ("Chameleon Team", "Chameleon")
+  , ("ChatGPT Images-2.0", "ChatGPT Images")
+  , ("ChatGPT Images-2.5", "ChatGPT Images")
+  , ("ChatGPT-4 o1-pro", "o1-pro")
   , ("China Daily", "China Daily")
   , ("Coalition for Evidence-Based Policy", "CEBP")
   , ("Computational Stylistics Group", "CSG")
@@ -79,11 +89,26 @@ authorCiteNames = setLike
   , ("Equestria Daily", "EqD")
   , ("Esolang Wiki", "Esolang")
   , ("Estonian Biobank Research Team", "EstBB")
+  , ("European Medicines Agency", "EMA")
   , ("The Express Tribune", "Express Tribune")
   , ("Gemini Team", "Gemini")
   , ("The Genome of the Netherlands Consortium", "GoNL")
   , ("Global Biobank Meta-analysis Initiative", "GBMI")
+  , ("Google Gemini", "Gemini")
+  , ("Google Nano Banana Pro", "Nano Banana")
   , ("Google Threat Intelligence Group", "GTIG")
+  , ("GPT-4 o1-pro", "o1-pro")
+  , ("GPT-5 Pro", "GPT-5")
+  , ("GPT-5 Sol", "GPT-5")
+  , ("GPT-5.1 Pro", "GPT-5.1")
+  , ("GPT-5.2 Pro", "GPT-5.2")
+  , ("GPT-5.4 Pro", "GPT-5.4")
+  , ("GPT-5.5 Pro", "GPT-5.5")
+  , ("GPT-6 Astra", "GPT-6")
+  , ("GPT-6.1 Sol", "GPT-6.1")
+  , ("GPT-6.2 Astra", "GPT-6.2")
+  , ("GPT-6.2 Sol", "GPT-6.2")
+  , ("GPT-6.3 Astra", "GPT-6.3")
   , ("Hacker News", "HN")
   , ("The Harris Poll", "Harris Poll")
   , ("Holara AI", "Holara")
@@ -95,6 +120,9 @@ authorCiteNames = setLike
   , ("Internet Archive", "IA")
   , ("The Journal of Social Psychology editors", "JSP")
   , ("Kennedy Space Center", "KSC")
+  , ("Kimi K2", "Kimi K2")
+  , ("Kimi K2 Thinking", "Kimi K2")
+  , ("Kimi K2.6 Thinking", "Kimi K2.6")
   , ("Kimi Team", "Kimi")
   , ("League of Entropy", "League of Entropy")
   , ("Levelt Committee", "Levelt")
@@ -107,9 +135,13 @@ authorCiteNames = setLike
   , ("The mathlib Community", "mathlib")
   , ("Meta Fundamental A\8203I Research Diplomacy Team", "FAIR")
   , ("The Metropolitan Opera", "Met Opera")
+  , ("Microsoft Azure Quantum", "Azure Quantum")
   , ("Microsoft Research", "MSR")
+  , ("Microsoft Research AI4Science", "AI4Science")
   , ("The Midas Project", "Midas Project")
   , ("The Midas Project Watchtower", "Midas Project")
+  , ("Nano Banana 2", "Nano Banana 2")
+  , ("Nano Banana 2.1", "Nano Banana 2.1")
   , ("National Academies of Sciences", "NASEM")
   , ("National Crime Agency", "NCA")
   , ("National Research Council", "NRC")
@@ -122,6 +154,7 @@ authorCiteNames = setLike
   , ("The Onion", "Onion")
   , ("Open Ended Learning Team", "OEL")
   , ("Open Science Collaboration", "OSC")
+  , ("OpenAI Developers", "OpenAI")
   , ("Palisade Research", "Palisade")
   , ("Panel on Nuclear Weapons Safety of the House Armed Services Committee", "Drell Panel")
   , ("Penn State University", "Penn State")

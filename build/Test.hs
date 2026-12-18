@@ -210,7 +210,7 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
                 Config.LinkID.linkIDOverrides
                , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAny u && not (isURL ident)) Config.LinkID.linkIDOverrides
                , length $ isUniqueKeys Config.LinkID.authorCiteNames
-               , length $ ensure "Test.authorCiteNames" "short name: starts with a letter, no periods" (\(_,short) -> not (T.null short) && isAlpha (T.head short) && T.all (/= '.') short) Config.LinkID.authorCiteNames
+               , length $ ensure "Test.authorCiteNames" "short name: starts with a letter" (\(_,short) -> not (T.null short) && isAlpha (T.head short)) Config.LinkID.authorCiteNames
                , length Metadata.Author.authorDB
                , testAuthorCanonicalization
               , length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsFixedRewrites, length $ isUniqueKeys Config.Misc.cycleTestCases, length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsRegexps, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpBefore, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpAfter, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteFixed, length $ isUniqueKeys Config.Metadata.Author.extractTwitterUsernameTestSuite

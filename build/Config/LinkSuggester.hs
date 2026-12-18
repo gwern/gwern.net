@@ -63,7 +63,7 @@ badAnchorStrings = setLike ["", " ", "\n", "&", "#8", "#facebook", "& AI", "/r/S
              , "Codex models", "Colab", "DFA", "DL", "DM", "DNA", "DOI", "Data sources"
              , "December 2017", "Dell monitor", "DoJ", "Donald Trump", "Dune-like"
              , "Dwarf", "Echoes", "English translation", "Episode One", "Episode Six"
-             , "Erowid", "FAQ", "FDA", "FDA-approved", "For example", "GOS", "GPS"
+             , "EMA", "Erowid", "FAQ", "FDA", "FDA-approved", "For example", "GOS", "GPS"
              , "GQ", "Christmas", "Crusoe", "Halloween", "Henry", "Gainax.fr"
              , "CodeLLaMa-7B", "Emu2", "Gemini Pro", "Llama3-8B", "SOE", "DNA.Land", "widely used", "recognized scales", "intelligence testing", "distorted data", "Bayesian dropout", "MoE transformers", "Nash clustering", "hippocampo", "deep depression", "control trial", "control trials", "companion paper", "Mollick 2026", "Wei et al 2022b", "Genius", "Goog", "H+", "HN", "HTML", "Hackage", "Her"
              , "Hero", "Hoogle", "How often", "Howes", "Human Intelligence", "I conclude"
@@ -643,6 +643,7 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "Epilepsy" , "epilepsy" ]
     )
   , ( "https://en.wikipedia.org/wiki/Escrow" , [ "escrow" ] )
+  , ( "https://en.wikipedia.org/wiki/European_Medicines_Agency" , [ "European Medicines Agency" ] ) -- not bare "EMA": it is also the exponential moving average, which linked the agency to arxiv.org/abs/1806.04498
   , ( "https://en.wikipedia.org/wiki/European_Union"
     , [ "EU" , "European Union" ]
     )
