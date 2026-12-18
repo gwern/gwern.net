@@ -28,6 +28,11 @@ if (( $# != 1 )); then
     exit "$FAILED"
 fi
 if [ ! -f "$1" ]; then echo "Error: file does not exist: '$1'" >&2; exit 1; fi
+# Only PDFs: `ocrmypdf` also accepts images & would silently convert one into a PDF, after the extension normalization below had
+# already renamed it (`compressPDF foo.png` used to leave a 'foo.pdf' & no 'foo.png'). Go by content, not by name:
+if [[ "$(head --bytes=1024 -- "$1" | grep --text --count --fixed-strings -e '%PDF-')" == 0 ]]; then
+    echo "Error: not a PDF (no '%PDF-' header): '$1'" >&2; exit 1
+fi
 
 # 0. Skip digitally-signed PDFs entirely (eg. Docusign/Adobe Sign): any rewrite by ocrmypdf/Ghostscript/exiftool invalidates the embedded signature.
 # A real signature always has an uncompressed `/ByteRange` entry; `pdfsig` (Poppler) is a second opinion which also catches oddly-serialized ones.
@@ -54,7 +59,9 @@ if is_signed_pdf "$1"; then
     exit 0
 fi
 
-NORMALIZED="${1%.*}.pdf"
+# normalize only case variants of the extension ('.PDF', '.Pdf'); any other name is left alone:
+NORMALIZED="$1"
+shopt -s nocasematch; if [[ "$1" =~ \.pdf$ ]]; then NORMALIZED="${1%.*}.pdf"; fi; shopt -u nocasematch
 if [ "$1" != "$NORMALIZED" ]; then
     mv --no-clobber --no-target-directory -- "$1" "$NORMALIZED" || exit 2
     if [[ -e "$1" || -L "$1" ]]; then
