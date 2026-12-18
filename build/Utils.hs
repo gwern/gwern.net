@@ -35,7 +35,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
 import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtension, Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists, Ext_citations),
-                    writerColumns, writePlain, Block(CodeBlock, Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
+                    writerColumns, writerWrapText, WrapOption(WrapNone), writePlain, Block(CodeBlock, Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
 import Count (Count, chunksOfCount, countValue, positiveSetting, queryLimit)
@@ -191,7 +191,11 @@ simplified :: Block -> T.Text
 simplified i = simplifiedDoc (Pandoc nullMeta [i])
 
 simplifiedDoc :: Pandoc -> T.Text
-simplifiedDoc p = let md = runPure $ writePlain def{writerColumns=100000} p in
+-- Plain text without line-wrapping. Use 'WrapNone' rather than a huge 'writerColumns': Pandoc
+-- draws a horizontal rule as a line of 'writerColumns' dashes & pads grid-table lines out to that
+-- width, so 'writerColumns=100000' turned every `<hr>` into 100,000 dashes (& every grid-table line into
+-- 100,001 characters). With 'WrapNone' & the default columns, tables just grow to fit their content.
+simplifiedDoc p = let md = runPure $ writePlain def{writerWrapText=WrapNone} p in
                          case md of
                            Left _ -> error $ "Failed to render: " ++ show md
                            Right md' -> md'
