@@ -1,7 +1,7 @@
 {-# LANGUAGE CApiFFI #-}
 -- All GTX writers lock the directory, not a file that a rename replaces.
 -- This is the same advisory lock as the shell's 'flock -x' on metadata/.
-module Metadata.GTXLock (withGTXLock, tryGTXLock, withGTXLockPausing, syncDirectory) where
+module Metadata.GTXLock (withGTXLock, withGTXReadLock, tryGTXLock, withGTXLockPausing, syncDirectory) where
 
 import Control.Exception (bracket)
 import Control.Monad (void)
@@ -13,6 +13,7 @@ import System.Posix.Types (Fd(..))
 import System.Posix.Unistd (fileSynchronise)
 
 foreign import capi safe "sys/file.h flock" flock :: Fd -> CInt -> IO CInt
+foreign import capi "sys/file.h value LOCK_SH" shared :: CInt
 foreign import capi "sys/file.h value LOCK_EX" exclusive :: CInt
 foreign import capi "sys/file.h value LOCK_NB" nonblocking :: CInt
 foreign import capi "sys/file.h value LOCK_UN" unlock :: CInt
@@ -35,6 +36,11 @@ lock directory fd flags =
 tryGTXLock :: FilePath -> IO a -> IO a
 tryGTXLock directory action = withDirectoryFd directory $ \fd ->
   lock directory fd (exclusive .|. nonblocking) >> action
+
+-- Hold a shared lock only while reading strict snapshots. Parse after release.
+withGTXReadLock :: FilePath -> IO a -> IO a
+withGTXReadLock directory action = withDirectoryFd directory $ \fd ->
+  lock directory fd shared >> action
 
 withGTXLock :: FilePath -> IO a -> IO a
 withGTXLock directory action = withGTXLockPausing directory (const action)

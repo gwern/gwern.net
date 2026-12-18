@@ -133,6 +133,10 @@ old files requires `runghc` with `text`. The regression tests also need
 
 ### GTX editing
 
+For exact lookups and field-level comparisons, see the
+[read-only GTX commands](../gtx-review.md). The backend suite runs
+`test_gtx_review.py` against both compiled executables.
+
 When visiting a GTX file, Emacs 29's SGML parent mode checks for XML.
 A leading `---` rules out the normal XML declaration. A literal search
 can rule out the doctype regexp. Pass ambiguous inputs and other Emacs

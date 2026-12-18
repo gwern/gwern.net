@@ -195,6 +195,16 @@ executable lintGTX
   import: exe-common
   main-is: lintGTX.hs
 
+executable gtx-inspect
+  import: exe-common
+  main-is: gtx-inspect.hs
+  other-modules: GTXRecords
+
+executable gtx-diff
+  import: exe-common
+  main-is: gtx-diff.hs
+  other-modules: GTXRecords
+
 executable guessTag
   import: exe-common
   main-is: guessTag.hs

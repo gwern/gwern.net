@@ -77,6 +77,7 @@ if [ "$PYTHON" = 1 ]; then
             test_blog_title)             ARG="$(test_bin blog-title-fixture)" ;;
             test_thumbnail_anchors)      ARG="$(test_bin thumbnail-anchor-fixture)" ;;
             test_change_metadata_cli)    ARG="$(exe_bin changeMetadata)" ;;
+            test_gtx_review)             ARG="$(exe_bin gtx-inspect) $(exe_bin gtx-diff)" ;;
             test_generate_backlinks_cli) ARG="$(exe_bin generateBacklinks)" ;;
             *)                           ARG="" ;;
         esac

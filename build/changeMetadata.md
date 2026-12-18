@@ -1,5 +1,8 @@
 # Editing miscellaneous GTX metadata
 
+Use [gtx-inspect and gtx-diff](gtx-review.md) to locate the winning record,
+review shadowed entries and verify which fields an edit touched.
+
 `changeMetadata` sets or deletes keys in the miscellaneous field (GTX line 6).
 Build/install it alongside `changeTag` with `cabal build exe:changeMetadata` in
 `static/build`, then run it from the wiki root or pass `--root /home/gwern/wiki`.
