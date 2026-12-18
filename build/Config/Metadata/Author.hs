@@ -172,6 +172,7 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "Andrew Freeman" -- an Australian ecologist (feral-cat lures); WP is an electrical engineer (inventor), & the ORCID is empty
                     , "Inc.", "Inc" -- a company suffix split off (WP 'Inc.' is the generic article)
                     , "Jr.", "Jr", "JR", "Junior" -- a name suffix split off (WP 'JR' is a disambiguation page)
+                    , "Harry Smith" -- WP is a disambiguation page (filmmaker, microbiologist, Egyptologist, journalist…), & no corpus use to pick one
                     , "Robert Goodloe" -- Vanderbilt/Indiana genetic epidemiologist (PAGE); WP is an opera baritone, & no ORCID/homepage
                     , "R. Sankar" -- 1990s Indian iodine-deficiency researcher; WP is a Chief Minister of Kerala
                     , "David Myers" -- Mathematica Policy Research evaluator; WP is a disambiguation page, & no stable page
