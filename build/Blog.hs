@@ -57,9 +57,9 @@ writeOutBlogEntries md =
 
      when (null writings) $ error "Blog.writeOutBlogEntries: no blog posts found‽"
 
-     let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst (naturalLimit lengthMax) == GT) writings
+     let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength (visibleText abst) (naturalLimit lengthMax) == GT) writings
      unless (null writingsTooLong) $ do printRed ("Blog.writeOutBlogEntries.writingsTooLong: these " <> tshow (length writingsTooLong) <> " blog posts are getting rather long. Consider turning them into regular top-level pages?")
-                                        print writingsTooLong
+                                        print $ map (\(path,(title,_,_,_,_,_,abst)) -> (path, title, T.length (visibleText abst))) writingsTooLong
 
      let dates = map (\(_,(_,_,dc,_,_,_,_)) -> dc) writings
      let badDates = filter (\x -> T.length x /= 10) dates
@@ -120,6 +120,12 @@ checkIdent ident
         not (T.null slug) && T.all (\c -> isAlphaNum c || c=='-') slug
     ) = True
   | otherwise = False
+
+-- | The text a reader actually sees: tags, attributes (image URLs, alt text, classes) and entity
+-- spellings are dropped, so a post with many figures is not counted as 'long' for its markup alone.
+-- Captions are kept, being displayed text.
+visibleText :: T.Text -> T.Text
+visibleText = innerText . parseTags
 
 filterForAuthoredAnnotations :: Metadata -> MetadataList
 filterForAuthoredAnnotations md =
