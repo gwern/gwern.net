@@ -99,6 +99,40 @@ Use the same generated rules for both versions. Script `q` for each
 anchor, then cycle through `q`, `y`, `n` on a fresh copy of the text.
 Include a large file such as `style-guide.md` both cold and warm.
 
+### Check the generated link suggestions
+
+From the wiki root, run this after rebuilding the installed
+`~/.cabal/bin/linkSuggester` and generating a candidate in a scratch
+directory with its own `metadata/`. The generator also writes
+`metadata/linkSuggestions-deleted.hs` relative to its working directory.
+Omit the filename to check the local nightly output.
+
+```bash
+python3 static/build/check-link-suggestions.py path/to/linkSuggestions.el
+python3 -B static/build/test/test_link_suggestions.py
+```
+
+The checker reads one private snapshot with Python and a fresh batch
+Emacs 29. It never evaluates the assignment. Each line holds a pair of
+JSON string literals in Lisp parentheses. UTF-8 keeps Unicode literal
+and both readers understand the escaped quotes, backslashes and
+controls. Haskell `show` used decimal escapes. For example, Emacs read
+`Winter\8217s` as `Winter8217s` and lost the apostrophe. The checker
+falls back to Haskell `Read` for those legacy escapes. The old database
+had 5,575 affected anchors in 43,237 rules. The migration re-rendered
+the exact ordered pairs with the new writer and checked every code point.
+
+Pass `--reference pairs.json` with an independent JSON array of
+`[anchor, URL]` pairs captured **before** serialization to catch lost
+text and reordered rules even when both readers agree. Exit 0 means
+agreement, 1 means differences and 2 means an invalid or incomplete
+check, including an empty database or a different rule count.
+Output gives counts and up to five one-based rule numbers. Checking
+old files requires `runghc` with `text`. The regression tests also need
+`aeson` for the real Haskell writer.
+
+### GTX editing
+
 When visiting a GTX file, Emacs 29's SGML parent mode checks for XML.
 A leading `---` rules out the normal XML declaration. A literal search
 can rule out the doctype regexp. Pass ambiguous inputs and other Emacs

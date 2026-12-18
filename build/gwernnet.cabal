@@ -227,6 +227,7 @@ executable redirectGuesser
 executable linkSuggester
   import: exe-common
   main-is: linkSuggester.hs
+  other-modules: LinkSuggestions
   ghc-options: -threaded -rtsopts
 
 executable linkExtractor

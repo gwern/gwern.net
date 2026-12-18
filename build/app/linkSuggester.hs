@@ -2,8 +2,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- dependencies: libghc-pandoc-dev, Unique, monad-parallel, Interwiki.hs
 
--- usage: 'find . -name "*.md" -or -name "*.html" | linkSuggester'; like 'linkExtractor.hs'
+-- usage: 'find . -name "*.md" -or -name "*.html" | linkSuggester metadata/linkSuggestions.el'; like 'linkExtractor.hs'
 --
+-- See build/test/README.md for the read-only Unicode checker and round-trip tests.
 -- This extracts URLs from Markdown/HTML files, but with a focus on compiling `(anchor/target, URL)`
 -- pairs to be used for semi-automated link rewrites in Emacs.
 --
@@ -19,7 +20,7 @@ import Data.List (isSuffixOf, maximumBy, sortOn)
 import Data.Ord (comparing, Down(..))
 import qualified Data.Map.Strict as M (difference, differenceWith, elems, filter, filterWithKey, fromListWith, keys, lookup, mapMaybe, mapWithKey, toList, map, union, Map)
 import qualified Data.Set as S (fromList, map, member, Set)
-import qualified Data.Text as T (append, count, dropWhile, dropWhileEnd, filter, head, length, lines, intercalate, map, toLower, uncons, Text, replace)
+import qualified Data.Text as T (count, dropWhile, dropWhileEnd, filter, head, length, lines, map, toLower, uncons, Text, replace)
 import Data.Char (generalCategory, isSpace, isUpper, isPunctuation, GeneralCategory(Format))
 import qualified Data.Text.IO as TIO (readFile)
 import System.Environment (getArgs)
@@ -30,6 +31,7 @@ import Control.Monad.Parallel as Par (mapM) -- 'monad-parallel' package
 import Text.Pandoc.Definition (Inline(Link))
 import Text.Pandoc.Walk (walk)
 
+import LinkSuggestions (haskellListToElispList)
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
 import Utils (differenceOrd, isURIT, tshowPretty, tshow, writeUpdatedFile, printGreen, repeated)
 import qualified Config.LinkSuggester as C (anchorDominanceMinimum, filterURLs, whiteListDB, hitsMinimum, filterAnchors)
@@ -112,14 +114,6 @@ mergeAssocList xs = M.elems mergedMap
     -- Checks if the string is completely lower-case.
     isAllLower :: T.Text -> Bool
     isAllLower s = s == T.toLower s
-
--- format the pairs in Elisp `(setq rewrites '((foo bar)) )` style so it can be read in & executed directly by Emacs's `load-file`.
-haskellListToElispList :: [(T.Text, T.Text)] -> T.Text
-haskellListToElispList xs = "(setq markdown-rewrites '(\n                 "
-                            `T.append`
-                            T.intercalate "\n                 " (map (\(t,u) -> "(" <> tshow t <> " " <> tshow u <> ")") xs)
-                            `T.append`
-                            "\n                 )\n      )\n"
 
 -- | Compiled HTML links to our local archive copy (`/doc/www/…`) where there is one: undo that, because suggestions must use the original URL.
 restoreOriginalURL :: Inline -> Inline
