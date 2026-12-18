@@ -94,6 +94,7 @@ authorCollapseTestCases = setLike
 cleanAuthorsTestCases :: [(T.Text,T.Text)]
 cleanAuthorsTestCases =
   [ ("Joel Hawksley MSc", "Joel Hawksley")
+  , ("Ann Lee, Et al.", "Ann Lee"), ("Ann Lee, et. al.", "Ann Lee"), ("Ann Lee, Et Al.", "Ann Lee"), ("Ann Lee et alii", "Ann Lee"), ("et al.", ""), ("Ann Lee, Al Smith", "Ann Lee, Al Smith"), ("Ann Lee, Al Etal", "Ann Lee, Al Etal"), ("Ann Lee, IN, Bob Roe", "Ann Lee, Bob Roe"), ("Ann Lee, IN", "Ann Lee"), ("IN", ""), ("INGRID Lee, Bob INMAN", "INGRID Lee, Bob INMAN"), ("Dio K. Turner, II, Jason Kelsey", "Dio K. Turner II, Jason Kelsey"), ("Dio K. Turner, III", "Dio K. Turner III"), ("John Smith, JR, Ann Lee", "John Smith Junior, Ann Lee"), ("John Smith, Jr", "John Smith Junior"), ("John Smith, Jr.", "John Smith Junior"), ("JR Lee, Ann Roe", "JR Lee, Ann Roe"), ("Acme, Inc., Ann Lee", "Acme Inc., Ann Lee"), ("Acme, Inc", "Acme Inc"), ("Ann Lee, Inception Labs", "Ann Lee, Inception Labs"), ("Darrel C. Ince, Ann Lee", "Darrel C. Ince, Ann Lee")
   , ("Bochan_bird (translator)", "Bochan_bird")
   , ("Jane Doe (editor), John Smith (illustrator)", "Jane Doe, John Smith")
   , ("Bryan Denson | The Oregonian/OregonLive", "Bryan Denson")
@@ -118,6 +119,12 @@ cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(T.Text,T.Text)]
 cleanAuthorsRegexps = [
   ("([a-zA-Z]+),([A-Z][a-z]+)", "\\1, \\2") -- "Foo Bar,Quuz Baz" → "Foo Bar, Quuz Baz"
   , (",$", "")
+  , ("(^|,? +)[Ee]t(\\. ?| )[Aa]l(ii|ia|\\.)?\\.?$", "") -- a trailing "et al" in any spelling ("Et al.", "et. al.", "Et Al.", "et alii"), or a lone one: it is no author (& WP's "Et al." redirect made it look like a linkable one)
+  , ("(^|, )IN(, |$)", "\\1") -- a US state from an affiliation ("Indianapolis, IN"), split off as an author
+  , ("^, ", "")
+  , (", (II|III|IV)(,|$)", " \\1\\2") -- a generational suffix split off by the comma: "Dio K. Turner, II" → "Dio K. Turner II"
+  , (", (JR|Jr)\\.?(,|$)", " Junior\\2") -- likewise "SMITH JOHN, JR" (the fixed rules handle ", Jr." but not the capitalized or unpunctuated)
+  , (", (Inc\\.?)(,|$)", " \\1\\2") -- a company suffix split off by the comma: "Acme, Inc." → "Acme Inc."
   , (" \\| [^,]*", "") -- "Bryan Denson | The Oregonian/OregonLive" → "Bryan Denson": a CMS byline which appends the publication
   , (",  +", ", ") -- collapse runs of spaces after a comma (2+: with `, +`, every ordinary ", " matched, & was rewritten to itself)
   -- (a leading "By " is removed separately, before these rules: `Metadata.Author.cleanAuthorsWith`)
@@ -158,6 +165,19 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     ["1890\8211\&1974", "1902","1906","1916","1922","1928",":", "English Wikipedia", "Word", "Rau", "Qi"
                     , "Pontifex", "Postma", "Poinar", "Pier", "Pika", "van Buuren","van Os","van den Hurk", "van der Ploeg"
                     , "Anonymous", "Et al", "et al", "Et alii"
+                    , "United States District Court" -- which district is the author: WP's match is the generic article on the court system
+                    , "Yutaka Saito" -- the e-learning researcher (Tsukuba); WP redirects to the game designer Yoot Saito, & the ORCID mixes in an endoscopist's papers
+                    , "Matthew Thomas" -- Verisign (Tor/DNS leakage); WP is a disambiguation page & no ORCID/homepage
+                    , "William Clarkson" -- a 2013 Tufts student paper; WP is a navy commander
+                    , "Andrew Freeman" -- an Australian ecologist (feral-cat lures); WP is an electrical engineer (inventor), & the ORCID is empty
+                    , "Inc.", "Inc" -- a company suffix split off (WP 'Inc.' is the generic article)
+                    , "Jr.", "Jr", "JR", "Junior" -- a name suffix split off (WP 'JR' is a disambiguation page)
+                    , "Robert Goodloe" -- Vanderbilt/Indiana genetic epidemiologist (PAGE); WP is an opera baritone, & no ORCID/homepage
+                    , "R. Sankar" -- 1990s Indian iodine-deficiency researcher; WP is a Chief Minister of Kerala
+                    , "David Myers" -- Mathematica Policy Research evaluator; WP is a disambiguation page, & no stable page
+                    , "James Elwell" -- US-government labor economist; WP is a disambiguation page, & no ORCID/homepage
+                    , "Martin Schneider" -- Bern epidemiologist (Egger et al meta-analysis bias papers), not WP's Stanford economist
+                    , "Michael Scholz" -- Munich complementary-medicine researcher (Linde et al 2002), not WP's historian 'Michael F. Scholz'
                     , "NVIDIA ADLR"
                     , "Hayden Bogar", "Gloria Wang", "Aditya Gupta", "Akshat Agarwal", "Andrew Dai", "Andrew Wong"
                     , "Ashish Kumar", "Bing Xu", "Chunyu Liu", "Fan Yang", "Gang Wang", "Han Wang"
@@ -1372,6 +1392,8 @@ canonicals = setLike
   , ("geoffreyhinton", "Geoffrey Hinton")
   , ("geoffreylitt", "Geoffrey Litt")
   , ("Georg B. Ehret", "Georg Ehret")
+  , ("George Ehret", "Georg Ehret")
+  , ("Hans C. Van Houwelingen", "Hans C. van Houwelingen")
   , ("George V. Dedoussis", "George Dedoussis")
   , ("GlennIsZen", "Glenn Marshall")
   , ("grantslatton", "Grant Slatton")
@@ -2120,7 +2142,7 @@ canonicals = setLike
 -- tests: unique; none are URLs
 canonicalsWithInitials :: [T.Text]
 canonicalsWithInitials = setLike
- ["Ingrid Sigfrid Melle", "Ken K. Ong", "Lenore J. Launer", "Olli T. Raitakari"
+ ["Ingrid Sigfrid Melle", "John T. Riedl", "Ross L. Prentice", "Ralph B. D’Agostino", "Ken K. Ong", "Lenore J. Launer", "Olli T. Raitakari"
   , "Andrew D. Grotzinger", "Penelope A. Lind", "Saul Justin Newman", "Alice B. Sheldon"
   , "Michael N. Weedon", "Felix R. Day", "John A. Peralta", "W. David Hill"
   , "Scott D. Gordon", "Michel G. Nivard", "Howard J. Edenberg", "Cristen Jennifer Willer"
@@ -2626,6 +2648,54 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Janus", "https://cyborgism.wiki/hypha/janus")
     , ("Helena Schmidt", "https://forschung.medunigraz.at/fodok/suchen.person_uebersicht?sprache_in=de&menue_id_in=101&id_in=90775539")
     , ("Reinhold Schmidt", "https://orcid.org/0000-0002-6406-7584") -- the Graz neurologist (CHARGE/ASPS GWASes), not the WP sprinter
+    , ("Ralph B. D’Agostino", "https://en.wikipedia.org/wiki/Ralph_B._D%27Agostino") -- (`cleanAuthors` curls the apostrophe)
+    , ("Stefan Savage", "https://en.wikipedia.org/wiki/Stefan_Savage")
+    , ("Aaron Halfaker", "https://en.wikipedia.org/wiki/Aaron_Halfaker")
+    , ("Marc Pollefeys", "https://en.wikipedia.org/wiki/Marc_Pollefeys")
+    , ("John T. Riedl", "https://en.wikipedia.org/wiki/John_T._Riedl") -- GroupLens ("John Riedl" via `canonicalsWithInitials`)
+    , ("Craig S. Wright", "https://en.wikipedia.org/wiki/Craig_Steven_Wright")
+    , ("Tyler Moore", "https://tylermoore.utulsa.edu/") -- security economist (Tulsa); WP 'Tyler Moore' is a disambiguation page
+    , ("Nicholas Weaver", "https://icsi.berkeley.edu/people/nick-weaver/") -- ICSI security researcher; WP 'Nicholas Weaver' redirects to a footballer
+    , ("James C. McRae", "https://orcid.org/0000-0002-6392-6025") -- MIT bioengineer; WP 'James C. McRae' redirects to a 19th-century judge
+    , ("Eric Orwoll", "https://orcid.org/0000-0002-8520-7355") -- OHSU endocrinologist; WP 'Eric Orwoll' redirects to a section on a separatist group
+    , ("Southern District of New York", "https://en.wikipedia.org/wiki/United_States_District_Court_for_the_Southern_District_of_New_York") -- the plain WP title is a disambiguation page
+    , ("Western District of Pennsylvania", "https://en.wikipedia.org/wiki/United_States_District_Court_for_the_Western_District_of_Pennsylvania")
+    , ("Judea Pearl", "https://en.wikipedia.org/wiki/Judea_Pearl")
+    , ("Kenneth D. West", "https://en.wikipedia.org/wiki/Kenneth_D._West")
+    , ("Klaus Linde", "https://en.wikipedia.org/wiki/Klaus_Linde")
+    , ("Yoot Saito", "https://en.wikipedia.org/wiki/Yoot_Saito")
+    , ("James Fadiman", "https://en.wikipedia.org/wiki/James_Fadiman")
+    , ("James O. Berger", "https://en.wikipedia.org/wiki/James_O._Berger")
+    , ("Alfred Menezes", "https://en.wikipedia.org/wiki/Alfred_Menezes")
+    , ("Fernand Labrie", "https://en.wikipedia.org/wiki/Fernand_Labrie")
+    , ("IARPA", "https://en.wikipedia.org/wiki/Intelligence_Advanced_Research_Projects_Activity")
+    , ("Donald A. Berry", "https://en.wikipedia.org/wiki/Don_Berry_(statistician)")
+    , ("Laura J. van’t Veer", "https://en.wikipedia.org/wiki/Laura_J._van_%27t_Veer")
+    , ("Hans C. van Houwelingen", "https://en.wikipedia.org/wiki/Hans_van_Houwelingen")
+    , ("Warren K. Bickel", "https://en.wikipedia.org/wiki/Warren_Bickel")
+    , ("Willis W. Harman", "https://en.wikipedia.org/wiki/Willis_Harman")
+    , ("Paul J. LeBlanc", "https://orcid.org/0000-0003-4587-7191") -- Brock University physiologist (lithium); WP 'Paul J. LeBlanc' redirects to the SNHU president
+    , ("Georg Ehret", "https://orcid.org/0000-0002-5730-0675") -- Geneva blood-pressure geneticist; WP 'Georg Ehret' redirects to the 18th-century botanical artist
+    , ("William S. Bush", "https://orcid.org/0000-0002-9729-6519") -- Case Western genetic epidemiologist; WP 'William Sharp Bush' is a War of 1812 Marine
+    , ("Petra Buzkova", "https://orcid.org/0000-0001-8299-4974") -- UW biostatistician
+    , ("Ran Tao", "https://orcid.org/0000-0002-1106-2923") -- Vanderbilt statistical geneticist (all corpus uses are PAGE-consortium genetics)
+    , ("Maria Andersson", "https://orcid.org/0000-0003-4859-1383") -- iodine/thyroid nutrition researcher (Zimmermann group); WP is a disambiguation page
+    , ("Colin P. Clarke", "https://en.wikipedia.org/wiki/Colin_P._Clarke")
+    , ("Christopher Paul", "https://en.wikipedia.org/wiki/Christopher_Paul")
+    , ("Steven N. Durlauf", "https://en.wikipedia.org/wiki/Steven_Durlauf")
+    , ("William A. Brock", "https://en.wikipedia.org/wiki/William_A._Brock")
+    , ("Joshua Fogel", "https://en.wikipedia.org/wiki/Joshua_Fogel")
+    , ("Sigal G. Barsade", "https://en.wikipedia.org/wiki/Sigal_G._Barsade")
+    , ("Jonas H. Ellenberg", "https://en.wikipedia.org/wiki/Jonas_H._Ellenberg")
+    , ("M. J. Bayarri", "https://en.wikipedia.org/wiki/M._J._Bayarri")
+    , ("Samuel Messick", "https://en.wikipedia.org/wiki/Samuel_Messick")
+    , ("Clark Glymour", "https://en.wikipedia.org/wiki/Clark_Glymour")
+    , ("Amanda Johnstone", "https://en.wikipedia.org/wiki/Amanda_Johnstone")
+    , ("Thomas C. Chalmers", "https://en.wikipedia.org/wiki/Thomas_C._Chalmers")
+    , ("Christopher J. Ferguson", "https://en.wikipedia.org/wiki/Christopher_Ferguson_(psychologist)")
+    , ("András Kornai", "https://en.wikipedia.org/wiki/Andr%C3%A1s_Kornai")
+    , ("Scott L. Delp", "https://en.wikipedia.org/wiki/Scott_L._Delp")
+    , ("Jens Ludwig", "https://en.wikipedia.org/wiki/Jens_Ludwig_(economist)")
     , ("David M. Evans", "https://scholar.google.com/citations?user=N219V2EAAAAJ") -- statistical geneticist (UQ/Bristol); WP 'David M. Evans' is the film director
     , ("17th-angel", "https://17th-angel.tumblr.com/")
     , ("GPT-2", "/doc/ai/nn/transformer/gpt/2/2019-radford.pdf")
@@ -4418,7 +4488,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Shreya Shankar", "https://x.com/sh_reya")
     , ("Shuicheng Yan", "https://yanshuicheng.info/")
     , ("Shuming Ma", "https://scholar.google.com/citations?user=J44tjDMAAAAJ")
-    , ("Shun-ichi Amari", "https://en.wikipedia.org/wiki/Shun'ichi_Amari")
+    , ("Shun-ichi Amari", "https://en.wikipedia.org/wiki/Shun%27ichi_Amari")
     , ("Siméon Campos", "https://x.com/Simeon_Cps")
     , ("Sinity", "https://x.com/_sinity")
     , ("Sophie van der Sluis", "https://research.vu.nl/en/persons/c7b79283-2ad8-4e8e-87ba-25adfb3a734b")

@@ -465,7 +465,7 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "Meta-Research: A comprehensive review of randomized clinical trials in three medical journals reveals 396 [13%] medical reversals"
       ]
     )
-  , ( "https://en.wikipedia.org/wiki/A%2FB_tests" , [ "A/B tests" ] )
+  , ( "https://en.wikipedia.org/wiki/A/B_tests" , [ "A/B tests" ] )
   , ( "https://en.wikipedia.org/wiki/A.E._Housman"
     , [ "A.E. Housman" ]
     )
@@ -524,13 +524,13 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Attention_deficit_hyperactivity_disorder"
     , [ "ADHD" , "Attention deficit hyperactivity disorder" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Augur_%28software%29"
+  , ( "https://en.wikipedia.org/wiki/Augur_(software)"
     , [ "Augur" ]
     )
   , ( "https://en.wikipedia.org/wiki/Autoregressive_model"
     , [ "autoregressive" , "autoregressive model" , "autoregression" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Bash_%28Unix_shell%29"
+  , ( "https://en.wikipedia.org/wiki/Bash_(Unix_shell)"
     , [ "Bash" ]
     )
   , ( "https://en.wikipedia.org/wiki/Batch_normalization"
@@ -552,7 +552,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Caffeine"
     , [ "Caffeine" , "caffeinated" , "caffeine" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Calibration_%28statistics%29"
+  , ( "https://en.wikipedia.org/wiki/Calibration_(statistics)"
     , [ "calibrated" ]
     )
   , ( "https://en.wikipedia.org/wiki/California_Institute_of_Technology"
@@ -616,17 +616,17 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Dose-response_relationship"
     , [ "dose-response relationship" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Dropout_%28neural_networks%29"
+  , ( "https://en.wikipedia.org/wiki/Dropout_(neural_networks)"
     , [ "dropout" ]
     )
   , ( "https://en.wikipedia.org/wiki/Dungeons_%26_Dragons"
     , [ "D&D" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Duplicity_%28software%29"
+  , ( "https://en.wikipedia.org/wiki/Duplicity_(software)"
     , [ "duplicity" ]
     )
   , ( "https://en.wikipedia.org/wiki/Earwax" , [ "earwax" ] )
-  , ( "https://en.wikipedia.org/wiki/Eclipse_%28software%29"
+  , ( "https://en.wikipedia.org/wiki/Eclipse_(software)"
     , [ "Eclipse" ]
     )
   , ( "https://en.wikipedia.org/wiki/Effect_size"
@@ -653,7 +653,7 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "Extraversion" , "Introversion" ]
     )
   , ( "https://en.wikipedia.org/wiki/FLOSS" , [ "FLOSS" ] )
-  , ( "https://en.wikipedia.org/wiki/Fixation_%28population_genetics%29"
+  , ( "https://en.wikipedia.org/wiki/Fixation_(population_genetics)"
     , [ "Fixation" , "fixation" , "reach fixation" ]
     )
   , ( "https://en.wikipedia.org/wiki/Flickr" , [ "Flickr" ] )
@@ -662,7 +662,7 @@ whiteList = setLike [ ( "/crop#hands"
     )
   , ( "https://en.wikipedia.org/wiki/GCTA" , [ "GCTA" ] )
   , ( "https://en.wikipedia.org/wiki/GNOME" , [ "GNOME" , "Gnome" ] )
-  , ( "https://en.wikipedia.org/wiki/Gala_%28apple%29" , [ "Gala" ] )
+  , ( "https://en.wikipedia.org/wiki/Gala_(apple)" , [ "Gala" ] )
   , ( "https://en.wikipedia.org/wiki/Gene%E2%80%93environment_interaction"
     , [ "gene-environment interaction"
       , "gene\8211environment interaction"
@@ -691,7 +691,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Google_Alerts"
     , [ "Google Alerts" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Hal_Finney_%28cypherpunk%29"
+  , ( "https://en.wikipedia.org/wiki/Hal_Finney_(cypherpunk)"
     , [ "Hal Finney" ]
     )
   , ( "https://en.wikipedia.org/wiki/Hangul"
@@ -742,7 +742,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Kevin_Kelly_(editor)"
     , [ "Kevin Kelly" ]
     )
-  , ( "https://en.wikipedia.org/wiki/King_Records_%28Japan%29"
+  , ( "https://en.wikipedia.org/wiki/King_Records_(Japan)"
     , [ "King Records" ]
     )
   , ( "https://en.wikipedia.org/wiki/LSD"
@@ -752,7 +752,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Laplace%27s_rule_of_succession"
     , [ "Laplace\8217s rule of succession" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Lasso_%28statistics%29"
+  , ( "https://en.wikipedia.org/wiki/Lasso_(statistics)"
     , [ "lasso" ]
     )
   , ( "https://en.wikipedia.org/wiki/Liability_threshold"
@@ -781,7 +781,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Made_in_Abyss"
     , [ "Made in Abyss" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Manifold_%28magazine%29"
+  , ( "https://en.wikipedia.org/wiki/Manifold_(magazine)"
     , [ "Manifold" ]
     )
   , ( "https://en.wikipedia.org/wiki/Medical_school"
@@ -794,7 +794,7 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "Melatonin" , "melatonin" ]
     )
   , ( "https://en.wikipedia.org/wiki/Mescaline" , [ "mescaline" ] )
-  , ( "https://en.wikipedia.org/wiki/Mnemosyne_%28software%29"
+  , ( "https://en.wikipedia.org/wiki/Mnemosyne_(software)"
     , [ "Mnemosyne" ]
     )
   , ( "https://en.wikipedia.org/wiki/Modafinil"
@@ -806,11 +806,11 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Modus_tollens"
     , [ "modus tollens" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Moe_%28slang%29" , [ "moe" ] )
-  , ( "https://en.wikipedia.org/wiki/Mortar_%28weapon%29"
+  , ( "https://en.wikipedia.org/wiki/Moe_(slang)" , [ "moe" ] )
+  , ( "https://en.wikipedia.org/wiki/Mortar_(weapon)"
     , [ "mortar" , "mortars" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Mosaic_%28web_browser%29"
+  , ( "https://en.wikipedia.org/wiki/Mosaic_(web_browser)"
     , [ "Mosaic" ]
     )
   , ( "https://en.wikipedia.org/wiki/Mother_Jones_(magazine)"
@@ -830,7 +830,7 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "Narcissism" , "Narcissistic" ]
     )
   -- , ( "https://en.wikipedia.org/wiki/NeWS" , [ "NeWS" ] )
-  , ( "https://en.wikipedia.org/wiki/Neon_Genesis_Evangelion_%28TV%29"
+  , ( "https://en.wikipedia.org/wiki/Neon_Genesis_Evangelion_(TV)"
     , [ "Evangelion" , "Neon Genesis Evangelion" ]
     )
   , ( "https://en.wikipedia.org/wiki/Netflix" , [ "Netflix" ] )
@@ -875,7 +875,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Parthenogenesis"
     , [ "parthenogenesis" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Pascal_%28programming_language%29"
+  , ( "https://en.wikipedia.org/wiki/Pascal_(programming_language)"
     , [ "Pascal" ]
     )
   , ( "https://en.wikipedia.org/wiki/Patreon" , [ "Patreon" ] )
@@ -925,7 +925,7 @@ whiteList = setLike [ ( "/crop#hands"
     )
   , ( "https://en.wikipedia.org/wiki/Rebus" , [ "rebus" ] )
   , ( "https://en.wikipedia.org/wiki/Reddit" , [ "Reddit" ] )
-  , ( "https://en.wikipedia.org/wiki/Redshift_%28software%29"
+  , ( "https://en.wikipedia.org/wiki/Redshift_(software)"
     , [ "Redshift" ]
     )
   , ( "https://en.wikipedia.org/wiki/Reinforcement_learning"
@@ -943,7 +943,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Richard_Hamming"
     , [ "Hamming" , "Richard Hamming" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Robert_Bakewell_%28agriculturalist%29"
+  , ( "https://en.wikipedia.org/wiki/Robert_Bakewell_(agriculturalist)"
     , [ "Bakewell" , "Robert Bakewell" ]
     )
   , ( "https://en.wikipedia.org/wiki/Rotten.com" , [ "Rotten.com" ] )
@@ -973,7 +973,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Siegfried_(opera)"
     , [ "Siegfried" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Silk_Road_%28anonymous_marketplace%29"
+  , ( "https://en.wikipedia.org/wiki/Silk_Road_(anonymous_marketplace)"
     , [ "Silk Road" ]
     )
   , ( "https://en.wikipedia.org/wiki/Silk_Road_(marketplace)#Silk_Road_2.0"
@@ -1000,7 +1000,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/Stochastic_gradient_descent#Adam"
     , [ "Adam" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Stripe_%28company%29"
+  , ( "https://en.wikipedia.org/wiki/Stripe_(company)"
     , [ "Stripe" ]
     )
   , ( "https://en.wikipedia.org/wiki/Study_heterogeneity"
@@ -1035,7 +1035,7 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "NYT" , "_New York Times_", "_The New York Times_", "New York Times" , "The New York Times" ]
     )
   , ("https://en.wikipedia.org/wiki/The_New_Yorker", ["the NYer", "_The New Yorker_", "The New Yorker", "NYer", "_New Yorker_", "New Yorker"])
-  , ( "https://en.wikipedia.org/wiki/The_Sandman_%28Vertigo%29"
+  , ( "https://en.wikipedia.org/wiki/The_Sandman_(Vertigo)"
     , [ "Sandman" ]
     )
   , ( "https://en.wikipedia.org/wiki/Thoroughbred"
@@ -1087,17 +1087,16 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/William_James"
     , [ "William James" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Wine_%28software%29"
+  , ( "https://en.wikipedia.org/wiki/Wine_(software)"
     , [ "WINE" , "Wine" ]
     )
-  , ( "https://en.wikipedia.org/wiki/Wine_(software)" , [ "WINE" ] )
   , ( "https://en.wikipedia.org/wiki/Wired_(magazine)"
     , [ "Wired" ]
     )
   , ( "https://en.wikipedia.org/wiki/WorldCat" , [ "WorldCat" ] )
   , ( "https://en.wikipedia.org/wiki/Wozzeck" , [ "Wozzeck" ] )
   , ( "https://en.wikipedia.org/wiki/Xenophon" , [ "Xenophon" ] )
-  , ( "https://en.wikipedia.org/wiki/replication_Crisis"
+  , ( "https://en.wikipedia.org/wiki/Replication_Crisis"
     , [ "Replication Crisis" ]
     )
   , ( "https://eprint.iacr.org/2002/160.pdf"

@@ -12,7 +12,7 @@ import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isDigit, isLower)
-import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace)
+import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace, takeWhile)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -37,6 +37,7 @@ import Metadata.Title (tooltipToMetadata)
 import qualified Cycle (testCycleDetection)
 import Inflation (testInflation)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
+import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
 import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLivePrioritize)
@@ -444,6 +445,11 @@ testAll = do Config.Misc.cd
 
                    printGreen "Testing interwiki rewrite rules…"
                    unless (null interwikiTestSuite) $ printRed ("Interwiki rules have errors in: " <> tshow interwikiTestSuite)
+                   let wpCanonicalFailures = [(i, o, c) | (i, o) <- canonicalWikipediaURLTestCases, let c = canonicalWikipediaURL i, c /= o]
+                   unless (null wpCanonicalFailures) $ printRed ("Wikipedia URL canonicalization test-cases failed; `(input, intended, actual)`: " <> tshow wpCanonicalFailures)
+                   -- a redirect between 2 spellings of 1 article ('Foo_%28bar%29' → 'Foo_(bar)') does nothing now that every link is canonicalized:
+                   let wpRedirectsRedundant = [(a', b) | (a', b) <- Config.Interwiki.redirectDB, canonicalWikipediaURL (T.takeWhile (/= '#') a') == canonicalWikipediaURL b]
+                   unless (null wpRedirectsRedundant) $ printRed ("Interwiki redirects between spellings of 1 article (delete them): " <> tshow wpRedirectsRedundant)
                    unless (null interwikiCycleTestSuite) $ printRed ("Interwiki redirect rewrite rules have errors in: " <> tshow interwikiCycleTestSuite)
 
                    printGreen ("Tested config rules for uniqueness requirements, verified: " <> tshow testConfigs)

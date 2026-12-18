@@ -20,6 +20,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
 import Metadata.URLKey (invalidGTXKey)
+import WikipediaURL (canonicalWikipediaURL)
 import Text.Read (readEither)
 
 data Edit = Edit { editURL :: T.Text, editKey :: T.Text, editValue :: Maybe T.Text }
@@ -177,7 +178,7 @@ canonicalizeURL root input = do
       -- query can identify a different image, just as in an HTTPS URL.
       canonical | image && "/" `T.isPrefixOf` relative && not ("//" `T.isPrefixOf` relative) = path
                 | image = T.takeWhile (/= '#') relative
-                | otherwise = relative
+                | otherwise = canonicalWikipediaURL relative -- a pasted 'Foo_%28bar%29' edits the 'Foo_(bar)' record
   _ <- validateEdit (Edit canonical "_validation" (Just "value"))
   pure canonical
 

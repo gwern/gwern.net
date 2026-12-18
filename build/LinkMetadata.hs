@@ -74,6 +74,7 @@ import qualified Config.Misc as CM (cd, fileExtensionToEnglish, minFileSizeWarni
 import qualified Config.Metadata.Author as CA (authorLinkDB, authorWhitelist)
 import qualified Config.LinkMetadata as C (badDOISubstrings, badDOIPrefixes, badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
 import Boundary (fileT, doesFileExistT, unEscapeT)
+import WikipediaURL (canonicalWikipediaURL)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
 -- TODO: we don't seem to use the percentile information anymore. Should we remove it (and simplify the code/data considerably, and let us remove the span.filesize wrapper too)?
@@ -333,6 +334,9 @@ readLinkMetadataAndCheck = do
              let encodingDuplicates = filter ((> 1) . length) $ map nubOrd $ M.elems $
                                         M.fromListWith (++) [(unEscapeT u, [u]) | u <- fullPaths ++ halfPaths]
              unless (null encodingDuplicates) $ printRed "URLs in me/full/half.gtx differing only by percent-encoding: " >> printGreen (tshow encodingDuplicates)
+             -- (the writers & editor canonicalize Wikipedia keys, but a hand edit in a text editor does not:)
+             let nonCanonicalWP = [(u, c) | u <- fullPaths ++ halfPaths, let c = canonicalWikipediaURL u, c /= u]
+             unless (null nonCanonicalWP) $ printRed "Wikipedia URLs in me/full/half.gtx not in the canonical (`!W`) spelling; replace with: " >> printGreen (tshow nonCanonicalWP)
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO: fix that.
 
              let urlsCP = map fst (full ++ half)

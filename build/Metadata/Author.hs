@@ -199,7 +199,7 @@ isAuthor a = let a' = cleanAuthors a in
 authorsUnknown :: [T.Text] -> [T.Text]
 authorsUnknown [] = error "Author.authorsUnknown: called with an empty list, but this should only ever be called on some specific author or authors, and so that should be impossible!"
 authorsUnknown [""] = []
-authorsUnknown auts = map trim $ filter (\a -> not (isAuthor a || filterMeta (cleanAuthors a) == "")) auts
+authorsUnknown auts = map trim $ filter (\a -> not (isAuthor a || filterMeta (cleanAuthors a) == "" || trim a `elem` CA.authorLinkBlacklist)) auts -- (blacklisted: deliberately unlinked, so never 'unknown')
 
 authorsUnknownPrint :: T.Text -> IO ()
 authorsUnknownPrint "" = return ()

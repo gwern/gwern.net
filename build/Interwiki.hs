@@ -7,15 +7,15 @@ import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
 import qualified Data.Text.IO as TIO (putStrLn)
 import qualified Data.Text as T (uncons, intercalate, append, breakOn, head, isInfixOf, null, tail, take, toUpper, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
-import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
 
 import Text.Pandoc (Inline(..), Pandoc)
 import Text.Pandoc.Walk (walk)
 
 import Cycle (isCycleLess, findCycles)
 import Inflation (isInflationURL)
-import Utils (uriPathT, uriHostT, parseURIReferenceT, tshow, intersectOrd, replaceMany, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
+import Utils (uriPathT, uriHostT, parseURIReferenceT, tshow, intersectOrd, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
+import WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL)
 
 import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
 import Network.HTTP.Types.Header (hUserAgent, hAccept)
@@ -85,13 +85,7 @@ toWikipediaEnURLSearch :: T.Text -> T.Text
 toWikipediaEnURLSearch ""    = error "Interwiki.toWikipediaEnURLSearch: called with an empty string! This should never happen."
 toWikipediaEnURLSearch title = "https://en.wikipedia.org/w/index.php?fulltext=1&search=" `T.append` escapeWikiArticleTitle title
 
-escapeWikiArticleTitle :: T.Text -> T.Text
-escapeWikiArticleTitle ""    = error "Interwiki.escapeWikiArticleTitle: called with an empty string! This should never happen."
-escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `elem` [':','/', '(', ')', ',', '#']) $
-                               replaceMany [(" ", "_"), ("<span class=\"smallcaps\"", ""), ("</span>", "")] $
-                               deunicode title
-    where deunicode :: T.Text -> T.Text
-          deunicode = replaceMany [("‘", "\'"), ("’", "\'"), (" ", " "), (" ", " "), (" ", "")]
+-- (`escapeWikiArticleTitle` lives in `WikipediaURL`, with `canonicalWikipediaURL` which puts every Wikipedia URL into its spelling.)
 
 -- INTERWIKI PLUGIN
 -- This is a simplification of the original interwiki plugin I wrote for Gitit: <https://github.com/jgm/gitit/blob/master/plugins/Interwiki.hs>
@@ -137,7 +131,7 @@ convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (interwiki, arti
                 Nothing -> error $ "Attempted to use an interwiki link with no defined interwiki: " ++ show x
   | otherwise = let classes' = nubOrd (wpPopupClasses interwiki ++ classes) in
          if ".wikipedia.org/wiki/" `T.isInfixOf` interwiki || ".wikipedia.org/w/index.php" `T.isInfixOf` interwiki then
-           Link (ident, classes', kvs) ref (wpURLRedirectRewrites interwiki, article)
+           Link (ident, classes', kvs) ref (wpURLRedirectRewrites (canonicalWikipediaURL interwiki), article) -- a pasted URL: into the `!W` spelling
               else x
   where
     interwikiurlRaw, interwikiurl :: T.Text -> T.Text -> T.Text
@@ -193,7 +187,12 @@ wpURLRewrites ref
 -- list's first-match precedence if rules share a page, and build the index once.
 wpRedirectsByPage :: M.Map T.Text T.Text
 wpRedirectsByPage = M.fromListWith (\_ earlier -> earlier)
-  [(T.takeWhile (/= '#') source, target) | (source, target) <- C.redirectDB]
+  [(T.takeWhile (/= '#') source, target) | (source, target) <- redirectDBCanonical]
+
+-- `C.redirectDB` in the spelling which links are canonicalized to (`WikipediaURL`), & so looked up in: keys which differ
+-- only in spelling are 1 key here, & a cycle may only show up here.
+redirectDBCanonical :: [(T.Text, T.Text)]
+redirectDBCanonical = [(canonicalWikipediaURL source, canonicalWikipediaURL target) | (source, target) <- C.redirectDB]
 
 wpURLRedirectRewrites :: T.Text -> T.Text
 wpURLRedirectRewrites "" = error "Interwiki.wpURLRedirectRewrites: called with an empty string! This should never happen."
@@ -214,7 +213,7 @@ interwikiTestSuite = let redirectsCircular = map fst C.redirectDB `intersectOrd`
             map (\(a,b) -> (a, convertInterwikiLinksInline undefined a, b)) (filter (\(link1, link2) -> convertInterwikiLinksInline undefined link1 /= link2) C.testCases)
 
 interwikiCycleTestSuite :: [(T.Text, T.Text)]
-interwikiCycleTestSuite = if null (isCycleLess C.redirectDB) then [] else findCycles C.redirectDB
+interwikiCycleTestSuite = if null (isCycleLess redirectDBCanonical) then [] else findCycles redirectDBCanonical
 
 -- Set link-live/link-live-not classes on a WP link depending on its namespace. As the quality of WP API annotations, and the possibility of iframe popups, varies across WP namespaces, we can't simply set them universally.
 --

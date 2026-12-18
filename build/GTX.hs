@@ -133,6 +133,7 @@ import Utils (errorT, tshowPretty, tshow, sed, trimNbsp, printGreen, printRed, w
 import LinkID (isValidID)
 import Count (Count, chunksOfCount, positiveSetting)
 import Boundary (fileT)
+import WikipediaURL (canonicalWikipediaURL)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
 -- Keep parseGTX as the raw format parser.
@@ -234,13 +235,15 @@ tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
 tupleize _ [] = error   "GTX.tuplize: empty record (a '---' separator followed by nothing: truncated file, or doubled separator?)"
 tupleize _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
 
+-- (Keys are written in their canonical spelling, `WikipediaURL.canonicalWikipediaURL`, like the links which look them up.)
 writeGTX :: FilePath -> MetadataList -> IO ()
 writeGTX f ml = withGTXLock (takeDirectory f) $ writeGTXLocked f ml
 
 -- The caller of the Locked variants already holds the directory lock
 -- across the whole read/modify/write. A second flock would self-deadlock.
 writeGTXLocked :: FilePath -> MetadataList -> IO ()
-writeGTXLocked f ml = do
+writeGTXLocked f m0 = do
+  let ml = map (\(k, v) -> (canonicalWikipediaURL k, v)) m0
   validateGTXPaths f ml
   today <- C.todayDayString -- fill missing added/modified dates, not publication dates
   let lists = concatMap (untupleize today) ml
@@ -316,7 +319,8 @@ rewriteLinkMetadataLocked half full gtx
 
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
-appendLinkMetadata l i@(t,a,d,dc,kvs,ts,abst) = do validateGTXPaths "metadata/auto.gtx" [(l, i)]
+appendLinkMetadata k i@(t,a,d,dc,kvs,ts,abst) = do let l = canonicalWikipediaURL k
+                                                   validateGTXPaths "metadata/auto.gtx" [(l, i)]
                                                    printGreen (l <> " : " <> tshowPretty i)
                                                    overnight <- C.lateNight
                                                    -- in comparison to `writeGTX`, entries generated using `appendLinkMetadata` have usually been found by compiling the site, which means, given slowness of compilation, they may well have been added the previous day, or day before that;
