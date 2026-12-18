@@ -53,9 +53,7 @@ pngOne () {
 
     case "$mime_type" in
         image/jpeg)
-            red "compressPNG called on JPEG data in '$1'!"
-            warn "Continuing by using 'compressJPG'…"
-            run_compressJPG "$1"
+            warn "compressPNG: skipping $1: JPEG data in a file named '.png'; rename it to '.jpg' & use compressJPG." # (reached only via a directory argument)
             return
             ;;
         image/png)
@@ -112,37 +110,41 @@ pngOne () {
 export -f pngOne run_compressJPG red green warn
 export SCRIPT_DIR
 
-args=("$@")
+# `--skip-invalid`: warn about & skip arguments which are missing, misnamed, or the wrong kind of data, instead of failing (for batch callers).
+SKIP_INVALID=0; args=()
+for ARG in "$@"; do case "$ARG" in --skip-invalid) SKIP_INVALID=1 ;; *) args+=("$ARG") ;; esac; done
 
+# a batch caller whose listing came up empty wants nothing done, not the current directory compressed:
+if (( ${SKIP_INVALID:-0} )) && [ ${#args[@]} -eq 0 ]; then exit 0; fi
 if [ ${#args[@]} -eq 0 ]; then
     get_image_files args; IMPLICIT=1
     green "Attempting to use implied arguments: ${args[@]}"
 fi
 
 
-# Preflight, before any file is modified: every named file must exist & hold the right kind of data, going by content, not name.
-# A wrong-type argument is an error (probably a typo or the wrong tool), not something to skip while reporting success;
-# to process a whole directory, run with no arguments, which selects by extension.
+# Preflight, before any file is modified: every named file must exist, be named '.png', & hold PNG data.
+# Both the name & the content must agree: a wrong-type argument is an error (a typo, or the wrong tool), & a file whose
+# extension lies about its content should be renamed deliberately, not silently converted or renamed here.
+# With explicit arguments any failure is fatal & nothing is changed. Files found by extension (no arguments), or
+# passed with `--skip-invalid` (for batch callers handing over a `find` listing), are instead skipped with a warning.
 BAD=0; KEEP=()
-if (( ${#args[@]} > 0 )); then for ARG in "${args[@]}"; do
-        if [ -d "$ARG" ]; then KEEP+=("$ARG"); continue; fi
-        if [ ! -f "$ARG" ]; then red "Error: no such file: $ARG" >&2; BAD=1; continue; fi
+for ARG in "${args[@]}"; do
+    if [ -d "$ARG" ]; then KEEP+=("$ARG"); continue; fi
+    PROBLEM=""
+    if [ ! -f "$ARG" ]; then PROBLEM="no such file"
+    elif [[ ! "${ARG,,}" =~ \.png$ ]]; then PROBLEM="not named '.png'"
+    else
         MIME="$(file --brief --mime-type -- "$ARG")"
-        case "$MIME" in
-            image/png|image/jpeg) ;;
-            *) if (( ${IMPLICIT:-0} )); then
-                   # found by extension in the current directory, not named by the user: leave it alone, & carry on with the rest
-                   printf 'Warning: skipping %s, which is not PNG data (file reports: %s).\n' "$ARG" "$MIME" >&2
-               else
-                   red "Error: compressPNG: '$ARG' is not PNG data (JPEG data is passed on to compressJPG) (file reports: $MIME)." >&2; BAD=1
-               fi
-               continue ;;
-        esac
-        KEEP+=("$ARG")
-done; fi
+        if [[ "$MIME" != "image/png" ]]; then PROBLEM="not PNG data (file reports: $MIME)"; fi
+    fi
+    if [[ -z "$PROBLEM" ]]; then KEEP+=("$ARG")
+    elif (( ${IMPLICIT:-0} || ${SKIP_INVALID:-0} )); then printf 'Warning: compressPNG: skipping %s: %s.\n' "$ARG" "$PROBLEM" >&2
+    else red "Error: compressPNG: '$ARG': $PROBLEM." >&2; BAD=1
+    fi
+done
 if (( BAD )); then red "No files changed." >&2; exit 1; fi
 args=("${KEEP[@]}")
-if (( ${#args[@]} == 0 )); then exit 0; fi # (implicit mode, & nothing here was the right type)
+if (( ${#args[@]} == 0 )); then exit 0; fi # (nothing valid was found or left)
 if [ ${#args[@]} -eq 0 ]; then
     red "Error: no arguments available!"; exit 1
 else

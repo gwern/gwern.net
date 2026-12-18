@@ -30,6 +30,7 @@ fi
 if [ ! -f "$1" ]; then echo "Error: file does not exist: '$1'" >&2; exit 1; fi
 # Only PDFs: `ocrmypdf` also accepts images & would silently convert one into a PDF, after the extension normalization below had
 # already renamed it (`compressPDF foo.png` used to leave a 'foo.pdf' & no 'foo.png'). Go by content, not by name:
+if [[ ! "${1,,}" =~ \.pdf$ ]]; then echo "Error: not named '.pdf': '$1'" >&2; exit 1; fi
 if [[ "$(head --bytes=1024 -- "$1" | grep --text --count --fixed-strings -e '%PDF-')" == 0 ]]; then
     echo "Error: not a PDF (no '%PDF-' header): '$1'" >&2; exit 1
 fi
