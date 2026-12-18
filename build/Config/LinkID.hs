@@ -109,6 +109,7 @@ authorCiteNames = setLike
   , ("GPT-6.2 Astra", "GPT-6.2")
   , ("GPT-6.2 Sol", "GPT-6.2")
   , ("GPT-6.3 Astra", "GPT-6.3")
+  , ("GPT-6.3 Sol", "GPT-6.3")
   , ("Hacker News", "HN")
   , ("The Harris Poll", "Harris Poll")
   , ("Holara AI", "Holara")
