@@ -354,6 +354,22 @@ After rebuilding the Haskell tools, use `hakyll build --annotation-rebuild`
 from the wiki root to regenerate cached snippets, then run the normal sync.
 The rendered prose pass also covers cached output without editing GTX source.
 
+## Installing local commands
+
+`build-tools.sh` installs the local executables from Cabal's completed
+`all:exes` plan, using `jq` to read `cache/plan.json`. A separate
+`cabal list-bin` after a long build could resolve a newer package file
+and return a missing or stale executable. The installer compares the
+planned targets with `gwernnet.cabal` and retries the build once on a
+mismatch. It checks each executable and rechecks the manifest before
+replacing any commands. If the targets keep changing, rerun the
+installer after edits settle. The build lock coordinates installers.
+Leave an active build's Cabal directory to that process.
+
+Run `python3 -B build/test/test_build_tools.py` from the static checkout
+to exercise stable builds, added targets and repeated edits with a fake
+Cabal executable and a temporary home.
+
 ## Existing checks
 
 These checks run in the slow `sync.sh` functionality checks, alongside its

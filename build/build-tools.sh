@@ -21,18 +21,41 @@ if [[ -d $dist ]]; then
 fi
 cabal build --builddir="$dist" all:exes
 
-# Stage every declared executable before replacing any installed command.
-# Renaming on the same filesystem lets already running processes finish.
+# A new executable can be declared during a long build. Asking list-bin
+# afterwards can resolve a newer plan and point to a missing or stale file.
+# Use the paths from the completed build. If its targets changed, retry once.
 stage=$(mktemp -d "$bin/.gwernnet.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-mapfile -t commands < <(awk '$1 == "executable" {print $2}' gwernnet.cabal)
-(( ${#commands[@]} )) || { echo 'No executable stanzas found.' >&2; exit 1; }
-for command in "${commands[@]}"; do
+for attempt in 1 2; do
+    cp -- gwernnet.cabal "$stage/.manifest"
+    awk '$1 == "executable" {print $2}' "$stage/.manifest" | LC_ALL=C sort > "$stage/.declared"
+    jq -er '.["install-plan"][] |
+        select(.style == "local" and .["pkg-name"] == "gwernnet") |
+        select(.["component-name"] | startswith("exe:")) |
+        [(.["component-name"] | ltrimstr("exe:")), .["bin-file"]] | @tsv' \
+        "$dist/cache/plan.json" > "$stage/.outputs"
+    cut -f1 "$stage/.outputs" | LC_ALL=C sort > "$stage/.planned"
+    if cmp -s -- "$stage/.declared" "$stage/.planned"; then break; fi
+    if (( attempt == 2 )); then
+        echo 'Cabal targets still differ from gwernnet.cabal. No commands installed.' >&2
+        exit 1
+    fi
+    echo 'Cabal targets changed during the build. Rebuilding the current targets.' >&2
+    cabal build --builddir="$dist" all:exes
+done
+
+# Stage all executables before replacing any installed command.
+# Renaming on the same filesystem lets already running processes finish.
+while IFS=$'\t' read -r command built; do
     [[ $command =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]
-    built=$(cabal list-bin --builddir="$dist" "exe:$command")
-    [[ -x $built && -f $built ]]
+    [[ $built == "$dist"/build/*/"$command" && -x $built && -f $built ]] ||
+        { echo "Invalid or missing executable for $command: $built" >&2; exit 1; }
     install -m 755 -- "$built" "$stage/$command"
-done
-for command in "${commands[@]}"; do
+done < "$stage/.outputs"
+if ! cmp -s -- "$stage/.manifest" gwernnet.cabal; then
+    echo 'gwernnet.cabal changed while staging. No commands installed.' >&2
+    exit 1
+fi
+while read -r command; do
     mv -fT -- "$stage/$command" "$bin/$command"
-done
+done < "$stage/.planned"
