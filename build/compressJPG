@@ -42,9 +42,32 @@ for ARG in "$@"; do
     esac
 done
 if [ ${#args[@]} -eq 0 ]; then
-    get_image_files args
+    get_image_files args; IMPLICIT=1
     green "Attempting to use implied arguments: ${args[@]}"
 fi
+
+# Preflight, before any file is modified: every named file must exist & hold the right kind of data, going by content, not name.
+# A wrong-type argument is an error (probably a typo or the wrong tool), not something to skip while reporting success;
+# to process a whole directory, run with no arguments, which selects by extension.
+BAD=0; KEEP=()
+for ARG in "${args[@]}"; do
+        if [ ! -f "$ARG" ]; then red "Error: no such file: $ARG" >&2; BAD=1; continue; fi
+        MIME="$(file --brief --mime-type -- "$ARG")"
+        case "$MIME" in
+            image/jpeg|image/png) ;;
+            *) if (( ${IMPLICIT:-0} )); then
+                   # found by extension in the current directory, not named by the user: leave it alone, & carry on with the rest
+                   printf 'Warning: skipping %s, which is not JPEG data (file reports: %s).\n' "$ARG" "$MIME" >&2
+               else
+                   red "Error: compressJPG: '$ARG' is not JPEG data (PNG data is passed on to compressPNG) (file reports: $MIME)." >&2; BAD=1
+               fi
+               continue ;;
+        esac
+        KEEP+=("$ARG")
+done
+if (( BAD )); then red "No files changed." >&2; exit 1; fi
+args=("${KEEP[@]}")
+if (( ${#args[@]} == 0 )); then exit 0; fi # (implicit mode, & nothing here was the right type)
 
 # GPS check: we preserve all EXIF metadata (see `-copy all` below), which includes any GPS coordinates a
 # phone camera embedded; a compressed image is usually about to be published, which would leak a location.

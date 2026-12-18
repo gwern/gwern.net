@@ -115,10 +115,34 @@ export SCRIPT_DIR
 args=("$@")
 
 if [ ${#args[@]} -eq 0 ]; then
-    get_image_files args
+    get_image_files args; IMPLICIT=1
     green "Attempting to use implied arguments: ${args[@]}"
 fi
 
+
+# Preflight, before any file is modified: every named file must exist & hold the right kind of data, going by content, not name.
+# A wrong-type argument is an error (probably a typo or the wrong tool), not something to skip while reporting success;
+# to process a whole directory, run with no arguments, which selects by extension.
+BAD=0; KEEP=()
+if (( ${#args[@]} > 0 )); then for ARG in "${args[@]}"; do
+        if [ -d "$ARG" ]; then KEEP+=("$ARG"); continue; fi
+        if [ ! -f "$ARG" ]; then red "Error: no such file: $ARG" >&2; BAD=1; continue; fi
+        MIME="$(file --brief --mime-type -- "$ARG")"
+        case "$MIME" in
+            image/png|image/jpeg) ;;
+            *) if (( ${IMPLICIT:-0} )); then
+                   # found by extension in the current directory, not named by the user: leave it alone, & carry on with the rest
+                   printf 'Warning: skipping %s, which is not PNG data (file reports: %s).\n' "$ARG" "$MIME" >&2
+               else
+                   red "Error: compressPNG: '$ARG' is not PNG data (JPEG data is passed on to compressJPG) (file reports: $MIME)." >&2; BAD=1
+               fi
+               continue ;;
+        esac
+        KEEP+=("$ARG")
+done; fi
+if (( BAD )); then red "No files changed." >&2; exit 1; fi
+args=("${KEEP[@]}")
+if (( ${#args[@]} == 0 )); then exit 0; fi # (implicit mode, & nothing here was the right type)
 if [ ${#args[@]} -eq 0 ]; then
     red "Error: no arguments available!"; exit 1
 else

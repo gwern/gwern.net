@@ -22,13 +22,36 @@ get_image_files () {
 }
 args=("$@")
 if [ ${#args[@]} -eq 0 ]; then
-    get_image_files args
+    get_image_files args; IMPLICIT=1
     if [ ${#args[@]} -gt 0 ]; then green "Attempting to use implied arguments: ${args[*]}"; fi
 fi
 if [ ${#args[@]} -eq 0 ]; then
     # no arguments & no GIFs here, so exit silently
     exit 0
-else
+fi
+# Preflight, before any file is modified: every named file must exist & hold the right kind of data, going by content, not name.
+# A wrong-type argument is an error (probably a typo or the wrong tool), not something to skip while reporting success;
+# to process a whole directory, run with no arguments, which selects by extension.
+BAD=0; KEEP=()
+for ARG in "${args[@]}"; do
+        if [ ! -f "$ARG" ]; then red "Error: no such file: $ARG" >&2; BAD=1; continue; fi
+        MIME="$(file --brief --mime-type -- "$ARG")"
+        case "$MIME" in
+            image/gif) ;;
+            *) if (( ${IMPLICIT:-0} )); then
+                   # found by extension in the current directory, not named by the user: leave it alone, & carry on with the rest
+                   printf 'Warning: skipping %s, which is not GIF data (file reports: %s).\n' "$ARG" "$MIME" >&2
+               else
+                   red "Error: compressGIF: '$ARG' is not GIF data (file reports: $MIME)." >&2; BAD=1
+               fi
+               continue ;;
+        esac
+        KEEP+=("$ARG")
+done
+if (( BAD )); then red "No files changed." >&2; exit 1; fi
+args=("${KEEP[@]}")
+if (( ${#args[@]} == 0 )); then exit 0; fi # (implicit mode, & nothing here was the right type)
+if (( ${#args[@]} > 0 )); then
     command -v gifsicle > /dev/null
     command -v parallel > /dev/null
     optimize_gif() { # update the original GIF only if >10% size reduction; NOTE: this also avoids the issue where `gifsicle` *always* changes the file metadata by clobbering the original, even when no real change was made (which is a WONTFIX by the maintainer: <https://github.com/kohler/gifsicle/issues/201>).
@@ -36,11 +59,7 @@ else
          if [ ! -f "$gif" ]; then
            return
          fi
-         # Skip non-GIF files
-         if [[ ! "$gif" =~ \.[gG][iI][fF]$ ]]; then
-           red "Skipping non-GIF file: $gif"
-           return
-         fi
+         # (the preflight above has already checked that this is GIF data, whatever its name)
          local normalized="${gif%.*}.gif"
          if [ "$gif" != "$normalized" ]; then
            mv --no-clobber --no-target-directory -- "$gif" "$normalized" || return 1
@@ -79,8 +98,4 @@ else
        }
        export -f optimize_gif
        printf '%s\n' "${args[@]}" | parallel optimize_gif
-       # an explicitly named file which is not there is an error (probably a typo), not something to skip silently:
-       MISSING=0
-       for ITEM in "${args[@]}"; do if [ ! -e "$ITEM" ]; then red "Error: no such file: $ITEM" >&2; MISSING=1; fi; done
-       if (( MISSING )); then exit 1; fi
 fi
