@@ -294,8 +294,9 @@ _upload() {
                   # annotated under another name (a hosted copy, or an external link the hosted copy should replace).
                   # This must block rather than warn, because warnings are lost in batch uploads. Override with `UPLOAD_ALLOW_DUPLICATE=1 upload …`.
                   if [[ "$FILE" =~ \.pdf$ && -z "${UPLOAD_ALLOW_DUPLICATE:-}" ]]; then
-                      DUPLICATES="$(~/wiki/static/build/gtx-duplicate-check.py "$FILE" "/$TARGET")"
-                      if [[ $? == 3 ]]; then
+                      DUPLICATE_STATUS=0
+                      DUPLICATES="$(~/wiki/static/build/gtx-duplicate-check.py "$FILE" "/$TARGET")" || DUPLICATE_STATUS=$? # (not a bare assignment: the script runs under `set -e`)
+                      if [[ $DUPLICATE_STATUS == 3 ]]; then
                           red "Error: '$FILE' looks like a document which is already annotated; not uploading:"
                           echo "$DUPLICATES"
                           red "If it is already hosted, delete this copy; if it is an external link, upload with 'UPLOAD_ALLOW_DUPLICATE=1' & then 'gwsed' the URL to the new path."
