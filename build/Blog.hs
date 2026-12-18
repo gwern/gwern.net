@@ -48,7 +48,7 @@ authorID, authorU :: T.Text
 authorID = C.authorL
 authorU  = C.author
 lengthMin, lengthMax, titleMax :: Natural
-(lengthMin, lengthMax) = lengthRange "blog body" 600 30000 -- at this character length, should probably be split out to a standalone essay
+(lengthMin, lengthMax) = lengthRange "blog body" 600 25000 -- at this many reader-visible characters (see 'visibleText'), should probably be split out to a standalone essay
 titleMax = 51 -- chosen empirically based on what lengths seem to trigger line-wrapping when transcluded on /index in Firefox/Chromium in my Google Pixel 9 smartphone
 
 writeOutBlogEntries :: Metadata -> IO ()
