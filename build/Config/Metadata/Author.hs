@@ -217,6 +217,7 @@ authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatme
 canonicals :: [(T.Text, T.Text)]
 canonicals = setLike
   [ ("ESYudkowsky", "Eliezer Yudkowsky")
+  , ("Susan Olson", "Susan B. Olson") -- the only one in the corpus (OHSU, Ma et al 2017); not the actress Susan Olsen
   , ("_jackdk_", "Jack Kelly")
   , ("Department of Justice", "U.\8203S. Department of Justice")
   , ("m4r1k_", "Federico Iezzi")
@@ -2203,6 +2204,7 @@ authorLink :: [(T.Text, T.Text)]
 authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we put the WP link first for easier reading/editing, but all WP entries are overridden by by an entry below:
    setLike [ ("George Washington#SS", "https://en.wikipedia.org/wiki/SS_George_Washington")
     , ("Alexey Guzey","https://guzey.com/")
+    , ("Susan B. Olson", "https://www.ohsu.edu/people/susan-b-olson-phd") -- OHSU cytogeneticist (Ma et al 2017); Wikipedia redirects "Susan Olson" to the actress Susan Olsen
     , ("Carl Shulman","https://timelines.issarice.com/wiki/Timeline_of_Carl_Shulman_publications#Full_timeline")
     , ("I. Richard Savage","https://projecteuclid.org/journals/statistical-science/volume-14/issue-1/A-conversation-with-I-Richard-Savage-with-the-assistance-of/10.1214/ss/1009211808.full")
     , ("James Yu","https://jamesyu.org/")
@@ -6082,7 +6084,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
 -- Config tests: none, tested via `authorLinkDB` as a whole
 authorWpLinkDB :: [T.Text]
 authorWpLinkDB = setLike
-    ["A. A. Brill", "A. Bradford Hill", "A. C. Littleton", "A. G. W. Cameron", "Russell Impagliazzo"
+    ["Andrew G. Gosler", "A. A. Brill", "A. Bradford Hill", "A. C. Littleton", "A. G. W. Cameron", "Russell Impagliazzo"
     ,"A. K. Bera", "A. L. Barker", "A. L. Sadler", "A. Murat Eren"
     ,"A. Tversky", "Aanund Hylland", "Aaron Clauset"
     ,"Aaron D. Ames", "Aaron E. Carroll", "Aaron Klein"
