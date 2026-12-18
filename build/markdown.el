@@ -2289,7 +2289,8 @@ buffer's actual syntax at each hit, including outside the selection."
   (let ((anchor (car rule)) (url (cadr rule)))
     (unless (buffer-contains-substring url)
       (let ((case-fold-search t) (search-upper-case nil) (case-replace nil))
-        (query-replace-once anchor (concat "[" anchor "](" url ")") t begin end)))))
+        (query-replace-once anchor (replace-quote (concat "[" anchor "](" url ")"))
+                            t begin end)))))
 
 (defun gwern-link--scan (folded begin end table)
   "Process FOLDED rules in order from BEGIN to END using case TABLE."

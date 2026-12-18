@@ -197,6 +197,15 @@
         (getLinkSuggestions "unused"))
       (should (equal (buffer-string) "[New York](/ny)")))))
 
+(ert-deftest gwern-link-literal-backslashes ()
+  ;; The data has already passed through the Lisp reader.  Do not let
+  ;; replace-match turn a literal backslash into a group reference.
+  (with-temp-buffer
+    (insert "Winter’s 雪\\1")
+    (cl-letf (((symbol-function 'read-char-choice) (lambda (&rest _) ?y)))
+      (gwern-link--offer '("Winter’s 雪\\1" "/é\\&") (point-min) (point-max)))
+    (should (equal (buffer-string) "[Winter’s 雪\\1](/é\\&)"))))
+
 (ert-deftest gwern-link-generated-database ()
   ;; Use a real generated file, including a replacement with unchanged mtime.
   (let* ((file (make-temp-file "links" nil ".el"))
