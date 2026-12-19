@@ -1265,6 +1265,19 @@ cleanClasses () {
     λ(){ ge -e '^   - '  -e '~~~[[:alnum:]]' $PAGES; }
     wrap λ "Markdown formatting problem: use of 3-space indented sub-list items instead of 4-space?"
 
+    ## Source-level checks for raw-HTML/Markdown interactions which otherwise surface only as HTML Tidy warnings on the compiled page, at the very end of a sync:
+    multiline_page_lint () { echo "$PAGES_ALL" | xargs --max-args=500 grep --perl-regexp --null-data --only-matching --with-filename --color=always -e "$1" | tr '\0' '\n'; }
+    λ(){ multiline_page_lint '\n[ >]*[^ >\n][^\n]*\n[ >]*-{3,}[- ]*\n(?:[ >]*[^ >\n][^\n]*\n)*?[ >]*</div>'; }
+    wrap λ "Markdown table runs straight into '</div>': without a blank line before it, the tag is parsed as a table row & the div is never closed (Tidy: 'missing </div>')."
+    λ(){ multiline_page_lint '<[a-z]+ [^>\n]*(href|src)="[^"\n]*&(?!amp;|#x?[0-9A-Fa-f]+;|[A-Za-z]+[0-9]*;)' | gfv -e './tla.md'; }
+    wrap λ "Unescaped '&' in a raw-HTML URL attribute; write '&amp;' (Pandoc escapes Markdown links, but passes raw HTML through as-is)."
+    λ(){ multiline_page_lint '<[a-z]+ [^>\n]*["'"'"'][?;,.:!]+/?>'; }
+    wrap λ "Stray punctuation at the end of a raw-HTML tag (typo? Tidy: 'attribute \"?\" lacks value')."
+    λ(){ multiline_page_lint '(?<![A-Za-z0-9_\\])_[^_\n("]{0,300}<em>[^_\n]{0,200}</em>[^_\n("]{0,300}_(?![A-Za-z0-9_])'; }
+    wrap λ "Nested emphasis: '<em>' inside '_..._' (for a title within a title, quote the outer one instead)."
+    λ(){ multiline_page_lint '<(audio|video)\b[^\n]*</\1>[^\n]{0,40}\]\{\.'; }
+    wrap λ "<audio>/<video> inside a '[...]{.class}' span: valid HTML5, but HTML Tidy 5.6 misparses it ('missing </audio>'); move the player outside the span."
+
     λ() { ge -e '^[0-9]\. \*[^\*]' -e '^- \*[^\*][a-Z]' -e '^- \[.*\]\{\.smallcaps\}' -- $PAGES | gfv -e '/newsletter/20' -e '/lorem-inline'; }
     wrap λ "Remember to use bold as the top level of emphasis in lists rather than italics (second-level) or smallcaps (third-level)."
 

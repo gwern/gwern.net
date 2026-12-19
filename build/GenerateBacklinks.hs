@@ -9,7 +9,7 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool),
                     runPure, writeHtml5String,
                     Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
 import Text.Pandoc.Walk (walk)
-import qualified Data.Text as T (take, break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, null, stripSuffix, Text)
+import qualified Data.Text as T (take, break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
 import Data.List (find, isSuffixOf, sort)
 import Data.Maybe (catMaybes, fromMaybe, listToMaybe, mapMaybe)
@@ -340,7 +340,23 @@ backlinkEdge caller raw
   | C.backlinkBlackList target || C.backlinkBlackList caller = Nothing
   | truncateAnchors target == truncateAnchors caller = Nothing
   | otherwise = Just (target, caller)
-  where target = localize raw
+  where target = resolveRelative caller (localize raw)
+
+-- A relative link (`[x](gtx-review.md)`, `[x](../gtx-review.md)`) in a local page names a page relative to the *caller's* directory.
+-- Used verbatim as a DB key it is wrong twice over: it is not a site path (so the backlink is attached to no page), & one
+-- with '..' becomes a backlink file named '..%2Fgtx-review.html', which the site build cannot read back.
+-- So resolve it to the absolute path: "/static/build/test/README" + "../gtx-review" → "/static/build/gtx-review".
+resolveRelative :: T.Text -> T.Text -> T.Text
+resolveRelative caller target
+  | T.null target || not ("/" `T.isPrefixOf` caller) = target
+  | anyPrefixT target ["/", "#", "$", "!", "mailto:", "irc://", "\8383"] || "://" `T.isInfixOf` target = target
+  | otherwise = "/" <> T.intercalate "/" (foldl step [] (T.splitOn "/" (T.dropWhileEnd (/= '/') callerPath <> path))) <> suffix
+  where callerPath     = T.takeWhile (\c -> c /= '#' && c /= '?') caller
+        (path, suffix) = T.break (\c -> c == '#' || c == '?') target
+        step acc ".." = if null acc then [] else init acc
+        step acc "."  = acc
+        step acc ""   = acc
+        step acc seg  = acc ++ [seg]
 
 fileSourcePath :: FilePath -> T.Text
 fileSourcePath file
