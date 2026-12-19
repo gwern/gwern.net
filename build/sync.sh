@@ -336,7 +336,9 @@ else
 
         # we want to generate all directories first before running Hakyll in case a new tag was created
         bold "Building directory indexes…"
-        sync_logged directories el generateDirectory +RTS -N2 -RTS $DIRECTORY_TAGS
+        # NOTE: at most 'directoryParallelism' (10) directories are in flight whatever -N is; -N only sets how many run at once.
+        # (Was -N2 since 2026-04 OOMs, from a 20GB startup since cut to ~1GB, & a global lock which serialized all seriation.)
+        sync_logged directories el generateDirectory +RTS -N8 -A64m -RTS $DIRECTORY_TAGS
 
         # ensure that the list of test-cases has been updated so we can look at <https://gwern.net/lorem-link#live-link-testcases> immediately after the current sync (rather than afterwards, delaying it to after the next sync)
         λ() { ghci -istatic/build/ ./static/build/LinkLive.hs \
@@ -1559,13 +1561,14 @@ cleanClasses () {
     λ(){ gec -e '<p><img ' -e '<img src="http' -e '<img src="[^h/].*"' ./metadata/*.gtx; }
     wrap λ "Check <figure> vs <img> usage, image hotlinking, non-absolute relative image paths in GTX metadata database" &
 
-    λ(){ grep --perl-regexp --null-data --only-matching --color=always '</[a-z]+>\n\n<[a-z]+>' ./metadata/*.gtx; }
+    λ(){ grep --perl-regexp --null-data --only-matching --color=always '</[a-z]+>\n\n<[a-z]+>' ./metadata/*.gtx | tr '\0' '\n'; } # `--null-data` ends each match with a NUL, which Bash would drop with a warning, running all the matches together
     wrap λ "Spurious blank lines in GTX?"
 
     λ(){ grep --perl-regexp --null --color --only-matching -e '\!\[.*\]\(.*\)\n\!\[.*\]\(.*\)' -- $PAGES; }
     wrap λ "look for images used without newline in between them; in some situations, this leads to odd distortions of aspect ratio/zooming or something (first discovered in /correlation in blockquotes)" &
 
-    λ(){ gfc -e ' significant' -- ./metadata/me.gtx ./metadata/full.gtx; }
+    λ(){ gfc -e ' significant' -- ./metadata/me.gtx ./metadata/full.gtx | \
+             gfv `# not statistical claims: a title, & ‘affects greatly’ (Bahrick 1984); these must not overlap the colorized match:` -e ' economic value yet?’' -e 'ly affect learning and memory'; }
     wrap λ "Misleading language in full.gtx" &
 
     λ(){ gfc -e '/doc/www/' -- ./metadata/me.gtx ./metadata/full.gtx; }
@@ -1577,7 +1580,7 @@ cleanClasses () {
     λ(){ find _site/ -type f -name "index" | gf -e '{#'; }
     wrap λ "Broken anchors in directory indexes." &
 
-    λ(){ ls | gf -e '.pdf' -e '.jpg' -e '.png' 2> /dev/null; ls | ge -e '^[014-9]' 2> /dev/null; }
+    λ(){ ls | gf -e '.pdf' -e '.jpg' -e '.png' 2> /dev/null; ls | ge -e '^[014-9]' 2> /dev/null | gfv -x -e '404.md'; } # the 404 error page is a legitimate root page
     wrap λ "Files in root wiki directory which should be in docs/ (perhaps a move gone awry)?" &
 
     # (annotation fragments are named after URLs & truncated to fit filesystem limits, so can end in '.htm' by chance)
@@ -2278,10 +2281,11 @@ cleanClasses () {
     # Typecheck the source files actually present; -v0 suppresses progress only.
     # -XHaskell2010 matches `default-language` in gwernnet.cabal: bare GHC defaults to GHC2021,
     # which accepts code (eg. inferred FlexibleContexts constraints) that the Cabal build rejects.
+    # -iapp: executables' own helper modules (`GTXRecords`, `LinkSuggestions`) live beside them in app/.
     λ() {
         (cd ./static/build/ &&
          find ./ -type f -name "*.hs" \
-             -exec ghc -v0 -XHaskell2010 -package random -package parallel -O0 -Wall -Werror -fno-code {} \;)
+             -exec ghc -v0 -XHaskell2010 -package random -package parallel -O0 -Wall -Werror -fno-code -iapp {} \;)
     }
     wrap λ "Test-compilation of all Haskell files in static/build: something fail?" &
 

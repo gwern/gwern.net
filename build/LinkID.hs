@@ -22,6 +22,7 @@ import qualified Data.ByteString.Lazy.Char8 as LBS (toStrict)
 import Data.Aeson (object, (.=), encode)
 import qualified Data.Aeson.Key as Key (fromText)
 
+import Image (isImagePath)
 import Metadata.Date (isDate)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Utils (uriFragmentT, parseURIReferenceT, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
@@ -119,6 +120,10 @@ generateIDWithOrigin md url author date
     | T.head url' `elem` ['!', '$', '₿'] = error $ "LinkID.generateID.generateID': invalid pseudo-URL passed in. Inputs were: "  ++ show [url, author, date]
     -- is it a /blog/ self-post? If so, we can infer the ID immediately from the slug, avoiding needing to add a manual ID to its annotation, reducing friction; eg. '/blog/2025/large-files' → 'gwern-2025-large-files'
     | "/blog/2" `T.isPrefixOf` url' = (CM.authorL <> "-" <> replaceMany [("/", "-"), ("#", "--")] (delete "/blog/" url'), NonFallbackID)
+    -- my own images: an image series (comic panels, samples from each image generator, screenshots) shares 1 author & usually 1 date, so the
+    -- citation ID 'gwern-2026' collides for every member; take the ID from the filename instead, which is already unique & descriptive:
+    -- '/doc/ai/nn/diffusion/midjourney/2026-05-11-gwern-midjourneyv81-jackyrabbit-14-repairthepipeposter.png' → 'gwern-2026-midjourneyv81-jackyrabbit-14-repairthepipeposter'
+    | Just i <- ownImageID url' author date = (i, NonFallbackID)
   -- indexes or tag-directories shouldn't be cited as they would be often linked many times on a page due to transcludes:
   -- | ("https://gwern.net" `isPrefixOf` url || "/" `isPrefixOf` url) && ("/index" `isSuffixOf` url) = ""
   -- eg. '/face' = '#gwern-face'; `generateID "https://gwern.net/font" "Gwern Branwen" "2021-01-01"` → "gwern-font" (since we are using the short URL/slug, we don't need a year/date to disambiguate, and those are often meaningless on Gwern.net anyway).
@@ -133,6 +138,20 @@ generateIDWithOrigin md url author date
     | author == "" || date == "" = (url2ID url, FallbackID)
     -- 'Foo 2020' → '#foo-2020'; 'Foo & Bar 2020' → '#foo-bar-2020'; 'foo et al 2020' → 'foo-et-al-2020'
     | otherwise = (citeToID $ authorsToCite url author date, NonFallbackID)
+
+-- The filename-based ID for one of my own images under /doc/ (see `generateID'`), if it is one: the year of its date, then its
+-- filename without extension, leading date, or 'gwern-' (eg. '2025-03-18-gwern-foo-06.png' → 'gwern-2025-foo-06').
+-- Not for anchored links ('foo.png#bar'), nor without a date (the year is part of the ID).
+ownImageID :: Path -> T.Text -> T.Text -> Maybe T.Text
+ownImageID url author date
+  | author `elem` ["Gwern", "Gwern Branwen", "gwern"], T.length date >= 4, T.all isDigit (T.take 4 date)
+  , "/doc/" `T.isPrefixOf` url, T.all (/= '#') url, isImagePath url
+  , let slug = T.toLower $ deletePrefix "gwern-" $ sedMany [("^[0-9]{4}(-[0-9]{2}){0,2}-", "")] $ T.dropEnd 1 (T.dropWhileEnd (/= '.') file) -- (an image path always has an extension)
+        file = T.takeWhileEnd (/= '/') url
+        slug' = T.dropWhileEnd (== '-') $ T.map (\c -> if isAsciiLower c || isDigit c then c else '-') slug
+  , not (T.null slug') = Just (CM.authorL <> "-" <> T.take 4 date <> "-" <> slug')
+  | otherwise = Nothing
+  where deletePrefix pre t = fromMaybe t (T.stripPrefix pre t)
 
 authorsToCite :: Path -> T.Text -> T.Text -> T.Text
 authorsToCite url author date =

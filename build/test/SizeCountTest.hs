@@ -21,7 +21,7 @@ import Text.Pandoc.Shared (stringify)
 import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import LinkBacklink (countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
-import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksMangled, localSizeFile, titleHasTeX)
+import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, localSizeFile, titleHasTeX)
 import Percentile (mkPercentile, percentileValue)
 import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
@@ -239,3 +239,18 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "role in parentheses" True (authorLooksMangled "Bochan_bird (translator)")
   equal "unopened closing parenthesis" True (authorLooksMangled "Jane Doe)")
   equal "trailing semicolon" True (authorLooksMangled "Jane Doe;")
+  equal "a section title as author" True (authorLooksMangled "Berner,: §4.2: Validating Surgery with Rerun")
+  equal "a journal issue as author" True (authorLooksMangled "July Vol. 65 No. 7")
+  -- 6. dates & PDF software as authors
+  let dated    = ["Mar 15, 2017", "Written on Sat, 24 Jul 2021", "2017-03-15", "2017", "Jane Doe, 2017", "June 30th", "Sept. 2020", "15 March"]
+      undated  = ["", "April Smith", "Theresa May", "May", "jwh1975", "17th-angel", "1317", "Gwern, GPT-5.4 Pro, Claude-4.6-opus", "JPL 99", "Regional Court of Munich, 3rd Civil Chamber"]
+  mapM_ (\aut -> equal ("date as author: " <> show aut) True  (authorLooksDated aut)) dated
+  mapM_ (\aut -> equal ("not a date: "     <> show aut) False (authorLooksDated aut)) undated
+  let software = ["Xerox WorkCentre 5645", "DVIPSONE 2.2.0 http://www.YandY. com", "Pscript.dll Version 5.0", "Word", "PSIcapture 7.5.0.25"]
+  mapM_ (\aut -> equal ("software as PDF author: " <> show aut) True (authorLooksScraped False "/doc/a.pdf#page=2" aut)) software
+  equal "software name, but not a PDF" False (authorLooksScraped True "https://blogs.microsoft.com/blog/" "Microsoft")
+  equal "a company may write a PDF" False (authorLooksScraped True "/doc/a.pdf" "American Governance Foundation Inc")
+  equal "ordinary PDF authors" False (authorLooksScraped True "/doc/a.pdf" "Jane Doe, John Smith")
+  equal "blacklisted account name left in the cache" True (authorLooksScraped True "/doc/a.pdf" "pilc2501")
+  equal "the blacklist is not applied to curated entries" False (authorLooksScraped False "/doc/a.pdf" "Lukas Wallrich, Sayeh Yousefi")
+  equal "a blacklisted account name inside a real name" False (authorLooksScraped True "/doc/a.pdf" "Lukas Wallrich, Sayeh Yousefi")

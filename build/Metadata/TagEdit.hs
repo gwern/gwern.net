@@ -133,7 +133,7 @@ fingerprint info = do
     -- An interpreter's identity says nothing about the source it just loaded.
     when (take 3 (takeFileName program) == "ghc") $ ioError (userError "interpreted changeTag")
     exe <- getFileStatus "/proc/self/exe"
-    pure (TE.encodeUtf8 (T.pack (identity exe ++ identity info)))
+    pure (TE.encodeUtf8 (T.pack (identity exe ++ identity info))) -- OK: `show` produces a `String`
 
 normalized :: FilePath -> FileStatus -> IO Bool
 normalized path initial = do

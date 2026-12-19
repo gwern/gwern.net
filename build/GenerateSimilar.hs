@@ -371,6 +371,8 @@ import qualified Data.Text as T (Text, append, concat, head, intercalate, isPref
 import qualified Data.Text.Encoding as TE (decodeLatin1)
 import qualified Data.Text.IO as TIO (putStrLn, appendFile, hPutStr, readFile)
 
+import Control.DeepSeq (force)
+import Control.Exception (evaluate)
 import Control.Monad (foldM)
 import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
 import qualified Data.ByteString.Base16 as Base16 (encode)
@@ -1435,9 +1437,10 @@ sortPrepared index sortDB seed paths = do
       return cached
 
     Nothing -> do
-      let ix = embeddings2Index edbLocal
-          paths'' = seriateGreedy ix paths' seed
-
+      -- Seriate *before* 'storeSeriation' takes the process-wide cache lock: passed in as a thunk, the ordering was
+      -- forced inside the lock (by the cache row's `show`), so every uncached seriation ran 1 at a time across all threads.
+      -- (2 threads may now both seriate the same key; the first to store it wins, as before.)
+      paths'' <- evaluate $ force $ seriateGreedy (embeddings2Index edbLocal) paths' seed
       CM.cd >> storeSeriation newKey paths''
 
 --------------------------------------------------------------------------------

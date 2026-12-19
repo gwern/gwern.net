@@ -8,7 +8,7 @@ import Data.Maybe (fromMaybe)
 import Data.List (foldl')
 import qualified Data.ByteString as B (pack)
 import Data.Text.Encoding (decodeUtf8')
-import qualified Data.Text as T (all, any, stripPrefix, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import qualified Data.Text as T (all, any, isSuffixOf, stripPrefix, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import System.Exit (ExitCode(ExitFailure))
@@ -46,16 +46,17 @@ wikipediaURLToTitle u  = trimTitle $ cleanTitleHTML $ T.replace "#" " § " $ T.p
 -- turns it into a `Temporary` failure, to be retried next build); `Just ""` means there is no usable title.
 htmlDownloadAndParseTitle :: T.Text -> IO (Maybe T.Text)
 htmlDownloadAndParseTitle ""  = error "Metadata.Title.htmlDownloadAndParseTitle: passed an empty string argument, which should never happen!"
-htmlDownloadAndParseTitle url =
- if not (isURL url) then error $ "Metadata.Title.htmlDownloadAndParseTitle: passed a non-URL argument, which should never happen: " ++ show url else
- if titleUnfetchable url then return (Just "") else
- do CM.cd
-    let args = ["static/build/download-title.sh", url]
-    (status,stderr,mb) <- runShell "bash" args
-    case status of
-        ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [url, tshow status, tshow err, tshow mb, tshow stderr]) >>
+htmlDownloadAndParseTitle url
+ | not (isURL url) = error $ "Metadata.Title.htmlDownloadAndParseTitle: passed a non-URL argument, which should never happen: " ++ show url
+ | titleUnfetchable url = return (Just "")
+ | otherwise =
+  do CM.cd
+     let args = ["static/build/download-title.sh", url]
+     (status,stderr,mb) <- runShell "bash" args
+     case status of
+         ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [url, tshow status, tshow err, tshow mb, tshow stderr]) >>
                             return (if transientDownloadFailure (tshow stderr) then Nothing else Just "")
-        _ -> Just <$> checkTitleForCache url (outputText mb)
+         _ -> Just <$> checkTitleForCache url (outputText mb)
 
 -- Rate-limits & overloaded servers: worth retrying, going by curl's error message. Anything else (403, 404, dead domains, timeouts)
 -- usually stays broken, and retrying every one of those in every build would be slow.
@@ -64,7 +65,9 @@ transientDownloadFailure err = anyInfixT err $ map ("returned error: " <>) ["429
 
 -- Known never to give a usable title, so not worth a download: see `C.titleSkipHosts` & `C.titleSkipExtensions`.
 titleUnfetchable :: T.Text -> Bool
-titleUnfetchable url = hostname `elem` C.titleSkipHosts || T.toLower (extension url) `elem` C.titleSkipExtensions
+-- (Tor hidden services can never resolve: the download does not go through Tor.)
+titleUnfetchable url = hostname `elem` C.titleSkipHosts || ".onion" `T.isSuffixOf` hostname
+                       || T.toLower (extension url) `elem` C.titleSkipExtensions
   where h = T.toLower (host url)
         hostname = fromMaybe h (T.stripPrefix "www." h)
 

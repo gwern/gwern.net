@@ -45,12 +45,13 @@ pdf md p = do C.cd
                    let ecreator = filterMeta $ outputText mbCreator
                    let eauthor' = filterMeta $ outputText mbAuthor
                    let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator || isPDFSoftware ecreator then eauthor' else ecreator
+                   let author' = if isPDFSoftwareAuthor author then "" else author -- (the 'Author' field can be software too: "Xerox WorkCentre 5645")
                    let ts = [] -- TODO: replace with ML call to infer tags
                    printGreen $ "PDF: " <> p <> " DOI: " <> edoi'
                    at <- fmap (fromMaybe "") $ doi2Abstract md edoi'
                    let date = outputText mbDate
-                   if not (T.null (title <> author <> date <> edoi')) then
-                     return $ Right (p, (title, author, trim $ T.replace ":" "-" date, "", edoi'', ts, at))
+                   if not (T.null (title <> author' <> date <> edoi')) then
+                     return $ Right (p, (title, author', trim $ T.replace ":" "-" date, "", edoi'', ts, at))
                      else
                      return (Left Permanent)
               else printRed "PDF annotation failed, insufficient data or unreadable file; exiftool returned: " >> putStrLn ("title/author/date: " ++ show mbTitle ++ " ; DOI: " ++ show mbDoi) >> return (Left Permanent)
@@ -59,7 +60,11 @@ pdf md p = do C.cd
 -- | Is a PDF 'Creator' field the software which made the file ("PubLink Inc. Version 15.50", "Microsoft® Word 2016",
 -- "LaTeX with hyperref"), rather than reversed author metadata? Then it must never displace a shorter real 'Author'.
 isPDFSoftware :: T.Text -> Bool
-isPDFSoftware c = any (`T.isInfixOf` lc) pdfSoftwareInfixes || any (`elem` pdfSoftwareWords) ws || any isVersion ws
+isPDFSoftware c = isPDFSoftwareAuthor c || any (`elem` ["inc", "inc."]) (T.words $ T.toLower c)
+
+-- | The same for an 'Author' field, where "Inc" is no sign of software: a company may well be the author ("American Governance Foundation Inc").
+isPDFSoftwareAuthor :: T.Text -> Bool
+isPDFSoftwareAuthor c = any (`T.isInfixOf` lc) pdfSoftwareInfixes || any (`elem` pdfSoftwareWords) ws || any isVersion ws
   where lc = T.toLower c
         ws = T.words $ T.map (\x -> if x `elem` (",;:()®™" :: String) then ' ' else x) lc
         isVersion w = T.any isDigit w && T.any (== '.') w && T.all (\x -> isDigit x || x `elem` (".-_v" :: String)) w -- "15.50", "v2.1"
@@ -67,7 +72,7 @@ isPDFSoftware c = any (`T.isInfixOf` lc) pdfSoftwareInfixes || any (`elem` pdfSo
 pdfSoftwareInfixes, pdfSoftwareWords :: [T.Text]
 pdfSoftwareInfixes = ["version", "acrobat", "adobe", "distiller", "microsoft", "latex", "pdftex", "hyperref", "indesign", "quarkxpress"
                      , "arbortext", "ghostscript", "pscript", "dvips", "publink"]
-pdfSoftwareWords = ["word", "pdf", "tex", "scan", "scanner", "xerox", "canon", "printer", "writer", "3b2", "inc", "inc."]
+pdfSoftwareWords = ["word", "pdf", "tex", "scan", "scanner", "xerox", "canon", "printer", "writer", "3b2"]
 
 ---
 

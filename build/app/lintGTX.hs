@@ -6,7 +6,7 @@ external script (eg. an explicit `id` key containing a '/', which `isValidID` re
 died. This only parses the 4 databases with the real `GTX` reader, forcing every record (which runs the format checks:
 record structure, key-value syntax, valid IDs), plus a few cheap per-record checks (DOIs; a `created` which is not a date,
 the sign of a record whose lines were shifted by a line break inside a field), so it
-takes seconds. Errors exit non-zero; suspicious-but-legal fields (mangled-looking authors) are printed as warnings.
+takes seconds. Errors exit non-zero; suspicious-but-legal fields (authors which look mangled, or are a date or PDF software) are printed as warnings.
 
 Usage (from the wiki root): `lintGTX` -}
 module Main where
@@ -19,7 +19,7 @@ import System.Exit (exitFailure)
 
 import qualified Config.LinkMetadata as C (badDOIPrefixes, badDOISubstrings)
 import GTX (readGTX)
-import LinkMetadata (authorLooksMangled)
+import LinkMetadata (authorLooksDated, authorLooksMangled, authorLooksScraped)
 import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
@@ -40,6 +40,8 @@ main = do
         let badDOIs = [ (u, d) | (u, (_,_,_,_,kvs,_,_)) <- ml, let d = kvDOI kvs, d /= "",
                         anyInfixT d C.badDOISubstrings || any (`T.isPrefixOf` d) C.badDOIPrefixes ]
             mangled = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksMangled (cleanAuthors a) ]
+            dated   = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksDated a ]
+            scraped = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksScraped (name == "metadata/auto.gtx") u a ]
             -- `created` is machine-filled ISO; anything else means the record's lines have shifted (eg. a line break in a title
             -- written by some external tool), so every field after it is wrong too:
             shifted = [ (u, "title: " <> t <> " / author: " <> a <> " / date: " <> d <> " / created: " <> dc)
@@ -50,6 +52,8 @@ main = do
         unless (null shifted) $ printRed (name <> ": shifted records (`created` is not a date): ") >> printGreen (showPairs shifted)
         unless (null oddDates) $ printRed (name <> ": warning: non-ISO dates: ") >> printGreen (showPairs oddDates)
         unless (null mangled) $ printRed (name <> ": warning: mangled-looking authors: ") >> printGreen (showPairs mangled)
+        unless (null dated) $ printRed (name <> ": warning: dates in the author field: ") >> printGreen (showPairs dated)
+        unless (null scraped) $ printRed (name <> ": warning: PDF author is the software or account which made the file: ") >> printGreen (showPairs scraped)
         return (null badDOIs && null shifted)
   unless (and results) exitFailure
   where showPairs :: [(T.Text, T.Text)] -> T.Text

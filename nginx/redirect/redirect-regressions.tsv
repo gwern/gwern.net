@@ -197,3 +197,7 @@ request_uri	status	location	reason
 /static/font/dropcap/ninit/dark/C-63-scifi.png	301	/static/font/dropcap/ninit/dark/C-scifi-dark-9.png	renumbered drop cap goes directly to the same image
 /static/build/preprocess-markdown.hs.html	301	/static/build/app/preprocessMarkdown.hs.html	generated preview follows the source rename
 /agora-moreira-mad-09506722843.pdf	301	/doc/darknet-market/agora/moreira-mad-09506722843.pdf	renamed paper bypasses the obsolete directory
+/doc/darknet-market/silk-road/1/lewis-declaration.pdf	301	/doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.242.0.pdf	unstamped copy of the filed declaration
+/doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.240.0.pdf	301	/doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.241.0.pdf	superseded filing, appended to its correction
+/doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.241.0.pdf	204		canonical path must not redirect
+/doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.242.0.pdf	204		canonical path must not redirect

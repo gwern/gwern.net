@@ -25,6 +25,9 @@ stringReplace = setLike [("  ", " ")
 titleRewrites :: [(T.Text,T.Text)]
 titleRewrites = isUniqueKeys [
                   ("([0-9]|[0-9] BC|[0-9] AD) +[–-] +([0-9])", "\\1–\\2") -- ranges: "(1923 – 2012)"; must precede the next rule
+                , ("([ \160]+[–-][ \160]+|[ \160]*—[ \160]*)Asterisk( Magazine)?$", "") -- site suffix (asteriskmag.com): here rather than in `stringDelete`, so that it is also removed from cached titles, where the dash is already '—'
+                -- ordinals: abstracts & newly-typeset titles get this from `Config.Metadata.Format`, but already-cached titles do not:
+                , ("([0-9])(st|nd|rd|th)([^[:alnum:]]|$)", "\\1<sup>\\2</sup>\\3")
                 , (" +\\(([A-Z][A-Za-z&.]* )*Working Paper( Series)?,?( No\\.?| #)? *[0-9][0-9.–-]*\\)$", "") -- series suffix: "The Economics of Scale-Up (NBER Working Paper 23925)"
                 , ("[ \160]+[–—-][ \160]+", "—") -- "Title – Site", "Title - Subtitle"
                 , ("[ \160]+: +", ": ")   -- "The Creative Process : A Symposium"
@@ -59,6 +62,10 @@ titleRewriteTestCases = setLike [
   , ("A surge of <em>p</em> -values between 0.041 and 0.049 in recent decades", "A surge of <em>p</em>-values between 0.041 and 0.049 in recent decades")
   , ("A surge of p -values between 0.041 and 0.049", "A surge of p-values between 0.041 and 0.049")
   , ("Estimating <i>R</i><sub>0</sub> -based thresholds", "Estimating <i>R</i><sub>0</sub>-based thresholds")
+  , ("How Scientists Learned to Treat the 20th Century’s Biggest Killer of Children - Asterisk", "How Scientists Learned to Treat the 20<sup>th</sup> Century’s Biggest Killer of Children")
+  , ("Biggest Killer of Children—Asterisk", "Biggest Killer of Children")
+  , ("evidential decision theory in the 17th century", "evidential decision theory in the 17<sup>th</sup> century")
+  , ("Russian Lubki (18th–19th Century), May 1st", "Russian Lubki (18<sup>th</sup>–19<sup>th</sup> Century), May 1<sup>st</sup>")
   , ("The Economics of Scale-Up (NBER Working Paper 23925)", "The Economics of Scale-Up")
   , ("School Starting Age and Mental Health (CEPA Working Paper No. 15–08)", "School Starting Age and Mental Health")
   -- misdecoded UTF-8:
@@ -68,6 +75,8 @@ titleRewriteTestCases = setLike [
   -- must not change:
   , ("Café Müller: £5–10, 2×2, Ægypt", "Café Müller: £5–10, 2×2, Ægypt")
   , ("夏への扉", "夏への扉")
+  , ("The Footnote Asterisk: the 5thwave", "The Footnote Asterisk: the 5thwave")
+  , ("The Non-Asterisk", "The Non-Asterisk")
   , ("Inefficiencies in Economics Working Papers (2021)", "Inefficiencies in Economics Working Papers (2021)")
   , ("Why `ls -l` is slow: p -adic numbers", "Why `ls -l` is slow: p -adic numbers")
   , ("Chess annotation symbols § ?! (Dubious move)", "Chess annotation symbols § ?! (Dubious move)")
@@ -152,16 +161,53 @@ badStrings = setLike ["", " ", "Quanta Magazine", "OSF", "CAIDA Resource Catalog
 -- Testing: unique list
 titleSkipHosts :: [T.Text]
 titleSkipHosts = setLike ["orcid.org", "amazon.com", "nytimes.com", "profiles.mountsinai.org", "dblp.org", "dblp.uni-trier.de"
-                         , "reddit.com", "claude.ai"]
+                         , "reddit.com", "claude.ai"
+                         -- Found 2026-12-18 by tallying title-less entries per host in all GTXes (≥5 title-less, ≥90% of the host's entries),
+                         -- then re-fetching 3 of each with `download-title.sh`; hosts which gave any real title (eg. deepmind.com, urth.net,
+                         -- astralcodexten.substack.com), or which only 404'd or timed out (possibly just dead pages or a bad day), are not here.
+                         -- 403 to curl:
+                         , "en.touhouwiki.net", "fragrantica.com", "memteaimports.com", "midjourney.com", "research.com", "researchgate.net"
+                         , "worldcat.org"
+                         -- bot-check page ("Client Challenge"):
+                         , "addons.mozilla.org"
+                         -- the same title for every page, or a wrong one:
+                         , "hn.algolia.com"     -- "Hacker News Search powered by Algolia"
+                         , "webcitation.org"    -- "WebCite query result"
+                         , "calvinanddune.tumblr.com" -- "Calvin & Muad'Dib: Photo"
+                         , "plus.google.com"    -- shut down; redirects to an unrelated Google Workspace blog post
+                         -- no longer resolves:
+                         , "homepage3.nifty.com", "kanzaki.sub.jp", "sparky.haskell.org", "stats.grok.se"
+                         -- an image CDN whose URLs often lack a file extension:
+                         , "miro.medium.com"]
 
 -- URL file extensions (lowercase) which are never HTML pages & so have no `<title>`: eg. the image-CDN links (miro.medium.com,
 -- cdn.dribbble.com avatars) which were all title-less in auto.gtx. Downloading them only to find no title could cost up to
 -- `download-title.sh`'s 100MB limit each. (Remote PDFs never get here: `Annotation.linkDispatcherURL` handles them first.)
+-- (".txt": plain text never has a `<title>`, eg. the scifiscripts.com screenplays.)
 -- Testing: unique list
 titleSkipExtensions :: [T.Text]
-titleSkipExtensions = setLike [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".bmp", ".tif", ".tiff"
+titleSkipExtensions = setLike [".txt", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".bmp", ".tif", ".tiff"
                               , ".mp4", ".webm", ".mkv", ".mov", ".avi", ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus"
                               , ".zip", ".gz", ".tar", ".7z", ".xz", ".bz2", ".rar", ".epub", ".djvu"]
+
+-- `Metadata.Title.titleUnfetchable` test-cases: (URL, whether to skip it). Each listed host & extension is also checked (in `Test`).
+-- Testing: unique keys
+titleSkipTestCases :: [(T.Text, Bool)]
+titleSkipTestCases = setLike
+  [ ("https://www.reddit.com/r/haskell/comments/abc/foo/", True)  -- a leading "www." is dropped
+  , ("https://old.reddit.com/r/haskell/comments/abc/foo/", False) -- but other subdomains are not: old.reddit.com gives titles
+  , ("https://WWW.ResearchGate.net/publication/123_Foo", True)     -- case-insensitive
+  , ("http://sparky.haskell.org:8080/trac/ghc/ticket/1", True)     -- ports ignored
+  , ("http://silkroadvb5piz3r.onion/index.php?topic=1", True)      -- any .onion
+  , ("https://notanonion.com/foo.onion.html", False)               -- …host, not path
+  , ("https://miro.medium.com/v2/resize:fit:700/1*abc", True)
+  , ("https://example.com/foo.PNG?width=1#bar", True)               -- extension case & query/fragment ignored
+  , ("https://example.com/png", False)
+  , ("https://example.com/notes.txt", True)
+  , ("https://example.com/txt.html", False)
+  , ("https://deepmind.com/blog/article/alphafold", False)          -- checked: gives real titles
+  , ("https://plus.google.com/+Foo/posts/abc", True)
+  ]
 
 -- A list of bad substrings to remove. Note this is used with `Utils.deleteMixedMany` to specialize down to either prefix or suffix deletion based on the trailing vs leading space (respectively). This should greatly reduce the risk of unintended deletions.
 -- Testing: unique list

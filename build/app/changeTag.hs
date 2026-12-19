@@ -51,7 +51,7 @@ main = do
           when ("gwt" `elem` args || "gwtag" `elem` args || "t" `elem` args) $ error "Invalid tag/URL 'gwt'/'gwtag'/'t' detected! Is this entire command malformed? Exiting immediately."
 
           let links = filter (\arg -> " " /= arg && "/" `T.isPrefixOf` arg || "http" `T.isPrefixOf` arg) args
-              raw = filter (\t -> t `notElem` links && T.cons '-' t `notElem` links) args
+              raw = filter (\t -> t `notElem` links && T.cons '-' t `notElem` links) args -- O(n) OK: a few CLI arguments
               clean = T.filter (/=',') -- stray commas from copy-pasting
           C.cd
           choices <- mapM (directTag . T.replace "=" "-" . clean . untagged) raw

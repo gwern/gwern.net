@@ -251,7 +251,7 @@ siteBlackList = setLike [
           , "www.fhi.ox.ac.uk", "www.filfre.net", "www.fimfiction.net", "www.fincen.gov", "www.firstthings.com"
           , "www.flashback.org", "www.flashgamehistory.com", "www.flickr.com", "www.forbes.com", "www.fordfoundation.org"
           , "www.fox6now.com", "www.foxnews.com", "www.freehaven.net", "www.frontiersin.org", "www.fsb.muohio.edu"
-          , "www.ft.com", "www.galbithink.org", "www.gao.gov", "www.gatsby.ucl.ac.uk", "www.gawker.com"
+          , "www.ft.com", "www.galbithink.org", "www.gao.gov", "www.gatsby.ucl.ac.uk", "www.gawker.com", "www.gawkerarchives.com"
           , "www.genealogy.math.ndsu.nodak.edu", "www.genome.gov", "www.ghibli.jp", "www.girlscouts.org", "www.givewell.org"
           , "www.globalsecurity.org", "www.global.toshiba", "www.goodreads.com", "www.google.com", "www.gq.com"
           , "www.grandforksherald.com", "www.greenexercise.org", "www.gutenberg.org", "www.harney.com", "www.harrowell.org.uk"

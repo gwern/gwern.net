@@ -10,12 +10,12 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksMangled, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
 
-import Data.Char (isAlpha, isPunctuation, isNumber)
+import Data.Char (isAlpha, isDigit, isPunctuation, isNumber)
 import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, size, member, keysSet, Map, (!)) -- traverseWithKey, union, Map
 import qualified Data.Set as Set (fromList, member, null)
@@ -58,12 +58,13 @@ import Percentile (percentileValue)
 import Query (extractLinksInlines)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
-import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced)
+import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
 import qualified Data.Text.IO as TIO (putStrLn)
 import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
+import Annotation.PDF (isPDFSoftwareAuthor)
 import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
 import GTX (appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataLocked, writeGTX, writeGTXLocked, untupleize)
@@ -431,10 +432,13 @@ readLinkMetadataAndCheck = do
 
              let authors = map (\(_,(_,aut,_,_,_,_,_)) -> aut) finalL
              -- A date in the author field, or a stray leading punctuation mark. (Handles may begin with a digit or an underscore: '17th-angel', '_delirium'.)
-             let authorsDates = nubOrd $ filter (\a -> not (T.null a) && (isDate a || (isPunctuation (T.head a) && T.head a /= '_')) && not (M.member a CA.authorLinkDB || a `elem` CA.authorWhitelist)) authors
+             let authorsDates = nubOrd $ filter (\a -> not (T.null a) && (authorLooksDated a || (isPunctuation (T.head a) && T.head a /= '_' && not (M.member a CA.authorLinkDB || a `elem` CA.authorWhitelist)))) authors
              unless (null authorsDates) (printRed "Mixed up author & date?: " >> printGreen (tshowPretty authorsDates))
              let authorsBadChars = nubOrd $ filter authorLooksMangled authors
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (tshowPretty authorsBadChars))
+
+             let authorsScraped = [ (u, a) | (cached, db) <- [(False, full ++ half), (True, auto)], (u,(_,a,_,_,_,_,_)) <- db, authorLooksScraped cached u a ]
+             unless (null authorsScraped) (printRed "PDF author is the software or account which made the file?" >> printGreen (tshowPretty authorsScraped))
 
              let yearLimit = tshow (toInteger CM.currentYear + toInteger C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
              let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> not (isDate dt || T.null dt) || not (isDate dc || T.null dc) ||
@@ -799,6 +803,27 @@ authorLooksMangled :: T.Text -> Bool
 authorLooksMangled a = not (T.null a) && a `notElem` CA.authorWhitelist &&
                        (anyInfixT (T.replace "&\8203" "" a) C.badAuthorSubstrings || (isPunctuation end && end `notElem` ['.', '_']))
   where end = T.last a
+
+-- | Is a date in the author field, as the whole field or inside it? Either an ISO date/year as 1 of the comma-separated 'authors', or
+-- a month written out next to a day or year: "Mar 15, 2017", "Written on Sat, 24 Jul 2021". (`isDate` alone accepts only
+-- 'YYYY[-MM[-DD]]', so it misses every written-out date.) A month by itself is a name: "April Smith", "Theresa May".
+authorLooksDated :: T.Text -> Bool
+authorLooksDated a = T.any isDigit a && a `notElem` CA.authorWhitelist && not (M.member a CA.authorLinkDB) &&
+                     (any (\x -> x /= "" && isDate x) (T.splitOn ", " a) || or (zipWith monthAndNumber ws (drop 1 ws)))
+  where ws = T.words $ T.map (\c -> if c `elem` (",.()" :: String) then ' ' else c) $ T.toLower a
+        monthAndNumber x y = (isMonth x && isDayOrYear y) || (isDayOrYear x && isMonth y)
+        isMonth w = w `elem` months || w `elem` map (T.take 3) months || w == "sept"
+        months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"] :: [T.Text]
+        isDayOrYear w = let (n, suffix) = T.span isDigit w in
+                          (T.length n `elem` [1,2] && suffix `elem` ["", "st", "nd", "rd", "th"]) || (T.length n == 4 && suffix == "")
+
+-- | Is the author of a PDF the software or account which made the file, rather than a person? Only for PDFs, whose embedded
+-- metadata is often wrong: elsewhere, these names are usually right ("Microsoft", "Xiaodong Liu#microsoft").
+-- The `filterMeta` blacklist runs when a PDF is scraped, so a name blacklisted later remains in the cache: for `auto.gtx`
+-- (`cached`), check that too. (Not in the curated databases, as its substrings can match within long lists of real authors.)
+authorLooksScraped :: Bool -> Path -> T.Text -> Bool
+authorLooksScraped cached p a = not (T.null a) && "/" `T.isPrefixOf` p && ".pdf" `T.isSuffixOf` T.takeWhile (/='#') p && a `notElem` CA.authorWhitelist &&
+                                (isPDFSoftwareAuthor a || (cached && T.null (filterMeta a)))
 
 addRecentlyChanged :: MetadataItem -> Inline -> Inline
 addRecentlyChanged (_,_,_,"",       _,_,_) x                     = x

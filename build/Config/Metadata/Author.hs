@@ -95,6 +95,7 @@ cleanAuthorsTestCases :: [(T.Text,T.Text)]
 cleanAuthorsTestCases =
   [ ("Joel Hawksley MSc", "Joel Hawksley")
   , ("Ann Lee, Et al.", "Ann Lee"), ("Ann Lee, et. al.", "Ann Lee"), ("Ann Lee, Et Al.", "Ann Lee"), ("Ann Lee et alii", "Ann Lee"), ("et al.", ""), ("Ann Lee, Al Smith", "Ann Lee, Al Smith"), ("Ann Lee, Al Etal", "Ann Lee, Al Etal"), ("Ann Lee, IN, Bob Roe", "Ann Lee, Bob Roe"), ("Ann Lee, IN", "Ann Lee"), ("IN", ""), ("INGRID Lee, Bob INMAN", "INGRID Lee, Bob INMAN"), ("Dio K. Turner, II, Jason Kelsey", "Dio K. Turner II, Jason Kelsey"), ("Dio K. Turner, III", "Dio K. Turner III"), ("John Smith, JR, Ann Lee", "John Smith Junior, Ann Lee"), ("John Smith, Jr", "John Smith Junior"), ("John Smith, Jr.", "John Smith Junior"), ("JR Lee, Ann Roe", "JR Lee, Ann Roe"), ("Acme, Inc., Ann Lee", "Acme Inc., Ann Lee"), ("Acme, Inc", "Acme Inc"), ("Ann Lee, Inception Labs", "Ann Lee, Inception Labs"), ("Darrel C. Ince, Ann Lee", "Darrel C. Ince, Ann Lee")
+  , ("Paolo Ghirri *, Sara Lunardi, Antonio Boldrini", "Paolo Ghirri, Sara Lunardi, Antonio Boldrini"), ("Ann Lee*†, Bob Roe§", "Ann Lee, Bob Roe")
   , ("Bochan_bird (translator)", "Bochan_bird")
   , ("Jane Doe (editor), John Smith (illustrator)", "Jane Doe, John Smith")
   , ("Bryan Denson | The Oregonian/OregonLive", "Bryan Denson")
@@ -121,6 +122,7 @@ cleanAuthorsRegexps = [
   , (",$", "")
   , ("(^|,? +)[Ee]t(\\. ?| )[Aa]l(ii|ia|\\.)?\\.?$", "") -- a trailing "et al" in any spelling ("Et al.", "et. al.", "Et Al.", "et alii"), or a lone one: it is no author (& WP's "Et al." redirect made it look like a linkable one)
   , ("(^|, )IN(, |$)", "\\1") -- a US state from an affiliation ("Indianapolis, IN"), split off as an author
+  , (" *[*†‡§¶]+(,|$)", "\\1") -- a footnote mark for the corresponding author etc.: "Paolo Ghirri *, Sara Lunardi" → "Paolo Ghirri, Sara Lunardi" (as a surname, "*" made an invalid ID, "*-et-al-2014", which is a fatal error in `annotation-dump`)
   , ("^, ", "")
   , (", (II|III|IV)(,|$)", " \\1\\2") -- a generational suffix split off by the comma: "Dio K. Turner, II" → "Dio K. Turner II"
   , (", (JR|Jr)\\.?(,|$)", " Junior\\2") -- likewise "SMITH JOHN, JR" (the fixed rules handle ", Jr." but not the capitalized or unpunctuated)
@@ -166,6 +168,7 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "Pontifex", "Postma", "Poinar", "Pier", "Pika", "van Buuren","van Os","van den Hurk", "van der Ploeg"
                     , "Anonymous", "Et al", "et al", "Et alii"
                     , "United States District Court" -- which district is the author: WP's match is the generic article on the court system
+                    , "United States Attorney" -- which district's office is the author (split off '…, Southern District of New York'): WP's match is the generic article on the office
                     , "Yutaka Saito" -- the e-learning researcher (Tsukuba); WP redirects to the game designer Yoot Saito, & the ORCID mixes in an endoscopist's papers
                     , "Matthew Thomas" -- Verisign (Tor/DNS leakage); WP is a disambiguation page & no ORCID/homepage
                     , "William Clarkson" -- a 2013 Tufts student paper; WP is a navy commander
@@ -217,7 +220,19 @@ authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatme
 canonicals :: [(T.Text, T.Text)]
 canonicals = setLike
   [ ("ESYudkowsky", "Eliezer Yudkowsky")
+  -- computer account names embedded as the 'Author' of PDFs, each checked against the PDF's byline. (An alias takes effect only if the
+  -- account is not also blacklisted in `Config.Metadata.Format.filterMetaBad*`, as the blacklist runs first. Coauthors must still be added by hand.)
+  , ("arsalan", "Arsalan Mosenia"), ("gottfredson", "Linda S. Gottfredson"), ("jason.richwine", "Jason Richwine"), ("mkc43", "M. Keith Chen")
+  , ("kstange", "Kevin M. Stange"), ("moustakisp", "Philip Moustakis"), ("MoustakisP", "Philip Moustakis"), ("STurner", "Serrin Turner")
+  , ("FJSeibert", "Franklin Jason Seibert"), ("ReutA", "Reut Avinun")
   , ("Susan Olson", "Susan B. Olson") -- the only one in the corpus (OHSU, Ma et al 2017); not the actress Susan Olsen
+  , ("BRR", "Blue Rose Research")
+  , ("Paul J. Werbos", "Paul Werbos")
+  , ("Paul John Werbos", "Paul Werbos")
+  , ("Paul Joseph Werbos", "Paul Werbos")
+  , ("Earl B. Hunt", "Earl Hunt")
+  , ("Frank C. Duckworth", "Frank Duckworth")
+  , ("Angela Lee Duckworth", "Angela L. Duckworth")
   , ("_jackdk_", "Jack Kelly")
   , ("Department of Justice", "U.\8203S. Department of Justice")
   , ("m4r1k_", "Federico Iezzi")
@@ -3323,6 +3338,8 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Peter Seibel", "https://gigamonkeys.com/resume/")
     , ("Zvi Mowshowitz", "https://en.wikipedia.org/wiki/Zvi_Mowshowitz")
     , ("Anthropic", "https://en.wikipedia.org/wiki/Anthropic")
+    , ("Blue Rose Research", "https://blueroseresearch.org/")
+    , ("Earl Hunt", "https://en.wikipedia.org/wiki/Earl_B._Hunt")
     , ("Antony Payton", "https://scholar.google.com/citations?user=f8wBfoUAAAAJ")
     , ("Andrew A. Hicks", "https://scholar.google.com/citations?user=2lcHjOsAAAAJ")
     , ("Fred Keijzer","https://research.rug.nl/en/persons/fred-keijzer")
@@ -7331,7 +7348,7 @@ authorWpLinkDB = setLike
     , "Milton Rokeach", "Robert Heinlein", "Lauren Faust", "Walter Savage Landor", "Robert Laurence Binyon"
     , "David A. Freedman", "Larry V. Hedges", "Hugh Christian Watkins", "Frank Herbert"
     , "Norman Spinrad", "Willis E. McNelly", "Stephen Cole Kleene", "Warren S. McCulloch"
-    , "Walter Pitts", "Paul Werbos", "Ralph P. Boas Junior", "Albert W. Tucker", "Paul Debevec"
+    , "Walter Pitts", "Paul Werbos", "Neal Koblitz", "Frank Duckworth", "Ralph P. Boas Junior", "Albert W. Tucker", "Paul Debevec"
     , "Lyman Spitzer", "Ethan Zuckerman", "Scott Adams", "Justin Wolfers", "Richard Palais", "Ken White"
     , "Reginald Bretnor", "Poul Anderson", "Hal Clement", "Alan E. Nourse", "Theodore Sturgeon"
     , "Jerry Pournelle", "Katherine MacLean", "James E. Gunn", "Larry Niven", "Jack Williamson"

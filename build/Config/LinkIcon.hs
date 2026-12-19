@@ -1352,7 +1352,7 @@ linkIconTestUnitsText = setLike
          , ("https://www.lightspeedmagazine.com/fiction/exhalation/", "", "", "#6e220e")
          , ("https://aeon.co/essays/why-fake-miniatures-depicting-islamic-science-are-everywhere", "", "", "#9d1d20")
          , ("https://ohtori.nu/creators/contributors.html", "", "", "#efc266")
-         , ("https://www.jstatsoft.org/article/view/v025i03", "", "", "#2874ae")
+         , ("https://www.jstatsoft.org/", "", "", "#2874ae")
          , ("https://mssprovenance.blogspot.com/2022/12/the-receptio-rossi-affair-vii-more.html?m=1", "", "", "#ccb666")
          , ("https://super.gluebenchmark.com/leaderboard/", "", "", "#bd492a")
          , ("https://gluebenchmark.com/", "", "", "#2b5283")

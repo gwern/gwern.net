@@ -11,8 +11,8 @@ import Data.Either (lefts)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
-import Data.Char (isAlpha, isDigit, isLower)
-import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, Text, replace, takeWhile)
+import Data.Char (isAlpha, isAsciiLower, isDigit, isLower)
+import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, length, tail, toLower, Text, replace, takeWhile)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -33,7 +33,7 @@ import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUnique
 -- module self-tests:
 import Annotation (testGuessAuthorDate)
 import Annotation.Video (videoTest)
-import Metadata.Title (tooltipToMetadata)
+import Metadata.Title (tooltipToMetadata, titleUnfetchable)
 import qualified Cycle (testCycleDetection)
 import Inflation (testInflation)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
@@ -70,7 +70,7 @@ import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteReg
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
-import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions)
+import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions, titleSkipTestCases)
 import LinkMetadata (readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
 
@@ -233,6 +233,13 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
               , length $ map fst Config.Metadata.Author.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
               , length $ isUniqueList Config.Metadata.Title.badStrings, length $ isUniqueList Config.Metadata.Title.stringDelete, length $ isUniqueKeys Config.Metadata.Title.stringReplace
               , length $ isUniqueList Config.Metadata.Title.titleSkipHosts, length $ isUniqueList Config.Metadata.Title.titleSkipExtensions
+              , length $ isUniqueKeys Config.Metadata.Title.titleSkipTestCases
+              -- matched exactly against a lowercased hostname with any "www." dropped, so any other spelling could never match:
+              , length $ ensure "Test.titleSkipHosts" "bare lowercase hostname (no scheme, port, path, or leading 'www.')"
+                  (\h -> isDomain h && h == T.toLower h && not ("www." `T.isPrefixOf` h) && T.all (\c -> c /= ':' && c /= '/') h) Config.Metadata.Title.titleSkipHosts
+              , length $ ensure "Test.titleSkipExtensions" "lowercase '.ext'"
+                  (\e -> T.length e > 1 && T.head e == '.' && T.all (\c -> isAsciiLower c || isDigit c) (T.tail e)) Config.Metadata.Title.titleSkipExtensions
+              , length $ ensure "Test.titleSkipTestCases" "isURL" (isURL . fst) Config.Metadata.Title.titleSkipTestCases
               , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAny Config.Paragraph.whitelist
               , length $ isUniqueList Config.LinkMetadata.badDOISubstrings
               , length $ isUniqueList Config.LinkMetadata.badDOIPrefixes
@@ -515,6 +522,14 @@ testAll = do Config.Misc.cd
                    printGreen ("Tested HTML/author cleanup rules for infinite loops, verified: " <> tshow (length (cleanAbstractsHTMLTest <> cleanAuthorsTest)))
                    unless (null testSitewideRewrites) $ printRed ("Site-wide rewrite rules unsafe for `gwsed` (empty, identical, self-containing, or with tabs/line-breaks): " <> tshow testSitewideRewrites)
                    unless (null cleanAuthorsUnitTest) $ printRed ("Author cleanup test-cases failed; `(input, intended output, current output)`: " <> tshow cleanAuthorsUnitTest)
+
+                   -- every listed host & extension must actually be skipped, & the test-cases must come out as intended:
+                   let titleSkipFailures = filter (\(u, skip) -> titleUnfetchable u /= skip) $
+                         Config.Metadata.Title.titleSkipTestCases
+                         ++ [("https://" <> h <> "/page", True) | h <- Config.Metadata.Title.titleSkipHosts]
+                         ++ [("https://www." <> h <> "/page", True) | h <- Config.Metadata.Title.titleSkipHosts]
+                         ++ [("https://example.com/file" <> e, True) | e <- Config.Metadata.Title.titleSkipExtensions]
+                   unless (null titleSkipFailures) $ printRed ("Title-download skip rules (`Metadata.Title.titleUnfetchable`) have errors in; `(URL, intended skip)`: " <> tshow titleSkipFailures)
 
                    printGreen "Testing tag rewrites…"
                    testTags

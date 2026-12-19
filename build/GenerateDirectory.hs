@@ -12,7 +12,9 @@ module GenerateDirectory where
 
 import Numeric.Natural (Natural)
 import Control.Monad (filterM, void, unless, when)
-import qualified Control.Monad.Parallel as Par (mapM_)
+import Control.Concurrent.Async (mapConcurrently_)
+import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
+import Control.Exception (bracket_)
 import Data.List (dropWhileEnd, elemIndex, isPrefixOf, isInfixOf, partition, sort)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
@@ -26,7 +28,7 @@ import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExten
                     Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc))
 import Text.Pandoc.Walk (walk)
 
-import Count (chunksOfCount, countValue, naturalLimit, positiveSetting)
+import Count (countValue, naturalLimit, positiveSetting, queryLimit)
 import LinkArchive (readArchiveMetadata, ArchiveMetadata)
 import LinkID (authorsToCite)
 import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
@@ -66,17 +68,18 @@ main = do C.cd
           -- /blog/, for off-site writings which get generated Markdown file stubs to transclude their annotation, is unique enough that we won't try to make the regular generateDirectory cover that case too; see Blog.hs
 
           let directoryParallelism = positiveSetting "directoryParallelism" 10
-          let dirChunks = chunksOfCount directoryParallelism dirs'
 
-          -- Run bounded parallel batches: at most 'directoryParallelism' directories at once.
+          -- A bounded pool: at most 'directoryParallelism' directories at once, a new one starting as soon as any finishes.
+          -- (Fixed batches waited on each batch's slowest directory, like doc/ai/, leaving the other slots idle.)
           unless (fast || null dirs') $ do
             ldb <- GS.readListName
             sortDB <- GS.readListSortedMagic
             edb <- GS.readEmbeddings
             let index = GS.prepareSeriation edb
-            index `seq` Prelude.mapM_
-              (Par.mapM_ (generateDirectoryIndexed getLinkBibLinkCheck False am meta ldb sortDB index dirs'))
-              dirChunks
+            slots <- newQSem (queryLimit directoryParallelism)
+            index `seq` mapConcurrently_
+              (bracket_ (waitQSem slots) (signalQSem slots) . generateDirectoryIndexed getLinkBibLinkCheck False am meta ldb sortDB index dirs')
+              dirs'
 
 -- Directory & file names are `Text` here, like the links & tags they are matched against & the page they are written into;
 -- they are `FilePath`s only for the file-system calls (`listDirectory`, `doesFileExist`, the final write).
