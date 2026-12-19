@@ -434,6 +434,7 @@ else
     # would be to make videos annotated (ie. `.video-annotated` etc) and then on hover simply pops up the annotation, which happens
     # to transclude a filmstrip, as well as everything else like ffmpeg-sourced metadata, summary, transcription of audio etc.
     generate_large_poster() {
+        local DURATION WIDTH HEIGHT CODEC BITRATE FPS
         set -e
         local -r VIDEO="$1"
         local -r POSTER="${VIDEO}-poster-large.jpg"
@@ -2102,6 +2103,7 @@ cleanClasses () {
         LL="$(curl --silent https://ifconfig.me/ip)"
         export LL # some academic publishers inject spam, but not in an easy-to-grep way; I've noticed they sometimes insert the download IP, however, so we add that dynamically as a search string.
         checkSpamHeader () {
+            local HEADER
             # extract text from first page, where the junk usually is (some insert at the end, but those are less of an issue & harder to check):
             HEADER=$(pdftotext -f 1 -l 1 "$@" - 2> /dev/null | head -100 | \
                          gf -e 'INFORMATION TO USERS' -e 'Your use of the JSTOR archive indicates your acceptance of JSTOR' \
@@ -2123,7 +2125,7 @@ cleanClasses () {
     }
     wrap λ "Remove academic-publisher wrapper junk from PDFs using 'pdfcut'. (Reminder: can use 'pdfcut-append' to move low-quality-but-not-deletion-worthy first pages to the end, and 'pdfcut-last' to remove the last page.)" &
 
-    removeEncryption () { ENCRYPTION=$(exiftool -quiet -quiet -Encryption "$@");
+    removeEncryption () { local ENCRYPTION TEMP; ENCRYPTION=$(exiftool -quiet -quiet -Encryption "$@");
                           if [ "$ENCRYPTION" != "" ] && is_signed_pdf "$@"; then
                               echo "Leaving digitally-signed PDF encrypted (decrypting would invalidate the signature): $*"
                           elif [ "$ENCRYPTION" != "" ]; then
@@ -2174,6 +2176,12 @@ cleanClasses () {
          fi; }
     wrap λ "Corrupted PNGs (attempted to repair JPG/GIF ones)" &
 
+    ## The compress* tools require a file's name & content to agree, and (under `--skip-invalid`, as called below) skip one which does not;
+    ## the checks above report & repair such JPGs/PNGs, & 'Corrupted or broken PDFs' reports PDFs. This covers the remaining type, GIFs
+    ## (not repaired: in /doc/www/ snapshots a '.gif' which is really an HTML error page has no image to recover):
+    λ(){ find ./doc/ -type f -mtime -31 -name "*.gif" | parallel --jobs "$N" --max-args=500 file | gfv 'GIF image data'; }
+    wrap λ "Corrupted GIFs: '.gif' files which are not GIF data (skipped by compressGIF)" &
+
     λ(){ find ./ -name "*.svg" -mtime -31 -print0 | xargs --null --max-procs="$N" -I {} sh -c \
           'xmllint --noout "{}" 2>/dev/null && identify "{}" >/dev/null 2>&1 || echo "{}"'; }
     wrap λ "Corrupted SVGs" &
@@ -2215,14 +2223,14 @@ cleanClasses () {
                           parallel --jobs "$N" --max-args=500 "identify -ping -format '%Q %i\n'" {} | sort --numeric-sort | \
                           ge -e '^[7-9][0-9] ' -e '^6[6-9]' -e '^100')"
          echo "$JPGS_BIG"
-         compressJPG $(echo "$JPGS_BIG" | cut --delimiter=' ' --field=2); }
+         compressJPG --skip-invalid $(echo "$JPGS_BIG" | cut --delimiter=' ' --field=2); }
     wrap λ "Compressing high-quality JPGs to ≤65% quality…" &
 
     bold "Compressing new PNGs…"
-    compressPNG $(find ./doc/ -type f -name "*.png" -mtime -3 | gfv -e './doc/www/misc/' -e '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png') &> /dev/null &
+    compressPNG --skip-invalid $(find ./doc/ -type f -name "*.png" -mtime -3 | gfv -e './doc/www/misc/' -e '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png') &> /dev/null &
 
     # because GIF videos are *so* big, we lossily-compress GIFs in the WWW split archives using `gifsicle`:
-    λ(){ find ./doc/www/ -type f -name "*.gif" -mtime -3 -print0 | xargs --null --no-run-if-empty compressGIF; }
+    λ(){ find ./doc/www/ -type f -name "*.gif" -mtime -3 -print0 | xargs --null --no-run-if-empty compressGIF --skip-invalid; }
     wrap λ "Optimized WWW archive GIFs."
 
     ## Find JPGs/PNGs which are too wide (1600px is an entire screen width on even wide monitors, which is too large for a figure/illustration):
