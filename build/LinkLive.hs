@@ -46,7 +46,7 @@ import Control.Monad (forM_, unless)
 import Data.List (sort)
 import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (fromListWith, toList, map, keys)
-import qualified Data.Text as T (append, breakOn, breakOnEnd, drop, dropWhile, intercalate, isInfixOf, isPrefixOf, lines, replace, splitOn, strip, take, takeWhile, toLower, words, Text)
+import qualified Data.Text as T (append, breakOn, breakOnEnd, drop, dropWhile, intercalate, isInfixOf, isPrefixOf, isSuffixOf, lines, replace, splitOn, strip, take, takeWhile, toLower, words, Text)
 import Data.Text.IO as TIO (appendFile, readFile)
 import Text.Pandoc (Inline(Link), nullAttr)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
@@ -104,18 +104,25 @@ linkLivePrioritize = do b <- readBacklinksDB
                                    not ("pdf" `T.isInfixOf` url' || "PDF" `T.isInfixOf` url' || ".ps" `T.isInfixOf` url') &&
                                    host url' `notElem` C.linkLivePrioritizeBlacklist &&
                                    (isNothing . urlLive) url' &&
+                                   not (isDownload url') &&
                                    ("." `T.isInfixOf` url')) b'
                         let b''' =  M.fromListWith (+) b''
                         let hits = reverse $ filter (\(count,_) -> count >= C.linkLivePrioritizeMinimum) $ sort $ Prelude.filter ((/="") . snd) $ map (\(e,f) -> (f,e)) $ M.toList b'''
                         unless (null hits) $ mapM_ (\(_,l) -> writeLinkLiveTestcase b l) hits
                         return hits
   where
+        -- file downloads cannot be shown in a live popup, so they are neither counted towards a domain nor proposed as testcases:
+        isDownload :: T.Text -> Bool
+        isDownload u = let u' = T.toLower $ T.takeWhile (\c -> c /= '?' && c /= '#') u
+                       in any (`T.isSuffixOf` u') [".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar", ".gz", ".xz", ".bz2", ".zip", ".7z", ".rar", ".exe", ".dmg", ".iso", ".deb", ".jar", ".whl", ".epub", ".djvu", ".csv", ".json"]
         -- Append an example of a prioritized link to /lorem-link#link-testcases for manual review, to skip copy-paste hassle
         writeLinkLiveTestcase :: Backlinks -> T.Text -> IO ()
         -- Take the first URL whose host *is* the domain (not merely contains it as a substring: eg. for 'substack.com', 'https://0xfoobar.substack.com/' would sort first but is a different, already-classified host), & skip it if it's already in the test page (otherwise every run re-appends the same testcase until the domain gets classified).
         writeLinkLiveTestcase b l = do
           existing <- TIO.readFile C.testPage
-          case filter (\u -> host u == l) (M.keys b) of
+          -- Only propose a URL which is itself still unclassified & could be a page: otherwise, once the proposed link has been
+          -- white/blacklisted individually & its testcase deleted, the same link is appended again on every run, for as long as the *domain* stays unclassified.
+          case filter (\u -> host u == l && isNothing (urlLive u) && not (isDownload u)) (M.keys b) of
             (link:_) | not (link `T.isInfixOf` existing) ->
                 TIO.appendFile C.testPage $ "\n- <" `T.append` link `T.append` ">{.archive-not .link-annotated-not .link-live}" -- NOTE: we explicitly disable any annotation with `.link-annotated-not` to ensure it pops up as a live link the first time, to save us a little effort when reviewing
             _ -> return ()

@@ -67,7 +67,7 @@ collapse = T.unwords . T.words
 jatsAbstract :: T.Text -> T.Text
 jatsAbstract = T.strip . T.replace "<jats:p></jats:p>" "" . headings . tighten . collapse . unwrap . element "fig" "" . element "inline-formula" "[formula]"
   where
-    tighten t = foldr (\(before, after) -> T.replace before after) t $
+    tighten t = foldr (uncurry T.replace) t $
       [ (" <jats:" <> e <> ">", "<jats:" <> e <> ">") | e <- ["sup", "sub"] ] ++
       [ (close <> " " <> c, close <> c) | close <- "[formula]" : [ "</jats:" <> e <> ">" | e <- ["sup", "sub", "italic", "bold"] ], c <- [")", "]", ",", ".", ";", ":", "%", "’"] ] ++
       [ (open <> " <jats:", open <> "<jats:") | open <- ["(", "["] ] ++
