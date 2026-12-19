@@ -452,8 +452,10 @@ reach `wrap`. Standalone typechecks discover existing `.hs` files without
 requiring the removed `GenerateDirectoryTest.hs` fixture.
 
 `quiet-sync.py` executes the actual check commands and `wrap` against controlled
-compiler outcomes, checking silent success and visible diagnostics. It runs in
-slow sync and needs only Python 3 and Bash. To run it independently:
+compiler outcomes, checking silent success and visible diagnostics. Its
+deliberate failures and their logs stay inside the temporary fixture.
+This keeps simulated failures out of real sync records and the system
+temporary directory after the test. Run the check independently with
 
 ```bash
 set -e

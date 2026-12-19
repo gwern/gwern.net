@@ -133,7 +133,10 @@ def check(root):
             (suites / name).write_text('#!/bin/sh\n' + text)
             (suites / name).chmod(0o755)
 
+        # The fake failures exercise the runner's log retention. Keep them in
+        # this fixture and never write into a calling sync's real report.
         environment = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'], ELAPSED_MIN='999999',
+                           TMPDIR=str(here), SYNC_DIR='', GWERNNET_TEST_REPORT='',
                            QUIET_SYNC_BIN=str(suites), GWERNNET_DEV_BUILDDIR=str(here / 'dist-dev'))
         prelude = 'set -e\n' + wrap + '\nred () { printf "%s\\n" "$*"; }\n'
 
