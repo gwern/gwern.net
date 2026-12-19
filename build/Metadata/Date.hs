@@ -108,12 +108,22 @@ dateRangeDurationRaw todayYear x s =
      matchDate r = match r s
      yearMatch       = matchDate dateRangeRegex
      fullDateMatch   = matchDate dateFullRangeRegex
+     -- Keep identifiers, dotted numbers and journal pagination intact. Split them
+     -- off before looking for either single years or ranges, so genuine dates
+     -- in the same Str (eg. the publication year) are still annotated.
+     (left, literal, right) = match nonDateRegex s :: (T.Text, T.Text, T.Text)
+     annotate t = dateRangeDuration todayYear (Str t)
      singleYearMatch = matchDate singleYearRegex
      dateMatch = case yearMatch of
                    (_,_,_,[]) -> fullDateMatch
                    _ -> yearMatch
  in if not (T.any (\c -> c == '1' || c == '2') s) then x else -- fast path: all 3 regexps need a year, `[12][0-9][0-9][0-9]`; most words have none, & the capture-group regexp engine is slow
     if '$' `T.elem` s then x else -- HACK: patch over the regexps not doing a full job of excluding comma-less currencies
+    if T.any (\c -> c == '.' || c == ':') s && not (T.null literal) then
+      let l = annotate left
+          r = annotate right
+      in if l == Str left && r == Str right then x else Span nullAttr [l, Str literal, r]
+    else
   case singleYearMatch of
    (prefix,_,suffix,[before,year,after]) -> let oldYearInt = readYear year
                                           in if oldYearInt < C.minDateFirst then x else
@@ -179,6 +189,14 @@ dateDurationSingle todayYear oldYear
                     Span ("", ["date-range"], []) [Str oldYearT,
                                                    Subscript [Span ("", [], [("title", oldYearT`T.append`" was "`T.append`yearsSinceT`T.append`" years ago.")]) [Str (yearsSinceT`T.append`"ya")]]
                                                   ]
+
+-- Do not insert age subscripts into visible URLs, DOIs/arXiv IDs, decimals,
+-- YYYY.MM.DD, "p. 1547", "365:1978–1980" or "379 (9826): 1630–1640".
+nonDateRegex :: Regex
+nonDateRegex = makeRegex ("[Hh]ttps?://[^[:space:]<>]+" <>
+                          "|[12][0-9]{3}(\\.[0-9]+)+|[0-9]+\\.[12][0-9]{3}\\b" <>
+                          "|\\b([Pp]p?\\.[  ]*|[0-9]+[  ]*\\([0-9]+\\):[  ]*)[12][0-9]{3}([-–][12][0-9]{3})?\\b" <>
+                          "|\\b[0-9]{1,3}:[12][0-9]{3}[-–][12][0-9]{3}\\b" :: T.Text)
 
 -- match hyphen/EN-DASH-separated comma-less years from 1501--2999, or full dates 1501-01-01--2999-12-31:
 -- attempt to exclude any currency amounts (not guaranteed to work)

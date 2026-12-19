@@ -41,6 +41,18 @@ main = do
         titles = query getTitles actual
     assert ("valid range still annotated: " ++ T.unpack dates) $ actual /= input
     assert ("partial-date precision preserved: " ++ T.unpack dates) $ any (T.isInfixOf duration) titles
+  forM_ ["arXiv:1611.04135", "doi:10.1287/mnsc.2013.1853.", "Read 1997.06.09.",
+         "measure 2000.5 feet", "ratio 0.1999 here", "Read https://blog.com/2013/12/01/post",
+         "http://example.org/waka1516.shtml", "https://example.org/1939–1945/",
+         "Lancet 379 (9826): 1630–1640.", "Lancet 365:1978–1980.", "67(11):1817.",
+         "See p. 1547.", "pp. 1939–1945."] $ \text ->
+    assert ("no year inside a number, URL or page reference: " ++ T.unpack text) $
+      dateRangeDuration 2026 (Str text) == Str text
+  forM_ ["In 1997.", "In 1997. Next.", "In 1997 see arXiv:1611.04135.",
+         "Read 2000.5 in 1997.", "In 1997 see https://example.org/2010/.",
+         "Published (1997). Journal 24(5): 1630–1640. doi:10.1234/abc.1998.07"] $ \text ->
+    assert ("preserve a nearby standalone year: " ++ T.unpack text) $
+      query getTitles (dateRangeDuration 2026 (Str text)) == ["1997 was 29 years ago."]
   assert "existing date-range expected-output corpus unchanged" $ null dateRangeDurationTestCasesTestsuite
   where
     getTitles (Span (_, _, attrs) _) = [value | (key, value) <- attrs, key == "title"]
