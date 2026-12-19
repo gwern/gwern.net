@@ -26,7 +26,7 @@ External contributor rules for the Gwern.net source code repo.
         ln -s "$(git rev-parse --show-toplevel)/build/pre-commit.hook.php" "$(git rev-parse --git-path hooks)/pre-commit"
         ~~~
 
-        The hook rebuilds only assets whose sources are staged, but reads the sources from the working tree, so do not leave unrelated CSS/JS edits unstaged when committing. It refuses partial commits (`git commit -- PATHS`) of asset sources, because Git would leave the old assets staged: use `git add PATHS && git commit`. To rebuild everything (eg. to catch up after commits made without the hook), run `build/pre-commit.hook.php --force`, which also stages the results.
+        The hook rebuilds only assets whose sources are staged, but reads the sources from the working tree, so do not leave unrelated CSS/JS edits unstaged when committing. To rebuild everything (eg. to catch up after commits made without the hook), run `build/pre-commit.hook.php --force`, which also stages the results.
 5. **House style**: all contributions should follow language-specific guidelines (see again the MoS). Currently:
 
     - Markdown/HTML
