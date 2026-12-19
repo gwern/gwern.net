@@ -26,7 +26,7 @@ import qualified Data.Text as T (Text)
 sitewideRewrites :: [(T.Text, T.Text)]
 sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapitalized, markup]
   where
-    -- names of people, organizations, models, datasets & terms of art (94 rules)
+    -- names of people, organizations, models, datasets & terms of art (99 rules)
     names :: [(T.Text, T.Text)]
     names =
       [ ("EMBASE", "Embase")
@@ -123,6 +123,11 @@ sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapit
       , ("Washington D.C.", "Washington DC")
       , ("Claude Opus 4.5", "Claude-4.5-opus")
       , ("Nic Cammarata", "Nick Cammarata")
+      , ("Chainanalysis", "Chainalysis")
+      , ("chainanalysis", "chainalysis")
+      , ("#deepind", "#deepmind") -- URL affiliation anchor; not bare "deepind"/"Deepind", which would break the name "Deepinder"
+      , ("#o1ai", "#01ai")
+      , ("OpenAI OpenAI, ", "OpenAI, ") -- OpenReview's group profile, as first author
       ]
     -- abbreviations: ie./eg./cf. (19 rules)
     abbreviations :: [(T.Text, T.Text)]
