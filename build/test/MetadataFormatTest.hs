@@ -6,7 +6,7 @@ import Cycle (testInfixRewriteLoops)
 import Control.Monad (forM_, replicateM, unless)
 import Data.List (isInfixOf)
 import Data.Maybe (isJust)
-import qualified Data.Text as T (any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
+import qualified Data.Text as T (all, takeEnd, any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Date (isDate, isValidDate, isYear, readYear)
 import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, testInflation)
@@ -16,7 +16,7 @@ import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, pr
 import qualified Config.Metadata.Format as C
 import Utils (formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, trimNbsp, tshow, escapeBareAmpersands)
 import System.FilePath (takeBaseName, takeDirectory, takeExtension, takeFileName)
-import Data.Char (isDigit)
+import Data.Char (isAlphaNum, isDigit)
 import Data.Bits (finiteBitSize)
 import PageMetadata (importanceValid)
 import Image (isImageFilename, isImagePath, isVideoFilename, isVideoPath)
@@ -77,6 +77,7 @@ main = do
     rejected "invalid year" (readYear bad)
   check "four-digit year, including leading zero" (readYear "0999" == 999 && readYear "2026" == 2026)
   testBalancedAndDates
+  testRulesKeepSpaces
   testSedManyGrouping
   testReplacementTemplates
   testPathComponents
@@ -327,6 +328,13 @@ testReplacementTemplates = do
       wrong = [ t | t <- templates, compileTemplate t /= reference t ]
   check ("compileTemplate == reference; differs on: " <> tshow (take 5 wrong)) (null wrong)
   check "template: groups, escaped backslash, trailing backslash" (compileTemplate "a\\1b\\\\c\\0\\" == [Left "a", Right 1, Left "b\\c", Right 0, Left "\\"])
+
+-- A rule matching the space beside a word must keep it, or it glues 2 words together: `(" utilize", "use")` turned "we utilized" into "weused".
+testRulesKeepSpaces :: IO ()
+testRulesKeepSpaces = forM_ C.htmlRewriteFixed $ \(before, after) ->
+  check ("rule glues words together: " <> tshow (before, after)) $
+    T.null after || not (glues (T.take 2 before) (T.take 1 after) || glues (T.reverse $ T.takeEnd 2 before) (T.takeEnd 1 after))
+  where glues edge new = T.take 1 edge == " " && T.all isAlphaNum (T.drop 1 edge) && T.all isAlphaNum new
 
 testSedManyGrouping :: IO ()
 testSedManyGrouping = do
