@@ -1171,7 +1171,7 @@ cleanClasses () {
     λ(){ echo "$PAGES_ALL" | xargs --max-procs=0 --max-args=500 grep --extended-regexp --only-matching --with-filename -e '<[a-z]+ ([^>]* )?(Class|Title|Href|Id|Style|Data-[A-Za-z-]+)="[^"]*"' | cut --characters=1-300; }
     wrap λ "Capitalized HTML attributes in compiled HTML: title-casing mangled a tag? (See 'Typography.titlecase''.)"
 
-    λ(){ echo "$PAGES_ALL" | gfv 'hafu' | xargs grep --fixed-strings --with-filename --invert-match -e ' tell what Asahina-san' -e 'contributor to the Global Fund to Fight AIDS' -e 'collective name of the project' -e 'model resides in the' -e '{.cite-' -e '<span class="op">?' -e '<td class="c' -e '<td style="text-align: left;">?' -e '>?</span>' -e '<pre class="sourceCode xml">' | \
+    λ(){ echo "$PAGES_ALL" | gfv 'hafu' | xargs grep --fixed-strings --with-filename --invert-match -e ' tell what Asahina-san' -e 'contributor to the Global Fund to Fight AIDS' -e 'collective name of the project' -e 'model resides in the' -e '{.cite-' -e '<span class="op">?' -e '<td class="c' -e '<td style="text-align: left;">?' -e '>?</span>' -e '<pre class="sourceCode xml">' -e '>? ? ?</figcaption>' | \
              gfc -e ")'s " -e "}'s " -e '">?' -e '</a>s';
        }
     wrap λ "Punctuation like possessives should go *inside* the link (unless it is an apostrophe in which case it should go outside due to Pandoc bug #8381)."
@@ -1203,8 +1203,8 @@ cleanClasses () {
     λ(){ echo "$PAGES_ALL" | xargs grep --with-filename 'thumbnail: /doc/.*/.*\.svg$'; }
     wrap λ "SVGs don't work as page thumbnails in Twitter (and perhaps many other websites), so replace with a PNG."
 
-    λ(){ ge 'http.*http' ./metadata/archive.hs | \
-             gfv -e 'web.archive.org' -e 'https-everywhere' -e 'check_cookie.html' -e 'translate.goog' -e 'archive.md' -e 'webarchive.loc.gov' -e 'https://http.cat/' -e '//)' -e 'https://esolangs.org/wiki////' -e 'https://ansiwave.net/blog/sqlite-over-http.html' -e 'addons.mozilla.org/en-US/firefox/addon/' -e 'httparchive.org/' -e 'github.com/phiresky/' -e 'github.com/psanford/' -e 'stackoverflow.com/questions/' -e 'https://www.latent.space/p/sim-ai#%C2%A7websim-httpswebsimai';
+    λ(){ ge 'https?://.*https?://' ./metadata/archive.hs | `# two URLs in one, not merely a URL which mentions 'http' (eg. 'github.com/httpwg/http-core')` \
+             gfv -e 'web.archive.org' -e 'ndhadeliver.natlib.govt.nz/webarchive/' -e 'https-everywhere' -e 'check_cookie.html' -e 'translate.goog' -e 'archive.md' -e 'webarchive.loc.gov' -e 'https://http.cat/' -e '//)' -e 'https://esolangs.org/wiki////' -e 'https://ansiwave.net/blog/sqlite-over-http.html' -e 'addons.mozilla.org/en-US/firefox/addon/' -e 'httparchive.org/' -e 'github.com/phiresky/' -e 'github.com/psanford/' -e 'stackoverflow.com/questions/' -e 'https://www.latent.space/p/sim-ai#%C2%A7websim-httpswebsimai';
          ge 'https://web.archive.org/web/[0-9]+/https?://web.archive.org/http' ./metadata/archive.hs ./metadata/backlinks.hs ./metadata/sites.hs;
          gf -e '#org=' ./metadata/archive.hs ./metadata/backlinks.hs ./metadata/sites.hs | ge -e 'page=[0-9]+'; # check for unnecessary 'org=' uses like 'https://arxiv.org/abs/2507.20534#org=moonshot', which should just be '#moonshot'
          ge -e 'http[[:alnum:]]+\\' -- ./metadata/archive.hs ./metadata/backlinks.hs ./metadata/sites.hs; }
@@ -1229,7 +1229,8 @@ cleanClasses () {
        }
     wrap λ "Dishonest or serial fabricators detected as authors? (If a fraudulent publication should be annotated anyway, add a warning to the annotation & whitelist it.)" &
 
-     λ(){ find ./ -type f -name "*.md" | gfv '/variable' | gfv -e '_site/' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | parallel --jobs "$N" --max-args=500 gf --with-filename --color=always -e '{#'; }
+     λ(){ find ./ -type f -name "*.md" | gfv '/variable' | gfv -e '_site/' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | parallel --jobs "$N" --max-args=500 gf --with-filename --color=always -e '{#' | \
+              gfv -e '<code' -e '<span id="cb'; } # skip code samples which document the '{#id}' syntax (inline '<code>' & the per-line '<span id="cbN-M">' of highlighted blocks)
      wrap λ "Bad link ID overrides in Markdown."
 
     λ(){ find ./ -type f -name "*.md" | gfv -e '_site/' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --jobs "$N" --max-args=500 ge --with-filename --color=always -e 'pdf#page[0-9]' -e 'pdf#pg[0-9]'; }
@@ -1275,6 +1276,8 @@ cleanClasses () {
     wrap λ "Stray punctuation at the end of a raw-HTML tag (typo? Tidy: 'attribute \"?\" lacks value')."
     λ(){ multiline_page_lint '(?<![A-Za-z0-9_\\])_[^_\n("]{0,300}<em>[^_\n]{0,200}</em>[^_\n("]{0,300}_(?![A-Za-z0-9_])'; }
     wrap λ "Nested emphasis: '<em>' inside '_..._' (for a title within a title, quote the outer one instead)."
+    λ(){ echo "$PAGES_ALL" | xargs --max-args=500 grep --extended-regexp --with-filename --only-matching --color=always -e '(^|[^0-9,.$€£/=#:_-])[12][0-9]{3}/(second|minute|hour|day|week|month|year)s?\b'; }
+    wrap λ "4-digit quantity without a thousands-separator before a rate ('2012/day'): reads as a year & is auto-annotated as a date ('2012 was 14 years ago'); write '2,012/day'."
     λ(){ multiline_page_lint '<(audio|video)\b[^\n]*</\1>[^\n]{0,40}\]\{\.'; }
     wrap λ "<audio>/<video> inside a '[...]{.class}' span: valid HTML5, but HTML Tidy 5.6 misparses it ('missing </audio>'); move the player outside the span."
 
