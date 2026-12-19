@@ -1,6 +1,6 @@
-# Finding the source of a saved image
+# Finding an image source and checking for duplicates
 
-`image-match.py` answers two questions. Is a version of this picture already in the Gwern.net archive? Given a likely artist or a set of candidate files, which copies deserve a closer look?
+`image-match.py` can trace one saved image to a likely source or look for duplicates within a collection. It compares decoded images, including crops and resized copies.
 
 The intended result is a short list of files or posts a human can verify. The tool never uploads the query, edits an asset, writes GTX, chooses an author, or renames a file. By default it runs offline and writes only to stdout and stderr.
 
@@ -25,6 +25,45 @@ python3 image-match.py preview.jpg drawing.jpg --blur
 # Given a creator and a date range, search public Patreon previews.
 python3 image-match.py saved.jpg --patreon hausofdecline --month 2023-09
 ```
+
+## Checking a collection
+
+`--duplicates` compares the files in a set against each other. There is no query image. It accepts files and recursive directories, skips symlinks, and considers each absolute path once even if the inputs overlap. `--wiki` in batch mode visits the originals in `doc/` under `--root`, skipping `doc/www/`. Pass the directory explicitly to include those mirrors.
+
+```bash
+# Check a directory and a second tree together, including cross-tree matches.
+python3 image-match.py --duplicates drawings/ other-copies/ > pairs.tsv
+
+# Scan the wiki and keep an incremental index outside the checkout.
+python3 image-match.py --duplicates --wiki --cache ~/.cache/image-match.sqlite
+
+# Look for near matches that the default findimagedupes comparison misses.
+python3 image-match.py --duplicates ~/Pictures/ --exclude-findimagedupes \
+    --cache ~/.cache/pictures.sqlite --json > missed.json
+
+# Faster whole-frame comparisons in the original orientation.
+python3 image-match.py --duplicates --no-crop --no-flip scans/
+```
+
+The first scan decodes the originals and hashes both the files and their oriented RGBA8 pixels. For a large collection, use `--cache` in a private directory. It stores local paths, file identities, dimensions, hashes and 16 × 16 brightness samples. The program reuses an entry only when the device, inode, size, modification time and change time match. It enumerates the tree afresh on each run. A single dedicated cache can also hold the wiki thumbnails used in single-image mode.
+
+The batch search reports an exact copy against the first file with matching bytes or, failing that, matching pixels. It compares one representative of each decoded image against the others. With up to 12 distinct images it tries every pair. On larger sets it uses 12 sets of 16 brightness comparisons between sample points. It probes the index with whole frames, horizontal reflections and selected rectangular windows. It skips crowded buckets of more than 64 images. This avoids a full pairwise matrix. It can miss unusual crops, heavily edited copies and images with very common layouts.
+
+The program reopens visual candidates, fits the crop more precisely and checks color and detail at up to 512 pixels on the long side. It reports the better qualifying alignment for each pair. `--limit` defaults to all results in batch mode. `--min-score` changes the review threshold for brightness only. The index still limits which pairs reach verification.
+
+| Confidence | Criteria |
+|---|---|
+| `exact` | Matching file SHA-256 (`same-bytes`) or identical oriented dimensions and RGBA8 hash (`same-pixels`). |
+| `strong` | Brightness correlation ≥0.995, gradient correlation ≥0.96, mean absolute RGB difference ≤5, at most 2% of pixels with a channel difference over 24. |
+| `review` | Brightness correlation ≥0.98 by default, gradient correlation ≥0.85, mean absolute RGB difference ≤12, at most 15% of pixels with a channel difference over 24. |
+
+TSV uses CSV quoting for tabs, line breaks and quotes in paths. `--json` emits an array. `file_a` and `file_b` identify the originals. Apply `flip_a` first. `crop_in` says which side contains the matched rectangle, with `box` giving fractional left, top, right and bottom coordinates on that side. `retained_pct` is the area of the rectangle as a percentage of that image. `raw_score` is the whole-frame correlation after any flip. `score`, `edges`, `mean_abs_rgb` and `pct_pixels_over_24` describe the aligned region.
+
+### Excluding findimagedupes matches
+
+`--exclude-findimagedupes` invokes the optional `findimagedupes` executable on the local finalists with NUL-delimited input and `--no-compare --verbosity=fp`. It asks for fresh 256-bit fingerprints of the unmodified files and leaves `~/.fp` alone. It drops pairs differing by at most 25 bits, the program's default 90% threshold. The remaining rows include `findimagedupes_bits`. This tests the two files directly. Two files linked only through an intermediate image may appear together in a native group and still be reported here. Missing or malformed fingerprint output is an error.
+
+Inspect both files before deciding what to keep. A larger image can be an upscale, a crop can preserve more detail, and an almost identical graph can plot different data. Even exact copies can have independent public URLs or metadata. Batch mode never selects a file for deletion.
 
 ## Where candidates come from
 
@@ -59,6 +98,8 @@ Use these fields to investigate missing or conflicting credits. The matcher leav
 ## Regression checks
 
 Run `python3 -B test/test_image_match.py` from `static/build/`. The tests use temporary files and simulated responses, so they work offline without a populated archive. The [backend test runner](test/run-tests.sh) discovers them automatically.
+
+On a local sample of 583 images containing 295 previously identified pairs, the batch index shortlisted 292 of the pairs in the expected orientation. It missed three crops. This measures candidate retrieval on the sample used to choose the index settings, before verification and fingerprint exclusion. It does not estimate accuracy on a new collection.
 
 These separate checks used real images and public previews.
 

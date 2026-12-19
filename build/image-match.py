@@ -3,6 +3,7 @@
 """Find and verify candidates for a still image. No uploads or archive edits.
 
   image-match.py saved.jpg original.jpg other-copies/
+  image-match.py --duplicates drawings/ scans/ --exclude-findimagedupes
   image-match.py saved.jpg --wiki --details --json
   image-match.py detail.png --wiki --crop --cache ~/.cache/image-match.sqlite
   image-match.py saved.jpg --patreon hausofdecline --month 2023-09
@@ -13,10 +14,13 @@ See image-match.md for search coverage, date semantics and examples.
 """
 
 import argparse
+import base64
+import csv
 import datetime
 import hashlib
 import io
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -194,13 +198,13 @@ class Reference:
         for sigma, a in self.versions if remote or blur else []:
             r = correlation(a, u)
             if r is not None and r > score:
-                score, kind, extra = r, "blurred", {"sigma": sigma, "blurred_side": "query"}
+                score, kind, extra = (r, "blurred", {"sigma": sigma, "blurred_side": "query"})
         # Handle a blurry query too. Patreon previews are the low-detail side.
         if not remote and blur and raw < 0.985:
             for sigma, a in scales(sample):
                 r = correlation(self.base, a)
                 if r is not None and r > score:
-                    score, kind, extra = r, "blurred", {"sigma": sigma, "blurred_side": "candidate"}
+                    score, kind, extra = (r, "blurred", {"sigma": sigma, "blurred_side": "candidate"})
         if crop and raw < 0.995:
             native = grey(im, size_for(im.size, SIDE))
             for side, small, large in [("candidate", self.sample, native), ("query", native, self.sample)]:
@@ -211,11 +215,31 @@ class Reference:
         return dict(row, comparison=kind, score=round(score, 6), raw_score=round(raw, 6), **extra)
 
 
+def cache_key(path):
+    st = path.stat()
+    return (str(path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def open_cache(path):
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError("cache must be a regular SQLite file")
+    if not path.exists():
+        path.touch(mode=0o600, exist_ok=False)
+    db = sqlite3.connect(path, timeout=15)
+    try:
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if tables - {"sketch_v1", "batch_v1"}:
+            raise ValueError("use a dedicated image-match cache")
+        return db
+    except Exception:
+        db.close()
+        raise
+
+
 def sketch_bytes(path, db):
     # Key only the derived thumbnail. Every finalist is decoded from its original.
     if db is not None:
-        st = path.stat()
-        key = (str(path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        key = cache_key(path)
         hit = db.execute(
             "SELECT pixels FROM sketch_v1 WHERE path=? AND dev=? AND inode=? AND size=? AND mtime=? AND ctime=?",
             key,
@@ -247,14 +271,7 @@ def wiki_files(ref, args, problems):
     db = None
     try:
         if args.cache:
-            if args.cache.is_symlink() or (args.cache.exists() and not args.cache.is_file()):
-                raise ValueError("cache must be a regular SQLite file")
-            if not args.cache.exists():
-                args.cache.touch(mode=0o600, exist_ok=False)
-            db = sqlite3.connect(args.cache, timeout=15)
-            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if tables - {"sketch_v1"}:
-                raise ValueError("use a dedicated image-match cache")
+            db = open_cache(args.cache)
             db.execute(
                 "CREATE TABLE IF NOT EXISTS sketch_v1 (path TEXT PRIMARY KEY, dev INTEGER, "
                 "inode INTEGER, size INTEGER, mtime INTEGER, ctime INTEGER, pixels BLOB)"
@@ -488,13 +505,435 @@ def print_results(rows, args):
         print("\t".join(field(row.get(k)) for k in keys))
 
 
+# Batch search. Use one representative per decoded image to keep repeated
+# logos and exact copies from multiplying the number of expensive comparisons.
+@dataclass
+class Entry:
+    path: Path
+    width: int
+    height: int
+    digest: bytes
+    pixels: bytes
+    sketch: bytes
+
+    @property
+    def dimensions(self):
+        return f"{self.width}x{self.height}"
+
+
+def batch_paths(roots, wiki, problems):
+    paths = set()
+
+    def failed(exc):
+        problems.append(str(exc))
+
+    for root in roots:
+        if root.is_symlink():
+            continue
+        root = root.resolve()
+        if root.is_file():
+            paths.add(root)
+        elif root.is_dir():
+            for base, dirs, files in os.walk(root, onerror=failed):
+                if root == wiki and Path(base) == wiki and "www" in dirs:
+                    dirs.remove("www")
+                for name in files:
+                    p = Path(base) / name
+                    if p.suffix.lower() in EXTENSIONS and not p.is_symlink() and p.is_file():
+                        paths.add(p)
+        else:
+            problems.append(f"{root}: expected a file or directory")
+    return sorted(paths)
+
+
+def batch_index(paths, cache, problems):
+    db = open_cache(cache) if cache else None
+    entries = []
+    try:
+        if db is not None:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS batch_v1 (path TEXT PRIMARY KEY, dev INTEGER, inode INTEGER, "
+                "size INTEGER, mtime INTEGER, ctime INTEGER, width INTEGER, height INTEGER, "
+                "digest BLOB, pixels BLOB, sketch BLOB)"
+            )
+        for path in paths:
+            try:
+                if db is not None:
+                    key = cache_key(path)
+                    hit = db.execute(
+                        "SELECT width,height,digest,pixels,sketch FROM batch_v1 "
+                        "WHERE path=? AND dev=? AND inode=? AND size=? AND mtime=? AND ctime=?",
+                        key,
+                    ).fetchone()
+                    if hit and all(isinstance(x, bytes) and len(x) == n for x, n in zip(hit[2:], (32, 32, 256))):
+                        entries.append(Entry(path, *hit))
+                        continue
+                im = raster(path)
+                pixels = pixel_hash(im)
+                # Reduce large originals before the final Lanczos resize.
+                small = im.reduce(max(1, min(im.size) // 64))
+                data = (*im.size, file_hash(path), pixels, grey(small, (16, 16)).tobytes())
+                if db is not None:
+                    if cache_key(path) != key:
+                        raise ValueError("file changed while indexing")
+                    db.execute("INSERT OR REPLACE INTO batch_v1 VALUES (?,?,?,?,?,?,?,?,?,?,?)", (*key, *data))
+                    if len(entries) % 512 == 0:
+                        db.commit()
+                entries.append(Entry(path, *data))
+            except ERRORS as exc:
+                problems.append(f"{path}: {exc}")
+        if db is not None:
+            db.commit()
+    finally:
+        if db is not None:
+            db.close()
+    return entries
+
+
+def views(crop):
+    """Left, top, width, height in a 16 × 16 sketch. Include one-sided trims."""
+    yield 0, 0, 16, 16
+    if crop:
+        for side in (15.25, 14.5, 13, 12, 11, 10, 9, 8):
+            offsets = (0, (16 - side) / 2, 16 - side)
+            for x in offsets:
+                yield x, 0, side, 16
+                yield 0, x, 16, side
+                for y in offsets:
+                    yield x, y, side, side
+
+
+def project(sketches, view):
+    """Bilinearly sample a window as zero-mean, unit-length 8 × 8 vectors."""
+    left, top, w, h = view
+    y, x = np.mgrid[:8, :8]
+    x = np.clip(left + (x.ravel() + 0.5) * w / 8 - 0.5, 0, 15)
+    y = np.clip(top + (y.ravel() + 0.5) * h / 8 - 0.5, 0, 15)
+    result = np.zeros((len(sketches), 64), np.float32)
+    for i in (np.floor(x), np.floor(x) + 1):
+        for j in (np.floor(y), np.floor(y) + 1):
+            indices = (np.minimum(j, 15) * 16 + np.minimum(i, 15)).astype(int)
+            weights = ((1 - abs(x - i)) * (1 - abs(y - j))).astype("f")
+            result += np.take(sketches, indices, axis=1) * weights
+    result -= result.mean(axis=1, keepdims=True)
+    result /= np.maximum(1e-7, np.linalg.norm(result, axis=1, keepdims=True))
+    return result
+
+
+def signatures(data, bits):
+    # Order tests resist changes in brightness and contrast.
+    signs = data[:, bits[:16]] > data[:, bits[16:]]
+    return np.packbits(signs, axis=1).copy().view(np.uint16).ravel()
+
+
+def collisions(data, tables):
+    """Probe sorted 16-bit signatures without building a pairwise matrix."""
+    for bits, order, offsets in tables:
+        keys = signatures(data, bits).astype(int)
+        start = offsets[keys]
+        counts = offsets[keys + 1] - start
+        # Flat backgrounds and templates can all land in the same bucket.
+        counts[counts > 64] = 0
+        source = np.repeat(np.arange(len(data)), counts)
+        pos = np.arange(len(source)) + (start - counts.cumsum() + counts)[source]
+        yield source, order[pos]
+
+
+def candidate_pairs(entries, crop, flip):
+    n = len(entries)
+    if n < 2:
+        return
+    if n <= 12:
+        # Even an unusually positioned crop is worth trying on a handful of files.
+        for i in range(n):
+            for j in range(i + 1, n):
+                for mirror in range(1 + flip):
+                    yield i, j, bool(mirror)
+        return
+    sketches = np.frombuffer(b"".join(e.sketch for e in entries), np.uint8).reshape(n, 256)
+    aspects = np.array([e.width / e.height for e in entries])
+    whole = project(sketches, (0, 0, 16, 16))
+    rng = np.random.default_rng(27182)
+    tables = []
+    for _ in range(12):
+        bits = rng.permutation(64)[:32]
+        keys = signatures(whole, bits)
+        offsets = np.r_[0, np.bincount(keys, minlength=65536).cumsum()]
+        tables.append((bits, keys.argsort(kind="stable"), offsets))
+    seen = set()
+    for start in range(0, n, 2048):
+        block = sketches[start : start + 2048]
+        for view in views(crop):
+            data = project(block, view)
+            for mirror in range(1 + flip):
+                if mirror:
+                    data = data.reshape(-1, 8, 8)[:, :, ::-1].reshape(-1, 64)
+                for a, b in collisions(data, tables):
+                    ratio = aspects[a + start] * view[2] / (aspects[b] * view[3])
+                    ok = (a + start != b) & (ratio > 0.88) & (ratio < 1.14)
+                    a, b = a[ok], b[ok]
+                    good = np.einsum("ij,ij->i", data[a], whole[b]) >= 0.93
+                    for i, j in zip(a[good] + start, b[good]):
+                        key = (min(i, j), max(i, j), bool(mirror))
+                        if key not in seen:
+                            seen.add(key)
+                            yield key
+
+
+FRAME = (0.0, 0.0, 1.0, 1.0)
+
+
+def rectangle(size, box):
+    return tuple(x * d for x, d in zip(box, size * 2))
+
+
+def refine_box(scene, target, initial):
+    """Fit four edges by weighted least squares, within 3.2% of the coarse match."""
+    origin = np.array(initial)
+    box = origin.copy()
+    for side in (96, 192, 384):
+        size = size_for(target.size, side)
+        if min(size) < 3:
+            continue
+        src = scene.resize(size_for(scene.size, side), Image.Resampling.LANCZOS).convert("L")
+        dest = np.asarray(target.resize(size, Image.Resampling.LANCZOS).convert("L"), np.float32)
+        y, x = np.mgrid[: size[1], : size[0]].astype("f")
+        x, y = (x + 0.5) / size[0], (y + 0.5) / size[1]
+        for _ in range(6):
+            sample = src.transform(
+                size, Image.Transform.EXTENT, rectangle(src.size, box), Image.Resampling.BILINEAR
+            )
+            values = np.asarray(sample, np.float32)
+            gy, gx = np.gradient(values)
+            residual = dest - values
+            residual -= residual.mean()
+            # Interpolate the contribution of each edge at each pixel. Downweight
+            # large differences so local edits do not drag the rectangle around.
+            jac = np.stack([gx * (1 - x), gy * (1 - y), gx * x, gy * y]).reshape(4, -1)
+            weighted = jac * np.minimum(1.0, 18 / (abs(residual.ravel()) + 0.01))
+            normal = np.einsum("ik,jk->ij", jac, weighted)
+            rhs = np.einsum("ik,k->i", weighted, residual.ravel())
+            step = np.linalg.solve(normal + 10 * np.eye(4), rhs)
+            delta = 0.86 * step * np.tile((box[2:] - box[:2]) / size, 2)
+            box = np.clip(np.clip(box + delta, origin - 0.032, origin + 0.032), 0.0, 1.0)
+            if max(abs(step)) < 0.012:
+                break
+    return tuple(float(x) for x in box)
+
+
+def displayed(im):
+    if im.mode == "L":
+        return im.convert("RGB")
+    white = Image.new("RGB", im.size, "white")
+    white.paste(im, mask=im.getchannel("A"))
+    return white
+
+
+def verify_pair(a, b, flip, crop, minimum):
+    """Check an indexed pair against the two originals, including color and detail."""
+    left, right = raster(a.path), raster(b.path)
+    if flip:
+        left = left.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    x = grey(left, size_for(left.size, SIDE))
+    y = grey(right, size_for(right.size, SIDE))
+    raw = correlation(unit(x), unit(grey(right, x.shape[::-1])))
+    if raw is None:
+        return None
+    # Always check the whole frame. A spurious high crop score can otherwise
+    # conceal a better match once we compare the fine detail.
+    options = [("a", left, right, FRAME)]
+    if crop and raw < 0.995:
+        for side, scene, target, large, small in (("a", left, right, x, y), ("b", right, left, y, x)):
+            hit = crop_search(small, large)
+            if hit and hit[0] > raw and hit[0] >= min(0.92, minimum):
+                options.append((side, scene, target, hit[1]))
+    best = None
+    for side, scene, target, box in options:
+        if box == FRAME and raw < min(0.92, minimum):
+            continue
+        size = size_for(target.size, min(512, max(target.size), max(scene.size)))
+        if min(size) < 2:
+            continue
+        sample = displayed(target.resize(size, Image.Resampling.LANCZOS))
+        v = np.asarray(sample.convert("L"), float)
+        boxes = [box]
+        if crop and min(size) > 24 and (box != FRAME or raw < 0.996):
+            reduced = displayed(
+                scene.resize(size_for(scene.size, min(640, max(scene.size))), Image.Resampling.LANCZOS)
+            )
+            boxes.append(refine_box(reduced, sample, box))
+        for region in boxes:
+            part = displayed(scene.resize(size, Image.Resampling.LANCZOS, box=rectangle(scene.size, region)))
+            u = np.asarray(part.convert("L"), float)
+            score = correlation(unit(u), unit(v))
+            if score is None or score < minimum or (best and score <= best["score"]):
+                continue
+            edges = correlation(unit(np.gradient(u)), unit(np.gradient(v)))
+            diff = np.abs(np.asarray(sample, dtype=np.int16) - np.asarray(part, dtype=np.int16))
+            mean = float(diff.mean())
+            changed = float((diff.max(axis=2) > 24).mean() * 100)
+            if edges is None or edges < 0.85 or mean > 12 or changed > 15:
+                continue
+            strong = score >= 0.995 and edges >= 0.96 and mean <= 5 and changed <= 2
+            area = (region[2] - region[0]) * (region[3] - region[1])
+            best = {
+                "score": round(score, 6),
+                "raw_score": round(raw, 6),
+                "comparison": "crop" if area < 0.995 else "scaled",
+                "confidence": "strong" if strong else "review",
+                "flip_a": flip,
+                "crop_in": side if region != FRAME else "",
+                "box": [round(v, 6) for v in region],
+                "retained_pct": round(100 * area, 3),
+                "edges": round(edges, 6),
+                "mean_abs_rgb": round(mean, 4),
+                "pct_pixels_over_24": round(changed, 3),
+            }
+    return best
+
+
+def fingerprint_misses(rows):
+    """Request fresh fingerprints of finalists only. Never open the user's database."""
+    paths = sorted({os.fsencode(r[k]) for r in rows for k in ("file_a", "file_b")})
+    fingerprints = {}
+    for start in range(0, len(paths), 128):
+        batch = paths[start : start + 128]
+        try:
+            p = subprocess.run(
+                ["findimagedupes", "--null", "--no-compare", "--verbosity=fp", "-"],
+                input=b"\0".join(batch) + b"\0",
+                capture_output=True,
+                check=True,
+                timeout=300,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"findimagedupes failed: {exc}") from exc
+        # Consume each known path literally, including spaces and embedded newlines.
+        data = io.BytesIO(p.stdout)
+        for path in batch:
+            try:
+                digest = base64.b64decode(data.read(44), validate=True)
+            except ValueError as exc:
+                raise ValueError(f"invalid findimagedupes fingerprint for {os.fsdecode(path)!r}") from exc
+            if len(digest) != 32 or data.read(len(path) + 3) != b"  " + path + b"\n":
+                raise ValueError(f"missing or invalid findimagedupes result for {os.fsdecode(path)!r}")
+            fingerprints[os.fsdecode(path)] = int.from_bytes(digest, "big")
+        if data.read():
+            raise ValueError("unexpected findimagedupes output")
+    for row in rows:
+        bits = (fingerprints[row["file_a"]] ^ fingerprints[row["file_b"]]).bit_count()
+        if bits > 25:
+            yield dict(row, findimagedupes_bits=bits)
+
+
+def duplicates(args, problems):
+    roots = ([args.image] if args.image else []) + args.candidates
+    wiki = args.root / "doc" if args.wiki else None
+    if wiki:
+        roots.append(wiki)
+    paths = batch_paths(roots, wiki, problems)
+    if args.cache and args.cache.resolve() in paths:
+        raise ValueError("cache must be separate from input images")
+    entries = batch_index(paths, args.cache, problems)
+    rows, unique = [], []
+    digests, pixels = {}, {}
+
+    def pair(a, b, hit):
+        return dict(
+            file_a=str(a.path), file_b=str(b.path), dimensions_a=a.dimensions, dimensions_b=b.dimensions, **hit
+        )
+
+    for entry in entries:
+        key = (entry.width, entry.height, entry.pixels)
+        original = pixels.setdefault(key, entry)
+        identical = digests.setdefault(entry.digest, entry)
+        if original is entry:
+            unique.append(entry)
+        else:
+            same = identical is not entry
+            hit = {
+                "comparison": "same-bytes" if same else "same-pixels",
+                "confidence": "exact",
+                "score": 1.0,
+                "raw_score": 1.0,
+                "flip_a": False,
+                "retained_pct": 100.0,
+                "mean_abs_rgb": 0.0,
+                "pct_pixels_over_24": 0.0,
+            }
+            rows.append(pair(identical if same else original, entry, hit))
+    print(f"duplicates: {len(entries)} images, {len(unique)} distinct rasters", file=sys.stderr)
+    minimum = 0.98 if args.min_score is None else args.min_score
+    matches = {}
+    for i, j, flip in candidate_pairs(unique, args.crop, args.flip):
+        a, b = unique[i], unique[j]
+        try:
+            hit = verify_pair(a, b, flip, args.crop, minimum)
+        except ERRORS as exc:
+            problems.append(f"{a.path} and {b.path}: {exc}")
+            continue
+        old = matches.get((i, j))
+        if hit and (
+            not old
+            or (hit["confidence"] == "strong", hit["score"]) > (old["confidence"] == "strong", old["score"])
+        ):
+            matches[i, j] = pair(a, b, hit)
+    rows.extend(matches.values())
+    if args.exclude_findimagedupes:
+        rows = list(fingerprint_misses(rows))
+    priority = {"exact": 0, "strong": 1, "review": 2}
+    rows.sort(key=lambda r: (priority[r["confidence"]], -r["score"], r["file_a"], r["file_b"]))
+    return rows[: args.limit] if args.limit else rows
+
+
+def print_pairs(rows, args):
+    if args.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False, allow_nan=False))
+        return
+    fields = [
+        "confidence",
+        "comparison",
+        "score",
+        "file_a",
+        "file_b",
+        "dimensions_a",
+        "dimensions_b",
+        "flip_a",
+        "crop_in",
+        "box",
+        "retained_pct",
+        "raw_score",
+        "edges",
+        "mean_abs_rgb",
+        "pct_pixels_over_24",
+    ]
+    if args.exclude_findimagedupes:
+        fields.append("findimagedupes_bits")
+    writer = csv.DictWriter(sys.stdout, fieldnames=fields, delimiter="\t", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    cli.add_argument("image", type=Path)
-    cli.add_argument("candidates", nargs="*", type=Path, help="files or nonrecursive directories")
-    cli.add_argument("--wiki", action="store_true", help="search live /doc/ thumbnails under --root")
+    cli.add_argument("image", type=Path, nargs="?")
+    cli.add_argument("candidates", nargs="*", type=Path, help="files or directories (recursive in batch mode)")
+    cli.add_argument(
+        "--wiki", action="store_true", help="search /doc/ thumbnails or index originals in batch mode"
+    )
     cli.add_argument("--root", type=Path, default=Path.home() / "wiki", help="wiki checkout, default ~/wiki")
-    cli.add_argument("--cache", type=Path, help="optional private SQLite thumbnail cache outside the checkout")
+    cli.add_argument("--cache", type=Path, help="optional private SQLite index outside the checkout")
+    cli.add_argument(
+        "--duplicates", action="store_true", help="compare local files and recursive directories as a batch"
+    )
+    cli.add_argument(
+        "--exclude-findimagedupes",
+        action="store_true",
+        help="omit pairs within findimagedupes' default 25-bit distance",
+    )
+    cli.add_argument(
+        "--no-flip", action="store_false", dest="flip", help="disable horizontal reflections in batch mode"
+    )
     cli.add_argument("--shortlist", type=int, default=16, help="verify this many wiki originals (16)")
     cli.add_argument(
         "--details", action="store_true", help="inspect local finalists with exiftool and gtx-inspect"
@@ -502,29 +941,62 @@ def main():
     cli.add_argument(
         "--blur", action="store_true", help="try strong blur on local comparisons (automatic for Patreon)"
     )
-    cli.add_argument("--crop", action="store_true", help="also try substantial rectangular crops in local files")
+    cli.add_argument(
+        "--crop", action=argparse.BooleanOptionalAction, help="try rectangular crops (default on for --duplicates)"
+    )
     cli.add_argument("--patreon", help="creator handle or numeric campaign ID")
     cli.add_argument("--month", help="YYYY-MM or inclusive YYYY-MM:YYYY-MM")
-    cli.add_argument("--limit", type=int, default=5, help="number of results, 0 for all verified candidates")
+    cli.add_argument(
+        "--limit", type=int, help="number of results, 0 for all (single default 5, batch default all)"
+    )
     cli.add_argument("--min-score", type=float, help="omit weaker or unscorable candidates")
     cli.add_argument("--aspect", type=float, default=0.02, help="relative aspect tolerance for Patreon")
     cli.add_argument("--json", action="store_true")
     args = cli.parse_intermixed_args()
     args.root = args.root.resolve()
-    if bool(args.patreon) != bool(args.month) or not (args.candidates or args.patreon or args.wiki):
-        cli.error("supply candidates, --wiki, or both --patreon and --month")
+    if args.limit is None:
+        args.limit = 0 if args.duplicates else 5
+    if args.crop is None:
+        args.crop = args.duplicates
     if args.limit < 0 or not 0 <= args.aspect <= 1 or args.shortlist < 1:
         cli.error("expected nonnegative limit, positive shortlist and aspect between 0 and 1")
     if args.min_score is not None and not -1 <= args.min_score <= 1:
         cli.error("min-score must be between -1 and 1")
-    if args.cache and (not args.wiki or args.cache.resolve().is_relative_to(args.root)):
-        cli.error("--cache requires --wiki and a destination outside the wiki")
+    if args.cache and (not (args.wiki or args.duplicates) or args.cache.resolve().is_relative_to(args.root)):
+        cli.error("--cache requires --wiki or --duplicates and a destination outside the wiki")
+    problems = []
+    if args.duplicates:
+        if args.patreon or args.month or args.blur or args.details:
+            cli.error("--duplicates is local and incompatible with --patreon, --month, --blur and --details")
+        if not (args.image or args.wiki):
+            cli.error("--duplicates needs files, directories or --wiki")
+        rows = duplicates(args, problems)
+        print_pairs(rows, args)
+    else:
+        if args.exclude_findimagedupes or not args.flip:
+            cli.error("--exclude-findimagedupes and --no-flip require --duplicates")
+        if (
+            not args.image
+            or bool(args.patreon) != bool(args.month)
+            or not (args.candidates or args.patreon or args.wiki)
+        ):
+            cli.error("supply a query and candidates, --wiki, or both --patreon and --month")
+        rows = single_image(args, cli, problems)
+        print_results(rows, args)
+    for msg in problems:
+        print(f"image-match: {msg}", file=sys.stderr)
+    if problems:
+        return 2
+    return 0 if rows else 1
+
+
+def single_image(args, cli, problems):
     if args.month:
         list(months(args.month))  # validate before networking
     if not args.image.is_file():
         cli.error("query must be a regular file")
     ref = Reference.read(args.image.resolve())
-    problems, rows = [], []
+    rows = []
     for path in dict.fromkeys(local_paths(args, ref, problems)):
         try:
             if not path.is_file():
@@ -547,12 +1019,7 @@ def main():
         rows = rows[: args.limit]
     if args.details:
         details(rows, args.root, problems)
-    print_results(rows, args)
-    for msg in problems:
-        print(f"image-match: {msg}", file=sys.stderr)
-    if problems:
-        return 2
-    return 0 if rows else 1
+    return rows
 
 
 if __name__ == "__main__":
