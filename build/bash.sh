@@ -48,9 +48,12 @@ yellow () {
 ## function to wrap checks and print red-highlighted warning if non-zero output (self-documenting); if there is output and it takes >30s, the total elapsed time will be printed as well to help locate sub-optimal codes or hotspots in scripts:
 wrap () {
     local -ir _wrap_start=$SECONDS
-    local _wrap_output
+    local _wrap_output _wrap_status=0
 
-    _wrap_output=$("$1" 2>&1) || true
+    _wrap_output=$("$1" 2>&1) || _wrap_status=$?
+    # Optional Bash callback for checks with meaningful exit codes. Keep wrap
+    # advisory and pass the captured output without re-running the command.
+    if [[ ${3:-} == --report ]]; then "${@:4}" "$_wrap_status" "$_wrap_output"; fi
 
     local -r _wrap_warn="$2"
 

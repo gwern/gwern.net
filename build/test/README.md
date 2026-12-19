@@ -370,6 +370,57 @@ After rebuilding the Haskell tools, use `hakyll build --annotation-rebuild`
 from the wiki root to regenerate cached snippets, then run the normal sync.
 The rendered prose pass also covers cached output without editing GTX source.
 
+## Did the site sync finish?
+
+Read the last run locally. This works from any directory and never starts
+a build or contacts the server. The link points to the most recently
+started run. Resolve it once to keep reading the same run.
+
+```bash
+runs="${XDG_CACHE_HOME:-$HOME/.cache}/gwernnet/sync"
+run=$(realpath -e -- "$runs/latest") && jq . "$run/status.json"
+```
+
+Check `deployment` and `result` separately. For example, an uploaded site
+with a failed backend suite needs investigation of that suite. Retrying
+the upload would leave the test failure unexplained.
+
+| Field | Meaning |
+| --- | --- |
+| `deployment` | `not_started`, `uploading`, `incomplete` or `uploaded`. All three rsync commands, including the background static transfer, must succeed for `uploaded`. An incomplete transfer may have changed remote files. |
+| `result` | `running`, `success`, `tests_failed`, `failed`, `interrupted` or `skipped` (Hakyll already running). A failed live access check can give `failed` with `uploaded`. |
+| `phase`, `exit_code` | Last stage and actual shell status. A failure in a reported test remains advisory and can leave exit code 0. Check `result` for automation. |
+| `tests` | Exit codes and states for `checkMetadata`, the backend runner and the Lorem/Help content fixtures. Fast runs skip the latter two. `not_run` means no result yet. The backend summary counts completed suites and names failing suites. Build or dispatch failures can leave that list empty. |
+| `started_at`, `updated_at`, `finished_at`, `duration_seconds` | UTC timestamps and elapsed time at the last update. `finished_at` stays null until the shell exits. |
+
+Each run has a private directory. `sync.sh` replaces its JSON atomically
+at stage changes and on exit. After a crash or SIGKILL a stale record can
+still say `running`. Check the recorded PID and start time with
+`ps -p "$(jq -r .pid "$run/status.json")" -o lstart,comm`. If the process
+is gone, treat the outcome as unknown beyond the last recorded stage.
+A warning at startup means the cache could not be initialized or the link
+could not be updated. Check the timestamps before relying on `latest`.
+
+```bash
+# Inspect past runs, oldest first, and nonzero rows from the selected run.
+jq -r '[.started_at,.deployment,.result,.phase,.duration_seconds,.run] | @tsv' "$runs"/20*/status.json
+if [[ -f $run/results.tsv ]]; then awk -F '\t' '$2 != 0' "$run/results.tsv"; fi
+find "$run" -name '*.log'
+```
+
+`results.tsv` lists suite name, exit code and elapsed seconds. A failed
+backend build or test leaves the runner's `gwernnet-tests.*` directory
+with its detailed logs inside the run. The top-level logs hold failures
+from the reported tests and selected commands such as Hakyll, nginx
+validation, file transfers and access checks. Successful command logs are
+discarded. Ordinary lint suggestions still go to the terminal. Keep the
+records private as diagnostics may contain unpublished paths or content.
+Old completed runs can be removed with the rest of the local cache.
+
+Run `python3 -B build/test/test_sync_status.py -v` from the static checkout.
+It uses the production status helper, transfer ordering, reporter and test
+runner in a temporary wiki with fake transfers and fixtures.
+
 ## Installing local commands
 
 `build-tools.sh` installs the local executables from Cabal's completed

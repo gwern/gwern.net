@@ -36,7 +36,11 @@ done
 
 STATIC="$(cd "$(dirname "$0")/../.." && pwd)"   # …/wiki/static
 WIKI="$(dirname "$STATIC")"
-LOGS="$(mktemp -d "${TMPDIR:-/tmp}/gwernnet-tests.XXXXXX")"
+# sync.sh supplies its private run directory. Nested test runners must not
+# publish into the outer report. Keep failed builds and suites for inspection.
+REPORT=${GWERNNET_TEST_REPORT:-}
+unset GWERNNET_TEST_REPORT
+LOGS="$(mktemp -d "${REPORT:-${TMPDIR:-/tmp}}/gwernnet-tests.XXXXXX")" || exit 1
 START=$(date +%s)
 
 cd "$STATIC/build" || exit 1
@@ -95,8 +99,17 @@ run_one () {
 export -f run_one; export LOGS; export PYTHONDONTWRITEBYTECODE=1 # no __pycache__ litter from modules the tests import in subprocesses
 : > "$LOGS/results.tsv"
 say "Running $(wc -l < "$JOBLIST") tests, $JOBS at a time…"
-tr '\n' '\0' < "$JOBLIST" | xargs -0 -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {}
+dispatch=0
+tr '\n' '\0' < "$JOBLIST" | xargs -0 -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} || dispatch=$?
 
+# A worker can die before writing its row. A partial list of passes is not a pass.
+if (( dispatch != 0 )) || ! cmp -s <(cut -f1 "$JOBLIST" | sort) <(cut -f1 "$LOGS/results.tsv" | sort); then
+    echo "FAILED: incomplete test results (logs: $LOGS)"
+    exit 1
+fi
+if [[ -n $REPORT ]]; then
+    cp -- "$LOGS/results.tsv" "$REPORT/results.tsv" || exit 1
+fi
 FAILED=0
 while IFS=$'\t' read -r NAME RC SECONDS_TAKEN; do
     if [ "$RC" != 0 ]; then

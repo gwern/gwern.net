@@ -18,9 +18,16 @@
 # ghostscript, pngquant, jbig2), docker (with a SingleFile image tagged `singlefile`: see `linkArchive.sh`)…
 # optional: aspell (pre-commit spellcheck), evince (PDF viewing), par2 (`deconstruct_singlefile.php --add-fec-data`)
 
-cd ~/wiki/
+cd ~/wiki/ || exit 1
 # shellcheck source=~/wiki/static/build/bash.sh
 . ./static/build/bash.sh # import a bunch of Bash utilities for output formatting, checks, file IO etc: red/bold, wrap, gf/gfc/gfv/ge/gec/gev, png2JPGQualityCheck, gwmv...
+
+# See build/test/README.md for per-run records and the meaning of each result.
+. ./static/build/sync-status.sh
+if ! sync_start "$@"; then
+    SYNC_DIR=''
+    printf 'Warning: cannot create the sync record. Continuing without it.\n' >&2
+fi
 
 DEPENDENCIES=(
   bc cabal flock curl shuf dos2unix du elinks exiftool fdupes ffmpeg file find firefox
@@ -93,6 +100,7 @@ fi
 
 if  [ -n "$(pgrep hakyll)" ]
 then
+    sync_stage skipped
     red "or Hakyll already running?"
 else
     set -e
@@ -115,6 +123,7 @@ else
             *) N="$ARG" ;;
         esac
     done
+    sync_stage preparation
     # Drain interactive edits before the build consumes generated HTML.
     # The cleanup loops below already run in the background and need ordered, synchronous edits.
     export GWSED_SYNC=1
@@ -251,16 +260,18 @@ else
     flock ./metadata sed -i -e 's/ data-link-?[Tt]ags="[a-z0-9 \/-]\+">/>/' ./metadata/*.gtx;
     fi
 
+    sync_stage tools
     bold "Compiling…"
     cd ./static/build
     everyNDays 7 && cabal update &
 
     # Rebuild local executables in place. A cabal install per edit leaves a new
     # copy of the whole site toolchain in the shared, content-addressed store.
-    el bash ./build-tools.sh
+    sync_logged build-tools el bash ./build-tools.sh
     cabal clean # also keep any in-tree dist-newstyle out of the static upload
     ## fail early on a broken GTX database (unparseable record, invalid ID or DOI) instead of ~20 minutes into the build:
-    (cd ../../ && lintGTX) || (red "lintGTX: a GTX metadata database is broken; fix it before building."; exit 4)
+    sync_stage metadata
+    (cd ../../ && sync_logged lintGTX lintGTX) || (red "lintGTX: a GTX metadata database is broken; fix it before building."; exit 4)
     ## NOTE: the generateSimilarLinks & linkSuggester runs are done at midnight by a cron job because
     ## they are too slow to run during a regular site build & don't need to be super-up-to-date
     ## anyway
@@ -269,8 +280,9 @@ else
     # Run *after* recompiling 'checkMetadata' to ensure that we have the latest config (ie. blacklists, overrides, new rules etc.) for the lints.
     # Takes <30s, so every sync runs it (even `--fast`), & waits for it: it also cleans auto.gtx, which the steps below read.
     bold "Checking metadata…"
-    λ(){ checkMetadata || echo "checkMetadata: exited with an error (status $?), so any later checks did not run."; }
-    wrap λ "GTX metadata errors (checkMetadata)"
+    λ(){ checkMetadata; }
+    wrap λ "GTX metadata errors (checkMetadata)" --report sync_test_result metadata
+    sync_stage generation
 
   if [ "$SLOW" ]; then
     # duplicates a later check but if we have a fatal link error, we'd rather find out now rather than 30 minutes later while generating annotations:
@@ -313,18 +325,18 @@ else
 
     if [ -z "$SKIP_DIRECTORIES" ]; then
         bold "Updating similar-links…"
-        el generateSimilarLinks +RTS -N"$N" -RTS
+        sync_logged similar el generateSimilarLinks +RTS -N"$N" -RTS
 
         bold "Writing missing annotations to support link-bibliography/tag-directory updates…"
         # We add new annotations daily, but all the code in link-bib/tag-directory deal with only the current annotations which have been written out to disk as HTML snippets; thus, since that is done in the main compilation phase, the default would be that annotations would be omitted the first day and only appear the next time. This is annoying and manually working around it is even more tedious, so we provide a 'one-shot' missing-annotation mode and call that phase immediately before the lb/tag phase:
-        el hakyll build +RTS -N"$N" -RTS --annotation-missing-one-shot
+        sync_logged annotations el hakyll build +RTS -N"$N" -RTS --annotation-missing-one-shot
         # rm --recursive --force -- ./_cache/ ./_site/ & # faster than 'hakyll build clean'
         bold "Updating link bibliographies…"
         el generateLinkBibliography +RTS -N"$N" -RTS || true
 
         # we want to generate all directories first before running Hakyll in case a new tag was created
         bold "Building directory indexes…"
-        el generateDirectory +RTS -N2 -RTS $DIRECTORY_TAGS
+        sync_logged directories el generateDirectory +RTS -N2 -RTS $DIRECTORY_TAGS
 
         # ensure that the list of test-cases has been updated so we can look at <https://gwern.net/lorem-link#live-link-testcases> immediately after the current sync (rather than afterwards, delaying it to after the next sync)
         λ() { ghci -istatic/build/ ./static/build/LinkLive.hs \
@@ -556,7 +568,8 @@ else
         gfv -e '/doc/www/' -e '/doc/rotten.com/' | \
         parallel --jobs "$N" generate_thumbnail &
 
-    time hakyll build +RTS -N"$N" -RTS || (red "Hakyll errored out!"; exit 5)
+    sync_stage hakyll
+    time sync_logged hakyll hakyll build +RTS -N"$N" -RTS || (red "Hakyll errored out!"; exit 5)
 
     if [ "$SLOW" ]; then
 
@@ -722,7 +735,8 @@ else
     ###
     #### NOTE: for each new extension, add a `find` name, and an entry in `content.js`/`LinkMetadata.is{Doc,Code}Viewable`
     # Clean the generated copies before producing the public source preview.
-    python3 ./static/build/site_access.py prepare
+    sync_stage rendering
+    sync_logged prepare python3 ./static/build/site_access.py prepare
     bold "Generating syntax-highlighted versions of source code files…"
     syntaxHighlight () {
         local LENGTH=2000 FILE FILEORIGINAL FILENAME EXTENSION LANGUAGE OUTPUT DIAGNOSTIC
@@ -1687,9 +1701,10 @@ cleanClasses () {
 
     # Sync:
     set -e
-    python3 ./static/build/site_access.py check-build
+    sync_stage validation
+    sync_logged check-build python3 ./static/build/site_access.py check-build
     ## silent on success (test tallies & `nginx -t` chatter are noise); on failure, print the full log & abort the sync:
-    if ! NGINX_CHECK_LOG="$(bash ./static/build/nginx-check.sh 2>&1)"; then
+    if ! NGINX_CHECK_LOG="$(sync_logged nginx bash ./static/build/nginx-check.sh 2>&1)"; then
         printf '%s\n' "$NGINX_CHECK_LOG"
         red "Nginx redirect/configuration checks failed; not syncing."
         exit 1
@@ -1700,19 +1715,21 @@ cleanClasses () {
     ## sync to Hetzner server: (`--size-only` because Hakyll rebuilds mean that timestamps will always be different, forcing a slower rsync)
     ## If any links are symbolic links (such as to make the build smaller/faster), we make rsync follow the symbolic link (as if it were a hard link) and copy the file using `--copy-links`.
     ## NOTE: we skip time/size syncs because sometimes the infrastructure changes values but not file size, and it's confusing when JS/CSS doesn't get updated; since the infrastructure is so small (compared to eg. doc/*), just force a hash-based sync every time to reduce risk:
+    sync_stage upload uploading
     bold "Syncing static/…"
     REMOTE="gwern@176.9.41.242:/home/gwern/gwern.net/"
-    el rsync --perms --exclude=".*" --exclude "*.elc" --exclude '#*' --chmod='a+r' --recursive --checksum --copy-links --verbose --itemize-changes --stats ./static/ "$REMOTE"/static &
+    sync_logged rsync-static el rsync --perms --exclude=".*" --exclude "*.elc" --exclude '#*' --chmod='a+r' --recursive --checksum --copy-links --verbose --itemize-changes --stats ./static/ "$REMOTE"/static &
     STATIC_RSYNC_PID=$!
     ## Likewise, force checks of the Markdown pages but skip symlinks (ie. non-generated files):
     bold "Syncing pages…"
-    el rsync --perms --exclude=".*" --chmod='a+r' --recursive --checksum --quiet --info=skip0 ./_site/ "$REMOTE"
+    sync_logged rsync-pages el rsync --perms --exclude=".*" --chmod='a+r' --recursive --checksum --quiet --info=skip0 ./_site/ "$REMOTE"
     ## Randomize sync type—usually, fast, but occasionally do a regular slow hash-based rsync which deletes old files:
     bold "Syncing everything else…"
     SPEED=""; if [ "$SLOW" ] && everyNDays 14; then SPEED="--delete --checksum"; else SPEED="--size-only"; fi
     ## note we use `--copy-links` here, which pulls in all the symlinked static documents:
-    el rsync --perms --exclude=".*" --chmod='a+r' --recursive $SPEED --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
+    sync_logged rsync-other el rsync --perms --exclude=".*" --chmod='a+r' --recursive $SPEED --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
     wait "$STATIC_RSYNC_PID"
+    sync_stage cache_expiry uploaded
     wait
     set +e
 
@@ -1727,7 +1744,8 @@ cleanClasses () {
     echo
 
     # Security failures must stop even --fast syncs. Unlike wrap, preserve failures.
-    python3 ./static/build/site_access.py check-live || exit 1
+    sync_stage live_access
+    sync_logged check-live python3 ./static/build/site_access.py check-live || exit 1
 
     # Direct uploads can outlive local cleanup. Report drift without logging
     # filenames or performing any additional deletion on the server.
@@ -1738,11 +1756,13 @@ cleanClasses () {
             awk '/^[*]deleting/ {n++} END {if (n) print "Warning: server-only entries in /doc/www/misc/ = " n}'
     )
     if [ -d ./doc/www/misc/ ]; then
-        report_misc_drift || { red "Failed to check server-only misc uploads"; exit 1; }
+        sync_stage misc_drift
+        sync_logged misc-drift report_misc_drift || { red "Failed to check server-only misc uploads"; exit 1; }
     fi
 
  if [ "$SLOW" ]; then
 
+   sync_stage post_upload
    # continue building author database
    (ghci -istatic/build/ ./static/build/Metadata/Author.hs ./static/build/LinkMetadata.hs -e 'do { md <- LinkMetadata.readLinkMetadata; authorBrowseTopN md 4; }' > /dev/null &)
 
@@ -2222,6 +2242,7 @@ cleanClasses () {
           fi; }
     wrap λ "png2JPGQualityCheck: Converting PNGs that should have been JPGs" &
 
+    sync_stage regression_tests
     bold "Running site functionality checks…"
     # All the backend regression tests, compiled & in parallel: every Cabal test-suite in gwernnet.cabal (which includes the
     # standalone `TestHost` & `TestIdentUniquefy` checks) & every Python test in static/build/test/. Interpreted 1-by-1
@@ -2231,11 +2252,12 @@ cleanClasses () {
     # discard it. `--quiet`: no output unless something fails, so `wrap` stays silent on success. `--no-testall`: the
     # slow Hakyll build has already run `testAll`. To add a test: a test-suite stanza in gwernnet.cabal, or a
     # static/build/test/*.py file; nothing needs adding here.
-    λ() { ./static/build/test/run-tests.sh --dev --quiet --no-testall; }
-    wrap λ "Backend regression tests (static/build/test/run-tests.sh): failures?"
+    λ() { GWERNNET_TEST_REPORT="${SYNC_DIR:-}" ./static/build/test/run-tests.sh --dev --quiet --no-testall; }
+    wrap λ "Backend regression tests (static/build/test/run-tests.sh): failures?" --report sync_test_result backend
     # (Not in the runner, because it checks live site content rather than the backend:)
     λ() { python3 ./static/build/test/content-fixtures.py .; }
-    wrap λ "Lorem/Help content regressions?"
+    wrap λ "Lorem/Help content regressions?" --report sync_test_result content
+    sync_stage final_lints
 
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Natural, T.Text)]' -e '[]'; }
@@ -2393,6 +2415,11 @@ cleanClasses () {
 
     rm static/build/generateLinkBibliography static/build/*.hi static/build/*.o &>/dev/null || true
 
-    bold "Sync successful: $(date)"
+    sync_stage complete
+    if [[ -n $SYNC_FAILURES ]]; then
+        red "Site uploaded. Failed checks:$SYNC_FAILURES"
+    else
+        bold "Sync successful: $(date)"
+    fi
     echo -n -e '\a'; # ring bell because done
 fi
