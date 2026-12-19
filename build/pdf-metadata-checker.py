@@ -4,12 +4,16 @@
 #
 # A repair is made only if the *entire* field reinterprets as valid UTF-8, which properly-encoded text essentially never does
 # (the same test as `Metadata.Title.fixMojibake`). Other damage (control or replacement characters) is only reported, as it must be fixed by hand.
-# Digitally-signed PDFs are never modified. `exiftool` appends the change to the PDF, so it can be undone with `exiftool -PDF-update:all= FILE`.
+# Digitally-signed PDFs are never modified.
+#
+# The edit is made to a copy, which replaces the original only if its text survived. Some PDFs (eg. old JAMA scans) end with an xref section declaring
+# a too-small '/Size 1': `exiftool` trusts it, numbers its new object 1, & so silently replaces the real object 1 (often a page's contents), while exiting 0.
+# `qpdf --check` warns about such files, & they are first rebuilt with `pdftk`.
 #
 # Usage: pdf-metadata-checker.py [--fix] FILE.pdf…
 #        find doc/ -name '*.pdf' -print0 | xargs -0 pdf-metadata-checker.py
 # Prints 1 line per problem; exits 1 if any are left unrepaired.
-import json, re, shutil, subprocess, sys
+import json, os, re, shutil, subprocess, sys, tempfile
 
 FIELDS = ('Title', 'Author', 'Creator', 'Subject', 'Keywords')
 SCRAPED = ('Title', 'Author', 'Creator')
@@ -45,6 +49,27 @@ def check(entry):
         elif fixed != values: repairs[field] = fixed
     return repairs, damaged
 
+def run(*args): return subprocess.run(args, capture_output=True)
+def structure(path): return run('qpdf', '--check', path).returncode # 0: valid; 3: warnings; 2: errors
+def text(path): return run('pdftotext', path, '-').stdout
+
+def write_metadata(path, settings):
+    """Apply `exiftool` settings to a PDF, replacing it only if its contents are intact; return an error message, or None."""
+    exiftool = lambda *args: run('exiftool', '-quiet', '-m', '-overwrite_original', '-charset', 'UTF8', *args)
+    with tempfile.TemporaryDirectory(prefix='.pdf-metadata-', dir=os.path.dirname(os.path.abspath(path))) as tmp: # same filesystem, so `os.replace` is atomic
+        new = os.path.join(tmp, 'new.pdf')
+        if structure(path) == 0: shutil.copyfile(path, new)
+        else:
+            rebuilt = run('pdftk', path, 'cat', 'output', new)
+            if rebuilt.returncode: return 'damaged PDF, which pdftk could not rebuild: ' + rebuilt.stderr.decode(errors='replace').strip()
+            copied = exiftool('-all=', '-TagsFromFile', path, '-all:all', '--', new) # `pdftk cat` drops the metadata, & adds itself as Creator & today as CreateDate
+            if copied.returncode: return 'could not copy the metadata to the rebuilt PDF: ' + copied.stderr.decode(errors='replace').strip()
+        before = structure(new)
+        edited = exiftool(*settings, '--', new)
+        if edited.returncode: return 'exiftool failed: ' + edited.stderr.decode(errors='replace').strip()
+        if structure(new) != before or text(new) != text(path): return 'the edit would damage the contents; left unchanged'
+        shutil.copystat(path, new); os.replace(new, path)
+
 def main(args):
     fix = '--fix' in args; unrepaired = False
     for entry in metadata([a for a in args if a != '--fix']):
@@ -54,10 +79,9 @@ def main(args):
         done = False
         if fix and not is_signed(path):
             settings = [f'-{field}={value}' for field, values in repairs.items() for value in values]
-            result = subprocess.run(['exiftool', '-quiet', '-m', '-P', '-overwrite_original', '-charset', 'UTF8', *settings, '--', path], capture_output=True, text=True)
-            after = next(metadata([path]), {})
-            done = result.returncode == 0 and not check(after)[0]
-            if not done: print(f'{path}: exiftool could not repair it: {result.stderr.strip()}')
+            error = write_metadata(path, settings)
+            done = not error and not check(next(metadata([path]), {}))[0]
+            if not done: print(f'{path}: could not repair it: {error or "the metadata is still misencoded"}')
         unrepaired = unrepaired or not done
         for field, values in repairs.items(): print(f'{path}: {field}: {entry[field]!r} → {values}' + (' (fixed)' if done else ''))
     return 1 if unrepaired else 0

@@ -107,7 +107,6 @@ export -f bold red wrap ge gec gev gf gfc gfv gr ga
 
 file2Path () { echo "$1" | sed -e 's/~\/wiki//' -e 's/\/home\/gwern\/wiki\//\//' -e 's/\.\//\//' -e 's/https:\/\/gwern\.net//g' -e 's/^/\//' -e 's/^\/\//\//'; }
 path2File () {
-    local arg ARG
     # This function takes any number of arguments as input paths or URLs
     # and converts them to a file path under the ~/wiki/ directory.
 
@@ -165,7 +164,6 @@ cloudflare-expire-all () {
     }
 
 pdf () {
-    local ARG TARGET
     for ARG in "$@"; do
         TARGET=$(echo "$ARG" | sed -e 's/^\/doc\//\/home\/gwern\/wiki\/doc\//')
         (evince "$TARGET" &);
@@ -174,7 +172,7 @@ pdf () {
 # delete the first page of the PDF. This is useful to remove the spam in PDFs from JSTOR and many other academic publishers. (Some of them do 2 or even 3 spam pages, but you can just run `pdf-cut` repeatedly quickly with <Up> arrow in bash, of course.)
 alias pdfcut="pdf-cut"
 alias pdfcut-last="pdf-cut-last"
-pdf-cut () { local PDF ORIGINAL TARGET; for PDF in "$@"; do
+pdf-cut () { for PDF in "$@"; do
                 ORIGINAL=$(path2File "$PDF")
                 TARGET=$(mktemp /tmp/XXXXXX.pdf);
                 pdftk "$ORIGINAL" cat 2-end  output "$TARGET" &&
@@ -186,7 +184,6 @@ pdf-cut () { local PDF ORIGINAL TARGET; for PDF in "$@"; do
           }
 # delete the last page of the PDF, similar to `pdf-cut`:
 pdf-cut-last () {
-    local ORIGINAL TARGET PAGES
     if (( $# != 1 )); then
         red "Usage: pdf-cut-last <pdf-file>" >&2
         return 1
@@ -214,7 +211,7 @@ pdf-cut-last () {
 }
 # sometimes we want to keep the first/cover page, but still don't want to actually make it the *first* page (or work around this with the `#page=2` trick; so we can just rotate it to the end rather than deleting it entirely.
 alias pdfcut-append="pdf-cut-append"
-pdf-cut-append () { local ORIGINAL TARGET; if (( $# != 1 )); then red "Wrong number of arguments arguments; 'pdf-cut-append' moves the first page to the end. To delete the first page, use 'pdf-cut'." >&2 && return 1; fi
+pdf-cut-append () { if (( $# != 1 )); then red "Wrong number of arguments arguments; 'pdf-cut-append' moves the first page to the end. To delete the first page, use 'pdf-cut'." >&2 && return 1; fi
             ORIGINAL=$(path2File "$@")
             TARGET=$(mktemp /tmp/XXXXXX.pdf);
             pdftk "$ORIGINAL" cat 2-end 1  output "$TARGET" &&
@@ -533,7 +530,6 @@ pdf-append () {
 }
 
 doc2pdf () {
-    local input output
     (( $# == 0 )) && { red "Usage: doc2pdf <input_file> [output_file]"; return 1; }
     input="$1"
     output="${2:-${input%.*}.pdf}"
@@ -1250,7 +1246,6 @@ combinev4 () {
         return 1
     fi
 
-    local IMG FILE
     if (( COMBINE_SMALL_ONLY_FLAG == 1 )); then
         _combine_all_small "${args[@]}" || return 0
     fi
@@ -1258,7 +1253,6 @@ combinev4 () {
     while (( offset < ${#args[@]} )); do
         remaining=$(( ${#args[@]} - offset ))
         chunk_size=$(_combinev4_next_chunk_size "$remaining")
-    local IMG FILE
         batch=("${args[@]:offset:chunk_size}")
         _combinev4_run_batch "${batch[@]}" || return $?
         offset=$((offset + chunk_size))
@@ -1374,7 +1368,6 @@ mp4-check-faststart () {
             continue
         fi
 
-    local ARGS ARG QUALITY_THRESHOLD SIZE_REDUCTION_THRESHOLD TMP_DIR JPG PNG_SIZE JPG_SIZE SIZE_REDUCTION PSNR
         # Extract top-level atom order via ffprobe; look for whether moov appears before mdat.
         # The -show_entries format_tags trick doesn't help here; instead we use -show_format
         # and check the actual byte-level atom layout with a simple python one-liner:
@@ -1545,7 +1538,7 @@ export -f is_signed_pdf
 
 # PDF cleanup: strip encryption, run through `pdftk` to render them standard & strip out weirdness, reformat titles.
 # (Signed PDFs are refused entirely: every step here rewrites the file.)
-e () { local FILE ENCRYPTION TMP TITLE1 TITLE2 DECRYPTED; FILE=""
+e () { FILE=""
        # did I write '$ e -Title="Foobar" 2000-baz.pdf' or '$ e 2000-baz.pdf -Title="Foobar"'?
        if [[ "${1:0:1}" == "-" ]]; then
            FILE="${*: -1}"
@@ -1562,17 +1555,21 @@ e () { local FILE ENCRYPTION TMP TITLE1 TITLE2 DECRYPTED; FILE=""
                if [[ "$FILE" =~ .*\.pdf ]]; then
                    ENCRYPTION=$(exiftool -q -q -Encryption "$FILE")
                    if [ "$ENCRYPTION" != "" ]; then
-                       DECRYPTED="$(mktemp /tmp/XXXXX.pdf)" # (not a fixed name like 'foo.pdf', which would overwrite a file of that name in the current directory)
-                       pdftk "$FILE" input_pw output "$DECRYPTED" && mv -- "$DECRYPTED" "$FILE" || rm --force -- "$DECRYPTED";
+                       pdftk "$FILE" input_pw output foo.pdf && mv foo.pdf "$FILE";
                    fi;
                    # Sometimes PDFs are really weird and exiftool will claim to successfully write metadata to them
                    # and yet nothing will happen. I've found that if you pass them through pdftk first, they seem almost identical
                    # but the mysterious unwritable behavior stops. So we convert any PDF by default.
                    TMP="$(mktemp /tmp/XXXXX.pdf)"
                    # pdftk by default erases all metadata, so we need to copy it all to the new PDF:
-                   pdftk "$FILE" cat output "$TMP" && \
-                       exiftool -TagsFromFile "$FILE" "$TMP" && \
-                         mv -- "$TMP" "$FILE"
+                   # Stop if that fails: `exiftool` can silently destroy a page when editing a PDF with a broken xref table which has not been rebuilt.
+                   if ! { pdftk "$FILE" cat output "$TMP" && \
+                              exiftool -overwrite_original -TagsFromFile "$FILE" "$TMP" && \
+                              mv -- "$TMP" "$FILE"; }; then
+                       rm --force -- "$TMP"
+                       red "Could not rebuild PDF, so not editing it: $FILE" >&2
+                       return 1
+                   fi
                fi;
                echo "$FILE"
                exiftool -m -overwrite_original "$FILE" "$@";
@@ -1665,7 +1662,6 @@ _gwern_search_grep () {
                 -o \( \( -path "$HOME/wiki/metadata/*" -o -path "$HOME/wiki/haskell/*" \) \
                       \( -name '*.hs' -o -name '*.gtx' \) \) \
                 -o \( -path "$HOME/wiki/static/*" \
-    local HTTP HTTPS
                       \( -name '*.js' -o -name '*.css' -o -name '*.hs' -o -name '*.conf' \
                          -o -name '*.gtx' -o -name '*.py' -o -name '*.sh' -o -name '*.el' \) \) \
             \) "${skip[@]}" -print0
@@ -1681,9 +1677,6 @@ _gwern_search_grep () {
             -e '_cache/' |
         sort --zero-terminated --unique |
         xargs --null --no-run-if-empty \
-    # Keep the working variables out of the caller's shell: this file is sourced into interactive shells & scripts, where a
-    # global `OLD`/`NEW`/`TMP` would overwrite (or be overwritten by) the caller's own. (Background jobs started below inherit them.)
-    local OLD NEW NEW_DIR OLD_FILE TMP
             grep --fixed-strings --color=always --ignore-case \
                 --with-filename -- "$1" |
         cut -c 1-2548
@@ -1775,7 +1768,6 @@ gwl () {
             --fixed-strings --ignore-case --text --context 1 -- "$query" "${logs[@]}"
     else
         grep --extended-regexp --context=1 --text --ignore-case -- "$query" "${logs[@]}"
-    local OLD NEW FILE
     fi
 }
 
@@ -2156,7 +2148,6 @@ mvuri () {
   # the browser may not have yet begun writing the file, so make sure we wait until it does:
   while true; do
       # we target the oldest .html file, in case others have started being created in the mean time:
-    local page
     SOURCE=$(_mvuri_oldest)
     if [ -n "$SOURCE" ]; then
       break
