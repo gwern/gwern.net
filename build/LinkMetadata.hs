@@ -61,7 +61,7 @@ import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
 import qualified Data.Text.IO as TIO (putStrLn)
-import Utils (OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
 import Annotation.Gwernnet (gwern)
 import Annotation.Video (media, isMediaPath)
@@ -856,7 +856,7 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
            values = if doi=="" then [] else [("doi",processDOI doi)]
            link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK: force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
              -- NOTE: 'data-id-ref' is no longer used to provide '/ref/$ID' URLs in popup title-bars due to confusion and bad mobile UX, and currently has no function. I do still want to expose the /ref/ functionality to the reader *somehow*, just don't yet know how...
-             Link (lid', [if T.null abst then "link-annotated-partial" else "link-annotated"], ("id-ref",lid):values) [RawInline (Format "html") tle'] (f,"")
+             Link (lid', [if T.null abst then "link-annotated-partial" else "link-annotated"], ("id-ref",lid):values) [RawInline (Format "html") (escapeBareAmpersands tle')] (f,"")
            -- Wrap inline abstracts without nesting block HTML inside a paragraph.
            abst' = wrapInlineHTMLInParagraph abst
        in
@@ -893,7 +893,7 @@ generateAnnotationTransclusionBlock am (f, x@(tle,_,_,_,_,_,_)) =
                                 let tle' = if T.null tle then urlAsTitleHTML f else tle
                                     -- NOTE: we set this on special-case links like Twitter links anyway, even if they technically do not have 'an annotation'; the JS will handle `.include-annotation` correctly anyway
                                     link = linkIcon $ addRecentlyChanged x $ addHasAnnotation x $ Link ("", ["id-not", "include-annotation"], [])
-                                      [RawInline (Format "html") tle'] (f,"")
+                                      [RawInline (Format "html") (escapeBareAmpersands tle')] (f,"")
 
                                     fileTransclude = if wasAnnotated link then [] else generateFileTransclusionBlock am (f, ("",undefined,undefined,undefined,undefined,undefined,undefined))
                                     linkColon | wasAnnotated link || null fileTransclude = []
@@ -931,7 +931,7 @@ generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFile
    fileDescription           = Str $
                                      fileTypeDescriptionString
                                   <> (if T.null fileSizeMBString then "" else " (" <> fileSizeMBString <> ")")
-   title        = if T.null tle then Code nullAttr f' else RawInline (Format "HTML") tle
+   title        = if T.null tle then Code nullAttr f' else RawInline (Format "HTML") (escapeBareAmpersands tle)
    titleCaption = [Strong [Str "View ", fileDescription], Str ":"]
    dataArguments = if C.wikipediaArticleInfix `T.isInfixOf` f' && isWPAPI f' then [("include-template", "$annotationFileIncludeTemplate")] else [] -- use special template to exclude the duplicate title when we render WP articles via the API (which is irrelevant when it's just an iframe live-link); doesn't apply to Twitter transcludes yet, but if necessary, they can get a custom one too
    generateFileTransclusionBlock'

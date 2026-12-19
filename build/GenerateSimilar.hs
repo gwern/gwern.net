@@ -413,7 +413,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (isFinite, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (escapeBareAmpersands, isFinite, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -1189,7 +1189,7 @@ generateItem md p2 = case M.lookup p2 md of
   Just (t, _, _, _, _, _, _) ->
     [Para
       [Link ("", ["link-annotated", "id-not", "backlink-not"], [])
-        [RawInline (Format "html") t] (p2, "")]
+        [RawInline (Format "html") (escapeBareAmpersands t)] (p2, "")]
     ]
 
 --------------------------------------------------------------------------------

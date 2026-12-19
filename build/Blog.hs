@@ -226,7 +226,7 @@ generateBlogLinksByYears sortedPosts = let years = nubOrd $ map (\(_, (_,_,dc,_,
 generateBlogLink :: (Path, MetadataItem, Path) -> [Block]
 generateBlogLink (urlPath, (tle,_,dc,_,_,_,_), _) =
   let link = Link (dc, ["icon-not"], [("data-include-selector-not", "#return-to-blog-index-link")]) -- "link-annotated-not",
-                                      [RawInline (Format "html") (truncateBlogTitle $ titlecase' tle)] (urlPath,"")
+                                      [RawInline (Format "html") (escapeBareAmpersands $ truncateBlogTitle $ titlecase' tle)] (urlPath,"")
       mm = T.take 2 $ T.drop 5 dc --- "YYYY-MM-DD" → "MM-DD" → "MM"
       dd = T.drop 8 dc --- "YYYY-MM-DD" → "DD"
   in [Para [Strong [link],

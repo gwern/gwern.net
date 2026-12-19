@@ -184,6 +184,10 @@ htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 
                                 , ("released on 2019-02-11.", "released on 2019-02-11.")
                                 , ("with a CI of 0.10-0.28.", "with a CI of 0.10–0.28.")
                        , ("*foo* bar", "<em>foo</em> bar")
+                       , ("<jats:title>ABSTRACT</jats:title>\n                  <jats:p>The traditional conception.</jats:p>", "<p>The traditional conception.</p>")
+                       , ("<jats:title>ABSTRACT</jats:title>\n <jats:p>\n <jats:bold>Background\8194</jats:bold>\n Numerous studies.</jats:p>", "<p>\n <strong>Background\8194</strong>\n Numerous studies.</p>")
+                       , ("<jats:title>Abstract</jats:title><jats:sec>\n  <jats:title>Introduction</jats:title>\n  <jats:p>Genomic variability.</jats:p>\n </jats:sec>", "<p><strong>Introduction</strong>: Genomic variability.</p>")
+                       , ("<p>this issue p. <jats:related-article ext-link-type=\"doi\" page=\"365\">365</jats:related-article></p>", "<p>this issue p. 365</p>")
                        , ("Code is available at github.com/microsoft/SPACH.</p>", "Code is available at <a href=\"https://github.com/microsoft/SPACH\">github.com/microsoft/SPACH</a>.</p>")
                        , ("...biochemical programs (preconditioning)2,3,4. Under...", "...biochemical programs (preconditioning)<sup>2,3,4</sup>. Under...")
                        , ("or strokes (n = 7). Both presurgical and", "or strokes (<em>n</em> = 7). Both presurgical and")
@@ -2327,6 +2331,13 @@ htmlRewriteRegexpAfter = [
 
 -- regexps we need to run *before* we run the bulk of the fixed-string
 -- tests: unique keys, valid regexp keys
-htmlRewriteRegexpBefore = [ ("\\(JEL [A-Z][0-9][0-9]+\\)\\.?", "")
+htmlRewriteRegexpBefore = [
+         -- Crossref abstracts: drop the redundant leading 'Abstract' heading, *before* the fixed rules turn it into a `<strong>` & merge it
+         -- with the first paragraph, losing that paragraph's `<p>`; and unwrap cross-references, which are not HTML:
+           ("^<jats:title>(ABSTRACT|Abstract)</jats:title>[[:space:]]*", "")
+         , ("</?(jats:)?related-article[^>]*>", "")
+         -- likewise, the 1st section's title loses its paragraph's `<p>` (the later ones are handled by the fixed rules):
+         , ("^(<jats:title>(ABSTRACT|Abstract)</jats:title>)?[[:space:]]*<jats:sec[^>]*>[[:space:]]*<jats:title>([a-zA-Z0-9_ ]+)</jats:title>[[:space:]]*<jats:p>[[:space:]]*", "<p><strong>\\3</strong>: ")
+         , ("\\(JEL [A-Z][0-9][0-9]+\\)\\.?", "")
          , (" \\(JEL [A-Z][0-9][0-9], .* [A-Z][0-9][0-9]\\)", "") -- rm AERA classification tags they stick into the Crossref abstracts; must be run *before* because JEL codes like 'R2' or 'L2' will be rewritten into sub/superscript under the assumption they are the scientific concepts, which then breaks the JEL match.
          ]

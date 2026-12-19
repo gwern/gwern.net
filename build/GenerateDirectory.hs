@@ -37,7 +37,7 @@ import LinkBacklink (getLinkBibLinkCheck)
 import Query (extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
-import Utils (delete, anySuffixT, markdownExtensions, differenceOrd, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anyInfixT, tshow)
+import Utils (escapeBareAmpersands, delete, anySuffixT, markdownExtensions, differenceOrd, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anyInfixT, tshow)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
@@ -446,6 +446,6 @@ generateSections' sectionIDs am headerLevel = concatMap (\(f,a@(t,aut,dt,_,_,_,_
                                                      Typography.titleWrap t <>
                                                      (if authorShort=="" then "" else ", " <> authorShort)
                                 in
-                                 Header headerLevel (sectionID, [], []) [RawInline (Format "html") sectionTitle]
+                                 Header headerLevel (sectionID, [], []) [RawInline (Format "html") (escapeBareAmpersands sectionTitle)]
                                  : LM.generateAnnotationTransclusionBlock am (f,a))
    where twitterTitle u dte = let username = extractTwitterUsername u in username <> (if T.null dte then "" else " @ " <> dte)
