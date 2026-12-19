@@ -7,7 +7,7 @@ import qualified Data.Text as T (elem, isInfixOf, null, Text)
 import Text.HTML.TagSoup (parseTags, renderTags, Tag)
 import Annotation.Gwernnet (dropToID, sectionTitle, unwrapFigures)
 import Metadata.Format (cleanTitleHTMLTest)
-import Metadata.Title (checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, invalidTitleControls, normalizeTitleTest)
+import Metadata.Title (checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, invalidTitleControls, normalizeTitleTest, prepareTitle, transientDownloadFailure)
 
 main :: IO ()
 main = do
@@ -34,6 +34,12 @@ main = do
     cleanerInput "https://example.org/a" "Foo - Example" == "https://example.org/a Foo - Example"
   check "a real title from the cleaner is kept, quotes included" $
     map cleanerOutputToTitle ["“Foo” and Bar\n", "\"Quoted\"", "日本語", "42"] == ["“Foo” and Bar", "\"Quoted\"", "日本語", "42"]
+  check "titles are not cut at separators before the cleaner sees them" $
+    all (\t -> prepareTitle t == t) ["DALL·E: Creating images from text", "Foo Theory—A Subtitle", "The Guardian | How the octopus got its brain", "Breaking reCAPTCHAv2"]
+  check "known-useless titles never reach the cleaner" $
+    all (T.null . prepareTitle) ["", "Home", "Amazon.com", " 404 Not Found\n", "429 Too Many Requests", "Just a moment...", "Foo"]
+  check "only rate-limits & overload are transient download failures" $
+    map (\code -> transientDownloadFailure ("curl: (22) The requested URL returned error: " <> code <> "\\n")) ["429", "503", "403", "404", "500"] == [True, True, False, False, False]
   check ("house-style title punctuation: " ++ show normalizeTitleTest) $ null normalizeTitleTest
   check ("title wording is kept: " ++ show cleanTitleHTMLTest) $ null cleanTitleHTMLTest
   let figure t = renderTags $ unwrapFigures $ parseTags (t :: T.Text)

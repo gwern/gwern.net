@@ -6,11 +6,8 @@ import qualified Data.Text as T (Text)
 import Unique (isUniqueKeys)
 import Utils (setLike)
 
-separators :: [Char] -- a set of characters, not a string
-separators = "—·|"
-
 badStringPatterns, badStrings :: [T.Text]
-badStringPatterns = setLike ["Redirecting to ", "404 ", "Page Unavailable", "Page not found", "Page Not Found", "CAPTCHA", "s shortform feed", "Item not found", "Access forbidden", "nicht gefunden", "Pagina non trovata", "User not found", "- Not Found", "Page unavailable"]
+badStringPatterns = setLike ["Redirecting to ", "404 ", "Page Unavailable", "Page not found", "Page Not Found", "CAPTCHA Challenge", "s shortform feed", "Item not found", "Access forbidden", "nicht gefunden", "Pagina non trovata", "User not found", "- Not Found", "Page unavailable"]
 
 -- Testing: unique keys
 stringReplace :: [(T.Text,T.Text)]
@@ -146,10 +143,11 @@ badStrings = setLike ["", " ", "Quanta Magazine", "OSF", "CAIDA Resource Catalog
 -- page (dblp: "Making sure you're not a bot!"), or give only the site's name (reddit.com: "Reddit"; claude.ai: "Claude").
 -- Skipping them saves a download & an 'Exit Failure' line per new link; the link is still cached as title-less, as before.
 -- Matched exactly, after dropping a leading "www.": so eg. old.reddit.com, which can work, is not skipped.
--- (amazon.com & openai.com look as bad in auto.gtx, but their downloads do return real titles, so they are not here.)
+-- (amazon.com gives a bot-check page titled just "Amazon.com" almost every time: 10 of 11 tries. openai.com has many title-less
+-- entries in auto.gtx, but now downloads fine, so it is not here.)
 -- Testing: unique list
 titleSkipHosts :: [T.Text]
-titleSkipHosts = setLike ["orcid.org", "nytimes.com", "profiles.mountsinai.org", "dblp.org", "dblp.uni-trier.de"
+titleSkipHosts = setLike ["orcid.org", "amazon.com", "nytimes.com", "profiles.mountsinai.org", "dblp.org", "dblp.uni-trier.de"
                          , "reddit.com", "claude.ai"]
 
 -- URL file extensions (lowercase) which are never HTML pages & so have no `<title>`: eg. the image-CDN links (miro.medium.com,

@@ -83,8 +83,10 @@ linkDispatcherURL md l
   | otherwise = let l' = MF.linkCanonicalize l in if T.head l' == '/' then gwern md l
   -- And everything else is unhandled:
      else do title <- htmlDownloadAndParseTitleClean l
-             if title /= "" then return (Right (l, (title, "", "", "", [], [], "")))
-               else return (Left Permanent)
+             return $ case title of
+                        Nothing -> Left Temporary -- eg. rate-limited, or the title cleaner's API was down: retry next build
+                        Just "" -> Left Permanent
+                        Just t  -> Right (l, (t, "", "", "", [], [], ""))
 
 --- currently can only extract Twitter username due to difficulty scraping/parsing Twitter
 twitter :: Path -> IO (Either Failure (Path, MetadataItem))

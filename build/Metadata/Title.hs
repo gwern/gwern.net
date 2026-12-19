@@ -8,7 +8,7 @@ import Data.Maybe (fromMaybe)
 import Data.List (foldl')
 import qualified Data.ByteString as B (pack)
 import Data.Text.Encoding (decodeUtf8')
-import qualified Data.Text as T (all, any, stripPrefix, toLower, dropWhileEnd, init, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import qualified Data.Text as T (all, any, stripPrefix, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import Network.HTTP (urlDecode)
 import System.Exit (ExitCode(ExitFailure))
@@ -16,7 +16,7 @@ import System.Exit (ExitCode(ExitFailure))
 import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanTitleHTML)
 import Utils (runShell, tshow, outputText, delete, sed, anyInfixT, trim, trimNbsp, fixedPoint, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst, host, extension)
 import qualified Config.Misc as CM (cd)
-import qualified Config.Metadata.Title as C (titleSkipHosts, titleSkipExtensions, separators, badStrings, badStringPatterns, stringReplace, stringDelete, titleRewrites, titleRewriteTestCases)
+import qualified Config.Metadata.Title as C (titleSkipHosts, titleSkipExtensions, badStrings, badStringPatterns, stringReplace, stringDelete, titleRewrites, titleRewriteTestCases)
 
 -- Attempt to parse tooltips back into citation metadata:
 tooltipToMetadata :: T.Text -> T.Text -> (T.Text,T.Text,T.Text)
@@ -42,17 +42,25 @@ wikipediaURLToTitle "" = error "Metadata.Title.wikipediaURLToTitle: passed an em
 wikipediaURLToTitle u  = trimTitle $ cleanTitleHTML $ T.replace "#" " § " $ T.pack $ urlDecode $ T.unpack $ T.replace "% " "%25 " $ T.replace "_" " " $ -- `urlDecode`: a `String` library function -- OK: `urlDecode` is a `String` library function
                           delete "https://en.wikipedia.org/wiki/" u
 
-htmlDownloadAndParseTitle :: T.Text -> IO T.Text
+-- `Nothing` means a *transient* failure, which must not be cached as 'this URL has no title' (`Annotation.linkDispatcherURL`
+-- turns it into a `Temporary` failure, to be retried next build); `Just ""` means there is no usable title.
+htmlDownloadAndParseTitle :: T.Text -> IO (Maybe T.Text)
 htmlDownloadAndParseTitle ""  = error "Metadata.Title.htmlDownloadAndParseTitle: passed an empty string argument, which should never happen!"
 htmlDownloadAndParseTitle url =
  if not (isURL url) then error $ "Metadata.Title.htmlDownloadAndParseTitle: passed a non-URL argument, which should never happen: " ++ show url else
- if titleUnfetchable url then return "" else
+ if titleUnfetchable url then return (Just "") else
  do CM.cd
     let args = ["static/build/download-title.sh", url]
     (status,stderr,mb) <- runShell "bash" args
     case status of
-        ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [url, tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
-        _ -> checkTitleForCache url $ outputText mb
+        ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [url, tshow status, tshow err, tshow mb, tshow stderr]) >>
+                            return (if transientDownloadFailure (tshow stderr) then Nothing else Just "")
+        _ -> Just <$> checkTitleForCache url (outputText mb)
+
+-- Rate-limits & overloaded servers: worth retrying, going by curl's error message. Anything else (403, 404, dead domains, timeouts)
+-- usually stays broken, and retrying every one of those in every build would be slow.
+transientDownloadFailure :: T.Text -> Bool
+transientDownloadFailure err = anyInfixT err $ map ("returned error: " <>) ["429", "502", "503", "504"]
 
 -- Known never to give a usable title, so not worth a download: see `C.titleSkipHosts` & `C.titleSkipExtensions`.
 titleUnfetchable :: T.Text -> Bool
@@ -60,20 +68,27 @@ titleUnfetchable url = hostname `elem` C.titleSkipHosts || T.toLower (extension 
   where h = T.toLower (host url)
         hostname = fromMaybe h (T.stripPrefix "www." h)
 
-htmlDownloadAndParseTitleClean :: T.Text -> IO T.Text
+htmlDownloadAndParseTitleClean :: T.Text -> IO (Maybe T.Text)
 htmlDownloadAndParseTitleClean "" = error "Metadata.Title.htmlDownloadAndParseTitleClean: passed an empty string argument, which should never happen!"
 htmlDownloadAndParseTitleClean u  = if not (isURL u) then error $ "Metadata.Title.htmlDownloadAndParseTitleClean: passed a non-URL argument, which should never happen: " ++ show u else
  do
-  title <- htmlDownloadAndParseTitle u
-  let title' = trim $ T.unlines $ take 1 $ T.lines $ replaceMany C.stringReplace $ deleteMixedMany (rulesLongestFirst C.stringDelete) $
-                 if T.any (`elem` C.separators) title
-                 then T.init $ T.dropWhileEnd (`notElem` C.separators) title -- keep only what precedes the last separator
-                 else title
-  if title' `elem` C.badStrings || anyInfixT title' C.badStringPatterns || T.length title' < 5 || T.length title' > 500
-  then return "" -- no need to shell out to an LLM for cleaning if it is a known-bad title
-  else do
-        cleaned <- cleanTitleWithAI u title'
-        checkTitleForCache u $ cleanTitleHTML cleaned
+  download <- htmlDownloadAndParseTitle u
+  case fmap prepareTitle download of
+    Nothing    -> return Nothing
+    Just ""    -> return (Just "") -- no need to shell out to an LLM for cleaning if it is a known-bad title
+    Just title -> do cleaned <- cleanTitleWithAI u title
+                     case cleaned of
+                       Nothing     -> return Nothing
+                       Just title' -> Just <$> checkTitleForCache u (cleanTitleHTML title')
+
+-- The fixed rules applied to a raw title before the LLM cleaner sees it; "" if it is known to be useless.
+-- NOTE: this does not cut at a separator ("Title | Site"). It used to keep only what preceded the last '—', '·' or '|', which
+-- destroyed titles ("DALL·E: Creating images from text" → "DALL", "Title—Subtitle" → "Title", "Site | Title" → "Site") before
+-- the cleaner, which has the URL to tell the site's name from the title, ever saw them.
+prepareTitle :: T.Text -> T.Text
+prepareTitle title = if title' `elem` C.badStrings || anyInfixT title' C.badStringPatterns || T.length title' < 5 || T.length title' > 500
+                     then "" else title'
+  where title' = trim $ T.unlines $ take 1 $ T.lines $ replaceMany C.stringReplace $ deleteMixedMany (rulesLongestFirst C.stringDelete) $ trim title
 
 -- Normalize the spacing & punctuation of a title to house style (`C.titleRewrites`).
 --
@@ -128,14 +143,15 @@ checkTitleForCacheWith report source title =
 -- shell out to `title-cleaner.py` to clean a title using LLMs. The URL is prepended as context (the prompt's
 -- "URL title" form, as in about half its few-shots): it is often the only way to tell a site name or boilerplate
 -- from the real title, eg. a bare personal name is the right title of a Google Scholar profile, but junk for a blog post.
-cleanTitleWithAI :: T.Text -> T.Text -> IO T.Text
+-- `Nothing` if the cleaner itself failed (eg. an API outage), which says nothing about the title.
+cleanTitleWithAI :: T.Text -> T.Text -> IO (Maybe T.Text)
 cleanTitleWithAI url title =
   do CM.cd
      (status,stderr,mb) <- runShell "static/build/title-cleaner.py" [cleanerInput url title]
      case status of
-       ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [tshow status, tshow err, tshow mb, tshow stderr]) >> return ""
+       ExitFailure err -> printRed ("Exit Failure: " <> T.intercalate " ::: " [url, tshow status, tshow err, tshow mb, tshow stderr]) >> return Nothing
        -- Accept the cleaner's punctuation, spelling, and markup normalizations.
-       _ -> return $ cleanerOutputToTitle $ delete url $ outputText mb -- in case the URL context is echoed back
+       _ -> return $ Just $ cleanerOutputToTitle $ delete url $ outputText mb -- in case the URL context is echoed back
 
 cleanerInput :: T.Text -> T.Text -> T.Text
 cleanerInput url title = url <> " " <> title
