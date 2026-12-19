@@ -1082,7 +1082,7 @@ cleanClasses () {
             "icon-book-open-solid" "icon-gear-solid" "icon-magnifying-glass" "icon-message-slash-solid" "icon-moon-solid" "icon-sun-solid" "icon-eye-slash-solid"
             "inline" "invert" "invert-auto" "invert-not" "colors-invert"
             "javascript" "content-transform-not" "link-live-not"
-            "math" "odd" "page-thumbnail" "patreon" "pascal" "python" "Elisp" "reader-mode-selector-inline"
+            "math" "odd" "page-thumbnail" "pascal" "python" "Elisp" "reader-mode-selector-inline"
             "smallcaps" "smallcaps-not" "sourceCode" "subsup" "table-small" "table-sort-not" "width-full"
             "TOC" "uri" "at" "bu" "c1" "c2"
             "c3" "c4" "c5" "c6" "c7" "c8"

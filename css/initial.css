@@ -174,9 +174,6 @@ main {
     #navbar .navbar-links a.me {
         order: -2;
     }
-    #navbar .navbar-links a.patreon {
-        order: -1;
-    }
     #navbar .navbar-links a.links {
         order: 1;
     }
@@ -188,7 +185,6 @@ main {
     }
     #navbar .navbar-links a.blog {
         order: 0;
-        display: none;
     }
 }
 
@@ -209,11 +205,6 @@ main {
         font-weight: 600;
     }
 
-    @media all and (max-width: 779px) {
-        #navbar .navbar-links .blog {
-            display: none;
-        }
-    }
     @media all and (max-width: 1179px) {
         /*  Logo.
          */
