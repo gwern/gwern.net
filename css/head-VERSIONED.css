@@ -193,9 +193,6 @@ main {
     #navbar .navbar-links a.me {
         order: -2;
     }
-    #navbar .navbar-links a.patreon {
-        order: -1;
-    }
     #navbar .navbar-links a.links {
         order: 1;
     }
@@ -207,7 +204,6 @@ main {
     }
     #navbar .navbar-links a.blog {
         order: 0;
-        display: none;
     }
 }
 
@@ -228,11 +224,6 @@ main {
         font-weight: 600;
     }
 
-    @media all and (max-width: 779px) {
-        #navbar .navbar-links .blog {
-            display: none;
-        }
-    }
     @media all and (max-width: 1179px) {
         /*  Logo.
          */
@@ -2204,12 +2195,16 @@ sub {
 }
 
 /*  SUBSCRIPT+SUPERSCRIPT (necessary for inflation adjuster, and other math)
+
+    The source order is always `<sub>` then `<sup>` (a leading `<sup>` risks
+    Pandoc misreading it as a footnote in HTML↔Markdown round-trips); the
+    reversed column puts the superscript on top.
  */
 .subsup {
     margin-left: 0.15em;
     margin-right: 0.1em;
     display: inline-flex;
-    flex-flow: column;
+    flex-flow: column-reverse;
     align-items: flex-start;
     vertical-align: text-bottom;
     position: relative;

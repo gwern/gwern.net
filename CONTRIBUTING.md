@@ -20,7 +20,13 @@ External contributor rules for the Gwern.net source code repo.
         - `Elisp`: byte-compile without warnings
         - `HTML`: [HTML Tidy](https://www.html-tidy.org/) & [W3 Validator](https://validator.w3.org/) (but only a subset)
         <!-- TODO: linters for CSS, JS, R, and Python -->
-    - *no editing generated files* directly: all `*-VERSIONED.ext`, `*-GENERATED.ext` etc. files should be touched only by the PHP scripts which generate them via the pre-commit hook.
+    - *no editing generated files* directly: all `*-VERSIONED.ext`, `*-GENERATED.ext` etc. files should be touched only by the PHP scripts which generate them via the pre-commit hook. Git does not install hooks on clone, so each checkout must enable it once, from the repo root (requires PHP):
+
+        ~~~{.Bash}
+        ln -s "$(git rev-parse --show-toplevel)/build/pre-commit.hook.php" "$(git rev-parse --git-path hooks)/pre-commit"
+        ~~~
+
+        The hook rebuilds only assets whose sources are staged, but reads the sources from the working tree, so do not leave unrelated CSS/JS edits unstaged when committing. To rebuild everything (eg. to catch up after commits made without the hook), run `build/pre-commit.hook.php --force`, which also stages the results.
 5. **House style**: all contributions should follow language-specific guidelines (see again the MoS). Currently:
 
     - Markdown/HTML
