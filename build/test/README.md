@@ -330,15 +330,30 @@ structure is unambiguous; it refuses crossed wrappers, nested figures, or a
 later extra closer. Fixtures cover the two original failures and five further
 records from the December 7 live GTX snapshot.
 
-`test_html_text_typography.py` guards the rendered `prose`, `fraction`, and
-`separator` passes, including all 24 former source-wide typography replacements.
-It verifies protected attributes/code/raw text/foreign content, repeated passes,
-quiet file updates, and rejects future raw prose-to-HTML substitutions in sync.
+`sync.sh` runs `html_text_typography.py all --lint` on rendered pages, indexes,
+and annotation fragments, including during `--fast`. The command normalizes Pandoc
+void tags, adds prose, fraction and separator markup, applies spacing, and checks
+the result with one HTML parse. It writes only changed files. For a read-only
+check, run
+`python3 build/html_text_typography.py lint /path/to/file.html` from the static
+repository. Warnings go to stdout and include the file and line number.
+For a deliberately spaced comma in a verbatim sample, `word ,<!-- sic -->`
+suppresses just that warning.
+
+`test_html_text_typography.py` compares the combined result and warnings with
+the individual passes. It checks that all 24 original prose replacements
+respect protected markup, including attributes, code and foreign content.
+When adding a prose rule, check `PROSE_MARKERS` and `GENERATED` too.
+New wrappers can change spacing across a link boundary, as in
+`<a>20th</a>,`. Include a case with a later warning so offset errors are visible.
+`DateRangeBoundaryTest.hs` checks the upstream date formatter against decimals,
+URLs, identifiers, and journal pagination alongside genuine years.
+
 `TidyLintTest.py` checks both the actual Tidy options and its diagnostic filter:
 missing attribute quotes and structural errors must remain visible.
 
-All these checks run in slow sync and are silent on success. Run directly from
-the static repository:
+The regression tests run in slow sync and are silent on success. To run them
+from the static repository, use the following commands.
 
 ```bash
 set -e
@@ -346,6 +361,7 @@ ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/Metada
 ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/HTMLParagraphBoundaryTest.hs -e main
 ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/FigureCaptionClosureTest.hs -e main
 python3 build/test/test_html_text_typography.py --quiet-success
+ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/DateRangeBoundaryTest.hs -e main
 python3 build/test/TidyLintTest.py --quiet-success
 python3 build/test/quiet-sync.py
 ```

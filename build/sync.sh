@@ -848,49 +848,16 @@ else
      find _site/metadata/annotation/ -name '*.html') | xargs --max-procs=0 --max-args=1000 grep --fixed-strings --files-with-matches -e '<span class="math inline"' -e '<span class="math display"' | \
         el parallel --jobs "$N" --max-args=1 staticCompileMathJax
 
-    # Apply prose typography to visible text only, including cached annotation HTML.
-    # PAGES_ALL already contains output paths. Preserve attributes, code, and math;
-    # do not permanently inject markup into Markdown/GTX source or Haskell fixtures.
-    prose () { python3 ./static/build/html_text_typography.py prose "$@"; }
-    export -f prose
-    λ() { printf '%s\n' "$PAGES_ALL" | parallel --jobs "$N" --max-args=500 prose; }
-    wrap λ "Rendered prose typography?"
+    # Normalize Pandoc void tags, apply prose typography, wrap fractions (1⁄2) and inline bullets (•),
+    # then space links/citations and lint the result. Parse each rendered file once,
+    # including indexes and annotation fragments even on --fast.
+    bold "Formatting and checking rendered typography…"
+    typography () { python3 ./static/build/html_text_typography.py all --lint "$@"; }
+    export -f typography
+    printf '%s\n' "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 typography
 
-    # we mark up fractions in non-TeX using the Unicode '⁄' FRACTION SLASH, which is specified to turn arbitrary integer pairs into oblique fractions in a more generalized way than the hardwired vulgar fractions Unicode supports for a handful of pairs like '½'. (See <https://www.unicode.org/versions/Unicode6.0.0/ch06.pdf#page=15> & <http://www.unicode.org/notes/tn28/UTN28-PlainTextMath-v3.pdf#page=5>.)
-    # Unfortunately, support in applications is very patchy, and it seems to not work in most (all?) web browsers like Firefox or Chrome.
-    # So until they get native support, we will be relying on JS/CSS to restyle the fractions. To do so, we need to mark it up with a `span.fraction`.
-    # However, there are so many uses, and spans are so verbose, that it's too much of a PITA to add them all manually forever or keep the search-and-replaces in sync, and ensure no duplicates etc. But we also prefer not to overload the browser client with yet another JS rewrite pass. So we instead just rewrite the HTML after compilation to put FRACTION SLASH users inside a span.fraction.
-    bold "Adding '.fraction' span to FRACTION SLASH uses for better styling…"
-    # Only rewrite text nodes: a global substitution also inserts markup into alt/title attributes.
-    # Limit fractions to 4-digit integers; preserve existing wrappers and literal/code text.
-    fraction () { python3 ./static/build/html_text_typography.py fraction "$@"; }
-    export -f fraction
-    echo "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 fraction
-
-    # For inline lists which cannot be handled usefully by horizontal rulers nor by '.columns' lists nor collapsed away (such as bullet-pointed summaries at the beginning of paper abstracts), we use dot separators.
-    # Specifically, we use BULLET instead of MIDDLE DOT because MIDDLE DOT is overloaded by its use in dot-product multiplication, multiplied-units, proper nouns like 'WALL·E'/'DALL·E'...
-    # This is then marked up with a <span> class, similar to FRACTION SLASH, for JS/CSS styling as appropriate.
-    bold "Adding '.separator-inline' span to BULLET (•) uses for better inline-list styling…"
-    separator () { python3 ./static/build/html_text_typography.py separator "$@"; }
-    export -f separator
-    echo "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 separator
-
-    bold "Cleaning up Pandoc’s self-closing-tag-isms…" # TODO: why *does* Pandoc do this even with HTML5 output if it's invalid?
-    # Pandoc AST/HTML block problems seem to lead to odd problems with duplicate rulers, so we try to fix that up as well:
-    # (They are primarily generated in the footnote section, but who knows where else? Generated tables, poem blockquotes, and horizontal rulers seem especial offenders.)
-    hr () { sed -i -e 's/<hr \/>/<hr>/g' -e 's/<hr\/>/<hr>/g' -e 's/<hr><\/hr>/<hr>/g' -e 's/><\/img>/>/g' -e 's/<br \/>/<br>/g' -e 's/<col \(style="width: [0-9]\{1,3\}%"\) \/>/<col \1>/g' -e 's/<col \(style="width: [0-9]\{1,3\}%"\)\/>/<col \1>/g' -- "$@"; }
-    export -f hr
-    echo "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 hr
     gwsed "<hr />" "<hr>" &>/dev/null &
     gwsed "<hr><hr>" "<hr>" &>/dev/null &
-
-    bold "Adding micro-typographic spacing around links, parentheses, quotes, ellipses & citations…"
-    # Replaces the old `nonbreakSpace` sed pass (left commented out below; <https://github.com/gwern/gwern.net/issues/55>).
-    # Unlike it, this edits only visible text nodes (never attributes, code, math, or comments), and is idempotent,
-    # which matters because the cached annotation HTML in PAGES_ALL is rewritten in place on every sync.
-    spacing () { python3 ./static/build/html_text_typography.py spacing "$@"; }
-    export -f spacing
-    printf '%s\n' "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 spacing
 
     # 1. turn "As per Foo et al 2020, we can see." → "<p>As per Foo et al 2020, we can see.</p>" (&nbsp;); likewise for 'Foo 2020' or 'Foo & Bar 2020'
     # 2. add non-breaking character to punctuation after links to avoid issues with links like '[Foo](/bar);' where ';' gets broken onto the next line (this doesn't happen in regular text, but only after links, so I guess browsers have that builtin but only for regular text handling?), (U+2060 WORD JOINER (HTML &#8288; • &NoBreak; • WJ))

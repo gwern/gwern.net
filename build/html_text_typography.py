@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""Add prose/fraction/separator markup & micro-typographic spacing without rewriting tags or attributes.
+"""Apply rendered typography and spacing to visible text.
 
 Used by sync.sh after HTML generation. Preserve the input byte-for-byte outside
-changed text nodes: serializing a parsed DOM would also rewrite unrelated HTML.
+targeted edits: serializing a parsed DOM would also rewrite unrelated HTML.
+
+The "all" mode also normalizes Pandoc's void tags as sync.sh did, then runs
+prose, fraction, separator and spacing with one HTML parse. Individual modes
+remain available for targeted text-only edits.
+The `lint` mode only reports likely formatting mistakes in rendered prose.
+Add --lint to a rewrite mode to check its output without reopening the files.
 
 The `spacing` mode replaces the old `nonbreakSpace` sed pass in sync.sh
 (<https://github.com/gwern/gwern.net/issues/55>), which rewrote raw HTML as
@@ -12,6 +18,7 @@ for one), and is idempotent.
 """
 
 import argparse
+from bisect import bisect_left, bisect_right
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -21,6 +28,8 @@ VOID_ELEMENTS = frozenset("area base br col embed hr img input link meta param s
 LITERAL_ELEMENTS = frozenset("script style title textarea pre code xmp iframe noembed noframes plaintext svg math select option".split())
 LITERAL_CLASSES = frozenset(("fraction", "separator-inline", "math", "MathJax", "mjx-chtml"))
 FRACTION = re.compile(r"\b([0-9]{1,4})⁄([0-9]{1,4})\b")
+# Cheap necessary substrings for prose_markup; keep in sync with its rules.
+PROSE_MARKERS = re.compile(r"1st|2nd|3rd|4th|20th|kg/m|g/cm|𝛽|[Bb]est-|_[nXr]_|\([nN] = |[Dd]e [nN]ovo|n-dimensional|PCSK9")
 ORDINAL = re.compile(r"(?<![\w/])([1-4]|20|21)(st|nd|rd|th)(?!\w)")
 ORDINAL_SUFFIXES = {"1": "st", "2": "nd", "3": "rd", "4": "th", "20": "th", "21": "st"}
 BEST_OF_N = re.compile(r"(?<![\w/])([Bb]est)-[Oo]f-[nN](?!\w)")
@@ -34,6 +43,7 @@ WJ, HAIR, THIN, ZWSP, CITE_SPACE = "\u2060", "\u200a", "\u2009", "\u200b", "\u20
 # Formatting which may sit between a link and adjacent punctuation without
 # separating them visually (unlike eg. <sup>, <code>, or an image).
 INLINE_FORMATTING = frozenset(("em", "strong", "i", "b", "span"))
+RUN_MARKERS = re.compile(r"[…⋯⋱]|““|””|𝒪\(")
 ELLIPSIS_INDEX = re.compile(r"(?<=[a-z])[…⋯⋱](?=[0-9])")
 ADJACENT_QUOTES = re.compile(r"“(?=“)|”(?=”)")
 INVISIBLE_SPACES = re.compile("[" + HAIR + ZWSP + "]{2,}")
@@ -81,6 +91,14 @@ def prose_markup(data, tags):
     return data.replace("𝛽", "<em>β</em>")
 
 
+def fraction_markup(data):
+    return FRACTION.sub(r'<span class="fraction">\1⁄\2</span>', data) if "⁄" in data else data
+
+
+def separator_markup(data):
+    return data.replace(" • ", ' <span class="separator-inline">•</span> ')
+
+
 class TextTypography(HTMLParser):
     # HTMLParser only recognizes script/style as raw text by default. Treat
     # RCDATA as opaque too: this transformer never edits title/textarea content.
@@ -125,13 +143,94 @@ class TextTypography(HTMLParser):
         if self.mode == "prose":
             replacement = prose_markup(data, {tag for tag, _ in self.stack})
         elif self.mode == "fraction":
-            replacement = FRACTION.sub(r'<span class="fraction">\1⁄\2</span>', data)
+            replacement = fraction_markup(data)
         else:
-            replacement = data.replace(" • ", ' <span class="separator-inline">•</span> ')
+            replacement = separator_markup(data)
         if replacement != data:
             line, column = self.getpos()
             start = self.line_starts[line - 1] + column
             self.edits.append((start, start + len(data), replacement))
+
+
+class TypographyLint(TextTypography):
+    """Flag likely rendering mistakes without guessing the intended correction."""
+    prose = re.compile(r"\$(?:La)?TeX\$|[Α-Ωα-ω]_[a-zA-Z]_(?!\w)|[$£€¥],(?=\d)|(?<![\s.]) ,")
+    page_break = re.compile(r'<span id="pg\d+"></span>[,.]')
+    # Both ranges and single years can be false matches inside URLs or journal citations.
+    url = re.compile(r"https?://[^\s<>]*$", re.I)
+    pagination = re.compile(r"\b(?:pp?\.\s*|\d+\s*\(\d+\):\s*|\d{1,3}:)$", re.I)
+    # Check units and decimal points only around single years.
+    year = re.compile(r'\d{4}<sub>(?:<span [^>]*>)?[\d,]+ya(?:</span>)?</sub></span>')
+    before = re.compile(r'\b(?:elev(?:ation)?\.?|\w+_TIME)\s+$', re.I)
+    after = re.compile(r'\s+(?:ft|feet|mm|km|kg|lbs|mph|kHz|MHz|GHz)\b', re.I)
+
+    def __init__(self, source):
+        super().__init__(source, "lint")
+        self.warnings = []
+
+    def warn(self, offset, issue):
+        line = bisect_right(self.line_starts, offset)
+        self.warnings.append((line, issue.replace("\n", " ")))
+
+    def handle_data(self, data):
+        if any(literal for _, literal in self.stack):
+            return
+        line, column = self.getpos()
+        start = self.line_starts[line - 1] + column
+        self.check_text(start, data)
+
+    def check_text(self, start, data):
+        for match in self.prose.finditer(data):
+            offset = start + match.start()
+            if match[0] == " ,":
+                # Verbatim samples can mark just this comma, never a whole quotation.
+                if self.source.startswith("<!-- sic -->", start + match.end()):
+                    continue
+                context = self.source[max(0, offset - 25):offset + 16]
+                self.warn(offset, f"space before comma: {context}")
+            else:
+                self.warn(offset, f"check prose {match[0]!r}")
+        if data.endswith(" ") and data.strip() and self.page_break.match(self.source, start + len(data)):
+            self.warn(start + len(data) - 1, "space before punctuation at a page break")
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if tag != "span" or "date-range" not in (dict(attrs).get("class") or "").split():
+            return
+        if any(literal for _, literal in self.stack):
+            return
+        line, column = self.getpos()
+        start = self.line_starts[line - 1] + column
+        self.check_date(start, start + len(self.get_starttag_text()))
+
+    def check_date(self, start, digits):
+        left = self.source[max(0, start - 256):start]
+        year = self.year.match(self.source, digits)
+        if self.url.search(left) or self.pagination.search(left):
+            self.warn(start, f"date annotation inside URL or page reference: {left[-40:]}{self.source[digits:digits+4]}")
+        elif year:
+            right = self.source[year.end():year.end() + 45]
+            # A repeated noun flanking a count, e.g. "Tips 2000 Practical Tips".
+            noun = re.search(r"\b([A-Za-z]{3,}s)\s+$", left)
+            repeated = noun and re.match(r"\s+(?:\w+\s+)?" + noun[1] + r"\b", right, re.I)
+            if re.search(r"\d\.$", left) or re.match(r"\.\d", right):
+                self.warn(start, f"year annotation inside dotted number or date: {left[-22:]}{year[0][:4]}{right[:22]}")
+            elif self.before.search(left) or self.after.match(right) or repeated:
+                self.warn(start, f"quantity marked as year? {left[-22:]}{year[0][:4]}{right[:22]}")
+
+
+def lint(source):
+    if "date-range" not in source and 'id="pg' not in source and not TypographyLint.prose.search(source):
+        return []
+    parser = TypographyLint(source)
+    parser.feed(source)
+    parser.close()
+    return parser.warnings
+
+
+# Only the fixed, non-nested wrappers emitted by the three text rewrites.
+# Their contents are atomic for spacing (no links, punctuation or citations).
+GENERATED = re.compile(r'<(em|sup)>[^<]*</\1>|<span class="(?:fraction|separator-inline)">[^<]*</span>')
 
 
 class Spacing(TextTypography):
@@ -145,21 +244,36 @@ class Spacing(TextTypography):
     `Foo et al <span class="date-range">2020` are seen as one string.
     """
 
-    def __init__(self, source):
+    def __init__(self, source, markup, check):
         super().__init__(source, "spacing")
         self.last_text = None  # (source offset, data) of the preceding visible text node
         self.since_text = []   # tag events since then: ("start"|"end", tag, classes, offset, length)
-        self.run = []          # [(visible char, source offset or None)]
+        self.run = []          # [(visible text, source offset or None for &amp;)]
+        self.markup = [] if markup else None
+        self.growth = 0
+        self.nodes = []  # (start, stop, is date start tag), in document order
+        self.check = check
+        self.pages = check and 'id="pg' in source
+        self.cleanup = bool(INVISIBLE_SPACES.search(source))
 
     def here(self):
+        # HTMLParser reports input positions; spacing operates after inline markup.
         line, column = self.getpos()
-        return self.line_starts[line - 1] + column
+        return self.line_starts[line - 1] + column + self.growth
 
     def literal(self):
         return any(literal for _, literal in self.stack)
 
     def insert(self, position, text):
         self.edits.append((position, position, text))
+
+    def replace_wbr(self):
+        # In </a>/<wbr><a>, the preceding slash already added a hair space
+        # at this position. Replacing <wbr> supplies it just once.
+        _, _, _, start, length = self.since_text[0]
+        if self.edits and self.edits[-1] == (start, start, HAIR):
+            self.edits.pop()
+        self.edits.append((start, start + length, HAIR))
 
     def interrupt(self):
         self.flush()
@@ -170,23 +284,36 @@ class Spacing(TextTypography):
         return any(tag == "a" for tag, _ in self.stack)
 
     def flush(self, in_link=None):
-        text = "".join(char for char, _ in self.run)
-        position = [where for _, where in self.run]
-        self.run = []
+        if not self.run:
+            return
+        run, self.run = self.run, []
+        text = run[0][0] if len(run) == 1 else "".join(data for data, _ in run)
+        link = self.in_link() if in_link is None else in_link
+        # Build the character-to-source map only for runs with possible edits.
+        if not (RUN_MARKERS.search(text) or " et al" in text or " & " in text
+                or (link and " " in text)):
+            return
+        position = []
+        for data, start in run:
+            if start is None:
+                position.append(None)
+            else:
+                position.extend(range(start, start + len(data)))
         for match in ELLIPSIS_INDEX.finditer(text):
             self.insert(position[match.start()], WJ)
             self.insert(position[match.start()] + 1, WJ)
         for match in ADJACENT_QUOTES.finditer(text):
             self.insert(position[match.start()] + 1, HAIR)
-        for i, char in enumerate(text[:-1]):
-            if char == "𝒪" and text[i + 1] == "(":
-                self.insert(position[i] + 1, THIN)
+        for match in re.finditer(r"𝒪\(", text):
+            self.insert(position[match.start()] + 1, THIN)
         spaces = set()
-        for pattern in (CITE_ET_AL, CITE_PAIR):
+        for marker, pattern in ((" et al", CITE_ET_AL), (" & ", CITE_PAIR)):
+            if marker not in text:
+                continue
             for match in pattern.finditer(text):
                 spaces.update(match.start(group) for group in (1, 2, 3))
-        match = CITE_SINGLE.fullmatch(text)
-        if match and match[1] not in NOT_SURNAMES and (self.in_link() if in_link is None else in_link):
+        match = CITE_SINGLE.fullmatch(text) if link else None
+        if match and match[1] not in NOT_SURNAMES:
             spaces.add(match.start(2))
         for i in sorted(spaces):
             self.edits.append((position[i], position[i] + 1, CITE_SPACE))
@@ -199,6 +326,8 @@ class Spacing(TextTypography):
         if was_literal or self.literal():
             self.interrupt()
             return
+        if self.check and tag == "span" and "date-range" in classes:
+            self.nodes.append((start, start + length, True))
         if tag == "a" and self.last_text:
             where, data = self.last_text
             tags = [(event[1], event[2]) for event in self.since_text]
@@ -209,7 +338,7 @@ class Spacing(TextTypography):
                     self.insert(where + len(data), HAIR)
                 # "/<wbr><a>": a visible gap rather than a bare break opportunity.
                 elif [name for name, _ in tags] == ["wbr"] and data.endswith("/"):
-                    self.edits.append((self.since_text[0][3], self.since_text[0][3] + self.since_text[0][4], HAIR))
+                    self.replace_wbr()
         if not (tag == "sub" or (tag == "span" and "date-range" in classes)):
             self.flush()
         self.since_text.append(("start", tag, classes, start, length))
@@ -224,11 +353,67 @@ class Spacing(TextTypography):
             self.flush(in_link)
         self.since_text.append(("end", tag, [], self.here(), 0))
 
+    def visible(self, start, data):
+        if data:
+            self.space_text(start, data)
+            # Store only possible matches. Every prose warning contains
+            # a dollar sign, underscore or comma, or precedes a page break.
+            if (self.check and ("$" in data or "_" in data or "," in data or (self.pages and data.endswith(" ")))
+                    or self.cleanup and INVISIBLE_SPACES.search(data)):
+                self.nodes.append((start, start + len(data), False))
+
     def handle_data(self, data):
         if self.literal():
             self.interrupt()
             return
         start = self.here()
+        if self.markup is None:
+            self.visible(start, data)
+            return
+        original = start - self.growth
+        text = data
+        if PROSE_MARKERS.search(data):
+            text = prose_markup(data, {tag for tag, _ in self.stack})
+        text = separator_markup(fraction_markup(text))
+        if text == data:
+            self.visible(start, data)
+            return
+        self.markup.append((original, original + len(data), text))
+        self.growth += len(text) - len(data)
+        # A newly generated wrapper ends a run just as if it were already in
+        # the input. Do not run HTMLParser again or scan original tags.
+        offset = 0
+        for wrapper in GENERATED.finditer(text):
+            self.visible(start + offset, text[offset:wrapper.start()])
+            self.interrupt()
+            if wrapper[1]:
+                # The last closing tag still matters. In particular, </sup>
+                # blocks link punctuation spacing whereas </em> allows it.
+                self.since_text.append(("end", wrapper[1], (), 0, 0))
+            offset = wrapper.end()
+        self.visible(start + offset, text[offset:])
+
+    def finish(self):
+        html = apply_edits(self.source, self.markup)
+        html = apply_edits(html, self.edits, self.nodes)
+        if self.cleanup:
+            edits = []
+            for a, b, date in self.nodes:
+                if not date and INVISIBLE_SPACES.search(html, a, b):
+                    edits.append((a, b, collapse_spaces(html[a:b])))
+            html = apply_edits(html, edits, self.nodes)
+        if not self.check or not self.nodes:
+            return html, []
+        # Reuse the exact checks on final text and line numbers. No second parse.
+        checker = TypographyLint(html)
+        for a, b, date in self.nodes:
+            if date:
+                checker.check_date(a, b)
+            else:
+                checker.check_text(a, html[a:b])
+        return html, checker.warnings
+
+    def space_text(self, start, data):
         events = self.since_text
         if any(event[1] == "a" for event in events) \
                 and all(event[0] == "end" and (event[1] == "a" or event[1] in INLINE_FORMATTING) for event in events):
@@ -242,8 +427,8 @@ class Spacing(TextTypography):
                     self.insert(start + 1, HAIR)
         elif (self.last_text and self.last_text[1].endswith("/") and len(events) == 1
               and events[0][:2] == ("start", "wbr") and data[0] in '"“'):
-            self.edits.append((events[0][3], events[0][3] + events[0][4], HAIR))
-        self.run.extend((char, start + i) for i, char in enumerate(data))
+            self.replace_wbr()
+        self.run.append((data, start))
         self.last_text = (start, data)
         self.since_text = []
 
@@ -275,42 +460,58 @@ class Spacing(TextTypography):
         self.flush()
 
 
-class SpacingCleanup(TextTypography):
-    """Collapse runs of invisible spaces, so repeated or overlapping insertions cannot accumulate."""
-
-    def __init__(self, source):
-        super().__init__(source, "spacing")
-
-    def handle_data(self, data):
-        if any(literal for _, literal in self.stack):
-            return
-        replacement = INVISIBLE_SPACES.sub(lambda match: HAIR if HAIR in match[0] else ZWSP, data)
-        if replacement != data:
-            line, column = self.getpos()
-            start = self.line_starts[line - 1] + column
-            self.edits.append((start, start + len(data), replacement))
+def collapse_spaces(data):
+    return INVISIBLE_SPACES.sub(lambda match: HAIR if HAIR in match[0] else ZWSP, data)
 
 
-def apply_edits(source, edits):
+def apply_edits(source, edits, nodes=None):
+    """Apply non-overlapping edits, optionally keeping visible node offsets in sync."""
+    if not edits:
+        return source
+    shifts = [0]
+    positions = []
     parts = []
     end = 0
     for start, stop, replacement in sorted(set(edits), key=lambda edit: edit[:2]):
         if start < end:  # overlaps an edit already applied
             continue
+        if nodes:
+            positions.append(start)
+            shifts.append(shifts[-1] + len(replacement) - (stop - start))
         parts.extend((source[end:start], replacement))
         end = stop
+    if nodes:
+        # Leading punctuation spacing belongs to a text node. An insertion
+        # just before a date tag (e.g. after </a>/) is outside the tag.
+        def moved(i, tag=False):
+            index = bisect_right if tag else bisect_left
+            return i + shifts[index(positions, i)]
+        nodes[:] = [(moved(a, date), moved(b), date) for a, b, date in nodes]
     parts.append(source[end:])
     return "".join(parts)
 
 
+def normalize_pandoc(source):
+    """The old sync.sh hr sed rules, without a separate rewrite of every file."""
+    source = (source.replace("<hr />", "<hr>").replace("<hr/>", "<hr>")
+              .replace("<hr></hr>", "<hr>").replace("></img>", ">").replace("<br />", "<br>"))
+    if "<col " in source:
+        source = re.sub(r'(<col style="width: [0-9]{1,3}%") ?/>', r'\1>', source)
+    return source
+
+
+def combined(source, check=False, *, markup=True):
+    if markup:
+        source = normalize_pandoc(source)
+    parser = Spacing(source, markup, check)
+    parser.feed(source)
+    parser.close()
+    return parser.finish()
+
+
 def transform(source, mode):
-    if mode == "spacing":
-        for parser_class in (Spacing, SpacingCleanup):
-            parser = parser_class(source)
-            parser.feed(source)
-            parser.close()
-            source = apply_edits(source, parser.edits)
-        return source
+    if mode in ("all", "spacing"):
+        return combined(source, markup=mode == "all")[0]
     parser = TextTypography(source, mode)
     parser.feed(source)
     parser.close()
@@ -319,16 +520,23 @@ def transform(source, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prose", "fraction", "separator", "spacing"))
+    parser.add_argument("mode", choices=("all", "prose", "fraction", "separator", "spacing", "lint"))
+    parser.add_argument("--lint", action="store_true", help="also lint the rewritten HTML")
     parser.add_argument("files", nargs="+", type=Path)
     args = parser.parse_args()
     for path in args.files:
         with path.open(encoding="utf-8", newline="") as handle:
             source = handle.read()
-        result = transform(source, args.mode)
+        if args.mode in ("all", "spacing"):
+            result, warnings = combined(source, args.lint, markup=args.mode == "all")
+        else:
+            result = source if args.mode == "lint" else transform(source, args.mode)
+            warnings = lint(result) if args.mode == "lint" or args.lint else []
         if result != source:
             with path.open("w", encoding="utf-8", newline="") as handle:
                 handle.write(result)
+        for line, issue in warnings:
+            print(f"{path}:{line}: {issue}")
 
 
 if __name__ == "__main__":

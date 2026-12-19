@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "html_text_typography.py"
@@ -35,6 +36,107 @@ def unsafe_source_rewrites(source):
 
 
 class TextTypographyTest(unittest.TestCase):
+    def test_rendered_prose_lint(self):
+        year = '<span class="date-range">2000<sub><span title="2000 was 26 years ago.">26ya</span></sub></span>'
+        for text in ["$TeX$", "$LaTeX$", "Σ_q_", "δ_A_", "said ,", 'word <span id="pg48"></span>.',
+                     "42 ,", "(see note) ,", "<a>word</a> ,", "$,5000", "€,12", "F3 ,33",
+                     f"arXiv:{year}.04948", f"doi:10.1287/mnsc.2013.{year}", f"{year}.5",
+                     f"{year}.06.09", f"Elev {year},", f"ZULU_TIME {year}.00000", f"{year} ft", f"Tips {year} Practical Tips"]:
+            with self.subTest(text=text):
+                warnings = MODULE.lint(f"<p>First line.\n{text}</p>")
+                self.assertEqual([line for line, _ in warnings], [2])
+        for text in ["phrase ,<!-- sic --> verbatim", "a . . . , b", "a, b", "$1,500", "1997.06.09",
+                     "<code>text ,</code>", '<a title="$,12">price</a>', f"March {year}.", f"From {year} to 2009", "Σq", "foo_bar_baz", "TeX",
+                     '<span id="pg48"></span>.', '<a title="Σ_q_">$1,000</a>', '<!-- $TeX$ -->',
+                     '<script>δ_A_</script>', '<pre>Σ_q_</pre>', '<span class="math">$TeX$</span>',
+                     f"<code>Elev {year}.0000</code>"]:
+            self.assertEqual(MODULE.lint(text), [], text)
+
+    def test_lint_distinguishes_dates_from_page_ranges_and_urls(self):
+        span = '<span class="date-range" title="The date range …">1939–1945</span>'
+        for prefix in ["J. Med. 379 (9826): ", "Lancet 365:", "pp. ", "https://example.org/path/"]:
+            warnings = MODULE.lint("Example\n" + prefix + span)
+            self.assertEqual(len(warnings), 1, prefix)
+            self.assertNotIn("\n", warnings[0][1])
+        for prefix in ["War years: ", '<a href="https://example.org/">', "Smith et al "]:
+            self.assertEqual(MODULE.lint(prefix + span), [], prefix)
+
+    def test_sic_is_local_to_one_comma(self):
+        source = "<blockquote>first ,<!-- sic --> second , third $TeX$<!-- sic --></blockquote>"
+        self.assertEqual(len(MODULE.lint(source)), 2)
+
+    def test_lint_reports_without_rewriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "test"
+            source = b"<p>First line.\r\n$TeX$</p>"
+            page.write_bytes(source)
+            result = subprocess.run([sys.executable, str(SCRIPT), "lint", str(page)], check=True,
+                                    text=True, capture_output=True)
+            self.assertIn(f"{page}:2:", result.stdout)
+            self.assertEqual(page.read_bytes(), source)
+
+    def test_sync_lints_pages_and_annotation_fragments_during_typography(self):
+        source = SCRIPT.with_name("sync.sh").read_text()
+        self.assertIn('html_text_typography.py all --lint "$@"', source)
+        self.assertRegex(source, r'(?m)^\s*printf .*"\$PAGES_ALL" \| .*parallel .* typography$')
+        self.assertNotIn("html_text_typography.py lint;", source)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = [root / name for name in ("essay", "doc/index", "metadata/annotation/a%20b.html",
+                                               "metadata/annotation/backlink/b.html")]
+            for path in paths:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('<p><a href="/">x</a>, y</p>\n<p>typo , text</p>')
+            # Include a second run with no spacing edits: persistent warnings must still be reported.
+            for _ in range(2):
+                run = subprocess.run([sys.executable, str(SCRIPT), "all", "--lint", *paths],
+                                     check=True, capture_output=True, text=True)
+                self.assertEqual(run.stderr, "")
+                self.assertEqual(len(run.stdout.splitlines()), len(paths))
+                for path in paths:
+                    self.assertIn(f"{path}:2: space before comma", run.stdout)
+                    self.assertEqual(path.read_text(), '<p><a href="/">x</a>\u2060, y</p>\n<p>typo , text</p>')
+
+    def test_combined_matches_individual_passes_and_lint(self):
+        date = '<span class="date-range">2000<sub><span title="x">26ya</span></sub></span>'
+        cases = [
+            '<p>1st 21st 20th kg/m(2) g/cm2 n-dimensional Best-of-N 𝛽 PCSK9 de novo _X_s (n = 7)</p>',
+            '<p>PCSK9 • 1⁄2 • 2⁄3rd <em>de novo 1⁄2</em> &amp; Smith et al 2007</p>',
+            '<a>20th</a>, <a>PCSK9</a>, <a>1⁄2</a>/<wbr><a>x</a>/“y”',
+            '<a>x</a>/<wbr>"y" <a>Smith &amp; Jones 2000</a>. ““x…<sub>7</sub>”” 𝒪(n)',
+            '<span title="1st • 1⁄2">𝛽</span><!-- 1st --> <code>1st • 1⁄2</code> <math>θ_w_</math>',
+            '1st \u200b\u200a de novo ,<!-- sic -->\r\nθ_w_𝛽 $TeX$ word , text',
+            '1st • 2⁄3 word <span id="pg3"></span>. <pre>1st ,</pre>',
+            f'<a>x</a>/{date} ft. Elev {date}.0000 20th. Smith et al {date}.',
+            f'<p>20th \u200b\u200b 1⁄2 doi:10.1111/xyz.{date}.234</p>',
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                expected = source
+                for mode in ("prose", "fraction", "separator", "spacing"):
+                    expected = transform(expected, mode)
+                self.assertEqual(MODULE.combined(source, True), (expected, MODULE.lint(expected)))
+                self.assertEqual(transform(source, "all"), expected)
+                self.assertEqual(transform(expected, "all"), expected)
+
+    def test_all_includes_sync_pandoc_cleanup(self):
+        source = ('<hr /><hr/><hr></hr><hr /></hr><img src="x"></img><br />\r\n'
+                  '<col style="width: 50%" /><col style="width: 1%"/><col style="width: 1234%"/>')
+        expected = ('<hr><hr><hr><hr><img src="x"><br>\r\n'
+                    '<col style="width: 50%"><col style="width: 1%"><col style="width: 1234%"/>')
+        self.assertEqual(transform(source, "all"), expected)
+        self.assertEqual(transform(source, "spacing"), source)
+
+    def test_combined_parses_once_even_with_cleanup_and_warnings(self):
+        source = "<p>1st • 2⁄3 \u200b\u200b <a>x</a>, $TeX$</p>"
+        feed = HTMLParser.feed
+        with patch.object(HTMLParser, "feed", autospec=True, side_effect=feed) as calls:
+            html, warnings = MODULE.combined(source, True)
+        self.assertEqual(calls.call_count, 1)
+        self.assertEqual(html, '<p>1<sup>st</sup> <span class="separator-inline">•</span> '
+                               '<span class="fraction">2⁄3</span> \u200b <a>x</a>\u2060, $TeX$</p>')
+        self.assertEqual(warnings, [(1, "check prose '$TeX$'")])
+
     def test_mathjax_postprocessing_keeps_labels_and_supplies_math_role(self):
         source = SCRIPT.with_name("sync.sh").read_text()
         function = source.split("staticCompileMathJax () {", 1)[1].split("export -f staticCompileMathJax", 1)[0]
@@ -84,7 +186,8 @@ class TextTypographyTest(unittest.TestCase):
     def test_sync_has_no_unscoped_prose_to_html_rewrites(self):
         source = SCRIPT.with_name("sync.sh").read_text()
         self.assertEqual(unsafe_source_rewrites(source), [])
-        self.assertIn('html_text_typography.py prose "$@"', source)
+        for mode in ("prose", "fraction", "separator", "spacing"):
+            self.assertNotIn(f"html_text_typography.py {mode} ", source)
         self.assertEqual(unsafe_source_rewrites("s ' 20th' ' 20<sup>th</sup>'; stringReplace ' PCSK9' ' <em>PCSK9</em>' x.gtx"),
                          [(" 20th", " 20<sup>th</sup>"), (" PCSK9", " <em>PCSK9</em>")])
         self.assertEqual(unsafe_source_rewrites("s '>/a>' '</a>'; s '<Sub>' '<sub>'; s 'http:' 'https:'"), [])
@@ -124,7 +227,7 @@ class TextTypographyTest(unittest.TestCase):
         self.assertEqual(transform(expected, "prose"), expected)
 
     def test_raw_text_cannot_pop_outer_stack_or_end_plaintext(self):
-        for mode in ("prose", "fraction", "separator", "spacing"):
+        for mode in ("prose", "fraction", "separator", "spacing", "all"):
             for tag in ("script", "style", "title", "textarea", "xmp", "iframe", "noembed", "noframes"):
                 for opening in (f"<{tag}>", f"<{tag}/>"):
                     source = f'<div>{opening}</div>20th 1⁄2 A • B</{tag}></div>'
