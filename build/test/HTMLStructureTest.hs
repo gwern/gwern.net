@@ -7,6 +7,7 @@ import Text.HTML.TagSoup (Tag(..), parseTags)
 import Text.Pandoc
 import Text.Pandoc.Walk (query)
 import Metadata.HTMLStructure (invalidURLAttributes)
+import Page (woptions)
 import Utils (markdownExtensions, balancedHTMLFragment, isHTMLVoidTag, parseRawAllClean,
               parseRawAllCleanAndInline, safeHtmlWriterOptions, toMarkdownFromHTML, wrapInParagraphs)
 
@@ -83,3 +84,16 @@ main = do
   assert "literal stars do not become emphasis" ("Q*</a> and Q* again." `T.isInfixOf` blogHTML)
   assert "nested quote is real blockquote" (count "blockquote" (parseTags $ T.unpack blogHTML) == 1)
   assert "highlighted inline code content survives" (T.concat (query inlineCodes blogDoc) == "3+4")
+
+  -- Check the site writer before sync.sh post-processing. Pandoc 3.1.3 emitted an
+  -- aside for footnotes and flagged valid HTML attributes and C decimals as errors.
+  let sample = parse "`<a href=\"x\" class=\"link\">x</a>`{.HTML}^[Note.]\n\n~~~{.C}\ndouble x = 0.6;\n~~~"
+      page = either (error . show) id $ runPure $ writeHtml5String woptions sample
+  assert "footnotes render as a section" $
+    any (\tag -> case tag of
+           TagOpen "section" attrs -> lookup "id" attrs == Just "footnotes"
+           _ -> False) (parseTags page)
+  assert "HTML and C are highlighted" $
+    all (`T.isInfixOf` page) ["sourceCode html", "sourceCode c"]
+  assert "HTML attributes and C decimals are valid tokens" $
+    not ("<span class=\"er\">" `T.isInfixOf` page)

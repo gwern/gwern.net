@@ -978,13 +978,6 @@ cleanClasses () {
     # TODO: rewriting in place doesn't work because of the symbolic links. need to copy ./metadata/ instead of symlinking?
     find ./_site/metadata/ -type f -name "*.html" | el parallel --jobs "$N" --max-args=500 cleanClasses || true
 
-    # Pandoc somewhere in 2025–2026 decided to screw around with the footnotes section in a strange way, breaking our JS/CSS, and the workarounds themselves cause problems, so a post-compilation rewrite pass seems to be the easiest fix here.
-    bold "Rewriting upstream footnotes '<aside>' → '<section>' Pandocism to be semantically correct…"
-    cleanFootnotes () { stringReplace '<aside id="footnotes" class="footnotes footnotes-end-of-document" role="doc-endnotes">' '<section id="footnotes" class="footnotes footnotes-end-of-document" role="doc-endnotes">' "$@";
-                                 # WARNING: we do not use the '<aside>' element anywhere on Gwern.net so this is safe... for now.
-                                 stringReplace '</aside>' '</section>' "$@"; }; export -f cleanFootnotes
-    echo "$PAGES" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 cleanFootnotes || true
-
     # HACK: clean up classes mangled by title-casing in the sources. (The cause was `Typography.titlecase'` capitalizing inside HTML tags; it now preserves tags, so this should only matter for old text.)
     (s 'cite-author-Plural' 'cite-author-plural' ; s 'Date-Range' 'date-range' ; s 'Inflation-Adjusted' 'inflation-adjusted' ; s 'Logotype-Latex-A' 'logotype-latex-a' ; s 'Logotype-Latex-E' 'logotype-latex-e' ; s 'SUbsup' 'subsup'; s 'Cite-Joiner' 'cite-joiner'; s '<span class="Poem"' '<span class="poem"'; s '<div class="Poem"' '<div class="poem"'; s '<span class="SMallcaps">' '<span class="smallcaps">'; flush_rewrites ) > /dev/null;
     wait;
@@ -1243,7 +1236,11 @@ cleanClasses () {
        gfv -e 'css-extension: dropcaps-cheshire' -e 'css-extension: dropcaps-cheshire reader-mode' -e 'css-extension: dropcaps-de-zs' -e 'css-extension: dropcaps-goudy' -e 'css-extension: dropcaps-goudy reader-mode' -e 'css-extension: dropcaps-kanzlei' -e 'css-extension: "dropcaps-kanzlei reader-mode"' -e 'css-extension: dropcaps-yinit' -e 'css-extension: dropcaps-dropcat' -e 'css-extension: dropcaps-gene-wolfe' -e 'css-extension: dropcaps-not' -e 'css-extension: "dropcaps-not'; }
     wrap λ "Incorrect dropcaps in Markdown."
 
-    λ(){ find ./ -type f -name "*.md" | gfv '_site' | gfv -e 'lorem-code.md' -e 'ab-test.md' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --jobs "$N" --max-args=500 "grep --color=always -F --with-filename -- '<span class=\"er\">'"; } # NOTE: filtered out lorem-code.md's deliberate CSS test-case use of it in the syntax-highlighting section
+    # PAGES_ALL includes compiled indexes and already excludes the Markdown documentation under static/
+    # Skip annotations and mirrors. Keep the existing exceptions, including lorem-code’s deliberate error spans.
+    λ(){ printf '%s\n' "$PAGES_ALL" | gfv -e '_site/metadata/annotation/' -e '_site/doc/www/' | \
+             gfv --line-regexp -e '_site/lorem-code' -e '_site/ab-test' | \
+             parallel --jobs "$N" --max-args=500 "grep --color=always -F --with-filename -- '<span class=\"er\">'"; }
     wrap λ "Broken code in Markdown."
 
     λ(){ find ./ -type f -name "*.md" | gfv -e '/lorem-inline' -e '/subscript' | parallel --jobs "$N" --max-args=500 "gf --with-filename -e '<span class=\"supsub\">' -e 'class=\"subsup\"><sup>' --"; }
