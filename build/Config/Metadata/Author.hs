@@ -2155,6 +2155,8 @@ canonicals = setLike
   , ("F. Gonzalez-Lima", "Francisco Gonzalez-Lima")
   , ("J. Bunge", "John Bunge")
   , ("A. Taji", "Acram Taji")
+  , ("Sven van der Lee", "Sven J. van der Lee")
+  , ("S. J. van der Lee", "Sven J. van der Lee")
   , ("R. L. Williams", "Robert L. Williams") -- deliberately not in `canonicalsWithInitials`: "R. Williams"/"Robert Williams" are too broad
   ]
 
@@ -6099,6 +6101,9 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("John B. Whitfield", "https://scholar.google.com/citations?user=cyD6mToAAAAJ")
     , ("Irene Mateo Leach", "https://www.rug.nl/staff/i.v.mateo.leach/")
     , ("Sayan Ghosh#NLP", "https://sgdgp.github.io/")
+    , ("Antti-Pekka Sarin", "https://www.sciencedirect.com/author/37117860200/antti-pekka-sarin")
+    , ("Sven J. van der Lee", "https://www.amsterdamumc.org/en/research/researchers/sven-van-der-lee")
+    , ("Patrick Esser", "https://latent.space/wiki/patrick-esser/")
     ]
 
 -- Config tests: none, tested via `authorLinkDB` as a whole
