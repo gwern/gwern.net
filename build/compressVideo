@@ -160,7 +160,29 @@ fi
 
 for ARG in "$@"; do
     INPUT="$(path2File "$ARG")"
+    IMPLICIT=1
     TMP=""
+
+# Preflight, before any file is modified (as in compressJPG/PNG/GIF/PDF): every named file must exist, be named '.mp4',
+# & hold MP4 data; both the name & the content must agree. With explicit arguments any failure is fatal & nothing is
+# changed; files merely found by extension (no arguments) are skipped with a warning.
+BAD=0; KEEP=()
+for ARG in "$@"; do
+    INPUT="$(path2File "$ARG")"; PROBLEM=""
+    if [ ! -f "$INPUT" ]; then PROBLEM="no such file"
+    elif [[ ! "${INPUT,,}" =~ \.mp4$ ]]; then PROBLEM="not named '.mp4' (other containers require manual conversion, to avoid URL changes)"
+    else
+        FORMAT="$(ffprobe -v error -show_entries format=format_name -of default=noprint_wrappers=1:nokey=1 "$INPUT" 2>/dev/null || true)"
+        if [[ "$FORMAT" != *mp4* ]]; then PROBLEM="not MP4 data (ffprobe reports: ${FORMAT:-unreadable})"; fi
+    fi
+    if [[ -z "$PROBLEM" ]]; then KEEP+=("$ARG")
+    elif (( ${IMPLICIT:-0} )); then red "Warning: compressVideo: skipping $INPUT: $PROBLEM." >&2
+    else red "Error: compressVideo: '$INPUT': $PROBLEM." >&2; BAD=1
+    fi
+done
+if (( BAD )); then red "No files changed." >&2; exit 1; fi
+if (( ${#KEEP[@]} == 0 )); then exit 0; fi # (implicit mode, & nothing here was valid)
+set -- "${KEEP[@]}"
 
     if [ ! -f "$INPUT" ]; then
         red "File does not exist: $INPUT" >&2
