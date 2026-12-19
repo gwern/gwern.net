@@ -1013,6 +1013,8 @@ canonicals = setLike
   , ("Deepseek r1", "DeepSeek-R1")
   , ("DeepSeek r1", "DeepSeek-R1")
   , ("johnswentworth", "John Wentworth")
+  , ("John S. Wentworth", "John Wentworth")
+  , ("john s wentworth", "John Wentworth")
   , ("davidshor", "David Shor")
   , ("Roland G. Fryer Junior", "Roland G. Fryer")
   , ("Roland G. Fryer, Junior", "Roland G. Fryer")
@@ -2204,6 +2206,7 @@ authorLink :: [(T.Text, T.Text)]
 authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we put the WP link first for easier reading/editing, but all WP entries are overridden by by an entry below:
    setLike [ ("George Washington#SS", "https://en.wikipedia.org/wiki/SS_George_Washington")
     , ("Alexey Guzey","https://guzey.com/")
+    , ("John Wentworth", "https://www.lesswrong.com/users/johnswentworth")
     , ("Susan B. Olson", "https://www.ohsu.edu/people/susan-b-olson-phd") -- OHSU cytogeneticist (Ma et al 2017); Wikipedia redirects "Susan Olson" to the actress Susan Olsen
     , ("Carl Shulman","https://timelines.issarice.com/wiki/Timeline_of_Carl_Shulman_publications#Full_timeline")
     , ("I. Richard Savage","https://projecteuclid.org/journals/statistical-science/volume-14/issue-1/A-conversation-with-I-Richard-Savage-with-the-assistance-of/10.1214/ss/1009211808.full")

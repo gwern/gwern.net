@@ -25,6 +25,7 @@ stringReplace = setLike [("  ", " ")
 titleRewrites :: [(T.Text,T.Text)]
 titleRewrites = isUniqueKeys [
                   ("([0-9]|[0-9] BC|[0-9] AD) +[–-] +([0-9])", "\\1–\\2") -- ranges: "(1923 – 2012)"; must precede the next rule
+                , (" +\\(([A-Z][A-Za-z&.]* )*Working Paper( Series)?,?( No\\.?| #)? *[0-9][0-9.–-]*\\)$", "") -- series suffix: "The Economics of Scale-Up (NBER Working Paper 23925)"
                 , ("[ \160]+[–—-][ \160]+", "—") -- "Title – Site", "Title - Subtitle"
                 , ("[ \160]+: +", ": ")   -- "The Creative Process : A Symposium"
                 , (" +([,;]) +", "\\1 ")
@@ -58,6 +59,8 @@ titleRewriteTestCases = setLike [
   , ("A surge of <em>p</em> -values between 0.041 and 0.049 in recent decades", "A surge of <em>p</em>-values between 0.041 and 0.049 in recent decades")
   , ("A surge of p -values between 0.041 and 0.049", "A surge of p-values between 0.041 and 0.049")
   , ("Estimating <i>R</i><sub>0</sub> -based thresholds", "Estimating <i>R</i><sub>0</sub>-based thresholds")
+  , ("The Economics of Scale-Up (NBER Working Paper 23925)", "The Economics of Scale-Up")
+  , ("School Starting Age and Mental Health (CEPA Working Paper No. 15–08)", "School Starting Age and Mental Health")
   -- misdecoded UTF-8:
   , ("schedules in childrenâ€™s categorization", "schedules in children’s categorization")
   , ("ä¹± -Ran", "乱 -Ran")
@@ -65,6 +68,7 @@ titleRewriteTestCases = setLike [
   -- must not change:
   , ("Café Müller: £5–10, 2×2, Ægypt", "Café Müller: £5–10, 2×2, Ægypt")
   , ("夏への扉", "夏への扉")
+  , ("Inefficiencies in Economics Working Papers (2021)", "Inefficiencies in Economics Working Papers (2021)")
   , ("Why `ls -l` is slow: p -adic numbers", "Why `ls -l` is slow: p -adic numbers")
   , ("Chess annotation symbols § ?! (Dubious move)", "Chess annotation symbols § ?! (Dubious move)")
   , ("02003-??? (? years): DNA Emulation", "02003-??? (? years): DNA Emulation")

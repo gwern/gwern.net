@@ -1491,7 +1491,7 @@ htmlRewriteRegexpAfter = [
       , ("‘’", "")
       , ("“”", "") -- never valid
       ]
-    -- `1/2` → `1⁄2` (FRACTION SLASH), & fraction words (45 rules)
+    -- `1/2` → `1⁄2` (FRACTION SLASH), & fraction words (48 rules)
     fractions :: [(T.Text, T.Text)]
     fractions =
       [ ("1/3-approximation", "1⁄3-approximation")
@@ -1535,7 +1535,11 @@ htmlRewriteRegexpAfter = [
       , ("(2/7)", "(2⁄7)")
       , ("(28/31)", "(28⁄31)")
       , ("(9/10)", "(9⁄10)")
-      , (" one tenth ", " 1⁄10<sup>th</sup>")
+      , (" one tenth ", " 1⁄10<sup>th</sup> ")
+      -- (longer than, so applied before, the `numberWords` rule for " five " etc., which made "5 sixths")
+      , (" five sixths ", " 5⁄6<sup>ths</sup> ")
+      , (" four fifths ", " 4⁄5<sup>ths</sup> ")
+      , (" three fifths ", " 3⁄5<sup>ths</sup> ")
       , (" two thirds ", " 2⁄3<sup>rds</sup> ")
       , ("one-third", "1⁄3<sup>rd</sup>")
       , ("one-quarter", "1⁄4<sup>th</sup>")
