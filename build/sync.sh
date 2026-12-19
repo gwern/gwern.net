@@ -266,12 +266,13 @@ else
     ## anyway
     cd ../../
 
-  if [ "$SLOW" ]; then # run *after* recompiling 'checkMetadata' to ensure that we have the latest config (ie. blacklists, overrides, new rules etc.) for the lints
+    # Run *after* recompiling 'checkMetadata' to ensure that we have the latest config (ie. blacklists, overrides, new rules etc.) for the lints.
+    # Takes <30s, so every sync runs it (even `--fast`), & waits for it: it also cleans auto.gtx, which the steps below read.
     bold "Checking metadata…"
-    pkill checkMetadata || true
-    rm ~/METADATA.txt &> /dev/null || true
-    TMP_CHECK=$(mktemp /tmp/"XXXXX.txt"); checkMetadata >> "$TMP_CHECK" 2>&1 && mv "$TMP_CHECK" ~/METADATA.txt || true &
+    λ(){ checkMetadata || echo "checkMetadata: exited with an error (status $?), so any later checks did not run."; }
+    wrap λ "GTX metadata errors (checkMetadata)"
 
+  if [ "$SLOW" ]; then
     # duplicates a later check but if we have a fatal link error, we'd rather find out now rather than 30 minutes later while generating annotations:
     λ(){ gf -e 'href=""' -e 'href="!W"></a>' -e "href='!W'></a>" -- ./metadata/*.gtx || true; }
     wrap λ "Malformed empty link in annotations?"
