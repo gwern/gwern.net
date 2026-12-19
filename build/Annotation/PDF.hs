@@ -8,7 +8,7 @@ import Data.Char (isDigit)
 import Data.Aeson (eitherDecode, FromJSON)
 import Data.FileStore.Utils (runShellCommand)
 import GHC.Generics (Generic)
-import qualified Data.ByteString.Lazy as BL (length, concat)
+import qualified Data.ByteString.Lazy as BL (length, concat, ByteString)
 import qualified Data.Text as T (pack, length, null, Text, replace, isInfixOf, toLower, words, map, any, all)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
@@ -76,9 +76,13 @@ newtype Crossref = Crossref { message :: Message } deriving (Show,Generic)
 instance FromJSON Crossref
 newtype Message = Message { abstract :: Maybe T.Text } deriving (Show,Generic)
 instance FromJSON Message
+-- The raw JSON for a DOI, or else an error message (eg. "Resource not found."). Also used by `Annotation.Biorxiv`.
+crossrefDownload :: T.Text -> IO BL.ByteString
+crossrefDownload doi = do (_,_,bs) <- runShell "curl" ["--location", "--silent", "https://api.crossref.org/works/" <> doi, "--user-agent", "gwern+crossrefscraping@gwern.net"]
+                          return bs
 doi2Abstract :: Metadata -> T.Text -> IO (Maybe T.Text)
 doi2Abstract md doi = if T.length doi < 7 then return Nothing
-                   else do (_,_,bs) <- runShell "curl" ["--location", "--silent", "https://api.crossref.org/works/" <> doi, "--user-agent", "gwern+crossrefscraping@gwern.net"]
+                   else do bs <- crossrefDownload doi
                            if bs=="Resource not found." then return Nothing
                            else let j = eitherDecode bs :: Either String Crossref
                                 in case j of -- start unwrapping...

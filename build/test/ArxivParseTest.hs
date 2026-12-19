@@ -6,7 +6,6 @@
 module Main (main) where
 
 import Control.Monad (forM_, unless)
-import Data.List (intercalate)
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
 import qualified Data.Text as T
@@ -14,7 +13,7 @@ import qualified Data.Text.Encoding as TE
 import Text.HTML.TagSoup (Tag(..), isTagCloseName, isTagOpenName, parseTags, renderTags)
 
 import Annotation.Arxiv (arxivEntry, arxivEntryFromAbstractPage, arxivFields)
-import Annotation.Biorxiv (biorxivFields)
+import Annotation.Biorxiv (biorxivDOI, biorxivFields)
 import Utils (outputText)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
@@ -86,19 +85,20 @@ main = do
   equal "abstract page: a missing mandatory field is a failure" Nothing
         (arxivFields <$> arxivEntryFromAbstractPage (abstractPage ["Vaswani, Ashish"] "Attention Is All You Need" "" "" "An abstract."))
 
-  -- 3. BioRxiv/medRxiv `<meta>` tags, against the previous `String` extraction
-  let biorxivPages = [ biorxivPage t date d as citation dc | t <- ["A genome-wide study &amp; more", "Ünïcödé — title", ""], date <- ["2019-11-28", ""], d <- ["10.1101/2019.12.11.123456", ""]
-                                                           , as <- [["Jane Q. Doe", "José Ñandú"], ["Solo Author", ""], []]
-                                                           , citation <- ["<h3>ABSTRACT</h3>\n<p>The vast majority of mutations&hellip; \8220singletons\8221 &lt; 1%.</p>", ""]
-                                                           , dc <- ["A plain description, with x &gt; y.", ""] ]
-  forM_ biorxivPages $ \page ->
-    equal ("BioRxiv fields, against the String reference, of:\n" ++ T.unpack page) (referenceBiorxiv page) (biorxivFields (filter (isTagOpenName "meta") (parseTags page)))
-  equal "BioRxiv: plain fields; the citation abstract is preferred"
-        ("A genome-wide study & more", "2019-11-28", "10.1101/2019.12.11.123456", "Jane Q. Doe, José Ñandú", "<p>Cited.</p>", "<p>Cited.</p>")
-        (biorxivFields (filter (isTagOpenName "meta") (parseTags (biorxivPage "A genome-wide study &amp; more" "2019-11-28" "10.1101/2019.12.11.123456" ["Jane Q. Doe", "José Ñandú"] "<p>Cited.</p>" "Described."))))
-  equal "BioRxiv: without a citation abstract, the description is used"
-        ("T", "2019-11-28", "", "Solo Author", "", "Described.")
-        (biorxivFields (filter (isTagOpenName "meta") (parseTags (biorxivPage "T" "2019-11-28" "" ["Solo Author", ""] "" "Described."))))
+  -- 3. BioRxiv/medRxiv: the DOI of a URL, & the fields of a Crossref response
+  forM_ [ ("https://www.biorxiv.org/content/10.64898/2026.11.30.770408v1.full", Just "10.64898/2026.11.30.770408")
+        , ("https://www.medrxiv.org/content/10.1101/2020.05.18.20100685.full#23andme", Just "10.1101/2020.05.18.20100685")
+        , ("https://www.biorxiv.org/content/10.1101/013896.full", Just "10.1101/013896")
+        , ("https://www.biorxiv.org/content/10.1101/013896", Just "10.1101/013896")
+        , ("https://www.biorxiv.org/content/10.1101/2021.11.26.470088v2.full.pdf", Nothing)
+        , ("https://www.biorxiv.org/content/biorxiv/suppl/2020/01/01/123456.DC1/123456-1.xlsx", Nothing) ] $ \(url, doi) ->
+    equal ("BioRxiv DOI of " ++ T.unpack url) doi (biorxivDOI url)
+  equal "BioRxiv: Crossref response"
+        (Right ("<i>De novo</i> variants", "2026-12-01", "George A. Schaible, Gitta Szabó, Million Veteran Program"
+               , "<jats:p>Of <jats:italic>Candidatus</jats:italic> Thiovulum (<jats:italic>p</jats:italic>=3×10<jats:sup>−25</jats:sup>) cells [formula].</jats:p> <jats:sec> <jats:p><jats:bold>Summary line</jats:bold>: It swims.</jats:p> </jats:sec>"))
+        (biorxivFields $ crossrefResponse "<jats:title>A\\n <jats:sc>bstract</jats:sc>\\n </jats:title>\\n  <jats:p>\\n  Of\\n  <jats:italic>Candidatus</jats:italic>\\n  Thiovulum (\\n  <jats:italic>p</jats:italic>=3×10\\n  <jats:sup>−25</jats:sup>\\n  ) cells <jats:inline-formula> <jats:inline-graphic/> </jats:inline-formula>\\n .\\n </jats:p>\\n <jats:sec>\\n <jats:title>Summary line</jats:title>\\n <jats:p>It <jats:ext-link xlink:href=\\\"https://example.com\\\">swims</jats:ext-link>.</jats:p>\\n </jats:sec>\\n <jats:title>Graphical Abstract</jats:title> <jats:p> <jats:fig id=\\\"f\\\"> <jats:graphic/> </jats:fig> </jats:p>")
+  forM_ ["", "Resource not found.", "error code: 1015", "{\"status\":\"ok\",\"message\":{}}"] $ \bad ->
+    unless (either (const True) (const False) (biorxivFields (BL.fromStrict (TE.encodeUtf8 bad)))) $ error ("FAIL: BioRxiv: accepted the error response " ++ show bad)
 
   -- 4. the decoder which every scraper's subprocess output goes through: as the old `T.pack . U.toString` on valid UTF-8
   --    (including a multi-byte character & NUL); malformed bytes are replaced, never fatal
@@ -111,38 +111,11 @@ main = do
     unless (T.any (== '\xFFFD') decoded && T.all (\c -> c == '\xFFFD' || c < '\x80') decoded) $
       error ("FAIL: malformed bytes " ++ show malformed ++ " decoded to " ++ show decoded)
 
--- A BioRxiv page's head: every `<meta>` has ≥2 attributes (the extraction reads the 2nd, & for the citation abstract the 3rd).
-biorxivPage :: T.Text -> T.Text -> T.Text -> [T.Text] -> T.Text -> T.Text -> T.Text
-biorxivPage title date doi authors citation description = T.unlines $
-  [ "<!DOCTYPE html><html><head>"
-  , "<meta charset=\"utf-8\" content=\"text/html\" />"
-  , "<meta name=\"DC.Title\" content=\"" <> title <> "\" />"
-  , "<meta name=\"DC.Date\" content=\"" <> date <> "\" />"
-  , "<meta name=\"citation_doi\" content=\"" <> doi <> "\" />" ] ++
-  [ "<meta name=\"DC.Contributor\" content=\"" <> a <> "\" />" | a <- authors ] ++
-  [ "<meta name=\"citation_abstract\" lang=\"en\" content=\"" <> T.replace "<" "&lt;" (T.replace ">" "&gt;" citation) <> "\" />" | not (T.null citation) ] ++
-  [ "<meta name=\"DC.Description\" content=\"" <> description <> "\" />"
-  , "<title>" <> title <> "</title></head><body><p>text</p></body></html>" ]
-
-referenceBiorxiv :: T.Text -> (T.Text, T.Text, T.Text, T.Text, T.Text, T.Text)
-referenceBiorxiv page =
-  let metas = filter (isTagOpenName "meta") (parseTags (T.unpack page))
-      title = T.pack $ concat $ parseMetadataTagsoup "DC.Title" metas
-      date = T.pack $ concat $ parseMetadataTagsoup "DC.Date" metas
-      doi = T.pack $ concat $ parseMetadataTagsoup "citation_doi" metas
-      author = T.pack $ intercalate ", " $ filter (/="") $ parseMetadataTagsoup "DC.Contributor" metas
-      abstractRaw = concat $ parseMetadataTagsoupSecond "citation_abstract" metas
-      abstractRaw' = if not (null abstractRaw) then abstractRaw else concat $ parseMetadataTagsoup "DC.Description" metas
-  in (title, date, doi, author, T.pack abstractRaw, T.pack abstractRaw')
-  where
-    parseMetadataTagsoup, parseMetadataTagsoupSecond :: String -> [Tag String] -> [String]
-    parseMetadataTagsoup key = map (safeKeyList key)
-    parseMetadataTagsoupSecond key = map (safeKeyList2 key)
-    safeKeyList :: String -> Tag String -> String
-    safeKeyList key' (TagOpen _ (a:b)) = if snd a == key' then snd $ head b else ""
-    safeKeyList key' x = error $ "safeKeyList: " ++ show x ++ " : " ++ show key'
-    safeKeyList2 key'' (TagOpen _ (a:b)) =  if snd a == key'' then snd $ b!!1 else ""
-    safeKeyList2 key'' x = error $ "safeKeyList2: " ++ show x ++ " : " ++ show key''
+crossrefResponse :: T.Text -> BL.ByteString
+crossrefResponse abstract = BL.fromStrict $ TE.encodeUtf8 $
+  "{\"status\":\"ok\",\"message\":{\"title\":[\"<i>De novo</i>\\n   variants\"],\"posted\":{\"date-parts\":[[2026,12,1]]}," <>
+  "\"author\":[{\"given\":\"George A.\",\"family\":\"Schaible\",\"sequence\":\"first\"},{\"given\":\"Gitta\",\"family\":\"Szabó\"},{\"name\":\"Million Veteran Program\"}]," <>
+  "\"abstract\":\"" <> abstract <> "\"}}"
 
 -- The previous implementation, on `String` tags.
 referenceAPI :: T.Text -> Fields
