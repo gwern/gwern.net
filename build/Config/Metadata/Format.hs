@@ -180,6 +180,9 @@ filterMetaBadWholes = setLike ["Linux", "2001", "2014", "Copyright", "Preview", 
 -- tests: unique-all
 htmlRewriteTestCases :: [(T.Text, T.Text)]
 htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 8 → 256 GPUs")
+                                , ("given as a once-weekly injection", "given as a once-weekly injection")
+                                , ("often a euphemism for it", "often a euphemism for it")
+                                , ("such a oncology ward is a open area with a ion source, a element, and a axis", "such an oncology ward is an open area with an ion source, an element, and an axis")
                                 , ("the model of 2019-02-11 was retrained", "the model of 2019-02-11 was retrained")
                                 , ("released on 2019-02-11.", "released on 2019-02-11.")
                                 , ("with a CI of 0.10-0.28.", "with a CI of 0.10–0.28.")
@@ -515,8 +518,9 @@ htmlRewriteRegexpAfter = [
          -- & only after a letter or closing punctuation, never '$' or ',': '$1,000,000.' is not a citation.)
          , ("([a-z)”’\"'?!;:>]|\\])([0-9]{1,3}(,[0-9]{1,3})+)\\.", "\\1<sup>\\2</sup>.") -- '2,3,4.' 
          , ("([0-9]) x ([0-9]+)\\(([0-9−-]+)\\)", "\\1 × \\2<sup>\\3</sup>") -- '~2.5 x 10(13)' → '~2.5 × 10<sup>13</sup>'
-         -- common spelling error, 'a' → 'an':
-         , (" a ([aeio][a-z]+)", " an \\1")
+         -- common spelling error, 'a' → 'an'; but not before a 'w'/'y' sound: 'a once-weekly', 'a one-time', 'a euphemism', 'a ewe':
+         -- (spelled out, as there is no lookahead; a 2nd rule to undo it would loop, because the rules are run to a fixed point)
+         , (" a ([ai][a-z]+|e[a-tvx-z][a-z]*|o[a-mo-z][a-z]*|on[abdf-z][a-z]*|onc[a-df-z][a-z]*)", " an \\1")
          -- - comma-separate at thousands for consistency:
          -- skip thousands, since clobbers citations like 'Herring 2009' (which turns into 'Herring 2,009')
          -- (each rule matches an exact number of digit-groups, so no rule can half-format a number which belongs to a longer rule)
