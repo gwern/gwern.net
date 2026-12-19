@@ -1708,6 +1708,16 @@ cleanClasses () {
     # Testing complete.
   fi
 
+    ## The generated CSS/JS is normally rebuilt by the static/ pre-commit hook, which may not be installed or may have been bypassed. `?v=` mtimes are ignored.
+    ## Rebuild in a scratch copy & compare (fonts, icons & inlined images are not rebuilt, so are not checked):
+    λ(){ ( TMP="$(mktemp --directory)" && trap 'rm --recursive --force -- "$TMP"' EXIT || exit 1
+           mkdir "$TMP/build" && cp ./static/build/*.php "$TMP/build/" && cp --recursive ./static/css ./static/js ./static/template "$TMP/" || exit 1
+           for SCRIPT in build_mode_css build_unified_assets; do php "$TMP/build/$SCRIPT.php" > /dev/null || echo "$SCRIPT.php failed"; done
+           for DIR in css js; do diff --recursive --brief "./static/$DIR" "$TMP/$DIR"; done
+           for CSS in head style; do
+               cmp <(sed -e 's/?v=[0-9]*//g' "./static/css/$CSS-VERSIONED.css") <(sed -e 's/?v=[0-9]*//g' "$TMP/css/$CSS-GENERATED.css"); done ); }
+    wrap λ "Generated CSS/JS is stale? (Run 'static/build/pre-commit.hook.php --force' & commit.)"
+
     # Sync:
     set -e
     python3 ./static/build/site_access.py check-build

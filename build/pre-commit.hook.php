@@ -7,12 +7,27 @@ require_once(__DIR__ . '/build_variables.php');
 $force = @$argv[1] == "--force";
 
 
+## Abort if this is a partial commit (`git commit -- PATHS`) which would require
+## rebuilding assets. Git runs the hook for those on a temporary index, named
+## `next-index-$PID.lock`: our `git add` would reach the commit, but not the real
+## index, leaving the *old* assets staged, to be reverted to by the next commit.
+function refuse_partial_commit() {
+	if (str_starts_with(basename((string) getenv('GIT_INDEX_FILE')), 'next-index-')) {
+		fwrite(STDERR, "ERROR: cannot rebuild assets during a partial commit (`git commit -- PATHS`); nothing was committed.\n"
+					 . "Instead, stage the files & commit the index: `git add PATHS && git commit`.\n");
+		exit(1);
+	}
+}
+
+
 ## Process given source files, if updated, with the given script file.
 function process_source_files($source_file_paths, $script_file_name) {
 	global $force, $build_dir, $updated_files;
 
 	$file_paths_string = implode(" ", $source_file_paths);
 	if ($force || (`git diff-index --cached HEAD -- {$file_paths_string} {$build_dir}/{$script_file_name}`)) {
+		refuse_partial_commit();
+
 		require_once("{$build_dir}/{$script_file_name}");
 
 		## Add updated files and clear updated files array.
