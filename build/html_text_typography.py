@@ -29,13 +29,13 @@ LITERAL_ELEMENTS = frozenset("script style title textarea pre code xmp iframe no
 LITERAL_CLASSES = frozenset(("fraction", "separator-inline", "math", "MathJax", "mjx-chtml"))
 FRACTION = re.compile(r"\b([0-9]{1,4})⁄([0-9]{1,4})\b")
 # Cheap necessary substrings for prose_markup; keep in sync with its rules.
-PROSE_MARKERS = re.compile(r"1st|2nd|3rd|4th|20th|kg/m|g/cm|𝛽|[Bb]est-|_[nXr]_|\([nN] = |[Dd]e[\s-][nN]ovo|[Ii]n[\s-](?:[Ss]itu|[Vv]ivo|[Vv]itro|[Ss]ilico)|n-dimensional|PCSK9")
+PROSE_MARKERS = re.compile(r"1st|2nd|3rd|4th|20th|kg/m|g/cm|𝛽|[Bb]est-|_[nXr]_|\([nN] = |[Dd]e[\s-][nN]ovo|[Ee]x[\s-][Vv]ivo|[Ii]n[\s-](?:[Ss]itu|[Vv]ivo|[Vv]itro|[Ss]ilico|[Uu]tero)|n-dimensional|PCSK9")
 ORDINAL = re.compile(r"(?<![\w/])([1-4]|20|21)(st|nd|rd|th)(?!\w)")
 ORDINAL_SUFFIXES = {"1": "st", "2": "nd", "3": "rd", "4": "th", "20": "th", "21": "st"}
 BEST_OF_N = re.compile(r"(?<![\w/])([Bb]est)-[Oo]f-[nN](?!\w)")
 VARIABLE = re.compile(r"(?<!\w)(?:_n_s|_X_s|_r_s|_n_th)(?!\w)")
 # Latin phrases not yet naturalized in English (unlike "ad hoc", "post hoc", or "et al"); documented in </style-guide>.
-LATIN = re.compile(r"(?<![\w/-])(?:[Dd]e[\s-][Nn]ovo|[Ii]n[\s-](?:[Ss]itu|[Vv]ivo|[Vv]itro|[Ss]ilico))(?!\w)")
+LATIN = re.compile(r"(?<![\w/-])(?:[Dd]e[\s-][Nn]ovo|[Ee]x[\s-][Vv]ivo|[Ii]n[\s-](?:[Ss]itu|[Vv]ivo|[Vv]itro|[Ss]ilico|[Uu]tero))(?!\w)")
 GENE = re.compile(r"(?<![\w/])PCSK9(?!\w)")
 DIMENSION = re.compile(r"(?<![\w/])n-dimensional(?!\w)")
 UNITS = re.compile(r"(?<![\w/])(?:kg/m\(2\)|g/cm2)(?!\w)")
