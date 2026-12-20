@@ -218,7 +218,7 @@ run_rewrite() {
 set -o pipefail
 
 # Blacklist temporary files and the rule lists that would rewrite themselves.
-EXCLUDE=( -e '.#' -e 'static/js/tablesorter.js' -e 'Config/Metadata/Format.hs' -e 'Config/Metadata/Sitewide.hs' ) # (the rule lists must not be rewritten by their own rules)
+EXCLUDE=( -e '.#' -e 'static/js/tablesorter.js' -e 'Config/Metadata/Format.hs' -e 'Config/Metadata/Sitewide.hs' -e 'Metadata/URLCruft.hs' ) # (the rule lists must not be rewritten by their own rules)
 EXCLUDE_SEARCH=("${EXCLUDE[@]}" -e 'auto.hs' -e 'metadata/annotation/' -e 'backlink/')
 EXCLUDE_SEARCH_AND_REPLACE=("${EXCLUDE[@]}" -e 'Config/LinkArchive.hs' -e 'Config/Metadata/Author.hs' -e 'Config/Metadata/Title.hs' -e 'Typography.hs' -e 'Metadata/Format.hs' -e 'include/inlined-head.html' -e 'include/inlined-standalone.html' -e 'static/build/test/' -e 'static/build/sitewide-rewrites.hs' -e 'Metadata/TagEdit.hs') # -e 'static/includes/' -e 'Utils.hs'
 

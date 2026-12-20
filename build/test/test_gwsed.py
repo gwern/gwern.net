@@ -123,6 +123,10 @@ def test_sitewide():
         (build / "test").mkdir()
         excluded = build / "test/rules.md"
         excluded.write_bytes(b"alpha")
+        # Sync's literal URL cleanups must leave the tracking fixtures intact.
+        tracking = build / "Metadata/URLCruft.hs"
+        tracking.parent.mkdir()
+        tracking.write_bytes(b"alpha")
         rules = b"alpha\tbeta\nbeta\tomega\n.*\tliteral\nab\tx\n"
         (home / "rules").write_bytes(rules)
         mock = home / "runghc"
@@ -152,7 +156,7 @@ def test_sitewide():
         assert article.read_bytes() == b"omega omega literal"
         assert popup.read_bytes() == archive.read_bytes() == b"omega"
         assert large.read_bytes() == padding + b"omega\r\nliteral omega"
-        assert excluded.read_bytes() == b"alpha"
+        assert excluded.read_bytes() == tracking.read_bytes() == b"alpha"
         assert backup.read_bytes() == b"alpha beta"
         # Sync's literal groups can delete, cascade, and repeat a key.
         # archive.hs gets a second pass for EACH rule, including overlaps.
@@ -161,6 +165,7 @@ def test_sitewide():
         run("--batch", "xx", "x", "alpha", "beta", "--", "", "beta", "alpha", "alpha", "z", "!", "")
         assert backup.read_bytes() == b"alpha beta"
         assert popup.read_bytes() == b"z" and archive.read_bytes() == b"x"
+        assert tracking.read_bytes() == b"alpha"
         for args in [(), ("a",), ("", "a"), ("a", "aa"), ("a", "b\nc"), ("a", "b\tc")]:
             run("--batch", *args, ok=False)
         article.write_bytes(b"alpha")
