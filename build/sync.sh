@@ -2089,7 +2089,7 @@ cleanClasses () {
     λ(){ find . -type f -mtime +2 -name "*#*" -or -type f -name "temp[0-9]*"; }
     wrap λ "Stale temporary files?"
 
-    λ(){ find ./* -type d -empty; }
+    λ(){ find ./* -type d -empty -not -name '.aws' -not -name '.git' -not -name '.codex' -not -name '.agents'; } # mount points left by Codex's sandbox
     wrap λ "Unused or empty directories?"
 
     bold "Checking for HTML anomalies…"

@@ -203,6 +203,8 @@ class TextTypographyTest(unittest.TestCase):
             (" _n_s", " <em>n</em>s"), (" (n = ", " (<em>n</em> = "),
             (" (N = ", " (<em>n</em> = "), (" de novo ", " <em>de novo</em> "),
             (" De Novo ", " <em>De Novo</em> "), (". De novo ", ". <em>De novo</em> "),
+            (" in vitro,", " <em>in vitro</em>,"), (" In Vivo ", " <em>In Vivo</em> "), (" in\nsitu ", " <em>in\nsitu</em> "),
+            (" in-silico ", " <em>in-silico</em> "), (" in situations, ad hoc", " in situations, ad hoc"),
             ("_X_s", "<em>X</em>s"), (" _r_s", " <em>r</em>s"),
             ("_n_th", "<em>n</em>th"), (" n-dimensional", " <em>n</em>-dimensional"),
             ("kg/m(2)", "kg⧸m<sup>2</sup>"), ("g/cm2", "g⧸cm<sup>2</sup>"),

@@ -252,6 +252,7 @@ else
                         fi
                     else
                         rm "$STAGED"
+                        rmdir --ignore-fail-on-non-empty "./doc/www/$DOMAIN/" # if it was this domain's first snapshot
                         echo "Unsuccessful: $URL $HASH (bad snapshot: $SNAPSHOT_PROBLEMS)" 1>&2
                         exit 5
                     fi

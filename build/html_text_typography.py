@@ -29,12 +29,13 @@ LITERAL_ELEMENTS = frozenset("script style title textarea pre code xmp iframe no
 LITERAL_CLASSES = frozenset(("fraction", "separator-inline", "math", "MathJax", "mjx-chtml"))
 FRACTION = re.compile(r"\b([0-9]{1,4})⁄([0-9]{1,4})\b")
 # Cheap necessary substrings for prose_markup; keep in sync with its rules.
-PROSE_MARKERS = re.compile(r"1st|2nd|3rd|4th|20th|kg/m|g/cm|𝛽|[Bb]est-|_[nXr]_|\([nN] = |[Dd]e [nN]ovo|n-dimensional|PCSK9")
+PROSE_MARKERS = re.compile(r"1st|2nd|3rd|4th|20th|kg/m|g/cm|𝛽|[Bb]est-|_[nXr]_|\([nN] = |[Dd]e[\s-][nN]ovo|[Ii]n[\s-](?:[Ss]itu|[Vv]ivo|[Vv]itro|[Ss]ilico)|n-dimensional|PCSK9")
 ORDINAL = re.compile(r"(?<![\w/])([1-4]|20|21)(st|nd|rd|th)(?!\w)")
 ORDINAL_SUFFIXES = {"1": "st", "2": "nd", "3": "rd", "4": "th", "20": "th", "21": "st"}
 BEST_OF_N = re.compile(r"(?<![\w/])([Bb]est)-[Oo]f-[nN](?!\w)")
 VARIABLE = re.compile(r"(?<!\w)(?:_n_s|_X_s|_r_s|_n_th)(?!\w)")
-DE_NOVO = re.compile(r"(?<![\w/])(?:de novo|De Novo|De novo)(?!\w)")
+# Latin phrases not yet naturalized in English (unlike "ad hoc", "post hoc", or "et al"); documented in </style-guide>.
+LATIN = re.compile(r"(?<![\w/-])(?:[Dd]e[\s-][Nn]ovo|[Ii]n[\s-](?:[Ss]itu|[Vv]ivo|[Vv]itro|[Ss]ilico))(?!\w)")
 GENE = re.compile(r"(?<![\w/])PCSK9(?!\w)")
 DIMENSION = re.compile(r"(?<![\w/])n-dimensional(?!\w)")
 UNITS = re.compile(r"(?<![\w/])(?:kg/m\(2\)|g/cm2)(?!\w)")
@@ -85,7 +86,7 @@ def prose_markup(data, tags):
     data = BEST_OF_N.sub(r"\1-of-<em>n</em>", data)
     data = VARIABLE.sub(lambda match: "<em>" + match[0][1] + "</em>" + match[0][3:], data)
     data = re.sub(r"\([nN] = ", "(<em>n</em> = ", data)
-    data = DE_NOVO.sub(r"<em>\g<0></em>", data)
+    data = LATIN.sub(r"<em>\g<0></em>", data)
     data = DIMENSION.sub("<em>n</em>-dimensional", data)
     data = GENE.sub("<em>PCSK9</em>", data)
     return data.replace("𝛽", "<em>β</em>")
