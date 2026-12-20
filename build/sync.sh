@@ -2179,17 +2179,23 @@ cleanClasses () {
     wrap λ "PDFs with misencoded metadata (which would be scraped into annotations); fix with 'pdf-metadata-checker.py --fix'." &
 
     λ(){
-        LL="$(curl --silent https://ifconfig.me/ip)"
+        local LL
+        LL=$(curl --fail --silent https://ifconfig.me/ip) || LL=""
         export LL # some academic publishers inject spam, but not in an easy-to-grep way; I've noticed they sometimes insert the download IP, however, so we add that dynamically as a search string.
+        # GNU Parallel invokes the exported worker below.
+        # shellcheck disable=SC2317
         checkSpamHeader () {
             local HEADER
+            # An empty fixed-string grep pattern matches every page.
+            local -a ip_pattern=()
+            if [[ $LL =~ ^[0-9a-fA-F:.]+$ ]]; then ip_pattern=(-e "$LL"); fi
             # extract text from first page, where the junk usually is (some insert at the end, but those are less of an issue & harder to check):
             HEADER=$(pdftotext -f 1 -l 1 "$@" - 2> /dev/null | head -100 | \
                          gf -e 'INFORMATION TO USERS' -e 'Your use of the JSTOR archive indicates your acceptance of JSTOR' \
                                -e 'This PDF document was made available from www.rand.org as a public' -e 'A journal for the publication of original scientific research' \
                                -e 'This is a PDF file of an unedited manuscript that has been accepted for publication.' \
                                -e 'Additional services and information for ' -e 'Access to this document was granted through an Emerald subscription' \
-                               -e 'PLEASE SCROLL DOWN FOR ARTICLE' -e 'ZEW Discussion Papers' -e "$LL" -e 'eScholarship.org' \
+                               -e 'PLEASE SCROLL DOWN FOR ARTICLE' -e 'ZEW Discussion Papers' "${ip_pattern[@]}" -e 'eScholarship.org' \
                   -e 'Full Terms & Conditions of access and use can be found at' -e 'This paper is posted at DigitalCommons' -e 'This paper is included in the Proceedings of the' \
                   -e 'See discussions, stats, and author profiles for this publication at' \
                   -e 'This article appeared in a journal published by Elsevier. The attached' \

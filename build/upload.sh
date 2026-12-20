@@ -54,6 +54,8 @@ check_pdf() {
 # Transfers run in the background, in parallel; on any exit, wait for them all, report failures, and exit nonzero if any failed.
 # (We wait only on these PIDs, because a freshly-launched browser would block until closed.)
 TRANSFER_PIDS=(); TRANSFER_NAMES=(); STATUS=0
+# Invoked by the EXIT trap, including early exits from the upload loop.
+# shellcheck disable=SC2317
 finish() {
     local exit_status=$? i
     set +e

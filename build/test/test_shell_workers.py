@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test worker command lines in a temporary tree, with no remote access."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -86,6 +87,62 @@ class ShellWorkers(unittest.TestCase):
                 self.assertCountEqual(requests.read_text().splitlines(), batch)
             else:
                 self.assertFalse(requests.exists())
+
+    def test_wrap_dispatch(self):
+        helpers = (BUILD / "bash.sh").read_text()
+        wrap = re.search(r"^wrap \(\) \{.*?^\}", helpers, re.M | re.S)[0]
+        result = self.shell(wrap + r"""
+            red() { echo "$*"; }
+            report() { printf 'report %s <%s>\n' "$1" "$2"; }
+            λ() { echo first >> calls; echo message >&2; return 5; }
+            named() { echo named >> calls; return 3; }
+            wrap λ label --report report
+            wrap named other --report report
+            λ() { echo second >> calls; }
+            wrap λ quiet &
+            wait "$!"
+        """)
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stdout.splitlines(), ["report 5 <message>", "Begin: label", "message",
+                                                    "End: label", "report 3 <>"])
+        self.assertEqual((self.root / "calls").read_text().splitlines(), ["first", "named", "second"])
+
+    def test_pdf_headers(self):
+        label = SYNC.index('wrap λ "Remove academic-publisher wrapper')
+        worker = SYNC[SYNC.rindex("λ(){", 0, label):label]
+        doc = self.root / "doc"
+        doc.mkdir()
+        for name, text in [("clean", "An ordinary first page"), ("ip", "Downloaded by 192.0.2.1"),
+                           ("spam", "INFORMATION TO USERS")]:
+            (doc / (name + ".pdf")).write_text(text + "\n")
+        script = r"""
+            curl() { printf '%s' "$IP"; return "$STATUS"; }
+            gf() { grep -F "$@"; }
+            gfv() { grep -Fv "$@"; }
+            pdftotext() { cat "$5"; }
+            parallel() { while IFS= read -r path; do "$1" "$path"; done; }
+        """ + worker + "\nλ || exit 1"
+        for ip, status in [("", "0"), ("192.0.2.1", "1"), ("192.0.2.1", "0")]:
+            result = self.shell(script, IP=ip, STATUS=status)
+            self.assertEqual(result.returncode, 0, result)
+            expected = ["Header: ./doc/spam.pdf"]
+            if ip and status == "0":
+                expected.append("Header: ./doc/ip.pdf")
+            self.assertCountEqual(result.stdout.splitlines(), expected)
+
+    def test_upload_exit_handler(self):
+        handler = UPLOAD[UPLOAD.index("TRANSFER_PIDS=()"):UPLOAD.index("# Verify upload integrity")]
+        for status in [0, 19]:
+            result = self.shell(handler + r"""
+                red() { echo "$*"; }
+                (exit "$RESULT") &
+                TRANSFER_PIDS+=($!)
+                TRANSFER_NAMES+=("test file")
+                exit 0
+            """, RESULT=str(status))
+            self.assertEqual(result.returncode, status, result)
+            self.assertEqual(result.stdout.count("test file"), int(status != 0))
 
 
 if __name__ == "__main__":

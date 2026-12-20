@@ -50,7 +50,13 @@ wrap () {
     local -ir _wrap_start=$SECONDS
     local _wrap_output _wrap_status=0
 
-    _wrap_output=$("$1" 2>&1) || _wrap_status=$?
+    # sync.sh redefines λ for each check. A direct call lets ShellCheck
+    # follow each definition before the next one replaces it.
+    if [[ $1 == λ ]]; then
+        _wrap_output=$(λ 2>&1) || _wrap_status=$?
+    else
+        _wrap_output=$("$1" 2>&1) || _wrap_status=$?
+    fi
     # GNU parallel's warnings about a loaded machine are not findings ('Starting 11 processes took > 2 sec.'):
     if [[ $_wrap_output == *"parallel: Warning: "* ]]; then
         _wrap_output=$(printf '%s\n' "$_wrap_output" | grep -v -e '^parallel: Warning: Starting [0-9]* processes took' -e '^parallel: Warning: Consider adjusting -j') || true

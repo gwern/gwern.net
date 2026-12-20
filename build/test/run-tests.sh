@@ -90,6 +90,8 @@ if [ "$PYTHON" = 1 ]; then
     done
 fi
 
+# xargs launches a child Bash which calls this exported worker.
+# shellcheck disable=SC2317
 run_one () {
     local NAME DIR CMD T0 RC
     IFS=$'\t' read -r NAME DIR CMD <<< "$1"
