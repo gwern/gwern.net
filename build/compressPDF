@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# compressPdf: convenience script for running PDFs through `ocrmypdf`. PDFs are only modified if there is meaningful space savings or if the OCF seems suspiciously bad (in which case a contemporary tesseract run will be useful). Wiley download stamps are always deleted.
+# compressPdf: convenience script for running PDFs through `ocrmypdf`. PDFs are only modified if there is meaningful space savings or if the OCF seems suspiciously bad (in which case a contemporary tesseract run will be useful). Recognized publisher download stamps are removed even without size savings.
 #
 # Author: Gwern Branwen
 # Date: 2021-01-01
@@ -73,9 +73,15 @@ if [ "$1" != "$NORMALIZED" ]; then
     set -- "$NORMALIZED" "${@:2}"
 fi
 
-# 0.5. Delete Wiley's 'Downloaded from … on [date]' margin stamps, whether or not the PDF is then worth compressing (not fatal).
+# 0.5. Delete recognized publisher download stamps. Stop on a failed integrity check (exit 3).
+# Standalone read-only inventory: strip-pdf-stamp.py --check *.pdf
 if [[ -f "$SCRIPT_DIR/strip-pdf-stamp.py" ]]; then
-    STRIPPED=$(python3 -I "$SCRIPT_DIR/strip-pdf-stamp.py" "$1" 2>&1) || { echo "Warning: could not check for download stamps: $1: ${STRIPPED##*$'\n'}" >&2; STRIPPED=""; }
+    STRIPPED=$(python3 -I "$SCRIPT_DIR/strip-pdf-stamp.py" -- "$1" 2>&1) || {
+        STATUS=$?
+        if (( STATUS == 3 )); then echo "Error: refusing to compress: ${STRIPPED##*$'\n'}" >&2; exit 3; fi
+        echo "Warning: could not check for download stamps: $1: ${STRIPPED##*$'\n'}" >&2
+        STRIPPED=""
+    }
     if [[ -n $STRIPPED ]]; then echo "$STRIPPED"; fi
 fi
 
@@ -89,11 +95,19 @@ cp "$1" "$PDF"
 TMP=$(mktemp /tmp/XXXXXX-small.pdf)
 
 # Timeout scales with length: a flat 10 minutes silently failed on book-length scans (OCR runs ~1--5s/page/core).
-PAGES=$(pdfinfo "$PDF" 2> /dev/null | awk '/^Pages:/ { print $2 }')
+INFO=$(LC_ALL=C pdfinfo "$PDF" 2> /dev/null) || INFO=""
+PAGES=$(awk '/^Pages:/ { print $2; exit }' <<< "$INFO")
+# Ghostscript's PDF/A conversion drops non-printing link annotations and can fail
+# on tagged Oxford articles. Keep the original PDF structure when optimizing them.
+OUTPUT_TYPE=()
+if grep -Eq '^Creator:[[:space:]]+OUP[[:space:]]*$' <<< "$INFO" &&
+   grep -Eq '^Tagged:[[:space:]]+yes[[:space:]]*$' <<< "$INFO"; then
+    OUTPUT_TYPE=(--output-type pdf)
+fi
 if ! [[ "$PAGES" =~ ^[0-9]+$ ]] || (( PAGES < 1 )); then PAGES=1; fi
 TIMEOUT=$(( 600 + 10 * PAGES ))s
 STATUS=0
-nice -n 20 timeout "$TIMEOUT" ocrmypdf --skip-text --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || STATUS=$?
+nice -n 20 timeout "$TIMEOUT" ocrmypdf --skip-text "${OUTPUT_TYPE[@]}" --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || STATUS=$?
 if (( STATUS == 124 )); then echo "Warning: ocrmypdf timed out after $TIMEOUT on $1 ($PAGES pages); leaving it unchanged." >&2; exit 0; fi
 
 ORIGINAL=$(wc --bytes < "$PDF")
@@ -128,7 +142,7 @@ else
     if (( WORDS / PAGES < 50 )); then
         echo "Redoing OCR: $1 : $WORDS words / $PAGES pages = $((WORDS / PAGES)) per page"
         STATUS=0
-        nice -n 20 timeout "$TIMEOUT" ocrmypdf --redo-ocr --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || STATUS=$?
+        nice -n 20 timeout "$TIMEOUT" ocrmypdf --redo-ocr "${OUTPUT_TYPE[@]}" --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || STATUS=$?
         NEW_WORDS=$(count_words "$TMP")
         NEW_SIZE=$(wc --bytes < "$TMP")
         if (( STATUS == 0 && NEW_WORDS > WORDS && NEW_SIZE > 4096 && NEW_SIZE * 10 <= ORIGINAL * 11 )); then
