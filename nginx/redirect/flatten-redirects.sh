@@ -63,7 +63,7 @@ printf '%s\n' "${!targets[@]}" | sort -u > "$work/targets"
 
 # Reject nginx variables/captures and characters requiring nginx escaping.
 literal_url() {
-    [[ $1 != *'$'* && $1 != *'"'* && $1 != *'\'* && ! $1 =~ [[:space:][:cntrl:]] ]]
+    [[ $1 != *'$'* && $1 != *'"'* && $1 != *\\* && ! $1 =~ [[:space:][:cntrl:]] ]]
 }
 
 # curl resolves relative Location values through redirect_url. Do not use -L:

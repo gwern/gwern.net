@@ -288,7 +288,7 @@ _upload() {
               if [[ "$FILE" =~ ([a-zA-Z-]+)([0-9][0-9][0-9][0-9])\.pdf$ ]];
               then
                   SWAP="${BASH_REMATCH[2]}-${BASH_REMATCH[1]}.pdf"
-                  SWAP=$(echo "$SWAP" | tr 'A-Z' 'a-z') ## eg '1979-Svorny.pdf' → '1979-svorny.pdf'
+                  SWAP=${SWAP,,} ## eg '1979-Svorny.pdf' → '1979-svorny.pdf'
 
                   mv "$FILE" "$SWAP"
                   FILE="$SWAP"
@@ -401,10 +401,12 @@ _upload() {
                   echo "/$TARGET $URL"
 
                   # Check PNG and preview in browser only for small files
-                  $IS_SMALL_FILE && {
-                      [[ "$TARGET" =~ \.png$ ]] && png2JPGQualityCheck ~/wiki/"$TARGET"
+                  if $IS_SMALL_FILE; then
+                      if [[ "$TARGET" =~ \.png$ ]]; then png2JPGQualityCheck ~/wiki/"$TARGET" || true; fi
                       ("$BROWSER" "$URL" 2> /dev/null) &
-                  } || bold "File is too large to preview in browser ($(numfmt --to=iec-i --suffix=B "$FILESIZE")). Access directly at $URL"
+                  else
+                      bold "File is too large to preview in browser ($(numfmt --to=iec-i --suffix=B "$FILESIZE")). Access directly at $URL"
+                  fi
                   ) &
                   TRANSFER_PIDS+=($!); TRANSFER_NAMES+=("$TARGET")
 

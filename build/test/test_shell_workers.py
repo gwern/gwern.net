@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Test worker command lines in a temporary tree, with no remote access."""
+import json
 import os
 import re
 from pathlib import Path
@@ -143,6 +144,66 @@ class ShellWorkers(unittest.TestCase):
             """, RESULT=str(status))
             self.assertEqual(result.returncode, status, result)
             self.assertEqual(result.stdout.count("test file"), int(status != 0))
+
+    def sync_check(self, label):
+        end = SYNC.index('wrap λ "' + label)
+        return SYNC[SYNC.rindex('λ(){', 0, end):end] + "\nλ"
+
+    def test_stray_files(self):
+        folders = ["www", "newest", "newsletter"]
+        for folder in folders:
+            path = self.root / "doc" / folder
+            path.mkdir(parents=True)
+            for name in ("index.md", "abstract.md"):
+                (path / name).touch()
+        check = self.sync_check("Stray files in")
+        self.assertEqual(self.shell(check).stdout, "")
+        (self.root / "doc/www/odd name\\\\").touch()
+        result = self.shell(check)
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual(result.stdout.splitlines()[1:], ["./doc/www/odd name\\\\"])
+        for name in ["404.md", "2026.md", "1 bad.jpg", "a b.pdf", ".hidden.png"]:
+            (self.root / name).touch()
+        result = self.shell(self.sync_check("Files in root wiki"))
+        self.assertEqual(result.returncode, 0, result)
+        self.assertCountEqual(result.stdout.splitlines(), ["1 bad.jpg", "a b.pdf"])
+
+    def test_literal_backslashes(self):
+        redirects = (BUILD.parent / "nginx/redirect/flatten-redirects.sh").read_text()
+        literal = re.search(r"^literal_url\(\) \{.*?^\}", redirects, re.M | re.S)[0]
+        for url, status in [("/essay", 0), ("/bad\\path", 1), ("/bad$1", 1), ("/bad space", 1)]:
+            self.assertEqual(self.shell(literal + '\nliteral_url "$1"', url).returncode, status)
+        css = self.root / "static/css"
+        css.mkdir(parents=True)
+        (css / "example.css").write_text("a\\b\nc\\\\d\n")
+        result = self.shell("gf() { grep -F \"$@\"; }\n" + self.sync_check("Warning: stray backslashes"))
+        self.assertEqual(result.stdout, "c\\\\d\n")
+
+    def test_openreview_shapes(self):
+        self.stub("curl", "cat fixture.json")
+        self.stub("tidy", "cat")
+        for nested in [False, True]:
+            fields = {"title": "Title", "authors": ["A", "B"], "abstract": "Summary"}
+            if nested:
+                fields = {key: {"value": value} for key, value in fields.items()}
+            note = dict(content=fields, tmdate=0)
+            data = {"props": {"pageProps": {"forumNote": note}}}
+            (self.root / "fixture.json").write_text(json.dumps(data))
+            result = subprocess.run(["bash", BUILD / "openReviewAbstract.sh"], cwd=self.root,
+                                    env=self.env, text=True, capture_output=True, timeout=10, check=True)
+            self.assertEqual(result.stdout.splitlines()[:5], ["Title", "A, B", "1970-01-01", "", "Summary"])
+
+    def test_mp3_worker(self):
+        self.stub("mp3val", 'printf "%s" "$1" > "$HOME/received"; echo ERROR')
+        name = "song 'live' $1.mp3"
+        (self.root / name).touch()
+        result = self.shell(r"""
+            gf() { grep -F "$@"; }
+            export -f gf
+        """ + self.sync_check("Corrupted MP3"), SHELL="/bin/bash", PARALLEL="-j1")
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual((self.root / "received").read_text(), "./" + name)
+        self.assertIn("Corrupt file: ./" + name, result.stdout)
 
 
 if __name__ == "__main__":

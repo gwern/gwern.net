@@ -16,6 +16,8 @@
 
 # Login shells may already have loaded bash-completion via /etc/profile.d.
 if [[ $- == *i* && ! -v BASH_COMPLETION_VERSINFO && -r /usr/share/bash-completion/bash_completion ]]; then
+    # This optional system library is outside the source tree.
+    # shellcheck source=/dev/null
     source /usr/share/bash-completion/bash_completion || true
 fi
 
@@ -1453,8 +1455,11 @@ e () { local FILE ENCRYPTION TMP TITLE1 TITLE2 DECRYPTED; FILE=""
                if [[ "$FILE" =~ .*\.pdf ]]; then
                    ENCRYPTION=$(exiftool -q -q -Encryption "$FILE")
                    if [ "$ENCRYPTION" != "" ]; then
-                       DECRYPTED="$(mktemp /tmp/XXXXX.pdf)" # (not a fixed name like 'foo.pdf', which would overwrite a file of that name in the current directory)
-                       pdftk "$FILE" input_pw output "$DECRYPTED" && mv -- "$DECRYPTED" "$FILE" || rm --force -- "$DECRYPTED";
+                       DECRYPTED="$(mktemp /tmp/XXXXX.pdf)" || return 1 # (not a fixed name like 'foo.pdf', which would overwrite a file of that name in the current directory)
+                       # Keep the original for the checked rebuild below if this optional pass fails.
+                       if ! pdftk "$FILE" input_pw output "$DECRYPTED" || ! mv -- "$DECRYPTED" "$FILE"; then
+                           rm -f -- "$DECRYPTED"
+                       fi
                    fi;
                    # Sometimes PDFs are really weird and exiftool will claim to successfully write metadata to them
                    # and yet nothing will happen. I've found that if you pass them through pdftk first, they seem almost identical
@@ -1473,7 +1478,7 @@ e () { local FILE ENCRYPTION TMP TITLE1 TITLE2 DECRYPTED; FILE=""
                echo "$FILE"
                exiftool -m -overwrite_original "$FILE" "$@";
                # getting very tired of these hyphen junk in my titles...
-               TITLE1="$(exiftool -printFormat '$Title' -Title -- "$FILE")"
+               TITLE1="$(exiftool -s3 -Title -- "$FILE")"
                TITLE2="$(echo "$TITLE1" | sed -e 's/‐/-/g' -e 's/^ \+//g' -e 's/ \+$//g' -e 's/\.$//' | tr '_' ':')" # WARNING: tr mangles Unicode, but sed doesn't
                if [[ "$TITLE1" != "$TITLE2" ]]; then exiftool -overwrite_original -Title="$TITLE2" -- "$FILE"; fi
 

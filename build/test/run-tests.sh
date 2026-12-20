@@ -60,7 +60,7 @@ exe_bin  () { local B="${EXE_BIN_TEMPLATE//changeMetadata/$1}"; [ -x "$B" ] || B
 
 # 1 line per job: NAME <TAB> DIRECTORY <TAB> COMMAND
 JOBLIST="$LOGS/jobs.tsv"; : > "$JOBLIST"
-for SUITE in $(grep '^test-suite ' gwernnet.cabal | awk '{print $2}'); do
+while IFS= read -r SUITE; do
     BIN="$(test_bin "$SUITE")"
     if [ "$SUITE" = "thumbnail-anchor-fixture" ] || [ "$SUITE" = "blog-title-fixture" ]; then
         continue # the compiled half of a Python test, which is passed its path below
@@ -69,7 +69,7 @@ for SUITE in $(grep '^test-suite ' gwernnet.cabal | awk '{print $2}'); do
     else
         printf '%s\t%s\t%s\n' "$SUITE" "$STATIC" "$BIN" >> "$JOBLIST"
     fi
-done
+done < <(awk '/^test-suite / { print $2 }' gwernnet.cabal)
 if [ "$PYTHON" = 1 ]; then
     for T in "$STATIC"/build/test/*.py; do
         NAME="$(basename "$T" .py)"
@@ -103,6 +103,8 @@ export -f run_one; export LOGS; export PYTHONDONTWRITEBYTECODE=1 # no __pycache_
 : > "$LOGS/results.tsv"
 say "Running $(wc -l < "$JOBLIST") tests, $JOBS at a time…"
 dispatch=0
+# The child Bash expands its own job argument.
+# shellcheck disable=SC2016
 tr '\n' '\0' < "$JOBLIST" | xargs -0 -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} || dispatch=$?
 
 # A worker can die before writing its row. A partial list of passes is not a pass.

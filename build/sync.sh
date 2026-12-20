@@ -218,6 +218,8 @@ else
           # ranges for accented names. Only sed actual hits, preserving clean mtimes.
           ( set -o pipefail
             flock 7 || exit 1
+            # The child Bash receives two patterns followed by the selected files.
+            # shellcheck disable=SC2016
             rg --files --no-config --hidden --no-ignore --threads 8 -0 -g '*.md' -g '*.gtx' \
                 -g '!**/metadata/changeMetadata-backup-*/**' . |
                 xargs -0r bash -c 'grep -ElZ -e "$1" -e "$2" -- "${@:3}" || [[ $? == 1 ]]' bash \
@@ -652,7 +654,7 @@ else
           '[\xC2-\xDF][\x80-\xBF]|[\xE0-\xEF][\x80-\xBF]{2}|[\xF0-\xF4][\x80-\xBF]{3}' \
       | LC_ALL=C awk '!seen[$0]++' \
       | LC_ALL=C sort > ./metadata/unicode-all.txt
-    λ(){ UNICODE_N=$(cat ./metadata/unicode-all.txt | wc --lines);
+    λ(){ UNICODE_N=$(wc --lines < ./metadata/unicode-all.txt);
          [ "$UNICODE_N" -le 2100 ] && echo "$UNICODE_N"; }
     wrap λ "Many Unicode characters stopped being used?"
 
@@ -668,6 +670,8 @@ else
             local ext
             local -a patterns=()
             for ext in "$@"; do patterns+=(-name "*.$ext" -o); done
+            # Expand the positional parameters in the worker shell.
+            # shellcheck disable=SC2016
             find ./doc/ -type f \( "${patterns[@]}" -false \) -print0 \
               | xargs -0 -r -n 1 -P "$(nproc)" bash -c 'convert_file "$0" "$1"' "$EMBED_IMAGES"
         fi
@@ -1020,7 +1024,7 @@ cleanClasses () {
        }
     wrap λ "Warning: unauthorized LaTeX users somewhere"
 
-    λ(){ VISIBLE_N=$(cat ./_site/sitemap.xml | wc --lines); [ "$VISIBLE_N" -le 20000 ] && echo "$VISIBLE_N" && exit 6; }
+    λ(){ VISIBLE_N=$(wc --lines < ./_site/sitemap.xml); [ "$VISIBLE_N" -le 20000 ] && echo "$VISIBLE_N" && exit 6; }
     wrap λ "Sanity-check number-of-public-site-files in sitemap.xml failed"
 
     λ(){ gf '%FF' ./_site/sitemap.xml | head; }
@@ -1038,9 +1042,9 @@ cleanClasses () {
          [ "$COMPILED_BYTES" -le 100000000000 ] && echo "Total filesize: $COMPILED_BYTES" && exit 8; }
     wrap λ "Sanity-check: number of files & file-size too small?"
 
-    λ(){ SUGGESTIONS_N=$(cat ./metadata/linkSuggestions.el | wc --lines); [ "$SUGGESTIONS_N" -le 6000 ] && echo "$SUGGESTIONS_N"; }
+    λ(){ SUGGESTIONS_N=$(wc --lines < ./metadata/linkSuggestions.el); [ "$SUGGESTIONS_N" -le 6000 ] && echo "$SUGGESTIONS_N"; }
     wrap λ "Link-suggestion database broken?"
-    λ(){ BACKLINKS_N=$(cat ./metadata/backlinks.hs | wc --lines);         [ "$BACKLINKS_N"   -le 180000 ] && echo "$BACKLINKS_N"; }
+    λ(){ BACKLINKS_N=$(wc --lines < ./metadata/backlinks.hs);         [ "$BACKLINKS_N"   -le 180000 ] && echo "$BACKLINKS_N"; }
     wrap λ "Backlinks database broken?"
 
     λ(){ ANNOTATION_FILES_N=$(find ./metadata/annotation/ -maxdepth 1 -type f | wc --lines);
@@ -1070,7 +1074,7 @@ cleanClasses () {
     λ(){ gf -e 'http' ./metadata/*.hs ./metadata/*.gtx | gfv -e 'https://en.wikipedia.org/wiki/' -e '10/arc-1-gestation/1' -e 'the-elves-leave-middle-earth-' -e '2011/05/from-the-bookcase-no-2' -e 'd-a-rovinskiis-collection-of-russian-lubki-18th' -e 'commons.wikimedia.org/wiki/File:Flag_of_the_NSDAP_' | gf -e "%E2%80%93" -e "%E2%80%94" -e "%E2%88%92"; }
     wrap λ "*Escaped* En/em/minus dashes in URLs?"
 
-    λ(){ gf -e '\\' ./static/css/*.css; }
+    λ(){ gf -e "\\\\" ./static/css/*.css; }
     wrap λ "Warning: stray backslashes in CSS‽ (Dangerous interaction with minification!)"
 
     λ(){ echo "$PAGES_ALL" | find ./ -type f -name "*.md" | grep --fixed-strings -v -e '_site/' -e 'static/' -e 'Modafinil' -e 'Blackmail' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | xargs grep --fixed-strings --with-filename --color=always -e '!Wikipedia' -e '!W'")" -e '!W \"' -e ']( http' -e ']( /' -e '](#fn' -e '!Margin' -e '<span></span>' -e '<span />' -e '<span/>' -e 'http://gwern.net' -e 'http://www.gwern.net' -e 'https://www.gwern.net' -e 'https//www' -e 'http//www'  -e 'hhttp://' -e 'hhttps://' -e ' _n_s' -e '/journal/vaop/ncurrent/' -e '://bit.ly/' -e 'remote/check_cookie.html' -e 'https://www.biorxiv.org/node/' -e '/article/info:doi/10.1371/' -e 'https://PaperCode.cc' -e '?mod=' -e 'www.researchgate.net' -e '.pdf&amp;rep=rep1&amp;type=pdf' -e '.pdf&rep=rep1&type=pdf' -e ".pdf#subsection" -e ".pdf#Appendix" -e 'linkinghub.elsevier.com' -e 'https://www.youtube.com/watch?t=' | \
@@ -1235,7 +1239,7 @@ cleanClasses () {
              gfv -e 'web.archive.org' -e 'ndhadeliver.natlib.govt.nz/webarchive/' -e 'https-everywhere' -e 'check_cookie.html' -e 'translate.goog' -e 'archive.md' -e 'webarchive.loc.gov' -e 'https://http.cat/' -e '//)' -e 'https://esolangs.org/wiki////' -e 'https://ansiwave.net/blog/sqlite-over-http.html' -e 'addons.mozilla.org/en-US/firefox/addon/' -e 'httparchive.org/' -e 'github.com/phiresky/' -e 'github.com/psanford/' -e 'stackoverflow.com/questions/' -e 'https://www.latent.space/p/sim-ai#%C2%A7websim-httpswebsimai';
          ge 'https://web.archive.org/web/[0-9]+/https?://web.archive.org/http' ./metadata/archive.hs ./metadata/backlinks.hs ./metadata/sites.hs;
          gf -e '#org=' ./metadata/archive.hs ./metadata/backlinks.hs ./metadata/sites.hs | ge -e 'page=[0-9]+'; # check for unnecessary 'org=' uses like 'https://arxiv.org/abs/2507.20534#org=moonshot', which should just be '#moonshot'
-         ge -e 'http[[:alnum:]]+\\' -- ./metadata/archive.hs ./metadata/backlinks.hs ./metadata/sites.hs; }
+         ge -e "http[[:alnum:]]+\\\\" -- ./metadata/archive.hs ./metadata/backlinks.hs ./metadata/sites.hs; }
     wrap λ "Bad URL links in archive database (and perhaps site-wide?)."
 
     λ(){ echo "$PAGES_ALL" | xargs grep --fixed-strings --with-filename --color=always -e '<div>' -e '<div class="horizontal-rule-nth-1" />' -e '<div class="horizontal-rule-nth-2" />' -e '<div class="horizontal-rule-nth-3" />' -e ':::' | gfv -e 'I got around this by adding in the Hakyll template an additional'; }
@@ -1285,7 +1289,7 @@ cleanClasses () {
     wrap λ "Incorrect ordering of '<sup>' (the superscript '<sup>' must come second, or else risk Pandoc misinterpreting as footnote while translating HTML↔Markdown)."
 
     # NOTE: we avoid `gec` use to force no highlighting, because terminal escape codes trigger bracket-matching:"
-    λ(){ ge --only-matching '^\[\^.*\]: ' -- "${PAGE_FILES[@]}" | sort | uniq --count | sort --numeric-sort | egrep -v -e '^ + 1 ./'; }
+    λ(){ ge --only-matching '^\[\^.*\]: ' -- "${PAGE_FILES[@]}" | sort | uniq --count | sort --numeric-sort | gev -e '^ + 1 ./'; }
     wrap λ "Check for duplicate footnote IDs in Markdown."
 
     λ(){ echo "$PAGES" | xargs --delimiter='\n' --max-args=200 ./static/build/duplicate-id-checker.py; }
@@ -1380,11 +1384,14 @@ cleanClasses () {
     wrap λ "Empty files somewhere."
 
     λ(){ check_dirs() {
+             local dir
+             local -a stray
              for dir in "$@"; do
-                 if [ -d "$dir" ]; then
-                     if find "$dir" -mindepth 1 -maxdepth 1 -type f ! -name "index.md" ! -name "abstract.md" | read; then
+                 if [[ -d $dir ]]; then
+                     mapfile -d '' -t stray < <(find "$dir" -mindepth 1 -maxdepth 1 -type f ! -name "index.md" ! -name "abstract.md" -print0)
+                     if (( ${#stray[@]} )); then
                          echo "Directory $dir contains files other than 'index.md' or 'abstract.md':"
-                         find "$dir" -mindepth 1 -maxdepth 1 -type f ! -name "index.md" ! -name "abstract.md"
+                         printf '%s\n' "${stray[@]}"
                      fi
                  else
                      echo "$dir is not a valid directory!"
@@ -1512,7 +1519,7 @@ cleanClasses () {
             -e '</a.>' -e 'class=”collapse”' -e "‘’" -e '<bold>' -e '</bold>' -e '<jats:bold>' \
             -e  '</jats:bold>' -e 'Ã©' -e '</a>s' -e '/&gt;'  -e '&lt;figcaption'  -e 'aria-hidden=">' -e '&gt;</a>' -e '<A Href' \
             -e '</strong>:,' -e '<em>et al</em>' -e '<span class="latex">LaTeX</span>' -e '>LaTeX</a>' -e '>TeX</a>' -e '<em><em>' \
-            -e '</em></em>' -e '<strong><strong>' -e '</strong></strong>' -e 'doi:' -e '\\\' -e 'href"http' \
+            -e '</em></em>' -e '<strong><strong>' -e '</strong></strong>' -e 'doi:' -e "\\\\\\" -e 'href"http' \
             -e '… .' -e '... .'  -e '### Competing' -e '<strong></strong>' -e '<span style="font-weight: 400;">' \
             -e '</p> </figcaption>' -e '</p></figcaption>' -e '<figcaption aria-hidden="true"><p>' -e '<figcaption aria-hidden="true"> <p>' \
             -e '<figcaption><p>' -e '<figcaption> <p>' -e 'Your input seems to be incomplete.' -e 'tercile' -e 'tertile' -e '\\x01' \
@@ -1653,7 +1660,15 @@ cleanClasses () {
     λ(){ find _site/ -type f -name "index" | gf -e '{#'; }
     wrap λ "Broken anchors in directory indexes." &
 
-    λ(){ ls | gf -e '.pdf' -e '.jpg' -e '.png' 2> /dev/null; ls | ge -e '^[014-9]' 2> /dev/null | gfv -x -e '404.md'; } # the 404 error page is a legitimate root page
+    λ(){
+        local name
+        for name in *; do
+            case $name in
+                404.md) continue ;; # legitimate root page
+                *.pdf*|*.jpg*|*.png*|[014-9]*) printf '%s\n' "$name" ;;
+            esac
+        done
+    }
     wrap λ "Files in root wiki directory which should be in docs/ (perhaps a move gone awry)?" &
 
     # (annotation fragments are named after URLs & truncated to fit filesystem limits, so can end in '.htm' by chance)
@@ -2030,7 +2045,7 @@ cleanClasses () {
     wrap λ "Tag-directories missing their automatically-extracted-from-annotation thumbnails & instead having the site-wide default thumbnail?"
 
     λ() { OUTPUT=$(./static/nginx/memoriam.sh) # NOTE: time is set to 'America/New_York' in the script
-          if [[ ! -z "$OUTPUT" ]]; then
+          if [[ -n $OUTPUT ]]; then
               HEADER=$(curl --head --silent -- 'https://gwern.net/index' | gf --ignore-case 'X-Clacks-Overhead')
               if [[ -z "$HEADER" ]]; then
                   echo "$OUTPUT"
@@ -2051,7 +2066,8 @@ cleanClasses () {
     ## check that all tag shortcuts are working, and create missing ones:
     ( find ./doc/ -type f -name "index.md" | sort | while IFS= read -r file; do
         dir=$(basename "$(dirname "$file")")
-        fullpath="$(echo "${file#./}" | sed 's/\.md$//')"
+        fullpath=${file#./}
+        fullpath=${fullpath%.md}
         url="https://gwern.net/$dir"
         if timeout 30s curl --silent --output /dev/null --write "%{http_code}" "$url" | \
                 gf --quiet "404"; then
@@ -2158,7 +2174,11 @@ cleanClasses () {
     λ(){ find ./ -type f | gf -e ".pkl.xz" -e ".h5.xz" -e ".weights.xz" -e ".t7.xz"; }
     wrap λ "There is no point in XZ-compressing these sorts of binary archives."
 
-    λ(){ find ./ -type f -name "*.mp3" | parallel 'output=$(mp3val {} 2>&1); if echo "$output" | gf --quiet "ERROR"; then echo "Corrupt file: {}"; echo "$output" | gf "ERROR"; fi'; }
+    λ(){
+        # GNU Parallel assigns each path in the worker shell.
+        # shellcheck disable=SC2016
+        find ./ -type f -name "*.mp3" -print0 | parallel -0 'file={}; output=$(mp3val "$file" 2>&1); if echo "$output" | gf --quiet "ERROR"; then echo "Corrupt file: $file"; echo "$output" | gf "ERROR"; fi'
+    }
     wrap λ "Corrupted MP3 files detected! Maybe try fixing in-place with 'mp3val -f'?"
 
     # ensure all Markdown & text files are ordinary Unix text files with a trailing newline:
@@ -2410,10 +2430,14 @@ cleanClasses () {
     # Banned: Data.List's `intersect`/`union`/`\\`, and `elem`/`notElem` against a variable inside a loop's lambda.
     # (Exempt: a character literal on the left, eg. "'.' `elem` u"; & qualified `Config.*` constants on the right.)
     # If the list really is small by construction, say so by appending a '-- O(n) OK: $REASON' comment to the line.
-    λ() { find ./static/build/ -type f -name "*.hs" -not -path '*/old/*' -exec grep --with-filename --line-number --extended-regexp \
+    λ() {
+        # The backticks are Haskell infix syntax in the patterns.
+        # shellcheck disable=SC2016
+        find ./static/build/ -type f -name "*.hs" -not -path '*/old/*' -exec grep --with-filename --line-number --extended-regexp \
                -e '`(intersect|union)`' -e ' \\\\ ' \
                -e '(filter|map|any|all|mapM_?|concatMap|partition|takeWhile|dropWhile|filterWithKey) *\(?\\[^>]*->.*[^'"'"'] `(elem|notElem)` +[a-z]' {} \; | \
-              gfv -e 'O(n) OK' -e '" \\ ' | gev -e '^[^:]*:[0-9]*: *-- '; }
+              gfv -e 'O(n) OK' -e '" \\ ' | gev -e '^[^:]*:[0-9]*: *-- '
+    }
     wrap λ "Haskell blacklist: possibly-quadratic list operations (use a Set/Map, or Utils.intersectOrd/differenceOrd; or mark the line '-- O(n) OK: reason')."
 
     # Checks one random file per extension for incorrect text/html MIME type.
@@ -2454,7 +2478,7 @@ cleanClasses () {
                   fi
 
                   # Step 3: Prepare path and URL
-                  example_rel=$(echo "$example_rel_with_dot_slash" | sed 's#^\./##')
+                  example_rel=${example_rel_with_dot_slash#./}
                   file_url="${BASE_URL}/${example_rel}"
 
                   # Step 4: Get Content-Type via curl (HEAD request, because some samples are gigabytes)
