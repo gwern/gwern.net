@@ -2,9 +2,10 @@
 module Main (main) where
 
 import Control.Monad (unless)
+import Control.Concurrent.Async (mapConcurrently)
 import qualified Data.Map.Strict as M (empty, singleton)
-import qualified Data.Text as T (Text, null, unpack)
-import qualified Data.Text.IO as TIO (readFile)
+import qualified Data.Text as T (Text, null, replace, unpack)
+import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (getArgs, getExecutablePath, setEnv)
 import System.IO.Temp (withSystemTempDirectory)
@@ -50,7 +51,7 @@ main = do
       createDirectoryIfMissing True (wiki ++ "static/build")
       withCurrentDirectory wiki $ do
         writeFile db ""
-        mapM_ (`writeFile` "") ["manual.pdf","stub.pdf","stub.mp4","empty.mp4","bad.mp4","tip.mp4"]
+        mapM_ (`writeFile` "") ["manual.pdf","stub.pdf","stub.mp4","empty.mp4","bad.mp4","tip.mp4","late.mp4","race.mp4","changed.mp4","first.mp4"]
         script "static/build/date-guesser.py" "exit 0"
         script (home ++ "/python3") "exit 0"
         script exif "exit 1"
@@ -70,8 +71,29 @@ main = do
         script exif "echo '[{}]'"
         script ff "echo '{\"format\":{}}'"
         probe "/empty.mp4" "" >>= assert "clean empty result" . (== NegativeRecorded "/empty.mp4")
+        let tip = "An informative tooltip"
+            titled (Available _ (title,_,_,_,_,_,_)) = not (T.null title)
+            titled _ = False
+        -- A later occurrence may rescue the same negative, including
+        -- through a canonical alias. The earlier row is replaced in place.
+        script ff "echo called >> probes\necho '{\"format\":{}}'"
+        probe "/changed.mp4" "" >>= assert "expected a negative" . (== NegativeRecorded "/changed.mp4")
+        content <- TIO.readFile db
+        TIO.writeFile db (T.replace "/changed.mp4\n\n" "/changed.mp4\nUser edit\n" content)
+        probe "/changed.mp4" tip >>= assert "intervening edit was overwritten" . (== RetryLater)
+        probe "https://gwern.net/empty.mp4" tip >>= assert "negative not rescued" . titled
+        probe "/empty.mp4" "" >>= assert "rescued title lost" . titled
+        probe "/first.mp4" tip >>= assert "tooltip first" . titled
+        probe "/first.mp4" "" >>= assert "empty link displaced title" . titled
+        _ <- mapConcurrently (uncurry probe) (concat $ replicate 6
+               [("/race.mp4",""),("https://gwern.net/race.mp4",tip)])
+        probe "/race.mp4" "" >>= assert "racing tooltip was lost" . titled
+        calls <- lines <$> readFile "probes"
+        assert "probed a previously seen target again" (length calls == 3)
         script exif "exit 1"
         script ff "exit 1"
+        probe "/late.mp4" "" >>= assert "failed tool" . (== RetryLater)
+        probe "/late.mp4" tip >>= assert "later evidence ignored after tool failure" . titled
         -- Only links in the body are annotation requests. Keep distinct
         -- tooltips even when two links share their target.
         let image = Image nullAttr [Str "caption"] ("/ignored.png","Image title")
@@ -88,5 +110,10 @@ main = do
           Available _ (title,_,_,_,_,_,_) | not (T.null title) -> pure ()
           _ -> fail ("tooltip failed to rescue annotation " ++ show rescued)
         rows <- readGTXFast db
-        assert "only expected rows persisted" (map fst rows == ["/stub.mp4","/empty.mp4","/tip.mp4"])
+        assert "only expected rows persisted" (map fst rows ==
+          ["/stub.mp4","/empty.mp4","/changed.mp4","/first.mp4","/race.mp4","/late.mp4","/tip.mp4"])
+        assert "intervening edit lost" (case lookup "/changed.mp4" rows of
+          Just ("User edit",_,_,_,_,_,_) -> True
+          _ -> False)
+        assert "upgraded titles were not persisted" (all (\(_, (title,_,_,_,_,_,_)) -> not $ T.null title) rows)
     _ -> fail "unexpected arguments"

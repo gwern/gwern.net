@@ -15,6 +15,7 @@ module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, auth
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Monad.IO.Class (liftIO)
 import Control.Exception (onException)
+import Control.Concurrent.MVar (MVar, modifyMVar, newMVar)
 
 import Data.Char (isAlpha, isDigit, isPunctuation, isNumber)
 import Data.Maybe (isNothing)
@@ -62,17 +63,17 @@ import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, linkCanonica
 import Metadata.Date (dateTruncateBad, isDate)
 import qualified Data.Text.IO as TIO (putStrLn)
 import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
-import Annotation (linkDispatcher)
+import Annotation (ProbedLink, probeLink, storedTarget, resolveProbe)
 import Annotation.Probe (AnnotationOutcome(..))
 import Annotation.Gwernnet (gwern)
 import Annotation.PDF (isPDFSoftwareAuthor)
 import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
-import GTX (GTXTransaction, runGTXTransaction, readGTXIn, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
+import GTX (GTXTransaction, runGTXTransaction, readGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
 import Metadata.Author (authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
-import qualified Config.Misc as CM (cd, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, todayDayString, currentYear, gtxKeyValueKeyNames)
+import qualified Config.Misc as CM (cd, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear, gtxKeyValueKeyNames)
 import qualified Config.Metadata.Author as CA (authorLinkDB, authorWhitelist)
 import qualified Config.LinkMetadata as C (badDOISubstrings, badDOIPrefixes, badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
 import Boundary (fileT, doesFileExistT, unEscapeT)
@@ -588,7 +589,7 @@ createAnnotations :: Metadata -> Pandoc -> IO ()
 createAnnotations md = Par.mapM_ (annotateLink md) . extractAnnotationLinks
 
 annotateLink :: Metadata -> AnnotationLink -> IO AnnotationOutcome
-annotateLink md x@(AnnotationLink targetT _)
+annotateLink md x@(AnnotationLink targetT tooltip)
   | let targetT' = T.replace "https://gwern.net/" "/" targetT in
       anyPrefixT targetT' ["/metadata/", "/doc/www/", "/ref/", "/blog/", "#", "!", "\8383", "$"] = return Skipped -- annotation intermediate files, self-links, interwiki links, and inflation-adjusted currencies *never* have annotations. And "/blog/" links are always generated *from* annotations and thus don't need to be checked.
   | otherwise =
@@ -611,28 +612,47 @@ annotateLink md x@(AnnotationLink targetT _)
              do exist <- doesFileExist target'''
                 unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> fileT target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")")
 
-     let annotated = M.lookup target'' md
-     today <- CM.todayDayString
-     case annotated of
-       -- the link has a valid annotation already defined, so we're done: nothing changed.
-       Just i  -> return (Available target'' i)
-       -- `md` is the metadata as read at startup, so it never learns of what this run has since scraped; without
-       -- `oncePerRun`, every page using a new link would scrape it again & append another record for it:
-       Nothing -> oncePerRun annotatedThisRun target'' $
-                  do new <- linkDispatcher md x
-                     case new of
-                       -- some failures we don't want to cache because they may succeed when checked differently or later on or should be fixed:
-                       Left Temporary -> return RetryLater
-                       -- cache the failures too, so we don't waste time rechecking the PDFs every build; report which key was recorded:
-                       Left Permanent -> appendLinkMetadata target'' ("", "", "", today, [], [], "") >> return (NegativeRecorded target'')
-                       Right y@(f,m) -> do
-                                       printGreen (f <> "; GTX:\n" <> T.unlines (GTX.untupleize today y) <> "\nHaskell: " <> tshow y)
-                                       appendLinkMetadata f m >> return (Available f m)
+     let key = canonicalURL (linkCanonicalize target'')
+     case M.lookup target'' md of
+       Just i -> pure (Available target'' i)
+       Nothing | Just i <- M.lookup key md -> pure (Available key i)
+       Nothing -> do
+         probe <- oncePerRun probedThisRun key (probeLink md key)
+         let stored = canonicalURL (storedTarget probe)
+         case M.lookup stored md of
+           Just i -> pure (Available stored i)
+           Nothing -> do
+             slot <- oncePerRun publishedThisRun stored (newMVar Unpublished)
+             modifyMVar slot (publish stored probe tooltip)
 
--- The links which `annotateLink` has scraped (or is scraping) in this process, & what each returned.
-annotatedThisRun :: OncePerRun Path AnnotationOutcome
-annotatedThisRun = unsafePerformIO newOncePerRun
-{-# NOINLINE annotatedThisRun #-}
+-- Probing is shared by request. Distinct requests may converge on the
+-- same storage key, so serialize publication separately by that key.
+data Publication = Unpublished | Negative RecordedNegative | Published MetadataItem
+
+publish :: Path -> ProbedLink -> T.Text -> Publication -> IO (Publication, AnnotationOutcome)
+publish key _ _ state@(Published item) = pure (state, Available key item)
+publish key _ "" state@Negative{} = pure (state, NegativeRecorded key)
+publish key probe tooltip state = do
+  result <- resolveProbe tooltip probe
+  case (state, result) of
+    (Negative _, Left _) -> pure (state, NegativeRecorded key)
+    (_, Left Temporary) -> pure (state, RetryLater)
+    (_, Left Permanent) -> do
+      receipt <- appendNegative key
+      pure (Negative receipt, NegativeRecorded key)
+    (Negative receipt, Right (_,item)) -> do
+      replaced <- upgradeNegative receipt item
+      if replaced then success item else pure (state, RetryLater)
+    (_, Right (_,item)) -> appendLinkMetadata key item >> success item
+  where success item = pure (Published item, Available key item)
+
+probedThisRun :: OncePerRun Path ProbedLink
+probedThisRun = unsafePerformIO newOncePerRun
+{-# NOINLINE probedThisRun #-}
+
+publishedThisRun :: OncePerRun Path (MVar Publication)
+publishedThisRun = unsafePerformIO newOncePerRun
+{-# NOINLINE publishedThisRun #-}
 
 -- walk the page, and modify each URL to specify if it has an annotation available or not, and add its link ID:
 -- WARNING: all pseudo-URLs like interwikis ('!W') or inflation-adjustments ('$2025') must be gone at this point, and converted to proper URLs. Assigning link IDs based on a link like '!W' is useless and collides all WP links.

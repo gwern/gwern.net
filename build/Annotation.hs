@@ -1,10 +1,10 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleClean, processItalicizer, testGuessAuthorDate) where
+module Annotation (linkDispatcher, ProbedLink, probeLink, storedTarget, resolveProbe, tooltipToMetadata, htmlDownloadAndParseTitleClean, processItalicizer, testGuessAuthorDate) where
 
 import Data.List (findIndex, isPrefixOf, tails)
 import Data.Maybe (fromMaybe)
 import Data.Char (digitToInt, isDigit)
-import qualified Data.Text as T (pack, intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, take, takeWhileEnd, Text, replace)
+import qualified Data.Text as T (intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, take, takeWhileEnd, Text, replace)
 import System.Exit (ExitCode(ExitFailure))
 
 import Query (AnnotationLink(..))
@@ -22,7 +22,7 @@ import Metadata.Date (guessDateFromString, isDate)
 import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint)
 import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean, normalizeTitle, checkTitleForCache, fixMojibake)
 import Typography (typesetHtmlFieldPermanent)
-import Utils (runShell, tshowPretty, anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
+import Utils (runShell, tshow, tshowPretty, anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
 import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 
 -- 'new link' handler: if we have never seen a URL before (because it's not in the metadata database), we attempt to parse it or call out to external sources to get metadata on it, and hopefully a complete annotation.
@@ -32,10 +32,22 @@ import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 -- > Annotation.linkDispatcher md (AnnotationLink "https://arxiv.org/abs/2512.03750" "") →
 -- -- Right ("https://arxiv.org/abs/2512.03750",("Universally Converging Representations of Matter Across Scientific Foundation Models","Sathya Edamadaka, Soojung Yang, Ju Li, Rafael G\243mez-Bombarelli","2025-12-03","2025-12-28",[("doi","10.48550/arXiv.2512.03750")],[],"<p>Machine learning models of vastly different modalities and architectures are being trained to predict the behavior of molecules, materials, and proteins. However, it remains unclear whether they learn similar internal representations of matter. Understanding their <a href=\"https://en.wikipedia.org/wiki/Latent_variable\">latent</a> structure is essential for building scientific foundation models that generalize reliably beyond their training domains.</p>\n<p>Although representational convergence has been observed in language and vision, its counterpart in the sciences has not been systematically explored. Here, we show that representations learned by nearly sixty scientific models, spanning string-, graph-, 3D atomistic, and protein-based modalities, are highly aligned across a wide range of chemical systems. Models trained on different datasets have highly similar representations of small molecules, and machine learning interatomic potentials converge in representation space as they improve in performance, suggesting that foundation models learn a common underlying representation of physical reality.</p>\n<p>We then show two distinct regimes of scientific models: on inputs similar to those seen during training, high-performing models align closely and weak models diverge into local sub-optima in representation space; on vastly different structures from those seen during training, nearly all models collapse onto a low-information representation, indicating that today\8217s models remain limited by training data and inductive bias and do not yet encode truly universal structure.</p>\n<p>Our findings establish representational alignment as a quantitative benchmark for foundation-level generality in scientific models. More broadly, our work can track the emergence of universal representations of matter as models scale, and for selecting and distilling models whose learned representations transfer best across modalities, domains of matter, and scientific tasks.</p>"))
 linkDispatcher :: Metadata -> AnnotationLink -> IO (Either Failure (Path, MetadataItem))
-linkDispatcher md (AnnotationLink l tooltip) =
- do let l' = MF.linkCanonicalize l
-    mi <- linkDispatcherURL md l'
+linkDispatcher md (AnnotationLink target tooltip) =
+  probeLink md target >>= resolveProbe tooltip
 
+-- One URL probe can serve links carrying different fallback evidence.
+data ProbedLink = ProbedLink Path (ProbeResult (Path, MetadataItem))
+
+probeLink :: Metadata -> Path -> IO ProbedLink
+probeLink md target = ProbedLink key <$> linkDispatcherURL md key
+  where key = MF.linkCanonicalize target
+
+storedTarget :: ProbedLink -> Path
+storedTarget (ProbedLink _ (Found (key,_))) = key
+storedTarget (ProbedLink key _) = key
+
+resolveProbe :: T.Text -> ProbedLink -> IO (Either Failure (Path, MetadataItem))
+resolveProbe tooltip (ProbedLink l' mi) = do
     today <- C.todayDayString
     let defaultCreatedToToday d = if T.null d then today else d
 
@@ -50,7 +62,7 @@ linkDispatcher md (AnnotationLink l tooltip) =
            return $ Right $ guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
       ProbeFailed ServiceUnavailable -> return (Left Temporary)
       ProbeFailed reason -> do
-        printRed ("Metadata probe failed for " <> l' <> " " <> T.pack (show reason))
+        printRed ("Metadata probe failed for " <> l' <> " " <> tshow reason)
         -- A real tooltip can rescue a failed tool. Filename guesses alone
         -- must not suppress a retry on the next build.
         case tooltipToMetadata l' tooltip of

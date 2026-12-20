@@ -107,6 +107,7 @@ module GTX
   , validateGTXPaths, fixDate, parseGTX, parseGTXWith, tupleize, untupleize
   , gtxOneLine, gtxAbstract, doiOrIDorKV
   , writeGTX, rewriteLinkMetadata, appendLinkMetadata
+  , RecordedNegative, appendNegative, upgradeNegative
   , GTXTransaction, runGTXTransaction, readGTXIn, writeGTXIn, rewriteLinkMetadataIn
   ) where
 
@@ -121,7 +122,7 @@ import Control.Monad.IO.Class (MonadIO, liftIO)
 import Control.Monad.Reader (ReaderT, ask, runReaderT)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (any, drop, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, take, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (any, breakOn, drop, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, take, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 import System.FilePath (equalFilePath, takeDirectory)
 import Metadata.GTXLock (withGTXLock)
@@ -372,3 +373,32 @@ appendLinkMetadata k i = do
   record <- either error pure (encodeRecord "metadata/auto.gtx" today (l,i))
   let newGTX = T.unlines (recordLines record)
   withGTXLock "metadata" $ void $ GL.lock $ TIO.appendFile "metadata/auto.gtx" newGTX
+
+-- A receipt is issued only by this process after it appends a negative.
+-- A blank-looking record read from a curated database confers no such right.
+data RecordedNegative = RecordedNegative Path T.Text
+
+appendNegative :: Path -> IO RecordedNegative
+appendNegative key = do
+  today <- C.todayDayString
+  let blank = ("","","",today,[],[],"")
+  appendLinkMetadata key blank
+  pure (RecordedNegative (canonicalURL key) today)
+
+-- Preserve every other byte, including unrelated hand edits. A promotion,
+-- duplicate key or change since our append makes the receipt unusable.
+upgradeNegative :: RecordedNegative -> MetadataItem -> IO Bool
+upgradeNegative (RecordedNegative key today) item = runGTXTransaction "metadata" $ inDirectory path $ do
+  content <- TIO.readFile path
+  let start = "---\n" <> key <> "\n"
+      expected = T.unlines $ untupleize today (key, ("","","",today,[],[],""))
+      (before, rest) = T.breakOn start content
+  case T.stripPrefix expected rest of
+    Just after | T.null before || "\n" `T.isSuffixOf` before,
+                 T.null after || "---\n" `T.isPrefixOf` after,
+                 not (start `T.isInfixOf` after) -> do
+      record <- either error pure $ encodeRecord path today (key,item)
+      GL.lock $ writeUpdatedFile "gtx" path (before <> T.unlines (recordLines record) <> after)
+      pure True
+    _ -> pure False
+  where path = "metadata/auto.gtx"
