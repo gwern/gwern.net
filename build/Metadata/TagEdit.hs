@@ -4,7 +4,8 @@
 -- The scraper is passed in (as an `Annotator`), so that this module does not depend on the annotation pipeline
 -- and the handling of new links can be tested without a network.
 module Metadata.TagEdit
-  ( Databases, hasEdits, Annotator, readDatabases, runTagEdits, editKnown ) where
+  ( Databases, hasEdits, Annotator, readDatabases, runTagEdits, editKnown
+  , TagEdit, parseTagEdit, tagName, planTagEdits ) where
 
 import Control.Monad (forM_, unless, void, when)
 import Control.Monad.IO.Class (liftIO)
@@ -26,6 +27,7 @@ import GTX (GTXTransaction, runGTXTransaction, parseGTXWith, readGTXIn, writeGTX
 import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename, owners)
 import qualified Data.Set as S (fromList, notMember)
 import Metadata.Author (authorsCanonicalize)
+import Tags (validateTagSyntax)
 import LinkMetadataTypes (MetadataList, Path)
 import Annotation.Probe (AnnotationOutcome(..))
 import Utils (errorT, printGreen)
@@ -34,6 +36,40 @@ import Boundary (doesFileExistT)
 -- Create an annotation for a link which is in none of the 4 files (appending it to auto.gtx), returning the key
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
 type Annotator = Path -> IO AnnotationOutcome
+
+-- A leading minus is an operation, never part of a tag directory name.
+newtype Tag = Tag T.Text deriving (Eq, Show)
+data TagEdit = Add Tag | Remove Tag deriving (Eq, Show)
+
+parseTagEdit :: (T.Text -> T.Text) -> T.Text -> Either T.Text TagEdit
+parseTagEdit resolve raw = case T.uncons raw of
+    Just ('-', name) -> Remove <$> checked name
+    _ -> Add <$> checked raw
+  where
+    checked name
+      | T.null name || "-" `T.isPrefixOf` name = invalid
+      | not (validateTagSyntax resolved) || "-" `T.isPrefixOf` resolved ||
+        any (`elem` ["", ".", ".."]) (T.splitOn "/" resolved) = invalid
+      | otherwise = Right (Tag resolved)
+      where
+        resolved = resolve name
+        invalid = Left ("Invalid tag " <> raw)
+
+tagName :: TagEdit -> T.Text
+tagName (Add (Tag name)) = name
+tagName (Remove (Tag name)) = name
+
+displayEdit :: TagEdit -> T.Text
+displayEdit op@Add{} = tagName op
+displayEdit op@Remove{} = "-" <> tagName op
+
+planTagEdits :: [Path] -> [TagEdit] -> Either T.Text [(Path, TagEdit)]
+planTagEdits _ [] = Left "Missing tags"
+planTagEdits [] [Add a, Add b] = Right [(index a, Add b), (index b, Add a)]
+  where index (Tag name) = "/doc/" <> name <> "/index"
+planTagEdits [] [_,_] = Left "Reciprocal tagging requires two unsigned tags. Specify a link to remove a tag."
+planTagEdits [] _ = Left "Missing links"
+planTagEdits links tags = Right [(link, tag) | link <- links, tag <- tags]
 
 -- Only edited stores need the final comparison, including a batch which
 -- adds and then removes a tag. Keep the original through successive edits.
@@ -90,21 +126,20 @@ writeLocked db = forM_ (enumerate (promote db)) $ \(owner,file) -> case file of
 
 -- Only aliases and outstanding requests can cross the unlocked scrape.
 -- The next transaction must read a fresh snapshot, even on a failed probe.
-data BatchStep = Finished | NeedsAnnotation !(M.Map Path Path) Path T.Text [(Path, T.Text)]
+data BatchStep = Finished | NeedsAnnotation !(M.Map Path Path) Path TagEdit [(Path, TagEdit)]
 
-runTagEdits :: Annotator -> [(Path, T.Text)] -> IO ()
+runTagEdits :: Annotator -> [(Path, TagEdit)] -> IO ()
 runTagEdits annotate edits = runGTXTransaction "metadata" start >>= continue
   where
     start = do
       -- A single curated link can be edited without parsing the other records.
       handled <- case edits of
-        ((link,_):_) | T.words link == [link], all (\(p,t) -> p == link && valid t) edits,
+        ((link,_):_) | T.words link == [link], all ((== link) . fst) edits,
                        "/" `T.isPrefixOf` link || "http" `T.isPrefixOf` link ->
             singleLink (T.replace "https://gwern.net/" "/" link) (map snd edits)
                        (map storePath [Me,Full,Half])
         _ -> pure False
       if handled then pure Finished else readDatabases >>= applyBatch edits
-    valid t = not (T.null t || "/" `T.isPrefixOf` t || "http" `T.isPrefixOf` t) && T.words t == [t]
 
     continue Finished = pure ()
     continue (NeedsAnnotation aliases key tag rest) = do
@@ -115,7 +150,7 @@ runTagEdits annotate edits = runGTXTransaction "metadata" start >>= continue
         applyBatch rest edited
       continue next
 
-applyBatch :: [(Path, T.Text)] -> Databases -> GTXTransaction BatchStep
+applyBatch :: [(Path, TagEdit)] -> Databases -> GTXTransaction BatchStep
 applyBatch [] db = writeLocked db >> pure Finished
 applyBatch ((link,tag):rest) db = do
     key <- liftIO $ resolveKey db link tag
@@ -125,7 +160,7 @@ applyBatch ((link,tag):rest) db = do
         writeLocked db
         pure (NeedsAnnotation (storedKeys db) key tag rest)
 
-singleLink :: Path -> [T.Text] -> [FilePath] -> GTXTransaction Bool
+singleLink :: Path -> [TagEdit] -> [FilePath] -> GTXTransaction Bool
 singleLink _ _ [] = pure False
 singleLink link tags (path:rest) = do
     initial <- liftIO $ getFileStatus path
@@ -143,7 +178,7 @@ singleLink link tags (path:rest) = do
                 let orig = nubOrd (T.words old)
                     new = foldl editTags orig tags
                     changed = before <> T.intercalate "\n" (sep:key:title:author:date:added:kv:T.unwords new:more) <> after
-                liftIO $ mapM_ (\tag -> printGreen ("Executing: " <> tag <> " tag on link: " <> link)) tags
+                liftIO $ mapM_ (\tag -> printGreen ("Executing: " <> displayEdit tag <> " tag on link: " <> link)) tags
                 when (orig /= new) $ do
                     let updated = TE.encodeUtf8 changed
                     cached <- liftIO $ normalized path initial
@@ -208,9 +243,8 @@ remember path expected = void $ tryIOError $ do
             hClose h
             renameFile tmp file
 
-resolveKey :: Databases -> Path -> T.Text -> IO Path
-resolveKey _ "" tag  = errorT $ "changeTag.changeOneTag: empty string; other was: " <> tag
-resolveKey _ link "" = errorT $ "changeTag.changeOneTag: empty string; other was: " <> link
+resolveKey :: Databases -> Path -> TagEdit -> IO Path
+resolveKey _ "" tag  = errorT $ "changeTag.changeOneTag: empty string; other was: " <> displayEdit tag
 resolveKey db link tag = do
     let link' = T.replace "https://gwern.net/" "/" link
     -- allow shortcut additions like 'changeTag.hs doc/foo.pdf psychology'
@@ -218,8 +252,7 @@ resolveKey db link tag = do
                do existP <- doesFileExistT link'
                   if existP then return $ T.cons '/' link' else
                     errorT $ "File does not exist? : '" <> link' <> "'"
-    when ("/" `T.isPrefixOf` tag || T.take 4 tag == "http") $ errorT $ "Arguments not 'changeTag.hs *tag* link'? : '" <> tag <> "'"
-    printGreen ("Executing: " <> tag <> " tag on link: " <> link'')
+    printGreen ("Executing: " <> displayEdit tag <> " tag on link: " <> link'')
     -- a link annotated earlier in this run is edited under the key it was stored as, not scraped a second time:
     pure (M.findWithDefault link'' link'' (storedKeys db))
 
@@ -228,7 +261,7 @@ resolveKey db link tag = do
 -- If an annotation is in me.gtx, we only want to write that; if it's in full.gtx/half.gtx,
 -- likewise. If it's in auto.gtx, now that we've added a tag to it, it is no longer disposable and
 -- must be preserved by moving it from auto.gtx to half.gtx.
-editKnown :: Databases -> T.Text -> Path -> Maybe Databases
+editKnown :: Databases -> TagEdit -> Path -> Maybe Databases
 editKnown db t i = case [owner | (owner,file) <- toList (enumerate (stores db)), any ((== i) . fst) (current file)] of
   [] -> Nothing
   owner:_ | not (changesTag i (current (at owner (stores db))) t) -> Just db
@@ -237,7 +270,7 @@ editKnown db t i = case [owner | (owner,file) <- toList (enumerate (stores db)),
 
 -- Use the actual stored key once. Even a permanent failure leaves a
 -- taggable row. A missing row is an error, as retrying could duplicate it.
-tagAnnotation :: Databases -> T.Text -> Path -> AnnotationOutcome -> GTXTransaction Databases
+tagAnnotation :: Databases -> TagEdit -> Path -> AnnotationOutcome -> GTXTransaction Databases
 tagAnnotation db tag p result = case result of
     Skipped -> error ("changeTag.addNewLink: link excluded from annotation: " ++ show p)
     RetryLater -> error ("changeTag.addNewLink: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
@@ -251,20 +284,18 @@ tagAnnotation db tag p result = case result of
             Nothing     -> error $ "changeTag.addNewLink: annotating " ++ show p ++ " " ++ outcome ++ " under the key " ++ show stored ++
                                    ", but no such record is in metadata/{me,full,half,auto}.gtx as re-read; not annotating it again. (Tag: " ++ show tag ++ ")"
 
-editTags :: [T.Text] -> T.Text -> [T.Text]
-editTags tags tag = case T.uncons tag of
-    Just ('-', t) -> filter (/= t) tags
-    _ | tag `elem` tags -> tags
-      | otherwise -> tags ++ [tag]
+editTags :: [T.Text] -> TagEdit -> [T.Text]
+editTags tags (Remove (Tag name)) = filter (/= name) tags
+editTags tags (Add (Tag name))
+    | name `elem` tags = tags
+    | otherwise = tags ++ [name]
 
-changeTag :: Path -> MetadataList -> T.Text -> MetadataList
-changeTag i ml tag
-  | T.null i || null ml || T.null tag = error $ "changeTag called with empty arguments: " ++ show i ++ ":" ++ show ml ++ ":" ++ show tag ++ "; this should never happen."
-  | otherwise = map (\row@(path,(a,b,c,d,dc,e,f)) ->
-                       if i /= path then row else (path,(a,b,c,d,dc,editTags e tag,f))) ml
+changeTag :: Path -> MetadataList -> TagEdit -> MetadataList
+changeTag i ml tag = map changeRow ml
+  where
+    changeRow row@(path,(a,b,c,d,dc,e,f))
+      | i == path = (path,(a,b,c,d,dc,editTags e tag,f))
+      | otherwise = row
 
--- Would `changeTag` change anything? (Decided from the item's own tags, so that a no-op does not rewrite, or even fully parse, its file.)
-changesTag :: Path -> MetadataList -> T.Text -> Bool
-changesTag i ml tag = case T.uncons tag of
-                        Just ('-', tag') -> any (\(path,(_,_,_,_,_,e,_)) -> i == path && tag' `elem` e) ml -- O(n) OK: 1 item's tags
-                        _                -> any (\(path,(_,_,_,_,_,e,_)) -> i == path && tag `notElem` e) ml -- O(n) OK: 1 item's tags
+changesTag :: Path -> MetadataList -> TagEdit -> Bool
+changesTag i ml tag = any (\(path,(_,_,_,_,_,tags,_)) -> i == path && editTags tags tag /= tags) ml

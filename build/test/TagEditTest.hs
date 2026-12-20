@@ -24,7 +24,7 @@ import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
 import Metadata.GTXLock (tryGTXLock)
 import Metadata.Edit (parseDocument, renderDocument)
 import Metadata.Stores (Owner(Me))
-import Metadata.TagEdit (Annotator, hasEdits, editKnown, readDatabases, runTagEdits)
+import Metadata.TagEdit (Annotator, hasEdits, editKnown, readDatabases, runTagEdits, TagEdit, parseTagEdit, planTagEdits)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
 equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
@@ -65,7 +65,10 @@ tagsOf :: Path -> MetadataList -> Maybe [T.Text]
 tagsOf p ml = (\(_,_,_,_,_,ts,_) -> ts) <$> lookup p ml
 
 run :: Annotator -> [(Path, T.Text)] -> IO ()
-run = runTagEdits
+run annotate edits = runTagEdits annotate [(path, operation tag) | (path, tag) <- edits]
+
+operation :: T.Text -> TagEdit
+operation = either (error . T.unpack) id . parseTagEdit id
 
 main :: IO ()
 main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirectory root $ do
@@ -74,6 +77,22 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   let http  = "http://arxiv.org/abs/2406.20053"
       https = "https://arxiv.org/abs/2406.20053"
       readAll = mapM readGTXFast files
+
+  reset
+  let plan = planTagEdits [] . map operation
+  equal "two unsigned tags" (Right [("/doc/alpha/index",operation "beta"),("/doc/beta/index",operation "alpha")])
+    (plan ["alpha","beta"])
+  equal "explicit links retain operation order" (Right [("/me",operation "-a"),("/me",operation "b")])
+    (planTagEdits ["/me"] (map operation ["-a","b"]))
+  beforePair <- mapM TIO.readFile files
+  pairCalls <- newIORef []
+  mapM_ (\args -> case plan args of
+    Left _ -> pure ()
+    Right edits -> runTagEdits (scraper pairCalls [] []) edits >> fail "accepted signed reciprocal tags")
+    [["-alpha","beta"],["alpha","-beta"],["-alpha","-beta"]]
+  equal "invalid pair left all stores unchanged" beforePair =<< mapM TIO.readFile files
+  equal "invalid pair did not scrape" [] =<< readIORef pairCalls
+  equal "malformed tag arguments" True (all (isLeft . parseTagEdit id) ["","-","--alpha","---","a b","../x"])
 
   -- 1. known links: no scrape; precedence me → full → half → auto; a tagged auto.gtx entry is promoted to the end of half.gtx
   reset
@@ -186,9 +205,9 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
 
   -- 6. the ownership decision itself reports a miss, rather than guessing a file
   db <- runGTXTransaction "metadata" readDatabases
-  missed <- evaluate (isNothing (editKnown db "x" "/nowhere"))
+  missed <- evaluate (isNothing (editKnown db (operation "x") "/nowhere"))
   equal "editKnown: a link in no file is a miss" True missed
-  equal "editKnown: a no-op does not dirty its file" (Just False) (hasEdits Me <$> editKnown db "a" "/me")
+  equal "editKnown: a no-op does not dirty its file" (Just False) (hasEdits Me <$> editKnown db (operation "a") "/me")
 
   -- Single-link lookups must respect record boundaries, ownership and edit order.
   reset

@@ -30,13 +30,13 @@ module Main where
 import Control.Monad (unless, when)
 import System.Directory (doesDirectoryExist)
 import Query (AnnotationLink(..))
-import qualified Data.Text as T (cons, drop, filter, isPrefixOf, pack, replace, splitOn, uncons, unpack, Text)
+import qualified Data.Text as T (cons, drop, filter, isPrefixOf, pack, replace, splitOn, unpack, Text)
 
 import qualified Config.Misc as C (cd, root)
 import qualified Config.Tags as CT (tagListBlacklist, tagsShort2Long)
 import LinkMetadata (annotateLink, readLinkMetadata)
 import Metadata.Format (linkCanonicalize)
-import Metadata.TagEdit (Annotator, runTagEdits)
+import Metadata.TagEdit (Annotator, runTagEdits, parseTagEdit, tagName, planTagEdits)
 import Tags (guessTagFromShort, listTagsAll, validateTagSyntax)
 import Utils (anyInfixT, errorT, printRed, sed)
 import Boundary (doesFileExistT, getArgsT)
@@ -57,19 +57,10 @@ main = do
           choices <- mapM (directTag . T.replace "=" "-" . clean . untagged) raw
           allTags <- maybe listTagsAll pure (sequence choices)
           let guess = guessTagFromShort [] allTags . clean
-          let tags = map (\t -> case T.uncons t of
-                                  Just ('-', t') -> T.cons '-' (guess t')
-                                  Just _         -> guess t
-                                  Nothing        -> error ("Error: empty argument? " ++ show args)) raw
-
-          when (null tags) $ error ("Error: Forgot tags? " ++ show args)
-          mapM_ (\tag -> do filep <- doesDirectoryExist ("doc/" ++ T.unpack (untagged tag)) -- OK: a directory
-                            unless filep $ errorT ("Error: Specified tag not defined? '" <> tag <> "'")) tags
-          edits <- if length tags == 2 && null links then
-                     -- setting up a bidirectional tag, equivalent to: changeTag.hs /doc/$TAG1/index $TAG2 && changeTag.hs /doc/$TAG2/index $TAG1
-                     return [("/doc/" <> head tags <> "/index", tags !! 1), ("/doc/" <> (tags !! 1) <> "/index", head tags)]
-                    else do when (null links) $ error ("Error: Forgot links?" ++ show args)
-                            return [ (link, tag) | link <- links, tag <- tags ]
+          tags <- either errorT pure $ traverse (parseTagEdit guess) raw
+          edits <- either errorT pure $ planTagEdits links tags
+          mapM_ (\tag -> do filep <- doesDirectoryExist ("doc/" ++ T.unpack (tagName tag)) -- OK: a directory
+                            unless filep $ errorT ("Error: Specified tag not defined? '" <> tagName tag <> "'")) tags
           runTagEdits annotate edits
   where untagged tag = if "-" `T.isPrefixOf` tag then T.drop 1 tag else tag
 
