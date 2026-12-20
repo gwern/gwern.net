@@ -105,6 +105,30 @@ main = do
     appendLinkMetadata "/appended" entry
     appended <- readGTXFast "metadata/auto.gtx"
     unless (map fst appended == ["/appended"]) $ error $ "Appending to an emptied GTX file: " ++ show (map fst appended)
+    -- Validate after whitespace and line-break normalization, before
+    -- replacing a file or appending anything to the end of it.
+    let db = "metadata/auto.gtx"
+        rejected field action = do
+          before <- TIO.readFile db
+          result <- try action :: IO (Either ErrorCall ())
+          after <- TIO.readFile db
+          case result of
+            Left e | before == after, field `isInfixOf` displayException e,
+                     db `isInfixOf` displayException e -> pure ()
+            _ -> error $ "failed to reject separator in " ++ field ++ " before writing"
+    forM_ ["---"," --- ","\n---\r\n"] $ \separator -> do
+      let badTitle = (separator,"","2020","2021",[],[],"")
+          badTags = ("Title","","2020","2021",[],[separator],"")
+      rejected "title" $ writeGTX db [("/first",entry),("/bad",badTitle)]
+      rejected "tags" $ appendLinkMetadata "/bad" badTags
+      rejected "title" $ appendLinkMetadata "/bad" badTitle
+    let withBody body = ("Title","","2020","2021",[],[],body)
+    writeGTX db [("/first",withBody " ---\ntext\n---  "),("/second",entry)]
+    appendLinkMetadata "/last" (withBody " --- ")
+    roundtrip <- readGTXFast db
+    unless (roundtrip == [("/first",withBody "&#45;--\ntext\n&#45;--\n"),
+                          ("/second",("Title","","2020","2021-01-01",[],["tag"],"<p>Abstract.</p>\n")),
+                          ("/last",withBody "&#45;--\n")]) $ error "GTX boundary escape changed a record"
     -- cache cleanup, when every automatic entry has since been curated:
     writeGTX "metadata/auto.gtx" [("/a", entry), ("/b", entry), ("/a", entry)]
     rewriteLinkMetadata [("/a", entry)] [("/b", entry)] "metadata/auto.gtx"

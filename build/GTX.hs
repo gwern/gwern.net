@@ -273,23 +273,36 @@ writeGTXIn f m0 = inDirectory f $ do
   let ml = map (\(k, v) -> (canonicalURL k, v)) m0
   validateGTXPaths f ml
   today <- C.todayDayString -- fill missing added/modified dates, not publication dates
-  let lists = concatMap (untupleize today) ml
+  records <- either error pure $ traverse (encodeRecord f today) ml
   -- 0 records are written as a zero-byte file (which `parseGTX` reads back as 0 records): unlike a
   -- generated page, a GTX database may legitimately become empty (the last auto.gtx entry is promoted or cleaned up).
-  void $ GL.lock $ (if null ml then writeUpdatedFileOrEmpty else writeUpdatedFile) "gtx" f $ T.unlines lists
+  void $ GL.lock $ (if null ml then writeUpdatedFileOrEmpty else writeUpdatedFile) "gtx" f $
+    T.unlines (concatMap recordLines records)
+
+-- Check the final field text, including any separator exposed by trimming.
+-- Validate the entire list before the writer can open a destination.
+newtype EncodedRecord = EncodedRecord [T.Text]
+
+recordLines :: EncodedRecord -> [T.Text]
+recordLines (EncodedRecord fields) = fields
+
+encodeRecord :: FilePath -> T.Text -> (Path, MetadataItem) -> Either String EncodedRecord
+encodeRecord source today (key, (t, aut, d, dc, kvs, tags, abstract)) = do
+  let fields = [ ("key", T.strip key)
+               , ("title", line t)
+               , ("author", line (authorsCanonicalize aut))
+               , ("publication date", line d)
+               , ("added date", line (if T.null dc then today else dc))
+               , ("metadata", if null kvs then "" else tshow $ nubOrd kvs)
+               , ("tags", line (T.unwords tags))
+               ]
+      line = T.strip . gtxOneLine
+  case [name | (name, "---") <- fields] of
+    bad:_ -> Left ("GTX: reserved separator in " ++ bad ++ " for " ++ show key ++ " in " ++ source)
+    [] -> Right (EncodedRecord ("---" : map snd fields ++ [gtxAbstract (T.strip abstract)]))
 
 untupleize :: T.Text -> (Path, MetadataItem) -> [T.Text]
-untupleize today (f, (t, aut, d, dc, kvs, tags, abstract)) =
-  map T.strip           ["---"
-                         , f
-                         , gtxOneLine t
-                         , gtxOneLine $ authorsCanonicalize aut
-                         , gtxOneLine d
-                         , gtxOneLine $ if T.null dc then today else dc
-                         , if null kvs then "" else tshow $ nubOrd kvs -- (`show` escapes any line break inside a key or value)
-                         , gtxOneLine $ T.unwords tags
-                         , gtxAbstract abstract
-                         ]
+untupleize today = either error recordLines . encodeRecord "untupleize" today
 
 -- A GTX record is line-oriented: the fields before the abstract are exactly 1 line each, and records are split on a line
 -- which is exactly '---'. So a line break inside a single-line field (eg. a scraped title "Foo\nBar", as LessWrong's API
@@ -346,14 +359,16 @@ rewriteLinkMetadataIn half full gtx
 
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
-appendLinkMetadata k i@(t,a,d,dc,kvs,ts,abst) = do let l = canonicalURL k
-                                                   validateGTXPaths "metadata/auto.gtx" [(l, i)]
-                                                   printGreen (l <> " : " <> tshowPretty i)
-                                                   overnight <- C.lateNight
-                                                   -- in comparison to `writeGTX`, entries generated using `appendLinkMetadata` have usually been found by compiling the site, which means, given slowness of compilation, they may well have been added the previous day, or day before that;
-                                                   -- if we are running after midnight, assume all new links are from the *previous* day:
-                                                   today <- if overnight then C.yesterdayDayString else C.todayDayString
+appendLinkMetadata k i = do
+  let l = canonicalURL k
+  validateGTXPaths "metadata/auto.gtx" [(l, i)]
+  printGreen (l <> " : " <> tshowPretty i)
+  overnight <- C.lateNight
+  -- in comparison to `writeGTX`, entries generated using `appendLinkMetadata` have usually been found by compiling the site, which means, given slowness of compilation, they may well have been added the previous day, or day before that;
+  -- if we are running after midnight, assume all new links are from the *previous* day:
+  today <- if overnight then C.yesterdayDayString else C.todayDayString
 
-                                                   -- GTX removes as much delimiting as possible for easier editing/generation. This lack of explicit closing becomes a problem in one case: hand-editing 'auto.gtx' if the final entry lacks a tag and our text editor removes all but the final blank line (which then truncates the GTX entry). We solve this by simply tagging the last entry by hand, so there is exactly one trailing newline but that's the 'abstract' line and so it's fine.
-                                                   let newGTX = T.unlines $ untupleize today (l, (t,a,d,dc,kvs,ts,abst))
-                                                   withGTXLock "metadata" $ void $ GL.lock $ TIO.appendFile "metadata/auto.gtx" newGTX
+  -- GTX removes as much delimiting as possible for easier editing/generation. This lack of explicit closing becomes a problem in one case: hand-editing 'auto.gtx' if the final entry lacks a tag and our text editor removes all but the final blank line (which then truncates the GTX entry). We solve this by simply tagging the last entry by hand, so there is exactly one trailing newline but that's the 'abstract' line and so it's fine.
+  record <- either error pure (encodeRecord "metadata/auto.gtx" today (l,i))
+  let newGTX = T.unlines (recordLines record)
+  withGTXLock "metadata" $ void $ GL.lock $ TIO.appendFile "metadata/auto.gtx" newGTX
