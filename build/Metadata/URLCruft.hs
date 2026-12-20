@@ -52,6 +52,7 @@ isTracking host name value =
   (name == "mbid" && on ["newyorker.com", "wired.com", "vanityfair.com"]) ||
   (name == "usp" && value /= "pp_url" && on ["docs.google.com", "drive.google.com"]) || -- 'pp_url': a pre-filled form
   (name == "pp" && on ["youtube.com", "youtu.be"]) ||
+  (name `elem` ["hl", "oi", "alert_preview_top_rm"] && "scholar.google." `T.isPrefixOf` host) || -- every country: 'scholar.google.co.uk'
   (name == "m" && value == "1" && on ["blogspot.com"]) || -- mobile version
   (name == "src" && ((value == "typd" && on ["x.com", "twitter.com"]) || (value == "usn_tw" && on ["usnews.com"]))) ||
   (name == "si" && on ["youtube.com", "youtu.be", "spotify.com"]) ||
@@ -96,6 +97,8 @@ stripTrackingTestCases =
   , ("https://a.com/b?fbclid=Iw#frag",                   "https://a.com/b#frag")
   , ("https://www.youtube.com/watch?si=vO4haWJFLULFIN1Q&amp;t=3510&amp;v=s_X", "https://www.youtube.com/watch?t=3510&amp;v=s_X")
   , ("https://youtu.be/s_X?si=vO4h",                     "https://youtu.be/s_X")
+  , ("https://scholar.google.com/citations?user=GNlSCo0AAAAJ&hl=en&oi=ao", "https://scholar.google.com/citations?user=GNlSCo0AAAAJ")
+  , ("https://scholar.google.co.uk/citations?hl=en&user=dg7wnfAAAAAJ&view_op=list_works&sortby=pubdate", "https://scholar.google.co.uk/citations?user=dg7wnfAAAAAJ&view_op=list_works&sortby=pubdate")
   , ("https://x.com/a/status/1?s=20&t=abcdefghijklmnopqrstuv", "https://x.com/a/status/1")
   , ("https://x.com/search?q=foo&src=typd",              "https://x.com/search?q=foo")
   , ("https://www.nytimes.com/2012/a.html?_r=1&pagewanted=all", "https://www.nytimes.com/2012/a.html?pagewanted=all")
