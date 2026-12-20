@@ -305,3 +305,9 @@ request_uri	status	location	reason
 /ref/_-IDihiMC	204		canonical annotation
 /doc/design/typography/sidenote/2004-knuth-taocp-fasicle-4-b-historyofcombinatorialgeneration-iching-marginnotes.png?download=1	301	/doc/design/typography/sidenote/2004-knuth-taocp-fascicle-4-b-historyofcombinatorialgeneration-iching-marginnotes.png	discard query on retired image
 /doc/anime/eva/rebuild/2/2010-crc/72066859.jpg.bak	204		match the complete filename only
+/zeo/Potassium)%7C21	301	/zeo/Potassium	strip pasted table debris
+/newsletter/2016/12)|3	301	/newsletter/2016/12	strip pasted table debris
+/2014-spirulina)|5	301	/2014-spirulina	specific debris rule still wins
+//evil.test)|3	301	/evil.test	debris rule must not emit a network-path URL
+/doc/2002-gibson)	204		bare parenthesis is not table debris
+/doc/2002-gibson)|x	204		debris needs a number
