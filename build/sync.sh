@@ -1314,7 +1314,7 @@ cleanClasses () {
     wrap λ "Spelling: use 'archaeology', not 'archeology'/'archaelogy' (except in proper names)."
 
     λ(){ (echo "$PAGES"; printf './metadata/%s.gtx\n' me full half) | xargs --delimiter='\n' --max-procs=8 --max-args=60 python3 ./static/build/dash-checker.py lint | \
-             gfv -e '/summer-of-code.md' -e '/1997-utena.md' -e '/2014-mccaleb.md' -e './sand.md' -e './silk-road.md' -e '{id=' -e 'yellow⟦–⟧brown' -e 'random⟦–⟧perfect' -e 'small⟦–⟧medium' -e 'title="sodium'; }
+             gfv -e './style-guide.md' -e '/summer-of-code.md' -e '/1997-utena.md' -e '/2014-mccaleb.md' -e './sand.md' -e './silk-road.md' -e '{id=' -e 'yellow⟦–⟧brown' -e 'random⟦–⟧perfect' -e 'small⟦–⟧medium' -e 'title="sodium'; }
     wrap λ "Misused hyphen/en-dash/em-dash? (For a thorough LLM check, see 'dash-checker.py'.)" &
 
      λ(){ gec -e '[A-Za-z]\.\. ' -e '^> <div class="abstract">$' -e '^> <div class="abstract-small">$' -e ' is is ' \
@@ -1413,8 +1413,6 @@ cleanClasses () {
          gfv -e 'https://web.archive.org/web/'; }
     wrap λ "Check possible typo in GTX metadata database." &
 
-    λ(){ ge '  - .*[a-z]–[a-Z]' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
-    wrap λ "Look for en-dash abuse." &
 
     λ(){ gf -e ' ?' ./metadata/full.gtx; }
     wrap λ "Problem with question-marks (perhaps the crossref/Emacs copy-paste problem?)." &

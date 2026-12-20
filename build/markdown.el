@@ -747,7 +747,6 @@ See `fmt-preview' for a noninteractive preview of automatic edits."
     (" ?" . "?")
     (" — " . "—")
     (" – " . "—")
-    (" − " . "—")
     (" -> " . "→")
     ("~>"   . "→")
     (" percent " . "% ")
@@ -1910,7 +1909,7 @@ allows groups and an optional required substring."
     (query-regexp "10[-−]\\([[:digit:]]+\\)" "10^−\\1^") ; eg '10-10 mol/liter'
     (query-regexp "− \\([[:digit:]]+\\)" "−\\1")
     (query-regexp "\\([[:digit:]]+\\)-)" "\\1--)")
-    (query-regexp "\\([[:digit:]]+\\)%−\\([[:digit:]]+\\)%" "\\1%--\\2%") ; MINUS SIGN
+    (query-regexp "\\([[:digit:]]\\)%\\(?:--\\|[-–−]\\)\\([[:digit:].]+\\)%" "\\1--\\2%") ; percentage ranges take 1 percent sign: '10%-50%' → '10--50%'
     ; de-LaTeX where the power is unnecessary
     (query-regexp "\\$\\([[:alnum:]]\\)\\$" "_\\1_")
     (query-regexp "\\$\\([[:alnum:]]\\)^\\([[:alnum:]]\\)\\$" "_\\1^\\2^_")

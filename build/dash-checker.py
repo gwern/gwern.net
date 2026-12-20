@@ -214,6 +214,8 @@ def extract(paths):
             for m in DASH.finditer(masked):
                 if not suspicious(masked, m, path.endswith(".gtx")):
                     continue
+                if path.endswith("2002-scholz-radiance.md") and re.search(r"(^|[\s>*\"'\[])--$", line[:m.end()]) and re.match(r"\S", line[m.end():]):
+                    continue  # deliberate: the novel's em-dash dialogue was cut down to en-dashes (see its preface)
                 s, e = m.span()
                 raw = where in ("html", "comment")
                 if not raw:   # inside an HTML tag attribute or a link title, Unicode is needed
@@ -234,6 +236,14 @@ LINT = [(re.compile(p), why) for p, why in (
     (r"\b[12]\d{3}⟦-⟧[12]\d{3}\b(?!\.)", "year range: use an en-dash"),
     (r"\bCIs?\b[^\d⟦−-]{0,4}[\d.]+%?⟦-⟧\.?\d", "confidence interval: use an en-dash"),
     (r"[a-z]{3}⟦(?:–|−)⟧[a-z]{3}", "compound word: use a hyphen"),
+)]
+
+
+# checked against each whole masked line, since `extract` trusts well-formed numeric ranges:
+LINT_LINE = [(re.compile(p), why) for p, why in (
+    (r"(?<![\w.,−–-])~?\d[\d.,]*%(?:–|--)~?\d[\d.,]*%", "percentage range: write '%' only once, at the end"),
+    (r"(?<![\w^])−\d[\d.]*%?(?:–|--)−?\d", "range with a negative endpoint: use 'to'"),
+    (r"(?:×|x) ?10(?:–|--?)\d+\b", "exponent: use a minus sign"),
 )]
 
 
@@ -385,6 +395,13 @@ def main():
             print(json.dumps(r, ensure_ascii=False))
         return
     if o.cmd == "lint":
+        for path in o.files:
+            for _, line, _ in prose_lines(path, open(path, encoding="utf-8", newline="").read()):
+                if "–" in line or "-" in line:
+                    masked = mask(line)
+                    for pat, why in LINT_LINE:
+                        for m in pat.finditer(masked):
+                            print(f"{path}: {why}: …{line[max(0, m.start()-40):m.start()]}⟦{m.group()}⟧{line[m.end():m.end()+40]}…")
         for r in extract(o.files):
             for pat, why in LINT:
                 if pat.search(r["ctx"]):
