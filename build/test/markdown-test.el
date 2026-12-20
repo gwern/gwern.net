@@ -761,6 +761,12 @@
         (gwern-format--rules (list rule) 1 (point-max))
         (should (= calls 1))))))
 
+(ert-deftest gwern-format-choice-keeps-search-filter ()
+  (let ((isearch-filter-predicate #'ignore))
+    (should (eq (gwern-format--range-filter
+                 '(gwern-format--choose (?1 " statistically-significant")))
+                #'ignore))))
+
 (ert-deftest gwern-format-real-queries-and-choices ()
   (with-temp-buffer
     (insert "a a significantly")

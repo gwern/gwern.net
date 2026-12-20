@@ -336,7 +336,8 @@ Abbreviated years ('1990 to 95') still count as a range."
   "Return a predicate for `isearch-filter-predicate' suited to replacement TO.
 Replacements which write a range skip decreasing pairs of numbers."
   (let ((old isearch-filter-predicate))
-    (if (string-match-p "\\\\1\\(?:–\\|--\\)\\\\2" to)
+    ;; Interactive word choices pass a function and its arguments as TO.
+    (if (and (stringp to) (string-match-p "\\\\1\\(?:–\\|--\\)\\\\2" to))
         (lambda (beg end)
           (and (gwern-format--ascending-p)
                (or (null old) (funcall old beg end))))
