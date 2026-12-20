@@ -24,7 +24,7 @@ import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
 import Metadata.GTXFormat (LineEnding, Slice(..), newline, startDocument, nextRecord)
 import Metadata.ID (isValidID)
 import Metadata.URLKey (invalidGTXKey)
-import Metadata.URLCruft (canonicalURL)
+import Metadata.URLCruft (canonicalURL, deduplicateURL)
 import Text.Read (readEither)
 
 data Edit = Edit { editURL :: T.Text, editKey :: T.Text, editValue :: Maybe T.Text }
@@ -167,8 +167,9 @@ validateEdit (Edit url key value) = do
     Just v -> Right (SetOther key v)
 
 canonicalizeURL :: FilePath -> T.Text -> Either T.Text T.Text
-canonicalizeURL root input = do
-  let local = case T.stripPrefix (T.pack root <> "/") input of -- OK: the wiki root is a `FilePath`
+canonicalizeURL root raw = do
+  let input = deduplicateURL raw
+      local = case T.stripPrefix (T.pack root <> "/") input of -- OK: the wiki root is a `FilePath`
         Just p -> T.cons '/' p
         Nothing -> input
       host = foldl (\p prefix -> maybe p (T.cons '/') (T.stripPrefix prefix p)) local

@@ -15,7 +15,7 @@ import Cycle (isCycleLess, findCycles)
 import Inflation (isInflationURL)
 import Utils (uriPathT, uriHostT, parseURIReferenceT, tshow, intersectOrd, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
-import Metadata.URLCruft (stripTracking)
+import Metadata.URLCruft (deduplicateURL, stripTracking)
 import WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL)
 
 import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
@@ -99,7 +99,7 @@ convertInterwikiLinks doc = walk (convertInterwikiLinksInline doc) doc
 convertInterwikiLinksInline :: Pandoc -> Inline -> Inline
 convertInterwikiLinksInline doc x@(Link _ []           _) = error $ "Link error (Interwiki.convertInterwikiLinksInline): no anchor text‽ " ++ show x ++ " :\n" ++ show doc
 convertInterwikiLinksInline _ x@(Link _ _ ("", _))        = x
-convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (interwiki, article))
+convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (pasted, article))
   | not (T.null article) && T.head article == ' ' = error $ "Link error (convertInterwikiLinksInline): tooltip malformed with excess whitespace? " ++ show x
   | T.head interwiki == '!' = if article/="" && isInflationURL article then error $ "Interwiki.convertInterwikiLinksInline called with accidental inflation-adjustment amount instead? " ++ show x else
         case M.lookup (T.tail interwiki) interwikiMap of
@@ -135,6 +135,7 @@ convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (interwiki, arti
            Link (ident, classes', kvs) ref (wpURLRedirectRewrites (canonicalWikipediaURL interwiki), article) -- a pasted URL: into the `!W` spelling
               else Link (ident, classes, kvs) ref (stripTracking interwiki, article) -- unchanged, unless it has tracking parameters (so that it matches its GTX key)
   where
+    interwiki = deduplicateURL pasted
     interwikiurlRaw, interwikiurl :: T.Text -> T.Text -> T.Text
     -- normalize links; MediaWiki requires first letter to be capitalized, and prefers '_' to ' '/'%20' for whitespace
     interwikiurlRaw "" _ = error $ "Interwiki.interwikiurlRaw called with an empty URL; original argument to parent function was: " ++ show x

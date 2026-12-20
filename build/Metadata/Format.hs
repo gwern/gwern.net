@@ -16,6 +16,7 @@ import Count (chunksOfCount, positiveSetting)
 import Cycle (testInfixRewriteLoops)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import Utils (isFinite, errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, delete)
+import Metadata.URLCruft (deduplicateURL)
 import Unique (isUniqueList)
 import qualified Config.Metadata.Format as C
 
@@ -194,7 +195,7 @@ htmlRegexRewrites rules = apply
       | otherwise = sed before after
 
 linkCanonicalize :: T.Text -> T.Text
-linkCanonicalize l | "https://gwern.net/" `T.isPrefixOf` l = T.replace "https://gwern.net/" "/" l
+linkCanonicalize u | "https://gwern.net/" `T.isPrefixOf` l = T.replace "https://gwern.net/" "/" l
                    -- so we can more carelessly tag PDFs,
                      -- like `gwtag adversarial https://arxiv.org/pdf/2406.20053`, and create the annotation for the abstract page instead:
                    -- eg. "https://arxiv.org/pdf/2406.20053#org=foo"
@@ -202,6 +203,7 @@ linkCanonicalize l | "https://gwern.net/" `T.isPrefixOf` l = T.replace "https://
                    | "https://arxiv.org/" `T.isPrefixOf` l = T.replace "https://arxiv.org/html/" "https://arxiv.org/abs/" $ T.replace "https://arxiv.org/abs//" "https://arxiv.org/abs/" $ sedMany [("https://arxiv.org/pdf/([0-9.]+)([&#]org=[a-z]+)?$", "https://arxiv.org/abs/\\1\\2")] l
                    -- | head l == '#' = l
                    | otherwise = delete "\8203" $ T.replace "https://xcancel.com/" "https://x.com/" $ T.replace "https://www.greaterwrong.com/" "https://www.lesswrong.com/" l
+  where l = deduplicateURL u
 
 filterMeta :: T.Text -> T.Text
 filterMeta ea = if anyInfixT ea C.filterMetaBadSubstrings || elem ea C.filterMetaBadWholes then "" else ea

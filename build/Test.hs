@@ -37,7 +37,7 @@ import Metadata.Title (tooltipToMetadata, titleUnfetchable)
 import qualified Cycle (testCycleDetection)
 import Inflation (testInflation)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
-import Metadata.URLCruft (stripTracking, stripTrackingTestCases)
+import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, stripTrackingTestCases)
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
 import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
@@ -463,6 +463,8 @@ testAll = do Config.Misc.cd
                    let overlong = ["https://example.com/" <> T.replicate 219 "a", "/doc/" <> T.replicate 30 "新" <> ".jpg"] -- 247 & 283 characters encoded
                    unless (map snd (overlongURLs ("/doc/a.pdf" : ("https://example.com/" <> T.replicate 218 "a") : overlong)) == overlong) $
                      printRed ("Overlong-URL lint failed: " <> tshow (overlongURLs overlong))
+                   let urlFailures = [(i, o, c) | (i, o) <- canonicalURLTestCases, let c = canonicalURL i, c /= o || canonicalURL c /= c]
+                   unless (null urlFailures) $ printRed ("URL canonicalization test-cases failed; `(input, intended, actual)`: " <> tshow urlFailures)
                    let trackingFailures = [(i, o, c) | (i, o) <- stripTrackingTestCases, let c = stripTracking i, c /= o || stripTracking c /= c]
                    unless (null trackingFailures) $ printRed ("Tracking-parameter test-cases failed; `(input, intended, actual)`: " <> tshow trackingFailures)
                    -- a redirect between 2 spellings of 1 article ('Foo_%28bar%29' → 'Foo_(bar)') does nothing now that every link is canonicalized:

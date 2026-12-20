@@ -27,6 +27,7 @@ import GTX (GTXTransaction, runGTXTransaction, parseGTXWith, readGTXIn, writeGTX
 import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename, owners)
 import qualified Data.Set as S (fromList, notMember)
 import Metadata.Author (authorsCanonicalize)
+import Metadata.URLCruft (deduplicateURL)
 import Tags (validateTagSyntax)
 import LinkMetadataTypes (MetadataList, Path)
 import Annotation.Probe (AnnotationOutcome(..))
@@ -129,8 +130,9 @@ writeLocked db = forM_ (enumerate (promote db)) $ \(owner,file) -> case file of
 data BatchStep = Finished | NeedsAnnotation !(M.Map Path Path) Path TagEdit [(Path, TagEdit)]
 
 runTagEdits :: Annotator -> [(Path, TagEdit)] -> IO ()
-runTagEdits annotate edits = runGTXTransaction "metadata" start >>= continue
+runTagEdits annotate inputs = runGTXTransaction "metadata" start >>= continue
   where
+    edits = [(deduplicateURL link, tag) | (link,tag) <- inputs]
     start = do
       -- A single curated link can be edited without parsing the other records.
       handled <- case edits of

@@ -107,6 +107,16 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   equal "promoted entry is tagged" (Just ["b"]) (tagsOf "/auto-1" half1)
   equal "auto.gtx keeps the rest" ["/auto-2"] (map fst auto1)
 
+  -- Repair a double paste before either a known-key lookup or an external scrape.
+  reset
+  pastedCalls <- newIORef []
+  let pastedScraper = scraper pastedCalls [(https, Right https)] []
+  run pastedScraper [("https://gwern.net/mehttps://gwern.net/me", "b")]
+  equal "double-pasted site URL finds the curated record" (Just ["a","b"]) . tagsOf "/me" =<< readGTXFast "metadata/me.gtx"
+  run pastedScraper [(https <> https, "x"), (https, "y")]
+  equal "only the repaired URL reaches the scraper" [https] =<< readIORef pastedCalls
+  equal "both tags use the repaired key" (Just ["x","y"]) . tagsOf https =<< readGTXFast "metadata/half.gtx"
+
   -- 2. the scraper stores the annotation under another key: 1 scrape & 1 record, however many tags follow for the alias
   reset
   calls2 <- newIORef []

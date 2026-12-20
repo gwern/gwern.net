@@ -9,16 +9,29 @@ leftovers in the hand-edited databases, & </static/build/strip-tracking.hs> clea
 Only parameters which never select content are listed: 's', 't', 'source', 'ref' etc. are real arguments on many sites, so they
 are deleted only on a specific host or with a specific value, or not at all. (Not cruft, despite
 appearances: 'context=' selects the PDF on Digital Commons sites, & '*_access_token=' is a gift link.) -}
-module Metadata.URLCruft (canonicalURL, stripTracking, stripTrackingTestCases) where
+module Metadata.URLCruft (canonicalURL, deduplicateURL, stripTracking, stripTrackingTestCases, canonicalURLTestCases) where
 
 import Data.Char (isDigit, isHexDigit)
-import qualified Data.Text as T (Text, all, breakOn, concat, drop, isPrefixOf, isSuffixOf, length, null, stripPrefix, takeWhile)
+import qualified Data.Text as T (Text, all, breakOn, concat, drop, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
 
 import WikipediaURL (canonicalWikipediaURL)
 
 -- | The one spelling of any URL used as a key.
 canonicalURL :: T.Text -> T.Text
-canonicalURL = canonicalWikipediaURL . stripTracking
+canonicalURL = canonicalWikipediaURL . stripTracking . deduplicateURL
+
+-- | An accidental double paste. Compare the complete input before splitting
+-- off tracking parameters, fragments, or a local prefix. A nested URL alone
+-- (such as an archive snapshot) is no evidence of duplication.
+deduplicateURL :: T.Text -> T.Text
+deduplicateURL url
+  | even n, first == second
+  , T.toLower scheme `elem` ["http", "https"]
+  , not (T.null (T.drop 1 rest)) = deduplicateURL first
+  | otherwise = url
+  where n = T.length url
+        (first, second) = T.splitAt (n `div` 2) url
+        (scheme, rest) = T.breakOn ":" first
 
 trackingPrefixes, trackingNames :: [T.Text]
 trackingPrefixes = ["utm_", "mtm_", "hsa_", "guce_", "__cf_chl_"]
@@ -101,4 +114,24 @@ stripTrackingTestCases =
   , "https://a.com/b?"
   , "https://a.com/b?c&&d"
   , "/doc/a.pdf?utm_source=x"
+  ]
+
+-- The full key normalizer must handle a second paste before any lossy rewrite.
+canonicalURLTestCases :: [(T.Text, T.Text)]
+canonicalURLTestCases =
+  [ ("http:foohttp:foo", "http:foo")
+  , ("https://a.org/ahttps://a.org/a", "https://a.org/a")
+  , ("HTTP://a/xHTTP://a/x", "HTTP://a/x")
+  , ("https://x/文#phttps://x/文#p", "https://x/文#p")
+  , ("https://x/a?utm_source=t&n=1#phttps://x/a?utm_source=t&n=1#p", "https://x/a?n=1#p")
+  , ("https://x/https://x/https://x/https://x/", "https://x/")
+  , ("https://en.wikipedia.org/wiki/foohttps://en.wikipedia.org/wiki/foo", "https://en.wikipedia.org/wiki/Foo")
+  ] ++ map (\u -> (u,u))
+  [ "https://web.archive.org/web/20210101/https://a.org/"
+  , "https://x/?next=https://x/"
+  , "https://x/ahttps://x/b"
+  , "https://x/ahttps://x/a#keep"
+  , "https://x/ahttps://x/a?keep=1"
+  , "https://x/ahttps://x/a/"
+  , "mailto:amailto:a", "/doc/a/doc/a", "https:https:", ""
   ]
