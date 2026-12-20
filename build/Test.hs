@@ -70,7 +70,7 @@ import qualified Config.Metadata.Sitewide (sitewideRewrites)
 import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, htmlRewriteOrderSamples, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
-import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, otherAuthorsWithInitials, authorLink, authorLinkBlacklist, authorWpLinkDB, authorWpMismatches, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
+import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, authorWpLinkDB, authorWpMismatches, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions, titleSkipTestCases)
 import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
@@ -128,13 +128,25 @@ annotationWorthWritingTest =
 testAuthorAbbreviations :: Int
 testAuthorAbbreviations =
     length (ensure "Test.abbreviationCandidates" "unambiguous in either order" matches cases) +
+    length (ensure "Test.authorBylines" "distinct authors veto aliases in either order"
+                   fromBylines bylineCases) +
     length (ensure "Test.authorAbbreviations" "only unique generated targets reach authorDB"
-                   selected (M.toList authorAbbreviations)) +
+                   selected (M.toList (authorAbbreviations bylines))) +
     length (ensure "Test.authorLinkExcluded" "no automatic link or request for a global profile"
                    excluded ["A. Young", "A. Patel", "E. C. Johnson", "S. E. Harris", "Stephen Ross", "Xi Chen"]) +
     length (ensure "Test.qualifiedAuthor" "qualified names still link independently"
                    ((== 1) . length . authorsLinkifyAndExtractURLs) ["Stephen Ross#psychiatry", "Xiao Wang#MIT", "Stephen E. Harris#biology"])
   where
+    bylines = ["Erik C. Johnson, A. Young", "E. C. Johnson"]
+    db = authorDB bylines
+    fromBylines (names, alias, expected) =
+        all (\rows -> authorCanonicalize (authorDB rows) alias == expected) [names, reverse names]
+    bylineCases = [ (["A. H. Young", "Allan H. Young"], "A. H. Young", "Allan H. Young")
+                  , (["Alice H. Young#fiction"], "A. H. Young", "A. H. Young")
+                  , (["Allan Henry Young"], "A. H. Young", "Allan H. Young")
+                  , (["Allan Henry Young", "Allan Howard Young"], "A. H. Young", "A. H. Young")
+                  , (["E. C. Johnson", "Somebody Else, Erik C. Johnson"], "E. C. Johnson", "E. C. Johnson")
+                  , (["E. C. Johnson"], "E. C. Johnson", "Emma C. Johnson")]
     enabled = ["Alice J. Doe", "Alice J. Doe", "Arthur Doe", "Bill E. Smith"]
     known = ["Alice Doe#history", "Bill Smith", "Anonymous", "Candice Jones"]
     forward = uniqueAbbreviations (abbreviationCandidates enabled known)
@@ -143,23 +155,24 @@ testAuthorAbbreviations =
     cases = [("A. Doe", Nothing), ("Alice Doe", Nothing), ("A. J. Doe", Just "Alice J. Doe")
             , ("B. Smith", Nothing), ("Bill Smith", Nothing), ("B. E. Smith", Just "Bill E. Smith"), ("C. Jones", Nothing)]
     selected (alias, names) = case S.toList names of
-        [name] -> M.lookup alias authorDB == Just name
-        _      -> M.lookup alias authorDB == lookup alias Config.Metadata.Author.canonicals
+        [name] -> M.lookup alias db == Just name
+        _      -> M.lookup alias db == lookup alias Config.Metadata.Author.canonicals
     excluded name = not (authorNeedsLink name) && null (authorsUnknown [name]) &&
-                    null (authorsLinkifyAndExtractURLs (authorCanonicalize name))
+                    null (authorsLinkifyAndExtractURLs (authorCanonicalize db name))
 
 -- Cover both handwritten aliases and generated abbreviations, including chains between them.
 testAuthorCanonicalization :: Int
 testAuthorCanonicalization =
     length (ensure "Test.authorCanonicalize" "idempotent and a fixed point of the alias map" fixed
-                   (M.keys authorDB ++ M.elems authorDB)) +
+                   (M.keys db ++ M.elems db)) +
     length (ensure "Test.authorsCanonicalize" "expected names, order, and idempotence"
-                   (\(input, expected) -> authorsCanonicalize input == expected &&
-                                          authorsCanonicalize expected == expected) cases)
+                   (\(input, expected) -> authorsCanonicalize db input == expected &&
+                                          authorsCanonicalize db expected == expected) cases)
   where
-    fixed name = let canonical = authorCanonicalize name
-                 in authorCanonicalize canonical == canonical &&
-                    maybe True (== canonical) (M.lookup canonical authorDB)
+    db = authorDB []
+    fixed name = let canonical = authorCanonicalize db name
+                 in authorCanonicalize db canonical == canonical &&
+                    maybe True (== canonical) (M.lookup canonical db)
     cases :: [(T.Text, T.Text)]
     cases = [("", ""), ("Unmapped test author", "Unmapped test author")
             , ("_Ryobot", "Ryo Nakamura")
@@ -242,10 +255,9 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
                , length $ ensure "Test.linkIDOverrides" "URI (first), not URL (second)" (\(u,ident) -> isURLAny u && not (isURL ident)) Config.LinkID.linkIDOverrides
                , length $ isUniqueKeys Config.LinkID.authorCiteNames
                , length $ ensure "Test.authorCiteNames" "short name: starts with a letter" (\(_,short) -> not (T.null short) && isAlpha (T.head short)) Config.LinkID.authorCiteNames
-               , length Metadata.Author.authorDB
+               , length (authorDB [])
                , testAuthorCanonicalization
                , testAuthorAbbreviations
-               , length $ isUniqueList Config.Metadata.Author.otherAuthorsWithInitials
               , length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsFixedRewrites, length $ isUniqueKeys Config.Misc.cycleTestCases, length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsRegexps, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpBefore, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpAfter, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteFixed, length $ isUniqueKeys Config.Metadata.Author.extractTwitterUsernameTestSuite
               , length $ filter (\(input,output) -> Metadata.Format.balanced input /= output) $ isUniqueKeys Config.Metadata.Format.balancedBracketTestCases
               , length $ isUniqueKeys Config.Metadata.Author.authorCollapseTestCases, length $ isUnique Config.Metadata.Author.authorCollapseTestCases,

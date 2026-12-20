@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
+module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Monad.IO.Class (liftIO)
@@ -69,8 +69,8 @@ import Annotation.PDF (isPDFSoftwareAuthor)
 import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
 import Metadata.Stores (Stores)
-import GTX (readSnapshot, snapshotRows, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
-import Metadata.Author (authorCollapse)
+import GTX (readSnapshot, snapshotRows, snapshotAuthorDB, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
+import Metadata.Author (AuthorDB, authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
 import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear)
@@ -277,9 +277,15 @@ readLinkMetadata = do
   mergeStores . snapshotRows <$> readSnapshot dir
 
 readLinkMetadataSlow :: IO Metadata
-readLinkMetadataSlow = do
+readLinkMetadataSlow = fst <$> readLinkMetadataWithAuthors
+
+-- Page bylines must use the same evidence as annotations, including shadowed GTX rows.
+readLinkMetadataWithAuthors :: IO (Metadata, AuthorDB)
+readLinkMetadataWithAuthors = do
   CM.cd
-  mergeStores <$> (readSnapshot "metadata" >>= snapshotSlow)
+  snapshot <- readSnapshot "metadata"
+  stores <- snapshotSlow snapshot
+  pure (mergeStores stores, snapshotAuthorDB snapshot)
 
 -- Preserve the left-biased store precedence and last row within each store.
 mergeStores :: Stores MetadataList -> Metadata

@@ -8,7 +8,8 @@ import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
-import GTX (runGTXTransaction, snapshotIn, snapshotRows)
+import GTX (appendLinkMetadata, appendNegative, upgradeNegative, parseGTX, readGTXFast, readGTXSlow,
+            readSnapshot, runGTXTransaction, snapshotIn, snapshotRows, writeGTX)
 import LinkMetadata (readLinkMetadata, readLinkMetadataSlow)
 import Metadata.GTXLock (withGTXLock)
 import Metadata.Stores (Stores(..))
@@ -52,3 +53,53 @@ main = withSystemTempDirectory "snapshot" $ \home -> withCurrentDirectory home $
       case snapshotRows <$> captured of
         Just (Stores _ _ [] [("/moving",_)]) -> pure ()
         _ -> fail "transaction relocked or delayed its byte reads"
+
+    -- A short form by itself is evidence for neither a second author nor a new
+    -- alias. Add a competing byline to each store, without rebuilding the program.
+    let credit key name = T.unlines ["---",key,"",name,"2020","2021-01-01","","",""]
+        short = "A. H. Young, A. S. Young"
+        expanded = "Allan H. Young, Alexander Strudwick Young"
+        ambiguous = "A. H. Young, Alexander Strudwick Young"
+        input = credit "/initials" short
+        rival = credit "/rival" "Another Author, Alice H. Young"
+        stores = ["me","full","half","auto"]
+        checkRows expected rows = case lookup "/initials" rows of
+          Just (_,a,_,_,_,_,_) | a == expected -> pure ()
+          actual -> fail ("expected " ++ show expected ++ ", got " ++ show actual)
+        checkAll expected = do
+          readLinkMetadata >>= checkRows expected . M.toList
+          readLinkMetadataSlow >>= checkRows expected . M.toList
+          readGTXFast "metadata/full.gtx" >>= checkRows expected
+          readGTXSlow "metadata/full.gtx" >>= checkRows expected
+    forM_ stores $ \store -> write store ""
+    write "full" input
+    checkAll expanded
+    forM_ stores $ \store -> do
+      write store (if store == "full" then input <> rival else rival)
+      checkAll ambiguous
+      captured <- readSnapshot "metadata"
+      write store (if store == "full" then input else "")
+      checkRows ambiguous (full (snapshotRows captured))
+    checkAll expanded
+
+    -- A generated alias must not be persisted during a rewrite or append if
+    -- there is a competing byline, including one in the current batch.
+    write "me" rival
+    writeGTX "metadata/full.gtx" (parseGTX input)
+    TIO.readFile "metadata/full.gtx" >>= checkRows ambiguous . parseGTX
+    write "me" ""
+    writeGTX "metadata/full.gtx" (parseGTX (rival <> input))
+    TIO.readFile "metadata/full.gtx" >>= checkRows ambiguous . parseGTX
+    write "full" ""
+    write "auto" rival
+    appendLinkMetadata "/initials" ("",short,"2020","2021-01-01",[],[],"")
+    TIO.readFile "metadata/auto.gtx" >>= checkRows ambiguous . parseGTX
+    writeGTX "metadata/auto.gtx" (parseGTX input)
+    TIO.readFile "metadata/auto.gtx" >>= checkRows expanded . parseGTX
+
+    write "auto" ""
+    receipt <- appendNegative "/initials"
+    write "half" rival
+    upgraded <- upgradeNegative receipt ("",short,"2020","2021-01-01",[],[],"")
+    unless upgraded (fail "failed to upgrade negative")
+    TIO.readFile "metadata/auto.gtx" >>= checkRows ambiguous . parseGTX

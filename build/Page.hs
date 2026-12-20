@@ -29,7 +29,7 @@ import LinkArchive (ArchiveMetadata, localizeLink)
 import LinkBacklink (Fragment, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck)
 import LinkMetadata (addPageLinkWalk, createAnnotations, hasAnnotationPageWith, addCanPrefetch)
 import LinkMetadataTypes (Metadata)
-import qualified Metadata.Author as Author (authorsCanonicalize, authorsLinkify, cleanAuthors)
+import qualified Metadata.Author as Author (AuthorDB, authorsCanonicalize, authorsLinkify, cleanAuthors)
 import Metadata.Date (dateRangeDuration, isDatePossibleGwernnet)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
@@ -70,24 +70,24 @@ metadataText item key = fmap T.pack <$> getMetadataField (itemIdentifier item) k
 textField :: String -> (Item String -> Compiler T.Text) -> Context String
 textField key f = field key (fmap T.unpack . f) -- OK: Hakyll field value
 
-lookupAuthorCanonical :: Item a -> Compiler T.Text
-lookupAuthorCanonical item = do
+lookupAuthorCanonical :: Author.AuthorDB -> Item a -> Compiler T.Text
+lookupAuthorCanonical db item = do
  metadataMaybe <- metadataText item "author"
  case metadataMaybe of
   Nothing -> noResult "no author field"
   Just "" -> noResult "empty author field"
-  Just author -> return $ Author.authorsCanonicalize $ Author.cleanAuthors author
+  Just author -> return $ Author.authorsCanonicalize db $ Author.cleanAuthors author
 
-authorPlainField :: String -> Context String
-authorPlainField d = textField d lookupAuthorCanonical
+authorPlainField :: Author.AuthorDB -> String -> Context String
+authorPlainField db d = textField d (lookupAuthorCanonical db)
 
-authorEscapedField :: String -> Context String
-authorEscapedField d = field d $ \item ->
- unicodeEscaped <$> lookupAuthorCanonical item
+authorEscapedField :: Author.AuthorDB -> String -> Context String
+authorEscapedField db d = field d $ \item ->
+ unicodeEscaped <$> lookupAuthorCanonical db item
 
-authorHTMLField :: Metadata -> ArchiveMetadata -> String -> String -> Context String
-authorHTMLField md am indexp d = textField d $ \item -> do
- author <- lookupAuthorCanonical item
+authorHTMLField :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> String -> String -> Context String
+authorHTMLField db md am indexp d = textField d $ \item -> do
+ author <- lookupAuthorCanonical db item
  unsafeCompiler $ do
   let authorPandoc = Pandoc nullMeta [Plain $ Author.authorsLinkify author]
   authorPandoc' <- pandocTransform md am indexp authorPandoc
@@ -95,13 +95,13 @@ authorHTMLField md am indexp d = textField d $ \item -> do
    Left e -> error ("Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
    Right html -> return $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.strip html
 
-postCtx :: Metadata -> ArchiveMetadata -> String -> String -> Context String
-postCtx md am indexp rts =
+postCtx :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> String -> String -> Context String
+postCtx db md am indexp rts =
     fieldsTagPlain md <>
     fieldsTagHTML  md <>
-    authorPlainField "author" <>
-    authorEscapedField "author-escaped" <>
-    authorHTMLField md am indexp "author-HTML" <>
+    authorPlainField db "author" <>
+    authorEscapedField db "author-escaped" <>
+    authorHTMLField db md am indexp "author-HTML" <>
     titlePlainField "title-plain" <>
     thumbnailTextField "thumbnail-text-escaped" <>
     escapedMetadataField "thumbnail" "thumbnail-escaped" <>

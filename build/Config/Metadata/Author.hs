@@ -2172,18 +2172,6 @@ canonicals = setLike
   , ("R. L. Williams", "Robert L. Williams") -- deliberately not in `canonicalsWithInitials`: "R. Williams"/"Robert Williams" are too broad
   ]
 
--- Bylines without a profile which also fit an abbreviation below (one example suffices).
--- These only veto ambiguous spellings. Remove an entry when adding its author link.
-otherAuthorsWithInitials :: [T.Text]
-otherAuthorsWithInitials = setLike
-  [ "Angel Gomez", "Ashley Locke", "Ayush D. Patel", "C. S. Winter", "David A. Scott", "Deborah Hart"
-  , "Eric P. Byrne", "Erik C. Johnson", "Jacob Savage", "Jamie A. Cooper", "Jay S. Zou", "Jay Tenenbaum"
-  , "Jennifer Vonk", "Jodie Leslie", "Jodilyn Peralta", "Johanna R. Foerster", "John J. Cowan", "KaiRen Ong"
-  , "Kamesh Narasimhan", "Kira C. Taylor", "M. Kathleen Caulfield", "Marga Garcia", "Mark S. Stein", "Pan Li"
-  , "Paul D. Thompson", "Paul Mitchell", "Pei-Ken Hsu", "Rebecca Strawbridge", "Richard M. Turner"
-  , "Robert M. Kaplan", "Ruebena Dawes", "Sean Gordon", "Stephen Witt", "Taylor Brown", "Wei Jee Ong"
-  ]
-
 -- tests: unique; none are URLs
 canonicalsWithInitials :: [T.Text]
 canonicalsWithInitials = setLike

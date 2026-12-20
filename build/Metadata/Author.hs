@@ -44,10 +44,10 @@ import Control.Monad (filterM, void, unless)
 import Data.Char (isLetter, toUpper)
 import Data.List (intersperse, sort, sortOn)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map.Strict as M (lookup, fromListWith, fromList, toList, keys, member, mapMaybe, unionWith, unionWithKey, Map)
-import qualified Data.Set as S (Set, size, singleton, toList, union)
+import qualified Data.Map.Strict as M (lookup, fromListWith, fromList, toList, keys, member, notMember, mapMaybe, unionWith, unionWithKey, Map)
+import qualified Data.Set as S (Set, difference, fromList, member, singleton, toList, union)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Data.Text as T (find, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, words, Text, append)
+import qualified Data.Text as T (breakOnEnd, find, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, words, Text, append)
 import Data.Maybe (isJust, isNothing, fromMaybe)
 import Numeric.Natural (Natural)
 import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pandoc(Pandoc), Block(Para), nullMeta)
@@ -185,18 +185,20 @@ authorCollapse aut
                                                              [Span ("",["collapse"],[]) authorsRest])
   in [Space, authorSpan]
 
-authorsCanonicalize :: T.Text -> T.Text
-authorsCanonicalize = T.intercalate ", " . map authorCanonicalize . T.splitOn ", "
+type AuthorDB = M.Map T.Text T.Text
 
-authorCanonicalize :: T.Text -> T.Text
--- Alias targets may themselves be aliases; fixedPoint also detects cycles.
-authorCanonicalize = fixedPoint $ \a -> fromMaybe a $ M.lookup a authorDB
+authorsCanonicalize :: AuthorDB -> T.Text -> T.Text
+authorsCanonicalize db = T.intercalate ", " . map (authorCanonicalize db) . T.splitOn ", "
+
+-- Alias targets may themselves be aliases. fixedPoint also detects cycles.
+authorCanonicalize :: AuthorDB -> T.Text -> T.Text
+authorCanonicalize db = fixedPoint $ \a -> fromMaybe a $ M.lookup a db
 
 isAuthor :: T.Text -> Bool
 isAuthor "" = False
 isAuthor a = let a' = cleanAuthors a in
                not (T.null a') &&
-                 case M.lookup a' authorDB of
+                 case M.lookup a' configuredAuthorDB of
                  Nothing -> isJust $ M.lookup a' CA.authorLinkDB
                  Just _ -> True
 
@@ -232,26 +234,64 @@ abbreviationCandidates enabled known = M.unionWith S.union generated competing
         [(alias, S.singleton key) | key <- enabled ++ known, let name = T.takeWhile (/= '#') key,
           alias <- name : map fst (abbreviationPairs name), M.member alias generated]
 
-authorAbbreviations :: M.Map T.Text (S.Set T.Text)
-authorAbbreviations = abbreviationCandidates CA.canonicalsWithInitials
-    (M.keys CA.authorLinkDB ++ CA.authorLinkBlacklist ++ CA.authorWpMismatches ++ CA.otherAuthorsWithInitials)
+configuredAbbreviations :: M.Map T.Text (S.Set T.Text)
+configuredAbbreviations = abbreviationCandidates CA.canonicalsWithInitials
+    (M.keys CA.authorLinkDB ++ CA.authorLinkBlacklist ++ CA.authorWpMismatches)
+
+-- Read the bylines before expanding any initials. A short form cannot veto its own
+-- expansion, and a spelled-out middle name can itself abbreviate to the configured
+-- name (Andrew David Grotzinger → Andrew D. Grotzinger). A # qualifier is always
+-- separate evidence. Only build variants for surnames which can affect the map.
+authorAbbreviations :: [T.Text] -> M.Map T.Text (S.Set T.Text)
+authorAbbreviations bylines = M.unionWith combine configuredAbbreviations competing
+  where
+    surname = snd . T.breakOnEnd " "
+    surnames = S.fromList (map surname CA.canonicalsWithInitials)
+    competing = M.fromListWith S.union
+        [(alias, S.singleton key)
+        | byline <- bylines, raw <- T.splitOn ", " byline
+        , let key = authorCanonicalize manualAuthorDB (trim raw)
+        , let name = T.takeWhile (/= '#') key
+        , S.member (surname name) surnames
+        , M.notMember key configuredAbbreviations
+        , alias <- name : map fst (abbreviationPairs name)
+        , M.member alias configuredAbbreviations]
+    -- A single expansion of the same middle initial is compatible. Two different
+    -- expansions (eg. Alice and Anne) are evidence of a collision even then.
+    combine configured observed =
+      case (S.toList configured, S.toList (S.difference observed configured)) of
+        ([target], [other]) | sameMiddle target other -> configured
+        _ -> S.union configured observed
+    sameMiddle target other = case (T.words target, T.words other) of
+      ([f,m,l], [f',m',l']) -> f == f' && l == l' && T.length m' > 2 &&
+                               m == T.singleton (T.head m') <> "."
+      _ -> False
 
 uniqueAbbreviations :: M.Map T.Text (S.Set T.Text) -> M.Map T.Text T.Text
 uniqueAbbreviations = M.mapMaybe (onlyOne . S.toList)
   where onlyOne [name] = Just name
         onlyOne _      = Nothing
 
--- Never invite a single global link for an ambiguous spelling. Qualified keys are independent.
+-- Generated spellings either have a known target or are ambiguous. Neither needs
+-- a new global link, even when the caller has no GTX corpus (eg. a fresh scrape).
 authorLinkExcluded :: T.Text -> Bool
-authorLinkExcluded name = name `elem` CA.authorLinkBlacklist ||
-                          maybe False ((> 1) . S.size) (M.lookup name authorAbbreviations)
+authorLinkExcluded name = name `elem` CA.authorLinkBlacklist || M.member name configuredAbbreviations
 
--- final database of alias→author rewrites: combine the handwritten with the generated.
--- WARNING: the two databases are required to be unique and non-overlapping; we could override generated with manual, but that kind of conflict indicates a semantic issue and must be dealt with by the user.
-authorDB :: M.Map T.Text T.Text
-authorDB = M.unionWithKey e
-             (M.fromList CA.canonicals)
-            (uniqueAbbreviations authorAbbreviations)
+manualAuthorDB, configuredAuthorDB :: AuthorDB
+manualAuthorDB = M.fromList CA.canonicals
+configuredAuthorDB = authorDB []
+
+-- A single-file edit only needs the sibling stores when a generated alias could
+-- actually change a name, including at the end of a handwritten alias chain.
+needsBylines :: T.Text -> Bool
+needsBylines = any needs . T.splitOn ", "
+  where needs input = let name = authorCanonicalize manualAuthorDB input
+                      in maybe False (/= name) (M.lookup name configuredAuthorDB)
+
+-- The two databases must be unique and non-overlapping. An explicit override
+-- of an ambiguous (and therefore omitted) spelling is still allowed.
+authorDB :: [T.Text] -> AuthorDB
+authorDB bylines = M.unionWithKey e manualAuthorDB (uniqueAbbreviations (authorAbbreviations bylines))
   where e alias manual generated = errorT $ "Author.authorDB: conflicting targets '" <> manual <> "' and '" <> generated <> "' for alias '" <> alias <> "'"
 
 -- we allow empty strings for convenience in processing annotations

@@ -101,7 +101,7 @@ One alternative I didn’t explore too thoroughly was the idea of writing each a
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 module GTX
-  ( GTXSnapshot, readSnapshot, snapshotIn, snapshotRows, snapshotSlow
+  ( GTXSnapshot, readSnapshot, snapshotIn, snapshotRows, snapshotAuthorDB, snapshotSlow
   , readGTX, readGTXFast, readGTXSlow, metadataChunkSize, parChunksDeep
   , validateGTXPaths, fixDate, parseGTX, parseGTXWith, parseGTXWithSource, parseGTXForReview, tupleize, untupleize
   , gtxOneLine, gtxAbstract, doiOrIDorKV
@@ -114,6 +114,7 @@ import qualified Data.ByteString as B
 import qualified Data.Text.Encoding as TE
 import System.IO (IOMode(ReadMode), SeekMode(SeekFromEnd), hSeek, withBinaryFile)
 import Metadata.GTXFormat (LineEnding(..), Slice(..), detectEnding, newline, startDocument, nextRecord)
+import Data.Foldable (toList)
 import Data.Containers.ListUtils (nubOrd)
 import Control.DeepSeq (NFData, force)
 import GHC.Conc (par, pseq)
@@ -126,7 +127,7 @@ import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
 import qualified Data.Text    as T (any, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
-import System.FilePath (equalFilePath, takeDirectory, (</>))
+import System.FilePath (equalFilePath, takeDirectory, takeFileName, (</>))
 import Metadata.GTXLock (withGTXLock, withGTXReadLock)
 import Metadata.Stores (Stores, owners, filename, enumerate)
 
@@ -138,7 +139,7 @@ import LinkMetadataTypes (Metadata, MetadataFields(..), MetadataList, MetadataIt
 import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
 import qualified Metadata.Misc as Misc
 import Metadata.URLKey (invalidGTXKey)
-import Metadata.Author (authorsCanonicalize, cleanAuthors)
+import Metadata.Author (AuthorDB, authorDB, manualAuthorDB, needsBylines, authorsCanonicalize, cleanAuthors)
 import Metadata.Title (normalizeTitle)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
 import Utils (errorT, tshowPretty, tshow, sed, trimNbsp, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
@@ -149,13 +150,45 @@ import Metadata.URLCruft (canonicalURL)
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
 -- Keep parseGTX as the raw format parser.
 readGTX :: FilePath -> IO MetadataList
-readGTX      f = do f' <- do filep <- doesFileExist f
-                             if filep then return f
-                               else do fileAbsoluteP <- doesFileExist (C.root ++ f)
-                                       if not fileAbsoluteP then printRed ("GTX path does not exist: " <> fileT f <> "; refusing to continue. Create an empty or otherwise initialize the file to retry.") >> return f
-                                         else return (C.root ++ f)
-                    content <- B.readFile f'
-                    return $ parseGTXBytes authorsCanonicalize content
+readGTX f = do
+  local <- doesFileExist f
+  let path = if local then f else C.root ++ f
+  exists <- doesFileExist path
+  unless exists $ printRed ("GTX path does not exist: " <> fileT f <> "; refusing to continue. Create an empty or otherwise initialize the file to retry.")
+  withGTXReadLock (takeDirectory path) (readUnlocked path)
+
+-- Callers in a transaction already own the directory lock.
+readUnlocked :: FilePath -> IO MetadataList
+readUnlocked path = do
+  rows <- parseGTXBytes id <$> B.readFile path
+  db <- aliasesForFile path (bylines rows)
+  pure (map (canonicalAuthors db) rows)
+
+bylines :: MetadataList -> [T.Text]
+bylines rows = [a | (_,(_,a,_,_,_,_,_)) <- rows, not (T.null a)]
+
+canonicalAuthors :: AuthorDB -> (Path, MetadataItem) -> (Path, MetadataItem)
+canonicalAuthors db (k,(t,a,d,dc,kv,ts,s)) = (k,(t,authorsCanonicalize db a,d,dc,kv,ts,s))
+
+-- Read the other stores only for a byline that could expand. Replacements supply
+-- their new rows in place of the old file. Appends must include the old file too.
+aliasesForFile :: FilePath -> [T.Text] -> IO AuthorDB
+aliasesForFile path = aliasesIn (takeDirectory path) (Just (takeFileName path))
+
+aliasesIn :: FilePath -> Maybe FilePath -> [T.Text] -> IO AuthorDB
+aliasesIn dir replaced names
+  | not (any needsBylines names) = pure manualAuthorDB
+  | otherwise = aliasesWithPeers dir replaced names
+
+aliasesWithPeers :: FilePath -> Maybe FilePath -> [T.Text] -> IO AuthorDB
+aliasesWithPeers dir replaced names = do
+  others <- mapM readNames [f | owner <- toList owners, let f = filename owner, Just f /= replaced]
+  pure (authorDB (names ++ concat others))
+  where
+    readNames file = do
+      let path = dir </> file
+      exists <- doesFileExist path
+      if exists then bylines . parseGTXBytes id <$> B.readFile path else pure []
 
 readGTXFast :: FilePath -> IO MetadataList
 readGTXFast = readGTX
@@ -180,14 +213,27 @@ readGTXSlow :: FilePath -> IO MetadataList
 readGTXSlow path = do
   C.cd
   allTags <- listTagsAll
-  readGTX path >>= postprocessGTX allTags path
+  -- Cleanup can expose new initials. Capture the sibling bytes up front so
+  -- regex cleanup stays parallel and runs after releasing the directory lock.
+  let dir = takeDirectory path
+  (db, rows) <- withGTXReadLock dir $ do
+    raw <- parseGTXBytes id <$> B.readFile path
+    aliases <- aliasesWithPeers dir (Just (takeFileName path)) (bylines raw)
+    pure (aliases, raw)
+  postprocessGTX allTags path db (map (canonicalAuthors db) rows)
 
 -- Read the strict buffers under a single directory lock. A promotion updates
 -- half, then auto. A reader spanning that interval could lose the whole row.
-newtype GTXSnapshot = Snapshot (Stores B.ByteString)
+data GTXSnapshot = Snapshot (Stores MetadataList) AuthorDB
 
 capture :: FilePath -> IO GTXSnapshot
-capture dir = Snapshot <$> traverse (B.readFile . (dir </>) . filename) owners
+capture dir = do
+  files <- traverse (B.readFile . (dir </>) . filename) owners
+  let raw = fmap (parseGTXBytes id) files
+  pure (Snapshot raw (authorDB (concatMap bylines raw)))
+
+snapshotAuthorDB :: GTXSnapshot -> AuthorDB
+snapshotAuthorDB (Snapshot _ db) = db
 
 readSnapshot :: FilePath -> IO GTXSnapshot
 readSnapshot dir = withGTXReadLock dir (capture dir)
@@ -197,16 +243,16 @@ snapshotIn :: GTXTransaction GTXSnapshot
 snapshotIn = GTXTransaction (ask >>= liftIO . capture)
 
 snapshotRows :: GTXSnapshot -> Stores MetadataList
-snapshotRows (Snapshot files) = fmap (parseGTXBytes authorsCanonicalize) files
+snapshotRows (Snapshot raw db) = fmap (map (canonicalAuthors db)) raw
 
 snapshotSlow :: GTXSnapshot -> IO (Stores MetadataList)
 snapshotSlow snapshot = do
   allTags <- listTagsAll
-  traverse (\(owner,rows) -> postprocessGTX allTags ("metadata" </> filename owner) rows)
+  traverse (\(owner,rows) -> postprocessGTX allTags ("metadata" </> filename owner) (snapshotAuthorDB snapshot) rows)
            (enumerate (snapshotRows snapshot))
 
-postprocessGTX :: [T.Text] -> FilePath -> MetadataList -> IO MetadataList
-postprocessGTX allTags path raw = do
+postprocessGTX :: [T.Text] -> FilePath -> AuthorDB -> MetadataList -> IO MetadataList
+postprocessGTX allTags path db raw = do
   let allTagsSet = S.fromList allTags
   -- The per-entry cleanup is pure, independent & ~20× the cost of parsing, so evaluate it in parallel chunks
   -- (a no-op unless the executable is linked `-threaded` & run with `+RTS -N`). NOTE: this forces every field
@@ -219,7 +265,7 @@ postprocessGTX allTags path raw = do
      where postprocessing :: S.Set T.Text -> [T.Text] -> ((Path, MetadataItem) -> (Path, MetadataItem))
            postprocessing allTagsSet' allTags' (u, (t, a, d, dc, kvs, ts, s)) =
                 (T.replace "⁄" "/" u,
-                  (reformatTitle (trimNbsp t), authorsCanonicalize (cleanAuthors a), guessDateFromLocalSchema u d, dc, sort kvs,
+                  (reformatTitle (trimNbsp t), authorsCanonicalize db (cleanAuthors a), guessDateFromLocalSchema u d, dc, sort kvs,
                    uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts allTags' tg) $ pages2Tags u $ tag2TagsWithDefault u (T.unwords ts), s))
            reformatTitle :: T.Text -> T.Text
            reformatTitle = sed "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).
@@ -325,7 +371,7 @@ inDirectory path action = GTXTransaction $ do
   liftIO action
 
 readGTXIn :: FilePath -> GTXTransaction MetadataList
-readGTXIn path = inDirectory path (readGTXFast path)
+readGTXIn path = inDirectory path (readUnlocked path)
 
 -- Keys are written in their canonical spelling, like the links which look them up.
 writeGTX :: FilePath -> MetadataList -> IO ()
@@ -336,7 +382,8 @@ writeGTXIn f m0 = inDirectory f $ do
   let ml = map (\(k, v) -> (canonicalURL k, v)) m0
   validateGTXPaths f ml
   today <- C.todayDayString -- fill missing added/modified dates, not publication dates
-  records <- either error pure $ traverse (encodeRecord f today) ml
+  db <- aliasesForFile f (bylines ml)
+  records <- either error pure $ traverse (encodeRecord f today . canonicalAuthors db) ml
   (ending, _) <- fileLayout f
   -- 0 records are written as a zero-byte file (which `parseGTX` reads back as 0 records): unlike a
   -- generated page, a GTX database may legitimately become empty (the last auto.gtx entry is promoted or cleaned up).
@@ -376,7 +423,7 @@ encodeRecord source today (key, item) = do
     Right checked -> Right checked
   let fields = [ ("key", T.strip key)
                , ("title", line t)
-               , ("author", line (authorsCanonicalize aut))
+               , ("author", line aut)
                , ("publication date", line d)
                , ("added date", line (if T.null dc then today else dc))
                , ("metadata", Misc.render misc)
@@ -391,7 +438,7 @@ encodeRecord source today (key, item) = do
     [] -> Right (EncodedRecord ("---" : map snd fields ++ [body]))
 
 untupleize :: T.Text -> (Path, MetadataItem) -> [T.Text]
-untupleize today = either error recordLines . encodeRecord "untupleize" today
+untupleize today = either error recordLines . encodeRecord "untupleize" today . canonicalAuthors manualAuthorDB
 
 -- A GTX record is line-oriented: the fields before the abstract are exactly 1 line each, and records are split on a line
 -- which is exactly '---'. So a line break inside a single-line field (eg. a scraped title "Foo\nBar", as LessWrong's API
@@ -443,11 +490,13 @@ appendLinkMetadata k i = do
   today <- if overnight then C.yesterdayDayString else C.todayDayString
 
   -- GTX removes as much delimiting as possible for easier editing/generation. This lack of explicit closing becomes a problem in one case: hand-editing 'auto.gtx' if the final entry lacks a tag and our text editor removes all but the final blank line (which then truncates the GTX entry). We solve this by simply tagging the last entry by hand, so there is exactly one trailing newline but that's the 'abstract' line and so it's fine.
-  record <- either error pure (encodeRecord "metadata/auto.gtx" today (l,i))
-  withGTXLock "metadata" $ void $ GL.lock $ do
-    (ending, needsTerminator) <- fileLayout "metadata/auto.gtx"
-    let prefix = if needsTerminator then TE.decodeUtf8 (newline ending) else ""
-    TIO.appendFile "metadata/auto.gtx" (prefix <> renderRecords ending [record])
+  withGTXLock "metadata" $ do
+    db <- aliasesIn "metadata" Nothing (bylines [(l,i)])
+    record <- either error pure (encodeRecord "metadata/auto.gtx" today (canonicalAuthors db (l,i)))
+    void $ GL.lock $ do
+      (ending, needsTerminator) <- fileLayout "metadata/auto.gtx"
+      let prefix = if needsTerminator then TE.decodeUtf8 (newline ending) else ""
+      TIO.appendFile "metadata/auto.gtx" (prefix <> renderRecords ending [record])
 
 -- A receipt is issued only by this process after it appends a negative.
 -- A blank-looking record read from a curated database confers no such right.
@@ -475,7 +524,8 @@ upgradeNegative (RecordedNegative key today) item = runGTXTransaction "metadata"
     Just after | T.null before || "\n" `T.isSuffixOf` before,
                  T.null after || ("---" <> nl) `T.isPrefixOf` after,
                  not (start `T.isInfixOf` after) -> do
-      record <- either error pure $ encodeRecord path today (key,item)
+      db <- aliasesIn "metadata" Nothing (bylines [(key,item)])
+      record <- either error pure $ encodeRecord path today (canonicalAuthors db (key,item))
       GL.lock $ writeUpdatedFile "gtx" path (before <> renderRecords ending [record] <> after)
       pure True
     _ -> pure False

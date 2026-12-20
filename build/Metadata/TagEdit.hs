@@ -23,10 +23,9 @@ import System.Posix.Files (FileStatus, deviceID, fileID, fileSize, getFileStatus
 import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
 import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, pack, replace, splitOn, take, uncons, unwords, words, Text)
 
-import GTX (GTXTransaction, runGTXTransaction, parseGTXWith, snapshotIn, snapshotRows, writeGTXIn)
+import GTX (GTXTransaction, runGTXTransaction, parseGTX, snapshotIn, snapshotRows, writeGTXIn)
 import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename)
 import qualified Data.Set as S (fromList, notMember)
-import Metadata.Author (authorsCanonicalize)
 import Metadata.URLCruft (deduplicateURL)
 import Tags (validateTagSyntax, resolveTag, resolvedTag)
 import LinkMetadataTypes (MetadataList, Path)
@@ -203,7 +202,7 @@ singleLink link tags (path:rest) = do
                             unless (identity latest == identity initial) $ error ("changeTag: file changed during edit: " ++ path)
                             renameFile tmp path
                       else do
-                        let ml = parseGTXWith authorsCanonicalize text
+                        let ml = parseGTX text -- writeGTXIn resolves initials across all stores
                         writeGTXIn path (foldl (changeTag link) ml tags)
                     liftIO $ remember path updated
                 pure True
