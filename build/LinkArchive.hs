@@ -317,7 +317,7 @@ readSnapshot cache = do
       raw <- readFile cache
       case readMaybe raw of
         Just entries -> pure (M.fromList entries)
-        Nothing -> printRed' "Ignoring unreadable archive retry cache: " (T.pack cache) >> pure M.empty
+        Nothing -> printRed' "Ignoring unreadable archive retry cache: " (T.pack cache) >> pure M.empty -- OK: cache is a FilePath from the filesystem
     else pure M.empty
   pure (Snapshot rows retries)
 

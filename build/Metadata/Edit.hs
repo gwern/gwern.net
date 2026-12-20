@@ -270,4 +270,4 @@ planChecked today edits docs = do
       pure $ if new == old then NoChange else case owner of
         Auto -> PromoteAuto record
         _ -> Rewrite owner record
-    plan u ((owner,_):_) _ = Left $ "Duplicate targeted URL in " <> T.pack (filename owner) <> ": " <> u
+    plan u ((owner,_):_) _ = Left $ "Duplicate targeted URL in " <> T.pack (filename owner) <> ": " <> u -- OK: filename returns a FilePath
