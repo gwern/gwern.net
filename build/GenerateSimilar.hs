@@ -316,7 +316,7 @@ small number of browseable sections.
 It includes title, URL/path, authors, year, modified date, tags, abstract text,
 and extracted references.
 
-'embed' reuses an existing embedding when it appears to match the same basename,
+'embed' reuses an existing embedding only for the same model, dimensions and complete input,
 otherwise it calls 'oaAPIEmbed'.
 
 'oaAPIEmbed' shells out to @static/build/embed.sh@, which handles API access and
@@ -367,7 +367,7 @@ module GenerateSimilar (module GenerateSimilar, module GenerateSimilar.TopK) whe
 import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walk)
 
-import qualified Data.Text as T (Text, append, concat, head, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, uncons, unlines, unpack, unwords, replace)
+import qualified Data.Text as T (Text, append, concat, head, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, unlines, unpack, unwords, replace)
 import qualified Data.Text.Encoding as TE (decodeLatin1)
 import qualified Data.Text.IO as TIO (putStrLn, appendFile, hPutStr, readFile)
 
@@ -417,7 +417,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -618,11 +618,12 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
       gptPlainText = T.take (queryLimit C.maximumLength) $ T.strip plainText
   in gptPlainText
 
-embed :: Embeddings -> Metadata -> Backlinks -> (Path, MetadataItem) -> IO Embedding
-embed edb mdb bdb i@(path, _) =
-  if not (null olds)
-    then let (_, b, c, d, e) = head olds in return (path, b, c, d, e)
-    else do
+-- Match the request made by embed.sh. The URL, when present in formatDoc,
+-- and reverse citations are part of the input. Renames alone prove nothing.
+data EmbeddingInput = EmbeddingInput T.Text Int T.Text
+
+embeddingInput :: Metadata -> Backlinks -> (Path, MetadataItem) -> EmbeddingInput
+embeddingInput mdb bdb i@(path, _) =
       let backlinks = case M.lookup path bdb of
                         Nothing -> []
                         Just bl -> concatMap snd bl
@@ -638,19 +639,27 @@ embed edb mdb bdb i@(path, _) =
                              (if d == "" then "" else " (" <> T.take 4 d <> ")"))
                   backlinks)
           doc = formatDoc i `T.append` backlinksMetadata
-      (modelType, embedding) <- oaAPIEmbed path doc
-      today <- CM.todayDay
-      return (path, today, doc, modelType, embedding)
- where
-  new = pathBaseName path
-  olds = filter
-   (\(pold, _, _, _, _) ->
-     case T.uncons pold of
-       Nothing       -> False
-       Just ('/', _) -> new == pathBaseName pold
-       _             -> dehttp new == dehttp pold)
-   edb
-  dehttp = deleteMany ["http://", "https://"]
+      in EmbeddingInput "text-embedding-3-large" 512 doc
+
+embed :: Embeddings -> Metadata -> Backlinks -> (Path, MetadataItem) -> IO Embedding
+embed = embedWith oaAPIEmbed
+
+embedWith :: (Path -> T.Text -> IO (T.Text, [Double]))
+          -> Embeddings -> Metadata -> Backlinks -> (Path, MetadataItem) -> IO Embedding
+embedWith fetch edb mdb bdb i@(path, _) =
+  case [ (path,day,doc,model,xs) | (_,day,text,m,xs) <- edb,
+         m == model, text == doc, usable xs ] of
+    old:_ -> pure old
+    [] -> do
+      (actual, vector) <- fetch path doc
+      if actual /= model || not (usable vector)
+        then errorT $ "embed: unexpected model or vector for " <> path
+        else do
+          today <- CM.todayDay
+          pure (path, today, doc, model, vector)
+  where
+    EmbeddingInput model dimensions doc = embeddingInput mdb bdb i
+    usable xs = length xs == dimensions && validEmbedding xs
 
 -- | Shell out to static/build/embed.sh for curl + JSON processing.
 oaAPIEmbed :: Path -> T.Text -> IO (T.Text, [Double])

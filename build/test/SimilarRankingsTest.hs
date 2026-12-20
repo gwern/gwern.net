@@ -27,7 +27,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
 import Count (countToInt, countValue, mkCount, one, queryLimit)
-import qualified GenerateSimilar as GS (decodeEmbeddings, encodeEmbeddings, prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
+import qualified GenerateSimilar as GS (embedWith, decodeEmbeddings, encodeEmbeddings, prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
@@ -46,6 +46,7 @@ main :: IO ()
 main = quietStdout $ do
   testCounts
   testEmbeddingDimensions
+  testReuse
   testBinaryRecords
   testInvalidDistances
   testInvalidNeighbors
@@ -62,6 +63,33 @@ main = quietStdout $ do
 
 limits :: Integer -> Integer -> RankingLimits
 limits m k = either (error . show) id (mkRankingLimits m k)
+
+-- No network. Only the exact request to the same model can reuse a row.
+testReuse :: IO ()
+testReuse = do
+  let a = T.pack "/doc/alpha/report.pdf"
+      b = T.pack "/doc/beta/report.pdf"
+      md = fixture [(T.unpack a,"First"),(T.unpack b,"Second")]
+      item = md M.! b
+      model = T.pack "text-embedding-3-large"
+      vector = replicate 512 0.25
+      fresh _ _ = pure (model,vector)
+      never _ _ = fail "unexpected embedding request"
+      run fetch rows = GS.embedWith fetch rows md M.empty (b,item)
+  (_,_,doc,_,_) <- run fresh []
+  let old = (a,1,doc,model,vector)
+  reused <- run never [old]
+  check "same effective input at moved key" (reused == (b,1,doc,model,vector))
+  first <- GS.embedWith fresh [] md M.empty (a,md M.! a)
+  forM_ [first, (a,1,doc,T.pack "other",vector), (a,1,doc,model,[1])] $ \stale -> do
+    (_,_,text,_,xs) <- run (\_ _ -> pure (model,map negate vector)) [stale]
+    check "namesake, model or dimension changed" (text == doc && xs == map negate vector)
+  let citations = M.singleton b [(b,[a])]
+  (_,_,withRefs,_,_) <- GS.embedWith fresh [old] md citations (b,item)
+  check "reverse citations affect reuse" (withRefs /= doc)
+  let modified = (fixture [(T.unpack b,"Changed")]) M.! b
+  (_,_,changed,_,_) <- GS.embedWith fresh [old] md M.empty (b,modified)
+  check "title affects reuse" (changed /= doc)
 
 testCounts :: IO ()
 testCounts = do
