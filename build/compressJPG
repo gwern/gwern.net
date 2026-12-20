@@ -11,10 +11,20 @@ set -e
 ## Inlining for portability
 # shellcheck source=./bash.sh
 # . ~/wiki/static/build/bash.sh # for 'get_image_files', 'green', 'red'
-red  () { echo -e "\e[41m$@\e[0m"; }
-green () { echo -e "\e[32m$@\e[0m"; }
+red  () { echo -e "\e[41m$*\e[0m"; }
+green () { echo -e "\e[32m$*\e[0m"; }
 warn () { printf 'Warning: %s\n' "$*" >&2; }
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# --new (first argument) or COMPRESS_NEW=1 writes completion metadata during
+# ingestion. Otherwise only read it. COMPRESS_RETRY=1 bypasses recorded results.
+if [[ ${1:-} == --new ]]; then export COMPRESS_NEW=1; shift; fi
+# Remain usable as a standalone script without the optional helper.
+jpg_cache() {
+    if [[ -f "$SCRIPT_DIR/compression_cache.py" ]] && command -v python3 >/dev/null; then
+        python3 -I "$SCRIPT_DIR/compression_cache.py" "$@" || :
+    fi
+}
+
 run_compressPNG () {
     if command -v compressPNG > /dev/null; then
         compressPNG "$@"
@@ -31,7 +41,7 @@ get_image_files () {
                             | sort --zero-terminated --version-sort)
 }
 
-# Usage: compressJPG [--force] [--skip-invalid] [FILE...]
+# Usage: compressJPG [--new] [--force] [--skip-invalid] [FILE...]
 # `--skip-invalid`: warn about & skip arguments which are missing, misnamed, or not JPEG data, instead of failing (for batch callers).
 # `--force`: compress even files which embed GPS coordinates (see the GPS check below).
 FORCE=0
@@ -47,7 +57,7 @@ done
 if (( ${SKIP_INVALID:-0} )) && [ ${#args[@]} -eq 0 ]; then exit 0; fi
 if [ ${#args[@]} -eq 0 ]; then
     get_image_files args; IMPLICIT=1
-    green "Attempting to use implied arguments: ${args[@]}"
+    green "Attempting to use implied arguments: ${args[*]}"
 fi
 
 # Preflight, before any file is modified: every named file must exist, be named '.jpg'/'.jpeg', & hold JPEG data.
@@ -85,6 +95,7 @@ gps_files () {
         case "$F" in -*) paths+=("./$F") ;; *) paths+=("$F") ;; esac # avoid filenames being parsed as exiftool options
     done
     # ExifTool returns 2 when no files meet the condition. Other errors are fatal.
+    # shellcheck disable=SC2016 # ExifTool, not Bash, expands these tag names.
     exiftool -quiet -quiet -m -if '$GPSLatitude or $GPSLongitude or $GPSPosition' \
              -printFormat '$Directory/$FileName' "${paths[@]}" 2>/dev/null || [[ $? == 2 ]]
 }
@@ -141,6 +152,8 @@ compress_one () (
         FILE="$NORMALIZED"
     fi
 
+    STAMP=$(jpg_cache check "$FILE")
+    if [[ $STAMP == hit ]]; then return 0; fi
     JPG_OLD="$(mktemp /tmp/XXXXXX-original.jpg)"
     trap 'rm --force -- "$JPG_OLD" "${TMP_NEW:-}"' EXIT
     TMP_NEW="$(mktemp /tmp/XXXXXX-temp.jpg)"
@@ -156,9 +169,11 @@ compress_one () (
     RATIO=$(echo "$ORIGINAL / $SMALL" | bc --mathlib)
     echo "$FILE : from $ORIGINAL to $SMALL ($RATIO)"
     if (( ORIGINAL * 5 > SMALL * 6 )); then
+        if [[ -n $STAMP ]]; then jpg_cache output "$TMP_NEW" "$STAMP"; fi
         mv -- "$TMP_NEW" "$FILE"
     else
-        green "(Not updating $FILE because savings insufficient.)"
+        if [[ -n $STAMP ]]; then jpg_cache record "$FILE" "$STAMP"; fi
+        green "(Keeping the original JPEG data because savings were insufficient.)"
     fi
 )
 

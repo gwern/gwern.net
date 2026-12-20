@@ -13,6 +13,13 @@
 
 set -e
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# COMPRESS_RETRY=1 bypasses the local PDF xattr.
+# Remain usable as a standalone script without the optional helper.
+pdf_cache() {
+    if [[ -f "$SCRIPT_DIR/compression_cache.py" ]] && command -v python3 >/dev/null; then
+        python3 -I "$SCRIPT_DIR/compression_cache.py" "$@" || :
+    fi
+}
 
 # Any number of files but 1: run this script on each in turn, so that one bad PDF does not stop the rest.
 if (( $# != 1 )); then
@@ -74,6 +81,7 @@ if [ "$1" != "$NORMALIZED" ]; then
 fi
 
 # 0.5. Delete recognized publisher download stamps. Stop on a failed integrity check (exit 3).
+# This is before the cache check, because stamped PDFs may already be recorded as compressed.
 # Standalone read-only inventory: strip-pdf-stamp.py --check *.pdf
 if [[ -f "$SCRIPT_DIR/strip-pdf-stamp.py" ]]; then
     STRIPPED=$(python3 -I "$SCRIPT_DIR/strip-pdf-stamp.py" -- "$1" 2>&1) || {
@@ -85,6 +93,9 @@ if [[ -f "$SCRIPT_DIR/strip-pdf-stamp.py" ]]; then
     if [[ -n $STRIPPED ]]; then echo "$STRIPPED"; fi
 fi
 
+STAMP=$(pdf_cache check "$1")
+if [[ $STAMP == hit ]]; then exit 0; fi
+
 # 1. check PDFs for PDFs which could use `ocrmypdf` to save space: read in on stdin, read smaller or original back out on stdout
 ## custom installation of JBIG2 & ocrmypdf
 PDF=""; TMP=""
@@ -95,7 +106,7 @@ cp "$1" "$PDF"
 TMP=$(mktemp /tmp/XXXXXX-small.pdf)
 
 # Timeout scales with length: a flat 10 minutes silently failed on book-length scans (OCR runs ~1--5s/page/core).
-INFO=$(LC_ALL=C pdfinfo "$PDF" 2> /dev/null) || INFO=""
+INFO=$(LC_ALL=C pdfinfo "$PDF" 2> /dev/null) || STAMP=""
 PAGES=$(awk '/^Pages:/ { print $2; exit }' <<< "$INFO")
 # Ghostscript's PDF/A conversion drops non-printing link annotations and can fail
 # on tagged Oxford articles. Keep the original PDF structure when optimizing them.
@@ -104,21 +115,26 @@ if grep -Eq '^Creator:[[:space:]]+OUP[[:space:]]*$' <<< "$INFO" &&
    grep -Eq '^Tagged:[[:space:]]+yes[[:space:]]*$' <<< "$INFO"; then
     OUTPUT_TYPE=(--output-type pdf)
 fi
-if ! [[ "$PAGES" =~ ^[0-9]+$ ]] || (( PAGES < 1 )); then PAGES=1; fi
+if ! [[ "$PAGES" =~ ^[0-9]+$ ]] || (( PAGES < 1 )); then PAGES=1; STAMP=""; fi
 TIMEOUT=$(( 600 + 10 * PAGES ))s
 STATUS=0
 nice -n 20 timeout "$TIMEOUT" ocrmypdf --skip-text "${OUTPUT_TYPE[@]}" --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || STATUS=$?
 if (( STATUS == 124 )); then echo "Warning: ocrmypdf timed out after $TIMEOUT on $1 ($PAGES pages); leaving it unchanged." >&2; exit 0; fi
 
+if (( STATUS != 0 )); then
+    echo "Error: ocrmypdf failed (exit $STATUS) on $1; leaving it unchanged." >&2
+    exit "$STATUS"
+fi
 ORIGINAL=$(wc --bytes < "$PDF")
 SMALL=$(   wc --bytes < "$TMP")
-RATIO=$(echo "$ORIGINAL / $SMALL" | bc --mathlib)
-echo "$PDF : from $ORIGINAL to $SMALL ($RATIO)"
 
 if (( SMALL < 4096 )); then
     echo "Error: Compressed PDF size is $SMALL!"
     exit 1
 fi
+
+RATIO=$(echo "$ORIGINAL / $SMALL" | bc --mathlib)
+echo "$PDF : from $ORIGINAL to $SMALL ($RATIO)"
 
 # Replace the original if the compressed version is ≥1.5× smaller, *or* if it saves ≥10MB outright:
 # on a very large scan (eg. a 265MB, 4,000-page court file → 187MB), a ratio below 1.5× is still a large absolute saving in hosting & bandwidth.
@@ -126,7 +142,8 @@ MIN_BYTES_SAVED=10000000
 if (( $(echo "$RATIO > 1.5" | bc --mathlib) )) || (( ORIGINAL - SMALL >= MIN_BYTES_SAVED ));
 then
     # overwrite original with compressed
-    exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || true # copy over all the metadata that ocrmypdf/Ghostscript erases by default: <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>
+    exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || STAMP="" # copy over all the metadata that ocrmypdf/Ghostscript erases by default: <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>
+    if [[ -n $STAMP ]]; then pdf_cache output "$TMP" "$STAMP"; fi
     mv "$TMP" "$1"
 else
     # Perhaps we didn't ocrmypdf because it didn't save space, but we may want to for OCR anyway.
@@ -137,23 +154,31 @@ else
     # And the result must earn its place: more text, and not bloated (≤10% bigger).
     # 'Words' = non-whitespace characters / 5, not `wc --words`: Chinese/Japanese text has no spaces, so a born-digital CJK PDF
     # would count as nearly textless (eg. 64 'words' a page for a full page of Japanese) and get needlessly re-OCRed in English.
-    count_words () { pdftotext "$1" - 2> /dev/null | tr -d '[:space:]' | LC_ALL=C.UTF-8 wc --chars | awk '{ print int($1 / 5) }'; }
+    count_words () { set -o pipefail; pdftotext "$1" - 2> /dev/null | tr -d '[:space:]' | LC_ALL=C.UTF-8 wc --chars | awk '{ print int($1 / 5) }'; }
     WORDS=$(count_words "$PDF")
     if (( WORDS / PAGES < 50 )); then
         echo "Redoing OCR: $1 : $WORDS words / $PAGES pages = $((WORDS / PAGES)) per page"
         STATUS=0
         nice -n 20 timeout "$TIMEOUT" ocrmypdf --redo-ocr "${OUTPUT_TYPE[@]}" --optimize 3 --jbig2-lossy "$PDF" "$TMP" &> /dev/null || STATUS=$?
+        if (( STATUS != 0 )); then
+            echo "Not replacing $1 (redo OCR exited $STATUS)" >&2
+            exit 0
+        fi
         NEW_WORDS=$(count_words "$TMP")
         NEW_SIZE=$(wc --bytes < "$TMP")
-        if (( STATUS == 0 && NEW_WORDS > WORDS && NEW_SIZE > 4096 && NEW_SIZE * 10 <= ORIGINAL * 11 )); then
+        if (( NEW_WORDS > WORDS && NEW_SIZE > 4096 && NEW_SIZE * 10 <= ORIGINAL * 11 )); then
             echo "----"
             pdftotext "$TMP" - | head
             echo "----"
-            exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || true
+            exiftool -overwrite_original -TagsFromFile "$PDF" "$TMP" || STAMP=""
+            if [[ -n $STAMP ]]; then pdf_cache output "$TMP" "$STAMP"; fi
             mv "$TMP" "$1"
         else
+            if [[ -n $STAMP ]] && (( NEW_SIZE > 4096 )); then pdf_cache record "$1" "$STAMP"; fi
             echo "Not replacing $1 (ocrmypdf status $STATUS; words $WORDS → $NEW_WORDS; size $ORIGINAL → $NEW_SIZE)" >&2
         fi
+    elif [[ -n $STAMP ]]; then
+        pdf_cache record "$1" "$STAMP"
     fi
 fi
 # cleanup: handled by the EXIT trap above

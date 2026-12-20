@@ -273,8 +273,17 @@ $output_file = preg_replace_callback('/([\'"]?)data:([a-z0-9-+\.\/]+?);base64,([
     ## should be JPEGs, often the JPEG will be a third the size or less, which
     ## (particularly for large images like sample-grids) makes for more pleasant
     ## web browsing.
+    $cache = "{$build_tool_dir}/compression_cache.py";
+    $cache_command = "python3 -I " . escapeshellarg($cache);
     $png_converted_to_jpg = false;
-    if ($asset_extension == 'png') {
+    $png_trial = false;
+    $png_done = false;
+    if ($asset_extension == 'png' && $optimize_images && is_file($cache)
+        && str_contains(file_get_contents($asset_file_path, false, null, 0, 128), 'GwernCompressionCheck')) {
+        ## Only the combined marker covers this separate conversion trial.
+        $png_done = trim((string)shell_exec($cache_command . ' conversion ' . escapeshellarg($asset_file_path))) === 'hit';
+    }
+    if ($asset_extension == 'png' && !$png_done) {
         ## Criteria.
         $quality_threshold = 31; # decibels
         $size_reduction_threshold = 30; # %
@@ -283,26 +292,37 @@ $output_file = preg_replace_callback('/([\'"]?)data:([a-z0-9-+\.\/]+?);base64,([
         $alt_asset_extension = 'jpg';
         $alt_asset_name = "{$asset_base_name}{$asset_suffix}.{$alt_asset_extension}";
         $alt_asset_file_path = "{$asset_directory}/{$alt_asset_name}";
-        shell_exec('convert ' . escapeshellarg($asset_file_path) . ' -quality 15% ' . escapeshellarg($alt_asset_file_path) . ' 2>&1');
+        $output = [];
+        exec('convert ' . escapeshellarg($asset_file_path) . ' -quality 15% ' . escapeshellarg($alt_asset_file_path) . ' 2>&1', $output, $converted);
 
-        if (file_exists($alt_asset_file_path)) {
+        if ($converted === 0 && is_file($alt_asset_file_path) && filesize($alt_asset_file_path) > 0) {
             ## Measure size reduction.
             $png_size = filesize($asset_file_path);
             $jpg_size = filesize($alt_asset_file_path);
             $size_reduction = (1 - ($jpg_size / $png_size)) * 100;
 
             ## Measure quality.
-            $psnr = explode(' ', shell_exec('compare -metric PSNR ' . escapeshellarg($asset_file_path) . ' ' . escapeshellarg($alt_asset_file_path) . ' null: 2>&1'))[0];
+            $output = [];
+            exec('compare -metric PSNR ' . escapeshellarg($asset_file_path) . ' ' . escapeshellarg($alt_asset_file_path) . ' null: 2>&1', $output, $compared);
+            $psnr = explode(' ', $output[0] ?? '')[0];
+            if (strtolower($psnr) === 'inf') $psnr = INF;
+            ## compare exits 1 for different pixels, 2 for an actual error.
+            $png_trial = ($compared === 0 || $compared === 1) && is_numeric($psnr);
 
-            ## Check if size reduction and quality measure up.
-            if (   $psnr > $quality_threshold
+            if (   $png_trial
+                && $psnr > $quality_threshold
                 && $size_reduction > $size_reduction_threshold) {
-                $png_converted_to_jpg = true;
+                ## Never mistake the quality-15 probe for a successful final conversion.
+                unlink($alt_asset_file_path);
+                $output = [];
+                exec('convert ' . escapeshellarg($asset_file_path) . ' -quality ' . escapeshellarg($jpg_quality) . ' ' . escapeshellarg($alt_asset_file_path) . ' 2>&1', $output, $converted);
+                clearstatcache(true, $alt_asset_file_path);
+                $png_converted_to_jpg = $converted === 0 && is_file($alt_asset_file_path) && filesize($alt_asset_file_path) > 0;
+                if (!$png_converted_to_jpg) $png_trial = false;
+            }
+            if ($png_converted_to_jpg) {
                 $asset_extension = $alt_asset_extension;
-
-                ## Create the full-quality JPEG.
-                shell_exec('convert ' . escapeshellarg($asset_file_path) . " -quality {$jpg_quality} " . escapeshellarg($alt_asset_file_path) . ' 2>&1');
-
+                $type = 'image/jpeg';
                 ## Delete the PNG.
                 unlink($asset_file_path);
 
@@ -324,29 +344,29 @@ $output_file = preg_replace_callback('/([\'"]?)data:([a-z0-9-+\.\/]+?);base64,([
                 }
 
                 ## Delete the test JPEG.
-                unlink($alt_asset_file_path);
+                if (is_file($alt_asset_file_path)) unlink($alt_asset_file_path);
             }
         } else if ($debug) {
             echo "Could not create JPEG from PNG: {$asset_file_path}\n";
         }
     }
 
-    ## Optimize images, if need be.
-    if ($optimize_images) {
-        if (   $asset_extension == 'gif'
-            && file_exists("{$build_tool_dir}/compressGIF")) {
-            shell_exec(escapeshellarg("{$build_tool_dir}/compressGIF") . ' ' . escapeshellarg($asset_file_path));
-        }
-        if (   $asset_extension == 'png'
-            && file_exists("{$build_tool_dir}/compressPNG")) {
-            shell_exec(escapeshellarg("{$build_tool_dir}/compressPNG") . ' ' . escapeshellarg($asset_file_path));
-        }
-        if (   $asset_extension == 'jpg'
-            && $png_converted_to_jpg == false
-            && file_exists("{$build_tool_dir}/compressJPG")) {
-            shell_exec(escapeshellarg("{$build_tool_dir}/compressJPG") . ' ' . escapeshellarg($asset_file_path));
+    ## These are newly extracted assets. Complete all writes before hashing
+    ## the file or calculating offsets for the Gwtar manifest.
+    if ($optimize_images && !$png_done) {
+        $file_arg = escapeshellarg($asset_file_path);
+        if ($png_converted_to_jpg && is_file($cache)) {
+            ## The JPEG was deliberately encoded at the requested quality above.
+            shell_exec("COMPRESS_NEW=1 " . $cache_command . " output " . $file_arg . " converted");
+        } else if (in_array($asset_extension, ['png', 'jpg', 'gif']) && !$png_converted_to_jpg) {
+            $tool = "{$build_tool_dir}/compress" . strtoupper($asset_extension);
+            if (is_file($tool)) {
+                $trial = $png_trial ? '1' : '0';
+                shell_exec("COMPRESS_NEW=1 COMPRESS_PNG_TRIAL={$trial} " . escapeshellarg($tool) . ' ' . $file_arg);
+            }
         }
     }
+    clearstatcache(true, $asset_file_path);
 
     ## Save asset name, size, and content type in asset manifest.
     $assets[$asset_name] = [

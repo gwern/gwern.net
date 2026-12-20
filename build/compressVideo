@@ -12,6 +12,10 @@
 # This script transcodes such videos in-place to H.265/HEVC + AAC in MP4, with browser-safe
 # tags: 'hvc1' for Apple HEVC playback, AAC for compatibility, and '+faststart' so the moov atom precedes media data.
 #
+# The import helper sets COMPRESS_VIDEO_LOCAL=1 only for pre-screened SDR
+# copies. Keep audio packets and metadata, and inherit source color signaling.
+# The caller independently checks timing and audio before filing the candidate.
+#
 # Behavior:
 #   1. Probes input with ffprobe; skips if already HEVC/hvc1/SDR unless FORCE=1;
 #      fast-remuxes HEVC/SDR files tagged hev1 to hvc1 to avoid generation loss.
@@ -35,6 +39,7 @@
 #
 # Usage:
 #
+#   $ compressVideo --new input.mp4                    # remember even an unsuccessful size/quality trial
 #   $ compressVideo input.mp4 [input2.mp4 ...]
 #   $ compressVideo                                   # every MP4 in the current directory
 #   $ CRF=24 compressVideo noisy-jungle-footage.mp4   # less aggressive; preserves more texture
@@ -67,9 +72,20 @@
 #   - Very old, tiny, low-bitrate encodes (320x240 at ~0.2 Mbit/s) may *grow* when re-encoded at CRF 26 and still pass SSIM;
 #     for them the gain is the format, not the size.
 
+# shellcheck source=/dev/null
 . ~/wiki/static/build/bash.sh # red, bold, path2File
 
 set -euo pipefail
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# --new (first argument) or COMPRESS_NEW=1 writes completion metadata during
+# ingestion. Otherwise only read it. COMPRESS_RETRY=1 bypasses recorded results.
+if [[ ${1:-} == --new ]]; then export COMPRESS_NEW=1; shift; fi
+# Remain usable as a standalone script without the optional helper.
+video_cache() {
+    if [[ -f "$SCRIPT_DIR/compression_cache.py" ]] && command -v python3 >/dev/null; then
+        python3 -I "$SCRIPT_DIR/compression_cache.py" "$@" || :
+    fi
+}
 
 CRF="${CRF:-26}"
 AUDIO_BITRATE="${AUDIO_BITRATE:-128k}"
@@ -83,6 +99,7 @@ HDR_TONEMAP="zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=ton
 
 FAILED=0 # set to 1 by any real failure; the final exit status
 TMP=""
+# shellcheck disable=SC2317 # Invoked by traps.
 cleanup() {
     if [ -n "${TMP:-}" ] && [ -f "$TMP" ]; then
         rm --force -- "$TMP"
@@ -105,6 +122,7 @@ commit_tmp() {
     chmod --reference="$input" "$TMP" || true
     chown --reference="$input" "$TMP" 2>/dev/null || true
 
+    if [[ -n $STAMP ]]; then video_cache output "$TMP" "$STAMP"; fi
     mv -- "$TMP" "$final"
 
     # On case-sensitive filesystems, foo.MP4 and foo.mp4 are distinct.
@@ -156,12 +174,8 @@ if [ $# -eq 0 ]; then
     fi
     bold "Attempting to use implied arguments: ${args[*]}"
     set -- "${args[@]}"
-fi
-
-for ARG in "$@"; do
-    INPUT="$(path2File "$ARG")"
     IMPLICIT=1
-    TMP=""
+fi
 
 # Preflight, before any file is modified (as in compressJPG/PNG/GIF/PDF): every named file must exist, be named '.mp4',
 # & hold MP4 data; both the name & the content must agree. With explicit arguments any failure is fatal & nothing is
@@ -183,6 +197,10 @@ done
 if (( BAD )); then red "No files changed." >&2; exit 1; fi
 if (( ${#KEEP[@]} == 0 )); then exit 0; fi # (implicit mode, & nothing here was valid)
 set -- "${KEEP[@]}"
+
+for ARG in "$@"; do
+    INPUT="$(path2File "$ARG")"
+    TMP=""
 
     if [ ! -f "$INPUT" ]; then
         red "File does not exist: $INPUT" >&2
@@ -207,7 +225,6 @@ set -- "${KEEP[@]}"
         bold "  Note: may normalize extension: $INPUT → $FINAL"
     fi
 
-    bold "Recompressing: $INPUT"
     INPUT_SIZE=$(stat --format='%s' "$INPUT")
 
     CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name \
@@ -229,6 +246,24 @@ set -- "${KEEP[@]}"
     case "$TRANSFER" in
         arib-std-b67|smpte2084) IS_HDR=1 ;;
     esac
+
+    if [[ ${COMPRESS_VIDEO_LOCAL:-0} == 1 && ( "$IS_HDR" == 1 || "$CODEC" == hevc ) ]]; then
+        bold "Keeping HDR or HEVC source in local mode."
+        continue
+    fi
+
+    # Local imports compare the retained file byte-for-byte. Leave their copies
+    # alone. HEVC/hvc1 already has its own cheap test below.
+    STAMP=""
+    if [[ ${COMPRESS_VIDEO_LOCAL:-0} != 1 && ( $CODEC != hevc || $IS_HDR == 1 || -n $FORCE ) ]]; then
+        export CRF AUDIO_BITRATE SIZE_REDUCTION_THRESHOLD MIN_SSIM MAX_DURATION_DRIFT
+        if [[ -n $FORCE ]]; then export COMPRESS_RETRY=1; fi
+        STAMP=$(video_cache check "$INPUT")
+        if [[ $STAMP == hit ]]; then
+            bold "  Already tried with these settings; skipping $INPUT."
+            continue
+        fi
+    fi
 
     # HEVC/SDR needs no lossy transcode. If the only defect is the MP4 sample-entry
     # tag, fix it with streamcopy: fast, exact video preservation, and no CRF generation loss.
@@ -284,6 +319,7 @@ set -- "${KEEP[@]}"
         continue
     fi
 
+    bold "Recompressing: $INPUT"
     VF_ARGS=()
     MUST_REPLACE=0
     case "$TRANSFER" in
@@ -295,7 +331,13 @@ set -- "${KEEP[@]}"
     esac
 
     AUDIO_ARGS=()
-    if [ -n "$AUDIO_CODEC" ]; then
+    MAP_ARGS=(-map 0:v:0 -map '0:a:0?' -map_metadata -1 -map_metadata:s -1 -map_chapters -1)
+    COLOR_ARGS=(-x265-params "colorprim=bt709:transfer=bt709:colormatrix=bt709")
+    if [[ ${COMPRESS_VIDEO_LOCAL:-0} == 1 ]]; then
+        MAP_ARGS=(-map 0 -map_metadata 0 -map_chapters 0)
+        COLOR_ARGS=()
+        AUDIO_ARGS=(-c:a copy)
+    elif [ -n "$AUDIO_CODEC" ]; then
         AUDIO_ARGS=(-c:a aac -b:a "$AUDIO_BITRATE" -ac 2)
     fi
 
@@ -318,13 +360,12 @@ set -- "${KEEP[@]}"
         # to force a constant rate, which damages variable-rate sources (eg. legacy FLV/AVI with millisecond timestamps).
         if ! nice ffmpeg -nostdin -y -hide_banner -loglevel warning \
                       -i "$INPUT" \
-                      -map 0:v:0 -map '0:a:0?' \
-                      -map_metadata -1 -map_metadata:s -1 -map_chapters -1 \
+                      "${MAP_ARGS[@]}" \
                       "${VF_ARGS[@]}" \
                       -fps_mode passthrough \
                       -c:v libx265 -preset slow -crf "$TRY_CRF" -tag:v hvc1 \
                       -pix_fmt yuv420p \
-                      -x265-params "colorprim=bt709:transfer=bt709:colormatrix=bt709" \
+                      "${COLOR_ARGS[@]}" \
                       "${AUDIO_ARGS[@]}" \
                       -movflags +faststart \
                       -f mp4 "$TMP"; then
@@ -356,6 +397,7 @@ set -- "${KEEP[@]}"
                         'BEGIN { if (input_size <= 0) printf "0.00"; else printf "%.2f", (1 - output_size / input_size) * 100 }')
         if [ "$MUST_REPLACE" -ne 1 ] && ! awk -v r="$REDUCTION" -v t="$SIZE_REDUCTION_THRESHOLD" 'BEGIN { exit (r >= t) ? 0 : 1 }'; then
             red "  $(size_change) (${REDUCTION}% reduction; CRF $TRY_CRF): below threshold ${SIZE_REDUCTION_THRESHOLD}%; keeping original." >&2
+            if [[ -n $STAMP ]]; then video_cache record "$INPUT" "$STAMP"; fi
             discard_tmp; break
         fi
 
@@ -370,6 +412,7 @@ set -- "${KEEP[@]}"
             fi
             if ! awk -v s="$SSIM" -v m="$MIN_SSIM" 'BEGIN { exit (s >= m) ? 0 : 1 }'; then
                 red "  SSIM $SSIM at CRF $TRY_CRF is below $MIN_SSIM ($(size_change); ${REDUCTION}% reduction); retrying at a lower CRF." >&2
+                if [[ -n $STAMP ]] && (( TRY_CRF == CRF - 8 )); then video_cache record "$INPUT" "$STAMP"; fi
                 discard_tmp; continue
             fi
         fi

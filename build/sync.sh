@@ -414,7 +414,7 @@ else
                     -vframes 1 "$POSTER" 2>/dev/null;
             fi
 
-            compressJPG "$POSTER";
+            COMPRESS_NEW=1 compressJPG "$POSTER";
         fi
     done &
 
@@ -549,7 +549,7 @@ else
             -fill white \
             -annotate +0+13 "$META_LINE" \
             "$POSTER"
-        compressJPG "$POSTER"
+        COMPRESS_NEW=1 compressJPG "$POSTER"
         rm --force "$TMPSTRIP"
     }
     for VIDEO in $(find . -type f \( -name "*.mp4" -o -name "*.webm" -o -name "*.avi" \) | gfv "doc/www/" | sort); do

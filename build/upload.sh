@@ -307,6 +307,18 @@ _upload() {
                   ORIGINAL="$(realpath -- "$FILE")"
                   mv "$FILE" ~/wiki/"$TARGET"
                   cd ~/wiki/ || return 9
+                  # Do the image pass normally scheduled by sync.sh before the first
+                  # git add, so even an unsuccessful trial needs only one Git blob.
+                  # Keep its quality cutoff and exclusions. No new work on temporary uploads.
+                  if [[ $TARGET != doc/www/misc/* ]]; then
+                      if [[ $TARGET == *.png && $TARGET != *2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png
+                            && -n $(find "$TARGET" -mtime -3 -print) ]]; then
+                          COMPRESS_NEW=1 compressPNG "$TARGET" || red "Warning: compressPNG failed on '$TARGET'."
+                      elif [[ $TARGET == *.jpg && -n $(find "$TARGET" -mtime -31 -print)
+                              && $(identify -ping -format '%Q' "$TARGET" 2>/dev/null) =~ ^(6[6-9]|[7-9][0-9]|100)$ ]]; then
+                          COMPRESS_NEW=1 compressJPG "$TARGET" || red "Warning: compressJPG failed on '$TARGET'."
+                      fi
+                  fi
                   chmod a+r "$TARGET"
                   if [[ "$TARGET" =~ \.pdf$ ]]; then
                       ~/wiki/static/build/pdf-metadata-checker.py --fix "$TARGET" || red "Warning: '$TARGET' has misencoded metadata, which must be fixed by hand (eg. \`e -Title='…' '$TARGET'\`)." # before anything reads the metadata
@@ -322,7 +334,7 @@ _upload() {
                       # Keeping the original is a success (exit 0); nonzero means a corrupt video or a crash, so do not
                       # upload it, and move it back so it is not left in the wiki & a retry does not hit 'already exists'.
                       bold "Possibly recompressing video file…"
-                      compressVideo "$TARGET" || {
+                      COMPRESS_NEW=1 compressVideo "$TARGET" || {
                           red "Error: \`compressVideo\` failed on '$TARGET' (exit $?); not uploading. Moving it back to '$ORIGINAL'."
                           mv --no-clobber -- "$TARGET" "$ORIGINAL"
                           return 14

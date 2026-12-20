@@ -5,16 +5,26 @@
 # When:  Time-stamp: "2026-03-24 09:28:40 gwern"
 # License: CC-0
 #
-# Usage: compressGIF [FILE...]
+# Usage: compressGIF [--new] [FILE...]
 # With no arguments, compresses every GIF in the current directory. Does not read filenames from stdin: use `xargs`.
 
 set -e
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# --new (first argument) or COMPRESS_NEW=1 writes completion metadata during
+# ingestion. Otherwise only read it. COMPRESS_RETRY=1 bypasses recorded results.
+if [[ ${1:-} == --new ]]; then export COMPRESS_NEW=1; shift; fi
+# Remain usable as a standalone script without the optional helper.
+gif_cache() {
+    if [[ -f "$SCRIPT_DIR/compression_cache.py" ]] && command -v python3 >/dev/null; then
+        python3 -I "$SCRIPT_DIR/compression_cache.py" "$@" || :
+    fi
+}
 
 ## Inlining for portability
 # shellcheck source=./bash.sh
 # . ~/wiki/static/build/bash.sh # for 'get_image_files', 'green', 'red'
-red  () { echo -e "\e[41m$@\e[0m"; }
-green () { echo -e "\e[32m$@\e[0m"; }
+red  () { echo -e "\e[41m$*\e[0m"; }
+green () { echo -e "\e[32m$*\e[0m"; }
 get_image_files () {
     mapfile -t "$1" < <(find . -maxdepth 1 -type f \
                              \( -iname "*.gif" \) \
@@ -57,7 +67,6 @@ args=("${KEEP[@]}")
 if (( ${#args[@]} == 0 )); then exit 0; fi # (nothing valid was found or left)
 if (( ${#args[@]} > 0 )); then
     command -v gifsicle > /dev/null
-    command -v parallel > /dev/null
     optimize_gif() { # update the original GIF only if >10% size reduction; NOTE: this also avoids the issue where `gifsicle` *always* changes the file metadata by clobbering the original, even when no real change was made (which is a WONTFIX by the maintainer: <https://github.com/kohler/gifsicle/issues/201>).
          local gif="$1"
          if [ ! -f "$gif" ]; then
@@ -73,33 +82,42 @@ if (( ${#args[@]} > 0 )); then
            fi
            gif="$normalized"
          fi
-         local temp_gif
-         temp_gif="$(mktemp /tmp/XXXXXX.gif)"
+         local temp_gif stamp
+         stamp=$(gif_cache check "$gif")
+         if [[ $stamp == hit ]]; then return 0; fi
+         temp_gif="$(mktemp /tmp/XXXXXX.gif)" || return 1
          if ! gifsicle --colors=256 --optimize=3 "$gif" > "$temp_gif" 2>/dev/null; then
            red "gifsicle failed on $gif"
            rm -f "$temp_gif"
-           return
+           return 1
          fi
          local original_size
-         original_size="$(stat --printf="%s" "$gif")"
+         original_size="$(stat --printf="%s" -- "$gif")" || return 1
          local optimized_size
-         optimized_size="$(stat --printf="%s" "$temp_gif")"
+         optimized_size="$(stat --printf="%s" "$temp_gif")" || return 1
          # Check for empty/corrupted output
          if [ "$optimized_size" -eq 0 ]; then
            red "gifsicle produced empty output for $gif"
            rm -f "$temp_gif"
-           return
+           return 1
          fi
          local size_delta
          size_delta="$((original_size - optimized_size))"
          local min_reduction
-         min_reduction="$(echo "scale=0; $original_size * 0.1 / 1" | bc)"
+         min_reduction=$((original_size / 10))
          if [ "$size_delta" -ge "$min_reduction" ]; then
+           if [[ -n $stamp ]]; then gif_cache output "$temp_gif" "$stamp"; fi
            mv "$temp_gif" "$gif" && echo "Optimized $gif"
          else
            rm "$temp_gif"
+           if [[ -n $stamp ]]; then gif_cache record "$gif" "$stamp"; fi
          fi
        }
-       export -f optimize_gif
-       printf '%s\n' "${args[@]}" | parallel optimize_gif
+       export SCRIPT_DIR
+       export -f optimize_gif gif_cache red
+       if (( ${#args[@]} == 1 )); then
+           optimize_gif "${args[0]}"
+       else
+           printf '%s\0' "${args[@]}" | parallel --null optimize_gif
+       fi
 fi

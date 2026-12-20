@@ -14,13 +14,22 @@ set -euo pipefail
 # shellcheck source=./bash.sh
 # . ~/wiki/static/build/bash.sh # for 'get_image_files', 'green', 'red'
 
-red () { echo -e "\e[41m$@\e[0m"; }
+red () { echo -e "\e[41m$*\e[0m"; }
 
-green () { echo -e "\e[32m$@\e[0m"; }
+green () { echo -e "\e[32m$*\e[0m"; }
 
 warn () { printf 'Warning: %s\n' "$*" >&2; }
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# --new (first argument) or COMPRESS_NEW=1 writes completion metadata during
+# ingestion. Otherwise only read it. COMPRESS_RETRY=1 bypasses recorded results.
+if [[ ${1:-} == --new ]]; then export COMPRESS_NEW=1; shift; fi
+# Remain usable as a standalone script without the optional helper.
+png_cache() {
+    if [[ -f "$SCRIPT_DIR/compression_cache.py" ]] && command -v python3 >/dev/null; then
+        python3 -I "$SCRIPT_DIR/compression_cache.py" "$@" || :
+    fi
+}
 
 run_compressJPG () {
     if command -v compressJPG > /dev/null; then
@@ -77,37 +86,42 @@ pngOne () {
         set -- "$normalized" "${@:2}"
     fi
 
-    local orig_size new_size temp_file optimized_file diff
-    orig_size=$(stat --printf="%s" "$1") # in bytes
-    temp_file=$(mktemp --suffix=.png)
-    cp "$1" "$temp_file"
+    local orig_size new_size temp_file optimized_file stamp
+    stamp=$(png_cache check "$1")
+    if [[ $stamp == hit ]]; then
+        # An earlier standalone run may not have done Gwtar's JPEG trial.
+        if [[ ${COMPRESS_PNG_TRIAL:-} == 1 && ${COMPRESS_NEW:-} == 1 ]]; then
+            png_cache upgrade "$1"
+        fi
+        return 0
+    fi
+    orig_size=$(stat --printf="%s" -- "$1") || return 1
+    temp_file=$(mktemp --suffix=.png) || return 1
+    optimized_file="${temp_file%.*}"-nq8.png
+    cp -- "$1" "$temp_file" || { rm -f -- "$temp_file"; return 1; }
 
     # WARNING: can't overwrite on Ubuntu as pngnq is buggy and will simply delete the file! so create lossy version and overwrite manually:
-    nice --adjustment=19 pngnq -v -s1 "$temp_file"
-
-    optimized_file="${temp_file%.*}"-nq8.png
-    if [ -f "$optimized_file" ]; then
-        nice --adjustment=19 optipng -fix -o9 "$optimized_file"
-
-        new_size=$(stat --printf="%s" "$optimized_file")
-
-        # calculate the percentage difference
-        diff=$(echo "scale=2; 100*(($orig_size - $new_size)/$orig_size)" | bc)
-
-        # only replace if new file is at least 10% smaller
-        if (( $(echo "$diff >= 10" | bc --mathlib) )); then
-            mv "$optimized_file" "$1";
-        else
-            green "Optimized file of $1 is not at least 10% smaller ($orig_size → $new_size ; reduction: $diff%). Leaving the original file untouched."
-        fi
-    else
-        green "Optimized file $optimized_file doesn't exist. Leaving the original file untouched."
+    # GNU parallel workers do not inherit errexit. Never cache partial output.
+    if ! nice --adjustment=19 pngnq -v -s1 "$temp_file" ||
+       [[ ! -s $optimized_file ]] ||
+       ! nice --adjustment=19 optipng -fix -o9 "$optimized_file" ||
+       [[ ! -s $optimized_file ]]; then
+        rm -f -- "$temp_file" "$optimized_file"
+        return 1
     fi
 
+    new_size=$(stat --printf="%s" "$optimized_file") || return 1
+    if (( new_size * 10 <= orig_size * 9 )); then
+        if [[ -n $stamp ]]; then png_cache output "$optimized_file" "$stamp"; fi
+        mv -- "$optimized_file" "$1" || { rm -f -- "$temp_file" "$optimized_file"; return 1; }
+    else
+        if [[ -n $stamp ]]; then png_cache record "$1" "$stamp"; fi
+        green "Savings below 10% ($orig_size → $new_size). Keeping the original PNG data for $1."
+    fi
     rm --force -- "$temp_file" "$optimized_file"
 }
 
-export -f pngOne run_compressJPG red green warn
+export -f png_cache pngOne run_compressJPG red green warn
 export SCRIPT_DIR
 
 # `--skip-invalid`: warn about & skip arguments which are missing, misnamed, or the wrong kind of data, instead of failing (for batch callers).
@@ -118,7 +132,7 @@ for ARG in "$@"; do case "$ARG" in --skip-invalid) SKIP_INVALID=1 ;; *) args+=("
 if (( ${SKIP_INVALID:-0} )) && [ ${#args[@]} -eq 0 ]; then exit 0; fi
 if [ ${#args[@]} -eq 0 ]; then
     get_image_files args; IMPLICIT=1
-    green "Attempting to use implied arguments: ${args[@]}"
+    green "Attempting to use implied arguments: ${args[*]}"
 fi
 
 
@@ -148,10 +162,11 @@ if (( ${#args[@]} == 0 )); then exit 0; fi # (nothing valid was found or left)
 if [ ${#args[@]} -eq 0 ]; then
     red "Error: no arguments available!"; exit 1
 else
-    MISSING=0
+    MISSING=0; workers=()
     for ITEM in "${args[@]}"; do
         if [ -f "$ITEM" ]; then
             pngOne "$ITEM" &
+            workers+=("$!")
         elif [ -d "$ITEM" ]; then
             command -v parallel > /dev/null
             find "$ITEM" -type f -iname "*.png" | sort | parallel --jobs "$N" -- pngOne
@@ -160,6 +175,6 @@ else
             red "Error: no such file or directory: $ITEM" >&2; MISSING=1
         fi
     done
-    wait
+    for pid in "${workers[@]}"; do wait "$pid" || MISSING=1; done
     if (( MISSING )); then exit 1; fi
 fi
