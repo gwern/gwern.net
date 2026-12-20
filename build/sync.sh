@@ -1306,8 +1306,12 @@ cleanClasses () {
     λ() { ge -e '^[0-9]\. \*[^\*]' -e '^- \*[^\*][a-Z]' -e '^- \[.*\]\{\.smallcaps\}' -- $PAGES | gfv -e '/newsletter/20' -e '/lorem-inline'; }
     wrap λ "Remember to use bold as the top level of emphasis in lists rather than italics (second-level) or smallcaps (third-level)."
 
-    λ(){ ge -e ' a [aei]' $PAGES | gfv -e 'static/build/' -e '/gpt-3' -e '/gpt-2-preference-learning' -e 'sicp/' -e 'a eulogy' -e 'a eureka moment' | gec -e ' a [aei]'; }
+    # NOTE: skip 'a eu-' (always a /j/ sound: 'a eulogy', 'a euphemism') & 'a is' (the letter/variable 'a').
+    λ(){ ge -e ' a (a|i[^s]|is[^ ]|e[^u])' $PAGES | gfv -e 'static/build/' -e '/gpt-3' -e '/gpt-2-preference-learning' -e 'sicp/' | gec -e ' a (a|i[^s]|is[^ ]|e[^u])'; }
     wrap λ "Grammar: 'a' → 'an'?"
+
+    λ(){ ge -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog' -- $PAGES ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Archeology Program' | gec -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog'; }
+    wrap λ "Spelling: use 'archaeology', not 'archeology'/'archaelogy' (except in proper names)."
 
      λ(){ gec -e '[A-Za-z]\.\. ' -e '^> <div class="abstract">$' -e '^> <div class="abstract-small">$' -e ' is is ' \
               -e '[12][0-9][0-9][0-9]–[01][0-9]–[0-3][0-9]' -e '[12][0-9][0-9][0-9]–[01][0-9]-[0-3][0-9]' -e '[12][0-9][0-9][0-9]-[01][0-9]–[0-3][0-9][^0-9]' \
