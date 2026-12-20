@@ -265,7 +265,7 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
         originalFiles <- mapM TIO.readFile files
         result <- try $ run noScrape [("/me","new"), ("/duplicate","x"), ("/duplicate","z")]
         case result of
-          Left err | isInfixOf "ambiguous auto.gtx" (show (err :: ErrorCall)) -> pure ()
+          Left err | "ambiguous auto.gtx" `isInfixOf` show (err :: ErrorCall) -> pure ()
           _ -> fail "expected ambiguous promotion"
         equal "no files changed on conflict" originalFiles =<< mapM TIO.readFile files
   mapM_ rejectDuplicate [firstRow <> secondRow, secondRow <> firstRow, firstRow <> firstRow]

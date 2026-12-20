@@ -99,7 +99,7 @@ testReuse = do
   let citations = M.singleton b [(b,[a])]
   (_,_,withRefs,_,_) <- GS.embedWith fresh [old] md citations (b,item)
   check "reverse citations affect reuse" (withRefs /= doc)
-  let modified = (fixture [(T.unpack b,"Changed")]) M.! b
+  let modified = fixture [(T.unpack b,"Changed")] M.! b
   (_,_,changed,_,_) <- GS.embedWith fresh [old] md M.empty (b,modified)
   check "title affects reuse" (changed /= doc)
 

@@ -18,7 +18,7 @@ import qualified Data.Set as S
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.FilePath (normalise, (</>))
 import System.Environment (getArgs)
-import System.Exit (die)
+import System.Exit (die, exitFailure)
 import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, stderr)
 import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
 import Control.Exception (bracket)
@@ -127,8 +127,9 @@ rebuild full old pending interrupted untrusted = do
       sourceOf target caller = case find (elem (target,caller) . snd) (M.toList files) of
         Just (file,_) -> " source=" <> tshow file
         Nothing -> ""
-  checked <- either (die . T.unpack . ("generateBacklinks: generated graph: " <>)) pure $
-             fromBacklinkEdges sourceOf edges
+  checked <- case fromBacklinkEdges sourceOf edges of
+    Left msg -> TIO.hPutStrLn stderr ("generateBacklinks: generated graph: " <> msg) >> exitFailure
+    Right result -> pure result
   let graph = graphRows checked
   createDirectoryIfMissing True "metadata/annotation/backlink"
   let owners = M.fromListWith S.union [(path, S.singleton key) | key <- M.keys graph, path <- backlinkNames key]
