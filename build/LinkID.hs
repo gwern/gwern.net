@@ -5,7 +5,7 @@ module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), ge
 import Data.Char (chr, ord, isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isAsciiLower)
 import Data.Either (partitionEithers)
 import Data.List (sortOn, elemIndex, sort)
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isNothing, mapMaybe)
 import qualified Data.Text as T
 import qualified Data.Map.Strict as M (toList, fromList, fromListWith, (!), mapWithKey, lookup, Map)
 
@@ -201,7 +201,7 @@ citeToID = T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . T.m
 getDisambiguatedPairs :: Metadata -> [(Path, T.Text)]
 getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easier to see what URLs are disambiguated from each other
     concatMap processDuplicates $
-    filter (\(ident, urls) -> length urls > 1 && mirrorOwner md ident urls == Nothing) $
+    filter (\(ident, urls) -> length urls > 1 && isNothing (mirrorOwner md ident urls)) $
     M.toList $
     M.fromListWith (++) $
     mapMaybe (\(url, item) ->
@@ -258,7 +258,7 @@ referenceIndex md = case partitionEithers (map check (M.toList groups)) of
       | otherwise = Left (ConflictingOwners i urls)
       where accept url = Right (ReferenceID i, url)
     legacy i u = (i,u) `elem` C.legacyReferences &&
-      maybe False (\(_,_,_,_,kv,_,_) -> lookup "id" kv == Nothing) (M.lookup u md)
+      maybe False (\(_,_,_,_,kv,_,_) -> isNothing (lookup "id" kv)) (M.lookup u md)
 
 referenceShards :: ReferenceIndex -> [(Char, [(T.Text, Path)])]
 referenceShards (ReferenceIndex _ xs)  = [ (alphabet !! i, group) | (i, group) <- assocs arr ]

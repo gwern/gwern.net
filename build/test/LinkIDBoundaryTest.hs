@@ -2,7 +2,7 @@
 module Main (main) where
 
 import Control.Exception (ErrorCall, evaluate, try)
-import Control.Monad (forM_, unless)
+import Control.Monad (forM_, unless, (>=>))
 import Data.Either (isLeft)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
@@ -100,7 +100,7 @@ checkIndex = do
     createDirectoryIfMissing True (wiki ++ "/" ++ dir)
     withCurrentDirectory wiki $ do
       let files = [dir ++ "all.json",dir ++ "d.json"]
-      mapM_ (\p -> writeFile p "{}") files
+      mapM_ (`writeFile` "{}") files
       rejected <- try (writeOutID2URLdb manual) :: IO (Either IOError ())
       assert "reject before writing" (isLeft rejected)
-      mapM_ (\p -> readFile p >>= assert "old JSON was replaced" . (== "{}")) files
+      mapM_ (readFile >=> assert "old JSON was replaced" . (== "{}")) files

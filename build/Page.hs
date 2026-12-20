@@ -9,7 +9,7 @@ import Control.Monad (when, unless, (<=<))
 import Data.Char (toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup)
-import Data.Maybe (isNothing, fromMaybe)
+import Data.Maybe (isJust, isNothing, fromMaybe)
 import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip, Text, words)
 import Network.HTTP (urlEncode)
 import System.Directory (doesFileExist)
@@ -198,7 +198,7 @@ fieldsTagPlain m = field "tags-plain" $ \item -> do
 check :: (String -> Bool) -> (T.Text -> IO (Maybe Fragment)) -> Item a -> Bool
 check filterfunc checkfunc i = unsafePerformIO $ do let p = pageIdentifierToPath i
                                                     found <- checkfunc (T.pack p) -- OK: a Hakyll identifier
-                                                    return $ not (isNothing found) && filterfunc p
+                                                    return $ isJust found && filterfunc p
 notNewsletterOrIndex :: String -> Bool
 notNewsletterOrIndex p = not ("newsletter/" `isInfixOf` p || "index" `isSuffixOf` p)
 
