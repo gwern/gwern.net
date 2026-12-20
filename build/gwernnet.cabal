@@ -136,6 +136,7 @@ library
       Metadata.Date
       Metadata.Edit
       Metadata.Stores
+      Metadata.GTXFormat
       Metadata.GTXLock
       Metadata.Format
       Metadata.HTML

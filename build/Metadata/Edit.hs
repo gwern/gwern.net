@@ -21,6 +21,7 @@ import qualified Data.Set as S
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
+import Metadata.GTXFormat (LineEnding, Slice(..), newline, startDocument, nextRecord)
 import Metadata.ID (isValidID)
 import Metadata.URLKey (invalidGTXKey)
 import Metadata.URLCruft (canonicalURL)
@@ -47,7 +48,7 @@ asEdit (CheckedEdit u op) = case op of
 data Record = Record T.Text [T.Text] | Unchanged B.ByteString
   deriving (Eq, Show)
 
-data Document = Document { documentNewline :: B.ByteString, documentRecords :: [Record] }
+data Document = Document { documentNewline :: LineEnding, documentRecords :: [Record] }
   deriving (Eq, Show)
 
 -- (Local, not `Utils.tshow`: this module & the `changeMetadata` tool built on it stay free of `Utils` & its package dependencies.)
@@ -73,59 +74,45 @@ planEditsBytes today edits inputs = do
 -- Validate all files, even if an earlier file owns the target. A record
 -- consists of its URL, five more mandatory fields and at least a tag line.
 parseFor :: (B.ByteString -> Bool) -> B.ByteString -> Either T.Text Document
-parseFor wanted raw
-  | B.null raw = Right $ Document "\n" []
-  | not (B.isValidUtf8 raw) = Left "Invalid UTF-8 in GTX file"
-  | not (header `B.isPrefixOf` raw) = Left "GTX must begin with --- followed by a newline"
-  | otherwise = Document nl <$> scan body body
+parseFor wanted raw = do
+    (ending, body) <- startDocument raw
+    Document ending <$> maybe (Right []) (\bytes -> scan ending 1 bytes bytes) body
   where
-    nl = if "---\r\n" `B.isPrefixOf` raw then "\r\n" else "\n"
-    header = "---" <> nl
-    body = B.drop (B.length header) raw
-    -- 'pending' starts at the first unreported record. 'current' starts
-    -- at the record being checked. Both are suffixes of the input.
-    scan pending current = do
-      let (record,rest) = splitRecord nl header current
-          fields = if nl == "\n" then C.count '\n' record else T.count "\r\n" (TE.decodeUtf8 record)
-      unless (fields >= 6) $ Left "GTX record is missing mandatory fields"
+    -- 'pending' starts at the first unreported record.
+    scan ending n pending current = do
+      Slice record blankTag rest <- nextRecord ending n current
+      let nl = newline ending
+          header = "---" <> nl
       let key = fst $ B.breakSubstring nl record
           url = TE.decodeUtf8 key
           -- Printable ASCII needs no Unicode whitespace check.
           suspicious = C.any (\c -> c <= ' ' || c > '~') key
       when (B.null key || (suspicious && T.any isSpace url)) $ Left $ "Invalid GTX URL: " <> tshow url
-      if wanted key
+      -- Keep a blank final tag separate even on an untargeted row. If
+      -- promotion removes its successor it will need a terminator at EOF.
+      if wanted key || blankTag
         then do
-          more <- maybe (Right []) (\next -> scan next next) rest
+          more <- maybe (Right []) (\next -> scan ending (n+1) next next) rest
           let prefix = B.length pending - B.length current - B.length nl - B.length header
               fieldsText = T.splitOn (TE.decodeUtf8 nl) (TE.decodeUtf8 record)
               records = Record url fieldsText : more
           pure $ if prefix > 0 then Unchanged (B.take prefix pending) : records else records
         else case rest of
           Nothing -> Right [Unchanged pending]
-          Just next -> scan pending next
-
--- Look only at line boundaries. Both sides of a separator must match the
--- file's newline. Distinguish EOF from a separator with no record after it.
-splitRecord :: B.ByteString -> B.ByteString -> B.ByteString -> (B.ByteString, Maybe B.ByteString)
-splitRecord nl header body = search body
-  where
-    search remaining = case C.elemIndex '\n' remaining of
-      Nothing -> (body, Nothing)
-      Just n ->
-        let rest = B.drop (n+1) remaining
-            end = B.length body - B.length rest - B.length nl
-        in if header `B.isPrefixOf` rest && nl `B.isPrefixOf` B.drop end body
-           then (B.take end body, Just (B.drop (B.length header) rest))
-           else search rest
+          Just next -> scan ending (n+1) pending next
 
 renderDocument :: Document -> T.Text
 renderDocument = TE.decodeUtf8 . renderDocumentBytes
 
 renderDocumentBytes :: Document -> B.ByteString
 renderDocumentBytes (Document _ []) = ""
-renderDocumentBytes (Document nl rs) = B.concat $ header : intersperse (nl <> header) (map bytes rs)
+renderDocumentBytes (Document ending rs) = B.concat $ header : intersperse (nl <> header) (render rs)
   where
+    nl = newline ending
     header = "---" <> nl
+    render [] = []
+    render [r@(Record _ [_,_,_,_,_,_,""])] = [bytes r <> nl]
+    render (r:rest) = bytes r : render rest
     bytes (Record _ ls) = TE.encodeUtf8 $ T.intercalate (TE.decodeUtf8 nl) ls
     bytes (Unchanged body) = body
 

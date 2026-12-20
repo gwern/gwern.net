@@ -111,6 +111,10 @@ module GTX
   , GTXTransaction, runGTXTransaction, readGTXIn, writeGTXIn, rewriteLinkMetadataIn
   ) where
 
+import qualified Data.ByteString as B
+import qualified Data.Text.Encoding as TE
+import System.IO (IOMode(ReadMode), SeekMode(SeekFromEnd), hSeek, withBinaryFile)
+import Metadata.GTXFormat (LineEnding(..), Slice(..), detectEnding, newline, startDocument, nextRecord)
 import Data.Containers.ListUtils (nubOrd)
 import Control.DeepSeq (NFData, force)
 import GHC.Conc (par, pseq)
@@ -122,7 +126,7 @@ import Control.Monad.IO.Class (MonadIO, liftIO)
 import Control.Monad.Reader (ReaderT, ask, runReaderT)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (any, breakOn, drop, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, take, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (any, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 import System.FilePath (equalFilePath, takeDirectory)
 import Metadata.GTXLock (withGTXLock)
@@ -153,8 +157,8 @@ readGTX      f = do f' <- do filep <- doesFileExist f
                                else do fileAbsoluteP <- doesFileExist (C.root ++ f)
                                        if not fileAbsoluteP then printRed ("GTX path does not exist: " <> fileT f <> "; refusing to continue. Create an empty or otherwise initialize the file to retry.") >> return f
                                          else return (C.root ++ f)
-                    content <- TIO.readFile f'
-                    return $ parseGTXWith authorsCanonicalize content
+                    content <- B.readFile f'
+                    return $ parseGTXBytes authorsCanonicalize content
 
 readGTXFast :: FilePath -> IO MetadataList
 readGTXFast = readGTX
@@ -222,16 +226,25 @@ parseGTX = parseGTXWith id
 
 -- parse, applying a cleanup function to each author field (while it is still `Text`):
 parseGTXWith :: (T.Text -> T.Text) -> T.Text -> MetadataList
-parseGTXWith cleanAuthor content
-  | T.null content = [] -- a zero-byte file is a database of 0 records (eg. auto.gtx after its last entry was promoted)
-  | not ("---\n" `T.isPrefixOf` content) = error $ "GTX.parseGTX: a non-empty GTX file must begin with the '---' separator line; it begins: " ++ show (T.take 40 content)
-  | otherwise    = let subContent = T.splitOn "\n---\n" $ T.drop 4 content -- delete the mandatory '---\n' header, then split into "url\ntitle\nauthor\npublished\nadded-or-modified\nkvs\ntags\nabstract..."
-                       sublists   = map T.lines subContent
-                   in zipWith (\n -> separatorKey n . tupleize cleanAuthor) [(1 :: Int)..] sublists
-  -- A record whose key is the separator itself is an empty or truncated record (eg. a file beginning '---\n---\n'), whose
-  -- fields have all shifted up by one line. (These used to be dropped silently, before `validateGTXPaths` could see them.)
-  where separatorKey n r@(f,_) = if f /= "---" then r else
-                                   error $ "GTX.parseGTX: record #" ++ show n ++ " has the separator '---' as its URL key (an empty or truncated record?): " ++ show r
+parseGTXWith cleanAuthor = parseGTXBytes cleanAuthor . TE.encodeUtf8
+
+parseGTXBytes :: (T.Text -> T.Text) -> B.ByteString -> MetadataList
+parseGTXBytes cleanAuthor bytes = case startDocument bytes of
+  Left err -> errorT err
+  Right (_, Nothing) -> []
+  Right (ending, Just body) -> go ending 1 body
+  where
+    go ending n input = case nextRecord ending n input of
+      Left err -> errorT err
+      Right (Slice record blankTag rest) ->
+        let raw = TE.decodeUtf8 record
+            text = case ending of
+              LF -> raw
+              CRLF -> T.replace "\r\n" "\n" raw
+            -- An empty tag immediately before the next delimiter has
+            -- its terminating newline in that delimiter.
+            fields = if blankTag then T.lines text ++ [""] else T.lines text
+        in tupleize cleanAuthor fields : maybe [] (go ending (n+1)) rest
 
 tupleize :: (T.Text -> T.Text) -> [T.Text] -> (Path, MetadataItem)
 tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
@@ -275,10 +288,30 @@ writeGTXIn f m0 = inDirectory f $ do
   validateGTXPaths f ml
   today <- C.todayDayString -- fill missing added/modified dates, not publication dates
   records <- either error pure $ traverse (encodeRecord f today) ml
+  (ending, _) <- fileLayout f
   -- 0 records are written as a zero-byte file (which `parseGTX` reads back as 0 records): unlike a
   -- generated page, a GTX database may legitimately become empty (the last auto.gtx entry is promoted or cleaned up).
   void $ GL.lock $ (if null ml then writeUpdatedFileOrEmpty else writeUpdatedFile) "gtx" f $
-    T.unlines (concatMap recordLines records)
+    renderRecords ending records
+
+-- An append only needs the header and last byte, even for a large cache.
+-- Supply a missing terminator after a final nonempty tag or abstract.
+fileLayout :: FilePath -> IO (LineEnding, Bool)
+fileLayout path = do
+  exists <- doesFileExist path
+  if not exists then pure (LF, False) else withBinaryFile path ReadMode $ \handle -> do
+    prefix <- B.hGet handle 5
+    if B.null prefix then pure (LF, False) else do
+      hSeek handle SeekFromEnd (-1)
+      final <- B.hGet handle 1
+      pure (detectEnding prefix, final /= "\n")
+
+renderRecords :: LineEnding -> [EncodedRecord] -> T.Text
+renderRecords ending records =
+  let text = T.unlines (concatMap recordLines records)
+  in case ending of
+    LF -> text
+    CRLF -> T.replace "\n" "\r\n" (T.replace "\r\n" "\n" text)
 
 -- Check the final field text, including any separator exposed by trimming.
 -- Validate the entire list before the writer can open a destination.
@@ -371,8 +404,10 @@ appendLinkMetadata k i = do
 
   -- GTX removes as much delimiting as possible for easier editing/generation. This lack of explicit closing becomes a problem in one case: hand-editing 'auto.gtx' if the final entry lacks a tag and our text editor removes all but the final blank line (which then truncates the GTX entry). We solve this by simply tagging the last entry by hand, so there is exactly one trailing newline but that's the 'abstract' line and so it's fine.
   record <- either error pure (encodeRecord "metadata/auto.gtx" today (l,i))
-  let newGTX = T.unlines (recordLines record)
-  withGTXLock "metadata" $ void $ GL.lock $ TIO.appendFile "metadata/auto.gtx" newGTX
+  withGTXLock "metadata" $ void $ GL.lock $ do
+    (ending, needsTerminator) <- fileLayout "metadata/auto.gtx"
+    let prefix = if needsTerminator then TE.decodeUtf8 (newline ending) else ""
+    TIO.appendFile "metadata/auto.gtx" (prefix <> renderRecords ending [record])
 
 -- A receipt is issued only by this process after it appends a negative.
 -- A blank-looking record read from a curated database confers no such right.
@@ -390,15 +425,18 @@ appendNegative key = do
 upgradeNegative :: RecordedNegative -> MetadataItem -> IO Bool
 upgradeNegative (RecordedNegative key today) item = runGTXTransaction "metadata" $ inDirectory path $ do
   content <- TIO.readFile path
-  let start = "---\n" <> key <> "\n"
-      expected = T.unlines $ untupleize today (key, ("","","",today,[],[],""))
+  old <- either error pure $ encodeRecord path today (key, ("","","",today,[],[],""))
+  let ending = if "---\r\n" `T.isPrefixOf` content then CRLF else LF
+      nl = TE.decodeUtf8 (newline ending)
+      start = "---" <> nl <> key <> nl
+      expected = renderRecords ending [old]
       (before, rest) = T.breakOn start content
   case T.stripPrefix expected rest of
     Just after | T.null before || "\n" `T.isSuffixOf` before,
-                 T.null after || "---\n" `T.isPrefixOf` after,
+                 T.null after || ("---" <> nl) `T.isPrefixOf` after,
                  not (start `T.isInfixOf` after) -> do
       record <- either error pure $ encodeRecord path today (key,item)
-      GL.lock $ writeUpdatedFile "gtx" path (before <> T.unlines (recordLines record) <> after)
+      GL.lock $ writeUpdatedFile "gtx" path (before <> renderRecords ending [record] <> after)
       pure True
     _ -> pure False
   where path = "metadata/auto.gtx"

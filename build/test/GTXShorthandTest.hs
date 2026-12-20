@@ -9,7 +9,7 @@ import qualified Data.Text.IO as TIO
 import Utils (errorT)
 import System.Directory (createDirectory, doesFileExist, withCurrentDirectory)
 import System.IO.Temp (withSystemTempDirectory)
-import GTX (appendLinkMetadata, parseGTX, readGTXFast, rewriteLinkMetadata, validateGTXPaths, writeGTX)
+import GTX (appendLinkMetadata, appendNegative, upgradeNegative, parseGTX, readGTXFast, rewriteLinkMetadata, validateGTXPaths, writeGTX)
 import Metadata.Edit (Edit(..), parseDocument, planEdits, renderDocument, validateEdit)
 
 -- Demand the dictionary from an actual record. Forcing only the outer tuple would
@@ -79,6 +79,48 @@ main = do
     case result of
       Left _ -> pure ()
       Right _ -> error $ "Expected a malformed non-empty GTX file to be rejected: " ++ show malformed
+
+  -- Both readers agree on record boundaries. A final tag may have no
+  -- terminating newline, but an empty tag needs an actual line.
+  forM_ ["\n","\r\n"] $ \nl -> do
+    let prefix key = T.intercalate nl ["---",key,"Title","Author","2021","2022","",""]
+        first = prefix "/first"
+        next = prefix "/last" <> "tag"
+    forM_ [first <> nl, first <> "tag", first <> "tag" <> nl,
+           first <> nl <> next, first <> "tag" <> nl <> "Text" <> nl <> next] $ \bytes -> do
+      doc <- either errorT pure (parseDocument bytes)
+      unless (renderDocument doc == bytes) $ error "GTX newline conversion during round trip"
+      let parsed = parseGTX bytes
+          expectedKeys = if "/last" `T.isInfixOf` bytes then ["/first","/last"] else ["/first"]
+      unless (map fst parsed == expectedKeys && all (\(_, (t,_,_,_,_,_,_)) -> t == "Title") parsed) $
+        error "GTX fields changed with newline convention"
+    let dbWithBlankTag = first <> nl <> next
+    autoDoc <- either errorT pure (parseDocument dbWithBlankTag)
+    promoted <- either errorT pure $ planEdits "2026-01-01" [Edit "/last" "note" (Just "x")]
+                  (take 3 emptyDocs ++ [autoDoc])
+    unless (map fst (parseGTX (renderDocument (last promoted))) == ["/first"]) $
+      error "promotion lost the preceding blank tag at EOF"
+    forM_ [first, "---" <> nl, next <> nl <> "---" <> nl] $ \bytes -> do
+      result <- forced bytes
+      case (parseDocument bytes, result) of
+        (Left _, Left _) -> pure ()
+        _ -> error "readers disagreed on truncated GTX"
+    withSystemTempDirectory "gtx-layout" $ \dir -> withCurrentDirectory dir $ do
+      createDirectory "metadata"
+      let db = "metadata/auto.gtx"
+          item = ("Recovered","","2021","2022",[],[],"First\nSecond")
+      TIO.writeFile db next
+      receipt <- appendNegative "/new"
+      upgraded <- upgradeNegative receipt item
+      contents <- TIO.readFile db
+      stored <- readGTXFast db
+      unless (upgraded && (next <> nl <> "---" <> nl) `T.isPrefixOf` contents &&
+              not ("\n" `T.isInfixOf` T.replace nl "" contents) && map fst stored == ["/last","/new"]) $
+        error "appending or upgrading a negative changed newline conventions"
+      writeGTX db stored
+      rewritten <- TIO.readFile db
+      unless (parseGTX rewritten == stored && not ("\n" `T.isInfixOf` T.replace nl "" rewritten)) $
+        error "normalization changed fields or newline conventions"
 
   -- Neither writer may trim away the evidence or touch the destination first.
   withSystemTempDirectory "gtx-keys" $ \dir -> withCurrentDirectory dir $ do
