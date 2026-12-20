@@ -2709,14 +2709,17 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Alexander Novikov", "https://dblp.org/pid/282/6085-1.html")
     , ("Alexander Rives", "https://www.broadinstitute.org/bios/alex-rives")
     , ("Alfred Moore", "https://www.york.ac.uk/politics/people/alfred-moore/")
+    , ("Amit Agarwal", "https://dblp.org/pid/67/340-8.html")
     , ("Andrea Crisanti", "https://en.wikipedia.org/wiki/Andrea_Crisanti_(scientist)")
     , ("Andrew Abbott", "https://en.wikipedia.org/wiki/Andrew_Abbott_(sociologist)")
+    , ("Andrew C. W. Tang", "https://openalex.org/authors/A5080151981")
     , ("Andrew Critch", "https://chai.berkeley.edu/people/andrew-critch/")
     , ("Andrew D. White", "https://www.futurehouse.org/team/andrew-white")
     , ("Andrew Owens", "https://eecs.engin.umich.edu/people/owens-andrew/")
     , ("Ann Lee", "https://ai.meta.com/people/436943822139907/ann-lee/")
     , ("Anna Sundström", "https://www.umu.se/en/staff/anna-sundstrom/")
     , ("Annette Peters", "https://www.helmholtz-munich.de/en/epi/annette-peters")
+    , ("Asim K. Bera", "https://orcid.org/0000-0001-9473-2912")
     , ("Benjamin Graham", "https://ai.meta.com/people/benjamin-graham/")
     , ("Benjamin Hayden", "https://www.bcm.edu/research/faculty-labs/benjamin-hayden-lab")
     , ("Brendan O’Donoghue", "https://bodono.github.io/")
@@ -2724,12 +2727,14 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Charles Nicholas", "https://cybersecurity.umbc.edu/faculty/charles-nicholas/")
     , ("Chris Freeland", "https://www.niso.org/people/chris-freeland")
     , ("Chris Lu", "https://chrislu.page/")
+    , ("Christian Voigt", "https://github.com/christianvoigt")
     , ("Colin Cherry", "https://research.google/people/colincherry/")
     , ("Dale Webster", "https://research.google/people/dalewebster/")
     , ("Daniel Fried", "https://dpfried.github.io/")
     , ("Daniel Hsu", "https://www.cs.columbia.edu/~djhsu/")
     , ("David Becker", "https://www.tu-chemnitz.de/hsw/psychologie/professuren/entwpsy/team/becker/becker.php.en")
     , ("Dennis Coates", "https://economics.umbc.edu/dennis-coates/")
+    , ("Dennis Schmitt", "https://publicaffairs.missouristate.edu/2020/presenter-bio.aspx?PresenterID=1820")
     , ("Desmond Elliott", "https://elliottd.github.io/about.html")
     , ("Douglas Blackwood", "https://rse.org.uk/fellowship/fellow/professor-douglas-blackwood-7961/")
     , ("Eli Lilly", "https://en.wikipedia.org/wiki/Eli_Lilly_and_Company")
@@ -2765,6 +2770,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Li Shen#genetics", "https://ldi.upenn.edu/fellows/fellows-directory/li-shen-phd/")
     , ("Lionel Barnett", "https://users.sussex.ac.uk/~lionelb/")
     , ("Lisa Jones", "https://www.worcester.ac.uk/about/profiles/professor-lisa-jones")
+    , ("Lisa Wang", "https://scale.stanford.edu/ai/repository/authors/lisa-wang")
     , ("Ludwig Schmidt", "https://hai.stanford.edu/people/ludwig-schmidt")
     , ("Luke O’Connor", "https://dbmi.hms.harvard.edu/people/luke-oconnor-0")
     , ("Manuel Rivas", "https://dbds.stanford.edu/people/manuel-rivas/")
@@ -2779,6 +2785,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Michael Rubinstein", "https://research.google/people/michaelrubinstein/")
     , ("Miguel Delibes", "https://es.wikipedia.org/wiki/Miguel_Delibes_de_Castro")
     , ("Mohammad Saleh", "https://research.google/people/105788/")
+    , ("Nick Morgan", "https://youthendowmentfund.org.uk/events/hotspots-policing/")
     , ("Nikolaos Pappas", "https://nik0spapp.github.io/")
     , ("Olivier Klein", "https://cescup.ulb.be/member/olivier-klein/")
     , ("Pablo Villalobos", "https://forum.effectivealtruism.org/users/pvs")
@@ -2786,6 +2793,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Peter Beattie", "https://research.cuhk.edu.hk/en/persons/peter-beattie/")
     , ("Peter de Jonge", "https://www.rug.nl/staff/peter.de.jonge/?lang=en")
     , ("Pierre Desrochers", "https://www.utm.utoronto.ca/geography/people/pierre-desrochers")
+    , ("Raza Muhammad", "https://orcid.org/0009-0005-4618-2801")
     , ("Richard Dobson", "https://www.kcl.ac.uk/people/richard-dobson")
     , ("Robert C. Wilson", "https://psychology.gatech.edu/people/robert-wilson")
     , ("Robert Seamans", "https://en.wikipedia.org/wiki/Robert_Seamans_(economist)")
@@ -2793,8 +2801,11 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Sandra Weintraub", "https://en.wikipedia.org/wiki/Sandra_Weintraub_(psychologist)")
     , ("Sara Moreira", "https://www.kellogg.northwestern.edu/academics-research/faculty/moreira_sara/")
     , ("Sarah Mathew", "https://search.asu.edu/profile/2208359")
+    , ("Saran Kumar", "https://bioschool.iitd.ac.in/faculty-profile/27")
     , ("Satinder Singh", "https://midas.umich.edu/directory/satinder-singh-baveja/")
+    , ("Sayantan Das", "https://orcid.org/0000-0001-6346-1590")
     , ("Scott McCoy", "https://mason.wm.edu/faculty/directory/mccoy-s.php")
+    , ("Sean T. Stevens", "https://www.fire.org/about-us/our-team/sean-stevens")
     , ("Simone Bianco", "https://www.ivl.disco.unimib.it/people/simone-bianco/")
     , ("Stefano Ugolini", "https://orcid.org/0000-0002-0172-9237")
     , ("Stephen J. Wright", "https://pages.cs.wisc.edu/~swright/")
@@ -6226,6 +6237,10 @@ authorWpMismatches :: [T.Text]
 authorWpMismatches = setLike
     -- Disambiguation pages with no current byline to resolve.
     [ "Amy Mitchell", "Max Yates", "Michelle Chan"
+    -- The unqualified titles point to namesakes. Use the full names in the relevant bylines.
+    , "A. K. Bera", "Andrew Tang", "S. Kumar", "Sean Stevens"
+    -- The papers are by researchers at NYU and BAAI. The Wikipedia articles cover chess players.
+    , "Sagar Shah", "Zhao Xue"
     -- These unqualified names are shared across disciplines.
     , "Feng Li", "Hao Wang", "Li Shen", "Michael Frank", "Thomas Hills"
     , "William Harvey", "Yang Wu", "Yang You"
@@ -6296,7 +6311,7 @@ authorWpMismatches = setLike
 authorWpLinkDB :: [T.Text]
 authorWpLinkDB = setLike
     ["European Medicines Agency", "Andrew G. Gosler", "A. A. Brill", "A. Bradford Hill", "A. C. Littleton", "A. G. W. Cameron", "Russell Impagliazzo"
-    ,"A. K. Bera", "A. L. Sadler", "A. Murat Eren"
+    ,"A. L. Sadler", "A. Murat Eren"
     ,"A. Tversky", "Aanund Hylland", "Aaron Clauset"
     ,"Aaron D. Ames", "Aaron E. Carroll", "Aaron Klein"
     ,"Aaron Reeves", "Aaron Roth", "Aaron Streets"
@@ -6338,7 +6353,7 @@ authorWpLinkDB = setLike
     ,"Alvaro Pascual-Leone", "Alvin E. Roth", "Alvin Toffler", "Alvin W. Gouldner"
     ,"Alyssa Panitch", "Alzheimer\8217s Disease Neuroimaging Initiative", "Al\225n Aspuru-Guzik", "Amanda Feilding"
     ,"Amanda Gefter", "Ambrogio Fasoli", "American Medical Association", "American Physiological Society", "American Psychological Association"
-    ,"Amit Agarwal", "Amit Lal", "Amit Sheth", "Ammar Al-Chalabi", "Amnon Rapoport"
+    ,"Amit Lal", "Amit Sheth", "Ammar Al-Chalabi", "Amnon Rapoport"
     ,"Amnon Shashua", "Amos H. Hawley", "Amos Storkey", "Amos Tversky"
     ,"Amy Hauck Newman", "Amy J. Wagers"
     ,"Amy Orben"
@@ -6360,7 +6375,7 @@ authorWpLinkDB = setLike
     ,"Andrew M. McIntosh", "Andrew Marantz", "Andrew Mayne", "Andrew McCallum"
     ,"Andrew Moravcsik", "Andrew Murphy", "Andrew N. Iwaniuk", "Andrew Ng", "Andrew Odlyzko"
     ,"Andrew O\8217Hagan", "Andrew Scull"
-    ,"Andrew Singleton", "Andrew Steptoe", "Andrew Tang"
+    ,"Andrew Singleton", "Andrew Steptoe"
     ,"Andrew Vickers", "Andrew W. Lo", "Andrew Whiten", "Andrew Z. Fire"
     ,"Andrew Zisserman", "Andrey Korotayev", "Andries van Dam", "Andr\225s Hajnal"
     ,"Angela Brady"
@@ -6470,7 +6485,7 @@ authorWpLinkDB = setLike
     ,"Chris Turney", "Chris Wallace", "Chris Walshaw"
     ,"Christian Cachin", "Christian Catalini"
     ,"Christian Genest", "Christian Roselius"
-    ,"Christian Seel", "Christian T. Wentz", "Christian Voigt"
+    ,"Christian Seel", "Christian T. Wentz"
     ,"Christina Paxson", "Christine E. Seidman", "Christine F. Baes"
     ,"Christine King", "Christine Payne", "Christine Van Broeckhoven", "Christof Koch", "Christoph Adami"
     ,"Christoph Hoerl", "Christoph Meinel", "Christophe Dessimoz", "Christopher A. Walsh"
@@ -6562,7 +6577,7 @@ authorWpLinkDB = setLike
     ,"Dedra Buchwald", "Deepak L. Bhatt", "Deepti Gurdasani", "Deirdre O\8217Brien", "Demis Hassabis"
     ,"Dena G. Hernandez"
     ,"Denise C. Park"
-    ,"Dennis M. Levi", "Dennis Schmitt", "Denny Borsboom"
+    ,"Dennis M. Levi", "Denny Borsboom"
     ,"Denys Ovenden", "Depths of Wikipedia", "Derek Abbott", "Derek C. Angus"
     ,"Derek de Solla Price", "Derk-Jan Dijk"
     ,"Detlef Weigel", "Devah Pager", "Devavrat Shah", "Devi Parikh"
@@ -6975,7 +6990,7 @@ authorWpLinkDB = setLike
     ,"Linda Wolfe", "Lindon Eaves", "Lindsey A. Criswell"
     ,"Lior Pachter", "Liqun Luo", "Liran Carmel"
     ,"Lisa Baird", "Lisa Bero", "Lisa Feldman Barrett"
-    ,"Lisa Mirabello", "Lisa Schut", "Lisa Tauxe", "Lisa Wang"
+    ,"Lisa Mirabello", "Lisa Schut", "Lisa Tauxe"
     ,"Lise Eliot", "Liu Binyan", "Livia Puljak", "Lloyd G. Humphreys", "Lluis Quintana-Murci"
     ,"Llu\237s Quintana-Murci", "Lon Cardon", "Lon R. Cardon", "Long Now Foundation"
     ,"Lora Aroyo", "Lord Bowden", "Loren Eiseley", "Lori Shapiro"
@@ -7112,7 +7127,7 @@ authorWpLinkDB = setLike
     ,"Nicholas H. Barton", "Nicholas Humphrey", "Nicholas J. Wareham", "Nicholas J. White", "Nicholas Johnson"
     ,"Nicholas Nicastro", "Nicholas Polson"
     ,"Nicholas Wareham", "Nick Barton", "Nick Black", "Nick Chater"
-    ,"Nick Craddock", "Nick Montfort", "Nick Morgan", "Nick Walton"
+    ,"Nick Craddock", "Nick Montfort", "Nick Walton"
     ,"Nicky Best", "Nicola Clayton", "Nicola Persico", "Nicolai Rubinstein", "Nicolas Perrin"
     ,"Nicole Boivin", "Nicole Lazar", "Nicole Schupf"
     ,"Nicole Soranzo", "Nigel Paneth", "Nigel R. Franks", "Nigel Slater", "Nigel Stocks"
@@ -7215,7 +7230,7 @@ authorWpLinkDB = setLike
     ,"Ravi Kalhan", "Ray Bradbury", "Ray Bull", "Ray Kurzweil"
     ,"Ray L. Birdwhistell", "Ray Monk", "Rayhan Asat", "Raymond B. Cattell", "Raymond E. Fancher"
     , "Raymond J. Dolan", "Raymond J. Mooney", "Raymond Mooney"
-    ,"Raymond S. Nickerson", "Raymond Walters", "Raza Muhammad", "Razib Khan", "Rebecca A. Hubbard"
+    ,"Raymond S. Nickerson", "Raymond Walters", "Razib Khan", "Rebecca A. Hubbard"
     ,"Rebecca Andridge", "Rebecca D. Jackson", "Rebecca Diamond", "Rebecca Goldstein", "Rebecca Landa"
     ,"Rebecca Saxe", "Rebecca Struthers"
     ,"Rebecca Surman", "Rebecca W. Rimel", "Rebecca Willett", "Regina Barzilay"
@@ -7287,9 +7302,9 @@ authorWpLinkDB = setLike
     ,"Ruth Nussinov", "Ruth O\8217Hara", "Ruth Shonle Cavan", "Ruut Veenhoven"
     ,"Ryan Dancey", "Ryan Espiritu", "Ryan Gallagher", "Ryan Holiday"
     ,"Ryan Julian", "Ryan Sullivan", "Ryusuke Hikawa", "Ryuta Kawashima", "Ryuzo Yanagimachi"
-    ,"R\252diger Fahlenbrach", "S. Alexandra Burt", "S. E. Harris", "S. Kumar"
+    ,"R\252diger Fahlenbrach", "S. Alexandra Burt", "S. E. Harris"
     ,"Sabine Fuss", "Sadek Wahba"
-    ,"Sagar Shah", "Salil Vadhan", "Salim Yusuf"
+    ,"Salil Vadhan", "Salim Yusuf"
     ,"Sally Satel", "Salman Avestimehr", "Sam Altman"
     ,"Sam Gross", "Sam Kean", "Sam Kwong", "Sam Mercer", "Sam Peltzman"
     , "Sami Haddadin", "Samir Arora", "Samir Saba"
@@ -7305,12 +7320,12 @@ authorWpLinkDB = setLike
     ,"Sarah Lindsay", "Sarah Otto", "Sarah Wild"
     ,"Sarah York", "Sarah-Jayne Blakemore", "Sarit Kraus", "Sarnoff A. Mednick"
     ,"Satoshi Matsuoka", "Satoshi Nakamoto", "Satya Nadella", "Saul Perlmutter"
-    ,"Saul Rosenzweig", "Saurabh Sinha", "Sayantan Das"
+    ,"Saul Rosenzweig", "Saurabh Sinha"
     ,"Scale AI", "Scott Aaronson", "Scott E. Fahlman"
     ,"Scott Keeney", "Scott Mahlke", "Scott O. Lilienfeld"
     ,"Scott Pelley", "Scott Shannon", "Scott Small", "Seamus Heaney"
     ,"Sean F. Reardon", "Sean M. Carroll"
-    ,"Sean Stevens", "Sebastian Brather", "Sebastian Deffner"
+    ,"Sebastian Brather", "Sebastian Deffner"
     ,"Sebastian Deterding", "Sebastian Thrun", "Sebastien Bubeck", "Sekar Kathiresan"
     ,"Sendhil Mullainathan", "Sepp Hochreiter", "Serena Chen"
     ,"Serge Belongie", "Sergei Guriev", "Sergey Brin", "Sergey Gavrilets", "Sergey Koren"
@@ -7499,7 +7514,6 @@ authorWpLinkDB = setLike
     ,"Yves Moreau", "Y\333ji Enokido"
     ,"Zaida Luthey-Schulten"
     ,"Zellig S. Harris", "Zenobia Jacobs", "Zenon Kulpa"
-    ,"Zhao Xue"
     ,"Zheng Zhu"
     ,"Zhengyou Zhang", "Zhi-Li Zhang", "Zhihong Chen"
     ,"Zhiping Weng"
