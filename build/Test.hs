@@ -8,8 +8,7 @@ import Control.Monad (unless, when)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
 import Data.Either (lefts)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
-import Data.Maybe (fromMaybe)
+import Data.List (isInfixOf, isPrefixOf, partition)
 import qualified Data.Map.Strict as M (keys, elems, lookup, toList)
 import qualified Data.Set as S (toList)
 import Data.Char (isAlpha, isAsciiLower, isDigit, isLower)
@@ -27,7 +26,6 @@ import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, 
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
 import Utils (parseURIReferenceT, readMaybeT, tshow, redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
-import System.Directory (listDirectory)
 import LinkID (url2ID, isValidID)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
 
@@ -49,7 +47,7 @@ import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTe
                        abbreviationCandidates, authorAbbreviations, uniqueAbbreviations, authorsUnknown, authorNeedsLink, authorsLinkifyAndExtractURLs)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
-import SourceScan (stringConversions, stringConversionsTest)
+import SourceScan (backendSources, stringConversions, stringConversionsTest)
 import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
 
@@ -404,11 +402,6 @@ rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- s
                       , "tagsLong2Short" -- 'first one wins' (test-cases: `abbreviateTagTestCases`)
                       ]
 
--- Number of `T.pack`/`T.unpack` per source file when the `String`→`Text` migration (#24) finished; see `testRewriteLists`, check 4.
--- (Files not listed: 0.)
-stringConversionBaseline :: [(FilePath, Int)]
-stringConversionBaseline = []
-
 testRewriteLists :: [T.Text] -> IO ()
 testRewriteLists titles = do
   -- 1. unordered lists must be order-independent:
@@ -420,13 +413,12 @@ testRewriteLists titles = do
                           , let r = replaceMany (if isClean then Config.Misc.cleanArxivAbstracts else Config.Misc.arxivAbstractFixedRewrites) i, r /= o ]
   unless (null arxiv) $ printRed ("Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`: " <> tshow arxiv)
   -- 3. source checks (we are in the wiki root: `Config.Misc.cd`)
-  let dirs = ["static/build/", "static/build/Annotation/", "static/build/Metadata/", "static/build/GenerateSimilar/", "static/build/LinkID/", "static/build/app/"]
-  -- (each file is read once: the checks below share these)
-  let readSources = fmap concat . mapM (\d -> do fs <- listDirectory d
-                                                 mapM (\f -> fmap (\c -> (d ++ f, c)) (readFile (d ++ f))) (filter (".hs" `isSuffixOf`) fs))
-  sources       <- readSources dirs                                                        -- scanned for uses of the rule lists, & for conversions
-  configSources <- readSources ["static/build/Config/", "static/build/Config/Metadata/"]   -- scanned for the lists' definitions, & for conversions
-  otherSources  <- readSources ["static/build/GenerateDirectory/", "static/build/Text/"]   -- scanned for conversions only
+  let root = "static/build/"
+  paths <- backendSources root
+  -- Each file is read once and shared by both checks.
+  allSources <- mapM (\f -> do src <- readFile (root ++ f)
+                               pure (f,src)) paths
+  let (configSources, sources) = partition (("Config/" `isPrefixOf`) . fst) allSources
   let configs = map snd configSources
   let registered = map fst (rewriteListsUnordered []) ++ rewriteListsOrdered
       helpers    = ["sedMany", "replaceMany", "deleteMany", "deleteMixedMany"]
@@ -445,18 +437,18 @@ testRewriteLists titles = do
     printRed ("These rule lists are registered as ordered in `Test.rewriteListsOrdered`, but are defined as a `setLike` (ie. shuffled on every run): " <> tshow shuffled)
   -- 4. `String`↔`Text` conversions (#24): the backend's text is `Data.Text`; `String` is for library boundaries (file paths,
   -- `Network.URI`, shell & CLI arguments, Hakyll fields). A conversion in the middle of ordinary code usually means a `String`
-  -- crept back in, so this is a ratchet: a file may not have more `T.pack`/`T.unpack` than its recorded count.
-  -- A justified new one is marked `-- OK: reason` on its line (counted separately); when a file's count falls, lower it here.
+  -- crept back in. No unmarked calls are allowed outside Boundary.
+  -- A justified new one is marked `-- OK: reason` on its line and counted separately.
   -- Only calls in code are counted, not mentions in comments or strings: see `SourceScan`, whose own test-cases are checked first.
   -- (The test-suites are not covered: their fixtures & labels convert freely.)
   unless (null stringConversionsTest) $
     printRed ("The conversion scanner fails its test-cases; `(source, expected (unmarked, justified), actual)`: " <> tshow stringConversionsTest)
   -- (`Boundary` is the quarantine module of wrapped library boundaries, so its conversions are by design & not counted.)
-  let counts = [ (file, unmarked, marked) | (file, src) <- sources ++ configSources ++ otherSources, file /= "static/build/Boundary.hs"
+  let counts = [ (file, unmarked, marked) | (file, src) <- allSources, file /= "Boundary.hs"
                                           , let (unmarked, marked) = stringConversions src ]
-      gained = [ (file, allowed, n) | (file, n, _) <- counts, let allowed = fromMaybe 0 (lookup file stringConversionBaseline), n > allowed ]
+      gained = [ (file, n) | (file, n, _) <- counts, n > 0 ]
   unless (null gained) $
-    printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, allowed, now)`: " <> tshow gained)
+    printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, unmarked)`: " <> tshow gained)
   printGreen ("String↔Text conversions: " <> tshow (sum [ n | (_, n, _) <- counts ]) <> " unmarked, " <> tshow (sum [ n | (_, _, n) <- counts ]) <> " justified (`-- OK: reason`).")
 
 --------------------------------------------------------------------------------------------------------

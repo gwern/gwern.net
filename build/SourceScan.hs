@@ -6,10 +6,30 @@
 --
 -- A call is /justified/ by a line comment `-- OK: reason` on its line; a marker without a reason does not count as one.
 -- The marker covers its whole line, so 2 calls on a marked line are both justified: put a call which is not on its own line.
-module SourceScan (stringConversions, stringConversionsTestCases, stringConversionsTest) where
+module SourceScan (backendSources, stringConversions, stringConversionsTestCases, stringConversionsTest) where
 
+import Control.Monad (forM)
 import Data.Char (isAlphaNum, isSpace)
-import Data.List (isPrefixOf, tails)
+import Data.List (isPrefixOf, sort, tails)
+import System.Directory (doesDirectoryExist, listDirectory, pathIsSymbolicLink)
+import System.FilePath ((</>), takeExtension)
+
+-- Return relative names so a temporary fixture and the real tree use the same
+-- discovery logic. Skip generated files, retired scripts and test fixtures.
+backendSources :: FilePath -> IO [FilePath]
+backendSources root = sort <$> descend ""
+  where
+    descend dir = do
+      names <- listDirectory (root </> dir)
+      fmap concat $ forM names $ \name -> do
+        let path = dir </> name
+            file = root </> path
+        link <- pathIsSymbolicLink file
+        if link || "." `isPrefixOf` name || name `elem` ["old","test","dist","dist-newstyle"]
+          then pure []
+          else do
+            directory <- doesDirectoryExist file
+            if directory then descend path else pure [path | takeExtension name == ".hs"]
 
 -- | `(unmarked, justified)`: the numbers of conversion calls on lines without & with a justification.
 stringConversions :: String -> (Int, Int)
