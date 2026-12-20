@@ -14,12 +14,12 @@ import Data.Ratio as R (denominator, numerator, (%))
 import Data.Time.Clock (diffUTCTime, getCurrentTime, nominalDay)
 import Network.HTTP (urlDecode)
 import Numeric (readFloat)
-import System.Directory (doesFileExist, getModificationTime, removeFile)
+import System.Directory (doesFileExist, getModificationTime)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
-import System.FilePath (takeExtension)
+import System.FilePath ((</>), takeExtension)
 import System.IO (hPutStrLn, stderr)
-import System.IO.Temp (emptySystemTempFile)
-import System.Posix.Temp (mkstemp)
+import System.IO.Temp (withSystemTempDirectory)
+import System.IO.Error (catchIOError)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import Text.Read (readMaybe)
 import qualified Data.Text as T (take, all, break, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
@@ -32,7 +32,7 @@ import Text.Pandoc (Inline(Image, Link))
 import Image.Dimensions (Dimensions, mkDimensions, pixelHeight, pixelWidth)
 import LinkMetadataTypes (Metadata)
 import Data.String (IsString)
-import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
+import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
 import Boundary (fileT, percentDecode)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
@@ -196,56 +196,66 @@ invertImageInline md x@(Image (_, classes, _) _ (path,_))
   | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md path) =
       return $ applyImageInversion md x
   | otherwise = do
-      (invert,_,_) <- invertFile path
-      return $ if invert then addClass "invert-auto" $ addLazyLoadingImage x else x
+      decision <- invertFile path
+      return $ if decision == Invert then addClass "invert-auto" $ addLazyLoadingImage x else x
 invertImageInline md x@(Link (_, classes, _) _ (path,_))
   | not (isImageInversionURL path) = return x
   | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md path) =
       return $ applyImageInversion md x
   | otherwise = do
-      (invert,_,_) <- invertFile path
-      return $ if invert then addClass "invert-auto" x else x
+      decision <- invertFile path
+      return $ if decision == Invert then addClass "invert-auto" x else x
 invertImageInline _ x = return x
 
-invertFile :: T.Text -> IO (Bool, String, String)
-invertFile "" = error "Image.invertFile called with empty filename; that should never happen."
-invertFile p = do let p'' = T.unpack (fromMaybe p (T.stripPrefix "/" p)) -- OK: a file
-                  when (p'' == "") $ error $ "Image.invertFile: file argument became empty string, rendering it invalid; input was: " ++ show p
-                  invertImage p''
+data InversionDecision = Invert | Keep | Unavailable InversionFailure deriving (Eq, Show)
+data InversionFailure = MissingImage | UnsupportedImage | DownloadFailed Int | InvalidSaturation | ProbeIOError
+  deriving (Eq, Show)
 
-invertImage :: FilePath -> IO (Bool, String, String) -- invert / height / width
-invertImage f | "" == f = error "Image.invertImage: argument was empty! This should never happen,"
-              | "https://gwern.net/" `isPrefixOf` f = invertImageLocal $ replace "https://gwern.net/" "" f
-              | "http" `isPrefixOf` f =
-                -- TODO: after localizing all legacy hotlinked images, remove the download code & replace with a fatal error.
-                do (_,_,mimetype) <- runShellCommand "./" Nothing "curl" ["--silent", "--user-agent", "gwern+imagescraping@gwern.net", f, "--write-out", "'%{content_type}'"]
-                   if not ("image/" `isPrefixOf` unpack mimetype) then return (False, "320", "320") else
-                     do (temp,_) <- mkstemp "/tmp/image-invert"
-                        -- NOTE: while wget preserves it, curl erases the original modification time reported by server in favor of local file creation; this is useful for `invertImagePreview` --- we want to check downloaded images manually before their annotation gets stored permanently.
-                        (status,_,_) <- runShellCommand "./" Nothing "curl" ["--location", "--silent", "--user-agent", "gwern+imagescraping@gwern.net", f, "--output", temp]
-                        case status of
-                          ExitFailure _ -> do printRed ("Download failed (unable to check image invertibility): " <> fileT f)
-                                              removeFile temp
-                                              return (False, "320", "320") -- NOTE: most WP thumbnails are 320/320px squares, so to be safe we'll use that as a default value
-                          _ -> do c <- imageMagickColor f temp
-                                  (h,w) <- imageMagickDimensions temp
-                                  let invertp = shouldInvert c
-                                  when invertp $ invertImagePreview temp
-                                  removeFile temp
-                                  return (invertp, h, w)
-              | otherwise = invertImageLocal f
+invertFile :: T.Text -> IO InversionDecision
+invertFile path = invertImage (T.unpack $ fromMaybe path $ T.stripPrefix "/" path) -- OK: a file
 
--- unfortunately, this heuristic often fails, eg. all of </doc/ai/nn/diffusion/midjourney/black-sun/*.jpg>
-invertImageLocal :: FilePath -> IO (Bool, String, String)
-invertImageLocal "" = error "Image.invertImageLocal called with an empty filename, that should never happen!"
-invertImageLocal f = do let f' = takeWhile (/='#') f
-                        if not (anySuffix f' [".png", ".jpg", ".webp"]) then return (False, "0", "0")  else
-                         do does <- doesFileExist f'
-                            if not does then printRed ("invertImageLocal: " <> fileT f <> " " <> fileT f' <> " does not exist") >> return (False, "0", "0") else
-                              do c <- imageMagickColor f' f'
-                                 (h,w) <- imageMagickDimensions f'
-                                 let invertp = shouldInvert c
-                                 return (invertp, h, w)
+invertImage :: FilePath -> IO InversionDecision
+invertImage f = catchIOError probe $ \err -> do
+  printRed ("Image inversion failed: " <> fileT f <> " " <> tshow err)
+  pure (Unavailable ProbeIOError)
+  where
+    probe
+      | "https://gwern.net/" `isPrefixOf` f = invertImageLocal (drop (length ("https://gwern.net/" :: String)) f)
+      | any (`isPrefixOf` f) ["https://","http://"] =
+          withSystemTempDirectory "image-invert" $ \dir -> do
+            let temp = dir </> "download"
+            -- Only the MIME type goes to stdout. Keep the body in the same
+            -- temporary directory through probing and optional preview.
+            (status,_,mime) <- runShellCommand "./" Nothing "curl"
+              ["--silent","--fail","--location","--user-agent","gwern+imagescraping@gwern.net",
+               "--output",temp,"--write-out","%{content_type}","--",f]
+            case status of
+              ExitFailure n -> pure (Unavailable (DownloadFailed n))
+              ExitSuccess
+                | "image/" `isPrefixOf` map toLower (unpack mime) -> do
+                    decision <- probeColor f temp
+                    when (decision == Invert) $ invertImagePreview temp
+                    pure decision
+                | otherwise -> pure (Unavailable UnsupportedImage)
+      | otherwise = invertImageLocal f
+
+invertImageLocal :: FilePath -> IO InversionDecision
+invertImageLocal f = do
+  let path = takeWhile (\c -> c /= '#' && c /= '?') f
+  if not (anySuffix (map toLower path) [".png", ".jpg", ".webp"])
+    then pure (Unavailable UnsupportedImage)
+    else do
+      exists <- doesFileExist path
+      if exists then probeColor path path else pure (Unavailable MissingImage)
+
+probeColor :: FilePath -> FilePath -> IO InversionDecision
+probeColor source path = do
+  mean <- imageMagickColor source path
+  pure $ case mean of
+    Nothing -> Unavailable InvalidSaturation
+    Just _ | shouldInvert mean -> Invert
+           | otherwise -> Keep
+
 -- Use the same inclusive threshold for local and remote images.
 shouldInvert :: Maybe Double -> Bool
 shouldInvert = maybe False (<= 0.09)
@@ -259,9 +269,11 @@ invertImagePreview f = do utcFile <- getModificationTime f
                           utcNow  <- getCurrentTime
                           let age  = utcNow `diffUTCTime` utcFile
                           when (age < nominalDay) $ do
-                            f' <- emptySystemTempFile "inverted"
-                            void $ runShellCommand "./" Nothing "convert" ["-negate", f, f']
-                            void $ runShellCommand "./" Nothing "x-www-browser" [f']
+                            withSystemTempDirectory "inversion-preview" $ \dir -> do
+                              let preview = dir </> "inverted.png"
+                              (status,_,_) <- runShellCommand "./" Nothing "convert" [f, "-negate", preview]
+                              when (status == ExitSuccess) $
+                                void $ runShellCommand "./" Nothing "x-www-browser" [preview]
 
 -- ImageMagick produces a result for every frame. Delimit them explicitly
 -- so we never truncate the first frame's mantissa or exponent.

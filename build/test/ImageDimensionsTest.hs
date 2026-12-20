@@ -9,6 +9,7 @@ import Control.Monad (filterM, forM_, unless, void)
 import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
 import qualified Data.Text as T
+import qualified Data.Map.Strict as M
 import qualified Data.Text.Read as TR (decimal)
 import Utils (tshow)
 import System.Directory (createDirectory, doesFileExist, getCurrentDirectory, getPermissions, setPermissions,
@@ -22,7 +23,7 @@ import Text.HTML.TagSoup (Tag(..))
 import Text.Pandoc (Inline(..))
 
 import LinkIcon (isValidCssHexColor)
-import Image (imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet, imageMagickDimensions,
+import Image (InversionDecision(..), InversionFailure(..), invertImage, invertImageInline, imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet, imageMagickDimensions,
               Dimensions, mkDimensions, pixelWidth, pixelHeight, imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
 
 assert :: String -> Bool -> IO ()
@@ -91,9 +92,52 @@ main = do
     oldPath <- getEnv "PATH"
     (_,warnings) <- captureStderr $
       bracket_ (setEnv "PATH" (bin ++ ":" ++ oldPath)) (setEnv "PATH" oldPath) $
-        withCurrentDirectory directory (ioDimensions >> ioSVGDimensions >> ioColors)
+        withCurrentDirectory directory (ioDimensions >> ioSVGDimensions >> ioColors >> ioInversion bin)
     forM_ ["doc/wide.png", "2800x1", "doc/wider.png", "3000x1"] $ \piece ->
       assert ("thin-image warning identifies " ++ piece) $ piece `isInfixOf` warnings
+
+ioInversion :: FilePath -> IO ()
+ioInversion bin = do
+  let stub name body = do
+        let path = bin </> name
+        writeFile path ("#!/bin/sh\n" ++ body ++ "\n")
+        perms <- getPermissions path
+        setPermissions path perms{executable=True}
+      url = "https://example.invalid/image.png"
+      remote expected = invertImage url >>= assert ("remote " ++ show expected) . (== expected)
+  stub "curl" $ unlines
+    [ "while [ $# -gt 0 ]; do"
+    , "  case \"$1\" in --output) shift; out=$1;; --write-out) shift; test \"$1\" = '%{content_type}' || exit 1;; esac; shift"
+    , "done"
+    , "echo \"$out\" >> downloads"
+    , "cat sample > \"$out\""
+    , "cat mime"
+    , "test ! -f fail || exit 22" ]
+  stub "convert" "if [ \"$2\" = -negate ]; then cp \"$1\" \"$3\"; else cat \"$1\"; fi"
+  stub "x-www-browser" "test -f \"$1\" && echo \"$1\" >> previews"
+  writeFile "mime" "image/png"
+  writeFile "sample" "0.09"
+  remote Invert
+  writeFile "sample" "0.090001"
+  remote Keep
+  writeFile "sample" "broken"
+  remote (Unavailable InvalidSaturation)
+  writeFile "mime" "text/html"
+  remote (Unavailable UnsupportedImage)
+  writeFile "fail" ""
+  remote (Unavailable (DownloadFailed 22))
+  let image cls = Image ("",cls,[]) [] (T.pack url,"")
+      md = M.singleton (T.pack url) ("","","","",[("invert","false")],[],"")
+  invertImageInline M.empty (image ["invert"]) >>= assert "explicit class" . (== image ["invert"])
+  invertImageInline md (image []) >>= assert "explicit metadata" . (== image ["invert-not"])
+  downloads <- lines <$> readFile "downloads"
+  previews <- lines <$> readFile "previews"
+  assert "one download per probe, none for explicit decisions" (length downloads == 5 && length previews == 1)
+  remain <- filterM doesFileExist (downloads ++ previews)
+  assert "temporary images removed on success and failure" (null remain)
+  invertImage "absent.png" >>= assert "missing file" . (== Unavailable MissingImage)
+  writeFile "mono.png" "0.09"
+  invertImage "mono.png?size=2#crop" >>= assert "local threshold" . (== Invert)
 
 ioColors :: IO ()
 ioColors = do
