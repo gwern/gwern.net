@@ -16,6 +16,7 @@ import System.Environment (setEnv)
 import System.IO.Temp (withSystemTempDirectory)
 
 import GTX (appendLinkMetadata, readGTXFast)
+import Annotation.Probe (AnnotationOutcome(..))
 import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
 import Metadata.GTXLock (tryGTXLock)
 import Metadata.Edit (parseDocument, renderDocument)
@@ -52,10 +53,10 @@ scraper calls table vanishing p = do
     Nothing             -> error ("test scraper: unexpected request " ++ show p)
     -- (a permanent failure is recorded as an empty entry under the requested key, as the annotation workflow does)
     Just (Left Permanent) -> do unless (p `elem` vanishing) $ appendLinkMetadata p ("", "", "", "2024-06-01", [], [], "")
-                                return (Left Permanent)
-    Just (Left failure) -> return (Left failure)
+                                return (NegativeRecorded p)
+    Just (Left Temporary) -> return RetryLater
     Just (Right stored) -> do unless (p `elem` vanishing) $ appendLinkMetadata stored item
-                              return (Right (stored, item))
+                              return (Available stored item)
 
 tagsOf :: Path -> MetadataList -> Maybe [T.Text]
 tagsOf p ml = (\(_,_,_,_,_,ts,_) -> ts) <$> lookup p ml

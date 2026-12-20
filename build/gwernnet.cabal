@@ -83,6 +83,7 @@ library
       Annotation.Gwernnet
       Annotation.OpenReview
       Annotation.PDF
+      Annotation.Probe
       Annotation.Video
       Blog
       Boundary
@@ -310,6 +311,13 @@ test-suite similar-rankings-tests
   import: gwern-common
   type: exitcode-stdio-1.0
   main-is: SimilarRankingsTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
+test-suite annotation-probe-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: AnnotationProbeTest.hs
   hs-source-dirs: test
   build-depends: gwernnet
 

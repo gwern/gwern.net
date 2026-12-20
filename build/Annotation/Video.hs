@@ -13,22 +13,22 @@
 --
 -- 2 tools are queried because neither reads everything: `exiftool` reads XMP (the only place an MP4 can hold what the style guide
 -- asks of a PDF, `XMP-dc:Date`) but not Matroska tags; `ffprobe` reads every container's native tags but not XMP.
-module Annotation.Video (video, audio, media, isMediaPath, mediaExtensions, videoMetadataParse, videoDateClean, videoTest) where
+module Annotation.Video (video, audio, media, mediaProbe, isMediaPath, mediaExtensions, videoMetadataParse, videoDateClean, videoTest) where
 
 import Control.Monad (unless)
 import Data.Char (isDigit)
 import Data.Maybe (mapMaybe)
 import Data.Aeson (eitherDecode, encode, Value(Array, Number, String))
 import Data.Foldable (toList)
-import System.Exit (ExitCode(ExitSuccess))
+import Annotation.Probe (ProbeResult(..), ProbeError(Malformed), runProbe, asScraper, combine)
 import qualified Data.Map.Strict as M (Map, empty, findWithDefault, fromList, lookup, mapKeys, union)
 import qualified Data.Text as T (all, any, drop, intercalate, isPrefixOf, length, null, split, strip, tail, take, takeWhile, toLower, Text)
 
-import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure(Permanent))
+import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta)
-import Utils (runShell, errorT, tshow, outputText, printGreen, anySuffixT, trim)
+import Utils (errorT, tshow, outputText, printGreen, anySuffixT, trim)
 import qualified Config.Misc as C (cd, tomorrowDayStringUnsafe)
 import Boundary (doesFileExistT)
 
@@ -42,28 +42,40 @@ isMediaPath p = "/" `T.isPrefixOf` p && anySuffixT (T.toLower $ T.takeWhile (/='
 video, audio, media :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 video = media
 audio = media
-media _ "" = error "Fatal error: `Annotation.Video.media` called on empty string argument; this should never happen."
-media _ p = do C.cd
+media md p = asScraper <$> mediaProbe md p
+
+mediaProbe :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
+mediaProbe _ "" = error "Fatal error: `Annotation.Video.media` called on empty string argument; this should never happen."
+mediaProbe _ p = do
+               C.cd
                let file = T.takeWhile (/='#') $ if "/" `T.isPrefixOf` p then T.tail p else p
                existsp <- doesFileExistT file
                unless existsp $ errorT $ "Media file doesn't exist? Tried to query " <> p
                -- `-json` yields `[{"SourceFile": …, "Title": …}]`, simply omitting absent tags. (RIFF/AVI text is UTF-8 as `ffmpeg` writes it, not exiftool's default of Latin-1.)
                -- NOTE: we do *not* ask for `CreateDate`/`ModifyDate`/`DateTimeOriginal`/`creation_time`: those record when the *file* was muxed, not when the work was published.
-               (status1,_,bs1) <- runShell "exiftool" (["-json", "-quiet", "-charset", "riff=utf8"] ++ map ("-" <>) exiftoolTags ++ ["--", file])
+               exif <- runProbe "exiftool" (["-json", "-quiet", "-charset", "riff=utf8"] ++ map ("-" <>) exiftoolTags ++ ["--", file])
                -- `{"format": {"tags": {"title": …, "ARTIST": …}}}`
-               (status2,_,bs2) <- runShell "ffprobe" ["-v", "error", "-show_entries", "format_tags", "-of", "json", "--", file]
-               let exifTags = case (status1, eitherDecode bs1 :: Either String [M.Map T.Text Value]) of
-                                (ExitSuccess, Right (tags:_)) -> tags
-                                _                             -> M.empty
-               let probeTags = case (status2, eitherDecode bs2 :: Either String (M.Map T.Text (M.Map T.Text (M.Map T.Text Value)))) of
-                                 (ExitSuccess, Right j) -> M.findWithDefault M.empty "tags" $ M.findWithDefault M.empty "format" j
-                                 _                      -> M.empty
+               ff <- runProbe "ffprobe" ["-v", "error", "-show_entries", "format_tags", "-of", "json", "--", file]
+               let exifTags = case exif of
+                     Found bytes -> case eitherDecode bytes :: Either String [M.Map T.Text Value] of
+                       Right (tags:_) -> Found tags
+                       _ -> ProbeFailed (Malformed "exiftool")
+                     ProbeFailed e -> ProbeFailed e
+                     NoMetadata -> NoMetadata
+                   probeTags = case ff of
+                     Found bytes -> case eitherDecode bytes :: Either String (M.Map T.Text (M.Map T.Text (M.Map T.Text Value))) of
+                       Right j | Just format <- M.lookup "format" j -> Found (M.findWithDefault M.empty "tags" format)
+                       _ -> ProbeFailed (Malformed "ffprobe")
+                     ProbeFailed e -> ProbeFailed e
+                     NoMetadata -> NoMetadata
+                   fields (Found m) = M.mapKeys T.toLower m
+                   fields _ = M.empty
                -- tag names are case-insensitive (Matroska's are conventionally upper-case, MP4's lower-case); exiftool wins a conflict
-               let tags = M.union (M.mapKeys T.toLower exifTags) (M.mapKeys T.toLower probeTags)
+               let tags = M.union (fields exifTags) (fields probeTags)
                let (title, author, date) = videoMetadataParse tags
                printGreen $ "Media: " <> p <> " : " <> tshow (title, author, date)
-               if T.null (title <> author <> date) then return (Left Permanent)
-                 else return $ Right (p, (title, author, date, "", [], [], ""))
+               return $ combine [exifTags,probeTags] $
+                 if T.null (title <> author <> date) then Nothing else Just (p, (title, author, date, "", [], [], ""))
 
 -- Tag names (lower-cased), in priority order within each field.
 videoTitleTags, videoAuthorTags, videoDateTags, exiftoolTags :: [T.Text]

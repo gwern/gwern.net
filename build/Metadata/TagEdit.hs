@@ -26,13 +26,14 @@ import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename, owne
 import qualified Data.Set as S (fromList, notMember)
 import Metadata.GTXLock (withGTXLock, withGTXLockPausing)
 import Metadata.Author (authorsCanonicalize)
-import LinkMetadataTypes (MetadataList, MetadataItem, Path, Failure(Temporary, Permanent))
+import LinkMetadataTypes (MetadataList, Path)
+import Annotation.Probe (AnnotationOutcome(..))
 import Utils (errorT, printGreen)
 import Boundary (doesFileExistT)
 
 -- Create an annotation for a link which is in none of the 4 files (appending it to auto.gtx), returning the key
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
-type Annotator = Path -> IO (Either Failure (Path, MetadataItem))
+type Annotator = Path -> IO AnnotationOutcome
 
 -- Only edited stores need the final comparison, including a batch which
 -- adds and then removes a tag. Keep the original through successive edits.
@@ -248,9 +249,10 @@ addNewLink annotate db tag p
                     returnValue <- annotate p
                     db' <- (\fresh -> fresh { storedKeys = storedKeys db }) <$> readDatabases
                     case returnValue of
-                     Left Temporary -> error ("changeTag.addNewLink: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
-                     Left Permanent -> editStored db' "recorded a permanent failure" p
-                     Right (stored, _) ->
+                     Skipped -> error ("changeTag.addNewLink: link excluded from annotation: " ++ show p)
+                     RetryLater -> error ("changeTag.addNewLink: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
+                     NegativeRecorded stored -> editStored db' "recorded a permanent failure" stored
+                     Available stored _ ->
                        editStored (if stored == p then db' else db' { storedKeys = M.insert p stored (storedKeys db') }) "reported success" stored
   where editStored fresh outcome stored =
           case editKnown fresh tag stored of

@@ -4,15 +4,16 @@ module Annotation (linkDispatcher, tooltipToMetadata, htmlDownloadAndParseTitleC
 import Data.List (findIndex, isPrefixOf, tails)
 import Data.Maybe (fromMaybe)
 import Data.Char (digitToInt, isDigit)
-import qualified Data.Text as T (intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, take, takeWhileEnd, Text, replace)
+import qualified Data.Text as T (pack, intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, take, takeWhileEnd, Text, replace)
 import System.Exit (ExitCode(ExitFailure))
 
 import Text.Pandoc (Inline(Link))
 
 import Annotation.Biorxiv (biorxiv)
 import Annotation.Gwernnet (gwern)
-import Annotation.PDF (pdf)
-import Annotation.Video (media, isMediaPath)
+import Annotation.PDF (pdfProbe)
+import Annotation.Probe (ProbeResult(..), ProbeError(ServiceUnavailable), fromScraper)
+import Annotation.Video (mediaProbe, isMediaPath)
 import Annotation.OpenReview (openreview)
 import Annotation.Arxiv (arxiv)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
@@ -40,21 +41,30 @@ linkDispatcher md (Link _ _ (l, tooltip)) =
 
     case mi of
       -- apply global per-field rewrites here
-      Right (l'',(title,authorRaw,dateRaw,dc,kvs,tags,abstract)) ->
+      Found (l'',(title,authorRaw,dateRaw,dc,kvs,tags,abstract)) ->
         do let author = fixMojibake authorRaw
            date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title <> " : " <> l'')
            title' <- checkTitleForCache l'' =<< reformatTitle l'' author date title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
            print $ "guessAuthorDateFromPath : " ++ show (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
            authorsUnknownPrint author
            return $ Right $ guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
-      Left Permanent -> do let (title,author,date') = tooltipToMetadata l' tooltip
-                           date'' <- if date' /= "" then return date' else guessDateFromString (title <> " : " <> l')
-                           title' <- reformatTitle l' author date'' title
-                           print ("Left Permanent"::String)
-                           let guess = guessAuthorDateFromPath (l',(title',author,date'',defaultCreatedToToday "",[],[],""))
-                           authorsUnknownPrint author
-                           return (Right guess)
-      Left Temporary -> return mi
+      ProbeFailed ServiceUnavailable -> return (Left Temporary)
+      ProbeFailed reason -> do
+        printRed ("Metadata probe failed for " <> l' <> " " <> T.pack (show reason))
+        -- A real tooltip can rescue a failed tool. Filename guesses alone
+        -- must not suppress a retry on the next build.
+        case tooltipToMetadata l' tooltip of
+          ("","","") -> return (Left Temporary)
+          fields -> fallback Temporary l' fields
+      NoMetadata -> fallback Permanent l' (tooltipToMetadata l' tooltip)
+ where
+  fallback failure target (title,author,date') = do
+    date <- if date' /= "" then return date' else guessDateFromString (title <> " : " <> target)
+    title' <- reformatTitle target author date title
+    today <- C.todayDayString
+    let guess@(_, (t,a,d,_,_,_,_)) = guessAuthorDateFromPath (target,(title',author,date,today,[],[],""))
+    authorsUnknownPrint author
+    pure $ if T.null (t <> a <> d) then Left failure else Right guess
 linkDispatcher _ x = error ("Annotation.linkDispatcher passed a non-Link Inline element: " ++ show x)
 
 -- NOTE: we cannot simply put this in `typesetHtmlField`/`MF.cleanTitleHTML` because while a space-separated hyphen in a *title* is almost always an em-dash, in an *abstract*, it often is meant to be an en-dash or a minus sign instead. So if we want to clean those up across all titles, we have to confine it to title fields only.
@@ -63,30 +73,30 @@ reformatTitle path author date t = do
   t' <- processItalicizer path author date t
   return $ normalizeTitle . typesetHtmlFieldPermanent True . MF.cleanTitleHTML . normalizeTitle $ t' -- (again at the end, so that what is cached is always already in normal form)
 
-linkDispatcherURL :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
+linkDispatcherURL :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
 linkDispatcherURL md l
   | anyPrefixT l ["/metadata/annotation/backlink/", "/metadata/annotation/similar/", "/doc/www/", "/ref/", "/blog/", "irc://", "mailto:"] =
-      return (Left Permanent)
+      return NoMetadata
   -- WP is now handled by annotations.js calling the Mobile WP API; we pretty up the title for tags.
-  | "https://en.wikipedia.org/wiki/" `T.isPrefixOf` l = return $ Right (T.replace "https://en.m.wikipedia.org/" "https://en.wikipedia.org/" l,
+  | "https://en.wikipedia.org/wiki/" `T.isPrefixOf` l = return $ Found (T.replace "https://en.m.wikipedia.org/" "https://en.wikipedia.org/" l,
                                                                        (wikipediaURLToTitle l, "", "", "", [], [], ""))
-  | "arxiv.org/abs/" `T.isInfixOf` l = arxiv md l
+  | "arxiv.org/abs/" `T.isInfixOf` l = fromScraper <$> arxiv md l
   | "https://openreview.net/forum?id=" `T.isPrefixOf` l || "https://openreview.net/pdf?id=" `T.isPrefixOf` l =
-      openreview md l
-  | anyPrefixT l ["https://www.biorxiv.org/content/", "https://www.medrxiv.org/content/"] = biorxiv md l
-  | "https://x.com/" `T.isPrefixOf` l = twitter l
-  | T.null l = return (Left Permanent)
+      fromScraper <$> openreview md l
+  | anyPrefixT l ["https://www.biorxiv.org/content/", "https://www.medrxiv.org/content/"] = fromScraper <$> biorxiv md l
+  | "https://x.com/" `T.isPrefixOf` l = fromScraper <$> twitter l
+  | T.null l = return NoMetadata
   -- locally-hosted PDF?
-  | ".pdf" `T.isInfixOf` l = let l' = MF.linkCanonicalize l in if T.head l' == '/' then pdf md l' else return (Left Permanent)
+  | ".pdf" `T.isInfixOf` l = let l' = MF.linkCanonicalize l in if T.head l' == '/' then pdfProbe md l' else return NoMetadata
   -- locally-hosted audio/video? (embedded title/author/date tags, if any; else falls back to the tooltip & filename guesses like any other file)
-  | isMediaPath l = media md l
-  | otherwise = let l' = MF.linkCanonicalize l in if T.head l' == '/' then gwern md l
+  | isMediaPath l = mediaProbe md l
+  | otherwise = let l' = MF.linkCanonicalize l in if T.head l' == '/' then fromScraper <$> gwern md l
   -- And everything else is unhandled:
      else do title <- htmlDownloadAndParseTitleClean l
              return $ case title of
-                        Nothing -> Left Temporary -- eg. rate-limited, or the title cleaner's API was down: retry next build
-                        Just "" -> Left Permanent
-                        Just t  -> Right (l, (t, "", "", "", [], [], ""))
+                        Nothing -> ProbeFailed ServiceUnavailable -- eg. rate-limited, or the title cleaner's API was down: retry next build
+                        Just "" -> NoMetadata
+                        Just t  -> Found (l, (t, "", "", "", [], [], ""))
 
 --- currently can only extract Twitter username due to difficulty scraping/parsing Twitter
 twitter :: Path -> IO (Either Failure (Path, MetadataItem))

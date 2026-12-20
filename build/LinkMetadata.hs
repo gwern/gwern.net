@@ -63,6 +63,7 @@ import Metadata.Date (dateTruncateBad, isDate)
 import qualified Data.Text.IO as TIO (putStrLn)
 import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (linkDispatcher)
+import Annotation.Probe (AnnotationOutcome(..))
 import Annotation.Gwernnet (gwern)
 import Annotation.PDF (isPDFSoftwareAuthor)
 import Annotation.Video (media, isMediaPath)
@@ -590,10 +591,10 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
 createAnnotations :: Metadata -> Pandoc -> IO ()
 createAnnotations md (Pandoc _ markdown) = Par.mapM_ (annotateLink md) $ extractLinksInlines (Pandoc nullMeta markdown)
 
-annotateLink :: Metadata -> Inline -> IO (Either Failure (Path, MetadataItem))
+annotateLink :: Metadata -> Inline -> IO AnnotationOutcome
 annotateLink md x@(Link (_,_,_) _ (targetT,_))
   | let targetT' = T.replace "https://gwern.net/" "/" targetT in
-      anyPrefixT targetT' ["/metadata/", "/doc/www/", "/ref/", "/blog/", "#", "!", "\8383", "$"] = return (Left Permanent) -- annotation intermediate files, self-links, interwiki links, and inflation-adjusted currencies *never* have annotations. And "/blog/" links are always generated *from* annotations and thus don't need to be checked.
+      anyPrefixT targetT' ["/metadata/", "/doc/www/", "/ref/", "/blog/", "#", "!", "\8383", "$"] = return Skipped -- annotation intermediate files, self-links, interwiki links, and inflation-adjusted currencies *never* have annotations. And "/blog/" links are always generated *from* annotations and thus don't need to be checked.
   | otherwise =
   do let target = targetT
      when (T.null target) $ error (show x)
@@ -618,24 +619,23 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
      today <- CM.todayDayString
      case annotated of
        -- the link has a valid annotation already defined, so we're done: nothing changed.
-       Just i  -> return (Right (target'', i))
+       Just i  -> return (Available target'' i)
        -- `md` is the metadata as read at startup, so it never learns of what this run has since scraped; without
        -- `oncePerRun`, every page using a new link would scrape it again & append another record for it:
        Nothing -> oncePerRun annotatedThisRun target'' $
                   do new <- linkDispatcher md x
                      case new of
                        -- some failures we don't want to cache because they may succeed when checked differently or later on or should be fixed:
-                       Left Temporary -> return (Left Temporary)
-                       -- cache the failures too, so we don't waste time rechecking the PDFs every build; return False because we didn't come up with any new useful annotations:
-                       Left Permanent -> appendLinkMetadata target'' ("", "", "", today, [], [], "") >> return (Left Permanent)
+                       Left Temporary -> return RetryLater
+                       -- cache the failures too, so we don't waste time rechecking the PDFs every build; report which key was recorded:
+                       Left Permanent -> appendLinkMetadata target'' ("", "", "", today, [], [], "") >> return (NegativeRecorded target'')
                        Right y@(f,m) -> do
                                        printGreen (f <> "; GTX:\n" <> T.unlines (GTX.untupleize today y) <> "\nHaskell: " <> tshow y)
-                                       -- return true because we *did* change the database & need to rebuild:
-                                       appendLinkMetadata f m >> return (Right y)
+                                       appendLinkMetadata f m >> return (Available f m)
 annotateLink _ x = error ("LM.annotateLink was passed an Inline which was not a Link: " ++ show x)
 
 -- The links which `annotateLink` has scraped (or is scraping) in this process, & what each returned.
-annotatedThisRun :: OncePerRun Path (Either Failure (Path, MetadataItem))
+annotatedThisRun :: OncePerRun Path AnnotationOutcome
 annotatedThisRun = unsafePerformIO newOncePerRun
 {-# NOINLINE annotatedThisRun #-}
 
