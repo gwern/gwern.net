@@ -86,6 +86,30 @@ class MarkdownLint(unittest.TestCase):
         self.assertIn("missing.md", result.stderr)
         self.assertIn("next.md: use a stable ID", result.stdout)
 
+    def test_newsletter(self):
+        for tool in ["cloudflare-expire", "linkchecker", "urlencode", "pandoc", "browser"]:
+            self.write(tool, '#!/bin/sh\necho "${0##*/} $*" >> "$HOME/calls"\necho stub\n')
+            (self.root / tool).chmod(0o755)
+        self.env.update(WWW_BROWSER=str(self.root / "browser"), TMPDIR=str(self.root))
+        page = "wiki/newsletter/2026/12.md"
+        cmd = ["bash", BUILD / "newsletter-lint", "2026/12"]
+        self.write(page, "[paper](https://arxiv.org/pdf/2101.12345)")
+        result = self.command(*cmd)
+        self.assertIn("prefer the preprint landing page", result.stdout)
+        self.assertNotIn("Local link", result.stdout)
+        calls = (self.root / "calls").read_text()
+        self.assertEqual([line.split()[0] for line in calls.splitlines()],
+                         ["cloudflare-expire", "linkchecker", "urlencode", "browser", "pandoc", "browser"])
+        self.assertIn("https://gwern.net/newsletter/2026/12", calls)
+        self.write(page, "[local](/page#fn1)")
+        result = self.command(*cmd)
+        self.assertIn("Local link", result.stdout)
+        self.assertIn("use a stable ID", result.stdout)
+        before = (self.root / "calls").read_text()
+        (self.root / page).unlink()
+        self.assertNotEqual(self.command(*cmd, check=False).returncode, 0)
+        self.assertEqual((self.root / "calls").read_text(), before)
+
     def test_sync_domain_rules(self):
         # The site already checks domains and versioned arXiv links on
         # backlinks. Exercise that list rather than duplicating it per page.

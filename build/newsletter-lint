@@ -5,24 +5,19 @@ set -e
 # check latest edition of gwern.net newsletter for Markdown errors, local URLs which will break when used in the email, any dead links, and view in browser for any issues:
 # use: $ newsletter-lint 2016/10
 
-NEWSLETTER="/home/gwern/wiki/newsletter/$1.md"
-
-cloudflare-expire "$NEWSLETTER"
+NEWSLETTER="$HOME/wiki/newsletter/${1:?Usage: newsletter-lint YYYY/MM}.md"
 
 cd ~/wiki/
-markdown-lint.sh "$NEWSLETTER" || true
+lintMarkdown "$NEWSLETTER"
 
-## function to wrap checks and print highlighted warning if non-zero output (self-documenting):
-wrap() { local OUTPUT WARN; OUTPUT=$($1 2>&1)
-         WARN="$2"
-         if [ -n "$OUTPUT" ]; then
-             echo -e "\e[41m$WARN\e[0m":
-             echo -e "$OUTPUT";
-         fi; }
+# grep returns 1 for a clean newsletter. Keep running the mail checks in that case.
+if local_links=$(grep --fixed-strings -- '](/' "$NEWSLETTER"); then
+    printf '\e[41mLocal link detected in newsletter (use absolute URLs for email)\e[0m\n%s\n' "$local_links"
+else
+    [[ $? == 1 ]] || exit 1
+fi
 
-λ() { grep --fixed-strings -- '](/' "$NEWSLETTER"; }
-wrap λ "Local link detected in newsletter (needs to be absolute full URL to avoid breaking in email)"
-
+cloudflare-expire "$NEWSLETTER"
 linkchecker --no-status --check-extern --threads=1 --timeout=20 -r1 "https://gwern.net/newsletter/$1"
 
 set -x

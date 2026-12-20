@@ -2115,7 +2115,7 @@ allows groups and an optional required substring."
   (when (featurep 'langtool)
     (message "Checking grammar/language…")
     (gwern-langtool-correct))
-  (message "Remember to collapse appendices, annotate links, add inflation-adjustments to all '$'/'₿'s, add margin notes, 'invert' images, and run `markdown-lint`"))
+  (message "Remember to collapse appendices, annotate links, add inflation-adjustments to all '$'/'₿'s, add margin notes, 'invert' images, and run `lintMarkdown`"))
 
 (defun pdf-fix-spaced-words (begin end)
   "Query-collapse spaced-glyph-runs like “I n”, “W h e n”.
