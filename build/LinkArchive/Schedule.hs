@@ -1,17 +1,18 @@
 -- The wire format has no retry fields. Keep the original first-seen day
 -- intact for old readers. A cache entry applies only to that pending row.
 module LinkArchive.Schedule
-  ( Attempt(..), FailureReason(..), ArchiveState, Retry, Addition(..)
-  , classifyFailure, restore, persist, due, finish, additionItem ) where
+  ( Attempt(..), RetryReason(..), TerminalReason(..), ArchiveState, Job, Retry, Addition(..)
+  , classifyFailure, restore, persist, schedule, finish, additionItem ) where
 
 import Data.Time.Calendar (Day(..), addDays)
 import LinkMetadataTypes (ArchiveMetadataItem)
 import Config.LinkArchive (archiveDelay)
 
 data Addition = Discovered Day | Imported FilePath
-data FailureReason = Network | RateOrServer | NoOutput | RejectedSnapshot | BadPDF | Dead | ToolError Int
+data RetryReason = Network | RateOrServer | NoOutput | RejectedSnapshot | ToolError Int
   deriving (Eq, Show)
-data Attempt = Captured FilePath | Retryable FailureReason | Rejected FailureReason deriving (Eq, Show)
+data TerminalReason = BadPDF | Dead deriving (Eq, Show)
+data Attempt = Captured FilePath | Retryable RetryReason | Rejected TerminalReason deriving (Eq, Show)
 data Round = FirstRetry | LastRetry deriving (Eq, Read, Show)
 data Retry = Retry Day Day Round deriving (Eq, Read, Show)
 data ArchiveState = Pending Day | RecheckNow | RetryAfter Retry | Archived FilePath | GaveUp
@@ -48,20 +49,22 @@ persist (RetryAfter r@(Retry day _ _)) = (additionItem (Discovered day), Just r)
 persist (Archived file) = (additionItem (Imported file), Nothing)
 persist GaveUp = (Right Nothing, Nothing)
 
--- The returned day is the queue priority. A retry competes from its due
--- date, so a broken ancient URL cannot keep taking the oldest slot.
-due :: Day -> ArchiveState -> Maybe Day
-due today (Pending day) | addDays (toInteger archiveDelay) day <= today = Just day
-due _ RecheckNow = Just (ModifiedJulianDay 0)
-due today (RetryAfter (Retry _ next _)) | next <= today = Just next
-due _ _ = Nothing
+-- Only a due entry can start a job. Keep the attempt date separate from
+-- the original discovery date and from the scheduling priority.
+data Job = Job Day Day (Maybe Round)
 
-finish :: Day -> ArchiveState -> Attempt -> ArchiveState
-finish _ old@(Archived _) _ = old
-finish _ GaveUp _ = GaveUp
-finish _ _ (Captured file) = Archived file
-finish _ _ (Rejected _) = GaveUp
-finish today (Pending day) (Retryable _) = RetryAfter (Retry day (addDays 1 today) FirstRetry)
-finish today RecheckNow result = finish today (Pending (ModifiedJulianDay 0)) result
-finish today (RetryAfter (Retry day _ FirstRetry)) (Retryable _) = RetryAfter (Retry day (addDays 7 today) LastRetry)
-finish _ (RetryAfter (Retry _ _ LastRetry)) (Retryable _) = GaveUp
+schedule :: Day -> ArchiveState -> Maybe (Day, Job)
+schedule today (Pending day)
+  | addDays (toInteger archiveDelay) day <= today = Just (day, Job today day Nothing)
+schedule today RecheckNow = Just (zero, Job today zero Nothing)
+  where zero = ModifiedJulianDay 0
+schedule today (RetryAfter (Retry day next roundNo))
+  | next <= today = Just (next, Job today day (Just roundNo))
+schedule _ _ = Nothing
+
+finish :: Job -> Attempt -> ArchiveState
+finish _ (Captured file) = Archived file
+finish _ (Rejected _) = GaveUp
+finish (Job today day Nothing) (Retryable _) = RetryAfter (Retry day (addDays 1 today) FirstRetry)
+finish (Job today day (Just FirstRetry)) (Retryable _) = RetryAfter (Retry day (addDays 7 today) LastRetry)
+finish (Job _ _ (Just LastRetry)) (Retryable _) = GaveUp

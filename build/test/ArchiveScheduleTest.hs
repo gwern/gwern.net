@@ -1,15 +1,17 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
 import Control.Monad (forM_, join, unless)
 import Data.Maybe (isNothing)
 import Config.LinkArchive (archiveDelay)
-import LinkArchive (archiveItemDue, manualArchive)
+import LinkArchive (Addition(..), archiveItemDue, manualArchive, readArchiveMetadata, insertLinkIntoDB, localizeLinkURL)
+import qualified Data.Map.Strict as M
 import qualified Config.Misc as CM (root)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Posix.Files (setFileMode)
-import LinkArchive.Schedule (Attempt(Captured), classifyFailure, restore, persist, due, finish)
+import LinkArchive.Schedule (Attempt(Captured), classifyFailure, restore, persist, schedule, finish)
 import Data.Time.Calendar (Day(..), addDays)
 import Text.Read (readMaybe)
 
@@ -24,22 +26,25 @@ main = do
       lastTry = addDays 7 tomorrow
       pendingRow = pending delay
       initial = restore pendingRow Nothing
-      first = finish now initial (classifyFailure 7)
+      first = complete now initial (classifyFailure 7)
       (wire,cache) = persist first
       reload = restore wire (join (readMaybe (show cache)))
-      second = finish tomorrow reload (classifyFailure 1)
-      done = finish lastTry second (classifyFailure 3)
-  unless (wire == pendingRow && first == reload && isNothing (due now reload) && due tomorrow reload == Just tomorrow)
+      second = complete tomorrow reload (classifyFailure 1)
+      done = complete lastTry second (classifyFailure 3)
+  unless (wire == pendingRow && first == reload && isNothing (schedule now reload) && fmap fst (schedule tomorrow reload) == Just tomorrow)
     $ fail "rate limit must survive restart, retain first seen and retry tomorrow"
-  unless (isNothing (due tomorrow second) && due lastTry second == Just lastTry && persist done == (Right Nothing,Nothing))
+  unless (isNothing (schedule tomorrow second) && fmap fst (schedule lastTry second) == Just lastTry && persist done == (Right Nothing,Nothing))
     $ fail "bounded network retry"
-  unless (persist (finish tomorrow reload (Captured "a.pdf")) == (Right (Just "a.pdf"),Nothing))
+  unless (persist (complete tomorrow reload (Captured "a.pdf")) == (Right (Just "a.pdf"),Nothing))
     $ fail "a successful retry clears the cache"
-  unless (persist (finish now initial (classifyFailure 2)) == (Right Nothing,Nothing))
+  unless (persist (complete now initial (classifyFailure 2)) == (Right Nothing,Nothing))
     $ fail "dead after fallbacks must be terminal"
   forM_ [Left 0, Left today, Right Nothing, Right (Just "done")] $ \row ->
     unless (persist (restore row cache) == (row,Nothing)) $ fail "stale retry overrode another state"
  where
+  complete day state = case schedule day state of
+    Just (_, job) -> finish job
+    Nothing -> error "expected a due job"
   today = 61000
   delay = toInteger archiveDelay
   pending age = Left (today - age)
@@ -74,3 +79,25 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     calls <- readFile "calls"
     unless (readMaybe rows == Just initial && lines calls == ["called"]) $
       fail "a rate limit must keep the original pending row and defer another attempt"
+
+    -- A page rendered from an old snapshot must reuse newer data.
+    let url = "https://example.org/audit/synthetic-01"
+    insertLinkIntoDB (Discovered (ModifiedJulianDay 99)) url
+    pendingDB <- readArchiveMetadata
+    unless (M.lookup url pendingDB == Just (Left 1)) $ fail "reset discovery"
+    insertLinkIntoDB (Imported "saved.html") url
+    localized <- localizeLinkURL M.empty url
+    unless (localized == "/saved.html") $ fail "stale discovery replaced an import"
+
+    -- Simulate another writer between scheduling and publication. Include
+    -- both a replacement and a new row, while a third row is unchanged.
+    let other = "https://example.org/audit/other"
+        added = "https://example.org/audit/new"
+        after = [(url, Right (Just "newer.html")), (added, Left 2), (other, Left 3)]
+    writeFile db (show [(url, Left 0 :: Either Integer (Maybe FilePath)), (other, Left 3)])
+    writeFile script ("#!/bin/sh\nprintf '%s' '" ++ show after ++ "' > metadata/archive.hs\nexit 7\n")
+    manualArchive 1
+    current <- readArchiveMetadata
+    unless (current == M.fromList after) $ fail "scheduler overwrote another writer"
+    sidecar <- readFile (home ++ "/cache/gwernnet/archive-retries.hs")
+    unless (sidecar == "[]") $ fail "stale retry survived an import"

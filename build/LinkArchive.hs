@@ -119,13 +119,15 @@ dealing with the latest broken links. -}
 {-# LANGUAGE OverloadedStrings #-}
 module LinkArchive (Addition(..), insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
-import Control.Monad (filterM, unless)
+import Control.Monad (filterM, unless, void)
 import Data.Time.Calendar (Day(..))
-import LinkArchive.Schedule (Addition(..), Attempt(..), FailureReason(NoOutput), additionItem, classifyFailure, restore, persist, due, finish)
-import qualified Data.Map.Strict as M (toList, fromList, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
+import LinkArchive.Schedule (Addition(..), Attempt(..), Retry, RetryReason(NoOutput), additionItem, classifyFailure, restore, persist, schedule, finish)
+import Metadata.GTXLock (withGTXLock, withGTXReadLock)
+import qualified Data.Set as S (filter, union)
+import qualified Data.Map.Strict as M (Map, delete, keysSet, restrictKeys, withoutKeys, toList, fromList, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
 import Data.List (sortOn, sort)
 import Data.Containers.ListUtils (nubOrd)
-import Data.Maybe (isNothing, fromMaybe)
+import Data.Maybe (isNothing)
 import Numeric.Natural (Natural)
 import Text.Read (readMaybe)
 import qualified Data.Text.IO as TIO (readFile)
@@ -303,11 +305,13 @@ manualArchive n = case mkMachineCount n of
   Nothing -> error $ "manualArchive: expected a positive Int, got " ++ show n
   Just quota -> archiveDue quota
 
-archiveDue :: Count -> IO ()
-archiveDue quota = do
-  adb <- readArchiveMetadataAndCheck
-  today <- ModifiedJulianDay <$> CM.todayDay
-  cache <- getXdgDirectory XdgCache "gwernnet/archive-retries.hs"
+-- Include both files in the comparison. A retry can change while the
+-- corresponding archive.hs entry still has the same discovery day.
+data ArchiveSnapshot = Snapshot ArchiveMetadata (M.Map Path Retry)
+
+readSnapshot :: FilePath -> IO ArchiveSnapshot
+readSnapshot cache = do
+  rows <- readArchiveMetadata
   exists <- doesFileExist cache
   retries <- if exists then do
       raw <- readFile cache
@@ -315,8 +319,32 @@ archiveDue quota = do
         Just entries -> pure (M.fromList entries)
         Nothing -> printRed' "Ignoring unreadable archive retry cache: " (T.pack cache) >> pure M.empty
     else pure M.empty
+  pure (Snapshot rows retries)
+
+-- Compare each observed key independently. This also guards the deletions
+-- and rechecks from checkArchiveMetadata, and discards orphaned retries.
+commitSnapshot :: FilePath -> ArchiveSnapshot -> ArchiveSnapshot -> IO ()
+commitSnapshot cache (Snapshot old retries) (Snapshot proposed saved) =
+  withGTXLock "metadata" $ do
+    Snapshot current latest <- readSnapshot cache
+    let unchanged p = M.lookup p old == M.lookup p current && M.lookup p retries == M.lookup p latest
+        keys = S.filter unchanged (S.union (M.keysSet old) (M.keysSet retries))
+        merge new live = M.union (M.restrictKeys new keys) (M.withoutKeys live keys)
+        next = merge proposed current
+        nextRetries = merge saved latest
+    unless (next == current) $ writeArchiveMetadata next
+    unless (nextRetries == latest) $ writeUpdatedFile "archive-retries" cache (tshow (M.toAscList nextRetries))
+
+archiveDue :: Count -> IO ()
+archiveDue quota = do
+  CM.cd
+  cache <- getXdgDirectory XdgCache "gwernnet/archive-retries.hs"
+  original@(Snapshot raw retries) <- withGTXReadLock "metadata" (readSnapshot cache)
+  adb <- checkArchiveMetadata raw
+  today <- ModifiedJulianDay <$> CM.todayDay
   let states = M.mapWithKey (\url item -> restore item (M.lookup url retries)) adb
-      itemsWithDates = [(url, toModifiedJulianDay day) | (url,state) <- M.toList states, Just day <- [due today state]]
+      jobs = M.mapMaybe (schedule today) states
+      itemsWithDates = [(url, toModifiedJulianDay day) | (url,(day,_)) <- M.toList jobs]
   let (cheapItems, sortedItems) = archiveSelections quota itemsWithDates
   unless (null cheapItems) $ putStrLn ("Cheap: " ++ show cheapItems)
   unless (null sortedItems) $ putStrLn ("n due: " ++ show sortedItems)
@@ -325,12 +353,11 @@ archiveDue quota = do
   -- WARNING: bound the concurrency: the quota does not limit cheap items, and hundreds of simultaneous downloads/Dockers/OCRs
   -- exhaust the RAM and cause timeouts.
   slots <- newQSem 8
-  let attempt url = finish today (states M.! url) <$> archiveURL (C.transformURLsForArchiving url)
+  let attempt url = finish (snd (jobs M.! url)) <$> archiveURL (C.transformURLsForArchiving url)
   results <- mapConcurrently (bracket_ (waitQSem slots) (signalQSem slots) . attempt) urlsToArchive
   let updated = fmap persist (M.union (M.fromList $ zip urlsToArchive results) states)
       saved = M.mapMaybe snd updated
-  writeArchiveMetadata (fmap fst updated)
-  unless (saved == retries) $ writeUpdatedFile "archive-retries" cache (tshow (M.toAscList saved))
+  commitSnapshot cache original (Snapshot (fmap fst updated) saved)
 
 -- Include all cheap items and the oldest N due items. They can overlap.
 archiveSelections :: Count -> [(Path, Integer)] -> ([(Path, Integer)], [(Path, Integer)])
@@ -338,15 +365,36 @@ archiveSelections quota items =
   (filter (C.isCheapArchive . fst) items, take (queryLimit quota) $ sortOn snd items)
 
 archiveItemDue :: Integer -> ArchiveMetadataItem -> Bool
-archiveItemDue today item = case due (ModifiedJulianDay today) (restore item Nothing) of
+archiveItemDue today item = case schedule (ModifiedJulianDay today) (restore item Nothing) of
   Just _ -> True
   Nothing -> False
 
 insertLinkIntoDB :: Addition -> Path -> IO ()
-insertLinkIntoDB _ "" = error "LinkArchive.insertLinkIntoDB: empty URL"
-insertLinkIntoDB entry url = do
-  adb <- readArchiveMetadata
-  writeArchiveMetadata (M.insert url (additionItem entry) adb)
+insertLinkIntoDB entry url = void $ recordAddition entry url
+
+-- Discovery can race with another process or even a later page of this
+-- build. Only an explicit import may replace an existing entry.
+recordAddition :: Addition -> Path -> IO ArchiveMetadataItem
+recordAddition _ "" = error "LinkArchive.insertLinkIntoDB: empty URL"
+recordAddition entry url = do
+  CM.cd
+  withGTXLock "metadata" $ do
+    let store adb = do
+          let item = additionItem entry
+          writeArchiveMetadata (M.insert url item adb)
+          pure item
+    case entry of
+      Discovered _ -> do
+        adb <- readArchiveMetadata
+        maybe (store adb) pure (M.lookup url adb)
+      Imported _ -> do
+        cache <- getXdgDirectory XdgCache "gwernnet/archive-retries.hs"
+        Snapshot adb retries <- readSnapshot cache
+        item <- store adb
+        case M.lookup url retries of
+          Nothing -> pure ()
+          Just _ -> writeUpdatedFile "archive-retries" cache (tshow (M.toAscList (M.delete url retries)))
+        pure item
 
 writeArchiveMetadata :: ArchiveMetadata -> IO ()
 writeArchiveMetadata adb = writeUpdatedFile "archive-metadata-auto.db.hs" "metadata/archive.hs" (archiveMetadataText adb)
@@ -386,8 +434,10 @@ parseArchiveMetadataText = parseAll (list (pair string item))
 -- slow path with error-checking:
 -- TODO: refactor into a pure check, which just checks URL/URI, and an IO check, which checks file existences.
 readArchiveMetadataAndCheck :: IO ArchiveMetadata
-readArchiveMetadataAndCheck =
- do pdl <- readArchiveMetadata
+readArchiveMetadataAndCheck = readArchiveMetadata >>= checkArchiveMetadata
+
+checkArchiveMetadata :: ArchiveMetadata -> IO ArchiveMetadata
+checkArchiveMetadata pdl = do
     -- check for failed archives:
     pdl' <- filterM (\(p,ami) -> case ami of
              Right (Just "") -> printRed' "Error! Invalid empty archive link: " (tshow p <> " : " <> tshow ami) >> return False
@@ -430,13 +480,18 @@ checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.
 -- 3. If not seen before, insert into the archive DB with the current date as 'first-seen'
 -- 4. Else, return archive path.
 rewriteLink :: ArchiveMetadata -> Path -> IO T.Text
-rewriteLink adb url = fromMaybe url <$> if C.whiteList url then return Nothing else
- case M.lookup url adb of
-      Nothing                -> do today <- CM.todayDay
-                                   Nothing <$ insertLinkIntoDB (Discovered (ModifiedJulianDay today)) url
-      Just (Left  _)         -> return Nothing
-      Just (Right (Just "")) -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> return Nothing
-      Just (Right archive)   -> return (fmap T.pack archive) -- OK: a file path, as the rewritten link target
+rewriteLink adb url
+  | C.whiteList url = pure url
+  | otherwise = do
+      item <- case M.lookup url adb of
+        Just known -> pure known
+        Nothing -> do
+          today <- CM.todayDay
+          recordAddition (Discovered (ModifiedJulianDay today)) url
+      case item of
+        Right (Just "") -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> pure url
+        Right (Just archive) -> pure (T.pack archive) -- OK: archive file path
+        _ -> pure url
 
 -- take a URL, archive it, and if successful return the hashed path
 archiveURL :: Path -> IO Attempt
