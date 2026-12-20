@@ -26,7 +26,7 @@ one = Count 1
 nextCount :: Count -> Count
 nextCount (Count n) = Count (n + 1)
 
--- | Exact conversion for a value which must fit in a machine word, e.g. a cache header.
+-- | Exact conversion for a value which must fit in a machine word, eg. a cache header.
 countToInt :: Count -> Maybe Int
 countToInt (Count n)
   | n <= fromIntegral (maxBound :: Int) = Just (fromIntegral n)

@@ -408,7 +408,7 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "weird machines" ]
     )
   , ( "/twdne" , [ "TWDNE" ] )
-  , ( "http://garote.bdmonkeys.net/commandline/"
+  , ( "https://garote.bdmonkeys.net/commandline/"
     , [ "In the Beginning was the Command Line" ]
     )
   , ( "http://leipper.org/manuals/zip-fill/safelocks_for_compscientist.pdf"

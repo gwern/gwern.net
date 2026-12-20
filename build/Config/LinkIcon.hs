@@ -1294,7 +1294,7 @@ linkIconTestUnitsText = setLike
          , ("http://messybeast.com/cats-meat-man.htm", "🐾", "text", "#fafa02")
          , ("https://a16z.com/author/scott-kupor/", "az16", "text,quad,sans", "#ed8c00")
          , ("https://a16z.com/politics-and-the-future/", "az16", "text,quad,sans", "#ed8c00")
-         , ("https://docs.midjourney.com/docs/weird", "midjourney", "svg", "")
+         , ("https://docs.midjourney.com/hc/en-us/articles/32390120435085-Weird", "midjourney", "svg", "")
          , ("https://www.midjourney.com/", "midjourney", "svg", "")
          , ("https://danluu.com/web-bloat/", "", "", "#0000ee")
          , ("https://www.thedailybeast.com/vegan-youtube-is-imploding-as-stars-like-rawvana-bonny-rebecca-and-stella-rae-change-diets", "","", "#ea0606")
