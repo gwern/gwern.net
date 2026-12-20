@@ -316,6 +316,32 @@ START and END specify the region to operate on."
     ("sigma" "σ" nil 0)
     ))
 
+(defun gwern-format--ascending-p (&rest _)
+  "Non-nil unless the last match's groups 1 & 2 are numbers which decrease.
+'from 64 to 57' is a change ('64 → 57'), not a range ('64–57').
+Abbreviated years ('1990 to 95') still count as a range."
+  (let* ((clean (lambda (n) (replace-regexp-in-string "[%,]" "" (or (match-string-no-properties n) ""))))
+         (a (save-match-data (funcall clean 1)))
+         (b (save-match-data (funcall clean 2))))
+    (save-match-data
+      (or (not (string-match-p "\\`[0-9]*\\.?[0-9]+\\'" a))
+          (not (string-match-p "\\`[0-9]*\\.?[0-9]+\\'" b))
+          (<= (string-to-number a) (string-to-number b))
+          (and (string-match-p "\\`[0-9]\\{4\\}\\'" a)
+               (string-match-p "\\`[0-9]\\{2\\}\\'" b)
+               (< (string-to-number a)
+                  (string-to-number (concat (substring a 0 2) b))))))))
+
+(defun gwern-format--range-filter (to)
+  "Return a predicate for `isearch-filter-predicate' suited to replacement TO.
+Replacements which write a range skip decreasing pairs of numbers."
+  (let ((old isearch-filter-predicate))
+    (if (string-match-p "\\\\1\\(?:–\\|--\\)\\\\2" to)
+        (lambda (beg end)
+          (and (gwern-format--ascending-p)
+               (or (null old) (funcall old beg end))))
+      old)))
+
 (defun fmt-range ()
   "Query numeric ranges in the selection or buffer, then save and close."
   (interactive)
@@ -324,8 +350,9 @@ START and END specify the region to operate on."
       (when (use-region-p) (narrow-to-region (region-beginning) (region-end)))
       (dolist (replacement '("\\1–\\2" "\\1 → \\2"))
         (goto-char (point-min))
-        (query-replace-regexp "from \\([0-9.]+\\) to \\([0-9.]+\\)"
-                              replacement nil (point-min) (point-max)))))
+        (let ((isearch-filter-predicate (gwern-format--range-filter replacement)))
+          (query-replace-regexp "from \\([0-9.]+\\) to \\([0-9.]+\\)"
+                                replacement nil (point-min) (point-max))))))
   (save-buffer)
   (kill-buffer nil))
 
@@ -1352,8 +1379,10 @@ Earlier answers can create later matches, so always test the current text."
                              (isearch-no-upper-case-p from t)
                            case-fold-search)))
                     (replace-search from end t nil case-fold-search)))))))
-      (funcall (if regexp #'query-replace-regexp #'query-replace)
-               from to nil begin end)
+      (let ((isearch-filter-predicate
+             (if regexp (gwern-format--range-filter to) isearch-filter-predicate)))
+        (funcall (if regexp #'query-replace-regexp #'query-replace)
+                 from to nil begin end))
     ;; A failed bounded query leaves point at BEGIN.  The two unbounded
     ;; citation queries later in the sequence start wherever point was left.
     (goto-char begin)))

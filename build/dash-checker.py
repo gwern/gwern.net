@@ -24,6 +24,7 @@
 #
 # House style: </style-guide> "Dashes". Compound en-dashes ('Duhem–Quine') are always hyphens, unless there is a genuine range.
 
+import functools
 import argparse
 import concurrent.futures as cf
 import hashlib
@@ -81,6 +82,7 @@ DATA = re.compile(r'(?:\S {3,}){2}|^[ >|]*(?:[-+:|.,\d\s=]|\bNA\b)+$|^( {4,}|\t)
 TABLE = re.compile(r'^[ >]*\|.*\||^[ >]*-{2,}( +-{2,})+ *$')
 
 
+@functools.lru_cache(maxsize=None)  # `lint` masks each line twice
 def mask(line):
     """Blank out everything which is not prose, preserving offsets."""
     blank = lambda m: "\0" * len(m.group())
@@ -247,6 +249,46 @@ LINT_LINE = [(re.compile(p), why) for p, why in (
 )]
 
 
+THROUGH = re.compile(r"(?<![\w.–-])(?<!Grades )\d[\d.,]*%? through \d[\d.]*(?![\w–-])")   # 'Grades 1 through 12' is in a title
+RANGE = re.compile(r"(?<![\w.,:/⁄–−^-])(\d[\d,]*(?:\.\d+)?)%?(?:–|--)(\d[\d,]*(?:\.\d+)?)(?![\w,:/⁄–^-]|\.\d)")
+DAYS = re.compile(r"^ (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)")
+DESCENDS = re.compile(r"^\W{0,3}(?:(?:thousand|million|billion|[km]?ya)\b|B\.?C|℃|°|percentile|years ago)| BCE?\b.{0,12}$", re.I)
+
+
+# verified to be what the source prints, or otherwise deliberate:
+BACKWARDS_OK = {"742–725", "0.80–0.52", "90–74", "9.6–5.5", "0.4–0.12", "5,500–4,900", "32--29", "17--3", "550.15–23", "110.14–21"}
+
+
+def backwards(line):
+    """Yield ranges which run backwards ('399–300'): typos, or changes which should be '→'. Allows scores ('4–1'), hours ('9–5'), BC dates, ages of fossils, temperatures, & abbreviations ('1994–96', '393–408')."""
+    for m in RANGE.finditer(line):
+        a, b = m.group(1).replace(",", ""), m.group(2).replace(",", "")
+        if float(b) >= float(a) or m.group().replace("%", "") in BACKWARDS_OK or a[0] == "0" and "." not in a or b[0] == "0" and "." not in b:
+            continue
+        if float(a) <= 12 and "." not in a + b or DESCENDS.search(line[m.end():m.end()+14]):
+            continue
+        if float(a) <= 31 and DAYS.match(line[m.end():]):   # '29–1 December'
+            continue
+        if "." not in a + b and len(b) < len(a) and int(a[:-len(b)] + b) > int(a):
+            continue
+        yield m
+
+
+def repeated(paths, minimum=7):
+    """Yield decimal ranges shared by many annotations: the commonest real one is in 5, but a bad search-and-replace once put '35.9–59.4%' into 13."""
+    seen = {}
+    for path in (p for p in paths if p.endswith(".gtx")):
+        for entry in open(path, encoding="utf-8").read().split("\n---\n"):
+            fields = entry.removeprefix("---\n").split("\n")
+            for line in fields[7:]:
+                for m in re.finditer(r"(?<![\w.,/–−-])(\d[\d,]*\.\d+)%?(?:–|--| to | → )(\d[\d,]*\.\d+)", TAG.sub("", line)):
+                    if sum(len(re.sub(r"[.,]", "", g).strip("0")) for g in m.groups()) >= 4:
+                        seen.setdefault(m.groups(), set()).add(fields[1])   # by title, as some annotations are duplicated
+    for (a, b), titles in seen.items():
+        if len(titles) >= minimum:
+            yield a, b, sorted(titles)
+
+
 def current(r):
     if r["file"].endswith(".gtx") and len(r["dash"]) > 1:
         return "ascii"
@@ -397,15 +439,22 @@ def main():
     if o.cmd == "lint":
         for path in o.files:
             for _, line, _ in prose_lines(path, open(path, encoding="utf-8", newline="").read()):
+                for m in THROUGH.finditer(mask(line)) if path.endswith(".gtx") and " through " in line else ():
+                    print(f"{path}: range: use an en-dash: …{line[max(0, m.start()-40):m.start()]}⟦{m.group()}⟧{line[m.end():m.end()+40]}…")
                 if "–" in line or "-" in line:
                     masked = mask(line)
+                    for m in backwards(masked):
+                        print(f"{path}: backwards range (typo? or a change, '→'?): …{line[max(0, m.start()-40):m.start()]}⟦{m.group()}⟧{line[m.end():m.end()+40]}…")
                     for pat, why in LINT_LINE:
                         for m in pat.finditer(masked):
                             print(f"{path}: {why}: …{line[max(0, m.start()-40):m.start()]}⟦{m.group()}⟧{line[m.end():m.end()+40]}…")
-        for r in extract(o.files):
-            for pat, why in LINT:
-                if pat.search(r["ctx"]):
-                    print(f"{r['file']}: {why}: …{r['ctx'][WINDOW//2:-WINDOW//2] if len(r['ctx']) > 2*WINDOW else r['ctx']}…")
+            for r in extract([path]):
+                for pat, why in LINT:
+                    if pat.search(r["ctx"]):
+                        print(f"{r['file']}: {why}: …{r['ctx'][WINDOW//2:-WINDOW//2] if len(r['ctx']) > 2*WINDOW else r['ctx']}…")
+            mask.cache_clear()
+        for a, b, titles in repeated(o.files):
+            print(f"{len(titles)} annotations all contain '{a}–{b}' (clobbered by a bad search-and-replace?): {titles}")
         return
     rows = [json.loads(l) for l in open(getattr(o, "suspects", None) or o.labels, encoding="utf-8")]
     classify(rows, o.workers, o.cache) if o.cmd == "classify" else apply(rows, o.dry_run)
