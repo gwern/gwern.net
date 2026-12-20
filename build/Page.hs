@@ -22,7 +22,7 @@ import Text.Pandoc.Walk (walk, walkM, query)
 
 -- local custom modules:
 import qualified Config.Misc as C (pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays)
-import Image (imageMagickDimensions, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, thumbnailFilePath)
+import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, thumbnailFilePath)
 import Inflation (nominalToRealInflationAdjuster)
 import Interwiki (convertInterwikiLinks)
 import LinkArchive (ArchiveMetadata, localizeLink)
@@ -209,14 +209,13 @@ imageDimensionWidth :: String -> Context String
 imageDimensionWidth d = field d $ \item ->
   do
    metadataMaybe <- getMetadataField (itemIdentifier item) "thumbnail"
-   let (h,w) = case metadataMaybe of
-         Nothing -> ("530","441")
-         Just thumbnailPath -> if null thumbnailPath || head thumbnailPath /= '/'
-           then error ("hakyll.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show thumbnailPath)
-           else let x@(result,_) = unsafePerformIO $ imageMagickDimensions $ thumbnailFilePath $ tail thumbnailPath in
-                  if result/="" then x
-                  else error ("hakyll.imageDimensionWidth: Image.imageMagickDimensions failed to read dimensions of an image‽ " ++ show (tail thumbnailPath) ++ " : " ++ show x)
-   if d == "thumbnail-width" then return w else return h
+   let width = d == "thumbnail-width"
+   case metadataMaybe of
+     Nothing -> return (if width then "441" else "530")
+     Just ('/':path) -> do
+       dims <- unsafeCompiler $ imageMagickDimensionsInt (thumbnailFilePath path)
+       return $ show $ if width then pixelWidth dims else pixelHeight dims
+     Just path -> error ("hakyll.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show path)
 
 escapedTitleField :: String -> Context String
 escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" . replace ".md" "") . pathField

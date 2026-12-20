@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Optimize or stylize images
 -- TODO: warn on image filenames with whitespace in them!
-module Image where
+module Image (module Image, module Image.Dimensions) where
 
 import Control.Monad (void, when, unless, guard)
 import Data.ByteString.Lazy.Char8 as B8 (unpack)
@@ -29,6 +29,7 @@ import Data.FileStore.Utils (runShellCommand)
 
 import Text.Pandoc (Inline(Image, Link))
 
+import Image.Dimensions (Dimensions, mkDimensions, pixelHeight, pixelWidth)
 import LinkMetadataTypes (Metadata)
 import Data.String (IsString)
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, replace, trim, isHTMLVoidTag, tshow)
@@ -300,12 +301,12 @@ outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (
 -- (or 1x1), losing the aspect ratio. Explicit viewport sizes still use identify.
 imageMagickDimensions :: FilePath -> IO (String,String)
 imageMagickDimensions f = do
-  (height,width) <- imageMagickDimensionsInt f
-  return (show height, show width)
+  dims <- imageMagickDimensionsInt f
+  return (show (pixelHeight dims), show (pixelWidth dims))
 
 -- Validate dimensions in IO, before a lazy HTML/Pandoc value can hide the source
 -- of a parsing or ratio error. Keep the string wrapper for existing callers.
-imageMagickDimensionsInt :: FilePath -> IO (Int,Int)
+imageMagickDimensionsInt :: FilePath -> IO Dimensions
 imageMagickDimensionsInt f =
   let f'
         | "/" `isPrefixOf` f && not ("/tmp" `isPrefixOf` f) = tail f
@@ -328,20 +329,20 @@ imageMagickDimensionsInt f =
         case status of
           ExitFailure exit -> failDimensions $ "identify exited " ++ show exit ++ details
           _ -> case mapM readMaybe (words $ takeWhile (/='\n') raw) :: Maybe [Integer] of
-            Just [height,width] | all (\n -> n > 0 && n <= toInteger (maxBound :: Int)) [height,width] -> do
+            Just [height,width] | Just dims <- mkDimensions width height -> do
               when (width >= 2800 * height) $
                 hPutStrLn stderr $ context ++ "; dimensions " ++ show width ++ "x" ++ show height ++
                   "; resizing to 1400px would round height to zero; keeping at least one display pixel"
-              return (fromInteger height,fromInteger width)
+              return dims
             _ -> failDimensions $ "expected two positive Int-sized dimensions (height width)" ++ details
 
--- Return (height,width), preserving ordinary integral viewBoxes. Fractional
+-- Preserve ordinary integral viewBoxes. Fractional
 -- viewBoxes get exact proportional integers for the existing sizing API and
 -- frontend's integer data-aspect-ratio syntax, not invented raster dimensions.
 -- For example, yud.svg's 0.16976x0.26755 becomes 16976x26755.
 -- Do not replace an explicit viewport (which may letterbox the viewBox), or
 -- attempt to resolve CSS sizes here. Those cases retain the identify path.
-svgViewBoxDimensions :: String -> Maybe (Int,Int)
+svgViewBoxDimensions :: String -> Maybe Dimensions
 svgViewBoxDimensions source = do
   (name,attributes) <- listToMaybe [(n,as) | TagOpen n as <- parseTags source,
                                            not (any (`isPrefixOf` n) ["?","!"])]
@@ -353,8 +354,7 @@ svgViewBoxDimensions source = do
       ratio = width / height
       w = if integral then R.numerator width else R.numerator ratio
       h = if integral then R.numerator height else R.denominator ratio
-  guard $ all (<= toInteger (maxBound :: Int)) [h,w]
-  return (fromInteger h,fromInteger w)
+  mkDimensions w h
 
 -- SVG numbers allow .5, 1., leading signs and scientific notation. Parse as
 -- Rational directly, avoiding binary floating-point rounding. Bound numeric
@@ -423,11 +423,11 @@ staticImg x@(TagOpen "img" xs) = do
            let p' = urlDecode $ T.unpack $ T.takeWhile (\c -> c /= '#' && c /= '?') $ T.drop 1 p -- OK: URL → file on disk
            exists <- doesFileExist p'
            if not exists then printRed "staticImg: File does not exist: " >> TIO.putStrLn p >> return x else
-            do (height,width) <- imageMagickDimensionsInt p'
+            do intrinsic <- imageMagickDimensionsInt p'
                -- body max-width is 1600 px, sidebar is 150px, so any image wider than ~1400px
                -- will wind up being reflowed by the 'img { max-width: 100%; }' responsive-image CSS declaration;
                -- let's avoid that specific case by lying about its width, although this doesn't fix all the reflowing.
-               let dims = sizeAspectRatioKV width height
+               let dims = sizeAspectRatioKV intrinsic
                if map toLower (takeExtension p') == ".svg" then -- the file's extension (as `imageMagickDimensionsInt` tests it), not the URL's: '/doc/plot.svg#view' is an SVG
                  return $ TagOpen "img" $ uniq $ loading ++ dims ++ xs
                else
@@ -438,11 +438,11 @@ staticImg x@(TagOpen "img" xs) = do
 staticImg x = return x
 
 -- return image dimensions packed into data-aspect-ratio/height/width key-value dictionary suitable for a <a> or <img>:
-sizeAspectRatioKV :: Int -> Int -> [(T.Text,T.Text)]
-sizeAspectRatioKV width height
-  | width <= 0 || height <= 0 = error $ "Image.sizeAspectRatioKV: expected positive dimensions; got " ++ show (width,height)
-  | otherwise =
-      let imageWidth = width `min` 1400
+sizeAspectRatioKV :: Dimensions -> [(T.Text,T.Text)]
+sizeAspectRatioKV intrinsic =
+      let width = pixelWidth intrinsic
+          height = pixelHeight intrinsic
+          imageWidth = width `min` 1400
           -- A valid 2800x1 strip rounds to zero pixels. Clamp the displayed
           -- height, but retain the source ratio instead of the rounded ratio.
           -- Integer arithmetic also avoids Float precision loss and overflow.
@@ -469,11 +469,11 @@ imageLinkHeightWidthSet x@(Link (htmlid, classes, kvs) xs (p,t)) =
         do exists <- doesFileExist $ tail p'
            if not exists then printRed "imageLinkHeightWidthSet: " >> putStr (show x) >> printRed " does not exist?" >> return x else
              do let p'' = if isVideoFilename p' then p' ++ "-poster.jpg" else p'
-                (h,w) <- imageMagickDimensionsInt p''
-                let aspectratio = take 1 $ sizeAspectRatioKV w h
+                intrinsic <- imageMagickDimensionsInt p''
+                let aspectratio = take 1 $ sizeAspectRatioKV intrinsic
                 return (Link (htmlid, classes,
-                              kvs++[("image-height",tshow h),
-                                    ("image-width", tshow w)] ++ aspectratio)
+                              kvs++[("image-height",tshow (pixelHeight intrinsic)),
+                                    ("image-width", tshow (pixelWidth intrinsic))] ++ aspectratio)
                         xs (p,t))
         else return x
 imageLinkHeightWidthSet x = return x

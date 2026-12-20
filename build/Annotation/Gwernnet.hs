@@ -12,7 +12,7 @@ import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA ((=~))
 
 import Annotation.PDF (pdf)
-import Image (imageMagickDimensionsInt, imageInversionClasses, thumbnailFilePath)
+import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, imageInversionClasses, thumbnailFilePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanTitleHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
@@ -113,13 +113,15 @@ gwernWith fetch md p
                         when (T.null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " <> p)
                         let thumbnailCSS = T.words $ safeContent $ head $ filter filterThumbnailCSS metas
 
-                        (h,w) <- if thumbnail' == "" then return ("","") else (\(height, width) -> (tshow height, tshow width)) <$> imageMagickDimensionsInt (thumbnailFilePath (T.unpack thumbnail')) -- OK: a file
+                        dimensions <- if T.null thumbnail' then return Nothing else Just <$> imageMagickDimensionsInt (thumbnailFilePath (T.unpack thumbnail')) -- OK: a file
                         -- Do not turn an unreviewed color heuristic into a manual
                         -- invert-not override: leave unknown thumbnails unclassified.
                         let thumbnailClasses = imageInversionClasses md (T.cons '/' thumbnail') thumbnailCSS
-                        let thumbnailFigure = if thumbnail'=="" then "" else
+                        let thumbnailFigure = case dimensions of
+                             Nothing -> ""
+                             Just dims ->
                               let imgClass =  "class=\"float-right page-thumbnail " <> T.unwords thumbnailClasses <> "\""
-                              in ("<figure><img " <> imgClass <> " height=\"" <> h <> "\" width=\"" <> w <> "\" src=\"/" <> thumbnail' <> "\" title=\"" <> thumbnailText <> "\" alt=\"\"></figure>")
+                              in ("<figure><img " <> imgClass <> " height=\"" <> tshow (pixelHeight dims) <> "\" width=\"" <> tshow (pixelWidth dims) <> "\" src=\"/" <> thumbnail' <> "\" title=\"" <> thumbnailText <> "\" alt=\"\"></figure>")
 
                         let doi = [] -- I explored the idea but DOIs are too expensive & ultimately do little useful
                         -- let footnotesP = "<section class=\"footnotes\"" `isInfixOf` b

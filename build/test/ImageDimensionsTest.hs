@@ -23,7 +23,7 @@ import Text.Pandoc (Inline(..))
 
 import LinkIcon (isValidCssHexColor)
 import Image (imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet, imageMagickDimensions,
-              imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
+              Dimensions, mkDimensions, pixelWidth, pixelHeight, imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
 
 assert :: String -> Bool -> IO ()
 assert label ok = unless ok $ error ("FAIL: " ++ label)
@@ -64,7 +64,7 @@ main = do
     path:_ -> readFile path
     [] -> error "Cannot find the real yud.svg regression asset from this working directory"
   assert "real yud asset retains its exact viewBox ratio" $
-    svgViewBoxDimensions yudSVG == Just (26755,16976)
+    svgViewBoxDimensions yudSVG == mkDimensions 16976 26755
   withSystemTempDirectory "image-dimensions-test" $ \directory -> do
     let bin = directory </> "bin"
         identify = bin </> "identify"
@@ -112,6 +112,11 @@ ioColors = do
       Left _ -> return ()
       Right _ -> fail "invalid or gray short color"
 
+dimensionsOf :: Int -> Int -> Dimensions
+dimensionsOf w h = case mkDimensions (toInteger w) (toInteger h) of
+  Just d -> d
+  Nothing -> error "invalid fixture"
+
 pureDimensions :: IO ()
 pureDimensions = do
   forM_ [(2800,1,"2800 / 1","1400","1"),
@@ -121,7 +126,7 @@ pureDimensions = do
          (maxBound,maxBound,"1 / 1","1400","1400"),
          (maxBound,1,tshow (maxBound :: Int) <> " / 1","1400","1")] $
     \(width,height,ratio,expectedWidth,expectedHeight) -> do
-      let attributes = sizeAspectRatioKV width height
+      let attributes = sizeAspectRatioKV (dimensionsOf width height)
           label = show width ++ "x" ++ show height
       forceShown attributes
       assert (label ++ " keeps the source ratio") $ lookup "data-aspect-ratio" attributes == Just ratio
@@ -131,7 +136,7 @@ pureDimensions = do
   -- ratio across the rounding boundary and at the largest representable input.
   forM_ [(w,h) | w <- [1,1399,1400,1401,2799,2800,3000,maxBound],
                   h <- [1,2,1400,maxBound]] $ \(width,height) -> do
-    let attributes = sizeAspectRatioKV width height
+    let attributes = sizeAspectRatioKV (dimensionsOf width height)
         attr name = case lookup name attributes of
           Just value -> value
           Nothing -> error $ "Missing dimension attribute: " ++ show name
@@ -146,9 +151,9 @@ pureDimensions = do
         assert "source aspect ratio survives integer rounding" $
           number numerator * toInteger height == number denominator * toInteger width
       _ -> error "Invalid data-aspect-ratio syntax"
-  forM_ [(0,200),(100,0),(-1,200),(100,-1)] $ \(width,height) ->
-    expectFailure "invalid pure dimensions" ["sizeAspectRatioKV",show width,show height] $
-      pure $ sizeAspectRatioKV width height
+  let tooLarge = toInteger (maxBound :: Int) + 1
+  forM_ [(0,200),(100,0),(-1,200),(100,-1),(tooLarge,1),(1,tooLarge)] $ \(width,height) ->
+    assert "invalid dimensions cannot reach rendering" (isNothing (mkDimensions width height))
 
 pureSVGDimensions :: IO ()
 pureSVGDimensions = do
@@ -159,13 +164,13 @@ pureSVGDimensions = do
          ("0 0 +2. 3.", (3,2)),
          ("0 0 +.5E+1 2.5", (1,2)),
          ("0 0 2.e-1 3.e-1", (3,2)),
-         ("0 0 1e-400 2e-400", (2,1))] $ \(viewBox,dimensions) ->
+         ("0 0 1e-400 2e-400", (2,1))] $ \(viewBox,(height,width)) ->
     assert ("exact SVG viewBox: " ++ viewBox) $
-      svgViewBoxDimensions ("<svg viewBox=\"" ++ viewBox ++ "\"></svg>") == Just dimensions
+      svgViewBoxDimensions ("<svg viewBox=\"" ++ viewBox ++ "\"></svg>") == mkDimensions width height
   assert "XML declaration and comment precede the SVG root" $
-    svgViewBoxDimensions "<?xml version=\"1.0\"?><!-- icon --><svg viewBox=\"0 0 3 4\"/>" == Just (4,3)
+    svgViewBoxDimensions "<?xml version=\"1.0\"?><!-- icon --><svg viewBox=\"0 0 3 4\"/>" == mkDimensions 3 4
   assert "nested SVG does not replace outer dimensions" $
-    svgViewBoxDimensions "<svg viewBox=\"0 0 10 20\"><svg viewBox=\"0 0 1 1\"/></svg>" == Just (20,10)
+    svgViewBoxDimensions "<svg viewBox=\"0 0 10 20\"><svg viewBox=\"0 0 1 1\"/></svg>" == mkDimensions 10 20
   assert "nested viewBox is not an outer viewport" $
     isNothing (svgViewBoxDimensions "<svg><svg viewBox=\"0 0 1 1\"/></svg>")
   assert "non-SVG document root is not an SVG viewport" $
@@ -223,7 +228,13 @@ ioDimensions = do
     dimensions <- imageMagickDimensions path
     assert ("height/width order and path resolution: " ++ path) $ dimensions == ("200","2800")
     typed <- imageMagickDimensionsInt path
-    assert ("typed positive dimensions: " ++ path) $ typed == (200,2800)
+    assert ("typed positive dimensions: " ++ path) $ pixelWidth typed == 2800 && pixelHeight typed == 200
+  portrait <- imageMagickDimensionsInt "/doc/tall.png"
+  let attrs = sizeAspectRatioKV portrait
+  assert "portrait orientation survives extraction and rendering" $
+    pixelWidth portrait == 1 && pixelHeight portrait == 3000 &&
+    lookup "width" attrs == Just "1" && lookup "height" attrs == Just "3000" &&
+    lookup "data-aspect-ratio" attrs == Just "1 / 3000"
   frames <- imageMagickDimensions "/doc/animated.gif"
   assert "animated images use the first frame" $ frames == ("10","20")
   poster <- imageMagickDimensions "/doc/movie.mp4"

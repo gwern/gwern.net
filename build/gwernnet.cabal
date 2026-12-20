@@ -117,6 +117,7 @@ library
       GenerateSimilar.Limits
       GenerateSimilar.Rankings
       Image
+      Image.Dimensions
       Inflation
       Interwiki
       LinkArchive
