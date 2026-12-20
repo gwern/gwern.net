@@ -119,6 +119,7 @@ library
       Inflation
       Interwiki
       LinkArchive
+      LinkArchive.Schedule
       LinkBacklink
       LinkBibliography
       LinkID

@@ -87,6 +87,8 @@ def main():
     run("dead (404): newest IA copy is saved under the original URL's path", 0, [IA1], True, live_status="404", wayback=f"{IA1} {IA2}")
     run("dead (404): newest IA copy rejected, the older one is used", 0, [IA1, IA2], True,
         live_status="404", wayback=f"{IA1} {IA2}", reject_regex="/2020if_/")
+    run("dead live page, empty IA fallback remains retryable", 6, [IA1], False,
+        live_status="404", wayback=IA1, empty_regex="web.archive.org")
     run("rate-limited (429): retried, then reported", 7, [], False, live_status="429")
     run("live snapshot rejected: one patient retry, then the IA copy", 0, [URL, URL, IA1], True,
         wayback=IA1, reject_regex="^http://example")

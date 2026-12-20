@@ -12,7 +12,7 @@ main = do
     args <- getArgs
     case args of
         ["archive", path, url] ->
-            LinkArchive.insertLinkIntoDB (Right (Just path)) (T.pack url) -- OK: `getArgs` yields `String`
+            LinkArchive.insertLinkIntoDB (LinkArchive.Imported path) (T.pack url) -- OK: `getArgs` yields `String`
         ["authors"] ->
             TIO.getContents >>= Metadata.Author.authorsUnknownPrint . T.strip
         _ -> fail "Expected archive PATH URL or authors"

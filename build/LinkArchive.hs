@@ -117,11 +117,12 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (Addition(..), insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless)
-import Data.Either (isLeft)
-import qualified Data.Map.Strict as M (toList, fromList, insert, lookup, toAscList, union, filter, size, keys, (!))
+import Data.Time.Calendar (Day(..))
+import LinkArchive.Schedule (Addition(..), Attempt(..), FailureReason(NoOutput), additionItem, classifyFailure, restore, persist, due, finish)
+import qualified Data.Map.Strict as M (toList, fromList, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
 import Data.List (sortOn, sort)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (isNothing, fromMaybe)
@@ -140,7 +141,7 @@ import Data.ByteString.Base16 (encode) -- base16-bytestring
 import Crypto.Hash.SHA1 (hash) -- cryptohash
 import Data.ByteString.Char8 (pack, unpack)
 import System.FilePath (takeFileName, takeExtension, dropExtension)
-import System.Directory (doesFileExist, makeAbsolute)
+import System.Directory (doesFileExist, makeAbsolute, getXdgDirectory, XdgDirectory(XdgCache))
 import Control.Concurrent.Async (mapConcurrently)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
@@ -152,7 +153,7 @@ import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue,
 
 import qualified Config.Misc as CM (cd, todayDay)
 import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
-import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, archiveDelay, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
+import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
 -- | Calculate file size and percentile rank for each entry in the archive database.
 --   Percentiles are calculated relative to all entries with positive file sizes.
@@ -305,24 +306,31 @@ manualArchive n = case mkMachineCount n of
 archiveDue :: Count -> IO ()
 archiveDue quota = do
   adb <- readArchiveMetadataAndCheck
-  today <- CM.todayDay
-
-  let adbPendingAll = M.filter isLeft adb
-  print $ "All pending URLs: " ++ show (M.size adbPendingAll)
-  let adbPending = M.filter (archiveItemDue today) adbPendingAll
-  let itemsWithDates = [(url, date) | (url, Left date) <- M.toList adbPending]
+  today <- ModifiedJulianDay <$> CM.todayDay
+  cache <- getXdgDirectory XdgCache "gwernnet/archive-retries.hs"
+  exists <- doesFileExist cache
+  retries <- if exists then do
+      raw <- readFile cache
+      case readMaybe raw of
+        Just entries -> pure (M.fromList entries)
+        Nothing -> printRed' "Ignoring unreadable archive retry cache: " (T.pack cache) >> pure M.empty
+    else pure M.empty
+  let states = M.mapWithKey (\url item -> restore item (M.lookup url retries)) adb
+      itemsWithDates = [(url, toModifiedJulianDay day) | (url,state) <- M.toList states, Just day <- [due today state]]
   let (cheapItems, sortedItems) = archiveSelections quota itemsWithDates
   unless (null cheapItems) $ putStrLn ("Cheap: " ++ show cheapItems)
   unless (null sortedItems) $ putStrLn ("n due: " ++ show sortedItems)
 
   let urlsToArchive = nubOrd $ map fst $ cheapItems ++ sortedItems
   -- WARNING: bound the concurrency: the quota does not limit cheap items, and hundreds of simultaneous downloads/Dockers/OCRs
-  -- exhaust the RAM, so archiving times out, which is then recorded as a permanent failure (`Right Nothing`).
+  -- exhaust the RAM and cause timeouts.
   slots <- newQSem 8
-  adbExecuted <- mapConcurrently (bracket_ (waitQSem slots) (signalQSem slots) . archiveItem) urlsToArchive
-
-  let adb' = M.union (M.fromList $ zip urlsToArchive adbExecuted) adb
-  writeArchiveMetadata adb'
+  let attempt url = finish today (states M.! url) <$> archiveURL (C.transformURLsForArchiving url)
+  results <- mapConcurrently (bracket_ (waitQSem slots) (signalQSem slots) . attempt) urlsToArchive
+  let updated = fmap persist (M.union (M.fromList $ zip urlsToArchive results) states)
+      saved = M.mapMaybe snd updated
+  writeArchiveMetadata (fmap fst updated)
+  unless (saved == retries) $ writeUpdatedFile "archive-retries" cache (tshow (M.toAscList saved))
 
 -- Include all cheap items and the oldest N due items. They can overlap.
 archiveSelections :: Count -> [(Path, Integer)] -> ([(Path, Integer)], [(Path, Integer)])
@@ -330,21 +338,15 @@ archiveSelections quota items =
   (filter (C.isCheapArchive . fst) items, take (queryLimit quota) $ sortOn snd items)
 
 archiveItemDue :: Integer -> ArchiveMetadataItem -> Bool
-archiveItemDue _    (Right _)        = False -- already been tried
-archiveItemDue date (Left firstSeen) = date - firstSeen >= toInteger C.archiveDelay
+archiveItemDue today item = case due (ModifiedJulianDay today) (restore item Nothing) of
+  Just _ -> True
+  Nothing -> False
 
-archiveItem :: Path -> IO ArchiveMetadataItem
-archiveItem url =
- do let url' = C.transformURLsForArchiving url
-    archive <- archiveURL url'
-    return (Right archive)
-
-insertLinkIntoDB :: ArchiveMetadataItem -> Path -> IO ()
-insertLinkIntoDB a                "" = error $ "LinkArchive.hs: called with empty URL! Other input was: " ++ show a
-insertLinkIntoDB (Right Nothing) url = error $ "LinkArchive.hs: called with meaningless ArchiveMetadataItem (Right Nothing)! Other input was: " ++ show url
-insertLinkIntoDB a url = do adb <- readArchiveMetadata
-                            let adb' = M.insert url a adb
-                            writeArchiveMetadata adb'
+insertLinkIntoDB :: Addition -> Path -> IO ()
+insertLinkIntoDB _ "" = error "LinkArchive.insertLinkIntoDB: empty URL"
+insertLinkIntoDB entry url = do
+  adb <- readArchiveMetadata
+  writeArchiveMetadata (M.insert url (additionItem entry) adb)
 
 writeArchiveMetadata :: ArchiveMetadata -> IO ()
 writeArchiveMetadata adb = writeUpdatedFile "archive-metadata-auto.db.hs" "metadata/archive.hs" (archiveMetadataText adb)
@@ -431,13 +433,13 @@ rewriteLink :: ArchiveMetadata -> Path -> IO T.Text
 rewriteLink adb url = fromMaybe url <$> if C.whiteList url then return Nothing else
  case M.lookup url adb of
       Nothing                -> do today <- CM.todayDay
-                                   Nothing <$ insertLinkIntoDB (Left today) url
+                                   Nothing <$ insertLinkIntoDB (Discovered (ModifiedJulianDay today)) url
       Just (Left  _)         -> return Nothing
       Just (Right (Just "")) -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> return Nothing
       Just (Right archive)   -> return (fmap T.pack archive) -- OK: a file path, as the rewritten link target
 
 -- take a URL, archive it, and if successful return the hashed path
-archiveURL :: Path -> IO (Maybe FilePath)
+archiveURL :: Path -> IO Attempt
 archiveURL url = do
                   let l = T.unpack url -- OK: a process argument
                   let args = if C.isCheapArchive url then ["--no-preview", l] else [l]
@@ -445,9 +447,12 @@ archiveURL url = do
                   case exit of
                      ExitSuccess -> do let result = U.toString stdout
                                        putStrStdErr (green "Archiving (LinkArchive.hs): " <> url <> green  " returned: "  <> outputText stdout <> "\n")
-                                       if result == "" then return Nothing else
+                                       if result == "" then return (Retryable NoOutput) else
                                          do let filepath = takeWhile (/='#') result
                                             exists <- doesFileExist filepath
                                             unless exists $ error ("LinkArchive.hs:archiveURL: Archived file not found: " ++ filepath ++ " (original path returned by linkArchive.sh: " ++ result ++ " for URL: " ++ l ++ "); this should never happen.")
-                                            return $ Just result
-                     ExitFailure _ -> printRed' "LA: archiving script failed to run correctly: " (url <> " result: " <> outputText stderr') >> return Nothing
+                                            return $ Captured result
+                     ExitFailure status -> do
+                       let failure = classifyFailure status
+                       printRed' "LA: archive attempt failed: " (url <> " " <> tshow failure <> " " <> outputText stderr')
+                       return failure

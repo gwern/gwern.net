@@ -82,11 +82,16 @@ USER_AGENT="Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Fir
 ##    dead or cannot be archived live. An IA copy is saved under the *original* URL's path, and must pass the same checks as any snapshot.
 ## Exit codes of an attempt: 1/3 = curl failed; 2 = dead (404/410/other 4xx); 7 = rate-limited or server error; 4 = bad PDF; 5 = snapshot rejected; 6 = snapshot empty.
 if [[ -z "$LINKARCHIVE_ATTEMPT" && $CHECK != 1 && $DRY_RUN != 1 ]]; then
+    # If no fallback succeeds, report a retryable failure if any source
+    # failed transiently. Otherwise retain the live rejection.
+    RETRY_STATUS=0
     attempt() { # attempt FETCH_URL PATIENT
         local RESULT
         local FLAGS=(); if [[ $NO_PREVIEW == 1 ]]; then FLAGS+=(--no-preview); fi
         RESULT=$(LINKARCHIVE_ATTEMPT=1 LINKARCHIVE_FETCH="$1" LINKARCHIVE_PATIENT="$2" "$0" "${FLAGS[@]}" "$URL"); STATUS=$?
         if [[ $STATUS == 0 && -n "$RESULT" ]]; then echo -n "$RESULT"; exit 0; fi
+        if [[ $STATUS == 0 ]]; then STATUS=6; fi
+        case $STATUS in 2|4) ;; *) RETRY_STATUS=$STATUS ;; esac
     }
     attempt "" ""
     FIRST_STATUS=$STATUS
@@ -98,6 +103,7 @@ if [[ -z "$LINKARCHIVE_ATTEMPT" && $CHECK != 1 && $DRY_RUN != 1 ]]; then
         sleep 15s # the IA throttles bursts of requests, answering with empty pages
         attempt "$WAYBACK" "1"
     done
+    if [[ $RETRY_STATUS != 0 ]]; then exit "$RETRY_STATUS"; fi
     exit "$FIRST_STATUS"
 fi
 
