@@ -21,7 +21,7 @@ import Utils (pathDirectory, runShell, tshow, errorT, outputText, pathExtension,
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
-import Text.HTML.TagSoup (renderTags, parseTags, isTagOpenName, Tag(TagClose,TagOpen, TagText))
+import Text.HTML.TagSoup (renderTags, parseTags, isTagOpenName, Tag(TagClose, TagOpen))
 
 -- | Extracts the content of the first div with the specified id and class.
 findDivContent :: T.Text -> Maybe T.Text
