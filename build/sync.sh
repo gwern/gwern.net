@@ -1760,25 +1760,26 @@ cleanClasses () {
         red "Nginx redirect/configuration checks failed; not syncing."
         exit 1
     fi
-    ## make sure nginx user can list all directories (x) and read all files (r)
-    chmod a+x $(find ./ -type d) &
-    chmod --recursive a+r ./* &
+    ## make sure nginx user can list all directories (x) and read all files (r). Must finish before any rsync scans the tree:
+    chmod a+x $(find ./ -type d) || red "Warning: could not make all directories traversable."
+    chmod --recursive a+r ./* || red "Warning: could not make all files readable."
+    ## `--chmod='a+rX'`: `a+r` alone uploads a 0700 directory as 0744, which nginx cannot enter (403s, including every SSI include).
     ## sync to Hetzner server: (`--size-only` because Hakyll rebuilds mean that timestamps will always be different, forcing a slower rsync)
     ## If any links are symbolic links (such as to make the build smaller/faster), we make rsync follow the symbolic link (as if it were a hard link) and copy the file using `--copy-links`.
     ## NOTE: we skip time/size syncs because sometimes the infrastructure changes values but not file size, and it's confusing when JS/CSS doesn't get updated; since the infrastructure is so small (compared to eg. doc/*), just force a hash-based sync every time to reduce risk:
     sync_stage upload uploading
     bold "Syncing static/…"
     REMOTE="gwern@176.9.41.242:/home/gwern/gwern.net/"
-    sync_logged rsync-static el rsync --perms --exclude=".*" --exclude "*.elc" --exclude '#*' --chmod='a+r' --recursive --checksum --copy-links --verbose --itemize-changes --stats ./static/ "$REMOTE"/static &
+    sync_logged rsync-static el rsync --perms --exclude=".*" --exclude "*.elc" --exclude '#*' --chmod='a+rX' --recursive --checksum --copy-links --verbose --itemize-changes --stats ./static/ "$REMOTE"/static &
     STATIC_RSYNC_PID=$!
     ## Likewise, force checks of the Markdown pages but skip symlinks (ie. non-generated files):
     bold "Syncing pages…"
-    sync_logged rsync-pages el rsync --perms --exclude=".*" --chmod='a+r' --recursive --checksum --quiet --info=skip0 ./_site/ "$REMOTE"
+    sync_logged rsync-pages el rsync --perms --exclude=".*" --chmod='a+rX' --recursive --checksum --quiet --info=skip0 ./_site/ "$REMOTE"
     ## Randomize sync type—usually, fast, but occasionally do a regular slow hash-based rsync which deletes old files:
     bold "Syncing everything else…"
     SPEED=""; if [ "$SLOW" ] && everyNDays 14; then SPEED="--delete --checksum"; else SPEED="--size-only"; fi
     ## note we use `--copy-links` here, which pulls in all the symlinked static documents:
-    sync_logged rsync-other el rsync --perms --exclude=".*" --chmod='a+r' --recursive $SPEED --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
+    sync_logged rsync-other el rsync --perms --exclude=".*" --chmod='a+rX' --recursive $SPEED --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
     wait "$STATIC_RSYNC_PID"
     sync_stage cache_expiry uploaded
     wait
