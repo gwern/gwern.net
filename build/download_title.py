@@ -85,6 +85,15 @@ def html_encoding(label, *, meta=False):
     return name
 
 
+def is_document(headers):
+    """Could this response have an HTML title? Flash, PDF, images, archives etc. never do.
+
+    Only an explicit non-document Content-Type is ruled out: a missing type is still parsed."""
+    mime = headers.get("content-type", "").split(";")[0].strip().lower()
+    return (not mime or mime.startswith("text/") or mime.endswith("+xml")
+            or mime == "application/xml") and mime != "image/svg+xml"
+
+
 class OpaqueHTMLParser(HTMLParser):
     # Title/textarea are RCDATA, not nested markup. We unescape the collected
     # title exactly once; comments or <em> inside it are literal title text.
@@ -215,6 +224,8 @@ def main():
     args = parser.parse_args()
     try:
         headers = final_headers(args.headers.read_bytes())
+        if not is_document(headers):
+            return 0  # no title to find, which is not an error
         title = extract_title(decode_html(args.body.read_bytes(), headers))
         sys.stdout.buffer.write(title.encode("utf-8"))
     except (OSError, UnicodeError, TitleError) as error:

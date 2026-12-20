@@ -166,6 +166,10 @@ pathlib.Path(paths['--output']).write_bytes(body)
         self.assertIn(b"https://example.org/title", result.stderr)
         self.assertIn(b"U+0092", result.stderr)
 
+    def test_shell_non_html_response_has_no_title_and_no_error(self):
+        result = self.shell(b"CWS\x05\xff\x92\x00", b"HTTP/2 200\r\nContent-Type: application/x-shockwave-flash\r\n\r\n")
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"", b""))
+
     def test_multiple_url_interface_is_preserved(self):
         result = self.shell(b"<title>one</title>", b"HTTP/2 200\r\n\r\n",
                             urls=["https://example.org/one", "https://example.org/two"])
