@@ -21,6 +21,39 @@ def rejected(action):
     raise AssertionError("Invalid result was accepted")
 
 
+def check_homepage():
+    blocks = {
+        b"INLINED-HEAD": b"/static/css/head.css /static/js/head.js",
+        b"INLINED-ASSET-LINKS": b"/static/css/style.css /static/js/script.js?v=1",
+        b"NAVBAR": b'<nav id="navbar">',
+        b"FOOTER": b'<div id="footer">',
+    }
+    page = b"".join(b"<!-- " + key + b"-BEGIN-->" + value + b"<!-- " + key + b"-END -->"
+                    for key, value in blocks.items())
+    with patch.object(access.http.client, "HTTPSConnection") as https:
+        connection = https.return_value
+        response = connection.getresponse.return_value
+        response.status = 200
+        response.length = 0
+        response.getheader.return_value = None
+        response.read.return_value = page + b"Article about 403 Forbidden"
+        access.check_homepage()
+        connection.request.assert_called_once_with("GET", "/", headers={"Accept": "text/html"})
+        for fragment in blocks.values():
+            error = b"<html><title>403 Forbidden</title>never-log</html>"
+            response.read.return_value = page.replace(fragment, error) + fragment
+            rejected(access.check_homepage)
+        for bad in (b"", page.replace(b"/static/js/script.js", b""), page + b"x" * 1048576):
+            response.read.return_value = bad
+            rejected(access.check_homepage)
+        response.read.return_value = page
+        response.status = 403
+        rejected(access.check_homepage)
+        connection.request.side_effect = TimeoutError("never-log")
+        rejected(access.check_homepage)
+        assert connection.close.call_count == connection.request.call_count
+
+
 def check():
     # Exercise the real dry run on a local destination. No uploads or deletions.
     sync = (Path(__file__).resolve().parents[1] / "sync.sh").read_text()
@@ -69,7 +102,9 @@ def check():
             'Basic realm="Non-Public Pages"' if name == "WWW-Authenticate" else default)
         connection.request.side_effect = lambda method, path, headers: setattr(
             response, "status", 403 if path == "/doc/www/misc/" else 401)
-        access.check_live()
+        with patch.object(access, "check_homepage") as homepage:
+            access.check_live()
+            homepage.assert_called_once_with()
         assert connection.request.call_count == 6
         for request in connection.request.call_args_list:
             assert set(request.kwargs["headers"]) <= {"Accept"}
@@ -94,5 +129,6 @@ if __name__ == "__main__":
         try:
             os.chdir(tmp)
             check()
+            check_homepage()
         finally:
             os.chdir(previous)

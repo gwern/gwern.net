@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canary checks for sync.sh. Run from the wiki root. Never print response bodies."""
+"""Access and homepage checks for sync.sh. Never print response bodies."""
 import argparse
 import http.client
 from pathlib import Path
@@ -53,6 +53,36 @@ def check_build():
         raise SystemExit("Private or unlisted paths in sitemap.xml")
 
 
+def check_homepage():
+    """An SSI subrequest can fail while the outer page still returns 200."""
+    connection = http.client.HTTPSConnection("gwern.net", timeout=15)
+    try:
+        connection.request("GET", "/", headers={"Accept": "text/html"})
+        response = connection.getresponse()
+        if response.status != 200:
+            raise SystemExit(f"/ expected HTTP 200, got {response.status}")
+        limit = 1024 * 1024
+        body = response.read(limit + 1)
+        if len(body) > limit or response.length or response.getheader("Content-Encoding"):
+            raise SystemExit("/ unexpected homepage size or encoding")
+    except (OSError, http.client.HTTPException) as exc:
+        raise SystemExit(f"/ homepage check failed ({type(exc).__name__})") from None
+    finally:
+        connection.close()
+
+    # Check each include in its own template markers, ignoring article text.
+    for name, expected in (
+        (b"INLINED-HEAD", (b"/static/css/head.css", b"/static/js/head.js")),
+        (b"INLINED-ASSET-LINKS", (b"/static/css/style.css", b"/static/js/script.js")),
+        (b"NAVBAR", (b'id="navbar"',)),
+        (b"FOOTER", (b'id="footer"',)),
+    ):
+        block = re.search(rb"<!-- " + name + rb"-BEGIN\s*-->(.*?)<!-- " + name + rb"-END\s*-->",
+                          body, re.DOTALL)
+        if not block or not all(item in block[1] for item in expected):
+            raise SystemExit(f"/ missing or broken SSI block {name.decode()}")
+
+
 def check_live():
     token = marker()
     for path, accept, expected in PROBES:
@@ -76,10 +106,12 @@ def check_live():
             raise SystemExit(f"{label} access check failed ({type(exc).__name__})") from None
         finally:
             connection.close()
+    check_homepage()
 
 
 if __name__ == "__main__":
-    actions = {"prepare": prepare, "check-build": check_build, "check-live": check_live}
+    actions = {"prepare": prepare, "check-build": check_build, "check-live": check_live,
+               "check-homepage": check_homepage}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=actions)
     actions[parser.parse_args().action]()
