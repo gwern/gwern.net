@@ -57,7 +57,7 @@ The program reopens visual candidates, fits the crop more precisely and checks c
 | `strong` | Brightness correlation ≥0.995, gradient correlation ≥0.96, mean absolute RGB difference ≤5, at most 2% of pixels with a channel difference over 24. |
 | `review` | Brightness correlation ≥0.98 by default, gradient correlation ≥0.85, mean absolute RGB difference ≤12, at most 15% of pixels with a channel difference over 24. |
 
-TSV uses CSV quoting for tabs, line breaks and quotes in paths. `--json` emits an array. `file_a` and `file_b` identify the originals. Apply `flip_a` first. `crop_in` says which side contains the matched rectangle, with `box` giving fractional left, top, right and bottom coordinates on that side. `retained_pct` is the area of the rectangle as a percentage of that image. `raw_score` is the whole-frame correlation after any flip. `score`, `edges`, `mean_abs_rgb` and `pct_pixels_over_24` describe the aligned region.
+`file_a` and `file_b` identify the originals. Apply `flip_a` first. `crop_in` says which side contains the matched rectangle, with `box` giving fractional left, top, right and bottom coordinates on that side. `retained_pct` is the area of the rectangle as a percentage of that image. `raw_score` is the whole-frame correlation after any flip. `score`, `edges`, `mean_abs_rgb` and `pct_pixels_over_24` describe the aligned region.
 
 ### Excluding findimagedupes matches
 
@@ -74,7 +74,9 @@ Inspect both files before deciding what to keep. A larger image can be an upscal
 
 ## Reading a result
 
-By default stdout is TSV. `--json` emits an array with the same fields. Diagnostics go to stderr. `--limit 0` shows every compared candidate, subject to the wiki shortlist. `--min-score R` filters out lower and undefined scores. Exit codes are 0 for results, 1 for no qualifying rows, and 2 for errors. An error can accompany partial results.
+Both modes write TSV to stdout by default. They preserve spaces in filenames and use CSV quoting for tabs, quotes and line breaks. In Python, open the file with `newline=""` and read it with `csv.DictReader(f, delimiter="\t")`. The `box`, `embedded` and `gtx` columns contain JSON when populated. Use `--json` to get the entire result as an array instead.
+
+Diagnostics go to stderr. `--limit 0` shows every compared candidate, subject to the wiki shortlist. `--min-score R` filters out lower and undefined scores. Exit codes are 0 for results, 1 for no qualifying rows, and 2 for errors. An error can accompany partial results.
 
 | Comparison | What it establishes |
 |---|---|

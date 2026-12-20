@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import quote
 
@@ -169,6 +170,23 @@ class MatchTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(Path(rows[0]["file_a"]).name, "a  file.png")
         self.assertEqual(Path(rows[0]["file_b"]).name, "b\tfile.png")
+
+    def test_tsv_round_trips_sources_and_metadata(self):
+        names = ["a  file.png", "a file.png", 'b\t"quoted".png', "c\nfile.png", "d\rfile.png"]
+        paths = [str(self.tmp / name) for name in names]
+        tags = {"Title": 'A  "title"\nwith a tab\t'}
+        args = SimpleNamespace(json=False, exclude_findimagedupes=False)
+        for printer, key in [("print_results", "source"), ("print_pairs", "file_a")]:
+            with self.subTest(printer=printer):
+                out = io.StringIO(newline="")
+                with contextlib.redirect_stdout(out):
+                    fields = {"embedded": tags} if key == "source" else {"file_b": str(self.image)}
+                    m[printer]([{key: p, **fields} for p in paths], args)
+                out.seek(0)
+                rows = list(csv.DictReader(out, delimiter="\t"))
+                self.assertEqual([row[key] for row in rows], paths)
+                if key == "source":
+                    self.assertEqual(json.loads(rows[0]["embedded"]), tags)
 
     def test_findimagedupes_boundary_and_failure(self):
         a, b, c = "a file", "b\nfile", "c  file"

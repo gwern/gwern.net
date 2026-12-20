@@ -484,6 +484,15 @@ def local_paths(args, ref, problems):
         yield from wiki_files(ref, args, problems)
 
 
+def print_tsv(rows, keys):
+    writer = csv.DictWriter(sys.stdout, fieldnames=keys, delimiter="\t", lineterminator="\n")
+    writer.writeheader()
+    for row in rows:
+        writer.writerow(
+            {k: json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v for k, v in row.items()}
+        )
+
+
 def print_results(rows, args):
     if args.json:
         print(json.dumps(rows, indent=2, ensure_ascii=False, allow_nan=False))
@@ -494,15 +503,7 @@ def print_results(rows, args):
         for k in ("sigma", "blurred_side", "crop_in", "box", "preview_size", "url", "embedded", "gtx")
         if any(k in row for row in rows)
     ]
-    print("\t".join(keys))
-
-    def field(x):
-        if isinstance(x, (list, dict)):
-            return json.dumps(x, ensure_ascii=False)
-        return "" if x is None else " ".join(str(x).split())
-
-    for row in rows:
-        print("\t".join(field(row.get(k)) for k in keys))
+    print_tsv(rows, keys)
 
 
 # Batch search. Use one representative per decoded image to keep repeated
@@ -909,9 +910,7 @@ def print_pairs(rows, args):
     ]
     if args.exclude_findimagedupes:
         fields.append("findimagedupes_bits")
-    writer = csv.DictWriter(sys.stdout, fieldnames=fields, delimiter="\t", lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
+    print_tsv(rows, fields)
 
 
 def main():
