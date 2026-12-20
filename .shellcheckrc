@@ -1,0 +1,3 @@
+# Scripts source helpers beside their own file. Pass the tracked scripts
+# together so ShellCheck can follow those calls across the repository.
+source-path=SCRIPTDIR

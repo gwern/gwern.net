@@ -3,17 +3,31 @@
 ## ShellCheck
 
 Run `python3 -B build/test/test_shellcheck.py` from the static checkout.
-The normal `build/test/run-tests.sh` suite also runs this gate. It requires
-ShellCheck (tested with 0.9.0) and fails on warnings and errors in tracked
-`.sh` files and shell shebangs, including extensionless tools, retired
-scripts and nginx helpers. Stage new scripts to include them. The check
-reads working copies, skips symlinks and ignores personal ShellCheck settings.
-Keep necessary exceptions on individual commands with a reason.
+The normal `build/test/run-tests.sh` suite runs this too. Any diagnostic,
+including informational and style findings, fails the test. ShellCheck 0.9.0
+was used to verify the baseline.
 
-For a change to shell helpers, also run `python3 -B build/test/test_shell_arguments.py`.
-These tests use temporary trees and stub out external effects. Informational
-and style findings, including warnings about callbacks invoked via `wrap`,
-remain outside the gate for now.
+The test reads working copies of tracked `.sh` files and scripts with shell
+shebangs, including extensionless tools, retired scripts and nginx helpers.
+Stage new scripts to include them. It skips symlinks. The repository
+`.shellcheckrc` resolves helpers relative to each script. Pass all the
+scripts together when checking manually so ShellCheck can see calls across
+files. Keep necessary exceptions on individual commands or callbacks with
+a reason.
+
+For offline behavior checks, run these from the same directory.
+
+```bash
+python3 -B build/test/test_pdf_helpers.py
+python3 -B build/test/test_shell_arguments.py
+python3 -B build/test/test_shell_workers.py
+python3 -B build/test/test_link_archive_driver.py
+python3 -B build/test/test_sync_status.py
+python3 -B build/test/quiet-sync.py
+```
+
+The full sync reports test failures after upload. The standalone test and
+the developer suite return a failing exit status directly.
 
 ## Emacs Markdown and GTX editing
 
