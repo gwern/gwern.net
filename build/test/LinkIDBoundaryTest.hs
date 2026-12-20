@@ -10,7 +10,7 @@ import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
 import System.IO.Temp (withSystemTempDirectory)
 import qualified Config.LinkID as C
-import LinkID (referenceIndex, referenceShards, writeOutID2URLdb, generateID, generateURL, id2URLdb, isValidID)
+import LinkID (authorsToCite, referenceIndex, referenceShards, writeOutID2URLdb, generateID, generateURL, id2URLdb, isValidID)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error $ "LinkIDBoundaryTest: " ++ label
@@ -18,6 +18,16 @@ assert label result = unless result $ error $ "LinkIDBoundaryTest: " ++ label
 main :: IO ()
 main = do
   checkIndex
+  forM_ [("/doc/café.pdf#page=2"," (page 2)"),("/doc/x%ZZ.pdf#page=4"," (page 4)"),
+         ("/doc/paper-2.pdf#page=2","b (page 2)"),("/doc/paper-27.pdf#page=3-5","aa (page 3 5)"),
+         ("/doc/paper-2.pdf?download=yes#page=7","b (page 7)"),("/doc/paper-0.pdf","a"),
+         ("/doc/paper-2.pdf#lab","b"),("/doc/paper-100.pdf",""),("/doc/paper-12.pdf","l"),
+         ("https://example.org/paper-2.pdf#page=3"," (page 3)")] $ \(path,suffix) ->
+    assert ("citation locator " ++ show path) (authorsToCite path "Alice Smith" "2020" == "Smith 2020" <> suffix)
+  assert "new page IDs include the filename disambiguator" $
+    generateID M.empty "/doc/paper-2.pdf#page=2" "Alice Smith" "2020" == "smith-2020b-page-2"
+  assert "published page ID remains stable" $
+    generateID M.empty "/doc/cs/algorithm/2019-hsu-3.pdf#page=33" "Hsu" "2019" == "hsu-2019-page-33"
   let metadata = ("Title", "Gwern", "2020", "", [], ["test"], "Abstract")
       roots = ["/", "https://gwern.net", "https://gwern.net/"]
       fragments = [("/blog/2025/example#section", "gwern-2025-example--section"),

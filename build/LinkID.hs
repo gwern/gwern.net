@@ -2,11 +2,10 @@
 
 module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, ReferenceIndex, ReferenceProblem(..), referenceIndex, referenceShards, writeOutID2URLdb, isValidID) where
 
-import Control.Monad (replicateM)
-import Data.Char (isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isAsciiLower)
+import Data.Char (chr, ord, isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isAsciiLower)
 import Data.Either (partitionEithers)
 import Data.List (sortOn, elemIndex, sort)
-import Data.Maybe (fromJust, fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Text as T
 import qualified Data.Map.Strict as M (toList, fromList, fromListWith, (!), mapWithKey, lookup, Map)
 
@@ -26,7 +25,7 @@ import qualified Data.Aeson.Key as Key (fromText)
 import Image (isImagePath)
 import Metadata.ID (isValidID)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import Utils (kvDOI, uriFragmentT, parseURIReferenceT, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
+import Utils (kvDOI, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
 import qualified Config.LinkID as C (linkIDOverrides, authorCiteNames, referenceMirrors, legacyReferences)
 
@@ -78,7 +77,7 @@ generateIDWithOrigin :: Metadata -> Path -> T.Text -> T.Text -> (T.Text, IDOrigi
 generateIDWithOrigin md url author date
   | T.null url = error $ "LinkID.generateID: passed an empty URL; author/date were: " ++ show [author, date]
   -- hardwire tricky cases where unique IDs can't easily be derived from the URL/metadata:
-  | any (\(u,_) -> u == url) C.linkIDOverrides = blacklistIDs (fromJust $ lookup url C.linkIDOverrides, NonFallbackID)
+  | Just ident <- lookup url C.linkIDOverrides = blacklistIDs (ident, NonFallbackID)
   -- otherwise, the annotation may include an ID key-value which overrides the hash or surname-date
   | otherwise = case M.lookup url md of
                  Just (_,_,_,_,kvs,_,_) -> case lookup "id" kvs of
@@ -129,6 +128,30 @@ ownImageID url author date
   | otherwise = Nothing
   where deletePrefix pre t = fromMaybe t (T.stripPrefix pre t)
 
+-- Filename disambiguators and page numbers are independent. Splitting
+-- literal delimiters also accepts Unicode keys and stray percent signs.
+data CitationLocator = CitationLocator (Maybe T.Text) (Maybe T.Text)
+
+citationLocator :: Path -> CitationLocator
+citationLocator url = CitationLocator suffix (T.stripPrefix "#page=" fragment)
+  where
+    (base,fragment) = T.breakOn "#" url
+    path = T.takeWhile (/= '?') base
+    suffix
+      | "/doc/" `T.isPrefixOf` path
+      , let digits = docSuffix path, digits /= path
+      , Just n <- readMaybeT digits = Just (letters (max 1 n))
+      | otherwise = Nothing
+    -- The legacy -0 and -00 spellings both designate the first document.
+    letters :: Int -> T.Text
+    letters n = let (q,r) = (n-1) `divMod` 26
+                in T.snoc (if q == 0 then "" else letters q) (chr (ord 'a' + r))
+
+renderLocator :: CitationLocator -> T.Text
+renderLocator (CitationLocator suffix page) =
+  fromMaybe "" suffix <> maybe "" (\p -> " (page " <> T.map clean p <> ")") page
+  where clean c = if isAlphaNum c then c else ' '
+
 authorsToCite :: Path -> T.Text -> T.Text -> T.Text
 authorsToCite url author date =
   let year = if date=="" then tshow CM.currentYear else T.take 4 date -- YYYY-MM-DD
@@ -140,16 +163,7 @@ authorsToCite url author date =
   in
        if authorCount == 0 then "" else
            let
-             -- hashes: "https://www.google.com/foo.pdf#page=14" → "-page-14"; this is most useful for cases where we link a PDF but also specific pages in it, which produces colliding ids (eg. '/doc/psychology/2013-kurzban.pdf#page=14' vs '/doc/psychology/2013-kurzban.pdf')
-             -- We skip this for annotations like '#deepmind', however. There's no need to have to write IDs like 'silver-et-al-2016-deepmind', when 'silver-et-al-2016' is entirely adequate for a unique short ID.
-             extension = if not ("#page=" `T.isInfixOf` url) then "" else
-                           " (" <> T.drop 1 (T.map (\c -> if isAlphaNum c then c else ' ') $ uriFragmentT $ fromJust $ parseURIReferenceT url) <> ")"
-             -- handle cases like '/doc/statistics/peer-review/1975-johnson.pdf' vs '/doc/statistics/peer-review/1975-johnson-2.pdf'
-             suffix' = (if not ("/doc/" `T.isPrefixOf` url) then "" else -- (the regexp can only match a '/doc/' path)
-                        let suffix = docSuffix url in
-                          -- eg. "/doc/economics/2019-brynjolfsson-3.pdf" → "Brynjolfsson et al 2019c"
-                           if suffix == url then "" else T.pack (acronymGenerator !! ((fromJust (readMaybeT suffix :: Maybe Int) - 1)`max`0)) ) <> extension -- OK: 1 generated suffix ('a', 'b', … 'aa')
-
+             suffix' = renderLocator (citationLocator url)
            in
            if authorCount >= 3 then
                            firstAuthorSurname <> " et al " <> year <> suffix' else
@@ -158,9 +172,6 @@ authorsToCite url author date =
                                  firstAuthorSurname <> " & " <> secondAuthorSurname <> " " <> year <> suffix'
                              else
                                firstAuthorSurname <> " " <> year <> suffix'
-  where -- lazily generate all alphabetical concatenations in order: 'a'...'aa'...'zz'...'aaa' etc.; this ensures we never run out of suffixes
-     acronymGenerator :: [String]
-     acronymGenerator = concatMap (`replicateM` ['a'..'z']) [1..]
 
 -- `authorsToCite` is called for every annotation (& again by `generateID`), so its rewrites are built once here rather than
 -- per call, and each is skipped when the input cannot match it: that made it ~8× faster on the full metadata databases.
