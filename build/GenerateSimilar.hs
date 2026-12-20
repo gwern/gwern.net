@@ -381,7 +381,7 @@ import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Binary as DB (Binary, decodeOrFail, encode)
 import qualified Data.ByteString.Lazy as BL (ByteString, readFile, stripPrefix, writeFile)
 import Data.List (foldl', sort, sortBy, sortOn)
-import qualified Data.Map.Strict as M (null, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
+import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Maybe (catMaybes, fromJust, fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Time.Clock (UTCTime)
@@ -404,6 +404,7 @@ import System.GlobalLock as GL (lock)
 
 import Count (Count, countValue, mkCount, nextCount, one, queryLimit)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, validDistance, distanceCutoff)
+import qualified GenerateSimilar.Checked as Checked
 import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
 import qualified GenerateSimilar.TopK as TK (scanTopK)
 import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
@@ -415,7 +416,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (escapeBareAmpersands, isFinite, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, pathBaseName, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -425,14 +426,7 @@ import Boundary (fileT)
 -- Public embedding storage type
 
 -- | Serialized embedding record.
-type Embedding =
-  ( Path     -- URL/path
-  , Integer  -- ModifiedJulianDay
-  , T.Text   -- text as embedded
-  , T.Text   -- embedding model/version
-  , [Double] -- embedding vector
-  )
-
+type Embedding = Checked.Embedding
 type Embeddings = [Embedding]
 
 -- | Drop bulky/debug metadata, but keep the model ID: cross-model distances are
@@ -514,12 +508,10 @@ validateEmbeddings source es =
 -- Empty legacy rows are ignored by embeddings2Index. Fresh service results
 -- must be usable. Finite components alone do not rule out norm overflow.
 validEmbedding :: [Double] -> Bool
-validEmbedding = validSquaredNorm . foldl' (\acc x -> acc + x*x) 0
+validEmbedding = Checked.validEmbedding
 
 validSquaredNorm :: Double -> Bool
--- In the subnormal range, rounding x*x can change the direction's
--- measured length enough to put identical vectors far apart.
-validSquaredNorm n = n > 0 && isFinite n && not (isDenormalized n)
+validSquaredNorm = Checked.validSquaredNorm
 
 -- called in 'app/generateSimilar.hs'
 writeEmbeddings :: Embeddings -> IO ()
@@ -718,7 +710,7 @@ type Forest = EmbeddingIndex
 -- vectors are ignored. Each retained vector is normalized exactly once.
 embeddings2Index :: Embeddings -> EmbeddingIndex
 embeddings2Index es =
-  let deduped = M.elems $ M.fromList [(p, e) | e@(p, _, _, _, vec) <- es, p /= "", not (null vec)]
+  let deduped = map Checked.embedding (M.elems (Checked.usableByPath es))
       rows = V.fromList $ map embeddingToRow deduped
       byPath = M.fromList $ zip (map erPath $ V.toList rows) [0..]
   in if V.null rows
@@ -880,7 +872,13 @@ incrementalLookups k ix old new = lookupOne
 
   -- A short list is valid when there are fewer than k eligible candidates.
   -- Check eligibility without repeating the dot products on a warm cache.
-  reusable _ _ _ [] = True
+  -- A short row must account for every still-eligible unchanged candidate.
+  -- Additions are scored separately. This table is shared by the batch
+  -- and never forced when all reusable rows are full.
+  eligible = M.fromListWith (+)
+    [(erModel r, 1 :: Int) | r <- V.toList (eiRows ix), S.notMember (erPath r) affected, not (C.blackList (erPath r))]
+  reusable q remaining _ [] = remaining == 0 ||
+    limit - remaining == M.findWithDefault 0 (erModel q) eligible - fromEnum (not (C.blackList (erPath q)))
   reusable q !remaining seen ((p,d):rest)
     | remaining > 0, validDistance d, S.notMember p affected
     , p /= erPath q, S.notMember p seen, not (C.blackList p)
@@ -1239,11 +1237,13 @@ sha256 = TE.decodeLatin1 . Base16.encode . SHA256.hashlazy . DB.encode
 
 -- Share model/vector fingerprints and path lookup across directory workers.
 -- Tuple fields stay lazy, so vectors unused by every request are not hashed.
-type SeriationIndex = M.Map Path (Embedding, T.Text)
+type SeriationIndex = M.Map Path (Checked.UsableEmbedding, T.Text)
 
 prepareSeriation :: Embeddings -> SeriationIndex
-prepareSeriation es = M.fromList
-  [(p, (e, sha256 (model, map castDoubleToWord64 xs))) | e@(p,_,_,model,xs) <- es]
+prepareSeriation es = fmap fingerprint (Checked.usableByPath es)
+ where
+  fingerprint row = let (_,_,_,model,xs) = Checked.embedding row
+                    in (row, sha256 (model, map castDoubleToWord64 xs))
 
 seriationInputs :: SeriationIndex -> Path -> [Path] -> (T.Text, Embeddings)
 seriationInputs index seed paths = (key, local)
@@ -1251,7 +1251,7 @@ seriationInputs index seed paths = (key, local)
   ordered = nubOrd (seed : paths)
   found = [(p, M.lookup p index) | p <- ordered]
   key = sha256 [(p, snd <$> entry) | (p,entry) <- found]
-  local = [e | (_,Just (e,_)) <- found]
+  local = [Checked.embedding e | (_,Just (e,_)) <- found]
 
 -- The seriation cache, metadata/listsortedmagic.hs: the current format (V3) is a header line, then 1 `show`n `(key, paths)` per line.
 -- It is append-only, because a tag-directory run stores thousands of new seriations: V2 (the header, then 1 pretty-printed list)
@@ -1315,17 +1315,22 @@ readSeriationCacheAppendable = do
       return (appendable, cache)
 
 storeSeriation :: T.Text -> [Path] -> IO [Path]
-storeSeriation key paths = withCacheLock $ do
+storeSeriation = storeSeriationBy Just
+
+-- Another worker can win the race between a miss and this lock. Validate
+-- its row too. Replace corrupt rows atomically instead of appending duplicates.
+storeSeriationBy :: ([Path] -> Maybe [Path]) -> T.Text -> [Path] -> IO [Path]
+storeSeriationBy validate key paths = withCacheLock $ do
   createDirectoryIfMissing True C.cacheDirectory
   withFile (C.cacheDirectory </> "seriation.lock") AppendMode $ \lockHandle -> do
     hLock lockHandle ExclusiveLock
     (appendable, cache) <- readSeriationCacheAppendable
-    case M.lookup key cache of
+    case M.lookup key cache >>= validate of
       Just cached -> return cached
       Nothing -> do
         let row (k, ps) = T.pack (show (k, ps)) `T.append` "\n" -- OK: `show` is a `String` API
             updated     = M.insert key paths cache
-        if appendable then TIO.appendFile seriationCachePath (row (key, paths))
+        if appendable && not (M.member key cache) then TIO.appendFile seriationCachePath (row (key, paths))
           else withTempFile "metadata" "listsortedmagic.tmp" $ \tmp handle -> do -- absent, V1/V2, or torn: write it out afresh as V3
                  TIO.hPutStr handle (T.concat (seriationVersion : map row (M.toList updated)))
                  hClose handle
@@ -1387,25 +1392,22 @@ sortNewestPrepared :: SeriationIndex -> Metadata -> ListSortedMagic -> [(Path, M
 sortNewestPrepared _ _ _ [] = return []
 sortNewestPrepared _ _ _ [a] = return [[a]]
 sortNewestPrepared _ _ _ [a,b] = return [[a,b]]
-sortNewestPrepared index md sortDB items = do
-  let md' = M.restrictKeys md $ S.fromList [p | (p,_) <- items, M.member p index]
-      mdlSorted =
-        LinkMetadata.sortItemPathDate $
-        map (\(f, i) -> (f, (i, ()))) $
-        M.toList md'
-
-  if null mdlSorted
-    then return []
-    else do
-      let paths = M.keys md'
-          newest = fst $ head mdlSorted
-      pathsSorted <- sortPrepared index sortDB newest paths
-      let local = [e | p <- pathsSorted, Just (e,_) <- [M.lookup p index]]
-          pathsSorted' = clusterIntoSublist local pathsSorted
-      return $ map (`restoreAssoc` items) pathsSorted'
+sortNewestPrepared index md sortDB items = concat <$> mapM sortModel (M.elems groups)
  where
-  restoreAssoc :: Eq a => [a] -> [(a, b)] -> [(a, b)]
-  restoreAssoc keys list = map (\k -> (k, fromJust $ lookup k list)) keys
+  -- Distances between models are undefined. Keep each model together and
+  -- select its newest usable seed before computing any distances.
+  groups = M.fromListWith (++)
+    [(model,[p]) | (p,_) <- items, Just (row,_) <- [M.lookup p index],
+                  let (_,_,_,model,_) = Checked.embedding row]
+  sortModel paths = do
+    let entries = M.restrictKeys md (S.fromList paths)
+        dated = LinkMetadata.sortItemPathDate [(p,(item,())) | (p,item) <- M.toList entries]
+    case dated of
+      [] -> pure []
+      (newest,_):_ -> do
+        ordered <- sortPrepared index sortDB newest (M.keys entries)
+        let local = [Checked.embedding row | p <- ordered, Just (row,_) <- [M.lookup p index]]
+        pure [[(p,item) | p <- group, Just item <- [lookup p items]] | group <- clusterIntoSublist local ordered]
 
 processTitles :: T.Text -> [T.Text] -> [T.Text] -> IO T.Text
 processTitles _ _ [] = return ""
@@ -1424,24 +1426,29 @@ sortSimilars :: Embeddings -> ListSortedMagic -> Path -> [Path] -> IO [Path]
 sortSimilars = sortPrepared . prepareSeriation
 
 sortPrepared :: SeriationIndex -> ListSortedMagic -> Path -> [Path] -> IO [Path]
-sortPrepared _ _ _ []    = return []
-sortPrepared _ _ _ [a]   = return [a]
-sortPrepared _ _ "" _    = error "sortSimilars given an invalid seed!"
-sortPrepared index _ _ _ | M.null index = error "sortSimilars given empty embeddings database!"
-sortPrepared index sortDB seed paths = do
-  let paths' = filter (/= seed) paths
-      (newKey, edbLocal) = seriationInputs index seed paths'
+sortPrepared = sortPreparedWith CM.cd
 
-  case M.lookup newKey sortDB of
-    Just cached ->
-      return cached
-
-    Nothing -> do
-      -- Seriate *before* 'storeSeriation' takes the process-wide cache lock: passed in as a thunk, the ordering was
-      -- forced inside the lock (by the cache row's `show`), so every uncached seriation ran 1 at a time across all threads.
-      -- (2 threads may now both seriate the same key; the first to store it wins, as before.)
-      paths'' <- evaluate $ force $ seriateGreedy (embeddings2Index edbLocal) paths' seed
-      CM.cd >> storeSeriation newKey paths''
+-- Enter the wiki root only on a write. Tests run the same repair protocol
+-- against a temporary directory without changing the process-wide HOME.
+sortPreparedWith :: IO () -> SeriationIndex -> ListSortedMagic -> Path -> [Path] -> IO [Path]
+sortPreparedWith _ _ _ _ [] = pure []
+sortPreparedWith _ _ _ _ [a] = pure [a]
+sortPreparedWith enter index sortDB requested paths = case filter (`M.member` index) unique of
+  [] -> pure unique
+  seed:_ -> do
+    let others = filter (/= seed) unique
+        (key, local) = seriationInputs index seed others
+        validate row = Checked.orderPaths <$> Checked.checkOrder seed others row
+    case nubOrd [model | (_,_,_,model,_) <- local] of
+      [_] -> case M.lookup key sortDB >>= validate of
+        Just cached -> pure cached
+        Nothing -> do
+          -- Force the expensive sort before taking the process-wide lock.
+          ordered <- evaluate $ force $ seriateGreedy (embeddings2Index local) others seed
+          enter >> storeSeriationBy validate key ordered
+      _ -> pure unique -- no comparable metric for a mixed-model request
+ where
+  unique = nubOrd ([requested | not (T.null requested)] ++ paths)
 
 --------------------------------------------------------------------------------
 -- Adjacent-distance clustering of already-seriated lists

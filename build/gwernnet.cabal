@@ -162,7 +162,7 @@ library
       Utils
       WikipediaURL
       XOfTheDay
-  other-modules: GenerateSimilar.TopK
+  other-modules: GenerateSimilar.TopK, GenerateSimilar.Checked
 
 executable hakyll
   import: exe-common

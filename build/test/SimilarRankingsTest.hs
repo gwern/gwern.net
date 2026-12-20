@@ -25,7 +25,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
 import Count (countToInt, countValue, mkCount, one, queryLimit)
-import qualified GenerateSimilar as GS (validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
+import qualified GenerateSimilar as GS (prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
@@ -46,6 +46,7 @@ main = quietStdout $ do
   testEmbeddingDimensions
   testInvalidDistances
   testInvalidNeighbors
+  testSeriationRepair
   testCapacityChanges
   testBacklinkIdentities
   testNeighborCountChange
@@ -173,7 +174,7 @@ testInvalidNeighbors = withSystemTempDirectory "gwern-neighbors" $ \tmp -> withC
       file = ".similar-rankings/rankings.bin"
       decode = DB.decodeFile file :: IO (Int,Int,CorpusStamp,M.Map T.Text (Neighbors,T.Text))
       run force = refreshRankingsWith (limits 1 2) force M.empty M.empty corpus [a,b]
-      malformed = [ [(b,0),(c,0.2),(d,0.3)]
+      malformed = [ [], [(b,0)], [(b,0),(c,0.2),(d,0.3)]
                   , [(b,0),(b,0)]
                   , [(a,0)]
                   , [(T.pack "/missing",0)]
@@ -187,6 +188,53 @@ testInvalidNeighbors = withSystemTempDirectory "gwern-neighbors" $ \tmp -> withC
     run False
     repaired <- decode
     check ("bad cached neighbors survived refresh: " ++ show hits) (repaired == expected)
+
+  DB.encodeFile file (version,k,hashes,M.adjust (\(hits,stamp) -> (hits,T.snoc (T.dropEnd 1 stamp) '?')) a rows)
+  run False
+  decoded <- decode
+  check "unknown publication decision was silently treated as suppression" (decoded == expected)
+  let small = GS.embeddings2Index (take 2 corpus)
+      large = GS.embeddings2Index corpus
+      cap = neighborCount (limits 1 3)
+      refresh old new = GS.incrementalLookups cap new (GS.corpusStamp old) (GS.corpusStamp new) a
+  check "short row with additions lost an unchanged candidate"
+    (refresh small large (Just []) == GS.lookupPathK large cap a)
+  check "short row after removal disagrees with fresh search"
+    (refresh large small (Just (GS.lookupPathK large cap a)) == GS.lookupPathK small cap a)
+  check "legitimate short row was not reusable" (refresh small small (Just [(b,0.25)]) == [(b,0.25)])
+
+testSeriationRepair :: IO ()
+testSeriationRepair = withSystemTempDirectory "gwern-orders" $ \tmp -> withCurrentDirectory tmp $ do
+  createDirectory "metadata"
+  let a = GS.toyA
+      b = GS.toyB
+      c = T.pack "/c"
+      outsider = T.pack "/alien"
+      row p = toyEmbedding p toyModel
+      good = [row a [1,0],row b [0,1],row c [-1,0]]
+      index = GS.prepareSeriation (good ++ [row a []])
+      empty = GS.prepareSeriation [row a [],row b [0,1],row c [-1,0]]
+      mixed = GS.prepareSeriation (good ++ [toyEmbedding c (T.pack "other") [1]])
+      request = [a,b,c]
+      (key,_) = GS.seriationInputs index a [b,c]
+      order ix db = GS.sortPreparedWith (pure ()) ix db a request
+      file = "metadata/listsortedmagic.hs"
+      writeBad bad = writeFile file ("SeriationCacheV3\n" ++ show (key,bad) ++ "\n")
+  check "legacy empty shadowed valid duplicate" (M.member a index && not (M.member a empty))
+  check "all-empty request" . (== request) =<< order (GS.prepareSeriation [row a []]) M.empty
+  check "mixed models must not compare" . (== request) =<< order mixed M.empty
+  check "empty newest seed" . (== [b,c,a]) =<< order empty M.empty
+  forM_ [[],[a,b],[a,a,b],[a,b,outsider],[b,c,a]] $ \bad -> do
+    writeBad bad
+    actual <- order index (M.singleton key bad)
+    check "malformed cache hit survived" (actual == request)
+    disk <- readSeriationCache
+    check "repair lost to existing bad row under lock" (M.lookup key disk == Just request)
+    check "bad row was appended to rather than replaced" . (== 2) . length . lines =<< readFile file
+    check "second read differed" . (== request) =<< order index disk
+  let md = fixture [(T.unpack p,"Title") | p <- request]
+  noSeeds <- GS.sortNewestPrepared M.empty md M.empty (M.toList md)
+  check "a directory without usable seeds tried to sort" (null noSeeds)
 
 -- Vary both settings against a single snapshot. A suppressed fragment still owns its raw ranking.
 testCapacityChanges :: IO ()

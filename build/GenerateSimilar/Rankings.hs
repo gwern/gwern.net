@@ -34,21 +34,28 @@ snapshotPath = C.cacheDirectory </> "rankings.bin"
 -- but its target keys are still the only record of which fragments on disk are ours to retire. (They used to be dropped
 -- too: a target removed in the same refresh as a change of k kept its fragment forever.)
 -- Nothing is inferred from a file which does not decode, or which is in another format.
--- Also returned: whether the file on disk was discarded. It must then be replaced by this refresh's snapshot even if that
--- one is empty, or its owners would be retired again by every later refresh: deleting whatever had since been put at
--- their paths by another owner. (The new snapshot was only written if it differed from the *substituted* empty one, so
--- a change of k together with the removal of every target left the obsolete snapshot in place.)
-readSnapshot :: Int -> IO (RankingSnapshot, [Path], Bool)
+-- Even an empty rebuild must replace the old file, or a later run
+-- could retire the same owners twice.
+data SnapshotRead = Missing | Reusable RankingSnapshot | Rebuild [Path]
+
+data Decision = Publish | Suppress deriving (Eq)
+
+decodeDecision :: T.Text -> T.Text -> Maybe Decision
+decodeDecision inputs stamp = case T.unsnoc stamp of
+  Just (prefix,'+') | prefix == inputs -> Just Publish
+  Just (prefix,'-') | prefix == inputs -> Just Suppress
+  _ -> Nothing
+
+readSnapshot :: Int -> IO SnapshotRead
 readSnapshot bestN = do
   exists <- doesFileExist snapshotPath
-  if not exists then return (empty, [], False) else do
+  if not exists then return Missing else do
     parsed <- DB.decodeFileOrFail snapshotPath
     case parsed of
       Right snapshot@(v,k,_,rows) | v == snapshotFormat ->
-        if k == bestN then return (snapshot, [], False)
-        else printGreen "Rebuilding similarity snapshot for a new number of neighbors." >> return (empty, M.keys rows, True)
-      _ -> printGreen "Rebuilding incompatible similarity snapshot." >> return (empty, [], True)
- where empty = (snapshotFormat, bestN, M.empty, M.empty)
+        if k == bestN then return (Reusable snapshot)
+        else printGreen "Rebuilding similarity snapshot for a new number of neighbors." >> return (Rebuild (M.keys rows))
+      _ -> printGreen "Rebuilding incompatible similarity snapshot." >> return (Rebuild [])
 
 -- 2: paths, stamps & the hashed metadata item are `Text` (#24); a format-1 snapshot is rebuilt from scratch.
 snapshotFormat :: Int
@@ -63,7 +70,13 @@ refreshRankingsWith :: RankingLimits -> Bool -> Metadata -> Backlinks -> GS.Embe
 refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.maxDistance `seq` do
   let bestN = neighborInt limits
       k = neighborCount limits
-  (snapshot@(_,_,old,oldRows), formerOwners, discarded) <- readSnapshot bestN
+  previous <- readSnapshot bestN
+  let (_,_,old,oldRows) = case previous of
+        Reusable snapshot -> snapshot
+        _ -> (snapshotFormat, bestN, M.empty, M.empty)
+      formerOwners = case previous of
+        Rebuild owners -> owners
+        _ -> []
   let dirtyFile = snapshotPath ++ ".pending"
       protectedFile = snapshotPath ++ ".protected"
   interrupted <- doesFileExist dirtyFile
@@ -117,11 +130,11 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
         -- The minimum is an input of the decision: without it, a change of that setting left every cached decision stale.
         inputs = GS.sha256 (minimumInt limits, CM.currentYear, p, M.lookup p md,
                   [(h, M.lookup h current, title h, linked p h) | h <- candidates])
-        decided = case snd <$> prev of
-          Just s | not full, T.dropEnd 1 s == inputs -> Just (T.takeEnd 1 s == T.singleton '+')
-          _ -> Nothing
-        renderable = fromMaybe (GS.similarFragmentWorthWritingWith (minimumCount limits) md (linked p) p candidates) decided
-        stamp = inputs <> T.singleton (if renderable then '+' else '-')
+        cached = if full then Nothing else prev >>= decodeDecision inputs . snd
+        decide = if GS.similarFragmentWorthWritingWith (minimumCount limits) md (linked p) p candidates
+                 then Publish else Suppress
+        renderable = fromMaybe decide cached == Publish
+        stamp = T.snoc inputs (if renderable then '+' else '-')
         file = outputPath p
     exists <- doesFileExist file
     when (full || (snd <$> prev) /= Just stamp || exists /= renderable) $
@@ -135,7 +148,11 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
   let obsolete = S.unions (map aliases known) `S.difference` S.union currentFiles protected
   mapM_ removeExisting obsolete
   let next = (snapshotFormat, bestN, current, M.fromList rows)
-  when (discarded || next /= snapshot) $ writeAtomic snapshotPath next
+      shouldWrite = case previous of
+        Reusable snapshot -> next /= snapshot
+        Rebuild _ -> True
+        Missing -> not (M.null current && null rows)
+  when shouldWrite $ writeAtomic snapshotPath next
   removeFile dirtyFile
 
 writeAtomic :: DB.Binary a => FilePath -> a -> IO ()
