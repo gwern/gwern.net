@@ -20,7 +20,8 @@ import Text.Pandoc.Shared (stringify)
 
 import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
-import LinkBacklink (countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
+import Boundary (unEscapeT)
+import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, getBackLinkCheck, countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, localSizeFile, titleHasTeX)
 import Percentile (mkPercentile, percentileValue)
 import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers)
@@ -196,6 +197,25 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "missing recommendation file" 0 =<< getSimilarLinkCount target
   writeFragment getBackLink "<a class='backlink-not'>[backlink context]</a><a class='backlink-not'>other</a>"
   writeFragment getSimilarLink (fragment 6)
+  forM_ ["/a#section","/doc/café.pdf#page=7","/a,b?x=1&y=2","/a%20b"] $ \u ->
+    forM_ [getBackLink,getSimilarLink] $ \locate -> do
+      let (path,href) = locate u
+      equal "href decodes to the disk filename" (T.pack ('/':path)) (unEscapeT href) -- OK: a file name
+  equal "essay anchors share a backlink" (getBackLink "/a") (getBackLink "/a#section")
+  forM_ [239..249] $ \n -> do
+    let u = "/" <> T.replicate n "x" <> "é"
+        (file,href) = getBackLink u
+    equal "truncation also applies to href" (T.pack ('/':file)) (unEscapeT href) -- OK: a file name
+  let long = "/" <> T.replicate 260 "x"
+  case fragmentFiles Backlink long of
+    [current,old] -> do
+      TIO.writeFile (wiki </> old) "[backlink context]"
+      legacy <- getBackLinkCheck long
+      equal "old name remains readable" (Just old) (fragmentFile <$> legacy)
+      equal "legacy href points to legacy file" (Just (T.pack ('/':old))) (unEscapeT . fragmentHref <$> legacy) -- OK: a file name
+      TIO.writeFile (wiki </> current) ""
+      equal "prefer current spelling" 0 =<< getBackLinkCount long
+    _ -> fail "lost historical backlink spelling"
   bl <- getBackLinkCount target
   sl <- getSimilarLinkCount target
   equal "markers and recommendation anchors only" (1,6) (bl,sl)

@@ -118,7 +118,7 @@ test = do
         "Bowen Baker, Ingmar Kanitscheider, Todor Markov, Yi Wu, Glenn Powell, Bob McGrew, Igor Mordatch"
         "2019-09-17" [("id","baker-et-al-2019-1")] [tag]
       bakerMetadata = M.fromList [(base,empty),(full,baker)]
-  tagged <- Directory.listTagged (const $ pure ("","")) False bakerMetadata ("doc/" <> tag)
+  tagged <- Directory.listTagged (const $ pure Nothing) False bakerMetadata ("doc/" <> tag)
   assert "actual fallback lookup reproduces two entries for the same resolved URL"
     (map (\(url,_,_) -> url) tagged == [full,full])
   let unique = uniqueDirectoryEntries tagged

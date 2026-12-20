@@ -17,6 +17,7 @@ is also a convenient way to get a list of all URLs. -}
 
 {-# LANGUAGE OverloadedStrings #-}
 module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
+                    FragmentKind(..), Fragment, fragmentFile, fragmentHref, fragmentFiles, fragmentFor,
                     getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
@@ -89,56 +90,74 @@ writeBacklinksDB bldb = do
     if exists then copyPermissions path tmp else setFileMode tmp 0o644
     renameFile tmp path
 
--- return the raw FilePath of an x-link, and also the URL-encoded version safe to substitute into HTML:
-getXLink :: String -> Path -> (FilePath, -- raw on-disk relative link like 'metatata/.../foo.html'
-                                   Path)     -- URL-encoded absolute like '/metadata'.../%...foo.html': a URL, for a `href` (computed only if asked for)
-getXLink linkType "" = error $ "LinkBacklink.getXLink: called on empty URL/path; this should never happen; `linkType` was: " ++ show linkType
-getXLink linkType u = let p' = T.unpack $ (if isPagePath u && linkType == "backlink" then T.takeWhile (/='#') else id) u -- OK: a file name
-                          -- p' = (if head p == '/' then takeWhile (/='#') else id) p
-                          -- p' = p
-                          linkType' = "/metadata/annotation/" ++ linkType
-                          linkBase = if linkType=="" then linkType' else linkType'++"/"
-                          linkRaw = linkBase ++ take 246 (urlEncode p') ++ ".html"
-                          -- create the doubly-URL-escaped version which decodes to the singly-escaped on-disk version (eg. `/metadata/annotation/$LINKTYPE/%252Fdocs%252Frl%252Findex.html` is how it should be in the final HTML href, but on disk it's only `metadata/annotation/$LINKTYPE/%2Fdocs%2Frl%2Findex.html`)
-                          -- NOTE: we append '.html' to remove the ambiguity over whether `/metadata/annotation/%2Ffoo.pdf` is a PDF file, or a HTML snippet about a PDF file. This ensures that the MIME type is set to HTML etc. We could probably get away without it and ignore MIME types but meh.
-                          link' = linkBase ++ urlEncode (concatMap (\t -> if t `elem` ['/', ':', '=', '?', '%', '&', '#', '(', ')', '+'] then urlEncode [t] else [t]) (p'++".html"))
-                      in (tail linkRaw, T.pack link') -- OK: the URL is assembled by `urlEncode` (a `String` function); converted here, once, at construction
-getXLinkExists :: String -> Path -> IO (FilePath,Path)
-getXLinkExists linkType "" = error $ "LinkBacklink.getXLinkExists: called on empty URL/path; this should never happen; `linkType` was: " ++ show linkType
-getXLinkExists linkType p  = do C.cd
-                                let x@(linkRaw,_) = getXLink linkType p
-                                linkExists <- doesFileExist linkRaw
-                                if not linkExists then return ("","")
-                                  else return x
+data FragmentKind = Annotation | Backlink | Bibliography | Similar deriving (Eq, Show)
+-- The basename is already escaped on disk, including any truncated escape.
+-- Encode that exact string once more for the browser.
+data Fragment = Fragment FilePath FilePath deriving (Eq, Show)
 
--- convert a URL to the local path of its annotation (which may not exist because it hasn't been written yet so no need to do IO to check disk), eg. 'https://www.biology.ualberta.ca/locke.hp/dougandbill.htm' → 'metadata/annotation/https%3A%2F%2Fwww2.biology.ualberta.ca%2Flocke.hp%2Fdougandbill.htm.html'
-getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink :: Path -> (FilePath, -- on-disk
-                                                                               Path)     -- URL-escaped
-getAnnotationLink = getXLink ""
-getBackLink       = getXLink "backlink"
-getLinkBibLink    = getXLink "link-bibliography"
-getSimilarLink    = getXLink "similar"
+fragmentFile :: Fragment -> FilePath
+fragmentFile (Fragment dir name) = dir ++ name
 
--- IO versions which check for existence on-disk: `("","")` means False/non-existence
-getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: Path -> IO (FilePath,Path)
-getAnnotationLinkCheck = getXLinkExists ""
-getBackLinkCheck       = getXLinkExists "backlink"
-getLinkBibLinkCheck    = getXLinkExists "link-bibliography"
-getSimilarLinkCheck    = getXLinkExists "similar"
+fragmentHref :: Fragment -> Path
+fragmentHref (Fragment dir name) = T.pack ('/' : dir ++ urlEncode name) -- OK: a file name → its URL
 
--- avoid use of backlinks/similar-links database for one-off convenience (use the database for global searches, of course) and just quickly grep the on-disk snippet:
-getBackLinkCount :: Path -> IO Natural
-getBackLinkCount "" = return 0
-getBackLinkCount p = do (file,_) <- getBackLinkCheck p
-                        if null file then return 0 else do
-                          fileContents <- TIO.readFile file
-                          return $ fromIntegral $ T.count "[backlink context]" fileContents -- WARNING: cannot count '.backlink-not' because not necessarily 1:1 with the bl count
-getSimilarLinkCount :: Path -> IO Natural
-getSimilarLinkCount "" = return 0
-getSimilarLinkCount p = do (file,_) <- getSimilarLinkCheck p
-                           if null file then return 0 else do
-                             fileContents <- TIO.readFile file
-                             return $ countSimilarLinks fileContents
+fragmentFor :: FragmentKind -> Path -> Fragment
+fragmentFor kind = fst . destinations kind
+
+-- Pre-migration writers truncated the whole path, sometimes losing .html.
+-- Keep the alias for reads, ownership checks and retirement.
+destinations :: FragmentKind -> Path -> (Fragment, [Fragment])
+destinations _ "" = error "Empty fragment target"
+destinations kind target = (current, [old | kind == Backlink || kind == Similar, old /= current])
+  where
+    dir = "metadata/annotation/" ++ case kind of
+      Annotation -> ""
+      Backlink -> "backlink/"
+      Bibliography -> "link-bibliography/"
+      Similar -> "similar/"
+    key = if kind == Backlink && isPagePath target then T.takeWhile (/='#') target else target
+    encoded = urlEncode (T.unpack key) -- OK: a file name
+    current = Fragment dir (take 246 encoded ++ ".html")
+    old = Fragment dir (take (274 - length dir) (encoded ++ ".html"))
+
+fragmentFiles :: FragmentKind -> Path -> [FilePath]
+fragmentFiles kind target = let (current, old) = destinations kind target in map fragmentFile (current:old)
+
+getXLink :: FragmentKind -> Path -> (FilePath, Path)
+getXLink kind target = let f = fragmentFor kind target in (fragmentFile f, fragmentHref f)
+
+getXLinkExists :: FragmentKind -> Path -> IO (Maybe Fragment)
+getXLinkExists kind target = do
+  C.cd
+  let (current, old) = destinations kind target
+  firstExisting (current:old)
+  where
+    firstExisting [] = pure Nothing
+    firstExisting (f:fs) = do
+      exists <- doesFileExist (fragmentFile f)
+      if exists then pure (Just f) else firstExisting fs
+
+getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink :: Path -> (FilePath, Path)
+getAnnotationLink = getXLink Annotation
+getBackLink       = getXLink Backlink
+getLinkBibLink    = getXLink Bibliography
+getSimilarLink    = getXLink Similar
+
+getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: Path -> IO (Maybe Fragment)
+getAnnotationLinkCheck = getXLinkExists Annotation
+getBackLinkCheck       = getXLinkExists Backlink
+getLinkBibLinkCheck    = getXLinkExists Bibliography
+getSimilarLinkCheck    = getXLinkExists Similar
+
+getBackLinkCount, getSimilarLinkCount :: Path -> IO Natural
+getBackLinkCount = countFragment Backlink (fromIntegral . T.count "[backlink context]")
+getSimilarLinkCount = countFragment Similar countSimilarLinks
+
+countFragment :: FragmentKind -> (T.Text -> Natural) -> Path -> IO Natural
+countFragment _ _ "" = pure 0
+countFragment kind count p = do
+  found <- getXLinkExists kind p
+  maybe (pure 0) (fmap count . TIO.readFile . fragmentFile) found
 
 -- The recommendations in a similar-links fragment: the `<a>`s whose classes include `link-annotated`, `id-not` & `backlink-not`
 -- (so not the heading or the search-engine links). By class *token*: matching the 1 exact serialization

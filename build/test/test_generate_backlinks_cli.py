@@ -39,7 +39,7 @@ class BacklinksTest(unittest.TestCase):
         return {target: dict(groups) for target, groups in ast.literal_eval(self.db.read_text())}
 
     def html(self, key):
-        return self.meta / 'annotation' / 'backlink' / (quote(key, safe='') + '.html')
+        return self.meta / 'annotation' / 'backlink' / (quote(key, safe='')[:246] + '.html')
 
     def assert_rejected_without_writes(self, files, *diagnostics):
         def snapshot():
@@ -221,7 +221,7 @@ class BacklinksTest(unittest.TestCase):
                     self.meta / 'annotation/backlink' / (encoded[:246] + '.html')}
 
         protected = names(first) | names(second)
-        writer = self.root / ('metadata/annotation/backlink/' + quote(first, safe='') + '.html')[:274]
+        writer = self.html(first)
         self.assertTrue(writer.is_file())
         for path in protected:
             path.write_text('ambiguous fragment: ' + path.name)
@@ -248,6 +248,23 @@ class BacklinksTest(unittest.TestCase):
         self.assertEqual({path: path.read_bytes() for path in protected}, remaining)
         self.run_build([], full=True)
         self.assertEqual({path: path.read_bytes() for path in protected}, remaining)
+
+    def test_long_backlink_retirement(self):
+        source = self.root / 'a.md'
+        key = 'https://example.org/' + 'z' * 260
+        source.write_text('[one](' + key + ')')
+        self.run_build(['a.md'], full=True)
+        current = self.html(key)
+        old = self.root / ('metadata/annotation/backlink/' + quote(key, safe='') + '.html')[:274]
+        self.assertTrue(current.is_file())
+        self.assertFalse(old.exists())
+        current.rename(old)
+        self.run_build(['a.md'])
+        self.assertTrue(current.is_file())
+        source.write_text('none')
+        self.run_build(['a.md'])
+        self.assertFalse(current.exists())
+        self.assertFalse(old.exists())
 
     def test_retry_after_partial_render(self):
         (self.root / 'a.md').write_text('[one](/aa) [two](/zz)')

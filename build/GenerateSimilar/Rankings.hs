@@ -14,9 +14,9 @@ import qualified Config.Misc as CM (currentYear)
 import qualified Config.GenerateSimilar as C
 import qualified GenerateSimilar as GS
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, neighborCount, neighborInt)
-import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
+import LinkBacklink (FragmentKind(Similar), fragmentFiles, Backlinks, forwardCallerKeys, getSimilarLink)
 import LinkMetadataTypes (Metadata, Path)
-import Utils (urlEncodeT, tshow, printGreen, printRed)
+import Utils (tshow, printGreen, printRed)
 
 -- A snapshot describes both the corpus used to rank and the last successful
 -- rendering of each target. Bump the format on changes to ranking/rendering
@@ -91,8 +91,7 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
       outputPath = fst . getSimilarLink
       -- Old writers truncated after appending .html. Both spellings can share
       -- an existing file with another owner, even across the two schemes.
-      legacy p = T.unpack (T.take 274 ("metadata/annotation/similar/" <> urlEncodeT p <> ".html")) -- OK: a file name
-      aliases p = S.fromList [outputPath p, legacy p]
+      aliases = S.fromList . fragmentFiles Similar
       claims = M.fromListWith S.union
         [(file, S.singleton p) | p <- targets, file <- S.toList (aliases p)]
       collisions = M.filter ((> 1) . S.size) claims

@@ -9,7 +9,7 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool),
                     runPure, writeHtml5String,
                     Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
 import Text.Pandoc.Walk (walk)
-import qualified Data.Text as T (take, break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
+import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
 import Data.List (find, isSuffixOf, sort)
 import Data.Maybe (catMaybes, fromMaybe, listToMaybe, mapMaybe)
@@ -31,10 +31,10 @@ import qualified Control.Monad.Parallel as Par (mapM)
 -- import Columns as C (listLength)
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
 import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute)
-import LinkBacklink (mergeBacklinkRows, getBackLink, readBacklinksDB, writeBacklinksDB)
+import LinkBacklink (FragmentKind(Backlink), fragmentFiles, mergeBacklinkRows, getBackLink, readBacklinksDB, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
-import Utils (escapeBareAmpersands, urlEncodeT, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
+import Utils (escapeBareAmpersands, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
@@ -196,22 +196,14 @@ generate full = do
         pure $ Just (f, edges)
       else pure Nothing
 
--- FIXME: for very long URLs, the name written here is not the name which is read. We append '.html' & *then* truncate the whole path to 274 characters,
--- which can cut off some or all of the '.html'; `LinkBacklink.getXLink` truncates the encoded URL to 246 characters & *then* appends '.html'.
--- So `getBackLinkCheck` never finds those fragments, and the page silently has no backlinks. (Symptom: files in `metadata/annotation/backlink/` named '*.htm', '*.h', or without any extension.)
--- A fix must change, together: `writeOutCallers` (below), `backlinkNames`, the expected names in `test/test_generate_backlinks_cli.py`,
--- and the `href` in `getXLink` (which is not truncated at all, and so would 404 once the fragment is found); then delete the old misnamed files.
 backlinkNames :: T.Text -> [FilePath]
-backlinkNames key =
-  [ fst $ getBackLink key
-  , T.unpack $ T.take 274 $ "metadata/annotation/backlink/" <> urlEncodeT key <> ".html" -- OK: a file name
-  ]
+backlinkNames = fragmentFiles Backlink
 
 writeOutCallers :: Metadata -> T.Text -> [(T.Text, [T.Text])] -> IO ()
 writeOutCallers _      _               [] = return ()
 writeOutCallers _      ""     callerPairs = error $ "generateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
 writeOutCallers md target callerPairs
-                                  = do let f = T.unpack $ T.take 274 $ "metadata/annotation/backlink/" <> urlEncodeT target <> ".html" -- OK: a file name
+                                  = do let f = fst (getBackLink target)
                                        -- guess at the anchor ID in the calling page, so the cross-page popup will pop up at the calling site,
                                        -- rather than merely popping up the entire page (and who knows *where* in it the reverse citation is).
                                        -- (NOTE: This will fail if the default generated link ID has been overridden to disambiguate, unfortunately, and

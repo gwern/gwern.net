@@ -35,7 +35,7 @@ import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, 
 import LinkMetadata as LM (readLinkMetadataSlow, generateAnnotationTransclusionBlock, hasAnnotation, annotateLink, lookupFallback, sortItemPathDateCreated, sortItemDateModified, sortByDateModified, sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
-import LinkBacklink (getLinkBibLinkCheck)
+import LinkBacklink (Fragment, fragmentHref, getLinkBibLinkCheck)
 import Query (AnnotationLink(..), extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
@@ -102,11 +102,11 @@ generateDirectory :: Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.Li
 generateDirectory = generateDirectoryWith getLinkBibLinkCheck
 
 -- Inject the bibliography lookup so fixtures can run outside the site's ~/wiki root.
-generateDirectoryWith :: (Path -> IO (FilePath, Path)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [T.Text] -> T.Text -> IO ()
+generateDirectoryWith :: (Path -> IO (Maybe Fragment)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [T.Text] -> T.Text -> IO ()
 generateDirectoryWith lookupBib newestp am md ldb sortDB edb =
   generateDirectoryIndexed lookupBib newestp am md ldb sortDB (GS.prepareSeriation edb)
 
-generateDirectoryIndexed :: (Path -> IO (FilePath, Path)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> [T.Text] -> T.Text -> IO ()
+generateDirectoryIndexed :: (Path -> IO (Maybe Fragment)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> [T.Text] -> T.Text -> IO ()
 generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir'' = do
 
   -- remove the tag for *this* directory; it is redundant to display 'cat/psychology/drug/catnip' on every doc/link inside '/doc/cat/psychology/drug/catnip/index.md', after all.
@@ -331,13 +331,13 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
         directoryType :: T.Text
         directoryType = if "doc/" `T.isPrefixOf` current then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.
 
-listFiles :: (Path -> IO (FilePath, Path)) -> Metadata -> [T.Text] -> IO [(Path,MetadataItem,Path)]
+listFiles :: (Path -> IO (Maybe Fragment)) -> Metadata -> [T.Text] -> IO [(Path,MetadataItem,Path)]
 listFiles linkBibLookup m direntries' = do
                    files <- filterM (doesFileExistT . T.tail) direntries'
                    let files'          = (sort . filter (\f -> not $ anySuffixT f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (\f -> fromMaybe f (T.stripSuffix ".md" f)) . filter (not . T.elem '#')) files
                    let fileAnnotationsMi = map (lookupFallback m) files'
                    -- NOTE: files may be annotated only under a hash, eg. '/doc/ai/scaling/hardware/2021-norrie.pdf#google'; so we can't look for their backlinks/similar-links under '/doc/ai/scaling/hardware/2021-norrie.pdf', but we ask 'lookupFallback' for the best reference; 'lookupFallback' will tell us that '/doc/ai/scaling/hardware/2021-norrie.pdf' → `('/doc/ai/scaling/hardware/2021-norrie.pdf#google',_)`. This is also true of PDF page-anchors.
-                   linkbiblios  <- mapM (fmap snd . linkBibLookup . fst) fileAnnotationsMi
+                   linkbiblios  <- mapM (fmap (maybe "" fragmentHref) . linkBibLookup . fst) fileAnnotationsMi
 
                    return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
 
@@ -346,14 +346,14 @@ listFiles linkBibLookup m direntries' = do
 -- tags are only in "doc/*", so "haskell/" etc. is out. Tags drop the doc/ prefix, and we want to avoid
 -- the actual files inside the current directory, because they'll be covered by the `listFiles` version, of course.
 -- Only immediate files are covered there; sibling prefixes and explicitly tagged descendants must remain.
-listTagged :: (Path -> IO (FilePath, Path)) -> Bool -> Metadata -> T.Text -> IO [(Path,MetadataItem,Path)]
+listTagged :: (Path -> IO (Maybe Fragment)) -> Bool -> Metadata -> T.Text -> IO [(Path,MetadataItem,Path)]
 listTagged linkBibLookup newestp m dir = if not ("doc/" `T.isPrefixOf` dir) then return [] else
                    let dirTag = delete "doc/" dir
                        ownDirectory = "/" <> dir in
                      -- (the tag is tested first: nearly every record fails it, and so never has its key unpacked & split into a directory)
                      let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (T.takeWhile (/='#') u) /= ownDirectory) m in -- O(n) OK: 1 item's tags
                        do let files = nubOrd $ map truncateAnchors $ M.keys tagged
-                          linkbiblios  <- mapM (fmap snd . linkBibLookup) files
+                          linkbiblios  <- mapM (fmap (maybe "" fragmentHref) . linkBibLookup) files
                           let fileAnnotationsMi = map (lookupFallback m) files
                           return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
   where
