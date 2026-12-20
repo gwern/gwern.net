@@ -172,6 +172,7 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "Yutaka Saito" -- the e-learning researcher (Tsukuba); WP redirects to the game designer Yoot Saito, & the ORCID mixes in an endoscopist's papers
                     , "Matthew Thomas" -- Verisign (Tor/DNS leakage); WP is a disambiguation page & no ORCID/homepage
                     , "William Clarkson" -- a 2013 Tufts student paper; WP is a navy commander
+                    , "Daniel Freeman" -- Ambiguous between the Oxford psychologist and C. Daniel Freeman (AI). The plain Wikipedia title is a US homesteader.
                     , "Andrew Freeman" -- an Australian ecologist (feral-cat lures); WP is an electrical engineer (inventor), & the ORCID is empty
                     , "Inc.", "Inc" -- a company suffix split off (WP 'Inc.' is the generic article)
                     , "Jr.", "Jr", "JR", "Junior" -- a name suffix split off (WP 'JR' is a disambiguation page)
@@ -2703,6 +2704,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Petra Buzkova", "https://orcid.org/0000-0001-8299-4974") -- UW biostatistician
     , ("Ran Tao", "https://orcid.org/0000-0002-1106-2923") -- Vanderbilt statistical geneticist (all corpus uses are PAGE-consortium genetics)
     , ("Maria Andersson", "https://orcid.org/0000-0003-4859-1383") -- iodine/thyroid nutrition researcher (Zimmermann group); WP is a disambiguation page
+    , ("David Benton", "https://www.swansea.ac.uk/staff/d.benton/") -- Swansea psychologist (creatine and cognition). Wikipedia’s David Charles Benton works in nursing regulation.
     , ("Colin P. Clarke", "https://en.wikipedia.org/wiki/Colin_P._Clarke")
     , ("Christopher Paul", "https://en.wikipedia.org/wiki/Christopher_Paul")
     , ("Steven N. Durlauf", "https://en.wikipedia.org/wiki/Steven_Durlauf")
@@ -5767,6 +5769,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Yang Liu#Tsinghua", "https://nlp.csai.tsinghua.edu.cn/~ly/")
     , ("Xin Wang#Berkeley", "https://xinw.ai/")
     , ("Xin Wang#NII", "https://tonywangx.github.io/")
+    , ("Daniel Freeman#psychology", "https://en.wikipedia.org/wiki/Daniel_Freeman_(psychologist)")
     , ("Michael Lynch#geneticist", "https://en.wikipedia.org/wiki/Michael_Lynch_(geneticist)")
     , ("Michael Lynch#software", "https://mtlynch.io/")
     , ("Hang Zhou#Yale", "https://medicine.yale.edu/profile/hang-zhou/")
@@ -6326,7 +6329,7 @@ authorWpLinkDB = setLike
     ,"Dana H. Ballard", "Dana Klisanin", "Dana Scott", "Daniel A. Geller"
     ,"Daniel A. Spielman", "Daniel Bates"
     ,"Daniel Daneshvar", "Daniel Dennett", "Daniel E. Ho"
-    ,"Daniel Eriksson", "Daniel Freeman", "Daniel Fried", "Daniel G. Goldstein"
+    ,"Daniel Eriksson", "Daniel Fried", "Daniel G. Goldstein"
     ,"Daniel Geschwind", "Daniel Gianola", "Daniel H. Geschwind", "Daniel Hoffman", "Daniel Hsu"
     ,"Daniel I. Rees", "Daniel J. Bauer", "Daniel J. Bernstein", "Daniel J. Carroll", "Daniel J. Drucker"
     ,"Daniel J. Kleitman", "Daniel J. Rader", "Daniel Kahneman", "Daniel Kish"
