@@ -51,6 +51,10 @@ wrap () {
     local _wrap_output _wrap_status=0
 
     _wrap_output=$("$1" 2>&1) || _wrap_status=$?
+    # GNU parallel's warnings about a loaded machine are not findings ('Starting 11 processes took > 2 sec.'):
+    if [[ $_wrap_output == *"parallel: Warning: "* ]]; then
+        _wrap_output=$(printf '%s\n' "$_wrap_output" | grep -v -e '^parallel: Warning: Starting [0-9]* processes took' -e '^parallel: Warning: Consider adjusting -j') || true
+    fi
     # Optional Bash callback for checks with meaningful exit codes. Keep wrap
     # advisory and pass the captured output without re-running the command.
     if [[ ${3:-} == --report ]]; then "${@:4}" "$_wrap_status" "$_wrap_output"; fi

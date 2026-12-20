@@ -232,6 +232,8 @@ else
                     ## `--repair`: if (and only if) the snapshot fails the checks as saved, retry on a copy with its scripts removed, and keep that if it passes.
                     mkdir "./doc/www/$DOMAIN/" &> /dev/null || true # assume that ./doc/www/ exists; if it doesn't we may be in the wrong place.
                     STAGED="./doc/www/$DOMAIN/.$HASH.unchecked.html"
+                    ## however this attempt ends (rejected, killed by `timeout`, or Ctrl-C), leave neither the staged file nor an empty domain directory:
+                    trap 'rm -f "$STAGED"; rmdir --ignore-fail-on-non-empty "./doc/www/$DOMAIN/" 2> /dev/null' EXIT
                     mv "$TARGET" "$STAGED"
                     if SNAPSHOT_PROBLEMS=$(./static/build/linkArchiveCheck.py --repair --probe --vision --url "$URL" "$STAGED" 2>&1); then
                         mv "$STAGED" "./doc/www/$DOMAIN/$HASH.html"
@@ -252,7 +254,6 @@ else
                         fi
                     else
                         rm "$STAGED"
-                        rmdir --ignore-fail-on-non-empty "./doc/www/$DOMAIN/" # if it was this domain's first snapshot
                         echo "Unsuccessful: $URL $HASH (bad snapshot: $SNAPSHOT_PROBLEMS)" 1>&2
                         exit 5
                     fi
