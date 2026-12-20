@@ -4,7 +4,7 @@
 The full `checkMetadata` takes ~20 minutes & a site build longer, so a GTX file broken by a hand edit, a `gwsed` or an
 external script (eg. an explicit `id` key containing a '/', which `isValidID` rejects) was only discovered when the build
 died. This only parses the 4 databases with the real `GTX` reader, forcing every record (which runs the format checks:
-record structure, key-value syntax, valid IDs), plus a few cheap per-record checks (DOIs; a `created` which is not a date,
+record structure, checked misc entries including IDs and DOIs), plus a few cheap per-record checks (a `created` which is not a date,
 the sign of a record whose lines were shifted by a line break inside a field), so it
 takes seconds. Errors exit non-zero; suspicious-but-legal fields (authors which look mangled, or are a date or PDF software) are printed as warnings.
 
@@ -14,16 +14,15 @@ module Main where
 import Control.DeepSeq (force)
 import Control.Exception (ErrorCall (..), evaluate, try)
 import Control.Monad (forM, unless)
-import qualified Data.Text as T (Text, isPrefixOf, null, pack)
+import qualified Data.Text as T (Text, null, pack)
 import System.Exit (exitFailure)
 
-import qualified Config.LinkMetadata as C (badDOIPrefixes, badDOISubstrings)
 import GTX (readGTX)
 import LinkMetadata (authorLooksDated, authorLooksMangled, authorLooksScraped)
 import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
-import Utils (anyInfixT, kvDOI, printGreen, printRed)
+import Utils (printGreen, printRed)
 import Boundary (fileT)
 
 databases :: [FilePath]
@@ -37,9 +36,8 @@ main = do
     case parsed of
       Left (ErrorCall msg) -> printRed (name <> ": unparseable: ") >> printGreen (T.pack msg) >> return False -- OK: an exception message
       Right ml -> do
-        let badDOIs = [ (u, d) | (u, (_,_,_,_,kvs,_,_)) <- ml, let d = kvDOI kvs, d /= "",
-                        anyInfixT d C.badDOISubstrings || any (`T.isPrefixOf` d) C.badDOIPrefixes ]
-            mangled = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksMangled (cleanAuthors a) ]
+        -- Forcing readGTX also checks every misc field, including DOIs.
+        let mangled = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksMangled (cleanAuthors a) ]
             dated   = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksDated a ]
             scraped = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksScraped (name == "metadata/auto.gtx") u a ]
             -- `created` is machine-filled ISO; anything else means the record's lines have shifted (eg. a line break in a title
@@ -48,13 +46,12 @@ main = do
                       | (u, (t,a,d,dc,_,_,_)) <- ml, not (T.null dc || isDate dc) ]
             -- non-ISO publication dates are legal (`readGTXSlow` parses them), but usually also a sign of shifting:
             oddDates = [ (u, d) | (u, (_,_,d,_,_,_,_)) <- ml, not (T.null d || isDate d) ]
-        unless (null badDOIs) $ printRed (name <> ": invalid or placeholder DOIs: ") >> printGreen (showPairs badDOIs)
         unless (null shifted) $ printRed (name <> ": shifted records (`created` is not a date): ") >> printGreen (showPairs shifted)
         unless (null oddDates) $ printRed (name <> ": warning: non-ISO dates: ") >> printGreen (showPairs oddDates)
         unless (null mangled) $ printRed (name <> ": warning: mangled-looking authors: ") >> printGreen (showPairs mangled)
         unless (null dated) $ printRed (name <> ": warning: dates in the author field: ") >> printGreen (showPairs dated)
         unless (null scraped) $ printRed (name <> ": warning: PDF author is the software or account which made the file: ") >> printGreen (showPairs scraped)
-        return (null badDOIs && null shifted)
+        return (null shifted)
   unless (and results) exitFailure
   where showPairs :: [(T.Text, T.Text)] -> T.Text
         showPairs = mconcat . map (\(u, x) -> u <> " : " <> x <> "\n")

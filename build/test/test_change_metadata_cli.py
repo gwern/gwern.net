@@ -49,6 +49,26 @@ class ChangeMetadataTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout)
         return result
 
+    def test_checked_misc_is_atomic_and_repairable(self):
+        self.write('half', entry('/doc/half.jpg', '[("doi","/10.1234/old")]'))
+        original = self.snapshot()
+        for args in [('doi=not/a-doi',), ('doii=10.1234/typo',),
+                     ('--dry-run', 'thumbnail-text=orphan',), ('status=draft',)]:
+            self.run_cli(*args, '/doc/half.jpg', succeeds=False)
+            self.assertEqual(self.snapshot(), original)
+        batch = self.root / 'edits.tsv'
+        batch.write_text('/doc/curated.png\tstatus\tdraft\n/doc/half.jpg\tthumbnail-css\tinvert\n')
+        self.run_cli('--batch', str(batch), succeeds=False)
+        self.assertEqual(self.snapshot(), original)
+        self.assertEqual(list(self.metadata.glob('changeMetadata-backup-*')), [])
+        self.run_cli('doi=10.1234/old', 'thumbnail-text=alt', 'thumbnail=/doc/half.jpg', '/doc/half.jpg')
+        saved = self.read('half')
+        self.assertIn(b'("doi","10.1234/old")', saved)
+        self.run_cli('--delete', 'thumbnail', '/doc/half.jpg', succeeds=False)
+        self.assertEqual(self.read('half'), saved)
+        self.run_cli('--delete', 'doi', '/doc/half.jpg')
+        self.assertNotIn(b'("doi",', self.read('half'))
+
     def test_invalid_id_is_atomic_and_repairable(self):
         original = self.snapshot()
         batch = self.root / 'edits.tsv'
@@ -119,9 +139,9 @@ class ChangeMetadataTest(unittest.TestCase):
                     self.write('full', contents('stable-id'))
                     path = self.metadata / 'full.gtx'
                     path.chmod(0o640)
-                    self.run_cli('a=1', 'b=2', url)
+                    self.run_cli('description=1', 'title=2', url)
                     self.assertEqual(self.read('full'), contents(
-                        '[("id","stable-id"),("b","2"),("a","1")]').encode())
+                        '[("id","stable-id"),("title","2"),("description","1")]').encode())
                     self.assertEqual(path.stat().st_mode & 0o777, 0o640)
 
     def test_unrelated_malformed_records_abort_before_backup(self):

@@ -98,6 +98,7 @@ library
       Config.LinkMetadata
       Config.LinkSuggester
       Config.Metadata.Author
+      Config.Metadata.Misc
       Config.Metadata.Format
       Config.Metadata.Sitewide
       Config.Metadata.Title
@@ -133,6 +134,7 @@ library
       Metadata.Author
       Metadata.Calendar
       Metadata.ID
+      Metadata.Misc
       Metadata.Date
       Metadata.Edit
       Metadata.Stores

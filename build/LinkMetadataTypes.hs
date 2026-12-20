@@ -7,6 +7,7 @@ import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
 import qualified Metadata.Calendar as Calendar (dateYear, optionalDate)
+import qualified Metadata.Misc as Misc (Misc, fromPairs)
 import Percentile (Percentile)
 import Utils (isLocal, anyInfixT, delete, pathExtension)
 
@@ -23,20 +24,28 @@ type Metadata = M.Map Path MetadataItem
 type MetadataItem = (T.Text, T.Text, T.Text, T.Text, [(T.Text,T.Text)], [T.Text], T.Text) -- (Title, Author, Date-Published, Date-Added-Or-Modified, K-Vs, Tags, Abstract)
 -- Named view of the existing seven-field record. Raw dates remain available
 -- to the editor and lint tools even when an old field needs repairing.
-data MetadataFields date = MetadataFields
+data MetadataFields misc date = MetadataFields
   { itemTitle :: T.Text
   , itemAuthor :: T.Text
   , publishedOn :: date
   , addedOrModifiedOn :: date
-  , itemKVs :: [(T.Text,T.Text)]
+  , itemKVs :: misc
   , itemTags :: [T.Text]
   , itemAbstract :: T.Text
   } deriving (Eq, Show, Functor, Foldable, Traversable)
 
-metadataFields :: MetadataItem -> MetadataFields T.Text
+metadataFields :: MetadataItem -> MetadataFields [(T.Text,T.Text)] T.Text
 metadataFields (t,a,p,d,kvs,tags,body) = MetadataFields t a p d kvs tags body
 
-metadataItem :: MetadataFields T.Text -> MetadataItem
+-- The tuple remains the wire/repair view. Writers and typed consumers can
+-- require checked entries independently of the precision of either date.
+checkedMetadataFields :: MetadataItem -> Either T.Text (MetadataFields Misc.Misc T.Text)
+checkedMetadataFields item = do
+  let fields = metadataFields item
+  checked <- Misc.fromPairs (itemKVs fields)
+  pure fields { itemKVs = checked }
+
+metadataItem :: MetadataFields [(T.Text,T.Text)] T.Text -> MetadataItem
 metadataItem (MetadataFields t a p d kvs tags body) = (t,a,p,d,kvs,tags,body)
 
 metadataDatesValid :: Integer -> MetadataItem -> Bool

@@ -73,9 +73,9 @@ import GTX (GTXTransaction, runGTXTransaction, readGTXIn, RecordedNegative, appe
 import Metadata.Author (authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
-import qualified Config.Misc as CM (cd, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear, gtxKeyValueKeyNames)
+import qualified Config.Misc as CM (cd, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear)
 import qualified Config.Metadata.Author as CA (authorLinkDB, authorWhitelist)
-import qualified Config.LinkMetadata as C (badDOISubstrings, badDOIPrefixes, badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
+import qualified Config.LinkMetadata as C (badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
 import Boundary (fileT, doesFileExistT, unEscapeT)
 import Metadata.URLCruft (canonicalURL)
 
@@ -368,16 +368,11 @@ readLinkMetadataAndCheck = do
              let finalL = M.toList final
 
              -- CHECK ALL (FULL+HALF+AUTO):
-             let badDoisDash = filter (\(_,(_,_,_,_,kvs,_,_)) -> anyInfixT (kvDOI kvs) C.badDOISubstrings) finalL
-             unless (null badDoisDash) $ error $ "GTXes: Bad DOIs (invalid punctuation in DOI): " ++ show badDoisDash
-             let fakeDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> any (`T.isPrefixOf` kvDOI kvs) C.badDOIPrefixes) finalL
-             unless (null fakeDois) $ error $ "GTXes: Fake DOIs (unregistered placeholder prefix, eg. ACM's '10.5555/', which never resolve; find the real DOI or delete it): " ++ show fakeDois
-             -- about the only requirement for DOIs, aside from being made of graphical Unicode characters (which includes spaces <https://www.compart.com/en/unicode/category/Zs>!), is that they contain one '/':
-             -- <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.3> "The DOI syntax shall be made up of a DOI prefix and a DOI suffix separated by a forward slash. There is no defined limit on the length of the DOI name, or of the DOI prefix or DOI suffix. The DOI name is case-insensitive and can incorporate any printable characters from the legal graphic characters of Unicode." <https://www.doi.org/doi_handbook/2_Numbering.html#2.2.1>
-             -- Thus far, I have not run into any real DOIs which omit numbers, so we'll include that as a check for accidental tags inserted into the DOI field.
-             -- One of the most common errors with DOIs is swapping them for another metadata field like date or tag, so we can check for those. (DOIs may be confused with authors but authors never have a '/' in them and so checking for those handles that case.)
-             let badDois = filter (\(_,(_,_,_,_,kvs,_,_)) -> let doi = kvDOI kvs in if doi == "" then False else doi `Set.member` tagsAllC || T.head doi `elem` ['a'..'z'] || T.all (/='/') doi || not (T.any (`elem` ("0123456789" :: String)) doi) || "https" `T.isPrefixOf` doi || isDate doi) finalL -- O(n) OK: 10-character literal
-             unless (null badDois) $ error $ "GTXes: Invalid DOI (missing mandatory forward slash or a number): " ++ show badDois
+             -- Metadata.Misc checks DOI syntax and placeholders on every
+             -- record, even shadowed ones. Only tag collisions need the corpus.
+             let tagDOIs = [(u,d) | (u,(_,_,_,_,kvs,_,_)) <- finalL,
+                              let d = kvDOI kvs, d /= "", d `Set.member` tagsAllC]
+             unless (null tagDOIs) $ error $ "GTXes: tag used as DOI: " ++ show tagDOIs
 
              -- NOTE: titles can validly begin/end with a forward-slash if they are, say, a subreddit. Titles also often end in colons for Twitter, where it is about an implied attached screenshot or image or retweet. And '+' ends a number of technology-related titles ('Google+', 'DC++', 'C++').
              let badTitles = filter (\(_,(t,_,_,_,_,_,_)) -> t /= "" && (T.last t `elem` C.badTitleTrailingChars || T.head t `elem` C.badTitleLeadingChars)) finalL
@@ -385,9 +380,6 @@ readLinkMetadataAndCheck = do
              -- Titles are plain text/HTML, never TeX: math must already have been converted to Unicode/HTML (as `latex2unicode.py` does for Arxiv titles).
              let texTitles = filter (\(_,(t,_,_,_,_,_,_)) -> titleHasTeX t) finalL
              unless (null texTitles) $ error $ "GTXes: Link Annotation Error: TeX math in a title; convert it to Unicode/HTML (cf. `latex2unicode.py`): " ++ show texTitles
-
-             let badKVs = filter (\(_,(_,_,_,_,kvs,_,_)) -> any (\(k,v) -> k `notElem` CM.gtxKeyValueKeyNames || k == "" || v == "") kvs) finalL
-             unless (null badKVs) $ error $ "GTX: bad key-values in annotations, with unknown keys (not in the whitelist `Config.Misc.gtxKeyValueKeyNames`), or null keys/values: " ++ show badKVs
 
              let urlsFinal = M.keys final
              let brokenUrlsFinal = filter (\u -> T.null u ||

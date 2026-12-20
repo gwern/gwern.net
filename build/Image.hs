@@ -30,7 +30,8 @@ import Data.FileStore.Utils (runShellCommand)
 import Text.Pandoc (Inline(Image, Link))
 
 import Image.Dimensions (Dimensions, mkDimensions, pixelHeight, pixelWidth)
-import LinkMetadataTypes (Metadata)
+import LinkMetadataTypes (Metadata, checkedMetadataFields, itemKVs)
+import qualified Metadata.Misc as Misc (invertValue)
 import Data.String (IsString)
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
 import Boundary (fileT, percentDecode)
@@ -110,12 +111,11 @@ invertGlobalOverride md path = lookupKeys $ imageInversionPaths path
     lookupKeys [] = Nothing
     lookupKeys (key:keys) = case M.lookup key md of
       Nothing -> lookupKeys keys
-      Just (_,_,_,_,kvs,_,_) -> case lookup "invert" kvs of
-        Nothing -> lookupKeys keys
-        Just value -> case T.map toLower value of
-          "true" -> Just True
-          "false" -> Just False
-          _ -> error $ "Image.invertGlobalOverride: expected invert=True/False for " ++ show key ++ "; got " ++ show value
+      Just item -> case checkedMetadataFields item of
+        Left message -> error $ "Image.invertGlobalOverride: " ++ show key ++ ": " ++ show message
+        Right fields -> case Misc.invertValue (itemKVs fields) of
+          Nothing -> lookupKeys keys
+          Just b -> Just b
 
 canonicalImagePath :: T.Text -> T.Text
 canonicalImagePath path =

@@ -1,12 +1,37 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Check and repair annotation HTML before Pandoc consumes it.
-module Metadata.HTMLStructure (closeFigureCaptions, invalidURL, invalidURLAttributes) where
+module Metadata.HTMLStructure (closeFigureCaptions, invalidURL, invalidURLAttributes, isHTMLVoidTag, balancedHTMLFragment) where
 
 import Data.Char (toLower)
 import qualified Data.Text as T (isInfixOf, map, pack, take, toLower, unpack, Text)
 import Text.HTML.TagSoup (Tag(..), ParseOptions(..), parseOptions, parseTags, parseTagsOptions)
 import Metadata.URLKey (invalidURL)
-import Utils (isHTMLVoidTag)
+
+-- HTML void elements have no closing tag (including when TagSoup sees XHTML syntax).
+isHTMLVoidTag :: T.Text -> Bool
+isHTMLVoidTag name = T.map toLower name `elem`
+  ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
+
+-- Markdown's HTML extension can split one HTML element across several RawBlock or
+-- RawInline nodes. Reading an opening tag in isolation lets Pandoc close it early:
+-- <figure> becomes an empty Figure, followed later by an orphan </figure>. Preserve
+-- partial fragments so the writer can join them around the intervening AST nodes.
+-- This is deliberately conservative: leave optional-end-tag HTML raw as well.
+balancedHTMLFragment :: T.Text -> Bool
+balancedHTMLFragment = balanced [] . parseTags
+  where
+    balanced [] [] = True
+    balanced _  [] = False
+    balanced stack (TagOpen name _ : tags)
+      | isHTMLVoidTag name || T.take 1 name `elem` ["!", "?"] = balanced stack tags
+      | otherwise = balanced (T.map toLower name : stack) tags
+    -- TagSoup represents XHTML <br> as an open/close pair.
+    balanced stack (TagClose close : tags)
+      | isHTMLVoidTag close = balanced stack tags
+    balanced (name : stack) (TagClose close : tags)
+      | name == T.map toLower close = balanced stack tags
+    balanced _ (TagClose _ : _) = False
+    balanced stack (_ : tags) = balanced stack tags
 
 -- Inspect URL attributes before Pandoc can escape them. An HTML character
 -- reference for whitespace still decodes to whitespace in the URL.

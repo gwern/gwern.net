@@ -31,13 +31,11 @@ A GTX is a newline-delimited format of records delimited by '---\n' separators. 
     For scraped Gwern.net pages, it is instead the page's modification date (falling back to its publication date). Refresh it from the page; do not apply the earliest-addition-date merge rule to it.
     This distinction is intentional: updated essays should appear as recent, while merely rescraping an external annotation should not make it newly added.
     Writers fill a blank value with the annotation-recording date. This field is separate from the work's first public release date in field 4.
-6. a 'naked DOI' or a 'naked ID' or a Haskell key-value dictionary
+6. Miscellaneous metadata
 
-    A line for key-value dictionaries (association-lists), for storing miscellaneous information. The most common case is a DOI global identifier. This line must parse by GHC Haskell as a `[(String, String)]` list. It is written out as a blank line for empty lists `[]`, and as a list with identical pairs removed otherwise. Keys should be unique: conflicting values for the same key require review; removing identical pairs does not resolve such conflicts.
+    The canonical representation is a Haskell association list, eg. `[("doi","10.1234/paper"),("id","smith-2024")]`, or a blank line for no entries. Entries keep their order. Identical pairs collapse to the first occurrence. Conflicting values for one key require repair. See `Metadata.Misc` for the checked vocabulary, HTML, DOI, date, flag and thumbnail rules.
 
-    A naked DOI must be: UTF-8 text, no white-space, must contain one '/' forward slash. It must not start with a LEFT SQUARE BRACKET character (which may be technically allowed by the DOI standard), or it will be misparsed as a K-V. Naked DOIs can be read, but will be written out as a key-value list. Similarly, a naked ID must be a valid text ID which is the only contents of that line. (IDs cannot have '/', while DOIs must have it, and so there is no possible ambiguity about which a line might be if it does not start with '[' & end with ']'.) There can only be 0, 1, or 2 naked values.
-
-    The purpose of this is to allow convenient writing, without having to generate all of the wrapper like `[("doi", "...")]`; it is then converted to the canonical list at some point later to enable easier editing, like inserting an additional entry.
+    For old files, the reader accepts a bare DOI, a bare ID, or one of each separated by whitespace in either order. Normalizing writes and changed misc lines always expand these spellings to key-value lists. The exact editor leaves untouched records byte-for-byte intact.
 
     On Gwern.net, prefer storing a link ID here, preserving other K-Vs, rather than in `Config.LinkID.linkIDOverrides` (which takes precedence if both are set).
     IDs must be unique across metadata URL keys. Prefer stable, lowercase hyphen-separated title/topic/model shorthands, such as `smith-2020-replication`, over arbitrary numbered disambiguations; distinguish separately annotated papers, code, project pages, mirrors, and sections. Reserve a leading underscore for generated hash IDs. See <https://gwern.net/style-guide#link-ids>.
@@ -104,7 +102,7 @@ One alternative I didn’t explore too thoroughly was the idea of writing each a
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 module GTX
   ( readGTX, readGTXFast, readGTXSlow, metadataChunkSize, parChunksDeep
-  , validateGTXPaths, fixDate, parseGTX, parseGTXWith, parseGTXWithSource, tupleize, untupleize
+  , validateGTXPaths, fixDate, parseGTX, parseGTXWith, parseGTXWithSource, parseGTXForReview, tupleize, untupleize
   , gtxOneLine, gtxAbstract, doiOrIDorKV
   , writeGTX, rewriteLinkMetadata, appendLinkMetadata
   , RecordedNegative, appendNegative, upgradeNegative
@@ -120,13 +118,12 @@ import Control.DeepSeq (NFData, force)
 import GHC.Conc (par, pseq)
 import qualified Data.Set as S (fromList, member, notMember, Set)
 import Data.List (sort)
-import Data.Maybe (fromMaybe)
 import Control.Monad (unless, void)
 import Control.Monad.IO.Class (MonadIO, liftIO)
 import Control.Monad.Reader (ReaderT, ask, runReaderT)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (any, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (any, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 import System.FilePath (equalFilePath, takeDirectory)
 import Metadata.GTXLock (withGTXLock)
@@ -135,16 +132,14 @@ import Text.Show.Pretty (ppShow)
 import System.GlobalLock as GL (lock) -- global-lock
 
 import qualified Config.Misc as C (cd, root, todayDayString, yesterdayDayString, lateNight)
-import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataFields(..), MetadataList, MetadataItem, Path, checkedMetadataFields)
 import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
-import Metadata.Edit (parseNakedKV)
+import qualified Metadata.Misc as Misc
 import Metadata.URLKey (invalidGTXKey)
-import ShowParser (parseAll, list, pair, string)
 import Metadata.Author (authorsCanonicalize, cleanAuthors)
 import Metadata.Title (normalizeTitle)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
 import Utils (errorT, tshowPretty, tshow, sed, trimNbsp, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
-import LinkID (isValidID)
 import Count (Count, chunksOfCount, positiveSetting)
 import Boundary (fileT)
 import Metadata.URLCruft (canonicalURL)
@@ -235,7 +230,23 @@ parseGTXBytes cleanAuthor = map snd . parseGTXWithSource cleanAuthor
 -- The body excludes the delimiter and uses LF, preserving field spelling,
 -- repeated tags and extra blank lines. Only the last can include a final LF.
 parseGTXWithSource :: (T.Text -> T.Text) -> B.ByteString -> [(T.Text, (Path, MetadataItem))]
-parseGTXWithSource cleanAuthor bytes = case startDocument bytes of
+parseGTXWithSource cleanAuthor = parseRecords (tupleize cleanAuthor)
+
+-- The read-only inspector and diff must be able to show the actual spelling,
+-- duplicates and obsolete keys in a file being repaired. Keep the same framing,
+-- syntax and ID checks as before. A review result cannot bypass encodeRecord.
+parseGTXForReview :: B.ByteString -> [(T.Text, (Path, MetadataItem))]
+parseGTXForReview = parseRecords (tupleizeWith id review)
+  where
+    review fields raw = case Misc.parseRaw raw of
+      Left err -> invalid err
+      Right kvs -> case [err | ("id",v) <- kvs, Left err <- [Misc.entry "id" v]] of
+        [] -> kvs
+        err:_ -> invalid err
+      where invalid err = errorT ("GTX review: " <> err <> " : " <> tshow fields)
+
+parseRecords :: ([T.Text] -> (Path, MetadataItem)) -> B.ByteString -> [(T.Text, (Path, MetadataItem))]
+parseRecords decode bytes = case startDocument bytes of
   Left err -> errorT err
   Right (_, Nothing) -> []
   Right (ending, Just body) -> go ending 1 body
@@ -250,19 +261,22 @@ parseGTXWithSource cleanAuthor bytes = case startDocument bytes of
             -- An empty tag immediately before the next delimiter has
             -- its terminating newline in that delimiter.
             fields = if blankTag then T.lines text ++ [""] else T.lines text
-        in (text, tupleize cleanAuthor fields) : maybe [] (go ending (n+1)) rest
+        in (text, decode fields) : maybe [] (go ending (n+1)) rest
 
 tupleize :: (T.Text -> T.Text) -> [T.Text] -> (Path, MetadataItem)
-tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
+tupleize cleanAuthor = tupleizeWith cleanAuthor doiOrIDorKV
+
+tupleizeWith :: (T.Text -> T.Text) -> ([T.Text] -> T.Text -> [(T.Text,T.Text)]) -> [T.Text] -> (Path, MetadataItem)
+tupleizeWith cleanAuthor parseField x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
                                         (t,
                                          cleanAuthor a,
                                          d,
                                          dc,
-                                         doiOrIDorKV x kvs,
+                                         parseField x kvs,
                                          nubOrd $ T.words tags,
                                          if abstract==[""] then "" else T.unlines abstract))
-tupleize _ [] = error   "GTX.tuplize: empty record (a '---' separator followed by nothing: truncated file, or doubled separator?)"
-tupleize _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
+tupleizeWith _ _ [] = error   "GTX.tuplize: empty record (a '---' separator followed by nothing: truncated file, or doubled separator?)"
+tupleizeWith _ _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
 
 -- Only the runner can turn a transaction into IO. The directory stays
 -- locked throughout, including across reads, checks and multiple writes.
@@ -327,21 +341,22 @@ recordLines :: EncodedRecord -> [T.Text]
 recordLines (EncodedRecord fields) = fields
 
 encodeRecord :: FilePath -> T.Text -> (Path, MetadataItem) -> Either String EncodedRecord
-encodeRecord source today (key, (t, aut, d, dc, kvs, tags, abstract)) = do
+encodeRecord source today (key, item) = do
+  MetadataFields t aut d dc misc tags abstract <- case checkedMetadataFields item of
+    Left problem -> Left ("GTX: " ++ show key ++ " in " ++ source ++ ": " ++ T.unpack problem) -- OK: diagnostic
+    Right checked -> Right checked
   let fields = [ ("key", T.strip key)
                , ("title", line t)
                , ("author", line (authorsCanonicalize aut))
                , ("publication date", line d)
                , ("added date", line (if T.null dc then today else dc))
-               , ("metadata", if null kvs then "" else tshow $ nubOrd kvs)
+               , ("metadata", Misc.render misc)
                , ("tags", line (T.unwords tags))
                ]
       line = T.strip . gtxOneLine
       -- Normalize before checking separators. Doing this while rendering
       -- can turn a literal "---\r" into a new record after validation.
       body = gtxAbstract (T.strip (T.replace "\r\n" "\n" abstract))
-  unless (null (invalidIDs kvs)) $
-    Left ("GTX: invalid id for " ++ show key ++ " in " ++ source ++ ": " ++ show (invalidIDs kvs))
   case [name | (name, "---") <- fields] of
     bad:_ -> Left ("GTX: reserved separator in " ++ bad ++ " for " ++ show key ++ " in " ++ source)
     [] -> Right (EncodedRecord ("---" : map snd fields ++ [body]))
@@ -363,25 +378,9 @@ gtxAbstract :: T.Text -> T.Text
 gtxAbstract s = if "---" `T.isInfixOf` s then T.intercalate "\n" $ map (\l -> if l == "---" then "&#45;--" else l) $ T.splitOn "\n" s else s
 
 doiOrIDorKV :: [T.Text] -> T.Text -> [(T.Text,T.Text)]
-doiOrIDorKV mi s
-             | s == ""       = []
-             | s == "[]"     = []
-             | s == "[\"\"]" || s == "[(\"\",\"\")]"    = errorT $ "GTX.doiOrIDorKV: key-value parsing failed, empty KV? Input was: " <> s <> " : " <> tshow mi
-             | T.head s == '[' = if T.last s == ']'
-                               then validateKVList (fromMaybe (read (T.unpack s)) (parseAll (list (pair string string)) s)) -- OK: `Read`, for whatever `ShowParser` declines
-                               else errorT $ "GTX.doiOrIDorKV: key-value parsing failed, field started with '[' like a valid KV, but did not end with ']' like it must. Input was: " <> s <> " : " <> tshow mi
-             | otherwise     = case parseNakedKV s of
-                                 Left message -> errorT $ "GTX.doiOrIDorKV: " <> message <> " : " <> tshow mi
-                                 Right kvs -> validateKVList kvs
-  where
-    validateKVList :: [(T.Text, T.Text)] -> [(T.Text, T.Text)]
-    validateKVList kvs =
-      case invalidIDs kvs of
-        [] -> kvs
-        bad -> error $ "GTX.doiOrIDorKV: invalid ID in key-value list: " ++ show bad ++ " : " ++ show mi
-
-invalidIDs :: [(T.Text, T.Text)] -> [T.Text]
-invalidIDs kvs = [v | ("id", v) <- kvs, not (isValidID v)]
+doiOrIDorKV mi s = case Misc.parseMisc s of
+  Right misc -> Misc.pairs misc
+  Left problem -> errorT $ "GTX.doiOrIDorKV: " <> problem <> " : " <> tshow mi
 
 -- Clean the auto.gtx cache by sorting/deduplicating & re-normalizing titles (so that new title rules reach old entries); not a merger for curated GTX records (see format documentation above).
 rewriteLinkMetadata :: MetadataList -> MetadataList -> FilePath -> IO ()

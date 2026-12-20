@@ -3,6 +3,7 @@
 module Utils (module Utils, module OncePerRun, tshow, tshowPretty, errorT, readMaybeT, runShell, runShellEnv, urlEncodeT, parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString) where
 
 import Control.Monad (when, forM, foldM)
+import qualified Metadata.HTMLStructure as HTML (balancedHTMLFragment, isHTMLVoidTag)
 import Data.Char (isAlpha, isAlphaNum, isDigit, isHexDigit, isSpace, toLower)
 import Data.List (foldl', group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Data (Data, gmapT, cast)
@@ -281,10 +282,8 @@ parseRawAllCleanAndInline = topDownBlocks cleanUpDivsEmpty .
                    walk (parseRawBlock nullAttr) .
                    walk (parseRawInline nullAttr)
 
--- HTML void elements have no closing tag (including when TagSoup sees XHTML syntax).
 isHTMLVoidTag :: T.Text -> Bool
-isHTMLVoidTag name = T.map toLower name `elem`
-  ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
+isHTMLVoidTag = HTML.isHTMLVoidTag
 
 -- Add the paragraph required by annotation styling only to bare inline content.
 -- Classify tags without reserializing: poem indentation, attributes, entities,
@@ -308,26 +307,8 @@ containsHTMLBlockElement = any blockElement . parseTags
       ]
     blockElement _ = False
 
--- Markdown's HTML extension can split one HTML element across several RawBlock or
--- RawInline nodes. Reading an opening tag in isolation lets Pandoc close it early:
--- <figure> becomes an empty Figure, followed later by an orphan </figure>. Preserve
--- partial fragments so the writer can join them around the intervening AST nodes.
--- This is deliberately conservative: leave optional-end-tag HTML raw as well.
 balancedHTMLFragment :: T.Text -> Bool
-balancedHTMLFragment = balanced [] . parseTags
-  where
-    balanced [] [] = True
-    balanced _  [] = False
-    balanced stack (TagOpen name _ : tags)
-      | isHTMLVoidTag name || T.take 1 name `elem` ["!", "?"] = balanced stack tags
-      | otherwise = balanced (T.map toLower name : stack) tags
-    -- TagSoup represents XHTML <br> as an open/close pair.
-    balanced stack (TagClose close : tags)
-      | isHTMLVoidTag close = balanced stack tags
-    balanced (name : stack) (TagClose close : tags)
-      | name == T.map toLower close = balanced stack tags
-    balanced _ (TagClose _ : _) = False
-    balanced stack (_ : tags) = balanced stack tags
+balancedHTMLFragment = HTML.balancedHTMLFragment
 
 -- Keep the site's paragraph wrappers (including captions and table cells), but
 -- do not nest <p>inside an explicit raw HTML paragraph. Markdown puts the

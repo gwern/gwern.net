@@ -61,6 +61,18 @@ class Review(unittest.TestCase):
         self.assertEqual(full["winner"]["title"], "full")
         self.assertEqual(full["winner"]["abstract"], "line 1\n--- more\nline 3\n")
 
+    def test_review_retains_values_for_repair(self):
+        kv = '[("doi","/10.1234/test"),("invert","false"),("invert","False")]'
+        original = record("/x", kv=kv)
+        self.me.write_text(original)
+        result, = self.command(INSPECT, "/x")
+        self.assertEqual(result["winner"]["kv"], [
+            ["doi", "/10.1234/test"], ["invert", "false"], ["invert", "False"]])
+        self.assertEqual(self.me.read_text(), original)
+        repaired = record("/x", kv='[("doi","10.1234/test"),("invert","False")]')
+        report = self.diff(original, repaired, "--field", "kv")
+        self.assertEqual(report["changes"][0]["fields"], ["kv"])
+
     def test_crlf_boundaries_and_field_scope(self):
         before = record("/a") + record("/b")
         crlf = before.replace("\n", "\r\n")
@@ -120,7 +132,7 @@ class Review(unittest.TestCase):
         self.command(DIFF, "--field", "typo", self.db, self.db, status=2)
         self.command(INSPECT, "--metadata", "missing", "/x", status=2)
         for bad in [b"not GTX", b"---\n/short\n", b"\xff", record("/a", kv="[bad").encode(),
-                    record("/ space").encode(), record("/x").encode()+b"---\n"]:
+                    record("/ space").encode(), record("/x", kv='[("id","bad/id")]').encode(), record("/x").encode()+b"---\n"]:
             (self.db / "auto.gtx").write_bytes(bad)
             self.command(INSPECT, "/x", status=2)
             self.command(DIFF, self.db, self.db, status=2)

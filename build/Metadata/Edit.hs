@@ -12,7 +12,7 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Char8 as C
 import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
 import Data.Containers.ListUtils (nubOrd)
-import Data.List (intersperse, partition)
+import Data.List (intersperse)
 import qualified Data.Map.Strict as M
 import Data.Foldable (toList)
 import Data.Maybe (isJust, mapMaybe)
@@ -22,26 +22,23 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
 import Metadata.GTXFormat (LineEnding, Slice(..), newline, startDocument, nextRecord)
-import Metadata.ID (isValidID)
+import Metadata.Misc (parseNakedKV)
+import qualified Metadata.Misc as Misc
 import Metadata.URLKey (invalidGTXKey)
 import Metadata.URLCruft (canonicalURL, deduplicateURL)
-import Text.Read (readEither)
 
 data Edit = Edit { editURL :: T.Text, editKey :: T.Text, editValue :: Maybe T.Text }
   deriving (Eq, Show)
 
--- Only validateEdit can construct these. A generic assignment cannot set a
--- reserved key, and deleting a malformed value never requires validating it.
+-- Only validateEdit can construct these. Deleting a malformed value never
+-- requires validating it. Assignments share the writer's checked vocabulary.
 data CheckedEdit = CheckedEdit T.Text Assignment deriving (Eq, Show)
-data Assignment = Delete T.Text | SetInvert Bool | SetID T.Text | SetOther T.Text T.Text
-  deriving (Eq, Show)
+data Assignment = Delete T.Text | Set Misc.Entry deriving (Eq, Show)
 
 asEdit :: CheckedEdit -> Edit
 asEdit (CheckedEdit u op) = case op of
   Delete k -> Edit u k Nothing
-  SetInvert b -> Edit u "invert" (Just (tshow b))
-  SetID v -> Edit u "id" (Just v)
-  SetOther k v -> Edit u k (Just v)
+  Set e -> let (k,v) = Misc.pair e in Edit u k (Just v)
 
 -- In a one-shot edit, keep each run of unrelated records as a single
 -- slice, including the separators within it. Only targets need URL keys.
@@ -116,26 +113,8 @@ renderDocumentBytes (Document ending rs) = B.concat $ header : intersperse (nl <
     bytes (Record _ ls) = TE.encodeUtf8 $ T.intercalate (TE.decodeUtf8 nl) ls
     bytes (Unchanged body) = body
 
--- Match the GTX dictionary forms without normalizing any other field. Refuse
--- ambiguous naked values instead of guessing which metadata should be discarded.
 parseKV :: T.Text -> Either T.Text [(T.Text, T.Text)]
-parseKV raw
-  | T.null s || s == "[]" = Right []
-  | "[" `T.isPrefixOf` s = do
-      kvs <- either (Left . T.pack) Right (readEither (T.unpack s)) -- OK: `Read` parses a `String` & reports in one
-      unless (all (\(k,v) -> not (T.null k || T.null v)) kvs) $ Left "Empty GTX key/value"
-      pure kvs
-  | otherwise = parseNakedKV s
-  where s = T.strip raw
-
--- A shorthand line accounts for every token: at most one slash-bearing DOI
--- and one candidate ID. The GTX reader also validates the site's ID grammar.
-parseNakedKV :: T.Text -> Either T.Text [(T.Text, T.Text)]
-parseNakedKV field =
-  let (dois, ids) = partition (T.any (== '/')) $ T.words field
-  in if length dois <= 1 && length ids <= 1
-     then Right $ map ((,) "doi") dois ++ map ((,) "id") ids
-     else Left $ "Ambiguous naked DOI/ID field: " <> field
+parseKV = fmap Misc.pairs . Misc.parseMisc
 
 -- Keep the first occurrence's position and remove only further copies of the
 -- edited key. Unrelated entries, including questionable duplicates, survive.
@@ -147,24 +126,23 @@ setKV key value = go
       | k == key = maybe [] (\v' -> [(key,v')]) value ++ filter ((/= key) . fst) rest
       | otherwise = (k,v) : go rest
 
-validateEdit :: Edit -> Either T.Text CheckedEdit
-validateEdit (Edit url key value) = do
+validateURL :: T.Text -> Either T.Text ()
+validateURL url = do
   when (T.null url || T.any isSpace url) $ Left $ "Invalid URL: " <> tshow url
   -- the rule of the normalizing GTX writer & of the metadata check: a key stored here must be readable there
   when (invalidGTXKey url) $ Left $ "Invalid URL (reserved, or containing a control character, '\"', '<', '>' or encoded markup): " <> tshow url
   unless ("/" `T.isPrefixOf` url || "https://" `T.isPrefixOf` url || "http://" `T.isPrefixOf` url) $
     Left $ "Expected a site path or HTTP(S) URL: " <> url
+
+validateEdit :: Edit -> Either T.Text CheckedEdit
+validateEdit (Edit url key value) = do
+  validateURL url
   when (T.null key || T.any (\c -> isSpace c || isControl c || c == '=') key) $
     Left $ "Invalid metadata key: " <> tshow key
   CheckedEdit url <$> case value of
     Nothing -> Right (Delete key)
     Just "" -> Left "Empty metadata values are invalid; use --delete KEY instead"
-    Just v | key == "invert" -> case T.map toLower v of
-      "true" -> Right (SetInvert True)
-      "false" -> Right (SetInvert False)
-      _ -> Left "invert must be true or false (case-insensitive)"
-    Just v | key == "id" -> if isValidID v then Right (SetID v) else Left $ "Invalid GTX ID: " <> tshow v
-    Just v -> Right (SetOther key v)
+    Just v -> Set <$> Misc.entry key v
 
 canonicalizeURL :: FilePath -> T.Text -> Either T.Text T.Text
 canonicalizeURL root raw = do
@@ -186,7 +164,7 @@ canonicalizeURL root raw = do
       canonical | image && "/" `T.isPrefixOf` relative && not ("//" `T.isPrefixOf` relative) = path
                 | image = T.takeWhile (/= '#') relative
                 | otherwise = canonicalURL relative -- a pasted 'Foo_%28bar%29' edits the 'Foo_(bar)' record, & '…?utm_source=x' the '…' record
-  _ <- validateEdit (Edit canonical "_validation" (Just "value"))
+  validateURL canonical
   pure canonical
 
 -- GTX keys may already contain literal percent signs or hashes. Check the exact
@@ -258,16 +236,21 @@ planChecked today edits docs = do
     insertEdit m (Edit u k v) = case M.lookup (u,k) m of
       Just old | old /= v -> Left $ "Conflicting batch values for " <> u <> " / " <> k
       _ -> Right $ M.insert (u,k) v m
+    checkedField u = either (Left . ((u <> ": ") <>)) (Right . Misc.render) . Misc.fromPairs
     plan u [] kvs
-      | any (isJust . snd) kvs = Right $ CreateHalf $ Record u
-          [u,"","","",today,tshow [(k,v) | (k,Just v) <- kvs],"",""]
+      | any (isJust . snd) kvs = do
+          field <- checkedField u [(k,v) | (k,Just v) <- kvs]
+          pure $ CreateHalf $ Record u [u,"","","",today,field,"",""]
       | otherwise = Right NoChange
     plan u ((owner,[ls]):_) kvs = do
-      old <- parseKV (ls !! 5)
+      -- Parse the old spelling without validating values. Only the final
+      -- state after the entire batch must pass cross-field checks.
+      old <- Misc.parseRaw (ls !! 5)
       let new = foldl (\xs (k,v) -> setKV k v xs) old kvs
-          field = if null new then "" else tshow new
-          record = Record u (take 5 ls ++ [field] ++ drop 6 ls)
-      pure $ if new == old then NoChange else case owner of
-        Auto -> PromoteAuto record
-        _ -> Rewrite owner record
+      if new == old then pure NoChange else do
+        field <- checkedField u new
+        let record = Record u (take 5 ls ++ [field] ++ drop 6 ls)
+        pure $ case owner of
+          Auto -> PromoteAuto record
+          _ -> Rewrite owner record
     plan u ((owner,_):_) _ = Left $ "Duplicate targeted URL in " <> T.pack (filename owner) <> ": " <> u -- OK: filename returns a FilePath

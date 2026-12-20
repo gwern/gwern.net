@@ -3,9 +3,12 @@ module Main where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Control.Monad (forM_, unless)
-import Data.List (isInfixOf)
+import Data.Either (isLeft)
+import Data.List (isInfixOf, sort)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
+import qualified Metadata.Misc as Misc
+import LinkMetadataTypes (checkedMetadataFields, itemKVs)
 import Utils (errorT)
 import System.Directory (createDirectory, doesFileExist, withCurrentDirectory)
 import System.IO.Temp (withSystemTempDirectory)
@@ -196,6 +199,7 @@ main = do
       Left _ -> pure ()
       Right _ -> error "A missing GTX file read as an empty database"
 
+  checkMisc
   let doi = "10.1234/foo"
       ident = "author-2024"
       both = [("doi", doi), ("id", ident)]
@@ -209,3 +213,61 @@ main = do
     case result of
       Left e | field `isInfixOf` displayException e && "/test-record" `isInfixOf` displayException e -> pure ()
       _ -> error $ "Expected a contextual GTX error for " ++ show field ++ ", got " ++ show result
+
+checkMisc :: IO ()
+checkMisc = do
+  let valid = [("doi","10.1234/foo/Bar"), ("id","école--2025"), ("title","<em>Title</em>"),
+               ("description","One <br> two <a href=\"/doc/a\">link</a>"), ("note","Case"),
+               ("created","2000-02-29"), ("modified","N/A"), ("importance","10"),
+               ("confidence","highly likely"), ("status","in progress"),
+               ("css-extension","dropcaps-cheshire dark-mode"), ("invert","False"),
+               ("backlink","True"), ("index","False"), ("placeholder","True"),
+               ("thumbnail-text","<em>Alt</em> <https://example.org/a> <https://example.org/b>"),
+               ("thumbnail","/doc/a.jpg#crop"), ("thumbnail-css","invert width-50")]
+      rendered = T.pack . show -- OK: historical Show representation
+      field x = T.unlines ["---","/checked","Title","Author","2020","2021",x,"tag"]
+      item kv = ("Title","Author","2020","2021",kv,["tag"],"")
+  checked <- either errorT pure (Misc.fromPairs valid)
+  unless (fmap itemKVs (checkedMetadataFields (item valid)) == Right checked
+          && sort (map fst valid) == sort Misc.keys && Misc.pairs checked == valid
+          && Misc.doiValue checked == Just "10.1234/foo/Bar" && Misc.invertValue checked == Just False
+          && Misc.render checked == rendered valid && Misc.parseMisc (Misc.render checked) == Right checked) $
+    error "checked misc field changed its wire format or lost a key"
+  let canonical = [("importance","0"),("index","True"),("modified","2023-04"),("invert","False")]
+  unless (fmap Misc.pairs (Misc.fromPairs [("importance","00"),("index","TRUE"),("index","true"),
+                                          ("modified","2023-04"),("invert","fAlSe")]) == Right canonical) $
+    error "canonical values, order, or identical duplicates"
+  let bad = [[("doi",x)] | x <- ["tag/name","/10.1234/test","https://doi.org/10.1234/test",
+                                   "10./abc","10.ab/def","10.1234/","10.12/a b","10.5555/abc"]] ++
+            [[("unknown","test")],[("id","bad/id")],[("invert","yes")],[("index","0")],
+             [("importance","18446744073709551621")],[("importance","11")],
+             [("status","finishedd")],[("confidence","likely?")],[("created","2023-02-29")],
+             [("modified","never")],[("description"," ")],[("css-extension","dark-mode unknown")],
+             [("title","<em>unclosed")],[("description","<a href=\"a&#32;b\">bad</a>")],
+             [("thumbnail","//host/a.jpg")],[("thumbnail","/doc/%2e%2e/file.jpg")],
+             [("thumbnail","/doc/a.pdf")],[("thumbnail-text","orphan")],
+             [("thumbnail","/a.png"),("thumbnail-css","color: red")],
+             [("invert","True"),("invert","False")],[("id","one"),("id","two")]]
+  withSystemTempDirectory "gtx-misc" $ \dir -> withCurrentDirectory dir $ do
+    createDirectory "metadata"
+    let db = "metadata/auto.gtx"
+        doi = "10.1234/foo/Bar"
+    forM_ ["\n","\r\n"] $ \nl -> do
+      let writeField s = TIO.writeFile db (T.replace "\n" nl (field s))
+      forM_ [(doi,[("doi",doi)]), ("author-2021 " <> doi,[("doi",doi),("id","author-2021")]),
+             (rendered valid, valid)] $ \(legacy,expected) -> do
+        writeField legacy
+        entries <- readGTXFast db
+        writeGTX db entries
+        written <- TIO.readFile db
+        unless (written == T.replace "\n" nl (field (rendered expected) <> "\n") &&
+                parseGTX written == [("/checked",item expected)]) $
+          error $ "failed canonical misc write: " ++ show written
+    forM_ bad $ \kvs -> do
+      parsed <- try (evaluate (length (show (parseGTX (field (rendered kvs)))))) :: IO (Either ErrorCall Int)
+      unless (isLeft parsed && isLeft (checkedMetadataFields (item kvs))) $ error ("read invalid misc " ++ show kvs)
+      before <- TIO.readFile db
+      forM_ [writeGTX db [("/ok",item valid),("/bad",item kvs)], appendLinkMetadata "/bad" (item kvs)] $ \action -> do
+        result <- try action :: IO (Either ErrorCall ())
+        after <- TIO.readFile db
+        unless (isLeft result && before == after) $ error ("unsafe write of invalid misc " ++ show kvs)

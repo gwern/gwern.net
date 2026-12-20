@@ -20,14 +20,25 @@ changeMetadata --batch inversion.tsv
 line. Blank lines and `#` comments are ignored. `--batch -` reads standard input.
 Use one batch for a site-wide audit so all edits share a single scan and each
 changed file is rewritten just once.
-Duplicate identical edits are harmless; conflicting edits fail before writing.
-The `invert` key accepts `true` or `false` in any case and stores canonical
-Haskell Boolean spelling inside strings: `[("invert","True")]` or
-`[("invert","False")]`, as required by GTX's `[(String,String)]` field.
-Mixed-case duplicate Boolean edits coalesce. Empty values are invalid;
-use `--delete` to remove a key. The editor checks new `id` values with the
-GTX reader's ID grammar. The normal metadata checker handles ID uniqueness.
-Other keys retain their values' case.
+Duplicate identical edits coalesce. Conflicting edits fail before writing.
+The editor and normalizing writer share the checks in `Metadata.Misc`.
+An edit can delete or replace a malformed entry. The final field must pass
+validation as a whole, including any keys that the edit leaves in place.
+
+- Use `doi=10.1234/paper` for a DOI name. Keep the suffix's case. Omit resolver
+  URLs, leading slashes and the `doi:` prefix. The site rejects known placeholders.
+- Use `id` for a site ID. The reference index checks uniqueness across URLs.
+- `invert`, `index`, `backlink` and `placeholder` take case-insensitive booleans
+  and store `True` or `False` as strings.
+- `created` and `modified` take ISO dates with year, month or day precision.
+  `modified` also accepts `N/A`. `importance` takes 0–10 or `N/A`.
+- `status`, `confidence` and `css-extension` share the page metadata vocabulary.
+- `thumbnail` needs a site-relative image path beginning with `/`. Set it
+  before or together with `thumbnail-text` and `thumbnail-css`.
+- `title`, `description` and `thumbnail-text` accept balanced HTML. The reader
+  checks URL attributes and preserves Markdown autolinks. `note` is plain text.
+
+Unknown keys and empty values fail. Use `--delete` to remove a key.
 
 Setting `invert` for a local path requires the image to exist under `--root`,
 with exactly the requested filename and case. This check also runs during
@@ -45,10 +56,11 @@ copies are left alone. An automatic entry whose values change is promoted intact
 `half.gtx`; a previously unknown URL gets a metadata-only `half.gtx` entry with
 the current addition date. No annotation scraper runs. Deleting from an absent
 URL does not create an entry. Existing records keep their dates, tags, titles,
-authors, abstracts, record order, and unrelated KVs. Replacing a key retains its
+authors, abstracts and record order. Replacing a key retains its
 first position and removes other occurrences of that same key. The writer edits
 only that KV line, preserving other bytes and LF/CRLF line endings; naked DOI/ID
-fields become equivalent KV lists when a key is added.
+fields expand to equivalent KV lists on change. The updated line uses canonical
+values and retains the first occurrence of each identical pair.
 
 Local Gwern.net URLs, `doc/...`, `./doc/...`, and paths under `--root` are
 normalized to `/doc/...`. Image URLs drop fragments; local images also drop query

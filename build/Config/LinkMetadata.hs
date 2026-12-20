@@ -8,6 +8,7 @@ License: CC-0
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkMetadata where
 
+import qualified Config.Metadata.Misc as Fields
 import Data.Maybe (fromMaybe)
 import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
@@ -64,16 +65,9 @@ fileViewableExtensions = [".html", ".pdf", ".txt"]
 
 -- Metadata fields checking
 -- all below: test: unique list
-badDOISubstrings :: [T.Text]
-badDOISubstrings = ["–", "—", " ", ",", "{", "}", "!", "@", "#", "$", "\"", "'", "arxiv", ".org", "http"]
-
--- DOI prefixes which are never registered DOIs, but which turn up in scraped metadata & citation-manager exports:
--- '10.5555/': the ACM Digital Library's placeholder prefix for items without a real DOI (doi.org returns 404 for all of them);
--- '10.0000/': a nonexistent registrant, used by ProQuest for pseudo-DOIs like '10.0000/proquest/…'.
--- The remainder are whole DOIs: the placeholders in the ACM LaTeX templates, which authors leave in their preprints
--- (eg. '10.1145/0000000.0000000' in a TOIT preprint, whose real DOI is '10.1145/3155808').
-badDOIPrefixes :: [T.Text]
-badDOIPrefixes = ["10.5555/", "10.0000/", "10.1145/0000000.0000000", "10.1145/nnnnnnn.nnnnnnn", "10.475/123_4"]
+badDOISubstrings, badDOIPrefixes :: [T.Text]
+badDOISubstrings = Fields.badDOISubstrings
+badDOIPrefixes = Fields.badDOIPrefixes
 
 -- NOTE: '<' as a leading, and '>' as a trailing char, can be valid in a title due to HTML (especially italics); closed-parenthesis is a valid trailing character due to years like '<em>Film</em> (2012)'; open-parenthesis is valid leading character due to overly-cute titles (eg. "(Re)Considering Personality in Criminological Research"); '+' is a valid trailing character due to names like 'Google+' or 'C++'
 badTitleLeadingChars, badTitleTrailingChars :: String

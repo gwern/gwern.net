@@ -15,7 +15,7 @@ import System.Exit (ExitCode(..), exitWith)
 import System.FilePath ((</>))
 import System.IO (hPutStrLn, stderr)
 
-import GTX (parseGTXWithSource, validateGTXPaths)
+import GTX (parseGTXForReview, validateGTXPaths)
 import Metadata.GTXFormat (LineEnding, detectEnding)
 import LinkMetadataTypes (MetadataItem)
 import Metadata.GTXLock (withGTXReadLock)
@@ -41,7 +41,7 @@ readFiles dir names = do
 
 parse :: FilePath -> B.ByteString -> IO Snapshot
 parse path bytes = do
-    parsed <- evaluate (force (parseGTXWithSource id bytes))
+    parsed <- evaluate (force (parseGTXForReview bytes))
     validateGTXPaths path (map snd parsed)
     let total = length parsed
         lf = B.isSuffixOf "\n" bytes

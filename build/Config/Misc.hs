@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.Misc where
 
+import qualified Config.Metadata.Misc as Fields
+import qualified Metadata.Misc as Misc (keys)
 import Count (lengthRange)
 import Numeric.Natural (Natural)
 
@@ -38,19 +40,9 @@ pageTitleMaxWords = 13
 -------------------
 -- for documentation of valid metadata enumerations, see </style-guide#page-metadata>.
 yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions :: [String]
-yamlValidStatuses = setLike ["finished", "in progress", "draft", "notes", "abandoned", "obsolete"]
--- Kesselman estimative words + custom extensions. See: <https://en.wikipedia.org/wiki/Words_of_estimative_probability>
-yamlValidConfidences = setLike ["certain", "highly likely", "likely", "possible", "unlikely"
-                       , "highly unlikely", "remote", "impossible"
-                       , "log", "emotional", "fiction"]
--- site-specific extensions:
-yamlValidCssExtensions = setLike ["dark-mode", "dropcaps-not" -- "dropcap-not" is local, and "dropcaps-not" is the page-level
-                         , "dropcaps-cheshire", "dropcaps-de-zs"
-                         , "dropcaps-dropcat", "dropcaps-gene-wolfe", "dropcaps-goudy"
-                         , "dropcaps-kanzlei", "dropcaps-yinit", "extract-not", "index"
-                         , "reader-mode", "test-april-fools-2024", "test-april-fools-2025"
-                         , "test-april-fools-2026", "test-christmas", "test-easter"
-                         , "test-halloween", "toc-not", "interview"]
+yamlValidStatuses = setLike Fields.yamlValidStatuses
+yamlValidConfidences = setLike Fields.yamlValidConfidences
+yamlValidCssExtensions = setLike Fields.yamlValidCssExtensions
 
 -- NOTE: all time operations are done in the local timezone, unless otherwise specified.
 {-# NOINLINE currentYear #-}
@@ -302,6 +294,4 @@ arxivRewriteTestCases = [ (False, "50% of runs, 10\\% of cost, and $\\%$ signs",
 
 -- what keys are permitted in the key-value fields of GTX files?
 gtxKeyValueKeyNames :: [T.Text]
-gtxKeyValueKeyNames = setLike ["id", "doi", "title", "description", "created", "modified"
-                      , "status", "importance", "confidence", "css-extension", "invert", "backlink"
-                      , "placeholder", "index", "thumbnail", "thumbnail-text", "thumbnail-css"]
+gtxKeyValueKeyNames = setLike Misc.keys
