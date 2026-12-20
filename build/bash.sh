@@ -276,10 +276,9 @@ pdf-cut-append () {
 #     img2pdf (preferred for images)
 #     convert (from ImageMagick, fallback for images)
 #
-pdf-append () {
+pdf-append () (
     if (( $# < 2 )); then
         red "Usage: pdf-append <target_pdf> <input_file_2> [input_file_3 ...]" >&2
-        shopt -u nocasematch # Restore default matching
         return 1
     fi
 
@@ -293,7 +292,6 @@ pdf-append () {
         if [ -z "$resolved_path" ]; then
              # This might occur if path2File fails unexpectedly even with non-existent handling
              red "Error resolving path for argument: $file" >&2
-             shopt -u nocasematch
              return 1
         fi
          updated_args+=( "$resolved_path" )
@@ -310,8 +308,11 @@ pdf-append () {
     local TEMP_DIR # Directory for intermediate files and moved originals
     TEMP_DIR="$(mktemp --directory /tmp/pdf-append-work-XXXXXX)" || { rm -f -- "$TEMP_TARGET"; return 1; }
 
-    # Ensure temporary files/dirs are cleaned up on script exit/interrupt, unless successful
-    trap 'rm --force "$TEMP_TARGET"; rm --recursive --force -- "$TEMP_DIR"' EXIT HUP INT TERM
+    # Only this subshell owns the cleanup and the matching options.
+    trap 'rm -f -- "$TEMP_TARGET"; rm -rf -- "$TEMP_DIR"' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
 
     # Array to hold paths to all PDFs ready for concatenation (originals + converted)
     local PDF_FILES=()
@@ -387,7 +388,6 @@ pdf-append () {
                         # Sometimes LO might output just ".pdf" if filename is tricky, try finding *any* new PDF
                         found_pdf=$(find "$TEMP_DIR" -maxdepth 1 -name '*.pdf' -newer "$file" -print -quit) || {
                             red "Could not check LibreOffice output for: $file" >&2
-                            shopt -u nocasematch
                             return 1
                         }
                          if [[ -n "$found_pdf" ]] && [[ -f "$found_pdf" ]]; then
@@ -434,7 +434,7 @@ pdf-append () {
             # Special check: If the *first* file is unsupported, we cannot proceed meaningfully.
              if [[ "$file" == "$TARGET_DEST_PDF" ]]; then
                  red "First input file '$file' is not a PDF and is not a supported type for conversion. Cannot proceed." >&2
-                 shopt -u nocasematch; trap - EXIT HUP INT TERM; rm --force "$TEMP_TARGET"; rm --recursive --force -- "$TEMP_DIR"; return 1;
+                 return 1
             else
                  red "Skipping unsupported file type: $file" >&2
             fi
@@ -444,12 +444,12 @@ pdf-append () {
     # --- Validation Before Concatenation ---
     if [ ${#PDF_FILES[@]} -lt 1 ]; then
         red "No PDF files available (or created) to concatenate." >&2
-        shopt -u nocasematch; trap - EXIT HUP INT TERM; rm --force -- "$TEMP_TARGET"; rm --recursive --force -- "$TEMP_DIR"; return 1;
+        return 1
     fi
     # Check if only the first file remains (no new files added/valid)
      if [ ${#PDF_FILES[@]} -eq 1 ] && [ "${PDF_FILES[0]}" == "$TARGET_DEST_PDF" ]; then
          bold "Input consists only of the target file '$TARGET_DEST_PDF'. No changes needed." >&2
-         shopt -u nocasematch; trap - EXIT HUP INT TERM; rm --force -- "$TEMP_TARGET"; rm --recursive --force -- "$TEMP_DIR"; return 0
+         return 0
      fi
 
     # --- Concatenation ---
@@ -491,6 +491,9 @@ pdf-append () {
         if mv -- "$TEMP_TARGET" "$TARGET_DEST_PDF"; then
             bold "Successfully created/updated: $TARGET_DEST_PDF" >&2
 
+            # Once an original moves into this directory it must survive any
+            # interrupt or post-processing failure. The target has already moved.
+            trap - EXIT
             # --- Cleanup: Move Original Input Files (Soft Delete) ---
             # Moves the original files listed in FILES_TO_MOVE (inputs from 2nd onwards)
             # This happens regardless of whether their conversion was successful or if they were used.
@@ -518,30 +521,18 @@ pdf-append () {
                 crossref "$TARGET_DEST_PDF"
             fi
 
-            # Success: Disable the cleanup trap so TEMP_DIR persists
-            trap - EXIT HUP INT TERM
-            shopt -u nocasematch # Restore default matching
-            # Explicitly state that TEMP_DIR is kept:
-            bold "Temporary directory $TEMP_DIR has been kept for inspection or recovery." >&2
-            # To clean up automatically instead, uncomment the next line and remove the bold message above:
-            # rm --recursive --force "$TEMP_DIR"
             return 0
         else
             red "Error: Failed to move temporary file '$TEMP_TARGET' to final destination '$TARGET_DEST_PDF'." >&2
             # Let the EXIT trap handle cleanup of TEMP_TARGET and TEMP_DIR
-            shopt -u nocasematch
             return 1
         fi
     else
         red "Error: PDF concatenation failed using pdftk." >&2
         # Let the EXIT trap handle cleanup of TEMP_TARGET and TEMP_DIR
-        shopt -u nocasematch
         return 1
     fi
-
-    # Should not be reached, but ensure case-insensitivity is turned off
-    shopt -u nocasematch
-}
+)
 
 doc2pdf () {
     local input output

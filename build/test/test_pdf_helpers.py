@@ -8,6 +8,7 @@ import unittest
 
 SOURCE = (Path(__file__).resolve().parents[1] / "bash.sh").read_text()
 CUT = SOURCE[SOURCE.index("_pdf_reorder ()"):SOURCE.index("# concatenate a set of PDFs")]
+APPEND = SOURCE[SOURCE.index("pdf-append () ("):SOURCE.index("doc2pdf ()")]
 STUBS = r"""
 red() { echo "$*" >&2; }
 bold() { :; }
@@ -75,6 +76,51 @@ class PDFHelpers(unittest.TestCase):
         self.assertEqual(result.returncode, 7, result)
         self.assertEqual(result.stdout, "crossref good.pdf\n")
         self.assertEqual(self.pdf.read_text(), "original")
+
+    def append(self, fail="", enabled=False):
+        (self.root / "second.pdf").write_text("second")
+        result = self.shell(APPEND + r"""
+            mktemp() { command mktemp --tmpdir="$HOME" "${@##*/}"; }
+            pdftk() {
+                if [[ $FAIL == signal ]]; then kill -TERM "$BASHPID"; fi
+                if [[ $FAIL == merge ]]; then return 6; fi
+                cat "$1" "$2" > "${!#}"
+            }
+            crossref() { if [[ $FAIL == after ]]; then kill -TERM "$BASHPID"; fi; }
+            trap 'echo "outer exit"' EXIT
+            trap 'echo "outer signal"' HUP INT TERM
+            if [[ $ENABLED == yes ]]; then shopt -s nocasematch; else shopt -u nocasematch; fi
+            before=$(trap -p EXIT HUP INT TERM)
+            rc=0
+            pdf-append "paper one.pdf" second.pdf || rc=$?
+            [[ $(trap -p EXIT HUP INT TERM) == "$before" ]]
+            if shopt -q nocasematch; then [[ $ENABLED == yes ]]; else [[ $ENABLED == no ]]; fi
+            echo "$rc"
+        """, FAIL=fail, ENABLED="yes" if enabled else "no")
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual(result.stdout.splitlines()[-1], "outer exit")
+        return int(result.stdout.splitlines()[0])
+
+    def test_append_failure_cleanup(self):
+        for failure, status in (("merge", 1), ("signal", 143), ("move", 1)):
+            with self.subTest(failure=failure):
+                self.assertEqual(self.append(failure, enabled=True), status)
+                self.assertEqual(self.pdf.read_text(), "original")
+                self.assertEqual((self.root / "second.pdf").read_text(), "second")
+                self.assertEqual(list(self.root.glob("pdf-append-*")), [])
+
+    def test_append_success(self):
+        self.assertEqual(self.append(), 0)
+        self.check_recovery()
+
+    def test_interrupted_postprocessing(self):
+        self.assertEqual(self.append("after"), 143)
+        self.check_recovery()
+
+    def check_recovery(self):
+        self.assertEqual(self.pdf.read_text(), "originalsecond")
+        directory, = self.root.glob("pdf-append-*")
+        self.assertEqual((directory / "second.pdf").read_text(), "second")
 
 
 if __name__ == "__main__":

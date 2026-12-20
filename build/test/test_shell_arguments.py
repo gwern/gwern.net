@@ -106,7 +106,7 @@ class ShellArgumentsTest(unittest.TestCase):
         """)
 
     def test_spreadsheet_outputs(self):
-        self.run_bash(function(BASH, "pdf-append"), r"""
+        self.run_bash(BASH[BASH.index("pdf-append () ("):BASH.index("doc2pdf ()")], r"""
             path2File() { printf '%s\n' "$PWD/$1"; }
             bold() { :; }
             red() { echo "$*" >&2; }
