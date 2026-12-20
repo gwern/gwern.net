@@ -177,6 +177,10 @@ executable hakyll
   -- `--nonmoving-gc` were no better or worse. Command-line `+RTS … -RTS` options (eg. `-N14`) are added to this.
   ghc-options: -threaded -rtsopts "-with-rtsopts=-A256m"
 
+executable lintMarkdown
+  import: exe-common
+  main-is: lintMarkdown.hs
+
 executable preprocessMarkdown
   import: exe-common
   main-is: preprocessMarkdown.hs

@@ -437,6 +437,26 @@ Run `python3 -B build/test/test_build_tools.py` from the static checkout
 to exercise stable builds, added targets and repeated edits with a fake
 Cabal executable and a temporary home.
 
+## Markdown checks
+
+Run `lintMarkdown PAGE.md ...` to check drafts locally after building the
+commands. The same executable replaces the full sync's Pandoc-to-plain
+pipeline. It reads each file independently with the site's Markdown extensions.
+An unreadable or unparseable file fails the command after the batch. Findings
+are advisory. Sync puts verbose length advice in `lintMarkdown.log` in its
+private run directory and prints the other findings.
+
+`python3 -B build/test/test_lint_markdown.py` exercises the installed command,
+or pass the compiled executable as its first argument. The tests extract the
+production batch and backlink checks and use temporary files. No deployment
+or external link checks run.
+
+Metadata requirements belong to `Page.validateYAMLMetadata`. Sync already
+checks domains on backlinks and validates highlighting, classes and syntax on
+the final HTML. A collapse may have just a heading, and citations may repeat.
+Broad prose, unit and dollar-sign searches match too many intentional uses to
+include in full sync.
+
 ## Existing checks
 
 These checks run in the slow `sync.sh` functionality checks, alongside its

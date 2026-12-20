@@ -1,0 +1,102 @@
+{-# LANGUAGE OverloadedStrings #-}
+-- lintMarkdown PAGE.md ...  (also run by sync.sh and newsletter-lint)
+-- One site-dialect parse per file. Keep YAML policy in Page, domain policy in
+-- sync's backlink check, and HTML/highlighting checks on the actual site output.
+module Main where
+
+import Control.Monad (unless, when)
+import Data.Char (isDigit)
+import Data.Either (lefts)
+import Data.List (nub)
+import Data.Maybe (mapMaybe)
+import qualified Data.Text as T
+import qualified Data.Text.IO as TIO
+import Numeric.Natural (Natural)
+import System.Environment (getArgs)
+import System.Exit (die, exitFailure)
+import System.IO (hPrint, stderr)
+import System.IO.Error (tryIOError)
+import Text.Pandoc (Block(CodeBlock), Inline(Link, Image, Note, Str), Pandoc(..), Extension(Ext_smart),
+                    def, enableExtension, nullMeta, readMarkdown, readerExtensions, runPure, writePlain)
+import Text.Pandoc.Walk (query)
+
+import Boundary (fileT, parseURIReferenceT, tshow, uriHostT, uriPathT)
+import Utils (markdownExtensions)
+
+main :: IO ()
+main = do
+    files <- getArgs
+    when (null files) $ die "Usage: lintMarkdown PAGE.md ..."
+    -- A bad input must not hide later files in the same sync batch.
+    results <- mapM (tryIOError . check) files
+    let failures = lefts results
+    mapM_ (hPrint stderr) failures
+    unless (null failures) exitFailure
+
+check :: FilePath -> IO ()
+check file = do
+    source <- TIO.readFile file
+    let options = def {readerExtensions = enableExtension Ext_smart markdownExtensions}
+    case runPure (readMarkdown options source) of
+      Left err -> ioError (userError (file ++ ": " ++ show err))
+      Right doc -> mapM_ (TIO.putStrLn . ((fileT file <> ": ") <>)) (lint doc)
+
+lint :: Pandoc -> [T.Text]
+lint (Pandoc _ blocks) =
+    concat (zipWith code [1..] (query codeBlocks blocks)) ++
+    concat (zipWith note [1..] (query notes blocks)) ++
+    nub (query inline blocks)
+  where
+    codeBlocks (CodeBlock _ body) = [body]
+    codeBlocks _ = []
+    notes (Note body) = [body]
+    notes _ = []
+    inline (Link _ _ (url, _)) = destination url
+    inline (Image _ _ (url, _)) = destination url
+    -- The previous plain-text grep also matched code examples. A working
+    -- redirect lives in an attribute, not a word visible to the reader.
+    inline (Str word) = ["markup in prose: " <> marker
+                        | marker <- ["redirect-from-id", "{,smallcaps}", "[.smallcaps}", "(!Wikipedia"],
+                          marker `T.isInfixOf` word]
+    inline _ = []
+
+-- Report the first long line in each block, without dumping the block.
+code :: Natural -> T.Text -> [T.Text]
+code n body = take 1 ["code block " <> tshow n <> ", line " <> tshow i <> " (" <> tshow size <> " characters)"
+                     | (i, line) <- zip [1::Natural ..] (T.lines body), let size = T.length line, size >= 110]
+
+-- Keep the plain writer's final newline in the historical 2,400 character limit.
+note :: Natural -> [Block] -> [T.Text]
+note n body = case runPure (writePlain def (Pandoc nullMeta body)) of
+    Left err -> [label <> " could not be rendered: " <> tshow err]
+    Right text -> [label <> " (" <> tshow size <> " characters)" | let size = T.length text, size > 2400]
+  where label = "footnote " <> tshow n
+
+destination :: T.Text -> [T.Text]
+destination url
+    | T.null url = ["empty link destination"]
+    | any (`T.isPrefixOf` url) ["/doc/genetic/", "wiki/", "/wiki/", "image/", "/image/", "images/", "/images/", "www.", "~/", "/home/gwern/"] =
+        ["check link path " <> url]
+    | T.isPrefixOf "//" url = ["supply a scheme for " <> url]
+    | "#page=page" `T.isPrefixOf` fragment =
+        ["check PDF fragment " <> url]
+    | local && any digits (mapMaybe (`T.stripPrefix` fragment) ["#fn", "#fnref"]) =
+        ["use a stable ID for footnote link " <> url]
+    | (host == Just "www.pnas.org" && "/content/" `T.isPrefixOf` path && ".abstract" `T.isSuffixOf` path) ||
+      (host `elem` [Just "ncbi.nlm.nih.gov", Just "www.ncbi.nlm.nih.gov"] && "/pubmed/" `T.isPrefixOf` path) =
+        ["check legacy paper URL " <> url]
+    | preprint && not (any specific (T.splitOn "&" (T.drop 1 fragment))) =
+        ["prefer the preprint landing page for " <> url]
+    | otherwise = []
+  where
+    (base, fragment) = T.breakOn "#" url
+    uri = parseURIReferenceT base
+    host = T.toLower <$> (uri >>= uriHostT)
+    path = maybe base uriPathT uri
+    local = T.null base || "/" `T.isPrefixOf` base || host `elem` [Just "gwern.net", Just "www.gwern.net"]
+    digits s = not (T.null s) && T.all isDigit s
+    -- PDFs also have named destinations (eg. #figure.caption.2&org=nvidia).
+    -- An attribution such as #org=openai by itself does not target a passage.
+    specific s = maybe (not (T.null s) && not ("=" `T.isInfixOf` s)) digits (T.stripPrefix "page=" s)
+    preprint = (host `elem` [Just "arxiv.org", Just "www.arxiv.org"] && "/pdf/" `T.isPrefixOf` path) ||
+               (host `elem` [Just "biorxiv.org", Just "www.biorxiv.org"] && "/content/" `T.isPrefixOf` path && ".pdf" `T.isSuffixOf` path)

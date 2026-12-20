@@ -1353,8 +1353,18 @@ cleanClasses () {
      # λ(){ gf -e '' -- $PAGES; }
      # wrap λ "Markdown: miscellaneous fixed-string errors."
 
-     λ(){ echo $PAGES | tr ' ' '\n' | gfv '/lorem' | xargs --max-procs=0 --max-args=20 pandoc --from=Markdown --to=plain | gf -e "redirect-from-id"; }
-     wrap λ "Plain text: miscellaneous fixed-string errors (eg. HTML/Markdown fragments leaking through)."
+    # Reuse the plain-text pass for Pandoc node checks. Each file gets its own
+    # parse (including notes and references), even within a batch. Lorem pages
+    # deliberately demonstrate leaked markup. Keep verbose style advice in the
+    # private sync record, or show everything if logging is unavailable.
+    lint_markdown_pages () {
+        printf '%s\n' "$PAGES" | gfv '/lorem' | parallel --jobs "$N" --max-args=20 lintMarkdown | \
+            awk -v report="${SYNC_DIR:+$SYNC_DIR/lintMarkdown.log}" '
+                report && /: (code block|footnote) [0-9]+[ ,]/ { print > report; count++; next }
+                { print }
+                END { if (count) print count " long code blocks or footnotes. See " report }'
+    }
+    wrap lint_markdown_pages "Markdown links, code and footnotes, and markup leaking into plain text"
 
     λ(){ find -L . -type f -size 0  -printf 'Empty file: %p %s\n' | gfv -e '.git/FETCH_HEAD' -e './.git/modules/static/logs/refs/remotes/'; }
     wrap λ "Empty files somewhere."
