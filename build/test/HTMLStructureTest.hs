@@ -1,7 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
-import Control.Monad (unless)
+import Control.Monad (forM_, unless)
+import Hakyll (defaultHakyllReaderOptions)
 import qualified Data.Text as T
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Text.Pandoc
@@ -28,6 +29,7 @@ count tag = length . filter (== TagClose tag)
 
 main :: IO ()
 main = do
+  checkAttributes
   assert "URL whitespace is detected in quoted attributes" $
     invalidURLAttributes "<a href=\"https://example.org/A B.pdf#page=15\"><img SRC='/a\tb'></a>" ==
       [("href", "https://example.org/A B.pdf#page=15"), ("SRC", "/a\tb")]
@@ -89,11 +91,28 @@ main = do
   -- aside for footnotes and flagged valid HTML attributes and C decimals as errors.
   let sample = parse "`<a href=\"x\" class=\"link\">x</a>`{.HTML}^[Note.]\n\n~~~{.C}\ndouble x = 0.6;\n~~~"
       page = either (error . show) id $ runPure $ writeHtml5String woptions sample
-  assert "footnotes render as a section" $
-    any (\tag -> case tag of
-           TagOpen "section" attrs -> lookup "id" attrs == Just "footnotes"
-           _ -> False) (parseTags page)
+  let footnoteSection (TagOpen "section" attrs) = lookup "id" attrs == Just "footnotes"
+      footnoteSection _ = False
+  assert "footnotes render as a section" $ any footnoteSection (parseTags page)
   assert "HTML and C are highlighted" $
     all (`T.isInfixOf` page) ["sourceCode html", "sourceCode c"]
   assert "HTML attributes and C decimals are valid tokens" $
     not ("<span class=\"er\">" `T.isInfixOf` page)
+
+-- #22 and jgm/skylighting#210. Exercise inline and fenced code with the
+-- site's reader and writer options, and check that highlighting ran.
+checkAttributes :: IO ()
+checkAttributes = do
+  let tag = "<div class=\"foo\">"
+      example = "<div class=\"columns\"> <a href=\"/bar.pdf\" title=\"'Title', Surname Year\"> <div class=\"epigraph poem\" id=\"example-poem-2\"> <pre style=\"white-space: pre-wrap\"> <object id=\"dataset\" data=\"dataset.sqlite3\" type=\"application/x-sqlite3\" width=\"0\" height=\"0\"> <html lang=\"en-us\"> <meta charset=\"utf-8\">"
+      inlineExample t lang = "`" <> t <> "`{." <> lang <> "}"
+      cases :: [T.Text]
+      cases = [inlineExample tag "html",inlineExample tag "HTML","~~~{.html}\n" <> tag <> "\n~~~",inlineExample example "HTML"]
+      errors = T.count "<span class=\"er\">"
+      reader = defaultHakyllReaderOptions {readerExtensions = enableExtension Ext_smart markdownExtensions}
+  forM_ cases $ \input -> do
+    html <- either (fail . show) pure $ runPure $
+      readMarkdown reader input >>= writeHtml5String woptions
+    assert ("HTML attributes misclassified in " ++ show input) $
+      errors html == 0 && T.isInfixOf "sourceCode html" html &&
+      T.isInfixOf "class=\"ot\"> class</span>" html
