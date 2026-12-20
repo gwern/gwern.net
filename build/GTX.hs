@@ -311,7 +311,7 @@ renderRecords ending records =
   let text = T.unlines (concatMap recordLines records)
   in case ending of
     LF -> text
-    CRLF -> T.replace "\n" "\r\n" (T.replace "\r\n" "\n" text)
+    CRLF -> T.replace "\n" "\r\n" text
 
 -- Check the final field text, including any separator exposed by trimming.
 -- Validate the entire list before the writer can open a destination.
@@ -331,9 +331,14 @@ encodeRecord source today (key, (t, aut, d, dc, kvs, tags, abstract)) = do
                , ("tags", line (T.unwords tags))
                ]
       line = T.strip . gtxOneLine
+      -- Normalize before checking separators. Doing this while rendering
+      -- can turn a literal "---\r" into a new record after validation.
+      body = gtxAbstract (T.strip (T.replace "\r\n" "\n" abstract))
+  unless (null (invalidIDs kvs)) $
+    Left ("GTX: invalid id for " ++ show key ++ " in " ++ source ++ ": " ++ show (invalidIDs kvs))
   case [name | (name, "---") <- fields] of
     bad:_ -> Left ("GTX: reserved separator in " ++ bad ++ " for " ++ show key ++ " in " ++ source)
-    [] -> Right (EncodedRecord ("---" : map snd fields ++ [gtxAbstract (T.strip abstract)]))
+    [] -> Right (EncodedRecord ("---" : map snd fields ++ [body]))
 
 untupleize :: T.Text -> (Path, MetadataItem) -> [T.Text]
 untupleize today = either error recordLines . encodeRecord "untupleize" today
@@ -365,11 +370,12 @@ doiOrIDorKV mi s
   where
     validateKVList :: [(T.Text, T.Text)] -> [(T.Text, T.Text)]
     validateKVList kvs =
-      let idKVs = filter (\(k, _) -> k == "id") kvs
-          invalidIDs = filter (\(_, v) -> not (isValidID v)) idKVs
-      in if null invalidIDs
-         then kvs
-         else error $ "GTX.doiOrIDorKV: invalid ID in key-value list: " ++ show invalidIDs ++ " : " ++ show mi
+      case invalidIDs kvs of
+        [] -> kvs
+        bad -> error $ "GTX.doiOrIDorKV: invalid ID in key-value list: " ++ show bad ++ " : " ++ show mi
+
+invalidIDs :: [(T.Text, T.Text)] -> [T.Text]
+invalidIDs kvs = [v | ("id", v) <- kvs, not (isValidID v)]
 
 -- Clean the auto.gtx cache by sorting/deduplicating & re-normalizing titles (so that new title rules reach old entries); not a merger for curated GTX records (see format documentation above).
 rewriteLinkMetadata :: MetadataList -> MetadataList -> FilePath -> IO ()

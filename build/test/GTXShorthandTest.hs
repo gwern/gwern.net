@@ -122,6 +122,17 @@ main = do
       unless (parseGTX rewritten == stored && not ("\n" `T.isInfixOf` T.replace nl "" rewritten)) $
         error "normalization changed fields or newline conventions"
 
+      -- A CRLF separator inside the abstract must not create a second,
+      -- otherwise perfectly readable record in either output convention.
+      let embedded = "first\r\n---\r\n/extra\r\nTitle\r\nA\r\n2020\r\n2021\r\n\r\ntag\r\nlast"
+          safe = "first\n&#45;--\n/extra\nTitle\nA\n2020\n2021\n\ntag\nlast\n"
+          example body = ("Example","","2021","2022",[],["tag"],body)
+      writeGTX db [("/written",example embedded)]
+      appendLinkMetadata "/appended" (example embedded)
+      roundTrip <- readGTXFast db
+      unless (roundTrip == [(k,example safe) | k <- ["/written","/appended"]]) $
+        error "CRLF in the abstract created a GTX record or changed a field"
+
   -- Neither writer may trim away the evidence or touch the destination first.
   withSystemTempDirectory "gtx-keys" $ \dir -> withCurrentDirectory dir $ do
     createDirectory "metadata"
@@ -157,7 +168,10 @@ main = do
           case result of
             Left e | before == after, field `isInfixOf` displayException e,
                      db `isInfixOf` displayException e -> pure ()
-            _ -> error $ "failed to reject separator in " ++ field ++ " before writing"
+            _ -> error $ "failed to reject invalid " ++ field ++ " before writing"
+    let badID = ("Title","","2020","2021",[("id","valid"),("id","bad/id")],[],"")
+    rejected "id" $ writeGTX db [("/first",entry),("/bad",badID)]
+    rejected "id" $ appendLinkMetadata "/bad" badID
     forM_ ["---"," --- ","\n---\r\n"] $ \separator -> do
       let badTitle = (separator,"","2020","2021",[],[],"")
           badTags = ("Title","","2020","2021",[],[separator],"")
