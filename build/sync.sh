@@ -1523,8 +1523,8 @@ cleanClasses () {
     λ(){ python3 ./static/build/gtx-tag-checker.py ./metadata/*.gtx; }
     wrap λ "Malformed HTML in GTX metadata databases: unknown, unclosed, or misnested elements." &
 
-    λ(){ grep -A4 --no-filename -e '^https://www\.cell\.com/' -- ./metadata/full.gtx ./metadata/half.gtx | grep -B4 -e "^$(date '+%Y-%m')-[0-9][0-9]\$" | grep -e '^https://www\.cell\.com/'; } # only new annotations, as the remaining old ones have no PMC copy
-    wrap λ "New annotations of 'cell.com', which blocks fetches: is there a PubMed Central copy to link instead? (see </style-guide>)" &
+    λ(){ grep -A4 --no-filename -E -e '^https://(www\.cell\.com|([a-z]+\.)?royalsocietypublishing\.org)/' -- ./metadata/full.gtx ./metadata/half.gtx | grep -B4 -e "^$(date '+%Y-%m')-[0-9][0-9]\$" | grep -E -e '^https://(www\.cell\.com|([a-z]+\.)?royalsocietypublishing\.org)/'; } # only new annotations, as the remaining old ones have no PMC copy
+    wrap λ "New annotations of 'cell.com' or the Royal Society, which block fetches: is there a PubMed Central copy to link instead? (see </style-guide>)" &
 
     λ(){ python3 ./static/build/gtx-quote-checker.py ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
     wrap λ "Annotations: straight quotes, or unbalanced curly quotes (odd parity: missing/backwards “ or ”; nested quotes should be ‘’)." &
