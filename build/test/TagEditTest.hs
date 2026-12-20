@@ -6,6 +6,8 @@ module Main (main) where
 
 import Control.Exception (ErrorCall(..), evaluate, try)
 import Control.Monad (unless)
+import Control.Monad.IO.Class (liftIO)
+import Data.Either (isLeft)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
@@ -13,9 +15,10 @@ import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
+import System.IO.Error (tryIOError)
 import System.IO.Temp (withSystemTempDirectory)
 
-import GTX (appendLinkMetadata, readGTXFast)
+import GTX (appendLinkMetadata, readGTXFast, runGTXTransaction, writeGTXIn)
 import Annotation.Probe (AnnotationOutcome(..))
 import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
 import Metadata.GTXLock (tryGTXLock)
@@ -106,6 +109,28 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   equal "new link tagged under its own key" (Just ["x"]) (tagsOf "https://example.org/new" half3)
   equal "1 scrape" 1 . length =<< readIORef calls3
 
+  -- The scraper can run another writer on the very record the batch
+  -- edits on both sides of the scrape. Neither writer may lose a tag.
+  reset
+  callsDuring <- newIORef []
+  let intervening key = do
+        tryGTXLock "metadata" (pure ())
+        equal "flushed before scraping" (Just ["a","before"]) . tagsOf "/me" =<< readGTXFast "metadata/me.gtx"
+        run (scraper callsDuring [] []) [("/me","during")]
+        scraper callsDuring [(http, Right https)] [] key
+  run intervening [("/me","before"), (http,"x"), ("/me","after"), (http,"y")]
+  equal "reloaded after intervening writer" (Just ["a","before","during","after"]) . tagsOf "/me" =<< readGTXFast "metadata/me.gtx"
+  equal "alias promoted after reload" (Just ["x","y"]) . tagsOf https =<< readGTXFast "metadata/half.gtx"
+  equal "alias reused" [http] =<< readIORef callsDuring
+
+  -- A transaction must hold the lock for the file it writes.
+  busy <- runGTXTransaction "metadata" $ liftIO $ tryIOError $ tryGTXLock "metadata" (pure ())
+  equal "exclusive lock held" True (isLeft busy)
+  before <- TIO.readFile "metadata/me.gtx"
+  wrong <- tryIOError $ runGTXTransaction "." $ writeGTXIn "metadata/me.gtx" []
+  equal "wrong directory rejected" True (isLeft wrong)
+  equal "no write on wrong lock" before =<< TIO.readFile "metadata/me.gtx"
+
   -- 4. a reported success with no record afterwards fails once, naming both keys; no second scrape
   reset
   calls4 <- newIORef []
@@ -160,7 +185,7 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   equal "a real edit is still written" (Just ["a","zz"]) (tagsOf "/full" full8)
 
   -- 6. the ownership decision itself reports a miss, rather than guessing a file
-  db <- readDatabases
+  db <- runGTXTransaction "metadata" readDatabases
   missed <- evaluate (isNothing (editKnown db "x" "/nowhere"))
   equal "editKnown: a link in no file is a miss" True missed
   equal "editKnown: a no-op does not dirty its file" (Just False) (hasEdits Me <$> editKnown db "a" "/me")

@@ -13,6 +13,7 @@ License: CC-0
 module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
+import Control.Monad.IO.Class (liftIO)
 import Control.Exception (onException)
 
 import Data.Char (isAlpha, isDigit, isPunctuation, isNumber)
@@ -30,7 +31,6 @@ import Numeric.Natural (Natural)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
 import System.FilePath (takeDirectory, takeFileName)
 import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
-import Metadata.GTXLock (withGTXLock)
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (isDoesNotExistError, tryIOError)
 import Text.Pandoc (Inline(Link, Span),
@@ -68,7 +68,7 @@ import Annotation.Gwernnet (gwern)
 import Annotation.PDF (isPDFSoftwareAuthor)
 import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
-import GTX (appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataLocked, writeGTX, writeGTXLocked, untupleize)
+import GTX (GTXTransaction, runGTXTransaction, readGTXIn, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
 import Metadata.Author (authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
@@ -177,13 +177,13 @@ walkAndUpdateLinkMetadata check f = do walkAndUpdateLinkMetadataGTX f "metadata/
 -- Do not hold up interactive edits during a long check or title scrape.
 -- Take a version snapshot before the slow read and verify it under the
 -- writer lock before committing anything derived from that read.
-checkVersions :: [FilePath] -> IO (IO ())
+checkVersions :: [FilePath] -> IO (GTXTransaction ())
 checkVersions paths = do
     let version path = do
           st <- getFileStatus path
           pure (deviceID st, fileID st, fileSize st, modificationTimeHiRes st, statusChangeTimeHiRes st)
     original <- mapM version paths
-    pure $ do
+    pure $ liftIO $ do
       current <- mapM version paths
       unless (current == original) $ ioError $ userError ("GTX changed during processing, retry: " ++ show paths)
 
@@ -193,7 +193,7 @@ walkAndUpdateLinkMetadataGTX f file = do
     verify <- checkVersions [file]
     db <- readGTXSlow file
     db' <- mapM f db
-    withGTXLock (takeDirectory file) $ verify >> writeGTXLocked file db'
+    runGTXTransaction (takeDirectory file) $ verify >> writeGTXIn file db'
     printGreen $ "Updated " <> fileT file
 
 -- This can be run every few months to update abstracts (they generally don't change much).
@@ -247,13 +247,13 @@ rescrapeItem update gtx db@(_, dbindex) path =
    Just old -> do
      new <- update (path,old)
      if untupleize "" (path,old) == untupleize "" new then return db
-     else withGTXLock (takeDirectory gtx) $ do
+     else runGTXTransaction (takeDirectory gtx) $ do
        -- The scrape ran without a lock. Keep intervening edits to other
        -- entries and refuse to replace a record that itself changed.
-       fresh <- readGTXFast gtx
-       unless (lookup path fresh == Just old) $ ioError $ userError ("GTX entry changed during scrape, retry: " ++ show path)
-       writeGTXLocked gtx $ map (\entry -> if fst entry == path then new else entry) fresh
-       latest <- readGTXFast gtx
+       fresh <- readGTXIn gtx
+       unless (lookup path fresh == Just old) $ liftIO $ ioError $ userError ("GTX entry changed during scrape, retry: " ++ show path)
+       writeGTXIn gtx $ map (\entry -> if fst entry == path then new else entry) fresh
+       latest <- readGTXIn gtx
        return (latest, firstEntries latest)
    Nothing -> return db
 
@@ -356,9 +356,9 @@ readLinkMetadataAndCheck = do
              mapM_ printError missingFiles
 
              -- auto-generated cached definitions; can be deleted if gone stale
-             withGTXLock "metadata" $ do
+             runGTXTransaction "metadata" $ do
                verifyCurated
-               rewriteLinkMetadataLocked half full "metadata/auto.gtx"
+               rewriteLinkMetadataIn half full "metadata/auto.gtx"
              auto <- readGTXSlow "metadata/auto.gtx"
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) auto)
 

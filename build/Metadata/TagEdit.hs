@@ -4,9 +4,10 @@
 -- The scraper is passed in (as an `Annotator`), so that this module does not depend on the annotation pipeline
 -- and the handling of new links can be tested without a network.
 module Metadata.TagEdit
-  ( Databases, hasEdits, Annotator, readDatabases, writeDatabases, runTagEdits, applyTagEdits, editKnown ) where
+  ( Databases, hasEdits, Annotator, readDatabases, runTagEdits, editKnown ) where
 
-import Control.Monad (foldM, forM_, unless, void, when)
+import Control.Monad (forM_, unless, void, when)
+import Control.Monad.IO.Class (liftIO)
 import Data.Foldable (toList)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.ByteString as B
@@ -21,10 +22,9 @@ import System.Posix.Files (FileStatus, deviceID, fileID, fileSize, getFileStatus
 import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
 import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, pack, replace, splitOn, take, uncons, unwords, words, Text)
 
-import GTX (parseGTXWith, readGTXFast, writeGTXLocked)
+import GTX (GTXTransaction, runGTXTransaction, parseGTXWith, readGTXIn, writeGTXIn)
 import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename, owners)
 import qualified Data.Set as S (fromList, notMember)
-import Metadata.GTXLock (withGTXLock, withGTXLockPausing)
 import Metadata.Author (authorsCanonicalize)
 import LinkMetadataTypes (MetadataList, Path)
 import Annotation.Probe (AnnotationOutcome(..))
@@ -58,9 +58,9 @@ hasEdits owner db = case at owner (stores db) of
 storePath :: Owner -> FilePath
 storePath owner = "metadata" </> filename owner
 
-readDatabases :: IO Databases
+readDatabases :: GTXTransaction Databases
 readDatabases = do
-    files <- traverse (fmap Clean . readGTXFast . storePath) owners
+    files <- traverse (fmap Clean . readGTXIn . storePath) owners
     pure (Databases files [] M.empty)
 
 -- Decide promotions only after the last edit to each automatic record.
@@ -83,35 +83,53 @@ promote db = case at Auto files of
 -- 'Edited' is not 'changed': a tag added & then removed in the same run leaves the records as they were read, and the
 -- normalizing writer must not then be run over the file (it would fill in blank dates, & re-serialize every other record).
 -- So an edited file is written only if its records now differ from those read. (Compared only for edited files.)
-writeDatabases :: Databases -> IO ()
-writeDatabases db = withGTXLock "metadata" $ writeLocked db
-
-writeLocked :: Databases -> IO ()
+writeLocked :: Databases -> GTXTransaction ()
 writeLocked db = forM_ (enumerate (promote db)) $ \(owner,file) -> case file of
-    Edited original rows | original /= rows -> writeGTXLocked (storePath owner) rows
+    Edited original rows | original /= rows -> writeGTXIn (storePath owner) rows
     _ -> pure ()
 
--- For a single link in a curated file, locate its record before parsing anything
--- else. Keep the ordinary path for batches, ambiguous records, promotions and
--- scraping. A second tag on the same link still costs just one lookup and write.
+-- Only aliases and outstanding requests can cross the unlocked scrape.
+-- The next transaction must read a fresh snapshot, even on a failed probe.
+data BatchStep = Finished | NeedsAnnotation !(M.Map Path Path) Path T.Text [(Path, T.Text)]
+
 runTagEdits :: Annotator -> [(Path, T.Text)] -> IO ()
-runTagEdits annotate edits = withGTXLockPausing "metadata" $ \outside -> do
-    handled <- case edits of
+runTagEdits annotate edits = runGTXTransaction "metadata" start >>= continue
+  where
+    start = do
+      -- A single curated link can be edited without parsing the other records.
+      handled <- case edits of
         ((link,_):_) | T.words link == [link], all (\(p,t) -> p == link && valid t) edits,
                        "/" `T.isPrefixOf` link || "http" `T.isPrefixOf` link ->
             singleLink (T.replace "https://gwern.net/" "/" link) (map snd edits)
                        (map storePath [Me,Full,Half])
         _ -> pure False
-    unless handled $ do
-        db <- readDatabases
-        applyLocked (outside . annotate) db edits >>= writeLocked
-  where valid t = not (T.null t || "/" `T.isPrefixOf` t || "http" `T.isPrefixOf` t) && T.words t == [t]
+      if handled then pure Finished else readDatabases >>= applyBatch edits
+    valid t = not (T.null t || "/" `T.isPrefixOf` t || "http" `T.isPrefixOf` t) && T.words t == [t]
 
-singleLink :: Path -> [T.Text] -> [FilePath] -> IO Bool
+    continue Finished = pure ()
+    continue (NeedsAnnotation aliases key tag rest) = do
+      outcome <- annotate key
+      next <- runGTXTransaction "metadata" $ do
+        fresh <- readDatabases
+        edited <- tagAnnotation fresh { storedKeys = aliases } tag key outcome
+        applyBatch rest edited
+      continue next
+
+applyBatch :: [(Path, T.Text)] -> Databases -> GTXTransaction BatchStep
+applyBatch [] db = writeLocked db >> pure Finished
+applyBatch ((link,tag):rest) db = do
+    key <- liftIO $ resolveKey db link tag
+    case editKnown db tag key of
+      Just edited -> applyBatch rest edited
+      Nothing -> do
+        writeLocked db
+        pure (NeedsAnnotation (storedKeys db) key tag rest)
+
+singleLink :: Path -> [T.Text] -> [FilePath] -> GTXTransaction Bool
 singleLink _ _ [] = pure False
 singleLink link tags (path:rest) = do
-    initial <- getFileStatus path
-    bytes <- B.readFile path
+    initial <- liftIO $ getFileStatus path
+    bytes <- liftIO $ B.readFile path
     let text = TE.decodeUtf8 bytes
         marker = "---\n" <> link <> "\n"
         matches = [(before, body) | (before, body) <- T.breakOnAll marker text,
@@ -125,12 +143,12 @@ singleLink link tags (path:rest) = do
                 let orig = nubOrd (T.words old)
                     new = foldl editTags orig tags
                     changed = before <> T.intercalate "\n" (sep:key:title:author:date:added:kv:T.unwords new:more) <> after
-                mapM_ (\tag -> printGreen ("Executing: " <> tag <> " tag on link: " <> link)) tags
+                liftIO $ mapM_ (\tag -> printGreen ("Executing: " <> tag <> " tag on link: " <> link)) tags
                 when (orig /= new) $ do
                     let updated = TE.encodeUtf8 changed
-                    cached <- normalized path initial
+                    cached <- liftIO $ normalized path initial
                     if cached
-                      then do
+                      then liftIO $
                         withTempFile (takeDirectory path) ".changeTag" $ \tmp handle -> do
                             B.hPut handle updated
                             hClose handle
@@ -139,8 +157,8 @@ singleLink link tags (path:rest) = do
                             renameFile tmp path
                       else do
                         let ml = parseGTXWith authorsCanonicalize text
-                        writeGTXLocked path (foldl (changeTag link) ml tags)
-                    remember path updated
+                        writeGTXIn path (foldl (changeTag link) ml tags)
+                    liftIO $ remember path updated
                 pure True
             _ -> pure False
         _ -> pure False
@@ -190,31 +208,20 @@ remember path expected = void $ tryIOError $ do
             hClose h
             renameFile tmp file
 
--- Apply (link, tag) edits in order; a tag prefixed with '-' is removed. The caller writes the result (`writeDatabases`).
-applyTagEdits :: Annotator -> Databases -> [(Path, T.Text)] -> IO Databases
-applyTagEdits annotate db edits = withGTXLockPausing "metadata" $ \outside ->
-    applyLocked (outside . annotate) db edits
-
-applyLocked :: Annotator -> Databases -> [(Path, T.Text)] -> IO Databases
-applyLocked annotate = foldM (\db (link, tag) -> changeOneTag annotate db link tag)
-
-changeOneTag :: Annotator -> Databases -> Path -> T.Text -> IO Databases
-changeOneTag _ _ "" tag  = errorT $ "changeTag.changeOneTag: empty string; other was: " <> tag
-changeOneTag _ _ link "" = errorT $ "changeTag.changeOneTag: empty string; other was: " <> link
-changeOneTag annotate db link tag = do
-          let link' = T.replace "https://gwern.net/" "/" link
-          -- allow shortcut additions like 'changeTag.hs doc/foo.pdf psychology'
-          link'' <- if "/" `T.isPrefixOf` link' || T.take 4 link' == "http" then return link' else
-                     do existP <- doesFileExistT link'
-                        if existP then return $ T.cons '/' link' else
-                          errorT $ "File does not exist? : '" <> link' <> "'"
-          when ("/" `T.isPrefixOf` tag || T.take 4 tag == "http") $ errorT $ "Arguments not 'changeTag.hs *tag* link'? : '" <> tag <> "'"
-          printGreen ("Executing: " <> tag <> " tag on link: " <> link'')
-          -- a link annotated earlier in this run is edited under the key it was stored as, not scraped a second time:
-          let key = M.findWithDefault link'' link'' (storedKeys db)
-          case editKnown db tag key of
-            Just db' -> return db'
-            Nothing  -> addNewLink annotate db tag key
+resolveKey :: Databases -> Path -> T.Text -> IO Path
+resolveKey _ "" tag  = errorT $ "changeTag.changeOneTag: empty string; other was: " <> tag
+resolveKey _ link "" = errorT $ "changeTag.changeOneTag: empty string; other was: " <> link
+resolveKey db link tag = do
+    let link' = T.replace "https://gwern.net/" "/" link
+    -- allow shortcut additions like 'changeTag.hs doc/foo.pdf psychology'
+    link'' <- if "/" `T.isPrefixOf` link' || T.take 4 link' == "http" then return link' else
+               do existP <- doesFileExistT link'
+                  if existP then return $ T.cons '/' link' else
+                    errorT $ "File does not exist? : '" <> link' <> "'"
+    when ("/" `T.isPrefixOf` tag || T.take 4 tag == "http") $ errorT $ "Arguments not 'changeTag.hs *tag* link'? : '" <> tag <> "'"
+    printGreen ("Executing: " <> tag <> " tag on link: " <> link'')
+    -- a link annotated earlier in this run is edited under the key it was stored as, not scraped a second time:
+    pure (M.findWithDefault link'' link'' (storedKeys db))
 
 -- Edit a link which is already in one of the files; `Nothing` if it is in none.
 --
@@ -228,32 +235,16 @@ editKnown db t i = case [owner | (owner,file) <- toList (enumerate (stores db)),
           | otherwise -> Just db { stores = update owner (change (\rows -> changeTag i rows t)) (stores db)
                                  , promotions = if owner == Auto then i : promotions db else promotions db }
 
--- What if a link is completely new and is in none of the files? If we wrote it directly into half.gtx,
--- then for many links like Arxiv/BioRxiv, we'd skip creating an automatic annotation!
---
--- So instead we hook back into the main link annotation workflow, create a new annotation for that
--- (which will be in auto.gtx), and then edit *that* record (auto.gtx → half.gtx).
--- The annotation workflow reads & appends to the files itself: so first write out what we have changed, & read them afresh afterwards.
---
--- The record is edited under the key the annotator returned, exactly once: if it is not in the re-read files, that is an
--- error, not a reason to annotate again (retrying under the requested key scraped, & appended a duplicate, on every pass).
--- A permanent failure is tagged too: the annotation workflow records an empty entry for the link in auto.gtx, and that is the
--- record edited (& so promoted to half.gtx). (It used to be left untagged by the first tag of a run, but tagged by any later one.)
-addNewLink :: Annotator -> Databases -> T.Text -> Path -> IO Databases
-addNewLink annotate db tag p
-  | T.null tag = errorT $ "changeTag.addNewLink: empty string passed in; other argument 'p' was: "   <> p
-  | T.null p   = errorT $ "changeTag.addNewLink: empty string passed in; other argument 'tag' was: " <> tag
-  -- The annotator runs outside the directory lock, which it needs for
-  -- its own append. Flush first and reload only after reacquiring it.
-  | otherwise  = do writeLocked db
-                    returnValue <- annotate p
-                    db' <- (\fresh -> fresh { storedKeys = storedKeys db }) <$> readDatabases
-                    case returnValue of
-                     Skipped -> error ("changeTag.addNewLink: link excluded from annotation: " ++ show p)
-                     RetryLater -> error ("changeTag.addNewLink: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
-                     NegativeRecorded stored -> editStored db' "recorded a permanent failure" stored
-                     Available stored _ ->
-                       editStored (if stored == p then db' else db' { storedKeys = M.insert p stored (storedKeys db') }) "reported success" stored
+-- Use the actual stored key once. Even a permanent failure leaves a
+-- taggable row. A missing row is an error, as retrying could duplicate it.
+tagAnnotation :: Databases -> T.Text -> Path -> AnnotationOutcome -> GTXTransaction Databases
+tagAnnotation db tag p result = case result of
+    Skipped -> error ("changeTag.addNewLink: link excluded from annotation: " ++ show p)
+    RetryLater -> error ("changeTag.addNewLink: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
+    NegativeRecorded stored -> editStored db "recorded a permanent failure" stored
+    Available stored _ ->
+      let known = if stored == p then db else db { storedKeys = M.insert p stored (storedKeys db) }
+      in editStored known "reported success" stored
   where editStored fresh outcome stored =
           case editKnown fresh tag stored of
             Just edited -> return edited

@@ -101,7 +101,14 @@ One alternative I didn’t explore too thoroughly was the idea of writing each a
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module GTX where
+{-# LANGUAGE GeneralizedNewtypeDeriving #-}
+module GTX
+  ( readGTX, readGTXFast, readGTXSlow, metadataChunkSize, parChunksDeep
+  , validateGTXPaths, fixDate, parseGTX, parseGTXWith, tupleize, untupleize
+  , gtxOneLine, gtxAbstract, doiOrIDorKV
+  , writeGTX, rewriteLinkMetadata, appendLinkMetadata
+  , GTXTransaction, runGTXTransaction, readGTXIn, writeGTXIn, rewriteLinkMetadataIn
+  ) where
 
 import Data.Containers.ListUtils (nubOrd)
 import Control.DeepSeq (NFData, force)
@@ -109,12 +116,14 @@ import GHC.Conc (par, pseq)
 import qualified Data.Set as S (fromList, member, notMember, Set)
 import Data.List (sort)
 import Data.Maybe (fromMaybe)
-import Control.Monad (void)
+import Control.Monad (unless, void)
+import Control.Monad.IO.Class (MonadIO, liftIO)
+import Control.Monad.Reader (ReaderT, ask, runReaderT)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
 import qualified Data.Text    as T (any, drop, intercalate, isInfixOf, isPrefixOf, replace, head, last, lines, null, split, splitOn, strip, take, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
-import System.FilePath (takeDirectory)
+import System.FilePath (equalFilePath, takeDirectory)
 import Metadata.GTXLock (withGTXLock)
 
 import Text.Show.Pretty (ppShow)
@@ -235,14 +244,32 @@ tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
 tupleize _ [] = error   "GTX.tuplize: empty record (a '---' separator followed by nothing: truncated file, or doubled separator?)"
 tupleize _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
 
--- (Keys are written in their canonical spelling, `Metadata.URLCruft.canonicalURL`, like the links which look them up.)
-writeGTX :: FilePath -> MetadataList -> IO ()
-writeGTX f ml = withGTXLock (takeDirectory f) $ writeGTXLocked f ml
+-- Only the runner can turn a transaction into IO. The directory stays
+-- locked throughout, including across reads, checks and multiple writes.
+-- This serializes writers, but does not roll back files on failure.
+newtype GTXTransaction a = GTXTransaction (ReaderT FilePath IO a)
+  deriving (Functor, Applicative, Monad, MonadIO)
 
--- The caller of the Locked variants already holds the directory lock
--- across the whole read/modify/write. A second flock would self-deadlock.
-writeGTXLocked :: FilePath -> MetadataList -> IO ()
-writeGTXLocked f m0 = do
+runGTXTransaction :: FilePath -> GTXTransaction a -> IO a
+runGTXTransaction directory (GTXTransaction action) =
+  withGTXLock directory (runReaderT action directory)
+
+inDirectory :: FilePath -> IO a -> GTXTransaction a
+inDirectory path action = GTXTransaction $ do
+  directory <- ask
+  unless (equalFilePath directory (takeDirectory path)) $
+    liftIO $ ioError $ userError ("GTX file outside locked directory " ++ show directory ++ ": " ++ path)
+  liftIO action
+
+readGTXIn :: FilePath -> GTXTransaction MetadataList
+readGTXIn path = inDirectory path (readGTXFast path)
+
+-- Keys are written in their canonical spelling, like the links which look them up.
+writeGTX :: FilePath -> MetadataList -> IO ()
+writeGTX f ml = runGTXTransaction (takeDirectory f) $ writeGTXIn f ml
+
+writeGTXIn :: FilePath -> MetadataList -> GTXTransaction ()
+writeGTXIn f m0 = inDirectory f $ do
   let ml = map (\(k, v) -> (canonicalURL k, v)) m0
   validateGTXPaths f ml
   today <- C.todayDayString -- fill missing added/modified dates, not publication dates
@@ -300,13 +327,13 @@ doiOrIDorKV mi s
 -- Clean the auto.gtx cache by sorting/deduplicating & re-normalizing titles (so that new title rules reach old entries); not a merger for curated GTX records (see format documentation above).
 rewriteLinkMetadata :: MetadataList -> MetadataList -> FilePath -> IO ()
 rewriteLinkMetadata half full gtx =
-  withGTXLock (takeDirectory gtx) $ rewriteLinkMetadataLocked half full gtx
+  runGTXTransaction (takeDirectory gtx) $ rewriteLinkMetadataIn half full gtx
 
-rewriteLinkMetadataLocked :: MetadataList -> MetadataList -> FilePath -> IO ()
-rewriteLinkMetadataLocked half full gtx
-  = do old <- readGTXFast gtx
+rewriteLinkMetadataIn :: MetadataList -> MetadataList -> FilePath -> GTXTransaction ()
+rewriteLinkMetadataIn half full gtx
+  = do old <- readGTXIn gtx
        -- Validate before sorting, deduplication or the writer's whitespace trimming.
-       validateGTXPaths gtx old
+       liftIO $ validateGTXPaths gtx old
        -- de-duplicate by removing anything in auto.gtx which has been promoted to full/half:
        let (halfURLs,fullURLs) = (map fst half, map fst full)
        -- NOTE: must be a Set: a list `notElem` here is O(|auto| × (|half|+|full|)) String comparisons, which was ~82% of `checkMetadata`'s runtime (17 of 21 minutes at ~45k × ~42k entries).
@@ -315,7 +342,7 @@ rewriteLinkMetadataLocked half full gtx
        let new = M.fromList old' :: Metadata -- NOTE: constructing a Map data structure automatically sorts/dedupes
        let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a,(normalizeTitle b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
                      M.toList new
-       writeGTXLocked gtx newGTX
+       writeGTXIn gtx newGTX
 
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
