@@ -204,7 +204,8 @@ authorsUnknown auts = map trim $ filter (\a -> not (isAuthor a || filterMeta (cl
 authorsUnknownPrint :: T.Text -> IO ()
 authorsUnknownPrint "" = return ()
 authorsUnknownPrint auts = do let missing = authorsUnknown $ T.splitOn ", " auts
-                              missingInWikipedia <- filterM (isWPArticle True . toWikipediaEnURL) missing
+                              let candidates = filter (`notElem` CA.authorWpMismatches) missing
+                              missingInWikipedia <- filterM (isWPArticle True . toWikipediaEnURL) candidates
                               unless (null missing) $ do printRed (if length missing == 1 then "Author unknown: " else "Authors unknown: ")
                                                          printGreen (T.intercalate ", " missing)
                               unless (null missingInWikipedia) $ do printGreen "Unknown authors possibly in Wikipedia:"
