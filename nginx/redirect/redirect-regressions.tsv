@@ -201,7 +201,7 @@ request_uri	status	location	reason
 /doc/iq/ses/2012-lynn.pdf	301	https://richardlynn.net/wp-content/uploads/2025/02/2012-lynn.pdf	link to the author copy
 /lorem-transcludes.md	301	/lorem-transclude.md	specific source format or stylesheet precedes article fallback
 /hakyll.hs.html	301	/static/build/app/hakyll.hs.html	specific source format or stylesheet precedes article fallback
-/haskell/markdown-footnote-length.hs.html	301	/static/build/markdown-footnote-length.hs.html	specific source format or stylesheet precedes article fallback
+/haskell/markdown-footnote-length.hs.html	301	/static/build/app/lintMarkdown.hs.html	specific source format or stylesheet precedes article fallback
 /doc/iq/1972-shockley.pdf?download=1	301	https://archive.org/download/william-shockley-dysgenics-geneticity-raceology-a-challenge-to-the-intellectual-/William%20Shockley%20-%20Dysgenics%2C%20Geneticity%2C%20Raceology%2C%20A%20Challenge%20to%20the%20Intellectual%20Responsibility%20of%20Educators.pdf	return does not append query parameters
 /ethicists/index.md	301	/doc/philosophy/ethics/ethicists/index.md	specific source format or stylesheet precedes article fallback
 /competence.md	301	/note/competence.md	specific source format or stylesheet precedes article fallback
@@ -311,3 +311,29 @@ request_uri	status	location	reason
 //evil.test)|3	301	/evil.test	debris rule must not emit a network-path URL
 /doc/2002-gibson)	204		bare parenthesis is not table debris
 /doc/2002-gibson)|x	204		debris needs a number
+/static/build/app/lintMarkdown.hs	204		canonical Markdown checker must not redirect
+/static/build/markdown-lint.sh	301	/static/build/app/lintMarkdown.hs	retired Markdown checker
+/static/build/markdown-length-checker.hs	301	/static/build/app/lintMarkdown.hs	retired Markdown checker
+/static/build/markdown-footnote-length.hs	301	/static/build/app/lintMarkdown.hs	retired Markdown checker
+/static/build/app/lintMarkdown.hs.html	204		canonical Markdown checker must not redirect
+/static/build/markdown-lint.sh.html	301	/static/build/app/lintMarkdown.hs.html	retired Markdown checker
+/static/build/markdown-length-checker.hs.html	301	/static/build/app/lintMarkdown.hs.html	retired Markdown checker
+/static/build/markdown-footnote-length.hs.html	301	/static/build/app/lintMarkdown.hs.html	retired Markdown checker
+/markdown-lint	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/markdown-lint.sh	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/markdown-lint.sh/	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/markdown-lint.sh?download=1	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/static/build/markdown-lint	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/static/markdown-lint.sh	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/markdown-lint.html	301	/static/build/app/lintMarkdown.hs.html	legacy Markdown checker alias
+/markdown-lint.sh.html	301	/static/build/app/lintMarkdown.hs.html	legacy Markdown checker alias
+/static/markdown-lint.sh.html?format=1	301	/static/build/app/lintMarkdown.hs.html	legacy Markdown checker alias
+/haskell/markdown-length-checker.hs.html	301	/static/build/app/lintMarkdown.hs.html	legacy Markdown checker alias
+/haskell/markdown-footnote-length	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/markdown-footnote-length.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/static/build/markdown-footnote-length	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/static/markdown-footnote-length.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/haskell/markdown-length-checker	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/markdown-length-checker.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/haskell/markdown-length-checker.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/haskell/markdown-footnote-length.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias

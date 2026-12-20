@@ -1067,7 +1067,7 @@ linkIconTestUnitsText = setLike
          , ("https://www.yudkowsky.net/rational/technical", "yud", "svg", "")
          , ("/static/nginx/twdne.conf",  "code","svg", "")
          , ("/doc/ai/music/2019-12-22-gpt2-preferencelearning-gwern-abcmusic.patch",  "code","svg", "")
-         , ("/static/build/markdown-lint.sh",  "code","svg", "")
+         , ("/static/build/sync.sh",  "code","svg", "")
          , ("/static/template/default.html",  "code","svg", "")
          , ("/doc/personal/businesscard-front-draft.xcf",  "image","svg", "")
          , ("/doc/rotten.com/library/sex/sexual-ethics-in-psychology/55403_m.gif",  "image","svg", "")
