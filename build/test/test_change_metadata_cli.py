@@ -65,6 +65,15 @@ class ChangeMetadataTest(unittest.TestCase):
         self.run_cli('id=good-test', '/doc/half.jpg')
         self.assertIn(b'("id","good-test")', self.read('half'))
 
+    def test_auto_noop_neither_promotes_nor_backs_up(self):
+        before = self.snapshot()
+        times = {p: p.stat().st_mtime_ns for p in self.metadata.glob('*.gtx')}
+        self.run_cli('--delete', 'absent', '/doc/auto.svg')
+        self.run_cli('id=stable-link-id', '/doc/auto.svg')
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(times, {p: p.stat().st_mtime_ns for p in times})
+        self.assertEqual(list(self.metadata.glob('changeMetadata-backup-*')), [])
+
     def test_batch_and_idempotence(self):
         original = self.snapshot()
         batch = self.root / 'edits.tsv'

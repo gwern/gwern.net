@@ -19,7 +19,8 @@ import GTX (appendLinkMetadata, readGTXFast)
 import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
 import Metadata.GTXLock (tryGTXLock)
 import Metadata.Edit (parseDocument, renderDocument)
-import Metadata.TagEdit (Annotator, Databases(..), editKnown, readDatabases, runTagEdits)
+import Metadata.Stores (Owner(Me))
+import Metadata.TagEdit (Annotator, hasEdits, editKnown, readDatabases, runTagEdits)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
 equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
@@ -150,7 +151,7 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   TIO.writeFile "metadata/full.gtx" (T.unlines ["---", "/full", "Title", "", "2020", "", "", "a", "<p>Abstract.</p>"] <> record "/full-2" ["a"])
   before8 <- mapM TIO.readFile files
   calls8 <- newIORef []
-  run (scraper calls8 [] []) [("/full", "zz"), ("/full-2", "a"), ("/full", "-zz"), ("/me", "-a"), ("/me", "a")]
+  run (scraper calls8 [] []) [("/auto-1", "-absent"), ("/auto-2", "zz"), ("/auto-2", "-zz"), ("/full", "zz"), ("/full-2", "a"), ("/full", "-zz"), ("/me", "-a"), ("/me", "a")]
   after8 <- mapM TIO.readFile files
   equal "edits which cancel out leave every file byte-identical" before8 after8
   run (scraper calls8 [] []) [("/full", "zz")]
@@ -161,7 +162,7 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   db <- readDatabases
   missed <- evaluate (isNothing (editKnown db "x" "/nowhere"))
   equal "editKnown: a link in no file is a miss" True missed
-  equal "editKnown: a no-op does not dirty its file" (Just False) (dirtyMe <$> editKnown db "a" "/me")
+  equal "editKnown: a no-op does not dirty its file" (Just False) (hasEdits Me <$> editKnown db "a" "/me")
 
   -- Single-link lookups must respect record boundaries, ownership and edit order.
   reset

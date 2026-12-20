@@ -4,9 +4,10 @@
 -- The scraper is passed in (as an `Annotator`), so that this module does not depend on the annotation pipeline
 -- and the handling of new links can be tested without a network.
 module Metadata.TagEdit
-  ( Databases(..), Annotator, readDatabases, writeDatabases, runTagEdits, applyTagEdits, editKnown ) where
+  ( Databases, hasEdits, Annotator, readDatabases, writeDatabases, runTagEdits, applyTagEdits, editKnown ) where
 
-import Control.Monad (foldM, unless, void, when)
+import Control.Monad (foldM, forM_, unless, void, when)
+import Data.Foldable (toList)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.ByteString as B
 import qualified Data.Text.Encoding as TE
@@ -21,6 +22,8 @@ import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
 import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, pack, replace, splitOn, take, uncons, unwords, words, Text)
 
 import GTX (parseGTXWith, readGTXFast, writeGTXLocked)
+import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename, owners)
+import qualified Data.Set as S (fromList, notMember)
 import Metadata.GTXLock (withGTXLock, withGTXLockPausing)
 import Metadata.Author (authorsCanonicalize)
 import LinkMetadataTypes (MetadataList, MetadataItem, Path, Failure(Temporary, Permanent))
@@ -31,16 +34,47 @@ import Boundary (doesFileExistT)
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
 type Annotator = Path -> IO (Either Failure (Path, MetadataItem))
 
--- me.gtx, full.gtx, half.gtx & auto.gtx, as last read or as edited since; whether each has been edited; each as last read;
--- and, for links annotated in this run, the key each was stored under where that differs from the one asked for.
-data Databases = Databases { dbMe, dbFull, dbHalf, dbAuto :: MetadataList
-                           , dirtyMe, dirtyFull, dirtyHalf, dirtyAuto :: Bool
-                           , readMe, readFull, readHalf, readAuto :: MetadataList
+-- Only edited stores need the final comparison, including a batch which
+-- adds and then removes a tag. Keep the original through successive edits.
+data Tracked a = Clean a | Edited a a
+data Databases = Databases { stores :: Stores (Tracked MetadataList)
+                           , promotions :: [Path]
                            , storedKeys :: M.Map Path Path }
 
+current :: Tracked a -> a
+current (Clean x) = x
+current (Edited _ x) = x
+
+change :: (a -> a) -> Tracked a -> Tracked a
+change f (Clean x) = Edited x (f x)
+change f (Edited old x) = Edited old (f x)
+
+hasEdits :: Owner -> Databases -> Bool
+hasEdits owner db = case at owner (stores db) of
+    Clean _ -> False
+    Edited _ _ -> True
+
+storePath :: Owner -> FilePath
+storePath owner = "metadata" </> filename owner
+
 readDatabases :: IO Databases
-readDatabases = do [me,full,half,auto] <- mapM readGTXFast ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]
-                   return (Databases me full half auto False False False False me full half auto M.empty)
+readDatabases = do
+    files <- traverse (fmap Clean . readGTXFast . storePath) owners
+    pure (Databases files [] M.empty)
+
+-- Decide promotions only after the last edit to each automatic record.
+-- Preserve first-edit order and leave canceled edits in their original file.
+promote :: Databases -> Stores (Tracked MetadataList)
+promote db = case at Auto files of
+    Clean _ -> files
+    Edited old new ->
+      let moved = [(p,item) | p <- nubOrd (reverse (promotions db)), Just item <- [lookup p new],
+                             Just item /= lookup p old]
+          keys = S.fromList (map fst moved)
+      in if null moved then files else
+           update Half (change (++ moved)) $
+           update Auto (change (filter ((`S.notMember` keys) . fst))) files
+  where files = stores db
 
 -- half.gtx is written before auto.gtx: a promotion interrupted between the two leaves a duplicate (which the next
 -- metadata check removes from auto.gtx), never a lost annotation.
@@ -52,11 +86,9 @@ writeDatabases :: Databases -> IO ()
 writeDatabases db = withGTXLock "metadata" $ writeLocked db
 
 writeLocked :: Databases -> IO ()
-writeLocked db = do
-    when (dirtyMe db   && dbMe db   /= readMe db)   $ writeGTXLocked "metadata/me.gtx"   (dbMe db)
-    when (dirtyFull db && dbFull db /= readFull db) $ writeGTXLocked "metadata/full.gtx" (dbFull db)
-    when (dirtyHalf db && dbHalf db /= readHalf db) $ writeGTXLocked "metadata/half.gtx" (dbHalf db)
-    when (dirtyAuto db && dbAuto db /= readAuto db) $ writeGTXLocked "metadata/auto.gtx" (dbAuto db)
+writeLocked db = forM_ (enumerate (promote db)) $ \(owner,file) -> case file of
+    Edited original rows | original /= rows -> writeGTXLocked (storePath owner) rows
+    _ -> pure ()
 
 -- For a single link in a curated file, locate its record before parsing anything
 -- else. Keep the ordinary path for batches, ambiguous records, promotions and
@@ -67,7 +99,7 @@ runTagEdits annotate edits = withGTXLockPausing "metadata" $ \outside -> do
         ((link,_):_) | T.words link == [link], all (\(p,t) -> p == link && valid t) edits,
                        "/" `T.isPrefixOf` link || "http" `T.isPrefixOf` link ->
             singleLink (T.replace "https://gwern.net/" "/" link) (map snd edits)
-                       ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx"]
+                       (map storePath [Me,Full,Half])
         _ -> pure False
     unless handled $ do
         db <- readDatabases
@@ -101,8 +133,8 @@ singleLink link tags (path:rest) = do
                         withTempFile (takeDirectory path) ".changeTag" $ \tmp handle -> do
                             B.hPut handle updated
                             hClose handle
-                            current <- getFileStatus path
-                            unless (identity current == identity initial) $ error ("changeTag: file changed during edit: " ++ path)
+                            latest <- getFileStatus path
+                            unless (identity latest == identity initial) $ error ("changeTag: file changed during edit: " ++ path)
                             renameFile tmp path
                       else do
                         let ml = parseGTXWith authorsCanonicalize text
@@ -189,15 +221,11 @@ changeOneTag annotate db link tag = do
 -- likewise. If it's in auto.gtx, now that we've added a tag to it, it is no longer disposable and
 -- must be preserved by moving it from auto.gtx to half.gtx.
 editKnown :: Databases -> T.Text -> Path -> Maybe Databases
-editKnown db t i
-  | hasItem i (dbMe db)   = Just db { dbMe   = changeTag i (dbMe db) t,   dirtyMe   = dirtyMe db   || changesTag i (dbMe db) t }
-  | hasItem i (dbFull db) = Just db { dbFull = changeTag i (dbFull db) t, dirtyFull = dirtyFull db || changesTag i (dbFull db) t }
-  | hasItem i (dbHalf db) = Just db { dbHalf = changeTag i (dbHalf db) t, dirtyHalf = dirtyHalf db || changesTag i (dbHalf db) t }
-  | otherwise             = case lookup i (dbAuto db) of
-                              Just item -> Just db { dbAuto = filter (\(p,_) -> p /= i) (dbAuto db)
-                                                   , dbHalf = changeTag i (dbHalf db ++ [(i, item)]) t, dirtyAuto = True, dirtyHalf = True }
-                              Nothing   -> Nothing
-  where hasItem k = any (\(p,_) -> p == k)
+editKnown db t i = case [owner | (owner,file) <- toList (enumerate (stores db)), any ((== i) . fst) (current file)] of
+  [] -> Nothing
+  owner:_ | not (changesTag i (current (at owner (stores db))) t) -> Just db
+          | otherwise -> Just db { stores = update owner (change (\rows -> changeTag i rows t)) (stores db)
+                                 , promotions = if owner == Auto then i : promotions db else promotions db }
 
 -- What if a link is completely new and is in none of the files? If we wrote it directly into half.gtx,
 -- then for many links like Arxiv/BioRxiv, we'd skip creating an automatic annotation!

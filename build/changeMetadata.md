@@ -41,7 +41,7 @@ available for stale entries, and other metadata keys do not require a file.
 Existing entries use the same precedence as `readLinkMetadata`:
 `me.gtx`, `full.gtx`, `half.gtx`, then `auto.gtx`. A targeted URL duplicated within
 its winning file causes an error rather than a lossy merge. Lower-precedence
-copies are left alone. An edited automatic entry is promoted intact to
+copies are left alone. An automatic entry whose values change is promoted intact to
 `half.gtx`; a previously unknown URL gets a metadata-only `half.gtx` entry with
 the current addition date. No annotation scraper runs. Deleting from an absent
 URL does not create an entry. Existing records keep their dates, tags, titles,

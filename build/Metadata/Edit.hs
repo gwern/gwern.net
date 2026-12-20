@@ -14,7 +14,9 @@ import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (intersperse, partition)
 import qualified Data.Map.Strict as M
-import Data.Maybe (isJust)
+import Data.Foldable (toList)
+import Data.Maybe (isJust, mapMaybe)
+import Metadata.Stores (Owner(..), Stores(..), at, enumerate, filename)
 import qualified Data.Set as S
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -57,7 +59,7 @@ parseDocument = parseFor (const True) . TE.encodeUtf8
 
 -- A filtered document is only valid for these edits. Keep it private and
 -- return a lazy replacement for each changed file, in input order.
-planEditsBytes :: T.Text -> [CheckedEdit] -> [B.ByteString] -> Either T.Text [Maybe B.ByteString]
+planEditsBytes :: T.Text -> [CheckedEdit] -> Stores B.ByteString -> Either T.Text (Stores (Maybe B.ByteString))
 planEditsBytes today edits inputs = do
   let targets = S.fromList $ map (TE.encodeUtf8 . editURL . asEdit) edits
       wanted = case S.toList targets of
@@ -65,7 +67,8 @@ planEditsBytes today edits inputs = do
         _ -> (`S.member` targets)
   docs <- mapM (parseFor wanted) inputs
   changed <- planChecked today edits docs
-  pure [if old == new then Nothing else Just (renderDocumentBytes new) | (old,new) <- zip docs changed]
+  pure $ fmap (\(owner,new) -> if at owner docs == new then Nothing else Just (renderDocumentBytes new))
+              (enumerate changed)
 
 -- Validate all files, even if an earlier file owns the target. A record
 -- consists of its URL, five more mandatory fields and at least a tag line.
@@ -233,57 +236,50 @@ parseBatch root raw = mapM parseLine $ filter significant $ zip [(1 :: Int)..] $
         validateEdit $ Edit canonical key (Just value)
       _ -> Left $ "Batch line " <> tshow n <> ": expected URL<TAB>KEY<TAB>VALUE"
 
--- The four inputs are me, full, half, auto, in lookup precedence order. Resolve
--- ownership before applying edits, then append promoted and new entries once.
--- Duplicate *targeted* URL records in the winning file are errors. Other records
--- are never deduplicated by converting an entire GTX file into a Map.
+-- Adapter for callers with complete documents in precedence order.
 planEdits :: T.Text -> [Edit] -> [Document] -> Either T.Text [Document]
-planEdits today edits docs = do
+planEdits today edits [a,b,c,d] = do
   checked <- mapM validateEdit edits
-  planChecked today checked docs
+  toList <$> planChecked today checked (Stores a b c d)
+planEdits _ _ _ = Left "Expected me/full/half/auto GTX documents"
 
-planChecked :: T.Text -> [CheckedEdit] -> [Document] -> Either T.Text [Document]
+data EditPlan = NoChange | Rewrite Owner Record | PromoteAuto Record | CreateHalf Record
+
+-- Resolve only targeted records. An ambiguous winner is an error, but
+-- duplicates in lower-precedence files must be left untouched.
+planChecked :: T.Text -> [CheckedEdit] -> Stores Document -> Either T.Text (Stores Document)
 planChecked today edits docs = do
-  unless (length docs == 4) $ Left "Expected me/full/half/auto GTX documents"
   editMap <- foldM insertEdit M.empty (map asEdit edits)
   let byURL = M.fromListWith (++) [(u,[(k,v)]) | ((u,k),v) <- M.toList editMap]
-      -- With one URL, count matches directly. Only the winning file must
-      -- have a unique match. Lower-precedence copies are left alone.
-      counts rs
-        | M.size byURL == 1 = \url -> length [() | Record u _ <- rs, u == url]
-        | otherwise = let index = M.fromListWith (+) [(u,1 :: Int) | Record u _ <- rs, M.member u byURL]
-                      in \url -> M.findWithDefault 0 url index
-      lookups = map (counts . documentRecords) docs
-  destinations <- mapM (destination lookups) $ M.toList byURL
-  let changes = M.fromList [(u,(i,kvs)) | (u,i,kvs) <- destinations]
-  modified <- mapM (modifyDoc changes) $ zip [(0 :: Int)..] docs
-  let half = modified !! 2
-      auto = modified !! 3
-      promote (Record u _) = maybe False ((== 3) . fst) (M.lookup u changes)
-      promote (Unchanged _) = False
-      (promoted,kept) = partition promote (documentRecords auto)
-      new = [newRecord today u kvs | (u,i,kvs) <- destinations, i == 4, any (isJust . snd) kvs]
-      half' = half { documentRecords = documentRecords half ++ promoted ++ new }
-  pure [head modified, modified !! 1, half', auto { documentRecords = kept }]
+      matches doc = M.fromListWith (++) [(u,[ls]) | Record u ls <- documentRecords doc, M.member u byURL]
+      indexes = enumerate (fmap matches docs)
+      winners u = [(owner,rs) | (owner,index) <- toList indexes, Just rs <- [M.lookup u index]]
+  plans <- M.traverseWithKey (\u -> plan u (winners u)) byURL
+  let apply owner r@(Record u _) = case M.lookup u plans of
+        Just (Rewrite source new) | source == owner -> Just new
+        Just (PromoteAuto _) | owner == Auto -> Nothing
+        _ -> Just r
+      apply _ r = Just r
+      modify (owner,doc) = doc { documentRecords = mapMaybe (apply owner) (documentRecords doc) }
+      changed = fmap modify (enumerate docs)
+      promoted = [r | Record u _ <- documentRecords (auto docs), Just (PromoteAuto r) <- [M.lookup u plans]]
+      created = [r | CreateHalf r <- M.elems plans]
+      dest = half changed
+  pure changed { half = dest { documentRecords = documentRecords dest ++ promoted ++ created } }
   where
     insertEdit m (Edit u k v) = case M.lookup (u,k) m of
       Just old | old /= v -> Left $ "Conflicting batch values for " <> u <> " / " <> k
       _ -> Right $ M.insert (u,k) v m
-    destination lookups (u,kvs) = do
-      let found = [(i,n) | (i,count) <- zip [(0 :: Int)..] lookups, let n = count u, n > 0]
-      case found of
-        [] -> pure (u,4,kvs)
-        ((i,n):_) -> do
-          unless (n == 1) $ Left $ "Duplicate targeted URL in " <> ["me","full","half","auto"] !! i <> ".gtx: " <> u
-          pure (u,i,kvs)
-    modifyDoc changes (i,doc) = do
-      rs <- mapM (modifyRecord changes i) $ documentRecords doc
-      pure $ doc { documentRecords = rs }
-    modifyRecord changes i r@(Record u ls) | Just (source,kvs) <- M.lookup u changes, i == source = do
+    plan u [] kvs
+      | any (isJust . snd) kvs = Right $ CreateHalf $ Record u
+          [u,"","","",today,tshow [(k,v) | (k,Just v) <- kvs],"",""]
+      | otherwise = Right NoChange
+    plan u ((owner,[ls]):_) kvs = do
       old <- parseKV (ls !! 5)
       let new = foldl (\xs (k,v) -> setKV k v xs) old kvs
           field = if null new then "" else tshow new
-      pure $ if new == old then r else Record u (take 5 ls ++ [field] ++ drop 6 ls)
-    modifyRecord _ _ r = Right r
-    newRecord date u kvs = Record u
-      [u,"","","",date,tshow [(k,v) | (k,Just v) <- kvs],"",""]
+          record = Record u (take 5 ls ++ [field] ++ drop 6 ls)
+      pure $ if new == old then NoChange else case owner of
+        Auto -> PromoteAuto record
+        _ -> Rewrite owner record
+    plan u ((owner,_):_) _ = Left $ "Duplicate targeted URL in " <> T.pack (filename owner) <> ": " <> u

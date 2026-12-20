@@ -27,6 +27,8 @@ import System.Posix.Unistd (fileSynchronise)
 
 import Metadata.GTXLock (syncDirectory, tryGTXLock)
 
+import Metadata.Stores (at, enumerate, filename, owners)
+import Data.Foldable (toList)
 import Metadata.Edit
 
 data Options = Options { optRoot :: Maybe FilePath, optDryRun :: Bool,
@@ -91,7 +93,7 @@ run args = do
     "Cannot set local image inversion: files do not exist with the requested filename/case:" :
     map ("  " ++) (concat missing) ++ ["No GTX changes made."]
   let directory = root </> "metadata"
-      paths = map (directory </>) ["me.gtx", "full.gtx", "half.gtx", "auto.gtx"]
+      paths = fmap ((directory </>) . filename) owners
   forM_ paths $ \p -> do
     exists <- doesFileExist p
     unless exists $ die $ "Missing GTX file: " ++ p
@@ -105,7 +107,7 @@ run args = do
     -- Leave unchanged documents as slices of their input. Even for changed
     -- documents, a dry run needs only the count, never the rendered bytes.
     let backup = directory </> ("changeMetadata-backup-" ++ formatTime defaultTimeLocale "%Y%m%dT%H%M%S%q" now)
-        updates = [(p,old,new) | (p,old,Just new) <- zip3 paths originals changed]
+        updates = [(at owner paths,at owner originals,new) | (owner,Just new) <- toList (enumerate changed)]
     forM_ (map asEdit edits) $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, fromMaybe "<delete>" v]
     unless (optDryRun o || null updates) $ do
       -- A writable directory permits replacing a read-only file by rename.
@@ -124,7 +126,8 @@ run args = do
       syncDirectory backup
       syncDirectory directory
       withStaged directory [(p,new) | (p,_,new) <- updates] $ \staged -> do
-        forM_ (zip paths originals) $ \(p,old) -> do
+        forM_ (enumerate originals) $ \(owner,old) -> do
+          let p = at owner paths
           current <- B.readFile p
           unless (current == old) $ die "GTX changed while preparing edits; no edits installed. Retry after the other writer exits."
         -- Persist half.gtx before removing a promoted entry from auto.gtx.
