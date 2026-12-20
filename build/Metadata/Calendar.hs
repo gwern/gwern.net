@@ -10,14 +10,14 @@ import Data.Time (parseTimeM, defaultTimeLocale, Day, fromGregorian, fromGregori
 
 -- Precision is part of the publication date. A missing field, an unknown
 -- month, and an invalid calendar day have three different meanings.
-data PartialDate = YearOnly Int | YearMonth T.Text Int Int | Exact T.Text Day deriving (Eq, Show)
+data PartialDate = YearOnly T.Text Int | YearMonth T.Text Int Int | Exact T.Text Day deriving (Eq, Show)
 newtype DateError = InvalidDate T.Text deriving (Eq, Show)
 
 parseDate :: T.Text -> Either DateError PartialDate
 parseDate raw
   | n /= 4 && n /= 7 && n /= 10 = invalid
   | otherwise = case T.splitOn "-" raw of
-      [y] | year y -> Right (YearOnly (number y))
+      [y] | year y -> Right (YearOnly y (number y))
       [y,m] | year y, pair m, let month = number m, month >= 1, month <= 12 ->
         Right (YearMonth raw (number y) month)
       [y,m,d] | year y, pair m, pair d ->
@@ -43,18 +43,18 @@ optionalDate "" = Right Nothing
 optionalDate t = Just <$> parseDate t
 
 renderDate :: PartialDate -> T.Text
-renderDate (YearOnly y) = T.justifyRight 4 '0' (T.pack (show y))
+renderDate (YearOnly raw _) = raw
 renderDate (YearMonth raw _ _) = raw
 renderDate (Exact raw _) = raw
 
 dateYear :: PartialDate -> Int
-dateYear (YearOnly y) = y
+dateYear (YearOnly _ y) = y
 dateYear (YearMonth _ y _) = y
 dateYear (Exact _ day) = let (y,_,_) = toGregorian day in fromInteger y
 
 -- Only arithmetic callers should expand a partial date to a specific day.
 startOfPeriod :: PartialDate -> Day
-startOfPeriod (YearOnly y) = fromGregorian (toInteger y) 1 1
+startOfPeriod (YearOnly _ y) = fromGregorian (toInteger y) 1 1
 startOfPeriod (YearMonth _ y m) = fromGregorian (toInteger y) m 1
 startOfPeriod (Exact _ day) = day
 

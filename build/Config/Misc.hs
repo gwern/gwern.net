@@ -111,8 +111,8 @@ tomorrowDayStringUnsafe = unsafePerformIO $ dayStringFromToday 1
 -- | True when (later − earlier) > n days.
 --   Example:  isOlderThan 90 "2025-01-01" "2025-06-02"  == True
 isOlderThan :: Natural        -- ^ threshold in days
-            -> String     -- ^ earlier date (YYYY-MM-DD)
-            -> String     -- ^ later   date (YYYY-MM-DD)
+            -> T.Text     -- ^ earlier date (YYYY-MM-DD)
+            -> T.Text     -- ^ later   date (YYYY-MM-DD)
             -> Bool
 isOlderThan n earlier later =
     diffDays (toDay later) (toDay earlier) > toInteger n
@@ -121,8 +121,8 @@ isOlderThan n earlier later =
 --     "1999"      -> 1999-01-01
 --     "1999-05"   -> 1999-05-01
 --     "1999-05-23"-> 1999-05-23
-toDay :: String -> Day
-toDay s = case Calendar.parseDate (T.pack s) of
+toDay :: T.Text -> Day
+toDay s = case Calendar.parseDate s of
   Right d -> Calendar.startOfPeriod d
   Left err -> error ("Config.Misc.toDay: " ++ show err)
 

@@ -260,12 +260,12 @@ progressField d d' = textField d' $ \item -> do
 -- $page-created-recently$ → " page-created recently" when the page is ≤ 90 d old, else ""; we always insert this into `default.html`, we just return either a space-prefixed string (so it can be concatenated) or an empty string, and we skip trying to do a conditional at all.
 isPageCreatedRecently :: Item a -> Compiler Bool
 isPageCreatedRecently item = do
-    mCreated <- getMetadataField (itemIdentifier item) "created"
+    mCreated <- metadataText item "created"
     case mCreated of
       Nothing -> pure False
       Just created -> do
         let createdIsNA = created == "N/A" || created == "\"N/A\"" || created == "'N/A'"
-        pure $ not createdIsNA && maybe False (\c -> not (C.isOlderThan C.isNewWithinNDays c (T.unpack C.todayDayStringUnsafe))) mCreated -- OK: `Data.Time` parses a `String`
+        pure $ not createdIsNA && not (C.isOlderThan C.isNewWithinNDays created C.todayDayStringUnsafe)
 
 isNewField :: Context String
 isNewField = field "page-created-recently" $ \item -> do

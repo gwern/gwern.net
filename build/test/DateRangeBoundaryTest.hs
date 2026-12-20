@@ -23,7 +23,7 @@ main = do
   forM_ ["0000"," 202-01"," 202-01-01","0001-01","0001-01-01","2024","2024-01","2024-01-01","2024-02-29","9999-12-31"] $ \raw -> do
     let parsed = date raw
     assert "preserve precision and leading zeros" (Calendar.renderDate parsed == raw)
-    assert "arithmetic agrees with configuration" (Calendar.startOfPeriod parsed == Misc.toDay (T.unpack raw))
+    assert "arithmetic agrees with configuration" (Calendar.startOfPeriod parsed == Misc.toDay raw)
   assert "absence is distinct from invalid" (Calendar.optionalDate "" == Right Nothing)
   forM_ ["2023-02-29","2025-13","2026-04-31","2020-01-","2024-02-junk","2024-1","2024-01-01x"] $ \raw ->
     assert "bad endpoints must not lose precision" (Calendar.optionalDate raw == Left (Calendar.InvalidDate raw))
