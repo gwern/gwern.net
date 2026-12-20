@@ -113,23 +113,28 @@ TARGET=""
 ## filepath/URL—it's only relevant to the web browser.
 ## A web browser visiting a URL like "https://foo.com/bar.html#1" is visiting the file "bar.html", *not* "bar.html#1".
 ## But we still need to return it as part of the final rewritten path/URL.
-HASH="$(echo -n "$URL" | sed -e 's/^\///' | cut -d '#' -f 1 | sha1sum - | cut -d ' ' -f 1)"
-DOMAIN="$(echo "$URL" | awk -F[/:] '{print $4}')"
-if [[ -n $(echo "$URL" | grep --fixed-strings '#') ]]; then
-    ANCHOR="#$(echo -n "$URL" | cut -d '#' -f 2)"
-fi
-
-FILE=$(ls "doc/www/$DOMAIN/$HASH."* 2> /dev/null) || true
+BASE=${URL%%#*}
+ANCHOR=${URL#"$BASE"}
+# Match the existing archive keys, including the newline in the hash input.
+HASH="$(printf '%s\n' "${BASE#/}" | sha1sum - | cut -d ' ' -f 1)"
+DOMAIN="$(echo "$BASE" | awk -F[/:] '{print $4}')"
+FILE=""
+for candidate in "doc/www/$DOMAIN/$HASH."*; do
+    if [[ -f $candidate ]]; then FILE=$candidate; break; fi
+done
 if [[ $DRY_RUN == 1 ]]; then
-    if [[ ! -n "$FILE" ]]; then
+    if [[ -z "$FILE" ]]; then
         echo -n "doc/www/$DOMAIN/$HASH.html"
-     else echo -n "doc/www/$DOMAIN/$HASH.*"
+    else echo -n "doc/www/$DOMAIN/$HASH.*"
     fi
+elif [[ $CHECK == 1 ]]; then
+    # A miss must return no bytes, even when the URL has a fragment.
+    if [[ -n $FILE ]]; then printf '%s' "$FILE$ANCHOR"; fi
 else
-    if [[ -n "$FILE" && $(stat -c%s "$FILE") -ge 1024 || $CHECK == 1 ]]; then # use of `--check` means that we always skip archiving and return either the path or its failure, an empty string; as all real webpages are at least 1kb in size, we treat <1kb as corrupted.
-        echo -n "$FILE$ANCHOR"
+    # Leave tiny, likely corrupt snapshots eligible for recapture.
+    if [[ -n $FILE && $(stat -c%s "$FILE") -ge 1024 ]]; then
+        printf '%s' "$FILE$ANCHOR"
     else
-
         ## fetch a substitute for the URL (an Internet Archive copy; see the driver above) while keeping the original URL's path:
         if [[ -n "$LINKARCHIVE_FETCH" ]]; then URL="$LINKARCHIVE_FETCH"; fi
         ## a second, more patient attempt waits longer for the page to load & settle before capturing:

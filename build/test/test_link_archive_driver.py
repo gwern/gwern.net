@@ -96,6 +96,30 @@ def main():
     run("everything rejected: nothing is kept", 5, [URL, URL, IA1, IA2], False, wayback=f"{IA1} {IA2}", reject_regex=".")
     run("--check never archives", 0, [], False, args=("--check", URL))
 
+    # A fragment belongs to the result, never to the on-disk key. A lookup
+    # miss, including one with a fragment, must not look like a captured URL.
+    with tempfile.TemporaryDirectory() as tmp:
+        box = Path(tmp)
+        archive = box / expected_path
+        archive.parent.mkdir(parents=True)
+        for extension in (None, ".html", ".pdf"):
+            if extension:
+                archive = archive.with_suffix(extension)
+                archive.write_bytes(b"small snapshot")
+            for fragment in ("", "#", "#one", "#one#two"):
+                for mode in ("--check", "--dry-run"):
+                    if mode == "--check":
+                        expected = str(archive.relative_to(box)) + fragment if extension else ""
+                    else:
+                        expected = str(archive.relative_to(box).with_suffix(".*")) if extension else expected_path
+                    result = subprocess.run([BUILD / "linkArchive.sh", mode, URL + fragment], cwd=box,
+                                            capture_output=True, text=True, timeout=5, check=True)
+                    if result.stdout != expected:
+                        failures.append(f"{mode} {fragment!r}: got {result.stdout!r}, want {expected!r}")
+            if extension:
+                assert archive.read_bytes() == b"small snapshot"
+                archive.unlink()
+
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1
