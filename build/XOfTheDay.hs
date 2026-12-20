@@ -21,17 +21,16 @@ module XOfTheDay where
 -- This module supports 2 more 'X of the day' features, with analogous functionality: 'annotation of the day', which goes through the annotated links by length; and 'site of the day', which is similar to a 'quote' but just is a single hyperlink to a website.
 
 import Control.Monad (when)
-import qualified Data.Set as S (delete, empty, filter, fromList, toList, insert, map)
+import qualified Data.Set as S (fromList, member, notMember)
 import System.Directory (doesFileExist)
 import Text.Show.Pretty (ppShow)
 import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, unpack, Text)
-import qualified Data.Map.Strict as M (toList, filterWithKey, map, fromListWith)
+import qualified Data.Map.Strict as M (toList, map, fromListWith)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import Data.List (sortOn, sort)
 import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nullMeta, Block(Div,Para))
-import System.IO.Unsafe as Unsafe (unsafePerformIO)
 
-import LinkMetadataTypes (Metadata)
+import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract)
 import Typography (typesetHtmlField)
 import LinkBacklink (readBacklinksDB)
 import Utils (host, anyInfixT, safeHtmlWriterOptions)
@@ -66,26 +65,39 @@ writeTTDB path = writeFile path . ppShow
 writeSnippet :: FilePath -> (Snippet -> T.Text) -> Snippet -> IO ()
 writeSnippet path formatter x = TIO.writeFile path (formatter x)
 
+data Selection a history = NoEligible | Selected a history deriving (Eq, Show)
+
+-- Candidates arrive in display order. Exhausting a nonempty pool starts
+-- the next cycle on this invocation, even if the history contains stale keys.
+selectNext :: Ord a => [a] -> [a] -> Selection a [a]
+selectNext [] _ = NoEligible
+selectNext candidates@(first:_) history =
+  let seen = S.fromList history
+  in case filter (`S.notMember` seen) candidates of
+    [] -> Selected first [first]
+    x:_ -> Selected x (history ++ [x])
+
+-- A repeated (text, attribution) is a single snippet. An existing True
+-- flag means it has already been shown, regardless of duplicate order.
+selectSnippet :: TTDB -> Selection Snippet TTDB
+selectSnippet rows =
+  let flags = M.toList $ M.fromListWith (||) [((a,b),used) | (a,b,used) <- rows]
+      ordered = sortOn (T.length . fst) (map fst flags)
+  in case selectNext ordered [pair | (pair,True) <- flags] of
+    NoEligible -> NoEligible
+    Selected (a,b) history ->
+      let used = S.fromList history
+      in Selected (a,b,False) [(x,y,S.member (x,y) used) | ((x,y),_) <- flags]
+
 generateSnippetAndWriteTTDB :: FilePath -> FilePath -> (Snippet -> T.Text) -> IO ()
-generateSnippetAndWriteTTDB dbpath path formatter =
-  do dblist <- readTTDB dbpath
-     when (null dblist) $ error $ "Fatal error: tuple database " ++ path ++ " is empty?"
-     when (any (\(q,_,_) -> T.null q) dblist) $ error $ "Fatal error: tuple database has empty first-fields? " ++ show dblist
-     let db = S.fromList dblist
-
-     -- get set of usable items, and if there are none, reset the entire set and use that:
-     let dbUnused = S.filter (\(_,_,status) -> not status) db
-     let dbReset = if dbUnused /= S.empty then db else S.map snegate db
-     let dbUnused' = S.filter (\(_,_,status) -> not status) dbReset
-
-     let snippet = head $ sortOn (\(q, _, _) -> T.length q) $ S.toList dbUnused' -- take the smallest quote, for symmetry with the annotation being largest (for sites, won't matter how it's sorted, really)
-     writeSnippet path formatter snippet
-
-     let db'' = S.insert (snegate snippet) $ S.delete snippet dbReset -- update the now-used item
-     writeTTDB dbpath $ S.toList db''
-
- where snegate :: Snippet -> Snippet
-       snegate (a,b,s) = (a,b,not s)
+generateSnippetAndWriteTTDB dbpath path formatter = do
+  rows <- readTTDB dbpath
+  when (any (\(q,_,_) -> T.null q) rows) $ fail ("Empty snippet in " ++ dbpath)
+  case selectSnippet rows of
+    NoEligible -> fail ("Empty snippet database " ++ dbpath)
+    Selected snippet next -> do
+      writeSnippet path formatter snippet
+      writeTTDB dbpath next
 
 qotd, sotd :: IO ()
 qotd    = generateSnippetAndWriteTTDB   C.quoteDBPath C.quotePath quoted
@@ -102,8 +114,8 @@ aotd md = do am <- readArchiveMetadata
 type AotD = [T.Text] -- URLs
 
 -- it is important to run the archive pass on the annotation link for cases like Arxiv. Although this is quite ugly...
-annotated :: ArchiveMetadata -> T.Text -> T.Text
-annotated a url = Unsafe.unsafePerformIO $ do
+annotated :: ArchiveMetadata -> T.Text -> IO T.Text
+annotated a url = do
   lnk <- localizeLink a $ linkIcon $ Link ("", ["include-annotation-partial", "link-annotated", "backlink-not", "include-spinner-not"], [("include-template", "annotation-blockquote-outside")]) [Str "Annotation Of The Day"] (url,"")
   let htmlE = runPure $ writeHtml5String safeHtmlWriterOptions $
         Pandoc nullMeta [Div ("", ["annotation-of-the-day"], []) [Para [lnk]]]
@@ -117,21 +129,25 @@ readAnnotDayDB path = do exists <- doesFileExist path
 writeAnnotDayDB :: FilePath -> AotD -> IO ()
 writeAnnotDayDB path = writeFile path . ppShow
 
-generateAnnotationOfTheDay :: Metadata -> FilePath -> FilePath -> (T.Text -> T.Text) -> IO ()
-generateAnnotationOfTheDay md dbpath annotpath formatter =
-  do db <- readAnnotDayDB dbpath
-     let md' = M.toList $ M.filterWithKey (\k (_,author,_,_,_,_,abstract1) ->
-                                              fromIntegral (T.length abstract1) > C.minAnnotationAbstractLength &&
-                                              -- we exclude my writings as vanity to recommend, but we'll allow jointly-authored work to be an AotD:
-                                              author /= "Gwern Branwen" && author /= "gwern" && author /= "Gwern" && not ("/blog/" `T.isPrefixOf` k) &&
-                                              k `notElem` db &&
-                                              not ("/index" `T.isSuffixOf` k)) md
-     let lengthList = sortOn (\(_, (_,_,_,_,_,_,abstract2)) -> T.length abstract2) md' -- ascending order (ie. largest last)
-     if null lengthList then writeAnnotDayDB dbpath [] else
-       do let (url,_) = last lengthList -- grab the largest
-          let db' = db ++ [url]
-          TIO.writeFile annotpath (formatter url)
-          writeAnnotDayDB dbpath db'
+selectAnnotation :: Metadata -> AotD -> Selection T.Text AotD
+selectAnnotation md = selectNext (map snd $ reverse $ sort eligible)
+  where
+    eligible = [(n,url) | (url,item) <- M.toList md,
+                let fields = metadataFields item,
+                let n = T.length (itemAbstract fields),
+                fromIntegral n > C.minAnnotationAbstractLength,
+                itemAuthor fields `notElem` ["Gwern Branwen","gwern","Gwern"],
+                not ("/blog/" `T.isPrefixOf` url || "/index" `T.isSuffixOf` url)]
+
+generateAnnotationOfTheDay :: Metadata -> FilePath -> FilePath -> (T.Text -> IO T.Text) -> IO ()
+generateAnnotationOfTheDay md dbpath annotpath formatter = do
+  history <- readAnnotDayDB dbpath
+  case selectAnnotation md history of
+    -- Retain the last rendered snippet if the corpus becomes empty.
+    NoEligible -> writeAnnotDayDB dbpath []
+    Selected url next -> do
+      formatter url >>= TIO.writeFile annotpath
+      writeAnnotDayDB dbpath next
 
 -----------
 --- site-of-the-day prioritizing
