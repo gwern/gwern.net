@@ -13,7 +13,7 @@ import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
 import qualified Data.Map.Strict as M (lookup, singleton)
 import Text.Pandoc (Format(..), Block(Div, Para), Inline(Link, Str, Code, Strong, RawInline))
-import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, Path)
+import LinkMetadataTypes (ArchiveMetadata, Metadata, Path)
 
 annotationClasses, positiveAnnotationClasses :: [T.Text]
 annotationClasses = ["link-annotated-not", "link-annotated", "link-annotated-partial", "image-annotated", "image-annotated-not", "image-annotated-partial"]
@@ -97,10 +97,10 @@ duplicateAffiliationWhitelist :: [T.Text]
 duplicateAffiliationWhitelist = ["page=", "lilianweng.github.io"]
 
 -- config testing: none? too many overlaps
-fileTranscludesTest :: (ArchiveMetadata -> (Path, MetadataItem) -> [Block]) -> Metadata -> ArchiveMetadata -> [([Block], [Block])]
+fileTranscludesTest :: (ArchiveMetadata -> Path -> Maybe T.Text -> [Block]) -> Metadata -> ArchiveMetadata -> [([Block], [Block])]
 fileTranscludesTest f md am =
-  let testFileTransclude md' am' path = let x = fromJustWithError path $ M.lookup path md'
-                                             in f am' (path, x) -- 'f' is assumed to be LM.generateFileTransclusionBlock
+  let testFileTransclude md' am' path = let (title,_,_,_,_,_,_) = fromJustWithError path $ M.lookup path md'
+                                             in f am' path (if title == "" then Nothing else Just title)
       -- 'No local archive': the URL must be *in* the database as unarchivable (`Right Nothing`), not merely missing from an empty
       -- one, because `LinkArchive.rewriteLink` records a missing URL as first seen today: with `M.empty`, every run of this test
       -- inserted these URLs into the live metadata/archive.hs with today's date & rewrote the whole file (~6s each), which also

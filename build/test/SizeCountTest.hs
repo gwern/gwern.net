@@ -130,12 +130,12 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   forM_ [(16500000, ""), (16500001, "17MB"), (17500000, "18MB"), (18500000, "18MB")] $ \(size,label) -> do
     let name = "warning-" ++ show size ++ ".pdf"
     withBinaryFile name WriteMode (`hSetFileSize` size)
-    let caption = stringify (generateFileTransclusionBlock M.empty ("/" <> T.pack name,item)) -- OK: a local filename
+    let caption = stringify (generateFileTransclusionBlock M.empty ("/" <> T.pack name) Nothing) -- OK: a local filename
     check ("rounded MB warning " ++ show size) $
       if T.null label then not ("MB" `T.isInfixOf` caption) else label `T.isInfixOf` caption
 
   check "missing PDF caption omits the size" $
-    "View PDF:" `T.isPrefixOf` stringify (generateFileTransclusionBlock M.empty ("/missing.pdf", item))
+    "View PDF:" `T.isPrefixOf` stringify (generateFileTransclusionBlock M.empty "/missing.pdf" Nothing)
 
   let b = fromIntegral (maxBound :: Int) :: Natural
       huge = 2^(1024 :: Int)

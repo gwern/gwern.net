@@ -3,8 +3,9 @@ module Main (main) where
 import Control.Monad (forM_, unless)
 import qualified Data.Map.Strict as M (empty)
 import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
-import Text.Pandoc (nullMeta, runPure, writeHtml5String, Block(RawBlock), Format(Format), Pandoc(Pandoc))
-import LinkMetadata (generateAnnotationTransclusionBlock)
+import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(RawBlock), Format(Format), Pandoc(Pandoc))
+import LinkBacklink (FragmentKind(..), fragmentFor, fragmentHref)
+import LinkMetadata (generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
 import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
 
 assert :: String -> Bool -> IO ()
@@ -19,6 +20,17 @@ render = either (error . show) id . runPure . writeHtml5String Utils.safeHtmlWri
 
 main :: IO ()
 main = do
+  let opt kind = [Nothing,Just (fragmentFor kind (T.pack "/test"))]
+  forM_ [(hasTags,b,s,l) | hasTags <- [True,False], b <- opt Backlink, s <- opt Similar, l <- opt Bibliography] $
+    \(hasTags,b,s,l) -> do
+      let slots = auxiliaryControls hasTags (AuxLinks b s l)
+          present = [fragmentHref f | Just f <- [b,s,l]]
+          actual = [href | xs <- slots, Span _ [Link _ _ (href,_)] <- xs]
+          startsWithSeparator (Str semi:Space:_) = semi == T.pack ";"
+          startsWithSeparator _ = False
+      assert "control slots and destination order" (length slots == 3 && actual == present)
+      assert "only visible predecessors require separators" $
+        map startsWithSeparator (filter (not . null) slots) == zipWith (\i _ -> hasTags || i > (0::Int)) [0..] present
   -- An untitled link displays its URL through a raw HTML inline, so it must be escaped by us:
   let untitled = render $ generateAnnotationTransclusionBlock M.empty (T.pack "https://example.com/?v=foo&t=1s", (mempty,mempty,mempty,mempty,[],[],mempty))
   assert "URL used as a title is HTML-escaped" (T.pack "<code>https://example.com/?v=foo&amp;t=1s</code>" `T.isInfixOf` untitled)

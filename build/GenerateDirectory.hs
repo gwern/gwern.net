@@ -39,7 +39,7 @@ import LinkBacklink (Fragment, fragmentHref, getLinkBibLinkCheck)
 import Query (AnnotationLink(..), extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
-import Utils (escapeBareAmpersands, delete, anySuffixT, markdownExtensions, differenceOrd, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anyInfixT, tshow)
+import Utils (escapeBareAmpersands, delete, anySuffixT, markdownExtensions, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anyInfixT, tshow)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
@@ -153,8 +153,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
   let sorter = if newestp then sortByDateModified else sortByDatePublished
   let linksAll  = sorter others
   -- split into WP vs non-WP:
-  let links = filter (\(f,_,_) -> not ("wikipedia.org/wiki/" `T.isInfixOf` f)) linksAll -- TODO: isWikipedia?
-  let linksWP = linksAll `differenceOrd` links
+  let (linksWP,links) = partition (\(f,_,_) -> "wikipedia.org/wiki/" `T.isInfixOf` f) linksAll
 
   when (not newestp && 0 == sum [length dirsChildren, length dirsSeeAlsos, length triplets, length linksAll, length linksSelf]) $ error $ "generateDirectory.listings: non-'newest' tag contained no directory children, see-also tags, files, annotations, or links? This would appear to be a meaningless tag; remove or populate it! : " ++ " : " ++ show dir''
 
@@ -211,7 +210,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
                             else if essayp then [Div ("manual-annotation", ["abstract-small", "abstract-tag-directory"], []) [Para [Link ("", ["include-annotation", "include-strict"], []) [Str "[essay on this tag topic]"] ("/" <> tagBase, "Transclude link for " <> dir'' <> " annotation of essay on this topic.")]]]
                                  else []
 
-  let linkBibList = generateLinkBibliographyItems $ filter (\(_,(_,_,_,_,_,_,_),lb) -> not (T.null lb)) links
+  let linkBibList = generateLinkBibliographyItems [(u,item,frag) | (u,item,Just frag) <- links]
 
   let body = abstract ++
 
@@ -281,11 +280,10 @@ filterDbNewest limits md =
                     M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfixT` ["Gwern", "gwern"])) md
   in M.fromList $ selfs ++ annotations ++ links
 
-generateLinkBibliographyItems :: [(Path,MetadataItem,Path)] -> [Block]
+generateLinkBibliographyItems :: [(Path,MetadataItem,Fragment)] -> [Block]
 generateLinkBibliographyItems [] = []
 generateLinkBibliographyItems items = [OrderedList (1, DefaultStyle, DefaultDelim) $ map generateLinkBibliographyItem items]
-generateLinkBibliographyItem  :: (Path,MetadataItem,Path) -> [Block]
-generateLinkBibliographyItem x@(_,(_,_,_,_,_,_,_),"") = error $ "generateDirectory.hs.generateLinkBibliographyItem asked to generate a link-bib entry for an item passed to it with no link-bib file defined! This should never happen. Data: " ++ show x
+generateLinkBibliographyItem :: (Path,MetadataItem,Fragment) -> [Block]
 generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
   let f'
         | "http" `T.isPrefixOf` f = f
@@ -300,7 +298,7 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
     let
         link = if t=="" then Link nullAttr [Code nullAttr f'] (f, "") : author
                else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (f, "") : author
-    in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
+    in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (fragmentHref lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
 
 generateYAMLHeader :: T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> (Natural,Natural,Natural) -> T.Text -> T.Text -> T.Text -> T.Text
 generateYAMLHeader current parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
@@ -331,13 +329,13 @@ generateYAMLHeader current parent previous next d dateCreated dateModified (dire
         directoryType :: T.Text
         directoryType = if "doc/" `T.isPrefixOf` current then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.
 
-listFiles :: (Path -> IO (Maybe Fragment)) -> Metadata -> [T.Text] -> IO [(Path,MetadataItem,Path)]
+listFiles :: (Path -> IO (Maybe Fragment)) -> Metadata -> [T.Text] -> IO [(Path,MetadataItem,Maybe Fragment)]
 listFiles linkBibLookup m direntries' = do
                    files <- filterM (doesFileExistT . T.tail) direntries'
                    let files'          = (sort . filter (\f -> not $ anySuffixT f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (\f -> fromMaybe f (T.stripSuffix ".md" f)) . filter (not . T.elem '#')) files
                    let fileAnnotationsMi = map (lookupFallback m) files'
                    -- NOTE: files may be annotated only under a hash, eg. '/doc/ai/scaling/hardware/2021-norrie.pdf#google'; so we can't look for their backlinks/similar-links under '/doc/ai/scaling/hardware/2021-norrie.pdf', but we ask 'lookupFallback' for the best reference; 'lookupFallback' will tell us that '/doc/ai/scaling/hardware/2021-norrie.pdf' → `('/doc/ai/scaling/hardware/2021-norrie.pdf#google',_)`. This is also true of PDF page-anchors.
-                   linkbiblios  <- mapM (fmap (maybe "" fragmentHref) . linkBibLookup . fst) fileAnnotationsMi
+                   linkbiblios  <- mapM (linkBibLookup . fst) fileAnnotationsMi
 
                    return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
 
@@ -346,14 +344,14 @@ listFiles linkBibLookup m direntries' = do
 -- tags are only in "doc/*", so "haskell/" etc. is out. Tags drop the doc/ prefix, and we want to avoid
 -- the actual files inside the current directory, because they'll be covered by the `listFiles` version, of course.
 -- Only immediate files are covered there; sibling prefixes and explicitly tagged descendants must remain.
-listTagged :: (Path -> IO (Maybe Fragment)) -> Bool -> Metadata -> T.Text -> IO [(Path,MetadataItem,Path)]
+listTagged :: (Path -> IO (Maybe Fragment)) -> Bool -> Metadata -> T.Text -> IO [(Path,MetadataItem,Maybe Fragment)]
 listTagged linkBibLookup newestp m dir = if not ("doc/" `T.isPrefixOf` dir) then return [] else
                    let dirTag = delete "doc/" dir
                        ownDirectory = "/" <> dir in
                      -- (the tag is tested first: nearly every record fails it, and so never has its key unpacked & split into a directory)
                      let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (T.takeWhile (/='#') u) /= ownDirectory) m in -- O(n) OK: 1 item's tags
                        do let files = nubOrd $ map truncateAnchors $ M.keys tagged
-                          linkbiblios  <- mapM (fmap (maybe "" fragmentHref) . linkBibLookup) files
+                          linkbiblios  <- mapM linkBibLookup files
                           let fileAnnotationsMi = map (lookupFallback m) files
                           return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
   where
@@ -361,7 +359,7 @@ listTagged linkBibLookup newestp m dir = if not ("doc/" `T.isPrefixOf` dir) then
     truncateAnchors :: Path -> Path
     truncateAnchors str = if T.any (=='.') str then str else T.takeWhile (/='#') str
 
-getDatesModified :: [(Path,MetadataItem,Path)] -> [T.Text]
+getDatesModified :: [(Path,MetadataItem,Maybe Fragment)] -> [T.Text]
 getDatesModified [] = ["N/A"]
 getDatesModified items = let results = filter (not . T.null) $ map (\(_,(_,_,_,date',_,_,_),_) -> date') items
                          in if null results then getDatesModified [] else results

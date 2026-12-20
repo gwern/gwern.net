@@ -128,9 +128,9 @@ test = do
   assert "resolved annotation appears once with its existing ID"
     (length unique == 1 && concatMap headers bakerBlocks == ["baker-et-al-2019-1-section"])
   assert "stable URL deduplication retains the first bibliography value"
-    (uniqueDirectoryEntries [(full,baker,"first"),(full,baker,"second")] == [(full,baker,"first")])
+    (uniqueDirectoryEntries [(full,baker,Just ("first" :: T.Text)),(full,baker,Just ("second" :: T.Text))] == [(full,baker,Just ("first" :: T.Text))])
   assert "later nonempty bibliography fills only an empty first value"
-    (uniqueDirectoryEntries [(full,baker,""),(full,lawItem,"second"),(full,wikiItem,"third")] == [(full,baker,"second")])
+    (uniqueDirectoryEntries [(full,baker,Nothing),(full,lawItem,Just ("second" :: T.Text)),(full,wikiItem,Just ("third" :: T.Text))] == [(full,baker,Just ("second" :: T.Text))])
   where
     second (_,a,_,_,_,_,_) = a
     third (_,_,d,_,_,_,_) = d

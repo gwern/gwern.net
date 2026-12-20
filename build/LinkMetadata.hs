@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Monad.IO.Class (liftIO)
@@ -50,7 +50,7 @@ import Interwiki (convertInterwikiLinks, isWPAPI)
 import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
-import LinkBacklink (fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
+import LinkBacklink (Fragment, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
@@ -540,9 +540,9 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
               annotationExisted <- doesFileExist filepath'
               when (not onlyMissing || (onlyMissing && not annotationExisted)) $ do
 
-                  bl <- maybe "" fragmentHref <$> getBackLinkCheck u'
-                  sl <- maybe "" fragmentHref <$> getSimilarLinkCheck u'
-                  lb <- maybe "" fragmentHref <$> getLinkBibLinkCheck u'
+                  bl <- getBackLinkCheck u'
+                  sl <- getSimilarLinkCheck u'
+                  lb <- getLinkBibLinkCheck u'
                   -- we prefer annotations which have a fully-written abstract, but we will settle for 'partial' annotations,
                   -- which serve as a sort of souped-up tooltip: partials don't get the dotted-underline indicating a full annotation, but it will still pop-up on hover.
                   -- Now, tooltips already handle title/author/date, so we only need partials in the case of things with tags, abstracts, backlinks, or similar-links, which cannot be handled by tooltips (since HTML tooltips only let you pop up some raw unstyled Unicode text, not clickable links).
@@ -559,7 +559,7 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
                       -- obviously no point in trying to reformatting date/DOI, so skip those
                       let abstractHtml = typesetHtmlField abst
                       -- TODO: this is fairly redundant with 'pandocTransform' in hakyll.hs; but how to fix without circular dependencies…
-                      let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) bl sl lb
+                      let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) (AuxLinks bl sl lb)
                       unless (T.null abst) $ void $ createAnnotations md pandoc
                       pandoc' <- do let p = walk (hasAnnotation md) $
                                             walk (linkIcon . linkLive . nominalToRealInflationAdjuster) $
@@ -870,9 +870,27 @@ isAnnotatedInline x = any (`hasClass` x) C.positiveAnnotationClasses
 urlAsTitleHTML :: Path -> T.Text
 urlAsTitleHTML u = "<code>" <> T.replace ">" "&gt;" (T.replace "<" "&lt;" (T.replace "&" "&amp;" u)) <> "</code>"
 
--- (`blp`, `slp` & `lb` are the URLs of the backlinks, similar-links & link-bibliography fragments; "" if there is none)
-generateAnnotationBlock :: Metadata -> ArchiveMetadata -> SizeDB -> (Path, Maybe MetadataItem) -> Path -> Path -> Path -> [Block]
-generateAnnotationBlock md am sdb (f, ann) blp slp lb =
+data AuxLinks = AuxLinks
+  { backlinksFragment :: Maybe Fragment
+  , similarFragment :: Maybe Fragment
+  , bibliographyFragment :: Maybe Fragment
+  }
+
+-- Preserve the three paragraph slots even if a control is absent.
+auxiliaryControls :: Bool -> AuxLinks -> [[Inline]]
+auxiliaryControls hasTags aux = go hasTags
+  [control "backlinks" "backlinks" "Reverse citations for this page." <$> backlinksFragment aux,
+   control "similars" "similar" "Similar links for this link (by text embedding)." <$> similarFragment aux,
+   control "link-bibliography" "bibliography" "Link-bibliography for this annotation (list of references/sources/links it cites)." <$> bibliographyFragment aux]
+  where
+    control cls label tip frag = Span ("",[cls],[])
+      [Link ("",["aux-links","link-page","id-not",cls],[]) [Str label] (fragmentHref frag,tip)]
+    go _ [] = []
+    go seen (Nothing:rest) = [] : go seen rest
+    go seen (Just x:rest) = (if seen then [Str ";",Space,x] else [x]) : go True rest
+
+generateAnnotationBlock :: Metadata -> ArchiveMetadata -> SizeDB -> (Path, Maybe MetadataItem) -> AuxLinks -> [Block]
+generateAnnotationBlock md am sdb (f, ann) aux =
   case ann of
      Nothing                 -> nonAnnotatedLink
      -- Just ("",   _,_,_,_,_,_)  -> nonAnnotatedLink
@@ -893,13 +911,13 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
                                                  if T.length dt' > 4 then [("title",dt')] else []) -- don't set a redundant title
                                            [Str (T.take 4 dt')]]
            tags = if null ts then [] else [tagsToLinksSpan ts]
-           backlink = if blp=="" then [] else (if null tags then [] else [Str ";", Space]) ++  [Span ("", ["backlinks"], []) [Link ("",["aux-links", "link-page", "id-not", "backlinks"],[]) [Str "backlinks"] (blp, "Reverse citations for this page.")]]
-           similarlinkPadding = if (blp=="" && null tags) || lb=="" then [] else [Str ";", Space]
-           similarlink =  if slp=="" then [] else
-                            similarlinkPadding++[Span ("", ["similars"], []) [Link ("",["aux-links", "link-page", "id-not", "similars"],[]) [Str "similar"] (slp, "Similar links for this link (by text embedding).")]]
-           linkBibliography = if lb=="" then [] else (if blp=="" && slp=="" && null tags then []
-                                                       else [Str ";", Space]) ++ [Span ("", ["link-bibliography"], [])
-                                                                                   [Link ("",["aux-links", "link-page", "id-not", "link-bibliography"],[]) [Str "bibliography"] (lb, "Link-bibliography for this annotation (list of references/sources/links it cites).")]]
+           append cls ident label frag =
+             "<div class=\"" <> cls <> "-append aux-links-append collapse\" id=\"" <> ident <>
+             "\" >\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" <> fragmentHref frag <>
+             "\">" <> label <> "</a></p>\n</div>"
+           appended = maybe "" (append "backlinks" lidBacklinkFragmentID "<strong>Backlinks</strong>:") (backlinksFragment aux) <>
+                      maybe "" (append "similars" lidSimilarLinkFragmentID "<strong>Similar Links:</strong>") (similarFragment aux) <>
+                      maybe "" (append "link-bibliography" lidLinkBibLinkFragmentID "<strong>Bibliography:</strong>") (bibliographyFragment aux)
            doi = kvDOI kvs
            values = if doi=="" then [] else [("doi",processDOI doi)]
            link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK: force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
@@ -914,19 +932,9 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
          , date
          , tags] ++
          filesizeLines ++
-          [backlink
-         , similarlink
-         , linkBibliography]) ++
-         (if T.null abst then []
-                  else [BlockQuote [RawBlock (Format "html") (rewriteAnchors f abst' `T.append`
-                                                   if T.null blp && T.null slp && T.null lb then ""
-                                                   else
-                                                        (if blp=="" then "" else "<div class=\"backlinks-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidBacklinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` blp `T.append` "\"><strong>Backlinks</strong>:</a></p>\n</div>") `T.append`
-                                                         (if slp=="" then "" else "<div class=\"similars-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidSimilarLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` slp `T.append` "\"><strong>Similar Links:</strong></a></p>\n</div>") `T.append`
-                                                          (if lb=="" then "" else "<div class=\"link-bibliography-append aux-links-append collapse\"" `T.append` " id=\"" `T.append` lidLinkBibLinkFragmentID `T.append` "\" " `T.append` ">\n<p><a class=\"id-not include-even-when-collapsed\" href=\"" `T.append` lb `T.append` "\"><strong>Bibliography:</strong></a></p>\n</div>")
-                                                              )]
-                       ]) ++
-                generateFileTransclusionBlock am (f, x)
+          auxiliaryControls (not (null tags)) aux) ++
+         (if T.null abst then [] else [BlockQuote [RawBlock (Format "html") (rewriteAnchors f abst' <> appended)]]) ++
+         generateFileTransclusionBlock am f (if T.null tle then Nothing else Just tle)
     where
       filesize = filesizeSpan sdb f
       filesizeLines = if null filesize then [] else [filesize]
@@ -934,7 +942,7 @@ generateAnnotationBlock md am sdb (f, ann) blp slp lb =
       nonAnnotatedLink :: [Block]
       nonAnnotatedLink = [Para [Link nullAttr [Str f] (f, "")]] ++
                          map Para filesizeLines ++
-                         generateFileTransclusionBlock am (f, ("",undefined,undefined,undefined,undefined,undefined,undefined))
+                         generateFileTransclusionBlock am f Nothing
 -- generate an 'annotation block' except we leave the actual heavy-lifting of 'generating the annotation' to transclude.js, which will pull the popups annotation instead dynamically/lazily at runtime. As such, this is a simplified version of `generateAnnotationBlock`.
 generateAnnotationTransclusionBlock :: ArchiveMetadata -> (Path, MetadataItem) -> [Block]
 generateAnnotationTransclusionBlock am (f, x@(tle,_,_,_,_,_,_)) =
@@ -943,7 +951,7 @@ generateAnnotationTransclusionBlock am (f, x@(tle,_,_,_,_,_,_)) =
                                     link = linkIcon $ addRecentlyChanged x $ addHasAnnotation x $ Link ("", ["id-not", "include-annotation"], [])
                                       [RawInline (Format "html") (escapeBareAmpersands tle')] (f,"")
 
-                                    fileTransclude = if wasAnnotated link then [] else generateFileTransclusionBlock am (f, ("",undefined,undefined,undefined,undefined,undefined,undefined))
+                                    fileTransclude = if wasAnnotated link then [] else generateFileTransclusionBlock am f Nothing
                                     linkColon | wasAnnotated link || null fileTransclude = []
                                               | ".pdf" `T.isInfixOf` f && not (wasAnnotated link) = [Span ("",["mobile-not"],[]) [Str " \8202:"]] -- if there is nothing like a bl/sl/abstract and it's a PDF, then the transcluded PDF will be invisible on mobile, and we will see a weird section like 'PDF title:\n[blank space]', because the PDF transclude will be hidden as useless on mobile but the colon will still be implying it's there
                                               | otherwise = [] -- TODO: might be causing link chomping now? -- [Str " \8202:"] -- HAIR SPACE to avoid link chomping
@@ -957,10 +965,9 @@ generateAnnotationTransclusionBlock am (f, x@(tle,_,_,_,_,_,_)) =
 -- For a list of legal Gwern.net filetypes, see </lorem-link#file-type>.
 -- Supported: documents/code (most, see `isDocumentPreviewable`/`isCodePreviewable`); images (all except PSD); audio (MP3); video (avi, MP4, WebM, YouTube, except SWF); archive/binary (none).
 -- Views: for the purposes of popups & prefetches, we distinguish between a document being 'viewable' and 'previewable'. A 'viewable' document is itself, the raw original literal file, 'viewable' in-browser, like a PDF; a 'previewable' document may not be viewable (because that doesn't work at all, or it looks bad, or it is too large etc.), but there is some version of it which can be 'viewable' (eg. a HTML-rendered export of a spreadsheet). A key performance difference here is that a 'viewable' file, like a PDF, can be worth prefetching, because if the reader wants to read it, that saves time; however, for a 'previewable' file, that is *not* the case---prefetching the file doesn't prefetch the preview-version and so the reader still has to wait on that.
-generateFileTransclusionBlock :: ArchiveMetadata -> (Path, MetadataItem) -> [Block]
-generateFileTransclusionBlock _             x@("",                _) = error $ "LM.generateFileTransclusionBlock: called with no URL? " ++ show x
--- generateFileTransclusionBlock _ x@(_, ("","","","",[],[],"")) = error $ "LM.generateFileTransclusionBlock: called with a completely empty annotation? " ++ show x
-generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFileTransclusionBlock' then [] else [Div ("", ["aux-links-transclude-file"], []) generateFileTransclusionBlock']
+generateFileTransclusionBlock :: ArchiveMetadata -> Path -> Maybe T.Text -> [Block]
+generateFileTransclusionBlock _ "" _ = error "generateFileTransclusionBlock: empty target"
+generateFileTransclusionBlock am f suppliedTitle = if null generateFileTransclusionBlock' then [] else [Div ("", ["aux-links-transclude-file"], []) generateFileTransclusionBlock']
  where
    f'     = unsafePerformIO $ localizeLinkURL am f
    localP = isLocal f'
@@ -979,11 +986,11 @@ generateFileTransclusionBlock am x@(f, (tle,_,_,_,_,_,_)) = if null generateFile
    fileDescription           = Str $
                                      fileTypeDescriptionString
                                   <> (if T.null fileSizeMBString then "" else " (" <> fileSizeMBString <> ")")
-   title        = if T.null tle then Code nullAttr f' else RawInline (Format "HTML") (escapeBareAmpersands tle)
+   title        = maybe (Code nullAttr f') (RawInline (Format "HTML") . escapeBareAmpersands) suppliedTitle
    titleCaption = [Strong [Str "View ", fileDescription], Str ":"]
    dataArguments = if C.wikipediaArticleInfix `T.isInfixOf` f' && isWPAPI f' then [("include-template", "$annotationFileIncludeTemplate")] else [] -- use special template to exclude the duplicate title when we render WP articles via the API (which is irrelevant when it's just an iframe live-link); doesn't apply to Twitter transcludes yet, but if necessary, they can get a custom one too
    generateFileTransclusionBlock'
-    | f' == "" = error $ "LinkMetadata.generateFileTransclusionBlock.generateFileTransclusionBlock': localized filepath (`f'`) was empty string; this should never happen! `(FilePath,MetadataItem)` input was: " ++ show x
+    | f' == "" = error $ "Empty localized transclusion target for " ++ show f
     | isPagePath f' = [] -- for essays, we skip the transclude block: transcluding an entire essay is a bad idea!
     | C.wikipediaArticleInfix `T.isInfixOf` f' || (C.twitterHostPrefix `T.isPrefixOf` f && C.twitterStatusInfix `T.isInfixOf` f) =
       [Para [Link ("",["id-not", "include-content"],dataArguments) [title] (f, "")]] -- NOTE: Twitter/Wikipedia special-case: we link the *original* Twitter URL, to get the JS transform of the local-archive (instead of displaying the local Nitter snapshot in an iframe as a regular web page)

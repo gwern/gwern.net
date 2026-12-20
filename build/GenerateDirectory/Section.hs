@@ -2,6 +2,7 @@
 module GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor,
                                   uniqueDirectoryEntries) where
 
+import Control.Applicative ((<|>))
 import Data.Containers.ListUtils (nubOrdOn)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
@@ -16,12 +17,12 @@ type SectionIDs = M.Map Path T.Text
 -- Keep its first entry before sorting/partitioning, rather than rendering it twice.
 -- Preserve the first available bibliography if the first alias has none; two
 -- nonempty alternatives retain the first. Do not merge or replace metadata.
-uniqueDirectoryEntries :: [(Path, a, Path)] -> [(Path, a, Path)] -- (URL, metadata, URL of its link-bibliography fragment or "")
+uniqueDirectoryEntries :: [(Path, a, Maybe b)] -> [(Path, a, Maybe b)]
 uniqueDirectoryEntries entries =
   [(url, metadata, M.findWithDefault bibliography url bibliographies)
   | (url, metadata, bibliography) <- nubOrdOn (\(url, _, _) -> url) entries]
   where
-    bibliographies = M.fromListWith (\new old -> if T.null old then new else old)
+    bibliographies = M.fromListWith (flip (<|>))
       [(url, bibliography) | (url, _, bibliography) <- entries]
 
 -- Allocate only generated directory headings, in their final document order.
