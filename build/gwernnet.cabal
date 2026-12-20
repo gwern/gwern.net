@@ -424,6 +424,13 @@ test-suite title-controls-tests
   hs-source-dirs: test
   build-depends: gwernnet
 
+test-suite atomic-write-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: AtomicWriteTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
 test-suite once-per-run-tests
   import: gwern-common
   type: exitcode-stdio-1.0

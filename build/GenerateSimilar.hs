@@ -373,14 +373,14 @@ import qualified Data.Text.IO as TIO (putStrLn, appendFile, hPutStr, readFile)
 
 import Control.DeepSeq (force)
 import Control.Exception (evaluate)
-import Control.Monad (foldM)
+import Control.Monad (unless, foldM)
 import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
 import qualified Data.ByteString.Base16 as Base16 (encode)
 import GHC.Float (castDoubleToWord64)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Binary as DB (Binary, encode)
 import BinaryCache (decodeExact, readUsing)
-import qualified Data.ByteString.Lazy as BL (ByteString, isPrefixOf, stripPrefix, writeFile)
+import qualified Data.ByteString.Lazy as BL (ByteString, isPrefixOf, stripPrefix, hPut)
 import Data.List (foldl', sort, sortBy, sortOn)
 import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, Map)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
@@ -396,7 +396,7 @@ import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, g
 import System.Exit (ExitCode(ExitFailure))
 import System.FilePath ((</>))
 import System.IO (IOMode(AppendMode), hClose, withFile)
-import System.IO.Temp (emptySystemTempFile, withTempFile)
+import System.IO.Temp (withTempFile)
 import System.IO.Unsafe (unsafePerformIO)
 import Text.Read (readMaybe)
 import Text.Show.Pretty (ppShow)
@@ -417,7 +417,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, anyPrefixT, deleteMany, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (publishFile, escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, anyPrefixT, deleteMany, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -516,12 +516,10 @@ validSquaredNorm = Checked.validSquaredNorm
 writeEmbeddings :: Embeddings -> IO ()
 writeEmbeddings es = do
    let !es'checked = validateEmbeddings "<writeEmbeddings>" es
-   tempf <- emptySystemTempFile "hakyll-embeddings"
-   BL.writeFile tempf (encodeEmbeddings es'checked)
-   es' <- readEmbeddingsPath tempf
-   if length es' /= length es'checked
-     then error "Embeddings corrupted! Not writing out."
-     else renameFile tempf C.embeddingsPath
+   publishFile "hakyll-embeddings" C.embeddingsPath
+     (\h -> BL.hPut h (encodeEmbeddings es'checked)) $ \tmp -> do
+       rows <- readEmbeddingsPath tmp
+       unless (rows == es'checked) $ error "Embeddings corrupted! Not writing out."
 
 -- | Remove embeddings without a corresponding metadata entry.
 -- This generally means that it is a 'stale' embedding, corresponding to an outdated

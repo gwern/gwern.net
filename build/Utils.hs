@@ -2,7 +2,7 @@
 -- (The `String`↔`Text` library adapters live in `Boundary`, & are re-exported here for the many modules importing them from `Utils`.)
 module Utils (module Utils, module OncePerRun, tshow, tshowPretty, errorT, readMaybeT, runShell, runShellEnv, urlEncodeT, parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString) where
 
-import Control.Monad (when, forM, foldM)
+import Control.Monad (unless, when, forM, foldM)
 import qualified Metadata.HTMLStructure as HTML (balancedHTMLFragment, isHTMLVoidTag)
 import Data.Char (isAlpha, isAlphaNum, isDigit, isHexDigit, isSpace, toLower)
 import Data.List (foldl', group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
@@ -10,13 +10,12 @@ import Data.Data (Data, gmapT, cast)
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, insert, Map)
 import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
-import Data.Text.IO as TIO (readFile, writeFile, hPutStr)
+import Data.Text.IO as TIO (readFile, hPutStr)
 import Network.URI (parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
-import System.Directory (createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
+import System.Directory (copyPermissions, removeFile, createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
 import System.FilePath (takeDirectory, (</>))
 import Numeric.Natural (Natural)
-import System.IO (stderr)
-import System.IO.Temp (emptySystemTempFile)
+import System.IO (Handle, hClose, stderr, openTempFileWithDefaultPermissions)
 import Text.Show.Pretty (ppShow)
 import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons, splitOn)
 import System.Exit (ExitCode(ExitFailure))
@@ -31,7 +30,7 @@ import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 
 import Text.Regex (mkRegex, Regex, compileTemplate, subRegexTemplate, matchTestT) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
 import OncePerRun (OncePerRun, newOncePerRun, oncePerRun)
-import Control.Exception (catch, evaluate, throwIO, try, ErrorCall(ErrorCall), SomeException)
+import Control.Exception (bracketOnError, finally, catch, evaluate, throwIO, try, ErrorCall(ErrorCall), SomeException)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -103,27 +102,40 @@ getDirectoryContentsSizeRecursive dirPath = do
             else
                 return currentTotal
 
--- Write only when changed, to reduce sync overhead; creates parent directories as necessary; writes
--- to a temp file in /tmp/ (at a specified template name), and does an atomic rename to the final file.
-writeUpdatedFile :: String -> FilePath -> T.Text -> IO ()
-writeUpdatedFile template target contentsNew
- | "" == contentsNew = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show (template, target, contentsNew)
- | otherwise = writeUpdatedFileOrEmpty template target contentsNew
+-- Stage on the destination filesystem, including first publication. A failed
+-- writer or verifier leaves the previous file intact. New files respect umask.
+publishFile :: String -> FilePath -> (Handle -> IO ()) -> (FilePath -> IO ()) -> IO ()
+publishFile template target writeContents verify = do
+  let dir = takeDirectory target
+      cleanup (tmp,h) = finally (hClose h) (removeFile tmp)
+  createDirectoryIfMissing True dir
+  bracketOnError (openTempFileWithDefaultPermissions dir ("." ++ template ++ ".tmp")) cleanup $
+    \(tmp,h) -> do
+      exists <- doesFileExist target
+      when exists (copyPermissions target tmp)
+      writeContents h
+      hClose h
+      verify tmp
+      renameFile tmp target
 
--- As `writeUpdatedFile`, for the rare file which may legitimately be written empty (an emptied GTX database);
--- everything else goes through `writeUpdatedFile`, where empty contents mean that the generator failed.
-writeUpdatedFileOrEmpty :: String -> FilePath -> T.Text -> IO ()
-writeUpdatedFileOrEmpty template target contentsNew
- | "" == template || "" == target = error $ "Utils.writeUpdatedFiles: empty argument passed; this should never happen! Arguments were: " ++ show (template, target, T.take 100 contentsNew)
- | otherwise =
-  do existsOld <- doesFileExist target
-     if not existsOld then do
-       createDirectoryIfMissing True (takeDirectory target)
-       TIO.writeFile target contentsNew
-       else do contentsOld <- TIO.readFile target
-               when (contentsNew /= contentsOld) $ do tempPath <- emptySystemTempFile ("hakyll-"++template)
-                                                      TIO.writeFile tempPath contentsNew
-                                                      renameFile tempPath target
+-- Only an emptied database can legitimately be empty. Leave unchanged
+-- files alone so that incremental builds retain their timestamps.
+data EmptyPolicy = RejectEmpty | AllowEmpty
+
+writeUpdatedFile, writeUpdatedFileOrEmpty :: String -> FilePath -> T.Text -> IO ()
+writeUpdatedFile = updateText RejectEmpty
+writeUpdatedFileOrEmpty = updateText AllowEmpty
+
+updateText :: EmptyPolicy -> String -> FilePath -> T.Text -> IO ()
+updateText RejectEmpty template target "" =
+  error $ "Utils.writeUpdatedFile: empty argument " ++ show (template,target)
+updateText _ template target contents
+  | null template || null target = error $ "Utils.writeUpdatedFile: invalid destination " ++ show (template,target)
+  | otherwise = do
+      exists <- doesFileExist target
+      unchanged <- if exists then (== contents) <$> TIO.readFile target else pure False
+      unless unchanged $ publishFile ("hakyll-" ++ template) target
+        (`TIO.hPutStr` contents) (const $ pure ())
 
 -- NOTE: the string helpers below are all on `Text` (#24). `String` survives only at library boundaries (file paths, `Network.URI`,
 -- shell arguments, Hakyll, TagSoup, CLI arguments): convert there, at the call, rather than adding `String` twins of these.
