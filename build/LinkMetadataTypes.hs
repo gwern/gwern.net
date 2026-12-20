@@ -1,4 +1,4 @@
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE DeriveTraversable, OverloadedStrings #-}
 module LinkMetadataTypes where
 
 import qualified Data.Map.Strict as M (Map)
@@ -6,6 +6,7 @@ import qualified Data.Text as T (isPrefixOf, Text, null)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
+import qualified Metadata.Calendar as Calendar (dateYear, optionalDate)
 import Percentile (Percentile)
 import Utils (isLocal, anyInfixT, delete, pathExtension)
 
@@ -20,6 +21,29 @@ type Metadata = M.Map Path MetadataItem
 -- See GTX.hs for the on-disk schema and curation rules. Publication date means first public release, not latest revision.
 -- The fourth field is annotation addition time for ordinary links, but page modification time for scraped Gwern.net pages.
 type MetadataItem = (T.Text, T.Text, T.Text, T.Text, [(T.Text,T.Text)], [T.Text], T.Text) -- (Title, Author, Date-Published, Date-Added-Or-Modified, K-Vs, Tags, Abstract)
+-- Named view of the existing seven-field record. Raw dates remain available
+-- to the editor and lint tools even when an old field needs repairing.
+data MetadataFields date = MetadataFields
+  { itemTitle :: T.Text
+  , itemAuthor :: T.Text
+  , publishedOn :: date
+  , addedOrModifiedOn :: date
+  , itemKVs :: [(T.Text,T.Text)]
+  , itemTags :: [T.Text]
+  , itemAbstract :: T.Text
+  } deriving (Eq, Show, Functor, Foldable, Traversable)
+
+metadataFields :: MetadataItem -> MetadataFields T.Text
+metadataFields (t,a,p,d,kvs,tags,body) = MetadataFields t a p d kvs tags body
+
+metadataItem :: MetadataFields T.Text -> MetadataItem
+metadataItem (MetadataFields t a p d kvs tags body) = (t,a,p,d,kvs,tags,body)
+
+metadataDatesValid :: Integer -> MetadataItem -> Bool
+metadataDatesValid lastYear item = case traverse Calendar.optionalDate (metadataFields item) of
+  Left _ -> False
+  Right fields -> all (maybe True ((<= lastYear) . toInteger . Calendar.dateYear)) fields
+
 type MetadataList = [(Path, MetadataItem)]
 -- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (strip the leading '/' & any '#fragment', then `T.unpack`, marked `-- OK: a file`; the `Utils.path*` functions take its components as `Text`).
 type Path = T.Text

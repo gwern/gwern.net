@@ -12,7 +12,8 @@ import System.IO.Unsafe (unsafePerformIO)
 import Data.Time.Calendar (addDays, diffDays, toModifiedJulianDay, toGregorian, Day)
 import Data.Time.Clock (getCurrentTime)
 import Data.Time (utcToLocalTime, localDay, localTimeOfDay, getCurrentTimeZone, todHour)
-import Data.Time.Format   (formatTime, defaultTimeLocale, parseTimeOrError)
+import Data.Time.Format   (formatTime, defaultTimeLocale)
+import qualified Metadata.Calendar as Calendar (parseDate, startOfPeriod)
 
 import Utils (anyInfixT, anyPrefixT, setLike)
 
@@ -121,13 +122,9 @@ isOlderThan n earlier later =
 --     "1999-05"   -> 1999-05-01
 --     "1999-05-23"-> 1999-05-23
 toDay :: String -> Day
-toDay s = parseTimeOrError True defaultTimeLocale "%Y-%m-%d" padded
-  where
-    padded = case length s of
-        4  -> s ++ "-01-01"  -- YYYY
-        7  -> s ++ "-01"     -- YYYY-MM
-        10 -> s              -- YYYY-MM-DD
-        _  -> error $ "Config.Misc.toDay: bad date (by length): '" ++ show s ++ "'"
+toDay s = case Calendar.parseDate (T.pack s) of
+  Right d -> Calendar.startOfPeriod d
+  Left err -> error ("Config.Misc.toDay: " ++ show err)
 
 isNewWithinNDays :: Natural
 isNewWithinNDays = 31 * 2

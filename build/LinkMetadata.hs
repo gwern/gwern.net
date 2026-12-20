@@ -53,7 +53,7 @@ import LinkBacklink (getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount,
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
-import LinkMetadataTypes (Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
+import LinkMetadataTypes (metadataDatesValid, metadataFields, publishedOn, addedOrModifiedOn, Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
 import Percentile (percentileValue)
 import Query (extractLinksInlines)
 import Tags (listTagsAll, tagsToLinksSpan)
@@ -449,12 +449,8 @@ readLinkMetadataAndCheck = do
              let authorsScraped = [ (u, a) | (cached, db) <- [(False, full ++ half), (True, auto)], (u,(_,a,_,_,_,_,_)) <- db, authorLooksScraped cached u a ]
              unless (null authorsScraped) (printRed "PDF author is the software or account which made the file?" >> printGreen (tshowPretty authorsScraped))
 
-             let yearLimit = tshow (toInteger CM.currentYear + toInteger C.futureYearSlack) -- no entry should be published or created 2+ years in the future!
-             let datesBad = filter (\(_,(_,_,dt,dc,_,_,_)) -> not (isDate dt || T.null dt) || not (isDate dc || T.null dc) ||
-                                                              (dt /= "" && (let y = T.take 4 dt
-                                                                                y' = T.take 4 dc
-                                                                            in y > yearLimit || y' > yearLimit))
-                                   ) finalL
+             let yearLimit = toInteger CM.currentYear + toInteger C.futureYearSlack
+                 datesBad = filter (not . metadataDatesValid yearLimit . snd) finalL
              unless (null datesBad) (printRed "Malformed date (not 'YYYY[-MM[-DD]]'): " >> printGreen (tshow datesBad))
 
              -- 'filterMeta' may delete some titles which are good; if any annotation has a long abstract, all data sources *should* have provided a valid title. Enforce that.
@@ -1039,27 +1035,27 @@ lookupFallback m u = case M.lookup u m of
 -------------------------------------------------------------------------------------------------------------------------------
 
 sortItemDate :: [MetadataItem] -> [MetadataItem]
-sortItemDate = reverse . sortBy (flip compare `on` third)
+sortItemDate = reverse . sortBy (flip compare `on` publicationDate)
 
 sortItemPathDate :: [(Path,(MetadataItem,a))] -> [(Path,(MetadataItem,a))]
-sortItemPathDate = reverse . sortBy (flip compare `on` (third . fst . snd))
+sortItemPathDate = reverse . sortBy (flip compare `on` (publicationDate . fst . snd))
 
-third :: (a,b,c,d,dc,e,f) -> c
-third (_,_,rd,_,_,_,_) = rd
+publicationDate :: MetadataItem -> T.Text
+publicationDate = publishedOn . metadataFields
 
 sortItemPathDateCreated :: MetadataList -> MetadataList
-sortItemPathDateCreated = sortBy (flip compare `on` (fourth . snd))
+sortItemPathDateCreated = sortBy (flip compare `on` (additionOrModificationDate . snd))
 
-fourth :: (a,b,c,d,e,f,g) -> d
-fourth (_,_,_,th,_,_,_) = th
+additionOrModificationDate :: MetadataItem -> T.Text
+additionOrModificationDate = addedOrModifiedOn . metadataFields
 
 sortItemPathDateModified :: MetadataList -> MetadataList
-sortItemPathDateModified = reverse . sortBy (flip compare `on` (fourth . snd))
+sortItemPathDateModified = reverse . sortBy (flip compare `on` (additionOrModificationDate . snd))
 
 -- Modified version of `sortItemPathDateModified`: sort by date modified and then (within date) by path
 sortItemDateModified :: MetadataList -> MetadataList
 sortItemDateModified = sortBy (\(pathA, itemA) (pathB, itemB) ->
-                                let dateCompare = compare (fourth itemB) (fourth itemA) in
+                                let dateCompare = compare (additionOrModificationDate itemB) (additionOrModificationDate itemA) in
                                   if dateCompare == EQ then compare pathA pathB
                                   else dateCompare)
 

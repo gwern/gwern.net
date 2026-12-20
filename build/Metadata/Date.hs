@@ -2,7 +2,7 @@
 
 module Metadata.Date where
 
-import qualified Metadata.Calendar as Calendar (isDate, isYear, isValidDate)
+import qualified Metadata.Calendar as Calendar (isDate, isYear, isValidDate, parseDate, dateYear)
 import qualified Data.Text as T (any, append, intercalate, concat, isPrefixOf, isSuffixOf, null, take, uncons, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
@@ -110,14 +110,14 @@ dateRangeDurationRaw todayYear x s =
                                                      dateRangeDuration todayYear $ Str (after `T.append` suffix)]
    _ -> case dateMatch of
          (_,_,_,[]) -> x
-         (prefix,_,suffix,[before,dateFirst,_,_separator,dateSecond,_,after]) ->
+         (prefix,_,suffix,[before,dateFirst,_,_separator,dateSecond,_,after])
+          | Right first <- Calendar.parseDate dateFirst, Right second <- Calendar.parseDate dateSecond ->
            let dateLongP     = T.length dateFirst > 4 && T.length dateSecond > 4 -- is full date-pair?
-               datesValid    = isDate dateFirst && isDate dateSecond
-               dateRangeDaysInt = calculateDateSpan dateFirst dateSecond -- eg. '170' days
+               dateRangeDaysInt = calculateDateSpan first second -- eg. '170' days
                dateRangeDays = formatIntegerWithCommas dateRangeDaysInt -- eg. '1,000 days'
                dateRangeDaysRounded = formatDaysInLargestUnit (fromInteger dateRangeDaysInt) -- eg. '9' → "9d" '170' -> "6m" (6 months)
-               dateFirstInt  = readYear (T.take 4 dateFirst) -- 'YYYY-MM-DD' → 'YYYY'
-               dateSecondInt = readYear (T.take 4 dateSecond)
+               dateFirstInt  = Calendar.dateYear first
+               dateSecondInt = Calendar.dateYear second
                dateRangeInt  = dateSecondInt - dateFirstInt
                dateRangeT    = formatIntWithCommas dateRangeInt
                dateDuration  = todayYear - dateSecondInt
@@ -129,10 +129,8 @@ dateRangeDurationRaw todayYear x s =
                                         ]
                rangeP    = (dateFirst == dateSecond || toInteger dateRangeInt < toInteger C.minRange)
                durationP = todayYear < dateSecondInt || toInteger dateDuration < toInteger C.minDuration || dateSecondInt > C.maxDateSecond
-           -- parseDate accepts partial dates by falling back to month/year;
-           -- validate first so an impossible day cannot silently lose precision.
            -- The inclusive span must also be positive, even within one year.
-           in if not datesValid || dateRangeDaysInt <= 0 || rangeP && durationP || dateFirstInt > dateSecondInt || dateFirstInt < C.minDateFirst || dateSecondInt > C.maxDateSecond then x
+           in if dateRangeDaysInt <= 0 || rangeP && durationP || dateFirstInt > dateSecondInt || dateFirstInt < C.minDateFirst || dateSecondInt > C.maxDateSecond then x
               else Span nullAttr $ [ -- usual anonymous Span trick for Inline type-safety; the redundant Spans are cleaned up in later passes
                     dateRangeDuration todayYear $ Str (prefix `T.append` before), -- workaround Text.Regex.TDFA lack of lazy/non-greedy matches like `(.*?)`, which means it always matches the *last* date-range
                       Span ("", ["date-range"], [("title", description)]) -- overall wrapper
@@ -146,6 +144,7 @@ dateRangeDurationRaw todayYear x s =
                       )
                     ] ++
                    if T.null after && T.null suffix then [] else [dateRangeDuration todayYear $ Str (after `T.append` suffix)]
+          | otherwise -> x
          z -> error $ "Typography:dateRangeDuration: dateRangeRegex matched an unexpected number of results: " ++ show z
 
 -- the digits of a year matched by one of the regexps above (like `read`, an error on anything else)

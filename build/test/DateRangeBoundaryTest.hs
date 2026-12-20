@@ -5,8 +5,11 @@ import Control.Monad (forM_, unless)
 import qualified Data.Text as T
 import Text.Pandoc (Inline(..))
 import Text.Pandoc.Walk (query)
-import Data.Time (Day(..))
-import Utils (calculateDays, formatDaysInLargestUnit)
+import Data.Time (Day(..), fromGregorian)
+import qualified Metadata.Calendar as Calendar
+import LinkMetadataTypes (metadataDatesValid, metadataFields, metadataItem)
+import qualified Config.Misc as Misc (toDay)
+import Utils (calculateDateSpan, calculateDays, formatDaysInLargestUnit)
 import Metadata.Date (dateRangeDuration, dateRangeDurationTestCasesTestsuite)
 
 assert :: String -> Bool -> IO ()
@@ -14,6 +17,22 @@ assert label result = unless result $ error $ "DateRangeBoundaryTest: " ++ label
 
 main :: IO ()
 main = do
+  let date = either (error . show) id . Calendar.parseDate
+      sample published added = ("Title","Author",published,added,[("key","value")],["tag"],"Body")
+      valid p a = metadataDatesValid 2027 (sample p a)
+  forM_ ["0000"," 202-01"," 202-01-01","0001-01","0001-01-01","2024","2024-01","2024-01-01","2024-02-29","9999-12-31"] $ \raw -> do
+    let parsed = date raw
+    assert "preserve precision and leading zeros" (Calendar.renderDate parsed == raw)
+    assert "arithmetic agrees with configuration" (Calendar.startOfPeriod parsed == Misc.toDay (T.unpack raw))
+  assert "absence is distinct from invalid" (Calendar.optionalDate "" == Right Nothing)
+  forM_ ["2023-02-29","2025-13","2026-04-31","2020-01-","2024-02-junk","2024-1","2024-01-01x"] $ \raw ->
+    assert "bad endpoints must not lose precision" (Calendar.optionalDate raw == Left (Calendar.InvalidDate raw))
+  assert "month arithmetic" (Calendar.startOfPeriod (date "2024-03") == fromGregorian 2024 3 1)
+  assert "inclusive mixed-precision leap span" (calculateDateSpan (date "2024-02") (date "2024-03-01") == 30)
+  assert "independent future checks" (not (valid "" "9999-12-31" || valid "2028" "" || valid "2020" "2028"))
+  assert "valid partial and absent fields" (valid "" "2027" && valid "2026-01" "" && valid "" "")
+  assert "raw fields survive repair and lint" (let r = sample "circa 1980" "2020" in
+    metadataItem (metadataFields r) == r && not (metadataDatesValid 2027 r))
   let start = ModifiedJulianDay 0
       huge = 2 * (toInteger (maxBound :: Int) + 1)
   assert "inclusive unbounded days" (calculateDays start (ModifiedJulianDay huge) == huge + 1)
