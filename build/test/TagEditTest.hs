@@ -24,7 +24,7 @@ import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
 import Metadata.GTXLock (tryGTXLock)
 import Metadata.Edit (parseDocument, renderDocument)
 import Metadata.Stores (Owner(Me))
-import Metadata.TagEdit (Annotator, hasEdits, editKnown, readDatabases, runTagEdits, TagEdit, parseTagEdit, planTagEdits)
+import Metadata.TagEdit (Annotator, hasEdits, editKnown, readDatabases, runTagEdits, TagEdit, parseTagEdit, resolveTagEdit, planTagEdits)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
 equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
@@ -84,8 +84,20 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
     (plan ["alpha","beta"])
   equal "explicit links retain operation order" (Right [("/me",operation "-a"),("/me",operation "b")])
     (planTagEdits ["/me"] (map operation ["-a","b"]))
+  let catalog = ["left/zqx","right/zqx","left/alpha","ai/nn/transformer/gpt/3"]
+      resolve = resolveTagEdit catalog
+  equal "exact tag first" (Right (operation "zqx")) (resolveTagEdit ("zqx":catalog) "zqx")
+  equal "configured shortcut" (Right (operation "-ai/nn/transformer/gpt/3")) (resolve "-gpt3")
+  equal "unambiguous suffix" (Right (operation "left/alpha")) (resolve "alpha")
+  equal "ambiguous segment or removal" True (all (isLeft . resolve) ["zqx","-zqx"])
+  equal "whole-tag typo tie" True (isLeft (resolveTagEdit ["qzxwa","qzxwb"] "qzxwc"))
+  equal "duplicate matches for one destination" (Right (operation "left/zqx"))
+    (resolveTagEdit ["left/zqx","left/zqx"] "zqx")
   beforePair <- mapM TIO.readFile files
   pairCalls <- newIORef []
+  case traverse resolve ["alpha","-zqx"] >>= planTagEdits ["/missing"] of
+    Left _ -> pure ()
+    Right edits -> runTagEdits (scraper pairCalls [] []) edits >> fail "ambiguous batch accepted"
   mapM_ (\args -> case plan args of
     Left _ -> pure ()
     Right edits -> runTagEdits (scraper pairCalls [] []) edits >> fail "accepted signed reciprocal tags")

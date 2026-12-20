@@ -36,8 +36,8 @@ import qualified Config.Misc as C (cd, root)
 import qualified Config.Tags as CT (tagListBlacklist, tagsShort2Long)
 import LinkMetadata (annotateLink, readLinkMetadata)
 import Metadata.Format (linkCanonicalize)
-import Metadata.TagEdit (Annotator, runTagEdits, parseTagEdit, tagName, planTagEdits)
-import Tags (guessTagFromShort, listTagsAll, validateTagSyntax)
+import Metadata.TagEdit (Annotator, runTagEdits, resolveTagEdit, tagName, planTagEdits)
+import Tags (listTagsAll, validateTagSyntax)
 import Utils (anyInfixT, errorT, printRed, sed)
 import Boundary (doesFileExistT, getArgsT)
 
@@ -56,8 +56,7 @@ main = do
           C.cd
           choices <- mapM (directTag . T.replace "=" "-" . clean . untagged) raw
           allTags <- maybe listTagsAll pure (sequence choices)
-          let guess = guessTagFromShort [] allTags . clean
-          tags <- either errorT pure $ traverse (parseTagEdit guess) raw
+          tags <- either errorT pure $ traverse (resolveTagEdit allTags . clean) raw
           edits <- either errorT pure $ planTagEdits links tags
           mapM_ (\tag -> do filep <- doesDirectoryExist ("doc/" ++ T.unpack (tagName tag)) -- OK: a directory
                             unless filep $ errorT ("Error: Specified tag not defined? '" <> tagName tag <> "'")) tags

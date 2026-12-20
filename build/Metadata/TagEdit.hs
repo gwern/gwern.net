@@ -5,7 +5,7 @@
 -- and the handling of new links can be tested without a network.
 module Metadata.TagEdit
   ( Databases, hasEdits, Annotator, readDatabases, runTagEdits, editKnown
-  , TagEdit, parseTagEdit, tagName, planTagEdits ) where
+  , TagEdit, parseTagEdit, resolveTagEdit, tagName, planTagEdits ) where
 
 import Control.Monad (forM_, unless, void, when)
 import Control.Monad.IO.Class (liftIO)
@@ -28,7 +28,7 @@ import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename, owne
 import qualified Data.Set as S (fromList, notMember)
 import Metadata.Author (authorsCanonicalize)
 import Metadata.URLCruft (deduplicateURL)
-import Tags (validateTagSyntax)
+import Tags (validateTagSyntax, resolveTag, resolvedTag)
 import LinkMetadataTypes (MetadataList, Path)
 import Annotation.Probe (AnnotationOutcome(..))
 import Utils (errorT, printGreen)
@@ -43,18 +43,24 @@ newtype Tag = Tag T.Text deriving (Eq, Show)
 data TagEdit = Add Tag | Remove Tag deriving (Eq, Show)
 
 parseTagEdit :: (T.Text -> T.Text) -> T.Text -> Either T.Text TagEdit
-parseTagEdit resolve raw = case T.uncons raw of
+parseTagEdit resolve = parseWith (Right . resolve)
+
+resolveTagEdit :: [T.Text] -> T.Text -> Either T.Text TagEdit
+resolveTagEdit tags = parseWith (\s -> resolvedTag s (resolveTag tags s))
+
+parseWith :: (T.Text -> Either T.Text T.Text) -> T.Text -> Either T.Text TagEdit
+parseWith resolve raw = case T.uncons raw of
     Just ('-', name) -> Remove <$> checked name
     _ -> Add <$> checked raw
   where
     checked name
       | T.null name || "-" `T.isPrefixOf` name = invalid
-      | not (validateTagSyntax resolved) || "-" `T.isPrefixOf` resolved ||
-        any (`elem` ["", ".", ".."]) (T.splitOn "/" resolved) = invalid
-      | otherwise = Right (Tag resolved)
-      where
-        resolved = resolve name
-        invalid = Left ("Invalid tag " <> raw)
+      | otherwise = do
+          resolved <- resolve name
+          if not (validateTagSyntax resolved) || "-" `T.isPrefixOf` resolved ||
+             any (`elem` ["", ".", ".."]) (T.splitOn "/" resolved)
+            then invalid else Right (Tag resolved)
+      where invalid = Left ("Invalid tag " <> raw)
 
 tagName :: TagEdit -> T.Text
 tagName (Add (Tag name)) = name

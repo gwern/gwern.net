@@ -6,6 +6,7 @@ import Count (naturalLimit)
 import Data.Char (toLower, isLower, isAlpha, isAlphaNum)
 import Control.Monad (filterM, unless)
 import Data.Containers.ListUtils (nubOrd)
+import Data.List.NonEmpty (NonEmpty(..))
 import Data.List (sort, intersperse, tails)
 import Data.Maybe (fromMaybe)
 import System.Directory (doesFileExist, doesDirectoryExist, listDirectory)
@@ -15,7 +16,7 @@ import qualified Data.Text as T (all, append, intercalate, isInfixOf, length, is
 import Text.EditDistance (restrictedDamerauLevenshteinDistance, defaultEditCosts)
 
 import Cycle (assertCycleLess)
-import Utils (replaceCheckedT, tshow, errorT, anyInfixT, pathDirectory, sed, sedMany, trim, replaceMany, fixedPoint, delete, rewriteOrderDependence)
+import Utils (replaceCheckedT, tshow, errorT, anyInfixT, pathDirectory, sed, sedMany, trim, replaceMany, delete, rewriteOrderDependence)
 import qualified Config.Tags as C
 import qualified Config.Misc (cd)
 
@@ -145,16 +146,19 @@ listTagDirectoriesAll = listTagDirectories True
 -- Find the closest tag by edit distance (Damerau-Levenshtein: a transposition 'vidoe' → 'video' costs 1, not 2), if within
 -- the max distance threshold. The threshold shrinks with the input's length (`typoMaxDistance`), since a no-guess is a
 -- cheap error but a bad guess silently mistags.
--- If no whole tag is close enough, fall back to `findClosestTagBySegmentSuffix`.
-findClosestTagByDistance :: Natural -> [T.Text] -> T.Text -> Maybe T.Text
-findClosestTagByDistance maxDist allTags s =
-  let s' = T.unpack s -- OK: `restrictedDamerauLevenshteinDistance` is a `String` library function
+-- If no whole tag is close enough, fall back to `closestSegmentTags`.
+closestTags :: Natural -> [T.Text] -> T.Text -> [T.Text]
+closestTags maxDist allTags s =
+  let s' = T.unpack s -- OK: edit distance uses String
       maxDist' = typoMaxDistance maxDist s
-      distances = [(restrictedDamerauLevenshteinDistance defaultEditCosts s' (T.unpack tag), tag) | tag <- allTags] -- OK: a `String` library function
-      withinThreshold = filter (\(d, _) -> d > 0 && d <= maxDist') distances
-  in case withinThreshold of
-       [] -> findClosestTagBySegmentSuffix maxDist allTags s
-       xs -> Just $ snd $ minimum xs
+      distances = [(restrictedDamerauLevenshteinDistance defaultEditCosts s' (T.unpack tag), tag) | tag <- allTags] -- OK: edit distance uses String
+  in case bestTags (filter (\(d, _) -> d > 0 && d <= maxDist') distances) of
+       [] -> closestSegmentTags maxDist allTags s
+       xs -> xs
+
+bestTags :: [(Int,T.Text)] -> [T.Text]
+bestTags [] = []
+bestTags xs = let best = minimum (map fst xs) in [tag | (d,tag) <- xs, d == best]
 
 -- A typo is ~1 edit per few characters: any 5-letter string is within 4 edits of some 2-letter tag (eg. 'vidoe' → 'cs').
 -- Deliberate abbreviations or misremembered names are not typos, & belong in `Config.Tags.tagsShort2Long` instead.
@@ -165,56 +169,70 @@ typoMaxDistance maxDist s = min (naturalLimit maxDist) (max 1 (T.length s `div` 
 -- 'ai/video/generation', but only 1 (a transposition, under Damerau-Levenshtein) from its trailing path segments
 -- 'video/generation'. So compare against every trailing segment-suffix of every tag ('a/b/c' → 'a/b/c', 'b/c', 'c').
 -- Short/petname candidates are resolved to their long tag; if different long tags tie for the closest, it is ambiguous,
--- and we do not guess.
-findClosestTagBySegmentSuffix :: Natural -> [T.Text] -> T.Text -> Maybe T.Text
-findClosestTagBySegmentSuffix maxDist allTags s =
+-- so retain all the best candidates until resolution.
+closestSegmentTags :: Natural -> [T.Text] -> T.Text -> [T.Text]
+closestSegmentTags maxDist allTags s =
   let s' = T.unpack s -- OK: `restrictedDamerauLevenshteinDistance` is a `String` library function
       segmentSuffixes tag = map (T.intercalate "/") $ init $ tails $ T.splitOn "/" tag
       canonical tag = fromMaybe tag (lookup tag C.tagsShort2Long)
       withinThreshold = [ (d, canonical tag) | tag <- nubOrd allTags, suffix <- segmentSuffixes tag
                                              , let d = restrictedDamerauLevenshteinDistance defaultEditCosts s' (T.unpack suffix) -- OK: a `String` library function
                                              , d <= typoMaxDistance maxDist s ]
-  in case withinThreshold of
-       [] -> Nothing
-       xs -> let best = minimum (map fst xs) in
-               case nubOrd [ tag | (d, tag) <- xs, d == best ] of
-                 [tag] -> Just tag
-                 _     -> Nothing
+  in bestTags withinThreshold
 
--- try to infer a long tag from a short tag, first by exact match, then by suffix, then by prefix, then by infix, then edit-distance, then give up.
--- so eg. 'sr1' → 'SR1' → 'darknet-markets/silk-road/1', 'road/1' → 'darknet-markets/silk-road/1', 'darknet-markets/silk' → 'darknet-markets/silk-road', 'silk-road' → 'darknet-markets/silk-road'
+data Resolution = Exact T.Text | Alias T.Text | Suggested T.Text
+                | Ambiguous (NonEmpty T.Text) | Unknown deriving (Eq, Show)
+
+-- Resolve the first nonempty tier as a set. Several spellings may converge
+-- on one real tag. A cycle or a dangling alias cannot count as a directory.
+resolveTag :: [T.Text] -> T.Text -> Resolution
+resolveTag input name
+  | T.null normalized = Unknown
+  | normalized `elem` tags = Exact normalized
+  | normalized `elem` C.shortTagBlacklist = Unknown
+  | otherwise = case nubOrd (sort (resolve [] normalized)) of
+      [] -> Unknown
+      [u] | Just _ <- lookup normalized aliases -> Alias u
+          | otherwise -> Suggested u
+      u:us -> Ambiguous (u :| us)
+  where
+    normalized = T.replace "=" "-" name
+    tags = nubOrd (sort input)
+    aliases = C.tagsShort2Long
+    shorts = map fst aliases
+    resolve seen t
+      | t `elem` tags = [t]
+      | t `elem` seen = []
+      | Just target <- lookup t aliases = again target
+      | otherwise = first
+          [ filter (T.isSuffixOf ("/" <> t)) tags
+          , filter (T.isInfixOf ("/" <> t <> "/")) tags
+          , filter (T.isInfixOf (t <> "/")) tags
+          , via (T.isSuffixOf t), via (T.isPrefixOf t), via (T.isInfixOf t)
+          , filter (T.isSuffixOf t) tags, filter (T.isPrefixOf t) tags, filter (T.isInfixOf t) tags
+          , [u | "." `T.isInfixOf` t, u <- again (T.replace "." "/" t)]
+          , [u | "-" `T.isInfixOf` t, u <- again (T.replace "-" "/" t)]
+          , concatMap again (closestTags C.tagTypoMaxDistance (tags ++ shorts) t)
+          ]
+      where
+        again = resolve (t:seen)
+        via matches = concatMap again (filter matches shorts)
+    first [] = []
+    first ([]:rest) = first rest
+    first (xs:_) = xs
+
+resolvedTag :: T.Text -> Resolution -> Either T.Text T.Text
+resolvedTag _ (Exact u) = Right u
+resolvedTag _ (Alias u) = Right u
+resolvedTag _ (Suggested u) = Right u
+resolvedTag name (Ambiguous (u :| us)) = Left ("Ambiguous tag " <> name <> ". Choose one of " <> T.intercalate ", " (u:us))
+resolvedTag name Unknown = Left ("Unknown or blacklisted tag " <> name)
+
+-- The GTX reader must retain unknown legacy tags for diagnosis.
 guessTagFromShort :: [T.Text] -> [T.Text] -> T.Text -> T.Text
-guessTagFromShort _ _ "" = ""
-guessTagFromShort raw l s = fixedPoint (f l) (T.replace "=" "-" s)
- where f m t = let allTags = nubOrd $ sort m in
-                 if t `elem` allTags then t else -- exact match, no guessing required
-                   -- hopelessly ambiguous ones which should be error (for now)
-                   if s `elem` C.shortTagBlacklist then errorT ("Tags.guessTagFromShort: tag was on short-tag blacklist as an error. Offending tag was: " <> s <> "; original input: " <> tshow raw)
-                   else
-                 case lookup t C.tagsShort2Long of
-                   Just tl -> tl -- is an existing short/petname
-                   Nothing -> let shortFallbacks =
-                                    map (\a->(a,"")) (filter (\tag -> ("/"<> t) `T.isSuffixOf` tag) allTags) ++
-                                    map (\a->(a,"")) (filter (\tag -> ("/"<> t<>"/") `T.isInfixOf` tag) allTags) ++ -- look for matches by path segment eg. 'transformer' → 'ai/nn/transformer' (but not 'ai/nn/transformer/alphafold' or 'ai/nn/transformer/gpt')
-                                    map (\a->(a,"")) (filter (\tag -> ("/"<>t) `T.isSuffixOf` tag || (t<>"/") `T.isInfixOf` tag) allTags) ++ -- look for matches by partial path segment eg. 'bias' → ' psychology/cognitive-bias/illusion-of-depth'
-                                    filter (\(short,_) -> t `T.isSuffixOf` short) C.tagsShort2Long ++
-                                    filter (\(short,_) -> t `T.isPrefixOf` short) C.tagsShort2Long ++
-                                    filter (\(short,_) -> t `T.isInfixOf` short) C.tagsShort2Long
-                              in if not (null shortFallbacks) then fst $ head shortFallbacks else
-                                   let longFallbacks = filter (t `T.isSuffixOf`) allTags ++ filter (t `T.isPrefixOf`) allTags ++ filter (t `T.isInfixOf`) allTags in
-                                     if not (null longFallbacks) then head longFallbacks else
-                                        -- try rewriting it in various potentially-unsafe ways: (eg. a dot/slash is a common typo, but unsafe to do upfront because it breaks any URL-style tag like 'hardtruthsfromsoftcats.tumblr.com')
-                                        let fallbackRewrites = [ T.replace "." "/"
-                                                               , T.replace "-" "/" -- "4-5" → "4/5"
-                                                               -- add more rewrites here
-                                                               ]
-                                            tryRewrites :: [T.Text -> T.Text] -> T.Text
-                                            tryRewrites []             = fromMaybe s (findClosestTagByDistance C.tagTypoMaxDistance (allTags ++ map fst C.tagsShort2Long) t)
-                                            tryRewrites (rewrite:rest) = let rewritten = rewrite s in
-                                                                           if s == rewritten
-                                                                           then tryRewrites rest
-                                                                           else guessTagFromShort raw l rewritten
-                                        in tryRewrites fallbackRewrites
+guessTagFromShort raw tags name = case resolveTag tags name of
+  Unknown | name `notElem` C.shortTagBlacklist -> name
+  result -> either (\msg -> errorT (msg <> " in " <> tshow raw)) id (resolvedTag name result)
 
 shortTagTest ::[T.Text] -> [(T.Text, T.Text, T.Text)]
 shortTagTest alltags = filter (\(_, realOutput, shouldbeOutput) -> realOutput /= shouldbeOutput) $
