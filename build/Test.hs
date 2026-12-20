@@ -41,7 +41,7 @@ import Metadata.URLCruft (stripTracking, stripTrackingTestCases)
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
 import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
-import LinkLive (linkLiveTest, linkLivePrioritize)
+import LinkLive (linkLiveTest, linkLiveHeadersTest, linkLivePrioritize)
 import Tags (testTags)
 import Typography (titleCaseTest, abstractBlockquotesTest, completionProgressInline)
 import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTest, cleanAuthorsWith, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize)
@@ -542,6 +542,7 @@ testAll = do Config.Misc.cd
 
                    printGreen "Testing live-link-popup rules…"
                    unless (null linkLiveTest) $ printRed ("Live link popup rules have errors in: " <> tshow linkLiveTest)
+                   unless (null linkLiveHeadersTest) $ printRed ("Live link popup header-checking rules have errors in; `(test, intended, actual)`: " <> tshow linkLiveHeadersTest)
                , do
                    _ <- linkLivePrioritize -- generate testcases for new live-link targets
                    -- NOTE: we skip `linkLiveTestHeaders` due to requiring too much time & IO & bandwidth, and instead do it once in a while post-sync
