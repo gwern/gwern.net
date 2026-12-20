@@ -3693,6 +3693,8 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Simon Osindero", "https://scholar.google.com/citations?user=Jq8ZS5kAAAAJ")
     , ("Simon R. Cox", "https://edwebprofiles.ed.ac.uk/profile/simon-cox")
     , ("Ditte Demontis", "https://scholar.google.com/citations?user=wJI6WS0AAAAJ")
+    , ("P. H. Lee#fiction", "https://p-h-lee.com/")
+    , ("Phil Lee#Kansas", "https://bioengr.ku.edu/people/phil-lee")
     , ("Phil Hyoun Lee", "https://researchers.mgh.harvard.edu/profile/2797527/Phil-Hyoun-Lee")
     , ("Heikki Lotvonen", "https://blog.glyphdrawing.club/about/")
     , ("Jean-Philippe Aumasson", "https://www.aumasson.jp/")
@@ -7422,7 +7424,7 @@ authorWpLinkDB = setLike
     ,"Robert M. Solow", "Robert M. Thorndike", "Robert M. Yerkes", "Robert Mankoff"
     ,"Robert Martinson", "Robert Metcalfe", "Robert P. Abelson"
     ,"Robert Plomin", "Robert R. Sears", "Robert Root-Bernstein"
-    ,"Robert S. Rosenson", "Robert S. Woodworth", "Robert Schlaifer"
+    ,"Robert S. Kaplan", "Robert S. Rosenson", "Robert S. Woodworth", "Robert Schlaifer"
     ,"Robert Scoble", "Robert Slimbach", "Robert Stickgold", "Robert T. Knight"
     ,"Robert T. Pennock", "Robert Tibshirani", "Robert W. Cox", "Robert W. McCarley"
     ,"Robert \214stling"

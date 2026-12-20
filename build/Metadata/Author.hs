@@ -80,13 +80,13 @@ name2Abbreviations fullName
   | any T.null nameParts                         = errorT $ "Author.name2Abbreviations: Name parts cannot be empty; input was: '" <> fullName <> "'"
   | (not . all (isLetter . T.head)) nameParts    = errorT $ "Author.name2Abbreviations: Each name part must start with a letter; input was: '" <> fullName <> "'"
   | any ((> 50) . T.length) nameParts            = errorT $ "Author.name2Abbreviations: Each name part must be 50 characters or less; input was: '" <> fullName <> "'"
-  | otherwise = abbreviationPairs fullName
+  | otherwise = abbreviationPairs False fullName
   where nameParts = T.words fullName
 
 -- Also used on arbitrary author-link keys, which can be handles, organizations, etc.
 -- T.words returns only nonempty parts. Only the opt-in list above requires strict validation.
-abbreviationPairs :: T.Text -> [(T.Text, T.Text)]
-abbreviationPairs fullName = case T.words fullName of
+abbreviationPairs :: Bool -> T.Text -> [(T.Text, T.Text)]
+abbreviationPairs includeCompactInitials fullName = case T.words fullName of
       [first, lastName] ->
         let iFirst = i first
         in [ (iFirst <> ". " <> lastName, fullName)
@@ -95,14 +95,14 @@ abbreviationPairs fullName = case T.words fullName of
       [first, middle, lastName] ->
         let iFirst = i first
             middleIsInitial = T.length middle == 2 && T.last middle == '.'
-            iMiddle = if middleIsInitial then middle else i middle
+            iMiddle = i middle
             middleAbbreviations = if middleIsInitial
                                   then [middle, T.init middle]
                                   else [iMiddle <> ".", iMiddle, middle]
         in nubOrd $ -- remove potential duplicates due to abbreviation punctuation of either first or middle name
            [ (iFirst <> " " <> m <> " " <> lastName, fullName) | m <- middleAbbreviations ] ++
            [ (iFirst <> ". " <> m <> " " <> lastName, fullName) | m <- middleAbbreviations ] ++
-           [ (iFirst <> "." <> iMiddle <> ". " <> lastName, fullName) | T.length middle > 2 ] ++
+           [ (iFirst <> "." <> iMiddle <> ". " <> lastName, fullName) | includeCompactInitials || T.length middle > 2 ] ++
            [ (iFirst <> ". " <> lastName, fullName)
            , (first <> " " <> lastName, fullName)
            ] ++
@@ -223,6 +223,12 @@ authorsUnknownPrint auts = do let missing = authorsUnknown $ T.splitOn ", " auts
                  -- and open in web browser, using forkIO to ensure we don't block the main Hakyll process:
                                                                     mapM_ (\aut -> forkIO $ void $ runShell "chromium" [aut]) urls
 
+-- A name with a middle initial can block a compact spelling generated from
+-- a full middle name (P. H. Lee#fiction vs Phil Hyoun Lee → P.H. Lee).
+-- This only supplies competitors, so it never enables new expansions.
+competingSpellings :: T.Text -> [T.Text]
+competingSpellings name = name : map fst (abbreviationPairs True name)
+
 -- Only opt-in names generate aliases. Other known names can veto a spelling, including
 -- the visible part of a qualified name (eg. "Stephen Ross#psychiatry"). Keep all contenders
 -- until after grouping: fromList would silently pick the last author in a shuffled list.
@@ -232,7 +238,7 @@ abbreviationCandidates enabled known = M.unionWith S.union generated competing
     generated = M.fromListWith S.union [(alias, S.singleton name) | (alias, name) <- concatMap name2Abbreviations enabled]
     competing = M.fromListWith S.union
         [(alias, S.singleton key) | key <- enabled ++ known, let name = T.takeWhile (/= '#') key,
-          alias <- name : map fst (abbreviationPairs name), M.member alias generated]
+          alias <- competingSpellings name, M.member alias generated]
 
 configuredAbbreviations :: M.Map T.Text (S.Set T.Text)
 configuredAbbreviations = abbreviationCandidates CA.canonicalsWithInitials
@@ -254,7 +260,7 @@ authorAbbreviations bylines = M.unionWith combine configuredAbbreviations compet
         , let name = T.takeWhile (/= '#') key
         , S.member (surname name) surnames
         , M.notMember key configuredAbbreviations
-        , alias <- name : map fst (abbreviationPairs name)
+        , alias <- competingSpellings name
         , M.member alias configuredAbbreviations]
     -- A single expansion of the same middle initial is compatible. Two different
     -- expansions (eg. Alice and Anne) are evidence of a collision even then.

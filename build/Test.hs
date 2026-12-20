@@ -133,15 +133,22 @@ testAuthorAbbreviations =
     length (ensure "Test.authorAbbreviations" "only unique generated targets reach authorDB"
                    selected (M.toList (authorAbbreviations bylines))) +
     length (ensure "Test.authorLinkExcluded" "no automatic link or request for a global profile"
-                   excluded ["A. Young", "A. Patel", "E. C. Johnson", "S. E. Harris", "Stephen Ross", "Xi Chen"]) +
+                   excluded ["A. Young", "A. Patel", "E. C. Johnson", "S. E. Harris", "Stephen Ross", "Xi Chen"
+                            , "P. Li", "P. H. Lee", "P.H. Lee", "Phil Lee", "Robert Kaplan"]) +
     length (ensure "Test.qualifiedAuthor" "qualified names still link independently"
-                   ((== 1) . length . authorsLinkifyAndExtractURLs) ["Stephen Ross#psychiatry", "Xiao Wang#MIT", "Stephen E. Harris#biology"])
+                   ((== 1) . length . authorsLinkifyAndExtractURLs)
+                   ["Stephen Ross#psychiatry", "Xiao Wang#MIT", "Stephen E. Harris#biology"
+                   , "P. H. Lee#fiction", "Phil Lee#Kansas", "Robert S. Kaplan"])
   where
-    bylines = ["Erik C. Johnson, A. Young", "E. C. Johnson"]
+    bylines = ["Erik C. Johnson, A. Young", "E. C. Johnson", "Pan Li", "Robert M. Kaplan"]
     db = authorDB bylines
     fromBylines (names, alias, expected) =
         all (\rows -> authorCanonicalize (authorDB rows) alias == expected) [names, reverse names]
     bylineCases = [ (["A. H. Young", "Allan H. Young"], "A. H. Young", "Allan H. Young")
+                  , (["P. Li", "Pan Li"], "P. Li", "P. Li")
+                  , ([], "Phil H. Lee", "Phil Hyoun Lee")
+                  , ([], "A.S. Young", "Alexander Strudwick Young")
+                  , (["A. S. Young#fiction"], "A.S. Young", "A.S. Young")
                   , (["Alice H. Young#fiction"], "A. H. Young", "A. H. Young")
                   , (["Allan Henry Young"], "A. H. Young", "Allan H. Young")
                   , (["Allan Henry Young", "Allan Howard Young"], "A. H. Young", "A. H. Young")
