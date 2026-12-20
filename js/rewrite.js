@@ -4649,7 +4649,11 @@ doWhenPageLoaded(() => {
 function reportBrokenAnchorLink(link) {
     GWLog("reportBrokenAnchorLink", "rewrite.js", 1);
 
-    if (link.hash == "")
+    /*  nginx sends known junk to “/404#NNNNN” (a rule-category tag, not an
+        anchor); reporting those doubles every junk hit in the 404 log.
+     */
+    if (   link.hash == ""
+        || link.pathname == "/404")
         return;
 
     GWServerLogError(fixedEncodeURIComponent(link.pathname) + "--" + fixedEncodeURIComponent(link.hash.substr(1)), "broken hash-anchor");
