@@ -342,8 +342,10 @@ validateYAMLMetadata :: Hakyll.Metadata -> FilePath -> IO ()
 validateYAMLMetadata hakyllMeta filepath = do
   let getString :: String -> Maybe String
       getString = flip lookupString hakyllMeta
+      fieldText :: String -> T.Text
+      fieldText = T.pack -- OK: Hakyll metadata fields are `String`
       plausibleDate :: String -> Bool
-      plausibleDate = isDatePossibleGwernnet . T.pack -- OK: Hakyll metadata fields are `String`
+      plausibleDate = isDatePossibleGwernnet . fieldText
 
       -- NOTE: unknown field checking not implemented; would require extracting keys from Hakyll.Metadata
 
@@ -355,7 +357,7 @@ validateYAMLMetadata hakyllMeta filepath = do
   case getString "title" of
     Nothing -> return ()
     Just title -> do
-      let wordCount = length $ T.words $ plainHTMLMetadata $ T.pack title -- OK: Hakyll metadata fields are `String`
+      let wordCount = length $ T.words $ plainHTMLMetadata $ fieldText title
       when (fromIntegral wordCount >= C.pageTitleMaxWords) $
         error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'title' must be <"++ show C.pageTitleMaxWords++" words, got " ++ show wordCount ++ ": " ++ title
 
@@ -384,26 +386,26 @@ validateYAMLMetadata hakyllMeta filepath = do
   -- `status`: enumerated
   case getString "status" of
     Nothing -> return ()
-    Just status -> unless (status `elem` C.yamlValidStatuses) $
+    Just status -> unless (fieldText status `elem` C.yamlValidStatuses) $
       error $ "hakyll.validateYAMLMetadata C.yamlValidStatuses (" ++ filepath ++ "): 'status' must be one of " ++ show C.yamlValidStatuses ++ ", got: " ++ status
 
   -- `confidence`: Kesselman estimative word
   case getString "confidence" of
     Nothing -> return ()
-    Just conf -> unless (conf `elem` C.yamlValidConfidences) $
+    Just conf -> unless (fieldText conf `elem` C.yamlValidConfidences) $
       error $ "hakyll.validateYAMLMetadata C.yamlValidConfidences (" ++ filepath ++ "): 'confidence' must be a Kesselman word from " ++ show C.yamlValidConfidences ++ ", got: " ++ conf
 
   -- `importance`: N/A, 0–10
   case getString "importance" of
     Nothing -> return ()
-    Just imp -> unless (importanceValid imp) $
+    Just imp -> unless (importanceValid (fieldText imp)) $
            error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'importance' must be 0-10 or N/A, got: " ++ imp
 
   -- `css-extension`: known classes only
   case getString "css-extension" of
     Nothing -> return ()
     Just cssExt -> do
-      let classes = words cssExt
+      let classes = T.words (fieldText cssExt)
           unknown = filter (`notElem` C.yamlValidCssExtensions) classes
       unless (null unknown) $
         error $ "hakyll.validateYAMLMetadata C.yamlValidCssExtensions (" ++ filepath ++ "): 'css-extension' has unknown classes: " ++ show unknown

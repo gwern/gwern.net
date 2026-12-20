@@ -18,7 +18,7 @@ import Metadata.Calendar (PartialDate, parseDate, renderDate)
 import Metadata.HTMLStructure (balancedHTMLFragment, invalidURL, invalidURLAttributes)
 import Metadata.ID (isValidID)
 import qualified ShowParser as P
-import Boundary (isURIT, unEscapeT)
+import Boundary (isURIT, readMaybeT, tshow, unEscapeT)
 
 type Pair = (T.Text,T.Text)
 newtype Misc = Misc [Entry] deriving (Eq, Show)
@@ -44,25 +44,22 @@ pair e = case e of
   Modified d      -> ("modified",maybe "N/A" renderDate d)
   Status x        -> ("status",x)
   Confidence x    -> ("confidence",x)
-  Importance n    -> ("importance",maybe "N/A" shown n)
+  Importance n    -> ("importance",maybe "N/A" tshow n)
   CSS x           -> ("css-extension",x)
-  Invert b        -> ("invert",shown b)
-  Backlink b      -> ("backlink",shown b)
-  Placeholder b   -> ("placeholder",shown b)
-  Index b         -> ("index",shown b)
+  Invert b        -> ("invert",tshow b)
+  Backlink b      -> ("backlink",tshow b)
+  Placeholder b   -> ("placeholder",tshow b)
+  Index b         -> ("index",tshow b)
   Thumbnail x     -> ("thumbnail",x)
   ThumbnailText x -> ("thumbnail-text",x)
   ThumbnailCSS x  -> ("thumbnail-css",x)
-
-shown :: Show a => a -> T.Text
-shown = T.pack . show -- OK: Show produces a String
 
 pairs :: Misc -> [Pair]
 pairs (Misc xs) = map pair xs
 
 render :: Misc -> T.Text
 render (Misc []) = ""
-render m = shown (pairs m)
+render m = tshow (pairs m)
 
 invertValue :: Misc -> Maybe Bool
 invertValue (Misc xs) = listToMaybe [b | Invert b <- xs]
@@ -84,13 +81,13 @@ validDOI value = case T.stripPrefix "10." value of
        && not (any (`T.isPrefixOf` value) C.badDOIPrefixes)
 
 -- Match page metadata without converting unbounded input to a machine Int.
-importanceValid :: String -> Bool
+importanceValid :: T.Text -> Bool
 importanceValid = isJust . parseImportance
 
-parseImportance :: String -> Maybe (Maybe Int)
+parseImportance :: T.Text -> Maybe (Maybe Int)
 parseImportance "N/A" = Just Nothing
 parseImportance value
-  | all isDigit value, [(n,"")] <- reads value :: [(Integer,String)], n <= 10 = Just (Just (fromInteger n))
+  | T.all isDigit value, Just n <- readMaybeT value, n <= 10 = Just (Just (fromInteger n))
   | otherwise = Nothing
 
 -- TagSoup sees a Markdown autolink as a start tag. Shield complete URL
@@ -132,7 +129,7 @@ parsers =
   , ("status", member C.yamlValidStatuses Status)
   , ("confidence", member C.yamlValidConfidences Confidence)
   , ("importance", importance)
-  , ("css-extension", classes (`elem` map T.pack C.yamlValidCssExtensions) CSS)
+  , ("css-extension", classes (`elem` C.yamlValidCssExtensions) CSS)
   , ("invert", flag Invert)
   , ("backlink", flag Backlink)
   , ("placeholder", flag Placeholder)
@@ -145,13 +142,13 @@ parsers =
     check valid make x = if valid x then Just (make x) else Nothing
     date = either (const Nothing) Just . parseDate
     html = check validHTML
-    member allowed = check (`elem` map T.pack allowed)
+    member allowed = check (`elem` allowed)
     classes valid make = check (all valid . T.words) (make . T.unwords . T.words)
     flag make x = case T.toLower x of
       "true" -> Just (make True)
       "false" -> Just (make False)
       _ -> Nothing
-    importance = fmap Importance . parseImportance . T.unpack -- OK: shared page metadata parser
+    importance = fmap Importance . parseImportance
 
 keys :: [T.Text]
 keys = map fst parsers
@@ -160,7 +157,7 @@ entry :: T.Text -> T.Text -> Either T.Text Entry
 entry k v = do
   parser <- maybe (Left $ "Unknown GTX key: " <> k) Right (lookup k parsers)
   let label = if k == "id" then "ID (id)" else k
-      invalid = Left ("Invalid GTX " <> label <> ": " <> shown v)
+      invalid = Left ("Invalid GTX " <> label <> ": " <> tshow v)
   when (T.null (T.strip v) || T.any isControl v) invalid
   maybe invalid Right (parser v)
 

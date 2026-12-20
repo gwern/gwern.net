@@ -5,7 +5,7 @@ module Config.Metadata.Misc where
 
 import qualified Data.Text as T
 
-yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions :: [String]
+yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions :: [T.Text]
 yamlValidStatuses = ["finished", "in progress", "draft", "notes", "abandoned", "obsolete"]
 -- Kesselman estimative words + custom extensions. See: <https://en.wikipedia.org/wiki/Words_of_estimative_probability>
 yamlValidConfidences = ["certain", "highly likely", "likely", "possible", "unlikely"

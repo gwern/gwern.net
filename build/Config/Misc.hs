@@ -39,7 +39,7 @@ pageTitleMaxWords = 13
 -- YAML METADATA --
 -------------------
 -- for documentation of valid metadata enumerations, see </style-guide#page-metadata>.
-yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions :: [String]
+yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions :: [T.Text]
 yamlValidStatuses = setLike Fields.yamlValidStatuses
 yamlValidConfidences = setLike Fields.yamlValidConfidences
 yamlValidCssExtensions = setLike Fields.yamlValidCssExtensions

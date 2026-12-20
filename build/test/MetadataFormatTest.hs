@@ -19,6 +19,12 @@ import System.FilePath (takeBaseName, takeDirectory, takeExtension, takeFileName
 import Data.Char (isAlphaNum, isDigit)
 import Data.Bits (finiteBitSize)
 import PageMetadata (importanceValid)
+import Page (validateYAMLMetadata)
+import Data.Aeson (Value(String))
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
+import qualified Config.Metadata.Misc as Fields
+import qualified Metadata.Misc as Misc
 import Image (isImageFilename, isImagePath, isVideoFilename, isVideoPath)
 import Config.Misc (fileExtensionToEnglish)
 import Text.Pandoc (Inline(Link, Span, Str), nullAttr)
@@ -90,6 +96,7 @@ main = do
   testReplacementTemplates
   testPathComponents
   testNumericBounds
+  testSharedVocabulary
 
   forM_ C.htmlRewriteTestCases $ \(before, expected) ->
     equal ("existing rewrite: " <> before) expected (cleanAbstractsHTML before)
@@ -399,6 +406,31 @@ testPathComponents = do
   equal "no ampersand" "plain" (escapeBareAmpersands "plain")
   equal "file type of a page" "" (fileExtensionToEnglish (pathExtension "/doc/ai/index"))
 
+-- Hakyll supplies String fields, while the same values in GTX are already Text.
+-- Exercise both validators and the established on-disk spellings.
+testSharedVocabulary :: IO ()
+testSharedVocabulary = do
+  let yaml k v = validateYAMLMetadata (KeyMap.singleton (Key.fromText k) (String v)) "fixture/index.md"
+      fields = [("status", Fields.yamlValidStatuses), ("confidence", Fields.yamlValidConfidences),
+                ("css-extension", Fields.yamlValidCssExtensions ++ ["reader-mode toc-not"])]
+  forM_ fields $ \(k, values) -> do
+    forM_ values $ \v -> do
+      yaml k v
+      check ("GTX value changed: " <> v) (fmap Misc.pairs (Misc.fromPairs [(k,v)]) == Right [(k,v)])
+    let bad = "unknown-value"
+    rejected <- try (yaml k bad) :: IO (Either ErrorCall ())
+    case rejected of
+      Left e | "unknown-value" `isInfixOf` displayException e -> pure ()
+      _ -> fail ("Expected YAML rejection for " ++ show k)
+    case Misc.entry k bad of
+      Left _ -> pure ()
+      Right _ -> fail ("Expected GTX rejection for " ++ show k)
+  let original = [("status","in progress"),("confidence","highly likely"),
+                  ("importance","05"),("css-extension","reader-mode  toc-not")]
+      expected = [("status","in progress"),("confidence","highly likely"),
+                  ("importance","5"),("css-extension","reader-mode toc-not")] :: [(T.Text,T.Text)]
+  check "canonical GTX rendering" (fmap Misc.render (Misc.fromPairs original) == Right (tshow expected))
+
 -- Range checks are made on the number as written, not on what is left of it in a machine word: an `Int` read of
 -- 2^64 + 5 is 5. The oversized examples are generated from the word size, each offset by an in-range value.
 testNumericBounds :: IO ()
@@ -406,9 +438,9 @@ testNumericBounds = do
   let wordSpan = 2 ^ finiteBitSize (0 :: Int) :: Integer
       wrapped inRange = [show (wordSpan + inRange), show (inRange - wordSpan), show (3 * wordSpan + inRange)]
       malformed = ["0xA","0o10","(5)"," 5","5 ","-0","５"]
-  forM_ (["N/A", "0", "5", "05", "10"] :: [String]) $ \value -> check ("valid importance rejected: " <> T.pack value) (importanceValid value)
+  forM_ ["N/A", "0", "5", "05", "10"] $ \value -> check ("valid importance rejected: " <> value) (importanceValid value)
   forM_ (["-1", "11", "5.0", "", "five", "N/A ", "1e1", "10 0"] ++ malformed ++ concatMap wrapped [0, 5, 10]) $ \value ->
-    check ("invalid importance accepted: " <> T.pack value) (not (importanceValid value))
+    check ("invalid importance accepted: " <> T.pack value) (not (importanceValid (T.pack value)))
   let progress value = try (evaluate (completionProgressInline (T.pack value))) :: IO (Either ErrorCall Inline)
       percentage value = Span ("", ["completion-status"], [("progress-percentage", T.pack value)]) [Str (T.pack value)]
   forM_ (["0", "1", "42", "99", "100"] :: [String]) $ \value -> do
