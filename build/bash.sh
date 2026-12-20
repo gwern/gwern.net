@@ -153,10 +153,11 @@ cloudflare-expire-urls () {
         --data "{\"files\":[$FILES]}"
 }
 cloudflare-expire () {
-    local ARGS FILE URL
-    ARGS=$(path2File "$@")
-    for FILE in $(realpath $ARGS); do
-        URL="$(echo $FILE | sed -e 's/\.md$//' -e 's/\/home\/gwern\/wiki\/\(.*\)/https:\/\/gwern.net\/\1/g' | sort )"
+    local ARG FILE URL
+    for ARG in "$@"; do
+        FILE=$(path2File "$ARG") || return 1
+        FILE=$(realpath -- "$FILE") || return 1
+        URL="$(echo "$FILE" | sed -e 's/\.md$//' -e 's/\/home\/gwern\/wiki\/\(.*\)/https:\/\/gwern.net\/\1/g' | sort )"
         echo -n "Expiring: $FILE → $URL : "
         cloudflare-expire-urls "$URL" | jq '.success'
         (curl --silent "$URL" &) > /dev/null
@@ -271,9 +272,6 @@ pdf-cut-append () { local ORIGINAL TARGET; if (( $# != 1 )); then red "Wrong num
 #     convert (from ImageMagick, fallback for images)
 #
 pdf-append () {
-    # Enable case-insensitive matching for file extensions during processing
-    shopt -s nocasematch
-
     if (( $# < 2 )); then
         red "Usage: pdf-append <target_pdf> <input_file_2> [input_file_3 ...]" >&2
         shopt -u nocasematch # Restore default matching
@@ -303,9 +301,9 @@ pdf-append () {
 
     # Create temporary storage locations
     local TEMP_TARGET # Temporary file for the combined PDF before final move
-    TEMP_TARGET="$(mktemp /tmp/pdf-append-combined-XXXXXX.pdf)"
+    TEMP_TARGET="$(mktemp /tmp/pdf-append-combined-XXXXXX.pdf)" || return 1
     local TEMP_DIR # Directory for intermediate files and moved originals
-    TEMP_DIR="$(mktemp --directory /tmp/pdf-append-work-XXXXXX)"
+    TEMP_DIR="$(mktemp --directory /tmp/pdf-append-work-XXXXXX)" || { rm -f -- "$TEMP_TARGET"; return 1; }
 
     # Ensure temporary files/dirs are cleaned up on script exit/interrupt, unless successful
     trap 'rm --force "$TEMP_TARGET"; rm --recursive --force -- "$TEMP_DIR"' EXIT HUP INT TERM
@@ -316,12 +314,16 @@ pdf-append () {
     local FILES_TO_MOVE=("${@:2}") # Capture originals for soft-delete later
 
     # --- Process and Convert Input Files ---
-    local output_pdf # Holds path for converted temporary PDF
+    shopt -s nocasematch
+    local output_pdf expected_lo_output found_pdf
+    local -r LO_USER_PROFILE="file://$TEMP_DIR/lo-profile"
     for file in "$@"; do
         # Define potential output path within TEMP_DIR for conversions
         # Using process ID ($$) makes it slightly more robust against unlikely name collisions
         output_pdf="$TEMP_DIR/$(basename "$file" | sed 's/[^a-zA-Z0-9._-]/_/g')-$$.pdf"
 
+        expected_lo_output="${file##*/}"
+        expected_lo_output="$TEMP_DIR/${expected_lo_output%.*}.pdf"
         if [[ "$file" =~ \.pdf$ ]]; then
             # Add existing PDFs directly to the list
             PDF_FILES+=("$file")
@@ -337,14 +339,12 @@ pdf-append () {
                 fi
             elif command -v libreoffice &> /dev/null; then
                  bold " (using LibreOffice as fallback for document)" >&2
-                 local LO_USER_PROFILE="file:///tmp/LibO_PDF_Conversion_$(date +%s)_$$"
                  if libreoffice --headless --invisible \
                             -env:UserInstallation="$LO_USER_PROFILE" \
                             --convert-to pdf:writer_pdf_Export \
                             --outdir "$TEMP_DIR" \
                             "$file" &>/dev/null; then
                       # LibreOffice might create a file with a different basename if source had spaces/etc
-                      local expected_lo_output="$TEMP_DIR/$(basename "${file%.*}").pdf"
                       if [[ -f "$expected_lo_output" ]]; then
                            # Rename to our predictable name if needed
                            if [[ "$expected_lo_output" != "$output_pdf" ]]; then
@@ -366,14 +366,12 @@ pdf-append () {
         elif [[ "$file" =~ \.(xlsx|xls|ods|csv)$ ]]; then
             bold "Converting Spreadsheet: $file" >&2
             if command -v libreoffice &> /dev/null; then
-                local -r LO_USER_PROFILE="file:///tmp/LibO_PDF_Conversion_$(date +%s)_$$"
                 if libreoffice --headless --invisible \
                             -env:UserInstallation="$LO_USER_PROFILE" \
                             --convert-to pdf:calc_pdf_Export \
                             --outdir "$TEMP_DIR" \
                             "$file" &>/dev/null; then
                     # Check if conversion was successful and find the output file
-                    local -r expected_lo_output="$TEMP_DIR/$(basename "${file%.*}").pdf"
                     if [[ -f "$expected_lo_output" ]]; then
                           # Rename to our predictable name if needed
                          if [[ "$expected_lo_output" != "$output_pdf" ]]; then
@@ -382,7 +380,11 @@ pdf-append () {
                         PDF_FILES+=("$output_pdf")
                     else
                         # Sometimes LO might output just ".pdf" if filename is tricky, try finding *any* new PDF
-                        local found_pdf=$(find "$TEMP_DIR" -maxdepth 1 -name '*.pdf' -newer "$file" -print -quit)
+                        found_pdf=$(find "$TEMP_DIR" -maxdepth 1 -name '*.pdf' -newer "$file" -print -quit) || {
+                            red "Could not check LibreOffice output for: $file" >&2
+                            shopt -u nocasematch
+                            return 1
+                        }
                          if [[ -n "$found_pdf" ]] && [[ -f "$found_pdf" ]]; then
                             yellow "Warning: LibreOffice created unexpected PDF name '$found_pdf' for '$file'. Using it." >&2
                             mv -- "$found_pdf" "$output_pdf" || red "Failed to rename found LO output"
@@ -1682,6 +1684,17 @@ gwhttp () {
 }
 export -f gwhttp
 
+# Keep one input path per argument through normalization, even with spaces,
+# apostrophes or glob characters. Return a site path beginning with a slash.
+_gwmv_path () {
+    local path=${1#https://gwern.net}
+    path=${path//[  ⁠]/}
+    [[ -n $path ]] || return 1
+    path=$(realpath --relative-to="$HOME/wiki" -- "${path#/}") || return 1
+    [[ $path != . && $path != .. && $path != ../* ]] || return 1
+    printf '/%s\n' "$path"
+}
+
 ## Move a file and sync it and update all callers:
 ## TODO: handle pages/essays, not just files? see </static/build/rename.hs> for a sketch.
 gwmv () {
@@ -1713,10 +1726,9 @@ else
     else
 
         set -x
-        if [[ ! $(pwd) =~ "/home/gwern/wiki/".* ]]; then cd ~/wiki/ ; fi
-        OLD=$(echo "$1" | tr -d '  ⁠' | sed -e 's/https:\/\/gwern\.net//g' -e 's/^\///g' | xargs realpath | sed -e 's/\/home\/gwern\/wiki\//\//g' )
-        NEW=$(echo "$2" | tr -d ' ⁠ ' | sed -e 's/https:\/\/gwern\.net//g' -e 's/^\///g' | xargs realpath | sed -e 's/\/home\/gwern\/wiki\//\//g')
-        if [[ "$NEW" == "" ]]; then red "Processing arguments failed, exiting immediately!" >&2 ; echo "$OLD" "$NEW" >&2 ; return 8; fi
+        if [[ $PWD != "$HOME/wiki/"* ]]; then cd ~/wiki/ || return 1; fi
+        OLD=$(_gwmv_path "$1") || { set +x; return 8; }
+        NEW=$(_gwmv_path "$2") || { set +x; return 8; }
         # Check if the parent directory of the NEW path exists
         NEW_DIR=$(dirname "$HOME/wiki$NEW")
         if [ ! -d "$NEW_DIR" ]; then
@@ -1735,7 +1747,7 @@ else
         # strip any slash prefix like '/doc/psychology/2021-foo.pdf' → 'doc/psychology/2021-foo.pdf' to turn it into a local relative link
 
         # eg "gwMv 'doc/psychology/2021-foo.pdf' 'doc/psychology/writing'" as a shortcut for "gwmv 'doc/psychology/2021-foo.pdf' 'doc/psychology/writing/2021-foo.pdf'"
-        if [ -d ~/wiki$NEW ]; then NEW=$(echo $NEW/$(basename $OLD) | sed -e 's/\/\//\//'); fi
+        if [[ -d $HOME/wiki$NEW ]]; then NEW="${NEW%/}/${OLD##*/}"; fi
 
         cd ~/wiki/
         if [[ -a ~/wiki$NEW ]]; then
@@ -1780,24 +1792,18 @@ fi
 ## Move a directory:
 gwmvdir () {
     local OLD NEW FILE
-    cd ~/wiki/
-    OLD="$1"
-    NEW="$2"
-    if [[ "$OLD" == /* ]]; then
-        OLD="${OLD:1}"
-    fi
-    if [[ "$NEW" == /* ]]; then
-        NEW="${NEW:1}"
-    fi
-
-    OLD="$(readlink --canonicalize "$OLD" | cut --delimiter='/' --fields=5-)"
-    ls "$OLD"
-    NEW="$(readlink --canonicalize "$NEW" | cut --delimiter='/' --fields=5-)"
-    mkdir -p "$NEW"
-    git add "$NEW"
-    for FILE in $(ls "$OLD"/* | grep --fixed-strings -v 'index.md'); do
+    (( $# == 2 )) || return 2
+    cd ~/wiki/ || return 1
+    OLD=$(_gwmv_path "$1") || return 1
+    NEW=$(_gwmv_path "$2") || return 1
+    [[ -d .$OLD && $NEW != "$OLD" && $NEW != "$OLD/"* ]] || return 1
+    OLD=${OLD#/}
+    NEW=${NEW#/}
+    mkdir -p -- "$NEW" || return 1
+    for FILE in "$OLD"/*; do
+        [[ -f $FILE && ${FILE##*/} != index.md ]] || continue
         echo "$FILE"
-        gwmv "$FILE" "$NEW/$(basename $FILE)"
+        gwmv "$FILE" "$NEW/${FILE##*/}" || return 1
     done
     rm -- "$OLD/index.md" || true
     rmdir "$OLD"
@@ -1903,6 +1909,8 @@ _upload () {
 ## tab-complete compress* commands to only the file extensions each accepts (plus directories);
 ## assumes `bash-completion` package is installed & sourced previously (see top of file)
 _compress_complete () {
+    # bash-completion reads and writes these caller-local variables by name.
+    # shellcheck disable=SC2034
     local cur prev words cword
     _init_completion || return
     case "${COMP_WORDS[0]}" in
@@ -1958,7 +1966,7 @@ _gwern_metadata () (
     cd "$HOME/wiki" || exit 1
     if ! _gwern_metadata_current "$dir"; then
         # Serialize rebuilds. Another caller may have finished while we waited.
-        mkdir -p -m 700 -- "$dir" || exit 1
+        (umask 077; mkdir -p -- "$dir") || exit 1
         (
             flock 9 || exit 1
             _gwern_metadata_current "$dir" && exit 0

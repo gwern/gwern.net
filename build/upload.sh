@@ -18,6 +18,7 @@
 # (via the `compressPDF` wrapper, to JBIG2-compress, OCR, and convert to PDF/A), and `git add` new files (or if too large to be safe to version-control, added to `.gitignore` instead).
 # They are then opened in a web browser to verify they uploaded, have permissions, and render.
 
+# shellcheck source=bash.sh
 . ~/wiki/static/build/bash.sh
 
 set -e
@@ -246,7 +247,7 @@ _upload() {
       cd ~/wiki/ || exit 4
       TARGET2="./doc/www/misc/$TARGET"
       check_xz "$TARGET2" || return 13
-      bold "Uploading: $TARGET ($(numfmt --to=iec-i --suffix=B $(stat --format=%s "$TARGET2")))"
+      bold "Uploading: $TARGET ($(numfmt --to=iec-i --suffix=B "$(stat --format=%s -- "$TARGET2")"))"
       rsync --chmod='a+r' --quiet "$TARGET2" gwern@176.9.41.242:"/home/gwern/gwern.net/doc/www/misc/" || \
           rsync --chmod='a+r' --verbose "$TARGET2" gwern@176.9.41.242:"/home/gwern/gwern.net/doc/www/misc/"
       verify_upload "$TARGET2" "/home/gwern/gwern.net/doc/www/misc/$TARGET"
@@ -345,7 +346,7 @@ _upload() {
                 # if a ≥7MB HTML page, let's convert it to Gwtar for lazy-loading efficiency (see </gwtar>); this renames "foo.html" → "foo.gwtar.html".
                 if [[ "$TARGET" =~ \.html$ ]] && [[ $(stat --format=%s "$TARGET") -ge 7000000 ]]; then
                     GWTAR_TARGET="${TARGET%.html}.gwtar.html"
-                    bold "Large HTML ($(numfmt --to=iec-i --suffix=B $(stat --format=%s "$TARGET"))), converting to gwtar..."
+                    bold "Large HTML ($(numfmt --to=iec-i --suffix=B "$(stat --format=%s -- "$TARGET")")), converting to gwtar..."
                     if php ~/wiki/static/build/deconstruct_singlefile.php --create-gwtar "$TARGET"; then
                         rm -f -- "$TARGET"
                         TARGET="$GWTAR_TARGET"
@@ -369,13 +370,13 @@ _upload() {
                       # Only add to '.gitignore' if not already ignored
                       git check-ignore --quiet "$TARGET" || {
                           # We will document every file ignored this way, to look at usage later & make it easy to rollback or switch to an alternative:
-                          echo "# $(date --iso-8601) Large-file ignored: $(numfmt --to=iec-i --suffix=B $FILESIZE) $(sha1sum $TARGET) ($(git rev-parse HEAD)):" >> ./.gitignore
+                          echo "# $(date --iso-8601) Large-file ignored: $(numfmt --to=iec-i --suffix=B "$FILESIZE") $(sha1sum -- "$TARGET") ($(git rev-parse HEAD)):" >> ./.gitignore
                           echo "$TARGET" >> ./.gitignore
                       }
-                      bold "Added large file /$TARGET to '.gitignore' (size: $(numfmt --to=iec-i --suffix=B $FILESIZE))"
+                      bold "Added large file /$TARGET to '.gitignore' (size: $(numfmt --to=iec-i --suffix=B "$FILESIZE"))"
                   fi
 
-                  bold "Uploading: /$TARGET ($(numfmt --to=iec-i --suffix=B $FILESIZE))"
+                  bold "Uploading: /$TARGET ($(numfmt --to=iec-i --suffix=B "$FILESIZE"))"
                   (check_xz "$TARGET" || return 13
                   rsync --chmod='a+r' --mkpath --quiet "$TARGET" gwern@176.9.41.242:"/home/gwern/gwern.net/$TARGET_DIR/" || \
                       rsync --chmod='a+r' --mkpath --verbose "$TARGET" gwern@176.9.41.242:"/home/gwern/gwern.net/$TARGET_DIR/"
@@ -392,7 +393,7 @@ _upload() {
                   $IS_SMALL_FILE && {
                       [[ "$TARGET" =~ \.png$ ]] && png2JPGQualityCheck ~/wiki/"$TARGET"
                       ("$BROWSER" "$URL" 2> /dev/null) &
-                  } || bold "File is too large to preview in browser ($(numfmt --to=iec-i --suffix=B $FILESIZE)). Access directly at $URL"
+                  } || bold "File is too large to preview in browser ($(numfmt --to=iec-i --suffix=B "$FILESIZE")). Access directly at $URL"
                   ) &
                   TRANSFER_PIDS+=($!); TRANSFER_NAMES+=("$TARGET")
 

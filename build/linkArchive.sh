@@ -131,7 +131,6 @@ else
     else
 
         ## fetch a substitute for the URL (an Internet Archive copy; see the driver above) while keeping the original URL's path:
-        ORIGINAL_URL="$URL"
         if [[ -n "$LINKARCHIVE_FETCH" ]]; then URL="$LINKARCHIVE_FETCH"; fi
         ## a second, more patient attempt waits longer for the page to load & settle before capturing:
         if [[ -n "$LINKARCHIVE_PATIENT" ]]; then LOAD_MAX_TIME=60000; WAIT_DELAY=8000; else LOAD_MAX_TIME=30000; WAIT_DELAY=0; fi

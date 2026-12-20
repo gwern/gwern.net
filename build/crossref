@@ -15,6 +15,7 @@ set -e
 
 if (( $# != 1 )); then echo -e "crossref fatal error: Exactly 1 argument is required.\nReceived $# arguments, as \"$*\"" >&2 && exit 1; fi
 
+# shellcheck source=bash.sh
 . ~/wiki/static/build/bash.sh # for path2file
 
 if [[ "$1" == http* ]]; then
@@ -48,7 +49,7 @@ if [ "${*##*.}" = "pdf" ]; then
         fi
         # WARNING: unbelievably, 'tr' (still) doesn't support Unicode and does bizarre things with it
         TITLE=$(printf '%s\n' "${tags[0]}" | \
-                    sed -e 's/()//' -e 's/­//g' -e 's/[–—]/-/g' -e "s/\(.\+\)'\(.\+\)'\(.\+\)/\1‘\2’\3/g" -e "s/'/\&\#39\;/g"  -e 's/\([0-9]+\)-\([0-9]+\)/\1–\2/g' -e 's/\(.*\) - \(.*\)/\1—\2/g' -e 's/\([a-z]\)_ /\1: /g' -e 's/^ *//g' -e 's/ *$//g' -e 's/\.$//' -e 's/\&#39\;/’/g' -e 's/â\&#x80\;\&#x99\;/’/g' -e 's/.*PII\: .*//g' -e 's/☆//' -e 's/^_$//' -e 's/\([A-Z]\)\&\([A-Z]\)/\1\&amp;\2/g' | \
+                    sed -e 's/()//' -e 's/­//g' -e 's/[–—]/-/g' -e "s/\(.\+\)'\(.\+\)'\(.\+\)/\1‘\2’\3/g" -e "s/'/\&\#39\;/g"  -e 's/\([0-9]+\)-\([0-9]+\)/\1–\2/g' -e 's/\(.*\) - \(.*\)/\1—\2/g' -e 's/\([a-z]\)_ /\1: /g' -e 's/^ *//g' -e 's/ *$//g' -e 's/\.$//' -e "s/\&#39\;/’/g" -e "s/â\&#x80\;\&#x99\;/’/g" -e 's/.*PII\: .*//g' -e 's/☆//' -e 's/^_$//' -e 's/\([A-Z]\)\&\([A-Z]\)/\1\&amp;\2/g' | \
                     tr -d '\n')
         echo ""
         echo "---"

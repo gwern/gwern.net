@@ -19,10 +19,11 @@
 # optional: aspell (pre-commit spellcheck), evince (PDF viewing), par2 (`deconstruct_singlefile.php --add-fec-data`)
 
 cd ~/wiki/ || exit 1
-# shellcheck source=~/wiki/static/build/bash.sh
+# shellcheck source=bash.sh
 . ./static/build/bash.sh # import a bunch of Bash utilities for output formatting, checks, file IO etc: red/bold, wrap, gf/gfc/gfv/ge/gec/gev, png2JPGQualityCheck, gwmv...
 
 # See build/test/README.md for per-run records and the meaning of each result.
+# shellcheck source=sync-status.sh
 . ./static/build/sync-status.sh
 if ! sync_start "$@"; then
     SYNC_DIR=''
@@ -191,7 +192,7 @@ else
           gwsed --sitewide 2>&3 || echo "gwsed: site-wide cleanup failed. Check the shared rewrite rules and inputs." >&3
 
           ## abbreviation consistency: (ie./eg./cf. are in the shared list above)
-          s ' etc ' ' etc. '; s ' etc)' ' etc.)'; s ' etc,' ' etc.,'; s ' etc]' ' etc.]'; s ' etc’' ' etc.’'; s ' etc---' ' etc.---'; s ' etc|' ' etc.|'; s ' etc?' ' etc.?'; s ' etc;' ' etc.;'; s ' etc:' ' etc.:'; s ' etc"' ' etc."'; s ' etc[' ' etc.['; s " etc'" " etc.'"; s ' etc!' ' etc.!'; s 'etc</p>' 'etc.</p>'; s 'etc</td>' 'etc.</td>'; s ' etc—' ' etc.—'; s ' etc”' ' etc.”'; s 'etc</a>' 'etc.</a>'
+          s ' etc ' ' etc. '; s ' etc)' ' etc.)'; s ' etc,' ' etc.,'; s ' etc]' ' etc.]'; s " etc’" " etc.’"; s ' etc---' ' etc.---'; s ' etc|' ' etc.|'; s ' etc?' ' etc.?'; s ' etc;' ' etc.;'; s ' etc:' ' etc.:'; s ' etc"' ' etc."'; s ' etc[' ' etc.['; s " etc'" " etc.'"; s ' etc!' ' etc.!'; s 'etc</p>' 'etc.</p>'; s 'etc</td>' 'etc.</td>'; s ' etc—' ' etc.—'; s ' etc”' ' etc.”'; s 'etc</a>' 'etc.</a>'
           s ' Feb ' ' February '; s ' Aug ' ' August '; s ', Jr.' ' Junior'; s ' Jr.' ' Junior'; s ', Junior' ' Junior';
           s '<sup>Th</sup>' '<sup>th</sup>';
           s '(vs. ' '(versus '; s ' vs. ' ' versus '; s ' Vs. ' ' Versus '; s 'best-of-<em>N</em>' 'best-of-<em>n</em>';
@@ -233,12 +234,15 @@ else
           ## HTML/Markdown formatting:
           s 'backlinks-not' 'backlink-not'; s ',</a>' '</a>,'; s ':</a> ' '</a>: '; s ';</a>' '</a>;'; s ' <<a href' ' <a href'; s '<em ' '<em>'; s '# External links' '# External Links'; s '# See also' '# See Also'; s '"abstract-collapse abstract"' '"abstract abstract-collapse"'; s 'class="link-auto"' ''; s '𝑂(' '𝒪('; s '</strong> and <strong>' '</strong> & <strong>'; s '<Sub>' '<sub>'; s '<Sup>' '<sup>';
           s 'class="invertible"' 'class="invert"'; s '”&gt;' '">'; s ' id="cb1"' ''; s ' id="cb2"' ''; s ' id="cb3"' ''; s ' id="cb4"' '';
-          s '.svg-530px.jpg' '.svg'; s '<A Href' '<a href'; s '</a>’s' '’s</a>'; s '-530px.jpg' ''; s '-768px.png' ''; s '-768px.jpg' ''; s '—-' '—'; s 'collapse-summary' 'abstract-collapse'; s 'collapse-abstract' 'abstract-collapse';
+          s '.svg-530px.jpg' '.svg'; s '<A Href' '<a href'; s "</a>’s" "’s</a>"; s '-530px.jpg' ''; s '-768px.png' ''; s '-768px.jpg' ''; s '—-' '—'; s 'collapse-summary' 'abstract-collapse'; s 'collapse-abstract' 'abstract-collapse';
           s 'href="ttp' 'href="http'; s '\xmlpi{\\}' ''; s '°C' '℃'; s ' degrees Celsius' '℃'; s '° C' '℃'; s '°F' '℉'; s '° F' '℉'; s '℉ahrenheit' '℉'; s '℃elsius' '℃'; s ' ℃' '℃'; s ' ℉' '℉'; s 'marginnnote' 'margin-note'; s ' <br></li>' '</li>';
           s ' <br> </li>' '</li>'; s '<psna ' '<span '; s '……' '…'; s '</strong>::' '</strong>:'; s '](//' '](/'; s '{.full-width' '{.width-full'; s '<div class="admonition">' '<div class="admonition note">'; s '](/home/gwern/wiki/' '](/'; s '](wiki/' '](/';
-          s '<a href="/home/gwern/wiki/' '<a href="/'; s '.png.png' '.png'; s '.jpg.jpg' '.jpg'; s '.’</p>' '’.</p>';
+          s '<a href="/home/gwern/wiki/' '<a href="/'; s '.png.png' '.png'; s '.jpg.jpg' '.jpg'; s ".’</p>" "’.</p>";
           s 'Cite-Author' 'cite-author'; s 'cite-author-Plural' 'cite-author-plural'; s 'Cite-Date' 'cite-date'; s 'Cite-Joiner' 'cite-joiner'; s 'class="Cite' 'class="cite'; s 'Logotype-Tex' 'logotype-tex'; s 'Date-Range' 'date-range'; s 'Inflation-Adjusted' 'inflation-adjusted'; s 'Logotype-Latex-A' 'logotype-latex-a'; s 'Logotype-Latex-E' 'logotype-latex-e'; s 'SUbsup' 'subsup';
-          s '’ ”' '’ ”'; s ' ”' ' “';
+          # Keep the literal curly quotation marks, replacing the space with a hair space.
+          # shellcheck disable=SC1112
+          s '’ ”' '’ ”'
+          s ' ”' ' “';
           s '[("doi","")]' ''; s '>/a>' '</a>'; s 'href="W!"' 'href="!W"'; s 'class="Logotype-Tex"' 'class="logotype-tex"'; s 'Class="Logotype-Tex"' 'class="logotype-tex"'; s '<span Class="' '<span class="';
           s 'thumbnailText: ' 'thumbnail-text: '; s '_n_=' '_n_ = ';
           s '< a href' '<a href'; s 'modifed: 20' 'modified: 20'; s 'linklive-not' 'link-live-not'; s 'pdf#pg=' 'pdf#page='; s 'PDF#pg=' 'PDF#page='; s '<hr></hr>' '<hr>'; s 'confidence: highly-likely' 'confidence: highly likely'; s 'drop-caps-de-zs' 'dropcaps-de-zs'; s 'drop-caps-kanzlei' 'dropcaps-kanzlei'; s '฿' '₿'; s 'mL/kg/day' 'mL⧸kg⧸day'; s 'μg/day' 'μg⧸day'; s 'kg/day' 'kg⧸day'; s 'mg/day' 'mg⧸day'; s 'g/day' 'g⧸day'; s 'kcal/day' 'kcal⧸day'; s 'tokens/sec' 'tokens⧸sec'; s 'kg/m<sup>2</sup>' 'kg⧸m<sup>2</sup>'; s 'ng/mL' 'ng⧸mL'; s ' g/L' ' g⧸L'; s ' mg/L' ' mg⧸L';s ' mg/L' ' mg⧸L'; s 'μg/L' 'μg⧸L'; s ' g/d' ' g⧸d'; s 'kV/m' 'kV⧸m'; s 'μg/mL' 'μg⧸mL'; s 'muons/second' 'muons⧸second'; s 'mmol/L' 'mmol⧸L'; s 'mmol/l' 'mmol⧸L'; s 'kJ/min' 'kJ⧸min';  s 'kcal/kg' 'kcal⧸kg';  s ' g/kg' ' g⧸kg';  s 'L/kg' 'L⧸kg';  s 'kcal/hour' 'kcal⧸hour';  s 'kJ/kg' 'kJ⧸kg';  s 'L/day' 'L⧸day'; s 'nmol/kg' 'nmol⧸kg'; s 'ml/kgBW/min' 'ml⧸kgBW⧸min'; s 'ml/kg/min' 'ml⧸kg⧸min'; s 'g/kg' 'g⧸kg'; s 'water/kg' 'water⧸kg'; s 'kg/h' 'kg⧸h'; s 'mg/USD' 'mg⧸USD'; s 'performance/Watt' 'performance⧸Watt'; s 'bits/character' 'bits⧸character'; s 'GB/s' 'GB⧸s'; s 'Gb/s' 'GB⧸s';
@@ -323,12 +327,12 @@ else
     # Update the directory listing index pages: there are a number of directories we want to avoid,
     # like the various mirrors or JS projects, or directories just of data like CSVs, or dumps of
     # docs, so we'll blacklist those:
-    DIRECTORY_TAGS="$(find doc/ fiction/ haskell/ newsletter/ nootropic/ note/ review/ sicp/ zeo/ -type d \
+    mapfile -t DIRECTORY_TAGS < <(find doc/ fiction/ haskell/ newsletter/ nootropic/ note/ review/ sicp/ zeo/ -type d \
                       | gfv -e 'doc/www' -e 'doc/rotten.com' -e 'doc/genetics/selection/www.mountimprobable.com' \
                                         -e 'doc/biology/2000-iapac-norvir' -e 'doc/gwern.net-gitstats' -e 'doc/reinforcement-learning/armstrong-controlproblem' \
                                         -e 'doc/statistics/order/beanmachine-multistage' -e 'doc/personal/2011-gwern-yourmorals.org/' \
                                         -e 'confidential/' -e 'private/' -e 'secret/' -e 'newest/' | \
-                                         sort_by_lastmodified)"
+                                         sort_by_lastmodified)
 
     if [ -z "$SKIP_DIRECTORIES" ]; then
         bold "Updating similar-links…"
@@ -345,7 +349,7 @@ else
         bold "Building directory indexes…"
         # NOTE: at most 'directoryParallelism' (10) directories are in flight whatever -N is; -N only sets how many run at once.
         # (Was -N2 since 2026-04 OOMs, from a 20GB startup since cut to ~1GB, & a global lock which serialized all seriation.)
-        sync_logged directories el generateDirectory +RTS -N8 -A64m -RTS $DIRECTORY_TAGS
+        sync_logged directories el generateDirectory +RTS -N8 -A64m -RTS "${DIRECTORY_TAGS[@]}"
 
         # ensure that the list of test-cases has been updated so we can look at <https://gwern.net/lorem-link#live-link-testcases> immediately after the current sync (rather than afterwards, delaying it to after the next sync)
         λ() { ghci -istatic/build/ ./static/build/LinkLive.hs \
@@ -354,8 +358,8 @@ else
         wrap λ "Need link live whitelist/blacklisting?" &
     else
         # we don't rebuild *all* tag-directories, but we will build any empty ones (ie. newly-created ones), because otherwise they will kill a fast sync (and I'd often forget at night that it has to be a full sync after creating a tag during the day):
-        DIRECTORIES_EMPTY="$(find ./doc/ -type f -name "index.md" -size 0)"
-        [ -n "$DIRECTORIES_EMPTY" ] && generateDirectory $DIRECTORIES_EMPTY
+        mapfile -d '' -t DIRECTORIES_EMPTY < <(find ./doc/ -type f -name "index.md" -size 0 -print0)
+        if (( ${#DIRECTORIES_EMPTY[@]} )); then generateDirectory "${DIRECTORIES_EMPTY[@]}"; fi
     fi
   fi
 
@@ -494,7 +498,8 @@ else
         # Format FPS (only if ≥48)
         local FPS_FMT=""
         if [[ -n "$FPS" && "$FPS" != "0/0" ]]; then
-            local FPS_NUM=$(awk -F'/' '{print ($2>0 ? int($1/$2) : $1)}' <<< "$FPS")
+            local FPS_NUM
+            FPS_NUM=$(awk -F'/' '{print ($2>0 ? int($1/$2) : $1)}' <<< "$FPS") || return 1
             (( FPS_NUM >= 48 )) && FPS_FMT="${FPS_NUM}fps"
         fi
 
@@ -526,11 +531,12 @@ else
             CELL_HEIGHT=197  # default 16:9
         fi
 
-        local TMPSTRIP
-        TMPSTRIP=$(mktemp --suffix=.jpg)
-
+        local TMPSTRIP SAMPLE_FPS=""
         if [[ -n "$DURATION" ]] && (( $(bc <<< "$DURATION > 1") )); then
-            local SAMPLE_FPS=$(bc <<< "scale=6; 26 / $DURATION")
+            SAMPLE_FPS=$(bc <<< "scale=6; 26 / $DURATION") || return 1
+        fi
+        TMPSTRIP=$(mktemp --suffix=.jpg) || return 1
+        if [[ -n "$SAMPLE_FPS" ]]; then
             ffmpeg -y -i "$VIDEO" \
                 -vf "fps=$SAMPLE_FPS,scale=iw*sar:ih,setsar=1,scale=${CELL_WIDTH}:${CELL_HEIGHT},tile=5x5:nb_frames=25:padding=3:color=black" \
                 -frames:v 1 "$TMPSTRIP" 2>/dev/null
@@ -655,12 +661,15 @@ else
     # <https://en.wikipedia.org/wiki/LibreOffice#Supported_file_formats>
     convert_to_html() {
         local -r EMBED_IMAGES="$1"; shift
+        (( $# )) || return 0
         if [[ -f "$1" ]]; then
             convert_file "$EMBED_IMAGES" "$1"
         else
-            local -r FILE_EXTS=("$@")
-            find ./doc/ -type f \( $(printf -- "-name *.%s -o " "${FILE_EXTS[@]}" | sed 's/ -o $//') \) -print0 \
-              | xargs -0 -n 1 -P "$(nproc)" bash -c 'convert_file "$0" "$1"' "$EMBED_IMAGES"
+            local ext
+            local -a patterns=()
+            for ext in "$@"; do patterns+=(-name "*.$ext" -o); done
+            find ./doc/ -type f \( "${patterns[@]}" -false \) -print0 \
+              | xargs -0 -r -n 1 -P "$(nproc)" bash -c 'convert_file "$0" "$1"' "$EMBED_IMAGES"
         fi
     }
     convert_file() {
@@ -824,6 +833,8 @@ else
     # essays only:
     ## eg. './2012-election.md \n...\n ./doc/cs/cryptography/1955-nash.md \n...\n ./newsletter/2022/09.md \n...\n ./review/mcnamara.md \n...\n ./wikipedia-and-knol.md \n...\n ./zeo/zma.md'
     PAGES="$(find . -type f -name "*.md" | gfv -e '_site/' -e '#' -e 'static/' -e '/index' | sort --unique)"
+    # Keep the line stream for pipelines and one argument per path for commands.
+    mapfile -t PAGE_FILES < <(printf '%s' "$PAGES")
     # essays+tags+annotations+similars+backlinks, excluding Github-only files like '/static/{README,CONTRIBUTING}.md'
     # eg. "_site/2012-election _site/2014-spirulina _site/3-grenades ... _site/doc/ai/text-style-transfer/index ... _site/doc/anime/2010-sarrazin ... _site/fiction/erl-king ... _site/lorem-admonition ... _site/newsletter/2013/12 ... _site/note/attention ... _site/review/umineko ... _site/zeo/zma"
     PAGES_ALL="$(find ./ -type f -name "*.md" | gfv -e '_site' -e '#' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'; find _site/metadata/annotation/ -type f -name '*.html' | gfv '/metadata/annotation/id/')"
@@ -1202,19 +1213,18 @@ cleanClasses () {
     # but we want to check more than that.
     count       () { ge --count "$@"; }
     moreThanOne () { gev -e ':1$' -e ':0$'; }
-    λ(){ count '^title:'           $PAGES | moreThanOne
-         count '^description:'     $PAGES | moreThanOne
-         count '^author:'          $PAGES | moreThanOne
-         count '^author:'          $PAGES | moreThanOne
-         count '^created:'         $PAGES | moreThanOne
-         count '^modified:'        $PAGES | moreThanOne
-         count '^status:'          $PAGES | moreThanOne
-         count '^thumbnail:'       $PAGES | moreThanOne
-         count '^thumbnail-text:'  $PAGES | moreThanOne
-         count '^thumbnail-css:'   $PAGES | moreThanOne
-         count '^confidence:'      $PAGES | moreThanOne
-         count '^importance:'      $PAGES | moreThanOne
-         count '^css-extension:'   $PAGES | moreThanOne
+    λ(){ count '^title:'           "${PAGE_FILES[@]}" | moreThanOne
+         count '^description:'     "${PAGE_FILES[@]}" | moreThanOne
+         count '^author:'          "${PAGE_FILES[@]}" | moreThanOne
+         count '^created:'         "${PAGE_FILES[@]}" | moreThanOne
+         count '^modified:'        "${PAGE_FILES[@]}" | moreThanOne
+         count '^status:'          "${PAGE_FILES[@]}" | moreThanOne
+         count '^thumbnail:'       "${PAGE_FILES[@]}" | moreThanOne
+         count '^thumbnail-text:'  "${PAGE_FILES[@]}" | moreThanOne
+         count '^thumbnail-css:'   "${PAGE_FILES[@]}" | moreThanOne
+         count '^confidence:'      "${PAGE_FILES[@]}" | moreThanOne
+         count '^importance:'      "${PAGE_FILES[@]}" | moreThanOne
+         count '^css-extension:'   "${PAGE_FILES[@]}" | moreThanOne
        }
     wrap λ "Essays with redundant or duplicate metadata fields (must have no more than one of any!)"
 
@@ -1275,20 +1285,20 @@ cleanClasses () {
     wrap λ "Incorrect ordering of '<sup>' (the superscript '<sup>' must come second, or else risk Pandoc misinterpreting as footnote while translating HTML↔Markdown)."
 
     # NOTE: we avoid `gec` use to force no highlighting, because terminal escape codes trigger bracket-matching:"
-    λ(){ ge --only-matching '^\[\^.*\]: ' -- $PAGES | sort | uniq --count | sort --numeric-sort | egrep -v -e '^ + 1 ./'; }
+    λ(){ ge --only-matching '^\[\^.*\]: ' -- "${PAGE_FILES[@]}" | sort | uniq --count | sort --numeric-sort | egrep -v -e '^ + 1 ./'; }
     wrap λ "Check for duplicate footnote IDs in Markdown."
 
     λ(){ echo "$PAGES" | xargs --delimiter='\n' --max-args=200 ./static/build/duplicate-id-checker.py; }
     wrap λ "Explicit ID ('{#id}' or 'id=\"…\"') written more than once on a page: renumber or rename it (see /style-guide#link-ids)."
 
-    λ(){ ge -e '<div class="admonition .*\?">[^$]' -e 'class="admonition"' -e '"admonition warn"' -e '<div class="epigrah">' -e 'class="epigraph>' -e '<span><div>' -e '<span class="admonition' -- $PAGES; }
+    λ(){ ge -e '<div class="admonition .*\?">[^$]' -e 'class="admonition"' -e '"admonition warn"' -e '<div class="epigrah">' -e 'class="epigraph>' -e '<span><div>' -e '<span class="admonition' -- "${PAGE_FILES[@]}"; }
     wrap λ "Broken admonition paragraph or epigraph in Markdown."
 
-    λ(){  gf -i -e '<div class="admonition-warning">' -e '<div class="admonition-note">' -e '<div class="admonition-error">' -e '**Warn' -e '**Note' -e '**Error' -- $PAGES \
+    λ(){  gf -i -e '<div class="admonition-warning">' -e '<div class="admonition-note">' -e '<div class="admonition-error">' -e '**Warn' -e '**Note' -e '**Error' -- "${PAGE_FILES[@]}" \
               | gf -v -e 1996-animerica-conscience.md; }
     wrap λ "Remember to use formal admonitions instead of just bolding."
 
-    λ(){ ge -e '^   - '  -e '~~~[[:alnum:]]' $PAGES; }
+    λ(){ ge -e '^   - '  -e '~~~[[:alnum:]]' "${PAGE_FILES[@]}"; }
     wrap λ "Markdown formatting problem: use of 3-space indented sub-list items instead of 4-space?"
 
     ## Source-level checks for raw-HTML/Markdown interactions which otherwise surface only as HTML Tidy warnings on the compiled page, at the very end of a sync:
@@ -1306,14 +1316,14 @@ cleanClasses () {
     λ(){ multiline_page_lint '<(audio|video)\b[^\n]*</\1>[^\n]{0,40}\]\{\.'; }
     wrap λ "<audio>/<video> inside a '[...]{.class}' span: valid HTML5, but HTML Tidy 5.6 misparses it ('missing </audio>'); move the player outside the span."
 
-    λ() { ge -e '^[0-9]\. \*[^\*]' -e '^- \*[^\*][a-Z]' -e '^- \[.*\]\{\.smallcaps\}' -- $PAGES | gfv -e '/newsletter/20' -e '/lorem-inline'; }
+    λ() { ge -e '^[0-9]\. \*[^\*]' -e '^- \*[^\*][a-Z]' -e '^- \[.*\]\{\.smallcaps\}' -- "${PAGE_FILES[@]}" | gfv -e '/newsletter/20' -e '/lorem-inline'; }
     wrap λ "Remember to use bold as the top level of emphasis in lists rather than italics (second-level) or smallcaps (third-level)."
 
     # NOTE: skip 'a eu-' (always a /j/ sound: 'a eulogy', 'a euphemism') & 'a is' (the letter/variable 'a').
-    λ(){ ge -e ' a (a|i[^s]|is[^ ]|e[^u])' $PAGES | gfv -e 'static/build/' -e '/gpt-3' -e '/gpt-2-preference-learning' -e 'sicp/' | gec -e ' a (a|i[^s]|is[^ ]|e[^u])'; }
+    λ(){ ge -e ' a (a|i[^s]|is[^ ]|e[^u])' "${PAGE_FILES[@]}" | gfv -e 'static/build/' -e '/gpt-3' -e '/gpt-2-preference-learning' -e 'sicp/' | gec -e ' a (a|i[^s]|is[^ ]|e[^u])'; }
     wrap λ "Grammar: 'a' → 'an'?"
 
-    λ(){ ge -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog' -- $PAGES ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Archeology Program' | gec -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog'; }
+    λ(){ ge -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog' -- "${PAGE_FILES[@]}" ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Archeology Program' | gec -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog'; }
     wrap λ "Spelling: use 'archaeology', not 'archeology'/'archaelogy' (except in proper names)."
 
     λ(){ (echo "$PAGES"; printf './metadata/%s.gtx\n' me full half) | xargs --delimiter='\n' --max-procs=8 --max-args=60 python3 ./static/build/dash-checker.py lint | \
@@ -1326,31 +1336,31 @@ cleanClasses () {
               -e '[12][0-9][0-9][0-9]—[12][0-9][0-9][0-9]' -e '[\[( ~#"][12][0-9][0-9][0-9]-[12][0-9][0-9][0-9]' \
               -e ' -\$[1-9][0-9]+' -e ' -\$[1-9][0-9][0-9]' -e ' -\$[1-9][0-9][0-9]+' -e ' \$[0-9][0-9][0-9][0-9]' -e ' \$[0-9][0-9][0-9][0-9][0-9]' -e ' \$[1-9][0-9][0-9][0-9]' -e '[^=]\$[1-9][0-9][0-9][0-9][^)>kmg"]' -e '\$[0-9][0-9][0-9][0-9][0-9]' -e '\[\$[12][0-9][0-9][0-9]' \
               -e '<div class="epigraph"$' -e 'Borge[^arsu]' \
-              -- $PAGES | \
+              -- "${PAGE_FILES[@]}" | \
               gfv '/utext'; }
      wrap λ "Markdown: miscellaneous regexp errors."
 
-     λ(){ gfc -e '– ' -e  ' –' -e '</>' -e "</div></span>" -e '&gt; &gt;' -e ' > > ' -- $PAGES | gfv -e '┃ | ┃ – ┃'; }
+     λ(){ gfc -e '– ' -e  ' –' -e '</>' -e "</div></span>" -e '&gt; &gt;' -e ' > > ' -- "${PAGE_FILES[@]}" | gfv -e '┃ | ┃ – ┃'; }
      wrap λ "Markdown: miscellaneous fixed-string errors."
 
-     λ(){ ge -e '(^|[^\\])\[\[[^]\\]*\]\]\{\.editorial\}' -- $PAGES | gfv -e 'style-guide.md:' -e 'poetry-html.md:';
-          grep --perl-regexp '(?<!\\\])\]\{\.editorial\}' -- $PAGES | \
+     λ(){ ge -e '(^|[^\\])\[\[[^]\\]*\]\]\{\.editorial\}' -- "${PAGE_FILES[@]}" | gfv -e 'style-guide.md:' -e 'poetry-html.md:';
+          grep --perl-regexp '(?<!\\\])\]\{\.editorial\}' -- "${PAGE_FILES[@]}" | \
               gfv -e 'style-guide.md:' -e 'newsletter/2025/12.md:' -e 'poetry-html.md:' -e 'screwfly.md:' -e 'this-last-pain-graveyard.md:'; }
      wrap λ "Markdown: malformed span.editorial; write [\[commentary\]]{.editorial} (escaped brackets inside the span; see /style-guide#editorial)."
 
-     λ(){ gec -e '[a-zA-Z]→[a-zA-Z]' -e '[a-zA-Z]←[a-zA-Z]' -e '[a-zA-Z]↔[a-zA-Z]' -- $PAGES; }
+     λ(){ gec -e '[a-zA-Z]→[a-zA-Z]' -e '[a-zA-Z]←[a-zA-Z]' -e '[a-zA-Z]↔[a-zA-Z]' -- "${PAGE_FILES[@]}"; }
      wrap λ "Markdown Unicode: Add spaces to arrows: more legible"
 
-     λ(){ gf -e '= ~' -- $PAGES | gfv ' mods = ~ '; }
+     λ(){ gf -e '= ~' -- "${PAGE_FILES[@]}" | gfv ' mods = ~ '; }
      wrap λ "Markdown: Unicodify: instead of writing 'x = ~y', Unicode as '≈'."
 
-      λ(){ gec -e '[[:alnum:]]≠[[:alnum:]]' -- $PAGES | gfv 'lorem-inline.md'; }
+      λ(){ gec -e '[[:alnum:]]≠[[:alnum:]]' -- "${PAGE_FILES[@]}" | gfv 'lorem-inline.md'; }
      wrap λ "Markdown: Unicodify: != renders better with spaces around it"
 
-     λ(){ gfc -e '?!' -e '!?' -e '<->' -e '~>' -- $PAGES | gfv '/subscript.md'; }
+     λ(){ gfc -e '?!' -e '!?' -e '<->' -e '~>' -- "${PAGE_FILES[@]}" | gfv '/subscript.md'; }
      wrap λ "Unicodify: misc"
 
-     # λ(){ gf -e '' -- $PAGES; }
+     # λ(){ gf -e '' -- "${PAGE_FILES[@]}"; }
      # wrap λ "Markdown: miscellaneous fixed-string errors."
 
     # Reuse the plain-text pass for Pandoc node checks. Each file gets its own
@@ -1394,7 +1404,7 @@ cleanClasses () {
 
     λ(){ find ./ -type f -name "*.md" | gfv '_site' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | \
              xargs --max-args=500 grep --fixed-strings --with-filename --color=always \
-                   -e '](/​image/​' -e '](/​images/​' -e '](/images/' -e '<p>[[' -e ' _</span><a ' -e ' _<a ' -e '{.marginnote}' -e '^[]' -e '‘’' -e '``' -e 'href="\\%' -e '**' -e '<a href="!W"' -e '’S ' -e '<span id="#' -e ' abd ' -e '<p><span class="abstract-collapse-only">' -e '{=HTML}' -e ' 1_e_' -e '>><' -e '</>' -e '](!W “' -e '```{' -e '.- ' -e '<div class="cite' -e 'id="reader-mode-disable-when-here' -e '&gt; &gt;' -e ' [https://' -e ' [http://' | \
+                   -e '](/​image/​' -e '](/​images/​' -e '](/images/' -e '<p>[[' -e ' _</span><a ' -e ' _<a ' -e '{.marginnote}' -e '^[]' -e "‘’" -e '``' -e 'href="\\%' -e '**' -e '<a href="!W"' -e "’S " -e '<span id="#' -e ' abd ' -e '<p><span class="abstract-collapse-only">' -e '{=HTML}' -e ' 1_e_' -e '>><' -e '</>' -e '](!W “' -e '```{' -e '.- ' -e '<div class="cite' -e 'id="reader-mode-disable-when-here' -e '&gt; &gt;' -e ' [https://' -e ' [http://' | \
                    gfv -e '/design-graveyard' --; }
     wrap λ "Miscellaneous fixed-string errors in compiled HTML."
 
@@ -1470,7 +1480,7 @@ cleanClasses () {
             -e '[12][0-9][0-9][0-9]-[012][0-9]-[12][0-9][0-9][0-9]-[012][0-9]' -e '[0-9][0-9]−[0-9][0-9]' \
             -e '<p>\.\.[A-Z]' -e '^p>' -e '^hr>' -e '^ol>' -e '^ul>' -e '^li>' -e '^figure>' -e '^code>' -e '^blockquote>' -e '^div>' \
             -e '^div class=.*>' -e '\. [A-Z]</p>' -e '[a-z]+\?s ' -- ./metadata/*.gtx | \
-             gfv -e 'X’ tag' -e 'ldest Possible Food: 20' -e 'ldest possible food: 20' -e 'Psycho-Pass: Sinners of the System';
+             gfv -e "X’ tag" -e 'ldest Possible Food: 20' -e 'ldest possible food: 20' -e 'Psycho-Pass: Sinners of the System';
          ge -e ' I[0-9][0-9][0-9]' -e '</span> <[A-Z]' -- ./metadata/*.gtx | gfv ' I432'; }
     wrap λ "Check possible syntax errors in GTX metadata database (regexp matches)." &
 
@@ -1507,22 +1517,22 @@ cleanClasses () {
             -e '</p> </figcaption>' -e '</p></figcaption>' -e '<figcaption aria-hidden="true"><p>' -e '<figcaption aria-hidden="true"> <p>' \
             -e '<figcaption><p>' -e '<figcaption> <p>' -e 'Your input seems to be incomplete.' -e 'tercile' -e 'tertile' -e '\\x01' \
             -e '</strong>:. ' -e 'http://https://' -e '#"' -e "#'" -e '<strong>Highlights</strong>: ' -e 'jats:styled-content' \
-            -e 'inline-formula' -e 'inline-graphic' -e '<sec' -e '”(' -e '’(' -e 'href="#page=' \
+            -e 'inline-formula' -e 'inline-graphic' -e '<sec' -e '”(' -e "’(" -e 'href="#page=' \
             -e '%7E' -e '<p>. ' -e '<p>, ' -e '<p>; ' -e '= ~' -e 'data-cites="' \
-            -e '=“”' -e '““{' -e '““}' -e '““[' -e '““]' -e 'Ã' -e 'â€' -e 'ï¿½' -e '�' -e 'Â£' -e 'Â®' -e '’S ' -e '<span id="#' -e 'href=/' -e 'href=http' \
+            -e '=“”' -e '““{' -e '““}' -e '““[' -e '““]' -e 'Ã' -e 'â€' -e 'ï¿½' -e '�' -e 'Â£' -e 'Â®' -e "’S " -e '<span id="#' -e 'href=/' -e 'href=http' \
             -e '<n/em>' -e '!=' -e '%3Cem%3E' -e '%3C/em%3E' -e '%3Cstrong%3E' -e '%3C/strong%3E' \
             -e ' r-squared' -e ' R-squared' -e '&gt ' -e '&lt ' -e '&lte ' -e '&gte ' -e 'Error occurred. Exception: ' \
             -e '"editorial"[' -e ' data-;' -e ' data-$' -e ' data-1' -e ' data-2' -e 'ttle="' -e ' href"https' -- ./metadata/*.gtx | \
-             gfv -e 'popular_shelves' -e 'Le corps dans les étoiles: l’homme zodiacal' -e 'persistentId=' -e '<code>' -e 'class="sc"' -e 'class="dv"' -e 'tabindex="-1"' \
+             gfv -e 'popular_shelves' -e "Le corps dans les étoiles: l’homme zodiacal" -e 'persistentId=' -e '<code>' -e 'class="sc"' -e 'class="dv"' -e 'tabindex="-1"' \
                  -e 'interwiki link syntax' -e 'Proof Search' -e '/static/build/' -e '𝐺𝑎𝑖𝑛𝑎𝑥' -e '_GVVZC-Bd' \
                  `# canonical URLs which do use '%7E':` -e 'cims.nyu.edu/' -e 'www.cs.cmu.edu/' -e 'www-cs-faculty.stanford.edu/';
          `# unexpanded regexp backreferences; but Haskell escapes non-ASCII characters in the key-value field, like '[("id","m\252ller-2022")]':` \
          gf -e '\1' -e '\2' -e '\3' -- ./metadata/*.gtx | gfv -e '[("';
          `# closing quote/apostrophe after a space, excluding elisions like "the ’60s" or "’em":` \
-         gec -e '<div>.' -e ' ’([^0-9a-zA-Z]|$)' -e '#\.["<]' -e '\(\((http|[12][0-9][0-9][0-9])' -- ./metadata/*.gtx | gfv -e '‘Wolfe’s ‘Delage';
+         gec -e '<div>.' -e " ’([^0-9a-zA-Z]|$)" -e '#\.["<]' -e '\(\((http|[12][0-9][0-9][0-9])' -- ./metadata/*.gtx | gfv -e "‘Wolfe’s ‘Delage";
          `# spacing & punctuation style. (If these hit a title in auto.gtx, fix the cause by adding a rule to 'Config.Metadata.Title.titleRewrites', which also cleans all existing titles:)` \
-         gec -e '…\.' -e '[0-9] %' -e ' : ' -e ' \?([^/]|$)' -e ' \. ' -e ' , ' -e ' ; ' -e ' et al\.([^’]|$)' -e '– ' -e ' –' -- ./metadata/*.gtx | \
-             gfv -e '𝚜𝚘𝚛𝚝' -e 'Chess annotation symbols' -e 'xcorr.net' -e 'llama' -e 'deepdream’' -e 'Butt dial' -e 'dynamic evaluation</a>' -e 'class="dv"' -e '版本号' -e 'ℝ' -e 'ℙ' -e 'question mark';
+         gec -e '…\.' -e '[0-9] %' -e ' : ' -e ' \?([^/]|$)' -e ' \. ' -e ' , ' -e ' ; ' -e " et al\.([^’]|$)" -e '– ' -e ' –' -- ./metadata/*.gtx | \
+             gfv -e '𝚜𝚘𝚛𝚝' -e 'Chess annotation symbols' -e 'xcorr.net' -e 'llama' -e "deepdream’" -e 'Butt dial' -e 'dynamic evaluation</a>' -e 'class="dv"' -e '版本号' -e 'ℝ' -e 'ℙ' -e 'question mark';
          gf -e ' TeX' -e ' LaTeX' -e '>><' -e '</>' -e '<stronge>' -- ./metadata/*.gtx | gfv -e 'logotype-';
        }
     wrap λ "#3: Check possible syntax errors in GTX metadata database (fixed-string matches)." &
@@ -1540,6 +1550,8 @@ cleanClasses () {
     wrap λ "New annotations of 'cell.com' or the Royal Society, which block fetches: is there a PubMed Central copy to link instead? (see </style-guide>)" &
 
     λ(){ python3 ./static/build/gtx-quote-checker.py ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
+    # The message names the four Unicode quotation marks being checked.
+    # shellcheck disable=SC1111
     wrap λ "Annotations: straight quotes, or unbalanced curly quotes (odd parity: missing/backwards “ or ”; nested quotes should be ‘’)." &
 
     λ(){ ge -e ' [0-9]/[0-9]+ ' -- ./metadata/*.gtx | gfv -e 'Toll-like' -e 'Adam' -e '0/1' -e 'My Little Pony Seasons' -e '9/11' -e 'TRFK 31/8' -e 'TRFK 303/577' -e 'TRFK 6/8'; }
@@ -1583,7 +1595,7 @@ cleanClasses () {
     λ(){ gev '^- - ' -- ./metadata/*.gtx | gf -e ' -- '; }
     wrap λ "Markdown hyphen problems in GTX metadata database" &
 
-    λ(){ ge -e '^    - _' $PAGES | gfv -e '_Additional Poems_' -e '_Aim for the Top!_' -e '_[Cognitive Surplus](!W)_' \
+    λ(){ ge -e '^    - _' "${PAGE_FILES[@]}" | gfv -e '_Additional Poems_' -e '_Aim for the Top!_' -e '_[Cognitive Surplus](!W)_' \
                                               -e '_Fontemon_' -e '_Forbes_' -e '_[Four Major Plays of Chikamatsu](!W)_' \
                                               -e '_[Neon Genesis Evangelion: Angelic Days](!W)_' -e '_Rebuild_' -e '_[Star Maker](!W)_' \
                                               -e '_[The Battles of Coxinga](!W)_' -e '_[The End of Evangelion](!W)_' -e '_The Fountain_' \
@@ -1595,9 +1607,9 @@ cleanClasses () {
           }
     wrap λ "Markdown files: incorrect list nesting using italics for second-level list instead of smallcaps?" &
 
-    λ(){ grep --color --with-filename --perl-regexp -e "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]" $PAGES;
+    λ(){ grep --color --with-filename --perl-regexp -e "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]" "${PAGE_FILES[@]}";
          # Check that bidirectional scripts (Hebrew, Arabic) are not displayed; can cause Firefox Mac rendering bugs page-wide
-         grep --color -P -e '[\x{0590}-\x{05FF}]|[\x{0600}-\x{06FF}]' $PAGES | gfv -e 'dnm-arrest.md' -e 'unsongbook.com' -e 'א, ג, ה, ז, ט' -e 'Tajwid'; }
+         grep --color -P -e '[\x{0590}-\x{05FF}]|[\x{0600}-\x{06FF}]' "${PAGE_FILES[@]}" | gfv -e 'dnm-arrest.md' -e 'unsongbook.com' -e 'א, ג, ה, ז, ט' -e 'Tajwid'; }
     wrap λ "Markdown files: garbage or control characters detected?" &
 
     λ(){  find metadata/ -type f -name "*.html" -exec grep --with-filename --perl-regexp "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]" {} \;; }
@@ -1625,11 +1637,11 @@ cleanClasses () {
     λ(){ grep --perl-regexp --null-data --only-matching --color=always '</[a-z]+>\n\n<[a-z]+>' ./metadata/*.gtx | tr '\0' '\n'; } # `--null-data` ends each match with a NUL, which Bash would drop with a warning, running all the matches together
     wrap λ "Spurious blank lines in GTX?"
 
-    λ(){ grep --perl-regexp --null --color --only-matching -e '\!\[.*\]\(.*\)\n\!\[.*\]\(.*\)' -- $PAGES; }
+    λ(){ grep --perl-regexp --null --color --only-matching -e '\!\[.*\]\(.*\)\n\!\[.*\]\(.*\)' -- "${PAGE_FILES[@]}"; }
     wrap λ "look for images used without newline in between them; in some situations, this leads to odd distortions of aspect ratio/zooming or something (first discovered in /correlation in blockquotes)" &
 
     λ(){ gfc -e ' significant' -- ./metadata/me.gtx ./metadata/full.gtx | \
-             gfv `# not statistical claims: a title, & ‘affects greatly’ (Bahrick 1984); these must not overlap the colorized match:` -e ' economic value yet?’' -e 'ly affect learning and memory'; }
+             gfv `# not statistical claims: a title, & ‘affects greatly’ (Bahrick 1984); these must not overlap the colorized match:` -e " economic value yet?’" -e 'ly affect learning and memory'; }
     wrap λ "Misleading language in full.gtx" &
 
     λ(){ gfc -e '/doc/www/' -- ./metadata/me.gtx ./metadata/full.gtx; }
@@ -1694,9 +1706,9 @@ cleanClasses () {
 
     λ(){
         set +e;
-        IFS=$(echo -en "\n\b");
-        OTHERS="$(find metadata/annotation/ -name "*.html"; echo index)"
-        for PAGE in $PAGES $OTHERS ./404; do
+        local -a others
+        mapfile -d '' -t others < <(find metadata/annotation/ -name "*.html" -print0)
+        for PAGE in "${PAGE_FILES[@]}" "${others[@]}" index ./404; do
             HTML="./_site/${PAGE%.md}"
             if [ ! -f "$HTML" ]; then red "Tidy validation pass: file ($PAGE → $HTML) not readable?"; fi
             # we do not reformat HTML files with Tidy, because it has caused too many subtle bugs in the long run.
@@ -1774,7 +1786,7 @@ cleanClasses () {
         exit 1
     fi
     ## make sure nginx user can list all directories (x) and read all files (r). Must finish before any rsync scans the tree:
-    chmod a+x $(find ./ -type d) || red "Warning: could not make all directories traversable."
+    find ./ -type d -exec chmod a+x -- {} + || red "Warning: could not make all directories traversable."
     chmod --recursive a+r ./* || red "Warning: could not make all files readable."
     ## `--chmod='a+rX'`: `a+r` alone uploads a 0700 directory as 0744, which nginx cannot enter (403s, including every SSI include).
     ## sync to Hetzner server: (`--size-only` because Hakyll rebuilds mean that timestamps will always be different, forcing a slower rsync)
@@ -1790,9 +1802,10 @@ cleanClasses () {
     sync_logged rsync-pages el rsync --perms --exclude=".*" --chmod='a+rX' --recursive --checksum --quiet --info=skip0 ./_site/ "$REMOTE"
     ## Randomize sync type—usually, fast, but occasionally do a regular slow hash-based rsync which deletes old files:
     bold "Syncing everything else…"
-    SPEED=""; if [ "$SLOW" ] && everyNDays 14; then SPEED="--delete --checksum"; else SPEED="--size-only"; fi
+    SPEED=(--size-only)
+    if [ "$SLOW" ] && everyNDays 14; then SPEED=(--delete --checksum); fi
     ## note we use `--copy-links` here, which pulls in all the symlinked static documents:
-    sync_logged rsync-other el rsync --perms --exclude=".*" --chmod='a+rX' --recursive $SPEED --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
+    sync_logged rsync-other el rsync --perms --exclude=".*" --chmod='a+rX' --recursive "${SPEED[@]}" --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
     wait "$STATIC_RSYNC_PID"
     sync_stage cache_expiry uploaded
     wait
@@ -2059,7 +2072,13 @@ cleanClasses () {
   if [ "$SLOW" ]; then
     # Testing files, post-sync
     bold "Checking for file anomalies…"
-    λ(){ fdupes --quiet --sameline --size --nohidden $(find ./* -type d | gev -e 'static' -e '.git' -e 'gwern/wiki/$' -e 'metadata/annotation/backlink' -e 'metadata/annotation/similar' -e 'metadata/annotation/link-bibliography' -e 'doc/www/') | gfv -e 'bytes each' -e 'trimfill.png' -e 'logarithmicspiralsunflower-schematic' | gev -e 'doc/www/.*/.*\.woff2'; }
+    λ(){
+        # Use one invocation so duplicates across directories are compared.
+        local -a dirs
+        mapfile -d '' -t dirs < <(find ./* -type d -print0 | gev -z -e 'static' -e '.git' -e 'gwern/wiki/$' -e 'metadata/annotation/backlink' -e 'metadata/annotation/similar' -e 'metadata/annotation/link-bibliography' -e 'doc/www/')
+        (( ${#dirs[@]} )) || return 0
+        fdupes --quiet --sameline --size --nohidden "${dirs[@]}" | gfv -e 'bytes each' -e 'trimfill.png' -e 'logarithmicspiralsunflower-schematic' | gev -e 'doc/www/.*/.*\.woff2'
+    }
     wrap λ "Duplicate file check"
 
     λ(){ find ./ -type f | gfv -e 'git/' -e 'newsletter/' -e 'doc/rotten.com/' -e 'doc/www/' -e 'metadata/annotation/' -e 'doc/personal/2011-gwern-yourmorals.org/' -e 'index.md' -e 'abstract.md' -e 'index.html' -e 'favicon.ico' -e 'generator_config.txt' -e '.gitignore' -e 'static/build/Config/' -e 'README.md' -e 'static/build/test/fixtures/' -e 'static/font/dropcap/' -e 'static/img/ornament/' -e '2024-11-22-gwern-midjourneyv6-logarithmicspiralsunflower-schematic' | xargs --max-procs=0 --max-args=1 basename  | sort | uniq --count | gev -e '^ +1 ' | sort --numeric-sort; }
@@ -2081,8 +2100,7 @@ cleanClasses () {
              awk 'length($0) > 240 {print "WARNING: Long path (" length($0) " chars):", $0}'; }
     wrap λ "Dangerously long full filepaths; shorten them."
 
-    λ(){ echo "$PAGES" | tr ' ' '\n'  | sed '/^$/d' \
-             | xargs --max-args=1 basename --suffix='.md' \
+    λ(){ printf '%s\0' "${PAGE_FILES[@]}" | xargs -0 -r -n 1 basename --suffix='.md' \
              | awk '{ n=length($0); if (n<2 || n>=45) print }'; }
     wrap λ "Dangerously long/short Markdown filenames; fix." # maximum set by 'Tale of the Just Man', minimum set by monthly newsletters
 
@@ -2144,7 +2162,7 @@ cleanClasses () {
     wrap λ "Corrupted MP3 files detected! Maybe try fixing in-place with 'mp3val -f'?"
 
     # ensure all Markdown & text files are ordinary Unix text files with a trailing newline:
-    dos2unix --quiet --add-eol -- `find -type f -name "*.md" -or -name "*.txt"` > /dev/null &
+    find . -type f \( -name "*.md" -o -name "*.txt" \) -exec dos2unix --quiet --add-eol -- {} + > /dev/null &
 
     λ(){ find . -type f -name "*.txt" -or -type f -name "*.md" | parallel file | awk '/ CRLF/ || !/:.*text/'; }
     wrap λ "Corrupted text file (either CRLF or not a text file at all eg. a misnamed PDF)? use 'file' or 'dos2unix' on it."
@@ -2284,11 +2302,16 @@ cleanClasses () {
                           parallel --jobs "$N" --max-args=500 "identify -ping -format '%Q %i\n'" {} | sort --numeric-sort | \
                           ge -e '^[7-9][0-9] ' -e '^6[6-9]' -e '^100')"
          echo "$JPGS_BIG"
-         compressJPG --skip-invalid $(echo "$JPGS_BIG" | cut --delimiter=' ' --field=2); }
+         local -a images
+         mapfile -t images < <(printf '%s\n' "$JPGS_BIG" | cut --only-delimited --delimiter=' ' --fields=2-)
+         (( ${#images[@]} )) || return 0
+         compressJPG --skip-invalid "${images[@]}"; }
     wrap λ "Compressing high-quality JPGs to ≤65% quality…" &
 
     bold "Compressing new PNGs…"
-    compressPNG --skip-invalid $(find ./doc/ -type f -name "*.png" -mtime -3 | gfv -e './doc/www/misc/' -e '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png') &> /dev/null &
+    find ./doc/ -type f -name "*.png" -mtime -3 ! -path './doc/www/misc/*' \
+        ! -name '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png' \
+        -exec compressPNG --skip-invalid {} + &> /dev/null &
 
     # because GIF videos are *so* big, we lossily-compress GIFs in the WWW split archives using `gifsicle`:
     λ(){ find ./doc/www/ -type f -name "*.gif" -mtime -3 -print0 | xargs --null --no-run-if-empty compressGIF --skip-invalid; }
@@ -2450,7 +2473,7 @@ cleanClasses () {
 
         bold "Checking all MIME types…"
         c () { curl --max-filesize 200000000 --compressed --silent --output /dev/null --head "$@"; }
-        for PAGE in $PAGES; do
+        for PAGE in "${PAGE_FILES[@]}"; do
             MIME=$(c --max-redirs 0 --write-out '%{content_type}' "https://gwern.net/$PAGE")
             if [ "$MIME" != "text/html; charset=utf-8" ]; then red "$PAGE : $MIME"; fi
 

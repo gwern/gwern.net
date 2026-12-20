@@ -28,7 +28,7 @@ open_dump() {
         { mkdir -p -- "$cache" && : >> "$cache/lock"; } 2>/dev/null || return 1
     fi
     exec 9< "$cache/lock" && flock 9 || return 1
-    for attempt in 1 2 3; do
+    for ((attempt=0; attempt<3; ++attempt)); do
         key=$(fingerprint) || return 1
         file="$cache/dump-$key"
         if [[ ! -s $file ]]; then

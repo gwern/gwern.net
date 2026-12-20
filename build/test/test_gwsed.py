@@ -82,6 +82,8 @@ def test_rewrites():
         pause.touch()
         try:
             run("alpha", "beta")
+            for directory in (".local", ".local/state", ".local/state/gwsed"):
+                assert (home / directory).stat().st_mode & 0o777 == 0o700
             assert database.read_text() == "beta"
             # An annotation worker waiting on the test fixture cannot
             # keep the GTX lock after the foreground command returns.

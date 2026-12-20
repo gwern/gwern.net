@@ -18,38 +18,38 @@
 # case-variant report below. Rooted globs are relative to the wiki directory.
 gwsed_matches() (
     cd "$HOME/wiki" || return 2
-    local -a scope exclude extra=() query=( -- "${2-}" )
+    local -a search_globs exclude extra=() query=( -- "${2-}" )
     [[ $1 != sitewide ]] || query=( --file - -- )
     local path root="$HOME/wiki/"
     if [[ $1 == annotations ]]; then
         root="$HOME/wiki/metadata/annotation"
         [[ -d $root && ! -L $root ]] || return 0
-        scope=( -g '*.{md,gtx,hs,html}' )
+        search_globs=( -g '*.{md,gtx,hs,html}' )
         exclude=("${EXCLUDE_SEARCH_AND_REPLACE[@]}")
     elif [[ $1 == sources || $1 == all || $1 == sitewide ]]; then
-        scope=( -g '*.md' -g '/{metadata,haskell,static}/**/*.{gtx,hs,html}' -g '!/static/build/test/' )
+        search_globs=( -g '*.md' -g '/{metadata,haskell,static}/**/*.{gtx,hs,html}' -g '!/static/build/test/' )
         exclude=("${EXCLUDE_SEARCH_AND_REPLACE[@]}")
-        [[ $1 != sources ]] || scope+=( -g '!/metadata/annotation/' )
+        [[ $1 != sources ]] || search_globs+=( -g '!/metadata/annotation/' )
         shopt -s nullglob
         for path in "$HOME"/*.md; do
             [[ -f $path ]] && extra+=("$path")
         done
     else
-        scope=( --ignore-case -g '*.md' -g '*.md.txt' -g '*.html' -g '!**/doc/**/*.html'
+        search_globs=( --ignore-case -g '*.md' -g '*.md.txt' -g '*.html' -g '!**/doc/**/*.html'
                 -g '/{metadata,haskell}/**/*.{hs,gtx}' -g '/static/**/*.{js,css,hs,conf,gtx}'
                 -g '!**/metadata/annotation/' -g '!**/backlink/' )
         exclude=("${EXCLUDE_SEARCH[@]}")
     fi
 
     # Rewriting a target without its group key invalidates the generated graph.
-    scope+=( -g '!/metadata/backlinks.hs' )
+    search_globs+=( -g '!/metadata/backlinks.hs' )
     # Recovery copies must survive later literal, batch and site-wide edits.
-    scope+=( -g '!**/metadata/changeMetadata-backup-*/**' )
+    search_globs+=( -g '!**/metadata/changeMetadata-backup-*/**' )
 
     # Only sort matching paths. Both rg and grep return 1 for a clean miss.
     set -o pipefail
     { command rg --no-config --hidden --no-ignore --threads 8 --encoding none --text \
-          --files-with-matches --null --fixed-strings "${scope[@]}" "${query[@]}" "$root" "${extra[@]}" ||
+          --files-with-matches --null --fixed-strings "${search_globs[@]}" "${query[@]}" "$root" "${extra[@]}" ||
         [[ $? == 1 ]]; } |
         { command grep --null-data --fixed-strings -v "${exclude[@]}" || [[ $? == 1 ]]; } |
         sort --zero-terminated
@@ -187,7 +187,7 @@ run_rewrite() {
     # Serialise source edits and publish jobs atomically. Even a source miss
     # must run the annotation search (eg. an HTML-only replacement).
     local state="$HOME/.local/state/gwsed"
-    mkdir -p --mode=700 -- "$state" || return 1
+    (umask 077; mkdir -p -- "$state") || return 1
     exec 8>> "$state/sources.lock" || return 1
     flock 8 || return 1
     if (( $# == 0 )); then

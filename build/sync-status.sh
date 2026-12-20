@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by sync.sh from the wiki root. Only the main shell writes status.json.
 # Keep records outside the published tree. See build/test/README.md.
 

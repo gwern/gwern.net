@@ -159,7 +159,7 @@ done <<< "$HEAD_RESULTS"
 ## Phase 4: emit matching URLs
 echo >&2 "Phase 4: writing output..."
 
-> "$OUTPUT"
+: > "$OUTPUT"
 for url in "${URLS[@]}"; do
     domain=$(echo "$url" | sed --regexp-extended 's|^https?://([^/]+).*|\1|')
     if [[ "${DOMAIN_IS_SUBSTACK[$domain]:-0}" == "1" ]]; then
