@@ -43,10 +43,12 @@ import Control.Concurrent.Async (mapConcurrently)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
 import Control.Monad (forM_, unless)
-import Data.List (sort)
+import Data.Char (isDigit)
+import Data.List (sortOn)
+import Data.List.NonEmpty (NonEmpty(..))
 import Data.Maybe (isNothing)
-import qualified Data.Map.Strict as M (fromListWith, toList, map, keys)
-import qualified Data.Text as T (append, breakOn, breakOnEnd, drop, dropWhile, intercalate, isInfixOf, isPrefixOf, isSuffixOf, lines, replace, splitOn, strip, take, takeWhile, toLower, words, Text)
+import qualified Data.Map.Strict as M (fromListWith, toDescList, toList)
+import qualified Data.Text as T (all, length, breakOn, breakOnEnd, drop, dropWhile, intercalate, isInfixOf, isPrefixOf, isSuffixOf, lines, replace, splitOn, strip, take, takeWhile, toLower, words, Text)
 import Data.Text.IO as TIO (appendFile, readFile)
 import Text.Pandoc (Inline(Link), nullAttr)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
@@ -96,36 +98,43 @@ urlLive u | u'     `elem`   C.badDomainsSimple  = Just False
           | otherwise                           = C.miscUrlRules u
    where u' = host u
 
-linkLivePrioritize :: IO [(Natural, T.Text)]
-linkLivePrioritize = do b <- readBacklinksDB
-                        let b' = M.toList $ M.map (fromIntegral . length) b
-                        let b'' = map (\(c,d) -> (host c,d)) $
-                              filter (\(url',_) ->
-                                   not ("pdf" `T.isInfixOf` url' || "PDF" `T.isInfixOf` url' || ".ps" `T.isInfixOf` url') &&
-                                   host url' `notElem` C.linkLivePrioritizeBlacklist &&
-                                   (isNothing . urlLive) url' &&
-                                   not (isDownload url') &&
-                                   ("." `T.isInfixOf` url')) b'
-                        let b''' =  M.fromListWith (+) b''
-                        let hits = reverse $ filter (\(count,_) -> count >= C.linkLivePrioritizeMinimum) $ sort $ Prelude.filter ((/="") . snd) $ map (\(e,f) -> (f,e)) $ M.toList b'''
-                        unless (null hits) $ mapM_ (\(_,l) -> writeLinkLiveTestcase b l) hits
-                        return hits
+-- The count and the examples come from the same eligible pages. Keep
+-- ascending URL order within each host and count fragment groups as before.
+data Candidates = Candidates !Natural T.Text (NonEmpty T.Text)
+
+priority :: Candidates -> (Natural, T.Text)
+priority (Candidates n domain _) = (n,domain)
+
+liveCandidates :: Backlinks -> [Candidates]
+liveCandidates backlinks = reverse $ sortOn priority
+  [Candidates n domain urls | (domain,(n,urls)) <- M.toList grouped,
+                              n >= C.linkLivePrioritizeMinimum]
   where
-        -- file downloads cannot be shown in a live popup, so they are neither counted towards a domain nor proposed as testcases:
-        isDownload :: T.Text -> Bool
-        isDownload u = let u' = T.toLower $ T.takeWhile (\c -> c /= '?' && c /= '#') u
-                       in any (`T.isSuffixOf` u') [".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar", ".gz", ".xz", ".bz2", ".zip", ".7z", ".rar", ".exe", ".dmg", ".iso", ".deb", ".jar", ".whl", ".epub", ".djvu", ".csv", ".json"]
-        -- Append an example of a prioritized link to /lorem-link#link-testcases for manual review, to skip copy-paste hassle
-        writeLinkLiveTestcase :: Backlinks -> T.Text -> IO ()
-        -- Take the first URL whose host *is* the domain (not merely contains it as a substring: eg. for 'substack.com', 'https://0xfoobar.substack.com/' would sort first but is a different, already-classified host), & skip it if it's already in the test page (otherwise every run re-appends the same testcase until the domain gets classified).
-        writeLinkLiveTestcase b l = do
-          existing <- TIO.readFile C.testPage
-          -- Only propose a URL which is itself still unclassified & could be a page: otherwise, once the proposed link has been
-          -- white/blacklisted individually & its testcase deleted, the same link is appended again on every run, for as long as the *domain* stays unclassified.
-          case filter (\u -> host u == l && isNothing (urlLive u) && not (isDownload u)) (M.keys b) of
-            (link:_) | not (link `T.isInfixOf` existing) ->
-                TIO.appendFile C.testPage $ "\n- <" `T.append` link `T.append` ">{.archive-not .link-annotated-not .link-live}" -- NOTE: we explicitly disable any annotation with `.link-annotated-not` to ensure it pops up as a live link the first time, to save us a little effort when reviewing
-            _ -> return ()
+    grouped = M.fromListWith combine
+      [(domain, (fromIntegral (length groups), url' :| []))
+      | (url', groups) <- M.toDescList backlinks
+      , "." `T.isInfixOf` url', not (isDownload url')
+      , not (any (`T.isInfixOf` url') ["pdf","PDF",".ps"])
+      , let domain = host url'
+      , domain /= "", domain `notElem` C.linkLivePrioritizeBlacklist
+      , isNothing (urlLive url')]
+    combine (n,xs) (m,ys) = (n + m, xs <> ys)
+    isDownload :: T.Text -> Bool
+    isDownload u = let u' = T.toLower $ T.takeWhile (\c -> c /= '?' && c /= '#') u
+                   in any (`T.isSuffixOf` u') [".pdf", ".ps", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar", ".gz", ".xz", ".bz2", ".zip", ".7z", ".rar", ".exe", ".dmg", ".iso", ".deb", ".jar", ".whl", ".epub", ".djvu", ".csv", ".json"]
+
+linkLivePrioritize :: IO [(Natural, T.Text)]
+linkLivePrioritize = do
+  hits <- liveCandidates <$> readBacklinksDB
+  mapM_ writeLinkLiveTestcase hits
+  pure (map priority hits)
+  where
+    -- Propose just the first eligible example. Repeated runs should
+    -- never append a second example for a still-unclassified domain.
+    writeLinkLiveTestcase (Candidates _ _ (link :| _)) = do
+      existing <- TIO.readFile C.testPage
+      unless (link `T.isInfixOf` existing) $
+        TIO.appendFile C.testPage $ "\n- <" <> link <> ">{.archive-not .link-annotated-not .link-live}"
 
 -- Wikipedia link-live capabilities are page-dependent: anything in the Special namespace is blocked by headers (which makes sense given how many queries/capabilities are inside it). But it looks like pretty much all other namespaces (see Interwiki.hs's nonArticleNamespace for a list) should be live?
 wikipediaLiveP :: T.Text -> Bool
@@ -196,24 +205,32 @@ linkLiveFetch u = do
 
 -- Classify a fetched URL, given the final URL after redirects, and the headers of every response on the way there.
 liveStatus :: T.Text -> T.Text -> T.Text -> LiveStatus
-liveStatus u final dump
-  | any ((== "cf-mitigated") . fst) headers            = Unknown ("HTTP " <> code <> ", Cloudflare challenge")
-  | code `elem` ["404", "410"]                         = Broken ("HTTP " <> code <> redirected)
-  | not ("2" `T.isPrefixOf` code)                      = Unknown ("HTTP " <> code <> redirected)
-  | isRoot final && not (isRoot u)                     = Broken ("redirects to homepage " <> final)
-  | otherwise                                          = maybe Live (\reason -> Blocked (reason <> redirected)) (frameBlocked headers)
-  where (code, headers) = finalResponse dump
+liveStatus u final dump = case finalResponse dump of
+  Nothing -> Unknown "Malformed HTTP status"
+  Just (HTTPStatus code, headers)
+    | any ((== "cf-mitigated") . fst) headers            -> Unknown ("HTTP " <> code <> ", Cloudflare challenge")
+    | code `elem` ["404", "410"]                         -> Broken ("HTTP " <> code <> redirected)
+    | not ("2" `T.isPrefixOf` code)                      -> Unknown ("HTTP " <> code <> redirected)
+    | isRoot final && not (isRoot u)                     -> Broken ("redirects to homepage " <> final)
+    | otherwise                                          -> maybe Live (\reason -> Blocked (reason <> redirected)) (frameBlocked headers)
+  where
         redirected = if host final == host u then "" else " (redirects to " <> final <> ")"
         isRoot x = T.dropWhile (/= '/') (T.drop 3 (snd (T.breakOn "://" x))) `elem` ["", "/"]
 
 -- The status code & headers (lower-cased names) of the last response in a `curl --location --dump-header`: the browser only applies the framing rules of the page it ends up on, not of the redirects before it.
-finalResponse :: T.Text -> (T.Text, [(T.Text, T.Text)])
-finalResponse dump = case reverse (filter ("HTTP/" `T.isPrefixOf`) (map T.strip (T.splitOn "\n\n" (T.replace "\r" "" dump)))) of
-  []           -> ("", [])
-  (response:_) -> case T.lines response of
-    []             -> ("", [])
-    (status:lines') -> ( T.take 3 (T.strip (T.dropWhile (/= ' ') status))
-                       , map (\l -> let (k,v) = T.breakOn ":" l in (T.toLower (T.strip k), T.strip (T.drop 1 v))) lines')
+newtype HTTPStatus = HTTPStatus T.Text
+
+finalResponse :: T.Text -> Maybe (HTTPStatus, [(T.Text, T.Text)])
+finalResponse dump = do
+  response:_ <- pure $ reverse $ filter ("HTTP/" `T.isPrefixOf`)
+                  (map T.strip (T.splitOn "\n\n" (T.replace "\r" "" dump)))
+  status:headers <- pure (T.lines response)
+  _:code:_ <- pure (T.words status)
+  if T.length code == 3 && T.all isDigit code
+    then Just (HTTPStatus code, map header headers)
+    else Nothing
+  where
+    header line = let (k,v) = T.breakOn ":" line in (T.toLower (T.strip k), T.strip (T.drop 1 v))
 
 -- Why a browser would refuse to show a page with these headers in a frame on <https://gwern.net>, if it would. This follows the standards, because merely looking for the header names gives many false positives:
 -- - an enforced CSP `frame-ancestors` overrides any `X-Frame-Options`, and may well allow us (eg. `frame-ancestors *`); if there are several policies, all must allow us <https://www.w3.org/TR/CSP3/#directive-frame-ancestors>
@@ -240,7 +257,11 @@ linkLiveHeadersTest = [ (name, want, got) | (name, final, dump, want) <- cases, 
     page = "https://example.com/page"
     ok hs = T.intercalate "\r\n" ("HTTP/2 200 " : hs) <> "\r\n\r\n"
     cases =
-      [ ("no headers",               page, ok [], Live)
+      [ ("short status",             page, "HTTP/2 2\r\n", Unknown "Malformed HTTP status")
+      , ("nondigit status",          page, "HTTP/2 2xx\r\n", Unknown "Malformed HTTP status")
+      , ("long status",              page, "HTTP/2 2000\r\n", Unknown "Malformed HTTP status")
+      , ("malformed final response", page, ok [] <> "HTTP/2 200bad\r\n", Unknown "Malformed HTTP status")
+      , ("no headers",               page, ok [], Live)
       , ("XFO",                      page, ok ["X-Frame-Options: SAMEORIGIN"], Blocked "X-Frame-Options sameorigin")
       , ("XFO invalid",              page, ok ["x-frame-options: ALLOWALL"], Live)
       , ("XFO conflicting",          page, ok ["x-frame-options: ALLOWALL", "x-frame-options: DENY"], Blocked "X-Frame-Options allowall, deny")

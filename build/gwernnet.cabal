@@ -450,6 +450,13 @@ test-suite show-parser-tests
   hs-source-dirs: test
   build-depends: gwernnet, pretty-show
 
+test-suite live-link-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: LinkLiveTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
 test-suite host-and-identifier-tests
   import: gwern-common
   type: exitcode-stdio-1.0
