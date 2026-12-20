@@ -18,7 +18,7 @@ is also a convenient way to get a list of all URLs. -}
 {-# LANGUAGE OverloadedStrings #-}
 module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
                     BacklinkGraph, graphRows, fromBacklinkEdges, backlinkProblem, invalidBase,
-                    FragmentKind(..), Fragment, fragmentFile, fragmentHref, fragmentFiles, fragmentFor,
+                    FragmentKind(..), Fragment, fragmentMayBeTruncated, fragmentFile, fragmentHref, fragmentFiles, fragmentFor,
                     getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
@@ -137,6 +137,13 @@ data FragmentKind = Annotation | Backlink | Bibliography | Similar deriving (Eq,
 -- Encode that exact string once more for the browser.
 data Fragment = Fragment FilePath FilePath deriving (Eq, Show)
 
+fragmentLimit :: Int
+fragmentLimit = 246
+
+-- At the limit even a currently unique filename may have had other owners.
+fragmentMayBeTruncated :: Fragment -> Bool
+fragmentMayBeTruncated (Fragment _ name) = length name >= fragmentLimit + length (".html" :: String)
+
 fragmentFile :: Fragment -> FilePath
 fragmentFile (Fragment dir name) = dir ++ name
 
@@ -159,7 +166,7 @@ destinations kind target = (current, [old | kind == Backlink || kind == Similar,
       Similar -> "similar/"
     key = if kind == Backlink && isPagePath target then T.takeWhile (/='#') target else target
     encoded = urlEncode (T.unpack key) -- OK: a file name
-    current = Fragment dir (take 246 encoded ++ ".html")
+    current = Fragment dir (take fragmentLimit encoded ++ ".html")
     old = Fragment dir (take (274 - length dir) (encoded ++ ".html"))
 
 fragmentFiles :: FragmentKind -> Path -> [FilePath]

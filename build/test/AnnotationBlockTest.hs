@@ -1,11 +1,15 @@
 module Main (main) where
 
-import Control.Monad (forM_, unless)
-import qualified Data.Map.Strict as M (empty)
+import Control.Monad (forM_, unless, (<=<))
+import System.Directory (createDirectoryIfMissing, doesFileExist, withCurrentDirectory)
+import System.Environment (setEnv)
+import System.FilePath (takeDirectory)
+import System.IO.Temp (withSystemTempDirectory)
+import qualified Data.Map.Strict as M (empty, fromList)
 import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
 import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(RawBlock), Format(Format), Pandoc(Pandoc))
-import LinkBacklink (FragmentKind(..), fragmentFor, fragmentHref)
-import LinkMetadata (generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
+import LinkBacklink (getAnnotationLink, FragmentKind(..), fragmentFor, fragmentHref)
+import LinkMetadata (writeAnnotationFragments, generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
 import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
 
 assert :: String -> Bool -> IO ()
@@ -20,6 +24,7 @@ render = either (error . show) id . runPure . writeHtml5String Utils.safeHtmlWri
 
 main :: IO ()
 main = do
+  retirement
   let opt kind = [Nothing,Just (fragmentFor kind (T.pack "/test"))]
   forM_ [(hasTags,b,s,l) | hasTags <- [True,False], b <- opt Backlink, s <- opt Similar, l <- opt Bibliography] $
     \(hasTags,b,s,l) -> do
@@ -81,3 +86,29 @@ main = do
   forM_ (inlineCases ++ blockCases) $ \html ->
     assert "paragraph wrapping is idempotent"
       (wrapInlineHTMLInParagraph (wrapInlineHTMLInParagraph html) == wrapInlineHTMLInParagraph html)
+
+retirement :: IO ()
+retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentDirectory home $ do
+  setEnv "HOME" home
+  createDirectoryIfMissing True "wiki"
+  withCurrentDirectory "wiki" $ do
+    let empty = T.pack ""
+        titleOnly = (T.pack "Title",empty,empty,empty,[],[],empty)
+        key = T.pack "/doc/obsolete.pdf"
+        long suffix = T.pack ("/doc/" ++ replicate 270 'a' ++ suffix)
+        file = fst . getAnnotationLink
+        trees u = [file u,"./_site/" ++ file u]
+        unknown = T.pack "/unknown"
+        protected = concatMap trees [long "1",unknown]
+        run targets = writeAnnotationFragments M.empty (M.fromList [(u,titleOnly) | u <- targets]) M.empty
+        keys = [key,long "1",long "2"]
+    assert "fixture collides" (file (long "1") == file (long "2"))
+    forM_ (trees key ++ protected) $ \f -> do
+      createDirectoryIfMissing True (takeDirectory f)
+      writeFile f "stale"
+    run keys True
+    forM_ (trees key) $ assert "missing-only preserves" <=< doesFileExist
+    run keys False
+    run [key,long "1"] False
+    forM_ (trees key) $ (assert "full retires" . not) <=< doesFileExist
+    forM_ protected $ (assert "ambiguous and unknown preserved" . (== "stale")) <=< readFile

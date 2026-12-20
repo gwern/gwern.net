@@ -18,7 +18,6 @@ import Control.Exception (onException)
 import Control.Concurrent.MVar (MVar, modifyMVar, newMVar)
 
 import Data.Char (isAlpha, isDigit, isPunctuation, isNumber)
-import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, size, member, keysSet, Map, (!)) -- traverseWithKey, union, Map
 import qualified Data.Set as Set (fromList, member, null)
 import qualified Data.Text as T
@@ -29,7 +28,7 @@ import Network.URI (isURIReference)
 import Count (naturalLimit)
 import Data.Ratio ((%))
 import Numeric.Natural (Natural)
-import System.Directory (doesFileExist, doesDirectoryExist, getFileSize)
+import System.Directory (doesFileExist, doesDirectoryExist, getFileSize, removeFile)
 import System.FilePath (takeDirectory, takeFileName)
 import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
 import System.IO (hPutStrLn, stderr)
@@ -50,7 +49,7 @@ import Interwiki (convertInterwikiLinks, isWPAPI)
 import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
-import LinkBacklink (Fragment, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
+import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
@@ -509,68 +508,84 @@ annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars 
 -- until then, the sync's HTML-validation lint would report bugs already fixed at the source, so it deletes each invalid fragment
 -- for regeneration by the next build.
 writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()
-writeAnnotationFragments am md sizes writeOnlyMissing =
-  do let ml = M.toList md
-         writeFragment (url,item) = writeAnnotationFragment am md sizes writeOnlyMissing url item
-           `onException` hPutStrLn stderr ("LinkMetadata.writeAnnotationFragment: while writing annotation for " ++ show url)
-     -- first pass: process all possible partials, so they are written out & on-disk for the` getAnnotationLinkCheck` in `addHasAnnotation`
-     mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst (naturalLimit CM.minimumAnnotationLength) /= GT) ml
-     -- second pass: process all possible annotations. (This is awkward but without building in a whole dependency system or a global database or keeping the per-annotation processing, it's hard to see how to ensure no race condition with the annotation checking.)
-     mapM_ writeFragment ml
-writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> Path -> MetadataItem -> IO ()
-writeAnnotationFragment _ _ sdb _ u ("","","",_,[],[],"")
-  | isNothing (M.lookup (linkCanonicalize u) sdb) = return ()
-writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
-      if (("/index#" `T.isInfixOf` u && "/index#abstract" /= u) && ("#section" `T.isInfixOf` u || "-section" `T.isSuffixOf` u)) ||
-         anyInfixT u ["/index#see-also", "/index#links", "/index#miscellaneous"] then return ()
-      else do let u' = linkCanonicalize u
-              let (filepath',_) = getAnnotationLink u'
-              annotationExisted <- doesFileExist filepath'
-              when (not onlyMissing || (onlyMissing && not annotationExisted)) $ do
+writeAnnotationFragments am md sizes writeOnlyMissing = do
+  CM.cd
+  -- Count owners after canonicalization and filename truncation. Unknown
+  -- files outside this metadata snapshot are never deletion candidates.
+  let groups = M.fromListWith (++) [(fileT (fst (getAnnotationLink (linkCanonicalize u))), [(u,i)])
+                                   | (u,i) <- M.toList md]
+      plan [(u,i)] = planAnnotation sizes writeOnlyMissing u i
+      plan _ = pure Ambiguous
+  actions <- mapM plan (M.elems groups)
+  let writes = [(u,i) | WriteAnnotation u i <- actions]
+      writeFragment (u,i) = writeAnnotationFragment am md sizes u i
+        `onException` hPutStrLn stderr ("LinkMetadata.writeAnnotationFragment: while writing annotation for " ++ show u)
+  -- Clear stale partials before deciding which links have popups.
+  mapM_ retire [f | RetireAnnotation path <- actions, f <- [path, "./_site/" ++ path]]
+  mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst (naturalLimit CM.minimumAnnotationLength) /= GT) writes
+  mapM_ writeFragment writes
+  where
+    retire path = doesFileExist path >>= \exists -> when exists (removeFile path)
 
-                  bl <- getBackLinkCheck u'
-                  sl <- getSimilarLinkCheck u'
-                  lb <- getLinkBibLinkCheck u'
-                  -- we prefer annotations which have a fully-written abstract, but we will settle for 'partial' annotations,
-                  -- which serve as a sort of souped-up tooltip: partials don't get the dotted-underline indicating a full annotation, but it will still pop-up on hover.
-                  -- Now, tooltips already handle title/author/date, so we only need partials in the case of things with tags, abstracts, backlinks, or similar-links, which cannot be handled by tooltips (since HTML tooltips only let you pop up some raw unstyled Unicode text, not clickable links).
+data AnnotationPlan = KeepAnnotation | Ambiguous | RetireAnnotation FilePath | WriteAnnotation Path MetadataItem
 
+planAnnotation :: SizeDB -> Bool -> Path -> MetadataItem -> IO AnnotationPlan
+planAnnotation sizes onlyMissing u i = do
+  let key = linkCanonicalize u
+      path = fst (getAnnotationLink key)
+      excluded = ("/index#" `T.isInfixOf` u && "/index#abstract" /= u &&
+                  ("#section" `T.isInfixOf` u || "-section" `T.isSuffixOf` u)) ||
+                 anyInfixT u ["/index#see-also", "/index#links", "/index#miscellaneous"]
+      emptyItem = case i of
+        ("","","",_,[],[],"") -> not (M.member key sizes)
+        _ -> False
+      -- A truncated basename could also belong to a former owner.
+      stale | onlyMissing = KeepAnnotation
+            | fragmentMayBeTruncated (fragmentFor Annotation key) = Ambiguous
+            | otherwise = RetireAnnotation path
+  exists <- doesFileExist path
+  if onlyMissing && exists then pure KeepAnnotation
+  else if excluded || emptyItem then pure stale
+  else do
+    blN <- getBackLinkCount key
+    slN <- getSimilarLinkCount key
+    pure $ if annotationWorthWriting i (not (null (filesizeSpan sizes key))) blN slN
+           then WriteAnnotation u i else stale
 
-                  -- if we do not have a 'full' abstract, we have a miscellaneous set of metadata, none of which are all *that* important on their own, but which together can be worth showing to the reader as a 'partial' annotation.
-                  -- How do we decide how much miscellaneous metadata is enough? it is currently rather ad hoc. Currently, we treat each one as a kind of binary threshold, and if any are True, the partial status is true
-                  blN    <- getBackLinkCount u'
-                  slN    <- getSimilarLinkCount u'
-                  let filesize = filesizeSpan sdb u'
-                  when (annotationWorthWriting i (not $ null filesize) blN slN) $ do
-                      let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
-                      let authorHtml   = typesetHtmlField b
-                      -- obviously no point in trying to reformatting date/DOI, so skip those
-                      let abstractHtml = typesetHtmlField abst
-                      -- TODO: this is fairly redundant with 'pandocTransform' in hakyll.hs; but how to fix without circular dependencies…
-                      let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) (AuxLinks bl sl lb)
-                      unless (T.null abst) $ void $ createAnnotations md pandoc
-                      pandoc' <- do let p = walk (hasAnnotation md) $
-                                            walk (linkIcon . linkLive . nominalToRealInflationAdjuster) $
-                                                  convertInterwikiLinks $
-                                                  walk addPageLinkWalk $
-                                                  parseRawAllClean pandoc
-                                    walkM (imageLinkHeightWidthSet <=< addCanPrefetch <=< localizeLink am) $ walk (applyImageInversion md) p
-                      -- Repeated citations in generated fragments receive the same metadata ID.
-                      -- Disambiguate after all ID-producing transforms, including the header.
-                      let finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions $ identUniquefy pandoc'
+writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Path -> MetadataItem -> IO ()
+writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
+  let u' = linkCanonicalize u
+      (filepath',_) = getAnnotationLink u'
+  bl <- getBackLinkCheck u'
+  sl <- getSimilarLinkCheck u'
+  lb <- getLinkBibLinkCheck u'
+  let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
+  let authorHtml   = typesetHtmlField b
+  -- obviously no point in trying to reformatting date/DOI, so skip those
+  let abstractHtml = typesetHtmlField abst
+  -- TODO: this is fairly redundant with 'pandocTransform' in hakyll.hs; but how to fix without circular dependencies…
+  let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) (AuxLinks bl sl lb)
+  unless (T.null abst) $ void $ createAnnotations md pandoc
+  pandoc' <- do let p = walk (hasAnnotation md) $
+                        walk (linkIcon . linkLive . nominalToRealInflationAdjuster) $
+                              convertInterwikiLinks $
+                              walk addPageLinkWalk $
+                              parseRawAllClean pandoc
+                walkM (imageLinkHeightWidthSet <=< addCanPrefetch <=< localizeLink am) $ walk (applyImageInversion md) p
+  -- Repeated citations in generated fragments receive the same metadata ID.
+  -- Disambiguate after all ID-producing transforms, including the header.
+  let finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions $ identUniquefy pandoc'
 
-                      let uEncoded = urlEncodeT u'
-                      when (fromIntegral (T.length uEncoded) > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
-                                                          TIO.putStrLn ("Was: " <> uEncoded <> " but truncated to: " <> T.take (naturalLimit C.annotationURLPreviewLength) u' <> "; (check that the truncated file name is still unique, otherwise some popups will be wrong)"))
+  let uEncoded = urlEncodeT u'
+  when (fromIntegral (T.length uEncoded) > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
+                                      TIO.putStrLn ("Was: " <> uEncoded <> " but truncated to: " <> T.take (naturalLimit C.annotationURLPreviewLength) u' <> "; (check that the truncated file name is still unique, otherwise some popups will be wrong)"))
 
-                      case finalHTMLEither of
-                        Left er -> error ("Writing annotation fragment failed! " ++ show u ++ " : " ++ show i ++ " : " ++ show er)
-                        Right finalHTML -> do finalHTML' <- addImgDimensions $ applyImageInversionHTML md finalHTML -- try to add image height=/width= attributes to `<img>` elements for faster rendering for annotations
-                                              writeUpdatedFile "annotation" filepath' finalHTML'
-             -- HACK: the current hakyll.hs assumes that all annotations already exist before compilation begins, although we actually dynamically write as we go.
-             -- This leads to an annoying behavior where a new annotation will not get synced in its first build, because Hakyll doesn't "know" about it and won't copy it into the _site/ compiled version, and it won't get rsynced up. This causes unnecessary errors.
-             -- There is presumably some way for Hakyll to do the metadata file listing *after* compilation is finished, but it's easier to hack around here by forcing 'new' annotation writes to be manually inserted into _site/.
-                                              unless annotationExisted $ writeUpdatedFile "annotation" ("./_site/"++filepath') finalHTML'
+  case finalHTMLEither of
+    Left er -> error ("Writing annotation fragment failed! " ++ show u ++ " : " ++ show i ++ " : " ++ show er)
+    Right finalHTML -> do finalHTML' <- addImgDimensions $ applyImageInversionHTML md finalHTML -- try to add image height=/width= attributes to `<img>` elements for faster rendering for annotations
+                          writeUpdatedFile "annotation" filepath' finalHTML'
+                          -- Hakyll may already have taken its file listing.
+                          writeUpdatedFile "annotation" ("./_site/"++filepath') finalHTML'
 
 -- walk each page, extract the links, and create annotations as necessary for new links
 createAnnotations :: Metadata -> Pandoc -> IO ()
