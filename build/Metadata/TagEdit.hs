@@ -23,8 +23,8 @@ import System.Posix.Files (FileStatus, deviceID, fileID, fileSize, getFileStatus
 import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
 import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, pack, replace, splitOn, take, uncons, unwords, words, Text)
 
-import GTX (GTXTransaction, runGTXTransaction, parseGTXWith, readGTXIn, writeGTXIn)
-import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename, owners)
+import GTX (GTXTransaction, runGTXTransaction, parseGTXWith, snapshotIn, snapshotRows, writeGTXIn)
+import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename)
 import qualified Data.Set as S (fromList, notMember)
 import Metadata.Author (authorsCanonicalize)
 import Metadata.URLCruft (deduplicateURL)
@@ -107,7 +107,7 @@ storePath owner = "metadata" </> filename owner
 
 readDatabases :: GTXTransaction Databases
 readDatabases = do
-    files <- traverse (fmap Clean . readGTXIn . storePath) owners
+    files <- fmap Clean . snapshotRows <$> snapshotIn
     pure (Databases files [] M.empty)
 
 -- Decide promotions only after the last edit to each automatic record.

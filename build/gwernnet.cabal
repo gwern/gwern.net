@@ -290,6 +290,14 @@ test-suite metadata-edit-tests
   hs-source-dirs: test
   build-depends: gwernnet
 
+test-suite gtx-snapshot-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: GTXSnapshotTest.hs
+  hs-source-dirs: test
+  ghc-options: -threaded
+  build-depends: gwernnet
+
 test-suite gtx-shorthand-tests
   import: gwern-common
   type: exitcode-stdio-1.0

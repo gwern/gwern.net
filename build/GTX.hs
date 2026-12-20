@@ -101,7 +101,8 @@ One alternative I didn’t explore too thoroughly was the idea of writing each a
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 module GTX
-  ( readGTX, readGTXFast, readGTXSlow, metadataChunkSize, parChunksDeep
+  ( GTXSnapshot, readSnapshot, snapshotIn, snapshotRows, snapshotSlow
+  , readGTX, readGTXFast, readGTXSlow, metadataChunkSize, parChunksDeep
   , validateGTXPaths, fixDate, parseGTX, parseGTXWith, parseGTXWithSource, parseGTXForReview, tupleize, untupleize
   , gtxOneLine, gtxAbstract, doiOrIDorKV
   , writeGTX, rewriteLinkMetadata, appendLinkMetadata
@@ -125,8 +126,9 @@ import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
 import qualified Data.Text    as T (any, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
-import System.FilePath (equalFilePath, takeDirectory)
-import Metadata.GTXLock (withGTXLock)
+import System.FilePath (equalFilePath, takeDirectory, (</>))
+import Metadata.GTXLock (withGTXLock, withGTXReadLock)
+import Metadata.Stores (Stores, owners, filename, enumerate)
 
 import Text.Show.Pretty (ppShow)
 import System.GlobalLock as GL (lock) -- global-lock
@@ -175,18 +177,45 @@ parChunksDeep chunkSize = concat . sparkAll . chunksOfCount chunkSize
                           in c' `par` (cs' `pseq` (c' : cs'))
 
 readGTXSlow :: FilePath -> IO MetadataList
-readGTXSlow path = do C.cd
-                      allTags <- listTagsAll
-                      let allTagsSet = S.fromList allTags
-                      -- The per-entry cleanup is pure, independent & ~20× the cost of parsing, so evaluate it in parallel chunks
-                      -- (a no-op unless the executable is linked `-threaded` & run with `+RTS -N`). NOTE: this forces every field
-                      -- now, so an `error` in any entry's cleanup fires at read time rather than when (if ever) the field is used.
-                      raw <- readGTX path
-                      validateGTXPaths path raw
-                      let results = parChunksDeep metadataChunkSize $ map (postprocessing allTagsSet allTags) raw
-                      results' <- mapM fixDate results
-                      validateGTXPaths path results'
-                      return results'
+readGTXSlow path = do
+  C.cd
+  allTags <- listTagsAll
+  readGTX path >>= postprocessGTX allTags path
+
+-- Read the strict buffers under a single directory lock. A promotion updates
+-- half, then auto. A reader spanning that interval could lose the whole row.
+newtype GTXSnapshot = Snapshot (Stores B.ByteString)
+
+capture :: FilePath -> IO GTXSnapshot
+capture dir = Snapshot <$> traverse (B.readFile . (dir </>) . filename) owners
+
+readSnapshot :: FilePath -> IO GTXSnapshot
+readSnapshot dir = withGTXReadLock dir (capture dir)
+
+-- A second flock on another descriptor can block on our own writer lock.
+snapshotIn :: GTXTransaction GTXSnapshot
+snapshotIn = GTXTransaction (ask >>= liftIO . capture)
+
+snapshotRows :: GTXSnapshot -> Stores MetadataList
+snapshotRows (Snapshot files) = fmap (parseGTXBytes authorsCanonicalize) files
+
+snapshotSlow :: GTXSnapshot -> IO (Stores MetadataList)
+snapshotSlow snapshot = do
+  allTags <- listTagsAll
+  traverse (\(owner,rows) -> postprocessGTX allTags ("metadata" </> filename owner) rows)
+           (enumerate (snapshotRows snapshot))
+
+postprocessGTX :: [T.Text] -> FilePath -> MetadataList -> IO MetadataList
+postprocessGTX allTags path raw = do
+  let allTagsSet = S.fromList allTags
+  -- The per-entry cleanup is pure, independent & ~20× the cost of parsing, so evaluate it in parallel chunks
+  -- (a no-op unless the executable is linked `-threaded` & run with `+RTS -N`). NOTE: this forces every field
+  -- now, so an `error` in any entry's cleanup fires at read time rather than when (if ever) the field is used.
+  validateGTXPaths path raw
+  let results = parChunksDeep metadataChunkSize $ map (postprocessing allTagsSet allTags) raw
+  results' <- mapM fixDate results
+  validateGTXPaths path results'
+  return results'
      where postprocessing :: S.Set T.Text -> [T.Text] -> ((Path, MetadataItem) -> (Path, MetadataItem))
            postprocessing allTagsSet' allTags' (u, (t, a, d, dc, kvs, ts, s)) =
                 (T.replace "⁄" "/" u,

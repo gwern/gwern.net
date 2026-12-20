@@ -69,11 +69,12 @@ import Annotation.Gwernnet (gwern)
 import Annotation.PDF (isPDFSoftwareAuthor)
 import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
-import GTX (GTXTransaction, runGTXTransaction, readGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
+import Metadata.Stores (Stores)
+import GTX (readSnapshot, snapshotRows, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
 import Metadata.Author (authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
-import qualified Config.Misc as CM (cd, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear)
+import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear)
 import qualified Config.Metadata.Author as CA (authorLinkDB, authorWhitelist)
 import qualified Config.LinkMetadata as C (badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
 import Boundary (fileT, doesFileExistT, unEscapeT)
@@ -272,23 +273,18 @@ updateGwernEntry x@(path,(title,author,date,dc,kvs,tags,_)) = if False then retu
 -- read the annotation base (no checks, >8× faster)
 readLinkMetadata :: IO Metadata
 readLinkMetadata = do
-             me   <- readGTXFast "metadata/me.gtx"
-             full <- readGTXFast "metadata/full.gtx"  -- for hand created definitions, to be saved; since it's handwritten and we need line errors, we use GTX:
-             half <- readGTXFast "metadata/half.gtx" -- tagged but not handwritten/cleaned-up
-             auto <- readGTXFast "metadata/auto.gtx"    -- auto-generated cached definitions; can be deleted if gone stale
-             -- merge the hand-written & auto-generated link annotations, and return:
-             let final = M.union (M.fromList me) $ M.union (M.fromList full) $ M.union (M.fromList half) (M.fromList auto) -- left-biased, so 'me overrides ''full' overrides 'half' overrides 'auto'
-             return final
+  local <- doesFileExist "metadata/me.gtx"
+  let dir = if local then "metadata" else CM.root ++ "metadata"
+  mergeStores . snapshotRows <$> readSnapshot dir
 
 readLinkMetadataSlow :: IO Metadata
 readLinkMetadataSlow = do
-             me   <- readGTXSlow "metadata/me.gtx"
-             full <- readGTXSlow "metadata/full.gtx"  -- for hand created definitions, to be saved; since it's handwritten and we need line errors, we use GTX:
-             half <- readGTXSlow "metadata/half.gtx" -- tagged but not handwritten/cleaned-up
-             auto <- readGTXSlow "metadata/auto.gtx"    -- auto-generated cached definitions; can be deleted if gone stale
-             -- merge the hand-written & auto-generated link annotations, and return:
-             let final = M.union (M.fromList me) $ M.union (M.fromList full) $ M.union (M.fromList half) (M.fromList auto) -- left-biased, so 'me' overrides 'full' overrides 'half' overrides 'auto'
-             return final
+  CM.cd
+  mergeStores <$> (readSnapshot "metadata" >>= snapshotSlow)
+
+-- Preserve the left-biased store precedence and last row within each store.
+mergeStores :: Stores MetadataList -> Metadata
+mergeStores = foldr (M.union . M.fromList) M.empty
 
 -- read the annotation database, and do extensive semantic & syntactic checks for errors/duplicates:
 -- TODO: split out into 3 functions at different levels of intensity: 1 full, 1 half, 1 auto and the composition; many of these functions would be better off in Metadata.Format or somewhere
