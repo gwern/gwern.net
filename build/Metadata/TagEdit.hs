@@ -81,8 +81,12 @@ planTagEdits links tags = Right [(link, tag) | link <- links, tag <- tags]
 -- Only edited stores need the final comparison, including a batch which
 -- adds and then removes a tag. Keep the original through successive edits.
 data Tracked a = Clean a | Edited a a
+-- Only a unique automatic row can be moved. Curated duplicates are
+-- intentionally edited in place together and never become candidates.
+newtype PromotionCandidate = UniqueAuto Path deriving (Eq, Ord)
+
 data Databases = Databases { stores :: Stores (Tracked MetadataList)
-                           , promotions :: [Path]
+                           , promotions :: [PromotionCandidate]
                            , storedKeys :: M.Map Path Path }
 
 current :: Tracked a -> a
@@ -112,7 +116,7 @@ promote :: Databases -> Stores (Tracked MetadataList)
 promote db = case at Auto files of
     Clean _ -> files
     Edited old new ->
-      let moved = [(p,item) | p <- nubOrd (reverse (promotions db)), Just item <- [lookup p new],
+      let moved = [(p,item) | UniqueAuto p <- nubOrd (reverse (promotions db)), Just item <- [lookup p new],
                              Just item /= lookup p old]
           keys = S.fromList (map fst moved)
       in if null moved then files else
@@ -272,9 +276,16 @@ resolveKey db link tag = do
 editKnown :: Databases -> TagEdit -> Path -> Maybe Databases
 editKnown db t i = case [owner | (owner,file) <- toList (enumerate (stores db)), any ((== i) . fst) (current file)] of
   [] -> Nothing
-  owner:_ | not (changesTag i (current (at owner (stores db))) t) -> Just db
-          | otherwise -> Just db { stores = update owner (change (\rows -> changeTag i rows t)) (stores db)
-                                 , promotions = if owner == Auto then i : promotions db else promotions db }
+  owner:_ | not (changesTag i (rows owner) t) -> Just db
+  Auto:_ -> case filter ((== i) . fst) (rows Auto) of
+              [_] -> edited Auto (UniqueAuto i : promotions db)
+              _ -> error $ "changeTag: ambiguous auto.gtx promotion for " ++ show i ++
+                           ". Resolve duplicate records before editing."
+  owner:_ -> edited owner (promotions db)
+  where
+    rows owner = current (at owner (stores db))
+    edited owner pending = Just db { stores = update owner (change (\xs -> changeTag i xs t)) (stores db)
+                                   , promotions = pending }
 
 -- Use the actual stored key once. Even a permanent failure leaves a
 -- taggable row. A missing row is an error, as retrying could duplicate it.

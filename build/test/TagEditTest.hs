@@ -257,4 +257,18 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   equal "me wins over half" duplicate =<< TIO.readFile half
   run noScrape [("/half", "b")]
   equal "duplicates use normal edits" (record "/half" ["z","b"] <> record "/half" ["a","b"] <> record "/me" ["a"]) =<< TIO.readFile half
+  -- Reject before publishing any earlier edit in the same transaction.
+  let firstRow = record "/duplicate" ["x"]
+      secondRow = record "/duplicate" ["y"]
+      rejectDuplicate rawAuto = do
+        TIO.writeFile "metadata/auto.gtx" rawAuto
+        originalFiles <- mapM TIO.readFile files
+        result <- try $ run noScrape [("/me","new"), ("/duplicate","x"), ("/duplicate","z")]
+        case result of
+          Left err | isInfixOf "ambiguous auto.gtx" (show (err :: ErrorCall)) -> pure ()
+          _ -> fail "expected ambiguous promotion"
+        equal "no files changed on conflict" originalFiles =<< mapM TIO.readFile files
+  mapM_ rejectDuplicate [firstRow <> secondRow, secondRow <> firstRow, firstRow <> firstRow]
+  run noScrape [("/duplicate","x")]
+  equal "duplicate no-op" (firstRow <> firstRow) =<< TIO.readFile "metadata/auto.gtx"
   equal "curated links never scraped" [] =<< readIORef calls1
