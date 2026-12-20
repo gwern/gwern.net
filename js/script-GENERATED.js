@@ -497,9 +497,10 @@ Images = {
         if (imageSrcURL.hostname != location.hostname)
             return null;
 
+        //  `pathname` is already percent-encoded (eg. non-ASCII), so decode it first.
         return URLFromString(  Images.thumbnailBasePath
                              + size + "px/"
-                             + fixedEncodeURIComponent(fixedEncodeURIComponent(imageSrcURL.pathname)));
+                             + fixedEncodeURIComponent(fixedEncodeURIComponent(decodeURIComponent(imageSrcURL.pathname))));
     },
 
     thumbnailURLForImage: (image, size = Images.thumbnailDefaultSize) => {

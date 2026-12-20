@@ -33,7 +33,7 @@ DEPENDENCIES=(
   bc cabal flock curl shuf dos2unix du elinks exiftool fdupes ffmpeg file find firefox
   ghc ghci runghc hlint gifsicle git identify inotifywait jpegtran jq libreoffice
   linkchecker locate mogrify ocrmypdf pandoc parallel pdftk pdftotext img2pdf php ping
-  nginx openssl optipng rm rsync sed tidy urlencode x-www-browser xargs xmllint
+  nginx openssl optipng perl rm rsync sed tidy urlencode x-www-browser xargs xmllint
   anchor-checker.php chromium node pngnq docker
   should_image_have_outline.php mp3val wget python3
   ffprobe mid3v2 mkvpropedit mkvextract # `media-metadata.py`: audio/video title/author/date tags, read back by Annotation.Video
@@ -554,16 +554,25 @@ else
     # They live at /metadata/thumbnail/256px/urlencoded($IMAGE_URL):
     # eg. '/doc/ai/nn/gan/stylegan/anime/2021-01-19-gwern-stylegan2ext-danbooru2019-3x10montage-3.png' → '/metadata/thumbnail/256px/%2Fdoc%2Fai%2Fnn%2Fgan%2Fstylegan%2Fanime%2F2021-01-19-gwern-stylegan2ext-danbooru2019-3x10montage-3.png' (and must be requested double-URL-encoded).
     # Because we guarantee they will exist, we do not bother with inlining the thumbnail path into <img>/<figure> (whether by rewriting the href, adding a data-attribute, using a poster/responsive attribute, etc); the frontend JS can simply assume that one exists and try to fetch it when it needs a small version of an image, and fall back.
+    # NOTE: GridSite's `urlencode` is not 8-bit-safe: it turns *every* non-ASCII byte into '%FF'. So we percent-encode bytes ourselves.
+    # `urlencodeLines [KEEP]`: encode each line of stdin, leaving any characters in KEEP (eg. '/') unescaped.
+    urlencodeLines() { KEEP="${1:-}" perl -pe 's{([^A-Za-z0-9._~\n-])}{index($ENV{KEEP}, $1) >= 0 ? $1 : sprintf("%%%02X", ord $1)}ge'; }
+    export -f urlencodeLines
     generate_thumbnail() {
         local -r image="$1"
         local -r relative_path="${image#./}"
         local encoded_path
-        encoded_path="$(urlencode "/$relative_path")"
+        encoded_path="$(urlencodeLines <<< "/$relative_path")"
+        # filesystems cap filenames at 255 bytes, and each CJK character costs 9 once escaped. (Video posters are not popup thumbnails, so skip those quietly.)
+        if [ "${#encoded_path}" -gt 255 ]; then
+            [[ "$relative_path" == *-poster?(-large).jpg ]] || red "Cannot thumbnail (escaped filename is ${#encoded_path} > 255 bytes; rename it?): $relative_path"
+            return 0
+        fi
         local thumbnail_path="metadata/thumbnail/256px/${encoded_path}"
         if [ ! -f "$thumbnail_path" ]; then
             mkdir -p "$(dirname "$thumbnail_path")"
-            convert "$image" -resize 256x "$thumbnail_path" # set width to 256px but height may vary
-            echo "Generated 256px-wide thumbnail: $thumbnail_path for: $relative_path"
+            convert "$image" -resize 256x "$thumbnail_path" && # set width to 256px but height may vary
+                echo "Generated 256px-wide thumbnail: $thumbnail_path for: $relative_path"
         fi
     }
     export -f generate_thumbnail
@@ -612,12 +621,12 @@ else
     (echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
      ## very static files which rarely change: PDFs, images, site infrastructure:
      find -L _site/doc/ _site/static/ -not -name "*.md" -type f | gfv -e 'doc/www/' -e 'metadata/' -e '.git' -e '404' -e '/static/template/default.html' -e 'lorem' -e 'private/' | gev -e 'static/.*\..*\.html$' -e 'doc/.*\..*\.html$' -e '.hi$' -e '.o$' | \
-         xargs urlencode -m | sed -e 's/%20/\n/g' | \
+         urlencodeLines '/' | \
          sed -e 's/_site\/\(.*\)/\<url\>\<loc\>https:\/\/gwern\.net\/\1<\/loc><changefreq>never<\/changefreq><\/url>/';
      ## Everything else changes once in a while:
      find -L _site/ -not -name "*.md" -type f | gfv -e 'static/' -e 'doc/' -e 'fulltext' -e 'lorem' -e 'metadata/' -e '.md.html' -e 'private/' | \
          gev -e '/.*/index' -e '.md$' | \
-         xargs urlencode -m | sed -e 's/%20/\n/g' | \
+         urlencodeLines '/' | \
          sed -e 's/_site\/\(.*\)/\<url\>\<loc\>https:\/\/gwern\.net\/\1<\/loc><changefreq>monthly<\/changefreq><\/url>/';
      echo "</urlset>";) >> ./_site/sitemap.xml
 
@@ -995,6 +1004,15 @@ cleanClasses () {
 
     λ(){ VISIBLE_N=$(cat ./_site/sitemap.xml | wc --lines); [ "$VISIBLE_N" -le 20000 ] && echo "$VISIBLE_N" && exit 6; }
     wrap λ "Sanity-check number-of-public-site-files in sitemap.xml failed"
+
+    λ(){ gf '%FF' ./_site/sitemap.xml | head; }
+    wrap λ "Mangled non-ASCII URLs in sitemap.xml (byte-unsafe URL-encoder?)"
+
+    ## the frontend assumes every local image has a thumbnail (names too long to exist were already reported by `generate_thumbnail`):
+    λ(){ LC_ALL=C comm -23 <(find ./doc/ ./static/ -type f \( -iname "*.jpg" -o -iname "*.png" \) | gfv -e '/doc/www/' -e '/doc/rotten.com/' | \
+                        sed -e 's/^\.//' | urlencodeLines | awk 'length($0) <= 255' | LC_ALL=C sort) \
+                  <(find ./metadata/thumbnail/256px/ -type f -size +0 -printf '%f\n' | LC_ALL=C sort); }
+    wrap λ "Images without a 256px thumbnail at the name the frontend requests"
 
     λ(){ COMPILED_N="$(find -L ./_site/ -type f | wc --lines)"
          [ "$COMPILED_N" -le 115000 ] && echo "File count: $COMPILED_N" && exit 7;
