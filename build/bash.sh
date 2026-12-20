@@ -179,55 +179,60 @@ pdf () {
 # delete the first page of the PDF. This is useful to remove the spam in PDFs from JSTOR and many other academic publishers. (Some of them do 2 or even 3 spam pages, but you can just run `pdf-cut` repeatedly quickly with <Up> arrow in bash, of course.)
 alias pdfcut="pdf-cut"
 alias pdfcut-last="pdf-cut-last"
-pdf-cut () { local PDF ORIGINAL TARGET; for PDF in "$@"; do
-                ORIGINAL=$(path2File "$PDF")
-                TARGET=$(mktemp /tmp/XXXXXX.pdf);
-                pdftk "$ORIGINAL" cat 2-end  output "$TARGET" &&
-                    # pdftk by default erases all metadata, so we need to copy it all to the new PDF:
-                    exiftool -TagsFromFile "$ORIGINAL" -- "$TARGET" &&
-                    mv -- "$TARGET" "$ORIGINAL" || rm -- "$TARGET";
-                (crossref "$ORIGINAL" &);
-          done
-          }
-# delete the last page of the PDF, similar to `pdf-cut`:
-pdf-cut-last () {
-    local ORIGINAL TARGET PAGES
-    if (( $# != 1 )); then
-        red "Usage: pdf-cut-last <pdf-file>" >&2
-        return 1
+# Give pdftk its page ranges as separate arguments. Keep the replacement
+# beside the input so the last operation is a rename on the same filesystem.
+_pdf_reorder () {
+    local original=$1 target rc
+    shift
+    target=$(mktemp --tmpdir="$(dirname -- "$original")" .pdf-cut-XXXXXX.pdf) || return 1
+    if pdftk "$original" cat "$@" output "$target" &&
+       [[ -s $target ]] &&
+       exiftool -overwrite_original -TagsFromFile "$original" -- "$target" &&
+       chmod --reference="$original" -- "$target" &&
+       mv -T -- "$target" "$original"; then
+        (crossref "$original" &)
+    else
+        rc=$?
+        rm -f -- "$target"
+        red "Could not rewrite PDF: $original" >&2
+        return "$rc"
     fi
-
-    ORIGINAL=$(path2File "$1")
-    TARGET=$(mktemp /tmp/XXXXXX.pdf)
-
-    # Get the total number of pages
-    PAGES=$(pdftk "$ORIGINAL" dump_data | grep NumberOfPages | awk '{print $2}')
-
-    # If the PDF has only one page, we can't remove the last page
-    if [ "$PAGES" -eq 1 ]; then
-        red "Error: The PDF has only one page. Cannot remove the last page." >&2
-        return 1
-    fi
-
-    # Remove the last page
-    pdftk "$ORIGINAL" cat 1-r2 output "$TARGET" &&
-    # Copy metadata to the new PDF
-    exiftool -TagsFromFile "$ORIGINAL" -- "$TARGET" &&
-    mv -- "$TARGET" "$ORIGINAL" || rm -- "$TARGET"
-
-    (crossref "$ORIGINAL" &)
 }
-# sometimes we want to keep the first/cover page, but still don't want to actually make it the *first* page (or work around this with the `#page=2` trick; so we can just rotate it to the end rather than deleting it entirely.
+
+pdf-cut () {
+    local pdf original rc=0
+    (( $# )) || { red "Usage: pdf-cut <pdf-file> ..." >&2; return 1; }
+    for pdf in "$@"; do
+        if original=$(path2File "$pdf") && [[ -n $original ]]; then
+            _pdf_reorder "$original" 2-end || rc=$?
+        else
+            rc=1
+        fi
+    done
+    return "$rc"
+}
+
+pdf-cut-last () {
+    local original info pages
+    (( $# == 1 )) || { red "Usage: pdf-cut-last <pdf-file>" >&2; return 1; }
+    original=$(path2File "$1") || return 1
+    info=$(pdftk "$original" dump_data) || return 1
+    pages=$(awk '$1 == "NumberOfPages:" {print $2}' <<< "$info") || return 1
+    if [[ ! $pages =~ ^[1-9][0-9]*$ || $pages == 1 ]]; then
+        red "Cannot remove the last page without at least two pages: $original" >&2
+        return 1
+    fi
+    _pdf_reorder "$original" 1-r2
+}
+
+# Keep the cover, but move it to the end.
 alias pdfcut-append="pdf-cut-append"
-pdf-cut-append () { local ORIGINAL TARGET; if (( $# != 1 )); then red "Wrong number of arguments arguments; 'pdf-cut-append' moves the first page to the end. To delete the first page, use 'pdf-cut'." >&2 && return 1; fi
-            ORIGINAL=$(path2File "$@")
-            TARGET=$(mktemp /tmp/XXXXXX.pdf);
-            pdftk "$ORIGINAL" cat 2-end 1  output "$TARGET" &&
-            # pdftk by default erases all metadata, so we need to copy it all to the new PDF:
-                exiftool -TagsFromFile "$ORIGINAL" -- "$TARGET" &&
-            mv -- "$TARGET" "$ORIGINAL" || rm -- "$TARGET";
-          (crossref "$ORIGINAL" &);
-          }
+pdf-cut-append () {
+    local original
+    (( $# == 1 )) || { red "Usage: pdf-cut-append <pdf-file>" >&2; return 1; }
+    original=$(path2File "$1") || return 1
+    _pdf_reorder "$original" 2-end 1
+}
 
 # concatenate a set of PDFs, and preserve the metadata of the first PDF; this is useful for combining a paper with its supplement or other related documents, while not erasing the metadata the way naive `pdftk` concatenation would:
 # This accepts Docx files as well due to their frequency in supplemental files, so `pdf-append foo.pdf supplement-1.doc supplement-2.pdf` is allowed (Docx is converted to PDF by `doc2pdf`).
