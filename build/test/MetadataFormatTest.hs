@@ -2,9 +2,9 @@
 module Main where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
-import Cycle (testInfixRewriteLoops)
+import Cycle (cycleExists, findCycles, testCycleDetection, testInfixRewriteLoops)
 import Control.Monad (forM_, replicateM, unless)
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, permutations)
 import Data.Maybe (isJust)
 import qualified Data.Text as T (all, takeEnd, any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
@@ -28,6 +28,14 @@ import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
 
 main :: IO ()
 main = do
+  check "configured cycle fixtures" (null testCycleDetection)
+  let cycleEdges = [(1::Int,2),(2,1)]
+  forM_ (permutations ((1,3):cycleEdges)) $ \edges -> do
+    check "a second outgoing edge cannot hide a cycle" (cycleExists edges)
+    check "only the cycle edges are reported" (findCycles edges == cycleEdges)
+  check "repetition is not a cycle" (not (cycleExists [(1::Int,2),(1,2),(1,3),(2,3)]))
+  check "duplicate edges, self-loop and a bridge between components" $
+    findCycles (cycleEdges ++ [(1,2),(2,3),(3,3),(3,3)]) == cycleEdges ++ [(3,3)]
   -- Test.testAll consumes exactly the list length. A lazy result field used
   -- to make a failing rewrite appear among the successfully tested rules.
   let count step = length (testInfixRewriteLoops [(False, True)] step)

@@ -1,7 +1,10 @@
 -- Detect cycles in graphs (such as lists of rewrite rules)
-module Cycle where
+module Cycle (testInfixRewriteLoops, assertCycleLess, isCycleLess, cycleExists,
+              findCycles, testCycleExists, testCycleDetection) where
 
-import Data.Graph (flattenSCC, stronglyConnComp)
+import Data.Graph (SCC(CyclicSCC), stronglyConnComp)
+import qualified Data.Map.Strict as M
+import qualified Data.Set as S
 
 import qualified Config.Misc as C (cycleTestCases)
 import Utils (fixedPoint)
@@ -27,31 +30,29 @@ isCycleLess :: (Eq a, Ord a, Show a) => [(a,a)] -> [(a,a)]
 isCycleLess xs = if not (cycleExists xs) then xs else
   error ("Error: Association list of rewrite-rules has cycles! Errors related to:" ++ show (findCycles xs))
 
-cycleExists :: Ord a => [(a, a)] -> Bool
-cycleExists tuples = any (uncurry (==)) tuples ||
-    -- There's a cycle if one of the strongly connected components has more than one node
-    any ((> 1) . length . flattenSCC)
-       -- Generate strongly connected components from edges
-       (stronglyConnComp $
-        -- Create edges by converting a tuple (a, b) to (a, b, [b]) to reflect a -> b
-        map (\(a, b) -> (a, a, [b])) tuples)
+-- stronglyConnComp requires one vertex per key. Collect all outgoing
+-- rewrites before building vertices, including duplicate source keys.
+newtype RewriteGraph a = RewriteGraph (M.Map a (S.Set a))
 
--- *Which* rewrite rules are responsible for an infinite loop?
--- Here's one way to find bad nodes easily (albeit inefficiently):
--- start with the list of rewrites and two empty temporary lists;
--- from the rewrite list, take & incrementally add rules to the first list if they do not create a cycle in the first list;
--- if they do, add them to the second list instead (otherwise ignoring the second list);
--- when all rules are used up, return the second list. Those are the bad rules.
--- NOTE: the incremental search is quadratic (1 strongly-connected-components pass per rule: ~4 minutes for the ~10,000 Wikipedia
--- redirects), so first check the whole list once: if it has no cycle, no prefix of it has one either, and the answer is `[]`.
-findCycles :: Ord a => [(a, a)] -> [(a, a)]
-findCycles xs
-  | not (cycleExists xs) = []
-  | otherwise            = snd $ foldl f ([], []) xs
-  where
-    f (good, bad) rule
-      | cycleExists (rule : good) = (good, rule : bad)
-      | otherwise = (rule : good, bad)
+rewriteGraph :: Ord a => [(a,a)] -> RewriteGraph a
+rewriteGraph edges = RewriteGraph $ M.fromListWith S.union [(x,S.singleton y) | (x,y) <- edges]
+
+cyclicComponents :: Ord a => RewriteGraph a -> [[a]]
+cyclicComponents (RewriteGraph graph) =
+  [nodes | CyclicSCC nodes <- stronglyConnComp [(x,x,S.toList ys) | (x,ys) <- M.toList graph]]
+
+cycleExists :: Ord a => [(a,a)] -> Bool
+cycleExists = not . null . cyclicComponents . rewriteGraph
+
+-- An edge is on a cycle exactly when its endpoints share a cyclic
+-- component. Return every such rule once, in stable order.
+findCycles :: Ord a => [(a,a)] -> [(a,a)]
+findCycles edges =
+  let graph@(RewriteGraph adjacency) = rewriteGraph edges
+      members = M.fromList [(x,group) | nodes <- cyclicComponents graph,
+                                        let group = S.fromList nodes, x <- nodes]
+  in [(x,y) | (x,ys) <- M.toList adjacency, Just group <- [M.lookup x members],
+              y <- S.toList (S.intersection ys group)]
 
 -- `cycleExists` testsuite:
 testCycleExists :: [([(Int,Int)], Bool)] -> [[(Int,Int)]]
