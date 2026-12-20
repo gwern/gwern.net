@@ -12,13 +12,13 @@ import Text.Pandoc.Walk (walk)
 import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
 import Data.List (find, isSuffixOf, sort)
-import Data.Maybe (catMaybes, fromMaybe, listToMaybe, mapMaybe)
+import Data.Maybe (catMaybes, fromMaybe, mapMaybe)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.FilePath (normalise, (</>))
 import System.Environment (getArgs)
-import System.Exit (die, exitFailure)
+import System.Exit (die)
 import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, stderr)
 import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
 import Control.Exception (bracket)
@@ -31,7 +31,7 @@ import qualified Control.Monad.Parallel as Par (mapM)
 -- import Columns as C (listLength)
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
 import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute)
-import LinkBacklink (FragmentKind(Backlink), fragmentFiles, mergeBacklinkRows, getBackLink, readBacklinksDB, writeBacklinksDB)
+import LinkBacklink (Backlinks, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, getBackLink, readBacklinksDB, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
 import Utils (escapeBareAmpersands, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
@@ -62,50 +62,29 @@ pendingTargets = cacheFile $ stateDir </> "pending-targets"
 protectedFragments :: CacheFile (S.Set FilePath)
 protectedFragments = cacheFile $ stateDir </> "protected-fragments"
 
+data Mode = Incremental | Full | Check deriving Eq
+
 main :: IO ()
 main = do
   args <- getArgs
-  full <- case args of
-    [] -> pure False
-    ["--full"] -> pure True
-    _ -> die "usage: generateBacklinks [--full] < source-filenames"
+  mode <- case args of
+    [] -> pure Incremental
+    ["--full"] -> pure Full
+    ["--check"] -> pure Check
+    _ -> die "usage: generateBacklinks [--full|--check] < source-filenames"
   C.cd
-  createDirectoryIfMissing True stateDir
-  -- The OS releases the lock on exit. Keep the file so writers lock the same inode.
-  bracket (openFile (stateDir </> "lock") AppendMode >>= handleToFd) closeFd $ \fd -> do
-    waitToSetLock fd (WriteLock, AbsoluteSeek, 0, 0)
-    generate full
+  let lock = stateDir </> "lock"
+  exists <- doesFileExist lock
+  if mode == Check && not exists then generate mode else do
+    createDirectoryIfMissing True stateDir
+    -- Keep the file so concurrent writers lock the same inode.
+    bracket (openFile lock AppendMode >>= handleToFd) closeFd $ \fd -> do
+      waitToSetLock fd (WriteLock, AbsoluteSeek, 0, 0)
+      generate mode
 
--- A DB key (including a pending retirement) must be a nonempty base URL.
-invalidBase :: T.Text -> Bool
-invalidBase key = T.null key || "#" `T.isInfixOf` key
-
--- Report the first bad group per key, including targets with no callers.
--- The source lookup is only needed on failure, after grouping has lost filenames.
-backlinkProblem :: (T.Text -> T.Text -> T.Text) -> T.Text -> [(T.Text, [T.Text])] -> Maybe T.Text
-backlinkProblem source key = check
-  where
-    check []
-      | invalidBase key = Just ("invalid base key=" <> tshow key)
-      | otherwise = Nothing
-    check ((target, callers):rest)
-      | T.null target = bad "empty target"
-      | T.null base = bad "fragment-only target"
-      | invalidBase key = bad "invalid base"
-      | key /= base = bad "target does not match key"
-      | Just caller <- find (T.null . truncateAnchors) callers = problem "caller has no base URL" caller
-      | otherwise = check rest
-      where
-        base = truncateAnchors target
-        bad reason = problem reason (fromMaybe "" (listToMaybe callers))
-        problem reason caller = Just (reason <> " key=" <> tshow key <> " target=" <> tshow target <>
-                                      " caller=" <> tshow caller <> source target caller)
-
-invalidBacklink :: T.Text -> IO ()
-invalidBacklink message = TIO.hPutStrLn stderr ("generateBacklinks: " <> message) >> exitFailure
-
-generate :: Bool -> IO ()
-generate full = do
+generate :: Mode -> IO ()
+generate mode = do
+  let full = mode == Full
   old <- readBacklinksDB
   pending <- doesFileExist (cachePath pendingTargets)
   interrupted <- if pending then requireCache pendingTargets else pure S.empty
@@ -114,11 +93,16 @@ generate full = do
   let badOld = M.mapMaybeWithKey (backlinkProblem (\_ _ -> "")) old
       badPending = S.filter invalidBase interrupted
       untrusted = S.union (M.keysSet badOld) badPending
-      storedProblem message
-        | full = TIO.hPutStrLn stderr ("generateBacklinks: warning: " <> message <> " (preserving files during --full)")
-        | otherwise = invalidBacklink (message <> ". Rebuild with --full and the complete source list.")
-  forM_ badOld $ \problem -> storedProblem ("metadata/backlinks.hs: " <> problem)
-  forM_ badPending $ \key -> storedProblem (tshow (cachePath pendingTargets) <> ": invalid base key=" <> tshow key)
+      problems = map ("metadata/backlinks.hs: " <>) (M.elems badOld) ++
+                 [tshow (cachePath pendingTargets) <> ": invalid base key=" <> tshow k | k <- S.toList badPending]
+  forM_ problems $ \problem -> TIO.hPutStrLn stderr $
+    if full then "generateBacklinks: warning: " <> problem <> " (preserving files during --full)"
+            else "generateBacklinks: " <> problem
+  unless (full || null problems) $ die "Rebuild with --full and the complete source list."
+  unless (mode == Check) $ rebuild full old pending interrupted untrusted
+
+rebuild :: Bool -> Backlinks -> Bool -> S.Set T.Text -> S.Set T.Text -> IO ()
+rebuild full old pending interrupted untrusted = do
   md <- readLinkMetadata
   fs <- fmap (nubOrd . filter sourceFile . map normalise . lines) getContents
   cached <- doesFileExist (cachePath fileCache)
@@ -140,13 +124,12 @@ generate full = do
                         "/" `T.isPrefixOf` path,
                         S.notMember path touched]
       edges = annotations ++ concat (M.elems files) ++ (if exact then [] else legacy)
-      graph = mergeBacklinkRows [(truncateAnchors t, [(t,[c])]) | (t,c) <- edges]
       sourceOf target caller = case find (elem (target,caller) . snd) (M.toList files) of
         Just (file,_) -> " source=" <> tshow file
         Nothing -> ""
-  -- Traverse every group in IO before computing paths or writing any cache or HTML.
-  forM_ (M.toList graph) $ \(key, groups) ->
-    forM_ (backlinkProblem sourceOf key groups) $ \problem -> invalidBacklink ("generated graph: " <> problem)
+  checked <- either (die . T.unpack . ("generateBacklinks: generated graph: " <>)) pure $
+             fromBacklinkEdges sourceOf edges
+  let graph = graphRows checked
   createDirectoryIfMissing True "metadata/annotation/backlink"
   let owners = M.fromListWith S.union [(path, S.singleton key) | key <- M.keys graph, path <- backlinkNames key]
       collisions = M.filter ((> 1) . S.size) owners
@@ -184,7 +167,7 @@ generate full = do
   forM_ (S.toList $ names (S.difference prior newKeys) `S.difference` names newKeys `S.difference` protected) $ \file -> do
     exists <- doesFileExist file
     when exists $ removeFile file
-  writeBacklinksDB graph
+  writeBacklinksDB checked
   when (pending || not (S.null started)) $ removeFile (cachePath pendingTargets)
   where
     sourceFile f = not (anyPrefix f ["/backlink/","#",".#"]) &&

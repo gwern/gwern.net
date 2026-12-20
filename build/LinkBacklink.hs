@@ -17,14 +17,16 @@ is also a convenient way to get a list of all URLs. -}
 
 {-# LANGUAGE OverloadedStrings #-}
 module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
+                    BacklinkGraph, graphRows, fromBacklinkEdges, backlinkProblem, invalidBase,
                     FragmentKind(..), Fragment, fragmentFile, fragmentHref, fragmentFiles, fragmentFor,
                     getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
-import Data.List (sort)
+import Data.List (find, sort)
+import Data.Maybe (listToMaybe, fromMaybe)
 import qualified Data.Map.Strict as M (empty, filter, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
 import Data.Char (isSpace)
-import qualified Data.Text as T (pack, all, count, drop, isInfixOf, splitOn, take, toLower, unpack, takeWhile, words, Text)
+import qualified Data.Text as T (null, pack, all, count, drop, isInfixOf, splitOn, take, toLower, unpack, takeWhile, words, Text)
 import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
 import ShowParser (parseAll, list, pair, string, ppValue, vText, vString, Value(List, Tuple))
 import Data.Text.IO as TIO (readFile, hPutStr)
@@ -37,7 +39,7 @@ import Network.HTTP (urlEncode)
 import Numeric.Natural (Natural)
 import System.Directory (doesFileExist, renameFile, copyPermissions)
 
-import Utils (readMaybeT)
+import Utils (readMaybeT, tshow)
 import LinkMetadataTypes (isPagePath, Path)
 import qualified Config.Misc as C (sectionizeWhiteList, sectionizeMinN, cd)
 
@@ -78,8 +80,48 @@ backlinksText :: Backlinks -> T.Text
 backlinksText bldb = ppValue $ List [ Tuple [vText base, List [Tuple [vText target, List (map vString (sort (map T.unpack callers)))] | (target, callers) <- groups]] -- OK: sort order
                                     | (base, groups) <- M.toAscList bldb ]
 
-writeBacklinksDB :: Backlinks -> IO ()
-writeBacklinksDB bldb = do
+-- A DB key (including a pending retirement) must be a nonempty base URL.
+invalidBase :: T.Text -> Bool
+invalidBase key = T.null key || "#" `T.isInfixOf` key
+
+-- Report the first bad group per key, including targets with no callers.
+-- The source lookup is only needed on failure, after grouping has lost filenames.
+backlinkProblem :: (T.Text -> T.Text -> T.Text) -> T.Text -> [(T.Text, [T.Text])] -> Maybe T.Text
+backlinkProblem source key = check
+  where
+    truncateAnchors = T.takeWhile (/= '#')
+    check []
+      | invalidBase key = Just ("invalid base key=" <> tshow key)
+      | otherwise = Nothing
+    check ((target, callers):rest)
+      | T.null target = bad "empty target"
+      | T.null base = bad "fragment-only target"
+      | invalidBase key = bad "invalid base"
+      | key /= base = bad "target does not match key"
+      | Just caller <- find (T.null . truncateAnchors) callers = problem "caller has no base URL" caller
+      | otherwise = check rest
+      where
+        base = truncateAnchors target
+        bad reason = problem reason (fromMaybe "" (listToMaybe callers))
+        problem reason caller = Just (reason <> " key=" <> tshow key <> " target=" <> tshow target <>
+                                      " caller=" <> tshow caller <> source target caller)
+
+-- Legacy rows may contain conflicting keys. Only a graph derived from
+-- exact edges and checked before publication can replace the database.
+newtype BacklinkGraph = Graph Backlinks
+
+graphRows :: BacklinkGraph -> Backlinks
+graphRows (Graph rows) = rows
+
+fromBacklinkEdges :: (T.Text -> T.Text -> T.Text) -> [(T.Text,T.Text)] -> Either T.Text BacklinkGraph
+fromBacklinkEdges source edges =
+  let rows = mergeBacklinkRows [(T.takeWhile (/= '#') t, [(t,[c])]) | (t,c) <- edges]
+  in case [e | (key,groups) <- M.toList rows, Just e <- [backlinkProblem source key groups]] of
+       e:_ -> Left e
+       [] -> Right (Graph rows)
+
+writeBacklinksDB :: BacklinkGraph -> IO ()
+writeBacklinksDB (Graph bldb) = do
   let path = "metadata/backlinks.hs"
       contents = backlinksText bldb
   exists <- doesFileExist path

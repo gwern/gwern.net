@@ -694,6 +694,7 @@ to `/doc/example.html` and the code icon to `/static/example.html`.
 A root-level `example.html` produces `/example.html`, which has no matching
 icon rule and stops the build. Markdown sources normally produce extensionless URLs.
 
+Run `generateBacklinks --check` to report all invalid stored keys and pending retirements without rebuilding.
 For an existing site, pass the normal **complete** list of Markdown and HTML
 source filenames on stdin to `generateBacklinks --full` once. Subsequent default
 runs replace listed files (including deleted filenames) and read all GTX

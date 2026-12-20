@@ -59,6 +59,8 @@ def test_rewrites():
         backup = wiki / "metadata/changeMetadata-backup-123/half.gtx"
         backup.parent.mkdir()
         backup.write_text("alpha")
+        backlinks = wiki / "metadata/backlinks.hs"
+        backlinks.write_text("alpha")
         database = wiki / "metadata/half.gtx"
         database.write_text("alpha")
         source = wiki / "page.md"
@@ -88,7 +90,7 @@ def test_rewrites():
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             finally:
                 os.close(fd)
-            assert backup.read_text() == "alpha"
+            assert backup.read_text() == backlinks.read_text() == "alpha"
             eventually((home / "started").exists)
             run("beta\tgamma")
             assert source.read_text() == "gamma" and popup.read_text() == "alpha"

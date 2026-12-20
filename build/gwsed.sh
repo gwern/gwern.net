@@ -41,6 +41,8 @@ gwsed_matches() (
         exclude=("${EXCLUDE_SEARCH[@]}")
     fi
 
+    # Rewriting a target without its group key invalidates the generated graph.
+    scope+=( -g '!/metadata/backlinks.hs' )
     # Recovery copies must survive later literal, batch and site-wide edits.
     scope+=( -g '!**/metadata/changeMetadata-backup-*/**' )
 

@@ -138,6 +138,24 @@ class BacklinksTest(unittest.TestCase):
                     ['a.md'], 'metadata/backlinks.hs', reason, f'key="{key}"',
                     f'target="{target}"', f'caller="{caller}"', '--full')
 
+    def test_check_reports_all_bad_keys_without_creating_state(self):
+        def check():
+            return subprocess.run([EXEC, '--check'], env={**os.environ, 'HOME': str(self.home)},
+                                  capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.db.write_text('[("/left",[("/t",["/x"])]),("/right",[("/u",["/y"])])]')
+        before = self.db.read_bytes()
+        result = check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stderr.count('target does not match key'), 2)
+        self.assertEqual(self.db.read_bytes(), before)
+        self.assertFalse((self.root / '.backlinks').exists())
+        (self.root / 'a.md').write_text('[link](/t#anchor)')
+        self.run_build(['a.md'], full=True)
+        rebuilt = self.db.read_bytes()
+        self.assertEqual(check().returncode, 0)
+        self.run_build()
+        self.assertEqual(self.db.read_bytes(), rebuilt)
+
     def test_full_rebuild_recovers_without_retiring_untrusted_keys(self):
         self.db.write_text('[("",[("#local",["/a"])]),("/wrong",[("/t#part",["/a"])]),'
                            '("/old",[("/old",["/b"])])]')
