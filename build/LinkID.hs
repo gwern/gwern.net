@@ -1,9 +1,10 @@
 {-# LANGUAGE OverloadedStrings, ScopedTypeVariables #-}
 
-module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, writeOutID2URLdb, isValidID) where
+module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, ReferenceIndex, ReferenceProblem(..), referenceIndex, referenceShards, writeOutID2URLdb, isValidID) where
 
 import Control.Monad (replicateM)
 import Data.Char (isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isAsciiLower)
+import Data.Either (partitionEithers)
 import Data.List (sortOn, elemIndex, sort)
 import Data.Maybe (fromJust, fromMaybe, mapMaybe)
 import qualified Data.Text as T
@@ -25,9 +26,9 @@ import qualified Data.Aeson.Key as Key (fromText)
 import Image (isImagePath)
 import Metadata.ID (isValidID)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import Utils (uriFragmentT, parseURIReferenceT, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
+import Utils (kvDOI, uriFragmentT, parseURIReferenceT, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
-import qualified Config.LinkID as C (linkIDOverrides, authorCiteNames)
+import qualified Config.LinkID as C (linkIDOverrides, authorCiteNames, referenceMirrors, legacyReferences)
 
 -- Convert a URL/path to a 9-character URL-safe Base64 (the 64-character range [a-zA-Z0-9_-] or "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") ID, using SHA-1.
 -- This ID must start with an underscore, to uniquely identify hash-IDs from manually-written or citation-inferred cites (which themselves must not start with an underscore).
@@ -184,7 +185,7 @@ citeToID = T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . T.m
 getDisambiguatedPairs :: Metadata -> [(Path, T.Text)]
 getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easier to see what URLs are disambiguated from each other
     concatMap processDuplicates $
-    filter (\(_, urls) -> length urls > 1) $
+    filter (\(ident, urls) -> length urls > 1 && mirrorOwner md ident urls == Nothing) $
     M.toList $
     M.fromListWith (++) $
     mapMaybe (\(url, item) ->
@@ -213,15 +214,45 @@ id2URLdb md = map (\(url,ident) -> (ident,url)) $
               sort $ -- URLs are much more compressible than random IDs, so we'll sort by the value (URL) instead of key (ID), to let URLs compress better with each other & save some bytes on the wire
               M.toList $ M.mapWithKey (metadataItem2ID md) md
 
-shardByCharPrefix :: [(T.Text, Path)] -> [(Char, [(T.Text, Path)])]
-shardByCharPrefix xs = [ (alphabet !! i, group) | (i, group) <- assocs arr ]
+newtype ReferenceID = ReferenceID T.Text
+data ReferenceIndex = ReferenceIndex [(Path, T.Text)] [(ReferenceID, Path)]
+data ReferenceProblem = InvalidReference T.Text [Path] | ConflictingOwners T.Text [Path]
+  deriving (Eq, Show)
+
+mirrorOwner :: Metadata -> T.Text -> [Path] -> Maybe Path
+mirrorOwner md ident urls = case
+    [local | (key,local,remote) <- C.referenceMirrors, ident == key,
+             sort urls == sort [local,remote], let d = doi local, not (T.null d), d == doi remote] of
+  [owner] -> Just owner
+  _ -> Nothing
+  where doi u = maybe "" (\(_,_,_,_,kv,_,_) -> T.toCaseFold (kvDOI kv)) (M.lookup u md)
+
+-- Validate both directions before any JSON object can discard a duplicate key.
+referenceIndex :: Metadata -> Either [ReferenceProblem] ReferenceIndex
+referenceIndex md = case partitionEithers (map check (M.toList groups)) of
+  ([], checked) -> Right (ReferenceIndex [(u,i) | (i,u) <- pairs] checked)
+  (problems, _) -> Left problems
+  where
+    pairs = id2URLdb md
+    groups = M.fromListWith (++) [(i,[u]) | (i,u) <- pairs]
+    check (i,urls)
+      | not (isValidID i || all (legacy i) urls) = Left (InvalidReference i urls)
+      | [url] <- urls = accept url
+      | Just owner <- mirrorOwner md i urls = accept owner
+      | otherwise = Left (ConflictingOwners i urls)
+      where accept url = Right (ReferenceID i, url)
+    legacy i u = (i,u) `elem` C.legacyReferences &&
+      maybe False (\(_,_,_,_,kv,_,_) -> lookup "id" kv == Nothing) (M.lookup u md)
+
+referenceShards :: ReferenceIndex -> [(Char, [(T.Text, Path)])]
+referenceShards (ReferenceIndex _ xs)  = [ (alphabet !! i, group) | (i, group) <- assocs arr ]
   where
     alphabet :: String
     alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 
     arr :: Array Int [(T.Text,Path)]
     arr = accumArray (flip (:)) [] (0, 63)
-          [ (index s, (s, p)) | (s, p) <- xs ]
+          [ (index s, (s, p)) | (ReferenceID s, p) <- xs ]
 
     index :: T.Text -> Int
     index s = case T.uncons s of
@@ -238,12 +269,12 @@ tupleList2JSONString xs =
     object [ Key.fromText key .= path | (key, path) <- xs ]
 
 writeOutID2URLdb :: Metadata -> IO ()
-writeOutID2URLdb md = do let dbl = id2URLdb md
-                         let sharded = shardByCharPrefix dbl
-                         let allReversed = sort $ map (\(a,b)->(b,a)) dbl
-                         CM.cd
-                         writeUpdatedFile "id-all" "metadata/annotation/id/all.json" (tupleList2JSONString allReversed)
-                         mapM_ (\(char,shard) -> writeUpdatedFile "id-shard" ("metadata/annotation/id/" ++ [char] ++ ".json") (tupleList2JSONString shard)) sharded
+writeOutID2URLdb md = case referenceIndex md of
+  Left problems -> fail ("Cannot publish reference IDs: " ++ show problems)
+  Right index@(ReferenceIndex byURL _) -> do
+    CM.cd
+    writeUpdatedFile "id-all" "metadata/annotation/id/all.json" (tupleList2JSONString byURL)
+    mapM_ (\(char,shard) -> writeUpdatedFile "id-shard" ("metadata/annotation/id/" ++ [char] ++ ".json") (tupleList2JSONString shard)) (referenceShards index)
 
 -- return the /ref/ URL for a specific annotation somewhere for easier linking (used in `gwa` dumps)
 generateURL :: Metadata -> Path -> MetadataItem -> T.Text

@@ -6,13 +6,18 @@ import Control.Monad (forM_, unless)
 import Data.Either (isLeft)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
-import LinkID (generateID, generateURL, id2URLdb, isValidID)
+import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
+import System.Environment (setEnv)
+import System.IO.Temp (withSystemTempDirectory)
+import qualified Config.LinkID as C
+import LinkID (referenceIndex, referenceShards, writeOutID2URLdb, generateID, generateURL, id2URLdb, isValidID)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error $ "LinkIDBoundaryTest: " ++ label
 
 main :: IO ()
 main = do
+  checkIndex
   let metadata = ("Title", "Gwern", "2020", "", [], ["test"], "Abstract")
       roots = ["/", "https://gwern.net", "https://gwern.net/"]
       fragments = [("/blog/2025/example#section", "gwern-2025-example--section"),
@@ -46,3 +51,41 @@ main = do
   assert "manual homepage ID still takes precedence" $ generateID overridden "/" "" "" == "custom-home"
   empty <- try $ evaluate $ generateID M.empty "" "" ""
   assert "empty input is still rejected" $ isLeft (empty :: Either ErrorCall T.Text)
+
+checkIndex :: IO ()
+checkIndex = do
+  let item kv = ("Paper","First Author","2020","",kv,["test"],"")
+      same kv = M.fromList [(url, item kv) | url <- ["https://example.org/a","https://example.org/b"]]
+      manual = same [("id","duplicate")]
+      ident c = "_" <> T.singleton c <> "1234567"
+      allIDs = "école" : map ident "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+      unique = M.fromList [("/" <> i,item [("id",i)]) | i <- allIDs]
+  assert "generated ID collision" $ isLeft (referenceIndex (same []))
+  assert "manual ID collision" $ isLeft (referenceIndex manual)
+  assert "malformed ID" $ isLeft (referenceIndex (M.singleton "/a" (item [("id","bad/id")])))
+  index <- either (fail . show) pure (referenceIndex unique)
+  let shards = referenceShards index
+  assert "all 64 shards and Unicode fallback" $
+    length shards == 64 && all (\(c,rows) -> lookup (ident c) rows == Just ("/" <> ident c)) shards &&
+    (lookup '-' shards >>= lookup "école") == Just "/école"
+  forM_ C.referenceMirrors $ \(i,local,remote) -> do
+    let mirror d = item [("id",i),("doi",d)]
+        owners = M.fromList [(local,mirror "10.1234/a"),(remote,mirror "10.1234/A")]
+    ok <- either (fail . show) pure (referenceIndex owners)
+    assert "declared mirror keeps local destination" $
+      concatMap snd (referenceShards ok) == [(i,local)]
+    assert "no unrelated owner may join a mirror" $
+      isLeft (referenceIndex (M.insert "/third" (mirror "10.1234/a") owners))
+    assert "different paper at known URL" $
+      isLeft (referenceIndex (M.insert remote (mirror "10.1234/b") owners))
+  withSystemTempDirectory "reference-rejection" $ \home -> do
+    setEnv "HOME" home
+    let wiki = home ++ "/wiki"
+        dir = "metadata/annotation/id/"
+    createDirectoryIfMissing True (wiki ++ "/" ++ dir)
+    withCurrentDirectory wiki $ do
+      let files = [dir ++ "all.json",dir ++ "d.json"]
+      mapM_ (\p -> writeFile p "{}") files
+      rejected <- try (writeOutID2URLdb manual) :: IO (Either IOError ())
+      assert "reject before writing" (isLeft rejected)
+      mapM_ (\p -> readFile p >>= assert "old JSON was replaced" . (== "{}")) files

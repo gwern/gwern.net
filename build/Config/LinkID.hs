@@ -5,6 +5,33 @@ import qualified Data.Text as T (Text)
 
 import Utils (setLike)
 
+-- Explicit published aliases. A shared ID also requires matching DOIs.
+-- Keep the existing local PDF as the destination of both references.
+referenceMirrors :: [(T.Text, T.Text, T.Text)]
+referenceMirrors =
+  [ ("haushofer-salicath-2023", "/doc/iq/ses/2023-haushofer.pdf",
+      "https://www.cambridge.org/core/journals/social-philosophy-and-policy/article/psychology-of-poverty-where-do-we-stand/0EE340EA852D6F3688C27F03024FA4DF")
+  , ("lindqvist-et-al-2020", "/doc/psychology/2020-lindqvist.pdf",
+      "https://academic.oup.com/restud/article/87/6/2703/5734654")
+  ]
+
+-- Published generated IDs predating the strict manual ID grammar.
+-- Keep only these exact pairs, without relaxing validation of GTX input.
+legacyReferences :: [(T.Text, T.Text)]
+legacyReferences =
+  [ ("gwern-doc-fiction-poetry-1963-valek-killingrabbits--:", "/doc/fiction/poetry/1963-valek-killingrabbits#:")
+  , ("gwern-doc-math-humor-lion-hunting-abstract--history:", "/doc/math/humor/lion-hunting/abstract#history:")
+  , ("gwern-lorem-block--block-elements:", "/lorem-block#block-elements:")
+  , ("gwern-lorem-header--headers:", "/lorem-header#headers:")
+  , ("gwern-lorem-link--internal-page-links:", "/lorem-link#internal-page-links:")
+  , ("gwern-lorem-list--lists:", "/lorem-list#lists:")
+  , ("_jgvg-2018", "https://news.ycombinator.com/item?id=17048329")
+  , ("_delirium-2015", "https://news.ycombinator.com/item?id=9333611")
+  , ("___mlm___-2019", "https://www.reddit.com/r/MachineLearning/comments/aq6jxf/p_stylegan_encoder_from_real_images_to_latent/")
+  , ("__waitwut-2023", "https://www.reddit.com/r/afinil/comments/1701qka/modafinil_extraction_active_ingredient_extremely/")
+  , ("_johnnyjones-2026", "https://x.com/_JohnnyJones/status/2097357027202777199")
+  ]
+
 -- Testing: unique list
 affiliationAnchors :: [T.Text]
 affiliationAnchors = setLike ["adobe", "ai21", "alephalpha", "alibaba", "allen", "amazon", "anthropic", "apollo", "apple", "arc", "autodesk"
