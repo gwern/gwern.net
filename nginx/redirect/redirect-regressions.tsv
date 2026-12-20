@@ -252,6 +252,26 @@ request_uri	status	location	reason
 /doc/darknet-market/silk-road/1/lewis-declaration.pdf	301	/doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.242.0.pdf	unstamped copy of the filed declaration
 /doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.240.0.pdf	301	/doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.241.0.pdf	superseded filing, appended to its correction
 /doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.241.0.pdf	204		canonical path must not redirect
+/on-really-trying(HN	301	/on-really-trying	remove pasted HN label
+/Order-statistics)|22	301	/order-statistic	literal pipe and legacy article alias
+/Tea)%7C13	301	/review/tea	encoded pipe and legacy article alias
+/ai?utm_source=chatgpt.com	301	/doc/ai/index	tracking query on retired AI index
+/doc/rl	301	/doc/reinforcement-learning/index	RL directory means reinforcement learning
+/doc/rotten.com/library/history/gulf-war/index.html	301	/doc/rotten.com/library/history/war/gulf-war/index.html	recover the Gulf War archive under history/war
+/static/js/collapse	301	/static/js/collapse.js	restore missing JS extension
+/1923-student.pdf	301	/doc/statistics/decision/1923-student.pdf	recover unique PDF basename
+/doc/radiance/index_split_001.html	301	/doc/radiance/index	retired split chapter
+/doc/radiance/index_split_057.html	301	/doc/radiance/index	last observed split chapter
+/doc/www/papers.nips.cc/9b26b93fe33525363e3d80ba8794afc755498c69.pdf	301	https://proceedings.neurips.cc/paper_files/paper/2014/file/88bf0c64edabeeb913c378227beef8f9-Paper.pdf	recover archived paper from its exact archive key
+/1923-student.pdf?download=1	301	/doc/statistics/decision/1923-student.pdf	keep prior PDF query behavior
+/doc/www/news.ycombinator.com/724f6a5d7ae1bff71ba345f31268e4c0032ccf2e.html	301	https://news.ycombinator.com/item?id=9332889	preserve the item query on an archived Hacker News target
+/doc/design/cs/1985-lehman-programevolution.pdf?download=1	301	/doc/cs/1985-lehman-programevolution.pdf	drop query on duplicated design prefix
+/doc/cs/1985-lehman-programevolution.pdf	204		canonical PDF
+/doc/design/cs/1985-lehman-programevolution.pdf.bak	204		do not match arbitrary PDF suffixes
+/1923-studentXpdf	204		literal period in PDF filename
+/static/js/collapse.js	204		canonical JavaScript file
+/doc/radiance/index_split_030.html	204		unobserved chapter stays outside the map
+/doc/rlx	204		no prefix match on RL
 /doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.242.0.pdf	204		canonical path must not redirect
 /doc/design/typography/sidenote/2004-knuth-taocp-fasicle-4-b-historyofcombinatorialgeneration-iching-marginnotes.png	301	/doc/design/typography/sidenote/2004-knuth-taocp-fascicle-4-b-historyofcombinatorialgeneration-iching-marginnotes.png	retired duplicate image
 /image/design/sidenote/2004-knuth-taocp-fasicle-4-b-historyofcombinatorialgeneration-iching-marginnotes.png	301	/doc/design/typography/sidenote/2004-knuth-taocp-fascicle-4-b-historyofcombinatorialgeneration-iching-marginnotes.png	older alias skips retired image
