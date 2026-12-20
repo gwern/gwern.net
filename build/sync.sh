@@ -2284,12 +2284,15 @@ cleanClasses () {
 
     # check MP4 validity by forcing ffmpeg to decode every frame to /dev/null; this forces ffmpeg to actually parse and decode the full stream, and it'll report any corruption or truncation. If it prints nothing, the file is clean. Any output means something is wrong.
     # This is intrinsically slow for huge collections like Gwern.net (>955 MP4 files) since it fully decodes every file, so we only do it occasionally.
-    λ(){ everyNDays 31 && find ./ -type f -name '*.mp4' -print0 | xargs --null -I{} sh -c '
-        errors=$(ffmpeg -v error -i "{}" -f null - 2>&1 | grep --fixed-strings --invert-match -- "non monotonically increasing dts to muxer")
-        if [ -n "$errors" ]; then
-           echo "FAIL: {}"
-           echo "$errors"
-        fi'; }
+    λ(){
+        everyNDays 31 || return 0
+        local video errors
+        while IFS= read -r -d '' video; do
+            errors=$(ffmpeg -nostdin -v error -i "$video" -f null - 2>&1 |
+                     grep --fixed-strings --invert-match -- "non monotonically increasing dts to muxer") || true
+            if [[ -n $errors ]]; then printf 'FAIL: %s\n%s\n' "$video" "$errors"; fi
+        done < <(find ./ -type f -name '*.mp4' -print0)
+    }
     wrap λ "Some MP4 files are invalid?" &
 
     λ(){ everyNDays 365 && find . -type f -name "*.xz" -exec xz --test {} \; ; }

@@ -105,8 +105,10 @@ echo >&2 "${#DOMAIN_IS_SUBSTACK[@]} unique domains (${#UNKNOWN_DOMAINS[@]} to ch
 ## Phase 2: parallel CNAME checks (fast, no HTTP)
 echo >&2 "Phase 2: CNAME check (parallelism=${PARALLEL_DNS})..."
 
+# Resolve positional parameters inside the DNS worker.
+# shellcheck disable=SC2016
 CNAME_RESULTS=$(printf '%s\n' "${UNKNOWN_DOMAINS[@]}" \
-    | xargs --delimiter='\n' --max-procs="$PARALLEL_DNS" --replace={} sh -c '
+    | xargs --delimiter='\n' --max-procs="$PARALLEL_DNS" --no-run-if-empty --replace={} sh -c '
         domain="$1"
         base="${domain#www.}"
         # Check the domain as-is (catches blog.*, newsletter.*, etc.)
@@ -137,9 +139,11 @@ done
 
 echo >&2 "Phase 3: HEAD checks for ${#REMAINING[@]} remaining domains (parallelism=${PARALLEL_HEAD})..."
 
+# Give the HEAD worker two arguments per domain, even for spaces in URLs.
+# shellcheck disable=SC2016
 HEAD_RESULTS=$(for domain in "${REMAINING[@]}"; do
-    echo "$domain ${DOMAIN_SAMPLE_URL[$domain]}"
-done | xargs --delimiter='\n' --max-procs="$PARALLEL_HEAD" --max-lines=1 sh -c '
+    printf '%s\0%s\0' "$domain" "${DOMAIN_SAMPLE_URL[$domain]}"
+done | xargs --null --no-run-if-empty --max-procs="$PARALLEL_HEAD" --max-args=2 sh -c '
     domain="$1"; url="$2"
     if curl --silent --head --location \
         --max-time 10 \

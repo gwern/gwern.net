@@ -70,8 +70,17 @@ trap finish EXIT
 verify_upload() {
     local local_file="$1" remote_file="$2"
     local local_hash remote_hash
-    local_hash=$(sha256sum -- "$local_file" | cut --delimiter=' ' --fields=1)
-    remote_hash=$(ssh gwern@176.9.41.242 "sha256sum -- '$remote_file'" | cut --delimiter=' ' --fields=1)
+    # Send the path as one NUL-terminated argument on stdin. The remote
+    # shell only sees a fixed command, even for apostrophes and newlines.
+    if ! local_hash=$(sha256sum < "$local_file") ||
+       ! remote_hash=$(printf '%s\0' "$remote_file" | ssh gwern@176.9.41.242 'xargs -0 -r sha256sum --'); then
+        red "SHA-256 verification FAILED for '$local_file' and '$remote_file'!"
+        return 12
+    fi
+    local_hash=${local_hash%% *}
+    # GNU sha256sum prefixes escaped filenames with a backslash.
+    remote_hash=${remote_hash#\\}
+    remote_hash=${remote_hash%% *}
     if [[ -z "$remote_hash" ]]; then
         red "SHA-256 verification FAILED: could not hash remote file '$remote_file'!"
         return 12
