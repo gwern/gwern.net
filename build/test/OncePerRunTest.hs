@@ -1,10 +1,12 @@
 module Main (main) where
 
-import Control.Concurrent (threadDelay)
-import Control.Concurrent.Async (mapConcurrently)
-import Control.Exception (ErrorCall(ErrorCall), throwIO, try)
+import Control.Concurrent (newEmptyMVar, putMVar, takeMVar, threadDelay, yield)
+import Control.Concurrent.Async (Async, asyncThreadId, cancel, mapConcurrently, wait, withAsync)
+import Control.Exception (ErrorCall(ErrorCall), MaskingState(Unmasked), getMaskingState, throwIO, try)
 import Control.Monad (unless)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
+import GHC.Conc (ThreadStatus(..), threadStatus)
+import System.Timeout (timeout)
 
 import Utils (newOncePerRun, oncePerRun)
 
@@ -30,6 +32,52 @@ main = do
   retried <- oncePerRun table "c" (slow "c")
   total'' <- readIORef runs
   check "a key whose action failed is retried" $ total'' == 3 && retried == "c-3"
+
+  completed <- timeout 5000000 cancellation
+  check "caller stranded after cancellation" (completed == Just ())
+
+-- Wait for actual contention rather than guessing when the waiter started.
+awaitBlocked :: Async a -> IO ()
+awaitBlocked worker = do
+  status <- threadStatus (asyncThreadId worker)
+  case status of
+    ThreadBlocked _ -> pure ()
+    ThreadRunning   -> yield >> awaitBlocked worker
+    _               -> fail ("waiter exited early: " ++ show status)
+
+cancellation :: IO ()
+cancellation = do
+  table <- newOncePerRun
+  started <- newEmptyMVar
+  gate <- newEmptyMVar
+  retries <- newIORef (0 :: Int)
+  let request = oncePerRun table "cancel"
+      lead = do
+        state <- getMaskingState
+        putMVar started state
+        takeMVar gate
+      recover = do
+        state <- getMaskingState
+        check "retry action was masked" (state == Unmasked)
+        atomicModifyIORef' retries (\n -> (n + 1, n + 1))
+  withAsync (request lead) $ \leader -> do
+    state <- takeMVar started
+    check "leader action was masked" (state == Unmasked)
+    -- Cancelling a waiter must leave the original claim in place.
+    withAsync (request (fail "waiter ran alongside leader")) $ \waiter -> do
+      awaitBlocked waiter
+      cancel waiter
+    -- Both waiters see the failed slot. Late cleanup must not remove
+    -- the first waiter's replacement claim.
+    withAsync (request recover) $ \first -> do
+      awaitBlocked first
+      withAsync (request recover) $ \second -> do
+        awaitBlocked second
+        cancel leader
+        results <- mapM wait [first, second]
+        check "waiters did not share one retry" (results == [1,1])
+    cached <- request (fail "successful retry lost its slot")
+    check "recovered value not cached" (cached == 1)
 
 check :: String -> Bool -> IO ()
 check label result = unless result $ error $ "oncePerRun regression: " ++ label
