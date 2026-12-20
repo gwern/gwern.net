@@ -595,15 +595,15 @@ else
         bold "Updating annotation-of-the-day…"
         ghci -istatic/build/ ./static/build/XOfTheDay.hs ./static/build/LinkMetadata.hs \
              -e 'do {md <- LinkMetadata.readLinkMetadata; aotd md; }' | \
-            gfv -e ' secs,' -e 'it :: [T.Text]' -e '[]' &
+            gfv -e ' secs,' -e 'it :: ()' -e '[]' &
 
         bold "Updating quote-of-the-day…"
         ghci -istatic/build/ ./static/build/XOfTheDay.hs -e 'qotd' | \
-            gfv -e ' secs,' -e 'it :: [T.Text]' -e '[]' &
+            gfv -e ' secs,' -e 'it :: ()' -e '[]' &
 
         bold "Updating site-of-the-day…"
         ghci -istatic/build/ ./static/build/XOfTheDay.hs -e 'sotd' | \
-            gfv -e ' secs,' -e 'it :: [T.Text]' -e '[]' &
+            gfv -e ' secs,' -e 'it :: ()' -e '[]' &
     fi
 
     bold "Results size:"
@@ -737,10 +737,10 @@ else
 
     # Convert documents with embedded images
     # HACK: LibreOffice for some reason fails if you specify the 'HTML:EmbedImages' on a spreadsheet file, even though that obviously can't be a problem (it works fine on other documents, and spreadsheets don't have images to embed, so why is it a fatal error‽), and also LibreOffice lies about the error, exiting with success, so you can't simply try a second time with the `EmbedImages` removed...
-    el convert_to_html "true" "doc" "docx" # document
+    ELAPSED_MIN=300 el convert_to_html "true" "doc" "docx" # document; routinely takes >30s, so only report if unusually slow
     # Convert spreadsheets without embedded images
     # Note: Specifying 'HTML:EmbedImages' for spreadsheets leads to failures despite being unnecessary.
-    el convert_to_html "false" "csv" "ods" "xls" "xlsx" & # spreadsheet; && mv ./2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix_html*.png ./_site/doc/cs/hardware/
+    ELAPSED_MIN=300 el convert_to_html "false" "csv" "ods" "xls" "xlsx" & # spreadsheet; && mv ./2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix_html*.png ./_site/doc/cs/hardware/
     # NOTE: special-case: *very* complex multi-sheet spreadsheet with many images; HACK: LibreOffice also appears to ignore the embed option anyway, so we copy the images manually
     # convert_to_html "false" "./doc/cs/hardware/2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix.xlsx"
 
@@ -1189,8 +1189,8 @@ cleanClasses () {
     λ(){ echo "$PAGES_ALL" | xargs --max-procs=0 --max-args=500 grep --extended-regexp --only-matching --with-filename -e '<[a-z]+ ([^>]* )?(Class|Title|Href|Id|Style|Data-[A-Za-z-]+)="[^"]*"' | cut --characters=1-300; }
     wrap λ "Capitalized HTML attributes in compiled HTML: title-casing mangled a tag? (See 'Typography.titlecase''.)"
 
-    λ(){ echo "$PAGES_ALL" | gfv 'hafu' | xargs grep --fixed-strings --with-filename --invert-match -e ' tell what Asahina-san' -e 'contributor to the Global Fund to Fight AIDS' -e 'collective name of the project' -e 'model resides in the' -e '{.cite-' -e '<span class="op">?' -e '<td class="c' -e '<td style="text-align: left;">?' -e '>?</span>' -e '<pre class="sourceCode xml">' -e '>? ? ?</figcaption>' | \
-             gfc -e ")'s " -e "}'s " -e '">?' -e '</a>s';
+    λ(){ echo "$PAGES_ALL" | gfv 'hafu' | xargs grep --fixed-strings --with-filename --invert-match -e ' tell what Asahina-san' -e 'contributor to the Global Fund to Fight AIDS' -e 'collective name of the project' -e 'model resides in the' -e '{.cite-' | \
+             gec -e "[)}]'s " -e '<a([[:space:]][^>]*)?>\?' -e '</a>s';
        }
     wrap λ "Punctuation like possessives should go *inside* the link (unless it is an apostrophe in which case it should go outside due to Pandoc bug #8381)."
     ## NOTE: 8381 <https://github.com/jgm/pandoc/issues/8381> is a WONTFIX by jgm, so no solution but to manually check for it. Fortunately, it is rare.
