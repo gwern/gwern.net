@@ -378,8 +378,9 @@ import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
 import qualified Data.ByteString.Base16 as Base16 (encode)
 import GHC.Float (castDoubleToWord64)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Binary as DB (Binary, decodeOrFail, encode)
-import qualified Data.ByteString.Lazy as BL (ByteString, readFile, stripPrefix, writeFile)
+import qualified Data.Binary as DB (Binary, encode)
+import BinaryCache (decodeExact, readUsing)
+import qualified Data.ByteString.Lazy as BL (ByteString, isPrefixOf, stripPrefix, writeFile)
 import Data.List (foldl', sort, sortBy, sortOn)
 import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
@@ -446,7 +447,7 @@ readEmbeddingsPath p = do
   if not exists
     then return []
     else do
-      eE <- decodeEmbeddings <$> BL.readFile p
+      eE <- readUsing decodeEmbeddings p
       case eE of
         Right e  -> return (validateEmbeddings p e)
         Left err -> error $ "GenerateSimilar.readEmbeddingsPath: could not decode " ++ show p ++ ": " ++ err
@@ -467,12 +468,10 @@ encodeEmbeddings es = embeddingsMagic <> DB.encode es
 
 decodeEmbeddings :: BL.ByteString -> Either String Embeddings
 decodeEmbeddings bs = case BL.stripPrefix embeddingsMagic bs of
-  Just body -> whole $ DB.decodeOrFail body
-  Nothing   -> map fromLegacy <$> whole (DB.decodeOrFail bs)
+  Just body -> decodeExact body
+  Nothing | "GwernNetEmbeddings" `BL.isPrefixOf` bs -> Left "unknown embeddings format"
+          | otherwise -> map fromLegacy <$> decodeExact bs
  where
-  whole :: Either (BL.ByteString, a, String) (BL.ByteString, b, c) -> Either String c
-  whole (Left (_, _, err)) = Left err
-  whole (Right (_, _, x))  = Right x
   fromLegacy :: (String, Integer, String, String, [Double]) -> Embedding
   fromLegacy (p, age, doc, model, vec) = (T.pack p, age, T.pack doc, T.pack model, vec) -- OK: the legacy on-disk format is `String`
 

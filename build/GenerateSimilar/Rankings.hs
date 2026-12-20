@@ -2,16 +2,13 @@
 module GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith) where
 
 import Control.Monad (forM, unless, when)
-import qualified Data.Binary as DB
-import qualified Data.ByteString.Lazy as BL
+import BinaryCache (CacheFile, cacheFile, cachePath, readCache, requireCache, saveCache)
 import qualified Data.Map.Strict as M
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as S
 import qualified Data.Text as T
-import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile, renameFile)
+import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.FilePath ((</>))
-import System.IO (hClose)
-import System.IO.Temp (withTempFile)
 
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.GenerateSimilar as C
@@ -26,8 +23,14 @@ import Utils (urlEncodeT, tshow, printGreen, printRed)
 -- semantics that are not represented by these inputs.
 type RankingSnapshot = (Int, Int, GS.CorpusStamp, M.Map Path (GS.Neighbors, T.Text))
 
-snapshotPath :: FilePath
-snapshotPath = C.cacheDirectory </> "rankings.bin"
+snapshotFile :: CacheFile RankingSnapshot
+snapshotFile = cacheFile (C.cacheDirectory </> "rankings.bin")
+
+dirtyFile :: CacheFile [Path]
+dirtyFile = cacheFile (cachePath snapshotFile ++ ".pending")
+
+protectedFile :: CacheFile (S.Set FilePath)
+protectedFile = cacheFile (cachePath snapshotFile ++ ".protected")
 
 -- The snapshot to continue from, and the targets a discarded snapshot owned fragments for.
 -- A snapshot in the current format but for another number of neighbors has useless rankings & stamps, which are dropped;
@@ -48,9 +51,9 @@ decodeDecision inputs stamp = case T.unsnoc stamp of
 
 readSnapshot :: Int -> IO SnapshotRead
 readSnapshot bestN = do
-  exists <- doesFileExist snapshotPath
+  exists <- doesFileExist (cachePath snapshotFile)
   if not exists then return Missing else do
-    parsed <- DB.decodeFileOrFail snapshotPath
+    parsed <- readCache snapshotFile
     case parsed of
       Right snapshot@(v,k,_,rows) | v == snapshotFormat ->
         if k == bestN then return (Reusable snapshot)
@@ -77,12 +80,10 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
       formerOwners = case previous of
         Rebuild owners -> owners
         _ -> []
-  let dirtyFile = snapshotPath ++ ".pending"
-      protectedFile = snapshotPath ++ ".protected"
-  interrupted <- doesFileExist dirtyFile
-  pending <- if interrupted then DB.decodeFile dirtyFile else return []
-  hasProtection <- doesFileExist protectedFile
-  protectedBefore <- if hasProtection then DB.decodeFile protectedFile else return S.empty
+  interrupted <- doesFileExist (cachePath dirtyFile)
+  pending <- if interrupted then requireCache dirtyFile else return []
+  hasProtection <- doesFileExist (cachePath protectedFile)
+  protectedBefore <- if hasProtection then requireCache protectedFile else return S.empty
   let full = rewriteAll || interrupted
       ix = GS.embeddings2Index corpus
       current = if null uniqueTargets then M.empty else GS.corpusStamp ix
@@ -116,11 +117,11 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
   -- later cleanup cannot infer sole ownership after a collision disappears.
   -- A unique owner may regenerate its current file, but retirement still must
   -- preserve historically ambiguous files. Record protection before any write.
-  when (protected /= protectedBefore) $ writeAtomic protectedFile protected
+  when (protected /= protectedBefore) $ saveCache protectedFile protected
   -- Leave a recovery marker until all fragments and the atomic snapshot have
   -- landed. A subsequent invocation can recover even if inputs were reverted.
   let known = S.toList $ S.unions [S.fromList pending, S.fromList formerOwners, M.keysSet oldRows, S.fromList targets]
-  writeAtomic dirtyFile known
+  saveCache dirtyFile known
   rows <- forM uniqueTargets $ \p -> do
     let prev = M.lookup p oldRows
         hits = if full then GS.lookupPathK ix k p else lookupOne p (fst <$> prev)
@@ -152,14 +153,8 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
         Reusable snapshot -> next /= snapshot
         Rebuild _ -> True
         Missing -> not (M.null current && null rows)
-  when shouldWrite $ writeAtomic snapshotPath next
-  removeFile dirtyFile
-
-writeAtomic :: DB.Binary a => FilePath -> a -> IO ()
-writeAtomic dst value = withTempFile C.cacheDirectory "similar-rankings.tmp" $ \tmp handle -> do
-  BL.hPut handle (DB.encode value)
-  hClose handle
-  renameFile tmp dst
+  when shouldWrite $ saveCache snapshotFile next
+  removeFile (cachePath dirtyFile)
 
 removeExisting :: FilePath -> IO ()
 removeExisting file = doesFileExist file >>= \exists -> when exists (removeFile file)

@@ -156,6 +156,20 @@ class BacklinksTest(unittest.TestCase):
         self.assertFalse(self.html('/old').exists())
         self.assertNotIn('warning: metadata/backlinks.hs', self.run_build())
 
+    def test_cache_requires_exactly_one_binary_value(self):
+        source = self.root / 'a.md'
+        source.write_text('[old](/old)')
+        self.run_build(['a.md'], full=True)
+        source.write_text('[new](/new)')
+        cache = self.root / '.backlinks/file-edges-v1'
+        original = cache.read_bytes()
+        for damaged in [original + b'junk', original * 2, original[:-1]]:
+            cache.write_bytes(damaged)
+            self.assert_rejected_without_writes(['a.md'], 'file-edges-v1')
+        # A complete source manifest can replace an unreadable edge cache.
+        self.run_build(['a.md'], full=True)
+        self.assertEqual(self.callers()['/new'], {'/new': ['/a']})
+
     def test_invalid_cached_edge_names_source_before_any_writes(self):
         source = self.root / 'a.md'
         source.write_text('[old](/old)')
@@ -181,6 +195,8 @@ class BacklinksTest(unittest.TestCase):
         blocked.rmdir()
         pending = self.root / '.backlinks/pending-targets'
         original = pending.read_bytes()
+        pending.write_bytes(original + b'junk')
+        self.assert_rejected_without_writes(['a.md'], 'pending-targets', 'trailing bytes')
         self.assertEqual(original.count(b'/zz'), 1)
         pending.write_bytes(original.replace(b'/zz', b'#zz'))
         self.html('#zz').write_text('unowned')

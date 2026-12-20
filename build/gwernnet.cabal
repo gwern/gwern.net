@@ -164,7 +164,7 @@ library
       Utils
       WikipediaURL
       XOfTheDay
-  other-modules: GenerateSimilar.TopK, GenerateSimilar.Checked, OncePerRun
+  other-modules: BinaryCache, GenerateSimilar.TopK, GenerateSimilar.Checked, OncePerRun
 
 executable hakyll
   import: exe-common

@@ -15,15 +15,15 @@ import Data.List (find, isSuffixOf, sort)
 import Data.Maybe (catMaybes, fromMaybe, listToMaybe, mapMaybe)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
-import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile, renameFile)
+import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.FilePath (normalise, (</>))
 import System.Environment (getArgs)
 import System.Exit (die, exitFailure)
-import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, hClose, openTempFile, stderr)
+import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, stderr)
 import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
-import Control.Exception (bracket, onException)
+import Control.Exception (bracket)
 import Control.Monad (forM_, unless, when)
-import qualified Data.Binary as Binary
+import BinaryCache (CacheFile, cacheFile, cachePath, requireCache, saveCache)
 import Data.Containers.ListUtils (nubOrd)
 
 import qualified Control.Monad.Parallel as Par (mapM)
@@ -47,18 +47,20 @@ import Boundary (fileT)
 -- file half in the private cache; deriving it from the combined DB is lossy.
 type FileEdges = M.Map FilePath [(T.Text, T.Text)]
 
-stateDir, fileCache :: FilePath
+stateDir :: FilePath
 stateDir = ".backlinks"
-fileCache = stateDir </> "file-edges-v1"
 
-pendingTargets :: FilePath
-pendingTargets = stateDir </> "pending-targets"
+fileCache :: CacheFile FileEdges
+fileCache = cacheFile $ stateDir </> "file-edges-v1"
+
+pendingTargets :: CacheFile (S.Set T.Text)
+pendingTargets = cacheFile $ stateDir </> "pending-targets"
 
 -- Truncated filenames cannot identify which of several targets owns old HTML.
 -- Retain that uncertainty across graph/cache retirement until the filename
 -- protocol is migrated; never infer ownership from a remaining prefix match.
-protectedFragments :: FilePath
-protectedFragments = stateDir </> "protected-fragments"
+protectedFragments :: CacheFile (S.Set FilePath)
+protectedFragments = cacheFile $ stateDir </> "protected-fragments"
 
 main :: IO ()
 main = do
@@ -105,8 +107,8 @@ invalidBacklink message = TIO.hPutStrLn stderr ("generateBacklinks: " <> message
 generate :: Bool -> IO ()
 generate full = do
   old <- readBacklinksDB
-  pending <- doesFileExist pendingTargets
-  interrupted <- if pending then readCache pendingTargets else pure S.empty
+  pending <- doesFileExist (cachePath pendingTargets)
+  interrupted <- if pending then requireCache pendingTargets else pure S.empty
   -- Validate the original keys before flattening legacy groups, even with a warm cache.
   -- A full rebuild can replace bad rows, but cannot trust their file ownership.
   let badOld = M.mapMaybeWithKey (backlinkProblem (\_ _ -> "")) old
@@ -116,13 +118,13 @@ generate full = do
         | full = TIO.hPutStrLn stderr ("generateBacklinks: warning: " <> message <> " (preserving files during --full)")
         | otherwise = invalidBacklink (message <> ". Rebuild with --full and the complete source list.")
   forM_ badOld $ \problem -> storedProblem ("metadata/backlinks.hs: " <> problem)
-  forM_ badPending $ \key -> storedProblem (tshow pendingTargets <> ": invalid base key=" <> tshow key)
+  forM_ badPending $ \key -> storedProblem (tshow (cachePath pendingTargets) <> ": invalid base key=" <> tshow key)
   md <- readLinkMetadata
   fs <- fmap (nubOrd . filter sourceFile . map normalise . lines) getContents
-  cached <- doesFileExist fileCache
-  previous <- if full || not cached then pure M.empty else readCache fileCache
-  protectedExists <- doesFileExist protectedFragments
-  previouslyProtected <- if protectedExists then readCache protectedFragments else pure S.empty
+  cached <- doesFileExist (cachePath fileCache)
+  previous <- if full || not cached then pure M.empty else requireCache fileCache
+  protectedExists <- doesFileExist (cachePath protectedFragments)
+  previouslyProtected <- if protectedExists then requireCache protectedFragments else pure S.empty
   changes <- Par.mapM scan fs
   -- An existing file with no outgoing links still owns its public route. Only
   -- a missing listed file should lose its entry in the source manifest.
@@ -174,7 +176,7 @@ generate full = do
       prior = S.difference (S.union oldKeys interrupted) untrusted
       started = S.union (S.difference interrupted untrusted) (S.difference newKeys oldKeys)
   unless (S.null started) $ saveCache pendingTargets started
-  when exact $ saveCache fileCache (files :: FileEdges)
+  when exact $ saveCache fileCache files
   mapM_ (uncurry $ writeOutCallers md) (M.toList $ M.withoutKeys graph colliding)
   -- Some existing deployments used a different truncated writer filename.
   -- Compare ownership by filename before removing either spelling.
@@ -183,7 +185,7 @@ generate full = do
     exists <- doesFileExist file
     when exists $ removeFile file
   writeBacklinksDB graph
-  when (pending || not (S.null started)) $ removeFile pendingTargets
+  when (pending || not (S.null started)) $ removeFile (cachePath pendingTargets)
   where
     sourceFile f = not (anyPrefix f ["/backlink/","#",".#"]) &&
                    (".md" `isSuffixOf` f || ".html" `isSuffixOf` f)
@@ -204,19 +206,6 @@ backlinkNames key =
   [ fst $ getBackLink key
   , T.unpack $ T.take 274 $ "metadata/annotation/backlink/" <> urlEncodeT key <> ".html" -- OK: a file name
   ]
-
-readCache :: Binary.Binary a => FilePath -> IO a
-readCache path = do
-  result <- Binary.decodeFileOrFail path
-  case result of
-    Left (_, reason) -> die $ "Invalid " ++ path ++ ": " ++ reason
-    Right value -> pure value
-
-saveCache :: Binary.Binary a => FilePath -> a -> IO ()
-saveCache path value = do
-  (tmp, handle) <- openTempFile stateDir ".cache.tmp"
-  hClose handle
-  (Binary.encodeFile tmp value >> renameFile tmp path) `onException` removeFile tmp
 
 writeOutCallers :: Metadata -> T.Text -> [(T.Text, [T.Text])] -> IO ()
 writeOutCallers _      _               [] = return ()

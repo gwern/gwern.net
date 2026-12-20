@@ -8,6 +8,8 @@ import Data.Either (isLeft)
 import qualified Data.Text.Encoding as TE (decodeUtf8)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as BL
+import qualified Data.ByteString.Lazy.Char8 as BLC
 import qualified Data.ByteString.Char8 as BSC
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
@@ -16,7 +18,7 @@ import qualified Data.Vector as V (fromList, singleton)
 import Data.Maybe (isJust, isNothing)
 import qualified Data.Set as S
 import Text.Show.Pretty (ppShow)
-import System.Directory (createDirectory, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getModificationTime, listDirectory, setModificationTime, withCurrentDirectory)
+import System.Directory (createDirectory, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getModificationTime, listDirectory, removeFile, setModificationTime, withCurrentDirectory)
 import System.Exit (ExitCode(ExitSuccess))
 import System.Posix.Process (ProcessStatus(Exited), forkProcess, getProcessStatus)
 import System.FilePath ((</>))
@@ -25,7 +27,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
 import Count (countToInt, countValue, mkCount, one, queryLimit)
-import qualified GenerateSimilar as GS (prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
+import qualified GenerateSimilar as GS (decodeEmbeddings, encodeEmbeddings, prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
@@ -44,6 +46,7 @@ main :: IO ()
 main = quietStdout $ do
   testCounts
   testEmbeddingDimensions
+  testBinaryRecords
   testInvalidDistances
   testInvalidNeighbors
   testSeriationRepair
@@ -118,6 +121,24 @@ testCounts = do
     invalid "invalid cosine cutoff" (evaluate $ GS.findN ix one one (Just x) (toyEmbedding GS.toyA toyModel [1,0]))
   check "zero cutoff excludes exact matches" $
     null $ snd $ GS.findN ix one one (Just 0) (toyEmbedding GS.toyA toyModel [1,0])
+
+-- Keep both encodings byte-compatible. Neither an extra value nor an
+-- arbitrary suffix may disappear during a subsequent normalizing write.
+testBinaryRecords :: IO ()
+testBinaryRecords = withSystemTempDirectory "gwern-binary" $ \tmp -> do
+  let legacy = [("/café",1,"text","m",[1,2])] :: [(String,Integer,String,String,[Double])]
+      rows = [(T.pack p,n,T.pack t,T.pack m,xs) | (p,n,t,m,xs) <- legacy]
+      path = tmp </> "embeddings.bin"
+  forM_ [DB.encode legacy, GS.encodeEmbeddings rows] $ \bytes -> do
+    check "valid embedding encoding rejected" (GS.decodeEmbeddings bytes == Right rows)
+    forM_ [BL.init bytes, bytes <> BLC.pack "junk", bytes <> bytes] $ \bad -> do
+      check "partial embedding decode" (isLeft (GS.decodeEmbeddings bad))
+      BL.writeFile path bad
+      result <- try (void $ GS.readEmbeddingsPath path) :: IO (Either ErrorCall ())
+      intact <- BL.readFile path
+      check "invalid embedding database accepted or changed" (isLeft result && intact == bad)
+  check "unknown embedding version" $ isLeft $
+    GS.decodeEmbeddings (BLC.pack "GwernNetEmbeddingsV99\n" <> DB.encode legacy)
 
 testEmbeddingDimensions :: IO ()
 testEmbeddingDimensions = withSystemTempDirectory "gwern-dimensions" $ \tmp -> withCurrentDirectory tmp $ do
@@ -397,6 +418,26 @@ testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> wi
   build False kept
   (_, repaired, _, _) <- decode
   check "negative capacity was not rebuilt" (repaired == k)
+  -- A decodable prefix must never authorize retirement. A broken
+  -- snapshot is rebuilt, whereas a corrupt journal stops before cleanup.
+  build False paths
+  BS.appendFile snapshotFile (BSC.pack "junk")
+  build False kept
+  preserved <- doesFileExist (file removed)
+  check "trailing snapshot bytes authorized removal" preserved
+  build False paths
+  let dirty = snapshotFile ++ ".pending"
+      protection = snapshotFile ++ ".protected"
+  forM_ [(dirty,DB.encode [T.pack removed]),(protection,DB.encode (S.singleton (file guarded)))] $ \(journal,good) -> do
+    let bad = good <> BLC.pack "junk"
+    BL.writeFile journal bad
+    before <- BS.readFile snapshotFile
+    rejected <- try (build False kept) :: IO (Either IOError ())
+    after <- BS.readFile snapshotFile
+    intact <- BL.readFile journal
+    retained <- doesFileExist (file removed)
+    check "invalid journal used or overwritten" (isLeft rejected && retained && before == after && intact == bad)
+    if journal == dirty then removeFile journal else BL.writeFile journal good
   -- nothing is inferred from a snapshot which cannot be read: its fragments stay.
   build False paths
   BS.writeFile snapshotFile (BSC.pack "not a snapshot")
