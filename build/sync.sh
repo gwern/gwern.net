@@ -1278,6 +1278,9 @@ cleanClasses () {
     λ(){ ge --only-matching '^\[\^.*\]: ' -- $PAGES | sort | uniq --count | sort --numeric-sort | egrep -v -e '^ + 1 ./'; }
     wrap λ "Check for duplicate footnote IDs in Markdown."
 
+    λ(){ echo "$PAGES" | xargs --delimiter='\n' --max-args=200 ./static/build/duplicate-id-checker.py; }
+    wrap λ "Explicit ID ('{#id}' or 'id=\"…\"') written more than once on a page: renumber or rename it (see /style-guide#link-ids)."
+
     λ(){ ge -e '<div class="admonition .*\?">[^$]' -e 'class="admonition"' -e '"admonition warn"' -e '<div class="epigrah">' -e 'class="epigraph>' -e '<span><div>' -e '<span class="admonition' -- $PAGES; }
     wrap λ "Broken admonition paragraph or epigraph in Markdown."
 
