@@ -3,7 +3,7 @@
 module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, writeOutID2URLdb, isValidID) where
 
 import Control.Monad (replicateM)
-import Data.Char (isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isLetter, isAsciiLower, isAsciiUpper, ord)
+import Data.Char (isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isAsciiLower)
 import Data.List (sortOn, elemIndex, sort)
 import Data.Maybe (fromJust, fromMaybe, mapMaybe)
 import qualified Data.Text as T
@@ -23,7 +23,7 @@ import Data.Aeson (object, (.=), encode)
 import qualified Data.Aeson.Key as Key (fromText)
 
 import Image (isImagePath)
-import Metadata.Date (isDate)
+import Metadata.ID (isValidID)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Utils (uriFragmentT, parseURIReferenceT, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
@@ -43,31 +43,6 @@ url2ID "" = error "LinkID.url2ID: passed empty string as a URL/path to hash into
 url2ID url = T.append "_" $ T.take 8 $ TE.decodeUtf8 $ B64URL.encode $ BS.take 6 hash -- 6 bytes / 48 bits
   where
     hash = SHA1.hash (TE.encodeUtf8 url)
-
--- | Validates whether a string is a valid ID
--- Valid IDs are either:
--- 1. Exactly 8 URL-safe Base64 characters [a-zA-Z0-9_-]
--- 2. Structured IDs with letters (including Unicode), digits, and hyphens; double-hyphens are permitted to encode page-sections.
-isValidID :: T.Text -> Bool
-isValidID s
-    | T.null s        = False
-    | T.length s == 9 = (T.head s == '_' && T.all isBase64Char s) || isStructuredID s && not (isDate s)
-    | otherwise       = isStructuredID s && not (isDate s)
-  where
-    -- URL-safe Base64 character set [a-zA-Z0-9_-]
-    isBase64Char c = isAsciiLower c || isAsciiUpper c || isDigit c || c == '_' || c == '-'
-
-    -- Structured ID validation
-    isStructuredID str =
-        let nonEmpty = not (T.null str)
-            noLeadingHyphen = not ("-" `T.isPrefixOf` str)
-            noTrailingHyphen = not ("-" `T.isSuffixOf` str)
-            validChars = T.all isValidStructuredChar str
-            nonHashPrefixed = T.head str /= '_'
-        in nonEmpty && validChars && noLeadingHyphen && noTrailingHyphen && nonHashPrefixed
-
-    -- Allow any letter (including Unicode), digits, and hyphens; we accept all non-ASCII Unicode characters because it's quite difficult to define invalid Unicode characters given all the surnames floating around; we also have to permit '_' because too many usernames include it as a space separator...
-    isValidStructuredChar c = isLetter c || isDigit c || c == '-' || c == '_' || ord c >= 128
 
 -- convenience wrapper around `generateID`:
 metadataItem2ID :: Metadata -> Path -> MetadataItem -> T.Text

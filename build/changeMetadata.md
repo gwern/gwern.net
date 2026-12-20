@@ -25,9 +25,9 @@ The `invert` key accepts `true` or `false` in any case and stores canonical
 Haskell Boolean spelling inside strings: `[("invert","True")]` or
 `[("invert","False")]`, as required by GTX's `[(String,String)]` field.
 Mixed-case duplicate Boolean edits coalesce. Empty values are invalid;
-use `--delete` to remove a key. Other keys retain their values' case and follow
-the existing GTX metadata conventions; the normal metadata checker remains
-responsible for key-specific rules such as ID uniqueness.
+use `--delete` to remove a key. The editor checks new `id` values with the
+GTX reader's ID grammar. The normal metadata checker handles ID uniqueness.
+Other keys retain their values' case.
 
 Setting `invert` for a local path requires the image to exist under `--root`,
 with exactly the requested filename and case. This check also runs during

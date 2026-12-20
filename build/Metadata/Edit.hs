@@ -3,7 +3,7 @@
 -- deliberately independent of the scraper and GTX's normalizing writer: changing
 -- inversion must not rewrite authors, dates, tags, abstracts, or other records.
 module Metadata.Edit
-  ( Edit(..), Document, parseDocument, renderDocument, planEdits, planEditsBytes
+  ( Edit(..), CheckedEdit, asEdit, Document, parseDocument, renderDocument, planEdits, planEditsBytes
   , canonicalizeURL, parseBatch, validateEdit, localInvertFiles, setKV, parseKV, parseNakedKV
   ) where
 
@@ -19,12 +19,26 @@ import qualified Data.Set as S
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
+import Metadata.ID (isValidID)
 import Metadata.URLKey (invalidGTXKey)
 import Metadata.URLCruft (canonicalURL)
 import Text.Read (readEither)
 
 data Edit = Edit { editURL :: T.Text, editKey :: T.Text, editValue :: Maybe T.Text }
   deriving (Eq, Show)
+
+-- Only validateEdit can construct these. A generic assignment cannot set a
+-- reserved key, and deleting a malformed value never requires validating it.
+data CheckedEdit = CheckedEdit T.Text Assignment deriving (Eq, Show)
+data Assignment = Delete T.Text | SetInvert Bool | SetID T.Text | SetOther T.Text T.Text
+  deriving (Eq, Show)
+
+asEdit :: CheckedEdit -> Edit
+asEdit (CheckedEdit u op) = case op of
+  Delete k -> Edit u k Nothing
+  SetInvert b -> Edit u "invert" (Just (tshow b))
+  SetID v -> Edit u "id" (Just v)
+  SetOther k v -> Edit u k (Just v)
 
 -- In a one-shot edit, keep each run of unrelated records as a single
 -- slice, including the separators within it. Only targets need URL keys.
@@ -43,14 +57,14 @@ parseDocument = parseFor (const True) . TE.encodeUtf8
 
 -- A filtered document is only valid for these edits. Keep it private and
 -- return a lazy replacement for each changed file, in input order.
-planEditsBytes :: T.Text -> [Edit] -> [B.ByteString] -> Either T.Text [Maybe B.ByteString]
+planEditsBytes :: T.Text -> [CheckedEdit] -> [B.ByteString] -> Either T.Text [Maybe B.ByteString]
 planEditsBytes today edits inputs = do
-  let targets = S.fromList $ map (TE.encodeUtf8 . editURL) edits
+  let targets = S.fromList $ map (TE.encodeUtf8 . editURL . asEdit) edits
       wanted = case S.toList targets of
         [url] -> (== url)
         _ -> (`S.member` targets)
   docs <- mapM (parseFor wanted) inputs
-  changed <- planEdits today edits docs
+  changed <- planChecked today edits docs
   pure [if old == new then Nothing else Just (renderDocumentBytes new) | (old,new) <- zip docs changed]
 
 -- Validate all files, even if an earlier file owns the target. A record
@@ -143,8 +157,8 @@ setKV key value = go
       | k == key = maybe [] (\v' -> [(key,v')]) value ++ filter ((/= key) . fst) rest
       | otherwise = (k,v) : go rest
 
-validateEdit :: Edit -> Either T.Text Edit
-validateEdit e@(Edit url key value) = do
+validateEdit :: Edit -> Either T.Text CheckedEdit
+validateEdit (Edit url key value) = do
   when (T.null url || T.any isSpace url) $ Left $ "Invalid URL: " <> tshow url
   -- the rule of the normalizing GTX writer & of the metadata check: a key stored here must be readable there
   when (invalidGTXKey url) $ Left $ "Invalid URL (reserved, or containing a control character, '\"', '<', '>' or encoded markup): " <> tshow url
@@ -152,13 +166,15 @@ validateEdit e@(Edit url key value) = do
     Left $ "Expected a site path or HTTP(S) URL: " <> url
   when (T.null key || T.any (\c -> isSpace c || isControl c || c == '=') key) $
     Left $ "Invalid metadata key: " <> tshow key
-  case value of
+  CheckedEdit url <$> case value of
+    Nothing -> Right (Delete key)
     Just "" -> Left "Empty metadata values are invalid; use --delete KEY instead"
     Just v | key == "invert" -> case T.map toLower v of
-      "true" -> Right e { editValue = Just "True" }
-      "false" -> Right e { editValue = Just "False" }
+      "true" -> Right (SetInvert True)
+      "false" -> Right (SetInvert False)
       _ -> Left "invert must be true or false (case-insensitive)"
-    _ -> Right e
+    Just v | key == "id" -> if isValidID v then Right (SetID v) else Left $ "Invalid GTX ID: " <> tshow v
+    Just v -> Right (SetOther key v)
 
 canonicalizeURL :: FilePath -> T.Text -> Either T.Text T.Text
 canonicalizeURL root input = do
@@ -207,7 +223,7 @@ localInvertFiles root (Edit url "invert" (Just _))
       pure $ map (root </>) $ nubOrd $ literal : alternatives
 localInvertFiles _ _ = Right []
 
-parseBatch :: FilePath -> T.Text -> Either T.Text [Edit]
+parseBatch :: FilePath -> T.Text -> Either T.Text [CheckedEdit]
 parseBatch root raw = mapM parseLine $ filter significant $ zip [(1 :: Int)..] $ T.lines raw
   where
     significant (_,line) = not (T.null (T.strip line) || "#" `T.isPrefixOf` line)
@@ -223,9 +239,13 @@ parseBatch root raw = mapM parseLine $ filter significant $ zip [(1 :: Int)..] $
 -- are never deduplicated by converting an entire GTX file into a Map.
 planEdits :: T.Text -> [Edit] -> [Document] -> Either T.Text [Document]
 planEdits today edits docs = do
+  checked <- mapM validateEdit edits
+  planChecked today checked docs
+
+planChecked :: T.Text -> [CheckedEdit] -> [Document] -> Either T.Text [Document]
+planChecked today edits docs = do
   unless (length docs == 4) $ Left "Expected me/full/half/auto GTX documents"
-  normalized <- mapM validateEdit edits
-  editMap <- foldM insertEdit M.empty normalized
+  editMap <- foldM insertEdit M.empty (map asEdit edits)
   let byURL = M.fromListWith (++) [(u,[(k,v)]) | ((u,k),v) <- M.toList editMap]
       -- With one URL, count matches directly. Only the winning file must
       -- have a unique match. Lower-precedence copies are left alone.

@@ -85,7 +85,7 @@ run args = do
       either dieT pure $ sequence [urlEdit root key (Just value) u | u <- urls, (key,value) <- kvs]
     _ -> die $ "--batch, --delete and positional assignments cannot be combined.\n" ++ usage
   when (null edits) $ die "No metadata edits supplied"
-  localFiles <- either dieT (pure . S.toList . S.fromList . filter (not . null)) $ mapM (localInvertFiles root) edits
+  localFiles <- either dieT (pure . S.toList . S.fromList . filter (not . null)) $ mapM (localInvertFiles root . asEdit) edits
   missing <- filterM (\candidates -> not . or <$> mapM doesFileExist candidates) localFiles
   unless (null missing) $ die $ unlines $
     "Cannot set local image inversion: files do not exist with the requested filename/case:" :
@@ -106,7 +106,7 @@ run args = do
     -- documents, a dry run needs only the count, never the rendered bytes.
     let backup = directory </> ("changeMetadata-backup-" ++ formatTime defaultTimeLocale "%Y%m%dT%H%M%S%q" now)
         updates = [(p,old,new) | (p,old,Just new) <- zip3 paths originals changed]
-    forM_ edits $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, fromMaybe "<delete>" v]
+    forM_ (map asEdit edits) $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, fromMaybe "<delete>" v]
     unless (optDryRun o || null updates) $ do
       -- A writable directory permits replacing a read-only file by rename.
       -- Direct staging writes through an already open handle, so check each

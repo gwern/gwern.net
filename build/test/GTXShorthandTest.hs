@@ -50,6 +50,16 @@ main = do
                        validateGTXPaths "half.gtx" stored
       Left e -> error $ "The editor refused a valid URL key: " ++ show key ++ ": " ++ show e
 
+  forM_ ["good-test", "_01234567", "école--section"] $ \v ->
+    case planEdits "2026-12-13" [Edit "/id" "id" (Just v)] emptyDocs of
+      Right docs | [("/id",(_,_,_,_,[("id",actual)],_,_))] <- parseGTX (renderDocument (docs !! 2))
+                 , actual == v -> pure ()
+      _ -> error $ "GTX ID did not round-trip through the exact editor: " ++ show v
+  forM_ ["bad/id", "2024-02-29", "-bad"] $ \v ->
+    case planEdits "2026-12-13" [Edit "/id" "id" (Just v)] emptyDocs of
+      Left _ -> pure ()
+      Right _ -> error $ "Invalid ID accepted: " ++ show v
+
   -- A record whose key is the separator (an empty first record shifts every field up a line) is reported with its number, not dropped.
   let forced :: T.Text -> IO (Either ErrorCall Int)
       forced = try . evaluate . length . show . parseGTX

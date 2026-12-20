@@ -66,9 +66,9 @@ main = do
   assert "identical input harmless" $ right (planEdits "2026-12-05" (replicate 2 $ Edit "/doc/a.png" "invert" (Just "true")) docs) == changed
   assert "mixed-case duplicate input coalesces" $ right (planEdits "2026-12-05" [Edit "/doc/a.png" "invert" (Just "True"),Edit "/doc/a.png" "invert" (Just "tRuE")] docs) == changed
   mapM_ (\(input,expectedValue) -> assert ("boolean normalized: " ++ T.unpack input) $
-    validateEdit (Edit "/doc/a.png" "invert" (Just input)) == Right (Edit "/doc/a.png" "invert" (Just expectedValue)))
+    fmap asEdit (validateEdit (Edit "/doc/a.png" "invert" (Just input))) == Right (Edit "/doc/a.png" "invert" (Just expectedValue)))
     [("True","True"),("true","True"),("tRuE","True"),("False","False"),("FALSE","False"),("fAlSe","False")]
-  assert "other string values preserve case" $ validateEdit (Edit "/doc/a.png" "note" (Just "tRuE")) == Right (Edit "/doc/a.png" "note" (Just "tRuE"))
+  assert "other string values preserve case" $ fmap asEdit (validateEdit (Edit "/doc/a.png" "note" (Just "tRuE"))) == Right (Edit "/doc/a.png" "note" (Just "tRuE"))
   assert "invalid boolean rejected" $ isLeft $ validateEdit $ Edit "/doc/a.png" "invert" (Just "maybe")
   assert "malformed dictionary rejected" $ isLeft $ parseKV "[(\"invert\",)]"
   assert "empty values rejected" $ isLeft $ validateEdit $ Edit "/doc/a.png" "note" (Just "")
@@ -77,7 +77,7 @@ main = do
   assert "batch rejects markup in a key" $ isLeft $ parseBatch "" "/doc/a<b\tnote\tx\n"
   assert "encoded comparison operators remain valid keys" $ fmap (renderDocument . (!! 2)) (planEdits "2026-12-05" [Edit "/?q=%3C%3D%3E" "note" (Just "x")] emptyDocs) == Right "---\n/?q=%3C%3D%3E\n\n\n\n2026-12-05\n[(\"note\",\"x\")]\n\n"
   assert "malformed GTX rejected" $ isLeft $ parseDocument "---\n/doc/a.png\n"
-  assert "batch normalizes URL, Boolean case, and CRLF" $ parseBatch "/home/gwern/wiki" "# a comment\nhttps://gwern.net/doc/a.png?x=1#zoom\tinvert\ttRuE\r\n" == Right [Edit "/doc/a.png" "invert" (Just "True")]
+  assert "batch normalizes URL, Boolean case, and CRLF" $ fmap (map asEdit) (parseBatch "/home/gwern/wiki" "# a comment\nhttps://gwern.net/doc/a.png?x=1#zoom\tinvert\ttRuE\r\n") == Right [Edit "/doc/a.png" "invert" (Just "True")]
   assert "batch rejects missing field" $ isLeft $ parseBatch "" "/doc/a.png\ttrue\n"
   assert "external query retained" $ canonicalizeURL "" "https://example.org/a.png?width=100#zoom" == Right "https://example.org/a.png?width=100"
   assert "scheme-relative external query retained" $ canonicalizeURL "" "//example.org/a.png?width=100#zoom" == Right "//example.org/a.png?width=100"

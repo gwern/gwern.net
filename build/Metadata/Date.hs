@@ -2,12 +2,11 @@
 
 module Metadata.Date where
 
-import Data.Char (isDigit)
-import qualified Data.Text as T (all, any, append, intercalate, drop, foldl', map, concat, isPrefixOf, isSuffixOf, null, splitOn, take, uncons, unpack, length, Text, elem)
+import qualified Metadata.Calendar as Calendar (isDate, isYear, isValidDate)
+import qualified Data.Text as T (any, append, intercalate, concat, isPrefixOf, isSuffixOf, null, take, uncons, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
-import Data.Time (parseTimeM, defaultTimeLocale, Day)
 
 import Utils (runShell, errorT, outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, formatIntegerWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
 import qualified Data.Text.Read as TR (decimal)
@@ -20,38 +19,17 @@ dateTruncateBad :: T.Text -> T.Text
 dateTruncateBad d = if "-01-01" `T.isSuffixOf` d || (T.length d == 7 && "-01" `T.isSuffixOf` d) then T.take 4 d else d
 
 isDate :: T.Text -> Bool
-isDate "" = True -- this makes checks/lints easier
-isDate d
-  -- This is asked of every author field & date on every metadata check, so decide the common cases without `parseTimeM`
-  -- (a `String` parser): every date is 4, 7 or 10 characters long; and all-digit fields with an ordinary month & a day
-  -- which every month has are certainly valid.
-  | len /= 4 && len /= 7 && len /= 10 = False
-  | shape == "0000"                                              = True
-  | shape == "0000-00"    && month >= 1 && month <= 12           = True
-  | shape == "0000-00-00" && month >= 1 && month <= 12 && day >= 1 && day <= 28 = True
-  | otherwise = case length (T.splitOn "-" d) of
-                  1 -> isYear d
-                  2 -> (len == 7)  && isValidDate "%Y-%m"    d
-                  3 -> (len == 10) && isValidDate "%Y-%m-%d" d
-                  _ -> False
-  where len   = T.length d
-        shape = T.map (\c -> if isDigit c then '0' else c) d -- (`isDigit` is ASCII-only); the marker must itself be a digit, or a literal marker character in the input would pass for one ('19d0-04-15')
-        number = T.foldl' (\n c -> n * 10 + (fromEnum c - fromEnum '0')) (0 :: Int)
-        month = number (T.take 2 (T.drop 5 d))
-        day   = number (T.take 2 (T.drop 8 d))
+isDate = Calendar.isDate
 
 -- verify that a supposed Gwern.net page creation date is not too far in the past, nor too far in the future
 isDatePossibleGwernnet :: T.Text -> Bool
 isDatePossibleGwernnet d = isDate d && "2008-01-01" < d && CD.tomorrowDayStringUnsafe > d
 
 isYear :: T.Text -> Bool
-isYear "" = True
-isYear d = T.length d == 4 && T.all isDigit d
+isYear = Calendar.isYear
 
-isValidDate :: String -> T.Text -> Bool -- `parseTimeM` is a `String` library function
-isValidDate format str = case parseTimeM True defaultTimeLocale format (T.unpack str) :: Maybe Day of -- OK: `parseTimeM` parses a `String`
-    Just _ -> True
-    Nothing -> False
+isValidDate :: String -> T.Text -> Bool
+isValidDate = Calendar.isValidDate
 
 -- If no accurate date is available, attempt to guess date from the local file schema of 'YYYY-surname-[title, disambiguation, etc.].ext' or 'YYYY-MM-DD-...'
 -- This is useful for PDFs with bad metadata, or data files with no easy way to extract metadata (like HTML files with hopelessly inconsistent dirty metadata fields like `<meta>` tags) or where it's not yet supported (image files usually have a reliable creation date).

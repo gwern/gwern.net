@@ -128,6 +128,8 @@ library
       LinkMetadata
       LinkMetadataTypes
       Metadata.Author
+      Metadata.Calendar
+      Metadata.ID
       Metadata.Date
       Metadata.Edit
       Metadata.GTXLock

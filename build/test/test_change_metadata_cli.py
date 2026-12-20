@@ -49,6 +49,22 @@ class ChangeMetadataTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout)
         return result
 
+    def test_invalid_id_is_atomic_and_repairable(self):
+        original = self.snapshot()
+        batch = self.root / 'edits.tsv'
+        batch.write_text('/doc/curated.png\tnote\tvalid\n/doc/half.jpg\tid\tbad/id\n')
+        for args in [('id=bad/id', '/doc/half.jpg'), ('--batch', str(batch)),
+                     ('--dry-run', 'id=2024-02-29', '/doc/half.jpg')]:
+            result = self.run_cli(*args, succeeds=False)
+            self.assertIn('Invalid GTX ID', result.stderr)
+            self.assertEqual(self.snapshot(), original)
+            self.assertEqual(list(self.metadata.glob('changeMetadata-backup-*')), [])
+        self.write('half', entry('/doc/half.jpg', '[("id","bad/id")]'))
+        self.run_cli('--delete', 'id', '/doc/half.jpg')
+        self.assertNotIn(b'bad/id', self.read('half'))
+        self.run_cli('id=good-test', '/doc/half.jpg')
+        self.assertIn(b'("id","good-test")', self.read('half'))
+
     def test_batch_and_idempotence(self):
         original = self.snapshot()
         batch = self.root / 'edits.tsv'
