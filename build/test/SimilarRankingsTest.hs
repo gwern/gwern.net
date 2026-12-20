@@ -27,7 +27,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
 import Count (countToInt, countValue, mkCount, one, queryLimit)
-import qualified GenerateSimilar as GS (embedWith, decodeEmbeddings, encodeEmbeddings, prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
+import qualified GenerateSimilar as GS (pruneEmbeddings, missingEmbeddings, embedWith, decodeEmbeddings, encodeEmbeddings, prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
@@ -78,6 +78,18 @@ testReuse = do
       run fetch rows = GS.embedWith fetch rows md M.empty (b,item)
   (_,_,doc,_,_) <- run fresh []
   let old = (a,1,doc,model,vector)
+  let empty = (b,1,T.empty,model,[])
+      good = (b,1,doc,model,vector)
+      single = M.singleton b item
+  check "placeholder schedules retry" (GS.missingEmbeddings single [empty] == [(b,item)])
+  check "placeholder survives legacy round trip" (GS.pruneEmbeddings single [empty] == [empty])
+  forM_ [[empty,good],[good,empty]] $ \rows -> do
+    check "usable survives prune" (GS.pruneEmbeddings single rows == [good])
+    check "usable suppresses retry" (null (GS.missingEmbeddings single rows))
+    check "reuse ignores placeholder" . (== good) =<< run never rows
+  let next = (b,2,doc,model,map negate vector)
+  check "latest usable wins" (GS.pruneEmbeddings single [good,next,empty] == [next])
+  check "orphan pruned" (null (GS.pruneEmbeddings single [old]))
   reused <- run never [old]
   check "same effective input at moved key" (reused == (b,1,doc,model,vector))
   first <- GS.embedWith fresh [] md M.empty (a,md M.! a)

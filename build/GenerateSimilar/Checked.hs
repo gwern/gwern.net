@@ -1,11 +1,11 @@
 -- The serialized tuples remain compatible with old embedding and directory
 -- caches. Only checked rows participate in seed selection and cache reuse.
 module GenerateSimilar.Checked
-  ( Embedding, UsableEmbedding, usableByPath, embedding, validEmbedding, validSquaredNorm
+  ( Embedding, UsableEmbedding, usableByPath, mergedByPath, embedding, validEmbedding, validSquaredNorm
   , SeriationOrder, checkOrder, orderPaths ) where
 
 import Data.List (foldl')
-import qualified Data.Map.Strict as M (Map, fromList)
+import qualified Data.Map.Strict as M (Map, fromListWith, map, mapMaybe)
 import qualified Data.Set as S (fromList, size)
 import qualified Data.Text as T (Text, null)
 import LinkMetadataTypes (Path)
@@ -17,14 +17,31 @@ newtype UsableEmbedding = Usable Embedding
 embedding :: UsableEmbedding -> Embedding
 embedding (Usable e) = e
 
--- Filter BEFORE deduplication. An old empty placeholder must never
--- shadow a usable vector for the same path.
-usableByPath :: [Embedding] -> M.Map Path UsableEmbedding
-usableByPath es = M.fromList [(p,checked p e xs) | e@(p,_,_,_,xs) <- es, not (T.null p || null xs)]
+-- Absence is a missing path. Keep legacy placeholders on disk, but never
+-- let one satisfy a request or shadow a usable vector in either row order.
+data EmbeddingState = Placeholder Embedding | Ready UsableEmbedding
+
+indexRows :: [Embedding] -> M.Map Path EmbeddingState
+indexRows es = M.fromListWith prefer [(p,classify p e xs) | e@(p,_,_,_,xs) <- es, not (T.null p)]
   where
-    checked p e xs
-      | validEmbedding xs = Usable e
+    prefer (Placeholder _) old@Ready{} = old
+    prefer new _ = new
+    classify _ e [] = Placeholder e
+    classify p e xs
+      | validEmbedding xs = Ready (Usable e)
       | otherwise = error ("invalid squared norm for " ++ show p)
+
+usableByPath :: [Embedding] -> M.Map Path UsableEmbedding
+usableByPath = M.mapMaybe ready . indexRows
+  where
+    ready (Ready e) = Just e
+    ready Placeholder{} = Nothing
+
+mergedByPath :: [Embedding] -> M.Map Path Embedding
+mergedByPath = M.map raw . indexRows
+  where
+    raw (Ready e) = embedding e
+    raw (Placeholder e) = e
 
 validEmbedding :: [Double] -> Bool
 validEmbedding = validSquaredNorm . foldl' (\acc x -> acc + x*x) 0

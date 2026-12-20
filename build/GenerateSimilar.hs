@@ -382,9 +382,9 @@ import qualified Data.Binary as DB (Binary, encode)
 import BinaryCache (decodeExact, readUsing)
 import qualified Data.ByteString.Lazy as BL (ByteString, isPrefixOf, stripPrefix, writeFile)
 import Data.List (foldl', sort, sortBy, sortOn)
-import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, withoutKeys, Map)
+import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, Map)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
-import Data.Maybe (catMaybes, fromJust, fromMaybe, isJust, isNothing, mapMaybe)
+import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Time.Clock (UTCTime)
 import Data.Ord (Down(..))
 import qualified Data.Set as S (empty, insert, fromList, member, notMember, Set, union)
@@ -417,7 +417,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
-import Utils (escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, anyPrefixT, deleteMany, differenceOrd, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, anyPrefixT, deleteMany, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
@@ -527,18 +527,11 @@ writeEmbeddings es = do
 -- This generally means that it is a 'stale' embedding, corresponding to an outdated
 -- URL, and so is a false positive or bloating the embeddings database.
 pruneEmbeddings :: Metadata -> Embeddings -> Embeddings
-pruneEmbeddings md edb =
-  let edbDB = M.fromList $ map (\(a, b, c, d, e) -> (a, (b, c, d, e))) edb
-      invalidEmbeddings = S.fromList $ filter (\k -> not (M.member k md)) $ M.keys edbDB
-      validEdbDB = M.withoutKeys edbDB invalidEmbeddings
-  in map (\(a, (b, c, d, e)) -> (a, b, c, d, e)) $ M.toList validEdbDB
+pruneEmbeddings md edb = M.elems (M.restrictKeys (Checked.mergedByPath edb) (M.keysSet md))
 
 missingEmbeddings :: Metadata -> Embeddings -> [(Path, MetadataItem)]
 missingEmbeddings md edb =
-  let urlsToCheck = M.keys $ M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md
-      urlsEmbedded = map (\(u, _, _, _, _) -> u) edb
-      missing = urlsToCheck `differenceOrd` urlsEmbedded -- NOTE: `\\` here was quadratic in the number of annotations
-  in map (\u -> (u, fromJust $ M.lookup u md)) missing
+  M.toList $ M.difference (M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md) (Checked.usableByPath edb)
 
 --------------------------------------------------------------------------------
 -- Embedding text generation and OpenAI API shell-out

@@ -100,13 +100,8 @@ updateEmbeddings md bdb edb todo = do
   newEmbeddings <- mapM (GS.embed edb md bdb) todo
   printGreen "Generated embeddings."
 
-  let edbMerged = mergeEmbeddingsByPath $ edb ++ newEmbeddings
-      edbPruned = GS.pruneEmbeddings md edbMerged
+  let edbPruned = GS.pruneEmbeddings md (edb ++ newEmbeddings)
 
   GS.writeEmbeddings edbPruned
   printGreen "Wrote embeddings."
   return edbPruned
-
-mergeEmbeddingsByPath :: GS.Embeddings -> GS.Embeddings
-mergeEmbeddingsByPath es =
-  M.elems $ M.fromList [(p, e) | e@(p, _, _, _, _) <- es]
