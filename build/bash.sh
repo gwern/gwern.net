@@ -1232,7 +1232,6 @@ combinev4 () {
         return 1
     fi
 
-    local IMG FILE
     if (( COMBINE_SMALL_ONLY_FLAG == 1 )); then
         _combine_all_small "${args[@]}" || return 0
     fi
@@ -1240,7 +1239,6 @@ combinev4 () {
     while (( offset < ${#args[@]} )); do
         remaining=$(( ${#args[@]} - offset ))
         chunk_size=$(_combinev4_next_chunk_size "$remaining")
-    local IMG FILE
         batch=("${args[@]:offset:chunk_size}")
         _combinev4_run_batch "${batch[@]}" || return $?
         offset=$((offset + chunk_size))
@@ -1252,6 +1250,7 @@ alias cv4="combinev4"
 # used in feh:
 # rotate a 2×2=4 images → 1×4
 combine-unstack () {
+    local IMG FILE
     local -a args=("$@")
     if (( ${#args[@]} == 0 )); then get_image_files args; fi
     for IMG in "${args[@]}"; do _combine_wait_ready "$IMG" 50 || return 2; done
@@ -1259,6 +1258,7 @@ combine-unstack () {
 }
 # rotate, and delete the last square, under the assumption that it is a 4-square with a blank black final square:
 combine-unstack-last () {
+    local IMG FILE
     local -a args=("$@")
     if (( ${#args[@]} == 0 )); then get_image_files args; fi
     for IMG in "${args[@]}"; do _combine_wait_ready "$IMG" 50 || return 2; done
@@ -1301,7 +1301,6 @@ mp4-check-faststart () {
             continue
         fi
 
-    local ARGS ARG QUALITY_THRESHOLD SIZE_REDUCTION_THRESHOLD TMP_DIR JPG PNG_SIZE JPG_SIZE SIZE_REDUCTION PSNR
         # Extract top-level atom order via ffprobe; look for whether moov appears before mdat.
         # The -show_entries format_tags trick doesn't help here; instead we use -show_format
         # and check the actual byte-level atom layout with a simple python one-liner:
@@ -1554,7 +1553,6 @@ _gwern_search_grep () {
                 -o \( \( -path "$HOME/wiki/metadata/*" -o -path "$HOME/wiki/haskell/*" \) \
                       \( -name '*.hs' -o -name '*.gtx' \) \) \
                 -o \( -path "$HOME/wiki/static/*" \
-    local HTTP HTTPS
                       \( -name '*.js' -o -name '*.css' -o -name '*.hs' -o -name '*.conf' \
                          -o -name '*.gtx' -o -name '*.py' -o -name '*.sh' -o -name '*.el' \) \) \
             \) "${skip[@]}" -print0
@@ -1570,9 +1568,6 @@ _gwern_search_grep () {
             -e '_cache/' |
         sort --zero-terminated --unique |
         xargs --null --no-run-if-empty \
-    # Keep the working variables out of the caller's shell: this file is sourced into interactive shells & scripts, where a
-    # global `OLD`/`NEW`/`TMP` would overwrite (or be overwritten by) the caller's own. (Background jobs started below inherit them.)
-    local OLD NEW NEW_DIR OLD_FILE TMP
             grep --fixed-strings --color=always --ignore-case \
                 --with-filename -- "$1" |
         cut -c 1-2548
@@ -1664,13 +1659,13 @@ gwl () {
             --fixed-strings --ignore-case --text --context 1 -- "$query" "${logs[@]}"
     else
         grep --extended-regexp --context=1 --text --ignore-case -- "$query" "${logs[@]}"
-    local OLD NEW FILE
     fi
 }
 
 # Gwern.net modifications:
 ## gwsed shortcut for the common use case of updating a domain HTTP → HTTPS; typically the URLs are otherwise unchanged, and don't need to be individually updated.
 gwhttp () {
+    local HTTP HTTPS
     if (( $# != 1 )); then
         echo "HTTP migration only works for 1 domain, did you try a regular search-and-replace?" >&2
         return 2
@@ -1686,6 +1681,9 @@ export -f gwhttp
 ## Move a file and sync it and update all callers:
 ## TODO: handle pages/essays, not just files? see </static/build/rename.hs> for a sketch.
 gwmv () {
+    # Keep the working variables out of the caller's shell: this file is sourced into interactive shells & scripts, where a
+    # global `OLD`/`NEW`/`TMP` would overwrite (or be overwritten by) the caller's own. (Background jobs started below inherit them.)
+    local OLD NEW NEW_DIR OLD_FILE TMP
     # TODO: Markdown pages (`.md`), whether essays or transcripts under /doc/, are only half-handled.
     # We move `foo.md` & redirect `/…/foo.md`, but readers & links use the extensionless URL `/…/foo`, which is left
     # broken (404) & unrewritten. Doing it naively, `gwsed /doc/a/foo /doc/b/foo` (ie. a blind `stringReplace`), is wrong:
@@ -1777,6 +1775,7 @@ fi
 
 ## Move a directory:
 gwmvdir () {
+    local OLD NEW FILE
     cd ~/wiki/
     OLD="$1"
     NEW="$2"
@@ -2044,7 +2043,6 @@ mvuri () {
   # the browser may not have yet begun writing the file, so make sure we wait until it does:
   while true; do
       # we target the oldest .html file, in case others have started being created in the mean time:
-    local page
     SOURCE=$(_mvuri_oldest)
     if [ -n "$SOURCE" ]; then
       break
@@ -2158,6 +2156,7 @@ lorem_update () {
 }
 
 run_gold_test () {
+    local page
     for page in $(get_lorem_pages); do
         compare_page "${page}"
     done
