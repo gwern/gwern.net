@@ -545,39 +545,21 @@ doc2pdf () {
 }
 
 # trim whitespace from around JPG/PNG images
-crop_one () {
-    local -r file="$1"
-
-    if [[ "$file" =~ \.(jpg|png)$ ]]; then
-
-        local w h
-        w=$(identify -ping -format '%[w]' -- "$file" 2>/dev/null || echo 0)
-        h=$(identify -ping -format '%[h]' -- "$file" 2>/dev/null || echo 0)
-        (( w * h > 25000000 )) && \
-            red "Warning: Image '$file' is larger than 5,000×5,000 pixels." >&2
-
-        # Use a temporary file for atomic saving
-        local -r tmp_file="${file}.tmp"
-
-        # Only replace the original if the convert command succeeds
-        if nice convert "$file" \
-            -crop "$(nice --adjustment=19 ionice --class 3 convert "$file" -virtual-pixel edge -blur 0x5 -fuzz 1% -trim -format '%wx%h%O' info:)" \
-            +repage "$tmp_file"; then
-
-            mv "$tmp_file" "$file"
-        else
-            rm --force -- "$tmp_file" # clean up
-            red "Error: Failed to crop '$file'" >&2
-        fi
-    fi
+_checked_media () {
+    /usr/bin/python3 -I -B "$HOME/wiki/static/build/media_safe.py" "$@"
 }
-crop () {
-    (( $# == 0 )) && { echo "Usage: crop <files...>" >&2; return 1; }
+export -f _checked_media
 
+crop_one () { _checked_media crop -- "$1"; }
+crop () {
+    (( $# )) || { echo "Usage: crop <files...>" >&2; return 1; }
+    local f path
+    local -a files=()
     for f in "$@"; do
-        printf '%s\0' "$(path2File "$f")"
-    # `--memfree 1G` tells parallel to avoid starting new jobs if free memory <1GB
-    done | parallel -0 --memfree 1G crop_one
+        path=$(path2File "$f") || return 1
+        files+=("$path")
+    done
+    printf '%s\0' "${files[@]}" | parallel -0 --memfree 1G crop_one
 }
 export -f crop crop_one path2File red
 
@@ -1285,70 +1267,15 @@ combine-unstack-last () {
 
 # convert an animated GIF to MP4; MP4s are preferred on Gwern.net for efficiency and controllability.
 # Uses H.264 with web-optimized settings (faststart, yuv420p, CRF 23).
-# Skips static GIFs. Reports size savings per file.
+# Skips static GIFs. Validates the companion and preserves the GIF.
 # Usage: gifToMp4 [file.gif ...] (defaults to all .gif files in current directory)
 gifToMp4() {
-    local -a args=("$@")
-
-    # Find all GIFs in current directory if no arguments provided
-    if [[ ${#args[@]} -eq 0 ]]; then
-        mapfile -t args < <(find . -maxdepth 1 -type f -iname "*.gif" | sort --version-sort)
-        if [[ ${#args[@]} -eq 0 ]]; then
-            red "Error: No .gif files found in current directory" >&2
-            return 1
-        fi
-        bold "Processing ${#args[@]} .gif files found in current directory"
+    local -a files=("$@")
+    if (( ! ${#files[@]} )); then
+        mapfile -d '' -t files < <(find . -maxdepth 1 -type f -iname '*.gif' -print0 | sort -z)
     fi
-
-    local input
-    for input in "${args[@]}"; do
-        if [[ ! "${input,,}" =~ \.gif$ ]]; then
-            red "Error: Skipping non-GIF file: $input" >&2
-            continue
-        fi
-        if [[ ! -f "$input" ]]; then
-            red "Error: File not found: $input" >&2
-            continue
-        fi
-
-        # Check if GIF is animated
-        local frame_count
-        frame_count=$(ffprobe -v error -select_streams v:0 -count_packets \
-                             -show_entries stream=nb_read_packets -of csv=p=0 "$input" 2>/dev/null | tr -d '[:space:]')
-        if [[ -z "$frame_count" || ! "$frame_count" =~ ^[0-9]+$ || "$frame_count" -le 1 ]]; then
-            echo "Skipping static GIF: $input" >&2
-            continue
-        fi
-
-        is_downloading "$input" 50 || continue
-
-        local output="${input%.*}.mp4"
-        bold "Converting: $input → $output ($frame_count frames)"
-
-        # -c:v libx264:         H.264 for broad compatibility
-        # -crf 23:              visually lossless for animation; default quality
-        # -preset slower:       better compression for archival web hosting
-        # -pix_fmt yuv420p:     required for broad player compatibility
-        # -movflags +faststart: move moov atom to start for progressive web playback
-        # -an:                  strip audio (GIFs have none; avoids empty audio tracks)
-        # scale filter:         ensure even dimensions required by yuv420p
-        if ffmpeg -y -loglevel warning -i "$input" \
-                  -c:v libx264 -crf 23 -preset slower \
-                  -pix_fmt yuv420p \
-                  -movflags +faststart \
-                  -an \
-                  -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" \
-                  "$output"; then
-            local gif_size mp4_size savings
-            gif_size=$(stat -c%s "$input")
-            mp4_size=$(stat -c%s "$output")
-            savings=$(echo "scale=1; (1 - $mp4_size / $gif_size) * 100" | bc)
-            green "  $input: $(numfmt --to=iec "$gif_size") → $(numfmt --to=iec "$mp4_size") (${savings}% smaller)"
-        else
-            red "Error: ffmpeg conversion failed for: $input" >&2
-            rm --force -- "$output" # clean up partial output
-        fi
-    done
+    (( ${#files[@]} )) || { red "No GIF inputs" >&2; return 1; }
+    _checked_media gif -- "${files[@]}"
 }
 export -f gifToMp4
 
@@ -1436,62 +1363,19 @@ export -f mp4-check-faststart
 # Only touches files that actually need it. No re-encoding; bitwise identical audio/video streams.
 # Usage: mp4-fix-faststart [file.mp4 ...] (defaults to all slow MP4s in current directory)
 mp4-fix-faststart () {
-    local -a args=("$@")
-    if [[ ${#args[@]} -eq 0 ]]; then
-        # Default: find and fix only the slow ones
-        mapfile -t args < <(mp4-check-faststart 2>/dev/null)
-        if [[ ${#args[@]} -eq 0 ]]; then
-            bold "All MP4s in current directory already have faststart." >&2
-            return 0
-        fi
-        bold "Found ${#args[@]} MP4s needing faststart fix"
+    local -a files=("$@")
+    if (( ! ${#files[@]} )); then
+        mapfile -d '' -t files < <(find . -maxdepth 1 -type f -iname '*.mp4' -print0 | sort -z)
     fi
-
-    local file
-    for file in "${args[@]}"; do
-        if [[ ! -f "$file" ]]; then
-            red "Error: File not found: $file" >&2
-            continue
-        fi
-
-        is_downloading "$file" 50 || continue
-
-        local tmp
-        tmp=$(mktemp "${file%.mp4}-faststart-XXXXXX.mp4")
-
-        bold "Fixing: $file"
-        # -c copy:              stream copy, no re-encoding (lossless, fast)
-        # -movflags +faststart: move moov atom to beginning
-        # -map_metadata 0:     preserve all metadata from source
-        if ffmpeg -y -loglevel warning \
-                  -i "$file" \
-                  -c copy \
-                  -map_metadata 0 \
-                  -movflags +faststart \
-                  "$tmp"; then
-            # Sanity check: output should be roughly the same size (remux adds/removes only bytes of moov relocation)
-            local orig_size new_size
-            orig_size=$(stat -c%s "$file")
-            new_size=$(stat -c%s "$tmp")
-            # If the new file is wildly different in size (>5% smaller), something went wrong
-            if (( new_size < orig_size * 90 / 100 )); then
-                red "  Error: output is suspiciously smaller ($(numfmt --to=iec "$orig_size") → $(numfmt --to=iec "$new_size")); keeping original" >&2
-                rm --force -- "$tmp"
-                continue
-            fi
-            mv -- "$tmp" "$file"
-            green "  Done: $file ($(numfmt --to=iec "$orig_size"))"
-        else
-            red "  Error: ffmpeg remux failed for: $file" >&2
-            rm --force -- "$tmp"
-        fi
-    done
+    (( ${#files[@]} )) || { red "No MP4 inputs" >&2; return 1; }
+    _checked_media faststart -- "${files[@]}"
 }
 export -f mp4-fix-faststart
 
 # check a PNG to see if it can be turned into a JPG with minimal quality loss (according to the ImageMagick PSNR perceptual loss); for PNGs that should be JPGs (eg. photos are surprisingly often saved as PNGs), often the JPG will be a third the size or less, which (particularly for large images like sample-grids) makes for more pleasant web browsing.
 # (This does not rename or convert as it is still experimental and automatically renaming gwern.net files is dangerous due to the need for global search-and-replace & defining nginx redirects.)
 png2JPGQualityCheck () {
+    local ARGS ARG QUALITY_THRESHOLD SIZE_REDUCTION_THRESHOLD TMP_DIR JPG PNG_SIZE JPG_SIZE SIZE_REDUCTION PSNR
     for ARGS in "$@"; do
         ARG=$(path2File "$ARGS")
         QUALITY_THRESHOLD=31 # decibels

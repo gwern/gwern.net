@@ -8,10 +8,12 @@ import subprocess
 import tempfile
 import unittest
 
+from PIL import Image
+
 
 BUILD = Path(__file__).resolve().parents[1]
 SCRIPT = BUILD / "convertToJPG"
-REQUIRED = ["convert", "identify", "parallel", "file", "img2webp"]
+REQUIRED = ["convert", "identify", "parallel", "file", "img2webp", "pngcheck", "djpeg"]
 
 
 def run(*args, cwd=None, env=None):
@@ -30,21 +32,22 @@ def mime(path):
                           check=True, capture_output=True, text=True).stdout.strip()
 
 
-def pixel(path):
-    return subprocess.run(["convert", str(path), "-format", "%[pixel:p{0,0}]", "info:"],
-                          check=True, capture_output=True, text=True).stdout.strip()
-
-
-@unittest.skipUnless(all(shutil.which(cmd) for cmd in REQUIRED), "needs ImageMagick, GNU parallel, file, img2webp")
+@unittest.skipUnless(all(shutil.which(cmd) for cmd in REQUIRED), "needs " + ", ".join(REQUIRED))
 class ConvertToJPGTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
 
-    def still(self, name, color="red"):
+    def still(self, name):
+        """A photograph-like image, which is much smaller as a JPG (unlike a flat color, or a dithered color GIF)."""
         path = self.dir / name
         path.parent.mkdir(parents=True, exist_ok=True)
+        magick("-size", "128x128", "-seed", "1", "plasma:fractal", "-colorspace", "Gray", "-define", "webp:lossless=true", path)
+        return path
+
+    def flat(self, name, color="red"):
+        path = self.dir / name
         magick("-size", "16x16", f"xc:{color}", path)
         return path
 
@@ -78,15 +81,25 @@ class ConvertToJPGTest(unittest.TestCase):
         self.assert_converted(second)
         self.assertTrue(nested.exists(), "implied arguments are not recursive")
 
-    def test_transparency_becomes_the_background_color(self):
-        clear = self.dir / "clear.png"
-        magick("-size", "16x16", "xc:none", clear)
-        self.assertEqual(run(clear).returncode, 0)
-        self.assertEqual(pixel(clear.with_suffix(".jpg")), "gray(0)")
-        clear_white = self.dir / "white.png"
-        magick("-size", "16x16", "xc:none", clear_white)
-        self.assertEqual(run(clear_white, env={"BACKGROUND": "white"}).returncode, 0)
-        self.assertEqual(pixel(clear_white.with_suffix(".jpg")), "gray(255)")
+    def test_transparency_is_preserved(self):
+        clear = self.still("clear.png")
+        magick(clear, "-alpha", "set", "-channel", "A", "-evaluate", "set", "50%", clear)
+        before = clear.read_bytes()
+        result = run("--verbose", clear)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("preserved animation or transparency", result.stdout)
+        self.assert_untouched(clear, before)
+
+    def test_inadequate_savings_keep_the_original(self):
+        flat, photo = self.flat("flat.png"), self.still("photo.png")
+        before = {path: path.read_bytes() for path in (flat, photo)}
+        result = run("--verbose", flat)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("preserved source, saving below 10%", result.stdout)
+        result = run("--verbose", photo, env={"MIN_JPEG_SAVINGS": "99"})
+        self.assertIn("preserved source, saving below 99%", result.stdout)
+        for path, data in before.items():
+            self.assert_untouched(path, data)
 
     def test_permissions_and_mtime_are_inherited(self):
         original = self.still("old.png")
@@ -97,19 +110,20 @@ class ConvertToJPGTest(unittest.TestCase):
         self.assertEqual((stat.st_mode & 0o777, int(stat.st_mtime)), (0o640, 1_000_000_000))
 
     def test_animations_are_skipped(self):
-        frames = [self.still("frame-1.png", "red"), self.still("frame-2.png", "blue")]
+        frames = [self.flat("frame-1.png", "red"), self.flat("frame-2.png", "blue")]
         gif, webp, apng = self.dir / "anim.gif", self.dir / "anim.webp", self.dir / "anim.png"
         magick("-delay", "10", *frames, gif)
         subprocess.run(["img2webp", "-o", str(webp), *map(str, frames)], check=True, capture_output=True)
-        # a minimal APNG marker: ImageMagick decodes this as 1 frame, so only the 'acTL' chunk reveals it
-        data = frames[0].read_bytes()
-        apng.write_bytes(data[:33] + b"\x00\x00\x00\x08acTL" + b"\x00" * 12 + data[33:])
+        # ImageMagick decodes an APNG as 1 frame, so only Pillow reveals the animation
+        with Image.open(frames[0]) as first, Image.open(frames[1]) as second:
+            first.convert("RGB").save(apng, save_all=True, append_images=[second.convert("RGB")])
+        self.assertIn(b"acTL", apng.read_bytes())
         for frame in frames:
             frame.unlink()
         before = {path: path.read_bytes() for path in (gif, webp, apng)}
         result = run("--verbose", self.dir)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.count("Skipping animation"), 3, result.stdout)
+        self.assertEqual(result.stdout.count("preserved animation or transparency"), 3, result.stdout)
         for path, data in before.items():
             self.assert_untouched(path, data)
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["anim.gif", "anim.png", "anim.webp"])
@@ -120,7 +134,7 @@ class ConvertToJPGTest(unittest.TestCase):
         existing.write_text("precious")
         result = run(self.dir)
         self.assertEqual(result.returncode, 6)
-        self.assertIn("refusing to overwrite", result.stderr)
+        self.assertIn(f"target exists {existing}", result.stderr)
         self.assertIn("1 of 2 file(s)", result.stderr)
         self.assertTrue(original.exists())
         self.assertEqual(existing.read_text(), "precious")
@@ -131,7 +145,7 @@ class ConvertToJPGTest(unittest.TestCase):
         magick("-size", "16x16", "xc:green", "jpeg:" + str(misnamed_jpeg))
         jpeg_bytes = misnamed_jpeg.read_bytes()
         misnamed_png = self.dir / "really-png.gif"
-        magick("-size", "16x16", "xc:green", "png:" + str(misnamed_png))
+        self.still("photo.png").rename(misnamed_png)
         garbage = self.dir / "garbage.png"
         garbage.write_text("<html>404 Not Found</html>")
         truncated = self.dir / "truncated.png"
@@ -151,13 +165,13 @@ class ConvertToJPGTest(unittest.TestCase):
         before = original.read_bytes()
         result = run("--dry-run", self.dir)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("Would convert:", result.stdout)
+        self.assertIn(f"Preview {original}  convert to {original.with_suffix('.jpg')}", result.stdout)
         self.assert_untouched(original, before)
 
     def test_bad_invocations_fail_before_touching_anything(self):
         original = self.still("keep.png")
         before = original.read_bytes()
-        for args, env, code in [(["--bogus", self.dir], {}, 1),
+        for args, env, code in [(["--bogus", self.dir], {}, 2),
                                 ([self.dir], {"N": "many"}, 3),
                                 ([self.dir], {"QUALITY": "101"}, 4),
                                 ([self.dir, self.dir / "missing"], {}, 5)]:

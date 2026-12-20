@@ -17,20 +17,15 @@
 # With no arguments, converts the images in the current directory (non-recursively).
 #
 # Notes:
-# - Bash-only; GNU userland assumed.
+# - Uses GNU userland and the adjacent Python helper.
 # - Meant for bulk archives of downloaded images (it runs daily from cron), where a high-quality JPG
 #   is a fraction of the size of a photographic PNG; it is silent on success unless `--verbose`.
-# - This is format conversion only: we encode at high quality & do not try to minimize size;
-#   for lossy size optimization, see `compressJPG`.
-# - Lossy & destructive, so we are conservative about what we touch:
-#   - *animations* (GIF/WebP/APNG) are skipped: a JPG would keep only 1 frame;
-#   - an *existing* 'foo.jpg' is never overwritten: 'foo.png' is left alone & reported as an error;
-#   - *transparency* is flattened onto black (JPG has no alpha channel);
-#   - files are judged by content, not extension: JPEG data misnamed 'foo.png' is simply renamed.
-# - The original's permissions & modification time are carried over to the JPG, so date-sorted archives stay sorted.
-# - Exits non-zero if any file failed to convert.
+# - Preserve animations, transparency and originals with less than 10% savings.
+# - Decode sources and outputs fully and compare dimensions before installation.
+# - Preserve timestamps and permissions. Never overwrite an existing target.
+# - JPEG data with a different extension can be renamed without re-encoding.
 #
-# Requires: ImageMagick (`convert`/`identify`), GNU parallel, file
+# Requires: media_safe.py, Python 3 with Pillow, ImageMagick (`convert`/`identify`), GNU parallel, file
 
 set -e
 
@@ -40,7 +35,7 @@ set -e
 
 N="${N:-$(nproc)}" # permissible parallelism; cron etc. do not define it
 QUALITY="${QUALITY:-95}"        # JPEG quality: high enough to be visually lossless & keep 4:4:4 chroma (ImageMagick only subsamples <90)
-BACKGROUND="${BACKGROUND:-black}" # what transparent pixels become
+MIN_JPEG_SAVINGS="${MIN_JPEG_SAVINGS:-10}"
 DRY_RUN=0
 VERBOSE=0
 
@@ -66,19 +61,19 @@ Usage:
   convertToJPG [--dry-run] [--verbose] [--] [FILE|DIRECTORY]…
 
 Convert PNG/GIF/WebP images to high-quality JPGs in place ('foo.png' → 'foo.jpg'), deleting the
-originals. Directories are searched recursively; with no arguments, the current directory's images
+originals only for verified, opaque stills with adequate savings. Directories are searched recursively; with no arguments, the current directory's images
 are converted. Animations and files whose '.jpg' already exists are left untouched.
 
 Options:
-  --dry-run     Print what would be converted, without changing anything
+  --dry-run     Test conversion in temporary storage without replacing files
   --verbose     Log every conversion & skip (default: silent on success)
 
 Environment:
   N             Number of parallel jobs (default: number of cores)
   QUALITY       JPEG quality, 1–100 (default: 95)
-  BACKGROUND    Color which replaces transparency (default: black)
+  MIN_JPEG_SAVINGS    Minimum reduction in percent (default 10)
 EOF
-    exit 1
+    exit 0
 }
 
 ## exit early with all missing dependencies to avoid wasting user time/effort:
@@ -94,129 +89,17 @@ require_cmds () {
     fi
 }
 
-## Does this file hold >1 frame? (Returns 0 if animated, 1 if still, 2 if unreadable.)
+## Workers decode both sides of each conversion using media_safe.py.
 ## Formats are passed to ImageMagick as explicit 'FORMAT:-' on stdin throughout, so that neither a
 ## misleading extension nor a strange filename (leading '-', ':' prefixes, trailing '[0]') can be misparsed.
-is_animated () {
-    local -r file="$1" format="$2"
-    # ImageMagick decodes only the first frame of an APNG (or, in older versions, of an animated WebP)
-    # & so reports 1 frame; look for the chunks which define an animation ourselves.
-    # (A chance match inside compressed pixel data merely skips a file we could have converted.)
-    case "$format" in
-        png)  if LC_ALL=C grep --quiet --fixed-strings --binary-files=text 'acTL' -- "$file"; then return 0; fi ;;
-        webp) if LC_ALL=C grep --quiet --fixed-strings --binary-files=text 'ANMF' -- "$file"; then return 0; fi ;;
-    esac
-    local frames
-    frames="$(identify -ping -format '%n ' "$format:-" < "$file" 2> /dev/null)" || return 2
-    frames="${frames%% *}"
-    [[ "$frames" =~ ^[0-9]+$ ]] || return 2
-    ((frames > 1))
-}
-
-## Convert 1 file. Runs inside a `parallel` worker shell, so it relies only on exported functions &
-## variables, and handles every error itself rather than relying on `set -e`.
-## A skip is a success (0); anything requiring human attention returns a unique non-zero code.
+MEDIA_SAFE="$(dirname -- "$(realpath -- "$0")")/media_safe.py"
+[[ -r $MEDIA_SAFE ]] || { red "Missing $MEDIA_SAFE" >&2; exit 1; }
 convert_one () {
-    local file="$1"
-    case "$file" in -*) file="./$file" ;; esac
-
-    if [[ -L "$file" || ! -f "$file" ]]; then
-        red "Error: not a regular file, skipping: $file" >&2
-        return 10
-    fi
-
-    local dir base
-    dir="$(dirname -- "$file")"
-    base="$(basename -- "$file")"
-    local -r target="$dir/${base%.*}.jpg"
-
-    local mime
-    mime="$(file --brief --mime-type -- "$file" 2> /dev/null)" || {
-        red "Error: unable to determine file type: $file" >&2
-        return 11
-    }
-    local format
-    case "$mime" in
-        image/png)  format="png"  ;;
-        image/gif)  format="gif"  ;;
-        image/webp) format="webp" ;;
-        image/jpeg) format="jpeg" ;;
-        *)
-            red "Error: neither PNG, GIF, WebP, nor JPEG data (file reports: $mime), skipping: $file" >&2
-            return 12
-            ;;
-    esac
-
-    if [[ "$file" == "$target" ]]; then
-        log "Already a JPG: $file"
-        return 0
-    fi
-    if [[ -e "$target" || -L "$target" ]]; then
-        red "Error: refusing to overwrite existing '$target', skipping: $file" >&2
-        return 13
-    fi
-
-    # already JPEG data under the wrong extension: re-encoding would only lose quality, so just rename
-    if [[ "$format" == "jpeg" ]]; then
-        if ((DRY_RUN)); then echo "Would rename (already JPEG data): $file → $target"; return 0; fi
-        mv --no-clobber --no-target-directory -- "$file" "$target" || return 14
-        if [[ -e "$file" ]]; then # `mv --no-clobber` can decline silently if we lost a race for the name
-            red "Error: refusing to overwrite existing '$target', skipping: $file" >&2
-            return 15
-        fi
-        log "Renamed (already JPEG data): $file → $target"
-        return 0
-    fi
-
-    local animated=0
-    is_animated "$file" "$format" || animated=$?
-    case "$animated" in
-        0) log "Skipping animation: $file"; return 0 ;;
-        1) ;;
-        *) red "Error: unreadable or corrupt image, skipping: $file" >&2; return 16 ;;
-    esac
-
-    if ((DRY_RUN)); then echo "Would convert: $file → $target"; return 0; fi
-
-    local tmp
-    tmp="$(mktemp --suffix=.jpg)" || return 17
-    # shellcheck disable=SC2064 # expand "$tmp" now: it is a local, gone by the time an EXIT trap fires
-    trap "rm --force -- '$tmp'" EXIT HUP INT TERM
-
-    if ! nice --adjustment=19 \
-         `# -quiet: hide harmless warnings like ImageMagick 6 "ParseError missing >" on Photoshop XMP; real errors still print & fail` \
-         convert -quiet "$format:-" \
-         `# JPG has no alpha channel: composite onto a solid color (a bare '-background' does nothing by itself)` \
-         -background "$BACKGROUND" -alpha remove -alpha off \
-         -quality "$QUALITY" \
-         "jpeg:$tmp" < "$file"; then
-        red "Error: ImageMagick failed to convert: $file" >&2
-        return 18
-    fi
-    # the original is about to be deleted, so prove that the replacement is a real, decodable image first:
-    if [[ ! -s "$tmp" ]] || ! identify -ping "jpeg:$tmp" > /dev/null 2>&1; then
-        red "Error: conversion produced an empty or unreadable JPG, keeping original: $file" >&2
-        return 19
-    fi
-
-    # `mktemp` files are mode 0600 & brand-new; inherit the original's permissions & date instead (best-effort):
-    chmod --reference="$file" -- "$tmp" || true
-    touch --reference="$file" -- "$tmp" || true
-
-    mv --no-clobber --no-target-directory -- "$tmp" "$target" || return 20
-    if [[ -e "$tmp" ]]; then # lost a race for the name, eg. 'foo.png' & 'foo.gif' converted simultaneously
-        red "Error: refusing to overwrite existing '$target', skipping: $file" >&2
-        return 21
-    fi
-    trap - EXIT HUP INT TERM
-
-    rm -- "$file" || return 22
-    log "Converted: $file → $target"
+    local -a opts=()
+    if ((DRY_RUN)); then opts+=(--dry-run); fi
+    if ((VERBOSE)); then opts+=(--verbose); fi
+    /usr/bin/python3 -I -B "$MEDIA_SAFE" jpeg "${opts[@]}" -- "$1"
 }
-
-########################################
-# Argument parsing
-########################################
 
 ARGS=()
 while (($#)); do
@@ -225,7 +108,7 @@ while (($#)); do
         --verbose) VERBOSE=1; shift ;;
         --help|-h) usage ;;
         --) shift; ARGS+=("$@"); break ;;
-        -*) red "Error: unknown option: $1" >&2; usage ;;
+        -*) red "Error: unknown option: $1" >&2; exit 2 ;;
         *) ARGS+=("$1"); shift ;;
     esac
 done
@@ -272,8 +155,8 @@ if ((${#FILES[@]} == 0)); then
     exit 0
 fi
 
-export -f convert_one is_animated red green log
-export QUALITY BACKGROUND DRY_RUN VERBOSE
+export -f convert_one
+export MEDIA_SAFE QUALITY MIN_JPEG_SAVINGS DRY_RUN VERBOSE
 PARALLEL_SHELL="$(command -v bash)" # the workers call exported Bash functions, whatever `$SHELL` the caller (eg. cron) has
 export PARALLEL_SHELL
 
