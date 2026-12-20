@@ -1918,21 +1918,20 @@ fi
 
 # wait for a file (first argument) to become quiescent because eg. the web browser is still downloading it; optional second argument is the minimum size in kilobytes (eg. archived webpages are almost always >10kb these days, even if it's an old-school all-text HTML page):
 is_downloading () {
-    local file=$1 min_size_kb=${2:-0} file_size modified_time now elapsed
-    local min_size_bytes=$((min_size_kb * 1024))
-    # Sample size and mtime together. Recheck after each wait, including
-    # when a download is still missing, empty or below the minimum size.
-    while :; do
-        now=$EPOCHSECONDS
-        if [[ -s $file ]] && IFS=' ' read -r file_size modified_time < <(stat -c '%s %Y' -- "$file") &&
-            (( file_size > 0 && file_size >= min_size_bytes )); then
-            elapsed=$((now - modified_time))
-            (( elapsed >= 3 )) && return 0
-            sleep "$((3 - elapsed))" || return 1
+    local file=$1 min=${2:-0} timeout=${MEDIA_WAIT_TIMEOUT:-60} prior='' sample size mtime start=$SECONDS
+    [[ $min =~ ^[0-9]+$ && $timeout =~ ^[1-9][0-9]*$ ]] || return 2
+    while (( SECONDS-start < timeout )); do
+        if [[ -f $file && ! -L $file && -s $file ]] && sample=$(stat -c '%s %Y %y %i' -- "$file"); then
+            read -r size mtime _ <<< "$sample"
+            if [[ $sample == "$prior" ]] && (( size >= 10#$min*1024 && EPOCHSECONDS-mtime >= 3 )); then return 0; fi
+            prior=$sample
         else
-            sleep 3 || return 1
+            prior=''
         fi
+        sleep 1 || return 1
     done
+    printf 'Timed out waiting for a stable download of %q\n' "$file" >&2
+    return 1
 }
 export -f is_downloading
 
