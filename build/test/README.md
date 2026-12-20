@@ -1,5 +1,20 @@
 # Backend/content regression checks
 
+## ShellCheck
+
+Run `python3 -B build/test/test_shellcheck.py` from the static checkout.
+The normal `build/test/run-tests.sh` suite also runs this gate. It requires
+ShellCheck (tested with 0.9.0) and fails on warnings and errors in tracked
+`.sh` files and shell shebangs, including extensionless tools, retired
+scripts and nginx helpers. Stage new scripts to include them. The check
+reads working copies, skips symlinks and ignores personal ShellCheck settings.
+Keep necessary exceptions on individual commands with a reason.
+
+For a change to shell helpers, also run `python3 -B build/test/test_shell_arguments.py`.
+These tests use temporary trees and stub out external effects. Informational
+and style findings, including warnings about callbacks invoked via `wrap`,
+remain outside the gate for now.
+
 ## Emacs Markdown and GTX editing
 
 Run the ERT suite from the static repository with Emacs 29.3, the local
