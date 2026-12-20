@@ -42,6 +42,15 @@ targets _ = []
 -- The real transclusion producer records sizes for local documents, so run in a scratch directory which has them.
 main :: IO ()
 main = withSystemTempDirectory "directory-sections" $ \directory -> do
+  let aliases = ["doc/b/", "./doc/a/", "doc/a/index", "doc/b/index.md", "doc/./b/", "doc/b//"]
+      firstJob = Directory.DirectoryJob Nothing "doc/a/" (Just "doc/b/")
+      lastJob = Directory.DirectoryJob (Just "doc/a/") "doc/b/" Nothing
+  unless (Directory.directoryPlan aliases == (False,[firstJob,lastJob])) $
+    fail "aliases scheduled duplicate writers or changed navigation"
+  unless (Directory.directoryPlan ["doc/newest/index.md","blog/"] == (True,[]) &&
+          Directory.directoryPlan ["--fast"] == (True,[]) &&
+          Directory.directoryPlan ["doc/newest-paper"] == (False,[Directory.DirectoryJob Nothing "doc/newest-paper/" Nothing])) $
+    fail "special directory dispatch"
   let entry author abstract = ("Title",author,"2020","2020",[],[],abstract)
       newest = M.fromList [("/self",entry "Gwern" "text"), ("/other",entry "Anon" "text"), ("/link",entry "Anon" "")]
       chosen a b c = M.keys $ Directory.filterDbNewest (Directory.NewestLimits a b c) newest

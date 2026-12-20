@@ -15,14 +15,14 @@ import Control.Monad (filterM, void, unless, when)
 import Control.Concurrent.Async (mapConcurrently_)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
-import Data.List (dropWhileEnd, elemIndex, isPrefixOf, isInfixOf, partition, sort)
+import Data.List (dropWhileEnd, find, isPrefixOf, partition, sort)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
-import Data.Maybe (fromJust, fromMaybe)
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, concat, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
 import System.Directory (listDirectory)
 import System.Environment (getArgs)
-import System.FilePath (takeFileName)
+import System.FilePath (normalise, takeFileName)
 
 import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExtensions,
                     Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc))
@@ -52,10 +52,7 @@ main = do C.cd
 
           dirs <- getArgs
           -- result: '["doc/","doc/ai/","doc/ai/anime/","doc/ai/anime/danbooru/","doc/ai/dataset/", ..., "newsletter/2022/","nootropic/","note/","review/","zeo/"]'
-          let fast = dirs == ["--fast"] -- skip all regular directories (ie. do only 'newest')
-
-          let newestp = any ("newest" `isInfixOf`) dirs
-          let dirs' = filter (\d -> d/="doc/newest/" && d/="blog/") $ sort $ map (T.pack . directoryArgument) dirs -- OK: CLI arguments
+          let (includeNewest, jobs) = directoryPlan dirs
 
           meta <- readLinkMetadataSlow
           am <- readArchiveMetadata
@@ -63,7 +60,7 @@ main = do C.cd
           -- Special-case directories:
           -- 'newest': the _n_ newest link annotations created
           -- Optimization: if there are only a few arguments, that means we are doing tag-directory development/debugging, and we should skip doing `/doc/newest` since we aren't going to look at it & it would increase runtime.
-          when (fast || length dirs > 5 || newestp) $
+          when includeNewest $
             generateDirectory True am meta M.empty M.empty [] ["doc/", "doc/newest/", "/"] "doc/newest/"
           -- /blog/, for off-site writings which get generated Markdown file stubs to transclude their annotation, is unique enough that we won't try to make the regular generateDirectory cover that case too; see Blog.hs
 
@@ -71,18 +68,33 @@ main = do C.cd
 
           -- A bounded pool: at most 'directoryParallelism' directories at once, a new one starting as soon as any finishes.
           -- (Fixed batches waited on each batch's slowest directory, like doc/ai/, leaving the other slots idle.)
-          unless (fast || null dirs') $ do
+          unless (null jobs) $ do
             ldb <- GS.readListName
             sortDB <- GS.readListSortedMagic
             edb <- GS.readEmbeddings
             let index = GS.prepareSeriation edb
             slots <- newQSem (queryLimit directoryParallelism)
             index `seq` mapConcurrently_
-              (bracket_ (waitQSem slots) (signalQSem slots) . generateDirectoryIndexed getLinkBibLinkCheck False am meta ldb sortDB index dirs')
-              dirs'
+              (bracket_ (waitQSem slots) (signalQSem slots) . generateDirectoryIndexed getLinkBibLinkCheck False am meta ldb sortDB index)
+              jobs
 
 -- Directory & file names are `Text` here, like the links & tags they are matched against & the page they are written into;
 -- they are `FilePath`s only for the file-system calls (`listDirectory`, `doesFileExist`, the final write).
+
+-- One writer per normalized destination. Neighbors come from the same
+-- ordered list as the worker queue, including the two boundary cases.
+data DirectoryJob = DirectoryJob (Maybe T.Text) T.Text (Maybe T.Text) deriving (Eq, Show)
+
+neighbors :: [T.Text] -> [DirectoryJob]
+neighbors [] = []
+neighbors ds@(_:rest) = zipWith3 DirectoryJob (Nothing : map Just ds) ds (map Just rest ++ [Nothing])
+
+directoryPlan :: [FilePath] -> (Bool, [DirectoryJob])
+directoryPlan ["--fast"] = (True, [])
+directoryPlan args =
+  let unique = sort $ nubOrd $ map (T.pack . directoryArgument . normalise) args -- OK: CLI arguments
+      ordinary = filter (\d -> d /= "doc/newest/" && d /= "blog/") unique
+  in (length unique > 5 || elem "doc/newest/" unique, neighbors ordinary)
 
 -- A tag-directory as named on the command line → 'doc/ai/': with exactly 1 trailing slash, and without a leading './'
 -- or a final 'index'/'index.md' component (so the directory may be named by its index page).
@@ -103,22 +115,21 @@ generateDirectory = generateDirectoryWith getLinkBibLinkCheck
 
 -- Inject the bibliography lookup so fixtures can run outside the site's ~/wiki root.
 generateDirectoryWith :: (Path -> IO (Maybe Fragment)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.Embeddings -> [T.Text] -> T.Text -> IO ()
-generateDirectoryWith lookupBib newestp am md ldb sortDB edb =
-  generateDirectoryIndexed lookupBib newestp am md ldb sortDB (GS.prepareSeriation edb)
+generateDirectoryWith lookupBib newestp am md ldb sortDB edb dirs current =
+  case find (\(DirectoryJob _ d _) -> d == current) (neighbors $ nubOrd dirs) of
+    Just job -> generateDirectoryIndexed lookupBib newestp am md ldb sortDB (GS.prepareSeriation edb) job
+    Nothing -> fail ("Directory absent from navigation list: " ++ show current)
 
-generateDirectoryIndexed :: (Path -> IO (Maybe Fragment)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> [T.Text] -> T.Text -> IO ()
-generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir'' = do
+generateDirectoryIndexed :: (Path -> IO (Maybe Fragment)) -> Bool -> ArchiveMetadata -> Metadata -> GS.ListName -> GS.ListSortedMagic -> GS.SeriationIndex -> DirectoryJob -> IO ()
+generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (DirectoryJob before dir'' after) = do
 
   -- remove the tag for *this* directory; it is redundant to display 'cat/psychology/drug/catnip' on every doc/link inside '/doc/cat/psychology/drug/catnip/index.md', after all.
   let tagSelf = if dir'' == "doc/" then "" else T.init $ delete "doc/" dir'' -- "doc/cat/psychology/drug/catnip/" → 'cat/psychology/drug/catnip'
 
   -- for the arabesque navbar 'previous'/'next', we want to fill more useful than the default values, but also not be too redundant with the up/sideways/downwards tag-directory links; so we pass in the (lexicographically) sorted list of all tag-directories being created this run, and try to provide previous/next links to the 'previous' and the 'next' directory, which may be a parent, sibling, or nothing at all.
   -- so eg. /doc/cryonics/index will point to `previous: /doc/crime/terrorism/index \n next: /doc/cs/index`
-  let i = fromJust $ elemIndex dir'' dirs
-  let (before,after) = splitAt i dirs
-  let (previous,next) = if length dirs < 2 || before==after then ("","") else
-                            (if null before || last before == dir'' then "" else "previous: " <> indexPath (last before),
-                              if length after < 2 || (after !! 1) == dir'' then "" else "next: " <> indexPath (after !! 1))
+  let previous = maybe "" (("previous: " <>) . indexPath) before
+      next = maybe "" (("next: " <>) . indexPath) after
 
   -- actual subdirectories:
   let parentDirectory = pathDirectory $ pathDirectory dir''
