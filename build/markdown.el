@@ -15,6 +15,32 @@
 (require 'replace)
 (require 'case-table)
 
+;; arbtt uses the file name, including its extension.  %f alone is empty
+;; in non-file buffers.  Show a mode there, without logging buffer names.
+(defun gwern-nonfile-frame-title ()
+  "Describe a non-file buffer without putting its contents in the title."
+  (cond ((minibufferp) "Emacs [minibuffer]")
+        ((eq (current-buffer) (get-buffer "*scratch*")) "Emacs [scratch]")
+        (t (let ((mode (symbol-name major-mode)))
+             ;; A mode-line string can interpret % escapes.
+             (if (string-match-p "\\`[[:alnum:]_-]+\\'" mode)
+                 (concat "Emacs [" mode "]")
+               "Emacs [buffer]")))))
+
+(defun gwern-maybe-set-frame-title ()
+  "Add file and mode titles only when Emacs still has its stock format."
+  ;; The built-in variable has no Customize standard-value in Emacs 29.
+  ;; Leave unknown defaults, plain %f overrides, and local values alone.
+  (when (and (equal (default-value 'frame-title-format)
+                    '(multiple-frames "%b" ("" "%b - GNU Emacs at " system-name)))
+             (not (get 'frame-title-format 'saved-value))
+             (not (get 'frame-title-format 'customized-value))
+             (not (get 'frame-title-format 'theme-value)))
+    (setq-default frame-title-format
+                  '(buffer-file-name "%f" (:eval (gwern-nonfile-frame-title))))))
+
+(gwern-maybe-set-frame-title)
+
 ; since I hardly ever write elisp, and often start writing things in the *scratch* buffer, save time by defaulting to Markdown.
 (setq initial-major-mode 'markdown-mode)
 (setq initial-scratch-message "")
