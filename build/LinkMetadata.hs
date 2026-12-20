@@ -700,26 +700,36 @@ hasAnnotationOrIDInlineWithOrigin md inline = case inline of
                Just ("","","","",[],[],"") -> addID metadatadb Nothing x
                Just metadataItem           -> addID metadatadb (Just metadataItem)
                                                (addRecentlyChanged metadataItem $ addHasAnnotation metadataItem x)
--- TODO: an Image inside a Figure which has its own ID should get no automatic ID, making the manual `.id-not` unnecessary.
--- Pandoc turns a standalone captioned image `![caption](/foo.jpg){#foo-2 .bar}` into `Figure ("foo-2",[],[]) … [Plain [Image ("",["bar"],[]) …]]`:
--- the ID moves to the <figure>, the classes stay on the <img>, and so `addID` gives the ID-less <img> its usual automatic ID. If the image
--- (or a link to it) is already on the page, that is a duplicate ID which the author's explicit ID was meant to prevent; hence the current
--- rule to also write `.id-not` (</style-guide#link-ids>).
+-- TODO: figure IDs & image backlinks, as one design: *the <figure> is the anchor of a figure, not its <img>*.
+-- Problem 1 (duplicate IDs): Pandoc turns a standalone captioned image `![caption](/foo.jpg){#foo-2 .bar}` into
+-- `Figure ("foo-2",[],[]) … [Plain [Image ("",["bar"],[]) …]]`: the ID moves to the <figure>, the classes stay on the <img>, and so
+-- `addID` gives the ID-less <img> its usual automatic ID. If the image (or a link to it) is already on the page, that is a duplicate ID
+-- which the author's explicit ID was meant to prevent; hence the current rule to also write `.id-not` (</style-guide#link-ids>).
+-- Problem 2 (image backlinks): backlinks extract only Links (`Query.extractLinkIDsWith`), so an annotated image file cannot show where it
+-- is used (eg. `/doc/2022-foo-figure1.jpg`, annotated for its long caption & embedded in the annotation of `/doc/2022-foo.pdf`, should
+-- point back to the PDF without hardwiring a self-referential link into the caption).
+-- Design:
+-- 1. Every Figure gets an ID & its Images get none: a Block-level pass, run before this Inline-level walk in both `hasAnnotation` &
+--    `hasAnnotationPageWith`, which for `Figure (i,_,_) _ body` keeps an explicit `i`, else moves the body Image's automatic ID up to the
+--    Figure, and marks the body Images `id-not`. An explicit ID then simply wins, and `.id-not` need never be written by hand.
+-- 2. Backlink extraction emits `(image URL, Figure ID)` for a Figure, and `(image URL, Image ID)` for an inline Image outside any Figure
+--    (which gets an automatic ID as now, or the author's explicit one). The figure is also the better context: it includes the caption.
 -- Researched 2026-12-20:
--- - It is a figure only if the image is alone in its paragraph & has a non-empty caption (incl. inside a blockquote or list item). With an
---   empty caption, other text in the paragraph, a trailing backslash, or inside a pipe-table cell, it stays an inline Image & keeps its
---   explicit ID, so there is no problem. Raw-HTML <figure>s never reach here.
--- - Nothing consumes an <img>'s automatic ID: backlinks & link-bibliographies extract only Links (`Query.extractLinkIDsWith`); /ref/ IDs
---   are resolved from the global URL↔ID database, not page anchors; the JS never selects an image by ID; and of ~1,015 image IDs on
---   the Markdown pages, no within-page or cross-page link targets one. Only 10 figures have an explicit ID (7 now carry `.id-not`).
---   So the skip cannot break an anchor in use, and it can only ever remove an ID, never create a collision.
--- - It must be a Block-level pass run before this Inline-level walk (eg. `Figure (i,_,_) _ body | i /= ""` → add `id-not` to the Images
---   in `body`), in both `hasAnnotation` & `hasAnnotationPageWith`. (A Figure's caption is duplicated into the Image's alt, so caption
---   Links are visited twice; harmless, as the alt is written out as plain text.)
--- - Caveats: it would conflict with the `Query.extractImages` TODO (count images as links in backlinks), which would want these IDs for
---   context; and it does not cover the other image collisions (the same figure repeated without an explicit ID; a text link to an image
---   also shown as a figure), which still need a numbered ID. Not auto-ID-ing figure images at all would cover those too, but hide them
---   from the duplicate lint.
+-- - It is a Figure only if the image is alone in its paragraph & has a non-empty caption (incl. inside a blockquote or list item). With an
+--   empty caption, other text in the paragraph, a trailing backslash, or inside a pipe-table cell, it stays an inline Image & keeps an
+--   explicit ID itself. Raw-HTML <img>/<figure> in Markdown are RawInline/RawBlock, invisible to both passes even with an `id`.
+-- - Nothing consumes an <img>'s automatic ID today: backlinks & link-bibliographies extract only Links; /ref/ IDs are resolved from the
+--   global URL↔ID database, not page anchors; the JS does not appear to select images by ID (grepped, not audited); and of ~1,015 image
+--   IDs on the Markdown pages, no within-page or cross-page link targets one. The ID string is unchanged by the move, so `page#id` would
+--   still resolve, to the <figure>. Only 10 figures have an explicit ID (7 carry a manual `.id-not`).
+-- - A Figure's caption is duplicated into its Image's alt, so caption Links are visited twice; harmless, as the alt is written as text.
+-- Open questions:
+-- - Repeated figures still collide (2 <figure>s with 1 automatic ID), as does a figure + a text link to the same file. That is intended:
+--   it is the usual editorial decision (number it, or it is redundant) & stays visible to the duplicate-ID lint.
+-- - Figures parsed from annotation HTML have no ID & would gain the image's automatic one: check that several annotations transcluded
+--   into one page do not then collide.
+-- - Unverified: whether `GenerateBacklinks` filters out image-file targets, & whether the context-transclusion JS handles an anchor on a
+--   <figure> as well as on an inline element.
 -- Afterwards: drop the `.id-not` sentence from /style-guide#link-ids & the 7 manual `.id-not`s (lorem-multimedia, lorem-block, silk-road, otaku).
 addID :: Metadata -> Maybe MetadataItem -> Inline -> (Inline, Bool)
 addID md maybeMetadataItem inline = case inline of

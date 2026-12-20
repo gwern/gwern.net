@@ -106,7 +106,7 @@ extractImages = queryWith extractImages'
        extractImages' x@Image{} = [x]
        extractImages' _ = []
 
--- TODO: an extractImages which operates like `extractLinkIDsWith`, and can be used in generateBacklinks so images count as links; this is useful for annotations *of* image files, to get their origins. (eg. we annotate /doc/2022-foo-figure1.jpg for the annotation of /doc/2022-foo.pdf, and we make the JPG an annotation due to its long complex caption; obviously, the annotation of the JPG should in some way point back to /doc/2022-foo.pdf, and we'd rather not hardwire a reference inside the image caption, as that would be weird when one reads the annotation of /doc/2022-foo.pdf - it's linking to itself...?)
+-- TODO: image backlinks: an `extractImages` which operates like `extractLinkIDsWith`, for use in generateBacklinks so images count as links (anchored on the Figure, not the Image). See the design at `LinkMetadata.addID`.
 
 -- Annotation uses only the destination and title of each body link.
 -- Preserve the order, duplicates and original spelling for the dispatcher.
