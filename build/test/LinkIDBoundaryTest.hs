@@ -59,6 +59,11 @@ main = do
       generateID M.empty "https://example.org/report" author date == expected
   let overridden = M.fromList [("/", ("Title", "Gwern", "2020", "", [("id", "custom-home")], ["test"], "Abstract"))]
   assert "manual homepage ID still takes precedence" $ generateID overridden "/" "" "" == "custom-home"
+  let comic = "/doc/ai/2026-01-30-gwern-nanobananapro-comic-foo.jpg"
+      annotated = M.fromList [(comic, ("Foo", "Gwern, Google Nano Banana Pro", "2026-01-30", "", [("id","gwern-2026-foo")], [], ""))]
+  forM_ [comic, "https://gwern.net" <> comic] $ \url ->
+    assert ("absolute & local URLs share the annotation's explicit ID: " ++ T.unpack url) $
+      generateID annotated url "Gwern, Google Nano Banana Pro" "2026-01-30" == "gwern-2026-foo"
   empty <- try $ evaluate $ generateID M.empty "" "" ""
   assert "empty input is still rejected" $ isLeft (empty :: Either ErrorCall T.Text)
 

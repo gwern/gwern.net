@@ -77,14 +77,19 @@ generateIDWithOrigin :: Metadata -> Path -> T.Text -> T.Text -> (T.Text, IDOrigi
 generateIDWithOrigin md url author date
   | T.null url = error $ "LinkID.generateID: passed an empty URL; author/date were: " ++ show [author, date]
   -- hardwire tricky cases where unique IDs can't easily be derived from the URL/metadata:
-  | Just ident <- lookup url C.linkIDOverrides = blacklistIDs (ident, NonFallbackID)
+  | Just ident <- firstJust (`lookup` C.linkIDOverrides) = blacklistIDs (ident, NonFallbackID)
   -- otherwise, the annotation may include an ID key-value which overrides the hash or surname-date
-  | otherwise = case M.lookup url md of
+  | otherwise = case firstJust (`M.lookup` md) of
                  Just (_,_,_,_,kvs,_,_) -> case lookup "id" kvs of
                                              Nothing    -> blacklistIDs generateID'
                                              Just ident -> blacklistIDs (ident, NonFallbackID)
                  _ -> blacklistIDs generateID'
  where
+  -- Overrides & annotations are keyed by the local path ('/doc/foo.jpg'), but pages meant to be read off-site (the newsletters)
+  -- link the absolute 'https://gwern.net/doc/foo.jpg'; look up both, or else such a link misses its annotation's explicit ID,
+  -- falls back to its surname-date ID, and collides with every sibling (eg. each 'Gwern, Nano Banana Pro' comic → 'gwern-nano-banana-2026').
+  firstJust :: (T.Text -> Maybe a) -> Maybe a
+  firstJust f = case f url of { Nothing | url' /= url -> f url'; r -> r }
   url' :: T.Text
   -- The bare hostname and trailing-slash homepage have the same local path.
   -- Preserve the existing homepage ID instead of taking head of an empty slug.
