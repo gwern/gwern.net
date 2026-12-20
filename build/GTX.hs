@@ -104,7 +104,7 @@ One alternative I didn’t explore too thoroughly was the idea of writing each a
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 module GTX
   ( readGTX, readGTXFast, readGTXSlow, metadataChunkSize, parChunksDeep
-  , validateGTXPaths, fixDate, parseGTX, parseGTXWith, tupleize, untupleize
+  , validateGTXPaths, fixDate, parseGTX, parseGTXWith, parseGTXWithSource, tupleize, untupleize
   , gtxOneLine, gtxAbstract, doiOrIDorKV
   , writeGTX, rewriteLinkMetadata, appendLinkMetadata
   , RecordedNegative, appendNegative, upgradeNegative
@@ -229,7 +229,13 @@ parseGTXWith :: (T.Text -> T.Text) -> T.Text -> MetadataList
 parseGTXWith cleanAuthor = parseGTXBytes cleanAuthor . TE.encodeUtf8
 
 parseGTXBytes :: (T.Text -> T.Text) -> B.ByteString -> MetadataList
-parseGTXBytes cleanAuthor bytes = case startDocument bytes of
+parseGTXBytes cleanAuthor = map snd . parseGTXWithSource cleanAuthor
+
+-- Keep each source body alongside its decoded fields for review tools.
+-- The body excludes the delimiter and uses LF, preserving field spelling,
+-- repeated tags and extra blank lines. Only the last can include a final LF.
+parseGTXWithSource :: (T.Text -> T.Text) -> B.ByteString -> [(T.Text, (Path, MetadataItem))]
+parseGTXWithSource cleanAuthor bytes = case startDocument bytes of
   Left err -> errorT err
   Right (_, Nothing) -> []
   Right (ending, Just body) -> go ending 1 body
@@ -244,7 +250,7 @@ parseGTXBytes cleanAuthor bytes = case startDocument bytes of
             -- An empty tag immediately before the next delimiter has
             -- its terminating newline in that delimiter.
             fields = if blankTag then T.lines text ++ [""] else T.lines text
-        in tupleize cleanAuthor fields : maybe [] (go ending (n+1)) rest
+        in (text, tupleize cleanAuthor fields) : maybe [] (go ending (n+1)) rest
 
 tupleize :: (T.Text -> T.Text) -> [T.Text] -> (Path, MetadataItem)
 tupleize cleanAuthor x@(f:t:a:d:dc:kvs:tags:abstract) = (f,

@@ -31,7 +31,7 @@ include a trailing LF. Use the source lines for an exact quotation.
 
 A missing key gives `winner: null` and exit 1 after all results. Invalid
 arguments, missing databases or parsing failures give exit 2. The tools
-expect UTF-8 and LF, just like `GTX.parseGTX`. Use `lintGTX` for additional
+expect UTF-8 with LF or CRLF, just like `GTX.parseGTX`. Use `lintGTX` for additional
 checks of the actual site databases.
 
 ## Check an edit
@@ -66,7 +66,8 @@ inserting a new key above them does not set it.
 * Repeat `--url` or `--field` to allow multiple keys or fields. The field
   names are `title`, `author`, `date`, `created`, `kv`, `tags` and `abstract`.
   A field restriction also rejects additions and deletions. Either
-  restriction rejects reordering and changes to final LF between
+  restriction rejects reordering, LF/CRLF conversion (reported as
+  `line_ending_changed`) and changes to the final newline between
   nonempty files. Unexpected changes set `unexpected` and exit 1.
 * No changes pass a scope check. Verify the intended change actually
   happened by checking `changes` or inspecting the key. Treat exit 2

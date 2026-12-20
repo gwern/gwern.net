@@ -5,24 +5,24 @@ module GTXRecords (Record(..), Snapshot(..), readFiles, readDirectory, location,
 
 import Control.DeepSeq (force)
 import Control.Exception (ErrorCall, IOException, Handler(..), catches, displayException, evaluate)
-import Control.Monad (unless, zipWithM)
+import Control.Monad (zipWithM)
 import Data.Aeson (Value, object, (.=))
 import qualified Data.ByteString as B
 import Data.List (mapAccumL)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
 import System.Exit (ExitCode(..), exitWith)
 import System.FilePath ((</>))
 import System.IO (hPutStrLn, stderr)
 
-import GTX (parseGTX, validateGTXPaths)
+import GTX (parseGTXWithSource, validateGTXPaths)
+import Metadata.GTXFormat (LineEnding, detectEnding)
 import LinkMetadataTypes (MetadataItem)
 import Metadata.GTXLock (withGTXReadLock)
 
 data Record = Record { source :: FilePath, number, firstLine, lastLine :: !Int
                      , key :: (T.Text, Int), item :: MetadataItem, raw :: T.Text }
-data Snapshot = Snapshot { filename :: FilePath, records :: [Record], finalLF :: Bool }
+data Snapshot = Snapshot { filename :: FilePath, records :: [Record], ending :: LineEnding, finalLF :: Bool }
 
 location :: Record -> Value
 location r = object ["source" .= source r, "record" .= number r, "occurrence" .= snd (key r),
@@ -41,22 +41,17 @@ readFiles dir names = do
 
 parse :: FilePath -> B.ByteString -> IO Snapshot
 parse path bytes = do
-    text <- either (usageError . ((path ++ ": ") ++) . show) pure (TE.decodeUtf8' bytes)
-    parsed <- evaluate (force (parseGTX text))
-    validateGTXPaths path parsed
-    -- Split at precisely the same boundaries as parseGTX. One LF belongs to
-    -- the separator or EOF. Extra blank lines belong to the abstract.
-    let chunks = if T.null text then [] else T.splitOn "\n---\n" (T.drop 4 text)
-        total = length parsed
-        lf = "\n" `T.isSuffixOf` text
-        locate (line, counts) (n, (url, fields), chunk) =
+    parsed <- evaluate (force (parseGTXWithSource id bytes))
+    validateGTXPaths path (map snd parsed)
+    let total = length parsed
+        lf = B.isSuffixOf "\n" bytes
+        locate (line, counts) (n, (chunk, (url, fields))) =
             let body = if n == total && lf then T.dropEnd 1 chunk else chunk
                 end = line + 1 + T.count "\n" body
                 occurrence = 1 + M.findWithDefault 0 url counts
                 r = Record path n line end (url, occurrence) fields body
             in ((end + 1, M.insert url occurrence counts), r)
-    unless (length chunks == total) $ usageError (path ++ ": record boundary mismatch")
-    pure $ Snapshot path (snd $ mapAccumL locate (1, M.empty) (zip3 [1..] parsed chunks)) lf
+    pure $ Snapshot path (snd $ mapAccumL locate (1, M.empty) (zip [1..] parsed)) (detectEnding bytes) lf
 
 usageError :: String -> IO a
 usageError msg = hPutStrLn stderr msg >> exitWith (ExitFailure 2)

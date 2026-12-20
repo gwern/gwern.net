@@ -46,7 +46,9 @@ compareFile flags before after =
         -- should not count as moving every following record.
         common s other = [key r | r <- records s, M.member (key r) other]
         reordered = common before new /= common after old
-        eof = finalLF before /= finalLF after && not (M.null old || M.null new)
+        both = not (M.null old || M.null new)
+        eof = both && finalLF before /= finalLF after
+        converted = both && ending before /= ending after
         entry kind r a b names =
             let url = fst (key r)
                 outside = (not (S.null allowed) && S.notMember url allowed) ||
@@ -58,9 +60,10 @@ compareFile flags before after =
         edited = [entry "modified" r (Just prev) (Just r) (changedFields prev r)
                  | r <- records after, Just prev <- [M.lookup (key r) old], raw prev /= raw r]
         changes = removed ++ added ++ edited
-        unexpected = any snd changes || (not (null flags) && (reordered || eof))
+        unexpected = any snd changes || (not (null flags) && (reordered || eof || converted))
     in (object ["before" .= filename before, "after" .= filename after, "reordered" .= reordered,
-                "final_lf_changed" .= eof, "changes" .= map fst changes, "unexpected" .= unexpected], unexpected)
+                "final_lf_changed" .= eof, "line_ending_changed" .= converted,
+                "changes" .= map fst changes, "unexpected" .= unexpected], unexpected)
 
 main :: IO ()
 main = review $ do

@@ -61,6 +61,22 @@ class Review(unittest.TestCase):
         self.assertEqual(full["winner"]["title"], "full")
         self.assertEqual(full["winner"]["abstract"], "line 1\n--- more\nline 3\n")
 
+    def test_crlf_boundaries_and_field_scope(self):
+        before = record("/a") + record("/b")
+        crlf = before.replace("\n", "\r\n")
+        self.me.write_bytes(crlf.encode())
+        found, = self.command(INSPECT, "--full", "/b")
+        self.assertEqual(found["winner"]["location"], dict(source="metadata/me.gtx",
+                         record=2, occurrence=1, start_line=12, url_line=13, end_line=22))
+        self.assertEqual(found["winner"]["abstract"], "line 1\n--- more\nline 3\n")
+        self.assertEqual(self.me.read_bytes(), crlf.encode())
+        changed = crlf.replace("/b\r\ntitle", "/b\r\nnew")
+        report = self.diff(crlf, changed, "--field", "title", "--url", "/b")
+        self.assertEqual([c["fields"] for c in report["changes"]], [["title"]])
+        self.assertTrue(self.diff(before, crlf, "--field", "title", status=1)["line_ending_changed"])
+        self.assertTrue(self.diff(crlf, crlf[:-2], "--url", "/b", status=1)["final_lf_changed"])
+        self.assertEqual(self.diff(crlf, crlf + "\r\n")["changes"][0]["fields"], ["abstract"])
+
     def test_scope_and_source_spelling(self):
         a = record("/a") + record("/b")
         b = record("/a", kv="10.1000/xyz") + record("/b", tags="a a  b")
