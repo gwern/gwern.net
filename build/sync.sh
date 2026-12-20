@@ -1313,6 +1313,10 @@ cleanClasses () {
     λ(){ ge -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog' -- $PAGES ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Archeology Program' | gec -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog'; }
     wrap λ "Spelling: use 'archaeology', not 'archeology'/'archaelogy' (except in proper names)."
 
+    λ(){ (echo "$PAGES"; printf './metadata/%s.gtx\n' me full half) | xargs --delimiter='\n' --max-procs=8 --max-args=60 python3 ./static/build/dash-checker.py lint | \
+             gfv -e '/summer-of-code.md' -e '/1997-utena.md' -e '/2014-mccaleb.md' -e './sand.md' -e './silk-road.md' -e '{id=' -e 'yellow⟦–⟧brown' -e 'random⟦–⟧perfect' -e 'small⟦–⟧medium' -e 'title="sodium'; }
+    wrap λ "Misused hyphen/en-dash/em-dash? (For a thorough LLM check, see 'dash-checker.py'.)" &
+
      λ(){ gec -e '[A-Za-z]\.\. ' -e '^> <div class="abstract">$' -e '^> <div class="abstract-small">$' -e ' is is ' \
               -e '[12][0-9][0-9][0-9]–[01][0-9]–[0-3][0-9]' -e '[12][0-9][0-9][0-9]–[01][0-9]-[0-3][0-9]' -e '[12][0-9][0-9][0-9]-[01][0-9]–[0-3][0-9][^0-9]' \
               -e '[12][0-9][0-9][0-9]—[01][0-9]—[0-3][0-9]' -e '[12][0-9][0-9][0-9]—[01][0-9]-[0-3][0-9]' -e '[12][0-9][0-9][0-9]-[01][0-9]—[0-3][0-9]' \
