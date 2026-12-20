@@ -173,6 +173,17 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "Matthew Thomas" -- Verisign (Tor/DNS leakage); WP is a disambiguation page & no ORCID/homepage
                     , "William Clarkson" -- a 2013 Tufts student paper; WP is a navy commander
                     , "Daniel Freeman" -- Ambiguous between the Oxford psychologist and C. Daniel Freeman (AI). The plain Wikipedia title is a US homesteader.
+                    -- Namesakes with no byline precise enough to identify a single author.
+                    , "Amy Mitchell", "Max Yates", "Michelle Chan", "S. Kumar"
+                    -- Shared by authors in different fields. Use the full name or a qualified key in each byline.
+                    , "Christopher Clark", "Fang Fang", "Feng Li", "Feng Yu", "Hao Li", "Hao Wang", "Hao Wu"
+                    , "Jian Zhou", "Jiawei Han", "Jie Lu", "Jie Yang", "Jue Wang", "Kevin Xu", "Lei Chen"
+                    , "Lei Sun", "Lei Xu", "Li Shen", "Lu Qi", "Lu Yu", "Michael Frank", "Ming Li", "Qian Liu"
+                    , "Rahul Gupta", "Richard Li", "Steven Lin", "Thomas Hills", "Wei Zhao", "William Harvey"
+                    , "William Wang", "Xi Chen", "Xiao Wang", "Xiaodong Liu", "Yang Wu", "Yang You", "Yi Wang"
+                    , "Zhigang He"
+                    -- Namesakes also found while checking generated initials. Keep the more specific credits.
+                    , "Juan Frias", "Phil Lee", "Raymond Walters", "S. E. Harris", "Stephen E. Harris"
                     , "Andrew Freeman" -- an Australian ecologist (feral-cat lures); WP is an electrical engineer (inventor), & the ORCID is empty
                     , "Inc.", "Inc" -- a company suffix split off (WP 'Inc.' is the generic article)
                     , "Jr.", "Jr", "JR", "Junior" -- a name suffix split off (WP 'JR' is a disambiguation page)
@@ -1469,7 +1480,7 @@ canonicals = setLike
   , ("ArtirKel", "José Luis Ricón")
   , ("Jouke Jan Hottenga", "Jouke-Jan Hottenga")
   , ("juan_cambeiro", "Juan Cambeiro")
-  , ("Juan P. Frías", "Juan Frias")
+  , ("Juan P. Frías", "Juan Pablo Frias")
   , ("juddrosenblatt", "Judd Rosenblatt")
   , ("juliangough", "Julian Gough")
   , ("Jurgen Del Favero", "Jurgen Del-Favero")
@@ -2159,6 +2170,18 @@ canonicals = setLike
   , ("Sven van der Lee", "Sven J. van der Lee")
   , ("S. J. van der Lee", "Sven J. van der Lee")
   , ("R. L. Williams", "Robert L. Williams") -- deliberately not in `canonicalsWithInitials`: "R. Williams"/"Robert Williams" are too broad
+  ]
+
+-- Bylines without a profile which also fit an abbreviation below (one example suffices).
+-- These only veto ambiguous spellings. Remove an entry when adding its author link.
+otherAuthorsWithInitials :: [T.Text]
+otherAuthorsWithInitials = setLike
+  [ "Angel Gomez", "Ashley Locke", "Ayush D. Patel", "C. S. Winter", "David A. Scott", "Deborah Hart"
+  , "Eric P. Byrne", "Erik C. Johnson", "Jacob Savage", "Jamie A. Cooper", "Jay S. Zou", "Jay Tenenbaum"
+  , "Jennifer Vonk", "Jodie Leslie", "Jodilyn Peralta", "Johanna R. Foerster", "John J. Cowan", "KaiRen Ong"
+  , "Kamesh Narasimhan", "Kira C. Taylor", "M. Kathleen Caulfield", "Marga Garcia", "Mark S. Stein", "Pan Li"
+  , "Paul D. Thompson", "Paul Mitchell", "Pei-Ken Hsu", "Rebecca Strawbridge", "Richard M. Turner"
+  , "Robert M. Kaplan", "Ruebena Dawes", "Sean Gordon", "Stephen Witt", "Taylor Brown", "Wei Jee Ong"
   ]
 
 -- tests: unique; none are URLs
@@ -4202,6 +4225,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Angeliki Lazaridou", "https://angelikilazaridou.github.io/")
     , ("Anh Nguyen", "https://anhnguyen.me/")
     , ("Ania M. Jastreboff", "https://medicine.yale.edu/profile/ania-jastreboff/")
+    , ("Aniruddh P. Patel", "https://www.massgeneralbrigham.org/en/doctors/p/aniruddh-patel-3007373")
     , ("Aniruddha Kembhavi", "https://scholar.google.com/citations?user=JnUevM0AAAAJ")
     , ("Ankesh Anand", "https://x.com/ankesh_anand")
     , ("Anna Goldie", "https://scholar.google.com/citations?user=WB0S5BAAAAAJ")
@@ -5488,6 +5512,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Tianqi Chen", "https://tqchen.com/")
     , ("Sven Stringer", "https://github.com/svenstringer")
     , ("Susanne Moebus", "https://de.wikipedia.org/wiki/Susanne_Moebus")
+    , ("Stephen E. Harris#biology", "https://www.purchase.edu/live/profiles/1759-stephen-harris")
     , ("Stephen H. Bach", "https://cs.brown.edu/people/sbach/")
     , ("Stanislav Fort", "https://stanislavfort.com/")
     , ("Sam Shleifer", "https://github.com/sshleifer")
@@ -6365,15 +6390,10 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
 -- Skip only the automatic Wikipedia suggestion. Keep looking for other biographical links.
 authorWpMismatches :: [T.Text]
 authorWpMismatches = setLike
-    -- Disambiguation pages with no current byline to resolve.
-    [ "Amy Mitchell", "Max Yates", "Michelle Chan"
     -- The unqualified titles point to namesakes. Use the full names in the relevant bylines.
-    , "A. K. Bera", "Andrew Tang", "S. Kumar", "Sean Stevens"
+    [ "A. K. Bera", "Andrew Tang", "Sean Stevens"
     -- The papers are by researchers at NYU and BAAI. The Wikipedia articles cover chess players.
     , "Sagar Shah", "Zhao Xue"
-    -- Different people share these names. Link individual bylines when identified.
-    , "Christopher Clark", "Fang Fang", "Kevin Xu", "Lu Yu", "Richard Li"
-    , "William Wang"
     -- Use Ronald C. Kessler for the Harvard psychiatric epidemiologist.
     , "Ronald Kessler"
     -- The Wikipedia articles cover namesakes. The research bylines still need reliable profiles.
@@ -6382,16 +6402,9 @@ authorWpMismatches = setLike
     , "James Pinkerton", "Lisa Baird", "Marie Phillips", "May Chen", "Michael Moritz"
     , "Michelle Herman", "Peng Zhao", "Robin Young", "Samir Arora", "Sonya Williams"
     , "Thomas Warren", "Yun Wang"
-    -- These names occur in unrelated research groups. Use a qualified name when the paper identifies the author.
-    , "Hao Li", "Hao Wu", "Jiawei Han", "Jie Lu", "Jie Yang"
-    , "Lei Sun", "Lu Qi", "Ming Li", "Rahul Gupta", "Xi Chen"
-    , "Xiao Wang", "Yi Wang", "Zhigang He"
     -- The Wikipedia biographies belong to namesakes. These credits still need confirmed profiles.
     , "Eric Nestler", "Harold M. Williams", "Hui Lei", "Kevin Stone", "Xiaoming Liu"
     , "Xinyu Zhang"
-    -- These unqualified names are shared across disciplines.
-    , "Feng Li", "Hao Wang", "Li Shen", "Michael Frank", "Thomas Hills"
-    , "William Harvey", "Yang Wu", "Yang You"
     -- The Wikipedia biographies are of athletes. The bylines belong to researchers or writers.
     , "Ajay Sharma", "Andrea Urrutia", "Chris Short", "Christina Kim", "Cliodhna O’Connor"
     , "Daniel Eriksson", "Emi Hasegawa", "Evan Armstrong", "Giang Nguyen", "Glenn Turner"
@@ -6414,7 +6427,7 @@ authorWpMismatches = setLike
     , "Fang Liu", "Gary Greenberg", "Greg Gorman", "Hiroyuki Morita", "Jagmeet Singh"
     , "James Alexander Hamilton", "James Cross", "Jason Downer", "John Dean", "John O’Mahony"
     , "Jon Porter", "Laura Crane", "Laura Kelly", "Mark Neumann", "Philip Mansfield"
-    , "Robert Maier", "Sean Mayes", "Simon Tong", "Steven Lin"
+    , "Robert Maier", "Sean Mayes", "Simon Tong"
     -- Historical and occupational namesakes of the study authors.
     , "A. L. Barker", "Akhilesh Jaiswal", "Alain Pellet", "Alan Sullivan", "Alec Smith"
     , "Alejandro Pardo", "Alexander Hart", "Alexander Roberts", "Amy Price", "Ana Miranda"
@@ -6428,28 +6441,28 @@ authorWpMismatches = setLike
     , "David Richter", "David Saxon", "David Whitney", "Denis Davydov", "Dennis Kim"
     , "Douglas Fraser", "Eileen Roberts", "Elizabeth Dunne", "Elizabeth Gaskell", "Ella Fitzgerald"
     , "Emily Mitchell", "Emily Weiss", "Eric Williams", "Erik Lindgren", "Evan Maxwell"
-    , "Fan Wu", "Feng Yu", "Fernando Díaz", "Franco Lucchini", "Franz König"
+    , "Fan Wu", "Fernando Díaz", "Franco Lucchini", "Franz König"
     , "Fritz Cremer", "George Heald", "Gudrun Wagner", "Hannah Robinson", "Hao Zhou"
     , "Harold Schneider", "Helgi Jonsson", "Helmut Schäfer", "Henri Chabrol", "Ian Watt"
     , "Ingvar Andersson", "J. M. Robson", "James A. King", "James H. Stark", "James J. Murphy"
     , "James M. Davis", "James McCracken", "Jan van der Laan", "Jason Liang", "Javier de la Rosa"
-    , "Jeffrey Jensen", "Jess Smith", "Jian Zhou", "Jingjing Wang", "Joe Boyd"
+    , "Jeffrey Jensen", "Jess Smith", "Jingjing Wang", "Joe Boyd"
     , "John Fang", "John Kemp", "John R. Kramer", "John R. Thompson", "Jonathan Browne"
-    , "Jordan Anderson", "Jordi Torres", "Joseph M. Baker", "Jue Wang", "Justin Chang"
+    , "Jordan Anderson", "Jordi Torres", "Joseph M. Baker", "Justin Chang"
     , "Kevin Holden", "Kim Rose", "Krishnan Srinivasan", "Larry Rudolph", "Lars Gustafsson"
-    , "Laura Morelli", "Lawrence S. Phillips", "Lei Chen", "Lei Xu", "Leslie Fritz"
+    , "Laura Morelli", "Lawrence S. Phillips", "Leslie Fritz"
     , "Linda Goodman", "Logan Wright", "Louise Fraser", "Lu Sheng", "Lu Xun"
     , "Ludovic Auger", "Luke Bates", "Mark A. Davis", "Mark Aldrich", "Mark S. Allen"
     , "Martin Hinton", "Martin Lucas", "Max Pfeiffer", "Mette Thomsen", "Miao Hua"
     , "Michael Crossley", "Michael Rosenblum", "Mikhail Sablin", "Mohammad Azam Khan", "Nicholas Evans"
     , "Nicholas Graham", "Nils Henriksson", "Nina Singh", "Nolan Miller", "Olav Dalgard"
     , "Omar Agha", "Patricio Saavedra", "Paul R. Jones", "Pauline Smith", "Peter Craig"
-    , "Peter Straub", "Qian Liu", "Ramon Reyes", "Richard J. Shaw", "Richard Sandford"
+    , "Peter Straub", "Ramon Reyes", "Richard J. Shaw", "Richard Sandford"
     , "Richard W. Grant", "Robert Baldwin", "Robert C. Barber", "Robert Frank", "Robert Meier"
     , "Robert W. Brooks", "Robert Wishart", "Russell Coleman", "Sahib Singh", "Sana Amanat"
     , "Sarah Henderson", "Sergey Markov", "Sergio Guadarrama", "Steven Reich", "Susan Anderson"
     , "Thomas Braun", "Thomas E. Moore", "Thomas Paine", "Tim Byrne", "Toby Johnson"
-    , "Tony Lee", "Uwe Scholz", "Wei Zhao", "William Foran", "William L. Holland"
+    , "Tony Lee", "Uwe Scholz", "William Foran", "William L. Holland"
     , "Xi Wang", "Yi Ji", "Yoshio Miki", "Yu Song", "Yuan Jiang"
     , "Yuan Liang", "Yuan Xie", "Yue Wan", "Yves Bertrand", "Zhou Ren"
     , "Zong Chen"
@@ -6658,7 +6671,7 @@ authorWpLinkDB = setLike
     ,"Con Stough", "Constantine G. Lyketsos"
     ,"Cordelia Schmid", "Corey Powell", "Corinna Cortes", "Cormac \211 Gr\225da"
     ,"Cornelia M. Van Duijn", "Cornelia van Duijn", "Cosma Rohilla Shalizi", "Craig Haney"
-    ,"Craig Partridge", "Craig Raine", "Craig S. Smith", "Cristen Willer"
+    ,"Craig Partridge", "Craig Raine", "Craig S. Smith"
     ,"Cristopher Moore", "Csaba P. Kovesdy", "Cuilin Zhang", "Curtis C. Harris"
     ,"Curtis Huttenhower", "Curtis J. Milhaupt", "Curtis LeMay", "Cynthia Dwork"
     ,"Cynthia Kenyon", "Cynthia M. Beall", "Cynthia M. Bulik", "Cynthia Mulrow", "Cynthia Rudin"
@@ -7047,7 +7060,7 @@ authorWpLinkDB = setLike
     ,"Jos\233 Mar\237a Berm\250dez de Castro", "Jos\233 Onuchic", "Jos\233 Scheinkman", "Jos\233-Alain Sahel"
     ,"Jos\233e Dupuis", "Joy Milne", "Joyce Carol Oates"
     ,"Jozef Gecz", "Jo\227o Pedro de Magalh\227es", "Ju Li"
-    ,"Juan Carlos Izpisua Belmonte", "Juan Frias", "Judah Folkman"
+    ,"Juan Carlos Izpisua Belmonte", "Judah Folkman"
     ,"Judith Campisi", "Judith Dunn", "Judith N. Shklar"
     , "Jugal Kalita", "Julia Hippisley-Cox"
     ,"Julian Assange", "Julian Borger", "Julian C. Stanley", "Julian Parkhill", "Julian Peto"
@@ -7061,7 +7074,7 @@ authorWpLinkDB = setLike
     ,"J\225nos Kert\233sz", "J\225nos Koll\225r", "J\225nos Kram\225r", "J\243n Steinsson"
     ,"J\248rn Ratts\248", "J\252rgen Schmidhuber", "J\252ri Allik"
     ,"K. Anders Ericsson", "K. C. Paul", "K. Christopher Garcia"
-    ,"K. Paige Harden", "K. Patricia Cross", "K. T. Compton", "K. V. Mardia", "Kaare Christensen"
+    ,"K. Paige Harden", "K. Patricia Cross", "K. V. Mardia", "Kaare Christensen"
     ,"Kah Kay Sung", "Kai-Fu Lee", "Kai-Uwe Hinrichs"
     ,"Kaiming He", "Kameshwar Prasad", "Kang Zhang"
     ,"Kara Swisher"
@@ -7087,7 +7100,7 @@ authorWpLinkDB = setLike
     ,"Ken Nakayama", "Ken Silverstein"
     ,"Kenneth A. Dodge", "Kenneth B. Clark", "Kenneth E. Boulding", "Kenneth E. Stager"
     ,"Kenneth G. Libbrecht", "Kenneth J. Arrow", "Kenneth J. Gergen", "Kenneth L. Davis", "Kenneth Offit"
-    ,"Kenneth S. Kendler", "Kenneth Silverman", "Kenneth Stanley", "Kent C. Berridge"
+    ,"Kenneth S. Kendler", "Kenneth Silverman", "Kent C. Berridge"
     ,"Kerstin Lindblad-Toh", "Kevin Buzzard", "Kevin Fu"
     ,"Kevin G. Lynch", "Kevin Leyton-Brown"
     ,"Kevin M. Beaver", "Kevin M. Esvelt", "Kevin M. Murphy", "Kevin N. Laland"
@@ -7175,7 +7188,7 @@ authorWpLinkDB = setLike
     ,"Marilynn B. Brewer", "Marina Butovskaya", "Mario Maj", "Mario Szegedy"
     ,"Marion Leboyer", "Marios Papaefthymiou", "Marius Lindauer", "Mariza de Andrade"
     , "Marjolein Kriek", "Mark A. McDaniel"
-    ,"Mark Caulfield", "Mark D. McDonnell"
+    ,"Mark D. McDonnell"
     ,"Mark D. Shriver", "Mark D. West", "Mark Gerstein", "Mark Girolami", "Mark Granovetter"
     ,"Mark Alan Horowitz", "Mark I. McCarthy", "Mark J. Daly"
     ,"Mark Kirkpatrick", "Mark Lathrop", "Mark Mazzetti"
@@ -7341,7 +7354,7 @@ authorWpLinkDB = setLike
     ,"Peter Szatmari", "Peter T. Fox", "Peter T. Leeson"
     ,"Peter Thiel", "Peter Todd", "Peter Wade", "Peter Winkler"
     ,"Peter Wonka", "Peter Zajac", "Petr Beckmann"
-    ,"Petra Moser", "Pew Research Center", "Peyman Milanfar", "Phil Lee", "Philip  L. De Jager"
+    ,"Petra Moser", "Pew Research Center", "Peyman Milanfar", "Philip  L. De Jager"
     ,"Philip A. Vernon", "Philip Asherson", "Philip Awadalla", "Philip Ball", "Philip De Jager"
     ,"Philip E. Tetlock", "Philip E. Vernon", "Philip J. Davis", "Philip K. Maini", "Philip Kraft"
     ,"Philip L. De Jager", "Philip Sabin", "Philip Scheltens"
@@ -7377,7 +7390,7 @@ authorWpLinkDB = setLike
     ,"Ravi Kalhan", "Ray Bradbury", "Ray Bull", "Ray Kurzweil"
     ,"Ray L. Birdwhistell", "Ray Monk", "Rayhan Asat", "Raymond B. Cattell", "Raymond E. Fancher"
     , "Raymond J. Dolan", "Raymond J. Mooney", "Raymond Mooney"
-    ,"Raymond S. Nickerson", "Raymond Walters", "Razib Khan", "Rebecca A. Hubbard"
+    ,"Raymond S. Nickerson", "Razib Khan", "Rebecca A. Hubbard"
     ,"Rebecca Andridge", "Rebecca D. Jackson", "Rebecca Goldstein", "Rebecca Landa"
     ,"Rebecca Saxe", "Rebecca Struthers"
     ,"Rebecca Surman", "Rebecca W. Rimel", "Rebecca Willett", "Regina Barzilay"
@@ -7449,7 +7462,7 @@ authorWpLinkDB = setLike
     ,"Ruth Nussinov", "Ruth O\8217Hara", "Ruth Shonle Cavan", "Ruut Veenhoven"
     ,"Ryan Dancey", "Ryan Espiritu", "Ryan Holiday"
     ,"Ryan Julian", "Ryan Sullivan", "Ryusuke Hikawa", "Ryuta Kawashima", "Ryuzo Yanagimachi"
-    ,"R\252diger Fahlenbrach", "S. Alexandra Burt", "S. E. Harris"
+    ,"R\252diger Fahlenbrach", "S. Alexandra Burt"
     ,"Sabine Fuss", "Sadek Wahba"
     ,"Salil Vadhan", "Salim Yusuf"
     ,"Sally Satel", "Salman Avestimehr", "Sam Altman"
@@ -7507,7 +7520,7 @@ authorWpLinkDB = setLike
     ,"Stefano DellaVigna", "Steffen Schmidt", "Stephan Collishaw"
     ,"Stephan Lewandowsky", "Stephan Ripke", "Stephan Zipfel", "Stephanie Forrest", "Stephanie J. London"
     ,"Stephanie Lin", "Stephen Ansolabehere", "Stephen C. Stearns"
-    ,"Stephen Ceci", "Stephen E. Epstein", "Stephen E. Fienberg", "Stephen E. Harris"
+    ,"Stephen Ceci", "Stephen E. Epstein", "Stephen E. Fienberg"
     ,"Stephen G. Waxman", "Stephen Hsu", "Stephen J. Ceci", "Stephen J. Elledge"
     ,"Stephen J. O\8217Brien", "Stephen J. Simpson", "Stephen L. Carter"
     ,"Stephen L. Macknik", "Stephen LaBerge", "Stephen Laurence", "Stephen M. Omohundro", "Stephen M. Stigler"

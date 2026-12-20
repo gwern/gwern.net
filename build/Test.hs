@@ -10,7 +10,8 @@ import System.IO (hPutStrLn, stderr)
 import Data.Either (lefts)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe)
-import qualified Data.Map.Strict as M (keys, elems, lookup)
+import qualified Data.Map.Strict as M (keys, elems, lookup, toList)
+import qualified Data.Set as S (toList)
 import Data.Char (isAlpha, isAsciiLower, isDigit, isLower)
 import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, length, tail, toLower, Text, replace, replicate, takeWhile)
 
@@ -44,7 +45,8 @@ import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLiveHeadersTest, linkLivePrioritize)
 import Tags (testTags)
 import Typography (titleCaseTest, abstractBlockquotesTest, completionProgressInline)
-import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTest, cleanAuthorsWith, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize)
+import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTest, cleanAuthorsWith, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize,
+                       abbreviationCandidates, authorAbbreviations, uniqueAbbreviations, authorsUnknown, authorNeedsLink, authorsLinkifyAndExtractURLs)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
 import SourceScan (stringConversions, stringConversionsTest)
@@ -70,7 +72,7 @@ import qualified Config.Metadata.Sitewide (sitewideRewrites)
 import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, htmlRewriteOrderSamples, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
-import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, authorWpLinkDB, authorWpMismatches, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
+import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, otherAuthorsWithInitials, authorLink, authorLinkBlacklist, authorWpLinkDB, authorWpMismatches, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions, titleSkipTestCases)
 import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
@@ -122,6 +124,32 @@ annotationWorthWritingTest =
             , ("six similars", metadata [] "", False, 0, 6, False)
             , ("seven similars", metadata [] "", False, 0, 7, True)]
 
+-- A fixed point alone cannot detect a shuffled list picking the wrong namesake.
+-- Test the competing spellings before the map discards information, including a repeated
+-- target, a qualified byline, a direct link, and a name which cannot generate aliases.
+testAuthorAbbreviations :: Int
+testAuthorAbbreviations =
+    length (ensure "Test.abbreviationCandidates" "unambiguous in either order" matches cases) +
+    length (ensure "Test.authorAbbreviations" "only unique generated targets reach authorDB"
+                   selected (M.toList authorAbbreviations)) +
+    length (ensure "Test.authorLinkExcluded" "no automatic link or request for a global profile"
+                   excluded ["A. Young", "A. Patel", "E. C. Johnson", "S. E. Harris", "Stephen Ross", "Xi Chen"]) +
+    length (ensure "Test.qualifiedAuthor" "qualified names still link independently"
+                   ((== 1) . length . authorsLinkifyAndExtractURLs) ["Stephen Ross#psychiatry", "Xiao Wang#MIT", "Stephen E. Harris#biology"])
+  where
+    enabled = ["Alice J. Doe", "Alice J. Doe", "Arthur Doe", "Bill E. Smith"]
+    known = ["Alice Doe#history", "Bill Smith", "Anonymous", "Candice Jones"]
+    forward = uniqueAbbreviations (abbreviationCandidates enabled known)
+    backward = uniqueAbbreviations (abbreviationCandidates (reverse enabled) (reverse known))
+    matches (alias, expected) = M.lookup alias forward == expected && M.lookup alias backward == expected
+    cases = [("A. Doe", Nothing), ("Alice Doe", Nothing), ("A. J. Doe", Just "Alice J. Doe")
+            , ("B. Smith", Nothing), ("Bill Smith", Nothing), ("B. E. Smith", Just "Bill E. Smith"), ("C. Jones", Nothing)]
+    selected (alias, names) = case S.toList names of
+        [name] -> M.lookup alias authorDB == Just name
+        _      -> M.lookup alias authorDB == lookup alias Config.Metadata.Author.canonicals
+    excluded name = not (authorNeedsLink name) && null (authorsUnknown [name]) &&
+                    null (authorsLinkifyAndExtractURLs (authorCanonicalize name))
+
 -- Cover both handwritten aliases and generated abbreviations, including chains between them.
 testAuthorCanonicalization :: Int
 testAuthorCanonicalization =
@@ -138,6 +166,10 @@ testAuthorCanonicalization =
     cases = [("", ""), ("Unmapped test author", "Unmapped test author")
             , ("_Ryobot", "Ryo Nakamura")
             , ("JP Aumasson", "Jean-Philippe Aumasson")
+            , ("A. Young, A. H. Young, A. S. Young", "A. Young, Allan H. Young, Alexander Strudwick Young")
+            , ("S. E. Harris, Sarah E Harris", "S. E. Harris, Sarah E. Harris")
+            , ("A. Patel, Aniruddh Patel, Aniruddh D Patel", "A. Patel, Aniruddh Patel, Aniruddh D. Patel")
+            , ("Juan Frias, Juan P. Frías", "Juan Frias, Juan Pablo Frias")
             , ("D. C. Liewald", "David C. M. Liewald")
             , ("_Ryobot, JP Aumasson, D. C. Liewald, _Ryobot",
                "Ryo Nakamura, Jean-Philippe Aumasson, David C. M. Liewald, Ryo Nakamura")]
@@ -214,10 +246,14 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
                , length $ ensure "Test.authorCiteNames" "short name: starts with a letter" (\(_,short) -> not (T.null short) && isAlpha (T.head short)) Config.LinkID.authorCiteNames
                , length Metadata.Author.authorDB
                , testAuthorCanonicalization
+               , testAuthorAbbreviations
+               , length $ isUniqueList Config.Metadata.Author.otherAuthorsWithInitials
               , length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsFixedRewrites, length $ isUniqueKeys Config.Misc.cycleTestCases, length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsRegexps, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpBefore, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpAfter, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteFixed, length $ isUniqueKeys Config.Metadata.Author.extractTwitterUsernameTestSuite
               , length $ filter (\(input,output) -> Metadata.Format.balanced input /= output) $ isUniqueKeys Config.Metadata.Format.balancedBracketTestCases
               , length $ isUniqueKeys Config.Metadata.Author.authorCollapseTestCases, length $ isUnique Config.Metadata.Author.authorCollapseTestCases,
                 length $ isUniqueAll Config.Metadata.Author.authorLink
+              , length $ ensure "Test.authorWpMismatches" "Wikipedia-only exclusions must remain eligible for other links"
+                         authorNeedsLink Config.Metadata.Author.authorWpMismatches
               , length $ ensure "Test.authorWpMismatches" "excluded Wikipedia title in authorWpLinkDB"
                          (`notElem` Config.Metadata.Author.authorWpLinkDB) (isUniqueList Config.Metadata.Author.authorWpMismatches)
               , length $ isUniqueKeys Config.Metadata.Author.canonicals, length $ isUniqueList Config.Metadata.Author.canonicalsWithInitials, length $ isUniqueList Config.Metadata.Author.authorLinkBlacklist, length $ isUniqueList Config.Metadata.Author.authorWhitelist
