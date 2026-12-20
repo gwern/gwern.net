@@ -10,7 +10,8 @@ import System.Environment (getArgs, getExecutablePath, setEnv)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Posix.Files (setFileMode)
 import System.Process (callProcess)
-import Text.Pandoc (Inline(Link), nullAttr)
+import Text.Pandoc (Block(Para), Inline(Emph, Image, Link, Str), Meta(..), MetaValue(MetaInlines), Pandoc(..), nullAttr)
+import Query (AnnotationLink(..), extractAnnotationLinks)
 
 import Annotation.Probe (AnnotationOutcome(..))
 import qualified Config.Misc as C (root)
@@ -22,7 +23,7 @@ script name body = do
   setFileMode name 0o700
 
 probe :: T.Text -> T.Text -> IO AnnotationOutcome
-probe path title = annotateLink M.empty (Link nullAttr [] (path,title))
+probe path title = annotateLink M.empty (AnnotationLink path title)
 
 assert :: String -> Bool -> IO ()
 assert label ok = unless ok (fail label)
@@ -60,7 +61,7 @@ main = do
         probe "/bad.mp4" "" >>= assert "malformed JSON" . (== RetryLater)
         TIO.readFile db >>= assert "failed probes wrote negative rows" . T.null
         let blank = ("","","","2026-01-01",[],[],"")
-        existing <- annotateLink (M.singleton "/manual.pdf" blank) (Link nullAttr [] ("/manual.pdf",""))
+        existing <- annotateLink (M.singleton "/manual.pdf" blank) (AnnotationLink "/manual.pdf" "")
         assert "curated blank record" (existing == Available "/manual.pdf" blank)
         probe "#skip" "" >>= assert "skipped link" . (== Skipped)
         -- exiftool is still broken. The next process needs only ffprobe.
@@ -71,7 +72,18 @@ main = do
         probe "/empty.mp4" "" >>= assert "clean empty result" . (== NegativeRecorded "/empty.mp4")
         script exif "exit 1"
         script ff "exit 1"
-        rescued <- probe "/tip.mp4" "An informative tooltip"
+        -- Only links in the body are annotation requests. Keep distinct
+        -- tooltips even when two links share their target.
+        let image = Image nullAttr [Str "caption"] ("/ignored.png","Image title")
+            link title = Link ("id",["class"],[]) [image] ("/tip.mp4",title)
+            meta = Meta (M.singleton "title" (MetaInlines [link "Metadata"]))
+            doc = Pandoc meta [Para [Str "text",image,Emph [link "An informative tooltip"],link ""]]
+            links = extractAnnotationLinks doc
+        assert "link extraction lost a tooltip, included a non-link or changed the order"
+          (links == [AnnotationLink "/tip.mp4" "An informative tooltip", AnnotationLink "/tip.mp4" ""])
+        rescued <- case links of
+          first:_ -> annotateLink M.empty first
+          [] -> fail "missing body link"
         case rescued of
           Available _ (title,_,_,_,_,_,_) | not (T.null title) -> pure ()
           _ -> fail ("tooltip failed to rescue annotation " ++ show rescued)

@@ -29,7 +29,7 @@ module Main where
 
 import Control.Monad (unless, when)
 import System.Directory (doesDirectoryExist)
-import Text.Pandoc (Inline(Link), nullAttr)
+import Query (AnnotationLink(..))
 import qualified Data.Text as T (cons, drop, filter, isPrefixOf, pack, replace, splitOn, uncons, unpack, Text)
 
 import qualified Config.Misc as C (cd, root)
@@ -102,4 +102,4 @@ normalizeArgument = docShorthand . sed "\\.md$" "" . T.replace (T.pack C.root) "
 -- A new link is annotated by the main annotation workflow (which reads the metadata, and appends to auto.gtx, itself).
 annotate :: Annotator
 annotate p = do md <- readLinkMetadata
-                annotateLink md (Link nullAttr [] (p, ""))
+                annotateLink md (AnnotationLink p "")

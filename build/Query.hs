@@ -6,7 +6,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module Query (extractImages, extractLinks, extractLinksWith, extractURLs, extractURLsWith, extractURL, extractURLWith, extractURLsAndAnchorTooltips, parseMarkdownOrHTML, truncateTOCHTML, extractLinksInlines, extractLinkIDsWith) where
+module Query (extractImages, extractLinks, extractLinksWith, extractURLs, extractURLsWith, extractURL, extractURLWith, extractURLsAndAnchorTooltips, parseMarkdownOrHTML, truncateTOCHTML, AnnotationLink(..), extractAnnotationLinks, extractLinkIDsWith) where
 
 import qualified Data.Text as T (append, init, drop, head, last, Text)
 import Text.Pandoc (def, pandocExtensions, queryWith, readerExtensions, readHtml, readMarkdown, Inline(Image, Link), runPure, Pandoc(..), Block(BulletList, OrderedList), nullMeta)
@@ -14,6 +14,7 @@ import Text.Pandoc.Walk (query, walk)
 
 import Inflation (isInflationURL)
 import Interwiki (convertInterwikiLinks)
+import LinkMetadataTypes (Path)
 import Utils (markdownExtensions, inlinesToText)
 
 parseMarkdownOrHTML :: Bool -> T.Text -> Pandoc
@@ -107,11 +108,18 @@ extractImages = queryWith extractImages'
 
 -- TODO: an extractImages which operates like `extractLinkIDsWith`, and can be used in generateBacklinks so images count as links; this is useful for annotations *of* image files, to get their origins. (eg. we annotate /doc/2022-foo-figure1.jpg for the annotation of /doc/2022-foo.pdf, and we make the JPG an annotation due to its long complex caption; obviously, the annotation of the JPG should in some way point back to /doc/2022-foo.pdf, and we'd rather not hardwire a reference inside the image caption, as that would be weird when one reads the annotation of /doc/2022-foo.pdf - it's linking to itself...?)
 
-extractLinksInlines :: Pandoc -> [Inline] -- [Link]
-extractLinksInlines = queryWith extractLinksInlines'
- where extractLinksInlines' :: Inline -> [Inline]
-       extractLinksInlines' x@Link{} = [x]
-       extractLinksInlines' _ = []
+-- Annotation uses only the destination and title of each body link.
+-- Preserve the order, duplicates and original spelling for the dispatcher.
+data AnnotationLink = AnnotationLink
+  { annotationTarget :: Path
+  , annotationTooltip :: T.Text
+  } deriving (Eq, Show)
+
+extractAnnotationLinks :: Pandoc -> [AnnotationLink]
+extractAnnotationLinks (Pandoc _ blocks) = queryWith collect (Pandoc nullMeta blocks)
+  where
+    collect (Link _ _ (target, tooltip)) = [AnnotationLink target tooltip]
+    collect _ = []
 
 -- testList :: [Block]
 -- testList = [BulletList [[Para [Link ("",[],[]) [Str "Foo"] ("#foo","title")]],[Para [Link ("",[],[]) [Str "Bar"] ("#bar","title")],BulletList[[Plain [Link ("",[],[]) [Str "Quux"] ("#quux","title")]]]],[Para [Link ("",[],[]) [Str "Baz"] ("#baz","title")]]]]

@@ -55,7 +55,7 @@ import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbac
 import LinkLive (linkLive, alreadyLive, linkLiveString)
 import LinkMetadataTypes (metadataDatesValid, metadataFields, publishedOn, addedOrModifiedOn, Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
 import Percentile (percentileValue)
-import Query (extractLinksInlines)
+import Query (AnnotationLink(..), extractAnnotationLinks)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, linkCanonicalize, balanced)
@@ -585,10 +585,10 @@ writeAnnotationFragment am md sdb onlyMissing u i@(a,b,c,dc,kvs,ts,abst) =
 
 -- walk each page, extract the links, and create annotations as necessary for new links
 createAnnotations :: Metadata -> Pandoc -> IO ()
-createAnnotations md (Pandoc _ markdown) = Par.mapM_ (annotateLink md) $ extractLinksInlines (Pandoc nullMeta markdown)
+createAnnotations md = Par.mapM_ (annotateLink md) . extractAnnotationLinks
 
-annotateLink :: Metadata -> Inline -> IO AnnotationOutcome
-annotateLink md x@(Link (_,_,_) _ (targetT,_))
+annotateLink :: Metadata -> AnnotationLink -> IO AnnotationOutcome
+annotateLink md x@(AnnotationLink targetT _)
   | let targetT' = T.replace "https://gwern.net/" "/" targetT in
       anyPrefixT targetT' ["/metadata/", "/doc/www/", "/ref/", "/blog/", "#", "!", "\8383", "$"] = return Skipped -- annotation intermediate files, self-links, interwiki links, and inflation-adjusted currencies *never* have annotations. And "/blog/" links are always generated *from* annotations and thus don't need to be checked.
   | otherwise =
@@ -628,7 +628,6 @@ annotateLink md x@(Link (_,_,_) _ (targetT,_))
                        Right y@(f,m) -> do
                                        printGreen (f <> "; GTX:\n" <> T.unlines (GTX.untupleize today y) <> "\nHaskell: " <> tshow y)
                                        appendLinkMetadata f m >> return (Available f m)
-annotateLink _ x = error ("LM.annotateLink was passed an Inline which was not a Link: " ++ show x)
 
 -- The links which `annotateLink` has scraped (or is scraping) in this process, & what each returned.
 annotatedThisRun :: OncePerRun Path AnnotationOutcome

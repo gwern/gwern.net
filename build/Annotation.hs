@@ -7,7 +7,7 @@ import Data.Char (digitToInt, isDigit)
 import qualified Data.Text as T (pack, intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, take, takeWhileEnd, Text, replace)
 import System.Exit (ExitCode(ExitFailure))
 
-import Text.Pandoc (Inline(Link))
+import Query (AnnotationLink(..))
 
 import Annotation.Biorxiv (biorxiv)
 import Annotation.Gwernnet (gwern)
@@ -29,10 +29,10 @@ import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
 --
 -- Example ghci invocation:
 -- > md <- LinkMetadata.readLinkMetadata
--- > Annotation.linkDispatcher md (Link nullAttr [] ("https://arxiv.org/abs/2512.03750","")) →
+-- > Annotation.linkDispatcher md (AnnotationLink "https://arxiv.org/abs/2512.03750" "") →
 -- -- Right ("https://arxiv.org/abs/2512.03750",("Universally Converging Representations of Matter Across Scientific Foundation Models","Sathya Edamadaka, Soojung Yang, Ju Li, Rafael G\243mez-Bombarelli","2025-12-03","2025-12-28",[("doi","10.48550/arXiv.2512.03750")],[],"<p>Machine learning models of vastly different modalities and architectures are being trained to predict the behavior of molecules, materials, and proteins. However, it remains unclear whether they learn similar internal representations of matter. Understanding their <a href=\"https://en.wikipedia.org/wiki/Latent_variable\">latent</a> structure is essential for building scientific foundation models that generalize reliably beyond their training domains.</p>\n<p>Although representational convergence has been observed in language and vision, its counterpart in the sciences has not been systematically explored. Here, we show that representations learned by nearly sixty scientific models, spanning string-, graph-, 3D atomistic, and protein-based modalities, are highly aligned across a wide range of chemical systems. Models trained on different datasets have highly similar representations of small molecules, and machine learning interatomic potentials converge in representation space as they improve in performance, suggesting that foundation models learn a common underlying representation of physical reality.</p>\n<p>We then show two distinct regimes of scientific models: on inputs similar to those seen during training, high-performing models align closely and weak models diverge into local sub-optima in representation space; on vastly different structures from those seen during training, nearly all models collapse onto a low-information representation, indicating that today\8217s models remain limited by training data and inductive bias and do not yet encode truly universal structure.</p>\n<p>Our findings establish representational alignment as a quantitative benchmark for foundation-level generality in scientific models. More broadly, our work can track the emergence of universal representations of matter as models scale, and for selecting and distilling models whose learned representations transfer best across modalities, domains of matter, and scientific tasks.</p>"))
-linkDispatcher :: Metadata -> Inline -> IO (Either Failure (Path, MetadataItem))
-linkDispatcher md (Link _ _ (l, tooltip)) =
+linkDispatcher :: Metadata -> AnnotationLink -> IO (Either Failure (Path, MetadataItem))
+linkDispatcher md (AnnotationLink l tooltip) =
  do let l' = MF.linkCanonicalize l
     mi <- linkDispatcherURL md l'
 
@@ -65,7 +65,6 @@ linkDispatcher md (Link _ _ (l, tooltip)) =
     let guess@(_, (t,a,d,_,_,_,_)) = guessAuthorDateFromPath (target,(title',author,date,today,[],[],""))
     authorsUnknownPrint author
     pure $ if T.null (t <> a <> d) then Left failure else Right guess
-linkDispatcher _ x = error ("Annotation.linkDispatcher passed a non-Link Inline element: " ++ show x)
 
 -- NOTE: we cannot simply put this in `typesetHtmlField`/`MF.cleanTitleHTML` because while a space-separated hyphen in a *title* is almost always an em-dash, in an *abstract*, it often is meant to be an en-dash or a minus sign instead. So if we want to clean those up across all titles, we have to confine it to title fields only.
 reformatTitle :: Path -> T.Text -> T.Text -> T.Text -> IO T.Text

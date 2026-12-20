@@ -36,7 +36,7 @@ import LinkMetadata as LM (readLinkMetadataSlow, generateAnnotationTransclusionB
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
 import LinkBacklink (getLinkBibLinkCheck)
-import Query (extractImages)
+import Query (AnnotationLink(..), extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
 import Utils (escapeBareAmpersands, delete, anySuffixT, markdownExtensions, differenceOrd, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anyInfixT, tshow)
@@ -160,7 +160,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index dirs dir''
 
   -- walk the list of observed links and if they do not have an entry in the annotation database, try to create one now before doing any more work:
   Prelude.mapM_ (\(l,_,_) -> case M.lookup l md' of
-                         Nothing -> void $ annotateLink md' (Link nullAttr [] (l, ""))
+                         Nothing -> void $ annotateLink md' (AnnotationLink l "")
                          _ -> return ()
         ) links
 
