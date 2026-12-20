@@ -176,6 +176,13 @@ else
           ## link cruft rewrites:
           s '&hl=en&oi=ao' ''; s '&hl=en' ''; s '?hl=en&' '?'; s '?hl=en' ''; s '?usp=sharing' ''; s '?via%3Dihub' ''; s '.html?pagewanted=all' '.html'; s '&feature=youtu.be' ''; s '?app=desktop&' '?'; s ':443/' '/'; s ':80/' '/'; s '?s=r' ''; s '?s=61' ''; s '?sd=pf' ''; s '?ref=The+Browser-newsletter' ''; s '?ref=thebrowser.com' ''; s '?ignored=irrelevant' ''; s '](/docs/' '](/doc/'; s 'href="/docs/' 'href="/doc/'; s '.pdf#pdf' '.pdf'; s '#fromrss' ''; s '&amp;hl=en' ''; s '?rss=1' ''; s '/doc/statistics/decision-theory' '/doc/statistics/decision'; s '?ref=quillette.com' ''; s '?login=false' ''; s '?open=false#' '#'; s 'https://amp.theguardian.com/' 'https://theguardian.com/'; s '?wprov=sfti1' '';
           flush_rewrites 2>&3 || echo 'gwsed: literal cleanup failed.' >&3
+          # tracking parameters with unique values ('?gclid=…', '?utm_source=…'), which no literal rule can match:
+          # (`Metadata.URLCruft` also does this to compiled links & GTX keys; here, clean the sources.)
+          mapfile -t rewrites < <(rg --no-config --no-ignore --only-matching --no-filename --no-line-number -g '*.{md,gtx}' \
+                                     -g '!/doc/www/' -g '!/_site/' -g '!/_cache/' -g '!**/changeMetadata-backup-*/**' \
+                                     -e 'https?://[^\s"'"'"'<>()\[\]{}\\|`?]+\?[^\s"'"'"'<>()\[\]{}\\|`]+' . 2>&3 |
+                                  sort --unique | runghc -i./static/build ./static/build/strip-tracking.hs 2>&3)
+          (( ${#rewrites[@]} == 0 )) || flush_rewrites 2>&3 || echo 'gwsed: tracking-parameter cleanup failed.' >&3
           stringReplace '&oi=ao' '' ./static/build/Config/Metadata/Author.hs; stringReplace '&hl=en' '' ./static/build/Config/Metadata/Author.hs; stringReplace '&oi=sra' '' ./static/build/Config/Metadata/Author.hs; stringReplace '?hl=en&' '?' ./static/build/Config/Metadata/Author.hs
 
           ## names, abbreviations, spelling errors & Americanization: the rules live in `Config.Metadata.Sitewide.sitewideRewrites`,

@@ -136,6 +136,7 @@ library
       Metadata.HTMLStructure
       Metadata.TagEdit
       Metadata.Title
+      Metadata.URLCruft
       Metadata.URLKey
       Page
       PageMetadata

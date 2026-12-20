@@ -12,7 +12,7 @@ import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as M (keys, elems, lookup)
 import Data.Char (isAlpha, isAsciiLower, isDigit, isLower)
-import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, length, tail, toLower, Text, replace, takeWhile)
+import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, length, tail, toLower, Text, replace, replicate, takeWhile)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -37,6 +37,7 @@ import Metadata.Title (tooltipToMetadata, titleUnfetchable)
 import qualified Cycle (testCycleDetection)
 import Inflation (testInflation)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
+import Metadata.URLCruft (stripTracking, stripTrackingTestCases)
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
 import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
@@ -71,7 +72,7 @@ import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cl
 import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions, titleSkipTestCases)
-import LinkMetadata (readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
+import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
 
 import Utext (rawMarkdown2Utext, rawMarkdown2UtextStyled)
@@ -457,6 +458,11 @@ testAll = do Config.Misc.cd
                    unless (null interwikiTestSuite) $ printRed ("Interwiki rules have errors in: " <> tshow interwikiTestSuite)
                    let wpCanonicalFailures = [(i, o, c) | (i, o) <- canonicalWikipediaURLTestCases, let c = canonicalWikipediaURL i, c /= o]
                    unless (null wpCanonicalFailures) $ printRed ("Wikipedia URL canonicalization test-cases failed; `(input, intended, actual)`: " <> tshow wpCanonicalFailures)
+                   let overlong = ["https://example.com/" <> T.replicate 219 "a", "/doc/" <> T.replicate 30 "新" <> ".jpg"] -- 247 & 283 characters encoded
+                   unless (map snd (overlongURLs ("/doc/a.pdf" : ("https://example.com/" <> T.replicate 218 "a") : overlong)) == overlong) $
+                     printRed ("Overlong-URL lint failed: " <> tshow (overlongURLs overlong))
+                   let trackingFailures = [(i, o, c) | (i, o) <- stripTrackingTestCases, let c = stripTracking i, c /= o || stripTracking c /= c]
+                   unless (null trackingFailures) $ printRed ("Tracking-parameter test-cases failed; `(input, intended, actual)`: " <> tshow trackingFailures)
                    -- a redirect between 2 spellings of 1 article ('Foo_%28bar%29' → 'Foo_(bar)') does nothing now that every link is canonicalized:
                    let wpRedirectsRedundant = [(a', b) | (a', b) <- Config.Interwiki.redirectDB, canonicalWikipediaURL (T.takeWhile (/= '#') a') == canonicalWikipediaURL b]
                    unless (null wpRedirectsRedundant) $ printRed ("Interwiki redirects between spellings of 1 article (delete them): " <> tshow wpRedirectsRedundant)

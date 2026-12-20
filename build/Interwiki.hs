@@ -15,6 +15,7 @@ import Cycle (isCycleLess, findCycles)
 import Inflation (isInflationURL)
 import Utils (uriPathT, uriHostT, parseURIReferenceT, tshow, intersectOrd, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
+import Metadata.URLCruft (stripTracking)
 import WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL)
 
 import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
@@ -132,7 +133,7 @@ convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (interwiki, arti
   | otherwise = let classes' = nubOrd (wpPopupClasses interwiki ++ classes) in
          if ".wikipedia.org/wiki/" `T.isInfixOf` interwiki || ".wikipedia.org/w/index.php" `T.isInfixOf` interwiki then
            Link (ident, classes', kvs) ref (wpURLRedirectRewrites (canonicalWikipediaURL interwiki), article) -- a pasted URL: into the `!W` spelling
-              else x
+              else Link (ident, classes, kvs) ref (stripTracking interwiki, article) -- unchanged, unless it has tracking parameters (so that it matches its GTX key)
   where
     interwikiurlRaw, interwikiurl :: T.Text -> T.Text -> T.Text
     -- normalize links; MediaWiki requires first letter to be capitalized, and prefers '_' to ' '/'%20' for whitespace

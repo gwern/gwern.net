@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# compressPdf: convenience script for running PDFs through `ocrmypdf`. PDFs are only modified if there is meaningful space savings or if the OCF seems suspiciously bad (in which case a contemporary tesseract run will be useful).
+# compressPdf: convenience script for running PDFs through `ocrmypdf`. PDFs are only modified if there is meaningful space savings or if the OCF seems suspiciously bad (in which case a contemporary tesseract run will be useful). Wiley download stamps are always deleted.
 #
 # Author: Gwern Branwen
 # Date: 2021-01-01
@@ -12,6 +12,7 @@
 # Exit status: 0 if every PDF was compressed or deliberately left alone; otherwise, that of the last failure.
 
 set -e
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # Any number of files but 1: run this script on each in turn, so that one bad PDF does not stop the rest.
 if (( $# != 1 )); then
@@ -70,6 +71,12 @@ if [ "$1" != "$NORMALIZED" ]; then
         exit 3
     fi
     set -- "$NORMALIZED" "${@:2}"
+fi
+
+# 0.5. Delete Wiley's 'Downloaded from … on [date]' margin stamps, whether or not the PDF is then worth compressing (not fatal).
+if [[ -f "$SCRIPT_DIR/strip-pdf-stamp.py" ]]; then
+    STRIPPED=$(python3 -I "$SCRIPT_DIR/strip-pdf-stamp.py" "$1" 2>&1) || { echo "Warning: could not check for download stamps: $1: ${STRIPPED##*$'\n'}" >&2; STRIPPED=""; }
+    if [[ -n $STRIPPED ]]; then echo "$STRIPPED"; fi
 fi
 
 # 1. check PDFs for PDFs which could use `ocrmypdf` to save space: read in on stdin, read smaller or original back out on stdout

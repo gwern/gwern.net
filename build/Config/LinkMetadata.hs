@@ -29,9 +29,16 @@ partialAnnotationIgnoredTagCount :: Natural
 partialAnnotationIgnoredTagCount = 0
 
 annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength :: Natural
-annotationURLWarningLength = 270 -- past a certain length, we can no longer write out full URL → filenames, which causes weird glitches like repeatedly trying to write out '/metadata/annotation/similars/foo...html'; these rare absurdly long URLs must be localized or a URL-shortener used or something.
-annotationURLPreviewLength = 247
+annotationURLWarningLength = 246 -- must match the truncation in `LinkBacklink.getXLink` (255-byte filename limit, less '.html' & slack). NOTE: past a certain length, we can no longer write out full URL → filenames, which causes weird glitches like repeatedly trying to write out '/metadata/annotation/similars/foo...html'; these rare absurdly long URLs must be localized or a URL-shortener used or something.
+annotationURLPreviewLength = 246
 missingTitleAbstractMinLength = 100
+
+-- URL prefixes exempt from the `checkMetadata` overlong-URL lint: those with neither a shorter form nor anything worth localizing.
+annotationURLLengthWhitelist :: [T.Text]
+annotationURLLengthWhitelist =
+  [ "http://www.wry.me/hacking/Turing-Drawings/#" -- the fragment *is* the Turing machine
+  , "https://scholar.google.com/scholar?q=heritability%20%28recreation" -- long search query
+  ]
 
 -- A count must strictly exceed its threshold to justify a fragment.
 partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold :: Natural

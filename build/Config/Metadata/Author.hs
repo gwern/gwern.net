@@ -2607,7 +2607,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Richard Mott Gummere", "/doc/history/1969-allis.pdf#page=11")
     , ("Marcella Rietschel", "https://epws.org/individual-member/prof-marcella-rietschel/")
     , ("Sam McCandlish", "https://scholar.google.com/citations?user=gHp0pu4AAAAJ")
-    , ("Rona J. Strawbridge", "https://www.gla.ac.uk/schools/healthwellbeing/staff/ronastrawbridge/#biography,researchinterests,publications,researchdatasets,professionalactivities%26recognition,teaching,supervision,grants,2019,2020,2021,articles")
+    , ("Rona J. Strawbridge", "https://www.gla.ac.uk/schools/healthwellbeing/staff/ronastrawbridge/")
     , ("Martina Müller-Nurasyid", "https://scholar.google.com/citations?user=-q3OQeUAAAAJ")
     , ("heron", "https://x.com/iamaheron_")
     , ("Zahid Khawaja", "https://github.com/zahidkhawaja")

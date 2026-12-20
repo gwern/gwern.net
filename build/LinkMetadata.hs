@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
+module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Exception (onException)
@@ -73,9 +73,9 @@ import Metadata.Author (authorCollapse)
 import qualified Config.LinkID as CLID (affiliationAnchors)
 import qualified Config.Misc as CM (cd, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, todayDayString, currentYear, gtxKeyValueKeyNames)
 import qualified Config.Metadata.Author as CA (authorLinkDB, authorWhitelist)
-import qualified Config.LinkMetadata as C (badDOISubstrings, badDOIPrefixes, badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
+import qualified Config.LinkMetadata as C (badDOISubstrings, badDOIPrefixes, badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
 import Boundary (fileT, doesFileExistT, unEscapeT)
-import WikipediaURL (canonicalWikipediaURL)
+import Metadata.URLCruft (canonicalURL)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
 -- TODO: we don't seem to use the percentile information anymore. Should we remove it (and simplify the code/data considerably, and let us remove the span.filesize wrapper too)?
@@ -290,6 +290,10 @@ readLinkMetadataSlow = do
 
 -- read the annotation database, and do extensive semantic & syntactic checks for errors/duplicates:
 -- TODO: split out into 3 functions at different levels of intensity: 1 full, 1 half, 1 auto and the composition; many of these functions would be better off in Metadata.Format or somewhere
+-- keys whose annotation filename (the URL-encoded key) would be truncated, with their encoded lengths. ('%' is itself encoded, so non-ASCII URLs hit the limit fast.)
+overlongURLs :: [T.Text] -> [(Int, T.Text)]
+overlongURLs urls = [ (n, u) | u <- urls, let n = T.length (urlEncodeT u), fromIntegral n > C.annotationURLWarningLength, not (anyPrefixT u C.annotationURLLengthWhitelist) ]
+
 readLinkMetadataAndCheck :: IO Metadata
 readLinkMetadataAndCheck = do
              CM.cd
@@ -336,8 +340,8 @@ readLinkMetadataAndCheck = do
                                         M.fromListWith (++) [(unEscapeT u, [u]) | u <- fullPaths ++ halfPaths]
              unless (null encodingDuplicates) $ printRed "URLs in me/full/half.gtx differing only by percent-encoding: " >> printGreen (tshow encodingDuplicates)
              -- (the writers & editor canonicalize Wikipedia keys, but a hand edit in a text editor does not:)
-             let nonCanonicalWP = [(u, c) | u <- fullPaths ++ halfPaths, let c = canonicalWikipediaURL u, c /= u]
-             unless (null nonCanonicalWP) $ printRed "Wikipedia URLs in me/full/half.gtx not in the canonical (`!W`) spelling; replace with: " >> printGreen (tshow nonCanonicalWP)
+             let nonCanonical = [(u, c) | u <- fullPaths ++ halfPaths, let c = canonicalURL u, c /= u]
+             unless (null nonCanonical) $ printRed "URLs in me/full/half.gtx with tracking parameters, or Wikipedia URLs not in the canonical (`!W`) spelling; replace with: " >> printGreen (tshow nonCanonical)
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO: fix that.
 
              let urlsCP = map fst (full ++ half)
@@ -420,6 +424,10 @@ readLinkMetadataAndCheck = do
                                                       anyInfixT x C.uriValidationExemptInfixes || not (anyPrefixT x C.ignoredMalformedURLPrefixes) then False
                                                  else not (isURIReference (T.unpack x))) finalL -- OK: `Network.URI` parses a `String` (unescaped, unlike `isURIReferenceT`)
              unless (null urlsAll) $ printRed "Invalid URIs?" >> printGreen (tshowPretty urlsAll)
+
+             let urlsOverlong = overlongURLs urlsFinal
+             unless (null urlsOverlong) $ printRed ("URLs/paths too long to be an annotation filename (>" <> tshow C.annotationURLWarningLength <> " characters once URL-encoded), which breaks their popups & backlinks. Shorten the URL, rename the file, or localize it (eg. as a PDF): ") >>
+               printGreen (tshowPretty urlsOverlong)
 
              -- look for duplicates due to missing affiliation:
              let urlsDuplicateAffiliation = findDuplicatesURLsByAffiliation final
