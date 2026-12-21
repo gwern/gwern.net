@@ -873,8 +873,11 @@ titleHasTeX t = any hasCommand (odds (T.splitOn "$" t))
 
 authorLooksMangled :: T.Text -> Bool
 authorLooksMangled a = not (T.null a) && a `notElem` CA.authorWhitelist &&
-                       (anyInfixT (T.replace "&\8203" "" a) C.badAuthorSubstrings || (isPunctuation end && end `notElem` ['.', '_']))
+                       (anyInfixT (T.replace "&\8203" "" a) C.badAuthorSubstrings || badEnding)
   where end = T.last a
+        -- A final author's punctuation exception must not hide errors elsewhere in the byline.
+        badEnding = isPunctuation end && end `notElem` ['.', '_'] &&
+                    snd (T.breakOnEnd ", " a) `notElem` CA.authorWhitelist
 
 -- | Is a date in the author field, as the whole field or inside it? Either an ISO date/year as 1 of the comma-separated 'authors', or
 -- a month written out next to a day or year: "Mar 15, 2017", "Written on Sat, 24 Jul 2021". (`isDate` alone accepts only
