@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Exercise sync.sh's real source-preview function with Pandoc; quiet on success."""
+"""Exercise source-code-markdown.py (`--publish`, sync.sh's source previews) with the real Pandoc & stand-ins.
+
+Everything runs in a temporary directory with a temporary HOME/TMPDIR; quiet on success."""
 
 import argparse
+import importlib.util
 from html.parser import HTMLParser
 import json
 import os
@@ -46,20 +49,59 @@ class PreviewHTML(HTMLParser):
 
 
 def check(root):
-    source = (root / 'build/sync.sh').read_text()
-    matches = re.findall(r'^    syntaxHighlight \(\) \{\n[\s\S]*?^    \}', source, re.MULTILINE)
-    assert len(matches) == 1, 'Expected exactly one production syntaxHighlight definition'
-    command = 'set -e\nred () { printf "%s\\n" "$*" >&2; }\n' + matches[0] + '\nsyntaxHighlight "$@"\n'
+    script = root / 'build/source-code-markdown.py'
+    assert os.access(script, os.X_OK) and script.read_text().startswith('#!/usr/bin/python3 -I\n')
+    spec = importlib.util.spec_from_file_location('source_code_markdown', script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
     checks = 0
+
+    # The 2 substitutions are what `sed` did: the first match on each line, anywhere in the page.
+    link = b'<span id="cb1-%d"><a href="#cb1-%d" aria-hidden="true" tabindex="-1"></a>'
+    sample = (b'<style id="mathjax-styles" type="text/css">x</style>\n' + link % (1, 1) + b'x = 1</span>\n'
+              + link % (22, 22) + link % (23, 23) + b'</span></span>\n'
+              + b'<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="0"></a>kept</span>\n'
+              + b'<span id="cbx-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>kept</span>\n\n'
+              + link % (4, 5) + b'no final newline')
+    expected = (b'<style id="mathjax-styles">x</style>\n<span>x = 1</span>\n<span>' + link % (23, 23)
+                + b'</span></span>\n' + b'\n'.join(sample.split(b'\n')[3:5]) + b'\n\n<span>no final newline')
+    assert module.clean(sample) == expected, module.clean(sample)
+    assert module.clean(b'') == b'' and module.clean(b'\n') == b'\n'
+    sed = re.search(r"sed (-e '.*mathjax-styles\"/')", (root / 'build/sync.sh').read_text())
+    if sed and 'syntaxHighlight' in (root / 'build/sync.sh').read_text():  # until the Bash is deleted: the same as its sed
+        old = subprocess.run(['sed', *shlex.split(sed[1])], input=sample, capture_output=True, check=True).stdout
+        assert old == expected, old
+    checks += 1
+    # The extension table, as it was in sync.sh.
+    table = {'R': 'R', 'c': 'C', 'py': 'Python', 'css': 'CSS', 'hs': 'Haskell', 'js': 'Javascript', 'patch': 'Diff',
+             'diff': 'Diff', 'sh': 'Bash', 'bash': 'Bash', 'html': 'HTML', 'conf': 'Bash', 'php': 'PHP', 'opml': 'Xml',
+             'xml': 'Xml', 'md': 'Markdown', 'txt': 'default', 'jsonl': 'JSON', 'json': 'JSON'}
+    assert module.LANGUAGES == table and module.LIMIT == 2000
+    for name, expected in (('_site/a.b/x.py', 'Python'), ('x.md.txt', 'Markdown'), ('x.md.txt.txt', 'default'),
+                           ('x.MD', ''), ('x.lean', ''), ('Makefile', ''), ('.conf', 'Bash'), ('a.py/noext', ''),
+                           ('x.r', ''), ('x.R', 'R'), ('x.', '')):
+        assert module.language(name) == expected, (name, module.language(name))
+    checks += 1
     with tempfile.TemporaryDirectory(prefix='gwern-source-preview-') as temporary:
-        here = Path(temporary)
-        (here / 'static').symlink_to(root, target_is_directory=True)
+        here = Path(temporary) / 'wiki'
         fixtures = here / '_site/doc'
         fixtures.mkdir(parents=True)
+        for directory in ('home', 'tmp'):
+            (here.parent / directory).mkdir()
+        # No inherited exported shell functions (`BASH_FUNC_red%%` etc.), and nothing of the real HOME.
+        base = {'PATH': os.environ['PATH'], 'HOME': str(here.parent / 'home'), 'TMPDIR': str(here.parent / 'tmp'),
+                'LANG': 'C.UTF-8'}
 
-        def run(filename, env=None):
-            return subprocess.run(['bash', '-c', command, 'source-preview-test', filename],
-                                  cwd=here, env=env, capture_output=True, text=True, check=False)
+        def run(*filenames, env=None, cwd=here):
+            return subprocess.run([sys.executable, '-I', str(script), '--publish', *filenames],
+                                  cwd=cwd, env=env or base, capture_output=True, text=True, check=False)
+
+        def red(message):
+            return f'\033[41m{message}\033[0m\n'
+
+        def leftovers():
+            return [p for p in here.parent.rglob('*') if p.name.startswith('.source-preview.')] + \
+                   list((here.parent / 'tmp').iterdir())
 
         payload = ('payload = """\n' + '~' * 21 + '\n</strong><script>alert("raw")</script>\n'
                    + '~' * 83 + '\n```html\n<a title="&quoted">text</a>\n```\n'
@@ -72,13 +114,17 @@ def check(root):
             assert result.returncode == 0 and not result.stdout and not result.stderr, (name, result)
             output = (here / (name + '.html')).read_text()
             assert stat.S_IMODE((here / (name + '.html')).stat().st_mode) == 0o644
+            assert f'<title>doc/fence.{extension} (syntax-highlighted preview)</title>' in output, name
+            assert 'aria-hidden="true" tabindex="-1"' not in output and 'type="text/css"' not in output, name
             parsed = PreviewHTML(output)
             assert len(parsed.code) == 1, (name, parsed.code)
             assert parsed.code[0] in (payload, payload.removesuffix('\n')), (name, repr(parsed.code[0]))
             assert 'script' not in parsed.tags and 'strong' not in parsed.tags, name
             assert not parsed.links, (name, parsed.links)
-            if extension == 'md.txt':
-                assert 'markdown' in parsed.code_classes[0].lower(), parsed.code_classes
+            highlighted = {'py': 'python', 'js': 'javascript', 'hs': 'haskell', 'md': 'markdown', 'md.txt': 'markdown',
+                           'txt': 'default'}.get(extension, '')
+            assert highlighted in parsed.code_classes[0].lower().split() or not highlighted, parsed.code_classes
+            assert ('sourceCode' in parsed.code_classes[0]) == (extension not in ('lean', 'gtx', 'unknown')), name
             # Re-running cannot append a second document to the same preview.
             assert run(name).returncode == 0
             assert (here / (name + '.html')).read_text() == output, name
@@ -126,7 +172,7 @@ def check(root):
         # Check exact CodeBlock reader input as well as HTML, whose highlighter drops one final LF.
         code_input = fixtures / 'reader.txt'
         code_input.write_bytes(b'\tstart\r\n' + b'~' * 100 + b'\r\n</strong>\r\n')
-        fenced = subprocess.run([sys.executable, str(root / 'build/source-code-markdown.py'),
+        fenced = subprocess.run([sys.executable, '-I', str(script),
                                  str(code_input), '', '2000', '/doc/reader.txt'],
                                 capture_output=True, check=True).stdout
         ast = json.loads(subprocess.run(['pandoc', '--from=markdown+smart', '--preserve-tabs', '--to=json'],
@@ -134,49 +180,140 @@ def check(root):
         assert ast['blocks'] == [{'t': 'CodeBlock', 'c': [['', [], []], code_input.read_text()]}], ast['blocks']
         checks += 1
 
-        # Failure of any producer/filter must leave an existing preview unchanged and no temporary file.
+        # Names with spaces, a leading dash, or `_site` twice; several files in 1 run; any working directory.
+        (here / '-dash name.py').write_text('value = 1\n')
+        (here / '_site/my_site').mkdir()
+        (here / '_site/my_site/_site x.py').write_text('value = 2\n' * 2000)
+        result = run('--', '-dash name.py', '_site/my_site/_site x.py')
+        assert result.returncode == 0 and not result.stdout and not result.stderr, result
+        assert '<title>-dash name.py (syntax-highlighted' in (here / '-dash name.py.html').read_text()
+        page = (here / '_site/my_site/_site x.py.html').read_text()
+        # As the Bash did: every `_site/` leaves the title (also the one in 'my_site/'), the first `_site` the link.
+        assert '<title>my_site x.py (syntax-highlighted' in page, re.findall('<title>.*', page)
+        assert PreviewHTML(page).links == ['/my_site/_site%20x.py'], PreviewHTML(page).links
+        (here / '-dash name.py.html').unlink()
+        assert run('-dash name.py').returncode == 0 and (here / '-dash name.py.html').exists()
+        other = here.parent / 'elsewhere'
+        other.mkdir()
+        (other / 'x.sh').write_text('echo 1\n')
+        result = run('x.sh', cwd=other)  # the template is found relative to the script
+        assert result.returncode == 0 and not result.stderr and 'echo' in (other / 'x.sh.html').read_text(), result
+        assert not leftovers(), leftovers()
+        checks += 3
+
+        for arguments in ([], ['--publish'], ['--publish', '--'], ['a', 'b', 'c'], ['--help']):
+            result = subprocess.run([sys.executable, '-I', str(script), *arguments], cwd=here, env=base,
+                                    capture_output=True, text=True, check=False)
+            assert result.returncode == 2 and not result.stdout and '--publish [--] FILE...' in result.stderr, result
+        checks += 1
+
+        # The call in sync.sh: 1 name per line → GNU parallel → runs of ≤8 files.
+        if shutil.which('parallel'):
+            names = ['_site/doc/par 1.py', "_site/doc/par '2' $HOME.sh", '_site/doc/missing.py', '_site/doc/par 3.txt']
+            for name in names:
+                if 'missing' not in name:
+                    (here / name).write_text('x=1\n')
+            (here / 'static').symlink_to(root, target_is_directory=True)
+            result = subprocess.run(['bash', '-c', 'N=2; el () { "$@"; }; printf "%s\\n" "$@" | '
+                                     'el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --',
+                                     'sync', *names], cwd=here, env=base, capture_output=True, text=True, check=False)
+            assert result.returncode == 1 and not result.stdout, result  # (parallel: the number of failed runs)
+            assert result.stderr.startswith('\033[41mNon-UTF-8 or unreadable input: _site/doc/missing.py (') and \
+                result.stderr.count('\n') == 1, result
+            assert all((here / (name + '.html')).exists() == ('missing' not in name) for name in names)
+            checks += 1
+
+        # Failure must leave an existing preview unchanged and no temporary file; warnings are prefixed.
         name = '_site/doc/keep.py'
         (here / name).write_text('value = 1\n')
         output = here / (name + '.html')
         binary = here / 'bin'
         binary.mkdir()
-        environment = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ['PATH'])
+        environment = dict(base, PATH=str(binary) + os.pathsep + base['PATH'])
         fake = binary / 'pandoc'
-        fake.write_text('#!/bin/sh\nprintf "deliberate warning\\n" >&2\nexec ' +
+        fake.write_text('#!/bin/sh\nprintf "deliberate warning\\nsecond line, unterminated" >&2\nexec ' +
                         shlex.quote(shutil.which('pandoc')) + ' "$@"\n')
         fake.chmod(0o755)
-        result = run(name, environment)
+        result = run(name, env=environment)
         assert result.returncode == 0 and not result.stdout, result
-        assert result.stderr == f'[{name}] deliberate warning\n', result
+        assert result.stderr == f'[{name}] deliberate warning\n[{name}] second line, unterminated\n', result
+        assert stat.S_IMODE(output.stat().st_mode) == 0o644 and 'value' in output.read_text()
+        checks += 1
+
+        # A failing Pandoc: its partial output is not published, the other files of the run still are; status 1.
+        fake.write_text('#!/bin/sh\ncat >/dev/null\nprintf "partial output\\n"\n'
+                        'case "$*" in *title=doc/keep.py*) printf "deliberate failure\\n" >&2; exit 7;; esac\n'
+                        'printf "%s\\n" "$@"\n')
+        output.write_text('previous complete preview')
+        output.chmod(0o600)
+        result = run('_site/doc/fence.py', name, '_site/doc/fence.js', env=environment)
+        assert result.returncode == 1 and not result.stdout, result
+        assert result.stderr == f'[{name}] deliberate failure\n' + red(f'Source-code preview failed: {name}'), result
+        assert output.read_text() == 'previous complete preview' and stat.S_IMODE(output.stat().st_mode) == 0o600
+        # (the stand-in printed its arguments: exactly the old pipeline's)
+        assert (here / '_site/doc/fence.js.html').read_text().splitlines() == [
+            'partial output', '--from=markdown+smart', '--preserve-tabs', '--write=html5', '--standalone',
+            f'--template={root}/template/pandoc/sourcecode.html5', '--metadata', 'title=doc/fence.js'], \
+            (here / '_site/doc/fence.js.html').read_text()
+        assert (here / '_site/doc/fence.py.html').read_text().endswith('title=doc/fence.py\n')
+        assert not leftovers(), leftovers()
         fake.unlink()
         checks += 1
-        for failing in ('python3', 'pandoc', 'sed', 'chmod', 'mv'):
-            output.write_text('previous complete preview')
-            fake = binary / failing
-            partial = 'printf "partial output\\n"\n' if failing in ('python3', 'pandoc', 'sed') else ''
-            fake.write_text('#!/bin/sh\n' + partial + 'printf "deliberate failure\\n" >&2\nexit 7\n')
-            fake.chmod(0o755)
-            result = run(name, environment)
-            assert result.returncode != 0, result
-            if failing in ('python3', 'pandoc', 'sed'):
-                assert 'Source-code preview failed' in result.stderr, result
-            assert 'deliberate failure' in result.stderr, result
-            assert not result.stdout, result
-            assert output.read_text() == 'previous complete preview'
-            assert not list(fixtures.glob('.source-preview.*'))
-            fake.unlink()
-            checks += 1
 
-        for contents in (b'invalid \xff bytes\n', None):
+        # No Pandoc at all.
+        empty = here / 'empty-bin'
+        empty.mkdir()
+        result = run(name, env=dict(base, PATH=str(empty)))
+        assert result.returncode == 1 and result.stderr.startswith(f'[{name}] ') and \
+            result.stderr.endswith(red(f'Source-code preview failed: {name}')), result
+        assert output.read_text() == 'previous complete preview' and not leftovers()
+        checks += 1
+
+        # The preview cannot be replaced (it is a directory), or its directory cannot be written.
+        blocked = fixtures / 'blocked.py'
+        blocked.write_text('value = 1\n')
+        (fixtures / 'blocked.py.html').mkdir()
+        result = run('_site/doc/blocked.py')
+        assert result.returncode == 1 and result.stderr.endswith(red('Source-code preview failed: _site/doc/blocked.py'))
+        assert (fixtures / 'blocked.py.html').is_dir() and not leftovers(), result
+        if os.geteuid() != 0:
+            locked = here / '_site/locked'
+            locked.mkdir()
+            (locked / 'x.py').write_text('value = 1\n')
+            locked.chmod(0o555)
+            try:
+                result = run('_site/locked/x.py')
+            finally:
+                locked.chmod(0o755)
+            assert result.returncode == 1 and 'Permission denied' in result.stderr, result
+            assert [p.name for p in locked.iterdir()] == ['x.py']
+        checks += 2
+
+        # A preview which is a symlink is replaced by a file (as `mv` did), with the mode of what it pointed to.
+        elsewhere = fixtures / 'elsewhere.html'
+        elsewhere.write_text('linked')
+        elsewhere.chmod(0o604)
+        (fixtures / 'link.py').write_text('value = 1\n')
+        (fixtures / 'link.py.html').symlink_to('elsewhere.html')
+        assert run('_site/doc/link.py').returncode == 0
+        assert not (fixtures / 'link.py.html').is_symlink() and elsewhere.read_text() == 'linked'
+        assert stat.S_IMODE((fixtures / 'link.py.html').stat().st_mode) == 0o604
+        checks += 1
+
+        # Invalid UTF-8 anywhere in the file (also beyond the 2000 lines previewed, or cut off at the end), & no file.
+        for contents, kind in ((b'invalid \xff bytes\n', 'charset='), (b'x\n' * 3000 + b'\xff\n', 'charset='),
+                               (b'cut off \xe9\x9b', 'charset='), (None, 'No such file')):
             output.write_text('previous complete preview')
             if contents is None:
                 (here / name).unlink()
             else:
                 (here / name).write_bytes(contents)
             result = run(name)
-            assert result.returncode != 0 and 'Non-UTF-8 or unreadable input' in result.stderr, result
+            assert result.returncode == 1 and not result.stdout, result
+            assert result.stderr.startswith(f'\033[41mNon-UTF-8 or unreadable input: {name} (') and \
+                kind in result.stderr and result.stderr.count('\n') == 1, result
             assert output.read_text() == 'previous complete preview'
-            assert not list(fixtures.glob('.source-preview.*'))
+            assert not leftovers()
             checks += 1
     return checks
 
@@ -192,7 +329,7 @@ def main():
         print(f'Source preview regression failure: {error}', file=sys.stderr)
         return 1
     if args.verbose:
-        print(f'Source preview: {count} production-function and reader cases passed.')
+        print(f'Source preview: {count} publishing and reader cases passed.')
     return 0
 
 

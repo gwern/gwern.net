@@ -735,13 +735,14 @@ checks independently of the existing full-map redirect regression.
 
 ## Source previews and blog-title truncation
 
-`test_source_preview.py` executes the actual `syntaxHighlight` Bash function
-with Pandoc and the production template. Source text must stay inside one code
+`test_source_preview.py` runs `source-code-markdown.py --publish` (sync.sh's
+source previews) with Pandoc and the production template. Source text must stay inside one code
 block even when it contains tilde/backtick fences or raw HTML. Markdown/text
 tildes are preserved, unmapped extensions such as Lean/GTX still produce code
 blocks, native paths are escaped, and failed conversions preserve the previous
 preview. Tests cover tabs, line endings, line-limit boundaries, repeated runs,
-output permissions, and helper/Pandoc/filter failures.
+output permissions, several files per run, the `parallel` call used by sync.sh,
+and Pandoc/replacement failures.
 
 `test_blog_title.py` compiles `BlogTitleFixture.hs` against the real `Blog`
 module and checks `generateBlogLink`, including the Markdown-to-HTML roundtrip.

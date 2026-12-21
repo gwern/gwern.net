@@ -582,69 +582,20 @@ else
     sync_stage rendering
     sync_logged prepare python3 ./static/build/site_access.py prepare
     bold "Generating syntax-highlighted versions of source code files…"
-    syntaxHighlight () {
-        local LENGTH=2000 FILE FILEORIGINAL FILENAME EXTENSION LANGUAGE OUTPUT DIAGNOSTIC
-        local -A extensionToLanguage=( ["R"]="R" ["c"]="C" ["py"]="Python" ["css"]="CSS" ["hs"]="Haskell" ["js"]="Javascript" ["patch"]="Diff" ["diff"]="Diff" ["sh"]="Bash" ["bash"]="Bash" ["html"]="HTML" ["conf"]="Bash" ["php"]="PHP" ["opml"]="Xml" ["xml"]="Xml" ["md"]="Markdown"
-                                         # NOTE: we do 'text' to get a 'syntax-highlighted' version which has wrapped columns etc.
-                                         # NOTE: CSV is unsupported by Pandoc skylighting, so we convert to HTML instead
-                                         ["txt"]="default" ["jsonl"]="JSON" ["json"]="JSON" )
-        for FILE in "$@"; do
-            if ! iconv -f utf-8 -t utf-8 "$FILE" >/dev/null 2>&1; then
-                red "Non-UTF-8 or unreadable input: $FILE ($(file -bi -- "$FILE"))" >&2
-                return 1
-            fi
-            FILEORIGINAL="${FILE/_site/}"
-            FILENAME=$(basename -- "$FILE")
-            EXTENSION="${FILENAME##*.}"
-            LANGUAGE=${extensionToLanguage[$EXTENSION]:-}
-            # Highlight .md.txt as Markdown without treating it as an essay or changing its URL.
-            if [[ "$FILENAME" == *.md.txt ]]; then
-                LANGUAGE="${extensionToLanguage[md]}"
-            fi
-            OUTPUT=$(mktemp --tmpdir="$(dirname -- "$FILE")" .source-preview.XXXXXX) || return 1
-            # Choose a fence from the actual preview text; never interpret source as Markdown/HTML.
-            # Publish only a complete successful pipeline, preserving an existing preview on failure.
-            if ! (set -o pipefail
-                  python3 ./static/build/source-code-markdown.py "$FILE" "$LANGUAGE" "$LENGTH" "$FILEORIGINAL" |
-                    pandoc --from=markdown+smart --preserve-tabs --write=html5 --standalone \
-                           --template=./static/template/pandoc/sourcecode.html5 \
-                           --metadata title="${FILE//_site\//}" |
-                    ## delete annoying self-link links: Pandoc/skylighting doesn't make this configurable
-                    sed -e 's/<span id="cb[0-9]\+-[0-9]\+"><a href="#cb[0-9]\+-[0-9]\+" aria-hidden="true" tabindex="-1"><\/a>/<span>/' -e 's/id="mathjax-styles" type="text\/css"/id="mathjax-styles"/'
-                 ) > "$OUTPUT" 2> >(while IFS= read -r DIAGNOSTIC || [[ -n "$DIAGNOSTIC" ]]; do
-                     printf '[%s] %s\n' "$FILE" "$DIAGNOSTIC" >&2
-                 done); then
-                rm --force -- "$OUTPUT"
-                red "Source-code preview failed: $FILE" >&2
-                return 1
-            fi
-            # mktemp starts at 0600. Keep existing permissions, or publish readable new web output.
-            if ! {
-                if [[ -e "$FILE.html" ]]; then
-                    chmod --reference="$FILE.html" -- "$OUTPUT"
-                else
-                    chmod 644 -- "$OUTPUT"
-                fi
-            } || ! mv --force --no-target-directory -- "$OUTPUT" "$FILE.html"; then
-                rm --force -- "$OUTPUT"
-                return 1
-            fi
-        done
-    }
-    export -f syntaxHighlight
+    # (Extension → language table & the publishing logic: static/build/source-code-markdown.py.)
     set +e
     ## NOTE: run .html first to avoid duplicate files like 'foo.js.html.html'
     find _site/static/ -type f,l -name "*.html" | \
         gfv `# test fixtures are deliberately-malformed inputs (eg. Shift-JIS HTML), not source code to read` \
-            -e 'static/build/test/fixtures/' | el parallel --jobs "$N" syntaxHighlight
-    find _site/metadata/ -maxdepth 1 -type f,l -name "*.html" | gfv -e 'metadata/annotation/id/' | el parallel --jobs "$N" syntaxHighlight
+            -e 'static/build/test/fixtures/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --
+    find _site/metadata/ -maxdepth 1 -type f,l -name "*.html" | gfv -e 'metadata/annotation/id/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --
     find _site/ -type f,l \
          -name "*.R" -or -name "*.c" -or -name "*.css" -or -name "*.hs" -or -name "*.js" -or -name "*.patch" -or -name "*.diff" -or -name "*.py" -or -name "*.sh" -or -name "*.bash" -or -name "*.php" -or -name "*.conf" -or -name "*.opml" -or -name "*.md" -or -name "*.txt" -or -name "*.json" -or -name "*.jsonl" -or -name "*.gtx" -or -name "*.xml" -or -name "*.lean" | \
         gfv \
                  `# Pandoc fails on embedded Unicode/regexps in JQuery` \
                  -e 'mountimprobable.com/assets/app.js' -e 'jquery.min.js' -e 'index.md' \
                  -e 'metadata/backlinks.hs' -e 'metadata/embeddings.bin' -e 'metadata/archive.hs' -e 'doc/www/' -e 'sitemap.xml' \
-                 -e 'static/build/test/fixtures/' | el parallel --jobs "$N" syntaxHighlight
+                 -e 'static/build/test/fixtures/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --
 
     # essays only:
     ## eg. './2012-election.md \n...\n ./doc/cs/cryptography/1955-nash.md \n...\n ./newsletter/2022/09.md \n...\n ./review/mcnamara.md \n...\n ./wikipedia-and-knol.md \n...\n ./zeo/zma.md'
