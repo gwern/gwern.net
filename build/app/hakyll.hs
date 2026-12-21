@@ -166,7 +166,6 @@ main =
                                        "static/**.el",
                                        "static/LICENSE",
                                        "static/build/.htaccess",
-                                       "static/build/upload",
                                        "static/build/newsletter-lint",
                                        "static/build/gwa",
                                        "static/build/crossref",

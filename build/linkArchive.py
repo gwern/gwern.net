@@ -16,7 +16,7 @@ Arguments:
    any archiving or previewing
 4. --dry-run URL: return what would be the file path of a URL if we were to archive it as HTML (`….html`), or `….*` if
    some archive of it already exists.
-   This is useful for inserting archive files manually when we do not want to use 'upload.sh' to host them as regular
+   This is useful for inserting archive files manually when we do not want to use 'upload.py' to host them as regular
    documents. (For example, we might want to mirror a dangerous web page as part of the local-archive system, but *not*
    expose it to all & sundry. Or we might simply be dealing with very finicky URLs we have to archive manually in some
    way, but which we don't want to do all the work of a full regular hosted document—Twitter links especially; for

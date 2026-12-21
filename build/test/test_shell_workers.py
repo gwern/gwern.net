@@ -10,7 +10,6 @@ import unittest
 
 BUILD = Path(__file__).resolve().parents[1]
 SYNC = (BUILD / "sync.sh").read_text()
-UPLOAD = (BUILD / "upload.sh").read_text()
 
 
 class ShellWorkers(unittest.TestCase):
@@ -28,25 +27,6 @@ class ShellWorkers(unittest.TestCase):
     def shell(self, script, *args, **env):
         return subprocess.run(["bash", "-ec", script, "test", *args], cwd=self.root,
                               env=dict(self.env, **env), capture_output=True, text=True, timeout=15)
-
-    def test_verify_upload(self):
-        verify = UPLOAD[UPLOAD.index("verify_upload() {"):UPLOAD.index("# the fundamental function")]
-        self.stub("ssh", r"""
-            [[ $# == 2 && $2 == "xargs -0 -r sha256sum --" ]] || exit 2
-            sh -c "$2" || exit 1
-            exit "${SSH_STATUS:-0}"
-        """)
-        script = verify + '\nred() { :; }\nbold() { :; }\nverify_upload local "$1"'
-        (self.root / "local").write_text("data")
-        for name in ["O'Brien 1.pdf", 'copy "2" $5.pdf', "line\nbreak\\file"]:
-            path = self.root / name
-            path.write_text("data")
-            result = self.shell(script, name)
-            self.assertEqual(result.returncode, 0, result)
-            self.assertEqual(self.shell(script, name, SSH_STATUS="1").returncode, 12)
-            path.write_text("changed")
-            self.assertEqual(self.shell(script, name).returncode, 12)
-        self.assertEqual(self.shell(script, "missing").returncode, 12)
 
     def test_mp4(self):
         label = SYNC.index('wrap λ "Some MP4 files are invalid?')
@@ -131,19 +111,6 @@ class ShellWorkers(unittest.TestCase):
             if ip and status == "0":
                 expected.append("Header: ./doc/ip.pdf")
             self.assertCountEqual(result.stdout.splitlines(), expected)
-
-    def test_upload_exit_handler(self):
-        handler = UPLOAD[UPLOAD.index("TRANSFER_PIDS=()"):UPLOAD.index("# Verify upload integrity")]
-        for status in [0, 19]:
-            result = self.shell(handler + r"""
-                red() { echo "$*"; }
-                (exit "$RESULT") &
-                TRANSFER_PIDS+=($!)
-                TRANSFER_NAMES+=("test file")
-                exit 0
-            """, RESULT=str(status))
-            self.assertEqual(result.returncode, status, result)
-            self.assertEqual(result.stdout.count("test file"), int(status != 0))
 
     def sync_check(self, label):
         end = SYNC.index('wrap λ "' + label)
