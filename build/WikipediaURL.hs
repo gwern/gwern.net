@@ -12,21 +12,27 @@ Kept free of the other site modules (but `Boundary`, which imports only librarie
 can use it. -}
 module WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL, canonicalWikipediaURLTestCases) where
 
-import qualified Data.Text as T (Text, any, breakOn, drop, elem, isInfixOf, isSuffixOf, length, null, replace, stripPrefix, take, takeWhile, toUpper)
+import Data.Char (isSpace)
+import qualified Data.Text as T (Text, any, breakOn, drop, elem, filter, map, isInfixOf, isSuffixOf, length, null, replace, stripPrefix, take, takeWhile, toUpper)
+import Data.Text.Normalize (NormalizationMode(NFC), normalize)
 import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
 
 import Boundary (unEscapeT)
-import Metadata.URLEscape (canonicalEscapes, isReadable)
+import Metadata.URLEscape (canonicalEscapes, isInvisible, isReadable)
 
 -- | Escape an article title (as written in an `!W` link, or decoded from a URL) for a Wikipedia URL: spaces become
 -- underscores; ASCII letters, digits, '-_.~', & ';@$!*(),/:' are literal (as in MediaWiki's own URLs, `wfUrlencode`), with '#'
 -- (an `!W` link may name a section); so is readable non-ASCII text ('Jürgen', not 'J%C3%BCrgen': the general rule of
 -- `Metadata.URLEscape`, which this spelling used to contradict); everything else is percent-encoded as UTF-8.
+-- No title contains an invisible character, but anchor text often does (a no-break space, or a zero-width space or
+-- word joiner put in to control line-breaking or auto-formatting: '[193\x200B\&9 VFL Grand Final](!W)'), & pasted URLs
+-- sometimes: so any kind of space is a space, & the rest are deleted. The title is put in NFC, as MediaWiki does.
 escapeWikiArticleTitle :: T.Text -> T.Text
 escapeWikiArticleTitle ""    = error "WikipediaURL.escapeWikiArticleTitle: called with an empty string! This should never happen."
 escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `elem` (";@$!*(),/:#" :: String) || isReadable c) $
                                replaceAll [(" ", "_"), ("<span class=\"smallcaps\"", ""), ("</span>", "")] $
-                               replaceAll [("‘", "\'"), ("’", "\'"), ("\x00A0", " "), ("\x200A", " "), ("\x2009", "")] title
+                               T.filter (not . isInvisible) $ T.map (\c -> if isSpace c && c /= '\x2009' then ' ' else c) $ -- (a thin space separates digits or initials: deleted)
+                               replaceAll [("‘", "\'"), ("’", "\'"), ("\x2009", "")] $ normalize NFC title
   where replaceAll rules t = foldl (\acc (before, after) -> T.replace before after acc) t rules
 
 -- | A Wikipedia article URL in the `!W` spelling: the title decoded & re-escaped by `escapeWikiArticleTitle` (& on the
@@ -68,6 +74,9 @@ canonicalWikipediaURLTestCases =
   , ("https://en.wikipedia.org/wiki/List_of_Latin_phrases_%28E%29#et_alii",    "https://en.wikipedia.org/wiki/List_of_Latin_phrases_(E)#et_alii")
   , ("https://en.wikipedia.org/wiki/Foo%23bar",                                "https://en.wikipedia.org/wiki/Foo%23bar") -- an escaped '#': left alone
   , ("https://en.wikipedia.org/wiki/iPhone",                                   "https://en.wikipedia.org/wiki/IPhone")
+  , ("https://en.wikipedia.org/wiki/193%E2%80%8B9_VFL_Grand_Final",            "https://en.wikipedia.org/wiki/1939_VFL_Grand_Final") -- invisible characters are never part of a title
+  , ("https://en.wikipedia.org/wiki/U.\x2060S._National\x00A0Institutes_of%C2%A0Health", "https://en.wikipedia.org/wiki/U.S._National_Institutes_of_Health")
+  , ("https://en.wikipedia.org/wiki/Ju%CC%88rgen_Schmidhuber",                 "https://en.wikipedia.org/wiki/Jürgen_Schmidhuber") -- MediaWiki normalizes titles to NFC
   , ("https://de.wikipedia.org/wiki/stra%C3%9Fe",                              "https://de.wikipedia.org/wiki/straße")
   , ("https://en.wikipedia.org/wiki/Japanese_aesthetics#Y%C5%ABgen",           "https://en.wikipedia.org/wiki/Japanese_aesthetics#Yūgen")
   , ("https://en.wikipedia.org/w/index.php?title=H%C4%81fu&oldid=689268209#List_of_notable_h%C4%81fus", "https://en.wikipedia.org/w/index.php?title=Hāfu&oldid=689268209#List_of_notable_hāfus")

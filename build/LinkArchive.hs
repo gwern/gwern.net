@@ -131,8 +131,9 @@ import Data.Maybe (fromMaybe, isNothing)
 import Numeric.Natural (Natural)
 import Text.Read (readMaybe)
 import qualified Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, tail, takeWhile, Text)
+import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, takeWhile, Text)
 import qualified Data.ByteString.Lazy.UTF8 as U (toString)
+import qualified Data.Text.Encoding as TE (encodeUtf8)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import System.Posix.Files (getFileStatus, fileSize)
 import Data.FileStore.Utils (runShellCommand)
@@ -141,7 +142,7 @@ import Text.Pandoc (Inline(Link, Str), Block(Para), Pandoc(Pandoc), nullAttr, nu
 import Text.Pandoc.Walk (walkM)
 import Data.ByteString.Base16 (encode) -- base16-bytestring
 import Crypto.Hash.SHA1 (hash) -- cryptohash
-import Data.ByteString.Char8 (pack, unpack)
+import Data.ByteString.Char8 (unpack)
 import System.FilePath (takeFileName, takeExtension, dropExtension)
 import System.Directory (doesFileExist, makeAbsolute, getXdgDirectory, XdgDirectory(XdgCache))
 import Control.Concurrent.Async (mapConcurrently)
@@ -154,7 +155,7 @@ import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetad
 import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg))
 
 import qualified Config.Misc as CM (cd, todayDay)
-import Boundary (sitePathToFile)
+import Boundary (escapedNonASCII, sitePathToFile)
 import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
@@ -447,7 +448,7 @@ checkArchiveMetadata pdl = do
              Right (Just u)  -> if not ("http" `T.isPrefixOf` p || "\n" `T.isInfixOf` p) then
                                   printGreen "Warning: Did a local link slip in somehow? (this will be removed automatically): " >> print (show p ++ show u ++ show ami) >> return False
                                 else
-                                  if isNothing (parseTLD (T.unpack p)) then -- OK: `parseTLD` (`Network.URI.TLD`) takes a `String`
+                                  if isNothing (parseTLD (escapedNonASCII p)) then -- (`parseTLD` (`Network.URI.TLD`) takes a `String`, & rejects raw non-ASCII)
                                    printRed' "Error! Invalid URI link in archive? " (tshow p <> tshow u <> tshow ami) >> return False
                                   else do let filepath = takeWhile (/='#') u
                                           exists <- doesFileExist filepath
@@ -472,7 +473,7 @@ checksumIsValid _ (Left _) = True
 checksumIsValid _ (Right Nothing) = True
 checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Char8.unpack $
                                                 Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
-                                                Data.ByteString.Char8.pack (T.unpack (C.transformURLsForArchiving (T.takeWhile (/='#') url)) ++ "\n") -- OK: must stay byte-identical to the shell `sha1sum` of the URL that names existing snapshots
+                                                TE.encodeUtf8 (C.transformURLsForArchiving (T.takeWhile (/='#') url) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
                                               storedChecksum = takeWhile (/= '.') $ takeFileName file
                                           in derivedChecksum == storedChecksum
 

@@ -62,6 +62,7 @@ common gwern-common
               , transformers
               , unix
               , uri-encode
+              , unicode-transforms
               , utf8-string
               , utility-ht
               , vector

@@ -14,11 +14,12 @@ module Metadata.URLCruft (canonicalURL, deduplicateURL, stripTracking, stripTrac
 import Data.Char (isDigit, isHexDigit)
 import qualified Data.Text as T (Text, all, breakOn, concat, drop, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
 
+import Metadata.URLEscape (canonicalEscapes)
 import WikipediaURL (canonicalWikipediaURL)
 
 -- | The one spelling of any URL used as a key.
 canonicalURL :: T.Text -> T.Text
-canonicalURL = canonicalWikipediaURL . stripTracking . siteLocal . deduplicateURL
+canonicalURL = canonicalWikipediaURL . stripTracking . canonicalEscapes . siteLocal . deduplicateURL
 
 -- | A link to this site is keyed by its site path, however it was spelled: the newsletters (mailed off-site) link
 -- absolutely, & 'https://gwern.net/foo' would otherwise be a second, empty record shadowing '/foo' (#26).
@@ -139,6 +140,7 @@ canonicalURLTestCases =
   , ("https://x/https://x/https://x/https://x/", "https://x/")
   , ("https://en.wikipedia.org/wiki/foohttps://en.wikipedia.org/wiki/foo", "https://en.wikipedia.org/wiki/Foo")
   , ("https://gwern.net/doc/foo.pdf#page=2", "/doc/foo.pdf#page=2")
+  , ("https://www.cs.cmu.edu/%7Eafyshe/a.pdf?utm%5Fsource=x&n=caf%C3%A9", "https://www.cs.cmu.edu/~afyshe/a.pdf?n=café") -- one spelling of the escapes (`Metadata.URLEscape`), before the cruft is matched
   , ("http://gwern.net/gpt-3", "/gpt-3")
   , ("https://gwern.net", "/")
   , ("https://gwern.net#top", "/#top")

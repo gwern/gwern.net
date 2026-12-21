@@ -38,7 +38,7 @@ import Inflation (testInflation)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
 import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, stripTrackingTestCases)
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
-import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases)
+import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases)
 import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLiveHeadersTest, linkLivePrioritize)
@@ -525,6 +525,8 @@ testAll = do Config.Misc.cd
                    unless (null urlFailures) $ printRed ("URL canonicalization test-cases failed; `(input, intended, actual)`: " <> tshow urlFailures)
                    let escapeFailures = [(i, o, c) | (i, o) <- canonicalEscapesTestCases, let c = canonicalEscapes i, c /= o || canonicalEscapes c /= c]
                    unless (null escapeFailures) $ printRed ("URL escape-spelling test-cases failed; `(input, intended, actual)`: " <> tshow escapeFailures)
+                   let invisibleFailures = [(i, o, c) | (i, o) <- invisibleCharactersTestCases, let c = invisibleCharacters i, c /= o]
+                   unless (null invisibleFailures) $ printRed ("Invisible-character URL test-cases failed; `(input, intended, actual)`: " <> tshow invisibleFailures)
                    let trackingFailures = [(i, o, c) | (i, o) <- stripTrackingTestCases, let c = stripTracking i, c /= o || stripTracking c /= c]
                    unless (null trackingFailures) $ printRed ("Tracking-parameter test-cases failed; `(input, intended, actual)`: " <> tshow trackingFailures)
                    -- a redirect between 2 spellings of 1 article ('Foo_%28bar%29' → 'Foo_(bar)') does nothing now that every link is canonicalized:
@@ -553,7 +555,15 @@ testAll = do Config.Misc.cd
                    -- every local key is an essay or a file of a whitelisted type: `isPagePath` aborts on any other extension
                    let localKeys = filter ("/" `T.isPrefixOf`) (M.keys md)
                    when (not (null localKeys) && not (any isPagePath localKeys)) $ printRed "No local metadata key is an essay?"
+                   -- every key, in all 4 databases, has the one spelling of its URL (#26): any other spelling is a second record for 1 page
+                   let uncanonical = [(k, canonicalURL k) | k <- M.keys md, canonicalURL k /= k]
+                   unless (null uncanonical) $ printRed ("Metadata keys not in their canonical spelling (" <> tshow (length uncanonical) <> "); `(key, canonical)`: " <> tshow (take 20 uncanonical))
+                   let invisible = [(k, invisibleCharacters k) | k <- M.keys md, not (null (invisibleCharacters k))]
+                   unless (null invisible) $ printRed ("Metadata keys with invisible characters; `(key, characters)`: " <> tshow invisible)
                    am <- readArchiveMetadataAndCheck
+                   -- an archive key in another spelling of its escapes is never looked up: compiled links are canonical
+                   let archiveUncanonical = [(k, canonicalEscapes k) | k <- M.keys am, canonicalEscapes k /= k]
+                   unless (null archiveUncanonical) $ printRed ("Archive keys not in the canonical spelling of their escapes (" <> tshow (length archiveUncanonical) <> "); `(key, canonical)`: " <> tshow (take 20 archiveUncanonical))
                    concurrently_
                       (do
                          printGreen "Testing rewrite-rule lists for order-independence…"

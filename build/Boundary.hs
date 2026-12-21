@@ -12,7 +12,7 @@ marked. -}
 module Boundary (getArgsT, fileT, doesFileExistT, doesDirectoryExistT, sitePathToFile
                 , tshow, tshowPretty, errorT, readMaybeT, runShell, runShellEnv
                 , urlEncodeT, percentDecode, unEscapeT
-                , parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString) where
+                , parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString, escapedNonASCII) where
 
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import Data.FileStore.Utils (runShellCommand)
@@ -20,6 +20,7 @@ import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (Text, any, isInfixOf, isPrefixOf, pack, stripPrefix, takeWhile, unpack)
 import GHC.Stack (HasCallStack)
 import Network.HTTP (urlDecode, urlEncode)
+import Data.Char (isAscii)
 import Network.URI (URI, isURI, isURIReference, isUnescapedInURI, escapeURIString, parseURIReference, uriAuthority, uriFragment, uriPath, uriRegName, unEscapeString)
 import System.Directory (doesDirectoryExist, doesFileExist)
 import System.Environment (getArgs)
@@ -93,14 +94,19 @@ unEscapeT = T.pack . unEscapeString . T.unpack
 -- (Non-ASCII text is escaped first: `Network.URI` predates IRIs & would reject 'https://en.wikipedia.org/wiki/Jürgen',
 -- the canonical spelling of such a URL (`Metadata.URLEscape`). So a component of the answer has it escaped.)
 parseURIReferenceT :: T.Text -> Maybe URI
-parseURIReferenceT = parseURIReference . escapedURIString
+parseURIReferenceT = parseURIReference . escapedNonASCII
 
 uriPathT, uriFragmentT :: URI -> T.Text
 uriPathT     = T.pack . uriPath
 uriFragmentT = T.pack . uriFragment
 
 isURIT :: T.Text -> Bool
-isURIT = isURI . T.unpack
+isURIT = isURI . escapedNonASCII
+
+-- | A URL for the `String` parsers of `Network.URI` & `Network.URI.TLD`, which predate IRIs: only its non-ASCII text
+-- is escaped (not, as by `escapedURIString`, also spaces, quotes or a stray '%': those must still fail to parse).
+escapedNonASCII :: T.Text -> String
+escapedNonASCII = escapeURIString isAscii . T.unpack
 
 -- | The host name ('en.wikipedia.org'), if the URI has an authority.
 uriHostT :: URI -> Maybe T.Text

@@ -664,7 +664,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://en.wikipedia.org/wiki/GCTA" , [ "GCTA" ] )
   , ( "https://en.wikipedia.org/wiki/GNOME" , [ "GNOME" , "Gnome" ] )
   , ( "https://en.wikipedia.org/wiki/Gala_(apple)" , [ "Gala" ] )
-  , ( "https://en.wikipedia.org/wiki/Gene%E2%80%93environment_interaction"
+  , ( "https://en.wikipedia.org/wiki/Gene–environment_interaction"
     , [ "gene-environment interaction"
       , "gene\8211environment interaction"
       , "GxE"
@@ -844,7 +844,7 @@ whiteList = setLike [ ( "/crop#hands"
       , "Emotional Stability"
       ]
     )
-  , ( "https://en.wikipedia.org/wiki/Niccol%C3%B2_Machiavelli"
+  , ( "https://en.wikipedia.org/wiki/Niccolò_Machiavelli"
     , [ "Machiavelli" ]
     )
   , ( "https://en.wikipedia.org/wiki/Nicotine" , [ "nicotine" ] )

@@ -16,6 +16,7 @@ import Inflation (isInflationURL)
 import Utils (uriPathT, uriHostT, parseURIReferenceT, tshow, intersectOrd, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
 import Metadata.URLCruft (deduplicateURL, stripTracking)
+import Metadata.URLEscape (canonicalEscapes, invisibleCharacters)
 import WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL)
 
 import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
@@ -133,7 +134,8 @@ convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (pasted, article
   | otherwise = let classes' = nubOrd (wpPopupClasses interwiki ++ classes) in
          if ".wikipedia.org/wiki/" `T.isInfixOf` interwiki || ".wikipedia.org/w/index.php" `T.isInfixOf` interwiki then
            Link (ident, classes', kvs) ref (wpURLRedirectRewrites (canonicalWikipediaURL interwiki), article) -- a pasted URL: into the `!W` spelling
-              else Link (ident, classes, kvs) ref (stripTracking interwiki, article) -- unchanged, unless it has tracking parameters (so that it matches its GTX key)
+              else if not (null (invisibleCharacters interwiki)) then error $ "Link error (Interwiki.convertInterwikiLinksInline): invisible characters " ++ show (invisibleCharacters interwiki) ++ " in the URL (a zero-width space, word joiner, soft hyphen… which leaked in from the text?): " ++ show x
+              else Link (ident, classes, kvs) ref (stripTracking (canonicalEscapes interwiki), article) -- unchanged, but for the spelling of its escapes & any tracking parameters (so that it matches its GTX key)
   where
     interwiki = deduplicateURL pasted
     interwikiurlRaw, interwikiurl :: T.Text -> T.Text -> T.Text

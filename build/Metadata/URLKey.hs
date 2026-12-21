@@ -7,6 +7,7 @@ module Metadata.URLKey (invalidURL, invalidGTXKey, reservedGTXKeys) where
 import Data.Char (isControl, isSpace)
 import qualified Data.Text as T (any, isInfixOf, isPrefixOf, Text)
 import Boundary (unEscapeT)
+import Metadata.URLEscape (invisibleCharacters)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 
 -- Check the original URL for forbidden characters. Decode once only to look
@@ -15,6 +16,7 @@ invalidURL :: T.Text -> Bool
 invalidURL url =
   "//" `T.isPrefixOf` url || -- a network-path reference: neither a site path nor a URL with a scheme (#26)
   T.any (\c -> isSpace c || isControl c || c == '<' || c == '>' || c == '"') url ||
+  not (null (invisibleCharacters url)) || -- a zero-width space, word joiner, soft hyphen, bidirectional mark…, raw or escaped: typography which leaked into a URL
   (("%3C" `T.isInfixOf` url || "%3c" `T.isInfixOf` url) &&
    ("%3E" `T.isInfixOf` url || "%3e" `T.isInfixOf` url) &&
    any tag (parseTags (unEscapeT url)))

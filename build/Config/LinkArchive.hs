@@ -6,10 +6,12 @@ import Data.Maybe (fromMaybe, isJust)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, find, delete)
 import Numeric.Natural (Natural)
 import Utils (sed, anyInfixT, anyInfixOfList, anyPrefixT, anySuffixT)
+import Boundary (escapedNonASCII)
+import Metadata.URLEscape (canonicalEscapes)
 import Network.URI (parseURI, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, URI, URIAuth)
 import Network.HTTP.Types.URI (parseQuery, renderQuery)
 import qualified Data.ByteString.Char8 as C8 (pack, unpack)
-import qualified Data.Text as T (all, head, pack, unpack, Text, replace)
+import qualified Data.Text as T (all, head, pack, Text, replace)
 import qualified Data.Map.Strict as M (fromList)
 
 import LinkMetadataTypes (ArchiveMetadata, hasHTMLSubstitute)
@@ -141,7 +143,7 @@ localizeLinkTestDB = M.fromList $
 -- → "https://www.greaterwrong.com/posts/thePw6qdyabD8XR4y/interpreting-openai-s-whisper?format=preview&theme=classic#3_1__Whisper_learns_language_modelling_bigrams"
 transformURItoGW :: T.Text -> T.Text
 transformURItoGW u = if not (anyInfixT u ["lesswrong.com", "alignmentforum.org", "effectivealtruism.org", "arbital.com"]) then u -- fast path: cannot have a mirror (see `originalDomains`), so skip parsing the URL
-                     else T.pack $ transformURItoGWString $ T.unpack u -- OK: `Network.URI` is `String`-only
+                     else canonicalEscapes $ T.pack $ transformURItoGWString $ escapedNonASCII u -- OK: `Network.URI` is `String`-only, & rejects raw non-ASCII: escaped for it, then respelled
 -- (`Network.URI` is `String`-only)
 transformURItoGWString :: String -> String
 transformURItoGWString uri = fromMaybe uri $ do
@@ -219,7 +221,7 @@ transformURItoGWString uri = fromMaybe uri $ do
 -- > transformWPtoMobileWP "https://en.wikipedia.org/wiki/George_Washington"
 -- → "https://en.​m.​wikipedia.org/wiki/George_Washington#bodyContent"
 transformWPtoMobileWP :: T.Text -> T.Text
-transformWPtoMobileWP u = if not (wikipediaLiveP u) then u else T.pack $ transformWPtoMobileWPString $ T.unpack u -- OK: `Network.URI` is `String`-only
+transformWPtoMobileWP u = if not (wikipediaLiveP u) then u else canonicalEscapes $ T.pack $ transformWPtoMobileWPString $ escapedNonASCII u -- OK: `Network.URI` is `String`-only, & rejects raw non-ASCII ('Jürgen_Schmidhuber'): escaped for it, then respelled
 transformWPtoMobileWPString :: String -> String
 transformWPtoMobileWPString uri = fromMaybe uri $ do
     parsedURI <- parseURI uri
@@ -988,7 +990,7 @@ whiteListMatchesFixed = [
       , "https://danlark.org/2022/04/20/changing-stdsort-at-googles-scale-and-beyond/" -- low quality: video embeds
       , "http://relative-attention-music-nips-2018.s3-website-us-west-1.amazonaws.com/" -- low quality: sound embeds
       , "https://sites.google.com/view/nips2017-one-shot-imitation/home" -- low quality (video embeds)
-      , "https://www.flickchart.com/Splash.aspx?return=%2f" -- interactive service/homepage
+      , "https://www.flickchart.com/Splash.aspx?return=%2F" -- interactive service/homepage
       , "https://sites.google.com/view/hybridmrca" -- low quality (video embeds)
       , "https://roboturk.stanford.edu/realrobotdataset" -- low quality (video embeds)
       , "https://wenlong.page/modular-rl/" -- low quality (video embeds)

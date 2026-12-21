@@ -5,26 +5,37 @@
 with non-ASCII text in its readable IRI form, as browsers display it & Pandoc writes it):
 
 - an escape of an unreserved character (ASCII letters, digits, '-', '.', '_', '~') is decoded;
-- a run of escapes which is valid UTF-8 for visible non-ASCII characters is decoded. (TODO: also put non-ASCII text in NFC,
-  so that a composed & a decomposed 'é' are 1 spelling. That needs a normalization package which the bare-`ghc` builds
-  of the sync & tests can see; none of theirs has one, & no key is unnormalized as of 2026-12.)
+- a run of escapes which is valid UTF-8 for visible non-ASCII characters is decoded;
+- but non-ASCII text which is not in Unicode normal form C (a decomposed 'é': 'e' & a combining accent) is escaped, never
+  raw & never normalized. Normalizing would change the bytes sent, & some servers do store such names
+  ('…/Go%CC%88ldner_TypPp_9….pdf', uploaded from a Mac: the NFC spelling is a 404); raw, it is indistinguishable from the
+  composed spelling. So raw non-ASCII text is always NFC, & the oddity stays visible. (This needs `unicode-transforms`,
+  which Pandoc depends on, exposed to the bare-`ghc` builds of the sync & tests: a 'package-id' line in
+  '~/.ghc/*/environments/default'.)
 - every other escape is kept, with upper-case hex: it stands for a reserved character ('%2F', '%23', '%3F', '%26', '%20'…),
   a control or space character, or bytes which are not UTF-8, & decoding it would change what the URL names or break it.
 
 A raw reserved character is likewise left as it is: whether '(' & '%28' are the same resource is up to the host (for
-Wikipedia, `WikipediaURL` decides). Idempotent. Imports only libraries, so that any module may use it. -}
-module Metadata.URLEscape (canonicalEscapes, isReadable, canonicalEscapesTestCases) where
+Wikipedia, `WikipediaURL` decides). Idempotent. Imports only libraries, so that any module may use it.
 
-import qualified Data.ByteString as B (pack)
+An invisible non-ASCII character (a zero-width space, word joiner, soft hyphen, bidirectional mark, C1 control…) is
+never part of a real URL: it is typography or a copy-paste accident which leaked in, raw or escaped
+('193%E2%80%8B9_VFL_Grand_Final'). The canonical spelling cannot repair that (deleting it is a guess at what the URL was
+meant to be), so `invisibleCharacters` reports them & `Metadata.URLKey.invalidURL` rejects such a URL outright. The
+exception is an *escaped* space (a no-break or ideographic space, like '%20'), which real page names do contain. -}
+module Metadata.URLEscape (canonicalEscapes, isReadable, isInvisible, invisibleCharacters, canonicalEscapesTestCases, invisibleCharactersTestCases) where
+
+import qualified Data.ByteString as B (pack, unpack)
 import Data.Char (GeneralCategory(..), chr, digitToInt, generalCategory, intToDigit, isAscii, isAsciiLower, isAsciiUpper, isDigit, isHexDigit, toUpper)
-import qualified Data.Text as T (Text, all, pack, unpack)
-import qualified Data.Text.Encoding as TE (decodeUtf8')
+import qualified Data.Text as T (Text, all, filter, pack, unpack)
+import qualified Data.Text.Encoding as TE (decodeUtf8', encodeUtf8)
+import Data.Text.Normalize (NormalizationMode(NFC), normalize)
 import Data.Word (Word8)
 
 canonicalEscapes :: T.Text -> T.Text
 canonicalEscapes url
   | T.all (\c -> isAscii c && c /= '%') url = url
-  | otherwise = T.pack $ go $ T.unpack url -- OK: a scan over escaped bytes, which are not characters until decoded
+  | otherwise = T.pack $ escapeUnnormalized Nothing $ go $ T.unpack url -- OK: a scan over escaped bytes, which are not characters until decoded
   where
     go :: String -> String
     go s@('%':a:b:rest)
@@ -39,13 +50,55 @@ canonicalEscapes url
                 in case TE.decodeUtf8' (B.pack bytes) of
                      Right t | T.all isReadable t -> T.unpack t ++ go rest -- OK: decoded bytes rejoin the scan
                      _ -> concatMap escape bytes ++ go rest
-    spanHigh :: String -> ([Word8], String)
-    spanHigh ('%':a:b:rest) | isHexDigit a && isHexDigit b, let byte = hexByte a b, byte >= 0x80 =
-      let (bytes, rest') = spanHigh rest in (byte : bytes, rest')
-    spanHigh rest = ([], rest)
-    hexByte a b = fromIntegral (16 * digitToInt a + digitToInt b) :: Word8
+    -- a run of non-ASCII text (with the ASCII character before it, which a combining mark would attach to) not in NFC: escaped
+    escapeUnnormalized :: Maybe Char -> String -> String
+    escapeUnnormalized before s = case span (not . isAscii) s of
+      ([], c:rest) -> c : escapeUnnormalized (Just c) rest
+      ([], [])     -> []
+      (run, rest)  -> let context = T.pack (maybe run (:run) before) -- OK: for the normalizer
+                      in (if normalize NFC context == context then run else concatMap escape (B.unpack (TE.encodeUtf8 (T.pack run)))) ++ escapeUnnormalized Nothing rest -- OK: to bytes
+    escape :: Word8 -> String
     escape byte = ['%', toUpper (intToDigit (fromIntegral byte `div` 16)), toUpper (intToDigit (fromIntegral byte `mod` 16))]
     unreserved c = isAsciiLower c || isAsciiUpper c || isDigit c || c `elem` ("-._~" :: String)
+
+-- a maximal run of escaped non-ASCII bytes, & what follows it
+spanHigh :: String -> ([Word8], String)
+spanHigh ('%':a:b:rest) | isHexDigit a && isHexDigit b, let byte = hexByte a b, byte >= 0x80 =
+  let (bytes, rest') = spanHigh rest in (byte : bytes, rest')
+spanHigh rest = ([], rest)
+
+hexByte :: Char -> Char -> Word8
+hexByte a b = fromIntegral (16 * digitToInt a + digitToInt b)
+
+-- | The invisible non-ASCII characters of a URL which are never legitimate: any which is raw, & a percent-escaped
+-- format or control character. (An escaped space, ASCII or not, is ordinary; private-use & unassigned code points are
+-- not judged, since what is 'unassigned' depends on the compiler's Unicode version.)
+invisibleCharacters :: T.Text -> String
+invisibleCharacters url
+  | T.all isAscii url && T.all (/= '%') url = []
+  | otherwise = go $ T.unpack url -- OK: a scan over escaped bytes, which are not characters until decoded
+  where
+    go s@('%':a:b:_) | isHexDigit a && isHexDigit b && hexByte a b >= 0x80 =
+      let (bytes, rest) = spanHigh s
+      in either (const []) (T.unpack . T.filter (\c -> isInvisible c && generalCategory c /= Space)) (TE.decodeUtf8' (B.pack bytes)) ++ go rest -- OK: the offenders, for an error message
+    go (c:rest) = [c | isInvisible c] ++ go rest
+    go [] = []
+
+isInvisible :: Char -> Bool
+isInvisible c = not (isAscii c) && generalCategory c `elem` [Control, Format, Space, LineSeparator, ParagraphSeparator]
+
+-- | `(URL, the invisible characters in it)`: run by `Test.testAll`.
+invisibleCharactersTestCases :: [(T.Text, String)]
+invisibleCharactersTestCases =
+  [ ("https://example.com/Jürgen_(x)?q=a%20b%0A#Yūgen", "")
+  , ("https://en.wikipedia.org/wiki/193%E2%80%8B9_VFL_Grand_Final", "\x200B") -- zero-width space
+  , ("https://en.wikipedia.org/wiki/U.%e2%81%a0S._National_Institutes_of_Health", "\x2060") -- word joiner
+  , ("https://example.com/a\x200B\&b\x00AD\&c\x00A0\&d", "\x200B\x00AD\x00A0") -- raw: zero-width space, soft hyphen, no-break space
+  , ("https://example.com/Nation%C2%92s/odaxelagnia%E2%80%AC/", "\x0092\x202C") -- a C1 control (Windows-1252 '’'), pop directional formatting
+  , ("https://example.com/Jau%9Aovec/%E2%80", "") -- not UTF-8: not characters at all
+  , ("\xFEFF/doc/foo.pdf", "\xFEFF")
+  , ("https://example.com/2011/%E6%9C%80%E7%B5%82%E8%80%83%E5%AF%9F%E3%80%80%E3%81%86/a%C2%A0b", "") -- escaped ideographic & no-break spaces: legitimate, like '%20'
+  ]
 
 -- | A non-ASCII character which may stand unescaped in a URL: visible, so neither a space, a control or format character
 -- (zero-width joiners, bidirectional marks), a surrogate, a private-use nor an unassigned code point.
@@ -66,6 +119,9 @@ canonicalEscapesTestCases =
   , ("https://example.com/Foo_(bar)", "https://example.com/Foo_(bar)")
   , ("https://example.com/a%E2%80%94b#Y%C5%ABgen", "https://example.com/a—b#Yūgen")
   , ("https://example.com/a%C2%A0b%E2%80%8Bc", "https://example.com/a%C2%A0b%E2%80%8Bc") -- no-break & zero-width spaces: invisible, kept
+  , ("https://example.com/Ju\x0308rgen", "https://example.com/Ju%CC%88rgen") -- decomposed: escaped, not normalized (another resource to a byte-exact server)
+  , ("https://example.com/Ju%cc%88rgen", "https://example.com/Ju%CC%88rgen")
+  , ("https://example.com/%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80", "https://example.com/हिन्दी") -- combining marks in NFC text are ordinary
   , ("https://example.com/Jau%9aovec", "https://example.com/Jau%9Aovec") -- not UTF-8 (Windows-1250): kept
   , ("https://example.com/%E2%80", "https://example.com/%E2%80") -- truncated UTF-8: kept
   , ("https://example.com/100%", "https://example.com/100%") -- a stray '%'

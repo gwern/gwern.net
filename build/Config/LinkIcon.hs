@@ -509,7 +509,7 @@ linkIconRulesSVG u
  | u' u ".bandcamp.com" = ("audio", "svg", "#1da0c3") -- color: blue
  | u'' u "www.washingtonpost.com" = ("washington-post", "svg", "") -- The Washington Post: truncated their blackletter to ‘WP’.
  | aU' u ["wikipedia.org", "wikimedia.org", "wiktionary.org", "wikisource.org", "wikimediafoundation.org", "stats.grok.se", "wikibooks.org", "wikiquote.org", "xtools.wmflabs.org", "www.mediawiki.org"] = ("wikipedia", "svg", "") -- primary user: en.wikipedia.org, meta.wikimedia.org, en.wiktionary.org, en.wikisource.org
- | u' u ".fandom.com" = ("♡", "text", "#fa005a") -- formerly known as Wikia, renamed to 'Fandom' and adopted a heart-based logo: <https://en.wikipedia.org/wiki/Fandom_(website)#2016%E2%80%932018:_Fandom_brand>; updated to a pixel-art flame logo at some point...? this is an umbrella covering all the subdomains; more specific Fandom wikis go before in the list (like MLP); color: orange
+ | u' u ".fandom.com" = ("♡", "text", "#fa005a") -- formerly known as Wikia, renamed to 'Fandom' and adopted a heart-based logo: <https://en.wikipedia.org/wiki/Fandom_(website)#2016–2018:_Fandom_brand>; updated to a pixel-art flame logo at some point...? this is an umbrella covering all the subdomains; more specific Fandom wikis go before in the list (like MLP); color: orange
  | u' u "www.wired.com" || u' u "www.wired.co.uk" = ("wired", "svg", "") -- an inverse "W" on a black background (Wiley is just a "W", "")
  | u'' u "www.youtube.com" = ("youtube", "svg", "#ff0033")
  | aU'' u ["vimeo.com", "player.vimeo.com"] = ("file-video", "svg", "#17d5ff") -- color: green
@@ -570,8 +570,8 @@ linkIconRulesFiletypes u
  | iE ["js"] = ("code", "svg", "#f6da19") -- color: yellow; the unofficial 2011 logo canonized by Ecmascript
  | iE ["css"] = ("code", "svg", "#2465f1") -- color: blue <https://en.wikipedia.org/wiki/File:CSS3_logo_and_wordmark.svg>
  | iE ["hs", "cabal"] = ("code", "svg", purpleHaskell)
- | iE ["doc", "docx", "odt"] = ("word-doc", "svg", "#277dd4") -- Microsoft Office Word doc; color: green (<https://en.m.wikipedia.org/wiki/File:Microsoft_Office_Word_(2019%E2%80%93present).svg>)
- | iE ["xls", "xlsx"] = ("spreadsheet", "svg", "#1ba566") -- Microsoft Excel spreadsheet file format; color: green (picked middle green from <https://commons.wikimedia.org/wiki/File:Microsoft_Office_Excel_(2019%E2%80%93present).svg>)
+ | iE ["doc", "docx", "odt"] = ("word-doc", "svg", "#277dd4") -- Microsoft Office Word doc; color: green (<https://en.m.wikipedia.org/wiki/File:Microsoft_Office_Word_(2019–present).svg>)
+ | iE ["xls", "xlsx"] = ("spreadsheet", "svg", "#1ba566") -- Microsoft Excel spreadsheet file format; color: green (picked middle green from <https://commons.wikimedia.org/wiki/File:Microsoft_Office_Excel_(2019–present).svg>)
  | iE ["ods"] = ("spreadsheet", "svg", "#0586ce") -- Apache OpenOffice ODS spreadsheet file format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Apache_OpenOffice_logo_and_wordmark_(2014).svg>)
  | iE ["csv", "tsv"] = ("csv", "svg", "")
  | u'' u "imgur.com" || u'' u "i.imgur.com"                = ("image", "svg", "#1bb76e") -- color: green
@@ -1212,7 +1212,7 @@ linkIconTestUnitsText = setLike
          , ("https://omega0.xyz/omega8008/ETJ-PDF/cc5d.pdf", "ETJ", "text,tri,sans", "")
          , ("https://thelastpsychiatrist.com/2011/01/why_chinese_mothers_are_not_su.html", "TLP", "text,tri,sans", "")
          , ("https://hbr.org/2019/12/can-you-know-too-much-about-your-organization", "HBR", "text,tri,sans", "#a51c30")
-         , ("https://dataverse.harvard.edu/dataset.%C3%97html?persistentId=doi:10.7910/DVN/MVDWCS", "H", "text", "#a51c30")
+         , ("https://dataverse.harvard.edu/dataset.×html?persistentId=doi:10.7910/DVN/MVDWCS", "H", "text", "#a51c30")
          , ("https://www.cbsnews.com/colorado/news/man-allegedly-bought-pot-from-colorado-to-sell-in-maryland/", "cbs", "svg", "")
          , ("https://www.cbsnews.com/news/california-biobank-dna-babies-who-has-access/", "cbs", "svg", "")
          , ("https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/", "OCW", "text,tri,sans", "")
@@ -1289,7 +1289,7 @@ linkIconTestUnitsText = setLike
          , ("https://variety.com/2014/film/news/tokyo-festival-hideaki-anno-warns-of-trouble-ahead-for-japanese-animation-1201339991/", "𝓥", "text", "")
          , ("https://nymag.com/intelligencer/2018/07/how-fortnite-became-the-most-popular-video-game-on-earth.html", "𝒩𝒴", "text", "")
          , ("https://worksinprogress.co/issue/getting-materials-out-of-the-lab/", "WiP", "text,tri,mono", "")
-         , ("https://www.worksinprogress.news/p/cheap-ornament-and-status-games#%C2%A7did-rich-people-actually-lead-the-flight-from-premodernist-styles", "WiP", "text,tri,mono", "")
+         , ("https://www.worksinprogress.news/p/cheap-ornament-and-status-games#§did-rich-people-actually-lead-the-flight-from-premodernist-styles", "WiP", "text,tri,mono", "")
          , ("https://books.worksinprogress.co/book/maintenance-of-everything/communities-of-practice/the-soul-of-maintaining-a-new-machine/1", "WiP", "text,tri,mono", "")
          , ("http://messybeast.com/cats-meat-man.htm", "🐾", "text", "#fafa02")
          , ("https://a16z.com/author/scott-kupor/", "az16", "text,quad,sans", "#ed8c00")

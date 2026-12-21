@@ -78,7 +78,7 @@ import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSiz
 import qualified Config.Metadata.Author as CA (authorWhitelist)
 import qualified Config.Metadata.AuthorLink as CL (authorLinkDB)
 import qualified Config.LinkMetadata as C (badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
-import Boundary (fileT, doesFileExistT, sitePathToFile, unEscapeT)
+import Boundary (escapedNonASCII, fileT, doesFileExistT, sitePathToFile, unEscapeT)
 import Metadata.URLCruft (canonicalURL)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
@@ -440,7 +440,7 @@ readLinkMetadataAndCheck = do
                                                let u = T.head x in
                                                if u `elem` ['/', '!'] || isInflationURL (T.singleton u) ||
                                                       anyInfixT x C.uriValidationExemptInfixes || not (anyPrefixT x C.ignoredMalformedURLPrefixes) then False
-                                                 else not (isURIReference (T.unpack x))) finalL -- OK: `Network.URI` parses a `String` (unescaped, unlike `isURIReferenceT`)
+                                                 else not (isURIReference (escapedNonASCII x))) finalL -- (`Network.URI` parses a `String`; only non-ASCII text is escaped for it, unlike `isURIReferenceT`)
              unless (null urlsAll) $ printRed "Invalid URIs?" >> printGreen (tshowPretty urlsAll)
 
              let urlsOverlong = overlongURLs urlsFinal
