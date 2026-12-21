@@ -17,10 +17,14 @@
 -- For multi-user websites, the obvious extension is to split by author-ID (cf. <https://gwern.net/blog/2024/multiuser-wiki>).
 
 {-# LANGUAGE OverloadedStrings #-}
-module Blog (writeOutBlogEntries, generateBlogLink) where
+module Blog (writeOutBlogEntries, generateBlogLink, annotation2Markdown) where
 
 import Numeric.Natural (Natural)
-import Data.Char (isAlphaNum, toLower)
+import Data.Char (isAlphaNum, isControl, toLower)
+import Data.Aeson (encode)
+import qualified Data.ByteString.Lazy as BL (toStrict)
+import Data.Text.Encoding (decodeUtf8)
+import qualified Metadata.Misc as Misc
 import Control.Monad (when, unless)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
@@ -32,11 +36,11 @@ import Text.HTML.TagSoup.Tree (TagTree(TagBranch, TagLeaf), tagTree, flattenTree
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 
-import Metadata.Date (isYear)
+import Metadata.Date (isDate, isYear)
 import Count (lengthRange, mkCount, naturalLimit, queryLimit)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
-import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, MetadataFields(..), checkedMetadataFields, Path)
 import Typography (titlecase')
 import Unique (isUniqueList)
 import Utils (errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment, escapeBareAmpersands)
@@ -142,37 +146,62 @@ writeOutBlogEntry (path, p,mi) = do
     createDirectoryIfMissing True (takeDirectory filepath)
     writeUpdatedFile prefix filepath $ annotation2Markdown p mi
 
+-- Require the checked GTX keys before emitting the page metadata. Keep the
+-- established scalar styles for ordinary values, including unquoted dates.
+data BlogFrontMatter = BlogFrontMatter
+  { blogFields :: MetadataFields Misc.Misc T.Text
+  , blogBacklink :: Bool
+  }
+
+-- JSON strings are also double-quoted YAML scalars. Escape YAML's additional
+-- line separators, which would otherwise be folded by some readers.
+quoted :: T.Text -> T.Text
+quoted = T.replace "\x85" "\\u0085" . T.replace "\x2028" "\\u2028" .
+         T.replace "\x2029" "\\u2029" . decodeUtf8 . BL.toStrict . encode
+
+renderFrontMatter :: BlogFrontMatter -> [T.Text]
+renderFrontMatter front =
+  let fields = blogFields front
+      get k d = fromMaybe d (lookup k (Misc.pairs (itemKVs fields)))
+      title = titlecase' (itemTitle fields)
+      multiline c = isControl c || c `elem` ['\x2028','\x2029']
+      titleScalar | T.any multiline title = quoted title
+                  | otherwise = "'" <> T.replace "'" "''" title <> "'"
+      -- These values normally start with "Gwern" or "/". A colon or
+      -- comment delimiter can change their meaning even in the middle.
+      plain value
+        | any (`T.isPrefixOf` value) [authorU,"/"], value == T.strip value
+        , not (T.any (\c -> multiline c || c == ':' || c == '\\') value)
+        , not (" #" `T.isInfixOf` value) = value
+        | otherwise = quoted value
+      dateScalar date | T.null date || isDate date || date == "N/A" = date
+                      | otherwise = quoted date
+      optional key encoder = [key <> ": " <> encoder v | let v = get key "", not (T.null v)]
+  in [ "---"
+     , "title: " <> titleScalar
+     , "author: " <> plain (itemAuthor fields)
+     , "description: " <> quoted (get "description" "N/A")
+     ] ++ optional "thumbnail" plain ++ optional "thumbnail-text" quoted ++
+     [ "created: " <> dateScalar (publishedOn fields)
+     , "modified: " <> dateScalar (addedOrModifiedOn fields)
+     , "status: " <> get "status" "finished"
+     , "importance: " <> get "importance" "N/A"
+     , "confidence: " <> get "confidence" "log"
+     , "css-extension: " <> get "css-extension" "dropcaps-de-zs toc-not"
+     , if blogBacklink front then "backlink: True" else "backlink: False"
+     , "..."
+     , ""
+     ]
+
 annotation2Markdown :: Path -> MetadataItem -> T.Text
-annotation2Markdown url (title, author, dateCreated, dateModified, kvs, _, abst) =
-  let get k defalt = fromMaybe defalt (lookup k kvs)
-      description = get "description"   "N/A"
-      status      = get "status"         "finished"
-      importance  = get "importance"     "N/A"
-      confidence  = get "confidence"     "log"
-      cssExt      = get "css-extension"  "dropcaps-de-zs toc-not"
-      thumbnail   = get "thumbnail"      ""
-      thumbnailT  = get "thumbnail-text" ""
-  in T.unlines $
-       [ "---"
-       , "title: '"              <> T.replace "'" "’" (titlecase' title) <> "'"
-       , "author: "              <> author
-       , "description: "         <> ("\"" <> T.replace "'" "’" description <> "\"")
-       ] ++
-       (if T.null thumbnail then [] else ["thumbnail: " <> thumbnail]) ++
-       (if T.null thumbnailT then [] else ["thumbnail-text: \"" <> thumbnailT <> "\""]) ++
-       [
-       "created: "               <> dateCreated
-       , "modified: "            <> dateModified
-       , "status: "              <> status
-       , "importance: "          <> importance
-       , "confidence: "          <> confidence
-       , "css-extension: "       <> cssExt
-       , if T.head url == '/' then "backlink: True" else "backlink: False"
-       , "..."
-       , ""
+annotation2Markdown url item =
+  let fields = either errorT id (checkedMetadataFields item)
+      front = BlogFrontMatter fields ("/" `T.isPrefixOf` url)
+      abst = itemAbstract fields
+  in T.unlines $ renderFrontMatter front ++
        -- GTX abstracts are HTML. Reading them as Markdown first treats indented
        -- list/blockquote content as code, and literal asterisks as emphasis.
-       ] ++ T.lines (toMarkdownFromHTML abst) ++ [
+       T.lines (toMarkdownFromHTML abst) ++ [
        "```{=HTML}"
        , "<div class='text-center' id='return-to-blog-index-link'>[<a href='/blog/index' class='link-page link-tag directory-indexes-upwards link-annotated-not' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to blog directory'>Return to blog index</a>]</div>"
        , "```"

@@ -2,6 +2,11 @@
 module Main (main) where
 
 import Control.Monad (forM_, unless)
+import Blog (annotation2Markdown)
+import Data.Aeson (Value(..))
+import qualified Data.Map.Strict as M
+import Data.Text.Encoding (encodeUtf8)
+import Data.Yaml (decodeEither')
 import Hakyll (defaultHakyllReaderOptions)
 import qualified Data.Text as T
 import Text.HTML.TagSoup (Tag(..), parseTags)
@@ -27,8 +32,31 @@ compile = render . wrapInParagraphs . parseRawAllClean . parse
 count :: String -> [Tag String] -> Int
 count tag = length . filter (== TagClose tag)
 
+checkFrontMatter :: IO ()
+checkFrontMatter = do
+  let page byline kvs = annotation2Markdown "/blog/2020/post"
+        ("Example",byline,"2020-03-02","2021-01-01",kvs,[],"<p>Body.</p>")
+      ordinary = T.unlines ["---","title: 'Example'","author: Gwern","description: \"N/A\"",
+                  "created: 2020-03-02","modified: 2021-01-01","status: finished","importance: N/A",
+                  "confidence: log","css-extension: dropcaps-de-zs toc-not","backlink: True","...",""]
+      description = "The \"best\" method: C:\\tools #1, O'Brien"
+      author = "Gwern: Editor #1"
+      alt = "<em title=\"hi\">Bob's</em> \\\\notes"
+      output = page author [("description", description), ("thumbnail","/doc/n.png#poster"), ("thumbnail-text",alt)]
+  assert "ordinary blog header changed" (ordinary `T.isPrefixOf` page "Gwern" [])
+  case decodeEither' (encodeUtf8 (fst (T.breakOn "\n..." output))) of
+    Left e -> fail (show e)
+    Right fields -> do
+      forM_ [("author",author),("description",description),("thumbnail","/doc/n.png#poster"),("thumbnail-text",alt)] $
+        \(key,v) -> assert "YAML changed blog metadata" (M.lookup (key :: T.Text) fields == Just (String v))
+      assert "backlink remains boolean" (M.lookup "backlink" fields == Just (Bool True))
+  case runPure (readMarkdown def{readerExtensions=pandocExtensions} output) of
+    Right (Pandoc meta _) -> assert "Pandoc lost blog front matter" (lookupMeta "description" meta /= Nothing)
+    Left e -> fail (show e)
+
 main :: IO ()
 main = do
+  checkFrontMatter
   checkAttributes
   assert "URL whitespace is detected in quoted attributes" $
     invalidURLAttributes "<a href=\"https://example.org/A B.pdf#page=15\"><img SRC='/a\tb'></a>" ==
