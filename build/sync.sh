@@ -473,101 +473,13 @@ else
     bold "Generating HTML previews of document types (like MS Word)…"
     # For some document types, Pandoc doesn't support them, or syntax-highlighting wouldn't be too useful for preview popups. So we use LibreOffice to convert them to HTML.
     # <https://en.wikipedia.org/wiki/LibreOffice#Supported_file_formats>
-    convert_to_html() {
-        local -r EMBED_IMAGES="$1"; shift
-        (( $# )) || return 0
-        if [[ -f "$1" ]]; then
-            convert_file "$EMBED_IMAGES" "$1"
-        else
-            local ext
-            local -a patterns=()
-            for ext in "$@"; do patterns+=(-name "*.$ext" -o); done
-            # Expand the positional parameters in the worker shell.
-            # shellcheck disable=SC2016
-            find ./doc/ -type f \( "${patterns[@]}" -false \) -print0 \
-              | xargs -0 -r -n 1 -P "$(nproc)" bash -c 'convert_file "$0" "$1"' "$EMBED_IMAGES"
-        fi
-    }
-    convert_file() {
-      (
-        local -r EMBED_IMAGES="$1" FILE="$2"
-        local OUTDIR WORKDIR PROFILE_URI CONVERSION_DIR GENERATED_HTML ARTIFACT DESTINATION
-        local CONVERSION_OPTION="html"
-        [[ -f "_site/${FILE}.html" ]] && exit 0
-        OUTDIR="$(dirname -- "_site/${FILE}.html")"
-        mkdir --parents -- "$OUTDIR" || exit 1
-        OUTDIR="$(cd -- "$OUTDIR" && pwd -P)" || exit 1
-        WORKDIR="$(mktemp --directory --tmpdir="$OUTDIR" .libreoffice.XXXXXX)" || exit 1
-        trap 'rm --recursive --force -- "$WORKDIR"' EXIT
-        PROFILE_URI=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$WORKDIR/profile") || exit 1
-        CONVERSION_DIR="$WORKDIR/output"
-        mkdir --parents -- "$CONVERSION_DIR" || exit 1
-        if [[ "$EMBED_IMAGES" == "true" ]]; then
-            CONVERSION_OPTION="html:HTML:EmbedImages"
-        fi
-
-        # Isolate both the profile and output: concurrent same-stem inputs must not
-        # share LibreOffice's extension-stripped output filename or reuse stale HTML.
-        GENERATED_HTML="$CONVERSION_DIR/$(basename -- "${FILE%.*}").html"
-        if ! timeout 5m libreoffice --headless --norestore --nologo --nofirststartwizard \
-                --convert-to "$CONVERSION_OPTION" \
-                "-env:UserInstallation=$PROFILE_URI" \
-                --outdir "$CONVERSION_DIR" "$FILE" > "$WORKDIR/conversion.log" 2>&1 ||
-           [[ ! -s "$GENERATED_HTML" ]]; then
-            printf 'LibreOffice conversion failed or produced no HTML: %s\n' "$FILE" >&2
-            cat -- "$WORKDIR/conversion.log" >&2
-            exit 1
-        fi
-
-        # Non-embedded spreadsheet images retain their relative filenames. Reuse
-        # identical sidecars, but refuse to overwrite unrelated existing artifacts.
-        shopt -s nullglob dotglob
-        for ARTIFACT in "$CONVERSION_DIR"/*; do
-            [[ "$ARTIFACT" == "$GENERATED_HTML" ]] && continue
-            DESTINATION="$OUTDIR/$(basename -- "$ARTIFACT")"
-            if [[ -e "$DESTINATION" || -L "$DESTINATION" ]]; then
-                if [[ -f "$ARTIFACT" && -f "$DESTINATION" ]] && cmp --silent -- "$ARTIFACT" "$DESTINATION"; then
-                    continue
-                fi
-                printf 'LibreOffice sidecar collision: %s (%s)\n' "$DESTINATION" "$FILE" >&2
-                exit 1
-            fi
-        done
-        for ARTIFACT in "$CONVERSION_DIR"/*; do
-            [[ "$ARTIFACT" == "$GENERATED_HTML" ]] && continue
-            DESTINATION="$OUTDIR/$(basename -- "$ARTIFACT")"
-            # Some GNU coreutils versions (eg. 9.4) make `mv --no-clobber` exit 1 & print 'not replacing' when the
-            # destination already exists, where others skip silently. So a failed `mv` is only fatal if nothing
-            # was published; an existing destination is judged by the comparison below (identical = fine).
-            if ! MV_ERROR="$(mv --no-clobber --no-target-directory -- "$ARTIFACT" "$DESTINATION" 2>&1)" &&
-               [[ ! -e "$DESTINATION" && ! -L "$DESTINATION" ]]; then
-                [[ -n "$MV_ERROR" ]] && printf '%s\n' "$MV_ERROR" >&2
-                printf 'LibreOffice sidecar publication failed: %s\n' "$DESTINATION" >&2
-                exit 1
-            fi
-            # Another conversion may have published this name after the preflight.
-            if [[ -e "$ARTIFACT" || -L "$ARTIFACT" ]] &&
-               ! { [[ -f "$ARTIFACT" && -f "$DESTINATION" ]] && cmp --silent -- "$ARTIFACT" "$DESTINATION"; }; then
-                printf 'LibreOffice sidecar collision: %s (%s)\n' "$DESTINATION" "$FILE" >&2
-                exit 1
-            fi
-        done
-        if ! mv --no-clobber --no-target-directory -- "$GENERATED_HTML" "_site/${FILE}.html" || [[ -e "$GENERATED_HTML" ]]; then
-            printf 'LibreOffice HTML publication failed: %s\n' "$FILE" >&2
-            exit 1
-        fi
-      )
-    }
-    export -f convert_file
-
-    # Convert documents with embedded images
-    # HACK: LibreOffice for some reason fails if you specify the 'HTML:EmbedImages' on a spreadsheet file, even though that obviously can't be a problem (it works fine on other documents, and spreadsheets don't have images to embed, so why is it a fatal error‽), and also LibreOffice lies about the error, exiting with success, so you can't simply try a second time with the `EmbedImages` removed...
-    ELAPSED_MIN=300 el convert_to_html "true" "doc" "docx" # document; routinely takes >30s, so only report if unusually slow
-    # Convert spreadsheets without embedded images
-    # Note: Specifying 'HTML:EmbedImages' for spreadsheets leads to failures despite being unnecessary.
-    ELAPSED_MIN=300 el convert_to_html "false" "csv" "ods" "xls" "xlsx" & # spreadsheet; && mv ./2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix_html*.png ./_site/doc/cs/hardware/
+    # LibreOffice → `_site/doc/….EXT.html`; see doc-preview.py for the races it guards against.
+    # Documents, with embedded images; routinely takes >30s, so only report if unusually slow:
+    ELAPSED_MIN=300 el python3 ./static/build/doc-preview.py --embed-images "doc" "docx"
+    # Spreadsheets, without (LibreOffice fails on 'HTML:EmbedImages' for spreadsheets, while exiting with success):
+    ELAPSED_MIN=300 el python3 ./static/build/doc-preview.py "csv" "ods" "xls" "xlsx" &
     # NOTE: special-case: *very* complex multi-sheet spreadsheet with many images; HACK: LibreOffice also appears to ignore the embed option anyway, so we copy the images manually
-    # convert_to_html "false" "./doc/cs/hardware/2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix.xlsx"
+    # python3 ./static/build/doc-preview.py "./doc/cs/hardware/2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix.xlsx"
 
     wait
     set -e

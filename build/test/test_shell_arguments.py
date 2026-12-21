@@ -29,21 +29,6 @@ class ShellArgumentsTest(unittest.TestCase):
                               env=dict(os.environ, HOME=str(self.home)), check=True,
                               stdout=subprocess.PIPE, text=True, timeout=15).stdout
 
-    def test_preview_globs(self):
-        (self.root / "doc/nested").mkdir(parents=True)
-        for path in ["unrelated.docx", "doc/nested/a [1].docx", "doc/no.csv", "doc/b *.odt"]:
-            (self.root / path).touch()
-        output = self.run_bash(function(SYNC, "convert_to_html"), r"""
-            convert_file() { printf '%s:%s:%s\n' "$#" "$1" "$2"; }
-            export -f convert_file
-            convert_to_html true docx odt
-            convert_to_html false missing
-            convert_to_html false
-            convert_to_html false "doc/no.csv"
-        """)
-        self.assertCountEqual(output.splitlines(), ["2:true:./doc/nested/a [1].docx",
-                                                   "2:true:./doc/b *.odt", "2:false:doc/no.csv"])
-
     def test_misnamed_image_repair(self):
         # An animation 'converted' to JPG yields an empty file; the repair must leave such a file alone.
         output = self.run_bash(function(SYNC, "reencode_misnamed_image"), r"""

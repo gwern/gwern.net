@@ -25,7 +25,6 @@ OVERSIZED_SCRIPTS = {
 OVERSIZED_FUNCTIONS = {
     "build/bash.sh:_gwern_search_grep": 42,
     "build/bash.sh:_gwern_search_rg": 41,
-    "build/sync.sh:convert_file": 60,
 }
 
 # Not limited as scripts: a function library & a list of independent lints grow by small items, which are limited instead.
