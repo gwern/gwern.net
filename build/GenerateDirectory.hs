@@ -213,7 +213,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
         , directoryThumbnail = thumbnail }
   let sectionDirectoryChildren = generateDirectoryItems (Just parentDirectory') dir'' dirsChildren
   let sectionDirectorySeeAlsos = generateDirectoryItems Nothing dir'' dirsSeeAlsos
-  let sectionDirectory = Div ("see-alsos", ["directory-indexes", "columns"], []) [BulletList $ sectionDirectoryChildren ++ sectionDirectorySeeAlsos]
+  let sectionDirectory = Div (sectionAnchor RelatedTags, ["directory-indexes", "columns"], []) [BulletList $ sectionDirectoryChildren ++ sectionDirectorySeeAlsos]
 
   -- A tag index may have an optional Markdown essay/page explaining it, serving as an 'abstract' or summary; if it does, that is located at `/$TAG/abstract.md`, and we transclude it at runtime. If there is no such abstract, then we fall back to checking for an entire top-level essay of the same name, `/basename($TAG)`, but that would be far too long to transclude as a whole, so we transclude only its abstract (by transcluding the annotation) in that case.
   -- (If we desire to transclude an annotation but the top-level essay file does not exactly coincide with the tag-name, then the workaround is to simply create a `/$TAG/abstract.md` which contains only a .include-annotation link in it.)
@@ -262,10 +262,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
     Right p' -> do let contentsNew = header `T.append` p'
                    writeUpdatedFile "directory" (T.unpack (dir'' <> "index.md")) contentsNew -- OK: a file
   -- putStrLn $ "dir'' done: " ++ dir''
-  where indexPath :: T.Text -> T.Text
-        indexPath d = "/" <> T.dropWhile (=='/') d <> "index"
-
-        safeSVGNot :: Inline -> Bool
+  where safeSVGNot :: Inline -> Bool
         safeSVGNot (Image _ _ (f,_)) = not (".svg" `T.isInfixOf` f)
         safeSVGNot x = error $ "generateDirectory.hs:generateDirectory: safeSVGNot: passed an Inline which was not an Image, which should be impossble. Original: " ++ show x
 
@@ -321,6 +318,18 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
 directoryMarkdown :: Pandoc -> Either PandocError T.Text
 directoryMarkdown = runPure . writeMarkdown def{writerExtensions = markdownExtensions} . walk canonicalDirectoryLink
 
+-- DirectoryJob supplies the normalized directory with its trailing slash.
+-- The display tag can be abbreviated or empty and is never a route.
+indexPath :: T.Text -> Path
+indexPath d = "/" <> T.dropWhile (=='/') d <> "index"
+
+data CountSection = RelatedTags | Annotations | Miscellaneous
+
+sectionAnchor :: CountSection -> T.Text
+sectionAnchor RelatedTags = "see-alsos"
+sectionAnchor Annotations = "links"
+sectionAnchor Miscellaneous = "miscellaneous"
+
 data DirectoryCounts = DirectoryCounts
   { relatedCount, annotationCount, linkCount :: Natural }
 
@@ -357,12 +366,12 @@ generateYAMLHeader h = T.unlines $
       Just (DirectoryThumbnail path caption) ->
         ["thumbnail: " <> pathScalar path, "thumbnail-text: " <> singleQuoted caption, "thumbnail-css: \"outline\""]
     counts = directoryCounts h
-    sections = [(n,anchor,noun) | (n,anchor,noun) <-
-                 [(relatedCount counts,"see-alsos","related tag"), (annotationCount counts,"links","annotation"),
-                  (linkCount counts,"miscellaneous","link")], n /= 0]
-    base = "/doc/" <> (if T.null d then "" else d <> "/") <> "index#"
-    item (n,anchor,noun) = tshow n <> " <a class='icon-not' href='" <> base <> anchor <> "'>" <>
-                           noun <> (if n == 1 then "" else "s") <> "</a>"
+    sections = [(n,section,noun) | (n,section,noun) <-
+                 [(relatedCount counts,RelatedTags,"related tag"), (annotationCount counts,Annotations,"annotation"),
+                  (linkCount counts,Miscellaneous,"link")], n /= 0]
+    base = indexPath (directoryName h) <> "#"
+    item (n,section,noun) = tshow n <> " <a class='icon-not' href='" <> base <> sectionAnchor section <> "'>" <>
+                            noun <> (if n == 1 then "" else "s") <> "</a>"
     -- Preserve the existing list punctuation when both the related tags
     -- and annotations are present. A lone link count needs no conjunction.
     summary = case map item sections of

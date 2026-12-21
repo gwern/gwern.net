@@ -105,6 +105,13 @@ main = withSystemTempDirectory "directory-sections" $ \directory -> do
     assert "valid generated YAML" $ case runPure $ readMarkdown def{readerExtensions=pandocExtensions} raw of
       Right (Pandoc meta []) -> lookupMeta "title" meta /= Nothing
       _ -> False
+  forM_ [("fiction/","fiction"), ("newsletter/","newsletter"), ("haskell/","haskell"),
+         ("doc/",""), ("doc/ai/nn/","ai/nn")] $ \(dir,tag) -> do
+    let raw = Directory.generateYAMLHeader fixture { Directory.directoryName = dir, Directory.directoryTag = tag,
+                  Directory.directoryCounts = Directory.DirectoryCounts 1 2 3 }
+    assert "all counts link to the generated index itself" $
+      all (\anchor -> ("href='/" <> dir <> "index#" <> anchor <> "'") `T.isInfixOf` raw)
+          ["see-alsos","links","miscellaneous"]
   let special = Directory.generateYAMLHeader fixture
         { Directory.directoryThumbnail = Just (Directory.DirectoryThumbnail "/foo: bar.png" "B's \\ path\nand \"text\"")
         , Directory.nextPage = Just "/a #b" }
