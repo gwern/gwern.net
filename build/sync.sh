@@ -15,7 +15,7 @@
 # ('gridsite-clients' package), linkchecker, fdupes, ImageMagick, exiftool, mathjax-node-page (eg.
 # `git clone https://github.com/pkra/mathjax-node-page/ ~/src/mathjax-node-page && cd ~/src/mathjax-node-page && npm install`), parallel, xargs, php-cli, php-xml, libreoffice, gifsicle, tidy, libxml2-utils, nginx, libnginx-mod-http-lua, lua-filesystem,
 # wget, python3 (python3-pil, python3-websockets, python3-bs4, python3-openai), php-gd, poppler-utils, ocrmypdf (with tesseract-ocr,
-# ghostscript, pngquant, jbig2), docker (with a SingleFile image tagged `singlefile`: see `linkArchive.sh`)…
+# ghostscript, pngquant, jbig2), docker (with a SingleFile image tagged `singlefile`: see `linkArchive.py`)…
 # optional: aspell (pre-commit spellcheck), evince (PDF viewing), par2 (`deconstruct_singlefile.php --add-fec-data`)
 
 cd ~/wiki/ || exit 1
@@ -306,8 +306,7 @@ else
     # Check if any files collide with directories of the same name (without the .md extension).
     # Usage: find_colliding_files [path]
     function find_colliding_files() { # GPT-3 written:
-      set -euo pipefail
-      path="${1:-.}"
+      local path="${1:-.}"
       find "$path" -depth -type f -name "*.md" -exec sh -c '
         for file do
           path="$(dirname "$file")/$(basename "$file" ".md")"
@@ -322,7 +321,7 @@ else
           fi
         done' sh {} +
     }
-    find_colliding_files ./
+    find_colliding_files ./ || exit $? # fatal whether or not errexit happens to be on here
 
     # We update the linkSuggestions.el in a cron job because too expensive, and vastly slows down build.
 
@@ -366,203 +365,16 @@ else
   fi
 
     bold "Check & update VCS…"
-    (ping -q -c 5 google.com &> /dev/null && cd ./static/ && git status; git pull; git push --verbose &) || true
+    # all-or-nothing: if we are offline or the `cd` fails, do not run the pull/push at all (& never in the wrong repo)
+    (ping -q -c 5 google.com &> /dev/null && cd ./static/ && { git status; git pull; git push --verbose; } &) || true
 
     # Cleanup pre:
     cd ~/wiki/ # go to site root
     bold "Building site…"
 
-    # Make sure all videos have  3×3 filmstrip 'poster' preview images:
-    for VIDEO in $(find . -type f \( -name "*.mp4" -o -name "*.webm" -o -name "*.avi" \) | gfv "doc/www/" | sort); do
-        # We skip posters for videos in /doc/www/* archives from split archives because nothing sets a poster on them, so just a waste of space
-        POSTER="$VIDEO-poster.jpg"
-        if [ ! -f "$POSTER" ]; then
-            green "Generating filmstrip poster for $VIDEO…"
-            # Problem: embedded videos (e.g. https://gwern.net/lorem-multimedia#video ) all look like generic small black rectangles.
-            # User has no idea what it is until they click to begin download the (possibly huge) video file.
-            # This also causes layout shift as the `<video>` element expands to the proper size of the video.
-            #
-            # We would like user to see, on load, preview of video displayed as still image.
-            # Even if uninformative, this solves the layout shift problem.
-            #
-            # Solution: the `poster="foo.jpg"` attribute of the HTML <video> element.
-            # Its value is URL of image file, to be shown as preview (and used for layout sizing of video element),
-            # prior to the user clicking to download and play video.
-            #
-            # Original approach: extract a single frame (e.g. frame 5). Problem: a single frame is often uninformative—
-            # it might be black, a transition, or otherwise unrepresentative. Videos are temporally extended but
-            # a single thumbnail discards the entire temporal dimension.
-            #
-            # Improved approach: generate a 3×3 filmstrip grid sampling 9 frames evenly across the video duration.
-            # This restores temporal information to the thumbnail—user can see the video's progression at a glance.
-            # Output dimensions match the original video dimensions (each cell is 1/3 size, tiled 3×3 = original).
-            # A 2px black grid separates cells for visual clarity.
-            #
-            # For very short videos (<0.5s), we fall back to single-frame extraction since there's insufficient
-            # temporal content to sample meaningfully.
-            #
-            # Note: because posters can be large (e.g. /face loads >1MB of posters), and because `<img>` lazy-loading
-            # doesn't apply to posters (due to poorly-conceived standards <https://github.com/whatwg/html/issues/6636>
-            # which short-sightedly implemented `poster=` as a hack without thinking about how this is reinventing
-            # `<img>` badly), we don't actually use `poster=` per se. We instead use a data attribute `data-video-poster`
-            # to store it, and hand-implement lazy-loading with IntersectionObservers.
-
-            DURATION=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$VIDEO" 2>/dev/null)
-
-            if [ -n "$DURATION" ] && [ "$(echo "$DURATION > 0.5" | bc)" -eq 1 ]; then
-                SAMPLE_FPS=$(echo "scale=6; 10 / $DURATION" | bc)
-                ffmpeg -y -i "$VIDEO" \
-                    -vf "fps=$SAMPLE_FPS,scale=iw*sar:ih,setsar=1,scale=iw/3:ih/3,tile=3x3:nb_frames=9:padding=2:color=black" \
-                    -frames:v 1 "$POSTER" 2>/dev/null;
-            else
-                ffmpeg -y -i "$VIDEO" \
-                    -vf "select=eq(n\\,0),scale=iw*sar:ih,setsar=1" \
-                    -vframes 1 "$POSTER" 2>/dev/null;
-            fi
-
-            COMPRESS_NEW=1 compressJPG "$POSTER";
-        fi
-    done &
-
-    # Make sure all videos have 5×5 filmstrip 'large poster' hover images, which provide more frames & detailed metadata.
-    #
-    # Problem: the 3×3 poster provides a preview and fixes layout shift, but on hover users may want
-    # more detail before committing to all the time watching & downloading a (potentially large) video file.
-    #
-    # Solution: generate a larger 5×5 filmstrip (25 frames vs 9) with video file textual metadata overlay.
-    # This "$VIDEO-poster-large.jpg" is loaded on hover via JS, giving users:
-    # - Better temporal coverage of video content (25 samples vs 9)
-    # - Larger thumbnails for detail visibility (350px cells vs original⧸3)
-    # - Metadata bar showing: filepath, duration, dimensions, file size, codec, bitrate, audio presence
-    #
-    # Unlike the regular poster, the large poster doesn't need to match original video dimensions
-    # (no layout shift concern on hover), so we use a fixed ~1750px width for comfortable viewing.
-    # High-FPS (≥48) is noted; standard frame-rates are omitted as unremarkable.
-    #
-    # For very short videos (<1s), we fall back to a single enlarged frame since there's
-    # insufficient temporal content for meaningful sampling.
-    #
-    # TODO: turn into regular annotations and use video LLMs to transcribe & summarize video content using full Gwern.net context.
-    # As a medium-term hack, the frontend JS will special-case knowledge of "$VIDEO-poster-large.jpg", but the right thing long-term
-    # would be to make videos annotated (ie. `.video-annotated` etc) and then on hover simply pops up the annotation, which happens
-    # to transclude a filmstrip, as well as everything else like ffmpeg-sourced metadata, summary, transcription of audio etc.
-    generate_large_poster() {
-        local DURATION WIDTH HEIGHT CODEC BITRATE FPS
-        set -e
-        local -r VIDEO="$1"
-        local -r POSTER="${VIDEO}-poster-large.jpg"
-
-        [[ -f "$POSTER" ]] && return 0
-
-        # Extract all metadata in one jq call
-        local PROBE
-        PROBE=$(ffprobe -v error -show_format -show_streams -select_streams v:0 -of json "$VIDEO" 2>/dev/null)
-
-        read -r DURATION WIDTH HEIGHT CODEC BITRATE FPS < <(echo "$PROBE" | jq -r '
-            [.format.duration // "",
-             .streams[0].width // "",
-             .streams[0].height // "",
-             .streams[0].codec_name // "",
-             .format.bit_rate // "",
-             .streams[0].r_frame_rate // ""] | @tsv')
-
-        local HAS_AUDIO
-        HAS_AUDIO=$(ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$VIDEO" 2>/dev/null | head -1)
-
-        local FILESIZE
-        FILESIZE=$(stat --printf="%s" "$VIDEO" 2>/dev/null || stat -f%z "$VIDEO" 2>/dev/null)
-
-        # Format duration
-        local DUR_FMT="?"
-        if [[ -n "$DURATION" ]]; then
-            local SECS=${DURATION%.*}
-            (( SECS >= 60 )) && DUR_FMT="$((SECS / 60)):$(printf '%02d' $((SECS % 60)))" || DUR_FMT="${SECS}s"
-        fi
-
-        # Format file size
-        local SIZE_FMT="?"
-        if [[ -n "$FILESIZE" ]]; then
-            if (( FILESIZE >= 1073741824 )); then
-                printf -v SIZE_FMT "%.0fGB" "$(bc <<< "scale=1; $FILESIZE/1073741824")"
-            elif (( FILESIZE >= 1048576 )); then
-                printf -v SIZE_FMT "%.0fMB" "$(bc <<< "scale=1; $FILESIZE/1048576")"
-            else
-                printf -v SIZE_FMT "%.0fKB" "$(bc <<< "scale=0; $FILESIZE/1024")"
-            fi
-        fi
-
-        # Format bitrate (if available)
-        local BITRATE_FMT=""
-        if [[ -n "$BITRATE" ]]; then
-            printf -v BITRATE_FMT "%.1fMbps" "$(bc <<< "scale=1; $BITRATE/1000000")"
-        fi
-
-        # Format FPS (only if ≥48)
-        local FPS_FMT=""
-        if [[ -n "$FPS" && "$FPS" != "0/0" ]]; then
-            local FPS_NUM
-            FPS_NUM=$(awk -F'/' '{print ($2>0 ? int($1/$2) : $1)}' <<< "$FPS") || return 1
-            (( FPS_NUM >= 48 )) && FPS_FMT="${FPS_NUM}fps"
-        fi
-
-        # Prettify codec name
-        local CODEC_FMT="$CODEC"
-        case "$CODEC" in
-            h264|avc1) CODEC_FMT="H.264" ;;
-            hevc|h265) CODEC_FMT="H.265" ;;
-            vp[89]|av1) CODEC_FMT="${CODEC^^}" ;;
-        esac
-
-        # Build metadata string
-        local FILEPATH="/${VIDEO#./}"
-        (( ${#FILEPATH} > 80 )) && FILEPATH="...${FILEPATH: -77}"
-
-        local AUDIO_FMT
-        [[ -n "$HAS_AUDIO" ]] && AUDIO_FMT="sound" || AUDIO_FMT="no sound"
-
-        local META_LINE="${FILEPATH}  |  ${DUR_FMT}  |  ${AUDIO_FMT}  |  ${WIDTH}×${HEIGHT}  |  ${SIZE_FMT}  |  ${CODEC_FMT}"
-        [[ -n "$BITRATE_FMT" ]] && META_LINE+="  |  ${BITRATE_FMT}"
-        [[ -n "$FPS_FMT" ]] && META_LINE+="  |  ${FPS_FMT}"
-
-        # Cell dimensions (5×5 grid ≈ 1750px wide)
-        local -ir CELL_WIDTH=350
-        local CELL_HEIGHT
-        if [[ -n "$WIDTH" && -n "$HEIGHT" && "$HEIGHT" -gt 0 ]]; then
-            CELL_HEIGHT=$(( CELL_WIDTH * HEIGHT / WIDTH ))
-        else
-            CELL_HEIGHT=197  # default 16:9
-        fi
-
-        local TMPSTRIP SAMPLE_FPS=""
-        if [[ -n "$DURATION" ]] && (( $(bc <<< "$DURATION > 1") )); then
-            SAMPLE_FPS=$(bc <<< "scale=6; 26 / $DURATION") || return 1
-        fi
-        TMPSTRIP=$(mktemp --suffix=.jpg) || return 1
-        if [[ -n "$SAMPLE_FPS" ]]; then
-            ffmpeg -y -i "$VIDEO" \
-                -vf "fps=$SAMPLE_FPS,scale=iw*sar:ih,setsar=1,scale=${CELL_WIDTH}:${CELL_HEIGHT},tile=5x5:nb_frames=25:padding=3:color=black" \
-                -frames:v 1 "$TMPSTRIP" 2>/dev/null
-        else
-            ffmpeg -y -i "$VIDEO" \
-                -vf "select=eq(n\\,0),scale=iw*sar:ih,setsar=1,scale=$((CELL_WIDTH * 5)):$((CELL_HEIGHT * 5))" \
-                -vframes 1 "$TMPSTRIP" 2>/dev/null
-        fi
-
-        convert "$TMPSTRIP" \
-            -gravity North \
-            -background '#000000' \
-            -splice 0x60 \
-            -font IBM-Plex-Mono-Bold \
-            -pointsize 24 \
-            -fill white \
-            -annotate +0+13 "$META_LINE" \
-            "$POSTER"
-        COMPRESS_NEW=1 compressJPG "$POSTER"
-        rm --force "$TMPSTRIP"
-    }
-    for VIDEO in $(find . -type f \( -name "*.mp4" -o -name "*.webm" -o -name "*.avi" \) | gfv "doc/www/" | sort); do
-        generate_large_poster "$VIDEO" &
-    done
+    # Make sure all videos have their filmstrip 'poster' preview images (3×3 '$VIDEO-poster.jpg' shown in place of the video,
+    # 5×5 '$VIDEO-poster-large.jpg' with metadata shown on hover); at most $N videos at once. Failures are reported, not fatal.
+    python3 ./static/build/video-poster.py "$N" &
 
     # for use in popups, as an optimization, we provide 256px-width thumbnails of all Gwern.net locally-hosted essay/annotation JPGs/PNGs.
     # (More exotic image formats like AVIF/WebP/JPEG XL/etc are banned, and we exclude mirrors like Rotten.com or the WWW local archives as they are not browsed via popups; and we do not attempt to generate thumbnails for hotlinked images, because hotlinked images are banned and supposed to be localized.)
@@ -855,8 +667,8 @@ else
 
     # reformat the JSON ID database to be more readable
     for JSON in ./metadata/annotation/id/*.json; do
-        TMP=$(mktemp /tmp/XXXXXXX.json)
-        jq . "$JSON" >> "$TMP" && mv "$TMP" "$JSON"
+        TMP=$(mktemp --tmpdir="$(dirname "$JSON")" .XXXXXXX.json.tmp) # same directory, so the `mv` is an atomic rename
+        if jq . "$JSON" > "$TMP" && [ -s "$TMP" ]; then chmod --reference="$JSON" "$TMP" && mv "$TMP" "$JSON"; else rm --force -- "$TMP"; fi
     done &
 
     ## use https://github.com/pkra/mathjax-node-page/ to statically compile the MathJax rendering of the MathML to display math instantly on page load
@@ -893,7 +705,7 @@ else
     }
     export -f staticCompileMathJax
     (find ./ -path ./_site -prune -type f -o -name "*.md" | gfv -e 'doc/www/' -e '#' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/';
-     find _site/metadata/annotation/ -name '*.html') | xargs --max-procs=0 --max-args=1000 grep --fixed-strings --files-with-matches -e '<span class="math inline"' -e '<span class="math display"' | \
+     find _site/metadata/annotation/ -name '*.html') | parallel --jobs "$N" --max-args=1000 grep --fixed-strings --files-with-matches -e '<span class="math inline"' -e '<span class="math display"' | \
         el parallel --jobs "$N" --max-args=1 staticCompileMathJax
 
     # Normalize Pandoc void tags, apply prose typography, wrap fractions (1⁄2) and inline bullets (•),
@@ -1024,8 +836,10 @@ cleanClasses () {
        }
     wrap λ "Warning: unauthorized LaTeX users somewhere"
 
-    λ(){ VISIBLE_N=$(wc --lines < ./_site/sitemap.xml); [ "$VISIBLE_N" -le 20000 ] && echo "$VISIBLE_N" && exit 6; }
-    wrap λ "Sanity-check number-of-public-site-files in sitemap.xml failed"
+    # Fatal sanity gates: a truncated build must never reach the upload (which periodically runs with `--delete`).
+    # These are plain `if … exit`, not `wrap λ`: `wrap` runs its check in a subshell & always returns 0, so an `exit` inside one is a no-op.
+    VISIBLE_N=$(wc --lines < ./_site/sitemap.xml)
+    if (( VISIBLE_N <= 20000 )); then red "Sanity-check number-of-public-site-files in sitemap.xml failed: $VISIBLE_N"; exit 6; fi
 
     λ(){ gf '%FF' ./_site/sitemap.xml | head; }
     wrap λ "Mangled non-ASCII URLs in sitemap.xml (byte-unsafe URL-encoder?)"
@@ -1036,11 +850,10 @@ cleanClasses () {
                   <(find ./metadata/thumbnail/256px/ -type f -size +0 -printf '%f\n' | LC_ALL=C sort); }
     wrap λ "Images without a 256px thumbnail at the name the frontend requests"
 
-    λ(){ COMPILED_N="$(find -L ./_site/ -type f | wc --lines)"
-         [ "$COMPILED_N" -le 115000 ] && echo "File count: $COMPILED_N" && exit 7;
-         COMPILED_BYTES="$(du --summarize --total --dereference --bytes ./_site/ | tail --lines=1 | cut --field=1)"
-         [ "$COMPILED_BYTES" -le 100000000000 ] && echo "Total filesize: $COMPILED_BYTES" && exit 8; }
-    wrap λ "Sanity-check: number of files & file-size too small?"
+    COMPILED_N="$(find -L ./_site/ -type f | wc --lines)"
+    if (( COMPILED_N <= 115000 )); then red "Sanity-check: number of files too small? File count: $COMPILED_N"; exit 7; fi
+    COMPILED_BYTES="$(du --summarize --total --dereference --bytes ./_site/ | tail --lines=1 | cut --field=1)"
+    if (( COMPILED_BYTES <= 100000000000 )); then red "Sanity-check: file-size too small? Total filesize: $COMPILED_BYTES"; exit 8; fi
 
     λ(){ SUGGESTIONS_N=$(wc --lines < ./metadata/linkSuggestions.el); [ "$SUGGESTIONS_N" -le 6000 ] && echo "$SUGGESTIONS_N"; }
     wrap λ "Link-suggestion database broken?"
@@ -1721,7 +1534,7 @@ cleanClasses () {
 
     λ(){
         set +e;
-        local -a others
+        local -a others; local -i TIDY_EXPIRED=0
         mapfile -d '' -t others < <(find metadata/annotation/ -name "*.html" -print0)
         for PAGE in "${PAGE_FILES[@]}" "${others[@]}" index ./404; do
             HTML="./_site/${PAGE%.md}"
@@ -1755,7 +1568,10 @@ cleanClasses () {
                # is reported again next time. (Only plain & link-bibliography fragments: those are rewritten when missing.)
                case "$PAGE" in
                    metadata/annotation/link-bibliography/*.html|metadata/annotation/*.html)
-                       [[ "$PAGE" == metadata/annotation/*/* && "$PAGE" != metadata/annotation/link-bibliography/* ]] || rm -f -- "./$PAGE" ;;
+                       # (Capped: if a Tidy upgrade invents a new warning, *every* fragment is 'invalid'; do not then expire them all & force a full rebuild.)
+                       if [[ "$PAGE" == metadata/annotation/*/* && "$PAGE" != metadata/annotation/link-bibliography/* ]]; then :
+                       elif (( ++TIDY_EXPIRED <= 200 )); then rm -f -- "./$PAGE"
+                       elif (( TIDY_EXPIRED == 201 )); then red "Tidy: >200 invalid annotation fragments; not expiring any more this run (new Tidy warning to whitelist?)"; fi ;;
                esac
             fi
         done
@@ -2020,7 +1836,7 @@ cleanClasses () {
           cm "text/x-opml; charset=utf-8" 'https://gwern.net/doc/personal/rss-subscriptions.opml'
           cm "text/x-patch; charset=utf-8" 'https://gwern.net/doc/ai/music/2019-12-22-gpt2-preferencelearning-gwern-abcmusic.patch'
           cm "text/x-r; charset=utf-8" 'https://gwern.net/doc/darknet-market/2013-05-05-moore-bitcoinexchangesurvivalanalysis.R'
-          cm "text/plain; charset=utf-8" 'https://gwern.net/static/build/linkArchive.sh'
+          cm "text/plain; charset=utf-8" 'https://gwern.net/static/build/sync.sh'
           cm "text/x-gtx; charset=utf-8" 'https://gwern.net/metadata/full.gtx'
           cm "text/x-gtx; charset=utf-8" 'https://gwern.net/metadata/me.gtx'
           cm "video/mp4"  'https://gwern.net/doc/genetics/selection/artificial/2019-coop-illinoislongtermselectionexperiment-responsetoselection-animation.mp4'
@@ -2071,7 +1887,10 @@ cleanClasses () {
         url="https://gwern.net/$dir"
         if timeout 30s curl --silent --output /dev/null --write "%{http_code}" "$url" | \
                 gf --quiet "404"; then
-            echo "\"~^/$dir\$\" \"/$fullpath\";" >> ./static/nginx/redirect/move.conf
+            # `$dir` goes into an nginx regex, so escape its metacharacters (eg. the '.' of a tag like 'gpt/4.5');
+            # & this runs on every sync until the new rule is deployed, so do not append a rule already there.
+            rule="\"~^/$(printf '%s' "$dir" | sed -e 's/[][\\.*^$+?(){}|]/\\&/g')\$\" \"/$fullpath\";"
+            gf --quiet --line-regexp -e "$rule" ./static/nginx/redirect/move.conf || echo "$rule" >> ./static/nginx/redirect/move.conf
         fi
     done; ) &
 
@@ -2235,8 +2054,10 @@ cleanClasses () {
                               echo "Leaving digitally-signed PDF encrypted (decrypting would invalidate the signature): $*"
                           elif [ "$ENCRYPTION" != "" ]; then
                               echo "Stripping encryption from $*…"
-                              TEMP=$(mktemp /tmp/encrypted-XXXX.pdf)
-                              pdftk "$@" input_pw output "$TEMP" && mv "$TEMP" "$@";
+                              TEMP=$(mktemp --tmpdir="$(dirname "$1")" .decrypted-XXXXXX.pdf)
+                              # replace the original only with a PDF which parses; otherwise leave it alone:
+                              if pdftk "$1" input_pw output "$TEMP" && pdfinfo "$TEMP" &> /dev/null && chmod --reference="$1" "$TEMP"; then mv "$TEMP" "$1"
+                              else echo "Could not strip encryption from $1; left unchanged"; rm --force -- "$TEMP"; fi
                           fi; }
     export -f removeEncryption
     find ./ -type f -mtime -31 -name "*.pdf" -not -size 0 | parallel removeEncryption &
@@ -2251,15 +2072,26 @@ cleanClasses () {
              parallel --jobs "$N" --max-args=500 exiftool -quiet -quiet -m -if "'\$GPSLatitude or \$GPSLongitude or \$GPSPosition'" -printFormat "'\$Directory/\$FileName'"; }
     wrap λ "Images with embedded GPS coordinates (privacy leak! strip with \`exiftool -overwrite_original '-gps*=' FILE\`)" &
 
+    ## Re-encode an image whose content does not match its extension, in place. Usage: `reencode_misnamed_image FILE EXT`.
+    ## Only single-frame images: given an animation, `convert anim.gif out.jpg` exits 0 but writes 'out-0.jpg', 'out-1.jpg'… & leaves
+    ## 'out.jpg' empty, so an unchecked `convert && mv` would replace the original with a 0-byte file.
+    reencode_misnamed_image () {
+        local -r FILE="$1" EXT="$2"; local FRAMES TMP
+        FRAMES=$(identify -format '%n\n' "$FILE" 2> /dev/null | head --lines=1)
+        if [[ "$FRAMES" != 1 ]]; then echo "Not converting $FILE: ${FRAMES:-unknown} frames, which a .$EXT cannot hold; fix by hand."; return 0; fi
+        echo "Converting $FILE"
+        TMP=$(mktemp --tmpdir="$(dirname "$FILE")" ".reencode-XXXXXX.$EXT") # same directory: atomic rename
+        if convert "$FILE" "$TMP" && [[ -s "$TMP" ]] && chmod --reference="$FILE" "$TMP" && mv "$TMP" "$FILE"; then identify "$FILE"
+        else echo "Could not convert $FILE; left unchanged."; rm --force -- "$TMP"; fi
+    }
+
     λ(){ CORRUPT=$(find ./doc/ -type f -mtime -31 -name "*.jpg" | parallel --jobs "$N" --max-args=500 file | gf -e 'PNG image data' -e 'GIF image data' | cut --delimiter=':' --fields=1)
      if [ -n "$CORRUPT" ]; then
          echo "Found JPGs with PNG/GIF data: $CORRUPT"
          echo "attempting to convert the PNG/GIF ones into JPG…"
          for FILE in $CORRUPT; do
              if file "$FILE" | grep --fixed-strings --silent -e 'PNG image data' -e 'GIF image data'; then
-                 echo "Converting $FILE"
-                 TMP=$(mktemp /tmp/XXXX.jpg)
-                 convert "$FILE" "$TMP" && mv "$TMP" "$FILE" && identify "$FILE"
+                 reencode_misnamed_image "$FILE" jpg
              fi
          done
      fi; }
@@ -2273,9 +2105,7 @@ cleanClasses () {
              echo "Now attempting to convert the JPG/GIF/PNG ones into PNG…"
              for FILE in $CORRUPT; do
                  if file "$FILE" | grep --fixed-strings --silent -e 'JPEG image data' -e 'PNG image data' -e 'GIF image data'; then
-                     echo "Converting $FILE"
-                     TMP=$(mktemp /tmp/XXXX.png)
-                     convert "$FILE" "$TMP" && mv "$TMP" "$FILE" && identify "$FILE"
+                     reencode_misnamed_image "$FILE" png
                  fi
              done
          fi; }
@@ -2287,8 +2117,9 @@ cleanClasses () {
     λ(){ find ./doc/ -type f -mtime -31 -name "*.gif" | parallel --jobs "$N" --max-args=500 file | gfv 'GIF image data'; }
     wrap λ "Corrupted GIFs: '.gif' files which are not GIF data (skipped by compressGIF)" &
 
-    λ(){ find ./ -name "*.svg" -mtime -31 -print0 | xargs --null --max-procs="$N" -I {} sh -c \
-          'xmllint --noout "{}" 2>/dev/null && identify "{}" >/dev/null 2>&1 || echo "{}"'; }
+    # shellcheck disable=SC2016 # the filename is passed as `$1` to the inner shell, not interpolated into its code
+    λ(){ find ./ -name "*.svg" -mtime -31 -print0 | xargs --null --max-procs="$N" --max-args=1 sh -c \
+          'xmllint --noout "$1" 2>/dev/null && identify "$1" >/dev/null 2>&1 || echo "$1"' sh; }
     wrap λ "Corrupted SVGs" &
 
     λ(){  find ./doc/ -type f -mtime -31 -name "*.png" | gfv -e '/static/img/' -e '/doc/www/misc/' | \
@@ -2341,6 +2172,7 @@ cleanClasses () {
     find ./doc/ -type f -name "*.png" -mtime -3 ! -path './doc/www/misc/*' \
         ! -name '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png' \
         -exec compressPNG --skip-invalid {} + &> /dev/null &
+    COMPRESS_PNG_PID=$!
 
     # because GIF videos are *so* big, we lossily-compress GIFs in the WWW split archives using `gifsicle`:
     λ(){ find ./doc/www/ -type f -name "*.gif" -mtime -3 -print0 | xargs --null --no-run-if-empty compressGIF --skip-invalid; }
@@ -2358,7 +2190,8 @@ cleanClasses () {
     #       done; }
     # wrap λ "Too-wide images (downscale)" # run this before 'png2JPGQualityCheck' to avoid that deleting images
 
-    λ() { TARGETS=$(find doc/ -type f -mtime -31 -name "*.png" | gfv -e 'static/' -e 'doc/www/' -e 'doc/rotten.com/' -e 'www.mountimprobable.com' | parallel png2JPGQualityCheck);
+    λ() { tail --pid="$COMPRESS_PNG_PID" --follow /dev/null # `gwmv` must not convert & move a PNG which the background `compressPNG` above is still rewriting
+          TARGETS=$(find doc/ -type f -mtime -31 -name "*.png" | gfv -e 'static/' -e 'doc/www/' -e 'doc/rotten.com/' -e 'www.mountimprobable.com' | parallel png2JPGQualityCheck);
           if [[ -n "$TARGETS" ]]; then
               echo "Converting $TARGETS…"
               # `gwmv` handles PNG → JPG as a special-case, so we don't need to munge the filename:

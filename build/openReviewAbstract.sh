@@ -31,9 +31,11 @@
 # set -e
 # set -x
 
-JSON=$(curl --silent --location "$@" | \
-    # normalizing with Tidy puts the JSON object on a single line, which we can then grep out without full-blown HTML parsing:
-    tidy -quiet 2>/dev/null | grep --fixed-strings "pageProps")
+# Fail (non-zero) rather than print an empty record: the caller must be able to tell an outage from a page with no metadata.
+HTML=$(curl --silent --fail --location "$@") || { echo "openReviewAbstract.sh: download failed: $*" >&2; exit 1; }
+# normalizing with Tidy puts the JSON object on a single line, which we can then grep out without full-blown HTML parsing:
+JSON=$(echo "$HTML" | tidy -quiet 2>/dev/null | grep --fixed-strings "pageProps")
+if [[ -z $JSON ]]; then echo "openReviewAbstract.sh: no 'pageProps' metadata found: $*" >&2; exit 2; fi
 PARSED=""
 if [[ $JSON == *'"value":'* ]]; then
    PARSED=$(echo "$JSON" |

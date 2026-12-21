@@ -96,12 +96,20 @@ verify_upload() {
     fi
 }
 
+# Rename a file as part of normalizing its name, never overwriting a *different* existing file: a blind `mv` would silently
+# destroy eg. an existing 'foo.pdf' when uploading 'Foo.PDF'. (A no-op when the name is already normal.)
+_upload_rename() {
+    [[ "$1" == "$2" ]] && return 0
+    if [[ -e "$2" && ! "$1" -ef "$2" ]]; then red "Error: refusing to overwrite existing '$2' while renaming '$1'."; return 7; fi
+    mv -- "$1" "$2"
+}
+
 # the fundamental function which does all the real work. Jump to the bottom for the actual argument-handling loop of `upload`.
 _upload() {
   local FILENAME MP3_FILENAME EXT NEW_FILENAME PNG_FILENAME pattern path i new_filename SANITIZED BROWSER DIRNAME BASENAME TIMESTAMPED TARGET TEMPFILE TARGET2 URL TARGET_DIR GUESS FILE SWAP DUPLICATE_STATUS DUPLICATES ORIGINAL METADATA GWTAR_TARGET FILESIZE SIZE_THRESHOLD IS_SMALL_FILE
-  # immediately lowercase it with a blind move to get that requirement out of the way:
+  # immediately lowercase it to get that requirement out of the way (never overwriting another file):
   FILENAME="$(echo "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/\.jpeg$/.jpg/' -e 's/\.yml$/.yaml/')"
-  mv "$1" "$FILENAME" 2> /dev/null || true
+  if [[ -e "$1" ]]; then _upload_rename "$1" "$FILENAME" || return 7; fi
   (locate "$FILENAME" &)
 
   # Apple still does not consistently support Ogg/Vorbis, which is why OGG is banned from Gwern.net.
@@ -142,13 +150,13 @@ _upload() {
   # we don't want to try to compile random Markdown snippets, so rename to `.md.txt` which will be treated as a static asset:
   if [[ $FILENAME == *.md ]]; then
     NEW_FILENAME="${FILENAME%.md}.md.txt"
-    mv "$FILENAME" "$NEW_FILENAME"
+    _upload_rename "$FILENAME" "$NEW_FILENAME" || return 7
     echo "Renamed: $FILENAME to $NEW_FILENAME"
     FILENAME="$NEW_FILENAME"
   fi
   if [[ $FILENAME == *.jpeg ]]; then # '.jpeg' is common (eg. Twitter, Signal), but forbidden for consistency in favor of '.jpg'
     NEW_FILENAME="${FILENAME%.jpeg}.jpg"
-    mv "$FILENAME" "$NEW_FILENAME"
+    _upload_rename "$FILENAME" "$NEW_FILENAME" || return 7
     FILENAME="$NEW_FILENAME"
     # we avoid WebP as still too exotic; a WebP could be converted to PNG or JPG, depending on what it encoded, but since we check elsewhere for PNGs that should be JPG, we can just default to converting it to PNG to be safe:
   elif [[ $FILENAME == *.webp ]]; then
@@ -238,11 +246,11 @@ _upload() {
           TIMESTAMPED="$(date '+%F')-$BASENAME"  # Prefix the filename with the timestamp
           if [ "$DIRNAME" = "." ]; then
               # If the file is in the current directory, DIRNAME will be '.'
-              mv "$FILENAME" "$TIMESTAMPED"
+              _upload_rename "$FILENAME" "$TIMESTAMPED" || return 7
               FILENAME="$TIMESTAMPED"
           else
               # Reconstruct the full path with the timestamped filename
-              mv "$FILENAME" "$DIRNAME/$TIMESTAMPED"
+              _upload_rename "$FILENAME" "$DIRNAME/$TIMESTAMPED" || return 7
               FILENAME="$DIRNAME/$TIMESTAMPED"
           fi
       fi
@@ -290,7 +298,7 @@ _upload() {
                   SWAP="${BASH_REMATCH[2]}-${BASH_REMATCH[1]}.pdf"
                   SWAP=${SWAP,,} ## eg '1979-Svorny.pdf' → '1979-svorny.pdf'
 
-                  mv "$FILE" "$SWAP"
+                  _upload_rename "$FILE" "$SWAP" || return 7
                   FILE="$SWAP"
               fi
               check_pdf "$FILE" || return 16
@@ -341,7 +349,7 @@ _upload() {
                   fi
                   if [[ "$TARGET" =~ \.mp4$ ]]; then
                       # recompress poorly-bitrated MP4s (publisher supplementary materials, iPhone footage, etc.)
-                      # to H.265+Opus; `compressVideo` preserves the original if savings fall below the
+                      # to H.265+AAC; `compressVideo` preserves the original if savings fall below the
                       # size-reduction threshold (default 20%), so this is safe to run unconditionally.
                       # Keeping the original is a success (exit 0); nonzero means a corrupt video or a crash, so do not
                       # upload it, and move it back so it is not left in the wiki & a retry does not hit 'already exists'.

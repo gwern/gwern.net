@@ -44,6 +44,38 @@ class ShellArgumentsTest(unittest.TestCase):
         self.assertCountEqual(output.splitlines(), ["2:true:./doc/nested/a [1].docx",
                                                    "2:true:./doc/b *.odt", "2:false:doc/no.csv"])
 
+    def test_misnamed_image_repair(self):
+        # An animation 'converted' to JPG yields an empty file; the repair must leave such a file alone.
+        output = self.run_bash(function(SYNC, "reencode_misnamed_image"), r"""
+            convert -size 8x8 xc:red xc:blue anim.gif; cp anim.gif anim.jpg; before=$(sha256sum < anim.jpg)
+            reencode_misnamed_image anim.jpg jpg
+            [[ $(sha256sum < anim.jpg) == "$before" ]]
+            convert -size 8x8 xc:red still.png; cp still.png still.jpg; chmod 640 still.jpg
+            reencode_misnamed_image still.jpg jpg > /dev/null
+            file --brief still.jpg | cut --characters=1-15; stat --format=%a still.jpg
+            ls -A
+        """)
+        self.assertEqual(output.splitlines()[1:], ["JPEG image data", "640", "anim.gif", "anim.jpg", "still.jpg", "still.png"])
+        self.assertIn("Not converting anim.jpg: 2 frames", output)
+
+    def test_sanity_gates_exit(self):
+        # The pre-upload gates must stop the script themselves (an `exit` inside a `wrap λ` check only leaves a subshell).
+        lines = SYNC.splitlines()
+        start = next(i for i, line in enumerate(lines) if "VISIBLE_N=$(wc --lines" in line)
+        (self.root / "_site").mkdir()
+        (self.root / "_site/sitemap.xml").write_text("x\n")
+        result = subprocess.run(["bash", "-c", "red() { echo \"$@\"; }\n" + "\n".join(lines[start:start + 2]) + "\necho reached"],
+                                cwd=self.root, stdout=subprocess.PIPE, text=True, timeout=15)
+        self.assertEqual(result.returncode, 6)
+        self.assertNotIn("reached", result.stdout)
+
+    def test_sort_by_lastmodified(self):
+        for name, mtime in [("a", 300), ("b", 100), ("c", 200)]:
+            (self.root / name).mkdir()
+            self.run_bash(f"cd {name} && git init --quiet && touch f && git add f && touch --date=@{mtime} f")
+        output = self.run_bash(function(BASH, "sort_by_lastmodified"), "printf '%s\\n' a b c | sort_by_lastmodified")
+        self.assertEqual(output.split(), ["a", "c", "b"])  # newest first
+
     def test_page_arguments(self):
         # Feed the actual count command a name which would expand as a glob.
         (self.root / "axb.md").touch()
@@ -69,41 +101,6 @@ class ShellArgumentsTest(unittest.TestCase):
         self.assertEqual([line for line in output.splitlines()
                           if line.startswith(("--size-only", "--checksum", "--delete"))],
                          ["--delete", "--checksum", "--size-only"])
-
-    def test_directory_move(self):
-        old = self.root / "doc/old"
-        old.mkdir(parents=True)
-        for name in ["index.md", "index.md.bak", "it's [1].pdf"]:
-            (old / name).touch()
-        self.run_bash(function(BASH, "_gwmv_path"), function(BASH, "gwmvdir"), r"""
-            gwmv() { return 1; }
-            if gwmvdir /doc/old "/doc/new folder"; then exit 2; fi
-            [[ -f doc/old/index.md ]]
-            gwmv() { mv -- "$1" "$2"; }
-            gwmvdir /doc/old "/doc/new folder"
-            [[ $(_gwmv_path "https://gwern.net/doc/new folder/it's [1].pdf") == "/doc/new folder/it's [1].pdf" ]]
-            ! _gwmv_path ../outside
-        """)
-        self.assertFalse(old.exists())
-        self.assertEqual(sorted(p.name for p in (self.root / "doc/new folder").iterdir()),
-                         ["index.md.bak", "it's [1].pdf"])
-
-    def test_poster_failures(self):
-        # Exercise both failing substitutions without invoking any video tools.
-        (self.root / "movie").touch()
-        self.run_bash(function(SYNC, "generate_large_poster"), r"""
-            ffprobe() { :; }
-            jq() { echo '30 800 600 h264 10000 48/1'; }
-            mktemp() { touch reached; return 1; }
-            awk() { return 1; }
-            bc() { echo 1; }
-            if generate_large_poster movie; then exit 1; fi
-            [[ ! -e reached ]]
-            awk() { echo 48; }
-            bc() { read -r expr; [[ $expr != *"26 /"* ]] || return 1; echo 1; }
-            if generate_large_poster movie; then exit 1; fi
-            [[ ! -e reached ]]
-        """)
 
     def test_spreadsheet_outputs(self):
         self.run_bash(BASH[BASH.index("pdf-append () ("):BASH.index("doc2pdf ()")], r"""

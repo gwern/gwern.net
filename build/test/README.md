@@ -15,6 +15,30 @@ scripts together when checking manually so ShellCheck can see calls across
 files. Keep necessary exceptions on individual commands or callbacks with
 a reason.
 
+ShellCheck cannot see the bugs which matter most in shell (failure handling:
+see the style guide, "When Not to Use Bash"), so shell is also kept small.
+`python3 -B build/test/test_shell_budget.py` fails when a tracked shell
+script exceeds 100 lines of code or a shell function exceeds 40 (blank lines
+and comments are not counted). Scripts and functions which were already
+larger are listed in the test with their size as a ceiling: they may shrink
+but not grow, and an entry which no longer needs its exemption must be
+deleted. `--list` prints everything currently over the limit. `bash.sh` and
+`sync.sh` are exempt as whole files, but their functions are not. A change
+which would break a ceiling is the cue to move that logic to Python or
+Haskell, not to raise the number.
+
+The tools which were promoted out of shell have their own offline tests,
+which use generated media, stand-in encoders on `PATH` and a temporary
+`HOME`: `test_compress.py` (what `compress{JPG,PNG,GIF,PDF}` must never
+replace), `test_compress_jpg.py` (scheduling and the GPS preflight),
+`test_compression_cache.py` (completion records), `test_compress_video.py`,
+`test_combine.py`, `test_embed_cli.py`, `test_link_archive_driver.py`,
+`test_video_poster.py`, `test_gwmv.py` and `test_mp4_check_faststart.py`. An exported shell function in
+the caller's environment (`export -f`, as `bash.sh` does for
+`cloudflare-expire`) shadows a `PATH` stub of the same name, so a test
+which stubs tools must drop the `BASH_FUNC_*` variables from the
+environment it passes on.
+
 For offline behavior checks, run these from the same directory.
 
 ```bash
@@ -288,11 +312,14 @@ overlays, but cookie bars, large layers, and veils are. Script removal is per-fi
 a snapshot is rewritten only when it is broken with its scripts and fine without.
 Internet Archive candidates are the newest capture, then one from mid-lifetime.
 
-`test_link_archive_driver.py` runs the real `linkArchive.sh` in a sandbox with stub
-`curl`, `docker`, `sleep`, and checker. It verifies the attempt sequence (live, one
-patient retry, Internet Archive copies), the exit codes, that a 403 from `curl` does
-not prevent a browser capture, that an Internet Archive copy is saved under the
-original URL's path, and that rejected snapshots leave no files behind.
+`test_link_archive_driver.py` runs the real `linkArchive.py` in a sandbox with stub
+`curl`, `wget`, `docker`, `compressPDF`, browser, and checker, and a recorded
+`time.sleep`. It verifies the attempt sequence (live, one patient retry, Internet
+Archive copies) with its pauses and capture settings, the exit codes (including
+failed `curl` requests and bad arguments), that a 403 from `curl` does not prevent a
+browser capture, that an Internet Archive copy is saved under the original URL's
+path, PDF downloads (whose compression may fail), that only the path reaches stdout,
+and that rejected or killed captures leave no archive, staged, or scratch files.
 
 Both run in slow sync and are silent on success. From static:
 
@@ -810,7 +837,7 @@ site, the network or paid APIs:
   `_cache/`. Run with `HOME` set to a directory whose `wiki` entry is the scratch
   root, because the tools `cd` to `$HOME/wiki`. A build writes blog pages,
   annotation fragments, `metadata/annotation/id/*`, `archive.hs` and `auto.gtx`.
-- **Guard stubs first in `PATH`**: `curl`, `wget`, `linkArchive.sh` and browsers
+- **Guard stubs first in `PATH`**: `curl`, `wget`, `linkArchive.py` and browsers
   log and exit 1; a `python3` wrapper refuses `italicizer.py`, `date-guesser.py`,
   `paragraphizer.py`, `latex2unicode.py`, `tagguesser.py`, `title-cleaner.py`,
   `invertornot.py` and `download_title.py`. Unset `DISPLAY`. Page compilation

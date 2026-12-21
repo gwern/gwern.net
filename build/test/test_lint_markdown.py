@@ -17,7 +17,9 @@ class MarkdownLint(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.env = dict(os.environ, HOME=tmp.name, SHELL="/bin/bash",
+        # (not exported shell functions: one inherited from a shell which sourced bash.sh would shadow a stub on PATH)
+        inherited = {k: v for k, v in os.environ.items() if not k.startswith("BASH_FUNC_")}
+        self.env = dict(inherited, HOME=tmp.name, SHELL="/bin/bash",
                         PATH=tmp.name + os.pathsep + os.environ["PATH"])
         if isinstance(LINT, Path):
             (self.root / "lintMarkdown").symlink_to(LINT)

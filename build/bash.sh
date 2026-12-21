@@ -152,13 +152,12 @@ export -f path2File
 # Authentication is by API token (`$CLOUDFLARE_CACHE_TOKEN`), which needs no `X-Auth-Email` header (that is for legacy global keys);
 # the zone is `$CLOUDFLARE_TARGET`, defaulting to the Gwern.net zone.
 cloudflare-expire-urls () {
-    local URL FILES=""
-    for URL in "$@"; do FILES+="${FILES:+,}\"$URL\""; done
-    if [ -z "$FILES" ]; then return 0; fi
+    if (( $# == 0 )); then return 0; fi
+    local BODY; BODY=$(jq --null-input --compact-output '{files: $ARGS.positional}' --args -- "$@") || return 1 # `jq` escapes the URLs
     curl --silent --request POST "https://api.cloudflare.com/client/v4/zones/${CLOUDFLARE_TARGET:-57d8c26bc34c5cfa11749f1226e5da69}/purge_cache" \
         --header "Authorization: Bearer $CLOUDFLARE_CACHE_TOKEN" \
         --header "Content-Type: application/json" \
-        --data "{\"files\":[$FILES]}"
+        --data "$BODY"
 }
 cloudflare-expire () {
     local ARG FILE URL
@@ -609,671 +608,43 @@ crop-pad-black () { crop "$@" && pad-black "$@"; }
 
 # convert black background to white:  `mogrify -fuzz 5% -fill white -draw "color 0,0 floodfill"`
 
-# Image combination utilities: use ImageMagick to stitch together sets of images into grids.
+# Image combination utilities: stitch sets of images into grids with ImageMagick.
 #
 # These helpers are how Gwern.net grids, screenshot mosaics, comic strips, and sample galleries
 # get assembled. They integrate with 'pad', 'upload', 'compressJPG', etc.: a typical workflow
 # might be 'pad *.jpg && cv4 && upload *.jpg' to pad, tile, and publish a batch of images.
 #
-# DESIGN
-# ------
-# A single core command, 'combine', takes a layout pattern and a list of images.
-# The pattern is a tiny DSL: slot numbers (1-indexed, referring to images within a batch)
-# arranged left-to-right, with '-' as a row separator and '_' as an explicit blank cell.
-# Slot numbers may appear in any order, so reordering like '4 1 - 3 2' is valid. What is
-# disallowed is a sparse set like '1 3': batching is by the highest referenced slot, so that
-# would silently consume slot 2. Use '_' for a real blank cell instead.
-# The pattern tiles automatically across the input images, consuming the highest referenced
-# slot number per batch.
+# The implementation is 'combine.py', whose header documents the pattern DSL, batching, the
+# download guard & exit codes; these functions only give its commands their interactive names.
+# Each overwrites the first image of every batch with the combined image & deletes the rest.
+# With no files, all (non-GIF) images in the current directory are used, version-sorted.
+# A leading '--small-only' skips the combine if any image has ≥1,296,000 pixels.
 #
-#   combine PATTERN -- [FILES...]
-#
-# The '--' separates pattern from files. If FILES is omitted, all images in cwd are used
-# (sorted by version-sort). If '--' is absent entirely, all arguments are treated as files
-# and combined into a single horizontal row (legacy/convenience behavior).
-#
-# Output format is inferred from the first input file's extension. The first file in each
-# batch is overwritten with the combined result; the rest are deleted. Mismatched dimensions
-# are handled by centering on a black background.
-#
-# A download guard ('_combine_wait_ready') waits up to 50s for files still being written to
-# disk, preventing corruption when images are being saved from a browser concurrently.
-#
-# PATTERN DSL
-# -----------
-# Tokens:
-#   N    - slot number (1-indexed): which image in the current batch occupies this cell
-#   _    - explicit blank cell: black placeholder, does not consume an input image
-#   -    - row break: start a new row below
-#
-# Within a row, slots are joined horizontally (+append). Rows are stacked vertically (-append).
-# Slot numbers can appear in any order, enabling reversal/permutation without reordering the
-# file arguments themselves.
-#
-# EXAMPLES
-# --------
-#   combine -- *.jpg                   # all images in one horizontal row
-#   combine 1 2 -- *.jpg               # horizontal pairs, batched
-#   combine 1 - 2 -- *.jpg             # vertical pairs, batched
-#   combine 1 2 - 3 4 -- *.jpg         # 2×2 grid, batched
-#   combine 1 2 - 3 _ -- *.jpg         # 3-image 2×2 grid with blank lower-right
-#   combine 4 1 - 3 2 -- *.jpg         # 2×2 grid with batch-local permutation
-#   combine 2 1 -- a.jpg b.jpg         # horizontal pair, reversed order
-#   combine 1 - 2 - 3 - 4 -- *.jpg     # vertical stack of 4, batched
-#   combine a.jpg b.jpg c.jpg          # (no '--') horizontal, all at once
-#   combine --small-only *.jpg         # combine only if every input has <$COMBINE_SMALL_ONLY_THRESHOLD pixels
-#
-# Leftover images that don't fill a complete batch are skipped with a message.
-#
-# FLAGS
-# -----
-#   --small-only   Must be the FIRST argument. Skip the combine (return 0) if any
-#                  input image has width×height ≥ $COMBINE_SMALL_ONLY_THRESHOLD
-#                  (default 2880×1800 = 5,184,000 pixels ⧸ 4 = 1,296,000). All-or-nothing: the
-#                  check runs once on the full input before any batching. Accepted
-#                  by 'combine' and every batched wrapper (combine2, combinev,
-#                  combinev2, combinev4/cv4, combineSquare, and their reversed
-#                  variants; reversed variants preserve the flag position and only
-#                  reverse the file list).
-#
-# ALIASES
-# -------
-# Short wrappers for common patterns, for interactive muscle memory:
-#   combine2       →  combine 1 2 --              (horizontal pairs)
-#   combiner / cbr →  combine, file args reversed (horizontal, reversed)
-#   combinev / cv  →  combine 1 - 2 - ... - N --  (vertical, all)
-#   combinevr / cvr → combinev, file args reversed
-#   combinev2 / cv2 → combine 1 - 2 --            (vertical pairs)
-#   combinev2r/cv2r → combinev2, file args reversed
-#   combineSquare  →  combine 1 2 - 3 4 --        (2×2 grid)
-#   combinev4 / cv4 → smart: per batch, picks 2×2 (or 3+blank) vs 1×4 / 1×3
-#
-# SEPARATE COMMANDS (not part of the DSL)
-# ----------------------------------------
-# combine-unstack       - destructive crop: split a 2×2 grid image into 4 tiles, re-stack as 1×4
-# combine-unstack-last  - same, but delete the 4th tile (assumed blank) before re-stacking
-# These operate on the image file itself (mogrify), not on multiple files.
-#
-# GIF files are excluded from auto-discovery because they may be animations requiring
-# special handling (conversion to MP4, frame extraction, etc.).
-
-# Collect image files in cwd into a named Bash array variable (default: REPLY).
-# Usage: get_image_files myarray  →  populates $myarray; get_image_files  →  populates $REPLY.
-# Finds .jpg/.jpeg/.png/.webp/.avif (non-recursive, version-sorted). GIF excluded because
-# animations need special handling (MP4 conversion, frame extraction). Assumes no newlines in filenames.
-get_image_files () {
-    local -r _varname="${1:-REPLY}"
-    mapfile -t "$_varname" < <(find . -maxdepth 1 -type f                              \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" -o -iname "*.avif" \)                             | sort --version-sort)
-}
-get_ext () {
-    local -r f="$1"
-    if [[ "$f" != *.* ]]; then
-        red "Error: File '$f' has no extension. Cannot determine output format." >&2
-        return 1
-    fi
-    local -r extension="${f##*.}"
-    if [[ -z "$extension" ]]; then
-        red "Error: File '$f' has an empty extension." >&2
-        return 1
-    fi
-    echo "$extension"
-}
-
-# Pixel-count threshold for '--small-only' mode: 2880×1800 (laptop screen) = 5,184,000.
-# We'll define 'small' as a quarter that.
-# Images whose width×height meet or exceed this are considered "big" and cause
-# '--small-only' combines to skip.
-COMBINE_SMALL_ONLY_THRESHOLD=1296000
-
-# Remove a leading '--small-only' token from a named Bash array in place.
-# Usage: _combine_pop_small_only args   # modifies $args, sets COMBINE_SMALL_ONLY_FLAG.
-# COMBINE_SMALL_ONLY_FLAG is set to 1 if the first element was '--small-only', else 0.
-# Flag must be the first argument; '--small-only' appearing later is silently
-# treated as a regular argument (likely triggering a downstream "file not found"
-# or "invalid pattern token" error, which is the correct response to misuse).
-_combine_pop_small_only () {
-    local -r _varname="$1"
-    local -n _arr="$_varname"
-    COMBINE_SMALL_ONLY_FLAG=0
-    if (( ${#_arr[@]} > 0 )) && [[ "${_arr[0]}" == "--small-only" ]]; then
-        COMBINE_SMALL_ONLY_FLAG=1
-        _arr=("${_arr[@]:1}")
-    fi
-}
-
-# Return 0 if every file has width*height < COMBINE_SMALL_ONLY_THRESHOLD, else 1.
-# Returns 2 on read error. Prints an informative skip message when any image is too big.
-_combine_all_small () {
-    local img w h pixels
-    for img in "$@"; do
-        read -r w h < <(identify -ping -format "%w %h" -- "$img" 2>/dev/null)
-        if [[ -z "$w" || -z "$h" ]]; then
-            red "combine: --small-only: failed to read dimensions of '$img'." >&2
-            return 2
-        fi
-        pixels=$((w * h))
-        if (( pixels >= COMBINE_SMALL_ONLY_THRESHOLD )); then
-            yellow "combine: --small-only: '$img' is ${w}×${h} (${pixels}px ≥ ${COMBINE_SMALL_ONLY_THRESHOLD}px); skipping combine."
-            return 1
-        fi
-    done
-    return 0
-}
-
-# Wait for a file to exist, be non-empty, and remain untouched for ~3s.
-# Second argument is a timeout in seconds, unlike the global 'is_downloading' helper.
-_combine_wait_ready () {
-    local -r file="$1"
-    local -ir timeout="${2:-50}"
-    local -ir deadline=$((SECONDS + timeout))
-    local modified elapsed
-
-    while true; do
-        if [[ -s "$file" ]]; then
-            modified=$(stat -c %Y "$file") || return 1
-            elapsed=$(( $(date +%s) - modified ))
-            if (( elapsed >= 3 )); then
-                return 0
-            fi
-        fi
-        if (( SECONDS >= deadline )); then
-            red "combine: timed out waiting for '$file' to finish being written." >&2
-            return 1
-        fi
-        sleep 1
-    done
-}
-
-# Make a black blank tile matching the reference image dimensions.
-_combine_make_blank () {
-    local -r ref="$1"
-    local -r ext="$2"
-    local T w h
-
-    read -r w h < <(identify -ping -format "%w %h" -- "$ref" 2>/dev/null)
-    if [[ -z "$w" || -z "$h" ]]; then
-        red "combine: failed to read dimensions of blank reference '$ref'." >&2
-        return 1
-    fi
-
-    T=$(mktemp "/tmp/XXXXXXX.$ext") || return 1
-    if convert -size "${w}x${h}" xc:black "$T"; then
-        echo "$T"
-    else
-        rm --force -- "$T"
-        return 1
-    fi
-}
-
-# ── Core combiner ──────────────────────────────────────────────────────────
-#
-# combine [PATTERN...] [-- [FILES...]]
-#
-# PATTERN tokens: positive integers (slot numbers), '_' (explicit blank cells), and '-'
-# (row separator). If '--' is absent, all arguments are treated as files and combined
-# horizontally (legacy). If FILES is empty after '--', defaults to all images in cwd.
-# If PATTERN is empty (bare 'combine -- ...'), combines all files horizontally.
-combine () {
-    local -a pattern=() files=() rows=()
-    local seen_sep=false
-    local arg i token current_row="" max_slot=0 last_token_was_row_break=false
-    local -a slot_seen=()
-    local -a _args=("$@")
-
-    # ── extract flag: '--small-only' must be the first argument if present ──
-    _combine_pop_small_only _args
-
-    # ── parse: split on '--' ──
-    for arg in "${_args[@]}"; do
-        if [[ "$arg" == "--" ]]; then
-            seen_sep=true
-            continue
-        fi
-        if $seen_sep; then
-            files+=("$arg")
-        else
-            pattern+=("$arg")
-        fi
-    done
-
-    # No '--': legacy mode, all args are files, horizontal combine-all.
-    if ! $seen_sep; then
-        files=("${pattern[@]}")
-        pattern=()
-    fi
-
-    # Default files: all images in cwd.
-    if (( ${#files[@]} == 0 )); then
-        get_image_files files
-    fi
-    if (( ${#files[@]} == 0 )); then
-        red "combine: no images found." >&2
-        return 1
-    fi
-    if (( ${#files[@]} == 1 )); then
-        red "combine: ≥2 images required but got 1." >&2
-        return 1
-    fi
-
-    # Default pattern: single row of all files (horizontal combine-all).
-    if (( ${#pattern[@]} == 0 )); then
-        for ((i=1; i<=${#files[@]}; i++)); do
-            pattern+=("$i")
-        done
-    fi
-
-    # ── parse pattern into rows and batch_size ──
-    for token in "${pattern[@]}"; do
-        if [[ "$token" == "-" ]]; then
-            if [[ -z "$current_row" ]]; then
-                red "combine: empty row in pattern." >&2
-                return 1
-            fi
-            rows+=("$current_row")
-            current_row=""
-            last_token_was_row_break=true
-        elif [[ "$token" == "_" ]]; then
-            current_row+="${current_row:+ }_"
-            last_token_was_row_break=false
-        elif [[ "$token" =~ ^[0-9]+$ ]] && (( token >= 1 )); then
-            current_row+="${current_row:+ }$token"
-            (( token > max_slot )) && max_slot=$token
-            slot_seen[token]=1
-            last_token_was_row_break=false
-        else
-            red "combine: invalid pattern token '$token'." >&2
-            return 1
-        fi
-    done
-    if $last_token_was_row_break; then
-        red "combine: pattern cannot end with '-'." >&2
-        return 1
-    fi
-    [[ -n "$current_row" ]] && rows+=("$current_row")
-
-    if (( ${#rows[@]} == 0 )); then
-        red "combine: empty or invalid pattern." >&2
-        return 1
-    fi
-    if (( max_slot == 0 )); then
-        red "combine: pattern references no images; use numeric slots as well as '_' blanks." >&2
-        return 1
-    fi
-    for ((i=1; i<=max_slot; i++)); do
-        if [[ -z "${slot_seen[i]:-}" ]]; then
-            red "combine: sparse slot set; missing slot ${i} between 1 and ${max_slot}. Reordering is fine, but sparse numbering like '1 3' is ambiguous; use '_' for blanks." >&2
-            return 1
-        fi
-    done
-
-    local -ir batch_size=$max_slot
-
-    # ── --small-only: bail cleanly if any input image is ≥ threshold ──
-    if (( COMBINE_SMALL_ONLY_FLAG == 1 )); then
-        _combine_all_small "${files[@]}" || return 0
-    fi
-
-    # ── download guard ──
-    local IMG
-    for IMG in "${files[@]}"; do
-        _combine_wait_ready "$IMG" 50 || return 2
-    done
-
-    # ── process batches ──
-    local offset=0
-    local processed_any=false
-    while (( offset + batch_size <= ${#files[@]} )); do
-        local -a batch=("${files[@]:offset:batch_size}")
-        local ext
-        ext=$(get_ext "${batch[0]}") || return 1
-
-        # Build each row via +append, then stack rows via -append.
-        local -a row_temps=()
-        local ok=true
-        local row row_ref T target
-        for row in "${rows[@]}"; do
-            local -a slots=() row_files=() row_generated=()
-            local slot blank_temp
-
-            read -ra slots <<< "$row"
-            row_ref="${batch[0]}"
-            for slot in "${slots[@]}"; do
-                if [[ "$slot" != "_" ]]; then
-                    row_ref="${batch[$((slot - 1))]}"
-                    break
-                fi
-            done
-
-            for slot in "${slots[@]}"; do
-                if [[ "$slot" == "_" ]]; then
-                    blank_temp=$(_combine_make_blank "$row_ref" "$ext") || {
-                        ok=false
-                        break
-                    }
-                    row_files+=("$blank_temp")
-                    row_generated+=("$blank_temp")
-                else
-                    row_files+=("${batch[$((slot - 1))]}")
-                fi
-            done
-            if ! $ok; then
-                if (( ${#row_generated[@]} > 0 )); then
-                    rm --force -- "${row_generated[@]}"
-                fi
-                break
-            fi
-
-            T=$(mktemp "/tmp/combine-row-XXXXXX.${ext}") || {
-                if (( ${#row_generated[@]} > 0 )); then
-                    rm --force -- "${row_generated[@]}"
-                fi
-                return 1
-            }
-            if (( ${#row_files[@]} == 1 )); then
-                cp -- "${row_files[0]}" "$T" || ok=false
-            else
-                convert -background black -gravity center +append -- "${row_files[@]}" "$T" || ok=false
-            fi
-
-            if (( ${#row_generated[@]} > 0 )); then
-                rm --force -- "${row_generated[@]}"
-            fi
-
-            if $ok; then
-                row_temps+=("$T")
-            else
-                rm --force -- "$T"
-                break
-            fi
-        done
-
-        if ! $ok; then
-            if (( ${#row_temps[@]} > 0 )); then
-                rm --force -- "${row_temps[@]}"
-            fi
-            return 3
-        fi
-
-        target=$(mktemp "/tmp/combine-target-XXXXXX.${ext}") || {
-            if (( ${#row_temps[@]} > 0 )); then
-                rm --force -- "${row_temps[@]}"
-            fi
-            return 1
-        }
-        if (( ${#row_temps[@]} == 1 )); then
-            mv -- "${row_temps[0]}" "$target"
-        else
-            if ! convert -background black -gravity center -append -- "${row_temps[@]}" "$target"; then
-                rm --force -- "$target" "${row_temps[@]}"
-                return 3
-            fi
-            rm --force -- "${row_temps[@]}"
-        fi
-
-        if ! mv -- "$target" "${batch[0]}"; then
-            rm --force -- "$target"
-            return 3
-        fi
-        if (( ${#batch[@]} > 1 )); then
-            rm -- "${batch[@]:1}" || return 3
-        fi
-
-        processed_any=true
-        offset=$((offset + batch_size))
-    done
-
-    # Leftovers
-    local leftover=$(( ${#files[@]} - offset ))
-    if (( leftover > 0 )); then
-        local -a skipped=("${files[@]:offset}")
-        echo "(Skipping ${leftover} leftover image(s): ${skipped[*]})"
-        if ! $processed_any; then
-            return 1
-        fi
-    fi
-}
-
-# ── Wrappers ───────────────────────────────────────────────────────────────
-
-# Build a pattern string dynamically: _combine_all_pattern N "-" → "1 - 2 - ... - N"
-#                                      _combine_all_pattern N ""  → "1 2 ... N"
-_combine_all_pattern () {
-    local -r n="$1"
-    local -r sep="${2:-}"
-    local -i i
-    local pattern=()
-
-    for ((i=1; i<=n; i++)); do
-        pattern+=("$i")
-        if [[ -n "$sep" ]] && (( i < n )); then
-            pattern+=("$sep")
-        fi
-    done
-    echo "${pattern[*]}"
-}
-
-# Reverse file args, then delegate.
-_combine_reversed () {
-    local wrapper="$1"
-    shift
-
-    local -a args=("$@")
-    local -a prefix=()
-    # Preserve a leading '--small-only' at the front of the delegated call,
-    # so reversal only affects the file list and the flag keeps its required
-    # first position.
-    if (( ${#args[@]} > 0 )) && [[ "${args[0]}" == "--small-only" ]]; then
-        prefix=(--small-only)
-        args=("${args[@]:1}")
-    fi
-
-    local reversed=()
-    local -i i
-
-    if (( ${#args[@]} == 0 )); then
-        get_image_files args
-    fi
-    for ((i=${#args[@]}-1; i>=0; i--)); do
-        reversed+=("${args[i]}")
-    done
-    "$wrapper" "${prefix[@]}" "${reversed[@]}"
-}
-
-# Fail loudly when explicitly supplied files cannot fill whole fixed-size batches.
-_combine_require_explicit_multiple () {
-    local -r batch_size="$1"
-    shift
-
-    if (( $# == 0 )); then
-        return 0
-    fi
-    if (( $# < batch_size || $# % batch_size != 0 )); then
-        red "combine: explicit file count $# is not a multiple of ${batch_size}." >&2
-        return 1
-    fi
-}
-
-# combine vertically (all images into one column)
-combinev () {
-    local -a args=("$@")
-    local pat_str
-    local pat=()
-
-    _combine_pop_small_only args
-    if (( ${#args[@]} == 0 )); then
-        get_image_files args
-    fi
-    if (( COMBINE_SMALL_ONLY_FLAG == 1 )); then
-        _combine_all_small "${args[@]}" || return 0
-    fi
-    pat_str=$(_combine_all_pattern "${#args[@]}" "-")
-    read -ra pat <<< "$pat_str"
-    combine "${pat[@]}" -- "${args[@]}"
-}
+#   combine a.jpg b.jpg c.jpg          # 1 horizontal row of all the images (likewise 'combine -- *.jpg')
+#   combine 1 2 - 3 _ -- *.jpg         # pattern: every 3 images as a 2×2 grid with a blank lower-right
+#   combine 4 1 - 3 2 -- *.jpg         # pattern: 2×2 grids, permuted within each batch of 4
+#   combine --small-only *.jpg
+_combine () { /usr/bin/python3 -I -B "$HOME/wiki/static/build/combine.py" "$@"; }
+combine ()       { _combine dsl "$@"; }
+combiner ()      { _combine dsl --reverse "$@"; }   # horizontal, file order reversed
+combinev ()      { _combine v "$@"; }               # 1 vertical column of all the images
+combinevr ()     { _combine v --reverse "$@"; }
+combine2 ()      { _combine 2 "$@"; }               # horizontal pairs
+combinev2 ()     { _combine v2 "$@"; }              # vertical pairs
+combinev2r ()    { _combine v2 --reverse "$@"; }
+combineSquare () { _combine square "$@"; }          # 2×2 grids
+combinev4 ()     { _combine v4 "$@"; }              # per 4 images: a column if all are wide, otherwise a 2×2 grid
+# Destructive crops, used in feh: turn a 2×2 grid image back into 1 column of its 4 tiles;
+# '-last' also deletes the 4th tile, assuming a 3-image grid whose last cell is blank.
+combine-unstack ()      { _combine unstack "$@"; }
+combine-unstack-last () { _combine unstack-last "$@"; }
 alias cv="combinev"
-
-# combine horizontally, reversed
-combiner () { _combine_reversed combine "$@"; }
 alias cbr="combiner" # we can't use 'cr' because that collides with 'crossref'
-
-# combine vertically, reversed
-combinevr () { _combine_reversed combinev "$@"; }
 alias cvr="combinevr"
-
-# combine horizontally in pairs
-combine2 () {
-    local -a args=("$@")
-    _combine_pop_small_only args
-    _combine_require_explicit_multiple 2 "${args[@]}" || return 1
-    if (( COMBINE_SMALL_ONLY_FLAG == 1 )); then
-        if (( ${#args[@]} == 0 )); then get_image_files args; fi
-        _combine_all_small "${args[@]}" || return 0
-    fi
-    combine 1 2 -- "${args[@]}"
-}
 alias c2="combine2"
-
-# combine vertically in pairs
-combinev2 () {
-    local -a args=("$@")
-    _combine_pop_small_only args
-    _combine_require_explicit_multiple 2 "${args[@]}" || return 1
-    if (( COMBINE_SMALL_ONLY_FLAG == 1 )); then
-        if (( ${#args[@]} == 0 )); then get_image_files args; fi
-        _combine_all_small "${args[@]}" || return 0
-    fi
-    combine 1 - 2 -- "${args[@]}"
-}
 alias cv2="combinev2"
-
-# combine vertically in pairs, reversed
-combinev2r () { _combine_reversed combinev2 "$@"; }
 alias cv2r="combinev2r"
-
-# 2×2 grid, batched
-combineSquare () {
-    local -a args=("$@")
-    _combine_pop_small_only args
-    _combine_require_explicit_multiple 4 "${args[@]}" || return 1
-    if (( COMBINE_SMALL_ONLY_FLAG == 1 )); then
-        if (( ${#args[@]} == 0 )); then get_image_files args; fi
-        _combine_all_small "${args[@]}" || return 0
-    fi
-    combine 1 2 - 3 4 -- "${args[@]}"
-}
-
-# True if every image in the batch is wider than tall.
-_combine_batch_is_wide () {
-    local img w h
-    for img in "$@"; do
-        _combine_wait_ready "$img" 50 || return 2
-        read -r w h < <(identify -ping -format "%w %h" -- "$img" 2>/dev/null)
-        if [[ -z "$w" || -z "$h" ]]; then
-            red "combinev4: failed to read dimensions of '$img'." >&2
-            return 2
-        fi
-        if (( w <= h )); then
-            return 1
-        fi
-    done
-    return 0
-}
-
-_combinev4_next_chunk_size () {
-    local -r remaining="$1"
-    case "$remaining" in
-        2|3|4)
-            echo "$remaining"
-            ;;
-        *)
-            if (( remaining - 4 == 1 )); then
-                echo 3
-            else
-                echo 4
-            fi
-            ;;
-    esac
-}
-
-_combinev4_run_batch () {
-    local -r batch=("$@")
-    local pattern=()
-
-    case ${#batch[@]} in
-        2)
-            pattern=(1 - 2)
-            ;;
-        3)
-            if _combine_batch_is_wide "${batch[@]}"; then
-                pattern=(1 - 2 - 3)
-            else
-                pattern=(1 2 - 3 _)
-            fi
-            ;;
-        4)
-            if _combine_batch_is_wide "${batch[@]}"; then
-                pattern=(1 - 2 - 3 - 4)
-            else
-                pattern=(1 2 - 3 4)
-            fi
-            ;;
-        *)
-            red "combinev4: expected 2-4 images in a batch, got ${#batch[@]}." >&2
-            return 1
-            ;;
-    esac
-
-    combine "${pattern[@]}" -- "${batch[@]}"
-}
-
-# Smart 2×2 or 1×4 based on aspect ratio, decided per batch.
-combinev4 () {
-    local -a args=("$@")
-    local offset=0 remaining chunk_size
-    local batch=()
-
-    _combine_pop_small_only args
-
-    if (( ${#args[@]} == 0 )); then
-        get_image_files args
-    fi
-    if (( ${#args[@]} < 2 )); then
-        red "combinev4: ≥2 images required but got ${#args[@]}." >&2
-        return 1
-    fi
-
-    if (( COMBINE_SMALL_ONLY_FLAG == 1 )); then
-        _combine_all_small "${args[@]}" || return 0
-    fi
-
-    while (( offset < ${#args[@]} )); do
-        remaining=$(( ${#args[@]} - offset ))
-        chunk_size=$(_combinev4_next_chunk_size "$remaining")
-        batch=("${args[@]:offset:chunk_size}")
-        _combinev4_run_batch "${batch[@]}" || return $?
-        offset=$((offset + chunk_size))
-    done
-}
 alias cv4="combinev4"
-
-# ── Unstacking (destructive crops, not compositions) ───────────────────────
-# used in feh:
-# rotate a 2×2=4 images → 1×4
-combine-unstack () {
-    local IMG FILE
-    local -a args=("$@")
-    if (( ${#args[@]} == 0 )); then get_image_files args; fi
-    for IMG in "${args[@]}"; do _combine_wait_ready "$IMG" 50 || return 2; done
-    for FILE in "${args[@]}"; do mogrify -crop 50%x50% +repage -append -- "$FILE"; done
-}
-# rotate, and delete the last square, under the assumption that it is a 4-square with a blank black final square:
-combine-unstack-last () {
-    local IMG FILE
-    local -a args=("$@")
-    if (( ${#args[@]} == 0 )); then get_image_files args; fi
-    for IMG in "${args[@]}"; do _combine_wait_ready "$IMG" 50 || return 2; done
-    for FILE in "${args[@]}"; do mogrify -crop 50%x50% +repage -delete 3 -append -- "$FILE"; done
-}
 
 # convert an animated GIF to MP4; MP4s are preferred on Gwern.net for efficiency and controllability.
 # Uses H.264 with web-optimized settings (faststart, yuv420p, CRF 23).
@@ -1293,79 +664,8 @@ export -f gifToMp4
 # The moov atom is the MP4 "table of contents"; when it follows mdat (the actual media data),
 # browsers must download the entire file before playback can begin.
 # Usage: mp4-check-faststart [file.mp4 ...] (defaults to all .mp4 files in current directory)
-mp4-check-faststart () {
-    local -a args=("$@")
-    if [[ ${#args[@]} -eq 0 ]]; then
-        mapfile -t args < <(find . -maxdepth 1 -type f -iname "*.mp4" | sort --version-sort)
-        if [[ ${#args[@]} -eq 0 ]]; then
-            red "Error: No .mp4 files found in current directory" >&2
-            return 1
-        fi
-    fi
-
-    local slow=0 fast=0 total=${#args[@]}
-    local file
-    for file in "${args[@]}"; do
-        if [[ ! -f "$file" ]]; then
-            red "Error: File not found: $file" >&2
-            continue
-        fi
-
-        # Extract top-level atom order via ffprobe; look for whether moov appears before mdat.
-        # The -show_entries format_tags trick doesn't help here; instead we use -show_format
-        # and check the actual byte-level atom layout with a simple python one-liner:
-        local atom_order
-        atom_order=$(python3 -c "
-import struct, sys
-with open(sys.argv[1], 'rb') as f:
-    atoms = []
-    while True:
-        hdr = f.read(8)
-        if len(hdr) < 8:
-            break
-        size, name = struct.unpack('>I4s', hdr)
-        name = name.decode('ascii', errors='replace')
-        atoms.append(name)
-        if name in ('moov', 'mdat'):
-            pass  # keep scanning for both
-        if size == 1:  # 64-bit extended size
-            ext = f.read(8)
-            if len(ext) < 8:
-                break
-            size = struct.unpack('>Q', ext)[0]
-            f.seek(size - 16, 1)
-        elif size == 0:  # atom extends to EOF
-            break
-        else:
-            f.seek(size - 8, 1)
-    # Report: did moov come before mdat?
-    moov_idx = next((i for i, a in enumerate(atoms) if a == 'moov'), None)
-    mdat_idx = next((i for i, a in enumerate(atoms) if a == 'mdat'), None)
-    if moov_idx is not None and mdat_idx is not None:
-        print('fast' if moov_idx < mdat_idx else 'slow')
-    elif moov_idx is None:
-        print('error:no-moov')
-    else:
-        print('fast')  # no mdat is unusual but moov-first is fine
-" "$file" 2>/dev/null)
-
-        case "$atom_order" in
-            slow)
-                echo "$file"
-                ((slow++))
-                ;;
-            fast)
-                ((fast++))
-                ;;
-            *)
-                yellow "Warning: Could not determine atom order for: $file" >&2
-                ;;
-        esac
-    done
-
-    echo "---" >&2
-    echo "$total checked: $slow slow (moov after mdat), $fast already fast" >&2
-}
+# (Slow files are printed on stdout, warnings & a summary on stderr; implemented in 'mp4_check_faststart.py'.)
+mp4-check-faststart () { /usr/bin/python3 -I -B "$HOME/wiki/static/build/mp4_check_faststart.py" "$@"; }
 export -f mp4-check-faststart
 
 # mp4-fix-faststart: losslessly remux MP4s to move the moov atom before mdat.
@@ -1383,39 +683,10 @@ export -f mp4-fix-faststart
 
 # check a PNG to see if it can be turned into a JPG with minimal quality loss (according to the ImageMagick PSNR perceptual loss); for PNGs that should be JPGs (eg. photos are surprisingly often saved as PNGs), often the JPG will be a third the size or less, which (particularly for large images like sample-grids) makes for more pleasant web browsing.
 # (This does not rename or convert as it is still experimental and automatically renaming gwern.net files is dangerous due to the need for global search-and-replace & defining nginx redirects.)
-png2JPGQualityCheck () {
-    local ARGS ARG QUALITY_THRESHOLD SIZE_REDUCTION_THRESHOLD TMP_DIR JPG PNG_SIZE JPG_SIZE SIZE_REDUCTION PSNR
-    for ARGS in "$@"; do
-        ARG=$(path2File "$ARGS")
-        QUALITY_THRESHOLD=31 # decibels
-        SIZE_REDUCTION_THRESHOLD=30 # %
-        TMP_DIR="${TMPDIR:-/tmp}" # Use TMPDIR if set, otherwise default to /tmp
-        # JPG_BASENAME="$(basename "${ARG%.png}.jpg")"
-        JPG="$(mktemp "$TMP_DIR/XXXXXX.jpg")"
-
-        # Convert PNG to JPG at 15% quality (to ensure any artifacts show up clearly):
-        convert "$ARG" -quality 15% "$JPG"
-
-        # Calculate file sizes
-        PNG_SIZE=$(stat -c%s "$ARG")
-        JPG_SIZE=$(stat -c%s "$JPG")
-
-        # Calculate size reduction in percentage
-        SIZE_REDUCTION=$(echo "scale=2; (1 - $JPG_SIZE / $PNG_SIZE) * 100" | bc)
-
-        # Calculate PSNR
-        PSNR=$(compare -metric PSNR "$ARG" "$JPG" null: 2>&1 | cut --delimiter=' ' --fields=1)
-
-        # Check both PSNR quality and size reduction
-        if (( $(echo "$PSNR > $QUALITY_THRESHOLD" | bc -l) )) && (( $(echo "$SIZE_REDUCTION >= $SIZE_REDUCTION_THRESHOLD" | bc -l) )); then
-            echo "$ARG"
-        fi
-
-        # Clean up: Remove the temporary JPG file
-        rm -- "$JPG"
-    done
-}
-export -f png2JPGQualityCheck
+# Prints the PNGs which qualify (opaque, 1 frame, ≥30% smaller & PSNR >31dB at quality 15); implemented in 'gwmv.py', as is the conversion itself (`gwmv foo.png`).
+_gwmv () { /usr/bin/python3 -I -B "$HOME/wiki/static/build/gwmv.py" "$@"; }
+png2JPGQualityCheck () { _gwmv png-check "$@"; }
+export -f _gwmv png2JPGQualityCheck
 
 # crossref: defined in ~/wiki/static/build/crossref
 cr () { crossref "$@" & }
@@ -1691,130 +962,11 @@ gwhttp () {
 }
 export -f gwhttp
 
-# Keep one input path per argument through normalization, even with spaces,
-# apostrophes or glob characters. Return a site path beginning with a slash.
-_gwmv_path () {
-    local path=${1#https://gwern.net}
-    path=${path//[  ⁠]/}
-    [[ -n $path ]] || return 1
-    path=$(realpath --relative-to="$HOME/wiki" -- "${path#/}") || return 1
-    [[ $path != . && $path != .. && $path != ../* ]] || return 1
-    printf '/%s\n' "$path"
-}
-
-## Move a file and sync it and update all callers:
-## TODO: handle pages/essays, not just files? see </static/build/rename.hs> for a sketch.
-gwmv () {
-    # Keep the working variables out of the caller's shell: this file is sourced into interactive shells & scripts, where a
-    # global `OLD`/`NEW`/`TMP` would overwrite (or be overwritten by) the caller's own. (Background jobs started below inherit them.)
-    local OLD NEW NEW_DIR OLD_FILE TMP
-    # TODO: Markdown pages (`.md`), whether essays or transcripts under /doc/, are only half-handled.
-    # We move `foo.md` & redirect `/…/foo.md`, but readers & links use the extensionless URL `/…/foo`, which is left
-    # broken (404) & unrewritten. Doing it naively, `gwsed /doc/a/foo /doc/b/foo` (ie. a blind `stringReplace`), is wrong:
-    #  - prefixes: `/doc/a/foo` is a substring of `/doc/a/foo-2`, `/doc/a/foo.pdf`, `/doc/a/foobar.jpg`, `/doc/a/foo/` (a
-    #    same-named directory/tag) etc., which would be silently corrupted; the match must end at a URL boundary
-    #    (`"`, `)`, `]`, `#`, `?`, whitespace, `'`, `>`, end of line), & must keep any `#anchor` suffix;
-    #  - other spellings: the full `https://gwern.net/doc/a/foo`, the URL-encoded `%2Fdoc%2Fa%2Ffoo` in caches &
-    #    `metadata/annotation/` filenames (whose annotations should be moved or regenerated, not just deleted), and GTX keys;
-    #  - redirects: the `move.conf` entry needs `"~^/doc/a/foo(?:[?#].*)?$"`, not `"~^/doc/a/foo.*$"` as used for files,
-    #    because `.*` would also capture `/doc/a/foo-2`; and existing redirects whose *target* is `/doc/a/foo` or
-    #    `/doc/a/foo#id` must be retargeted too (the current target rewrite matches only the exact `"/old";` string);
-    #  - the page's own relative links & `index.md` tag listings may change meaning in its new directory.
-    # (Hit when moving the Eva transcripts in 2026-12; fixed by hand with a boundary-anchored Perl regex.)
-
-    # shortcut: if there's only 1 PNG argument & it's a known wiki file (ie. version-controlled in git), then that means we are converting it to JPG using `png2JPGQualityCheck`, and can skip manually setting the second argument to the `.jpg` extension.
-    # (The converse currently never happens & so is unsupported.)
-if (( $# == 1 )) && [[ $1 =~ \.png$ && $(cd ~/wiki/ && git ls-files --error-unmatch ./"$1" 2>/dev/null) ]];
-   then gwmv "$1" "${1%.png}.jpg"
-else
-    if (( $# != 2 )); then
-        (IFS=' '; red "Need two arguments: OLD file and NEW file! Only got: $*") >&2
-        return 2
-    else
-
-        set -x
-        if [[ $PWD != "$HOME/wiki/"* ]]; then cd ~/wiki/ || return 1; fi
-        OLD=$(_gwmv_path "$1") || { set +x; return 8; }
-        NEW=$(_gwmv_path "$2") || { set +x; return 8; }
-        # Check if the parent directory of the NEW path exists
-        NEW_DIR=$(dirname "$HOME/wiki$NEW")
-        if [ ! -d "$NEW_DIR" ]; then
-            red "Target directory $NEW_DIR does not exist. Operation aborted." >&2
-            return 7
-        fi
-
-        if [ -d "$HOME/wiki$OLD" ] || [ -d "${OLD:1}" ]; then
-            red "The first argument ($1 $OLD) is a directory. Please use 'gwmvdir' to rename entire directories." >&2
-            return 3
-        elif [ ! -f "$HOME/wiki$OLD" ] && [ ! -f "${OLD:1}" ]; then
-            red "File $OLD not found in current directory or ~/wiki" >&2
-            return 4
-        fi
-
-        # strip any slash prefix like '/doc/psychology/2021-foo.pdf' → 'doc/psychology/2021-foo.pdf' to turn it into a local relative link
-
-        # eg "gwMv 'doc/psychology/2021-foo.pdf' 'doc/psychology/writing'" as a shortcut for "gwmv 'doc/psychology/2021-foo.pdf' 'doc/psychology/writing/2021-foo.pdf'"
-        if [[ -d $HOME/wiki$NEW ]]; then NEW="${NEW%/}/${OLD##*/}"; fi
-
-        cd ~/wiki/
-        if [[ -a ~/wiki$NEW ]]; then
-            red "Moved-to target file $NEW exists! Will not move $OLD and overwrite it. If you deliberately want to overwrite $NEW, then explicitly delete it first." >&2
-            return 5
-        fi
-
-        # Catch earlier background failures before moving the file.
-        gwsed --wait || { set +x; return 1; }
-
-        # Check if OLD is a PNG and NEW is a JPG for conversion
-        if [[ "$OLD" =~ \.png$ && "$NEW" =~ \.jpg$ ]]; then
-            # preserve the git history by stashing the converted JPG, doing a `git mv` to tell git about the file renaming, and then overwriting the 'JPG' (actually the original PNG) with an actual JPG
-            TMP="$(mktemp /tmp/XXXXX.jpg)"
-            convert "$HOME/wiki$OLD" "$TMP"
-            compressJPG "$TMP"
-            git mv "$HOME/wiki$OLD" "$HOME/wiki${NEW%.jpg}.jpg"
-            mv -- "$TMP" "$HOME/wiki${NEW%.jpg}.jpg"
-        elif [[ -a ~/wiki$OLD ]]; then
-            touch ~/wiki"$NEW" && rm ~/wiki"$NEW" && git mv ~/wiki"$OLD" ~/wiki"$NEW" || return 3
-        else
-            red "File does not exist? $OLD (to be moved to $NEW)" >&2 && return 1;
-        fi
-
-        rsync --mkpath --chmod='a+r' --quiet -- ~/wiki"$NEW" gwern@176.9.41.242:"/home/gwern/gwern.net$NEW" > /dev/null || red "gwmv: rsync failed?" >&2 &
-        # Finish the annotation edits before deleting obsolete fragments below.
-        GWSED_SYNC=1 gwsed "$OLD" "$NEW" || { set +x; return 1; }
-        # there are likely many Nginx redirects pointing from an inbound path to the old original URL as as a target.
-        # These look like a single line like '"~^/inbound$" "/old";'
-        # Update the target (tricky!):
-        stringReplace '"'"$OLD"'";' '"'"$NEW"'";' ~/wiki/static/nginx/redirect/*.conf;
-        echo '"~^'"$OLD"'.*$" "'"$NEW"'";' | tee --append ~/wiki/static/nginx/redirect/move.conf # 3. add a redirected old to nginx
-        # 4. delete outdated annotations:
-        OLD_FILE=$(basename "$OLD"); rm --force -- "$HOME/wiki/metadata/annotation/"*"$OLD_FILE"* # NOTE: the glob must be outside the quotes to expand
-        wait
-
-    set +x
-    fi
-fi
-}
-
-## Move a directory:
-gwmvdir () {
-    local OLD NEW FILE
-    (( $# == 2 )) || return 2
-    cd ~/wiki/ || return 1
-    OLD=$(_gwmv_path "$1") || return 1
-    NEW=$(_gwmv_path "$2") || return 1
-    [[ -d .$OLD && $NEW != "$OLD" && $NEW != "$OLD/"* ]] || return 1
-    OLD=${OLD#/}
-    NEW=${NEW#/}
-    mkdir -p -- "$NEW" || return 1
-    for FILE in "$OLD"/*; do
-        [[ -f $FILE && ${FILE##*/} != index.md ]] || continue
-        echo "$FILE"
-        gwmv "$FILE" "$NEW/${FILE##*/}" || return 1
-    done
-    rm -- "$OLD/index.md" || true
-    rmdir "$OLD"
-}
+## Move a file (or with 'gwmvdir', every file of a directory), sync it, and update all callers: the references site-wide, the nginx redirects & the annotations.
+## Arguments are paths or Gwern.net URLs; copy-pasted invisible characters (thin space, hair space, word joiner: '  ⁠') are ignored.
+## 'gwmv doc/foo.png' converts a PNG to JPG. Implemented as a transaction in 'gwmv.py', whose header documents the steps, exit codes & TODOs (eg. Markdown pages).
+gwmv ()    { _gwmv mv "$@"; }
+gwmvdir () { _gwmv dir "$@"; }
 
 ## 'Move' or tag an annotation:
 # Limit the parallel path to literal basenames. find handles its own glob
@@ -2020,7 +1172,7 @@ mvuri () {
     # URL case: argument begins with 'http'/'https', which means we are doing a manual insertion of a particular URL into the local-archive as a whole, rather than overwriting an existing snapshot, so we need to update the database once we've injected the new one:
     if [[ "$1" =~ ^https?:// ]]; then
         local TARGET_PATH NEW
-        TARGET_PATH=$(cd "$HOME/wiki" && linkArchive.sh --dry-run "$1") || return 1
+        TARGET_PATH=$(cd "$HOME/wiki" && linkArchive.py --dry-run "$1") || return 1
         [[ $TARGET_PATH == doc/www/*/*.html ]] || { red "Invalid or existing archive path: $TARGET_PATH" >&2; return 2; }
 
         if [[ -e "$HOME/wiki/$TARGET_PATH" || -L "$HOME/wiki/$TARGET_PATH" ]]; then
@@ -2046,7 +1198,7 @@ mvuri () {
     fi
 
   local -r ENCODED_PATH="$1"
-  local DECODED_PATH="${ENCODED_PATH//\%/\\x}"
+  local DECODED_PATH; DECODED_PATH=$(printf '%b' "${ENCODED_PATH//\%/\\x}") # '%20' → '\x20' → ' '
   DECODED_PATH="${DECODED_PATH#file://}"
   DECODED_PATH="${DECODED_PATH%%#*}" # ignore anchors like `foo.html#id` by stripping them
 
@@ -2108,7 +1260,7 @@ sort_by_lastmodified () {
         git_files=$(git ls-files --exclude-standard)
         if [ -n "$git_files" ]; then
             # Find the most recently modified file among git-tracked files
-            latest_file=$(git ls-files --exclude-standard -z | xargs -0 stat --format='%m %N' 2>/dev/null | sort --reverse --numeric | head --lines=1)
+            latest_file=$(git ls-files --exclude-standard -z | xargs -0 stat --format='%Y %N' 2>/dev/null | sort --reverse --numeric | head --lines=1)
         else
             # If no git-tracked files, find the most recently modified untracked file
             latest_file=$(find . -type f -not -path './.git/*' -printf '%T@ %p\n' 2>/dev/null | sort --reverse --numeric | head --lines=1)
@@ -2143,9 +1295,11 @@ lorem_download () {
     local -r output_file="${SNAPSHOT_DIR}/${page}"
     local temp_file; temp_file=$(mktemp)
     # we version the infrastructure files with a 10-digit seconds-level Unix timestamp to bust caches, and those will change every time those are modified, eg. to add a link-icon, and trigger spurious changes. So we used sed to remove those from both downloaded snapshots & downloaded live pages.
-    curl --silent "${SITE_URL}/${page}" |
+    # `--fail`: an HTTP error yields no output (not an error page saved as the snapshot), & an empty download replaces nothing.
+    curl --silent --fail "${SITE_URL}/${page}" |
         sed 's/\.\(css\|js\|svg\)?v=[0-9]\{10\}/.\1/g' >> "$temp_file"
-    mv -- "$temp_file" "${output_file}"
+    if [[ -s "$temp_file" ]]; then chmod a+r "$temp_file"; mv -- "$temp_file" "${output_file}"
+    else rm --force -- "$temp_file"; red "lorem_download: could not download ${SITE_URL}/${page}" >&2; return 1; fi
 }
 
 compare_page () {

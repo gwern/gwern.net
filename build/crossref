@@ -67,7 +67,9 @@ if [ "${*##*.}" = "pdf" ]; then
         AUTHOR_TMP="$(clean_maker 1)"
         CREATOR_TMP="$(clean_maker 2)"
         AUTHOR=""
-        if [[ "$CREATOR_TMP" =~ $AUTHOR_TMP.* ]]; then AUTHOR="$CREATOR_TMP"; else AUTHOR="$AUTHOR_TMP"; fi
+        # (A literal substring test, & only for a non-empty Author: as a regex, an empty Author matched everything—printing the
+        # producing software as the author—and a name with '.' or '(' was a pattern, not a name.)
+        if [[ -n "$AUTHOR_TMP" && "$CREATOR_TMP" == *"$AUTHOR_TMP"* ]]; then AUTHOR="$CREATOR_TMP"; else AUTHOR="$AUTHOR_TMP"; fi
         echo "$AUTHOR"
 
         # print out original published & date annotation created:
@@ -76,7 +78,7 @@ if [ "${*##*.}" = "pdf" ]; then
         echo "$DATE"
         date '+%F' # date-created—which is today/now
 
-        DOI=$(printf '%s\n' "${tags[4]}" | tr -d '\n' | tr '–—­' '-' | \
+        DOI=$(printf '%s\n' "${tags[4]}" | tr -d '\n' | perl -CSD -pe 's/[\x{2013}\x{2014}\x{00AD}]/-/g' | \
                   sed -e 's/^doi://' -e 's/https\:\/\/doi\.org\///' -e 's/https\:\/\/dx\.doi\.org\///')
         if [[ -z "$DOI" ]]; then echo; else echo "[(\"doi\",\"$DOI\")]"; fi
 
