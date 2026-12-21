@@ -9,10 +9,24 @@ import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 
 import Config.XOfTheDay (minAnnotationAbstractLength)
-import XOfTheDay (selectSnippet, Selection(..), readTTDB, generateSnippetAndWriteTTDB, generateAnnotationOfTheDay, readAnnotDayDB)
+import XOfTheDay (siteCounts, rankSites, SiteCounts(..), SiteMeasure(..), TargetCount(..), CallerCount(..), selectSnippet, Selection(..), readTTDB, generateSnippetAndWriteTTDB, generateAnnotationOfTheDay, readAnnotDayDB)
 
 main :: IO ()
 main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do
+  let link p cs = (p,[(p,cs)])
+      graph = M.fromList [link "https://example.org/a" ["/a#x","/a#y","/b","/c"],
+                          link "https://example.com/a" ["/a#x","/a#y"],
+                          link "https://example.com/b" ["/a","/a#x"],
+                          link "https://example.com/c" ["/a"],
+                          link "https://example.net/a" ["/file.pdf#one","/file.pdf#two"],
+                          link "http://known.org/a" ["/a"],link "https://abcnews.go.com/a" ["/a"]]
+      counts = siteCounts [("https://known.org/a","",True)] graph
+  unless (counts == M.fromList [("example.org",SiteCounts (TargetCount 1) (CallerCount 3)),
+                                 ("example.com",SiteCounts (TargetCount 3) (CallerCount 1)),
+                                 ("example.net",SiteCounts (TargetCount 1) (CallerCount 2))] &&
+          rankSites TargetGroups counts == [(3,"example.com")] &&
+          rankSites CitingPages counts == [(3,"example.org")]) $
+    fail ("incorrect site evidence or exclusions: " ++ show counts)
   let db = dir </> "history.hs"
       snippet = dir </> "today.html"
       item n = ("", "Someone", "", "", [], [], T.replicate (fromIntegral minAnnotationAbstractLength + n) "a")

@@ -21,18 +21,20 @@ module XOfTheDay where
 -- This module supports 2 more 'X of the day' features, with analogous functionality: 'annotation of the day', which goes through the annotated links by length; and 'site of the day', which is similar to a 'quote' but just is a single hyperlink to a website.
 
 import Control.Monad (when)
-import qualified Data.Set as S (fromList, member, notMember)
+import Numeric.Natural (Natural)
+import Count (naturalLimit)
+import qualified Data.Set as S (fromList, member, notMember, size, union)
 import System.Directory (doesFileExist)
 import Text.Show.Pretty (ppShow)
 import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, unpack, Text)
-import qualified Data.Map.Strict as M (toList, map, fromListWith)
+import qualified Data.Map.Strict as M (Map, toList, map, fromListWith)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import Data.List (sortOn, sort)
 import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nullMeta, Block(Div,Para))
 
 import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract)
 import Typography (typesetHtmlField)
-import LinkBacklink (readBacklinksDB)
+import LinkBacklink (Backlinks, callerPage, readBacklinksDB)
 import Utils (host, anyInfixT, safeHtmlWriterOptions)
 import LinkArchive (readArchiveMetadata, localizeLink, ArchiveMetadata)
 import LinkIcon (linkIcon)
@@ -152,19 +154,36 @@ generateAnnotationOfTheDay md dbpath annotpath formatter = do
 -----------
 --- site-of-the-day prioritizing
 
--- to find URLs worth considering for sotd use, , pass through a list of URLs (perhaps extracted
--- from the backlinks database) and return domains with at least `siteLinkMin` matches.
---
--- The original raw results are particularly useful when piped into <https://gwern.net/haskell/lcp.hs> to
--- get suggested prefixes/domains, or one can just look at the domains by `host`:
+-- Keep the historical target-group score as the default. Citing pages
+-- must be deduplicated across *all* targets on a host before counting.
+data SiteMeasure = TargetGroups | CitingPages deriving (Eq, Show)
+newtype TargetCount = TargetCount Natural deriving (Eq, Show)
+newtype CallerCount = CallerCount Natural deriving (Eq, Show)
+data SiteCounts = SiteCounts TargetCount CallerCount deriving (Eq, Show)
+
+siteCounts :: TTDB -> Backlinks -> M.Map T.Text SiteCounts
+siteCounts history db = M.map counts $ M.fromListWith combine
+  [(domain, (fromIntegral (length groups), S.fromList (map callerPage $ concatMap snd groups)))
+  | (url,groups) <- M.toList db, "." `T.isInfixOf` url, let domain = host url
+  , not (T.null domain), domain `notElem` C.siteBlackList, not (anyInfixT (https url) known)]
+  where
+    https = T.replace "http://" "https://"
+    known = [https u | (u,_,_) <- history]
+    combine (n,xs) (m,ys) = (n+m,S.union xs ys)
+    counts (n,xs) = SiteCounts (TargetCount n) (CallerCount (fromIntegral $ S.size xs))
+
+rankSites :: SiteMeasure -> M.Map T.Text SiteCounts -> [(Natural,T.Text)]
+rankSites measure counts = reverse $ sort
+  [(score,domain) | (domain,SiteCounts (TargetCount targets) (CallerCount callers)) <- M.toList counts
+                  , let score = case measure of TargetGroups -> targets; CitingPages -> callers
+                  , score >= C.siteLinkMin]
+
+-- GHCi preview of both rankings on one snapshot, without changing the
+-- recommendations in sync.sh or updating the site history.
+sitePreview :: Natural -> IO ([(Natural,T.Text)], [(Natural,T.Text)])
+sitePreview n = do
+  counts <- siteCounts <$> readTTDB C.siteDBPath <*> readBacklinksDB
+  pure (take (naturalLimit n) (rankSites TargetGroups counts), take (naturalLimit n) (rankSites CitingPages counts))
+
 sitePrioritize :: IO [T.Text]
-sitePrioritize = do sotdb <- readTTDB C.siteDBPath
-                    let https = T.replace "http://" "https://" -- ignore the scheme, or old HTTP links to a listed site will recommend it again
-                    let sotdbl = map (\(u,_,_) -> https u) sotdb
-                    b <- LinkBacklink.readBacklinksDB
-                    let b' = M.toList $ M.map (fromIntegral . length) b
-                    let b'' = map (\(y,z) -> (host y,z)) $ filter (\(url,_) ->  host url `notElem` C.siteBlackList &&
-                                                                                not (anyInfixT (https url) sotdbl) &&
-                                                                                ("." `T.isInfixOf` url)) b'
-                    let b''' =  M.fromListWith (+) b''
-                    return $ map snd $ reverse $ sort $ filter (\(e,f) -> e >= C.siteLinkMin && f /="") $ map (\(c,d) -> (d,c)) $ M.toList b'''
+sitePrioritize = map snd . rankSites TargetGroups <$> (siteCounts <$> readTTDB C.siteDBPath <*> readBacklinksDB)

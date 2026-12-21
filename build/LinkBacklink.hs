@@ -16,7 +16,7 @@ Because every used link necessarily has a backlink (the document in which it is 
 is also a convenient way to get a list of all URLs. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys,
+module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, mergeBacklinkRows, readBacklinksDB, writeBacklinksDB, getForwardLinks, forwardCallerKeys, callerPage,
                     BacklinkGraph, graphRows, fromBacklinkEdges, backlinkProblem, invalidBase,
                     FragmentKind(..), Fragment, fragmentMayBeTruncated, fragmentFile, fragmentHref, fragmentFiles, fragmentFor,
                     getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
@@ -233,9 +233,12 @@ getForwardLinks bdb p = M.keys $ M.filter (any (any matches . snd)) bdb
 -- Citing an explicit location on an essay also counts as a citation from the
 -- essay. External/file fragments can be separate annotations in the database.
 forwardCallerKeys :: T.Text -> [T.Text]
-forwardCallerKeys caller =
+forwardCallerKeys caller = caller : [base | let base = callerPage caller, base /= caller]
+
+callerPage :: T.Text -> T.Text
+callerPage caller =
   let base = T.takeWhile (/= '#') caller
-  in if base /= caller && isPagePath base then [caller, base] else [caller]
+  in if base /= caller && isPagePath base then base else caller
 
 -- look for candidates to refactor into standalone pages, by reading the backlinks database to get internal frequency use, and ranking.
 suggestAnchorsToSplitOut :: IO [(Natural,T.Text)]
