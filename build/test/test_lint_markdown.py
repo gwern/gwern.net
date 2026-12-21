@@ -92,10 +92,8 @@ class MarkdownLint(unittest.TestCase):
         self.assertIn("missing.md", result.stderr)
         self.assertIn("next.md: use a stable ID", result.stdout)
 
-    @patch.dict(os.environ, {"BASH_FUNC_cloudflare-expire%%": "() { return 97; }",
-                             "BASH_ENV": "./startup.sh"})
     def test_newsletter(self):
-        self.write("startup.sh", "cloudflare-expire () { return 98; }\\n")
+        self.write("startup.sh", "cloudflare-expire () { return 98; }\n")
         # A missing stub must fail locally, even if the real tool is installed.
         self.path = str(self.root)
         for tool in ["bash", "grep", "xargs", "mktemp"]:
@@ -106,7 +104,9 @@ class MarkdownLint(unittest.TestCase):
         page = "wiki/newsletter/2026/12.md"
         cmd = ["bash", BUILD / "newsletter-lint", "2026/12"]
         self.write(page, "[paper](https://arxiv.org/pdf/2101.12345)")
-        result = self.command(*cmd)
+        # Exercise the two override mechanisms independently.
+        with patch.dict(os.environ, {"BASH_FUNC_cloudflare-expire%%": "() { return 97; }"}):
+            result = self.command(*cmd)
         self.assertIn("prefer the preprint landing page", result.stdout)
         self.assertNotIn("Local link", result.stdout)
         calls = (self.root / "calls").read_text()
@@ -114,7 +114,8 @@ class MarkdownLint(unittest.TestCase):
                          ["cloudflare-expire", "linkchecker", "urlencode", "browser", "pandoc", "browser"])
         self.assertIn("https://gwern.net/newsletter/2026/12", calls)
         self.write(page, "[local](/page#fn1)")
-        result = self.command(*cmd)
+        with patch.dict(os.environ, {"BASH_ENV": str(self.root / "startup.sh")}):
+            result = self.command(*cmd)
         self.assertIn("Local link", result.stdout)
         self.assertIn("use a stable ID", result.stdout)
         before = (self.root / "calls").read_text()
