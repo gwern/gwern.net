@@ -710,7 +710,11 @@ install the rebuilt executable and run `hakyll build --annotation-rebuild` from
 
 `redirectGuesser --review < missing-paths` emits one JSON object per request.
 Review the source rules and competing targets before editing a map. A normalized
-match is heuristic. The default mode retains the original nginx suggestions.
+match is heuristic. Both modes discard redirects to the same request and
+return paths through literal map entries or other proposals in the batch.
+Review JSON records discarded targets in `rejected` with a `self` or `cycle` reason.
+Default output omits requests with only rejected candidates. Genuine misses
+still get empty placeholders. Arbitrary regex chains need human review.
 `test_redirect_review.py` exercises both modes against disposable maps and files.
 
 

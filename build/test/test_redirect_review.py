@@ -90,6 +90,34 @@ def check(order):
         assert '"~^/hash#part$" "/a#b" ; # retained' in suggestions
         assert r'"~^/Melatonin\\.md$" "/melatonin.md";' in suggestions
         assert '"~^/Catnip-surveys$" "/catnip-survey";' in suggestions
+        # Check decoded destinations, before ranking. A candidate may loop
+        # via an existing literal rule or another suggestion in this batch.
+        (conf / 'move.conf').write_text('\n'.join([
+            r'"~^/Melatonin\\.md$" "/melatonin.md";',
+            '"~^/capital~$" "/Capital";',
+            '"~^/dupe$" "/dupe";', '"~^/dupe~$" "/other";',
+            '"~^/absolute$" "https://gwern.net/absolute#top";',
+            r'"~^/query\\?x~$" "/query";',
+            r'"~^/doc\\.pdf\\?x$" "/doc.pdf?y";',
+            '"~^/round-trip$" "/source";', '"~^/source$" "/round-trip";',
+            '"~^/first~$" "/second";', '"~^/second~$" "/first";',
+            '"~^/almosts$" "/almost";', '"~^/Almost$" "/another";']))
+        (conf / 'broken.conf').write_text('')
+        batch = '\n'.join(['/melatonin.md','/capital','/dupe','/absolute','/query?x','/doc.pdf?x',
+                           '/round-trip','/first','/second','/almost','/a/only.html','/a/same.html'])
+        audited = {r['request']:r for r in map(json.loads,invoke(batch, '--review').splitlines())}
+        for req in ['/absolute','/a/only.html','/doc.pdf?x','/melatonin.md','/round-trip','/first','/second']:
+            r = audited[req]
+            assert r['match'] == 'missing' and not r['candidates'], r
+            assert {v['reason'] for v in r['rejected']} == (
+                {'cycle'} if req in ['/round-trip','/first','/second'] else {'self'}), r
+        for req, dest in [('/capital','/Capital'),('/dupe','/other'),('/query?x','/query'),
+                          ('/almost','/another'),('/a/same.html','/z/same.html')]:
+            r = audited[req]
+            assert r['match'] == 'unique' and r['candidates'][0]['target'] == dest, r
+        assert set(invoke(batch).splitlines()) == {
+            '"~^/capital$" "/Capital";', '"~^/dupe$" "/other";', r'"~^/query\\?x$" "/query";',
+            '"~^/almost$" "/another";', r'"~^/a/same\\.html$" "/z/same.html";'}
         return rows
 
 

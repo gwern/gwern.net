@@ -34,7 +34,7 @@ import Data.List.NonEmpty (NonEmpty)
 import System.Environment (getArgs)
 import System.Exit (die)
 import Data.Char (isSpace)
-import Data.List (dropWhileEnd, isSuffixOf, sortOn)
+import Data.List (dropWhileEnd, sortOn)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Set as S (fromList, notMember, toAscList)
 import GHC.Conc (getNumCapabilities)
@@ -43,7 +43,7 @@ import System.FilePath ((</>), takeFileName)
 
 import Control.Parallel.Strategies (parBuffer, rdeepseq, using)
 
-import RedirectGuesser (parseRuleLine, RuleLine(..), destination, Origin(..), Source(..), bestMatch, buildRuleIndex, reviewMatch, RedirectMatch(..), Evidence(..))
+import RedirectGuesser (parseRuleLine, RuleLine(..), destination, Origin(..), Source(..), Checked, proposals, checkBatch, rejections, reviewChecked, bestChecked, pdfPrefix, buildRuleIndex, RedirectMatch(..), Evidence(..))
 import qualified Config.Misc as C (root)
 import Utils (replaceChecked)
 
@@ -64,15 +64,17 @@ listFilesRecursivelyWithBasename dir = do
   return $ concat paths
 
 -- One JSON object per request. No nginx rules are emitted in review mode.
-reviewRow :: String -> RedirectMatch -> Value
-reviewRow err outcome = case outcome of
+reviewRow :: String -> Checked -> Value
+reviewRow err outcome = case reviewChecked outcome of
   Missing -> row "missing" []
   Unique a -> row "unique" [a]
   Ambiguous a b rest -> row "ambiguous" (a:b:rest)
   where
     row :: String -> [(String,NonEmpty Evidence)] -> Value
-    row kind candidates = object ["request" .= err, "match" .= kind,
-      "candidates" .= [object ["target" .= target, "evidence" .= fmap why reasons] | (target,reasons) <- candidates]]
+    row kind candidates = object $ ["request" .= err, "match" .= kind,
+      "candidates" .= [object ["target" .= target, "evidence" .= fmap why reasons] | (target,reasons) <- candidates]] ++
+      ["rejected" .= [object ["target" .= target,"reason" .= reason] | (target,reason) <- rejections outcome]
+       | not (null (rejections outcome))]
     why Basename = object ["kind" .= ("basename" :: String)]
     why (ExactRule o) = rule "exact" o []
     why (NormalizedRule o) = rule "normalized" o []
@@ -105,13 +107,15 @@ main =
                         , destination r `notElem` ["/404","404"]]
      index <- evaluate $ force $ buildRuleIndex normalize files redirects
      workers <- getNumCapabilities
+     let rawMatches = [(err,proposals index err) | err <- errors] `using` parBuffer (4 * workers) rdeepseq
+         checked = checkBatch index rawMatches
      if review
-       then mapM_ BL.putStrLn ([encode (reviewRow err (reviewMatch index err)) | err <- errors]
-                           `using` parBuffer (4 * workers) rdeepseq)
+       then mapM_ BL.putStrLn [encode (reviewRow err outcome) | (err,outcome) <- checked]
        else do
-         let results :: [(String, Maybe (Int,String,String))]
-             results = [ (err, bestMatch index err) | err <- errors ]
-                       `using` parBuffer (4 * workers) rdeepseq
+         -- Keep placeholders for genuinely missing requests. Suppress a
+         -- request entirely when the only suggestions would cause a loop.
+         let results = [(err,m) | (err,outcome) <- checked, let m = bestChecked outcome,
+                                  m /= Nothing || null (rejections outcome)]
 
          -- failures first; then closer matches; then lexicographic by err
          let resultsSorted =
@@ -138,11 +142,9 @@ main =
 -- Build the regex body after the leading "~^".
 -- Special-case: if the *path part* ends in .pdf, emit \.pdf.*$ so queries/fragments/etc still match.
 mkPattern :: String -> String
-mkPattern err =
-  let (path, _rest) = break (\c -> c == '?' || c == '#') err
-  in if ".pdf" `isSuffixOf` path
-        then escapeRegex (take ((length path :: Int) - (length (".pdf"::String) :: Int)) path) ++ "\\.pdf.*$"
-        else escapeRegex err ++ "$"
+mkPattern err = case pdfPrefix err of
+  Just path -> escapeRegex (take (length path - length (".pdf" :: String)) path) ++ "\\.pdf.*$"
+  Nothing -> escapeRegex err ++ "$"
 
 -- Escape a literal PCRE fragment, then encode it for a quoted nginx map key.
 -- nginx parses the quoted argument before PCRE sees it: a literal backslash
