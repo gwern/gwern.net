@@ -2,11 +2,11 @@
 module LinkMetadataTypes where
 
 import qualified Data.Map.Strict as M (Map)
-import qualified Data.Text as T (isPrefixOf, Text, null)
+import qualified Data.Text as T (isPrefixOf, Text, null, stripPrefix, takeWhile)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
-import qualified Metadata.Calendar as Calendar (dateYear, optionalDate)
+import qualified Metadata.Calendar as Calendar (PartialDate, dateYear, optionalDate)
 import qualified Metadata.Misc as Misc (Misc, fromPairs)
 import Percentile (Percentile)
 import Utils (isLocal, anyInfixT, delete, pathExtension)
@@ -52,6 +52,21 @@ metadataDatesValid :: Integer -> MetadataItem -> Bool
 metadataDatesValid lastYear item = case traverse Calendar.optionalDate (metadataFields item) of
   Left _ -> False
   Right fields -> all (maybe True ((<= lastYear) . toInteger . Calendar.dateYear)) fields
+
+-- GTX field 5 sorts both kinds of record by recency. Only the site's
+-- page adapter supplies a revision date. Unknown subjects (including
+-- anonymous drafts) must never imply that the work was revised.
+data Recency = AnnotationAdded Calendar.PartialDate | EssayModified Calendar.PartialDate
+  deriving (Eq, Show)
+
+metadataRecency :: Path -> MetadataItem -> Maybe Recency
+metadataRecency target item = do
+  Right (Just day) <- pure (Calendar.optionalDate (addedOrModifiedOn (metadataFields item)))
+  let local = maybe target id (T.stripPrefix "https://gwern.net" target)
+      page = T.takeWhile (`notElem` ("#?" :: String)) local
+      essay = isPagePath page && not (any (`T.isPrefixOf` page)
+                ["//","/metadata/","/blog/","/ref/","/doc/www/"])
+  pure (if essay then EssayModified day else AnnotationAdded day)
 
 type MetadataList = [(Path, MetadataItem)]
 -- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (strip the leading '/' & any '#fragment', then `T.unpack`, marked `-- OK: a file`; the `Utils.path*` functions take its components as `Text`).

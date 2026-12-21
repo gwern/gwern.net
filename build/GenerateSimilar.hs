@@ -413,7 +413,8 @@ import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLi
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem, Path, Recency(..), metadataRecency)
+import qualified Metadata.Calendar as Calendar (renderDate, parseDate, startOfPeriod)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
@@ -602,12 +603,18 @@ formatDoc :: (Path, MetadataItem) -> T.Text
 formatDoc (path,mi) = formatSubject (embeddingSubject path) mi
 
 formatSubject :: EmbeddingSubject -> MetadataItem -> T.Text
-formatSubject subject mi@(t, aut, dt, dtM, _, tags, abst) =
+formatSubject subject mi@(t, aut, dt, _, _, tags, abst) =
   let path = case subject of
         AnonymousDraft -> ""
         WholeDocument base -> base
         SectionTarget base fragment -> base <> fragment
-      dateModified = if dtM == "" then "" else "; updated " <> dtM
+      -- A missing modification date falls back to the issued date on
+      -- scraped pages. Do not describe that fallback as an update.
+      dateModified = case metadataRecency path mi of
+        Just (EssayModified day) | Right issued <- Calendar.parseDate dt
+                                 , Calendar.startOfPeriod day > Calendar.startOfPeriod issued ->
+          "; updated " <> Calendar.renderDate day
+        _ -> ""
       document = T.replace "\n" "\n\n" $ T.unlines
         [ (if t == "" then "" else "'" <> t <> "'" <>
              case subject of
