@@ -3,10 +3,12 @@
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 BUILD = Path(__file__).resolve().parents[1]
 LINT = Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else "lintMarkdown"
@@ -17,12 +19,10 @@ class MarkdownLint(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        # (not exported shell functions: one inherited from a shell which sourced bash.sh would shadow a stub on PATH)
-        inherited = {k: v for k, v in os.environ.items() if not k.startswith("BASH_FUNC_")}
-        self.env = dict(inherited, HOME=tmp.name, SHELL="/bin/bash",
-                        PATH=tmp.name + os.pathsep + os.environ["PATH"])
-        if isinstance(LINT, Path):
-            (self.root / "lintMarkdown").symlink_to(LINT)
+        self.path = tmp.name + os.pathsep + os.environ["PATH"]
+        binary = LINT if isinstance(LINT, Path) else shutil.which(LINT)
+        self.assertIsNotNone(binary, "lintMarkdown must be built before running these tests")
+        (self.root / "lintMarkdown").symlink_to(Path(binary).absolute())
 
     def write(self, name, body):
         path = self.root / name
@@ -30,7 +30,11 @@ class MarkdownLint(unittest.TestCase):
         path.write_text(body, encoding="utf-8")
 
     def command(self, *args, check=True):
-        return subprocess.run(args, cwd=self.root, env=self.env, text=True,
+        # Exported Bash functions and startup files can override PATH stubs.
+        # Pass only the fixture settings, including when invoked from sync.sh.
+        env = dict(HOME=str(self.root), SHELL="/bin/bash", PATH=self.path,
+                   TMPDIR=str(self.root), WWW_BROWSER=str(self.root / "browser"), LC_ALL="C.UTF-8")
+        return subprocess.run(args, cwd=self.root, env=env, text=True,
                               capture_output=True, check=check)
 
     def test_boundaries_and_nested_blocks(self):
@@ -88,11 +92,17 @@ class MarkdownLint(unittest.TestCase):
         self.assertIn("missing.md", result.stderr)
         self.assertIn("next.md: use a stable ID", result.stdout)
 
+    @patch.dict(os.environ, {"BASH_FUNC_cloudflare-expire%%": "() { return 97; }",
+                             "BASH_ENV": "./startup.sh"})
     def test_newsletter(self):
+        self.write("startup.sh", "cloudflare-expire () { return 98; }\\n")
+        # A missing stub must fail locally, even if the real tool is installed.
+        self.path = str(self.root)
+        for tool in ["bash", "grep", "xargs", "mktemp"]:
+            (self.root / tool).symlink_to(shutil.which(tool, path=os.defpath))
         for tool in ["cloudflare-expire", "linkchecker", "urlencode", "pandoc", "browser"]:
             self.write(tool, '#!/bin/sh\necho "${0##*/} $*" >> "$HOME/calls"\necho stub\n')
             (self.root / tool).chmod(0o755)
-        self.env.update(WWW_BROWSER=str(self.root / "browser"), TMPDIR=str(self.root))
         page = "wiki/newsletter/2026/12.md"
         cmd = ["bash", BUILD / "newsletter-lint", "2026/12"]
         self.write(page, "[paper](https://arxiv.org/pdf/2101.12345)")
@@ -108,6 +118,10 @@ class MarkdownLint(unittest.TestCase):
         self.assertIn("Local link", result.stdout)
         self.assertIn("use a stable ID", result.stdout)
         before = (self.root / "calls").read_text()
+        (self.root / "cloudflare-expire").rename(self.root / "disabled-stub")
+        self.assertEqual(self.command(*cmd, check=False).returncode, 127)
+        (self.root / "disabled-stub").rename(self.root / "cloudflare-expire")
+        self.assertEqual((self.root / "calls").read_text(), before)
         (self.root / page).unlink()
         self.assertNotEqual(self.command(*cmd, check=False).returncode, 0)
         self.assertEqual((self.root / "calls").read_text(), before)
