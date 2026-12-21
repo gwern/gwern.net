@@ -2,11 +2,12 @@
 module Annotation.Gwernnet where
 
 import Control.Monad (when)
+import Data.Maybe (fromMaybe)
 import Data.Char (toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length, splitAt)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (unlines, toUpper, cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, unpack, unwords, words, Text)
+import qualified Data.Text as T (unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Text.Regex.TDFA ((=~))
@@ -130,98 +131,103 @@ scrapeWith fetch md p
           parsePage p' indexP b
             | TagClose "body" `notElem` f || not (any (isTagOpenName "body") f) =
                 pure (ProbeFailed (Malformed "incomplete essay"))
-            | otherwise = do
-                        let title = cleanTitleHTML $ T.concat $ map safeTitle metas
-                        let date = let dateTmp = T.concat $ map safeDateIssued metas
-                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then "" else dateTmp
-                        -- GTX field 5 intentionally tracks page modification, not annotation addition, for Gwern.net pages.
-                        -- Keep this separate from the first-public-release date above; see GTX.hs for the source-dependent semantics.
-                        let dateModified = let dateTmp = T.concat $ map safeDateModified metas
-                                       in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then date else dateTmp
-                        let description = T.concat $ map safeDescription metas
-                        let keywordTags = if "#" `T.isInfixOf` p then [] else
-                                            concatMap safeKeywords metas
-                        let author = cleanAuthors $ T.concat $ map safeAuthor metas
-                        let author' = if indexP then "" else author
-                        let thumbnail = if not (any filterThumbnail metas) then "" else
-                                          safeContent $ head $ filter filterThumbnail metas
-                        let thumbnail' = if "https://gwern.net/static/img/logo/logo-whitebg-large-border.png" `T.isPrefixOf` thumbnail then "" else delete "https://gwern.net/" thumbnail
-                        let thumbnailText = if not (any filterThumbnailText metas) then "" else -- WARNING: if there is no thumbnail-text, then bad things will happen downstream as the thumbnail gets rendered as solely an <img> rather than a <figure><img>. We will assume the author will always have a thumbnail-text set.
-                                          safeContent $ head $ filter filterThumbnailText metas
-                        when (T.null thumbnailText) $ print ("Minor Warning: no thumbnail-text alt text defined for URL " <> p)
-                        let thumbnailCSS = T.words $ safeContent $ head $ filter filterThumbnailCSS metas
+            | Left err <- metadata = pure (ProbeFailed err)
+            | Right essay <- metadata = do
+                let title = cleanTitleHTML (essayTitle essay)
+                    date = checkedDate "" (essayIssued essay)
+                    -- Field 5 records page modification for Gwern.net essays.
+                    dateModified = checkedDate date (essayModified essay)
+                    description = essayDescription essay
+                    keywordTags = if "#" `T.isInfixOf` p then [] else essayKeywords essay
+                    author' = if indexP then "" else cleanAuthors (essayAuthor essay)
+                    thumbnail = fromMaybe "" (essayThumbnail essay)
+                    thumbnail' = if "https://gwern.net/static/img/logo/logo-whitebg-large-border.png" `T.isPrefixOf` thumbnail
+                                 then "" else delete "https://gwern.net/" thumbnail
+                    thumbnailText = fromMaybe "" (essayThumbnailAlt essay)
+                    thumbnailCSS = essayThumbnailClasses essay
+                when (not (T.null thumbnail') && T.null thumbnailText) $
+                  print ("Minor Warning: no thumbnail-text alt text defined for URL " <> p)
 
-                        dimensions <- if T.null thumbnail' then return Nothing else Just <$> imageMagickDimensionsInt (thumbnailFilePath (T.unpack thumbnail')) -- OK: a file
-                        -- Do not turn an unreviewed color heuristic into a manual
-                        -- invert-not override: leave unknown thumbnails unclassified.
-                        let thumbnailClasses = imageInversionClasses md (T.cons '/' thumbnail') thumbnailCSS
-                        let thumbnailFigure = case dimensions of
-                             Nothing -> ""
-                             Just dims ->
-                              let imgClass =  "class=\"float-right page-thumbnail " <> T.unwords thumbnailClasses <> "\""
-                              in ("<figure><img " <> imgClass <> " height=\"" <> tshow (pixelHeight dims) <> "\" width=\"" <> tshow (pixelWidth dims) <> "\" src=\"/" <> thumbnail' <> "\" title=\"" <> thumbnailText <> "\" alt=\"\"></figure>")
+                dimensions <- if T.null thumbnail' then return Nothing else Just <$> imageMagickDimensionsInt (thumbnailFilePath (T.unpack thumbnail')) -- OK: a file
+                -- Do not turn an unreviewed color heuristic into a manual
+                -- invert-not override: leave unknown thumbnails unclassified.
+                let thumbnailClasses = imageInversionClasses md (T.cons '/' thumbnail') thumbnailCSS
+                let thumbnailFigure = case dimensions of
+                     Nothing -> ""
+                     Just dims ->
+                      let imgClass =  "class=\"float-right page-thumbnail " <> T.unwords thumbnailClasses <> "\""
+                      in ("<figure><img " <> imgClass <> " height=\"" <> tshow (pixelHeight dims) <> "\" width=\"" <> tshow (pixelWidth dims) <> "\" src=\"/" <> thumbnail' <> "\" title=\"" <> thumbnailText <> "\" alt=\"\"></figure>")
 
-                        let doi = [] -- I explored the idea but DOIs are too expensive & ultimately do little useful
-                        -- let footnotesP = "<section class=\"footnotes\"" `isInfixOf` b
+                let doi = [] -- I explored the idea but DOIs are too expensive & ultimately do little useful
+                -- let footnotesP = "<section class=\"footnotes\"" `isInfixOf` b
 
-                        let toc = findDivContent b
-                        let toc' = case toc of
-                              Nothing -> ""
-                              Just t -> let t' = trim t in if t' == "" then "" else "<div class=\"columns TOC\">" <> t <> "</div>"
+                let toc = findDivContent b
+                let toc' = case toc of
+                      Nothing -> ""
+                      Just t -> let t' = trim t in if t' == "" then "" else "<div class=\"columns TOC\">" <> t <> "</div>"
 
-                        let (sectTitle,body) = gwernAbstract ("/index" `T.isSuffixOf` p' || "newsletter/" `T.isPrefixOf` p') p' description toc' f
+                let (sectTitle,body) = gwernAbstract ("/index" `T.isSuffixOf` p' || "newsletter/" `T.isPrefixOf` p') p' description toc' f
 
-                        let gabstract = maybe "" id body
-                        let title' = if T.null sectTitle then title else title <> " § " <> sectTitle
+                let gabstract = maybe "" id body
+                let title' = if T.null sectTitle then title else title <> " § " <> sectTitle
 
-                        let combinedAnnotation = (if "</figure>" `T.isInfixOf` gabstract || "<img>" `T.isInfixOf` gabstract || T.null gabstract then "" else thumbnailFigure) <> -- some pages like /question have an image inside the abstract; preserve that if it's there
-                                                 gabstract
+                let combinedAnnotation = (if "</figure>" `T.isInfixOf` gabstract || "<img>" `T.isInfixOf` gabstract || T.null gabstract then "" else thumbnailFigure) <> -- some pages like /question have an image inside the abstract; preserve that if it's there
+                                         gabstract
 
-                        pure $ case body of
-                          _ | T.null title -> ProbeFailed (Malformed "missing essay title")
-                            | title == "404 Not Found" || gabstract == "404 Not Found Error: no page by this name!" -> NoMetadata
-                          Nothing -> Found SuppressAbstract
-                          Just "" | null keywordTags -> NoMetadata
-                          Just _ -> Found (Scraped (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation)))
+                pure $ case body of
+                  _ | T.null title -> ProbeFailed (Malformed "missing essay title")
+                    | title == "404 Not Found" || gabstract == "404 Not Found Error: no page by this name!" -> NoMetadata
+                  Nothing -> Found SuppressAbstract
+                  Just "" | null keywordTags -> NoMetadata
+                  Just _ -> Found (Scraped (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation)))
             where
               f = unwrapFigures $ parseTags b
-              metas = filter (isTagOpenName "meta") f
+              metadata = parseEssayMetadata (takeWhile dropToBody f)
+              checkedDate fallback raw
+                | T.null raw || raw == "N/A" || raw == "2009-01-01" || not (isDate raw) = fallback
+                | otherwise = raw
 
           ext :: T.Text
           ext =  T.map toLower $ delete "." $ pathExtension $ T.takeWhile (/='#') p
 
-          filterThumbnail, filterThumbnailText, filterThumbnailCSS :: Tag T.Text -> Bool
-          filterThumbnail     = isMetaTag "og:image"
-          filterThumbnailText = isMetaTag "og:image:alt"
-          filterThumbnailCSS  = isMetaTag "gwern:thumbnail:css-classes"
+-- The HTML adapter and a future local-source reader can share the fields
+-- that drive annotation generation. A missing optional tag differs from a
+-- malformed one. Read only recognized head metadata, never body examples.
+data EssayMetadata = EssayMetadata
+  { essayTitle :: T.Text
+  , essayAuthor :: T.Text
+  , essayIssued :: T.Text
+  , essayModified :: T.Text
+  , essayDescription :: T.Text
+  , essayKeywords :: [T.Text]
+  , essayThumbnail :: Maybe T.Text
+  , essayThumbnailAlt :: Maybe T.Text
+  , essayThumbnailClasses :: [T.Text]
+  } deriving (Eq, Show)
 
-          isMetaTag :: T.Text -> Tag T.Text -> Bool
-          isMetaTag prop (TagOpen "meta" [("property", p'), _]) = p' == prop
-          isMetaTag _ _ = False
-
-          safeTitle, safeDateIssued, safeDateModified, safeDescription, safeAuthor, safeContent :: Tag T.Text -> T.Text
-          safeKeywords :: Tag T.Text -> [T.Text]
-
-          safeTitle        = safeTagContent "title"
-          safeDateIssued   = safeTagContent "dc.date.issued"
-          safeDateModified = safeTagContent "dcterms.modified"
-          safeDescription  = safeTagContent "description-raw"
-          safeAuthor       = safeTagContent "author"
-          safeContent      = safeMetaContent
-
-          safeKeywords (TagOpen _ (x:y)) = if snd x == "keywords" && not (T.null (snd (head y))) then T.splitOn ", " $ snd $ head y else []
-          safeKeywords x = errorT $ malformedError "safeKeywords" x
-
-          safeTagContent :: T.Text -> Tag T.Text -> T.Text
-          safeTagContent key (TagOpen _ (k:v)) = if snd k == key then snd $ head v else ""
-          safeTagContent key x = errorT $ malformedError ("safe" <> T.toUpper key) x
-
-          safeMetaContent :: Tag T.Text -> T.Text
-          safeMetaContent (TagOpen _ [_, ("content", content)]) = content
-          safeMetaContent x = errorT $ malformedError "safeContent" x
-
-          malformedError :: T.Text -> Tag T.Text -> T.Text
-          malformedError func x = "Annotation.Gwernnet." <> func <> ": malformed tags failed to be TagOpen? original: " <> tshow x
+parseEssayMetadata :: [Tag T.Text] -> Either ProbeError EssayMetadata
+parseEssayMetadata tags = do
+  title <- named "title"
+  when (T.null (trim title)) $ Left (Malformed "missing essay title")
+  keywords <- named "keywords"
+  EssayMetadata title <$> named "author" <*> named "dc.date.issued" <*> named "dcterms.modified"
+    <*> named "description-raw" <*> pure (if T.null keywords then [] else T.splitOn ", " keywords)
+    <*> field "property" "og:image" <*> field "property" "og:image:alt"
+    <*> (maybe [] T.words <$> field "property" "gwern:thumbnail:css-classes")
+  where
+    metas = [[(T.toCaseFold key,value) | (key,value) <- attrs]
+            | TagOpen tag attrs <- tags, T.toCaseFold tag == "meta"]
+    named key = fromMaybe "" <$> field "name" key
+    field attr key = do
+      values <- traverse readContent [attrs | attrs <- metas, (attr,key) `elem` attrs]
+      case values of
+        [] -> Right Nothing
+        v:vs | all (==v) vs -> Right (Just v)
+             | otherwise -> Left (Malformed ("conflicting " ++ show key))
+      where
+        readContent attrs = case ([v | (k,v) <- attrs, k == attr], [v | ("content",v) <- attrs]) of
+          ([_],[v]) -> Right v
+          _ -> Left (Malformed ("malformed " ++ show key))
 
 -- skip the complex gwernAbstract logic: /doc/index is special because it has only subdirectories, is not tagged, and is the entry point. We just generate the ToC directly from a recursive tree of subdirectories with 'index.md' entries:
 gwerntoplevelDocAbstract :: IO (Either Failure (Path, MetadataItem))

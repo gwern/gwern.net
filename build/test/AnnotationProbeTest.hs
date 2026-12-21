@@ -14,7 +14,10 @@ import System.Process (callProcess)
 import Text.Pandoc (Block(Para), Inline(Emph, Image, Link, Str), Meta(..), MetaValue(MetaInlines), Pandoc(..), nullAttr)
 import Query (AnnotationLink(..), extractAnnotationLinks)
 
+import qualified Annotation.Gwernnet as Essay
 import Annotation.Probe (AnnotationOutcome(..))
+import LinkMetadataTypes (Failure(..))
+import System.Exit (ExitCode(ExitSuccess))
 import qualified Config.Misc as C (root)
 import LinkMetadata (annotateLink, readGTXFast, rescrapeGTX)
 
@@ -70,6 +73,29 @@ main = do
         script curl "printf unavailable503"
         probe "/unavailable" "" >>= assert "retry HTTP 503" . (== RetryLater)
         TIO.readFile db >>= assert "temporary essay failure published a negative" . T.null
+        let saved tags path = Essay.gwernWith (\_ -> pure (ExitSuccess,
+              "<head>" <> tags <> "</head><body><meta name='title' content='Ignore me'><div class='abstract'><p>Text.</p></div></body>")) M.empty path
+            titleTag = "<meta content='Essay' id='x' name='title'>"
+            other = "<meta content='a, b' name='keywords'><meta content='2020' name='dc.date.issued'><meta property='og:image:alt' content='Alt'>"
+        forM_ [titleTag, titleTag <> titleTag, "<meta name='title' content='Essay'>"] $ \tags -> do
+          item <- saved (tags <> other) "/demo"
+          case item of
+            Right (_,("Essay","","2020","2020",[],["a","b"],_)) -> pure ()
+            _ -> fail ("metadata attribute order " ++ show item)
+        section <- Essay.gwernWith (\_ -> pure (ExitSuccess, titleTag <> other <>
+          "<body><section id='part'><h2><a href='#part'>Part</a></h2><div class='abstract'><p>Local section.</p></div></section></body>")) M.empty "/demo#part"
+        case section of
+          Right (_,("Essay § Part",_,_,_,_,[],body)) -> assert "section abstract" ("Local section" `T.isInfixOf` body)
+          _ -> fail ("section received page tags or lost title " ++ show section)
+        forM_ ["", "<meta name='title'>", titleTag <> "<meta name='title' content='Conflict'>",
+               titleTag <> "<meta name='keywords'>", titleTag <> "<meta property='og:image' content='a' content='b'>"] $ \tags -> do
+          result <- saved tags "/demo"
+          case result of
+            Left Temporary -> pure ()
+            _ -> fail ("bad metadata should be retried " ++ show result)
+        script curl "printf '%s' '<html><meta name=\"title\"><body></body></html>200'"
+        refresh
+        TIO.readFile store >>= assert "malformed metadata replaced good record" . (== original)
         script curl (response "abstract" "Recovered body mentions scrape-abstract-not")
         refresh
         essayRows <- readGTXFast store

@@ -78,9 +78,9 @@ run validate dimensions = do
     writeFile "response.html" $ concat
       ["<html><head><meta name=\"title\" content=\"Fixture\">",
        "<meta name=\"description-raw\" content=\"Description.\">",
-       "<meta property=\"og:image\" content=\"https://gwern.net", url, "\">",
+       "<meta content=\"https://gwern.net", url, "\" id=\"poster\" property=\"og:image\">",
        "<meta property=\"og:image:alt\" content=\"Poster\">",
-       "<meta property=\"gwern:thumbnail:css-classes\" content=\"\">",
+       "<!-- optional thumbnail CSS deliberately absent -->",
        "</head><body><div class=\"abstract\"><p>Fixture abstract.</p></div></body></html>"]
     let override = M.singleton (T.pack url) ("", "", "", "", [("invert","True")], [], "")
     annotation <- Gwernnet.gwern override "/thumbnail-regression"
