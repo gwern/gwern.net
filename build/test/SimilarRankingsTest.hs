@@ -117,7 +117,7 @@ testReuse = do
     check "genuine partial essay revision" (has "updated 2025-06" (formatted url "2025-06"))
     forM_ ["","1998","1997","2025-02-29"] $ \dt ->
       check "no missing, fallback or invalid revision" (not (has "updated" (formatted url dt)))
-  forM_ ["","//example.org/post","/blog/foo","/doc/www/example.org/x","https://example.org/post","/doc/a.pdf#page=2"] $ \url ->
+  forM_ ["","/blog/foo","/doc/www/example.org/x","https://example.org/post","/doc/a.pdf#page=2"] $ \url ->
     check "addition date described as an update" (not (has "updated" (formatted url "2025-06-03")))
   let cached = (b,1,T.pack "Title (1998; updated 2025-06-03)",model,vector)
       external = M.singleton b (dated "2025-06-03")

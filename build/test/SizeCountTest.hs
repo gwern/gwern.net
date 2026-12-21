@@ -20,12 +20,13 @@ import Text.Pandoc.Shared (stringify)
 
 import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
-import Boundary (unEscapeT)
+import Boundary (sitePathToFile, unEscapeT)
+import Control.Exception (ErrorCall, evaluate, try)
 import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, getBackLinkCheck, countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, localSizeFile, titleHasTeX)
 import Percentile (mkPercentile, percentileValue)
-import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers)
-import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem)
+import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers, isHostOrArchive, isLocal)
+import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, isPagePath)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)
@@ -89,6 +90,20 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "file" (Right "doc/ai/2020-foo.pdf") (localSizeFile "/doc/ai/2020-foo.pdf")
   equal "file, page anchor" (Right "doc/ai/2020-foo.pdf") (localSizeFile "/doc/ai/2020-foo.pdf#page=3")
   equal "file under a dotted directory, dotted anchor" (Right "doc/a.b/c.pdf") (localSizeFile "/doc/a.b/c.pdf#x.y")
+  equal "essay, query" (Left "gpt-3.md") (localSizeFile "/gpt-3?x=1.5#a.b")
+  equal "file, query" (Right "doc/a.pdf") (localSizeFile "/doc/a.pdf?v=1#page=2")
+  -- #26: an anchor or query is not part of the file name, so a dot in one is not an extension
+  forM_ ["/gpt-3", "/gpt-3#prompts", "/gpt-3#section-1.5", "/gpt-3?x=1.5", "https://gwern.net/gpt-3#a.b", "/doc/ai/index"] $ \u ->
+    check ("page: " <> T.unpack u) (isPagePath u)
+  forM_ ["/doc/a.pdf", "/doc/a.pdf#page=3", "/static/build/sync", "https://gwern.net", "https://gwern.net.example.com/x", "https://example.com/x", "#top"] $ \u ->
+    check ("not a page: " <> T.unpack u) (not (isPagePath u))
+  equal "a dotted section anchor shares its essay's backlinks" (fragmentFiles Backlink "/gpt-3") (fragmentFiles Backlink "/gpt-3#section-1.5")
+  check "an archive belongs to its exact host" (isHostOrArchive "example.com" "/doc/www/example.com/abc.html" && isHostOrArchive "example.com" "https://example.com/x"
+                                                 && not (isHostOrArchive "example.com" "/doc/www/example.community/abc.html"))
+  forM_ [("isPagePath", evaluate (isPagePath "//example.org/post")), ("isLocal", evaluate (isLocal "//example.org/post"))
+        , ("sitePathToFile", evaluate (null (sitePathToFile "//example.org/a.png"))), ("sitePathToFile, URL", evaluate (null (sitePathToFile "https://example.org/a.png")))] $ \(name, action) -> do
+    result <- try action
+    check ("network-path reference or URL is fatal: " <> name) (either (\e -> seq (e :: ErrorCall) True) (const False) result)
   bytes "gpt-3.md" 700
   bytes "doc/personal/2011-gwern-yourmorals.org/index.md" 10598
   bytes "doc/fiction/hardtruthsfromsoftcats.tumblr.com/index.md" 30846

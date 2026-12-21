@@ -18,7 +18,16 @@ import WikipediaURL (canonicalWikipediaURL)
 
 -- | The one spelling of any URL used as a key.
 canonicalURL :: T.Text -> T.Text
-canonicalURL = canonicalWikipediaURL . stripTracking . deduplicateURL
+canonicalURL = canonicalWikipediaURL . stripTracking . siteLocal . deduplicateURL
+
+-- | A link to this site is keyed by its site path, however it was spelled: the newsletters (mailed off-site) link
+-- absolutely, & 'https://gwern.net/foo' would otherwise be a second, empty record shadowing '/foo' (#26).
+siteLocal :: T.Text -> T.Text
+siteLocal url = case [rest | prefix <- ["https://gwern.net", "http://gwern.net"], Just rest <- [T.stripPrefix prefix url]] of
+  rest:_ | T.null rest             -> "/"
+         | "/" `T.isPrefixOf` rest -> rest
+         | "#" `T.isPrefixOf` rest || "?" `T.isPrefixOf` rest -> "/" <> rest
+  _ -> url -- (another host which merely begins the same way: 'https://gwern.net.example.com/')
 
 -- | An accidental double paste. Compare the complete input before splitting
 -- off tracking parameters, fragments, or a local prefix. A nested URL alone
@@ -129,6 +138,11 @@ canonicalURLTestCases =
   , ("https://x/a?utm_source=t&n=1#phttps://x/a?utm_source=t&n=1#p", "https://x/a?n=1#p")
   , ("https://x/https://x/https://x/https://x/", "https://x/")
   , ("https://en.wikipedia.org/wiki/foohttps://en.wikipedia.org/wiki/foo", "https://en.wikipedia.org/wiki/Foo")
+  , ("https://gwern.net/doc/foo.pdf#page=2", "/doc/foo.pdf#page=2")
+  , ("http://gwern.net/gpt-3", "/gpt-3")
+  , ("https://gwern.net", "/")
+  , ("https://gwern.net#top", "/#top")
+  , ("https://gwern.net.example.com/x", "https://gwern.net.example.com/x")
   ] ++ map (\u -> (u,u))
   [ "https://web.archive.org/web/20210101/https://a.org/"
   , "https://x/?next=https://x/"

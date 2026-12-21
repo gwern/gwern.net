@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Quiet CLI regression: external image queries are part of the GTX key."""
+"""Quiet CLI regression: external image queries are part of the GTX key; a network-path reference ('//host/…') is no key."""
 import pathlib
 import subprocess
 import tempfile
@@ -18,8 +18,8 @@ def check(executable, batch):
         root = pathlib.Path(directory)
         metadata = root / 'metadata'
         metadata.mkdir()
-        key = '//example.org/image.png?width=100'
-        original = entry(key, 'selected') + entry('//example.org/image.png?width=200', 'other')
+        key = 'https://example.org/image.png?width=100'
+        original = entry(key, 'selected') + entry('https://example.org/image.png?width=200', 'other')
         for name in ['me', 'full', 'half', 'auto']:
             (metadata / (name + '.gtx')).write_text(original if name == 'half' else '')
         if batch:
@@ -39,6 +39,11 @@ def check(executable, batch):
         again = subprocess.run(command, capture_output=True, text=True)
         assert again.returncode == 0, again.stderr
         assert snapshot == {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths}, 'Repeated edit was not idempotent'
+        if not batch:
+            rejected = subprocess.run([str(executable), '--root', str(root), 'invert=true', '//example.org/image.png?width=100'],
+                                      capture_output=True, text=True)
+            assert rejected.returncode != 0, 'A network-path reference was accepted as a GTX key'
+            assert snapshot == {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in paths}, 'A rejected edit changed a database'
 
 
 def main():

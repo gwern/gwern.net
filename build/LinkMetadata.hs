@@ -78,7 +78,7 @@ import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSiz
 import qualified Config.Metadata.Author as CA (authorWhitelist)
 import qualified Config.Metadata.AuthorLink as CL (authorLinkDB)
 import qualified Config.LinkMetadata as C (badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
-import Boundary (fileT, doesFileExistT, unEscapeT)
+import Boundary (fileT, doesFileExistT, sitePathToFile, unEscapeT)
 import Metadata.URLCruft (canonicalURL)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
@@ -103,9 +103,8 @@ annotationSizeDB md am = do
 -- the fragment, has no extension. (This used to look for a '.' anywhere in the URL: so essays under a dotted directory, like
 -- `/doc/personal/2011-gwern-yourmorals.org/index`, or with a dotted anchor, were looked up as files which do not exist, size 0.)
 localSizeFile :: Path -> Either FilePath FilePath
-localSizeFile u = let path = T.takeWhile (/='#') (T.drop 1 u)
-                      path' = T.unpack path -- OK: a file on disk
-                  in if T.any (=='.') (T.takeWhileEnd (/='/') path) then Right path' else Left (path' ++ ".md")
+localSizeFile u = let path = sitePathToFile u
+                  in if '.' `elem` takeFileName path then Right path else Left (path ++ ".md")
 
 filesizeSpan :: SizeDB -> Path -> [Inline]
 filesizeSpan sdb u =
@@ -679,10 +678,10 @@ annotateLink md x@(AnnotationLink targetT tooltip)
 
      -- check local link validity: every local link except tags should exist on-disk:
      when (T.head target'' == '/' && not ("/metadata/annotation/" `T.isPrefixOf` target'')) $
-       do let localPath = T.unpack (T.tail target'') -- OK: a file
+       do let localPath = sitePathToFile target''
           isDirectory <- doesDirectoryExist localPath
           when isDirectory $ errorT ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
-          let target''' = (\f -> if '.' `notElem` f then f ++ ".md" else f) $ takeWhile (/='#') localPath
+          let target''' = (\f -> if '.' `notElem` f then f ++ ".md" else f) localPath
 
           unless (takeFileName target''' == "index" || takeFileName target''' == "index.md") $
              do exist <- doesFileExist target'''
@@ -838,7 +837,7 @@ addID md maybeMetadataItem inline = case inline of
 -- an empty one. Handle disappearance at the stat itself, including during a build.
 localFileSize :: Path -> IO (Maybe Natural)
 localFileSize url = do
-  let path = T.unpack $ T.takeWhile (/='#') $ T.drop 1 url -- OK: a file
+  let path = sitePathToFile url
   result <- tryIOError (getFileSize path)
   case result of
     Left err | not (isDoesNotExistError err) -> ioError err

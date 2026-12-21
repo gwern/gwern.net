@@ -127,7 +127,7 @@ import qualified Data.Set as S (filter, union)
 import qualified Data.Map.Strict as M (Map, delete, keysSet, restrictKeys, withoutKeys, toList, fromList, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
 import Data.List (sortOn, sort)
 import Data.Containers.ListUtils (nubOrd)
-import Data.Maybe (isNothing)
+import Data.Maybe (fromMaybe, isNothing)
 import Numeric.Natural (Natural)
 import Text.Read (readMaybe)
 import qualified Data.Text.IO as TIO (readFile)
@@ -154,6 +154,7 @@ import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetad
 import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg))
 
 import qualified Config.Misc as CM (cd, todayDay)
+import Boundary (sitePathToFile)
 import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
@@ -178,7 +179,7 @@ getTotalSizeArchiveURL am url = do
     archive <- localizeLinkURL am url
     -- Compare before stripping the leading slash and fragment for disk lookup.
     if archive == url then return Unarchived else do
-        size <- getTotalSizeArchive (T.unpack (T.takeWhile (/='#') (T.tail archive))) -- OK: a file
+        size <- getTotalSizeArchive (sitePathToFile archive)
         return $ maybe MissingArchive Measured size
 
 -- | A missing primary file has no measurement. Split HTML archives include
@@ -197,13 +198,14 @@ getTotalSizeArchive relativeFilePath = do
 
 localizeLink :: ArchiveMetadata -> Inline -> IO Inline
 localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescription)) = do
-  targetURL' <- rewriteLink adb targetURL
+  archive <- rewriteLink adb targetURL
   let mobileURL = C.transformURLsForMobile targetURL
       liveURL   = C.transformURLsForLiveLinking targetURL
        -- NOTE: because the archive database is checked before the whitelist or `.archive-not` class, the archive database now overrides the whitelist or transforms
-      archiveAttributes = if C.whiteList targetURL || "archive-not" `elem` classes || targetURL == targetURL' then []
-                              else [("data-url-archive", "/" `T.append` targetURL'),
-                                    ("data-url-original", targetURL)]
+      archived = if "archive-not" `elem` classes then Nothing else archive
+      archiveAttributes = case archived of
+                            Nothing   -> []
+                            Just path -> [("data-url-archive", path), ("data-url-original", targetURL)]
       allAttributes = archiveAttributes ++
                           (if mobileURL == targetURL then [] else [("data-href-mobile", mobileURL)]) ++
                           (if liveURL  == targetURL then [] else [("data-url-iframe",    liveURL)])
@@ -215,7 +217,7 @@ localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescript
                                   M.fromList (reverse $ map canonicalize pairs) `M.union` M.fromList allAttributes
       archiveAnnotatedLink = Link (identifier, nubOrd classes, attributes)
                                   b
-                                  (if null archiveAttributes then targetURL else "/"`T.append`targetURL',
+                                  (fromMaybe targetURL archived,
                                     targetDescription)
   return archiveAnnotatedLink
 localizeLink _ x = return x
@@ -478,10 +480,11 @@ checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.
 -- 1. Skip whitelisted URLs.
 -- 2. Access what we know about the URL, defaulting to "First I've heard of it.".
 -- 3. If not seen before, insert into the archive DB with the current date as 'first-seen'
--- 4. Else, return archive path.
-rewriteLink :: ArchiveMetadata -> Path -> IO T.Text
+-- 4. Else, return the archive as a site path ('/doc/www/…'). `Nothing` is "no archive (yet)": it used to be the URL itself,
+--    in the same `Text` as a slashless file name, which every caller had to tell apart with `==` & prefix with '/' (#26).
+rewriteLink :: ArchiveMetadata -> Path -> IO (Maybe Path)
 rewriteLink adb url
-  | C.whiteList url = pure url
+  | C.whiteList url = pure Nothing
   | otherwise = do
       item <- case M.lookup url adb of
         Just known -> pure known
@@ -489,9 +492,9 @@ rewriteLink adb url
           today <- CM.todayDay
           recordAddition (Discovered (ModifiedJulianDay today)) url
       case item of
-        Right (Just "") -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> pure url
-        Right (Just archive) -> pure (T.pack archive) -- OK: archive file path
-        _ -> pure url
+        Right (Just "") -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> pure Nothing
+        Right (Just archive) -> pure (Just (T.pack ('/' : archive))) -- OK: archive file → its site path
+        _ -> pure Nothing
 
 -- take a URL, archive it, and if successful return the hashed path
 archiveURL :: Path -> IO Attempt

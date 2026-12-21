@@ -17,7 +17,7 @@ import System.FilePath (takeDirectory, (</>))
 import Numeric.Natural (Natural)
 import System.IO (Handle, hClose, stderr, openTempFileWithDefaultPermissions)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, append, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons, splitOn)
+import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons, splitOn)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
 import qualified Data.Text.Encoding as TE (decodeUtf8With)
@@ -537,7 +537,8 @@ extension = maybe "" (pathExtension . uriPathT) . parseURIReferenceT
 
 isLocal :: T.Text -> Bool
 isLocal "" = error "Utils.isLocal: Invalid empty string used as link."
-isLocal s = T.head s == '/'
+isLocal s | "//" `T.isPrefixOf` s = errorT ("Utils.isLocal: network-path reference ('//host/…') used as a link; write the scheme out: " <> s)
+          | otherwise = T.head s == '/'
 
 -- throw a fatal error if any entry in a list fails a test; uses `NFData`/`deepseq` to guarantee that the test gets evaluated
 -- and will kill as soon as possible.
@@ -580,7 +581,7 @@ isURILocal url = T.head url == '/' && isURIReference (escapeURIString isUnescape
 
 isHostOrArchive :: T.Text -> T.Text -> Bool
 isHostOrArchive domain url = let h = host url in
-                                h == domain || ("/doc/www/"`T.append`domain) `T.isPrefixOf` url
+                                h == domain || ("/doc/www/" <> domain <> "/") `T.isPrefixOf` url -- (with the '/': 'example.com' is not the archive of 'example.community')
 
 -- enable printing of normal vs dangerous log messages to terminal stderr:
 -- (Messages are `Text`, like what they report: build them with `<>` & `tshow`.)

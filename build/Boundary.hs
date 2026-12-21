@@ -17,7 +17,7 @@ module Boundary (getArgsT, fileT, doesFileExistT, doesDirectoryExistT, sitePathT
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import Data.FileStore.Utils (runShellCommand)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (Text, any, pack, stripPrefix, takeWhile, unpack)
+import qualified Data.Text as T (Text, any, isInfixOf, isPrefixOf, pack, stripPrefix, takeWhile, unpack)
 import GHC.Stack (HasCallStack)
 import Network.HTTP (urlDecode, urlEncode)
 import Network.URI (URI, isURI, isURIReference, isUnescapedInURI, escapeURIString, parseURIReference, uriAuthority, uriFragment, uriPath, uriRegName, unEscapeString)
@@ -39,10 +39,15 @@ doesFileExistT, doesDirectoryExistT :: T.Text -> IO Bool
 doesFileExistT      = doesFileExist . T.unpack
 doesDirectoryExistT = doesDirectoryExist . T.unpack
 
--- | The file on disk (relative to the wiki root) of a site path: strip a leading '/' & any '#fragment'.
--- > sitePathToFile "/doc/foo.pdf#page=2" → "doc/foo.pdf"; sitePathToFile "doc/foo.pdf" → "doc/foo.pdf"
-sitePathToFile :: T.Text -> FilePath
-sitePathToFile p = T.unpack $ T.takeWhile (/= '#') $ fromMaybe p (T.stripPrefix "/" p)
+-- | The file on disk (relative to the wiki root) of a site path: strip a leading '/' & any '?query' or '#fragment'.
+-- The one such conversion (#26): file names here never contain '?', '#' or '%', so nothing is decoded; and a URL or a
+-- network-path reference ('//host/…') names no file, which is an error rather than a wrong answer.
+-- > sitePathToFile "/doc/foo.pdf?v=2#page=2" → "doc/foo.pdf"; sitePathToFile "doc/foo.pdf" → "doc/foo.pdf"
+sitePathToFile :: HasCallStack => T.Text -> FilePath
+sitePathToFile p
+  | "//" `T.isPrefixOf` p || "://" `T.isInfixOf` file = errorT ("Boundary.sitePathToFile: not a site path: " <> p)
+  | otherwise = T.unpack file
+  where file = T.takeWhile (\c -> c /= '#' && c /= '?') (fromMaybe p (T.stripPrefix "/" p))
 
 -- * Messages
 

@@ -5,7 +5,7 @@
 module Metadata.URLKey (invalidURL, invalidGTXKey, reservedGTXKeys) where
 
 import Data.Char (isControl, isSpace)
-import qualified Data.Text as T (any, isInfixOf, Text)
+import qualified Data.Text as T (any, isInfixOf, isPrefixOf, Text)
 import Boundary (unEscapeT)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 
@@ -13,6 +13,7 @@ import Text.HTML.TagSoup (Tag(..), parseTags)
 -- for HTML tags: escaped whitespace, quotes and comparison operators are valid.
 invalidURL :: T.Text -> Bool
 invalidURL url =
+  "//" `T.isPrefixOf` url || -- a network-path reference: neither a site path nor a URL with a scheme (#26)
   T.any (\c -> isSpace c || isControl c || c == '<' || c == '>' || c == '"') url ||
   (("%3C" `T.isInfixOf` url || "%3c" `T.isInfixOf` url) &&
    ("%3E" `T.isInfixOf` url || "%3e" `T.isInfixOf` url) &&

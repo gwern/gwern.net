@@ -9,7 +9,8 @@ import System.FilePath (dropExtension)
 import qualified Metadata.Calendar as Calendar (PartialDate, dateYear, optionalDate)
 import qualified Metadata.Misc as Misc (Misc, fromPairs)
 import Percentile (Percentile)
-import Utils (isLocal, anyInfixT, delete, pathExtension)
+import Data.Maybe (fromMaybe)
+import Utils (isLocal, anyInfixT, pathExtension)
 
 type ArchiveMetadataItem = Either
   Integer -- Age: first seen date -- ModifiedJulianDay, eg. 2019-11-22 = 58810
@@ -62,7 +63,7 @@ data Recency = AnnotationAdded Calendar.PartialDate | EssayModified Calendar.Par
 metadataRecency :: Path -> MetadataItem -> Maybe Recency
 metadataRecency target item = do
   Right (Just day) <- pure (Calendar.optionalDate (addedOrModifiedOn (metadataFields item)))
-  let local = maybe target id (T.stripPrefix "https://gwern.net" target)
+  let local = fromMaybe target (T.stripPrefix "https://gwern.net" target)
       page = T.takeWhile (`notElem` ("#?" :: String)) local
       essay = isPagePath page && not (any (`T.isPrefixOf` page)
                 ["//","/metadata/","/blog/","/ref/","/doc/www/"])
@@ -89,9 +90,13 @@ markdownRoute = map replaceSpace . filter (\c -> c /= ',' && c /= '\'') . dropEx
 
 -- We define a local essay as a local page, not in /static/, which also has no file extension. All files are guaranteed to have an extension, and extensions are stripped from Markdown pages after compilation ('/foo.md' → '/foo'), so therefore a local filepath with no extension = a Markdown-compiled essay page.
 isPagePath :: T.Text -> Bool
-isPagePath f = let f' = delete "https://gwern.net" f in
-                 (not (not ("/" `T.isPrefixOf` f') || ("/static/" `T.isPrefixOf` f')) &&
-                   T.null (pathExtension f'))
+-- The extension is that of the path alone: a '#fragment' or '?query' is not part of the file name, so '/gpt-3#section-1.5'
+-- is the essay '/gpt-3'. A network-path reference ('//host/…') is neither a page nor a file of this site, & is not allowed.
+isPagePath f
+  | "//" `T.isPrefixOf` f' = error ("LinkMetadataTypes.isPagePath: network-path reference ('//host/…') used as a link: " ++ show f)
+  | otherwise = "/" `T.isPrefixOf` f' && not ("/static/" `T.isPrefixOf` f') && T.null (pathExtension path)
+  where f'   = fromMaybe f (T.stripPrefix "https://gwern.net" f)
+        path = T.takeWhile (\c -> c /= '#' && c /= '?') f'
 
 -- Does this local file have a perfect HTML substitute usable for in-browser viewing, especially file-transclusion?
 -- This is to be distinguished from syntax-highlighted versions of files.

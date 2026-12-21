@@ -160,8 +160,8 @@ canonicalizeURL root raw = do
       path = T.takeWhile (\c -> c /= '?' && c /= '#') relative
       image = map toLower (takeExtension (T.unpack path)) `elem` -- OK: `System.FilePath`'s notion of an extension
                 [".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".avif", ".bmp", ".ico", ".tif", ".tiff" :: String]
-      -- A network-path reference starts with // but is still external: its
-      -- query can identify a different image, just as in an HTTPS URL.
+      -- A network-path reference ('//host/…') is not a site path: `validateURL` below rejects it
+      -- (#26). An external image keeps its query, which can identify a different image.
       canonical | image && "/" `T.isPrefixOf` relative && not ("//" `T.isPrefixOf` relative) = path
                 | image = T.takeWhile (/= '#') relative
                 | otherwise = canonicalURL relative -- a pasted 'Foo_%28bar%29' edits the 'Foo_(bar)' record, & '…?utm_source=x' the '…' record
