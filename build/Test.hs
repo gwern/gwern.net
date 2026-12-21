@@ -38,6 +38,7 @@ import Inflation (testInflation)
 import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
 import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, stripTrackingTestCases)
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
+import Metadata.Corrupt (corruptCharacters, corruptCharactersTestCases)
 import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases)
 import LinkArchive (readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
@@ -527,6 +528,8 @@ testAll = do Config.Misc.cd
                    unless (null escapeFailures) $ printRed ("URL escape-spelling test-cases failed; `(input, intended, actual)`: " <> tshow escapeFailures)
                    let invisibleFailures = [(i, o, c) | (i, o) <- invisibleCharactersTestCases, let c = invisibleCharacters i, c /= o]
                    unless (null invisibleFailures) $ printRed ("Invisible-character URL test-cases failed; `(input, intended, actual)`: " <> tshow invisibleFailures)
+                   let corruptFailures = [(i, o, c) | (i, o) <- corruptCharactersTestCases, let c = corruptCharacters i, c /= o]
+                   unless (null corruptFailures) $ printRed ("Corrupt-character test-cases failed; `(input, intended, actual)`: " <> tshow corruptFailures)
                    let trackingFailures = [(i, o, c) | (i, o) <- stripTrackingTestCases, let c = stripTracking i, c /= o || stripTracking c /= c]
                    unless (null trackingFailures) $ printRed ("Tracking-parameter test-cases failed; `(input, intended, actual)`: " <> tshow trackingFailures)
                    -- a redirect between 2 spellings of 1 article ('Foo_%28bar%29' → 'Foo_(bar)') does nothing now that every link is canonicalized:
@@ -560,6 +563,9 @@ testAll = do Config.Misc.cd
                    unless (null uncanonical) $ printRed ("Metadata keys not in their canonical spelling (" <> tshow (length uncanonical) <> "); `(key, canonical)`: " <> tshow (take 20 uncanonical))
                    let invisible = [(k, invisibleCharacters k) | k <- M.keys md, not (null (invisibleCharacters k))]
                    unless (null invisible) $ printRed ("Metadata keys with invisible characters; `(key, characters)`: " <> tshow invisible)
+                   -- no field holds a control character, bidirectional control, byte-order mark or U+FFFD: damage from a scrape or bad decoding
+                   let corrupt = [(k, bad) | (k, (title, author, _, _, _, _, abstract)) <- M.toList md, let bad = concatMap corruptCharacters [k, title, author, abstract], not (null bad)]
+                   unless (null corrupt) $ printRed ("Metadata records with corrupt characters (" <> tshow (length corrupt) <> "); `(key, characters)`: " <> tshow (take 30 corrupt))
                    am <- readArchiveMetadataAndCheck
                    -- an archive key in another spelling of its escapes is never looked up: compiled links are canonical
                    let archiveUncanonical = [(k, canonicalEscapes k) | k <- M.keys am, canonicalEscapes k /= k]

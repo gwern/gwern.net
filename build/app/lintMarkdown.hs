@@ -22,6 +22,7 @@ import Text.Pandoc.Walk (query)
 
 import Boundary (fileT, parseURIReferenceT, tshow, uriHostT, uriPathT)
 import LinkAttributes (linkAttributeWarnings)
+import Metadata.Corrupt (corruptLines)
 import Utils (markdownExtensions)
 
 main :: IO ()
@@ -43,7 +44,10 @@ check inspect file = do
     let options = def {readerExtensions = enableExtension Ext_smart markdownExtensions}
     case runPure (readMarkdown options source) of
       Left err -> ioError (userError (file ++ ": " ++ show err))
-      Right doc -> mapM_ (TIO.putStrLn . ((fileT file <> ": ") <>)) (inspect doc)
+      Right doc -> mapM_ (TIO.putStrLn . ((fileT file <> ": ") <>)) (corrupt source ++ inspect doc)
+  where -- the source, not the parse: these are damage wherever they are, & Pandoc drops some
+        corrupt source = ["line " <> tshow n <> ": corrupt characters " <> tshow bad <> " (control, bidirectional control, byte-order mark or U+FFFD: a bad paste or decoding?)"
+                         | (n, bad) <- corruptLines source]
 
 lint :: Pandoc -> [T.Text]
 lint (Pandoc _ blocks) =

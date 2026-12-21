@@ -157,6 +157,7 @@ library
       Metadata.TagEdit
       Metadata.Title
       Metadata.URLCruft
+      Metadata.Corrupt
       Metadata.URLEscape
       Metadata.URLKey
       Page

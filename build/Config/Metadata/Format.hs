@@ -1463,6 +1463,10 @@ htmlRewriteRegexpAfter = [
       , ("ﬃ", "ffi")
       , ("\8236", "") -- POP DIRECTIONAL FORMATTING
       , ("\8234", "") -- LEFT-TO-RIGHT EMBEDDING
+      , ("\8235", "") -- RIGHT-TO-LEFT EMBEDDING
+      , ("\8206", "") -- LEFT-TO-RIGHT MARK (app-store & video titles)
+      , ("\8207", "") -- RIGHT-TO-LEFT MARK
+      , ("\65279", "") -- BYTE-ORDER MARK
       , ("�", "") -- REPLACEMENT CHARACTER
       ]
     -- dashes, quotes, & spacing around operators (27 rules)
