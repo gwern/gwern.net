@@ -75,7 +75,8 @@ import Metadata.Author (AuthorDB, authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
 import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear)
-import qualified Config.Metadata.Author as CA (authorLinkDB, authorWhitelist)
+import qualified Config.Metadata.Author as CA (authorWhitelist)
+import qualified Config.Metadata.AuthorLink as CL (authorLinkDB)
 import qualified Config.LinkMetadata as C (badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
 import Boundary (fileT, doesFileExistT, unEscapeT)
 import Metadata.URLCruft (canonicalURL)
@@ -458,7 +459,7 @@ readLinkMetadataAndCheck = do
 
              let authors = map (\(_,(_,aut,_,_,_,_,_)) -> aut) finalL
              -- A date in the author field, or a stray leading punctuation mark. (Handles may begin with a digit or an underscore: '17th-angel', '_delirium'.)
-             let authorsDates = nubOrd $ filter (\a -> not (T.null a) && (authorLooksDated a || (isPunctuation (T.head a) && T.head a /= '_' && not (M.member a CA.authorLinkDB || a `elem` CA.authorWhitelist)))) authors
+             let authorsDates = nubOrd $ filter (\a -> not (T.null a) && (authorLooksDated a || (isPunctuation (T.head a) && T.head a /= '_' && not (M.member a CL.authorLinkDB || a `elem` CA.authorWhitelist)))) authors
              unless (null authorsDates) (printRed "Mixed up author & date?: " >> printGreen (tshowPretty authorsDates))
              let authorsBadChars = nubOrd $ filter authorLooksMangled authors
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (tshowPretty authorsBadChars))
@@ -940,7 +941,7 @@ authorLooksMangled a = not (T.null a) && a `notElem` CA.authorWhitelist &&
 -- a month written out next to a day or year: "Mar 15, 2017", "Written on Sat, 24 Jul 2021". (`isDate` alone accepts only
 -- 'YYYY[-MM[-DD]]', so it misses every written-out date.) A month by itself is a name: "April Smith", "Theresa May".
 authorLooksDated :: T.Text -> Bool
-authorLooksDated a = T.any isDigit a && a `notElem` CA.authorWhitelist && not (M.member a CA.authorLinkDB) &&
+authorLooksDated a = T.any isDigit a && a `notElem` CA.authorWhitelist && not (M.member a CL.authorLinkDB) &&
                      (any (\x -> x /= "" && isDate x) (T.splitOn ", " a) || or (zipWith monthAndNumber ws (drop 1 ws)))
   where ws = T.words $ T.map (\c -> if c `elem` (",.()" :: String) then ' ' else c) $ T.toLower a
         monthAndNumber x y = (isMonth x && isDayOrYear y) || (isDayOrYear x && isMonth y)

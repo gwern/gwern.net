@@ -87,7 +87,9 @@ EXCLUDE_SEARCH = EXCLUDE + ['auto.hs', 'metadata/annotation/', 'backlink/']
 EXCLUDE_SEARCH_AND_REPLACE = EXCLUDE + [
     'Config/LinkArchive.hs', 'Config/Metadata/Author.hs', 'Config/Metadata/Title.hs', 'Typography.hs', 'Metadata/Format.hs',
     'include/inlined-head.html', 'include/inlined-standalone.html', 'static/build/test/', 'static/build/sitewide-rewrites.hs',
-    'Metadata/TagEdit.hs']  # not: 'static/includes/', 'Utils.hs'
+    'Metadata/TagEdit.hs',
+    # test fixtures, whose URLs are fixed inputs (often deliberately 'bad' ones) & not references to keep current:
+    'Config/LinkLiveTestcases.hs', 'lorem-link.md']  # not: 'static/includes/', 'Utils.hs'
 NEVER = ['-g', '!/metadata/backlinks.hs', '-g', '!**/metadata/changeMetadata-backup-*/**']
 SOURCES = ['-g', '*.md', '-g', '/{metadata,haskell,static}/**/*.{gtx,hs,html}', '-g', '!/static/build/test/']
 VERIFY = ['--ignore-case', '-g', '*.md', '-g', '*.md.txt', '-g', '*.html', '-g', '!**/doc/**/*.html',

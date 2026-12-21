@@ -57,6 +57,7 @@ import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
 import Utils (tshow, runShell, addClass, hasClass, host, intersectOrd, anySuffixT, outputText, printGreen, printRed, printRed', anyInfixT, ensure, isURL)
 import qualified Config.LinkLive as C
+import qualified Config.LinkLiveTestcases as CT (goodLinks, badLinks)
 import qualified Config.Misc as CM (userAgent)
 
 linkLiveP :: T.Text -> Bool
@@ -155,7 +156,7 @@ linkLiveTest = filter (\(u, bool) -> bool /=
         overlapping = concat [
           overlap C.goodDomainsSub C.badDomainsSub,
           overlap C.goodDomainsSimple C.badDomainsSimple,
-          overlap C.goodLinks C.badLinks
+          overlap CT.goodLinks CT.badLinks
           ]
 
 -- What fetching a 'good' link says about whether it still works as a live popup:
@@ -168,7 +169,7 @@ data LiveStatus = Live
 -- Download all the live test-cases to check that they still exist & can still be framed, and print a report by category.
 linkLiveTestHeaders :: IO ()
 linkLiveTestHeaders = do
-  results <- linkLiveFetchAll C.goodLinks
+  results <- linkLiveFetchAll CT.goodLinks
   let report describe select = do
         let hits = [ (u, reason) | (u, status) <- results, Just reason <- [select status] ]
         unless (null hits) $ do
@@ -183,7 +184,7 @@ linkLiveTestHeaders = do
 -- WARNING: these are only candidates, to be looked at in a popup before moving any to the good lists: headers cannot show that a page is blank without JS, is covered by a cookie dialog, or that a dead domain has come back as a casino.
 linkLiveTestHeadersBad :: IO ()
 linkLiveTestHeadersBad = do
-  results <- linkLiveFetchAll (map (T.replace "http://" "https://") C.badLinks)
+  results <- linkLiveFetchAll (map (T.replace "http://" "https://") CT.badLinks)
   printGreen "Blacklisted links whose headers now allow framing; review by hand:"
   forM_ [ u | (u, Live) <- results ] printGreen
 
@@ -284,5 +285,5 @@ linkLiveTestUnits :: [(T.Text,Bool)]
 linkLiveTestUnits = map (\u -> (u,True)) good ++
                     map (\u -> (u,False)) bad
   where good = map (\u -> if "https://" `T.isPrefixOf` u then u else error "LinkLive.linkLiveTestUnits.good.goodLinks: 'http'-only link detected; due to cross-site browser requirements, it is impossible to pop up a HTTP-only web page from the HTTPS Gwern.net pages; therefore this cannot be a 'good link'.")
-          $ ensure "goodLinks" "isURL" isURL C.goodLinks
-        bad  = ensure "badLinks"  "isURL" isURL C.badLinks
+          $ ensure "goodLinks" "isURL" isURL CT.goodLinks
+        bad  = ensure "badLinks"  "isURL" isURL CT.badLinks

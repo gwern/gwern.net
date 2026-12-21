@@ -96,9 +96,11 @@ library
       Config.LinkID
       Config.LinkIcon
       Config.LinkLive
+      Config.LinkLiveTestcases
       Config.LinkMetadata
       Config.LinkSuggester
       Config.Metadata.Author
+      Config.Metadata.AuthorLink
       Config.Metadata.Misc
       Config.Metadata.Format
       Config.Metadata.Sitewide

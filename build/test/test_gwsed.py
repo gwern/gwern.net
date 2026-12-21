@@ -210,12 +210,14 @@ class GwsedTest(unittest.TestCase):
         text = "see alpha, Alpha & ALPHA\n"
         self.popup.unlink()
         rewritten = ["page.md", "metadata/half.gtx", "metadata/archive.hs", "haskell/a.hs", "static/template/x.html", "sub/b.md",
+                     "static/build/Config/LinkLive.hs", "static/build/Config/LinkIcon.hs",
+                     "static/build/Config/Metadata/AuthorLink.hs",
                      "static/build/Utils.hs", ".hidden/h.md"]
         kept = ["static/build/test/t.md", "static/build/Config/Metadata/Format.hs", "static/build/Config/Metadata/Sitewide.hs",
                 "static/build/Metadata/URLCruft.hs", "static/js/tablesorter.js", "static/build/Config/LinkArchive.hs",
                 "static/build/Config/Metadata/Author.hs", "static/build/Config/Metadata/Title.hs", "static/build/Typography.hs",
                 "static/include/inlined-head.html", "static/include/inlined-standalone.html", "static/build/sitewide-rewrites.hs",
-                "static/build/Metadata/TagEdit.hs", "metadata/backlinks.hs", "metadata/changeMetadata-backup-1/half.gtx",
+                "static/build/Metadata/TagEdit.hs", "static/build/Config/LinkLiveTestcases.hs", "lorem-link.md", "metadata/backlinks.hs", "metadata/changeMetadata-backup-1/half.gtx",
                 "static/js/x.js", "static/nginx/x.conf", "doc/a/b.html", "x.md.txt", ".#page.md", "top.html", "metadata/x.txt"]
         for name in rewritten + kept + ["metadata/annotation/backlink/y.html", "metadata/annotation/x.txt"]:
             path = self.wiki / name

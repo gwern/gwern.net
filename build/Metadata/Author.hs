@@ -62,6 +62,7 @@ import Cycle (testInfixRewriteLoops)
 import Metadata.Format (filterMeta)
 
 import qualified Config.Metadata.Author as CA
+import qualified Config.Metadata.AuthorLink as CL (authorLinkDB, authorWpMismatches)
 
 -- Convenience function for defining author aliases to map various ways of spelling or abbreviating an author's name, as papers & databases can be very inconsistent about how they handle first names & middle names. This avoids the manual toil of trying to catch every variant by hand.
 --
@@ -199,7 +200,7 @@ isAuthor "" = False
 isAuthor a = let a' = cleanAuthors a in
                not (T.null a') &&
                  case M.lookup a' configuredAuthorDB of
-                 Nothing -> isJust $ M.lookup a' CA.authorLinkDB
+                 Nothing -> isJust $ M.lookup a' CL.authorLinkDB
                  Just _ -> True
 
 -- convenience function for working with metadata to quickly see which authors are currently unknown; some of the authors might obviously have a Wikipedia or other easy URL to define.
@@ -212,7 +213,7 @@ authorsUnknown auts = [trim a | a <- auts, let name = cleanAuthors a,
 authorsUnknownPrint :: T.Text -> IO ()
 authorsUnknownPrint "" = return ()
 authorsUnknownPrint auts = do let missing = authorsUnknown $ T.splitOn ", " auts
-                              let candidates = filter (`notElem` CA.authorWpMismatches) missing
+                              let candidates = filter (`notElem` CL.authorWpMismatches) missing
                               missingInWikipedia <- filterM (isWPArticle True . toWikipediaEnURL) candidates
                               unless (null missing) $ do printRed (if length missing == 1 then "Author unknown: " else "Authors unknown: ")
                                                          printGreen (T.intercalate ", " missing)
@@ -242,7 +243,7 @@ abbreviationCandidates enabled known = M.unionWith S.union generated competing
 
 configuredAbbreviations :: M.Map T.Text (S.Set T.Text)
 configuredAbbreviations = abbreviationCandidates CA.canonicalsWithInitials
-    (M.keys CA.authorLinkDB ++ CA.authorLinkBlacklist ++ CA.authorWpMismatches)
+    (M.keys CL.authorLinkDB ++ CA.authorLinkBlacklist ++ CL.authorWpMismatches)
 
 -- Read the bylines before expanding any initials. A short form cannot veto its own
 -- expansion, and a spelled-out middle name can itself abbreviate to the configured
@@ -315,7 +316,7 @@ linkify ""  = Space
 linkify " " = Space
 linkify aut -- skip anything which might be HTML:
   | isJust (T.find (== '<') aut) || isJust (T.find (== '>') aut) = RawInline (Format "html") aut' -- TODO: my installation of text-1.2.4.1 doesn't provide `T.elem`, so we use a more convoluted `T.find` call until an upgrade
-  | otherwise = case M.lookup aut CA.authorLinkDB of
+  | otherwise = case M.lookup aut CL.authorLinkDB of
                   Nothing -> Str aut'
                   Just u ->  Link ("",["id-not"],[]) [Str aut'] (u, "")
   where aut' :: T.Text
@@ -325,7 +326,7 @@ authorPrioritize :: [T.Text] -> [(Natural,T.Text)]
 authorPrioritize = reverse . frequency . filter authorNeedsLink
 
 authorNeedsLink :: T.Text -> Bool
-authorNeedsLink a = not (T.null a) && not (authorLinkExcluded a) && isNothing (M.lookup a CA.authorLinkDB)
+authorNeedsLink a = not (T.null a) && not (authorLinkExcluded a) && isNothing (M.lookup a CL.authorLinkDB)
 
 -- Compile a list of all authors, and calculate a weighted frequency list for them.
 -- We weight authors by: # of annotations × # of backlinks (of each annotation).

@@ -203,7 +203,7 @@ else
                                      -e 'https?://[^\s"'"'"'<>()\[\]{}\\|`?]+\?[^\s"'"'"'<>()\[\]{}\\|`]+' . 2>&3 |
                                   sort --unique | runghc -i./static/build ./static/build/strip-tracking.hs 2>&3)
           (( ${#rewrites[@]} == 0 )) || flush_rewrites 2>&3 || echo 'gwsed: tracking-parameter cleanup failed.' >&3
-          stringReplace '&oi=ao' '' ./static/build/Config/Metadata/Author.hs; stringReplace '&hl=en' '' ./static/build/Config/Metadata/Author.hs; stringReplace '&oi=sra' '' ./static/build/Config/Metadata/Author.hs; stringReplace '?hl=en&' '?' ./static/build/Config/Metadata/Author.hs
+          stringReplace '&oi=ao' '' ./static/build/Config/Metadata/AuthorLink.hs; stringReplace '&hl=en' '' ./static/build/Config/Metadata/AuthorLink.hs; stringReplace '&oi=sra' '' ./static/build/Config/Metadata/AuthorLink.hs; stringReplace '?hl=en&' '?' ./static/build/Config/Metadata/AuthorLink.hs
 
           ## names, abbreviations, spelling errors & Americanization: the rules live in `Config.Metadata.Sitewide.sitewideRewrites`,
           ## which the annotation cleaner (`Config.Metadata.Format.htmlRewriteFixed`) shares, so they are defined exactly once.

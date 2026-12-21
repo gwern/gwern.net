@@ -66,7 +66,7 @@ import LinkMetadata (readLinkMetadata)
 import LinkMetadataTypes (Metadata)
 import Utils (tshow)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Config.Metadata.Author as CA (authorLinkDB)
+import qualified Config.Metadata.AuthorLink as CA (authorLinkDB)
 
 main :: IO ()
 main = do args <- getArgs

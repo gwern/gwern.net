@@ -56,7 +56,8 @@ import qualified Config.GenerateSimilar (blackListURLs, maxDistance, maxEmbedAtO
 import qualified Config.Interwiki (testCases, quoteOverrides, redirectDB)
 import qualified Config.LinkArchive (whiteListMatchesFixed, localizeLinktestCases)
 import qualified Config.LinkIcon (prioritizeLinkIconBlackList, linkIconTestUnitsText)
-import qualified Config.LinkLive (goodDomainsSub, goodDomainsSimple, badDomainsSub, badDomainsSimple, goodLinks, badLinks)
+import qualified Config.LinkLive (goodDomainsSub, goodDomainsSimple, badDomainsSub, badDomainsSimple)
+import qualified Config.LinkLiveTestcases (goodLinks, badLinks)
 import qualified Config.LinkSuggester (badAnchorStrings, whiteList)
 import qualified Config.Tags (shortTagBlacklist, tagsLong2Short, wholeTagRewritesRegexes, tagsShort2LongRewrites, shortTagTestSuite, abbreviateTagTestCases)
 import qualified Config.Typography (surnameFalsePositivesWhiteList, titleCaseTestCases, dateRangeDurationTestCases,
@@ -70,7 +71,8 @@ import qualified Config.Metadata.Sitewide (sitewideRewrites)
 import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, htmlRewriteOrderSamples, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
 import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
 import qualified Config.Paragraph (whitelist)
-import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLink, authorLinkBlacklist, authorWpLinkDB, authorWpMismatches, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
+import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
+import qualified Config.Metadata.AuthorLink (authorLink, authorWpLinkDB, authorWpMismatches)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions, titleSkipTestCases)
 import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
@@ -214,7 +216,7 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
                                            , isUniqueList Config.Metadata.Format.filterMetaBadSubstrings, isUniqueList Config.Metadata.Format.filterMetaBadWholes
                                            , isUniqueList Config.Tags.shortTagBlacklist
                                            , isUniqueList Config.Typography.surnameFalsePositivesWhiteList
-                                           , isUniqueList Config.LinkLive.goodDomainsSub, isUniqueList Config.LinkLive.goodDomainsSimple, isUniqueList Config.LinkLive.badDomainsSub, isUniqueList Config.LinkLive.badDomainsSimple, isUniqueList Config.LinkLive.goodLinks, isUniqueList Config.LinkLive.badLinks
+                                           , isUniqueList Config.LinkLive.goodDomainsSub, isUniqueList Config.LinkLive.goodDomainsSimple, isUniqueList Config.LinkLive.badDomainsSub, isUniqueList Config.LinkLive.badDomainsSimple, isUniqueList Config.LinkLiveTestcases.goodLinks, isUniqueList Config.LinkLiveTestcases.badLinks
                                            , isUniqueList Config.LinkSuggester.badAnchorStrings
                                            , isUniqueList Config.XOfTheDay.siteBlackList
                                            , ensure "Test.XOfTheDay.siteBlackList" "isDomain" isDomain Config.XOfTheDay.siteBlackList] ++ -- T.Text
@@ -268,25 +270,25 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
               , length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsFixedRewrites, length $ isUniqueKeys Config.Misc.cycleTestCases, length $ isUniqueKeys Config.Metadata.Author.cleanAuthorsRegexps, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpBefore, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteRegexpAfter, length $ isUniqueKeys Config.Metadata.Format.htmlRewriteFixed, length $ isUniqueKeys Config.Metadata.Author.extractTwitterUsernameTestSuite
               , length $ filter (\(input,output) -> Metadata.Format.balanced input /= output) $ isUniqueKeys Config.Metadata.Format.balancedBracketTestCases
               , length $ isUniqueKeys Config.Metadata.Author.authorCollapseTestCases, length $ isUnique Config.Metadata.Author.authorCollapseTestCases,
-                length $ isUniqueAll Config.Metadata.Author.authorLink
+                length $ isUniqueAll Config.Metadata.AuthorLink.authorLink
               , length $ ensure "Test.authorWpMismatches" "Wikipedia-only exclusions must remain eligible for other links"
-                         authorNeedsLink Config.Metadata.Author.authorWpMismatches
+                         authorNeedsLink Config.Metadata.AuthorLink.authorWpMismatches
               , length $ ensure "Test.authorWpMismatches" "excluded Wikipedia title in authorWpLinkDB"
-                         (`notElem` Config.Metadata.Author.authorWpLinkDB) (isUniqueList Config.Metadata.Author.authorWpMismatches)
+                         (`notElem` Config.Metadata.AuthorLink.authorWpLinkDB) (isUniqueList Config.Metadata.AuthorLink.authorWpMismatches)
               , length $ isUniqueKeys Config.Metadata.Author.canonicals, length $ isUniqueList Config.Metadata.Author.canonicalsWithInitials, length $ isUniqueList Config.Metadata.Author.authorLinkBlacklist, length $ isUniqueList Config.Metadata.Author.authorWhitelist
               , length $ ensure "Test.canonicals" "no URLs in author names (neither alias nor canonical)" (\(a,b) -> not (isURLAny a || isURLAny b)) Config.Metadata.Author.canonicals
               , length $ ensure "Test.canonicalsWithInitials" "no URLs" (not . isURLAny) Config.Metadata.Author.canonicalsWithInitials
               , length $ isUniqueAll Config.Metadata.Format.htmlRewriteTestCases
               , length $ isUniqueList Config.Typography.dateRangeDurationTestCases
-              , length $ ensure "Test.authorLink" "isURLAny (URL of second)" (all isURLAny) Config.Metadata.Author.authorLink
+              , length $ ensure "Test.authorLink" "isURLAny (URL of second)" (all isURLAny) Config.Metadata.AuthorLink.authorLink
               -- Valid URL syntax alone does not enforce the root slash required by Utils.host.
               , length $ ensure "Test.authorLink" "HTTP(S) root URL has a slash before any query or fragment"
                 (\(_,u) -> case parseURIReferenceT (escapeUnicode u) of
                              Just uri -> uriScheme uri `notElem` ["http:", "https:"] || not (null $ uriPath uri)
-                             Nothing -> False) Config.Metadata.Author.authorLink
-              , length $ ensure "Test.authorLink" "no broken HTML entities indicated by a '&'" (\name -> not ('&' `T.elem` name)) (map fst Config.Metadata.Author.authorLink)
-              , length $ isCycleLess Config.Metadata.Author.canonicals, length $ isCycleLess Config.Metadata.Author.authorLink
-              , length $ map fst Config.Metadata.Author.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
+                             Nothing -> False) Config.Metadata.AuthorLink.authorLink
+              , length $ ensure "Test.authorLink" "no broken HTML entities indicated by a '&'" (\name -> not ('&' `T.elem` name)) (map fst Config.Metadata.AuthorLink.authorLink)
+              , length $ isCycleLess Config.Metadata.Author.canonicals, length $ isCycleLess Config.Metadata.AuthorLink.authorLink
+              , length $ map fst Config.Metadata.AuthorLink.authorLink `intersectOrd` map fst Config.Metadata.Author.canonicals
               , length $ isUniqueList Config.Metadata.Title.badStrings, length $ isUniqueList Config.Metadata.Title.stringDelete, length $ isUniqueKeys Config.Metadata.Title.stringReplace
               , length $ isUniqueList Config.Metadata.Title.titleSkipHosts, length $ isUniqueList Config.Metadata.Title.titleSkipExtensions
               , length $ isUniqueKeys Config.Metadata.Title.titleSkipTestCases
