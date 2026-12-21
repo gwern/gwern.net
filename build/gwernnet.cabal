@@ -110,6 +110,7 @@ library
       Config.Utext
       Config.XOfTheDay
       Count
+      EssaySource
       Cycle
       GTX
       GenerateBacklinks

@@ -40,3 +40,38 @@ with tempfile.TemporaryDirectory() as tmp:
     assert missing['status']=='incomplete' and missing['markdown']['modified']=={'missing':True}
     assert duplicate['status']=='multiple-records' and len(duplicate['locations'])==2
     assert snapshot() == before
+
+    fragments = ['a', 'absent', 'dup', 'empty', 'inline', 'section']
+    (meta / "half.gtx").write_text("".join(record("My-Page#" + f) for f in fragments)
+                                   + record("My-Pages#a") + record("My-Page#skip").replace("Abstract.", ""))
+    (root / "My Page.md").write_text("""---
+created: 2020
+modified: 2021
+...
+
+# A {#a}
+
+## One {#dup}
+
+## Two {#dup}
+
+::: {#section}
+[Anchor]{#inline}
+:::
+
+# Empty {#empty}
+""")
+    (html / "My-Page").write_text("""<head><meta name="title" content="Test">
+<meta name="dc.date.issued" content="2020"><meta name="dcterms.modified" content="2021"></head>
+<body><section id="a"><div class="abstract scrape-abstract-not">Private</div></section>
+<h2 id="dup">One</h2><h2 id="dup">Two</h2><div id="section"><span id="inline">Anchor</span></div>
+<section id="empty"></section></body>""")
+    before = snapshot()
+    output = subprocess.check_output([exe, '--sections', '--html', '_site', 'My Page.md'], cwd=root)
+    rows = list(map(json.loads, output.splitlines()))
+    assert [r['url'] for r in rows] == ['/My-Page#' + f for f in fragments]
+    assert [r['scope'] for r in rows] == ['heading', 'missing-anchor', 'ambiguous-anchor',
+                                          'heading', 'non-heading', 'div'], rows
+    assert [r['html']['status'] for r in rows] == ['suppressed', 'missing-anchor', 'ambiguous-anchor',
+                                                    'match', 'non-heading', 'non-heading'], rows
+    assert not rows[3]['html']['abstract_present'] and snapshot() == before

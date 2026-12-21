@@ -22,26 +22,22 @@ import qualified Annotation.Gwernnet as Essay
 import Boundary (fileT)
 import GTXRecords (item, key, records, location, readDirectory, review, usageError)
 import LinkMetadataTypes (markdownRoute)
-import Metadata.Calendar (PartialDate, parseDate, renderDate)
+import Metadata.Calendar (renderDate)
+import Annotation.Gwernnet (DateField(..), dateField)
+import EssaySource (Anchor(..), anchorIndex, parseBody)
 
-data Field = Missing | Invalid T.Text | Known PartialDate deriving (Eq)
-data Dates = Dates Field Field
+data Dates = Dates DateField DateField
 
-field :: T.Text -> Field
-field t
-  | t `elem` ["","N/A","2009-01-01"] = Missing
-  | otherwise = either (const (Invalid t)) Known (parseDate t)
-
-sourceField :: H.Metadata -> String -> Field
+sourceField :: H.Metadata -> String -> DateField
 sourceField meta keyName = case H.lookupString keyName meta of
-  Just raw -> field (T.pack raw) -- OK: Hakyll.lookupString returns String
+  Just raw -> dateField (T.pack raw) -- OK: Hakyll.lookupString returns String
   Nothing | KM.member (Key.fromString keyName) meta -> Invalid "non-scalar"
           | otherwise -> Missing
 
-describe :: Field -> Value
+describe :: DateField -> Value
 describe Missing = object ["missing" .= True]
 describe (Invalid t) = object ["invalid" .= t]
-describe (Known d) = object ["value" .= renderDate d]
+describe (Observed d) = object ["value" .= renderDate d]
 
 dates :: Dates -> Value
 dates (Dates c m) = object ["created" .= describe c, "modified" .= describe m]
@@ -50,7 +46,7 @@ dates (Dates c m) = object ["created" .= describe c, "modified" .= describe m]
 -- establish when a page changed. A different creation date might be a
 -- deliberately curated date for an earlier work hosted on that page.
 compareDates :: Dates -> Dates -> T.Text
-compareDates (Dates (Known c) (Known m)) (Dates (Known c') (Known m'))
+compareDates (Dates (Observed c) (Observed m)) (Dates (Observed c') (Observed m'))
   | c /= c' = "review-publication"
   | m /= m' = "different-modification"
   | otherwise = "match"
@@ -68,8 +64,18 @@ htmlReport path url sourceDates = do
         status reason = object ["status" .= (reason :: T.Text)]
     pure $ case parsed of
       Right (meta,body) | any (not . Essay.dropToBody) tags && TagClose "body" `elem` tags ->
-        let actual = Dates (field (Essay.essayIssued meta)) (field (Essay.essayModified meta))
+        let actual = Dates (dateField (Essay.essayIssued meta)) (dateField (Essay.essayModified meta))
+            anchors = case Essay.scopeOf url of
+              Essay.WholePage -> Nothing
+              Essay.NamedSection anchor -> case
+                  [el | TagOpen el attrs <- takeWhile (/= TagClose "body") (dropWhile Essay.dropToBody tags),
+                        lookup "id" attrs == Just anchor] of
+                [] -> Just "missing-anchor"
+                [el] | el `elem` ["section","h1","h2","h3","h4","h5","h6"] -> Nothing
+                     | otherwise -> Just "non-heading"
+                _ -> Just "ambiguous-anchor"
         in case body of
+          _ | Just problem <- anchors -> status problem
           Essay.OptOut -> status "suppressed"
           _ -> object ["status" .= compareDates sourceDates actual, "dates" .= dates actual,
                        "abstract_present" .= (body /= Essay.Absent)]
@@ -78,9 +84,11 @@ htmlReport path url sourceDates = do
 main :: IO ()
 main = review $ do
   args <- getArgs
-  let (site,files) = case args of
+  let sections = "--sections" `elem` args
+      remaining = filter (/= "--sections") args
+      (site,files) = case remaining of
         "--html":dir:rest -> (Just dir,rest)
-        _ -> (Nothing,args)
+        _ -> (Nothing,remaining)
       inputs = [ (src,route,"/" <> fileT (route ++ fragment))
                | arg <- files, let (path,fragment) = break (== '#') arg
                                    src = normalise path
@@ -88,28 +96,53 @@ main = review $ do
       valid (path,_,_) = isRelative path && takeExtension path == ".md"
                           && ".." `notElem` splitDirectories path
   when (null files || not (all valid inputs)) $
-    usageError "Usage from wiki root: essay-dates [--html _site] PAGE.md[#section] ..."
+    usageError "Usage from wiki root: essay-dates [--sections] [--html _site] PAGE.md[#section] ..."
   stores <- readDirectory "metadata"
   let byURL = M.fromListWith (++) [(fst (key r),[r]) | store <- stores, r <- records store]
-  forM_ inputs $ \(src,route,url) -> do
-    raw <- TIO.readFile src
-    let emit fields = BL.putStrLn $ encode $ object (["source" .= src, "url" .= url] ++ fields)
-    case parsePage (T.unpack raw) of -- OK: Hakyll.parsePage takes String
-      Left _ -> emit ["status" .= ("invalid-source" :: T.Text)]
-      Right (meta,_) -> do
-        let original = Dates (sourceField meta "created") (sourceField meta "modified")
-            matches = M.findWithDefault [] url byURL
-            status t = ["status" .= (t :: T.Text)]
-            summary = case matches of
-              [] -> status "missing-record"
-              [r] -> let (_,_,issued,modified,_,_,body) = item r
-                         stored = Dates (field issued) (field modified)
-                     in status (compareDates original stored) ++
-                        ["gtx" .= dates stored, "has_abstract" .= not (T.null (T.strip body))]
-              _ -> status "multiple-records"
-        rendered <- case site of
-          Nothing -> pure []
-          Just dir -> do
-            report <- htmlReport (dir </> route) url original
-            pure ["html" .= report]
-        emit (["markdown" .= dates original, "locations" .= map location matches] ++ summary ++ rendered)
+      -- Discover only annotated sections. A key with several records
+      -- remains ambiguous even if just one of them has an abstract.
+      hasBody r = let (_,_,_,_,_,_,body) = item r in not (T.null (T.strip body))
+      children = M.fromListWith (++)
+        [(base,[u]) | (u,rs) <- M.toAscList byURL, let (base,suffix) = T.breakOn "#" u,
+                      not (T.null suffix), any hasBody rs]
+      scope _ Essay.WholePage = "page"
+      scope parsed (Essay.NamedSection keyName) = case parsed of
+        Left _ -> "invalid-source"
+        Right anchors -> case M.lookup keyName anchors of
+          Nothing -> "missing-anchor"
+          Just Heading -> "heading"
+          Just Container -> "div"
+          Just Other -> "non-heading"
+          Just Ambiguous -> "ambiguous-anchor" :: T.Text
+  forM_ inputs $ \(src,route,requested) -> do
+    let urls | sections && not ("#" `T.isInfixOf` requested) =
+                 reverse (M.findWithDefault [] requested children)
+             | otherwise = [requested]
+    when (not (null urls)) $ do
+      raw <- TIO.readFile src
+      let page = parsePage (T.unpack raw) -- OK: Hakyll.parsePage takes String
+          anchors = case page of
+            Left _ -> Left "invalid source"
+            Right (_,body) -> anchorIndex <$> parseBody (T.pack body) -- OK: Hakyll body
+      forM_ urls $ \url -> do
+        let emit fields = BL.putStrLn $ encode $ object (["source" .= src, "url" .= url,
+                    "scope" .= scope anchors (Essay.scopeOf url)] ++ fields)
+        case page of
+          Left _ -> emit ["status" .= ("invalid-source" :: T.Text)]
+          Right (meta,_) -> do
+            let original = Dates (sourceField meta "created") (sourceField meta "modified")
+                matches = M.findWithDefault [] url byURL
+                status t = ["status" .= (t :: T.Text)]
+                summary = case matches of
+                  [] -> status "missing-record"
+                  [r] -> let (_,_,issued,modified,_,_,body) = item r
+                             stored = Dates (dateField issued) (dateField modified)
+                         in status (compareDates original stored) ++
+                            ["gtx" .= dates stored, "has_abstract" .= not (T.null (T.strip body))]
+                  _ -> status "multiple-records"
+            rendered <- case site of
+              Nothing -> pure []
+              Just dir -> do
+                report <- htmlReport (dir </> route) url original
+                pure ["html" .= report]
+            emit (["markdown" .= dates original, "locations" .= map location matches] ++ summary ++ rendered)
