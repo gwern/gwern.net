@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
+module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, checkReferenceIDs, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Monad.IO.Class (liftIO)
@@ -50,7 +50,7 @@ import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
 import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
-import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs)
+import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs, referenceIndex, describeReferenceProblems)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
 import LinkMetadataTypes (metadataDatesValid, metadataFields, publishedOn, addedOrModifiedOn, Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
@@ -69,8 +69,8 @@ import Annotation.Gwernnet (mergeRefresh, refreshEssay)
 import Annotation.PDF (isPDFSoftwareAuthor)
 import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
-import Metadata.Stores (Stores)
-import GTX (readSnapshot, snapshotRows, snapshotAuthorDB, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, refreshGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
+import Metadata.Stores (Stores, enumerate, filename, at)
+import GTX (readSnapshot, readSnapshotWithLines, snapshotRows, snapshotAuthorDB, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, refreshGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
 import Metadata.Author (AuthorDB, authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
@@ -294,8 +294,25 @@ readLinkMetadataWithAuthors = do
   pure (mergeStores stores, snapshotAuthorDB snapshot)
 
 -- Preserve the left-biased store precedence and last row within each store.
-mergeStores :: Stores MetadataList -> Metadata
+mergeStores :: Stores [(Path,a)] -> M.Map Path a
 mergeStores = foldr (M.union . M.fromList) M.empty
+
+-- Use the same author resolution, date inference and owner precedence
+-- as Hakyll. Do not install any JSON during this preflight.
+checkReferenceIDs :: IO ()
+checkReferenceIDs = do
+  CM.cd
+  (snapshot, urlLines) <- readSnapshotWithLines "metadata"
+  stores <- snapshotSlow snapshot
+  let md = mergeStores stores
+  case referenceIndex md of
+    Right _ -> pure ()
+    Left problems -> do
+      let locate (owner,rows) = zipWith (\(u,_) n -> (u,(owner,n))) rows (at owner urlLines)
+          locations = mergeStores (fmap locate (enumerate stores))
+          location u = let (owner,n) = locations M.! u
+                       in "metadata/" <> fileT (filename owner) <> ":" <> tshow n
+      fail (T.unpack (describeReferenceProblems md location problems)) -- OK: IO diagnostic
 
 -- read the annotation database, and do extensive semantic & syntactic checks for errors/duplicates:
 -- TODO: split out into 3 functions at different levels of intensity: 1 full, 1 half, 1 auto and the composition; many of these functions would be better off in Metadata.Format or somewhere

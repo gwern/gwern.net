@@ -39,7 +39,15 @@ fake_transfer() { if [[ $FAIL == "$1" ]]; then echo "transfer $1" >&2; return 23
 RUN = PRELUDE + """
 SLOW=true
 if [[ $SYNC_MODE == fast ]]; then SLOW=''; fi
-checkMetadata() { if [[ $FAIL == metadata ]]; then return 8; fi; }
+checkMetadata() {
+    if [[ $1 == --reference-ids ]]; then
+        [[ -f cleaned ]] || return 9
+        if [[ $FAIL == references ]]; then echo 'Conflicting reference ID' >&2; return 12; fi
+    else
+        touch cleaned
+        if [[ $FAIL == metadata ]]; then return 8; fi
+    fi
+}
 """ + section("    λ(){ checkMetadata;", "    sync_stage generation") + UPLOAD + section(
     "    sync_stage live_access", "    # Direct uploads") + '\nif [[ $SLOW ]]; then\n' + CHECKS + "fi\n" + FINISH
 
@@ -95,6 +103,15 @@ class SyncStatus(unittest.TestCase):
         self.assertEqual(fast["tests"]["backend"]["status"], "skipped")
         self.assertEqual(fast["tests"]["content"]["status"], "skipped")
         self.assertFalse((self.latest / "results.tsv").exists())
+
+    def test_reference_failure_stops_before_generation_and_upload(self):
+        for flags in [(), ('--fast',), ('--skip-directories',)]:
+            with self.subTest(flags=flags):
+                status = self.execute(fail='references', flags=flags, rc=12)
+                self.assertEqual(status['phase'], 'reference_ids')
+                self.assertEqual(status['result'], 'failed')
+                self.assertEqual(status['deployment'], 'not_started')
+                self.assertIn('Conflicting reference ID', (self.latest / 'reference-ids.log').read_text())
 
     def test_upload_and_live_failures(self):
         for transfer in ("static", "pages", "other"):

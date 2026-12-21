@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings, ScopedTypeVariables #-}
 
-module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, ReferenceIndex, ReferenceProblem(..), referenceIndex, referenceIndexWithMirrors, referenceShards, writeOutID2URLdb, isValidID) where
+module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, ReferenceIndex, ReferenceProblem(..), referenceIndex, referenceIndexWithMirrors, describeReferenceProblems, referenceShards, writeOutID2URLdb, isValidID) where
 
 import Data.Char (chr, ord, isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isAsciiLower)
 import Data.Either (partitionEithers)
@@ -73,27 +73,28 @@ generateID md url author date = fst $ generateIDWithOrigin md url author date
 -- even an explicit override equal to url2ID is not an automatic fallback.
 data IDOrigin = FallbackID | NonFallbackID deriving (Eq, Show)
 
+-- Off-site newsletters use absolute URLs for local annotations. Look
+-- up the exact key first, then the local spelling, for each source.
+localIDPath :: Path -> Path
+localIDPath url = let local = delete "https://gwern.net" url in if T.null local then "/" else local
+
+idOverride :: Metadata -> Path -> Maybe (T.Text,T.Text)
+idOverride md url
+  | Just ident <- firstJust (`lookup` C.linkIDOverrides) = Just (ident,"Config.LinkID")
+  | Just (_,_,_,_,kv,_,_) <- firstJust (`M.lookup` md)
+  , Just ident <- lookup "id" kv = Just (ident,"GTX id")
+  | otherwise = Nothing
+ where
+  local = localIDPath url
+  firstJust f = case f url of { Nothing | local /= url -> f local; r -> r }
+
 generateIDWithOrigin :: Metadata -> Path -> T.Text -> T.Text -> (T.Text, IDOrigin)
 generateIDWithOrigin md url author date
   | T.null url = error $ "LinkID.generateID: passed an empty URL; author/date were: " ++ show [author, date]
-  -- hardwire tricky cases where unique IDs can't easily be derived from the URL/metadata:
-  | Just ident <- firstJust (`lookup` C.linkIDOverrides) = blacklistIDs (ident, NonFallbackID)
-  -- otherwise, the annotation may include an ID key-value which overrides the hash or surname-date
-  | otherwise = case firstJust (`M.lookup` md) of
-                 Just (_,_,_,_,kvs,_,_) -> case lookup "id" kvs of
-                                             Nothing    -> blacklistIDs generateID'
-                                             Just ident -> blacklistIDs (ident, NonFallbackID)
-                 _ -> blacklistIDs generateID'
+  | Just (ident,_) <- idOverride md url = blacklistIDs (ident, NonFallbackID)
+  | otherwise = blacklistIDs generateID'
  where
-  -- Overrides & annotations are keyed by the local path ('/doc/foo.jpg'), but pages meant to be read off-site (the newsletters)
-  -- link the absolute 'https://gwern.net/doc/foo.jpg'; look up both, or else such a link misses its annotation's explicit ID,
-  -- falls back to its surname-date ID, and collides with every sibling (eg. each 'Gwern, Nano Banana Pro' comic → 'gwern-nano-banana-2026').
-  firstJust :: (T.Text -> Maybe a) -> Maybe a
-  firstJust f = case f url of { Nothing | url' /= url -> f url'; r -> r }
-  url' :: T.Text
-  -- The bare hostname and trailing-slash homepage have the same local path.
-  -- Preserve the existing homepage ID instead of taking head of an empty slug.
-  url' = let local = delete "https://gwern.net" url in if T.null local then "/" else local
+  url' = localIDPath url
   blacklistIDs result@(i,_) = if i `notElem` (["9jvwHKDX","CgaXg9w7","CrWYuUGd","J4QE_Ni0","NOJxosKS","Nt-HgfVu","TdyKOIAM","YffqVj7A","abojh9Co","dF10QFII","jJtPk-Ln","kM7gdAh1","krywxZcd","vpFpfPxe","zVk76M9i"]::[T.Text]) then result else error ("LinkID.generateID.blacklistIDs: forbidden ID generated! Inputs were: " ++ show [url, author, date]) -- indicate interwiki or inflation gone wrong
   generateID' :: (T.Text, IDOrigin)
   generateID'
@@ -263,6 +264,19 @@ referenceIndexWithMirrors mirrors md = case partitionEithers (map check (M.toLis
       where accept url = Right (ReferenceID i, url)
     legacy i u = (i,u) `elem` C.legacyReferences &&
       maybe False (\(_,_,_,_,kv,_,_) -> isNothing (lookup "id" kv)) (M.lookup u md)
+
+-- The caller supplies the winning row's location from the same snapshot.
+describeReferenceProblems :: Metadata -> (Path -> T.Text) -> [ReferenceProblem] -> T.Text
+describeReferenceProblems md location = T.unlines . concatMap describe
+  where
+    describe (InvalidReference i us) = ("Invalid reference ID " <> i) : map entry us
+    describe (ConflictingOwners i us) = ("Conflicting reference ID " <> i) : map entry us
+    entry u = "  " <> location u <> " [" <> origin u <> "] " <> u
+    origin u
+      | Just (_,label) <- idOverride md u = label
+      | Just (_,author,date,_,_,_,_) <- M.lookup u md
+      , (_,FallbackID) <- generateIDWithOrigin md u author date = "URL hash"
+      | otherwise = "generated"
 
 referenceShards :: ReferenceIndex -> [(Char, [(T.Text, Path)])]
 referenceShards (ReferenceIndex _ xs)  = [ (alphabet !! i, group) | (i, group) <- assocs arr ]

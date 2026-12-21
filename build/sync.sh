@@ -295,6 +295,11 @@ else
     bold "Checking metadata…"
     λ(){ checkMetadata; }
     wrap λ "GTX metadata errors (checkMetadata)" --report sync_test_result metadata
+    # The ordinary lint is advisory and can rewrite auto.gtx. Recheck
+    # the cleaned stores before any costly generation. Hakyll still
+    # validates the actual publication snapshot immediately before writing.
+    sync_stage reference_ids
+    sync_logged reference-ids checkMetadata --reference-ids
     sync_stage generation
 
   if [ "$SLOW" ]; then

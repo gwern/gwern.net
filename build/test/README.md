@@ -430,6 +430,19 @@ After rebuilding the Haskell tools, use `hakyll build --annotation-rebuild`
 from the wiki root to regenerate cached snippets, then run the normal sync.
 The rendered prose pass also covers cached output without editing GTX source.
 
+## Reference IDs before generation
+
+From the wiki root, `checkMetadata --reference-ids` checks a single snapshot
+using the same store precedence, author cleanup, date inference and ID
+validation as the published index. It never installs a mapping or edits GTX.
+Conflicts report the winning record's URL line and how its ID was assigned.
+Run it after editing or merging records, including cached tooltip stubs.
+
+Sync runs this check after the regular metadata cleanup, including on fast
+runs. A failure stops generation and upload in phase `reference_ids`. See
+`reference-ids.log` in the run directory. Hakyll checks its own snapshot
+again before replacing the index.
+
 ## Did the site sync finish?
 
 Read the last run locally. This works from any directory and never starts

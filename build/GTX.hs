@@ -101,7 +101,7 @@ One alternative I didn’t explore too thoroughly was the idea of writing each a
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 module GTX
-  ( GTXSnapshot, readSnapshot, snapshotIn, snapshotRows, snapshotAuthorDB, snapshotSlow
+  ( GTXSnapshot, readSnapshot, readSnapshotWithLines, snapshotIn, snapshotRows, snapshotAuthorDB, snapshotSlow
   , readGTX, readGTXFast, readGTXSlow, metadataChunkSize, parChunksDeep
   , validateGTXPaths, fixDate, parseGTX, parseGTXWith, parseGTXWithSource, parseGTXForReview, tupleize, untupleize
   , gtxOneLine, gtxAbstract, doiOrIDorKV
@@ -119,13 +119,13 @@ import Data.Containers.ListUtils (nubOrd)
 import Control.DeepSeq (NFData, force)
 import GHC.Conc (par, pseq)
 import qualified Data.Set as S (fromList, member, notMember, Set)
-import Data.List (sort)
+import Data.List (mapAccumL, sort)
 import Control.Monad (unless, void)
 import Control.Monad.IO.Class (MonadIO, liftIO)
 import Control.Monad.Reader (ReaderT, ask, runReaderT)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (any, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (any, count, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 import System.FilePath (equalFilePath, takeDirectory, takeFileName, (</>))
 import Metadata.GTXLock (withGTXLock, withGTXReadLock)
@@ -228,10 +228,22 @@ readGTXSlow path = do
 data GTXSnapshot = Snapshot (Stores MetadataList) AuthorDB
 
 capture :: FilePath -> IO GTXSnapshot
-capture dir = do
+capture dir = fst <$> captureWithLines dir
+
+-- Diagnostics must refer to the same rows as the validated index, even
+-- when the wiki is edited during validation. Count lines only on demand.
+readSnapshotWithLines :: FilePath -> IO (GTXSnapshot, Stores [Int])
+readSnapshotWithLines dir = withGTXReadLock dir (captureWithLines dir)
+
+captureWithLines :: FilePath -> IO (GTXSnapshot, Stores [Int])
+captureWithLines dir = do
   files <- traverse (B.readFile . (dir </>) . filename) owners
-  let raw = fmap (parseGTXBytes id) files
-  pure (Snapshot raw (authorDB (concatMap bylines raw)))
+  let parsed = fmap (parseGTXWithSource id) files
+      raw = fmap (map snd) parsed
+      -- URL is line 2. Each record includes its body, plus a delimiter
+      -- and the newline before the next delimiter (LF or normalized CRLF).
+      locate line (chunk,_) = (line + 2 + T.count "\n" chunk, line)
+  pure (Snapshot raw (authorDB (concatMap bylines raw)), fmap (snd . mapAccumL locate 2) parsed)
 
 snapshotAuthorDB :: GTXSnapshot -> AuthorDB
 snapshotAuthorDB (Snapshot _ db) = db
