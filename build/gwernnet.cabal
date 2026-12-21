@@ -76,6 +76,7 @@ library
   import: gwern-common
   ghc-options: -O2
   hs-source-dirs: .
+  build-depends: yaml, libyaml
   exposed-modules:
       Annotation
       Annotation.Arxiv
@@ -150,6 +151,7 @@ library
       Metadata.URLKey
       Page
       PageMetadata
+      PageHeader
       Paragraph
       Percentile
       Query

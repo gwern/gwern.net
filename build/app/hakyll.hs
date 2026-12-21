@@ -24,7 +24,7 @@ import System.Environment (getArgs, withArgs, lookupEnv)
 import System.Exit (ExitCode(ExitSuccess), exitSuccess, exitWith)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Error (catchIOError)
-import Hakyll (getUnderlying, unsafeCompiler, defaultConfiguration, copyFileCompiler, toFilePath, (.&&.), (.||.), complement, fromGlob, customRoute, idRoute, compile, match, preprocess, route, version, hakyllWithExitCode, defaultHakyllReaderOptions, pandocCompilerWithTransformM, loadAndApplyTemplate, templateCompiler, Compiler, Configuration(destinationDirectory, ignoreFile), Item, MonadMetadata(getMetadata))
+import Hakyll (getResourceFilePath, getUnderlying, unsafeCompiler, defaultConfiguration, copyFileCompiler, toFilePath, (.&&.), (.||.), complement, fromGlob, customRoute, idRoute, compile, match, preprocess, route, version, hakyllWithExitCode, defaultHakyllReaderOptions, pandocCompilerWithTransformM, loadAndApplyTemplate, templateCompiler, Compiler, Configuration(destinationDirectory, ignoreFile), Item, MonadMetadata(getMetadata))
 import Hakyll.Core.Compiler (makeItem)
 import Hakyll.Core.Compiler.Internal (compilerProvider, compilerAsk)
 import Hakyll.Core.Configuration (shouldIgnoreFile)
@@ -41,6 +41,7 @@ import LinkArchive (readArchiveMetadataAndCheck)
 import LinkID (writeOutID2URLdb)
 import LinkMetadata (annotationSizeDB, readLinkMetadataWithAuthors, writeAnnotationFragments)
 import LinkMetadataTypes (SizeDB, markdownRoute)
+import PageHeader (checkSourceHeader)
 import PageMetadata (pageMode)
 import Page (postCtx, pandocTransform, validatePageMetadata, imgUrls, woptions)
 import Test (testAll)
@@ -105,6 +106,7 @@ main =
                    let readerOptions = defaultHakyllReaderOptions { readerExtensions = enableExtension Ext_smart markdownExtensions }
                    compile $ do
                               ident <- getUnderlying
+                              getResourceFilePath >>= unsafeCompiler . checkSourceHeader
                               hakyllMeta <- getMetadata ident
                               flags <- unsafeCompiler $ validatePageMetadata hakyllMeta (toFilePath ident)
                               pandocCompilerWithTransformM readerOptions woptions (unsafeCompiler . pandocTransform meta am (pageMode flags))

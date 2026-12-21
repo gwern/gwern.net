@@ -34,6 +34,7 @@ import qualified Metadata.Author as Author (AuthorDB, authorsCanonicalize, autho
 import Metadata.Date (dateRangeDuration, isDatePossibleGwernnet)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
+import PageHeader (checkFields)
 import PageMetadata (PageFlags(..), PageMode(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
 import Utils (tshow, plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
 
@@ -357,6 +358,7 @@ validateYAMLMetadata fields path = void (validatePageMetadata fields path)
 
 validatePageMetadata :: Hakyll.Metadata -> FilePath -> IO PageFlags
 validatePageMetadata hakyllMeta filepath = do
+  either (error . ((filepath ++ ": ") ++)) pure (checkFields hakyllMeta)
   flags <- either (error . ((filepath ++ ": ") ++)) pure (parsePageFlags hakyllMeta)
   let getString :: String -> Maybe String
       getString = flip lookupString hakyllMeta
@@ -364,8 +366,6 @@ validatePageMetadata hakyllMeta filepath = do
       fieldText = T.pack -- OK: Hakyll metadata fields are `String`
       plausibleDate :: String -> Bool
       plausibleDate = isDatePossibleGwernnet . fieldText
-
-      -- NOTE: unknown field checking not implemented; would require extracting keys from Hakyll.Metadata
 
       missingMandatory = filter (isNothing . getString) C.pageMetadataFieldsMandatory
 
@@ -400,6 +400,13 @@ validatePageMetadata hakyllMeta filepath = do
     Nothing -> return ()
     Just modified -> unless (plausibleDate modified || modified == "N/A") $
       error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'modified' must be a plausible YYYY-MM-DD, got: " ++ modified
+
+  -- Only compare exact dates. A partial date denotes a period and N/A
+  -- is not a chronological observation.
+  case (getString "created", getString "modified") of
+    (Just c, Just m) | length c == 10, length m == 10, m < c ->
+      error (filepath ++ ": modified " ++ m ++ " precedes created " ++ c)
+    _ -> pure ()
 
   -- `status`: enumerated
   case getString "status" of
