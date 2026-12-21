@@ -1,10 +1,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
-import Control.Monad (unless)
+import Control.Monad (forM_, unless)
 import Control.Concurrent.Async (mapConcurrently)
 import qualified Data.Map.Strict as M (empty, singleton)
-import qualified Data.Text as T (Text, null, replace, unpack)
+import qualified Data.Text as T (Text, isInfixOf, null, replace, unpack)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (getArgs, getExecutablePath, setEnv)
@@ -16,7 +16,7 @@ import Query (AnnotationLink(..), extractAnnotationLinks)
 
 import Annotation.Probe (AnnotationOutcome(..))
 import qualified Config.Misc as C (root)
-import LinkMetadata (annotateLink, readGTXFast)
+import LinkMetadata (annotateLink, readGTXFast, rescrapeGTX)
 
 script :: FilePath -> String -> IO ()
 script name body = do
@@ -54,6 +54,33 @@ main = do
         mapM_ (`writeFile` "") ["manual.pdf","stub.pdf","stub.mp4","empty.mp4","bad.mp4","tip.mp4","late.mp4","race.mp4","changed.mp4","first.mp4"]
         script "static/build/date-guesser.py" "exit 0"
         script (home ++ "/python3") "exit 0"
+        let curl = home ++ "/curl"
+            store = "metadata/essays.gtx"
+            original = "---\n/demo\nOld title\n\n2020\n2021\n[(\"note\",\"mine\")]\n\nExisting abstract.\n"
+            refresh = rescrapeGTX (const True) store
+            response cls text = "printf '%s' '<html><head><meta name=\"title\" content=\"Recovered\"></head><body><div class=\"" ++ cls ++ "\"><p>" ++ text ++ "</p></div></body></html>200'"
+        TIO.writeFile store original
+        forM_ ["exit 28", "printf server503", "printf redirect301", "printf missing404",
+               "printf gone410", "printf '<html><body>incomplete200'", "printf '<body>error</body>200'"] $ \failure -> do
+          script curl failure
+          refresh
+          TIO.readFile store >>= assert ("failed refresh changed existing bytes " ++ failure) . (== original)
+        script curl "exit 28"
+        probe "/timeout" "" >>= assert "retry download" . (== RetryLater)
+        script curl "printf unavailable503"
+        probe "/unavailable" "" >>= assert "retry HTTP 503" . (== RetryLater)
+        TIO.readFile db >>= assert "temporary essay failure published a negative" . T.null
+        script curl (response "abstract" "Recovered body mentions scrape-abstract-not")
+        refresh
+        essayRows <- readGTXFast store
+        case essayRows of
+          [("/demo",("Recovered",_,_,_,[("note","mine")],_,body))] ->
+            assert "recovered abstract" ("Recovered body" `T.isInfixOf` body)
+          _ -> fail (show essayRows)
+        script curl (response "abstract scrape-abstract-not" "Private")
+        refresh
+        readGTXFast store >>= assert "explicit opt-out must clear only the abstract" .
+          (== [(u,(t,a,c,m,k,g,"")) | (u,(t,a,c,m,k,g,_)) <- essayRows])
         script exif "exit 1"
         script ff "exit 1"
         mapM_ (\p -> probe p "" >>= assert ("failed probe " ++ T.unpack p) . (== RetryLater)) ["/stub.pdf","/stub.mp4"]

@@ -4,20 +4,21 @@ module Annotation.Gwernnet where
 import Control.Monad (when)
 import Data.Char (toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
-import qualified Data.ByteString.Lazy.Char8 as Char8 (length)
+import qualified Data.ByteString.Lazy.Char8 as Char8 (length, splitAt)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
 import qualified Data.Text as T (unlines, toUpper, cons, any, concat, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Text.Regex.TDFA ((=~))
 
+import Annotation.Probe (ProbeResult(..), ProbeError(..), runProbe, fromScraper)
 import Annotation.PDF (pdf)
 import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, imageInversionClasses, thumbnailFilePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanTitleHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
-import Utils (pathDirectory, runShell, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
+import Utils (pathDirectory, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
@@ -47,17 +48,50 @@ findDivContent html = renderTags <$> extractDivContents 0 (parseTags html)
     takeContent x y = error $ "Gwernnet.hs: findDivContent: takeContent: pattern-match failed, which should be impossible: " ++ show x ++ " : " ++ show y
 
 gwern :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
-gwern = gwernWith download
-  where download p' = do (status,_,bs) <- runShell "curl" ["--silent", "--max-filesize", "100000000", "https://gwern.net/" <> p', "--user-agent", "gwern+gwernscraping@gwern.net"] -- we strip `--location` because we do *not* want to follow redirects. Redirects creating duplicate annotations is a problem.
-                         return (status, bs)
+gwern md p = asAnnotation <$> refreshEssay md p
 
--- The scraper proper, given a way to fetch the HTML of a site-relative page name (`about`, `doc/ai/index`): split out so that it can be run on saved pages.
+-- Only an explicit opt-out on a successfully parsed page authorizes erasure.
+-- A skipped URL, missing page or failed request cannot invalidate a previous scrape.
+data EssayUpdate = SuppressAbstract | Scraped (Path, MetadataItem)
+
+asAnnotation :: ProbeResult EssayUpdate -> Either Failure (Path, MetadataItem)
+asAnnotation (Found (Scraped item)) = Right item
+asAnnotation (ProbeFailed _) = Left Temporary
+asAnnotation _ = Left Permanent
+
+refreshEssay :: Metadata -> Path -> IO (ProbeResult EssayUpdate)
+refreshEssay = scrapeWith download
+  where
+    -- Do not follow redirects. A redirect would duplicate the target's annotation.
+    download page = do
+      response <- runProbe "curl" ["--silent", "--max-filesize", "100000000",
+                    "--write-out", "%{http_code}", "https://gwern.net/" <> page,
+                    "--user-agent", "gwern+gwernscraping@gwern.net"]
+      pure $ case response of
+        Found bytes -> case Char8.splitAt (Char8.length bytes - 3) bytes of
+          (body,"200") -> Found body
+          (_,"404") -> NoMetadata
+          (_,"410") -> NoMetadata
+          _ -> ProbeFailed ServiceUnavailable
+        other -> other
+
+-- Saved-page adapter. No HTTP status trailer on an offline fixture.
 gwernWith :: (T.Text -> IO (ExitCode, BL.ByteString)) -> Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
-gwernWith _ _ "/doc/index" = gwerntoplevelDocAbstract -- special-case ToC generation of all subdirectories for a one-stop shop
-gwernWith _ _ "doc/index"  = gwerntoplevelDocAbstract
-gwernWith fetch md p
-        | p == "/" || p == "" = return (Left Permanent)
-        | ext == ".pdf"  = pdf md p
+gwernWith fetch md p = asAnnotation <$> scrapeWith saved md p
+  where saved page = do
+          (status, bytes) <- fetch page
+          pure $ case status of
+            ExitFailure _ -> ProbeFailed ServiceUnavailable
+            _ -> Found bytes
+
+legacyResult :: Either Failure (Path, MetadataItem) -> ProbeResult EssayUpdate
+legacyResult = fromScraper . fmap Scraped
+
+scrapeWith :: (T.Text -> IO (ProbeResult BL.ByteString)) -> Metadata -> Path -> IO (ProbeResult EssayUpdate)
+scrapeWith fetch md p
+        | p == "/doc/index" || p == "doc/index" = legacyResult <$> gwerntoplevelDocAbstract
+        | p == "/" || p == "" = return NoMetadata
+        | ext == "pdf" = legacyResult <$> pdf md p
         -- skip potentially very large archives or files which cannot be parsed as HTML later on
         -- REMINDER: add new formats to LinkIcon!
         -- TODO: figure out somewhere sensible to factor out all the redundant lists of file extensions.
@@ -68,31 +102,35 @@ gwernWith fetch md p
                      , "php", "png", "r", "rm", "sh", "svg", "swf", "tar", "ttf", "txt"
                      , "wav", "webm", "xcf", "xls", "xlsx", "xml", "xz", "zip", "sqlite"
                      , "par2", "pkl", "h5", "t7", "weights", "el", "py", "lean", "srt", "ass"
-                     ] = return (Left Permanent)
+                     ] = return NoMetadata
         | anyPrefixT p ["metadata", "/metadata", "/blog/2", "blog/2"] ||
           anySuffixT p ["#external-links", "#see-also", "#see-also", "#see-alsos", "#see-also-1"
                        , "#see-also-2", "#footnotes", "#links", "#misc", "#miscellaneous", "#appendix"
                        , "#appendices", "#conclusion", "#conclusion-1", "#conclusion-2", "#media"
                        , "#writings", "#filmtv", "#music", "#books"] ||
           anyInfixT p ["index.html", "/index#"] ||
-          ("/index#" `T.isInfixOf` p && "-section" `T.isSuffixOf` p)  = return (Left Permanent)
-        | "/newsletter/" `T.isPrefixOf` p && T.any (== '#') p = return (Left Permanent) -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
-        | p =~ sectionAnonymousRegex = return (Left Permanent) -- unnamed sections are unstable, and also will never have abstracts because they would've gotten a name as part of writing it.
-        | p =~ footnoteRegex= return (Left Permanent) -- shortcut optimization: footnotes will never have abstracts (right? that would just be crazy hahaha ・・；)
+          ("/index#" `T.isInfixOf` p && "-section" `T.isSuffixOf` p)  = return NoMetadata
+        | "/newsletter/" `T.isPrefixOf` p && T.any (== '#') p = return NoMetadata -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
+        | p =~ sectionAnonymousRegex = return NoMetadata -- unnamed sections are unstable, and also will never have abstracts because they would've gotten a name as part of writing it.
+        | p =~ footnoteRegex= return NoMetadata -- shortcut optimization: footnotes will never have abstracts (right? that would just be crazy hahaha ・・；)
         | T.any (== '.') p = errorT $ "Annotation.Gwernnet: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " <> p
         | otherwise =
             do let p' = sed "^/" "" $ delete "https://gwern.net/" p
                let indexP = "doc/" `T.isPrefixOf` p' && "/index" `T.isInfixOf` p'
                printGreen p'
                checkURL p
-               (status,bs) <- fetch p'
-               case status of
-                 ExitFailure _ -> printRed ("Gwern.net download failed: " <> p) >> return (Left Permanent)
-                 _ -> do
-                        when (Char8.length bs > 100000000) $ error $ "Annotation.Gwernnet.gwern: downloaded a file >100,000,000 characters in length? This probably shouldn’t’ve happened (maybe a new filetype needs to be excluded?). File was: " ++ show p'
-                        let b = outputText bs
-                        let f = unwrapFigures $ parseTags b
-                        let metas = filter (isTagOpenName "meta") f
+               result <- fetch p'
+               case result of
+                 ProbeFailed err -> printRed ("Gwern.net download failed: " <> p) >> pure (ProbeFailed err)
+                 NoMetadata -> pure NoMetadata
+                 Found bs
+                   | Char8.length bs > 100000000 -> pure (ProbeFailed (Malformed "oversized essay"))
+                   | otherwise -> parsePage p' indexP (outputText bs)
+        where
+          parsePage p' indexP b
+            | TagClose "body" `notElem` f || not (any (isTagOpenName "body") f) =
+                pure (ProbeFailed (Malformed "incomplete essay"))
+            | otherwise = do
                         let title = cleanTitleHTML $ T.concat $ map safeTitle metas
                         let date = let dateTmp = T.concat $ map safeDateIssued metas
                                        in if dateTmp=="N/A" || dateTmp=="2009-01-01" || not (isDate dateTmp) then "" else dateTmp
@@ -131,17 +169,24 @@ gwernWith fetch md p
                               Nothing -> ""
                               Just t -> let t' = trim t in if t' == "" then "" else "<div class=\"columns TOC\">" <> t <> "</div>"
 
-                        let (sectTitle,gabstract) = gwernAbstract ("/index" `T.isSuffixOf` p' || "newsletter/" `T.isPrefixOf` p') p' description toc' f
+                        let (sectTitle,body) = gwernAbstract ("/index" `T.isSuffixOf` p' || "newsletter/" `T.isPrefixOf` p') p' description toc' f
 
+                        let gabstract = maybe "" id body
                         let title' = if T.null sectTitle then title else title <> " § " <> sectTitle
 
                         let combinedAnnotation = (if "</figure>" `T.isInfixOf` gabstract || "<img>" `T.isInfixOf` gabstract || T.null gabstract then "" else thumbnailFigure) <> -- some pages like /question have an image inside the abstract; preserve that if it's there
                                                  gabstract
 
-                        if gabstract == "404 Not Found Error: no page by this name!" || title' == "404 Not Found" || (null keywordTags && T.null gabstract) then
-                          return (Left Permanent) -- NOTE: special-case: if a new essay or a tag hasn't been uploaded yet, make a stub entry; the stub entry will eventually be updated via a `updateGwernEntries` scrape. (A Temporary error has the drawback that it throws changeTag.hs into an infinite loop as it keeps trying to fix
-                          else return $ Right (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation))
-        where
+                        pure $ case body of
+                          _ | T.null title -> ProbeFailed (Malformed "missing essay title")
+                            | title == "404 Not Found" || gabstract == "404 Not Found Error: no page by this name!" -> NoMetadata
+                          Nothing -> Found SuppressAbstract
+                          Just "" | null keywordTags -> NoMetadata
+                          Just _ -> Found (Scraped (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation)))
+            where
+              f = unwrapFigures $ parseTags b
+              metas = filter (isTagOpenName "meta") f
+
           ext :: T.Text
           ext =  T.map toLower $ delete "." $ pathExtension $ T.takeWhile (/='#') p
 
@@ -184,7 +229,7 @@ gwerntoplevelDocAbstract = do allDirs <- listTagDirectoriesAll ["doc/"]
                               let allDirLinks = T.unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" <> d <> "\">" <> abbreviateTag (delete "/doc/" $ pathDirectory d) <> "</a></li>") allDirs
                               return $ Right ("/doc/index", ("doc tag","N/A","","",[],[], "<p>Bibliography for tag <em>doc</em>, most recent first: " <> tshow (length allDirs) <> " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" <> allDirLinks <> "</ul> </div>"))
 
-gwernAbstract :: Bool -> T.Text -> T.Text -> T.Text -> [Tag T.Text] -> (T.Text,T.Text)
+gwernAbstract :: Bool -> T.Text -> T.Text -> T.Text -> [Tag T.Text] -> (T.Text,Maybe T.Text)
 gwernAbstract _ p' description toc f =
   let anchor  = sed ".*#" "" p'
       baseURL = sed "#.*" "" p'
@@ -209,9 +254,11 @@ gwernAbstract _ p' description toc f =
       abstrct''' = delete "<p><span class=\"print-mode-not reader-mode-not\"><strong>Note</strong>: to hide apparatus like the links, you can use reader-mode (<span class=\"reader-mode-selector-inline\"><!-- non-empty span placeholder --></span>).</div></p>" $
                    trim $ T.replace "href=\"#" ("href=\"/"<>baseURL<>"#") abstrct'' -- turn relative anchor paths into absolute paths
       abstrct'''' = sed " id=\"fnref[0-9]+\"" "" abstrct''' -- rm footnote IDs - cause problems when transcluded
-  in if ("#" `T.isInfixOf` p') && T.null abstrct then (t,"") else
-       if "scrape-abstract-not" `T.isInfixOf` renderTags abstrctRw then (t,"") else
-         (t,abstrct'''') -- if shortAllowed then (t,abstrct'''') else (t,abstrct'''')
+      suppressed = case abstrctRw of
+        TagOpen "div" attrs : _ -> maybe False (elem "scrape-abstract-not" . T.words) (lookup "class" attrs)
+        _ -> False
+  in (t, if suppressed then Nothing else
+           Just (if "#" `T.isInfixOf` p' && T.null abstrct then "" else abstrct''''))
 
 -- Our compiled pages wrap a figure's image & caption in paragraphs, `<figure><p><img></p><figcaption><p>Foo</p></figcaption></figure>`,
 -- but annotations do not (& `sync.sh` lints for it), so we convert them when scraping our pages. A caption of several paragraphs is left alone.

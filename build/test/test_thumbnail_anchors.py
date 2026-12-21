@@ -41,7 +41,7 @@ def main():
         binary = root / 'bin'
         binary.mkdir()
         curl = binary / 'curl'
-        curl.write_text('#!/bin/sh\nset -e\ncat response.html\n')
+        curl.write_text('#!/bin/sh\nset -e\ncat response.html\nprintf 200\n')
         curl.chmod(0o755)
         # With the compiled fixture's path as argument (`cabal list-bin test:thumbnail-anchor-fixture`), run that;
         # otherwise interpret the fixture, which needs no build but takes far longer.
