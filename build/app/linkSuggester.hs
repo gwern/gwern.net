@@ -17,11 +17,12 @@
 module Main where
 
 import Data.List (isSuffixOf, maximumBy, sortOn)
+import Numeric.Natural (Natural)
 import Data.Ord (comparing, Down(..))
-import qualified Data.Map.Strict as M (difference, differenceWith, elems, filter, filterWithKey, fromListWith, keys, lookup, mapMaybe, mapWithKey, toList, map, union, Map)
-import qualified Data.Set as S (fromList, map, member, Set)
+import qualified Data.Map.Strict as M (difference, differenceWith, elems, filter, filterWithKey, fromListWith, lookup, mapWithKey, toList, map, union, unionWith, singleton, Map)
+import qualified Data.Set as S (fromList, map, member, Set, singleton, toList, union)
 import qualified Data.Text as T (count, dropWhile, dropWhileEnd, filter, head, length, lines, map, toLower, uncons, Text, replace)
-import Data.Char (generalCategory, isSpace, isUpper, isPunctuation, GeneralCategory(Format))
+import Data.Char (generalCategory, isSpace, isUpper, toLower, isPunctuation, GeneralCategory(Format))
 import qualified Data.Text.IO as TIO (readFile)
 import System.Environment (getArgs)
 
@@ -33,7 +34,7 @@ import Text.Pandoc.Walk (walk)
 
 import LinkSuggestions (haskellListToElispList)
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (differenceOrd, isURIT, tshowPretty, tshow, writeUpdatedFile, printGreen, repeated)
+import Utils (differenceOrd, isURIT, tshowPretty, tshow, writeUpdatedFile, printGreen)
 import qualified Config.LinkSuggester as C (anchorDominanceMinimum, filterURLs, whiteListDB, hitsMinimum, filterAnchors)
 
 -- | Map over the filenames
@@ -45,39 +46,41 @@ main = do
   pairs <- fmap concat $ Par.mapM parseURLs fs
   printGreen $ "Parsed all files for links: " <> tshow (length pairs)
 
-  -- blacklist bad URLs, which don't count
-  let db = M.filterWithKey (\k _ -> (k /= "") && (T.head k == '/' || isURIT k) && not (C.filterURLs k)) $ M.fromListWith (++) pairs :: M.Map T.Text [T.Text]
-
-  -- we de-duplicate *after* checking for minimum. Particularly for citations, each use counts, but we don't need each instance of 'Foo et al 2021' in the DB (`/usr/share/dict/words`), so we unique the list of anchors
-  -- (we keep how often each anchor was used for each URL, to settle ambiguous anchors below)
-  let dbCounts = M.map (M.fromListWith (+) . map (\t -> (t, 1::Int)) . cleanAnchors) $ M.filter (\texts -> fromIntegral (length texts) >= C.hitsMinimum) db
-  let dbMinimumLess = M.union C.whiteListDB $ M.map M.keys dbCounts
-  let dbFailedMinimum = ("Did not pass hitsMinimum filter",
-                         db `M.difference` dbMinimumLess) -- NOTE: difference is not symmetrical: "Return elements of the first map not existing in the second map." so need to do OLD `M.difference` NEW
-
-  -- We want to filter out any anchor text which is associated with more than 1 URL (those are too ambiguous to be useful), any text which is in the system dictionary, and anything in the blacklist patterns or list.
-  -- But where nearly all uses of an anchor go to one URL (eg. 666 of 668 'reinforcement learning' links go to Wikipedia, and 2 to the subreddit), it is not ambiguous in practice: keep it for that URL.
-  let anchorTextsDupes = S.fromList $ Utils.repeated $ concat $ M.elems dbMinimumLess
-  let whiteListAnchors = S.fromList $ concat $ M.elems C.whiteListDB -- a hand-written anchor must not gain a second URL
-  let dominantURLs = M.mapMaybe dominantURL $ M.fromListWith (++) [ (t, [(u, n)]) | (u, ts) <- M.toList dbCounts, (t, n) <- M.toList ts, S.member t anchorTextsDupes ]
-  let unambiguous u t = not (S.member t anchorTextsDupes) || (not (S.member t whiteListAnchors) && M.lookup t dominantURLs == Just u)
-  let dbTextDupeLess = M.union C.whiteListDB $ M.mapWithKey (filter . unambiguous) dbMinimumLess
-  let dbFailedDupe = ("Did not pass anchorTextDupes filter"::T.Text,
+  -- One link is one occurrence, even when both its label and title
+  -- supply candidates. Keep the full vote distribution for ambiguity.
+  let db = M.filterWithKey (\k _ -> k /= "" && (T.head k == '/' || isURIT k) && not (C.filterURLs k))
+             $ M.fromListWith (++) [(url,[texts]) | (url,texts) <- pairs]
+      eligible = M.filter (\links -> fromIntegral (length links) >= C.hitsMinimum) db
+      votes = M.fromListWith (M.unionWith (+))
+        [(key, M.singleton url (1 :: Natural)) | (url,links) <- M.toList db, texts <- links,
+          key <- S.toList (S.fromList (map anchorKey (cleanAnchors texts)))]
+      manual = M.fromListWith S.union
+        [(anchorKey t,S.singleton url) | (url,ts) <- M.toList C.whiteListDB, t <- ts]
+      decisions = M.union (M.map chooseManual manual) (M.map chooseObserved votes)
+      accepted url t = M.lookup (anchorKey t) decisions == Just (Destination url)
+      selected = M.mapWithKey (\url -> filter (accepted url))
+      -- Retain the manual list's precedence for a URL, including an
+      -- empty list after competing manual rules have been suppressed.
+      curated = selected C.whiteListDB
+      dbMinimumLess = M.union C.whiteListDB $ M.map (S.toList . S.fromList . cleanAnchors . concat) eligible
+      dbFailedMinimum = ("Did not pass hitsMinimum filter", M.map concat (db `M.difference` dbMinimumLess))
+      dbTextDupeLess = selected dbMinimumLess
+      dbFailedDupe = ("Did not pass anchorTextDupes filter"::T.Text,
                       dbMinimumLess `rejectedAnchors` dbTextDupeLess)
 
   dict <- dictionarySystem
   let dictLowered = S.map T.toLower dict
   -- a capitalized anchor whose lowercase form is not a word is a proper noun or acronym, which make good links: 'Tokyo', 'Lucretius', 'GitHub', 'BERT' (but not 'Cat' or 'Variance')
   let properNoun t = maybe False (isUpper . fst) (T.uncons t) && not (S.member (T.toLower t) dict)
-  let dbDictLess = M.union C.whiteListDB $ M.map (filter (\t -> not (S.member (T.toLower t) dictLowered) || properNoun t)) dbTextDupeLess
+  let dbDictLess = M.union curated $ M.map (filter (\t -> not (S.member (T.toLower t) dictLowered) || properNoun t)) dbTextDupeLess
   let dbFailedDict = ("Did not pass system dictionary filter"::T.Text,
                       dbTextDupeLess `rejectedAnchors` dbDictLess)
 
-  let dbAnchorLess = M.union C.whiteListDB $ M.map (filter (not . C.filterAnchors)) dbDictLess
+  let dbAnchorLess = M.union curated $ M.map (filter (not . C.filterAnchors)) dbDictLess
   let dbFailedAnchor = ("Did not pass anchor filter"::T.Text,
                         dbDictLess `rejectedAnchors` dbAnchorLess)
 
-  let dbClean = M.union C.whiteListDB $ M.filter (not . null) dbAnchorLess
+  let dbClean = M.union curated $ M.filter (not . null) dbAnchorLess
 
   -- swap [(URL,[Anchor])] to [(Anchor,URL)] (which we need for doing 'search-replace before after'), by expanding/flattening the list:
   let reversedDB = concatMap (\(url,ts) -> zip ts (repeat url)) $ M.toList dbClean
@@ -90,11 +93,26 @@ main = do
   writeUpdatedFile "linkSuggestions-deleted.hs.tmp" "metadata/linkSuggestions-deleted.hs" $ tshowPretty [dbFailedAnchor, dbFailedDupe, dbFailedDict, dbFailedMinimum]
   printGreen "Wrote out link suggestion database."
 
--- | The URL which has the great majority of an anchor's uses (enough uses to pass `hitsMinimum` by itself), if any.
-dominantURL :: [(T.Text, Int)] -> Maybe T.Text
-dominantURL uses = let total = sum $ map snd uses
-                       (u, n) = maximumBy (comparing snd) uses
-                   in if fromIntegral n >= C.hitsMinimum && fromIntegral n >= C.anchorDominanceMinimum * fromIntegral total then Just u else Nothing
+newtype AnchorKey = AnchorKey T.Text deriving (Eq, Ord)
+data Decision = Destination T.Text | Ambiguous deriving Eq
+
+-- Emacs folds one character at a time, including both lowercase sigmas.
+-- Full Unicode case folding would also merge ß and the two letters ss.
+anchorKey :: T.Text -> AnchorKey
+anchorKey = AnchorKey . T.map (\c -> if c == 'ς' then 'σ' else toLower c)
+
+chooseManual :: S.Set T.Text -> Decision
+chooseManual urls = case S.toList urls of
+  [url] -> Destination url
+  _ -> Ambiguous
+
+chooseObserved :: M.Map T.Text Natural -> Decision
+chooseObserved counts = case M.toList counts of
+  [] -> Ambiguous
+  [(url,_)] -> Destination url
+  uses -> let (url,n) = maximumBy (comparing snd) uses
+          in if n >= C.hitsMinimum && fromIntegral n >= C.anchorDominanceMinimum * fromIntegral (sum counts)
+             then Destination url else Ambiguous
 
 -- | What did a filtering stage drop? The stages remove anchors but keep every URL, so comparing just the URLs would always report nothing.
 rejectedAnchors :: M.Map T.Text [T.Text] -> M.Map T.Text [T.Text] -> M.Map T.Text [T.Text]
@@ -105,7 +123,7 @@ mergeAssocList :: [(T.Text, a)] -> [(T.Text, a)]
 mergeAssocList xs = M.elems mergedMap
   where
     mergedMap = M.fromListWith choose
-                [ (T.toLower k, (k, v)) | (k, v) <- xs ]
+                [ (anchorKey k, (k, v)) | (k, v) <- xs ]
     choose p1@(k1, _) p2@(k2, _) =
       case (isAllLower k1, isAllLower k2) of
         (True, False)  -> p2

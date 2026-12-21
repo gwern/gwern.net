@@ -35,7 +35,6 @@ while [ $# -gt 0 ]; do
 done
 
 STATIC="$(cd "$(dirname "$0")/../.." && pwd)"   # …/wiki/static
-WIKI="$(dirname "$STATIC")"
 # sync.sh supplies its private run directory. Nested test runners must not
 # publish into the outer report. Keep failed builds and suites for inspection.
 REPORT=${GWERNNET_TEST_REPORT:-}
@@ -65,7 +64,7 @@ while IFS= read -r SUITE; do
     # The two fixtures run inside Python tests below.
     [[ $SUITE == thumbnail-anchor-fixture || $SUITE == blog-title-fixture ]] && continue
     if [ "$SUITE" = "test-all" ]; then
-        [ "$TESTALL" = 1 ] && printf '%s\t%s\t%s\n' "$SUITE" "$WIKI" "$BIN +RTS -N8 -A64m -RTS" >> "$JOBLIST"
+        [ "$TESTALL" = 1 ] && printf '%s\t%s\t%s\n' "$SUITE" "${STATIC%/*}" "$BIN +RTS -N8 -A64m -RTS" >> "$JOBLIST"
     else
         printf '%s\t%s\t%s\n' "$SUITE" "$STATIC" "$BIN" >> "$JOBLIST"
     fi
@@ -83,6 +82,7 @@ if [ "$PYTHON" = 1 ]; then
             test_change_metadata_cli)    ARG="$(exe_bin changeMetadata)" ;;
             test_gtx_review)             ARG="$(exe_bin gtx-inspect) $(exe_bin gtx-diff)" ;;
             test_lint_markdown|test_link_attributes) ARG="$(exe_bin lintMarkdown)" ;;
+            test_exe_*)                 ARG="$(exe_bin "${NAME#test_exe_}")" ;;
             test_link_extractor)        ARG="$(exe_bin linkExtractor)" ;;
             test_redirect_review)       ARG="$(exe_bin redirectGuesser)" ;;
             test_generate_backlinks_cli) ARG="$(exe_bin generateBacklinks)" ;;
