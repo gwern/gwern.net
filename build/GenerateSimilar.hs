@@ -420,9 +420,10 @@ import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
 import Utils (publishFile, escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, anyPrefixT, deleteMany, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
-import qualified Config.GenerateSimilar as C (cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
+import qualified Config.GenerateSimilar as C (minTagAuto, cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
 import Boundary (fileT)
+import Annotation.Probe (ProbeResult(..), runProbe)
 
 --------------------------------------------------------------------------------
 -- Public embedding storage type
@@ -1370,51 +1371,48 @@ storeSeriationBy validate key paths = withCacheLock $ do
 
 sortWithTagPrepared :: SeriationIndex -> ListName -> ListSortedMagic -> Metadata -> T.Text
                     -> [(Path, MetadataItem)] -> IO [(T.Text, [(Path, MetadataItem)])]
-sortWithTagPrepared _ _ _ _ _ [] = return []
-sortWithTagPrepared _ _ _ _ _ [a] = return [("", [a])]
-sortWithTagPrepared _ _ _ _ _ [a, b] = return [("", [a]), ("", [b])]
 sortWithTagPrepared index ldb sortDB md parentTag items = do
-  lists <- sortNewestPrepared index md sortDB items
-  (result, _) <- foldM (processWithBlacklistAccumulator ldb) ([], []) lists
-  return result
+  groups <- sortNewestPrepared index md sortDB items
+  nameClustersWith (processTitles parentTag) ldb groups
+
+newtype ClusterName = ClusterName T.Text deriving (Eq, Show)
+
+-- Legacy multi-word names are valid. Keep the wire representation and
+-- spelling when reading them, but never cache a failed or blank answer.
+clusterName :: T.Text -> Maybe ClusterName
+clusterName t | T.null (T.strip t) = Nothing
+              | otherwise = Just (ClusterName t)
+
+type Cluster = [(Path, MetadataItem)]
+
+nameClustersWith :: ([T.Text] -> [T.Text] -> IO (Maybe ClusterName))
+                 -> ListName -> [Cluster] -> IO [(T.Text, Cluster)]
+nameClustersWith suggest initial groups
+  -- Naming can only merge groups. Keep the final display check too.
+  | fromIntegral (length groups) < countValue C.minTagAuto = pure []
+  | otherwise = fst <$> foldM add ([],[]) groups
  where
-  processWithBlacklistAccumulator
-    :: ListName
-    -> ([(T.Text, [(Path, MetadataItem)])], [T.Text])
-    -> [(Path, MetadataItem)]
-    -> IO ([(T.Text, [(Path, MetadataItem)])], [T.Text])
-  processWithBlacklistAccumulator ldb' (acc, blacklist) fs = do
-    let urlList = map fst fs
-    suggestion <- case M.lookup (sort urlList) ldb' of
-      Just nickname ->
-        return nickname
-
+  add (acc, blacklist) group = do
+    let key = sort (map fst group)
+        cached db = M.lookup key db >>= clusterName
+    result <- case cached initial of
+      Just name -> pure (Just name)
       Nothing -> do
-        nicknameNew <- processTitles parentTag blacklist $
-          map (\(_, (t, _, _, _, _, _, _)) -> t) fs
-
-        withCacheLock $ do
-          ldb'' <- readListName
-          case M.lookup (sort urlList) ldb'' of
-            Just nickname ->
-              return nickname
-
-            Nothing -> do
-              let ldb''' = M.insert (sort urlList) nicknameNew ldb''
-              writeListName ldb'''
-              return nicknameNew
-
-    let newAcc = mergeIntoAccumulator acc (suggestion, fs)
-    return (newAcc, blacklist ++ [suggestion])
-
-  mergeIntoAccumulator
-    :: [(T.Text, [(Path, MetadataItem)])]
-    -> (T.Text, [(Path, MetadataItem)])
-    -> [(T.Text, [(Path, MetadataItem)])]
-  mergeIntoAccumulator accum (tag, fls) =
-    case lookup tag accum of
-      Just oldFls -> (tag, oldFls ++ fls) : filter ((/= tag) . fst) accum
-      Nothing     -> (tag, fls) : accum
+        proposed <- suggest blacklist [title | (_, (title,_,_,_,_,_,_)) <- group]
+        case proposed of
+          Nothing -> pure Nothing
+          Just (ClusterName text) -> withCacheLock $ do
+            current <- readListName
+            case cached current of
+              Just name -> pure (Just name)
+              Nothing -> writeListName (M.insert key text current) >> pure proposed
+    case result of
+      -- Failed guesses get separate anonymous headings. Equal real
+      -- labels still merge, whether read from disk or newly generated.
+      Nothing -> pure (("",group) : acc, blacklist)
+      Just (ClusterName label) ->
+        let combined = fromMaybe [] (lookup label acc) ++ group
+        in pure ((label,combined) : filter ((/= label) . fst) acc, blacklist ++ [label])
 
 sortNewestPrepared :: SeriationIndex -> Metadata -> ListSortedMagic -> [(Path, MetadataItem)]
                    -> IO [[(Path, MetadataItem)]]
@@ -1438,15 +1436,17 @@ sortNewestPrepared index md sortDB items = concat <$> mapM sortModel (M.elems gr
         let local = [Checked.embedding row | p <- ordered, Just (row,_) <- [M.lookup p index]]
         pure [[(p,item) | p <- group, Just item <- [lookup p items]] | group <- clusterIntoSublist local ordered]
 
-processTitles :: T.Text -> [T.Text] -> [T.Text] -> IO T.Text
-processTitles _ _ [] = return ""
-processTitles parentTag blacklistTags a = do
-  let a' = T.take (4096 * 3) $ T.unlines $ [parentTag, T.unwords blacklistTags] ++ take (queryLimit C.maxTitlesForTagGuessing) a
-  (status, _, mb) <- runShell "python3" ["static/build/tagguesser.py", a']
-  case status of
-    ExitFailure err -> printRed "tagguesser.py failed!" >> printRed (tshow err) >> print a' >> return ""
-    _ -> return $ (last . T.lines . deleteMany ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
-                   sed "[a-z0-9]\\) " "" . trim . outputText) mb
+processTitles :: T.Text -> [T.Text] -> [T.Text] -> IO (Maybe ClusterName)
+processTitles _ _ [] = pure Nothing
+processTitles parentTag blacklistTags titles = do
+  let input = T.take (4096 * 3) $ T.unlines $ [parentTag, T.unwords blacklistTags] ++ take (queryLimit C.maxTitlesForTagGuessing) titles
+      clean = trim . deleteMany ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
+              sed "^[a-z0-9]\\) " "" . trim
+  result <- runProbe "python3" ["static/build/tagguesser.py", input]
+  case result of
+    Found bytes | [label] <- T.lines (trim (outputText bytes))
+                , Just name <- clusterName (clean label) -> pure (Just name)
+    _ -> printRed "tagguesser.py failed or returned an invalid cluster name" >> pure Nothing
 
 withCacheLock :: IO a -> IO a
 withCacheLock = GL.lock

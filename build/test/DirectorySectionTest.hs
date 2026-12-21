@@ -4,6 +4,11 @@
 -- Run as the Cabal test-suite `directory-section-tests`, or interpreted via test_directory_sections.py.
 module Main (main) where
 import qualified GenerateDirectory as Directory
+import qualified GenerateSimilar as Similar
+import Control.Exception (bracket_)
+import System.Environment (getEnv, setEnv)
+import System.Posix.Files (setFileMode)
+import System.Directory (doesFileExist)
 import Control.Monad (forM_, unless)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.FilePath (takeDirectory, (</>))
@@ -75,10 +80,40 @@ linkOrder = do
         assert "stable second pass" (either (const False) (== md) (Directory.directoryMarkdown parsed))
         assert "same HTML and code highlighting" (render parsed == render doc)
 
+clusterNames :: IO ()
+clusterNames = withSystemTempDirectory "cluster-names" $ \dir -> withCurrentDirectory dir $ do
+  createDirectoryIfMissing True "metadata"
+  let groups = [[(p,(p,"","","",[],[],""))] | p <- ["/a","/b","/c","/d"]]
+      noCall _ _ = fail "unexpected naming call"
+      guess _ titles = pure $ case titles of
+        ["/a"] -> Similar.clusterName "Two words"
+        ["/b"] -> Similar.clusterName "Two words"
+        _ -> Nothing
+      cache = "metadata/listname.hs"
+  hidden <- Similar.nameClustersWith noCall M.empty (take 2 groups)
+  assert "skip naming invisible groups" (null hidden)
+  doesFileExist cache >>= assert "unneeded cache" . not
+  first <- Similar.nameClustersWith guess M.empty groups
+  assert "merge equal names but keep failures separate"
+    (first == [("",groups !! 3),("",groups !! 2),("Two words",concat (take 2 groups))])
+  db <- Similar.readListName
+  assert "only successful names persisted" (db == M.fromList [(["/a"],"Two words"),(["/b"],"Two words")])
+  again <- Similar.nameClustersWith (\_ ts -> if ts == ["/a"] || ts == ["/b"] then fail "renamed" else pure Nothing) db groups
+  assert "stable cached names" (first == again)
+  result <- Similar.nameClustersWith noCall (M.insert ["/c"] "Other" db) (take 3 groups)
+  assert "post-merge threshold" (not (Directory.enoughForAutoTags result))
+  path <- getEnv "PATH"
+  bracket_ (setEnv "PATH" dir) (setEnv "PATH" path) $
+    forM_ ["exit 1","printf '  \\n'","printf 'A\\nB\\n'","echo ."] $ \cmd -> do
+      writeFile "python3" ("#!/bin/sh\n" ++ cmd ++ "\n")
+      setFileMode "python3" 0o700
+      Similar.processTitles "ai" [] ["Example"] >>= assert "bad tagger result" . (== Nothing)
+
 -- The real transclusion producer records sizes for local documents, so run in a scratch directory which has them.
 main :: IO ()
 main = withSystemTempDirectory "directory-sections" $ \directory -> do
   linkOrder
+  clusterNames
   let aliases = ["doc/b/", "./doc/a/", "doc/a/index", "doc/b/index.md", "doc/./b/", "doc/b//"]
       firstJob = Directory.DirectoryJob Nothing "doc/a/" (Just "doc/b/")
       lastJob = Directory.DirectoryJob (Just "doc/a/") "doc/b/" Nothing
