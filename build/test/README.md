@@ -34,7 +34,10 @@ replace), `test_compress_jpg.py` (scheduling and the GPS preflight),
 `test_compression_cache.py` (completion records), `test_compress_video.py`,
 `test_combine.py`, `test_embed_cli.py`, `test_link_archive_driver.py`,
 `test_video_poster.py`, `test_gwmv.py`, `test_mp4_check_faststart.py`,
-`test_upload.py` and `test_pdf_append.py`. An exported shell function in
+`test_upload.py`, `test_pdf_append.py`, `test_mvuri.py`, `test_edit_metadata.py`,
+`test_convert_to_jpg.py`, `test_doc_preview.py`, `test_memoriam.py` and
+`test_gwsed.py` (`nginx/redirect/test-flatten-redirects.py` is run by
+`nginx-check.sh`). An exported shell function in
 the caller's environment (`export -f`, as `bash.sh` does for
 `cloudflare-expire`) shadows a `PATH` stub of the same name, so a test
 which stubs tools must drop the `BASH_FUNC_*` variables from the

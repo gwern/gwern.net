@@ -7,8 +7,8 @@ main = do [arg1, arg2] <- getArgs
 
 foo :: String -> String -> IO ()
 foo arg1 arg2 = putStrLn $ ("git mv '." ++ arg1 ++ ".md' " ++ "'." ++ arg2 ++ ".md' && ") ++
-                ("gwsed.sh ' " ++ arg1 ++ "' " ++ "' " ++ arg2 ++ "' && ") ++
-                ("gwsed.sh '](" ++ arg1 ++ "' " ++ "'](" ++ arg2 ++ "' && ") ++
-                ("gwsed.sh 'href=\"" ++ arg1 ++ "\"' " ++ "'href=\"" ++ arg2 ++ "\"' && ") ++
-                ("gwsed.sh 'href=\\\"" ++ arg1 ++ "\\\"' " ++ "'href=\\\"" ++ arg2 ++ "\\\"' && ") ++
+                ("gwsed ' " ++ arg1 ++ "' " ++ "' " ++ arg2 ++ "' && ") ++
+                ("gwsed '](" ++ arg1 ++ "' " ++ "'](" ++ arg2 ++ "' && ") ++
+                ("gwsed 'href=\"" ++ arg1 ++ "\"' " ++ "'href=\"" ++ arg2 ++ "\"' && ") ++
+                ("gwsed 'href=\\\"" ++ arg1 ++ "\\\"' " ++ "'href=\\\"" ++ arg2 ++ "\\\"' && ") ++
                 ("echo '\"~^" ++ arg1 ++ "$\" \"" ++ arg2 ++ "\";' >> ~/wiki/static/nginx/redirect/move.conf")
