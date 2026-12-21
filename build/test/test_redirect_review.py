@@ -118,6 +118,23 @@ def check(order):
         assert set(invoke(batch).splitlines()) == {
             '"~^/capital$" "/Capital";', '"~^/dupe$" "/other";', r'"~^/query\\?x$" "/query";',
             '"~^/almost$" "/another";', r'"~^/a/same\\.html$" "/z/same.html";'}
+        # Each PDF rule also matches the other rule's query-bearing target.
+        left = r'"~^/alpha-a\.pdf$" "/bravo.pdf?from=a";'
+        right = r'"~^/bravo-b\.pdf$" "/alpha.pdf?from=b#page=2";'
+        (conf / 'move.conf').write_text(left + '\n' + right)
+        for batch in ['/alpha.pdf\n/bravo.pdf', '/bravo.pdf\n/alpha.pdf']:
+            result = list(map(json.loads, invoke(batch, '--review').splitlines()))
+            assert len(result) == 2 and all(not r['candidates'] and
+                   r['rejected'][0]['reason'] == 'cycle' for r in result), result
+            assert invoke(batch) == ''
+        # Recognize a generated wildcard on disk too, but an existing
+        # literal mapping for /bravo.pdf does not match its query.
+        for pattern, blocked in [(r'/bravo\.pdf.*', True), (r'/bravo\.pdf', False),
+                                 (r'/bravo\.pdf\?from=a', True)]:
+            (conf / 'move.conf').write_text(left + '\n"~^' + pattern + '$" "/alpha.pdf#top";')
+            assert bool(invoke('/alpha.pdf')) != blocked
+        (conf / 'move.conf').write_text(left + '\n' + right.replace('/alpha.pdf?', '/third.pdf?'))
+        assert len(invoke(batch).splitlines()) == 2
         return rows
 
 

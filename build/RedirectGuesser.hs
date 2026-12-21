@@ -2,7 +2,7 @@
 -- preserving the original edit-distance package's Unicode semantics.
 {-# LANGUAGE DeriveGeneric #-}
 module RedirectGuesser (parseRuleLine, RuleLine(..), Rule, destination, Origin(..), Source(..),
-                        RedirectIndex, Proposal, Checked, proposals, checkBatch, rejections, reviewChecked, bestChecked, pdfPrefix,
+                        RedirectIndex, Proposal, Checked, proposals, checkBatch, rejections, reviewChecked, bestChecked, RequestPattern(..), emittedPattern,
                         buildIndex, buildRuleIndex, bestMatch, RedirectMatch(..), Evidence(..), reviewMatch, redirectGuesserTest) where
 
 import Control.DeepSeq (NFData(rnf))
@@ -10,7 +10,7 @@ import Control.Monad (guard, replicateM)
 import Data.Char (isAscii, isAlphaNum, isSpace)
 import GHC.Generics (Generic)
 import qualified Data.IntMap.Strict as IM (IntMap, findWithDefault, fromListWith)
-import Data.List (foldl', stripPrefix, isPrefixOf, isSuffixOf)
+import Data.List (foldl', stripPrefix, isPrefixOf, isSuffixOf, tails)
 import qualified Data.Set as S
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M (Map, fromListWith, findWithDefault, unionWith, toList)
@@ -64,13 +64,15 @@ parseRuleLine file n line = case dropWhile isSpace line of
       | otherwise = scan (c:'\\':acc) xs
     scan acc (c:xs) = scan (c:acc) xs
     scan _ [] = Nothing
-    literal [] = Just []
-    literal ('\\':c:xs) | isAscii c && not (isAlphaNum c) = (c:) <$> literal xs
-    literal (c:xs) | c `notElem` "\\.^$|?*+()[]{}" = (c:) <$> literal xs
-    literal _ = Nothing
+
+literal :: String -> Maybe String
+literal [] = Just []
+literal ('\\':c:xs) | isAscii c && not (isAlphaNum c) = (c:) <$> literal xs
+literal (c:xs) | c `notElem` "\\.^$|?*+()[]{}" = (c:) <$> literal xs
+literal _ = Nothing
 
 type Rules = [Rule]
-data RedirectIndex = RedirectIndex !(String -> String) !(M.Map FilePath [FilePath]) !(M.Map String Rules) !(IM.IntMap [(String,Rules)]) !(M.Map String [String])
+data RedirectIndex = RedirectIndex !(String -> String) !(M.Map FilePath [FilePath]) !(M.Map String Rules) !(IM.IntMap [(String,Rules)]) !(M.Map RequestPattern [String])
 
 instance NFData RedirectIndex where
   rnf (RedirectIndex _ files exact buckets edges) = rnf files `seq` rnf exact `seq` rnf buckets `seq` rnf edges
@@ -82,7 +84,8 @@ buildIndex files redirects = buildRuleIndex id files
 buildRuleIndex :: (String -> String) -> [(FilePath,FilePath)] -> Rules -> RedirectIndex
 buildRuleIndex normalize files redirects = RedirectIndex normalize fileMap exact buckets edges
   where
-    edges = M.fromListWith (++) [(key,[requestKey (destination r)]) | r <- redirects, Literal key <- [ruleSource (origin r)]]
+    edges = M.fromListWith (++) [(key,[requestKey (destination r)]) | r <- redirects,
+                                  Just key <- [activePattern (ruleSource (origin r))]]
     fileMap = M.fromListWith (++) [(name,[path]) | (name,path) <- reverse files]
     sourceKey r = case ruleSource (origin r) of Literal k -> k; Pattern k -> k
     exact = M.fromListWith (++) [(normalize (sourceKey r),[r]) | r <- redirects]
@@ -124,24 +127,46 @@ requestKey target = takeWhile (/='#') $ case
   local:_ -> local
   [] -> target
 
-pdfPrefix :: String -> Maybe String
-pdfPrefix request = let path = takeWhile (`notElem` "?#") request
-                    in if ".pdf" `isSuffixOf` path then Just path else Nothing
+-- Represent precisely the two shapes the writer emits. An existing
+-- literal .pdf mapping can still be exact (without the trailing .*).
+data RequestPattern = ExactRequest String | PdfPrefix String deriving (Eq, Ord, Generic)
+instance NFData RequestPattern
 
--- Look for a return path through literal mappings and the other proposals
--- in this batch. Regex hints remain subject to manual review.
+emittedPattern :: String -> RequestPattern
+emittedPattern request =
+  let path = takeWhile (`notElem` "?#") request
+  in if ".pdf" `isSuffixOf` path then PdfPrefix path else ExactRequest request
+
+activePattern :: Source -> Maybe RequestPattern
+activePattern (Literal key) = Just (ExactRequest key)
+activePattern (Pattern pat) = do
+  -- Only accept the writer's escaped, literal prefix. Other regexes
+  -- are still suggestions for manual review, never executable input.
+  rev <- stripPrefix "*." (reverse pat)
+  path <- literal (reverse rev)
+  guard (".pdf" `isSuffixOf` path)
+  pure (PdfPrefix path)
+
+-- Enumerate matching keys in the index instead of scanning every rule
+-- per hop. The nginx wildcard also covers tails other than query strings.
+matchingKeys :: String -> [RequestPattern]
+matchingKeys key = ExactRequest key :
+  [PdfPrefix (take (n+4) key) | (n,rest) <- zip [0..] (tails key), ".pdf" `isPrefixOf` rest]
+
 checkBatch :: RedirectIndex -> [(String,[Proposal])] -> [(String,Checked)]
 checkBatch (RedirectIndex _ _ _ _ active) rows = [(err,check err candidates) | (err,candidates) <- rows]
   where
     edges = M.unionWith (++) active $ M.fromListWith (++)
-      [(requestKey err,[requestKey target]) | (err,ps) <- rows, Proposal target _ _ <- ps]
+      [(emittedPattern (requestKey err),[requestKey target]) | (err,ps) <- rows, Proposal target _ _ <- ps]
     check err ps =
-      let matches key = requestKey err == key || maybe False (`isPrefixOf` key) (pdfPrefix err)
+      let source = emittedPattern (requestKey err)
+          matches key = source `elem` matchingKeys key
+          next key = concatMap (\k -> M.findWithDefault [] k edges) (matchingKeys key)
           reaches _ [] = False
           reaches seen (k:ks)
             | matches k = True
             | k `S.member` seen = reaches seen ks
-            | otherwise = reaches (S.insert k seen) (M.findWithDefault [] k edges ++ ks)
+            | otherwise = reaches (S.insert k seen) (next k ++ ks)
           decide p@(Proposal target _ _) (ok,bad)
             | matches key = (ok,(target,"self") : bad)
             | reaches S.empty [key] = (ok,(target,"cycle") : bad)

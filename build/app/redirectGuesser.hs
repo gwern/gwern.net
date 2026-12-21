@@ -43,7 +43,7 @@ import System.FilePath ((</>), takeFileName)
 
 import Control.Parallel.Strategies (parBuffer, rdeepseq, using)
 
-import RedirectGuesser (parseRuleLine, RuleLine(..), destination, Origin(..), Source(..), Checked, proposals, checkBatch, rejections, reviewChecked, bestChecked, pdfPrefix, buildRuleIndex, RedirectMatch(..), Evidence(..))
+import RedirectGuesser (parseRuleLine, RuleLine(..), destination, Origin(..), Source(..), Checked, proposals, checkBatch, rejections, reviewChecked, bestChecked, RequestPattern(..), emittedPattern, buildRuleIndex, RedirectMatch(..), Evidence(..))
 import qualified Config.Misc as C (root)
 import Utils (replaceChecked)
 
@@ -142,9 +142,9 @@ main =
 -- Build the regex body after the leading "~^".
 -- Special-case: if the *path part* ends in .pdf, emit \.pdf.*$ so queries/fragments/etc still match.
 mkPattern :: String -> String
-mkPattern err = case pdfPrefix err of
-  Just path -> escapeRegex (take (length path - length (".pdf" :: String)) path) ++ "\\.pdf.*$"
-  Nothing -> escapeRegex err ++ "$"
+mkPattern err = case emittedPattern err of
+  PdfPrefix path -> escapeRegex (take (length path - length (".pdf" :: String)) path) ++ "\\.pdf.*$"
+  ExactRequest path -> escapeRegex path ++ "$"
 
 -- Escape a literal PCRE fragment, then encode it for a quoted nginx map key.
 -- nginx parses the quoted argument before PCRE sees it: a literal backslash
