@@ -91,6 +91,14 @@ class GwmvTest(unittest.TestCase):
         self.assertEqual(self.log(), ["gwsed 0 --wait"])
         self.assertEqual(self.state(), before)
 
+    def assertMoveLog(self, log, old, new, *, converted=False):
+        # Only the upload and synchronous rewrite overlap. Check both exact
+        # invocations, including multiplicity, without assuming who logs first.
+        self.assertEqual(log[:-2], ["gwsed 0 --wait"] + (["compressJPG"] if converted else []))
+        self.assertCountEqual(log[-2:], [
+            f"gwsed 1 {old} {new}",
+            f"rsync --mkpath --chmod=a+r --quiet -- {self.wiki}{new} gwern@176.9.41.242:/home/gwern/gwern.net{new}"])
+
     def test_move(self):
         for name in ["%2Fdoc%2Fa.pdf.html", "%2Fdoc%2Fa.pdf%23page%3D2.html",  # the file's own fragments
                      "%2Fdoc%2Fsub%2Fa.pdf.html", "%2Fdoc%2Fxa.pdf.html", "%2Fdoc%2Fa.pdfx.html", "%2Fdoc%2Fa.pdf.html%23x.html"]:
@@ -99,10 +107,7 @@ class GwmvTest(unittest.TestCase):
         self.assertFalse((self.wiki / "doc/a.pdf").exists())
         self.assertEqual((self.wiki / "doc/b.pdf").read_text(), "pdf")
         self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "R  doc/a.pdf -> doc/b.pdf\n")
-        log = self.log()  # (the upload runs alongside the rewrite, so those 2 lines come in either order)
-        self.assertEqual(log[0], "gwsed 0 --wait")
-        self.assertEqual(sorted(log[1:]), ["gwsed 1 /doc/a.pdf /doc/b.pdf", f"rsync --mkpath --chmod=a+r --quiet -- {self.wiki}/doc/b.pdf "
-                                           "gwern@176.9.41.242:/home/gwern/gwern.net/doc/b.pdf"])
+        self.assertMoveLog(self.log(), "/doc/a.pdf", "/doc/b.pdf")
         rule = '"~^/doc/a\\.pdf.*$" "/doc/b.pdf";'
         self.assertEqual(p.stdout, rule + "\n")
         # the redirect which pointed at the old path now points at the new one; its own rule follows
@@ -110,8 +115,10 @@ class GwmvTest(unittest.TestCase):
         self.assertEqual((self.conf / "broken.conf").read_text(), '"~^/x$" "/doc/b.pdf";\n"~^/y$" "/doc/a.pdf.html";\n')
         self.assertEqual(sorted(f.name for f in self.fragments.iterdir()),
                          ["%2Fdoc%2Fa.pdf.html%23x.html", "%2Fdoc%2Fa.pdfx.html", "%2Fdoc%2Fsub%2Fa.pdf.html", "%2Fdoc%2Fxa.pdf.html"])
-        for step in ["+ gwsed --wait", "+ git ", "+ rsync ", "+ gwsed /doc/a.pdf /doc/b.pdf", "+ rm "]:
-            self.assertIn(step, p.stderr)
+        # The parent trace records launch order, independently of child scheduling.
+        steps = ["+ gwsed --wait", "+ git ", "+ rsync ", "+ gwsed /doc/a.pdf /doc/b.pdf", "+ rm "]
+        positions = [p.stderr.index(step) for step in steps]
+        self.assertEqual(positions, sorted(positions))
 
     def test_paths(self):
         # into a directory, by URL (with pasted invisible spaces); then by a relative path from a subdirectory, with regex metacharacters
@@ -124,7 +131,7 @@ class GwmvTest(unittest.TestCase):
         self.assertEqual((self.conf / "move.conf").read_text().splitlines(), [
             '"~^/doc/z\\.pdf.*$" "/doc/a.pdf";', '"~^/doc/sub/a\\.pdf.*$" "/doc/a.pdf";',
             '"~^/doc/it\'s a\\+b \\[1\\] \\(c\\)\\.pdf.*$" "/doc/a.pdf";'])
-        self.assertIn("gwsed 1 /doc/it's a+b [1] (c).pdf /doc/a.pdf", self.log()[-2:])
+        self.assertMoveLog(self.log()[-3:], "/doc/it's a+b [1] (c).pdf", "/doc/a.pdf")
 
     def test_png_to_jpg(self):
         png = self.wiki / "doc/photo.png"
@@ -135,8 +142,10 @@ class GwmvTest(unittest.TestCase):
         self.assertEqual(jpg.read_bytes()[:3], b"\xff\xd8\xff")
         self.assertEqual(jpg.stat().st_mode & 0o777, 0o640)
         self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "RM doc/photo.png -> doc/photo.jpg\n")
-        self.assertEqual(self.log()[1], "compressJPG")
-        self.assertEqual(self.log()[-1], "gwsed 1 /doc/photo.png /doc/photo.jpg")
+        log = self.log()
+        self.assertMoveLog(log, "/doc/photo.png", "/doc/photo.jpg", converted=True)
+        # Exercise the opposite interleaving deterministically too.
+        self.assertMoveLog(log[:-2] + log[-2:][::-1], "/doc/photo.png", "/doc/photo.jpg", converted=True)
         self.assertEqual(list((self.home / "tmp").iterdir()), [])
 
     def test_png_refused(self):
