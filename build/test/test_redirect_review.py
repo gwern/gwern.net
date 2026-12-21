@@ -46,12 +46,50 @@ def check(order):
         assert matches['/missing/only.html']['candidates'][0]['evidence'] == [{'kind':'basename'}]
         assert matches['/no-corresponding-route']['match'] == 'missing'
         assert matches['/λambd']['candidates'][0]['evidence'] == [
-            {'kind':'fuzzy', 'distance':1, 'rule':'"~^/λambda$"'}]
+            {'kind':'fuzzy', 'distance':1, 'file':'move.conf', 'line':7, 'rule':'"~^/λambda$"'}]
         assert invoke('/hat\n/old/only.html\n/no-corresponding-route\n') == (
             '"~^/no-corresponding-route$" "";\n'
             '"~^/old/only\\\\.html$" "/a/only.html";\n'
             '"~^/hat$" "/bats";\n')
         assert (conf / 'move.conf').read_bytes() == before
+        assert [c["evidence"][0]["kind"] for c in matches["/bad"]["candidates"]] == ["normalized", "exact"]
+        disabled = [
+            '# "~^/commented$" "/bad";', '  \t# "~^/indented$" "/bad";',
+            '"~^/missing-semicolon$" "/bad"', '"~^/extra$" "/bad"; nonsense',
+            '"~^/gone$" "/404"; # intentionally gone', '"~^/error$" "404";',
+            '"~^/dynamic$" "/bad/$1";', '"~^/unclosed$" "/bad;',
+            '"~^/unterminated" "/bad";', 'default "/bad";',
+        ]
+        (conf / 'move.conf').write_text('\n'.join(disabled))
+        rejected = ['/commented', '/indented', '/missing-semicolon', '/extra', '/gone',
+                    '/error', '/dynamic', '/unclosed', '/unterminated']
+        batch = '\n'.join(rejected)
+        assert all(json.loads(s)['match'] == 'missing' for s in invoke(batch, '--review').splitlines())
+        assert invoke(batch).splitlines() == [f'"~^{req}$" "";' for req in sorted(rejected)]
+
+        # No final newline in the first file. Both maps must contribute evidence.
+        left = ['  "~^/hash#part$"\t"/a#b" ; # retained',
+                r'"~^/double\\.md$" "/double";', r'"~^/quoted\"path$" "/quote";',
+                r'"~^/Melatonin\.md$" "/melatonin.md";']
+        right = ['"~^/Catnip-surveys.*$" "/catnip-survey";', left[-1]]
+        for name, lines in [('move', left), ('broken', right)]:
+            (conf / (name + '.conf')).write_text('\n'.join(lines))
+        batch = '/hash#part\n/double.md\n/quoted"path\n/Melatonin.md\n/Catnip-surveys'
+        result = {r['request']:r for r in map(json.loads,invoke(batch, '--review').splitlines())}
+        def candidate(path):
+            assert result[path]['match'] == 'unique', result[path]
+            return result[path]['candidates'][0]
+        assert candidate('/hash#part')['target'] == '/a#b'
+        assert candidate('/double.md')['evidence'][0]['kind'] == 'exact'
+        assert candidate('/quoted"path')['evidence'][0]['kind'] == 'exact'
+        evidence = candidate('/Melatonin.md')['evidence']
+        assert len(evidence) == 2 and all(e['kind'] == 'exact' and e['rule'] == r'"~^/Melatonin\.md$"' for e in evidence)
+        assert {(e['file'], e['line']) for e in evidence} == {('move.conf',4), ('broken.conf',2)}
+        assert candidate('/Catnip-surveys')['evidence'][0]['kind'] == 'pattern'
+        suggestions = invoke(batch).splitlines()
+        assert '"~^/hash#part$" "/a#b" ; # retained' in suggestions
+        assert r'"~^/Melatonin\\.md$" "/melatonin.md";' in suggestions
+        assert '"~^/Catnip-surveys$" "/catnip-survey";' in suggestions
         return rows
 
 

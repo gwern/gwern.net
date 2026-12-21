@@ -1,11 +1,15 @@
 -- Indexed matching for app/redirectGuesser.hs. Distances count Haskell Chars,
 -- preserving the original edit-distance package's Unicode semantics.
-module RedirectGuesser (RedirectIndex, buildIndex, buildRuleIndex, bestMatch, RedirectMatch(..), Evidence(..), reviewMatch, redirectGuesserTest) where
+{-# LANGUAGE DeriveGeneric #-}
+module RedirectGuesser (parseRuleLine, RuleLine(..), Rule, destination, Origin(..), Source(..),
+                        RedirectIndex, buildIndex, buildRuleIndex, bestMatch, RedirectMatch(..), Evidence(..), reviewMatch, redirectGuesserTest) where
 
 import Control.DeepSeq (NFData(rnf))
-import Control.Monad (replicateM)
+import Control.Monad (guard, replicateM)
+import Data.Char (isAscii, isAlphaNum, isSpace)
+import GHC.Generics (Generic)
 import qualified Data.IntMap.Strict as IM (IntMap, findWithDefault, fromListWith)
-import Data.List (foldl')
+import Data.List (foldl', stripPrefix)
 import qualified Data.Set as S
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M (Map, fromListWith, lookup, toList)
@@ -13,25 +17,77 @@ import System.FilePath (takeFileName)
 
 import Text.EditDistance (defaultEditCosts, levenshteinDistance)
 
--- Keep the original rule as evidence even when several rules normalize to
--- the same lookup key. Index each key once for distance comparisons.
-type Rules = [(String,String)]
+-- Preserve both the nginx spelling and the decoded lookup key. Pattern
+-- comparisons are hints only. This tool never executes PCRE from the maps.
+data Source = Literal String | Pattern String deriving (Eq, Ord, Show, Generic)
+instance NFData Source
+data Origin = Origin { ruleFile :: FilePath, ruleLine :: Int, spelling :: String, ruleSource :: Source }
+    deriving (Eq, Ord, Show, Generic)
+instance NFData Origin
+data Rule = Rule { origin :: Origin, destination :: String, suffix :: String } deriving Generic
+instance NFData Rule
+data RuleLine = Disabled | Unsupported | Active Rule
+
+-- Admit only a single, quoted, anchored mapping to a static destination.
+-- In particular, copying a capture substitution into a new rule is unsafe.
+parseRuleLine :: FilePath -> Int -> String -> RuleLine
+parseRuleLine file n line = case dropWhile isSpace line of
+  "" -> Disabled
+  '#':_ -> Disabled
+  text -> maybe Unsupported Active $ do
+    (key,rest) <- quoted text
+    separator:_ <- pure rest
+    guard (isSpace separator)
+    let tailText = dropWhile isSpace rest
+    (target,after) <- quoted tailText
+    ';':comment <- pure (dropWhile isSpace after)
+    guard (case dropWhile isSpace comment of "" -> True; '#':_ -> True; _ -> False)
+    guard (not (null target) && '$' `notElem` target)
+    body <- stripPrefix "~^" key
+    '$':rev <- pure (reverse body)
+    -- The final dollar must be an anchor, not an escaped character.
+    guard (not (null rev) && even (length (takeWhile (== '\\') rev)))
+    let patternText = reverse rev
+        source = maybe (Pattern patternText) Literal (literal patternText)
+        raw = take (length text - length rest) text
+    pure (Rule (Origin file n raw source) target (drop 1 tailText))
+  where
+    quoted ('"':xs) = scan [] xs
+    quoted _ = Nothing
+    -- nginx removes one layer of quoting before the regex is compiled.
+    -- An ordinary PCRE escape such as \. survives unchanged.
+    scan acc ('"':xs) = Just (reverse acc,xs)
+    scan acc ('\\':c:xs)
+      | c `elem` "\\\"'" = scan (c:acc) xs
+      | c `elem` "nrt" = Nothing
+      | otherwise = scan (c:'\\':acc) xs
+    scan acc (c:xs) = scan (c:acc) xs
+    scan _ [] = Nothing
+    literal [] = Just []
+    literal ('\\':c:xs) | isAscii c && not (isAlphaNum c) = (c:) <$> literal xs
+    literal (c:xs) | c `notElem` "\\.^$|?*+()[]{}" = (c:) <$> literal xs
+    literal _ = Nothing
+
+type Rules = [Rule]
 data RedirectIndex = RedirectIndex !(String -> String) !(M.Map FilePath [FilePath]) !(M.Map String Rules) !(IM.IntMap [(String,Rules)])
 
 instance NFData RedirectIndex where
   rnf (RedirectIndex _ files exact buckets) = rnf files `seq` rnf exact `seq` rnf buckets
 
-buildIndex :: [(FilePath,FilePath)] -> Rules -> RedirectIndex
-buildIndex = buildRuleIndex id
+buildIndex :: [(FilePath,FilePath)] -> [(String,String)] -> RedirectIndex
+buildIndex files redirects = buildRuleIndex id files
+    [Rule (Origin "" 0 key (Literal key)) target target | (key,target) <- redirects]
 
 buildRuleIndex :: (String -> String) -> [(FilePath,FilePath)] -> Rules -> RedirectIndex
 buildRuleIndex normalize files redirects = RedirectIndex normalize fileMap exact buckets
   where
     fileMap = M.fromListWith (++) [(name,[path]) | (name,path) <- reverse files]
-    exact = M.fromListWith (++) [(normalize source,[(source,target)]) | (source,target) <- redirects]
+    key r = case ruleSource (origin r) of Literal k -> k; Pattern k -> k
+    exact = M.fromListWith (++) [(normalize (key r),[r]) | r <- redirects]
     buckets = IM.fromListWith (++) [(length source, [(source,rules)]) | (source,rules) <- M.toList exact]
 
-data Evidence = Basename | ExactRule String | NearbyRule Int String deriving (Eq, Ord, Show)
+data Evidence = Basename | ExactRule Origin | NormalizedRule Origin | PatternHint Origin | NearbyRule Int Origin
+    deriving (Eq, Ord, Show)
 type Candidate = (String, NE.NonEmpty Evidence)
 data RedirectMatch = Missing | Unique Candidate | Ambiguous Candidate Candidate [Candidate] deriving (Eq, Show)
 
@@ -45,21 +101,24 @@ reviewMatch index@(RedirectIndex normalize files exact _) err =
     a:b:rest -> Ambiguous (candidate a) (candidate b) (map candidate rest)
   where
     candidate (target,reasons) = (target,NE.fromList (S.toAscList reasons))
-    -- Compare like with like in review mode, including literal periods.
+    classify o = case ruleSource o of
+      Pattern _ -> PatternHint o
+      Literal key | key == err -> ExactRule o
+                  | otherwise -> NormalizedRule o
     direct = [(path,Basename) | path <- maybe [] id (M.lookup (takeFileName err) files)] ++
-             [(target,ExactRule source) | (source,target) <- maybe [] id (M.lookup (normalize err) exact)]
-    evidence | null direct = [(target,NearbyRule d source) | (d,_,rules) <- nearest index err, (source,target) <- rules]
+             [(destination r,classify (origin r)) | r <- maybe [] id (M.lookup (normalize err) exact)]
+    evidence | null direct = [(destination r,NearbyRule d (origin r)) | (d,_,rules) <- nearest index (normalize err), r <- rules]
              | otherwise = direct
 
 -- Compatibility adapter for the original nginx-output mode. Keep first
 -- traversal order for files and lexicographic ties for normalized rules.
 bestMatch :: RedirectIndex -> String -> Maybe (Int,String,String)
-bestMatch index@(RedirectIndex _ files exact _) err =
+bestMatch index@(RedirectIndex normalize files exact _) err =
   case M.lookup (takeFileName err) files of
     Just (target:_) -> Just (0, err, target ++ "\";")
-    _ -> case M.lookup err exact of
-      Just rules -> Just (0, err, minimum (map snd rules))
-      Nothing -> case [(d,key,target) | (d,key,rules) <- nearest index err, (_,target) <- rules] of
+    _ -> case M.lookup (normalize err) exact of
+      Just rules -> Just (0, err, snd (minimum [(ruleSource (origin r) /= Literal err,suffix r) | r <- rules]))
+      Nothing -> case [(d,key,suffix r) | (d,key,rules) <- nearest index (normalize err), r <- rules] of
         [] -> Nothing
         matches -> Just (minimum matches)
 

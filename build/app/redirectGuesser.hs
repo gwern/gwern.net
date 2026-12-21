@@ -35,7 +35,6 @@ import System.Environment (getArgs)
 import System.Exit (die)
 import Data.Char (isSpace)
 import Data.List (dropWhileEnd, isSuffixOf, sortOn)
-import Data.List.Split (splitOn)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Set as S (fromList, notMember, toAscList)
 import GHC.Conc (getNumCapabilities)
@@ -44,7 +43,7 @@ import System.FilePath ((</>), takeFileName)
 
 import Control.Parallel.Strategies (parBuffer, rdeepseq, using)
 
-import RedirectGuesser (bestMatch, buildRuleIndex, reviewMatch, RedirectMatch(..), Evidence(..))
+import RedirectGuesser (parseRuleLine, RuleLine(..), destination, Origin(..), Source(..), bestMatch, buildRuleIndex, reviewMatch, RedirectMatch(..), Evidence(..))
 import qualified Config.Misc as C (root)
 import Utils (replaceChecked)
 
@@ -75,8 +74,13 @@ reviewRow err outcome = case outcome of
     row kind candidates = object ["request" .= err, "match" .= kind,
       "candidates" .= [object ["target" .= target, "evidence" .= fmap why reasons] | (target,reasons) <- candidates]]
     why Basename = object ["kind" .= ("basename" :: String)]
-    why (ExactRule source) = object ["kind" .= ("exact" :: String), "rule" .= (source ++ "$\"")]
-    why (NearbyRule distance source) = object ["kind" .= ("fuzzy" :: String), "distance" .= distance, "rule" .= (source ++ "$\"")]
+    why (ExactRule o) = rule "exact" o []
+    why (NormalizedRule o) = rule "normalized" o []
+    why (PatternHint o) = rule "pattern" o []
+    why (NearbyRule distance o) = rule "fuzzy" o ["distance" .= distance]
+    rule kind o fields = object (["kind" .= (kind :: String), "rule" .= spelling o,
+      "file" .= ruleFile o, "line" .= ruleLine o] ++ fields ++
+      ["pattern" .= True | Pattern _ <- [ruleSource o]])
 
 main :: IO ()
 main =
@@ -93,17 +97,12 @@ main =
      one <- readFile "static/nginx/redirect/move.conf"
      two <- readFile "static/nginx/redirect/broken.conf"
 
-     -- Optional: suppress exact-line duplicates already present in existing files.
-     let existingLines = S.fromList . map strip . lines $ one ++ two
-
-     let normalize = filter (`notElem` ("~^.*?+[]\"" :: String))
-         -- Retain the complete suffix (including comments) for legacy output.
-         -- In review mode compare destinations without nginx punctuation.
-         redirects = [(source, if review then destination else suffix)
-                     | line <- lines (one ++ two)
-                     , [source,suffix] <- [splitOn "$\" \"" line]
-                     , destination:_ <- [splitOn "\";" suffix]
-                     , if review then destination `notElem` ["/404","404"] else suffix `notElem` ["/404\";","404\";"]]
+     let rows = [(file,n,line) | (file,contents) <- [("move.conf",one),("broken.conf",two)]
+                              , (n,line) <- zip [1..] (lines contents)]
+         existingLines = S.fromList [strip line | (_,_,line) <- rows]
+         normalize = filter (`notElem` ("~^.*?+[]\"" :: String))
+         redirects = [r | (file,n,line) <- rows, Active r <- [parseRuleLine file n line]
+                        , destination r `notElem` ["/404","404"]]
      index <- evaluate $ force $ buildRuleIndex normalize files redirects
      workers <- getNumCapabilities
      if review
