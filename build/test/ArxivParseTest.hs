@@ -14,7 +14,7 @@ import Text.HTML.TagSoup (Tag(..), isTagCloseName, isTagOpenName, parseTags, ren
 
 import System.Exit (ExitCode(..))
 import Annotation.Arxiv (EntryError(..), arxivDownloadWith, arxivEntry, arxivEntryFromAbstractPage, arxivFields)
-import Annotation.Biorxiv (biorxivDOI, biorxivFields)
+import Annotation.Biorxiv (biorxivDOI, biorxivFields, checkedFields, jatsAbstract)
 import Utils (outputText)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
@@ -117,11 +117,32 @@ main = do
   -- 3. BioRxiv/medRxiv: the DOI of a URL, & the fields of a Crossref response
   forM_ [ ("https://www.biorxiv.org/content/10.64898/2026.11.30.770408v1.full", Just "10.64898/2026.11.30.770408")
         , ("https://www.medrxiv.org/content/10.1101/2020.05.18.20100685.full#23andme", Just "10.1101/2020.05.18.20100685")
+        , ("https://www.biorxiv.org/content/early/2018/02/12/240614", Just "10.1101/240614")
         , ("https://www.biorxiv.org/content/10.1101/013896.full", Just "10.1101/013896")
         , ("https://www.biorxiv.org/content/10.1101/013896", Just "10.1101/013896")
         , ("https://www.biorxiv.org/content/10.1101/2021.11.26.470088v2.full.pdf", Nothing)
         , ("https://www.biorxiv.org/content/biorxiv/suppl/2020/01/01/123456.DC1/123456-1.xlsx", Nothing) ] $ \(url, doi) ->
     equal ("BioRxiv DOI of " ++ T.unpack url) doi (biorxivDOI url)
+  let article = "https://www.biorxiv.org/content/10.1101/2024.01.02.123456"
+      response = outputText (crossrefResponse "Abstract.")
+      responseBytes = BL.fromStrict . TE.encodeUtf8
+      alter from to = responseBytes (T.replace from to response)
+  equal "PDF query is not a PDF" (Just "10.1101/2024.01.02.123456") (biorxivDOI (article <> "v1.full?ref=other.pdf"))
+  forM_ ["garbage","v2x","..","v",".full/extra"] $ \bad ->
+    equal "invalid preprint suffix" Nothing (biorxivDOI (article <> bad))
+  forM_ ["[]", "[[2023,2,29]]", "[[2024,13]]", "[[2024,1,2,3]]","[[2024],[2025]]"] $ \bad ->
+    unless (either (const True) (const False) (biorxivFields $ alter "[[2026,12,1]]" bad)) (fail "bad date accepted")
+  forM_ [("[[2024]]","2024"),("[[2024,2]]","2024-02"),("[[2024,2,29]]","2024-02-29")] $ \(parts,dt) ->
+    equal "posting precision" (Right dt) (fmap (\(_,d,_,_) -> d) $ biorxivFields $ alter "[[2026,12,1]]" parts)
+  forM_ [alter "[\"<i>De novo</i>\\n   variants\"]" "[]", alter "{\"name\":\"Million Veteran Program\"}" "{}",
+         crossrefResponse ""] $ \bad ->
+    unless (either (const True) (const False) (biorxivFields bad)) (fail "incomplete preprint accepted")
+  let identified = alter "\"posted\"" "\"DOI\":\"10.1101/013896\",\"posted\""
+  unless (either (const True) (const False) (checkedFields (Just "10.1101/123456") identified)) (fail "wrong paper accepted")
+  unless (either (const False) (const True) (checkedFields (Just "10.1101/013896") identified)) (fail "correct paper rejected")
+  equal "self closing figure" "<jats:p>Before</jats:p><jats:p>After</jats:p>"
+    (jatsAbstract "<jats:p>Before</jats:p><jats:fig id=\"f1\"/><jats:p>After</jats:p>")
+  equal "similarly named element" "A caption" (jatsAbstract "<jats:fig-caption>A caption</jats:fig-caption>")
   equal "BioRxiv: Crossref response"
         (Right ("<i>De novo</i> variants", "2026-12-01", "George A. Schaible, Gitta Szabó, Million Veteran Program"
                , "<jats:p>Of <jats:italic>Candidatus</jats:italic> Thiovulum (<jats:italic>p</jats:italic>=3×10<jats:sup>−25</jats:sup>) cells [formula].</jats:p> <jats:sec> <jats:p><jats:bold>Summary line</jats:bold>: It swims.</jats:p> </jats:sec>"))

@@ -2,14 +2,17 @@
 -- BioRxiv & medRxiv preprints, through the Crossref API, where both deposit full metadata for every preprint. Their own pages
 -- can't be scraped: Cloudflare answers `curl` with HTTP 429 ("error code: 1015"). (They also have an API, `https://api.biorxiv.org/details/`,
 -- but it abbreviates authors to initials, sometimes in the wrong order, & strips all formatting from the abstract.)
-module Annotation.Biorxiv where
+module Annotation.Biorxiv (biorxiv, biorxivDOI, biorxivFields, checkedFields, PreprintFields, jatsAbstract) where
 
+import Control.Monad (when)
+import qualified Metadata.Calendar as Calendar
+import Text.HTML.TagSoup (Tag(..), parseTags, renderTags)
 import Data.Aeson (eitherDecode, withObject, (.:), (.:?), (.!=), Object)
 import Data.Aeson.Types (parseEither, Parser)
 import Data.Char (isAlpha, isDigit)
 import Data.Maybe (catMaybes)
 import qualified Data.ByteString.Lazy as BL (ByteString)
-import qualified Data.Text as T (breakOn, concat, drop, dropWhile, dropWhileEnd, filter, intercalate, justifyRight, length, null, pack, replace, splitOn, strip, stripPrefix, stripStart, takeWhile, toLower, unwords, words, Text)
+import qualified Data.Text as T
 
 import Annotation.PDF (crossrefDownload)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
@@ -22,40 +25,83 @@ import Paragraph (processParagraphizer)
 biorxiv  :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 biorxiv md p =
   do checkURL p
-     case biorxivDOI p of
-       Nothing  -> return $ Right (p, ("", "", "", "", [], [], "")) -- PDFs, supplements etc.
-       Just doi -> do
+     case preprintTarget p of
+       Asset -> return $ Right (p, ("", "", "", "", [], [], "")) -- PDFs, supplements etc.
+       Unsupported -> return (Left Temporary)
+       Preprint doi -> do
          bs <- crossrefDownload doi
-         case biorxivFields bs of
+         case checkedFields (Just doi) bs of
            -- Always `Temporary`: rate-limiting, or a new preprint not deposited yet. `Permanent` would write a blank annotation, never to be retried.
            Left err -> printRed ("BioRxiv: Crossref lookup failed: " <> p <> " : " <> T.pack err <> " : " <> tshow bs) >> return (Left Temporary) -- OK: Aeson's error message
-           Right (title, date, authors, abstract) -> do
+           Right (PreprintFields title posted authors abstract) -> do
              abstrct <- processParagraphizer md p $ cleanAbstractsHTML abstract
              if T.null abstrct then printRed ("BioRxiv: no abstract: " <> p) >> return (Left Temporary)
-               else return $ Right (p, (cleanTitleHTML title, cleanAuthors authors, date, "", [("doi",doi)], [], abstrct))
+               else return $ Right (p, (cleanTitleHTML title, cleanAuthors authors, Calendar.renderDate posted, "", [("doi",doi)], [], abstrct))
 
 -- "https://www.biorxiv.org/content/10.64898/2026.11.30.770408v1.full" → "10.64898/2026.11.30.770408": the DOI has no version.
-biorxivDOI :: Path -> Maybe T.Text
-biorxivDOI p | not (T.null pdf) || T.null suffix = Nothing
-             | otherwise = Just (prefix <> "/" <> suffix)
-  where (_, pdf) = T.breakOn ".pdf" p
-        (prefix, rest) = T.breakOn "/" $ "10." <> T.drop (T.length "/content/10.") (snd $ T.breakOn "/content/10." p)
-        suffix = T.dropWhileEnd (== '.') $ T.takeWhile (\c -> isDigit c || c == '.') $ T.drop 1 rest
+data PreprintTarget = Preprint T.Text | Asset | Unsupported deriving (Eq,Show)
 
--- (title, date first posted, authors, abstract) of a Crossref response. Pure, so that it can be tested on saved responses.
-biorxivFields :: BL.ByteString -> Either String (T.Text, T.Text, T.Text, T.Text)
-biorxivFields bs = eitherDecode bs >>= parseEither (withObject "response" $ \o -> o .: "message" >>= fields)
+preprintTarget :: Path -> PreprintTarget
+preprintTarget url
+  | ".pdf" `T.isSuffixOf` path || "/suppl/" `T.isInfixOf` path || "/DC1/" `T.isInfixOf` path = Asset
+  | ["early",y,m,d,serial] <- T.splitOn "/" path, validSuffix [y,m,d,serial] =
+      Preprint ("10.1101/" <> serial)
+  | [prefix,file] <- T.splitOn "/" path, prefix `elem` ["10.1101","10.64898"]
+  , let base = maybe file id (T.stripSuffix ".full" file)
+        (suffix,version) = T.breakOn "v" base
+  , T.null version || digits (T.drop 1 version)
+  , validSuffix (T.splitOn "." suffix) = Preprint (prefix <> "/" <> suffix)
+  | otherwise = Unsupported
   where
-    fields :: Object -> Parser (T.Text, T.Text, T.Text, T.Text)
-    fields m = do title    <- T.concat . take 1 <$> m .: "title"
-                  dates    <- m .: "posted" >>= (.: "date-parts") :: Parser [[Int]]
-                  authors  <- m .:? "author" .!= [] >>= mapM name
-                  abstract <- m .:? "abstract" .!= ""
-                  return ( collapse title, T.intercalate "-" $ map (T.justifyRight 2 '0' . tshow) $ concat $ take 1 dates
-                         , T.intercalate ", " authors, jatsAbstract abstract)
-    -- people have given/family names; consortiums have a 'name'
+    path = T.drop (T.length "/content/") $ snd $ T.breakOn "/content/" $ T.takeWhile (`notElem` ("?#" :: String)) url
+    digits t = not (T.null t) && T.all isDigit t
+    validSuffix [serial] = digits serial
+    validSuffix [y,m,d,serial] = map T.length [y,m,d] == [4,2,2] && all digits [y,m,d,serial]
+    validSuffix _ = False
+
+biorxivDOI :: Path -> Maybe T.Text
+biorxivDOI p = case preprintTarget p of
+  Preprint doi -> Just doi
+  _ -> Nothing
+
+data PreprintFields = PreprintFields T.Text Calendar.PartialDate T.Text T.Text
+
+-- Keep the plain field view for offline callers. Only check DOI identity
+-- on the actual response, never against an edited GTX entry.
+biorxivFields :: BL.ByteString -> Either String (T.Text, T.Text, T.Text, T.Text)
+biorxivFields bs = do
+  PreprintFields title posted authors abstract <- checkedFields Nothing bs
+  pure (title, Calendar.renderDate posted, authors, abstract)
+
+checkedFields :: Maybe T.Text -> BL.ByteString -> Either String PreprintFields
+checkedFields expected bs = eitherDecode bs >>= parseEither (withObject "response" $ \o -> o .: "message" >>= fields)
+  where
+    fields :: Object -> Parser PreprintFields
+    fields m = do
+      supplied <- m .:? "DOI"
+      case (expected,supplied) of
+        (Just doi,Just actual) | T.toLower actual /= T.toLower doi -> fail "Crossref DOI mismatch"
+        _ -> pure ()
+      titles <- m .: "title"
+      title <- case titles of
+        first:_ | not (T.null (cleanTitleHTML (collapse first))) -> pure (collapse first)
+        _ -> fail "missing title"
+      dates <- m .: "posted" >>= (.: "date-parts") :: Parser [[Int]]
+      posted <- case dates of
+        [parts] | length parts `elem` [1,2,3] ->
+          let date = T.intercalate "-" (map (T.justifyRight 2 '0' . tshow) parts)
+          in either (const (fail "invalid posting date")) pure (Calendar.parseDate date)
+        _ -> fail "invalid date-parts"
+      authors <- m .:? "author" .!= [] >>= mapM name
+      abstract <- jatsAbstract <$> m .: "abstract"
+      when (T.null abstract) (fail "missing abstract")
+      pure (PreprintFields title posted (T.intercalate ", " authors) abstract)
     name :: Object -> Parser T.Text
-    name a = T.unwords . catMaybes <$> mapM (a .:?) ["given", "family", "suffix", "name"]
+    name a = do
+      parts <- catMaybes <$> mapM (a .:?) ["given", "family", "name"]
+      suffix <- a .:? "suffix" .!= ""
+      if T.null (collapse (T.unwords parts)) then fail "nameless author"
+        else pure $ collapse (T.unwords (parts ++ [suffix]))
 
 collapse :: T.Text -> T.Text
 collapse = T.unwords . T.words
@@ -73,10 +119,19 @@ jatsAbstract = T.strip . T.replace "<jats:p></jats:p>" "" . headings . tighten .
       [ (open <> " <jats:", open <> "<jats:") | open <- ["(", "["] ] ++
       [ (open <> " ", open) | open <- ["<jats:p>", "<jats:title>"] ] ++ [ (" " <> close, close) | close <- ["</jats:p>", "</jats:title>"] ]
     -- replace an element & its contents: equations & graphical abstracts are only images, which we can't show
-    element e with t = case T.splitOn ("<jats:" <> e) t of
-      []     -> ""
-      (x:xs) -> T.concat (x : map ((with <>) . T.drop (T.length close) . snd . T.breakOn close) xs)
-      where close = "</jats:" <> e <> ">"
+    -- TagSoup pairs self-closing elements. A missing closing tag must
+    -- not cause all following paragraphs to disappear.
+    element e with t
+      | not (("<" <> tag) `T.isInfixOf` t) = t
+      | otherwise = renderTags (remove (parseTags t))
+      where
+        tag = "jats:" <> e
+        remove [] = []
+        remove (TagOpen n _:rest) | n == tag =
+          case dropWhile (/= TagClose tag) rest of
+            [] -> remove rest
+            _:after -> TagText with : remove after
+        remove (x:xs) = x : remove xs
     -- drop the tags which `cleanAbstractsHTML` can't convert (eg. `<jats:ext-link xmlns:xlink=… xlink:href=…>NCT01234567</jats:ext-link>`), keeping their text
     unwrap t = foldl unwrapTag t ["<jats:", "</jats:"]
     unwrapTag t open = case T.splitOn open t of
