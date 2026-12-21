@@ -16,7 +16,7 @@ import Text.Pandoc (Block(Para), Inline(Emph, Image, Link, Str), Meta(..), MetaV
 import Query (AnnotationLink(..), extractAnnotationLinks)
 
 import qualified Annotation.Gwernnet as Essay
-import Annotation.Probe (AnnotationOutcome(..))
+import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
 import LinkMetadataTypes (Failure(..))
 import System.Exit (ExitCode(ExitSuccess))
 import qualified Config.Misc as C (root)
@@ -97,6 +97,33 @@ main = do
         script curl "printf '%s' '<html><meta name=\"title\"><body></body></html>200'"
         refresh
         TIO.readFile store >>= assert "malformed metadata replaced good record" . (== original)
+        let private = "<div class=\"abstract-collapse scrape-abstract-not\">Hidden</div>"
+            child = "<section id=\"child\">" <> private <> "</section>"
+            savedBody content path = Essay.scrapeWith (\_ -> pure $ Found
+               ("<head>" <> titleTag <> "</head><body>" <> content <> "</body>")) M.empty path
+        forM_ ["<section id=\"child\"><div class=\"abstract-collapse scrape-abstract-not\">Hidden</div></section>",
+               "<div class=\"abstract scrape-abstract-not\">unclosed",
+               "<div class=\"abstract scrape-abstract-not\"><i>bad</div>",
+               "<div class=\"not-an-abstract scrape-abstract-not\">Unrelated</div>"] $ \content -> do
+          script curl ("printf '%s' '<html><head><meta name=\"title\" content=\"Fixture\"></head><body>" ++ content ++ "</body></html>200'")
+          refresh
+          TIO.readFile store >>= assert "unrelated or malformed abstract cleared parent" . (== original)
+        let flat = "<h2 id='one'>One</h2><h2 id='two'>Two</h2>" <> private
+        forM_ ["/demo","/demo#one"] $ \path -> savedBody flat path >>= \result -> case result of
+          NoMetadata -> pure ()
+          _ -> fail "a later heading suppressed another scope"
+        savedBody flat "/demo#two" >>= \result -> case result of
+          Found Essay.SuppressAbstract -> pure ()
+          _ -> fail "heading-local suppression was ignored"
+        savedBody child "/demo#child" >>= \result -> case result of
+          Found Essay.SuppressAbstract -> pure ()
+          _ -> fail "explicit suppression on requested child was ignored"
+        savedBody ("<section id='parent'>" <> child <> "</section>") "/demo#parent" >>= \result -> case result of
+          NoMetadata -> pure ()
+          _ -> fail "child suppression leaked into enclosing section"
+        savedBody (private <> "<section id='child'><div class='abstract'><p>Visible</p></div></section>") "/demo#child" >>= \result -> case result of
+          Found (Essay.Scraped (_,(_,_,_,_,_,_,body))) -> assert "parent blocked child" ("Visible" `T.isInfixOf` body)
+          _ -> fail "parent suppression leaked into child"
         script curl (response "abstract" "Recovered body mentions scrape-abstract-not")
         refresh
         essayRows <- readGTXFast store

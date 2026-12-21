@@ -19,6 +19,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
 import Metadata.Format (checkURL, cleanTitleHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
+import Metadata.HTMLStructure (balancedHTMLFragment)
 import Utils (pathDirectory, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
@@ -131,8 +132,8 @@ scrapeWith fetch md p
           parsePage p' indexP b
             | TagClose "body" `notElem` f || not (any (isTagOpenName "body") f) =
                 pure (ProbeFailed (Malformed "incomplete essay"))
-            | Left err <- metadata = pure (ProbeFailed err)
-            | Right essay <- metadata = do
+            | Left err <- parsed = pure (ProbeFailed err)
+            | Right (essay,sectTitle,abstract) <- parsed = do
                 let title = cleanTitleHTML (essayTitle essay)
                     date = checkedDate "" (essayIssued essay)
                     -- Field 5 records page modification for Gwern.net essays.
@@ -166,23 +167,24 @@ scrapeWith fetch md p
                       Nothing -> ""
                       Just t -> let t' = trim t in if t' == "" then "" else "<div class=\"columns TOC\">" <> t <> "</div>"
 
-                let (sectTitle,body) = gwernAbstract ("/index" `T.isSuffixOf` p' || "newsletter/" `T.isPrefixOf` p') p' description toc' f
-
-                let gabstract = maybe "" id body
+                let gabstract = gwernAbstract p' description toc' abstract
                 let title' = if T.null sectTitle then title else title <> " § " <> sectTitle
 
                 let combinedAnnotation = (if "</figure>" `T.isInfixOf` gabstract || "<img>" `T.isInfixOf` gabstract || T.null gabstract then "" else thumbnailFigure) <> -- some pages like /question have an image inside the abstract; preserve that if it's there
                                          gabstract
 
-                pure $ case body of
+                pure $ case abstract of
                   _ | T.null title -> ProbeFailed (Malformed "missing essay title")
                     | title == "404 Not Found" || gabstract == "404 Not Found Error: no page by this name!" -> NoMetadata
-                  Nothing -> Found SuppressAbstract
-                  Just "" | null keywordTags -> NoMetadata
-                  Just _ -> Found (Scraped (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation)))
+                  OptOut -> Found SuppressAbstract
+                  _ | T.null gabstract && null keywordTags -> NoMetadata
+                  _ -> Found (Scraped (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation)))
             where
               f = unwrapFigures $ parseTags b
-              metadata = parseEssayMetadata (takeWhile dropToBody f)
+              parsed = do
+                essay <- parseEssayMetadata (takeWhile dropToBody f)
+                (title,abstract) <- scopedAbstract (scopeOf p') f
+                pure (essay,title,abstract)
               checkedDate fallback raw
                 | T.null raw || raw == "N/A" || raw == "2009-01-01" || not (isDate raw) = fallback
                 | otherwise = raw
@@ -235,20 +237,58 @@ gwerntoplevelDocAbstract = do allDirs <- listTagDirectoriesAll ["doc/"]
                               let allDirLinks = T.unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" <> d <> "\">" <> abbreviateTag (delete "/doc/" $ pathDirectory d) <> "</a></li>") allDirs
                               return $ Right ("/doc/index", ("doc tag","N/A","","",[],[], "<p>Bibliography for tag <em>doc</em>, most recent first: " <> tshow (length allDirs) <> " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" <> allDirLinks <> "</ul> </div>"))
 
-gwernAbstract :: Bool -> T.Text -> T.Text -> T.Text -> [Tag T.Text] -> (T.Text,Maybe T.Text)
-gwernAbstract _ p' description toc f =
-  let anchor  = sed ".*#" "" p'
-      baseURL = sed "#.*" "" p'
-      (t,abstrctRw, abstrct) = if not ("#" `T.isInfixOf` p') then ("", takeWhile takeToAbstract $ dropWhile dropToAbstract $ dropWhile dropToBody f, trim $ renderTags $ filter filterAbstract $ takeWhile takeToAbstract $ dropWhile dropToAbstract $ dropWhile dropToBody f)
-        -- if there is an anchor, then there may be an abstract after it which is a better annotation than the first abstract on the page.
-        -- Examples of this are appendices like /Timing#reverse-salients, which have not been split out to a standalone page, but also have their own abstract which is more relevant than the top-level abstract of /Timing.
-                else let
-                         beginning = dropWhile (dropToID anchor) $ dropWhile dropToBody f
-                         titleClean = sectionTitle anchor beginning
-                         abstractRaw = takeWhile takeToAbstract $ dropWhile dropToAbstract $ takeWhile dropToSectionEnd $ drop 1 beginning
-                         restofpageAbstract = delete "<p><span class=\"print-mode-not reader-mode-not\"><strong>Note</strong>: to hide apparatus like the links, you can use reader-mode (<span class=\"reader-mode-selector-inline\"><!-- non-empty span placeholder --></span>).</div></p>" $
-                                              trim $ renderTags $ filter filterAbstract abstractRaw
-                         in (titleClean, abstractRaw, restofpageAbstract)
+data Scope = WholePage | NamedSection T.Text deriving (Eq, Show)
+data Abstract = Absent | OptOut | Present [Tag T.Text] deriving (Eq, Show)
+
+scopeOf :: T.Text -> Scope
+scopeOf path = case T.splitOn "#" path of
+  _:anchor:_ -> NamedSection anchor
+  _ -> WholePage
+
+-- Only a complete abstract belonging to this page or this specific section
+-- may opt out. A nested section's policy must never clear its parent.
+scopedAbstract :: Scope -> [Tag T.Text] -> Either ProbeError (T.Text, Abstract)
+scopedAbstract scope tags = do
+  let body = takeWhile (/= TagClose "body") $ dropWhile dropToBody tags
+      heading tag = tag `elem` ["h1","h2","h3","h4","h5","h6"]
+      (title,within) = case scope of
+        WholePage -> ("",takeWhile dropToSectionEnd body)
+        NamedSection anchor -> case dropWhile (dropToID anchor) body of
+          start@(TagOpen tag _) : rest | tag == "section" || heading tag ->
+            let section = takeWhile dropToSectionEnd rest
+            in (sectionTitle anchor (start : section),section)
+          _ -> ("",[])
+      classes = maybe [] T.words . lookup "class"
+      matches (TagOpen "div" attrs) = any (`elem` classes attrs) ["abstract","abstract-collapse","abstract-collapse-only"]
+      -- Older pages can put IDs directly on headings without a section
+      -- wrapper. Stop the search there, but keep headings inside a found div.
+      matches (TagOpen tag attrs) = heading tag && lookup "id" attrs /= Nothing
+      matches _ = False
+  result <- case dropWhile (not . matches) within of
+    TagOpen "div" attrs : rest -> do
+      content <- divContents rest
+      pure $ if "scrape-abstract-not" `elem` classes attrs then OptOut else Present content
+    _ -> pure Absent
+  pure (title,result)
+
+-- Input starts immediately after the opening div. Check the contents
+-- before trusting an opt-out, even if none of that HTML would be displayed.
+divContents :: [Tag T.Text] -> Either ProbeError [Tag T.Text]
+divContents = go (1 :: Int) []
+  where
+    go _ _ [] = Left (Malformed "unterminated div")
+    go 1 acc (TagClose "div" : _) =
+      let inside = reverse acc
+      in if balancedHTMLFragment (renderTags inside)
+           then Right inside else Left (Malformed "unbalanced div contents")
+    go n acc (t:ts) = go (case t of TagOpen "div" _ -> n+1; TagClose "div" -> n-1; _ -> n) (t:acc) ts
+
+gwernAbstract :: T.Text -> T.Text -> T.Text -> Abstract -> T.Text
+gwernAbstract p' description toc abstract =
+  let baseURL = T.takeWhile (/= '#') p'
+      abstrct = case abstract of
+        Present ts -> trim $ renderTags $ filter filterAbstract ts
+        _ -> ""
       abstrct'  = (if anyPrefixT abstrct ["<p>", "<p>", "<figure>"] then abstrct
                     else if T.null abstrct then "" else "<p>"<>abstrct<>"</p>") <> " " <> toc
       -- combine description + abstract; if there's no abstract, settle for the description:
@@ -260,11 +300,7 @@ gwernAbstract _ p' description toc f =
       abstrct''' = delete "<p><span class=\"print-mode-not reader-mode-not\"><strong>Note</strong>: to hide apparatus like the links, you can use reader-mode (<span class=\"reader-mode-selector-inline\"><!-- non-empty span placeholder --></span>).</div></p>" $
                    trim $ T.replace "href=\"#" ("href=\"/"<>baseURL<>"#") abstrct'' -- turn relative anchor paths into absolute paths
       abstrct'''' = sed " id=\"fnref[0-9]+\"" "" abstrct''' -- rm footnote IDs - cause problems when transcluded
-      suppressed = case abstrctRw of
-        TagOpen "div" attrs : _ -> maybe False (elem "scrape-abstract-not" . T.words) (lookup "class" attrs)
-        _ -> False
-  in (t, if suppressed then Nothing else
-           Just (if "#" `T.isInfixOf` p' && T.null abstrct then "" else abstrct''''))
+  in if "#" `T.isInfixOf` p' && T.null abstrct then "" else abstrct''''
 
 -- Our compiled pages wrap a figure's image & caption in paragraphs, `<figure><p><img></p><figcaption><p>Foo</p></figcaption></figure>`,
 -- but annotations do not (& `sync.sh` lints for it), so we convert them when scraping our pages. A caption of several paragraphs is left alone.
@@ -307,19 +343,12 @@ sectionTitle anchor = go
         unspan stack (t : ts) = t : unspan stack ts
         unspan _ [] = []
 
-dropToAbstract, takeToAbstract, filterAbstract, dropToBody, dropToSectionEnd :: Tag T.Text -> Bool
-dropToClass, dropToID :: T.Text -> Tag T.Text -> Bool
-dropToClass    i (TagOpen "div" attrs) = case lookup "class" attrs of
-                                             Nothing -> True
-                                             Just classes -> not (i `T.isInfixOf` classes)
-dropToClass _ _                               = True
-dropToAbstract = dropToClass "abstract" -- || dropToClass "abstract-small" t
+filterAbstract, dropToBody, dropToSectionEnd :: Tag T.Text -> Bool
+dropToID :: T.Text -> Tag T.Text -> Bool
 dropToID    i (TagOpen _ attrs) = case lookup "id" attrs of
                                              Nothing -> True
                                              Just id' -> i /= id'
 dropToID _ _                               = True
-takeToAbstract (TagClose "div") = False
-takeToAbstract _                = True
 filterAbstract (TagOpen  "div" _)        = False
 filterAbstract (TagClose "div")          = False
 filterAbstract (TagOpen  "blockquote" _) = False
