@@ -1,46 +1,82 @@
 -- Indexed matching for app/redirectGuesser.hs. Distances count Haskell Chars,
 -- preserving the original edit-distance package's Unicode semantics.
-module RedirectGuesser (RedirectIndex, buildIndex, bestMatch, redirectGuesserTest) where
+module RedirectGuesser (RedirectIndex, buildIndex, buildRuleIndex, bestMatch, RedirectMatch(..), Evidence(..), reviewMatch, redirectGuesserTest) where
 
 import Control.DeepSeq (NFData(rnf))
 import Control.Monad (replicateM)
 import qualified Data.IntMap.Strict as IM (IntMap, findWithDefault, fromListWith)
 import Data.List (foldl')
+import qualified Data.Set as S
+import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as M (Map, fromListWith, lookup, toList)
 import System.FilePath (takeFileName)
 
 import Text.EditDistance (defaultEditCosts, levenshteinDistance)
 
-data RedirectIndex = RedirectIndex !(M.Map FilePath FilePath) !(M.Map String String) !(IM.IntMap [(String,String)])
+-- Keep the original rule as evidence even when several rules normalize to
+-- the same lookup key. Index each key once for distance comparisons.
+type Rules = [(String,String)]
+data RedirectIndex = RedirectIndex !(String -> String) !(M.Map FilePath [FilePath]) !(M.Map String Rules) !(IM.IntMap [(String,Rules)])
 
 instance NFData RedirectIndex where
-  rnf (RedirectIndex files exact buckets) = rnf files `seq` rnf exact `seq` rnf buckets
+  rnf (RedirectIndex _ files exact buckets) = rnf files `seq` rnf exact `seq` rnf buckets
 
--- The file lookup must retain the first traversal result. Redirect ties instead
--- use the lexicographically smallest target, as in sorting (distance,source,target).
-buildIndex :: [(FilePath,FilePath)] -> [(String,String)] -> RedirectIndex
-buildIndex files redirects = RedirectIndex fileMap exact buckets
+buildIndex :: [(FilePath,FilePath)] -> Rules -> RedirectIndex
+buildIndex = buildRuleIndex id
+
+buildRuleIndex :: (String -> String) -> [(FilePath,FilePath)] -> Rules -> RedirectIndex
+buildRuleIndex normalize files redirects = RedirectIndex normalize fileMap exact buckets
   where
-    fileMap = M.fromListWith (\_ old -> old) files
-    exact = M.fromListWith min redirects
-    buckets = IM.fromListWith (++) [(length source, [(source,target)]) | (source,target) <- M.toList exact]
+    fileMap = M.fromListWith (++) [(name,[path]) | (name,path) <- reverse files]
+    exact = M.fromListWith (++) [(normalize source,[(source,target)]) | (source,target) <- redirects]
+    buckets = IM.fromListWith (++) [(length source, [(source,rules)]) | (source,rules) <- M.toList exact]
 
+data Evidence = Basename | ExactRule String | NearbyRule Int String deriving (Eq, Ord, Show)
+type Candidate = (String, NE.NonEmpty Evidence)
+data RedirectMatch = Missing | Unique Candidate | Ambiguous Candidate Candidate [Candidate] deriving (Eq, Show)
+
+-- A basename never settles a conflict with a known rule. Group aliases by
+-- destination so two witnesses to the same target do not constitute a tie.
+reviewMatch :: RedirectIndex -> String -> RedirectMatch
+reviewMatch index@(RedirectIndex normalize files exact _) err =
+  case M.toList (M.fromListWith S.union [(target,S.singleton why) | (target,why) <- evidence]) of
+    [] -> Missing
+    [a] -> Unique (candidate a)
+    a:b:rest -> Ambiguous (candidate a) (candidate b) (map candidate rest)
+  where
+    candidate (target,reasons) = (target,NE.fromList (S.toAscList reasons))
+    -- Compare like with like in review mode, including literal periods.
+    direct = [(path,Basename) | path <- maybe [] id (M.lookup (takeFileName err) files)] ++
+             [(target,ExactRule source) | (source,target) <- maybe [] id (M.lookup (normalize err) exact)]
+    evidence | null direct = [(target,NearbyRule d source) | (d,_,rules) <- nearest index err, (source,target) <- rules]
+             | otherwise = direct
+
+-- Compatibility adapter for the original nginx-output mode. Keep first
+-- traversal order for files and lexicographic ties for normalized rules.
 bestMatch :: RedirectIndex -> String -> Maybe (Int,String,String)
-bestMatch (RedirectIndex files exact buckets) err =
+bestMatch index@(RedirectIndex _ files exact _) err =
   case M.lookup (takeFileName err) files of
-    Just target -> Just (0, err, target ++ "\";")
-    Nothing -> case M.lookup err exact of
-      Just target -> Just (0, err, target)
-      Nothing -> foldl' search Nothing candidates
+    Just (target:_) -> Just (0, err, target ++ "\";")
+    _ -> case M.lookup err exact of
+      Just rules -> Just (0, err, minimum (map snd rules))
+      Nothing -> case [(d,key,target) | (d,key,rules) <- nearest index err, (_,target) <- rules] of
+        [] -> Nothing
+        matches -> Just (minimum matches)
+
+nearest :: RedirectIndex -> String -> [(Int,String,Rules)]
+nearest (RedirectIndex _ _ _ buckets) err = foldl' search [] candidates
   where
     size = length err
-    candidates = [(n,source,target) | n <- [size-2 .. size+2]
-                                    , (source,target) <- IM.findWithDefault [] n buckets]
-    search best (n,source,target) =
-      let limit = maybe 2 (\(d,_,_) -> d) best
+    candidates = [(n,source,rules) | n <- [size-2 .. size+2]
+                                   , (source,rules) <- IM.findWithDefault [] n buckets]
+    search best (n,source,rules) =
+      let limit = case best of [] -> 2; (d,_,_):_ -> d
           distance = distanceWithin limit size err n source
-          candidate = (distance,source,target)
-      in if distance > limit then best else Just (maybe candidate (min candidate) best)
+          candidate = (distance,source,rules)
+      in case compare distance limit of
+           GT -> best
+           EQ -> candidate : best
+           LT -> [candidate]
 
 -- Return the exact distance when it is <= budget, otherwise the sentinel 3.
 -- A common prefix can be matched for free. At the first mismatch, the three

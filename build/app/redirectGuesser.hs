@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 -- redirectGuesser.hs: Semi-automate writing nginx redirect rules to fix incoming broken URL requests on Gwern.net.
 -- For existing rules, see <https://gwern.net/static/nginx/redirect/move.conf> <https://gwern.net/static/nginx/redirect/broken.conf>
 --
@@ -27,7 +28,11 @@
 import Control.DeepSeq (force)
 import Control.Exception (evaluate)
 import Control.Monad (forM)
-import Data.Bifunctor (first)
+import Data.Aeson (Value, encode, object, (.=))
+import qualified Data.ByteString.Lazy.Char8 as BL
+import Data.List.NonEmpty (NonEmpty)
+import System.Environment (getArgs)
+import System.Exit (die)
 import Data.Char (isSpace)
 import Data.List (dropWhileEnd, isSuffixOf, sortOn)
 import Data.List.Split (splitOn)
@@ -39,7 +44,7 @@ import System.FilePath ((</>), takeFileName)
 
 import Control.Parallel.Strategies (parBuffer, rdeepseq, using)
 
-import RedirectGuesser (bestMatch, buildIndex)
+import RedirectGuesser (bestMatch, buildRuleIndex, reviewMatch, RedirectMatch(..), Evidence(..))
 import qualified Config.Misc as C (root)
 import Utils (replaceChecked)
 
@@ -59,9 +64,28 @@ listFilesRecursivelyWithBasename dir = do
       else return [(takeFileName path, replaceChecked C.root "/" path)]
   return $ concat paths
 
+-- One JSON object per request. No nginx rules are emitted in review mode.
+reviewRow :: String -> RedirectMatch -> Value
+reviewRow err outcome = case outcome of
+  Missing -> row "missing" []
+  Unique a -> row "unique" [a]
+  Ambiguous a b rest -> row "ambiguous" (a:b:rest)
+  where
+    row :: String -> [(String,NonEmpty Evidence)] -> Value
+    row kind candidates = object ["request" .= err, "match" .= kind,
+      "candidates" .= [object ["target" .= target, "evidence" .= fmap why reasons] | (target,reasons) <- candidates]]
+    why Basename = object ["kind" .= ("basename" :: String)]
+    why (ExactRule source) = object ["kind" .= ("exact" :: String), "rule" .= (source ++ "$\"")]
+    why (NearbyRule distance source) = object ["kind" .= ("fuzzy" :: String), "distance" .= distance, "rule" .= (source ++ "$\"")]
+
 main :: IO ()
 main =
-  do raw <- getContents
+  do args <- getArgs
+     review <- case args of
+       [] -> pure False
+       ["--review"] -> pure True
+       _ -> die "usage: redirectGuesser [--review] < missing-paths"
+     raw <- getContents
      let errors = S.toAscList . S.fromList . filter (not . null) . map strip . lines $ raw
 
      files <- listFilesRecursivelyWithBasename C.root
@@ -72,44 +96,45 @@ main =
      -- Optional: suppress exact-line duplicates already present in existing files.
      let existingLines = S.fromList . map strip . lines $ one ++ two
 
-     let redirects = filter (\(_,b) -> b `notElem` ["/404\";","404\";"]) . map safeTuplize . filter ((== 2) . length) . map (splitOn "$\" \"") . lines $ one ++ two
-
-     let redirectsCleaned = map (first (filter (`notElem` ("~^.*?+[]\"" :: String)))) redirects
-
-     -- Build and force the shared indexes once, before workers start looking up URLs.
-     index <- evaluate $ force $ buildIndex files redirectsCleaned
+     let normalize = filter (`notElem` ("~^.*?+[]\"" :: String))
+         -- Retain the complete suffix (including comments) for legacy output.
+         -- In review mode compare destinations without nginx punctuation.
+         redirects = [(source, if review then destination else suffix)
+                     | line <- lines (one ++ two)
+                     , [source,suffix] <- [splitOn "$\" \"" line]
+                     , destination:_ <- [splitOn "\";" suffix]
+                     , if review then destination `notElem` ["/404","404"] else suffix `notElem` ["/404\";","404\";"]]
+     index <- evaluate $ force $ buildRuleIndex normalize files redirects
      workers <- getNumCapabilities
+     if review
+       then mapM_ BL.putStrLn ([encode (reviewRow err (reviewMatch index err)) | err <- errors]
+                           `using` parBuffer (4 * workers) rdeepseq)
+       else do
+         let results :: [(String, Maybe (Int,String,String))]
+             results = [ (err, bestMatch index err) | err <- errors ]
+                       `using` parBuffer (4 * workers) rdeepseq
 
-     let results :: [(String, Maybe (Int,String,String))]
-         results = [ (err, bestMatch index err) | err <- errors ]
-                   `using` parBuffer (4 * workers) rdeepseq
+         -- failures first; then closer matches; then lexicographic by err
+         let resultsSorted =
+               sortOn (\(err, m) ->
+                         case m of
+                           Nothing      -> (0 :: Int, maxBound :: Int, err)
+                           Just (d,_,_) -> (1 :: Int, d, err))
+                      results
 
-     -- failures first; then closer matches; then lexicographic by err
-     let resultsSorted =
-           sortOn (\(err, m) ->
-                     case m of
-                       Nothing      -> (0 :: Int, maxBound :: Int, err)
-                       Just (d,_,_) -> (1 :: Int, d, err))
-                  results
+         let mkRule err m =
+               case m of
+                 Nothing ->
+                   "\"~^" ++ mkPattern err ++ "\" \"\";"
+                 Just (_,_,tgt) ->
+                   "\"~^" ++ mkPattern err ++ "\" \"" ++ tgt
 
-     let mkRule err m =
-           case m of
-             Nothing ->
-               "\"~^" ++ mkPattern err ++ "\" \"\";"
-             Just (_,_,tgt) ->
-               "\"~^" ++ mkPattern err ++ "\" \"" ++ tgt
+         let generated = map (uncurry mkRule) resultsSorted
 
-     let generated = map (uncurry mkRule) resultsSorted
+         -- De-dupe output, and drop rules already present verbatim in existing config.
+         let generated' = nubOrd . filter (`S.notMember` existingLines) $ generated
 
-     -- De-dupe output, and drop rules already present verbatim in existing config.
-     let generated' = nubOrd . filter (`S.notMember` existingLines) $ generated
-
-     mapM_ putStrLn generated'
-
-     where
-       safeTuplize []      = error   "nginxredirectguesser: main: safeTuplize: empty list!"
-       safeTuplize [a]     = error $ "nginxredirectguesser: main: safeTuplize: only 1 item in list! original: " ++ show a
-       safeTuplize (a:b:_) = (a,b)
+         mapM_ putStrLn generated'
 
 -- Build the regex body after the leading "~^".
 -- Special-case: if the *path part* ends in .pdf, emit \.pdf.*$ so queries/fragments/etc still match.

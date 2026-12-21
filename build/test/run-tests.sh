@@ -83,6 +83,7 @@ if [ "$PYTHON" = 1 ]; then
             test_change_metadata_cli)    ARG="$(exe_bin changeMetadata)" ;;
             test_gtx_review)             ARG="$(exe_bin gtx-inspect) $(exe_bin gtx-diff)" ;;
             test_lint_markdown)          ARG="$(exe_bin lintMarkdown)" ;;
+            test_redirect_review)       ARG="$(exe_bin redirectGuesser)" ;;
             test_generate_backlinks_cli) ARG="$(exe_bin generateBacklinks)" ;;
             *)                           ARG="" ;;
         esac

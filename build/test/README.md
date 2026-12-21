@@ -680,6 +680,12 @@ install the rebuilt executable and run `hakyll build --annotation-rebuild` from
 
 ## Redirect pattern generation
 
+`redirectGuesser --review < missing-paths` emits one JSON object per request.
+Review the source rules and competing targets before editing a map. A normalized
+match is heuristic. The default mode retains the original nginx suggestions.
+`test_redirect_review.py` exercises both modes against disposable maps and files.
+
+
 `redirect-patterns.py` evaluates `mkPattern` in the real `app/redirectGuesser.hs`
 with GHC, then loads those patterns into a temporary loopback-only nginx map.
 It checks literal periods, backslashes, quotes, other PCRE metacharacters,
