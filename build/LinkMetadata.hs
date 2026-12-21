@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
+module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Monad.IO.Class (liftIO)
@@ -18,7 +18,7 @@ import Control.Exception (onException)
 import Control.Concurrent.MVar (MVar, modifyMVar, newMVar)
 
 import Data.Char (isAlpha, isDigit, isPunctuation, isNumber)
-import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, size, member, keysSet, Map, (!)) -- traverseWithKey, union, Map
+import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, split, findWithDefault, member, keysSet, Map, (!)) -- traverseWithKey, union, Map
 import qualified Data.Set as Set (fromList, member, null)
 import qualified Data.Text as T
 import Data.Containers.ListUtils (nubOrd)
@@ -1088,26 +1088,34 @@ findDuplicatesURLsByAffiliation md = let urls  = filter (T.any (=='.')) $ M.keys
                        in fragment `Set.member` affiliations ||
                           any (maybe False (`Set.member` affiliations) . T.stripPrefix "org=") parameters
 
--- how do we handle files with appended data, which are linked like '/doc/reinforcement-learning/model-free/2020-bellemare.pdf#google' but exist as files as '/doc/reinforcement-learning/model-free/2020-bellemare.pdf'? We can't just look up the *filename* because it's missing the # fragment, and the annotation is usually for the full path including the fragment. If a lookup fails, we fallback to looking for any annotation with the file as a *prefix*, and accept the first match.
+-- Files may be annotated only under an affiliation or page fragment.
+-- A sibling, query variant or arbitrary descendant is never an alias.
+data DirectoryMatch = ExactItem MetadataItem | UniqueFragment Path MetadataItem
+                    | MissingItem | AmbiguousFragments deriving (Eq, Show)
+
+directoryMatch :: Metadata -> Path -> DirectoryMatch
+directoryMatch m u
+  | Just mi <- M.lookup u m, useful mi = ExactItem mi
+  | T.null u || T.elem '#' u = MissingItem
+  | otherwise = case candidates of
+      [] -> MissingItem
+      [(key,mi)] -> UniqueFragment key mi
+      _ -> AmbiguousFragments
+  where
+    useful ("","","",_,_,_,"") = False
+    useful _ = True
+    -- Only traverse the contiguous range beginning with the literal '#'.
+    prefix = u <> "#"
+    candidates = filter (useful . snd) $ takeWhile (T.isPrefixOf prefix . fst)
+                 $ M.toList $ snd $ M.split prefix m
+
 lookupFallback :: Metadata -> Path -> (Path, MetadataItem)
-lookupFallback m u = case M.lookup u m of
-                       Nothing -> tryPrefix
-                       Just ("","","",_,_,_,"") -> tryPrefix
-                       Just mi -> (u,mi)
-                       where tryPrefix = let possibles =  M.filterWithKey (\url _ -> u `T.isPrefixOf` url && url /= u) m
-                                             u' = if M.size possibles > 0 then fst $ head $ M.toList possibles else u
-                                         in
-                                               (if (".md" `T.isInfixOf` u') || (u == u') then (u, ("", "", "", "", [], [], "")) else
-                                                  -- sometimes the fallback is useless eg, a link to a section will trigger a 'longer' hit, like
-                                                  -- '/review/cat.md' will trigger a fallback to /fuzz-testing'; the
-                                                  -- longer hit will also be empty, usually, and so not better. We check for that case and return
-                                                  -- the original path and not the longer path.
-                                                  let possibleFallback = lookupFallback m u' in
-                                                    if snd possibleFallback == ("", "", "", "", [], [], "") then (u, ("", "", "", "", [], [], "")) else
-                                                      (u',snd possibleFallback))
-
-
--------------------------------------------------------------------------------------------------------------------------------
+lookupFallback m u = case directoryMatch m u of
+  ExactItem mi -> (u,mi)
+  UniqueFragment key mi -> (key,mi)
+  MissingItem -> original
+  AmbiguousFragments -> original
+  where original = (u, M.findWithDefault ("","","","",[],[],"") u m)
 
 sortItemDate :: [MetadataItem] -> [MetadataItem]
 sortItemDate = reverse . sortBy (flip compare `on` publicationDate)

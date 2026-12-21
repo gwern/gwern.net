@@ -15,6 +15,7 @@ import Text.Pandoc
 import Text.Pandoc.Walk (query)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import GenerateDirectory.Section
+import LinkMetadata (DirectoryMatch(..), directoryMatch, lookupFallback)
 import LinkID (generateID)
 import LinkMetadataTypes (MetadataItem, Path)
 import LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings)
@@ -178,7 +179,25 @@ test = do
         "Bowen Baker, Ingmar Kanitscheider, Todor Markov, Yi Wu, Glenn Powell, Bob McGrew, Igor Mordatch"
         "2019-09-17" [("id","baker-et-al-2019-1")] [tag]
       bakerMetadata = M.fromList [(base,empty),(full,baker)]
-  tagged <- Directory.listTagged (const $ pure Nothing) False bakerMetadata ("doc/" <> tag)
+  let bare = "/paper.pdf"
+      org = bare <> "#org"
+      noisy = M.fromList [(bare,empty),(bare <> "-other",baker),(bare <> "?x",baker),
+                          (bare <> "#empty",empty),("https://deepmind.google/about/",baker)]
+      one = M.insert org baker noisy
+      many = M.insert (bare <> "#page=2") lawItem one
+  assert "no prefix or hostname guesses" $
+    directoryMatch noisy bare == MissingItem && lookupFallback noisy bare == (bare,empty)
+    && directoryMatch noisy "https://deepmind.google/" == MissingItem
+  assert "only a single annotated fragment qualifies" $
+    directoryMatch one bare == UniqueFragment org baker && lookupFallback one bare == (org,baker)
+    && directoryMatch one (bare <> "#o") == MissingItem
+  assert "preserve ambiguous original and exact matches" $
+    directoryMatch many bare == AmbiguousFragments && lookupFallback many bare == (bare,empty)
+    && directoryMatch (M.insert bare wikiItem many) bare == ExactItem wikiItem
+  retained <- Directory.listTagged (const $ pure Nothing) False noisy ("doc/" <> tag)
+  assert "cross-tagged empty record is not replaced by a sibling" ((bare,empty,Nothing) `elem` retained)
+  let checkBib url = if url == full then pure Nothing else fail "bibliography key differs from selected annotation"
+  tagged <- Directory.listTagged checkBib False bakerMetadata ("doc/" <> tag)
   assert "actual fallback lookup reproduces two entries for the same resolved URL"
     (map (\(url,_,_) -> url) tagged == [full,full])
   let unique = uniqueDirectoryEntries tagged

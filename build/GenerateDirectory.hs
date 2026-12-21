@@ -397,8 +397,8 @@ listTagged linkBibLookup newestp m dir = if not ("doc/" `T.isPrefixOf` dir) then
                      -- (the tag is tested first: nearly every record fails it, and so never has its key unpacked & split into a directory)
                      let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (T.takeWhile (/='#') u) /= ownDirectory) m in -- O(n) OK: 1 item's tags
                        do let files = nubOrd $ map truncateAnchors $ M.keys tagged
-                          linkbiblios  <- mapM linkBibLookup files
                           let fileAnnotationsMi = map (lookupFallback m) files
+                          linkbiblios <- mapM (linkBibLookup . fst) fileAnnotationsMi
                           return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
   where
     -- for essays, not files/links, drop section anchors to look up/link:
