@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+"""compress.py: compress JPG/PNG/GIF/PDF files in place, if the savings are worthwhile.
+Author: Gwern Branwen
+Date: 2013-01-01 (as the Bash scripts `compressPNG`/`compressJPG`/`compressPDF`/`compressGIF`; one Python module since 2026-12-20)
+License: CC-0
+
+The implementation of the commands `compressJPG`, `compressPNG`, `compressGIF` & `compressPDF` (thin launchers next to
+this file; `compressVideo` is separate). All 4 do the same thing with a different encoder:
+
+1. *Preflight*, before any file is modified: every named file must exist, be named for its type, & hold that type of
+   data. Both the name & the content must agree: a wrong-type argument is an error (a typo, or the wrong tool), & a
+   file whose extension lies about its content should be renamed deliberately, not silently converted or renamed here.
+   With explicit arguments any failure is fatal & nothing is changed. Files found by extension (no arguments: every
+   file of the type in the current directory), or passed with `--skip-invalid` (for batch callers handing over a `find`
+   listing), are instead skipped with a warning.
+2. Normalize the extension ('.JPG'/'.jpeg' → '.jpg' etc), never overwriting another file.
+3. Skip a file already recorded as compressed (see `compression_cache.py`; `--new` or `COMPRESS_NEW=1` writes such
+   records during ingestion, otherwise they are only read; `COMPRESS_RETRY=1` ignores them).
+4. Encode a private *snapshot* of the file into a candidate, in a temporary directory.
+5. *Gate*: the candidate must be a valid file of the same type, dimensions & frame count, and enough smaller.
+6. *Replace* the original atomically, keeping its permissions, and only if it is still the file which was read:
+   a file edited meanwhile (eg. an `exiftool` metadata fix during a long OCR run) is left alone, not overwritten.
+
+    compressJPG [--new] [--force] [--skip-invalid] [FILE...]   # jpegtran + `mogrify -quality 60`; replace if >1.2× smaller
+    compressPNG [--new] [--skip-invalid] [FILE|DIRECTORY...]   # pngnq (256 colors) + optipng; replace if ≥10% smaller
+    compressGIF [--new] [--skip-invalid] [FILE...]             # gifsicle; replace if ≥10% smaller
+    compressPDF [FILE...]                                      # ocrmypdf (JBIG2, OCR); replace if >1.5× or ≥10MB smaller
+
+Deliberately left alone, because the encoder would silently destroy something: animated PNGs (pngnq keeps only the
+first frame), JPEGs with data after the image (Motion Photos, gain maps: the re-encode keeps only the primary image),
+and digitally-signed PDFs (any rewrite invalidates the signature).
+
+Exit status: 0 if every file was compressed or deliberately left alone; 1 on an invalid argument or a failed encode;
+2 if an extension could not be normalized; 3 (compressJPG) if a file embeds GPS coordinates, or (compressPDF) if a
+download stamp could not be safely removed. compressPDF tries every file & returns the status of the last failure,
+which for a failed `ocrmypdf` is its own exit status.
+
+Requires: Python 3 with Pillow, file, exiftool; jpegtran & ImageMagick; pngnq & optipng; gifsicle; ocrmypdf (with
+JBIG2), Poppler (pdfinfo, pdftotext, pdfsig).
+"""
+import concurrent.futures
+import contextlib
+import mmap
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import compression_cache as cache  # noqa: E402
+import media_safe  # noqa: E402  (`identity` & `locked`)
+
+BUILD = Path(__file__).resolve().parent
+
+
+class Skip(Exception):
+    """The file is deliberately left alone. Not a failure."""
+
+
+class Failure(Exception):
+    """The file could not be compressed; it is unchanged."""
+    def __init__(self, message, status=1):
+        super().__init__(message)
+        self.status = status
+
+
+def red(message):
+    print(f"\033[41m{message}\033[0m", file=sys.stderr, flush=True)
+
+
+def green(message):
+    print(f"\033[32m{message}\033[0m", flush=True)
+
+
+def warn(message):
+    print(f"Warning: {message}", file=sys.stderr, flush=True)
+
+
+def run(*argv, ok=(0,), **options):
+    """Run a tool quietly; raise `Failure` (with its output) on a missing tool or an unexpected exit status."""
+    argv = [str(a) for a in argv]
+    try:
+        result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
+    except FileNotFoundError as error:
+        raise Failure(f"required command not found: {argv[0]}") from error
+    if result.returncode not in ok:
+        tool = next(a for a in argv if a not in ("nice", "-n", "19", "20"))
+        raise Failure(f"{tool} failed (exit {result.returncode}): {result.stdout.decode(errors='replace').strip()[-500:]}")
+    return result
+
+
+def mime(path):
+    return run("file", "--brief", "--mime-type", "--", path).stdout.decode(errors="replace").strip()
+
+
+def probe(path, kind):
+    """`(width, height, frames)` from the headers (nothing is decoded, so there is no size limit to trip over)."""
+    try:
+        from PIL import Image
+    except ImportError as error:
+        raise Failure("Pillow is required (python3-pil)") from error
+    limit, Image.MAX_IMAGE_PIXELS = Image.MAX_IMAGE_PIXELS, None
+    try:
+        with Image.open(path) as image:
+            if image.format != KINDS[kind].pillow:
+                raise Failure(f"not {KINDS[kind].pillow} data: {path}")
+            return (*image.size, getattr(image, "n_frames", 1))
+    except Failure:
+        raise
+    except Exception as error:  # Pillow raises a wide variety of exceptions on malformed files
+        raise Failure(f"unreadable {KINDS[kind].pillow}: {path}: {error}") from error
+    finally:
+        Image.MAX_IMAGE_PIXELS = limit
+
+
+def replace(candidate, target, before):
+    """Atomically replace `target` with a copy of `candidate`, keeping the target's permissions & owner, but only if
+    `target` is still the file whose identity was `before`."""
+    handle, name = tempfile.mkstemp(prefix=".", suffix=".compress-tmp", dir=target.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, "wb") as output, candidate.open("rb") as source:
+            shutil.copyfileobj(source, output)
+            output.flush()
+            os.fsync(output.fileno())
+        for attribute in os.listxattr(candidate):  # (the PDF completion record)
+            with contextlib.suppress(OSError):
+                os.setxattr(temporary, attribute, os.getxattr(candidate, attribute))
+        status = target.stat()
+        with contextlib.suppress(OSError):
+            os.chown(temporary, status.st_uid, status.st_gid)
+        os.chmod(temporary, stat.S_IMODE(status.st_mode))
+        with media_safe.locked(target.parent):
+            if media_safe.identity(target) != before:
+                raise Failure(f"{target} changed while it was being compressed; leaving the new version alone.")
+            os.replace(temporary, target)
+    except (OSError, ValueError) as error:
+        raise Failure(f"could not replace {target}: {error}") from error
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def normalize(path, extension, pattern):
+    """Rename eg. 'x.JPEG' → 'x.jpg', never overwriting an existing file."""
+    target = path.with_name(re.sub(pattern, extension, path.name, flags=re.I))
+    if target == path:
+        return path
+    try:
+        os.link(path, target)  # atomic & fails if the target exists
+        path.unlink()
+    except OSError as error:
+        raise Failure(f"could not safely rename {path} to {target}: {error.strerror}", 2) from error
+    return target
+
+
+@contextlib.contextmanager
+def snapshot(path, extension):
+    """A private copy of `path` in a temporary directory, with the identity of the file it was copied from."""
+    try:
+        before = media_safe.identity(path)
+        with tempfile.TemporaryDirectory(prefix="compress-") as folder:
+            copy = Path(folder) / ("original" + extension)
+            shutil.copyfile(path, copy)
+            if media_safe.identity(path) != before:
+                raise Failure(f"{path} changed while it was being read; skipped.")
+            yield before, copy
+    except (OSError, ValueError) as error:
+        raise Failure(f"{path}: {error}") from error
+
+
+# The encoders: each takes the snapshot & returns the candidate (in the same temporary directory).
+
+def encode_jpg(source):
+    candidate = source.with_name("candidate.jpg")
+    # NOTE: `-copy all` keeps EXIF (capture date, camera, orientation, GPS); `mogrify -quality` also preserves it. (GPS
+    # coordinates are refused in the preflight unless `--force`.) Stripping it (`-copy none`) silently destroyed the
+    # dates of archived photos.
+    run("jpegtran", "-copy", "all", "-progressive", "-optimize", "-outfile", candidate, source)
+    run("mogrify", "-quality", "60", candidate)
+    return candidate
+
+
+def encode_png(source):
+    # A mix of lossless then lossy optimization. (pngnq writes 'NAME-nq8.png' next to its input; it cannot be trusted
+    # to overwrite in place, as on Ubuntu it was buggy & would simply delete the file.)
+    candidate = source.with_name(source.stem + "-nq8.png")
+    run("nice", "-n", "19", "pngnq", "-v", "-s1", source)
+    if not candidate.is_file() or not candidate.stat().st_size:
+        raise Failure("pngnq wrote no output")
+    run("nice", "-n", "19", "optipng", "-fix", "-o9", candidate)
+    return candidate
+
+
+def encode_gif(source):
+    candidate = source.with_name("candidate.gif")
+    with candidate.open("wb") as output:
+        try:
+            status = subprocess.run(["gifsicle", "--colors=256", "--optimize=3", str(source)], stdin=subprocess.DEVNULL,
+                                    stdout=output, stderr=subprocess.DEVNULL).returncode
+        except FileNotFoundError as error:
+            raise Failure("required command not found: gifsicle") from error
+    if status:
+        raise Failure(f"gifsicle failed (exit {status})")
+    return candidate
+
+
+def jpeg_trailer(path):
+    """Does a JPEG carry more than its primary image? (A Motion Photo's video or other data appended after the
+    end-of-image marker, or a Multi-Picture Format index of further images such as an HDR gain map.)"""
+    data = path.read_bytes()
+    if not data.rstrip(b"\0\r\n ").endswith(b"\xff\xd9"):
+        return "data after the end of the image"
+    position = 2
+    while position + 4 <= len(data) and data[position] == 0xff and (0xe0 <= data[position + 1] <= 0xef or data[position + 1] == 0xfe):
+        if data[position + 1] == 0xe2 and data.startswith(b"MPF\0", position + 4):
+            return "multiple pictures (MPF)"
+        position += 2 + int.from_bytes(data[position + 2:position + 4], "big")
+    return ""
+
+
+class Kind:
+    def __init__(self, name, extension, pattern, content, pillow, jobs, encode, worthwhile):
+        self.name, self.extension, self.pattern, self.content, self.pillow = name, extension, pattern, content, pillow
+        self.jobs, self.encode, self.worthwhile = jobs, encode, worthwhile
+
+
+KINDS = {
+    "jpg": Kind("compressJPG", ".jpg", r"\.jpe?g$", "image/jpeg", "JPEG", 4, encode_jpg, lambda old, new: old * 5 > new * 6),
+    "png": Kind("compressPNG", ".png", r"\.png$", "image/png", "PNG", 14, encode_png, lambda old, new: new * 10 <= old * 9),
+    "gif": Kind("compressGIF", ".gif", r"\.gif$", "image/gif", "GIF", os.cpu_count() or 1, encode_gif,
+                lambda old, new: old - new >= old // 10),
+    "pdf": Kind("compressPDF", ".pdf", r"\.pdf$", "application/pdf", "PDF", 1, None, None),
+}
+
+
+def compress_image(kind, path):
+    """Compress 1 preflighted JPG/PNG/GIF. Raises `Skip` or `Failure` if it was left as it is."""
+    tool = KINDS[kind]
+    path = normalize(path, tool.extension, tool.pattern)
+    token = cache.quietly("check", path)
+    if token == "hit":
+        # An earlier standalone run may not have done Gwtar's JPEG trial.
+        if kind == "png" and os.getenv("COMPRESS_PNG_TRIAL") == "1" and os.getenv("COMPRESS_NEW") == "1":
+            cache.quietly("upgrade", path)
+        return
+    with snapshot(path, tool.extension) as (before, source):
+        geometry = probe(source, kind)
+        if kind == "png" and geometry[2] > 1:
+            raise Skip(f"{path} is an animated PNG, which pngnq would reduce to its first frame; leaving it alone.")
+        if kind == "jpg" and (extra := jpeg_trailer(source)):
+            raise Skip(f"{path} holds {extra}, which re-encoding would drop; leaving it alone.")
+        old = source.stat().st_size
+        candidate = tool.encode(source)
+        new = candidate.stat().st_size if candidate.is_file() else 0
+        if not new:
+            raise Failure(f"empty compression output for {path}")
+        if probe(candidate, kind) != geometry:
+            raise Failure(f"compressing {path} changed its dimensions or frame count; leaving it alone.")
+        if kind == "jpg":
+            print(f"{path} : from {old} to {new} ({old / new:.2f})", flush=True)
+        if tool.worthwhile(old, new):
+            if token:
+                cache.quietly("output", candidate, token)
+            replace(candidate, path, before)
+            if kind == "gif":
+                print(f"Optimized {path}", flush=True)
+        else:
+            if token:
+                cache.quietly("record", path, token)
+            if kind == "jpg":
+                green("(Keeping the original JPEG data because savings were insufficient.)")
+            elif kind == "png":
+                green(f"Savings below 10% ({old} → {new}). Keeping the original PNG data for {path}.")
+
+
+# PDFs
+
+def is_signed_pdf(path):
+    """Digitally-signed PDFs (eg. Docusign/Adobe Sign) must be left exactly as received: any rewrite by
+    ocrmypdf/Ghostscript/exiftool invalidates the embedded signature. A real signature always has an uncompressed
+    `/ByteRange` entry; `pdfsig` (Poppler) is a second opinion which also catches oddly-serialized ones. Empty,
+    not-yet-signed signature form fields do not count. (Same test as `is_signed_pdf` in bash.sh.)"""
+    with path.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        byterange = data.find(b"/ByteRange") >= 0
+        if shutil.which("pdfsig"):
+            report = subprocess.run(["pdfsig", "-nocert", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT).stdout.decode(errors="replace")
+            lines = report.splitlines()
+            if sum(line.startswith("Signature #") for line in lines) > sum("is not signed" in line for line in lines):
+                return True
+            # A `/ByteRange` with no signature according to `pdfsig` is an Adobe 'usage rights' signature (`/Perms /UR3`,
+            # 'Reader-enabled' PDFs), which signs nothing a reader cares about; only trust that when `pdfsig` positively
+            # reports there are no signatures:
+            if byterange and "does not contain any signatures" in report and re.search(rb"/UR3? *(<<|[0-9]+ +[0-9]+ +R)", data):
+                return False
+        return byterange
+
+
+def pdf_info(path):
+    """`pdfinfo`'s fields, or {} if it cannot read the PDF."""
+    result = subprocess.run(["pdfinfo", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            env=dict(os.environ, LC_ALL="C"))
+    if result.returncode:
+        return {}
+    return dict(re.split(r":\s*", line, maxsplit=1) for line in result.stdout.decode(errors="replace").splitlines() if ":" in line)
+
+
+def pdf_words(path):
+    """'Words' = non-whitespace characters / 5, not a word count: Chinese/Japanese text has no spaces, so a born-digital
+    CJK PDF would count as nearly textless (eg. 64 'words' a page for a full page of Japanese) and get needlessly
+    re-OCRed in English."""
+    text = subprocess.run(["pdftotext", str(path), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL).stdout.decode(errors="replace")
+    return len("".join(text.split())) // 5
+
+
+def compress_pdf(path):
+    """Compress 1 PDF. Returns an exit status (0: compressed or deliberately left alone)."""
+    if not path.is_file():
+        raise Failure(f"file does not exist: '{path}'")
+    # Only PDFs: `ocrmypdf` also accepts images & would silently convert one into a PDF. Go by content, not just name:
+    if not re.search(r"\.pdf$", path.name, re.I):
+        raise Failure(f"not named '.pdf': '{path}'")
+    with path.open("rb") as file:
+        if b"%PDF-" not in file.read(1024):
+            raise Failure(f"not a PDF (no '%PDF-' header): '{path}'")
+    if is_signed_pdf(path):
+        raise Skip(f"Skipping digitally-signed PDF (compression would invalidate the signature): {path}")
+    path = normalize(path, ".pdf", r"\.pdf$")  # only case variants of the extension ('.PDF', '.Pdf')
+
+    # Delete recognized publisher download stamps, even if there turn out to be no size savings. Stop on a failed
+    # integrity check (exit 3). This is before the cache check, because stamped PDFs may already be recorded as
+    # compressed. Standalone read-only inventory: `strip-pdf-stamp.py --check *.pdf`.
+    stripper = BUILD / "strip-pdf-stamp.py"
+    if stripper.is_file():
+        result = subprocess.run([sys.executable, "-I", str(stripper), "--", str(path)], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        report = result.stdout.decode(errors="replace").strip()
+        if result.returncode == 3:
+            raise Failure(f"refusing to compress: {report.splitlines()[-1] if report else path}", 3)
+        if result.returncode:
+            warn(f"could not check for download stamps: {path}: {report.splitlines()[-1] if report else ''}")
+        elif report:
+            print(report, flush=True)
+
+    token = cache.quietly("check", path)
+    if token == "hit":
+        return
+    with snapshot(path, ".pdf") as (before, source):
+        candidate = source.with_name("candidate.pdf")
+        info = pdf_info(source)
+        pages = int(info["Pages"]) if info.get("Pages", "").isdigit() and int(info["Pages"]) >= 1 else 0
+        if not pages:  # unreadable by Poppler: still try, but record nothing
+            pages, token = 1, ""
+        # Ghostscript's PDF/A conversion drops non-printing link annotations and can fail on tagged Oxford articles.
+        # Keep the original PDF structure when optimizing them.
+        options = ["--output-type", "pdf"] if info.get("Creator") == "OUP" and info.get("Tagged") == "yes" else []
+        # The timeout scales with length: a flat 10 minutes silently failed on book-length scans (OCR runs ~1–5s/page/core).
+        timeout = f"{600 + 10 * pages}s"
+
+        def ocrmypdf(mode):
+            return subprocess.run(["nice", "-n", "20", "timeout", timeout, "ocrmypdf", mode, *options, "--optimize", "3",
+                                   "--jbig2-lossy", str(source), str(candidate)], stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+        def install():
+            if pdf_info(candidate).get("Pages") != str(pages):
+                raise Failure(f"the compressed {path} does not have the original's {pages} pages; leaving it unchanged.")
+            # copy over all the metadata that ocrmypdf/Ghostscript erases by default
+            # <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>; without it, do not replace:
+            run("exiftool", "-overwrite_original", "-TagsFromFile", source, candidate)
+            if token:
+                cache.quietly("output", candidate, token)
+            replace(candidate, path, before)
+
+        status = ocrmypdf("--skip-text")
+        if status == 124:
+            raise Skip(f"Warning: ocrmypdf timed out after {timeout} on {path} ({pages} pages); leaving it unchanged.")
+        if status:
+            raise Failure(f"ocrmypdf failed (exit {status}) on {path}; leaving it unchanged.", status)
+        old, new = source.stat().st_size, candidate.stat().st_size
+        if new < 4096:
+            raise Failure(f"compressed PDF size is {new}! ({path})")
+        print(f"{path} : from {old} to {new} ({old / new:.2f})", flush=True)
+        # Replace the original if the compressed version is >1.5× smaller, *or* if it saves ≥10MB outright: on a very
+        # large scan (eg. a 265MB, 4,000-page court file → 187MB), a ratio below 1.5× is still a large absolute saving.
+        if old > new * 1.5 or old - new >= 10_000_000:
+            install()
+            return
+        # Perhaps it did not save space, but we may want OCR anyway. Here, we *redo* OCR on PDFs which have no or
+        # suspiciously little text (<50 words per page on average), eg. scans carrying an old garbage OCR layer.
+        # NOTE: not `--force-ocr`: that rasterizes every page, turning born-digital vector text & art into bitmaps.
+        # `--redo-ocr` replaces only the invisible OCR layer and leaves visible content (vector text, images) as it was.
+        # And the result must earn its place: more text, and not bloated (≤10% bigger).
+        words = pdf_words(source)
+        if words // pages >= 50:
+            if token:
+                cache.quietly("record", path, token)
+            return
+        print(f"Redoing OCR: {path} : {words} words / {pages} pages = {words // pages} per page", flush=True)
+        status = ocrmypdf("--redo-ocr")
+        if status:
+            raise Skip(f"Not replacing {path} (redo OCR exited {status})")
+        new_words, new = pdf_words(candidate), candidate.stat().st_size
+        if new_words > words and new > 4096 and new * 10 <= old * 11:
+            sample = subprocess.run(["pdftotext", str(candidate), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL).stdout.decode(errors="replace").splitlines()[:10]
+            print("\n".join(["----", *sample, "----"]), flush=True)
+            install()
+        else:
+            if token and new > 4096:
+                cache.quietly("record", path, token)
+            raise Skip(f"Not replacing {path} (words {words} → {new_words}; size {old} → {new})")
+
+
+# Command line
+
+def natural(name):
+    return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
+
+
+def implied(kind):
+    """Every file of this type in the current directory."""
+    pattern = re.compile(KINDS[kind].pattern, re.I)
+    return sorted((f"./{entry.name}" for entry in os.scandir(".")
+                   if entry.is_file(follow_symlinks=False) and pattern.search(entry.name)), key=natural)
+
+
+def gps_files(files):
+    """Which of these embed GPS coordinates? We preserve all EXIF metadata, which includes any GPS coordinates a phone
+    camera embedded; a compressed image is usually about to be published, which would leak a location. So embedded
+    coordinates are a fatal error, checked for all files before any is modified, unless `--force` is passed (eg. for a
+    private photo archive, where the coordinates are wanted)."""
+    paths = [f"./{file}" if file.startswith("-") else file for file in files]  # not to be parsed as exiftool options
+    # ExifTool returns 2 when no files meet the condition. Other errors are fatal.
+    result = subprocess.run(["exiftool", "-quiet", "-quiet", "-m", "-if", "$GPSLatitude or $GPSLongitude or $GPSPosition",
+                             "-printFormat", "$Directory/$FileName", *paths],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if result.returncode not in (0, 2):
+        raise OSError(f"exiftool exited {result.returncode}")
+    return result.stdout.decode(errors="replace").strip()
+
+
+def preflight(kind, files, lenient):
+    """The files which exist, are named for this type & hold it; exits 1 on an invalid one unless `lenient`."""
+    tool, keep, bad = KINDS[kind], [], False
+    for file in files:
+        if kind == "png" and os.path.isdir(file):
+            keep.append(file)
+            continue
+        if not os.path.isfile(file):
+            problem = "no such file"
+        elif not re.search(tool.pattern, file, re.I):
+            problem = f"not named '{tool.extension}'" + ("/'.jpeg'" if kind == "jpg" else "")
+        elif (content := mime(file)) != tool.content:
+            problem = f"not {tool.pillow} data (file reports: {content})"
+        else:
+            keep.append(file)
+            continue
+        if lenient:
+            warn(f"{tool.name}: skipping {file}: {problem}.")
+        else:
+            red(f"Error: {tool.name}: '{file}': {problem}.")
+            bad = True
+    if bad:
+        red("No files changed.")
+        sys.exit(1)
+    return keep
+
+
+def attempt(function, *arguments):
+    """Run a per-file function, report how it ended, & return its exit status."""
+    try:
+        function(*arguments)
+    except Skip as skip:
+        print(skip, file=sys.stderr, flush=True)
+    except Failure as failure:
+        red(f"Error: {failure}")
+        return failure.status
+    return 0
+
+
+def directory_png(file):
+    """A PNG found by searching a directory argument has not been preflighted: skip anything which is not PNG data."""
+    content = mime(file)
+    if content == "image/jpeg":
+        raise Skip(f"Warning: compressPNG: skipping {file}: JPEG data in a file named '.png'; rename it to '.jpg' & use compressJPG.")
+    if content != "image/png":
+        raise Skip(f"File {file} is neither PNG nor JPEG data (file reports: {content}). Skipping.")
+    compress_image("png", Path(file))
+
+
+def main(kind, arguments):
+    tool = KINDS[kind]
+    flags = {"--new", "--skip-invalid"} | ({"--force"} if kind == "jpg" else set())
+    if kind == "pdf":
+        flags = set()
+    options = {argument for argument in arguments if argument in flags}
+    files = [argument for argument in arguments if argument not in flags]
+    if "--new" in options:
+        os.environ["COMPRESS_NEW"] = "1"
+    lenient = "--skip-invalid" in options
+    if not files:
+        if lenient:  # a batch caller whose listing came up empty wants nothing done, not the current directory compressed
+            return 0
+        files, lenient = implied(kind), True
+        if files or kind in ("jpg", "png"):
+            (print if kind == "pdf" else green)(f"Attempting to use implied arguments: {' '.join(files)}")
+        if not files and kind == "pdf":
+            red("Error: no arguments, and no PDFs in the current directory.")
+            return 1
+
+    if kind == "pdf":  # each PDF stands alone, so that one bad PDF does not stop the rest
+        status = 0
+        for file in files:
+            status = attempt(compress_pdf, Path(file)) or status
+        return status
+
+    files = preflight(kind, files, lenient)
+    if not files:
+        return 0
+    if kind == "jpg" and "--force" not in options:
+        try:
+            located = gps_files(files)
+        except OSError as error:
+            red(f"Error: could not complete GPS check ({error}); install 'exiftool', or pass '--force' to skip the check. No files changed.")
+            return 3
+        if located:
+            red("Error: embedded GPS coordinates found; refusing to compress anything:")
+            print(located, file=sys.stderr)
+            red("Strip them with `exiftool -overwrite_original '-gps*=' FILE`, or pass '--force' to keep them.")
+            return 3
+
+    work = []
+    for file in files:
+        if os.path.isdir(file):
+            found = sorted(str(Path(folder) / name) for folder, _, names in os.walk(file) for name in names
+                           if re.search(tool.pattern, name, re.I) and os.path.isfile(Path(folder) / name))
+            work += [(directory_png, found_file) for found_file in found]
+        else:
+            work.append((compress_image, kind, Path(file)))
+    # Only overlap independent inputs. Repeated names, links or competing normalizations (photo.jpeg and photo.jpg)
+    # are done serially, in order. Comparing basenames also catches paths through aliased parent directories.
+    names = [str(job[-1]) for job in work]
+    stems = [re.sub(tool.pattern, "", os.path.basename(name), flags=re.I) for name in names]
+    serial = len(set(stems)) < len(stems) or any(os.path.islink(name) for name in names)
+    status = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1 if serial else tool.jobs) as pool:
+        for result in pool.map(lambda job: attempt(*job), work):
+            status = status or result
+    return status

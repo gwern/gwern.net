@@ -1,428 +1,465 @@
-#!/bin/bash
-# Author: Gwern Branwen
-# Date: 2026-05-07
-# License: CC-0
-#
-# compressVideo: recompress poorly-compressed MP4 videos for web hosting on Gwern.net.
-#
-# Third-party MP4s—particularly academic supplementary materials run through publisher
-# pipelines like MainConcept (Cell Press, Elsevier, etc.)—routinely arrive at 5–10×
-# the bitrate appropriate for web streaming. iPhone footage is similarly bloated, with
-# the additional complication of HDR (HLG/HDR10), which web browsers do not reliably render.
-# This script transcodes such videos in-place to H.265/HEVC + AAC in MP4, with browser-safe
-# tags: 'hvc1' for Apple HEVC playback, AAC for compatibility, and '+faststart' so the moov atom precedes media data.
-#
-# The import helper sets COMPRESS_VIDEO_LOCAL=1 only for pre-screened SDR
-# copies. Keep audio packets and metadata, and inherit source color signaling.
-# The caller independently checks timing and audio before filing the candidate.
-#
-# Behavior:
-#   1. Probes input with ffprobe; skips if already HEVC/hvc1/SDR unless FORCE=1;
-#      fast-remuxes HEVC/SDR files tagged hev1 to hvc1 to avoid generation loss.
-#   2. Detects HDR via color_transfer ('arib-std-b67' = HLG, 'smpte2084' = PQ); when HDR is
-#      present, prepends a tone-mapping filter chain to render to SDR Rec. 709.
-#   3. Encodes to libx265 -crf 26 -preset slow + AAC 128k. CRF 26 is conservative for
-#      content with fine detail (animal behavior, microscopy, foliage). Use lower CRF for
-#      texture-preserving difficult footage; use higher CRF for slides/talking-head footage.
-#   4. Compares output size to input; normally replaces only if the size reduction is at
-#      least SIZE_REDUCTION_THRESHOLD percent (default: 20%). HDR→SDR replaces regardless
-#      of this threshold; HEVC retagging to hvc1 is handled by streamcopy.
-#   4b. Quality checks before replacing (2026-12-12): the output must keep every frame (same decoded frame
-#      count) and the duration (±MAX_DURATION_DRIFT s), and score SSIM >= MIN_SSIM (default 0.97) against
-#      the source, frames paired by index. If SSIM is too low, it retries at CRF-4 and CRF-8, stopping once the
-#      size threshold can no longer be met. SSIM is skipped for HDR (tone-mapping is meant to change the picture).
-#      Encoding uses `-fps_mode passthrough` so variable-rate sources keep their exact frames.
-#      SSIM caveat: it under-rates dark, noisy or grainy footage; a visually identical encode can score ~0.93-0.95.
-#      Check such cases by eye (MIN_SSIM=0 disables the check).
-#   5. Preserves filesystem mode/owner when possible. Does not copy QuickTime/EXIF metadata
-#      from the source, because color/HDR/rotation/display-matrix metadata can be unsafe.
-#
-# Usage:
-#
-#   $ compressVideo --new input.mp4                    # remember even an unsuccessful size/quality trial
-#   $ compressVideo input.mp4 [input2.mp4 ...]
-#   $ compressVideo                                   # every MP4 in the current directory
-#   $ CRF=24 compressVideo noisy-jungle-footage.mp4   # less aggressive; preserves more texture
-#   $ CRF=28 compressVideo slides-or-talking-head.mp4 # more aggressive; smaller output
-#   $ SIZE_REDUCTION_THRESHOLD=10 compressVideo edge-case.mp4
-#   $ FORCE=1 compressVideo already-hevc.mp4          # recompress an existing HEVC file
-#   $ AUDIO_BITRATE=96k compressVideo lecture-or-screen-recording.mp4 # smaller audio if speech-heavy
-#
-# Exit status: 0 if every file was recompressed or deliberately left alone (already HEVC, too little saved, SSIM too low,
-# frame count changed); 1 if anything actually failed (missing/unreadable/truncated video, ffmpeg error, bad output).
-# The original is kept in either case. `upload` relies on this to refuse broken videos.
-#
-# Dependencies: ffmpeg (with libx265, libzimg), ffprobe, awk, GNU coreutils.
-#
-# See also: /static/build/{compressJPG,upload}, https://gwern.net/style-guide#video-recompression
-#
-# Other containers (FLV, AVI, MKV, WebM, WMV, MOV) are deliberately not handled: converting one changes its URL,
-# so it is a manual `gwmv` job. Notes from converting a legacy archive by hand (~/doc-misc/eva/.reorg-2026-12-10/
-# {flv2mp4,videoconv}.py, 2026-12):
-#   - Already H.264 (+AAC/MP3)? Remux losslessly: `ffmpeg -i in.flv -map 0:v:0 -map '0:a:0?' -c copy -movflags +faststart out.mp4`.
-#   - Codecs MP4 players do not support (FLV's Sorenson Spark `flv1`, VP6; AVI's MS-MPEG4 `msmpeg4v3`, DivX/Xvid `mpeg4`;
-#     WMV; VP9 in WebM) need the video re-encoded as above. Audio can usually be copied: MP4 holds MP3, AAC (and Opus,
-#     though browser support for MP4+Opus is weaker), which avoids a second lossy generation; re-encode only Vorbis/WMA/AC-3.
-#   - FLV (and many AVIs) store millisecond timestamps. Use `-fps_mode passthrough`, or FFmpeg drops/duplicates frames;
-#     compare SSIM by frame index (setpts=N), since timestamp pairing misaligns frames and scores ~0.88 even at CRF 10.
-#     If the frame count still drops, the encoder's 1/fps time base is merging neighbouring timestamps: add
-#     `-enc_time_base:v 1:1000 -video_track_timescale 1000`.
-#   - An MP3 track whose first packet is a broken frame (a LAME 'Info' header plus an orphan fragment) decodes with an error;
-#     strip the fragment and restore the audio's start offset with `-itsoffset` (AVI cannot hold such an offset; MKV/MP4 can).
-#   - Very old, tiny, low-bitrate encodes (320x240 at ~0.2 Mbit/s) may *grow* when re-encoded at CRF 26 and still pass SSIM;
-#     for them the gain is the format, not the size.
+#!/usr/bin/env python3
+"""compressVideo: recompress poorly-compressed MP4 videos for web hosting on Gwern.net.
 
-# shellcheck source=/dev/null
-. ~/wiki/static/build/bash.sh # red, bold, path2File
+Author: Gwern Branwen
+Date: 2026-05-07 (Bash); 2026-12-20 (Python)
+License: CC-0
 
-set -euo pipefail
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# --new (first argument) or COMPRESS_NEW=1 writes completion metadata during
-# ingestion. Otherwise only read it. COMPRESS_RETRY=1 bypasses recorded results.
-if [[ ${1:-} == --new ]]; then export COMPRESS_NEW=1; shift; fi
-# Remain usable as a standalone script without the optional helper.
-video_cache() {
-    if [[ -f "$SCRIPT_DIR/compression_cache.py" ]] && command -v python3 >/dev/null; then
-        python3 -I "$SCRIPT_DIR/compression_cache.py" "$@" || :
-    fi
-}
+Third-party MP4s—particularly academic supplementary materials run through publisher
+pipelines like MainConcept (Cell Press, Elsevier, etc.)—routinely arrive at 5–10×
+the bitrate appropriate for web streaming. iPhone footage is similarly bloated, with
+the additional complication of HDR (HLG/HDR10), which web browsers do not reliably render.
+This script transcodes such videos in-place to H.265/HEVC + AAC in MP4, with browser-safe
+tags: 'hvc1' for Apple HEVC playback, AAC for compatibility, and '+faststart' so the moov atom precedes media data.
 
-CRF="${CRF:-26}"
-AUDIO_BITRATE="${AUDIO_BITRATE:-128k}"
-SIZE_REDUCTION_THRESHOLD="${SIZE_REDUCTION_THRESHOLD:-20}" # %; below this, keep the original unless a compatibility fix is needed
-FORCE="${FORCE:-}"
-MIN_SSIM="${MIN_SSIM:-0.97}"                   # replace only if the encode scores at least this SSIM vs. the source (0 disables)
-MAX_DURATION_DRIFT="${MAX_DURATION_DRIFT:-0.2}" # seconds
+The import helper sets COMPRESS_VIDEO_LOCAL=1 only for pre-screened SDR
+copies. Keep all streams, audio packets and metadata, and inherit source color signaling.
+The caller independently checks timing and audio before filing the candidate.
+
+Behavior:
+  1. Probes input with ffprobe; skips if already HEVC/hvc1/SDR unless FORCE=1;
+     fast-remuxes HEVC/SDR files tagged hev1 to hvc1 to avoid generation loss.
+  1b. Only the first video & first audio stream are written. A file with more content than that (a second audio
+     or video track, any subtitle track) is left unchanged, with a message, rather than silently losing it:
+     convert it by hand. Data tracks (timecode, chapter text, camera telemetry) & cover art are not content, & are dropped.
+  2. Detects HDR via color_transfer ('arib-std-b67' = HLG, 'smpte2084' = PQ); when HDR is
+     present, prepends a tone-mapping filter chain to render to SDR Rec. 709.
+  3. Encodes to libx265 -crf 26 -preset slow + AAC 128k. CRF 26 is conservative for
+     content with fine detail (animal behavior, microscopy, foliage). Use lower CRF for
+     texture-preserving difficult footage; use higher CRF for slides/talking-head footage.
+     The pixels of an SDR source are not converted, so its own color tags (primaries/transfer/matrix) are kept; only
+     a tag which the source lacks is set to BT.709. (Tagging an SD BT.601 source as BT.709 would shift its colors.)
+  4. Compares output size to input; normally replaces only if the size reduction is at
+     least SIZE_REDUCTION_THRESHOLD percent (default: 20%). HDR→SDR replaces regardless
+     of this threshold; HEVC retagging to hvc1 is handled by streamcopy.
+  4b. Quality checks before replacing (2026-12-12): the output must keep every frame (same decoded frame
+     count) and the duration (±MAX_DURATION_DRIFT s), and score SSIM >= MIN_SSIM (default 0.97) against
+     the source, frames paired by index. If SSIM is too low, it retries at CRF-4 and CRF-8, stopping once the
+     size threshold can no longer be met. SSIM is skipped for HDR (tone-mapping is meant to change the picture).
+     Encoding uses `-fps_mode passthrough` so variable-rate sources keep their exact frames.
+     SSIM caveat: it under-rates dark, noisy or grainy footage; a visually identical encode can score ~0.93-0.95.
+     Check such cases by eye (MIN_SSIM=0 disables the check).
+  5. Replaces the source only if it is still the file which was read (a source modified during a long encode is kept,
+     & that is a failure). Preserves filesystem mode/owner when possible. Does not copy QuickTime/EXIF metadata
+     from the source, because color/HDR/rotation/display-matrix metadata can be unsafe.
+
+Usage:
+
+  $ compressVideo --new input.mp4                    # remember even an unsuccessful size/quality trial
+  $ compressVideo input.mp4 [input2.mp4 ...]
+  $ compressVideo                                   # every MP4 in the current directory
+  $ CRF=24 compressVideo noisy-jungle-footage.mp4   # less aggressive; preserves more texture
+  $ CRF=28 compressVideo slides-or-talking-head.mp4 # more aggressive; smaller output
+  $ SIZE_REDUCTION_THRESHOLD=10 compressVideo edge-case.mp4
+  $ FORCE=1 compressVideo already-hevc.mp4          # recompress an existing HEVC file
+  $ AUDIO_BITRATE=96k compressVideo lecture-or-screen-recording.mp4 # smaller audio if speech-heavy
+
+--new (first argument) or COMPRESS_NEW=1 writes completion metadata during ingestion (see compression_cache.py).
+Otherwise only read it. COMPRESS_RETRY=1 bypasses recorded results.
+
+Exit status: 0 if every file was recompressed or deliberately left alone (already HEVC, too little saved, SSIM too low,
+frame count changed, extra streams); 1 if anything actually failed (missing/unreadable/truncated video, ffmpeg error,
+bad output, source changed meanwhile); 2 for an invalid setting, or no arguments & no MP4s. The original is kept in
+every case. `upload` relies on this to refuse broken videos.
+
+Dependencies: ffmpeg (with libx265, libzimg), ffprobe, nice; compression_cache.py & media_safe.py beside this file.
+
+See also: /static/build/{compressJPG,upload}, https://gwern.net/style-guide#video-recompression
+
+Other containers (FLV, AVI, MKV, WebM, WMV, MOV) are deliberately not handled: converting one changes its URL,
+so it is a manual `gwmv` job. Notes from converting a legacy archive by hand (~/doc-misc/eva/.reorg-2026-12-10/
+{flv2mp4,videoconv}.py, 2026-12):
+  - Already H.264 (+AAC/MP3)? Remux losslessly: `ffmpeg -i in.flv -map 0:v:0 -map '0:a:0?' -c copy -movflags +faststart out.mp4`.
+  - Codecs MP4 players do not support (FLV's Sorenson Spark `flv1`, VP6; AVI's MS-MPEG4 `msmpeg4v3`, DivX/Xvid `mpeg4`;
+    WMV; VP9 in WebM) need the video re-encoded as above. Audio can usually be copied: MP4 holds MP3, AAC (and Opus,
+    though browser support for MP4+Opus is weaker), which avoids a second lossy generation; re-encode only Vorbis/WMA/AC-3.
+  - FLV (and many AVIs) store millisecond timestamps. Use `-fps_mode passthrough`, or FFmpeg drops/duplicates frames;
+    compare SSIM by frame index (setpts=N), since timestamp pairing misaligns frames and scores ~0.88 even at CRF 10.
+    If the frame count still drops, the encoder's 1/fps time base is merging neighbouring timestamps: add
+    `-enc_time_base:v 1:1000 -video_track_timescale 1000`.
+  - An MP3 track whose first packet is a broken frame (a LAME 'Info' header plus an orphan fragment) decodes with an error;
+    strip the fragment and restore the audio's start offset with `-itsoffset` (AVI cannot hold such an offset; MKV/MP4 can).
+  - Very old, tiny, low-bitrate encodes (320x240 at ~0.2 Mbit/s) may *grow* when re-encoded at CRF 26 and still pass SSIM;
+    for them the gain is the format, not the size.
+"""
+import contextlib
+import json
+import math
+import os
+import re
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import compression_cache  # noqa: E402
+import media_safe  # noqa: E402
 
 # HDR → SDR tone-mapping chain (Hable operator, no desaturation, output Rec. 709 limited-range yuv420p):
-HDR_TONEMAP="zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+HDR_TONEMAP = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
+               "zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
+HDR = ("arib-std-b67", "smpte2084")
+# First video stream and optional first audio stream (silent videos should still transcode); no metadata or chapters.
+FIRST_STREAMS = ["-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1"]
+COLOR_TAGS = (("colorprim", "color_primaries"), ("transfer", "color_transfer"), ("colormatrix", "color_space"))  # x265, ffprobe
+WIKI = str(Path.home() / "wiki") + "/"
 
-FAILED=0 # set to 1 by any real failure; the final exit status
-TMP=""
-# shellcheck disable=SC2317 # Invoked by traps.
-cleanup() {
-    if [ -n "${TMP:-}" ] && [ -f "$TMP" ]; then
-        rm --force -- "$TMP"
-    fi
-    return 0
-}
-trap cleanup EXIT
-trap 'cleanup; exit 130' INT
-trap 'cleanup; exit 143' TERM
 
-# 'BEFORE → AFTER' file sizes of the current encode, for reports.
-size_change() {
-    echo "$(numfmt --to=iec-i --suffix=B "$INPUT_SIZE") → $(numfmt --to=iec-i --suffix=B "$OUTPUT_SIZE")"
-}
+def bold(message):
+    print(f"\033[1m{message}\033[0m", flush=True)
 
-commit_tmp() {
-    local input="$1"
-    local final="$2"
 
-    chmod --reference="$input" "$TMP" || true
-    chown --reference="$input" "$TMP" 2>/dev/null || true
+def red(message):
+    print(f"\033[41m{message}\033[0m", file=sys.stderr, flush=True)
+    return False
 
-    if [[ -n $STAMP ]]; then video_cache output "$TMP" "$STAMP"; fi
-    mv -- "$TMP" "$final"
 
-    # On case-sensitive filesystems, foo.MP4 and foo.mp4 are distinct.
-    # After writing foo.mp4, remove the old uppercase path.
-    # On case-insensitive filesystems, they may be the same file; do not remove it.
-    if [ "$final" != "$input" ] && [ -e "$input" ]; then
-        if ! [ "$input" -ef "$final" ] 2>/dev/null; then
-            rm -- "$input" || red "  Warning: wrote $final but could not remove old path $input" >&2
-        fi
-    fi
-    if [ "$final" != "$input" ]; then
-        bold "  Normalized extension: $final"
-    fi
+def setting(name, default, kind=float, low=-math.inf, high=math.inf):
+    """A numeric environment setting. Exported with its default: the completion record's fingerprint reads the environment."""
+    raw = os.environ[name] = os.environ.get(name) or default
+    try:
+        value = kind(raw)
+        if low <= value <= high:  # (false for NaN)
+            return value
+    except ValueError:
+        pass
+    red(f"Error: compressVideo: invalid {name}='{raw}' (expected {'an integer' if kind is int else 'a number'} "
+        f"from {low} to {high}). No files changed.")
+    sys.exit(2)
 
-    TMP=""
-    return 0
-}
 
-discard_tmp() {
-    rm --force -- "$TMP"
-    TMP=""
-    return 0
-}
+def path2file(arg):
+    """bash.sh's `path2File`: an existing file as is; otherwise a wiki-relative path or Gwern.net URL as a file under ~/wiki/."""
+    if os.path.isfile(arg):
+        return "./" + arg if arg.startswith("-") else arg  # (never an option to FFmpeg)
+    arg = re.sub(r"^wiki/", "", arg).replace("~/", WIKI, 1)
+    arg = re.sub(r"^(?=[a-zA-Z0-9])", WIKI, arg).replace("https://gwern.net", "")
+    arg = re.sub(r"^/doc", WIKI + "doc", re.sub(r"#.*$", "", arg))
+    return arg.replace("//", "/")
 
-# Number of decoded frames in the first video stream; exact, unlike the container's nb_frames. (Not the packet count:
-# DivX/Xvid 'packed bitstream' sources carry empty placeholder packets that are not frames, so packets would fail a perfect encode.)
-frame_count() {
-    ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames \
-            -of default=noprint_wrappers=1:nokey=1 "$1" || true
-}
 
-media_duration() {
-    ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$1" || true
-}
+def probe(path, **options):
+    """ffprobe's report: {'streams': [...], 'format': {...}}; without those keys if the file is unreadable."""
+    result = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path],
+                            stdout=subprocess.PIPE, **options)
+    try:
+        return json.loads(result.stdout)
+    except ValueError:
+        return {}
 
-# Mean SSIM of output vs. input. Frames are paired by *index* (setpts=N), not timestamp: sources with rounded
-# (eg. millisecond FLV) timestamps otherwise misalign and score ~0.88 even for near-lossless encodes.
-ssim_score() {
-    nice ffmpeg -nostdin -hide_banner -i "$2" -i "$1" -lavfi \
-         "[0:v]format=yuv420p,setpts=N/TB/30[a];[1:v]format=yuv420p,setpts=N/TB/30[b];[a][b]ssim" \
-         -f null - 2>&1 | grep --only-matching --perl-regexp 'All:\K[0-9.]+' | tail -1 || true
-}
 
-if [ $# -eq 0 ]; then
-    mapfile -t args < <(find . -maxdepth 1 -type f -iname "*.mp4" | sort --version-sort)
-    if [ ${#args[@]} -eq 0 ]; then
-        red "Error: no arguments, and no MP4s in the current directory. Usage: compressVideo [<video-file.mp4> ...]" >&2
-        exit 2
-    fi
-    bold "Attempting to use implied arguments: ${args[*]}"
-    set -- "${args[@]}"
-    IMPLICIT=1
-fi
+def video_stream(info):
+    return next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), {})
 
-# Preflight, before any file is modified (as in compressJPG/PNG/GIF/PDF): every named file must exist, be named '.mp4',
-# & hold MP4 data; both the name & the content must agree. With explicit arguments any failure is fatal & nothing is
-# changed; files merely found by extension (no arguments) are skipped with a warning.
-BAD=0; KEEP=()
-for ARG in "$@"; do
-    INPUT="$(path2File "$ARG")"; PROBLEM=""
-    if [ ! -f "$INPUT" ]; then PROBLEM="no such file"
-    elif [[ ! "${INPUT,,}" =~ \.mp4$ ]]; then PROBLEM="not named '.mp4' (other containers require manual conversion, to avoid URL changes)"
-    else
-        FORMAT="$(ffprobe -v error -show_entries format=format_name -of default=noprint_wrappers=1:nokey=1 "$INPUT" 2>/dev/null || true)"
-        if [[ "$FORMAT" != *mp4* ]]; then PROBLEM="not MP4 data (ffprobe reports: ${FORMAT:-unreadable})"; fi
-    fi
-    if [[ -z "$PROBLEM" ]]; then KEEP+=("$ARG")
-    elif (( ${IMPLICIT:-0} )); then red "Warning: compressVideo: skipping $INPUT: $PROBLEM." >&2
-    else red "Error: compressVideo: '$INPUT': $PROBLEM." >&2; BAD=1
-    fi
-done
-if (( BAD )); then red "No files changed." >&2; exit 1; fi
-if (( ${#KEEP[@]} == 0 )); then exit 0; fi # (implicit mode, & nothing here was valid)
-set -- "${KEEP[@]}"
 
-for ARG in "$@"; do
-    INPUT="$(path2File "$ARG")"
-    TMP=""
+def frame_count(path):
+    """Number of decoded frames in the first video stream; exact, unlike the container's nb_frames. (Not the packet count:
+    DivX/Xvid 'packed bitstream' sources carry empty placeholder packets that are not frames, so packets would fail a perfect encode.)"""
+    return subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                           "stream=nb_read_frames", "-of", "default=noprint_wrappers=1:nokey=1", path],
+                          stdout=subprocess.PIPE, text=True).stdout.strip()
 
-    if [ ! -f "$INPUT" ]; then
-        red "File does not exist: $INPUT" >&2
-        FAILED=1
-        continue
-    fi
 
-    if [[ ! "$INPUT" =~ \.[mM][pP]4$ ]]; then
-        red "Skipping non-MP4 file: $INPUT (other containers require manual conversion to avoid URL changes)" >&2
-        FAILED=1
-        continue
-    fi
+def ffmpeg(source, *arguments):
+    """Run FFmpeg on `source`; the last argument is the output MP4. True on success."""
+    return subprocess.run(["nice", "ffmpeg", "-nostdin", "-y", "-hide_banner", "-loglevel", "warning", "-i", source,
+                           *arguments[:-1], "-movflags", "+faststart", "-f", "mp4", arguments[-1]]).returncode == 0
 
-    FINAL="${INPUT%.[mM][pP]4}.mp4"
 
-    if [ "$FINAL" != "$INPUT" ]; then
-        if [ -e "$FINAL" ] && ! [ "$INPUT" -ef "$FINAL" ] 2>/dev/null; then
-            red "Refusing to normalize extension: destination already exists: $FINAL" >&2
-            FAILED=1
-            continue
-        fi
-        bold "  Note: may normalize extension: $INPUT → $FINAL"
-    fi
+def ssim_score(source, output):
+    """Mean SSIM of output vs. input, or None. Frames are paired by *index* (setpts=N), not timestamp: sources with rounded
+    (eg. millisecond FLV) timestamps otherwise misalign and score ~0.88 even for near-lossless encodes."""
+    log = subprocess.run(["nice", "ffmpeg", "-nostdin", "-hide_banner", "-i", output, "-i", source, "-lavfi",
+                          "[0:v]format=yuv420p,setpts=N/TB/30[a];[1:v]format=yuv420p,setpts=N/TB/30[b];[a][b]ssim",
+                          "-f", "null", "-"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE).stderr
+    scores = re.findall(rb"All:([0-9.]+)", log)
+    return float(scores[-1]) if scores else None
 
-    INPUT_SIZE=$(stat --format='%s' "$INPUT")
 
-    CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name \
-                    -of default=noprint_wrappers=1:nokey=1 "$INPUT" || true)
-    TAG=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_tag_string \
-                  -of default=noprint_wrappers=1:nokey=1 "$INPUT" || true)
-    TRANSFER=$(ffprobe -v error -select_streams v:0 -show_entries stream=color_transfer \
-                       -of default=noprint_wrappers=1:nokey=1 "$INPUT" || true)
-    AUDIO_CODEC=$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name \
-                          -of default=noprint_wrappers=1:nokey=1 "$INPUT" || true)
+def iec(size):
+    """Like `numfmt --to=iec-i --suffix=B`: 1 decimal below 10 units, rounded up."""
+    for unit in ("", "Ki", "Mi", "Gi", "Ti"):
+        if size < 1024 or unit == "Ti":
+            break
+        size /= 1024
+    tenths = math.ceil(size * 10) / 10
+    return (f"{tenths:.1f}" if unit and tenths < 10 else str(math.ceil(size))) + unit + "B"
 
-    if [ -z "$CODEC" ]; then
-        red "  No readable video stream (corrupt or not a video?): $INPUT" >&2
-        FAILED=1
-        continue
-    fi
 
-    IS_HDR=0
-    case "$TRANSFER" in
-        arib-std-b67|smpte2084) IS_HDR=1 ;;
-    esac
+def identity(path):
+    s = os.stat(path)
+    return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
 
-    if [[ ${COMPRESS_VIDEO_LOCAL:-0} == 1 && ( "$IS_HDR" == 1 || "$CODEC" == hevc ) ]]; then
-        bold "Keeping HDR or HEVC source in local mode."
-        continue
-    fi
 
-    # Local imports compare the retained file byte-for-byte. Leave their copies
-    # alone. HEVC/hvc1 already has its own cheap test below.
-    STAMP=""
-    if [[ ${COMPRESS_VIDEO_LOCAL:-0} != 1 && ( $CODEC != hevc || $IS_HDR == 1 || -n $FORCE ) ]]; then
-        export CRF AUDIO_BITRATE SIZE_REDUCTION_THRESHOLD MIN_SSIM MAX_DURATION_DRIFT
-        if [[ -n $FORCE ]]; then export COMPRESS_RETRY=1; fi
-        STAMP=$(video_cache check "$INPUT")
-        if [[ $STAMP == hit ]]; then
-            bold "  Already tried with these settings; skipping $INPUT."
-            continue
-        fi
-    fi
+@contextlib.contextmanager
+def temporary(path):
+    """A temp file beside the input, so the final rename is atomic on the same filesystem. Removed unless it was installed."""
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path)[:-3], suffix=".mp4", dir=os.path.dirname(path) or ".")
+    os.close(fd)
+    try:
+        yield tmp
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
 
+
+def install(tmp, path, final, before, token):
+    """Replace `path` by `tmp` (as `final`), if `path` is still the file identified by `before`. This is `media_safe.install`,
+    except that only the mode & owner are copied (not the timestamps), & `final` may differ from `path` in the case of '.MP4'."""
+    source = os.stat(path)
+    os.chmod(tmp, stat.S_IMODE(source.st_mode))
+    with contextlib.suppress(OSError):
+        os.chown(tmp, source.st_uid, source.st_gid)
+    if token:
+        compression_cache.quietly("output", tmp, token)
+    expected = media_safe.digest(Path(tmp))
+    with open(tmp, "rb") as f:
+        os.fsync(f.fileno())
+    folder = os.path.dirname(os.path.realpath(final))
+    with media_safe.locked(folder):
+        if identity(path) != before:
+            return red(f"  Source changed during encoding; not replacing it: {path}")
+        os.replace(tmp, final)
+        media_safe.sync(folder)
+        if media_safe.digest(Path(final)) != expected:
+            return red(f"  Installed file differs from the checked encode (concurrent write?): {final}")
+        if final != path:
+            # On case-sensitive filesystems, foo.MP4 and foo.mp4 are distinct: after writing foo.mp4, remove the old uppercase
+            # path. On case-insensitive filesystems, they may be the same file; do not remove it.
+            try:
+                if os.path.exists(path) and not os.path.samefile(path, final):
+                    os.unlink(path)
+            except OSError:
+                red(f"  Warning: wrote {final} but could not remove old path {path}")
+            bold(f"  Normalized extension: {final}")
+    return True
+
+
+def compress(path, s):
+    """Recompress 1 preflighted file with settings `s`. False if anything actually failed; True if replaced or deliberately kept."""
+    if not os.path.isfile(path):
+        return red(f"File does not exist: {path}")
+    final = path[:-4] + ".mp4"
+    if final != path:
+        if os.path.exists(final) and not os.path.samefile(path, final):
+            return red(f"Refusing to normalize extension: destination already exists: {final}")
+        bold(f"  Note: may normalize extension: {path} → {final}")
+
+    before = identity(path)
+    in_size = before[2]
+    info = probe(path)
+    video = video_stream(info)
+    if not video.get("codec_name"):
+        return red(f"  No readable video stream (corrupt or not a video?): {path}")
+    transfer = video.get("color_transfer")
+    hdr, hevc = transfer in HDR, video["codec_name"] == "hevc"
+    audio = next((t["codec_name"] for t in info["streams"] if t.get("codec_type") == "audio"), "")
+    to_aac = ["-c:a", "aac", "-b:a", s.audio_bitrate, "-ac", "2"]
+
+    def reduction(out_size):
+        percent = round((1 - out_size / in_size) * 100, 2) if in_size > 0 else 0.0
+        return percent, f"{iec(in_size)} → {iec(out_size)}"
+
+    if s.local and (hdr or hevc):
+        bold("Keeping HDR or HEVC source in local mode.")
+        return True
     # HEVC/SDR needs no lossy transcode. If the only defect is the MP4 sample-entry
     # tag, fix it with streamcopy: fast, exact video preservation, and no CRF generation loss.
-    if [ "$CODEC" = "hevc" ] && [ "$IS_HDR" -eq 0 ] && [ -z "$FORCE" ]; then
-        if [ "$TAG" = "hvc1" ]; then
-            bold "  Already HEVC/hvc1 SDR; skipping. Set FORCE=1 to recompress anyway."
-            continue
-        fi
+    remux = hevc and not hdr and not s.force
+    if remux and video.get("codec_tag_string") == "hvc1":
+        bold("  Already HEVC/hvc1 SDR; skipping. Set FORCE=1 to recompress anyway.")
+        return True
+    if not s.local:
+        kinds = Counter(t.get("codec_type") for t in info["streams"] if not t.get("disposition", {}).get("attached_pic"))
+        extra = [f"{kinds[kind]} {kind}" for kind, usual in (("video", 1), ("audio", 1), ("subtitle", 0)) if kinds[kind] > usual]
+        if extra:
+            red(f"  Streams which would be lost ({', '.join(extra)}); keeping original: {path} (Convert it by hand.)")
+            return True
 
-        STREAMCOPY_ARGS=(-c:v copy)
-        if [ -n "$AUDIO_CODEC" ] && [ "$AUDIO_CODEC" != "aac" ]; then
-            STREAMCOPY_ARGS+=(-c:a aac -b:a "$AUDIO_BITRATE" -ac 2)
-            bold "  HEVC SDR tagged '$TAG'; copying video to hvc1 and transcoding audio '$AUDIO_CODEC' → AAC."
-        else
-            STREAMCOPY_ARGS+=(-c:a copy)
-            bold "  HEVC SDR tagged '$TAG'; fast-remuxing to hvc1 to avoid generation loss."
-        fi
+    # Local imports compare the retained file byte-for-byte. Leave their copies
+    # alone. HEVC/hvc1 already has its own cheap test above.
+    token = ""
+    if not s.local and not remux:
+        token = compression_cache.quietly("check", path)
+        if token == "hit":
+            bold(f"  Already tried with these settings; skipping {path}.")
+            return True
 
-        TMP="$(mktemp "${INPUT%.*}.XXXXXX.mp4")"
-        if ! nice ffmpeg -nostdin -y -hide_banner -loglevel warning \
-                      -i "$INPUT" \
-                      -map 0:v:0 -map '0:a:0?' \
-                      -map_metadata -1 -map_metadata:s -1 -map_chapters -1 \
-                      "${STREAMCOPY_ARGS[@]}" \
-                      -tag:v:0 hvc1 \
-                      -movflags +faststart \
-                      -f mp4 "$TMP"; then
-            red "  ffmpeg remux failed for $INPUT; keeping original." >&2
-            FAILED=1
-            rm --force -- "$TMP"
-            TMP=""
-            continue
-        fi
+    if remux:
+        tag = video.get("codec_tag_string")
+        if audio not in ("", "aac"):
+            audio_args = to_aac
+            bold(f"  HEVC SDR tagged '{tag}'; copying video to hvc1 and transcoding audio '{audio}' → AAC.")
+        else:
+            audio_args = ["-c:a", "copy"]
+            bold(f"  HEVC SDR tagged '{tag}'; fast-remuxing to hvc1 to avoid generation loss.")
+        with temporary(path) as tmp:
+            if not ffmpeg(path, *FIRST_STREAMS, "-c:v", "copy", *audio_args, "-tag:v:0", "hvc1", tmp):
+                return red(f"  ffmpeg remux failed for {path}; keeping original.")
+            out = video_stream(probe(tmp))
+            result = f"{out.get('codec_name')}/{out.get('codec_tag_string')}"
+            if result != "hevc/hvc1":
+                return red(f"  Remux sanity-check failed: output is {result}, not hevc/hvc1; keeping original.")
+            percent, sizes = reduction(os.path.getsize(tmp))
+            if not install(tmp, path, final, before, token):
+                return False
+        bold(f"  {sizes} ({percent:.2f}% reduction; video stream copied)")
+        return True
 
-        OUTPUT_CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name \
-                               -of default=noprint_wrappers=1:nokey=1 "$TMP" || true)
-        OUTPUT_TAG=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_tag_string \
-                             -of default=noprint_wrappers=1:nokey=1 "$TMP" || true)
-        if [ "$OUTPUT_CODEC" != "hevc" ] || [ "$OUTPUT_TAG" != "hvc1" ]; then
-            red "  Remux sanity-check failed: output is $OUTPUT_CODEC/$OUTPUT_TAG, not hevc/hvc1; keeping original." >&2
-            FAILED=1
-            rm --force -- "$TMP"
-            TMP=""
-            continue
-        fi
+    bold(f"Recompressing: {path}")
+    filters = []
+    if hdr:
+        filters = ["-vf", HDR_TONEMAP]
+        bold(f"  HDR detected (color_transfer={transfer}); applying tone-mapping to SDR Rec. 709.")
+    if s.local:
+        options = ["-map", "0", "-map_metadata", "0", "-map_chapters", "0", "-c:a", "copy"]
+    else:
+        # FFmpeg passes the source's own color tags on to the encoder, which is right, since no pixel is converted. Tag as
+        # BT.709 only what the source leaves unspecified (& everything in tone-mapped output, which is BT.709).
+        untagged = [f"{key}=bt709" for key, field in COLOR_TAGS if hdr or video.get(field, "unknown") in ("unknown", "reserved")]
+        options = FIRST_STREAMS + (["-x265-params", ":".join(untagged)] if untagged else []) + (to_aac if audio else [])
 
-        OUTPUT_SIZE=$(stat --format='%s' "$TMP")
-        REDUCTION=$(awk -v input_size="$INPUT_SIZE" -v output_size="$OUTPUT_SIZE" \
-                        'BEGIN { if (input_size <= 0) printf "0.00"; else printf "%.2f", (1 - output_size / input_size) * 100 }')
+    in_frames = frame_count(path)
+    if not re.fullmatch(r"[1-9][0-9]*", in_frames):
+        return red(f"  No decodable video frames (corrupt?): {path}")
+    in_duration = info.get("format", {}).get("duration")
+    ladder = [crf for crf in (s.crf, s.crf - 4, s.crf - 8) if crf >= 0]
 
-        commit_tmp "$INPUT" "$FINAL"
-        bold "  $(size_change) (${REDUCTION}% reduction; video stream copied)"
-        continue
-    fi
-
-    bold "Recompressing: $INPUT"
-    VF_ARGS=()
-    MUST_REPLACE=0
-    case "$TRANSFER" in
-        arib-std-b67|smpte2084)
-            VF_ARGS=(-vf "$HDR_TONEMAP")
-            MUST_REPLACE=1
-            bold "  HDR detected (color_transfer=$TRANSFER); applying tone-mapping to SDR Rec. 709."
-            ;;
-    esac
-
-    AUDIO_ARGS=()
-    MAP_ARGS=(-map 0:v:0 -map '0:a:0?' -map_metadata -1 -map_metadata:s -1 -map_chapters -1)
-    COLOR_ARGS=(-x265-params "colorprim=bt709:transfer=bt709:colormatrix=bt709")
-    if [[ ${COMPRESS_VIDEO_LOCAL:-0} == 1 ]]; then
-        MAP_ARGS=(-map 0 -map_metadata 0 -map_chapters 0)
-        COLOR_ARGS=()
-        AUDIO_ARGS=(-c:a copy)
-    elif [ -n "$AUDIO_CODEC" ]; then
-        AUDIO_ARGS=(-c:a aac -b:a "$AUDIO_BITRATE" -ac 2)
-    fi
-
-    IN_FRAMES=$(frame_count "$INPUT")
-    IN_DURATION=$(media_duration "$INPUT")
-    if [[ ! "$IN_FRAMES" =~ ^[1-9][0-9]*$ ]]; then
-        red "  No decodable video frames (corrupt?): $INPUT" >&2
-        FAILED=1
-        continue
-    fi
-    COMMITTED=0
-    # Try CRF, then CRF-4, then CRF-8 until the quality check passes; stop early once the size threshold can no longer be met
-    # (a lower CRF only makes the file bigger).
-    for TRY_CRF in "$CRF" $((CRF - 4)) $((CRF - 8)); do
-        # Temp file in the same directory as the input, so the final mv is atomic on the same filesystem.
-        TMP="$(mktemp "${INPUT%.*}.XXXXXX.mp4")"
-
-        # Map first video stream and optional first audio stream; silent videos should still transcode.
+    def attempt(crf, tmp):
+        """'done', 'kept' (deliberately), 'retry' (at a lower CRF), or 'failed'."""
         # `-fps_mode passthrough`: keep every source frame with its own timestamp. Otherwise FFmpeg drops or duplicates frames
         # to force a constant rate, which damages variable-rate sources (eg. legacy FLV/AVI with millisecond timestamps).
-        if ! nice ffmpeg -nostdin -y -hide_banner -loglevel warning \
-                      -i "$INPUT" \
-                      "${MAP_ARGS[@]}" \
-                      "${VF_ARGS[@]}" \
-                      -fps_mode passthrough \
-                      -c:v libx265 -preset slow -crf "$TRY_CRF" -tag:v hvc1 \
-                      -pix_fmt yuv420p \
-                      "${COLOR_ARGS[@]}" \
-                      "${AUDIO_ARGS[@]}" \
-                      -movflags +faststart \
-                      -f mp4 "$TMP"; then
-            red "  ffmpeg failed for $INPUT; keeping original." >&2
-            FAILED=1; discard_tmp; break
-        fi
-
-        OUTPUT_CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name \
-                               -of default=noprint_wrappers=1:nokey=1 "$TMP" || true)
-        if [ "$OUTPUT_CODEC" != "hevc" ]; then
-            red "  Output sanity-check failed: no HEVC video stream in temp file; keeping original." >&2
-            FAILED=1; discard_tmp; break
-        fi
+        if not ffmpeg(path, *filters, "-fps_mode", "passthrough", "-c:v", "libx265", "-preset", "slow", "-crf", str(crf),
+                      "-tag:v", "hvc1", "-pix_fmt", "yuv420p", *options, tmp):
+            red(f"  ffmpeg failed for {path}; keeping original.")
+            return "failed"
+        out = probe(tmp)
+        if video_stream(out).get("codec_name") != "hevc":
+            red("  Output sanity-check failed: no HEVC video stream in temp file; keeping original.")
+            return "failed"
 
         # Quality checks. Structural (always): every frame kept, same duration. A CRF retry cannot fix these.
-        OUT_FRAMES=$(frame_count "$TMP")
-        if [ "$OUT_FRAMES" != "$IN_FRAMES" ]; then
-            red "  Frame count changed ($IN_FRAMES → $OUT_FRAMES); keeping original. (Check the source's timestamps; see the style guide.)" >&2
-            discard_tmp; break
-        fi
-        OUT_DURATION=$(media_duration "$TMP")
-        if ! awk -v a="$IN_DURATION" -v b="$OUT_DURATION" -v t="$MAX_DURATION_DRIFT" 'BEGIN { d = a - b; if (d < 0) d = -d; exit (d <= t) ? 0 : 1 }'; then
-            red "  Duration changed (${IN_DURATION}s → ${OUT_DURATION}s); keeping original. (Truncated source?)" >&2
-            FAILED=1; discard_tmp; break
-        fi
+        out_frames = frame_count(tmp)
+        if out_frames != in_frames:
+            red(f"  Frame count changed ({in_frames} → {out_frames}); keeping original. "
+                "(Check the source's timestamps; see the style guide.)")
+            return "kept"
+        out_duration = out.get("format", {}).get("duration")
+        try:
+            same = abs(float(in_duration) - float(out_duration)) <= s.max_duration_drift
+        except (TypeError, ValueError):
+            same = False
+        if not same:
+            red(f"  Duration changed ({in_duration}s → {out_duration}s); keeping original. (Truncated source?)")
+            return "failed"
 
-        OUTPUT_SIZE=$(stat --format='%s' "$TMP")
-        REDUCTION=$(awk -v input_size="$INPUT_SIZE" -v output_size="$OUTPUT_SIZE" \
-                        'BEGIN { if (input_size <= 0) printf "0.00"; else printf "%.2f", (1 - output_size / input_size) * 100 }')
-        if [ "$MUST_REPLACE" -ne 1 ] && ! awk -v r="$REDUCTION" -v t="$SIZE_REDUCTION_THRESHOLD" 'BEGIN { exit (r >= t) ? 0 : 1 }'; then
-            red "  $(size_change) (${REDUCTION}% reduction; CRF $TRY_CRF): below threshold ${SIZE_REDUCTION_THRESHOLD}%; keeping original." >&2
-            if [[ -n $STAMP ]]; then video_cache record "$INPUT" "$STAMP"; fi
-            discard_tmp; break
-        fi
+        percent, sizes = reduction(os.path.getsize(tmp))
+        if not hdr and percent < s.size_reduction_threshold:
+            red(f"  {sizes} ({percent:.2f}% reduction; CRF {crf}): below threshold {s.size_reduction_threshold:g}%; keeping original.")
+            if token:
+                compression_cache.quietly("record", path, token)
+            return "kept"
 
         # Perceptual: SSIM against the source. Skipped for HDR, whose tone-mapped output is meant to look different.
-        if [ "$MUST_REPLACE" -eq 1 ] || [ "$MIN_SSIM" = "0" ]; then
-            SSIM="n/a"
-        else
-            SSIM=$(ssim_score "$INPUT" "$TMP")
-            if [ -z "$SSIM" ]; then
-                red "  SSIM comparison crashed; keeping original." >&2
-                FAILED=1; discard_tmp; break
-            fi
-            if ! awk -v s="$SSIM" -v m="$MIN_SSIM" 'BEGIN { exit (s >= m) ? 0 : 1 }'; then
-                red "  SSIM $SSIM at CRF $TRY_CRF is below $MIN_SSIM ($(size_change); ${REDUCTION}% reduction); retrying at a lower CRF." >&2
-                if [[ -n $STAMP ]] && (( TRY_CRF == CRF - 8 )); then video_cache record "$INPUT" "$STAMP"; fi
-                discard_tmp; continue
-            fi
-        fi
+        ssim = "n/a"
+        if not hdr and s.min_ssim > 0:
+            ssim = ssim_score(path, tmp)
+            if ssim is None:
+                red("  SSIM comparison crashed; keeping original.")
+                return "failed"
+            if ssim < s.min_ssim:
+                red(f"  SSIM {ssim:.6f} at CRF {crf} is below {s.min_ssim:g} ({sizes}; {percent:.2f}% reduction); retrying at a lower CRF.")
+                if token and crf == ladder[-1]:
+                    compression_cache.quietly("record", path, token)
+                return "retry"
+            ssim = f"{ssim:.6f}"
 
-        commit_tmp "$INPUT" "$FINAL"
-        bold "  $(size_change) (${REDUCTION}% reduction; CRF $TRY_CRF; SSIM $SSIM; $OUT_FRAMES frames)"
-        COMMITTED=1
-        break
-    done
-    if [ "$COMMITTED" -eq 0 ] && [ -z "${TMP:-}" ]; then
-        red "  Not recompressed: $INPUT" >&2
-    fi
-done; exit "$FAILED"  # `exit` on the same line: Bash reads scripts incrementally, so if this file is edited during a long encode, it would otherwise resume reading at a stale offset & run garbage.
+        if not install(tmp, path, final, before, token):
+            return "failed"
+        bold(f"  {sizes} ({percent:.2f}% reduction; CRF {crf}; SSIM {ssim}; {out_frames} frames)")
+        return "done"
+
+    # Try CRF, then CRF-4, then CRF-8 until the quality check passes; stop early once the size threshold can no longer be met
+    # (a lower CRF only makes the file bigger).
+    for crf in ladder:
+        with temporary(path) as tmp:
+            outcome = attempt(crf, tmp)
+        if outcome != "retry":
+            break
+    if outcome != "done":
+        red(f"  Not recompressed: {path}")
+    return outcome != "failed"
+
+
+def main(arguments):
+    if arguments[:1] == ["--new"]:
+        os.environ["COMPRESS_NEW"] = "1"
+        arguments = arguments[1:]
+
+    class s:
+        crf = setting("CRF", "26", int, 0, 51)
+        size_reduction_threshold = setting("SIZE_REDUCTION_THRESHOLD", "20", high=100)  # %; below this, keep the original unless a compatibility fix is needed
+        min_ssim = setting("MIN_SSIM", "0.97", low=0, high=1)                # replace only if the encode scores at least this SSIM vs. the source (0 disables)
+        max_duration_drift = setting("MAX_DURATION_DRIFT", "0.2", low=0)     # seconds
+        audio_bitrate = os.environ["AUDIO_BITRATE"] = os.environ.get("AUDIO_BITRATE") or "128k"
+        force = bool(os.environ.get("FORCE"))
+        local = os.environ.get("COMPRESS_VIDEO_LOCAL") == "1"
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)?[kKM]?", s.audio_bitrate):
+        red(f"Error: compressVideo: invalid AUDIO_BITRATE='{s.audio_bitrate}' (expected eg. 128k). No files changed.")
+        return 2
+    if s.force:
+        os.environ["COMPRESS_RETRY"] = "1"
+
+    implicit = not arguments
+    if implicit:
+        arguments = sorted(("./" + name for name in os.listdir(".")
+                            if name.lower().endswith(".mp4") and os.path.isfile(name) and not os.path.islink(name)),
+                           key=lambda name: [int(part) if part.isdigit() else part for part in re.split(r"([0-9]+)", name)])
+        if not arguments:
+            red("Error: no arguments, and no MP4s in the current directory. Usage: compressVideo [<video-file.mp4> ...]")
+            return 2
+        bold(f"Attempting to use implied arguments: {' '.join(arguments)}")
+
+    # Preflight, before any file is modified (as in compressJPG/PNG/GIF/PDF): every named file must exist, be named '.mp4',
+    # & hold MP4 data; both the name & the content must agree. With explicit arguments any failure is fatal & nothing is
+    # changed; files merely found by extension (no arguments) are skipped with a warning.
+    valid, bad = [], False
+    for path in map(path2file, arguments):
+        problem = ""
+        if not os.path.isfile(path):
+            problem = "no such file"
+        elif not path.lower().endswith(".mp4"):
+            problem = "not named '.mp4' (other containers require manual conversion, to avoid URL changes)"
+        else:
+            container = probe(path, stderr=subprocess.DEVNULL).get("format", {}).get("format_name", "")
+            if "mp4" not in container:
+                problem = f"not MP4 data (ffprobe reports: {container or 'unreadable'})"
+        if not problem:
+            valid.append(path)
+        elif implicit:
+            red(f"Warning: compressVideo: skipping {path}: {problem}.")
+        else:
+            bad = True
+            red(f"Error: compressVideo: '{path}': {problem}.")
+    if bad:
+        red("No files changed.")
+        return 1
+
+    failed = False
+    for path in valid:
+        try:
+            failed |= not compress(path, s)
+        except OSError as error:  # eg. the file vanished meanwhile
+            failed = True
+            red(f"  {error}; keeping original: {path}")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    for number in (signal.SIGINT, signal.SIGTERM):  # exit 130/143; the pending encode is killed & its temp file removed
+        signal.signal(number, lambda received, frame: sys.exit(128 + received))
+    sys.exit(main(sys.argv[1:]))

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Exercise the JPEG scheduler without real photos or compression tools."""
+"""Exercise the JPEG scheduler on generated JPEGs with stand-in compression tools."""
 from pathlib import Path
 import os
 import subprocess
 import tempfile
+
+from PIL import Image
 
 SCRIPT = Path(__file__).resolve().parents[1] / "compressJPG"
 
@@ -19,7 +21,7 @@ def test_compress_jpg():
             tool.chmod(0o700)
 
         def run(*args, status=0):
-            p = subprocess.run(["bash", SCRIPT, *args], env=env, cwd=tmp, capture_output=True, timeout=20)
+            p = subprocess.run([SCRIPT, *args], env=env, cwd=tmp, capture_output=True, timeout=20)
             assert p.returncode == status, (args, p)
             return p.stdout
 
@@ -44,16 +46,21 @@ if [[ -f require_overlap ]]; then
 fi
 if [[ -f serial ]]; then mkdir lock; sleep .03; rmdir lock; fi
 printf 'done\\n' >> log
-printf x >"$3"
+cp -- small.jpeg.data "$3"
 ''')
         names = ["one.jpg", "two two.jpeg", "three\nthree.jpg", "-four.jpg", "five.JPG"]
+        image = Image.effect_noise((64, 64), 60).convert("RGB")
+        image.save(root / "one.jpg", quality=95)
+        original = (root / "one.jpg").read_bytes()
+        image.save(root / "small.jpeg.data", format="JPEG", quality=10)  # what the stand-in `mogrify` 'compresses' to
+        small = (root / "small.jpeg.data").read_bytes()
         for name in names:
-            (root / name).write_bytes(b"original")
+            (root / name).write_bytes(original)
 
         (root / "gps").touch()
         run(*names, status=3)
         assert not (root / "log").exists()
-        assert all((root / f).read_bytes() == b"original" for f in names)
+        assert all((root / f).read_bytes() == original for f in names)
         (root / "gps").unlink()
         (root / "failed").touch()
         run(*names, status=3)
@@ -63,16 +70,18 @@ printf x >"$3"
         run()
         (root / "require_overlap").unlink()
         assert (root / "checks").read_text().count("checking") == 3
-        assert all((root / f).with_suffix(".jpg").read_bytes() == b"x" for f in names)
-        (root / "one.jpg").write_bytes(b"fail")
-        run("one.jpg", "five.jpg", status=9)
-        assert (root / "one.jpg").read_bytes() == b"fail"
+        assert all((root / f).with_suffix(".jpg").read_bytes() == small for f in names)
+        image.save(root / "one.jpg", quality=95, comment=b"fail")
+        failing = (root / "one.jpg").read_bytes()
+        (root / "five.jpg").write_bytes(original)
+        run("one.jpg", "five.jpg", status=1)
+        assert (root / "one.jpg").read_bytes() == failing and (root / "five.jpg").read_bytes() == small
         assert (root / "log").read_text().count("done") == 6
         (root / "serial").touch()
         run("five.jpg", "./five.jpg")
-        (root / "five.jpeg").write_bytes(b"conflict")
+        (root / "five.jpeg").write_bytes(original)
         run("five.jpeg", "five.jpg", status=2)
-        assert (root / "five.jpeg").read_bytes() == b"conflict"
+        assert (root / "five.jpeg").read_bytes() == original
         (root / "gps").touch()
         (root / "force").touch()
         run("--force", "five.jpg")

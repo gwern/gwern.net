@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Exercise the compress* safety gates on generated files with stand-in encoders: what must never be replaced. CC0."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from PIL import Image
+
+BUILD = Path(__file__).resolve().parents[1]
+
+
+class CompressTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.tools = self.root / "bin"
+        self.tools.mkdir()
+        self.env = dict(os.environ, PATH=str(self.tools) + os.pathsep + os.environ["PATH"], HOME=temp.name, TMPDIR=temp.name)
+        noise = Image.effect_noise((64, 64), 60)
+        noise.convert("RGB").save(self.root / "big.png")
+        Image.new("RGB", (64, 64), "red").save(self.root / "small.png")
+        Image.new("RGB", (32, 32), "red").save(self.root / "resized.png")
+        # stand-ins: 'compress' by substituting `$CANDIDATE`, after optionally editing the original as a concurrent user would
+        self.stub("pngnq", 'echo run >> "$HOME/log"; if [[ -n ${EDIT:-} ]]; then printf x >> "$EDIT"; fi; cp -- "$CANDIDATE" "${3%.png}-nq8.png"')
+        self.stub("optipng", "exit 0")
+
+    def stub(self, name, body):
+        tool = self.tools / name
+        tool.write_text("#!/bin/bash\nset -eu\n" + body + "\n")
+        tool.chmod(0o700)
+
+    def run_tool(self, name, *args, status=0, **env):
+        p = subprocess.run([BUILD / name, *args], cwd=self.root, env=dict(self.env, **env), capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, status, p)
+        self.assertNotIn("Traceback", p.stderr)
+        return p.stdout + p.stderr
+
+    def runs(self):
+        log = self.root / "log"
+        return len(log.read_text().splitlines()) if log.exists() else 0
+
+    def test_replacement(self):
+        png = self.root / "big.png"
+        png.chmod(0o640)
+        self.run_tool("compressPNG", png, CANDIDATE=str(self.root / "small.png"))
+        self.assertEqual(png.read_bytes(), (self.root / "small.png").read_bytes())
+        self.assertEqual(png.stat().st_mode & 0o777, 0o640)  # not the temporary file's 0600
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["big.png", "bin", "log", "resized.png", "small.png"])
+
+    def test_concurrent_edit(self):
+        # A file changed while it was being compressed is the user's newer version: never overwrite it.
+        png = self.root / "big.png"
+        original = png.read_bytes()
+        self.run_tool("compressPNG", png, CANDIDATE=str(self.root / "small.png"), EDIT=str(png), status=1)
+        self.assertEqual(png.read_bytes(), original + b"x")
+
+    def test_changed_dimensions(self):
+        png = self.root / "big.png"
+        original = png.read_bytes()
+        output = self.run_tool("compressPNG", png, CANDIDATE=str(self.root / "resized.png"), status=1)
+        self.assertIn("changed its dimensions", output)
+        self.assertEqual(png.read_bytes(), original)
+
+    def test_animated_png(self):
+        png = self.root / "animated.png"
+        frames = [Image.effect_noise((64, 64), 60).convert("RGB") for _ in range(3)]
+        frames[0].save(png, save_all=True, append_images=frames[1:])
+        original = png.read_bytes()
+        output = self.run_tool("compressPNG", png, CANDIDATE=str(self.root / "small.png"))
+        self.assertIn("animated PNG", output)
+        self.assertEqual((png.read_bytes(), self.runs()), (original, 0))
+
+    def test_jpeg_trailer(self):
+        self.stub("jpegtran", 'echo run >> "$HOME/log"; cp -- "$7" "$6"')
+        self.stub("mogrify", 'cp -- "$CANDIDATE" "$3"')
+        self.stub("exiftool", "exit 2")
+        image = Image.effect_noise((64, 64), 60).convert("RGB")
+        image.save(self.root / "candidate.jpeg.data", format="JPEG", quality=5)
+        jpg = self.root / "motion.jpg"
+        image.save(jpg, quality=95)
+        plain = jpg.read_bytes()
+        jpg.write_bytes(plain + b"\0\0\0\x18ftypmp42" + b"video" * 100)  # a Motion Photo: an MP4 appended to the JPEG
+        output = self.run_tool("compressJPG", jpg, CANDIDATE=str(self.root / "candidate.jpeg.data"))
+        self.assertIn("data after the end of the image", output)
+        self.assertEqual((jpg.read_bytes()[:len(plain)], len(jpg.read_bytes()), self.runs()), (plain, len(plain) + 512, 0))
+        jpg.write_bytes(plain + b"\0\0\n")  # harmless padding is not a payload
+        self.run_tool("compressJPG", jpg, CANDIDATE=str(self.root / "candidate.jpeg.data"))
+        self.assertEqual((jpg.read_bytes(), self.runs()), ((self.root / "candidate.jpeg.data").read_bytes(), 1))
+
+    def test_batches(self):
+        self.assertEqual(self.run_tool("compressPNG", "--skip-invalid"), "")  # an empty listing is not 'the current directory'
+        (self.root / "text.png").write_text("not an image")
+        original = (self.root / "big.png").read_bytes()
+        self.run_tool("compressPNG", "big.png", "text.png", CANDIDATE=str(self.root / "small.png"), status=1)
+        self.assertEqual(((self.root / "big.png").read_bytes(), self.runs()), (original, 0))  # explicit arguments: all or nothing
+        self.run_tool("compressPNG", "--skip-invalid", "big.png", "text.png", "missing.png", CANDIDATE=str(self.root / "small.png"))
+        self.assertEqual((self.root / "big.png").read_bytes(), (self.root / "small.png").read_bytes())
+
+    def test_pdf(self):
+        self.stub("pdfsig", "exit 0")
+        self.stub("pdfinfo", "echo 'Pages:          2'")
+        self.stub("ocrmypdf", 'printf "%%PDF-1.4\\n%05000d" 0 > "${@: -1}"')
+        self.stub("exiftool", '[[ ! -e "$HOME/broken" ]]')
+        pdf = self.root / "Scan.PDF"
+        pdf.write_bytes(b"%PDF-1.4\n" + b"x" * 20000)
+        pdf.chmod(0o604)
+        original = pdf.read_bytes()
+        (self.root / "broken").touch()
+        # Without its metadata (title, author…) the compressed PDF is not a replacement.
+        output = self.run_tool("compressPDF", pdf, status=1)
+        self.assertIn("exiftool failed", output)
+        normalized = self.root / "Scan.pdf"
+        self.assertEqual(normalized.read_bytes(), original)
+        (self.root / "broken").unlink()
+        self.run_tool("compressPDF", normalized)
+        self.assertEqual((normalized.stat().st_size, normalized.stat().st_mode & 0o777), (5009, 0o604))
+        signed = self.root / "signed.pdf"
+        signed.write_bytes(original + b"/ByteRange [0 1 2 3]")
+        self.assertIn("digitally-signed", self.run_tool("compressPDF", signed, self.root / "missing.pdf", status=1))
+        self.assertEqual(signed.read_bytes(), original + b"/ByteRange [0 1 2 3]")
+
+
+if __name__ == "__main__":
+    unittest.main()

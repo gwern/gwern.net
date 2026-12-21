@@ -222,20 +222,30 @@ def record(path, token):
         os.replace(tmp, path)
 
 
+ERRORS = (OSError, ValueError, TypeError, AttributeError, LookupError, subprocess.SubprocessError)
+
+
+def check(path, action="check"):
+    """'hit', an identity token for a later `record`/`output`, or ''. (For importers: the compress* tools.)"""
+    before = identity(path)
+    if os.getenv("COMPRESS_RETRY") != "1":
+        try:
+            if matches(path, action == "conversion") and identity(path) == before:
+                return "hit"
+        except (OSError, ValueError, AttributeError, LookupError, subprocess.SubprocessError):
+            pass
+    if action == "check" and (os.getenv("COMPRESS_NEW") == "1" or path.suffix.lower() == ".pdf"):
+        return before
+    return ""
+
+
 def main(action, filename, token=""):
     path = Path(filename).absolute()
     require(path.suffix.lower() in (*VERSIONS, ".gif"))
     if action in ("check", "conversion"):
-        before = identity(path)
-        if os.getenv("COMPRESS_RETRY") != "1":
-            try:
-                if matches(path, action == "conversion") and identity(path) == before:
-                    print("hit")
-                    return
-            except (OSError, ValueError, AttributeError, LookupError, subprocess.SubprocessError):
-                pass
-        if action == "check" and (os.getenv("COMPRESS_NEW") == "1" or path.suffix.lower() == ".pdf"):
-            print(before)
+        result = check(path, action)
+        if result:
+            print(result)
     elif action == "upgrade" and path.suffix.lower() == ".png":
         before = identity(path)
         if matches(path) and not matches(path, conversion=True):
@@ -244,11 +254,25 @@ def main(action, filename, token=""):
         record(path, token if action == "record" else identity(path))
 
 
+def quietly(action, filename, token=""):
+    """`main` for importers, returning what it would print. Unsupported xattrs, dirty inputs, missing dependencies or
+    failed checks leave the original alone, and a later invocation can safely try again: a cache failure must never
+    prevent the normal compression decision."""
+    path = Path(filename).absolute()
+    try:
+        if action in ("check", "conversion"):
+            require(path.suffix.lower() in (*VERSIONS, ".gif"))
+            return check(path, action)
+        main(action, filename, token)
+    except ERRORS:
+        if os.getenv("COMPRESS_DEBUG") == "1":
+            raise
+    return ""
+
+
 if __name__ == "__main__":
     try:
         main(*sys.argv[1:])
-    except (OSError, ValueError, TypeError, AttributeError, LookupError, subprocess.SubprocessError):
-        # Unsupported xattrs, dirty inputs, missing dependencies or failed checks
-        # leave the original alone. A later invocation can safely try again.
+    except ERRORS:
         if os.getenv("COMPRESS_DEBUG") == "1":
             raise
