@@ -15,29 +15,98 @@
 (require 'replace)
 (require 'case-table)
 
-;; arbtt uses the file name, including its extension.  %f alone is empty
-;; in non-file buffers.  Show a mode there, without logging buffer names.
+;; arbtt can record either a window title or an icon title. Keep file
+;; paths for file buffers, and opt in to excerpts only for *scratch*.
+(defcustom gwern-scratch-title-excerpt-length 60
+  "Maximum characters of scratch text to put in window titles (0–60).
+The first nonblank line may appear in screen shares and permanent arbtt
+logs, including background windows. Set to zero to show only the state."
+  :type 'natnum :group 'frames :risky t)
+
+(defvar-local gwern-scratch--last-edit nil)
+(defvar-local gwern-scratch--tick nil)
+(defvar-local gwern-scratch--timer nil)
+
+(defun gwern-scratch--expire (buffer)
+  "Refresh BUFFER's title when its most recent edit ages out."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (setq gwern-scratch--timer nil)
+      (when gwern-scratch--last-edit
+        (let ((left (- 60 (- (float-time) gwern-scratch--last-edit))))
+          (if (> left 0)
+              (setq gwern-scratch--timer
+                    (run-at-time left nil #'gwern-scratch--expire buffer))
+            (force-mode-line-update t)))))))
+
+(defun gwern-scratch--changed (&rest _)
+  "Track character changes in the actual scratch buffer, including pastes."
+  (when (and (not buffer-file-name)
+             (eq (current-buffer) (get-buffer "*scratch*"))
+             (not (equal (buffer-chars-modified-tick) gwern-scratch--tick)))
+    (setq gwern-scratch--tick (buffer-chars-modified-tick)
+          gwern-scratch--last-edit (float-time))
+    (unless gwern-scratch--timer
+      (setq gwern-scratch--timer
+            (run-at-time 60 nil #'gwern-scratch--expire (current-buffer))))
+    (force-mode-line-update)))
+
+(defun gwern-scratch--watch ()
+  "Install the change tracker locally, including after a major mode change."
+  (when (and (not buffer-file-name)
+             (eq (current-buffer) (get-buffer "*scratch*")))
+    (setq gwern-scratch--tick (buffer-chars-modified-tick))
+    (add-hook 'after-change-functions #'gwern-scratch--changed nil t)))
+
+(defun gwern-scratch-frame-title ()
+  "Return a mode-line-safe scratch title, with no text properties."
+  (save-match-data
+    (save-excursion
+      (goto-char (point-min))
+      (skip-chars-forward " \t\r\n\f\v\u00a0\u2028\u2029")
+      (if (eobp) "Emacs [scratch empty]"
+        (let* ((recent (and gwern-scratch--last-edit
+                            (< (- (float-time) gwern-scratch--last-edit) 60)))
+               (state (if recent "Emacs [scratch edited]" "Emacs [scratch text]"))
+               (limit (min (point-max) (+ (point) (max 0 (min 60 gwern-scratch-title-excerpt-length)))))
+               (start (point)))
+          (skip-chars-forward "^\n\r\u2028\u2029" limit)
+          (let* ((line (buffer-substring-no-properties start (point)))
+                 (plain (string-trim
+                         (replace-regexp-in-string
+                          "[[:cntrl:]\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]" " " line))))
+            (if (string-empty-p plain) state
+              ;; Mode-line strings interpret %f, %b, etc. Display them literally.
+              (concat state " " (replace-regexp-in-string "%" "%%" plain t t)))))))))
+
 (defun gwern-nonfile-frame-title ()
-  "Describe a non-file buffer without putting its contents in the title."
+  "Describe non-file buffers without exposing arbitrary buffer names."
   (cond ((minibufferp) "Emacs [minibuffer]")
-        ((eq (current-buffer) (get-buffer "*scratch*")) "Emacs [scratch]")
+        ((eq (current-buffer) (get-buffer "*scratch*")) (gwern-scratch-frame-title))
         (t (let ((mode (symbol-name major-mode)))
-             ;; A mode-line string can interpret % escapes.
              (if (string-match-p "\\`[[:alnum:]_-]+\\'" mode)
                  (concat "Emacs [" mode "]")
                "Emacs [buffer]")))))
 
+(defun gwern--stock-title-p (variable)
+  "Whether VARIABLE still has its stock value without a customization."
+  (and (equal (default-value variable)
+              '(multiple-frames "%b" ("" "%b - GNU Emacs at " system-name)))
+       (not (get variable 'saved-value))
+       (not (get variable 'customized-value))
+       (not (get variable 'theme-value))))
+
 (defun gwern-maybe-set-frame-title ()
-  "Add file and mode titles only when Emacs still has its stock format."
-  ;; The built-in variable has no Customize standard-value in Emacs 29.
-  ;; Leave unknown defaults, plain %f overrides, and local values alone.
-  (when (and (equal (default-value 'frame-title-format)
-                    '(multiple-frames "%b" ("" "%b - GNU Emacs at " system-name)))
-             (not (get 'frame-title-format 'saved-value))
-             (not (get 'frame-title-format 'customized-value))
-             (not (get 'frame-title-format 'theme-value)))
-    (setq-default frame-title-format
-                  '(buffer-file-name "%f" (:eval (gwern-nonfile-frame-title))))))
+  "Keep explicit frame and icon title overrides, including plain %f."
+  (let ((format '(buffer-file-name "%f" (:eval (gwern-nonfile-frame-title)))))
+    (when (gwern--stock-title-p 'frame-title-format)
+      (setq-default frame-title-format format))
+    (when (equal (default-value 'frame-title-format) format)
+      (when (gwern--stock-title-p 'icon-title-format)
+        (setq-default icon-title-format format))
+      (add-hook 'after-change-major-mode-hook #'gwern-scratch--watch)
+      (when (get-buffer "*scratch*")
+        (with-current-buffer "*scratch*" (gwern-scratch--watch))))))
 
 (gwern-maybe-set-frame-title)
 
