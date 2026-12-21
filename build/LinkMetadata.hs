@@ -213,9 +213,14 @@ rescrapeGTX = rescrapeGTXWith updateGwernEntry
 
 -- `rescrapeGTX`, parameterized by how an entry is refreshed.
 rescrapeGTXWith :: ((Path, MetadataItem) -> IO (Path, MetadataItem)) -> (Path -> Bool) -> FilePath -> IO ()
-rescrapeGTXWith update filterF gtxpath = do dbl <- readGTXFast gtxpath
-                                            let paths = filter filterF $ map fst dbl
-                                            foldM_ (rescrapeItem update gtxpath) (dbl, firstEntries dbl) paths
+rescrapeGTXWith update filterF gtxpath = do
+  rows <- readGTXFast gtxpath
+  let targets = refreshIndex rows
+      paths = filter filterF $ map fst rows
+      conflicts = [p | (p,DuplicateRows) <- M.toList targets, filterF p]
+  unless (null conflicts) $ ioError $ userError
+    ("Duplicate refresh targets in " ++ gtxpath ++ ": " ++ show conflicts)
+  foldM_ (rescrapeItem update gtxpath) targets paths
 
 -- Refresh the title/author/date of locally-hosted audio & video files from their embedded metadata (see `Annotation.Video`), eg. after retagging them with </static/build/media-metadata.py>:
 -- `cd ~/wiki/ && ghci -istatic/build/ ./static/build/LinkMetadata.hs -e 'rescrapeMediaGTX "metadata/half.gtx"' -e 'rescrapeMediaGTX "metadata/auto.gtx"'`
@@ -233,30 +238,32 @@ updateMediaEntry x@(path,(title,author,date,dc,kvs,tags,abstract)) =
             Left _ -> return x
   where orOld new old = if T.null new then old else new
 
--- The index of a database: each path's *first* entry (as `lookup` on the list would find).
-firstEntries :: MetadataList -> M.Map Path MetadataItem
-firstEntries = M.fromListWith (\_ firstSeen -> firstSeen)
+-- Refresh is a single-row operation even if two copies currently agree.
+-- Recheck under the writer lock because the fetch runs without a lock.
+data RefreshTarget = UniqueRow MetadataItem | DuplicateRows deriving Eq
+type RefreshIndex = M.Map Path RefreshTarget
 
--- We carry an index alongside the list, because a `lookup` in the list for each of the (thousands of) paths to check was quadratic.
+refreshIndex :: MetadataList -> RefreshIndex
+refreshIndex rows = M.fromListWith (\_ _ -> DuplicateRows) [(p,UniqueRow v) | (p,v) <- rows]
+
 -- NOTE: an entry which *did* change is still written out & the file re-read immediately, one at a time: that is deliberate, not an
 -- oversight. A rescrape runs for a long time while the GTX file may be edited by hand, and batching the writes would silently
 -- revert every edit made during the run; writing per change keeps that window down to a single scrape (& saves progress on a crash).
 -- Few entries change in any one run, so the rewrites are not what costs time.
-rescrapeItem :: ((Path, MetadataItem) -> IO (Path, MetadataItem)) -> FilePath -> (MetadataList, M.Map Path MetadataItem) -> Path -> IO (MetadataList, M.Map Path MetadataItem)
-rescrapeItem update gtx db@(_, dbindex) path =
-  case M.lookup path dbindex of
-   Just old -> do
-     new <- update (path,old)
-     if untupleize "" (path,old) == untupleize "" new then return db
-     else runGTXTransaction (takeDirectory gtx) $ do
-       -- The scrape ran without a lock. Keep intervening edits to other
-       -- entries and refuse to replace a record that itself changed.
-       fresh <- readGTXIn gtx
-       unless (lookup path fresh == Just old) $ liftIO $ ioError $ userError ("GTX entry changed during scrape, retry: " ++ show path)
-       writeGTXIn gtx $ map (\entry -> if fst entry == path then new else entry) fresh
-       latest <- readGTXIn gtx
-       return (latest, firstEntries latest)
-   Nothing -> return db
+rescrapeItem :: ((Path, MetadataItem) -> IO (Path, MetadataItem)) -> FilePath -> RefreshIndex -> Path -> IO RefreshIndex
+rescrapeItem update gtx index path =
+  case M.lookup path index of
+    Nothing -> pure index
+    Just DuplicateRows -> ioError $ userError ("Duplicate refresh target in " ++ gtx ++ ": " ++ show path)
+    Just target@(UniqueRow old) -> do
+      new <- update (path,old)
+      if untupleize "" (path,old) == untupleize "" new then pure index
+      else runGTXTransaction (takeDirectory gtx) $ do
+        fresh <- readGTXIn gtx
+        unless (M.lookup path (refreshIndex fresh) == Just target) $
+          liftIO $ ioError $ userError ("GTX entry changed or duplicated during scrape, retry: " ++ show path)
+        writeGTXIn gtx $ map (\entry -> if fst entry == path then new else entry) fresh
+        refreshIndex <$> readGTXIn gtx
 
 -- Preserve curated K-Vs/tags; refresh source fields, including page modification time (not annotation creation time).
 -- The scraped publication date must remain the work's first public release date; see GTX.hs for field/merge semantics.

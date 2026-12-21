@@ -1,10 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
+import Control.Exception (try, IOException)
 import Control.Monad (forM_, unless)
 import Control.Concurrent.Async (mapConcurrently)
 import qualified Data.Map.Strict as M (empty, singleton)
-import qualified Data.Text as T (Text, isInfixOf, null, replace, unpack)
+import qualified Data.Text as T (Text, isInfixOf, null, pack, replace, unpack)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (getArgs, getExecutablePath, setEnv)
@@ -107,6 +108,18 @@ main = do
         refresh
         readGTXFast store >>= assert "explicit opt-out must clear only the abstract" .
           (== [(u,(t,a,c,m,k,g,"")) | (u,(t,a,c,m,k,g,_)) <- essayRows])
+        let second = T.replace "Old title" "Another title" original
+            rejected label expected = do
+              attempt <- try refresh :: IO (Either IOException ())
+              assert (T.unpack label) (either (T.isInfixOf label . T.pack . show) (const False) attempt)
+              TIO.readFile store >>= assert "duplicate refresh changed bytes" . (== expected)
+        forM_ [original <> second, second <> original, original <> original] $ \dupes -> do
+          TIO.writeFile store dupes
+          rejected "Duplicate refresh target" dupes
+        -- Simulate a concurrent second owner appearing after the unlocked lookup.
+        TIO.writeFile store original
+        script curl ("printf '%s' '" ++ T.unpack second ++ "' >> " ++ store ++ "\n" ++ response "abstract" "Changed")
+        rejected "duplicated during scrape" (original <> second)
         script exif "exit 1"
         script ff "exit 1"
         mapM_ (\p -> probe p "" >>= assert ("failed probe " ++ T.unpack p) . (== RetryLater)) ["/stub.pdf","/stub.mp4"]
