@@ -74,6 +74,13 @@ main = do
         script curl "printf unavailable503"
         probe "/unavailable" "" >>= assert "retry HTTP 503" . (== RetryLater)
         TIO.readFile db >>= assert "temporary essay failure published a negative" . T.null
+        let paper = "https://arxiv.org/abs/1706.03762"
+            savedPaper = T.replace "/demo" paper original
+        TIO.writeFile db savedPaper
+        script curl "printf '%s' '<feed><entry><title>Broken</title><summary>Truncated</summary>'"
+        probe paper "" >>= assert "retry incomplete Atom and HTML responses" . (== RetryLater)
+        TIO.readFile db >>= assert "failed arXiv scrape modified existing GTX" . (== savedPaper)
+        TIO.writeFile db ""
         let saved tags path = Essay.gwernWith (\_ -> pure (ExitSuccess,
               "<head>" <> tags <> "</head><body><meta name='title' content='Ignore me'><div class='abstract'><p>Text.</p></div></body>")) M.empty path
             titleTag = "<meta content='Essay' id='x' name='title'>"

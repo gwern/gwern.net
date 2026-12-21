@@ -1,18 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation.Arxiv (arxiv, processArxivAbstract, arxivFields, arxivEntry, arxivEntryFromAbstractPage) where
+module Annotation.Arxiv (arxiv, processArxivAbstract, ArxivEntry, EntryError(..), arxivDownloadWith, arxivFields, arxivEntry, arxivEntryFromAbstractPage) where
 
+import Control.Monad (unless)
+import Data.Either (isRight)
+import Data.List.NonEmpty (NonEmpty)
+import qualified Data.List.NonEmpty as NE
+import Data.Time (Day, utctDay)
+import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Control.Concurrent (threadDelay)
 import qualified Data.Text as T
 import Data.FileStore.Utils (runShellCommand)
-import System.Exit (ExitCode(ExitFailure, ExitSuccess))
+import System.Exit (ExitCode(ExitSuccess))
 import Text.Pandoc (readerExtensions, writerWrapText, writerHTMLMathMethod, HTMLMathMethod(MathJax),
                     defaultMathJaxURL, def, readLaTeX, writeHtml5String, WrapOption(WrapNone), runPure, pandocExtensions)
 import Text.Pandoc.Walk (walk)
-import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, renderTags, Tag(TagText, TagOpen, TagClose))
+import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, Tag(TagText, TagOpen))
 import System.IO.Unsafe (unsafePerformIO)
 
 import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
-import Metadata.Arxiv (parseArxiv)
+import Metadata.Arxiv (ArxivId, parseArxiv, checkArxivDOI)
+import qualified Metadata.Misc as Misc
 import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML, processDOI, trimTitle, processDOIArxiv)
 import Metadata.Author (cleanAuthors)
 import Utils (tshowPretty, errorT, printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, tshow, outputText)
@@ -20,128 +27,136 @@ import Paragraph (processParagraphizer)
 import qualified Config.Misc as C -- (cd)
 
 arxiv :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
-arxiv md url = do -- Arxiv direct PDF links are deprecated but sometimes sneak through or are deliberate section/page links
-               let url' = T.replace "https://www.arxiv.org" "https://arxiv.org" $ T.replace "http://" "https://" url
-               (status, raw, tags, arxivid) <- arxivDownload url'
-               case status of
-                 ExitFailure _ -> printRed ("Error: curl API call failed on Arxiv ID: " <> arxivid <> "; Result: " <> tshow raw) >> return (Left Temporary)
-                 _ -> do printGreen "Processing Arxiv metadata…"
-                         let (titleRaw, authorNames, publishedRaw, doiTmp, summary) = arxivFields tags
-                         -- compile the title string because it may include math (usually a superscript, like "S$^2$-MLP: Spatial-Shift MLP Architecture for Vision" or "RL$^2$" etc.)
-                         C.cd -- ensure we are in the right place to enable calling `latex2unicode.py`
-                         let title = delete "<p>" $ delete "</p>" $ cleanTitleHTML $ processArxivAbstract $ trimTitle titleRaw
-                         let authors = cleanAuthors $ T.intercalate ", " authorNames
-                         let published = T.take 10 publishedRaw -- "2017-12-01T17:13:14Z" → "2017-12-01"
-                         -- NOTE: Arxiv used to not provide its own DOIs; that changed in 2022: <https://blog.arxiv.org/2022/02/17/new-arxiv-articles-are-now-automatically-assigned-dois/>; so look for DOI and if not set, try to construct it automatically using their schema `10.48550/arXiv.2202.01037`
-                         let doi = [("doi", if T.null doiTmp then processDOIArxiv url' else processDOI doiTmp)]
-                         abst <- processParagraphizer md url' $ cleanAbstractsHTML $ cleanAbstractsHTML $ processArxivAbstract summary
-                         let ts = [] :: [T.Text] -- TODO: replace with ML call to infer tags
-                         -- the API sometimes lags the website, and a valid Arxiv URL may not yet have obtainable abstracts, so it's a temporary failure:
-                         if abst=="" || authors=="arXiv api core" || title=="Error" then
-                           do printRed "Error: Arxiv parsing failed!"
-                              printGreen ("Error details: failure on Arxiv URL " <> url' <> "; Arxiv ID: " <> arxivid <> "; raw response: " <> tshow raw <> "; parsed data: " <> tshow [tshow tags, title, authors, published, doiTmp, tshow doi, abst, tshow ts])
-                              return (Left Temporary)
-                           else return $ Right (url', (title,authors,published,"",doi,ts,abst))
+arxiv md original = do
+  let url = T.replace "https://www.arxiv.org" "https://arxiv.org" $ T.replace "http://" "https://" original
+  checkURL url
+  response <- arxivDownloadWith fetch (threadDelay 3000000) url
+  case response of
+    Left problem -> do
+      printRed ("ArXiv scrape failed for " <> url <> ": " <> tshow problem)
+      pure (Left Temporary)
+    Right entry -> do
+      printGreen "Processing Arxiv metadata…"
+      C.cd -- inline math uses latex2unicode.py
+      let (raw,names,published,journal,summary) = arxivFields entry
+          title = delete "<p>" $ delete "</p>" $ cleanTitleHTML $ processArxivAbstract $ trimTitle raw
+          authors = cleanAuthors $ T.intercalate ", " names
+          doi = if T.null journal then processDOIArxiv url else processDOI journal
+      abst <- processParagraphizer md url $ cleanAbstractsHTML $ cleanAbstractsHTML $ processArxivAbstract summary
+      if any (T.null . T.strip) [title,authors,abst] || authors == "arXiv api core" || title == "Error"
+        then pure (Left Temporary)
+        else pure $ Right (url,(title,authors,published,"",[("doi",doi)],[],abst))
 
--- The raw fields of an `<entry>`: (title, author names, date published, DOI, abstract). Pure, so that it can be tested on a saved response.
-arxivFields :: [Tag T.Text] -> (T.Text, [T.Text], T.Text, T.Text, T.Text)
-arxivFields entry = (field "title", getAuthorNames entry, field "published", field "arxiv:doi", field "summary")
-  where field name = findTxt $ fst $ element name entry
+fetch :: T.Text -> IO (ExitCode, T.Text)
+fetch u = do
+  (status,err,body) <- runShellCommand "./" Nothing "curl"
+      ["--location","--silent","--show-error","--fail","--connect-timeout","10","--max-time","30",
+       "--user-agent","gwern+arxivscraping@gwern.net", T.unpack u] -- OK: process argument
+  pure (status, outputText (if status == ExitSuccess then body else err))
 
--- The response is decoded & parsed once, and its `<entry>` returned as tags (it used to be parsed here to see whether there was
--- an entry, and again by the caller; and the entry rebuilt from the abstract page was rendered to bytes only to be re-parsed).
--- Also returned: the raw response (or curl's error), for diagnostics.
-arxivDownload :: Path -> IO (ExitCode, T.Text, [Tag T.Text], T.Text)
-arxivDownload url = case parseArxiv url of
-  Nothing -> pure (ExitFailure 1,"Invalid arXiv paper URL",[],url)
-  Just (_,arxivid) -> do
-               checkURL url
-               -- <https://info.arxiv.org/help/api/user-manual.html#_query_interface>
-               (a,c) <- fetch $ "https://export.arxiv.org/api/query?id_list=" <> arxivid
-               let apiEntry = arxivEntry c
-               if a == ExitSuccess && not (null apiEntry)
-                 then return (a,c,apiEntry,arxivid)
-                 else do
-                   printRed ("Arxiv API failed; trying abstract page: " <> arxivid <> "; " <> T.take 200 c)
-                   threadDelay 3000000
-                   (b,page) <- fetch $ "https://export.arxiv.org/abs/" <> arxivid
-                   return $ if b /= ExitSuccess then (b,page,[],arxivid)
-                            else case arxivEntryFromAbstractPage page of
-                                   Nothing    -> (ExitFailure 1,page,[],arxivid)
-                                   Just entry -> (b,renderTags entry,entry,arxivid)
+data EntryError = NoEntry | IncompleteEntry | WrongPaper | FetchFailed ExitCode deriving (Eq,Show)
+data ArxivEntry = ArxivEntry T.Text (NonEmpty T.Text) Day T.Text T.Text (Maybe ArxivId) deriving (Eq,Show)
+
+arxivFields :: ArxivEntry -> (T.Text, [T.Text], T.Text, T.Text, T.Text)
+arxivFields (ArxivEntry title authors day doi summary _) = (title,NE.toList authors,tshow day,doi,summary)
+
+-- The abstract page is consulted on malformed API success responses too.
+arxivDownloadWith :: (T.Text -> IO (ExitCode,T.Text)) -> IO () -> Path -> IO (Either EntryError ArxivEntry)
+arxivDownloadWith get pause url = case parseArxiv url of
+  Nothing -> pure (Left WrongPaper)
+  Just (paper,request) -> do
+    let readResponse parser endpoint = do
+          (status,raw) <- get ("https://export.arxiv.org/" <> endpoint <> request)
+          pure $ if status /= ExitSuccess then Left (FetchFailed status) else do
+            entry@(ArxivEntry _ _ _ doi _ identity) <- parser raw
+            unless (maybe True (==paper) identity && checkArxivDOI url (if T.null doi then Nothing else Just (processDOI doi)) == Right ()) $
+              Left WrongPaper
+            pure entry
+    api <- readResponse arxivEntry "api/query?id_list="
+    case api of
+      Right _ -> pure api
+      Left _ -> pause >> readResponse arxivEntryFromAbstractPage "abs/"
+
+-- Both adapters must produce the same complete record. Repetition of a
+-- singleton is harmless only when the values agree. Keep raw summary spacing.
+single :: [T.Text] -> Either EntryError T.Text
+single (x:xs) | not (T.null (T.strip x)) && all (==x) xs = Right x
+single _ = Left IncompleteEntry
+
+checkedEntry :: [T.Text] -> [T.Text] -> [T.Text] -> [T.Text] -> [T.Text] -> [T.Text]
+             -> Either EntryError ArxivEntry
+checkedEntry titles names dates dois summaries ids = do
+  title <- single titles
+  summary <- single summaries
+  unless (all (not . T.null . T.strip) names && title /= "Error" && names /= ["arXiv api core"]) $
+    Left IncompleteEntry
+  authors <- maybe (Left IncompleteEntry) Right (NE.nonEmpty names)
+  raw <- single dates
+  day <- maybe (Left IncompleteEntry) Right $
+    if T.length raw == 10 then iso8601ParseM (T.unpack raw) -- OK: ISO parser
+    else utctDay <$> iso8601ParseM (T.unpack raw) -- OK: ISO parser
+  doi <- if null dois then pure "" else single (map T.strip dois)
+  unless (T.null doi || isRight (Misc.entry "doi" (processDOI doi))) $ Left IncompleteEntry
+  identity <- case ids of
+    [] -> pure Nothing
+    _ -> do
+      url <- single ids
+      maybe (Left WrongPaper) (pure . Just . fst) (parseArxiv url)
+  pure (ArxivEntry title authors day doi summary identity)
+
+-- TagSoup recovers unclosed elements. Reject those instead of returning
+-- the first available text from a truncated response.
+elements :: T.Text -> [Tag T.Text] -> Either EntryError [[Tag T.Text]]
+elements name = go
   where
-    fetch :: T.Text -> IO (ExitCode, T.Text)
-    fetch u = do
-      (status,err,body) <- runShellCommand "./" Nothing "curl"
-          ["--location","--silent","--show-error","--fail","--connect-timeout","10","--max-time","30",
-           "--user-agent","gwern+arxivscraping@gwern.net", T.unpack u] -- OK: process argument
-      return (status, outputText (if status == ExitSuccess then body else err))
+    go [] = Right []
+    go (t:ts)
+      | isTagCloseName name t = Left IncompleteEntry
+      | isTagOpenName name t = case break (isTagCloseName name) ts of
+          (body,_:rest) | not (any (isTagOpenName name) body) -> (body:) <$> go rest
+          _ -> Left IncompleteEntry
+      | otherwise = go ts
 
--- The `<entry>` of an API response (as its tags, `<entry>` & `</entry>` included); `[]` if there is none.
-arxivEntry :: T.Text -> [Tag T.Text]
-arxivEntry = fst . element "entry" . parseTags
+arxivEntry :: T.Text -> Either EntryError ArxivEntry
+arxivEntry raw = do
+  let soup = parseTags raw
+  _ <- elements "feed" soup
+  entries <- elements "entry" soup
+  entry <- case entries of
+    [] -> Left NoEntry
+    [e] -> Right e
+    _ -> Left IncompleteEntry
+  let texts name tags = mapM plain =<< elements name tags
+      plain [TagText x] = Right x
+      plain _ = Left IncompleteEntry
+      field name = texts name entry
+  authors <- elements "author" entry >>= mapM (\a -> texts "name" a >>= single)
+  titles <- field "title"
+  dates <- field "published"
+  dois <- field "arxiv:doi"
+  summaries <- field "summary"
+  ids <- field "id"
+  checkedEntry titles (mergeFragments authors) dates dois summaries ids
 
--- The same `<entry>`, rebuilt from the `citation_*` `<meta>` tags of an abstract page (the fallback when the API fails);
--- `Nothing` if a mandatory field is missing.
-arxivEntryFromAbstractPage :: T.Text -> Maybe [Tag T.Text]
+-- The API splits parenthesized nicknames into adjacent space-prefixed
+-- fragments, e.g. " Zijian" and " Guo". Preserve the existing repair.
+mergeFragments :: [T.Text] -> [T.Text]
+mergeFragments (a:b:rest) | " " `T.isPrefixOf` a && " " `T.isPrefixOf` b =
+  (T.stripStart a <> " " <> T.stripStart b) : mergeFragments rest
+mergeFragments (a:rest) = a : mergeFragments rest
+mergeFragments [] = []
+
+arxivEntryFromAbstractPage :: T.Text -> Either EntryError ArxivEntry
 arxivEntryFromAbstractPage page =
   let soup = parseTags page
-      meta n = [v | TagOpen "meta" attrs <- soup,
-                    lookup "name" attrs == Just ("citation_" <> n),
+      meta n = [v | TagOpen "meta" attrs <- soup, lookup "name" attrs == Just ("citation_" <> n),
                     Just v <- [lookup "content" attrs]]
-      value = T.concat . meta
-      wrap n ts = TagOpen n [] : ts ++ [TagClose n]
-      field n v = wrap n [TagText v]
       author s = case T.breakOn "," s of
                    (_, "")          -> s
-                   (surname, given) -> T.dropWhile (==' ') (T.drop 1 given) <> " " <> surname
-      entry = wrap "entry" $
-          field "title" (value "title") ++
-          concatMap (wrap "author" . field "name" . author) (meta "author") ++
-          field "published" (T.replace "/" "-" $ value "date") ++
-          field "arxiv:doi" (value "doi") ++
-          field "summary" (value "abstract")
-  in if any (T.null . value) ["title","author","date","abstract"] then Nothing else Just entry
-
--- NOTE: we inline Tagsoup convenience code from Network.Api.Arxiv (<https://hackage.haskell.org/package/arxiv-0.0.1/docs/src/Network-Api-Arxiv.html>); because that library is unmaintained & silently corrupts data (<https://github.com/toschoo/Haskell-Libs/issues/1>), we keep the necessary code close at hand so at least we can easily patch it when errors come up
--- Get the content of a 'TagText'
-findTxt :: [Tag T.Text] -> T.Text
-findTxt [] = ""
-findTxt (t:ts) = case t of
-                   TagText x -> x
-                   _         -> findTxt ts
--- The Arxiv API mangles bylines with parenthesized nicknames: "Zijian (James) Guo" is returned as 2 separate
--- `<author>` entries, " Zijian" & " Guo" (the nickname is dropped), which would yield 2 bogus single-word 'authors'.
--- The fragments are recognizable by their leading whitespace (real names have none), so we rejoin adjacent ones:
--- > mergeFragments ["Jiyang Gao"," Zijian"," Guo","Zhen Li"] → ["Jiyang Gao","Zijian Guo","Zhen Li"]
-getAuthorNames :: [Tag T.Text] -> [T.Text]
-getAuthorNames = mergeFragments . go
-  where mergeFragments :: [T.Text] -> [T.Text]
-        mergeFragments (a:b:rest) | " " `T.isPrefixOf` a && " " `T.isPrefixOf` b = (T.dropWhile (==' ') a <> " " <> T.dropWhile (==' ') b) : mergeFragments rest
-        mergeFragments (a:rest) = a : mergeFragments rest
-        mergeFragments []       = []
-        go s = case element "author" s of
-                 ([],[]) -> []
-                 (a,[])  -> [getString "name" a]
-                 (a,r)   ->  getString "name" a : go r
-        getString :: T.Text -> [Tag T.Text] -> T.Text
-        getString n soup = let (i,_) = element n soup
-                      in if null i then "" else findTxt i
-element :: T.Text -> [Tag T.Text] -> ([Tag T.Text], [Tag T.Text])
-element _  []     = ([],[])
-element nm (t:ts) | isTagOpenName nm t = let (r,rs) = closeEl 0 ts
-                                          in (t:r,rs)
-                  | otherwise          = element nm ts
-  where closeEl :: Int -> [Tag T.Text] -> ([Tag T.Text], [Tag T.Text])
-        closeEl _ [] = ([],[])
-        closeEl i (x:xs) = go i (isTagCloseName nm x) x xs
-        go i b x xs | b && i == 0        = ([x],xs)
-                    | b && i >  0        = let (r,rs) = closeEl (i-1) xs
-                                            in (x:r,rs)
-                    | isTagOpenName nm x = let (r,rs) = closeEl (i+1) xs
-                                            in (x:r,rs)
-                    | otherwise          = let (r,rs) = closeEl i     xs
-                                            in (x:r,rs)
+                   (surname, given) -> T.stripStart (T.drop 1 given) <> " " <> surname
+  in if all (null . meta) ["title","author","date","abstract"] then Left NoEntry else
+       checkedEntry (meta "title") (map author (meta "author")) (map (T.replace "/" "-") (meta "date"))
+                    (meta "doi") (meta "abstract") (map ("https://arxiv.org/abs/" <>) (meta "arxiv_id"))
 
 -- Arxiv makes multi-paragraph abstracts hard because the 'HTML' is actually LaTeX, so we need to special Pandoc preprocessing (for paragraph breaks, among other issues):
 processArxivAbstract :: T.Text -> T.Text

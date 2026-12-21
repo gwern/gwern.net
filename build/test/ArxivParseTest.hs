@@ -12,7 +12,8 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Text.HTML.TagSoup (Tag(..), isTagCloseName, isTagOpenName, parseTags, renderTags)
 
-import Annotation.Arxiv (arxivEntry, arxivEntryFromAbstractPage, arxivFields)
+import System.Exit (ExitCode(..))
+import Annotation.Arxiv (EntryError(..), arxivDownloadWith, arxivEntry, arxivEntryFromAbstractPage, arxivFields)
 import Annotation.Biorxiv (biorxivDOI, biorxivFields)
 import Utils (outputText)
 
@@ -61,16 +62,18 @@ main = do
       bylines   = [["Ashish Vaswani", "Noam Shazeer"], ["Jiyang Gao", " Zijian", " Guo", "Zhen Li"], [" Lone"], ["A B", " C", " D", " E"], ["O'Brien &amp; Sons", "José Ñandú"], []]
       dois      = ["", "10.48550/arXiv.1706.03762", "10.1000/a&amp;b"]
       responses = [ apiResponse a t d s | t <- titles, s <- summaries, a <- bylines, d <- dois ]
-  forM_ responses $ \response ->
-    equal ("API fields, against the String reference, of:\n" ++ T.unpack response) (referenceAPI response) (arxivFields (arxivEntry response))
+  forM_ responses $ \response -> do
+    let (t,as,d,j,s) = referenceAPI response
+        expected = if null as || T.null t || T.null s then Left IncompleteEntry else Right (t,as,T.take 10 d,j,s)
+    equal ("API fields, against the String reference, of:\n" ++ T.unpack response) expected (arxivFields <$> arxivEntry response)
   equal "API: plain fields"
-        ("Attention Is All You Need", ["Ashish Vaswani", "Noam Shazeer"], "2017-06-12T17:57:34Z", "10.48550/arXiv.1706.03762", "Short.")
-        (arxivFields (arxivEntry (apiResponse ["Ashish Vaswani", "Noam Shazeer"] "Attention Is All You Need" "10.48550/arXiv.1706.03762" "Short.")))
+        (Right ("Attention Is All You Need", ["Ashish Vaswani", "Noam Shazeer"], "2017-06-12", "10.48550/arXiv.1706.03762", "Short."))
+        (arxivFields <$> arxivEntry (apiResponse ["Ashish Vaswani", "Noam Shazeer"] "Attention Is All You Need" "10.48550/arXiv.1706.03762" "Short."))
   equal "API: split author fragments are rejoined; entities are decoded"
-        ("Tom & Jerry: a\n  wrapped title <with> entities", ["Jiyang Gao", "Zijian Guo", "Zhen Li"], "2017-06-12T17:57:34Z", "", "Short.")
-        (arxivFields (arxivEntry (apiResponse ["Jiyang Gao", " Zijian", " Guo", "Zhen Li"] "Tom &amp; Jerry: a\n  wrapped title &lt;with&gt; entities" "" "Short.")))
-  equal "API: an error page has no entry" [] (arxivEntry "<html><body><h1>503 Service Unavailable</h1></body></html>")
-  equal "API: a feed without an entry has none" [] (arxivEntry "<feed><title>ArXiv Query</title><opensearch:totalResults>0</opensearch:totalResults></feed>")
+        (Right ("Tom & Jerry: a\n  wrapped title <with> entities", ["Jiyang Gao", "Zijian Guo", "Zhen Li"], "2017-06-12", "", "Short."))
+        (arxivFields <$> arxivEntry (apiResponse ["Jiyang Gao", " Zijian", " Guo", "Zhen Li"] "Tom &amp; Jerry: a\n  wrapped title &lt;with&gt; entities" "" "Short."))
+  equal "API: an error page has no entry" (Left NoEntry) (arxivEntry "<html><body><h1>503 Service Unavailable</h1></body></html>")
+  equal "API: a feed without an entry has none" (Left NoEntry) (arxivEntry "<feed><title>ArXiv Query</title><opensearch:totalResults>0</opensearch:totalResults></feed>")
 
   -- 2. the abstract page (fallback)
   let pages = [ abstractPage a t date d s | t <- ["Attention Is All You Need", "Tom &amp; Jerry &lt;3 &quot;Maths&quot;", ""]
@@ -78,12 +81,38 @@ main = do
                                           , date <- ["2017/06/12", ""], d <- ["", "10.48550/arXiv.1706.03762"]
                                           , s <- ["The dominant models…\n  second line &amp; more, with x &lt; y.", "  padded  ", ""] ]
   forM_ pages $ \page ->
-    equal ("abstract-page fields, against the String reference, of:\n" ++ T.unpack page) (referencePage page) (arxivFields <$> arxivEntryFromAbstractPage page)
+    equal ("abstract-page fields, against the String reference, of:\n" ++ T.unpack page) (referencePage page) (either (const Nothing) (Just . arxivFields) (arxivEntryFromAbstractPage page))
   equal "abstract page: surname-first authors are turned around; the date is hyphenated"
-        (Just ("Attention Is All You Need", ["Ashish Vaswani", "Noam Shazeer"], "2017-06-12", "", "An abstract."))
+        (Right ("Attention Is All You Need", ["Ashish Vaswani", "Noam Shazeer"], "2017-06-12", "", "An abstract."))
         (arxivFields <$> arxivEntryFromAbstractPage (abstractPage ["Vaswani, Ashish", "Shazeer, Noam"] "Attention Is All You Need" "2017/06/12" "" "An abstract."))
-  equal "abstract page: a missing mandatory field is a failure" Nothing
+  equal "abstract page: a missing mandatory field is a failure" (Left IncompleteEntry)
         (arxivFields <$> arxivEntryFromAbstractPage (abstractPage ["Vaswani, Ashish"] "Attention Is All You Need" "" "" "An abstract."))
+
+  let atom = apiResponse ["A"] "Paper" "" "Summary"
+      page = abstractPage ["B, A"] "Paper" "2017/06/12" "10.1000/published" "Summary"
+      tag n v = "<meta name='citation_" <> n <> "' content='" <> v <> "'>"
+      paper = "https://arxiv.org/abs/1706.03762v7#lab"
+      offline a h = arxivDownloadWith (\url -> pure (ExitSuccess,if "id_list=1706.03762v7" `T.isSuffixOf` url then a else h)) (pure ()) paper
+  forM_ [fst (T.breakOn "</entry>" atom), T.replace "</summary>" "" atom,
+         T.replace "<title>Paper" "<title>X</title><title>Paper" atom,
+         T.replace "2017-06-12T17:57:34Z" "2017-02-29" atom,
+         T.replace "<name>A" "<name> " atom, apiResponse [] "Paper" "" "Summary",
+         apiResponse ["A"] "Paper" "" "  ", atom <> atom] $ \broken -> do
+    equal "reject malformed Atom" (Left IncompleteEntry) (arxivEntry broken)
+    result <- offline broken page
+    equal "a malformed API success must fall back" (arxivEntryFromAbstractPage page) result
+  forM_ [page <> tag "title" "Other",page <> tag "doi" "10.1000/other",
+         T.replace "2017/06/12" "not a date" page, T.replace "2017/06/12" "2021/02/29" page,
+         page <> tag "author" " ", T.replace "Summary" " " page] $ \broken -> do
+    result <- offline "<feed/>" broken
+    equal "no publishable entry from either response" (Left IncompleteEntry) result
+  equal "agreeing duplicates are not concatenated" (arxivEntryFromAbstractPage page)
+        (arxivEntryFromAbstractPage (page <> tag "title" "Paper"))
+  result <- offline (T.replace "1706.03762v7" "2106.00977" atom)
+                    (T.replace "10.1000/published" "10.48550/arXiv.2106.00977" page)
+  equal "wrong identity even with valid fields" (Left WrongPaper) result
+  valid <- arxivDownloadWith (const $ pure (ExitSuccess,atom)) (fail "unexpected fallback") paper
+  equal "valid response does not retry" (arxivEntry atom) valid
 
   -- 3. BioRxiv/medRxiv: the DOI of a URL, & the fields of a Crossref response
   forM_ [ ("https://www.biorxiv.org/content/10.64898/2026.11.30.770408v1.full", Just "10.64898/2026.11.30.770408")
