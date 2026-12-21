@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import subprocess
 import tempfile
@@ -52,6 +53,20 @@ checkMetadata() {
     "    sync_stage live_access", "    # Direct uploads") + '\nif [[ $SLOW ]]; then\n' + CHECKS + "fi\n" + FINISH
 
 
+# Exercise the actual lock, both cleanup paths and the final descriptor
+# redirection. Supply only the external process/disk probes and build body.
+LOCK = section("# Lock the wiki directory", "    # lower priority")
+CLOSE = SOURCE.rsplit("\n", 2)[-2]
+PROBES = """
+pgrep() { return "${HAKYLL_STATUS:-1}"; }
+df() { printf 'Filesystem Blocks Used Available\\n. . . 30G\\n'; }
+"""
+
+
+def guarded(body):
+    return PRELUDE + PROBES + LOCK + body + "\n" + CLOSE + "\n"
+
+
 class SyncStatus(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="sync report ")
@@ -87,6 +102,55 @@ class SyncStatus(unittest.TestCase):
         self.assertFalse((self.latest / ".status.tmp").exists())
         self.assertEqual("Sync successful" in result.stdout, status["result"] == "success")
         return status
+
+    def test_sync_lock_spans_generation_and_upload(self):
+        paths = [self.wiki / '_site/index', self.wiki / '_cache/build',
+                 self.wiki / 'static/build/flycheck_temp.hs', self.wiki / '#temp.md#']
+        # No status directory for the owner. Only the wiki itself is shared.
+        env = dict(self.env, XDG_CACHE_HOME=str(self.wiki))
+        owner = guarded("""
+            [[ ! -e /proc/$$/fd/9 ]] || exit 14
+            for phase in generation upload; do
+                sync_stage "$phase"
+                echo "$phase"
+                read -r -t 20 _
+            done
+            sync_stage complete
+        """)
+        with subprocess.Popen(['bash', '-c', owner], cwd=self.wiki, env=env,
+                              text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as child:
+            try:
+                for phase in ('generation', 'upload'):
+                    self.assertTrue(select.select([child.stdout], [], [], 10)[0])
+                    self.assertEqual(child.stdout.readline().strip(), phase)
+                    for f in paths:
+                        f.parent.mkdir(exist_ok=True)
+                        f.write_text(phase)
+                    status = self.execute(code=guarded('exit 19'))
+                    self.assertEqual((status['result'], status['deployment']), ('skipped', 'not_started'))
+                    self.assertTrue(all(f.read_text() == phase for f in paths))
+                    child.stdin.write('continue\n')
+                    child.stdin.flush()
+                self.assertEqual(child.wait(timeout=10), 0)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+        status = self.execute(code=guarded('sync_stage complete; echo "Sync successful"'))
+        self.assertEqual(status['result'], 'success')
+        self.assertFalse(any(f.exists() for f in paths))
+
+    def test_hakyll_or_lock_error_prevents_cleanup(self):
+        marker = self.wiki / '_site/index'
+        marker.parent.mkdir()
+        marker.touch()
+        for pre, rc, result in [('HAKYLL_STATUS=0', 0, 'skipped'),
+                                ('HAKYLL_STATUS=3', 3, 'failed'),
+                                ('flock() { return 71; }', 71, 'failed')]:
+            with self.subTest(pre=pre):
+                status = self.execute(code=pre + '\n' + guarded('exit 19'), rc=rc)
+                self.assertEqual(status['result'], result)
+                self.assertTrue(marker.exists())
 
     def test_full_and_fast(self):
         status = self.execute(flags=["--skip-directories"])

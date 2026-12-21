@@ -87,24 +87,43 @@ fi
 # errors, ibus symlink complaints), all harmless; shadow it so the tabs opened for manual checks don't spam the sync log:
 chromium () { command chromium "$@" &> /dev/null; }
 
-# cleanup:
-rm --recursive --force -- ./_cache/ ./_site/ &
-## delete Emacs temporary files which tend to break the build in unpredictable ways:
-find ./static/build/ -type f -name "flycheck_*.hs" -delete 2>/dev/null &
-find ./ -type f -name "#*\.md#" -delete 2>/dev/null &
-
-MIN_GB="6"
-if [ "$(df --block-size=G ~/ | awk 'NR==2 {print $4}' | sed 's/G//')" -lt "$MIN_GB" ]; then
-    red "Error: Less than $MIN_GB gigabytes of free space in home directory; one cannot reliably compile Gwern.net with so little space, so exiting." >&2
-    exit 2
-fi
-
-if  [ -n "$(pgrep hakyll)" ]
-then
+# Lock the wiki directory before cleanup. The lock spans preparation,
+# Hakyll and upload even when status recording is unavailable. Close fd 9
+# for the body (see the final fi) so long-lived programs such as Chromium
+# cannot keep the lock after the parent shell exits.
+exec 9<. || exit 1
+flock --exclusive --nonblock --conflict-exit-code 75 9 || {
+    rc=$?
+    if (( rc != 75 )); then
+        red "Cannot lock the wiki for sync (flock exited $rc)."
+        exit "$rc"
+    fi
     sync_stage skipped
-    red "or Hakyll already running?"
+    red "Another sync is already running in this wiki."
+    exit 0
+}
+
+# A standalone Hakyll invocation does not take the sync lock.
+if pgrep hakyll >/dev/null; then
+    sync_stage skipped
+    red "Hakyll is already running."
 else
+    rc=$?
+    if (( rc != 1 )); then
+        red "Cannot check for a running Hakyll (pgrep exited $rc)."
+        exit "$rc"
+    fi
+    MIN_GB="6"
+    if [ "$(df --block-size=G ~/ | awk 'NR==2 {print $4}' | sed 's/G//')" -lt "$MIN_GB" ]; then
+        red "Error: Less than $MIN_GB gigabytes of free space in home directory; one cannot reliably compile Gwern.net with so little space, so exiting." >&2
+        exit 2
+    fi
     set -e
+
+    # Finish deleting the previous build before creating its replacement.
+    rm --recursive --force -- ./_cache/ ./_site/
+    find ./static/build/ -type f -name "flycheck_*.hs" -delete 2>/dev/null || true
+    find ./ -type f -name "#*\.md#" -delete 2>/dev/null || true
 
     # lower priority of everything we run (some of it is expensive):
     renice --priority 19 --pid "$$" &>/dev/null
@@ -2252,4 +2271,4 @@ cleanClasses () {
         bold "Sync successful: $(date)"
     fi
     echo -n -e '\a'; # ring bell because done
-fi
+fi 9<&-

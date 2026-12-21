@@ -461,7 +461,7 @@ the upload would leave the test failure unexplained.
 | Field | Meaning |
 | --- | --- |
 | `deployment` | `not_started`, `uploading`, `incomplete` or `uploaded`. All three rsync commands, including the background static transfer, must succeed for `uploaded`. An incomplete transfer may have changed remote files. |
-| `result` | `running`, `success`, `tests_failed`, `failed`, `interrupted` or `skipped` (Hakyll already running). A failed live access check can give `failed` with `uploaded`. |
+| `result` | `running`, `success`, `tests_failed`, `failed`, `interrupted` or `skipped` (another sync in this wiki or Hakyll already running). A failed live access check can give `failed` with `uploaded`. |
 | `phase`, `exit_code` | Last stage and actual shell status. A failure in a reported test remains advisory and can leave exit code 0. Check `result` for automation. |
 | `tests` | Exit codes and states for `checkMetadata`, the backend runner and the Lorem/Help content fixtures. Fast runs skip the latter two. `not_run` means no result yet. The backend summary counts completed suites and names failing suites. Build or dispatch failures can leave that list empty. |
 | `started_at`, `updated_at`, `finished_at`, `duration_seconds` | UTC timestamps and elapsed time at the last update. `finished_at` stays null until the shell exits. |
