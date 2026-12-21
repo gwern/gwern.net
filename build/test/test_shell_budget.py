@@ -22,7 +22,6 @@ OVERSIZED_SCRIPTS = {
     "build/gwsed.sh": 209,
     "build/sync-status.sh": 103,
     "build/test/run-tests.sh": 101,
-    "build/upload.sh": 323,
     "nginx/memoriam.sh": 162,
     "nginx/redirect/flatten-redirects.sh": 147,
 }
@@ -31,10 +30,8 @@ OVERSIZED_FUNCTIONS = {
     "build/bash.sh:_gwern_search_rg": 41,
     "build/bash.sh:e": 84,
     "build/bash.sh:mvuri": 49,
-    "build/bash.sh:pdf-append": 187,
     "build/sync.sh:convert_file": 60,
     "build/sync.sh:syntaxHighlight": 42,
-    "build/upload.sh:_upload": 248,
 }
 
 # Not limited as scripts: a function library & a list of independent lints grow by small items, which are limited instead.

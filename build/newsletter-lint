@@ -17,7 +17,9 @@ else
     [[ $? == 1 ]] || exit 1
 fi
 
-cloudflare-expire "$NEWSLETTER"
+rc=0; cloudflare-expire "$NEWSLETTER" || rc=$?
+if (( rc == 1 )); then printf '\e[41mCloudflare cache expiration failed; the checks below may see a stale page.\e[0m\n'
+elif (( rc != 0 )); then exit "$rc"; fi
 linkchecker --no-status --check-extern --threads=1 --timeout=20 -r1 "https://gwern.net/newsletter/$1"
 
 set -x

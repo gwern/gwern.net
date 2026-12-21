@@ -33,7 +33,8 @@ which use generated media, stand-in encoders on `PATH` and a temporary
 replace), `test_compress_jpg.py` (scheduling and the GPS preflight),
 `test_compression_cache.py` (completion records), `test_compress_video.py`,
 `test_combine.py`, `test_embed_cli.py`, `test_link_archive_driver.py`,
-`test_video_poster.py`, `test_gwmv.py` and `test_mp4_check_faststart.py`. An exported shell function in
+`test_video_poster.py`, `test_gwmv.py`, `test_mp4_check_faststart.py`,
+`test_upload.py` and `test_pdf_append.py`. An exported shell function in
 the caller's environment (`export -f`, as `bash.sh` does for
 `cloudflare-expire`) shadows a `PATH` stub of the same name, so a test
 which stubs tools must drop the `BASH_FUNC_*` variables from the

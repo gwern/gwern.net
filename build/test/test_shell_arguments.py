@@ -102,25 +102,6 @@ class ShellArgumentsTest(unittest.TestCase):
                           if line.startswith(("--size-only", "--checksum", "--delete"))],
                          ["--delete", "--checksum", "--size-only"])
 
-    def test_spreadsheet_outputs(self):
-        self.run_bash(BASH[BASH.index("pdf-append () ("):BASH.index("doc2pdf ()")], r"""
-            path2File() { printf '%s\n' "$PWD/$1"; }
-            bold() { :; }
-            red() { echo "$*" >&2; }
-            mktemp() { command mktemp --tmpdir="$PWD" "${@##*/}"; }
-            libreoffice() {
-                local file=${!#}
-                file=${file##*/}
-                printf '%s\n' "$file" > "$TEMP_DIR/${file%.*}.pdf"
-            }
-            pdftk() { cat "$1" "$2" "$3" > "$6"; }
-            exiftool() { :; }
-            crossref() { :; }
-            touch target.pdf "one sheet.xlsx" two.ods
-            pdf-append target.pdf "one sheet.xlsx" two.ods
-        """)
-        self.assertEqual((self.root / "target.pdf").read_text(), "one sheet.xlsx\ntwo.ods\n")
-
     def test_typography_rewrite(self):
         command = next(line for line in SYNC.splitlines() if "’ ”" in line)
         self.assertEqual(self.run_bash(r"""s() { printf '%s\n' "$@"; }""", command), "’ ”\n’ ”\n")

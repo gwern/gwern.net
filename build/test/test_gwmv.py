@@ -99,8 +99,10 @@ class GwmvTest(unittest.TestCase):
         self.assertFalse((self.wiki / "doc/a.pdf").exists())
         self.assertEqual((self.wiki / "doc/b.pdf").read_text(), "pdf")
         self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "R  doc/a.pdf -> doc/b.pdf\n")
-        self.assertEqual(self.log(), ["gwsed 0 --wait", f"rsync --mkpath --chmod=a+r --quiet -- {self.wiki}/doc/b.pdf "
-                                      "gwern@176.9.41.242:/home/gwern/gwern.net/doc/b.pdf", "gwsed 1 /doc/a.pdf /doc/b.pdf"])
+        log = self.log()  # (the upload runs alongside the rewrite, so those 2 lines come in either order)
+        self.assertEqual(log[0], "gwsed 0 --wait")
+        self.assertEqual(sorted(log[1:]), ["gwsed 1 /doc/a.pdf /doc/b.pdf", f"rsync --mkpath --chmod=a+r --quiet -- {self.wiki}/doc/b.pdf "
+                                           "gwern@176.9.41.242:/home/gwern/gwern.net/doc/b.pdf"])
         rule = '"~^/doc/a\\.pdf.*$" "/doc/b.pdf";'
         self.assertEqual(p.stdout, rule + "\n")
         # the redirect which pointed at the old path now points at the new one; its own rule follows
@@ -122,7 +124,7 @@ class GwmvTest(unittest.TestCase):
         self.assertEqual((self.conf / "move.conf").read_text().splitlines(), [
             '"~^/doc/z\\.pdf.*$" "/doc/a.pdf";', '"~^/doc/sub/a\\.pdf.*$" "/doc/a.pdf";',
             '"~^/doc/it\'s a\\+b \\[1\\] \\(c\\)\\.pdf.*$" "/doc/a.pdf";'])
-        self.assertEqual(self.log()[-1], "gwsed 1 /doc/it's a+b [1] (c).pdf /doc/a.pdf")
+        self.assertIn("gwsed 1 /doc/it's a+b [1] (c).pdf /doc/a.pdf", self.log()[-2:])
 
     def test_png_to_jpg(self):
         png = self.wiki / "doc/photo.png"
