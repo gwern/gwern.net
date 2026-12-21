@@ -18,6 +18,7 @@ import qualified Control.Monad.Parallel as Par (mapM_)
 import Data.Binary (Binary(..))
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
+import qualified Data.Text.IO as TIO (putStrLn)
 import Data.Typeable (Typeable)
 import System.Directory (copyFileWithMetadata, createDirectoryIfMissing, createFileLink, removeFile)
 import System.Environment (getArgs, withArgs, lookupEnv)
@@ -39,7 +40,7 @@ import Blog (writeOutBlogEntries)
 import qualified Config.Misc as C (root, cd)
 import LinkArchive (readArchiveMetadataAndCheck)
 import LinkID (writeOutID2URLdb)
-import LinkMetadata (annotationSizeDB, readLinkMetadataWithAuthors, writeAnnotationFragments)
+import LinkMetadata (annotationSizeDB, readLinkMetadataWithAuthors, readLinkMetadata, writeAnnotationFragments, staleAnnotationControls, writeWithControlChecks)
 import LinkMetadataTypes (SizeDB, markdownRoute)
 import PageHeader (checkSourceHeader)
 import PageMetadata (pageMode)
@@ -59,6 +60,10 @@ main =
     let annotationOneShot       = filter (=="--annotation-missing-one-shot") args'
 
     C.cd
+    -- This audit must precede blog writes, archive checks and page builds.
+    when (args' == ["--annotation-controls"]) $ do
+      readLinkMetadata >>= staleAnnotationControls >>= mapM_ TIO.putStrLn
+      exitSuccess
 
     printGreen "Local archives parsing…"
     am           <- readArchiveMetadataAndCheck
@@ -84,8 +89,8 @@ main =
     -- NOTE: reset the `getArgs` to pass through just the first argument (ie. "build", converting it back to `hakyll build`), as `hakyll` internally calls `getArgs` and will fatally error out if we don't delete our own arguments:
     exitCode <- withArgs [head args] $ hakyllWithExitCode siteConfiguration $ do
 
-               preprocess $ do printGreen "Writing missing annotations…"
-                               writeAnnotationFragments am meta sizes True
+               preprocess $ do printGreen "Writing missing annotations and refreshing changed controls…"
+                               writeWithControlChecks am meta sizes
 
                when slow $ preprocess testAll
 

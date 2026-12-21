@@ -1,15 +1,15 @@
 module Main (main) where
 
 import Control.Monad (forM_, unless, (<=<))
-import System.Directory (createDirectoryIfMissing, doesFileExist, withCurrentDirectory)
+import System.Directory (createDirectoryIfMissing, doesFileExist, withCurrentDirectory, getModificationTime, removeFile)
 import System.Environment (setEnv)
 import System.FilePath (takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 import qualified Data.Map.Strict as M (empty, fromList)
 import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
 import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(RawBlock), Format(Format), Pandoc(Pandoc))
-import LinkBacklink (getAnnotationLink, FragmentKind(..), fragmentFor, fragmentHref)
-import LinkMetadata (writeAnnotationFragments, generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
+import LinkBacklink (getAnnotationLink, FragmentKind(..), fragmentFor, fragmentHref, fragmentFile)
+import LinkMetadata (writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
 import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
 
 assert :: String -> Bool -> IO ()
@@ -112,3 +112,34 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
     run [key,long "1"] False
     forM_ (trees key) $ (assert "full retires" . not) <=< doesFileExist
     forM_ protected $ (assert "ambiguous and unknown preserved" . (== "stale")) <=< readFile
+
+    let u = T.pack "/doc/control,test.pdf"
+        md = M.fromList [(u,(T.pack "Test",empty,empty,empty,[],[T.pack "cs"],empty))]
+        check = writeWithControlChecks M.empty md M.empty
+        audit expected = staleAnnotationControls md >>= assert "control audit" . (== expected)
+        verify f expected = forM_ (trees u) $ \tree -> do
+          html <- T.pack <$> readFile tree
+          assert "both trees reflect actual destination" (T.isInfixOf (fragmentHref f) html == expected)
+    check
+    audit []
+    forM_ [Backlink,Similar,Bibliography] $ \kind -> do
+      let f = fragmentFor kind u
+      createDirectoryIfMissing True (takeDirectory $ fragmentFile f)
+      writeFile (fragmentFile f) "present"
+      audit [u]
+      verify f False
+      check
+      verify f True
+      audit []
+      times <- mapM getModificationTime (trees u)
+      check
+      mapM getModificationTime (trees u) >>= assert "unchanged controls rewritten" . (== times)
+      writeFile (file u) "<a class=\"aux-links\" href=\"wrong\">outdated</a>"
+      audit [u]
+      check
+      verify f True
+      removeFile (fragmentFile f)
+      audit [u]
+      check
+      verify f False
+    forM_ protected $ (assert "unknown owners untouched" . (== "stale")) <=< readFile

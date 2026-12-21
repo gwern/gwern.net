@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
+module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Monad.IO.Class (liftIO)
@@ -60,7 +60,8 @@ import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, linkCanonicalize, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
-import qualified Data.Text.IO as TIO (putStrLn)
+import qualified Data.Text.IO as TIO (putStrLn, readFile)
+import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (ProbedLink, probeLink, storedTarget, resolveProbe)
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
@@ -514,20 +515,59 @@ annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars 
   not (null (drop (naturalLimit C.partialAnnotationIgnoredTagCount) tags)) || not (T.null abstract) || hasFilesize ||
   backlinks > C.partialAnnotationBacklinkThreshold || similars > C.partialAnnotationSimilarThreshold
 
--- NOTE: with `writeOnlyMissing` (every normal sync), an existing fragment is never rewritten, so a code or GTX fix reaches
--- old fragments only when they expire (`sync.sh` deletes them all on the last day of each month) or on `--annotation-rebuild`;
--- until then, the sync's HTML-validation lint would report bugs already fixed at the source, so it deletes each invalid fragment
--- for regeneration by the next build.
-writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()
-writeAnnotationFragments am md sizes writeOnlyMissing = do
+-- The first annotation pass precedes bibliography generation. The final
+-- pass also reconciles controls whose dependencies appeared or went away.
+data AnnotationPass = MissingOnly | CheckControls | RebuildAnnotations deriving Eq
+
+-- Group after canonicalization and truncation. Never infer a former
+-- owner's identity from a truncated filename.
+uniqueOwners :: Metadata -> MetadataList
+uniqueOwners md = [entry | [entry] <- M.elems groups]
+  where groups = M.fromListWith (++) [(fst (getAnnotationLink (linkCanonicalize u)), [(u,i)])
+                                    | (u,i) <- M.toList md]
+
+readAuxLinks :: Path -> IO AuxLinks
+readAuxLinks key = AuxLinks <$> getBackLinkCheck key <*> getSimilarLinkCheck key <*> getLinkBibLinkCheck key
+
+-- Inspect the generated header only. An abstract can itself contain a
+-- transcluded annotation or an example of an auxiliary link.
+controlsChanged :: Path -> FilePath -> IO Bool
+controlsChanged key file
+  | fragmentMayBeTruncated (fragmentFor Annotation key) = pure False
+  | otherwise = do
+    AuxLinks bl sl lb <- readAuxLinks key
+    let expected = [fragmentHref f | Just f <- [bl,sl,lb]]
+        header (TagOpen "blockquote" _) = False
+        header _ = True
+        actual html = [href | TagOpen "a" attrs <- takeWhile header (parseTags html),
+                       Just classes <- [lookup "class" attrs], "aux-links" `elem` T.words classes,
+                       Just href <- [lookup "href" attrs]]
+    (/= expected) . actual <$> TIO.readFile file
+
+-- Read-only audit for an existing wiki. An absent annotation belongs to
+-- the normal generation pass, and unknown files have no owner here.
+staleAnnotationControls :: Metadata -> IO [Path]
+staleAnnotationControls md = do
   CM.cd
-  -- Count owners after canonicalization and filename truncation. Unknown
-  -- files outside this metadata snapshot are never deletion candidates.
-  let groups = M.fromListWith (++) [(fileT (fst (getAnnotationLink (linkCanonicalize u))), [(u,i)])
-                                   | (u,i) <- M.toList md]
-      plan [(u,i)] = planAnnotation sizes writeOnlyMissing u i
-      plan _ = pure Ambiguous
-  actions <- mapM plan (M.elems groups)
+  let check (u,_) = do
+        let key = linkCanonicalize u
+            file = fst (getAnnotationLink key)
+        exists <- doesFileExist file
+        changed <- if exists then controlsChanged key file else pure False
+        pure [u | changed]
+  concat <$> mapM check (uniqueOwners md)
+
+writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()
+writeAnnotationFragments am md sizes onlyMissing =
+  writeAnnotations (if onlyMissing then MissingOnly else RebuildAnnotations) am md sizes
+
+writeWithControlChecks :: ArchiveMetadata -> Metadata -> SizeDB -> IO ()
+writeWithControlChecks = writeAnnotations CheckControls
+
+writeAnnotations :: AnnotationPass -> ArchiveMetadata -> Metadata -> SizeDB -> IO ()
+writeAnnotations pass am md sizes = do
+  CM.cd
+  actions <- mapM (uncurry (planAnnotation sizes pass)) (uniqueOwners md)
   let writes = [(u,i) | WriteAnnotation u i <- actions]
       writeFragment (u,i) = writeAnnotationFragment am md sizes u i
         `onException` hPutStrLn stderr ("LinkMetadata.writeAnnotationFragment: while writing annotation for " ++ show u)
@@ -540,8 +580,8 @@ writeAnnotationFragments am md sizes writeOnlyMissing = do
 
 data AnnotationPlan = KeepAnnotation | Ambiguous | RetireAnnotation FilePath | WriteAnnotation Path MetadataItem
 
-planAnnotation :: SizeDB -> Bool -> Path -> MetadataItem -> IO AnnotationPlan
-planAnnotation sizes onlyMissing u i = do
+planAnnotation :: SizeDB -> AnnotationPass -> Path -> MetadataItem -> IO AnnotationPlan
+planAnnotation sizes pass u i = do
   let key = linkCanonicalize u
       path = fst (getAnnotationLink key)
       excluded = ("/index#" `T.isInfixOf` u && "/index#abstract" /= u &&
@@ -551,11 +591,14 @@ planAnnotation sizes onlyMissing u i = do
         ("","","",_,[],[],"") -> not (M.member key sizes)
         _ -> False
       -- A truncated basename could also belong to a former owner.
-      stale | onlyMissing = KeepAnnotation
+      stale | pass == MissingOnly = KeepAnnotation
             | fragmentMayBeTruncated (fragmentFor Annotation key) = Ambiguous
             | otherwise = RetireAnnotation path
   exists <- doesFileExist path
-  if onlyMissing && exists then pure KeepAnnotation
+  recheck <- case pass of
+    CheckControls | exists -> controlsChanged key path
+    _ -> pure (pass == RebuildAnnotations)
+  if exists && not recheck then pure KeepAnnotation
   else if excluded || emptyItem then pure stale
   else do
     blN <- getBackLinkCount key
@@ -567,15 +610,13 @@ writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Path -> Meta
 writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
   let u' = linkCanonicalize u
       (filepath',_) = getAnnotationLink u'
-  bl <- getBackLinkCheck u'
-  sl <- getSimilarLinkCheck u'
-  lb <- getLinkBibLinkCheck u'
+  aux <- readAuxLinks u'
   let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
   let authorHtml   = typesetHtmlField b
   -- obviously no point in trying to reformatting date/DOI, so skip those
   let abstractHtml = typesetHtmlField abst
   -- TODO: this is fairly redundant with 'pandocTransform' in hakyll.hs; but how to fix without circular dependencies…
-  let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) (AuxLinks bl sl lb)
+  let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) aux
   unless (T.null abst) $ void $ createAnnotations md pandoc
   pandoc' <- do let p = walk (hasAnnotation md) $
                         walk (linkIcon . linkLive . nominalToRealInflationAdjuster) $
