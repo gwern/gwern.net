@@ -6,6 +6,7 @@ From the repository root:
 python3 nginx/redirect/remove-duplicates.py nginx/redirect/move.conf nginx/redirect/broken.conf
 python3 nginx/redirect/test-remove-duplicates.py
 python3 -B nginx/redirect/test-redirect-targets.py
+python3 -B nginx/redirect/test-flatten-redirects.py
 python3 nginx/redirect/test-redirects.py
 ```
 
@@ -46,6 +47,15 @@ Conflicting unreachable entries were removed only after the clear content
 exceptions were promoted; otherwise existing first-match behavior was retained.
 Finite-probe findings, broad intentional patterns, and external link health
 must not be mistaken for proven routing defects.
+
+## Flattening chains
+
+`flatten-redirects.py [broken.conf move.conf ...] > replacements.sh` follows each
+literal destination through the live site's 301s (one request at a time; never a
+temporary redirect) and prints `stringReplace OLD NEW FILE...` commands which point
+the rules directly at the final URL. It edits nothing: review the script, then
+source it in a shell which has `stringReplace`. Its test serves a scripted site on
+127.0.0.1 (`BASE_URL`) and needs curl & Bash.
 
 ## Missing local files
 

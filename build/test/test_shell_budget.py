@@ -22,7 +22,6 @@ OVERSIZED_SCRIPTS = {
     "build/gwsed.sh": 209,
     "build/sync-status.sh": 103,
     "build/test/run-tests.sh": 101,
-    "nginx/redirect/flatten-redirects.sh": 147,
 }
 OVERSIZED_FUNCTIONS = {
     "build/bash.sh:_gwern_search_grep": 42,

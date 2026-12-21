@@ -136,10 +136,6 @@ class ShellWorkers(unittest.TestCase):
         self.assertCountEqual(result.stdout.splitlines(), ["1 bad.jpg", "a b.pdf"])
 
     def test_literal_backslashes(self):
-        redirects = (BUILD.parent / "nginx/redirect/flatten-redirects.sh").read_text()
-        literal = re.search(r"^literal_url\(\) \{.*?^\}", redirects, re.M | re.S)[0]
-        for url, status in [("/essay", 0), ("/bad\\path", 1), ("/bad$1", 1), ("/bad space", 1)]:
-            self.assertEqual(self.shell(literal + '\nliteral_url "$1"', url).returncode, status)
         css = self.root / "static/css"
         css.mkdir(parents=True)
         (css / "example.css").write_text("a\\b\nc\\\\d\n")
