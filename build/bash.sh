@@ -419,57 +419,9 @@ is_signed_pdf () {
 }
 export -f is_signed_pdf
 
-# PDF cleanup: strip encryption, run through `pdftk` to render them standard & strip out weirdness, reformat titles.
-# (Signed PDFs are refused entirely: every step here rewrites the file.)
-e () { local FILE ENCRYPTION TMP TITLE1 TITLE2 DECRYPTED; FILE=""
-       # did I write '$ e -Title="Foobar" 2000-baz.pdf' or '$ e 2000-baz.pdf -Title="Foobar"'?
-       if [[ "${1:0:1}" == "-" ]]; then
-           FILE="${*: -1}"
-       else
-           FILE=$(path2File "$1")
-           shift;
-       fi
-       if [[ -a "$FILE" ]]; then
-           if [[ "$FILE" =~ .*\.pdf || "$FILE" =~ .*\.jpg || "$FILE" =~ .*\.png ]]; then
-               if [[ "$FILE" =~ .*\.pdf ]] && is_signed_pdf "$FILE"; then
-                   red "Refusing to modify digitally-signed PDF (any rewrite would invalidate the signature): $FILE" >&2
-                   return 1
-               fi
-               if [[ "$FILE" =~ .*\.pdf ]]; then
-                   ENCRYPTION=$(exiftool -q -q -Encryption "$FILE")
-                   if [ "$ENCRYPTION" != "" ]; then
-                       DECRYPTED="$(mktemp /tmp/XXXXX.pdf)" || return 1 # (not a fixed name like 'foo.pdf', which would overwrite a file of that name in the current directory)
-                       # Keep the original for the checked rebuild below if this optional pass fails.
-                       if ! pdftk "$FILE" input_pw output "$DECRYPTED" || ! mv -- "$DECRYPTED" "$FILE"; then
-                           rm -f -- "$DECRYPTED"
-                       fi
-                   fi;
-                   # Sometimes PDFs are really weird and exiftool will claim to successfully write metadata to them
-                   # and yet nothing will happen. I've found that if you pass them through pdftk first, they seem almost identical
-                   # but the mysterious unwritable behavior stops. So we convert any PDF by default.
-                   TMP="$(mktemp /tmp/XXXXX.pdf)"
-                   # pdftk by default erases all metadata, so we need to copy it all to the new PDF:
-                   # Stop if that fails: `exiftool` can silently destroy a page when editing a PDF with a broken xref table which has not been rebuilt.
-                   if ! { pdftk "$FILE" cat output "$TMP" && \
-                              exiftool -overwrite_original -TagsFromFile "$FILE" "$TMP" && \
-                              mv -- "$TMP" "$FILE"; }; then
-                       rm --force -- "$TMP"
-                       red "Could not rebuild PDF, so not editing it: $FILE" >&2
-                       return 1
-                   fi
-               fi;
-               echo "$FILE"
-               exiftool -m -overwrite_original "$FILE" "$@";
-               # getting very tired of these hyphen junk in my titles...
-               TITLE1="$(exiftool -s3 -Title -- "$FILE")"
-               TITLE2="$(echo "$TITLE1" | sed -e 's/‐/-/g' -e 's/^ \+//g' -e 's/ \+$//g' -e 's/\.$//' | tr '_' ':')" # WARNING: tr mangles Unicode, but sed doesn't
-               if [[ "$TITLE1" != "$TITLE2" ]]; then exiftool -overwrite_original -Title="$TITLE2" -- "$FILE"; fi
-
-           else emacsclient "$FILE";
-           fi;
-       else red "File does not exist? $FILE"
-       fi;
-     }
+# Edit PDF/JPG/PNG metadata with exiftool: `e 2000-baz.pdf -Title="Foobar"` or `e -Title="Foobar" 2000-baz.pdf`. PDFs are first decrypted & rebuilt with pdftk
+# (signed PDFs are refused); titles are tidied; other files open in emacsclient. See </static/build/edit_metadata.py>.
+e () { /usr/bin/python3 -I -B "$HOME/wiki/static/build/edit_metadata.py" "$@"; }
 alias ea="exiftool -All"
 alias exiftool="exiftool -overwrite_original"
 

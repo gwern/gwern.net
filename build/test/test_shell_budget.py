@@ -26,7 +26,6 @@ OVERSIZED_SCRIPTS = {
 OVERSIZED_FUNCTIONS = {
     "build/bash.sh:_gwern_search_grep": 42,
     "build/bash.sh:_gwern_search_rg": 41,
-    "build/bash.sh:e": 84,
     "build/sync.sh:convert_file": 60,
     "build/sync.sh:syntaxHighlight": 42,
 }
