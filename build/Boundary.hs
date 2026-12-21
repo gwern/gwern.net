@@ -90,8 +90,10 @@ unEscapeT = T.pack . unEscapeString . T.unpack
 
 -- * `Network.URI`: a URL is unpacked for its parser, & a component of the answer packed again
 
+-- (Non-ASCII text is escaped first: `Network.URI` predates IRIs & would reject 'https://en.wikipedia.org/wiki/Jürgen',
+-- the canonical spelling of such a URL (`Metadata.URLEscape`). So a component of the answer has it escaped.)
 parseURIReferenceT :: T.Text -> Maybe URI
-parseURIReferenceT = parseURIReference . T.unpack
+parseURIReferenceT = parseURIReference . escapedURIString
 
 uriPathT, uriFragmentT :: URI -> T.Text
 uriPathT     = T.pack . uriPath

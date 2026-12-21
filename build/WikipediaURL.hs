@@ -12,31 +12,36 @@ Kept free of the other site modules (but `Boundary`, which imports only librarie
 can use it. -}
 module WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL, canonicalWikipediaURLTestCases) where
 
-import qualified Data.Text as T (Text, any, breakOn, drop, elem, isInfixOf, length, null, replace, take, toUpper)
+import qualified Data.Text as T (Text, any, breakOn, drop, elem, isInfixOf, isSuffixOf, length, null, replace, stripPrefix, take, takeWhile, toUpper)
 import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
 
 import Boundary (unEscapeT)
+import Metadata.URLEscape (canonicalEscapes, isReadable)
 
 -- | Escape an article title (as written in an `!W` link, or decoded from a URL) for a Wikipedia URL: spaces become
 -- underscores; ASCII letters, digits, '-_.~', & ';@$!*(),/:' are literal (as in MediaWiki's own URLs, `wfUrlencode`), with '#'
--- (an `!W` link may name a section); everything else is percent-encoded as UTF-8.
+-- (an `!W` link may name a section); so is readable non-ASCII text ('Jürgen', not 'J%C3%BCrgen': the general rule of
+-- `Metadata.URLEscape`, which this spelling used to contradict); everything else is percent-encoded as UTF-8.
 escapeWikiArticleTitle :: T.Text -> T.Text
 escapeWikiArticleTitle ""    = error "WikipediaURL.escapeWikiArticleTitle: called with an empty string! This should never happen."
-escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `elem` (";@$!*(),/:#" :: String)) $
+escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `elem` (";@$!*(),/:#" :: String) || isReadable c) $
                                replaceAll [(" ", "_"), ("<span class=\"smallcaps\"", ""), ("</span>", "")] $
                                replaceAll [("‘", "\'"), ("’", "\'"), ("\x00A0", " "), ("\x200A", " "), ("\x2009", "")] title
   where replaceAll rules t = foldl (\acc (before, after) -> T.replace before after acc) t rules
 
 -- | A Wikipedia article URL in the `!W` spelling: the title decoded & re-escaped by `escapeWikiArticleTitle` (& on the
--- English Wikipedia, capitalized, as MediaWiki does). The '#fragment' is kept as it is. Anything else is returned unchanged,
--- as is a title which would not survive the round-trip (an escaped '#', or bytes which are not UTF-8).
+-- English Wikipedia, capitalized, as MediaWiki does). The '#fragment', any other URL on a Wikipedia host ('/w/index.php?title=…')
+-- & a title which would not survive the round-trip (an escaped '#', or bytes which are not UTF-8) get only the general
+-- spelling of their escapes (`canonicalEscapes`). Anything else is returned unchanged.
 -- Idempotent: `canonicalWikipediaURL . canonicalWikipediaURL == canonicalWikipediaURL`.
 canonicalWikipediaURL :: T.Text -> T.Text
 canonicalWikipediaURL url
-  | not (".wikipedia.org/wiki/" `T.isInfixOf` url) = url
-  | T.null title || T.any (`T.elem` "#\xFFFD") decoded || T.null decoded = url
-  | otherwise = prefix <> escapeWikiArticleTitle capitalized <> fragment
-  where (host, rest)      = T.breakOn "/wiki/" url
+  | not (".wikipedia.org/" `T.isInfixOf` url) = url
+  | not (".wikipedia.org/wiki/" `T.isInfixOf` url) = if onWikipedia then canonicalEscapes url else url
+  | T.null title || T.any (`T.elem` "#\xFFFD") decoded || T.null decoded = canonicalEscapes url
+  | otherwise = prefix <> escapeWikiArticleTitle capitalized <> canonicalEscapes fragment
+  where onWikipedia       = any (\scheme -> maybe False ((".wikipedia.org" `T.isSuffixOf`) . T.takeWhile (/= '/')) (T.stripPrefix scheme url)) ["https://", "http://"]
+        (host, rest)      = T.breakOn "/wiki/" url
         prefix            = host <> "/wiki/"
         (title, fragment) = T.breakOn "#" (T.drop (T.length ("/wiki/" :: T.Text)) rest)
         decoded           = unEscapeT title
@@ -47,9 +52,10 @@ canonicalWikipediaURLTestCases :: [(T.Text, T.Text)]
 canonicalWikipediaURLTestCases =
   [ ("https://en.wikipedia.org/wiki/Charles_Murray_%28political_scientist%29", "https://en.wikipedia.org/wiki/Charles_Murray_(political_scientist)")
   , ("https://en.wikipedia.org/wiki/Charles_Murray_(political_scientist)",     "https://en.wikipedia.org/wiki/Charles_Murray_(political_scientist)")
-  , ("https://en.wikipedia.org/wiki/Jürgen_Schmidhuber",                       "https://en.wikipedia.org/wiki/J%C3%BCrgen_Schmidhuber")
-  , ("https://en.wikipedia.org/wiki/J%c3%bcrgen_Schmidhuber",                  "https://en.wikipedia.org/wiki/J%C3%BCrgen_Schmidhuber")
-  , ("https://en.wikipedia.org/wiki/Man'y%C5%8Dsh%C5%AB",                      "https://en.wikipedia.org/wiki/Man%27y%C5%8Dsh%C5%AB")
+  , ("https://en.wikipedia.org/wiki/Jürgen_Schmidhuber",                       "https://en.wikipedia.org/wiki/Jürgen_Schmidhuber")
+  , ("https://en.wikipedia.org/wiki/J%c3%bcrgen_Schmidhuber",                  "https://en.wikipedia.org/wiki/Jürgen_Schmidhuber")
+  , ("https://en.wikipedia.org/wiki/J%C3%BCrgen_Schmidhuber",                  "https://en.wikipedia.org/wiki/Jürgen_Schmidhuber")
+  , ("https://en.wikipedia.org/wiki/Man'y%C5%8Dsh%C5%AB",                      "https://en.wikipedia.org/wiki/Man%27yōshū")
   , ("https://en.wikipedia.org/wiki/The_Illuminatus%21_Trilogy",               "https://en.wikipedia.org/wiki/The_Illuminatus!_Trilogy")
   , ("https://en.wikipedia.org/wiki/The_Illuminatus!_Trilogy",                 "https://en.wikipedia.org/wiki/The_Illuminatus!_Trilogy")
   , ("https://en.wikipedia.org/wiki/Star%2A%40%24%3Bx",                         "https://en.wikipedia.org/wiki/Star*@$;x")
@@ -62,7 +68,11 @@ canonicalWikipediaURLTestCases =
   , ("https://en.wikipedia.org/wiki/List_of_Latin_phrases_%28E%29#et_alii",    "https://en.wikipedia.org/wiki/List_of_Latin_phrases_(E)#et_alii")
   , ("https://en.wikipedia.org/wiki/Foo%23bar",                                "https://en.wikipedia.org/wiki/Foo%23bar") -- an escaped '#': left alone
   , ("https://en.wikipedia.org/wiki/iPhone",                                   "https://en.wikipedia.org/wiki/IPhone")
-  , ("https://de.wikipedia.org/wiki/stra%C3%9Fe",                              "https://de.wikipedia.org/wiki/stra%C3%9Fe")
+  , ("https://de.wikipedia.org/wiki/stra%C3%9Fe",                              "https://de.wikipedia.org/wiki/straße")
+  , ("https://en.wikipedia.org/wiki/Japanese_aesthetics#Y%C5%ABgen",           "https://en.wikipedia.org/wiki/Japanese_aesthetics#Yūgen")
+  , ("https://en.wikipedia.org/w/index.php?title=H%C4%81fu&oldid=689268209#List_of_notable_h%C4%81fus", "https://en.wikipedia.org/w/index.php?title=Hāfu&oldid=689268209#List_of_notable_hāfus")
+  , ("https://web.archive.org/web/2020/https://en.wikipedia.org/w/index.php?title=H%C4%81fu", "https://web.archive.org/web/2020/https://en.wikipedia.org/w/index.php?title=H%C4%81fu")
+  , ("https://web.archive.org/web/2020/https://en.wikipedia.org/wiki/J%C3%BCrgen_%28x%29", "https://web.archive.org/web/2020/https://en.wikipedia.org/wiki/Jürgen_(x)") -- an article URL nested in an archive URL is respelled too, as it always was
   , ("https://en.wikipedia.org/wiki/",                                         "https://en.wikipedia.org/wiki/")
   , ("https://en.wikipedia.org/w/index.php?title=Foo_%28bar%29&oldid=1",       "https://en.wikipedia.org/w/index.php?title=Foo_%28bar%29&oldid=1")
   , ("https://example.com/Foo_%28bar%29",                                      "https://example.com/Foo_%28bar%29")

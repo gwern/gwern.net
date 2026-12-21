@@ -29,7 +29,7 @@ testCases = setLike [
   , (Link nullAttr [Str "%3Cem%3Aaahh!!! Real Monsters%3C/em%3E"] ("!Wikipedia",""),
      Link ("", ["link-live"], []) [Str "%3Cem%3Aaahh!!! Real Monsters%3C/em%3E"] ("https://en.wikipedia.org/wiki/Aaahh!!!_Real_Monsters", ""))
   , (Link nullAttr [Str "Senryū"] ("!Wikipedia",""),
-    Link ("", ["link-live"], []) [Str "Senryū"] ("https://en.wikipedia.org/wiki/Senry%C5%AB", ""))
+    Link ("", ["link-live"], []) [Str "Senryū"] ("https://en.wikipedia.org/wiki/Senryū", ""))
   , (Link nullAttr [Str "D&D"] ("!Wikipedia","Dungeons & Dragons"),
     Link ("", ["link-live"], []) [Str "D&D"] ("https://en.wikipedia.org/wiki/Dungeons_%26_Dragons", ""))
   , (Link nullAttr [Str "Arm & Hammer"] ("!Wikipedia",""),
@@ -47,7 +47,7 @@ testCases = setLike [
 
   -- !W
   , (Link nullAttr [Str "Jure Robič"] ("!W",""),
-      Link ("", ["link-live"], []) [Str "Jure Robič"] ("https://en.wikipedia.org/wiki/Jure_Robi%C4%8D", ""))
+      Link ("", ["link-live"], []) [Str "Jure Robič"] ("https://en.wikipedia.org/wiki/Jure_Robič", ""))
   , (Link nullAttr [Str "Pondicherry"] ("!W",""),
     Link ("", ["link-live"], []) [Str "Pondicherry"] ("https://en.wikipedia.org/wiki/Pondicherry", ""))
   , (Link nullAttr [Str "Special:Pondicherry"] ("!W",""),
@@ -59,7 +59,7 @@ testCases = setLike [
 
    -- !W + duplicate classes
   , (Link ("", ["link-live"], []) [Str "Jure Robič"] ("!W",""),
-      Link ("", ["link-live"], []) [Str "Jure Robič"] ("https://en.wikipedia.org/wiki/Jure_Robi%C4%8D", ""))
+      Link ("", ["link-live"], []) [Str "Jure Robič"] ("https://en.wikipedia.org/wiki/Jure_Robič", ""))
 
   -- !W + title
   , (Link nullAttr [Str "foo"] ("!W","Pondicherry"),
@@ -178,7 +178,7 @@ testCases = setLike [
   , (Link nullAttr [Str "Special:Log/Marudubshinki"] ("!W",""),
      Link ("", ["content-transform-not", "link-live-not"], []) [Str "Special:Log/Marudubshinki"] ("https://en.wikipedia.org/wiki/Special:Log/Marudubshinki", ""))
   , (Link nullAttr [Str "Deletion log"] ("https://en.wikipedia.org/w/index.php?title=Special:Log&type=delete&user=&page=Gernot+Pfl%C3%BCger&year=&month=-1&tagfilter=",""),
-      Link ("", ["content-transform-not", "link-live-not"], []) [Str "Deletion log"] ("https://en.wikipedia.org/w/index.php?title=Special:Log&type=delete&user=&page=Gernot+Pfl%C3%BCger&year=&month=-1&tagfilter=", ""))
+      Link ("", ["content-transform-not", "link-live-not"], []) [Str "Deletion log"] ("https://en.wikipedia.org/w/index.php?title=Special:Log&type=delete&user=&page=Gernot+Pflüger&year=&month=-1&tagfilter=", ""))
 
     -- TODO: historical page versions should be queryable, but the WP popups code doesn't support that yet, so for now we must mark them non-popuable
   , (Link nullAttr [Str "GCTA"] ("https://en.wikipedia.org/w/index.php?title=Genome-wide_complex_trait_analysis&oldid=871165308", ""),
@@ -187,16 +187,16 @@ testCases = setLike [
   -- Unicode/escaping
   , (Link nullAttr [Str "2019 nicotine vaping moral panic"] ("!W","2019–2020 vaping lung illness outbreak"),
      Link ("", ["link-live"], []) [Str "2019 nicotine vaping moral panic"]
-      ("https://en.wikipedia.org/wiki/2019%E2%80%932020_vaping_lung_illness_outbreak", ""))
+      ("https://en.wikipedia.org/wiki/2019–2020_vaping_lung_illness_outbreak", ""))
   , (Link nullAttr [Str "foo"] ("!W","Pokémon Red and Blue"),
      Link ("", ["link-live"], []) [Str "foo"]
-      ("https://en.wikipedia.org/wiki/Pok%C3%A9mon_Red_and_Blue", ""))
+      ("https://en.wikipedia.org/wiki/Pokémon_Red_and_Blue", ""))
   , (Link nullAttr [Str "foo"] ("!W","Senryū"),
      Link ("", ["link-live"], []) [Str "foo"]
-      ("https://en.wikipedia.org/wiki/Senry%C5%AB", ""))
+      ("https://en.wikipedia.org/wiki/Senryū", ""))
   , (Link nullAttr [Str "foo"] ("!W","Blood–brain barrier"),
      Link ("", ["link-live"], []) [Str "foo"]
-      ("https://en.wikipedia.org/wiki/Blood%E2%80%93brain_barrier", ""))
+      ("https://en.wikipedia.org/wiki/Blood–brain_barrier", ""))
   ]
   where
     fireRedirect sourceFragment expectedFragment =
