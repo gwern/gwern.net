@@ -216,6 +216,11 @@ executable lintGTX
   import: exe-common
   main-is: lintGTX.hs
 
+executable essay-dates
+  import: exe-common
+  main-is: essay-dates.hs
+  other-modules: GTXRecords
+
 executable gtx-inspect
   import: exe-common
   main-is: gtx-inspect.hs
