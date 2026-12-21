@@ -31,6 +31,7 @@ import qualified GenerateSimilar as GS (EmbeddingInput(..), embeddingInput, prun
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
+import qualified GenerateSimilar.TagSuggestions as Tags
 import LinkBacklink (countSimilarLinks, getSimilarLink)
 import LinkMetadataTypes (Metadata)
 
@@ -47,6 +48,7 @@ main = quietStdout $ do
   testCounts
   testEmbeddingDimensions
   testReuse
+  testTagSuggestions
   testBinaryRecords
   testInvalidDistances
   testInvalidNeighbors
@@ -776,3 +778,30 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   names <- listDirectory directory
   check "retained fragments for deleted targets" (null names)
   build False []
+
+testTagSuggestions :: IO ()
+testTagSuggestions = do
+  let row p doc x tags doi =
+        ((p,(p,T.empty,T.empty,T.empty,[(T.pack "doi",doi) | not (T.null doi)],map T.pack tags,T.empty)),
+         (p,0,T.pack doc,toyModel,[1,x]))
+      rows = [row (T.pack p) doc x tags (T.pack doi) | (p,doc,x,tags,doi) <-
+        [("/q","plain",0,[],"10.1000/Q"),("/empty","",0,[],""),
+         ("/old","Title. Keywords: cs.",0,[],""),("/bad","title\nKEYWORDS: tag",0,[],""),
+         ("/a","first",0.1,["cs","cs","math"],"10.1000/a"),
+         ("/b","other",0.2,["cs"],""),("/c","first",0.3,["dup"],""),
+         ("/mirror","mirror",0.05,["dup"],"10.1000/A"),("/sibling","q mirror",0.02,["skip"],"10.1000/q"),
+         ("/same","plain",0.01,["skip"],"")]]
+      es = map snd rows
+      md = M.fromList (map fst rows)
+      legacy = DB.encode [(T.unpack p,age,T.unpack doc,T.unpack m,xs) | (p,age,doc,m,xs) <- es]
+      checkPool input = do
+        let pool = Tags.preparePool md input
+        check "query labels or no saved input" (M.keys (Tags.queries pool) == [T.pack "/q"])
+        let q = Tags.queries pool M.! T.pack "/q"
+        check "duplicate or mirror votes" $
+          [(T.unpack tag,map (T.unpack . fst) hits) | Tags.Evidence tag hits <- Tags.suggest pool q] ==
+          [("cs",["/a","/b"]),("math",["/a"])]
+  checkPool (es ++ reverse es)
+  either fail checkPool (GS.decodeEmbeddings legacy)
+  let empty = Tags.preparePool md (take 1 es)
+  check "no supported tags" (null $ Tags.suggest empty (Tags.queries empty M.! T.pack "/q"))

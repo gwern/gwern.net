@@ -120,6 +120,7 @@ library
       GenerateSimilar
       GenerateSimilar.Limits
       GenerateSimilar.Rankings
+      GenerateSimilar.TagSuggestions
       Image
       Image.Dimensions
       Inflation
@@ -231,6 +232,11 @@ executable gtx-diff
   import: exe-common
   main-is: gtx-diff.hs
   other-modules: GTXRecords
+
+executable suggest-tags
+  import: exe-common
+  main-is: suggest-tags.hs
+  ghc-options: -threaded -rtsopts
 
 executable guessTag
   import: exe-common
