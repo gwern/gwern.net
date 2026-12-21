@@ -10,6 +10,7 @@ import qualified Metadata.Calendar as Calendar (PartialDate, dateYear, optionalD
 import qualified Metadata.Misc as Misc (Misc, fromPairs)
 import Percentile (Percentile)
 import Data.Maybe (fromMaybe)
+import Config.FileExtension (fileExtensions, htmlSubstituteExtensions)
 import Utils (isLocal, anyInfixT, pathExtension)
 
 type ArchiveMetadataItem = Either
@@ -92,14 +93,20 @@ markdownRoute = map replaceSpace . filter (\c -> c /= ',' && c /= '\'') . dropEx
 isPagePath :: T.Text -> Bool
 -- The extension is that of the path alone: a '#fragment' or '?query' is not part of the file name, so '/gpt-3#section-1.5'
 -- is the essay '/gpt-3'. A network-path reference ('//host/…') is neither a page nor a file of this site, & is not allowed.
+-- Nor is an extension outside `Config.FileExtension.fileExtensions`: it is a typo, a stray dot in an essay's name, or a
+-- new kind of file which has to be added there, and guessing which would file the path under the wrong kind.
 isPagePath f
   | "//" `T.isPrefixOf` f' = error ("LinkMetadataTypes.isPagePath: network-path reference ('//host/…') used as a link: " ++ show f)
-  | otherwise = "/" `T.isPrefixOf` f' && not ("/static/" `T.isPrefixOf` f') && T.null (pathExtension path)
+  | not ("/" `T.isPrefixOf` f') || "/static/" `T.isPrefixOf` f' = False
+  | T.null ext = True
+  | ext `elem` fileExtensions = False
+  | otherwise = error ("LinkMetadataTypes.isPagePath: local path with an unknown file extension " ++ show ext ++ " (if it is a real file type, add it to Config.FileExtension): " ++ show f)
   where f'   = fromMaybe f (T.stripPrefix "https://gwern.net" f)
         path = T.takeWhile (\c -> c /= '#' && c /= '?') f'
+        ext  = pathExtension path
 
 -- Does this local file have a perfect HTML substitute usable for in-browser viewing, especially file-transclusion?
 -- This is to be distinguished from syntax-highlighted versions of files.
 -- If True, then `$FILE.html` must exist and be of high-quality for the reader, and an acceptable replacement for the original.
 hasHTMLSubstitute :: Path -> Bool
-hasHTMLSubstitute f = isLocal f && anyInfixT f [".csv", ".doc", ".docx", ".ods", ".xls", ".xlsx"] -- converted by LibreOffice to HTML, see `/static/build/sync.sh`
+hasHTMLSubstitute f = isLocal f && anyInfixT f htmlSubstituteExtensions -- converted by LibreOffice to HTML, see `/static/build/sync.sh`

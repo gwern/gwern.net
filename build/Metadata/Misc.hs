@@ -14,6 +14,7 @@ import qualified Data.Text as T
 import Text.Read (readEither)
 
 import qualified Config.Metadata.Misc as C
+import Config.FileExtension (imageURLExtensions)
 import Metadata.Calendar (PartialDate, parseDate, renderDate)
 import Metadata.HTMLStructure (balancedHTMLFragment, invalidURL, invalidURLAttributes)
 import Metadata.ID (isValidID)
@@ -113,7 +114,7 @@ validThumbnail path =
       file = T.takeWhile (/= '#') path
   in not (invalidURL path) && not (T.any (== '?') path)
      && local file && local (unEscapeT file)
-     && any (`T.isSuffixOf` T.toLower file) [".bmp",".gif",".ico",".jpg",".jpeg",".png",".svg",".webp",".avif",".xcf"]
+     && any (`T.isSuffixOf` T.toLower file) (imageURLExtensions :: [T.Text])
 
 type Parser = T.Text -> Maybe Entry
 

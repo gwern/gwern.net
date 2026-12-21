@@ -32,7 +32,7 @@ import Text.Pandoc (Inline(Image, Link))
 import Image.Dimensions (Dimensions, mkDimensions, pixelHeight, pixelWidth)
 import LinkMetadataTypes (Metadata, checkedMetadataFields, itemKVs)
 import qualified Metadata.Misc as Misc (invertValue)
-import Data.String (IsString)
+import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtensions)
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
 import Boundary (fileT, percentDecode)
 
@@ -42,11 +42,6 @@ isImageFilename :: FilePath -> Bool
 isImageFilename "" = error "Image.isImageFilename: passed empty string as filepath!"
 isImageFilename i  = not ("http" `isPrefixOf` i) && -- we need to avoid doppelganger URLs like Wikimedia Commons where a '.jpg' or '.png' suffix is the HTML page *for* a file, but we also don't want to do IO to check arbitrary paths like 'doc/foo.jpg' for validity, so we just ignore anything starting with 'http' as that would have to be a hotlink and we avoid those to begin with
                      anySuffix (takeWhile (/='#') i) imageExtensions
-
--- (1 list each for the `FilePath` & `Text` tests)
-imageExtensions, videoExtensions :: IsString a => [a]
-imageExtensions = [".bmp", ".gif", ".ico", ".jpg", ".png", ".svg", ".xcf"]
-videoExtensions = [".mp4", ".webm", ".avi"] -- we support only 2 types of video on Gwern.net at present
 
 -- Resolve a raw thumbnail URL's filename without changing its metadata key or
 -- rendered URL. Strip the fragment before decoding: %23 can be a literal file
@@ -100,7 +95,7 @@ imageInversionClassesForPaths md paths classes
 -- (Only the last 5 characters before any query/fragment can matter: the longest extension is 5 long.)
 isImageInversionURL :: T.Text -> Bool
 isImageInversionURL path = let ending = T.map toLower $ T.takeEnd 5 $ T.takeWhile (\c -> c /= '?' && c /= '#') path
-                           in any (`T.isSuffixOf` ending) [".avif", ".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".webp", ".xcf"]
+                           in any (`T.isSuffixOf` ending) (imageURLExtensions :: [T.Text])
 
 -- Prefer an exact metadata key (including a deliberately specific fragment),
 -- then the canonical image URL. Local query strings and fragments identify the

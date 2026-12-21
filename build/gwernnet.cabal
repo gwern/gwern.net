@@ -89,6 +89,7 @@ library
       Blog
       Boundary
       Columns
+      Config.FileExtension
       Config.GenerateSimilar
       Config.Inflation
       Config.Interwiki

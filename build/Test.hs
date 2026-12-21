@@ -11,7 +11,7 @@ import Data.Either (lefts)
 import Data.List (isInfixOf, isPrefixOf, partition)
 import qualified Data.Map.Strict as M (keys, elems, lookup, toList)
 import qualified Data.Set as S (toList)
-import Data.Char (isAlpha, isAsciiLower, isDigit, isLower)
+import Data.Char (isAlpha, isAlphaNum, isAsciiLower, isDigit, isLower)
 import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, length, tail, toLower, Text, replace, replicate, takeWhile)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
@@ -55,7 +55,8 @@ import TestIdentUniquefy (testIdentUniquefy)
 import qualified Config.GenerateSimilar (blackListURLs, maxDistance, maxEmbedAtOnce, maxTitlesForTagGuessing, maximumLength, minTagAuto, rankingLimits)
 import qualified Config.Interwiki (testCases, quoteOverrides, redirectDB)
 import qualified Config.LinkArchive (whiteListMatchesFixed, localizeLinktestCases)
-import qualified Config.LinkIcon (prioritizeLinkIconBlackList, linkIconTestUnitsText)
+import qualified Config.LinkIcon (prioritizeLinkIconBlackList, linkIconTestUnitsText, linkIconRules)
+import qualified Config.FileExtension as FE (fileExtensions)
 import qualified Config.LinkLive (goodDomainsSub, goodDomainsSimple, badDomainsSub, badDomainsSimple)
 import qualified Config.LinkLiveTestcases (goodLinks, badLinks)
 import qualified Config.LinkSuggester (badAnchorStrings, whiteList)
@@ -74,7 +75,7 @@ import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.AuthorLink (authorLink, authorWpLinkDB, authorWpMismatches)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions, titleSkipTestCases)
-import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting)
+import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting, isPagePath)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
 
 import Utext (rawMarkdown2Utext, rawMarkdown2UtextStyled)
@@ -314,6 +315,13 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
               , length $ isUniqueList Config.LinkMetadata.annotationClasses
               , length $ ensure "documentPreviewableExtensions" "leading dot" (T.isPrefixOf ".") Config.LinkMetadata.documentPreviewableExtensions
               , length $ ensure "codePreviewableExtensions" "leading dot" (T.isPrefixOf ".") Config.LinkMetadata.codePreviewableExtensions
+              -- the extension whitelist (#26): well-formed, without repeats, a superset of every list about a kind of local file, & each with a link-icon
+              -- (so that a file type cannot be whitelisted and then abort the site build in `Config.LinkIcon`):
+              , length $ isUniqueList (FE.fileExtensions :: [T.Text])
+              , length $ ensure "Config.FileExtension.fileExtensions" "'.' then letters/digits" (\e -> "." `T.isPrefixOf` e && T.length e > 1 && T.all isAlphaNum (T.drop 1 e)) FE.fileExtensions
+              , length $ ensure "Config.LinkMetadata.*Extensions" "in Config.FileExtension.fileExtensions" (`elem` (FE.fileExtensions :: [T.Text]))
+                           (Config.LinkMetadata.documentPreviewableExtensions ++ Config.LinkMetadata.codePreviewableExtensions ++ Config.LinkMetadata.fileViewableExtensions)
+              , length $ ensure "Config.FileExtension.fileExtensions" "has a link-icon rule" (\e -> Config.LinkIcon.linkIconRules ("/doc/test" <> e) /= ("","","")) FE.fileExtensions
               ] ++
               [sum $ map length [ ensure "goodDomainsSimple" "isDomain" isDomain Config.LinkLive.goodDomainsSimple
                                 , ensure "goodDomainsSub"    "isDomain" isDomain Config.LinkLive.goodDomainsSub
@@ -539,6 +547,9 @@ testAll = do Config.Misc.cd
                , do
                    printGreen "Reading in metadata databases…"
                    md <- readLinkMetadata
+                   -- every local key is an essay or a file of a whitelisted type: `isPagePath` aborts on any other extension
+                   let localKeys = filter ("/" `T.isPrefixOf`) (M.keys md)
+                   when (not (null localKeys) && not (any isPagePath localKeys)) $ printRed "No local metadata key is an essay?"
                    am <- readArchiveMetadataAndCheck
                    concurrently_
                       (do

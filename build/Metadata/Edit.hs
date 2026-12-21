@@ -12,6 +12,7 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Char8 as C
 import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
 import Data.Containers.ListUtils (nubOrd)
+import Config.FileExtension (imageURLExtensions)
 import Data.List (intersperse)
 import qualified Data.Map.Strict as M
 import Data.Foldable (toList)
@@ -159,7 +160,7 @@ canonicalizeURL root raw = do
                 | otherwise -> host
       path = T.takeWhile (\c -> c /= '?' && c /= '#') relative
       image = map toLower (takeExtension (T.unpack path)) `elem` -- OK: `System.FilePath`'s notion of an extension
-                [".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".avif", ".bmp", ".ico", ".tif", ".tiff" :: String]
+                (imageURLExtensions :: [String])
       -- A network-path reference ('//host/…') is not a site path: `validateURL` below rejects it
       -- (#26). An external image keeps its query, which can identify a different image.
       canonical | image && "/" `T.isPrefixOf` relative && not ("//" `T.isPrefixOf` relative) = path

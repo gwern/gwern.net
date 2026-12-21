@@ -561,10 +561,10 @@ linkIconRulesSVG u
 -- Match the parsed extension because short extensions occur elsewhere in URLs.
 linkIconRulesFiletypes "" = error "Config.LinkIcon.linkIconRulesFiletypes: passed empty string as the URL; this should never happen!"
 linkIconRulesFiletypes u
- | iE ["tar", "zip", "xz", "img", "bin", "pkl", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3"] = ("archive", "svg", "")
+ | iE ["tar", "zip", "xz", "img", "bin", "pkl", "npz", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3", "dat"] = ("archive", "svg", "")
  | iE ["maff"] = ("archive", "svg", "#e66000") -- Mozilla Archive File Format; color: Firefox orange
  | iE ["opml", "txt", "xml", "json", "jsonl", "md", "gtx", "srt", "ass", "yaml"] || u'' u "pastebin.com" = ("txt", "svg", "")
- | iE ["conf", "sh", "patch", "diff"] = ("code", "svg", "")
+ | iE ["conf", "config", "sh", "patch", "diff", "java", "wasm", "tmpl", "htm", "html5"] = ("code", "svg", "")
  | iE ["r", "R"] = ("code", "svg", redR)
  | iE ["py"] = ("code", "svg", "#2f6592") -- color: green, based on official Python language logo (which has yellow too but that's much less associated with pythons)
  | iE ["js"] = ("code", "svg", "#f6da19") -- color: yellow; the unofficial 2011 logo canonized by Ecmascript
@@ -573,17 +573,17 @@ linkIconRulesFiletypes u
  | iE ["doc", "docx", "odt"] = ("word-doc", "svg", "#277dd4") -- Microsoft Office Word doc; color: green (<https://en.m.wikipedia.org/wiki/File:Microsoft_Office_Word_(2019%E2%80%93present).svg>)
  | iE ["xls", "xlsx"] = ("spreadsheet", "svg", "#1ba566") -- Microsoft Excel spreadsheet file format; color: green (picked middle green from <https://commons.wikimedia.org/wiki/File:Microsoft_Office_Excel_(2019%E2%80%93present).svg>)
  | iE ["ods"] = ("spreadsheet", "svg", "#0586ce") -- Apache OpenOffice ODS spreadsheet file format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Apache_OpenOffice_logo_and_wordmark_(2014).svg>)
- | iE ["csv"] = ("csv", "svg", "")
+ | iE ["csv", "tsv"] = ("csv", "svg", "")
  | u'' u "imgur.com" || u'' u "i.imgur.com"                = ("image", "svg", "#1bb76e") -- color: green
- | iE ["gif", "bmp", "ico", "jpg", "jpeg", "png", "xcf"] = ("image", "svg", "")
+ | iE ["gif", "bmp", "ico", "jpg", "jpeg", "png", "xcf", "avif", "webp", "tif", "tiff"] = ("image", "svg", "")
  | iE ["svg"] = ("image", "svg", "#ffb338") -- color: yellow (<https://en.wikipedia.org/wiki/File:SVG_Logo.svg>)
  | iE ["psd"] = ("image", "svg", "#01c3f6") -- Adobe Photoshop logo; color: green
- | iE ["mp3", "flac", "ogg"] = ("audio", "svg", "") -- MP3 logo has no color, surprisingly
- | iE ["mp4", "avi"] = ("file-video", "svg", "")
+ | iE ["mp3", "flac", "ogg", "m4a", "wav", "opus"] = ("audio", "svg", "") -- MP3 logo has no color, surprisingly
+ | iE ["mp4", "avi", "mov", "m4v"] = ("file-video", "svg", "")
  | iE ["webm"] = ("file-video", "svg", "#acd147") -- WebM; color: green (picked most average-looking green from <https://en.wikipedia.org/wiki/File:WebM_logo.svg>)
  | iE ["mkv"] = ("file-video", "svg", "#0067ad") -- Matroska video format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Matroska_Logo.svg>); NOTE: a '.m4v' == '.mp4' but worse, so we don't support it; just rename 'm4v' → 'mp4'
  | iE ["swf"] = ("file-video", "svg", "#490202") -- color: red-purple (<https://en.wikipedia.org/wiki/File:Flash_Player_34_SWF_icon.png>)
- | iE ["ebt", "mdb", "mht", "ttf"] = ("misc", "svg", "")
+ | iE ["ebt", "mdb", "mht", "ttf", "otf", "woff", "woff2", "eot"] = ("misc", "svg", "")
  | iE ["mht"] = ("misc", "svg", "") -- TODO: Microsoft
  | iE ["epub"] = ("EPUB", "text,quad,sans", "#87ba11") -- color: neon green <https://commons.wikimedia.org/wiki/File:Epub_logo.svg>
  | iE ["el"] = ("emacs", "svg", "#c04c39") -- Elisp/Emacs Lisp

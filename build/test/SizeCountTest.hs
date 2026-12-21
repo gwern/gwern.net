@@ -21,6 +21,7 @@ import Text.Pandoc.Shared (stringify)
 import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import Boundary (sitePathToFile, unEscapeT)
+import Config.FileExtension (fileExtensions)
 import Control.Exception (ErrorCall, evaluate, try)
 import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, getBackLinkCheck, countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, localSizeFile, titleHasTeX)
@@ -100,7 +101,10 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "a dotted section anchor shares its essay's backlinks" (fragmentFiles Backlink "/gpt-3") (fragmentFiles Backlink "/gpt-3#section-1.5")
   check "an archive belongs to its exact host" (isHostOrArchive "example.com" "/doc/www/example.com/abc.html" && isHostOrArchive "example.com" "https://example.com/x"
                                                  && not (isHostOrArchive "example.com" "/doc/www/example.community/abc.html"))
-  forM_ [("isPagePath", evaluate (isPagePath "//example.org/post")), ("isLocal", evaluate (isLocal "//example.org/post"))
+  forM_ (fileExtensions :: [T.Text]) $ \e -> check ("whitelisted extension is a file: " <> T.unpack e) (not (isPagePath ("/doc/test" <> e <> "#a.b")))
+  check "an unknown extension under /static/ is not judged" (not (isPagePath "/static/build/foo.unknown"))
+  forM_ [("isPagePath, unknown extension", evaluate (isPagePath "/doc/ai/2020-foo.pfd")), ("isPagePath, dotted essay name", evaluate (isPagePath "/gpt-3.5")),
+         ("isPagePath", evaluate (isPagePath "//example.org/post")), ("isLocal", evaluate (isLocal "//example.org/post"))
         , ("sitePathToFile", evaluate (null (sitePathToFile "//example.org/a.png"))), ("sitePathToFile, URL", evaluate (null (sitePathToFile "https://example.org/a.png")))] $ \(name, action) -> do
     result <- try action
     check ("network-path reference or URL is fatal: " <> name) (either (\e -> seq (e :: ErrorCall) True) (const False) result)

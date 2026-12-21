@@ -30,11 +30,13 @@ import Metadata.Date (isDate)
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta)
 import Utils (errorT, tshow, outputText, printGreen, anySuffixT, trim)
 import qualified Config.Misc as C (cd, tomorrowDayStringUnsafe)
+import qualified Config.FileExtension as FE (mediaExtensions)
 import Boundary (doesFileExistT)
 
--- The audio/video containers we can read tags from. (A superset of `Image.videoExtensions`, which lists only the formats which can be *displayed*.)
+-- The audio/video containers we can read tags from: `Config.FileExtension.mediaExtensions` (a superset of its
+-- `videoExtensions`, which lists only the formats which can be *displayed*).
 mediaExtensions :: [T.Text]
-mediaExtensions = [".mp4", ".webm", ".avi", ".mkv", ".mov", ".m4v", ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus"]
+mediaExtensions = FE.mediaExtensions
 
 isMediaPath :: Path -> Bool
 isMediaPath p = "/" `T.isPrefixOf` p && anySuffixT (T.toLower $ T.takeWhile (/='#') p) mediaExtensions

@@ -113,19 +113,24 @@ class BacklinksTest(unittest.TestCase):
 
     def test_markdown_caller_uses_published_page_route(self):
         name = "Alice's Day, Two.md"
-        dotted = self.root / 'paper.v2.md'
-        dotted.write_text('No links.')
-        (self.root / name).write_text('[a](/target){#custom} [paper](/paper.v2)')
+        second = self.root / 'paper-v2.md'
+        second.write_text('No links.')
+        (self.root / name).write_text('[a](/target){#custom} [paper](/paper-v2)')
         def check_diagnostics(output):
             self.assertNotIn('local file does not exist: Alices-Day-Two', output)
-            self.assertNotIn('local file does not exist: paper.v2', output)
+            self.assertNotIn('local file does not exist: paper-v2', output)
             self.assertIn('local file does not exist: target.md', output)
-        check_diagnostics(self.run_build([name, dotted.name], full=True))
+        check_diagnostics(self.run_build([name, second.name], full=True))
         check_diagnostics(self.run_build())
-        dotted.unlink()
-        self.assertIn('local file does not exist: paper.v2', self.run_build([dotted.name]))
+        second.unlink()
+        self.assertIn('local file does not exist: paper-v2', self.run_build([second.name]))
         self.assertEqual(self.callers()['/target'], {'/target': ['/Alices-Day-Two#custom']})
         self.assertIn('href="/Alices-Day-Two#custom"', self.html('/target').read_text())
+
+    def test_dotted_essay_name_is_rejected(self):
+        # An essay's name has no dot: an extension outside Config.FileExtension is an error, not a guess between essay & file.
+        (self.root / 'a.md').write_text('[paper](/paper.v2)')
+        self.assertIn('unknown file extension', self.run_build(['a.md'], success=False))
 
     def test_external_markdown_and_nested_site_urls(self):
         targets = ['https://example.org/README.md',
