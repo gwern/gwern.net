@@ -6,7 +6,7 @@
 --
 -- The metadata stay `Text` through their transformations; the result is a `String` because that is what a Hakyll
 -- field holds, and every result is HTML-escaped because every template use is an HTML text/attribute context.
-module PageMetadata (PageFlags(..), parsePageFlags, parseFlag, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, unicodeHTMLMetadata, importanceValid) where
+module PageMetadata (PageMode(..), PageFlags(..), parsePageFlags, parseFlag, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, unicodeHTMLMetadata, importanceValid) where
 
 import Data.Aeson (Value(..))
 import qualified Data.Aeson.KeyMap as KM
@@ -44,7 +44,8 @@ unicodeHTMLMetadata = preserveHTMLMetadata rawMarkdown2Utext
 
 -- Hakyll renders a defined string, even "false", as a successful conditional.
 -- Decode the native values first, also accepting quoted historical spellings.
-data PageFlags = PageFlags { pageIndex, pageError404, pagePlaceholder, pageBacklink :: Bool }
+data PageMode = OrdinaryPage | IndexPage deriving (Eq, Show)
+data PageFlags = PageFlags { pageMode :: PageMode, pageError404, pagePlaceholder, pageBacklink :: Bool }
   deriving (Eq, Show)
 
 parseFlag :: T.Text -> Maybe Bool
@@ -54,9 +55,10 @@ parseFlag t = case Text.toCaseFold t of
   _       -> Nothing
 
 parsePageFlags :: Hakyll.Metadata -> Either String PageFlags
-parsePageFlags fields = PageFlags <$> flag "index" False <*> flag "error404" False
+parsePageFlags fields = PageFlags <$> (mode <$> flag "index" False) <*> flag "error404" False
                                   <*> flag "placeholder" False <*> flag "backlink" True
   where
+    mode value = if value then IndexPage else OrdinaryPage
     flag key fallback = case KM.lookup key fields of
       Nothing -> Right fallback
       Just (Bool value) -> Right value

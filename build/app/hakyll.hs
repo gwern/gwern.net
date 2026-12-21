@@ -24,7 +24,7 @@ import System.Environment (getArgs, withArgs, lookupEnv)
 import System.Exit (ExitCode(ExitSuccess), exitSuccess, exitWith)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Error (catchIOError)
-import Hakyll (getUnderlying, unsafeCompiler, defaultConfiguration, copyFileCompiler, toFilePath, (.&&.), (.||.), complement, fromGlob, getMetadataField, customRoute, idRoute, compile, match, preprocess, route, version, hakyllWithExitCode, defaultHakyllReaderOptions, pandocCompilerWithTransformM, loadAndApplyTemplate, templateCompiler, Compiler, Configuration(destinationDirectory, ignoreFile), Item, MonadMetadata(getMetadata))
+import Hakyll (getUnderlying, unsafeCompiler, defaultConfiguration, copyFileCompiler, toFilePath, (.&&.), (.||.), complement, fromGlob, customRoute, idRoute, compile, match, preprocess, route, version, hakyllWithExitCode, defaultHakyllReaderOptions, pandocCompilerWithTransformM, loadAndApplyTemplate, templateCompiler, Compiler, Configuration(destinationDirectory, ignoreFile), Item, MonadMetadata(getMetadata))
 import Hakyll.Core.Compiler (makeItem)
 import Hakyll.Core.Compiler.Internal (compilerProvider, compilerAsk)
 import Hakyll.Core.Configuration (shouldIgnoreFile)
@@ -41,6 +41,7 @@ import LinkArchive (readArchiveMetadataAndCheck)
 import LinkID (writeOutID2URLdb)
 import LinkMetadata (annotationSizeDB, readLinkMetadataWithAuthors, writeAnnotationFragments)
 import LinkMetadataTypes (SizeDB, markdownRoute)
+import PageMetadata (pageMode)
 import Page (postCtx, pandocTransform, validatePageMetadata, imgUrls, woptions)
 import Test (testAll)
 import Count (chunksOfCount, positiveSetting)
@@ -105,11 +106,9 @@ main =
                    compile $ do
                               ident <- getUnderlying
                               hakyllMeta <- getMetadata ident
-                              indexpM <- getMetadataField ident "index"
-                              let indexp = fromMaybe "" indexpM
                               flags <- unsafeCompiler $ validatePageMetadata hakyllMeta (toFilePath ident)
-                              pandocCompilerWithTransformM readerOptions woptions (unsafeCompiler . pandocTransform meta am indexp)
-                                >>= loadAndApplyTemplate "static/template/default.html" (postCtx authors meta am flags indexp timestamp)
+                              pandocCompilerWithTransformM readerOptions woptions (unsafeCompiler . pandocTransform meta am (pageMode flags))
+                                >>= loadAndApplyTemplate "static/template/default.html" (postCtx authors meta am flags timestamp)
                                 >>= imgUrls meta
 
                let static        = route idRoute >> compile copyFileCompiler

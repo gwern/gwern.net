@@ -8,7 +8,7 @@ module Page where
 import Control.Monad (void, when, unless, (<=<))
 import Data.Char (toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
-import qualified Data.Map.Strict as M (lookup)
+import qualified Data.Map.Strict as M (lookup, notMember)
 import Data.Maybe (isJust, isNothing, fromMaybe)
 import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip, Text, words)
 import Network.HTTP (urlEncode)
@@ -27,13 +27,14 @@ import Inflation (nominalToRealInflationAdjuster)
 import Interwiki (convertInterwikiLinks)
 import LinkArchive (ArchiveMetadata, localizeLink)
 import LinkBacklink (Fragment, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck)
-import LinkMetadata (addPageLinkWalk, createAnnotations, hasAnnotationPageWith, addCanPrefetch)
+import Query (AnnotationLink(annotationTarget), extractAnnotationLinks)
+import LinkMetadata (addPageLinkWalk, createAnnotationLinks, hasAnnotationPageWith, addCanPrefetch)
 import LinkMetadataTypes (Metadata)
 import qualified Metadata.Author as Author (AuthorDB, authorsCanonicalize, authorsLinkify, cleanAuthors)
 import Metadata.Date (dateRangeDuration, isDatePossibleGwernnet)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
-import PageMetadata (PageFlags(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
+import PageMetadata (PageFlags(..), PageMode(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
 import Utils (tshow, plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
 
 
@@ -85,12 +86,12 @@ authorEscapedField :: Author.AuthorDB -> String -> Context String
 authorEscapedField db d = field d $ \item ->
  unicodeEscaped <$> lookupAuthorCanonical db item
 
-authorHTMLField :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> String -> String -> Context String
-authorHTMLField db md am indexp d = textField d $ \item -> do
+authorHTMLField :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> PageMode -> String -> Context String
+authorHTMLField db md am mode d = textField d $ \item -> do
  author <- lookupAuthorCanonical db item
  unsafeCompiler $ do
   let authorPandoc = Pandoc nullMeta [Plain $ Author.authorsLinkify author]
-  authorPandoc' <- pandocTransform md am indexp authorPandoc
+  authorPandoc' <- pandocTransform md am mode authorPandoc
   case runPure $ writeHtml5String safeHtmlWriterOptions authorPandoc' of
    Left e -> error ("Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
    Right html -> return $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.strip html
@@ -99,18 +100,18 @@ authorHTMLField db md am indexp d = textField d $ \item -> do
 -- placed before defaultContext would fall through to the raw metadata string.
 pageContext :: PageFlags -> Context String
 pageContext flags = Context $ \key -> unContext (case key of
-    "index"       -> boolField key (const $ pageIndex flags)
+    "index"       -> boolField key (const $ pageMode flags == IndexPage)
     "error404"    -> boolField key (const $ pageError404 flags)
     "placeholder" -> boolField key (const $ pagePlaceholder flags)
     _             -> defaultContext) key
 
-postCtx :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> PageFlags -> String -> String -> Context String
-postCtx db md am flags indexp rts =
+postCtx :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> PageFlags -> String -> Context String
+postCtx db md am flags rts =
     fieldsTagPlain md <>
     fieldsTagHTML  md <>
     authorPlainField db "author" <>
     authorEscapedField db "author-escaped" <>
-    authorHTMLField db md am indexp "author-HTML" <>
+    authorHTMLField db md am (pageMode flags) "author-HTML" <>
     titlePlainField "title-plain" <>
     thumbnailTextField "thumbnail-text-escaped" <>
     escapedMetadataField "thumbnail" "thumbnail-escaped" <>
@@ -311,32 +312,38 @@ descField escape d d' = field d' $ \item -> do
                                Right finalDesc -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] finalDesc -- OK: Hakyll field value
                       where desc = T.pack descString -- OK: Hakyll metadata fields are `String`
 
-pandocTransform :: Metadata -> ArchiveMetadata -> String -> Pandoc -> IO Pandoc
-pandocTransform md adb indexp' p =
-                           -- tag-directories/link-bibliographies special-case: we don't need to run all the heavyweight passes, so we check to see if we are processing a document with 'index: True' set in the YAML metadata, and if we are, we slip several of the rewrite transformations:
+pandocTransform :: Metadata -> ArchiveMetadata -> PageMode -> Pandoc -> IO Pandoc
+pandocTransform md = pandocTransformWith (createAnnotationLinks md) md
+
+-- Skip known entries on generated indexes. New links (including those on
+-- handwritten indexes) still need the normal probe and tooltip handling.
+pandocTransformWith :: ([AnnotationLink] -> IO ()) -> Metadata -> ArchiveMetadata -> PageMode -> Pandoc -> IO Pandoc
+pandocTransformWith create md adb mode p =
   do
      let duplicateHeaders = duplicateTopHeaders p in
        unless (null duplicateHeaders) $
        error "Warning: Duplicate top-level headers found: " >> print duplicateHeaders
-     let indexp = indexp' == "True"
+     let indexp = mode == IndexPage
      let pw
            = if indexp then convertInterwikiLinks p else
                walk footnoteAnchorChecker $ convertInterwikiLinks p
-     unless indexp $ createAnnotations md pw
-     pandocTransformTail md adb indexp pw
+     let links = extractAnnotationLinks pw
+     create $ if indexp then filter ((`M.notMember` md) . annotationTarget) links else links
+     pandocTransformTail md adb pw
 
 -- | The second half of `pandocTransform`, after the annotations have been created: annotate & localize links, clean up headers,
 -- and set image dimensions. Separate so that it can be tested on a small `Metadata` without creating annotations
 -- (test/FallbackLinkIDPipelineTest.hs).
-pandocTransformTail :: Metadata -> ArchiveMetadata -> Bool -> Pandoc -> IO Pandoc
-pandocTransformTail md adb indexp pw = do
+pandocTransformTail :: Metadata -> ArchiveMetadata -> Pandoc -> IO Pandoc
+pandocTransformTail md adb pw = do
      let pb = addPageLinkWalk pw  -- we walk local link twice: we need to run it before 'hasAnnotation' so essays don't get overridden, and then we need to add it later after all of the archives have been rewritten, as they will then be local links
      -- Allocate fallback occurrences after heading cleanup removes its discarded
      -- links, so the first surviving occurrence keeps the established base ID.
      pbth <- hasAnnotationPageWith md (\annotated -> do
                pbt <- fmap typographyTransformTemporary $ walkM (localizeLink adb) annotated
                return $ wrapInParagraphs $ addPageLinkWalk $ walk headerSelflinkAndSanitize pbt)
-             $ if indexp then pb else walk (map nominalToRealInflationAdjuster) pb
+             -- Inflation pseudo-links must be resolved before the ID pass, including on indexes.
+             $ walk (map nominalToRealInflationAdjuster) pb
      walkM (addCanPrefetch <=< imageLinkHeightWidthSet) $ walk (applyImageInversion md) pbth
 
 -- | Validate YAML metadata for Gwern.net essays.

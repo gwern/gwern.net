@@ -18,9 +18,6 @@ import Page (pandocTransformTail, headerSelflinkAndSanitize)
 import Typography (typographyTransformTemporary)
 import Utils (wrapInParagraphs)
 
-productionTail :: Metadata -> ArchiveMetadata -> Bool -> Pandoc -> IO Pandoc
-productionTail = pandocTransformTail
-
 oldTail :: Metadata -> ArchiveMetadata -> Bool -> Pandoc -> IO Pandoc
 oldTail md adb indexp pw = do
     let pb = addPageLinkWalk pw
@@ -35,7 +32,7 @@ main = forM_ cases $ \(label, doc, expected) ->
       forM_ [Nothing, Just "doc/www/fallback-fixture.invalid/entry"] $ \archive -> do
         let md = M.empty
             adb = M.singleton url $ Right archive
-        actual <- productionTail md adb indexp doc
+        actual <- pandocTransformTail md adb doc
         old <- oldTail md adb indexp doc
         unless (query ids actual == expected) $
             error $ label ++ ": wrong surviving IDs: " ++ show (query ids actual)
