@@ -1860,7 +1860,7 @@ cleanClasses () {
              gf 'https://gwern.net/static/img/logo/logo-whitebg-large-border.png'; }
     wrap λ "Tag-directories missing their automatically-extracted-from-annotation thumbnails & instead having the site-wide default thumbnail?"
 
-    λ() { OUTPUT=$(./static/nginx/memoriam.sh) # NOTE: time is set to 'America/New_York' in the script
+    λ() { OUTPUT=$(./static/nginx/memoriam.py) # NOTE: time is set to 'America/New_York' in the script
           if [[ -n $OUTPUT ]]; then
               HEADER=$(curl --head --silent -- 'https://gwern.net/index' | gf --ignore-case 'X-Clacks-Overhead')
               if [[ -z "$HEADER" ]]; then
@@ -1922,7 +1922,7 @@ cleanClasses () {
     λ() { find . -perm u=r -path '.git' -prune; }
     wrap λ "Read-only file check" ## check for read-only outside ./.git/ (weird but happened):
 
-    λ() { find . -executable -type f | gfv -e 'static/build/' -e 'nginx/memoriam.sh' -e 'haskell/lcp.hs' -e '.git/hooks/post-commit' -e '.git/hooks/pre-commit'; }
+    λ() { find . -executable -type f | gfv -e 'static/build/' -e 'nginx/memoriam.py' -e 'haskell/lcp.hs' -e '.git/hooks/post-commit' -e '.git/hooks/pre-commit'; }
     wrap λ "Executable bit set on files that shouldn't be executable?"
 
     λ(){ gf -e 'RealObjects' -e '404 Not Found Error: No Page' -e '403 Forbidden' ./metadata/auto.gtx; }

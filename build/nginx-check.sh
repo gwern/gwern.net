@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Local syntax/regex and redirect-behavior checks.
-# Requires nginx with libnginx-mod-http-lua, lua-filesystem, openssl, and Python >= 3.9.
+# Requires nginx with libnginx-mod-http-lua, lua-filesystem, openssl, curl, and Python >= 3.9.
 set -e
 cd -- "$(dirname -- "$0")/../nginx"
 # nginx -t cannot detect self-redirects or incorrect regex precedence.
 python3 redirect/remove-duplicates.py redirect/move.conf redirect/broken.conf
 python3 redirect/test-remove-duplicates.py
 python3 -B redirect/test-redirect-targets.py
+python3 -B redirect/test-flatten-redirects.py
 # In the standalone static repository there is no wiki content to check.
 target_args=()
 if [[ -f ../../index.md || ( -d ../../doc && -d ../../metadata ) ]]; then
@@ -26,7 +27,7 @@ if [[ ! -s "$NGINX_TEST_DIR/test.key" || ! -s "$NGINX_TEST_DIR/test.cert" ]]; th
         -keyout "$NGINX_TEST_DIR/test.key" -out "$NGINX_TEST_DIR/test.cert"
 fi
 cp -- test.conf "$NGINX_TEST_DIR/nginx.conf"
-bash memoriam.sh > "$NGINX_TEST_DIR/memoriam.conf"
+python3 -I memoriam.py > "$NGINX_TEST_DIR/memoriam.conf"
 # Adapt deployment paths/ports in the test copy only; use the real redirect files.
 sed --regexp-extended \
     -e "s|/home/gwern/gwern\.net/static/nginx/|$PWD/|g" \
