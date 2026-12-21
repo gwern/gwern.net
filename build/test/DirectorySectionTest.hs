@@ -58,7 +58,22 @@ main = withSystemTempDirectory "directory-sections" $ \directory -> do
   unless (null (chosen 0 0 0) && chosen 1 0 0 == ["/self"] && chosen 0 1 0 == ["/other"] &&
           chosen 0 0 huge == ["/link"]) $ error "newest quotas are independent"
   unless (frequency "abb" == ([(1,'a'),(2,'b')] :: [(Natural,Char)])) $ error "frequency counts"
-  let header a b c = Directory.generateYAMLHeader "" "" "" "" "" "" "" (a,b,c) "" "" ""
+  let fixture = Directory.DirectoryHeader "doc/ai/" "/doc/index" "ai" Nothing Nothing "2020" "2020-01-01"
+                  (Directory.DirectoryCounts 0 0 0) Nothing
+      header a b c = Directory.generateYAMLHeader fixture { Directory.directoryCounts = Directory.DirectoryCounts a b c }
+  forM_ [(a,b,c) | a <- [0,1], b <- [0,1], c <- [0,2]] $ \(a,b,c) -> do
+    let raw = header a b c
+    assert "nonzero counts only" (T.count "class='icon-not'" raw == length (filter (/=0) [a,b,c]))
+    assert "no dangling delimiter" (not $ any (`T.isInfixOf` raw) ["first:  &", "first: &", "first: ,", "first:  ("])
+    assert "valid generated YAML" $ case runPure $ readMarkdown def{readerExtensions=pandocExtensions} raw of
+      Right (Pandoc meta []) -> lookupMeta "title" meta /= Nothing
+      _ -> False
+  let special = Directory.generateYAMLHeader fixture
+        { Directory.directoryThumbnail = Just (Directory.DirectoryThumbnail "/foo: bar.png" "B's \\ path\nand \"text\"")
+        , Directory.nextPage = Just "/a #b" }
+  assert "YAML escaping for paths and multiline caption" $
+    all (`T.isInfixOf` special) ["thumbnail: \"/foo: bar.png\"","next: \"/a #b\"","B's \\\\ path\\nand \\\"text\\\""]
+  assert "links only" ("first: 2 <a" `T.isInfixOf` header 0 0 2)
   unless (all (\piece -> piece `T.isInfixOf` header 0 1 2) ["1 <a","2 <a","annotation</a>","links</a>"]) $
     error "directory counts and plurals"
   -- a directory may be named with or without its trailing slash, './' or index page; only a final index component is removed

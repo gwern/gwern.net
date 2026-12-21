@@ -20,10 +20,8 @@
 module Blog (writeOutBlogEntries, generateBlogLink, annotation2Markdown, blogPostPaths) where
 
 import Numeric.Natural (Natural)
-import Data.Char (isAlphaNum, isControl, toLower)
-import Data.Aeson (encode)
-import qualified Data.ByteString.Lazy as BL (toStrict)
-import Data.Text.Encoding (decodeUtf8)
+import Data.Char (isAlphaNum, toLower)
+import Metadata.YAML (quoted, singleQuoted, plainAfter, dateScalar)
 import qualified Metadata.Misc as Misc
 import Control.Monad (when, unless)
 import Data.Containers.ListUtils (nubOrd)
@@ -36,7 +34,7 @@ import Text.HTML.TagSoup.Tree (TagTree(TagBranch, TagLeaf), tagTree, flattenTree
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 
-import Metadata.Date (isDate, isYear)
+import Metadata.Date (isYear)
 import Count (lengthRange, mkCount, naturalLimit, queryLimit)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
@@ -136,32 +134,15 @@ data BlogFrontMatter = BlogFrontMatter
   , blogBacklink :: Bool
   }
 
--- JSON strings are also double-quoted YAML scalars. Escape YAML's additional
--- line separators, which would otherwise be folded by some readers.
-quoted :: T.Text -> T.Text
-quoted = T.replace "\x85" "\\u0085" . T.replace "\x2028" "\\u2028" .
-         T.replace "\x2029" "\\u2029" . decodeUtf8 . BL.toStrict . encode
-
 renderFrontMatter :: BlogFrontMatter -> [T.Text]
 renderFrontMatter front =
   let fields = blogFields front
       get k d = fromMaybe d (lookup k (Misc.pairs (itemKVs fields)))
       title = titlecase' (itemTitle fields)
-      multiline c = isControl c || c `elem` ['\x2028','\x2029']
-      titleScalar | T.any multiline title = quoted title
-                  | otherwise = "'" <> T.replace "'" "''" title <> "'"
-      -- These values normally start with "Gwern" or "/". A colon or
-      -- comment delimiter can change their meaning even in the middle.
-      plain value
-        | any (`T.isPrefixOf` value) [authorU,"/"], value == T.strip value
-        , not (T.any (\c -> multiline c || c == ':' || c == '\\') value)
-        , not (" #" `T.isInfixOf` value) = value
-        | otherwise = quoted value
-      dateScalar date | T.null date || isDate date || date == "N/A" = date
-                      | otherwise = quoted date
+      plain = plainAfter [authorU,"/"]
       optional key encoder = [key <> ": " <> encoder v | let v = get key "", not (T.null v)]
   in [ "---"
-     , "title: " <> titleScalar
+     , "title: " <> singleQuoted title
      , "author: " <> plain (itemAuthor fields)
      , "description: " <> quoted (get "description" "N/A")
      ] ++ optional "thumbnail" plain ++ optional "thumbnail-text" quoted ++

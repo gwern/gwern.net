@@ -19,7 +19,7 @@ import Data.List (dropWhileEnd, find, isPrefixOf, partition, sort)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, concat, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
+import qualified Data.Text as T (intercalate, tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
 import System.Directory (listDirectory)
 import System.Environment (getArgs)
 import System.FilePath (normalise, takeFileName)
@@ -38,6 +38,7 @@ import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
 import LinkBacklink (Fragment, fragmentHref, getLinkBibLinkCheck)
 import Query (AnnotationLink(..), extractImages)
 import Typography (identUniquefy, titleWrap)
+import Metadata.YAML (quoted, singleQuoted, plainAfter, dateScalar)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
 import Utils (escapeBareAmpersands, delete, anySuffixT, markdownExtensions, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anyInfixT, tshow)
 import qualified Config.Misc as C (cd)
@@ -128,9 +129,6 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
 
   -- for the arabesque navbar 'previous'/'next', we want to fill more useful than the default values, but also not be too redundant with the up/sideways/downwards tag-directory links; so we pass in the (lexicographically) sorted list of all tag-directories being created this run, and try to provide previous/next links to the 'previous' and the 'next' directory, which may be a parent, sibling, or nothing at all.
   -- so eg. /doc/cryonics/index will point to `previous: /doc/crime/terrorism/index \n next: /doc/cs/index`
-  let previous = maybe "" (("previous: " <>) . indexPath) before
-      next = maybe "" (("next: " <>) . indexPath) after
-
   -- actual subdirectories:
   let parentDirectory = pathDirectory $ pathDirectory dir''
   let parentDirectory' = if parentDirectory == "." then "/index" else "/" <> parentDirectory <> "/index"
@@ -195,16 +193,23 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
         concatMap (\(p,(_,_,_,_,_,_,abstract),_) ->
                      if isImagePath p then [Image nullAttr [] (p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
 
-  -- (the header is assembled as `Text`, like the thumbnail URL, caption & dates which go into it)
-  let thumbnailPath = if null imageFirst then "" else safeImageExtractURL (head imageFirst)
-  let thumbnail = if null imageFirst then "" else "thumbnail: " <> thumbnailPath
-  when (not (T.null thumbnailPath) && not ("/" `T.isPrefixOf` thumbnailPath)) $
-    error $ "generateDirectory.hs.generateDirectory.thumbnail: invalid thumbnail path: " ++ show thumbnailPath ++ "; directory was: " ++ show dir''
-  let thumbnailText = T.replace "fig:" "" $ if null imageFirst then "" else "thumbnail-text: '" <> T.replace "'" "''" (safeImageExtractCaption (head imageFirst)) <> "'"
-  let thumbnailCSS = if T.null thumbnail then "" else "thumbnail-css: \"outline\"" -- the thumbnails of tag-directories are usually screenshots of graphs/figures/software, so we will default to `.outline` for them
+  thumbnail <- case imageFirst of
+    [] -> pure Nothing
+    img:_ -> do
+      let path = safeImageExtractURL img
+      unless ("/" `T.isPrefixOf` path) $
+        fail ("Invalid directory thumbnail " ++ show path ++ " in " ++ show dir'')
+      pure $ Just $ DirectoryThumbnail path (T.replace "fig:" "" $ safeImageExtractCaption img)
 
   let dates = getDatesModified (linksSelf ++ linksAll)
-  let header = generateYAMLHeader dir'' parentDirectory' previous next tagSelf (minimum dates) (maximum dates) (fromIntegral (length dirsChildren) + fromIntegral (length dirsSeeAlsos), fromIntegral (length titledLinks), fromIntegral (length untitledLinks)) thumbnail thumbnailText thumbnailCSS
+      header = generateYAMLHeader DirectoryHeader
+        { directoryName = dir'', parentPage = parentDirectory', directoryTag = tagSelf
+        , previousPage = indexPath <$> before, nextPage = indexPath <$> after
+        , firstDate = minimum dates, lastDate = maximum dates
+        , directoryCounts = DirectoryCounts
+            { relatedCount = fromIntegral (length dirsChildren) + fromIntegral (length dirsSeeAlsos)
+            , annotationCount = fromIntegral (length titledLinks), linkCount = fromIntegral (length untitledLinks) }
+        , directoryThumbnail = thumbnail }
   let sectionDirectoryChildren = generateDirectoryItems (Just parentDirectory') dir'' dirsChildren
   let sectionDirectorySeeAlsos = generateDirectoryItems Nothing dir'' dirsSeeAlsos
   let sectionDirectory = Div ("see-alsos", ["directory-indexes", "columns"], []) [BulletList $ sectionDirectoryChildren ++ sectionDirectorySeeAlsos]
@@ -311,34 +316,59 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
                else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (f, "") : author
     in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (fragmentHref lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
 
-generateYAMLHeader :: T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> T.Text -> (Natural,Natural,Natural) -> T.Text -> T.Text -> T.Text -> T.Text
-generateYAMLHeader current parent previous next d dateCreated dateModified (directoryN,annotationN,linkN) thumbnail thumbnailText thumbnailCSS
-  = T.unlines $ filter (not . T.null) [ "---"
-             , "title: '‘" <> (if T.null d then "docs" else abbreviateTag (T.replace "doc/" "" d)) <> "’ " <> directoryType <> "'" -- using double quotes is tricky because sometimes we substitute in complex formatting using <span>s.
-             , T.concat [ "description: \"Bibliography for ", directoryType, " <code>", if T.null d then "docs" else d, "</code>, most recent first: "
-              , if directoryN == 0 then ""  else tshow directoryN <> " <a class='icon-not' href='/doc/" <> (if T.null d then "" else d <> "/") <> "index#see-alsos'>related tag" <> pl directoryN <> "</a>"
-              , if annotationN == 0 then "" else (if directoryN==0 then "" else ", ") <> tshow annotationN <> " <a class='icon-not' href='/doc/" <> d <> "/index#links'>annotation" <> pl annotationN <> "</a>"
-              , if linkN == 0 then ""       else (if directoryN/=0 && annotationN/=0 && linkN/=0 then ", & " else " & ") <> tshow linkN <> " <a class='icon-not' href='/doc/" <> d <> "/index#miscellaneous'>link" <> pl linkN <> "</a>"
-              , " (<a href='", parent, "' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>)"
-              , ".\"" ]
-             , thumbnail
-             , thumbnailText
-             , thumbnailCSS
-             , "created: " <> dateCreated
-             , "modified: " <> dateModified
-             , "status: in progress"
-             , previous
-             , next
-             , "confidence: log"
-             , "importance: 0"
-             , "css-extension: dropcaps-not"
-             , "index: True"
-             , "backlink: False"
-             , "...\n"]
-  where pl :: Natural -> T.Text
-        pl n = if n > 1 || n == 0 then "s" else "" -- pluralization helper: "2 links", "1 link", "0 links".
-        directoryType :: T.Text
-        directoryType = if "doc/" `T.isPrefixOf` current then "tag" else "directory" -- for indexes like '/note/index', it doesn't make sense to refer to them as a 'tag', since they are just a directory of essays. There is not necessarily any tag corresponding to that directory.
+data DirectoryCounts = DirectoryCounts
+  { relatedCount, annotationCount, linkCount :: Natural }
+
+data DirectoryThumbnail = DirectoryThumbnail Path T.Text
+
+data DirectoryHeader = DirectoryHeader
+  { directoryName, parentPage, directoryTag :: T.Text
+  , previousPage, nextPage :: Maybe Path
+  , firstDate, lastDate :: T.Text
+  , directoryCounts :: DirectoryCounts
+  , directoryThumbnail :: Maybe DirectoryThumbnail
+  }
+
+generateYAMLHeader :: DirectoryHeader -> T.Text
+generateYAMLHeader h = T.unlines $
+  [ "---"
+  , "title: " <> singleQuoted ("‘" <> label <> "’ " <> kind)
+  , "description: " <> quoted description
+  ] ++ image ++
+  [ "created: " <> dateScalar (firstDate h)
+  , "modified: " <> dateScalar (lastDate h)
+  , "status: in progress"
+  ] ++ ["previous: " <> pathScalar p | Just p <- [previousPage h]]
+    ++ ["next: " <> pathScalar p | Just p <- [nextPage h]] ++
+  [ "confidence: log", "importance: 0", "css-extension: dropcaps-not"
+  , "index: True", "backlink: False", "...\n" ]
+  where
+    d = directoryTag h
+    label = if T.null d then "docs" else abbreviateTag (T.replace "doc/" "" d)
+    kind = if "doc/" `T.isPrefixOf` directoryName h then "tag" else "directory"
+    pathScalar = plainAfter ["/"]
+    image = case directoryThumbnail h of
+      Nothing -> []
+      Just (DirectoryThumbnail path caption) ->
+        ["thumbnail: " <> pathScalar path, "thumbnail-text: " <> singleQuoted caption, "thumbnail-css: \"outline\""]
+    counts = directoryCounts h
+    sections = [(n,anchor,noun) | (n,anchor,noun) <-
+                 [(relatedCount counts,"see-alsos","related tag"), (annotationCount counts,"links","annotation"),
+                  (linkCount counts,"miscellaneous","link")], n /= 0]
+    base = "/doc/" <> (if T.null d then "" else d <> "/") <> "index#"
+    item (n,anchor,noun) = tshow n <> " <a class='icon-not' href='" <> base <> anchor <> "'>" <>
+                           noun <> (if n == 1 then "" else "s") <> "</a>"
+    -- Preserve the existing list punctuation when both the related tags
+    -- and annotations are present. A lone link count needs no conjunction.
+    summary = case map item sections of
+      [] -> ""
+      [a] -> a
+      [a,b] | linkCount counts > 0 -> a <> " & " <> b
+      [a,b,c] -> a <> ", " <> b <> ", & " <> c
+      xs -> T.intercalate ", " xs
+    description = "Bibliography for " <> kind <> " <code>" <> (if T.null d then "docs" else d) <> "</code>" <>
+       (if T.null summary then "" else ", most recent first: " <> summary) <>
+       " (<a href='" <> parentPage h <> "' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>)."
 
 listFiles :: (Path -> IO (Maybe Fragment)) -> Metadata -> [T.Text] -> IO [(Path,MetadataItem,Maybe Fragment)]
 listFiles linkBibLookup m direntries' = do

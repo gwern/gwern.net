@@ -137,6 +137,7 @@ library
       Metadata.Calendar
       Metadata.ID
       Metadata.Misc
+      Metadata.YAML
       Metadata.Date
       Metadata.Edit
       Metadata.Stores
