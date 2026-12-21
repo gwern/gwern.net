@@ -14,6 +14,7 @@ import Text.Regex.TDFA ((=~))
 
 import Count (chunksOfCount, positiveSetting)
 import Cycle (testInfixRewriteLoops)
+import Metadata.Arxiv (arxivDOI, parseArxiv)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
 import Utils (isFinite, errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, delete)
 import Metadata.URLCruft (deduplicateURL)
@@ -107,11 +108,9 @@ checkURL u = do let doubleURL = u =~ badUrlRegex -- I keep accidentally concaten
 processDOI, processDOIArxiv :: T.Text -> T.Text
 processDOI "" = error "Metadata.Format.processDOI: passed an empty DOI string to clean up, which should never happen."
 processDOI d = replaceMany [("–", "-"), ("—", "-"), ("https://doi.org/", "")] $ sed "^doi:" "" d
- -- Arxiv has some weird URLs and edge-cases like <https://arxiv.org/abs/hep-ph/0204295> (note double-subdirectory & lack of period-separation).
-processDOIArxiv "" = error "Metadata.Format.processDOIArxiv: passed an empty DOI string to clean up, which should never happen."
-processDOIArxiv url = "10.48550/arXiv." <>
-                               sed "https://arxiv.org/[a-z-]+/([0-9]+\\.[0-9]+).*" "\\1" -- regular current Arxiv URL pattern
-                               (sed "https://arxiv.org/abs/[a-z-]+/([0-9]+).*" "\\1" url) -- old-style like 'hep-ph'
+processDOIArxiv url = case parseArxiv url of
+  Just (paper,_) -> arxivDOI paper
+  Nothing -> errorT ("Invalid arXiv paper URL: " <> url)
 
 -- test for possible infinite-loops in the rewrite suite; our initial source of cases is just the fixed-string rewrites.
 -- The cycle detector is not enough because the rewrites operate infix, not by replacing the *whole* string, so it's possible to have expansion/contraction which produces loops.

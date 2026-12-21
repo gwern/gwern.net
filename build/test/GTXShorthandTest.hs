@@ -8,6 +8,8 @@ import Data.List (isInfixOf, sort)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import qualified Metadata.Misc as Misc
+import Metadata.Arxiv (parseArxiv, checkArxivDOI)
+import Metadata.Format (processDOIArxiv)
 import LinkMetadataTypes (checkedMetadataFields, itemKVs)
 import Utils (errorT)
 import System.Directory (createDirectory, doesFileExist, withCurrentDirectory)
@@ -38,6 +40,29 @@ main = do
   -- The exact editor (`changeMetadata`) applies the same rule to the key it would store: it serializes records itself,
   -- so a key which only `writeGTX` refused could be written to half.gtx & then fail the next metadata check.
   let emptyDocs = either errorT (replicate 4) (parseDocument "")
+      legacy = "https://arxiv.org/abs/cs/0610091"
+      modern = "https://arxiv.org/abs/2106.00977#deepmind"
+      legacyDOI = "10.48550/arXiv.cs/0610091"
+      wrong = "10.48550/arXiv.0610091"
+  forM_ [(legacy,legacyDOI), ("http://www.arxiv.org/pdf/hep-ph/0204295v3.pdf?x=1#page=2","10.48550/arXiv.hep-ph/0204295"),
+         ("https://arxiv.org/pdf/2005.14165.pdf&org=openai#page=12","10.48550/arXiv.2005.14165"),
+         ("https://arxiv.org/html/0704.1234v2","10.48550/arXiv.0704.1234"),
+         (modern,"10.48550/arXiv.2106.00977")] $ \(url,expected) ->
+    unless (processDOIArxiv url == expected && checkArxivDOI url (Just (T.toLower expected)) == Right ()) $
+      error "arXiv DOI lost paper identity"
+  unless (fmap snd (parseArxiv (legacy <> "v2#x")) == Just "cs/0610091v2"
+          && all ((==Nothing) . parseArxiv . ("https://arxiv.org/abs/" <>))
+             ["0610091","cs/0610091junk","2106.00977v0","2106.00977/extra","2113.1234","2106.1"]
+          && parseArxiv "https://arxiv.org/pdf/2005.14165.pdf&unknown=1" == Nothing
+          && checkArxivDOI legacy (Just "10.1000/published") == Right ()
+          && isLeft (checkArxivDOI modern (Just "10.48550/arXiv.2106.09776"))
+          && isLeft (planEdits "2026-12-13" [Edit legacy "doi" (Just wrong)] emptyDocs)) $
+    error "arXiv identity or edit validation"
+  let oldRow = T.unlines ["---",legacy,"Title","A","2006","2020",wrong,"tag"]
+  oldDoc <- either errorT pure (parseDocument oldRow)
+  unless (map fst (parseGTX oldRow) == [legacy]) $ error "historical arXiv row unreadable"
+  repaired <- either errorT pure $ planEdits "2026-12-13" [Edit legacy "doi" (Just legacyDOI)] (oldDoc:tail emptyDocs)
+  unless (legacyDOI `T.isInfixOf` renderDocument (head repaired)) $ error "cannot repair arXiv DOI"
   forM_ ["/a b", "/tab\there", "/space\xA0", "/control\x7f", "/quote\"", "/doc/a<b", "/a>b",
          "/<em>p</em>", "/%3Cem%3Ep%3C/em%3E", "/%3cem%3ep%3c%2fem%3e", "/trailing ", "---", "---.md", ""] $ \key -> do
     let edit = Edit key "note" (Just "x")
@@ -173,6 +198,9 @@ main = do
                      db `isInfixOf` displayException e -> pure ()
             _ -> error $ "failed to reject invalid " ++ field ++ " before writing"
     let badID = ("Title","","2020","2021",[("id","valid"),("id","bad/id")],[],"")
+    let conflict = ("Title","","2020","2021",[("doi",wrong)],[],"")
+    rejected "arXiv DOI" $ writeGTX db [(legacy,conflict)]
+    rejected "arXiv DOI" $ appendLinkMetadata legacy conflict
     rejected "id" $ writeGTX db [("/first",entry),("/bad",badID)]
     rejected "id" $ appendLinkMetadata "/bad" badID
     forM_ ["---"," --- ","\n---\r\n"] $ \separator -> do

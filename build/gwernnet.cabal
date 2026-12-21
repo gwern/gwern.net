@@ -134,6 +134,7 @@ library
       LinkLive
       LinkMetadata
       LinkMetadataTypes
+      Metadata.Arxiv
       Metadata.Author
       Metadata.Calendar
       Metadata.ID

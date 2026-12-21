@@ -138,6 +138,7 @@ import qualified Config.Misc as C (cd, root, todayDayString, yesterdayDayString,
 import LinkMetadataTypes (Metadata, MetadataFields(..), MetadataList, MetadataItem, Path, checkedMetadataFields)
 import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
 import qualified Metadata.Misc as Misc
+import Metadata.Arxiv (checkArxivDOI)
 import Metadata.URLKey (invalidGTXKey)
 import Metadata.Author (AuthorDB, authorDB, manualAuthorDB, needsBylines, authorsCanonicalize, cleanAuthors)
 import Metadata.Title (normalizeTitle)
@@ -258,6 +259,10 @@ postprocessGTX allTags path db raw = do
   -- (a no-op unless the executable is linked `-threaded` & run with `+RTS -N`). NOTE: this forces every field
   -- now, so an `error` in any entry's cleanup fires at read time rather than when (if ever) the field is used.
   validateGTXPaths path raw
+  -- Keep historical rows readable for review and repair. Check paper
+  -- identity in the full audit as well as before a rewrite.
+  mapM_ (\(u,(_,_,_,_,fields,_,_)) ->
+    either (\problem -> error (path ++ ": " ++ T.unpack problem)) pure (checkArxivDOI u (lookup "doi" fields))) raw -- OK: diagnostic
   let results = parChunksDeep metadataChunkSize $ map (postprocessing allTagsSet allTags) raw
   results' <- mapM fixDate results
   validateGTXPaths path results'
@@ -421,6 +426,9 @@ encodeRecord source today (key, item) = do
   MetadataFields t aut d dc misc tags abstract <- case checkedMetadataFields item of
     Left problem -> Left ("GTX: " ++ show key ++ " in " ++ source ++ ": " ++ T.unpack problem) -- OK: diagnostic
     Right checked -> Right checked
+  case checkArxivDOI (T.strip key) (Misc.doiValue misc) of
+    Left problem -> Left ("GTX: " ++ source ++ ": " ++ T.unpack problem) -- OK: diagnostic
+    Right () -> pure ()
   let fields = [ ("key", T.strip key)
                , ("title", line t)
                , ("author", line aut)

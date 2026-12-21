@@ -12,9 +12,10 @@ import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, renderTags, 
 import System.IO.Unsafe (unsafePerformIO)
 
 import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
+import Metadata.Arxiv (parseArxiv)
 import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML, processDOI, trimTitle, processDOIArxiv)
 import Metadata.Author (cleanAuthors)
-import Utils (tshowPretty, errorT, printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, deleteMany, tshow, outputText)
+import Utils (tshowPretty, errorT, printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, tshow, outputText)
 import Paragraph (processParagraphizer)
 import qualified Config.Misc as C -- (cd)
 
@@ -51,11 +52,10 @@ arxivFields entry = (field "title", getAuthorNames entry, field "published", fie
 -- an entry, and again by the caller; and the entry rebuilt from the abstract page was rendered to bytes only to be re-parsed).
 -- Also returned: the raw response (or curl's error), for diagnostics.
 arxivDownload :: Path -> IO (ExitCode, T.Text, [Tag T.Text], T.Text)
-arxivDownload url = do
+arxivDownload url = case parseArxiv url of
+  Nothing -> pure (ExitFailure 1,"Invalid arXiv paper URL",[],url)
+  Just (_,arxivid) -> do
                checkURL url
-               let arxivid = T.takeWhile (/='#') $ if "/pdf/" `T.isInfixOf` url && ".pdf" `T.isSuffixOf` url
-                                 then deleteMany ["https://arxiv.org/pdf/", ".pdf"] url
-                                 else delete "https://arxiv.org/abs/" url
                -- <https://info.arxiv.org/help/api/user-manual.html#_query_interface>
                (a,c) <- fetch $ "https://export.arxiv.org/api/query?id_list=" <> arxivid
                let apiEntry = arxivEntry c

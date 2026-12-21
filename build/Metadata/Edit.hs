@@ -24,6 +24,7 @@ import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
 import Metadata.GTXFormat (LineEnding, Slice(..), newline, startDocument, nextRecord)
 import Metadata.Misc (parseNakedKV)
 import qualified Metadata.Misc as Misc
+import Metadata.Arxiv (checkArxivDOI)
 import Metadata.URLKey (invalidGTXKey)
 import Metadata.URLCruft (canonicalURL, deduplicateURL)
 
@@ -236,7 +237,10 @@ planChecked today edits docs = do
     insertEdit m (Edit u k v) = case M.lookup (u,k) m of
       Just old | old /= v -> Left $ "Conflicting batch values for " <> u <> " / " <> k
       _ -> Right $ M.insert (u,k) v m
-    checkedField u = either (Left . ((u <> ": ") <>)) (Right . Misc.render) . Misc.fromPairs
+    checkedField u kvs = do
+      misc <- either (Left . ((u <> ": ") <>)) Right (Misc.fromPairs kvs)
+      checkArxivDOI u (Misc.doiValue misc)
+      pure (Misc.render misc)
     plan u [] kvs
       | any (isJust . snd) kvs = do
           field <- checkedField u [(k,v) | (k,Just v) <- kvs]
