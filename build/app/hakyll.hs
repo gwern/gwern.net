@@ -41,7 +41,7 @@ import LinkArchive (readArchiveMetadataAndCheck)
 import LinkID (writeOutID2URLdb)
 import LinkMetadata (annotationSizeDB, readLinkMetadataWithAuthors, writeAnnotationFragments)
 import LinkMetadataTypes (SizeDB, markdownRoute)
-import Page (postCtx, pandocTransform, validateYAMLMetadata, imgUrls, woptions)
+import Page (postCtx, pandocTransform, validatePageMetadata, imgUrls, woptions)
 import Test (testAll)
 import Count (chunksOfCount, positiveSetting)
 import Utils (markdownExtensions, printGreen, getMostRecentlyModifiedDir)
@@ -107,9 +107,9 @@ main =
                               hakyllMeta <- getMetadata ident
                               indexpM <- getMetadataField ident "index"
                               let indexp = fromMaybe "" indexpM
-                              unsafeCompiler $ validateYAMLMetadata hakyllMeta (toFilePath ident)
+                              flags <- unsafeCompiler $ validatePageMetadata hakyllMeta (toFilePath ident)
                               pandocCompilerWithTransformM readerOptions woptions (unsafeCompiler . pandocTransform meta am indexp)
-                                >>= loadAndApplyTemplate "static/template/default.html" (postCtx authors meta am indexp timestamp)
+                                >>= loadAndApplyTemplate "static/template/default.html" (postCtx authors meta am flags indexp timestamp)
                                 >>= imgUrls meta
 
                let static        = route idRoute >> compile copyFileCompiler

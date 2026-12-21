@@ -75,6 +75,15 @@ class BacklinksTest(unittest.TestCase):
         self.assertEqual(self.callers(), {})
         self.assertFalse(self.html('/v').exists())
 
+    def test_backlink_flag_is_a_boolean(self):
+        path = self.root / 'flag.md'
+        for spelling in ('false', '"False"', "'FALSE'"):
+            path.write_text(f'---\nbacklink: {spelling}\n...\n\n[ignore](/ignored)\n')
+            self.run_build(['flag.md'])
+            self.assertEqual(self.callers(), {})
+        path.write_text('---\nbacklink: flase\n...\n\n[ignore](/ignored)\n')
+        self.assert_rejected_without_writes(['flag.md'], 'backlink requires')
+
     def test_checked_full_manifest_and_incremental_routes(self):
         self.assert_rejected_without_writes([], "incomplete", "--empty", full=True)
         a = self.root / 'a b.md'

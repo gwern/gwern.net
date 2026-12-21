@@ -5,7 +5,7 @@
 -- instead of loading the whole site compiler into the interpreter (or copying pieces of its source text).
 module Page where
 
-import Control.Monad (when, unless, (<=<))
+import Control.Monad (void, when, unless, (<=<))
 import Data.Char (toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup)
@@ -14,7 +14,7 @@ import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length
 import Network.HTTP (urlEncode)
 import System.Directory (doesFileExist)
 import System.IO.Unsafe (unsafePerformIO)
-import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), MonadMetadata(getMetadata), Context)
+import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), MonadMetadata(getMetadata), Context(..))
 import qualified Hakyll (Metadata)
 import Text.Pandoc (Inline(Str, Link, Note), nullAttr, compileTemplate, runPure, defaultMathJaxURL, readMarkdown, writeHtml5String, nullMeta, def, HTMLMathMethod(MathJax), ObfuscationMethod(NoObfuscation), ReaderOptions(readerExtensions), WriterOptions(writerEmailObfuscation, writerSectionDivs, writerTableOfContents, writerColumns, writerTemplate, writerTOCDepth, writerHTMLMathMethod), WithDefaultPartials(runWithDefaultPartials), Block(Plain, Para, Header), Pandoc(..))
 import Text.Pandoc.Shared (stringify)
@@ -33,7 +33,7 @@ import qualified Metadata.Author as Author (AuthorDB, authorsCanonicalize, autho
 import Metadata.Date (dateRangeDuration, isDatePossibleGwernnet)
 import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
-import PageMetadata (plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
+import PageMetadata (PageFlags(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
 import Utils (tshow, plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
 
 
@@ -95,8 +95,17 @@ authorHTMLField db md am indexp d = textField d $ \item -> do
    Left e -> error ("Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
    Right html -> return $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.strip html
 
-postCtx :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> String -> String -> Context String
-postCtx db md am indexp rts =
+-- Intercept the reserved switches at the fallback itself. A false boolField
+-- placed before defaultContext would fall through to the raw metadata string.
+pageContext :: PageFlags -> Context String
+pageContext flags = Context $ \key -> unContext (case key of
+    "index"       -> boolField key (const $ pageIndex flags)
+    "error404"    -> boolField key (const $ pageError404 flags)
+    "placeholder" -> boolField key (const $ pagePlaceholder flags)
+    _             -> defaultContext) key
+
+postCtx :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> PageFlags -> String -> String -> Context String
+postCtx db md am flags indexp rts =
     fieldsTagPlain md <>
     fieldsTagHTML  md <>
     authorPlainField db "author" <>
@@ -111,9 +120,7 @@ postCtx db md am indexp rts =
     descField True "description" "description-escaped" <>
     descField False "description" "description" <>
     constField "refMapTimestamp" rts <>
-    -- NOTE: as a hack to implement conditional loading of JS/metadata in /index, in default.html, we switch on an 'index' variable; this variable *must* be left empty (and not set using `constField "index" ""`)! (It is defined in the YAML front-matter of /index.md as `index: True` to set it to a non-null value.) Likewise, "error404" for generating the 404.html page.
-    -- similarly, 'author': default.html has a conditional to set 'Gwern' as the author in the HTML metadata if 'author' is not defined, but if it is, then the HTML metadata switches to the defined author & the non-default author is exposed in the visible page metadata as well for the human readers.
-    defaultContext <>
+    pageContext flags <>
     boolField "backlinks-yes" (check notNewsletterOrIndex getBackLinkCheck)    <>
     boolField "similars-yes"  (check notNewsletterOrIndex getSimilarLinkCheck) <>
     boolField "linkbib-yes"   (check (const True)         getLinkBibLinkCheck) <>
@@ -339,7 +346,11 @@ pandocTransformTail md adb indexp pw = do
 -- NOTE: We use Hakyll's Metadata (not Pandoc's Meta) because Hakyll strips YAML
 -- before passing documents to Pandoc.
 validateYAMLMetadata :: Hakyll.Metadata -> FilePath -> IO ()
-validateYAMLMetadata hakyllMeta filepath = do
+validateYAMLMetadata fields path = void (validatePageMetadata fields path)
+
+validatePageMetadata :: Hakyll.Metadata -> FilePath -> IO PageFlags
+validatePageMetadata hakyllMeta filepath = do
+  flags <- either (error . ((filepath ++ ": ") ++)) pure (parsePageFlags hakyllMeta)
   let getString :: String -> Maybe String
       getString = flip lookupString hakyllMeta
       fieldText :: String -> T.Text
@@ -430,6 +441,7 @@ validateYAMLMetadata hakyllMeta filepath = do
       case getString "thumbnail-css" of
         Just tc -> error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'thumbnail-css' defined but no 'thumbnail' set: " ++ tc
         Nothing -> return ()
+  pure flags
 
 -- | Make headers into links to themselves, so they can be clicked on or copy-pasted easily. Put the displayed text into title-case if not already.
 --

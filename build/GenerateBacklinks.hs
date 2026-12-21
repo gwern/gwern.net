@@ -5,7 +5,7 @@
 
 module GenerateBacklinks where
 
-import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool),
+import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool, MetaString, MetaInlines),
                     runPure, writeHtml5String,
                     Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
 import Text.Pandoc.Walk (walk)
@@ -23,6 +23,7 @@ import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, stderr)
 import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
 import Control.Exception (bracket)
 import Control.Monad (forM_, unless, when)
+import PageMetadata (parseFlag)
 import BinaryCache (CacheFile, cacheFile, cachePath, readCache, requireCache, saveCache)
 import qualified GenerateBacklinks.Sources as Sources
 import Data.Containers.ListUtils (nubOrd)
@@ -305,9 +306,16 @@ parseFileForLinks mdp file = do
       doc@(Pandoc metadata _) = parseMarkdownOrHTML mdp text
       edge (target, ident) = backlinkEdge
         (if mdp && not (T.null ident) then source <> "#" <> ident else source) target
-  pure $ case M.lookup "backlink" (unMeta metadata) of
-    Just (MetaBool False) -> []
-    _ -> mapMaybe edge $ extractLinkIDsWith backLinksNot source doc
+      enabled = case M.lookup "backlink" (unMeta metadata) of
+        Nothing -> Just True
+        Just (MetaBool b) -> Just b
+        Just (MetaString t) -> parseFlag t
+        Just (MetaInlines [Str t]) -> parseFlag t
+        _ -> Nothing
+  case enabled of
+    Nothing -> fail (file ++ ": backlink requires true or false")
+    Just False -> pure []
+    Just True -> pure $ mapMaybe edge $ extractLinkIDsWith backLinksNot source doc
 
 -- Query returns (target URL, optional link ID), not (target URL, caller URL).
 -- A fragment-only href is a within-document link. Never feed an empty URL to
