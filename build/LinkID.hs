@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings, ScopedTypeVariables #-}
 
-module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, ReferenceIndex, ReferenceProblem(..), referenceIndex, referenceShards, writeOutID2URLdb, isValidID) where
+module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, ReferenceIndex, ReferenceProblem(..), referenceIndex, referenceIndexWithMirrors, referenceShards, writeOutID2URLdb, isValidID) where
 
 import Data.Char (chr, ord, isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isAsciiLower)
 import Data.Either (partitionEithers)
@@ -201,7 +201,7 @@ citeToID = T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . T.m
 getDisambiguatedPairs :: Metadata -> [(Path, T.Text)]
 getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easier to see what URLs are disambiguated from each other
     concatMap processDuplicates $
-    filter (\(ident, urls) -> length urls > 1 && isNothing (mirrorOwner md ident urls)) $
+    filter (\(ident, urls) -> length urls > 1 && isNothing (mirrorOwner C.referenceMirrors md ident urls)) $
     M.toList $
     M.fromListWith (++) $
     mapMaybe (\(url, item) ->
@@ -235,9 +235,9 @@ data ReferenceIndex = ReferenceIndex [(Path, T.Text)] [(ReferenceID, Path)]
 data ReferenceProblem = InvalidReference T.Text [Path] | ConflictingOwners T.Text [Path]
   deriving (Eq, Show)
 
-mirrorOwner :: Metadata -> T.Text -> [Path] -> Maybe Path
-mirrorOwner md ident urls = case
-    [local | (key,local,remote) <- C.referenceMirrors, ident == key,
+mirrorOwner :: [(T.Text,Path,Path)] -> Metadata -> T.Text -> [Path] -> Maybe Path
+mirrorOwner mirrors md ident urls = case
+    [local | (key,local,remote) <- mirrors, ident == key,
              sort urls == sort [local,remote], let d = doi local, not (T.null d), d == doi remote] of
   [owner] -> Just owner
   _ -> Nothing
@@ -245,7 +245,11 @@ mirrorOwner md ident urls = case
 
 -- Validate both directions before any JSON object can discard a duplicate key.
 referenceIndex :: Metadata -> Either [ReferenceProblem] ReferenceIndex
-referenceIndex md = case partitionEithers (map check (M.toList groups)) of
+referenceIndex = referenceIndexWithMirrors C.referenceMirrors
+
+-- Test the ownership checks even when no live citation needs a mirror.
+referenceIndexWithMirrors :: [(T.Text,Path,Path)] -> Metadata -> Either [ReferenceProblem] ReferenceIndex
+referenceIndexWithMirrors mirrors md = case partitionEithers (map check (M.toList groups)) of
   ([], checked) -> Right (ReferenceIndex [(u,i) | (i,u) <- pairs] checked)
   (problems, _) -> Left problems
   where
@@ -254,7 +258,7 @@ referenceIndex md = case partitionEithers (map check (M.toList groups)) of
     check (i,urls)
       | not (isValidID i || all (legacy i) urls) = Left (InvalidReference i urls)
       | [url] <- urls = accept url
-      | Just owner <- mirrorOwner md i urls = accept owner
+      | Just owner <- mirrorOwner mirrors md i urls = accept owner
       | otherwise = Left (ConflictingOwners i urls)
       where accept url = Right (ReferenceID i, url)
     legacy i u = (i,u) `elem` C.legacyReferences &&

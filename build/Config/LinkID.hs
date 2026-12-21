@@ -9,11 +9,7 @@ import Utils (setLike)
 -- Keep the existing local PDF as the destination of both references.
 referenceMirrors :: [(T.Text, T.Text, T.Text)]
 referenceMirrors =
-  [ ("haushofer-salicath-2023", "/doc/iq/ses/2023-haushofer.pdf",
-      "https://www.cambridge.org/core/journals/social-philosophy-and-policy/article/psychology-of-poverty-where-do-we-stand/0EE340EA852D6F3688C27F03024FA4DF")
-  , ("lindqvist-et-al-2020", "/doc/psychology/2020-lindqvist.pdf",
-      "https://academic.oup.com/restud/article/87/6/2703/5734654")
-  ]
+  [] -- (none at present: the 2 former mirrors, Haushofer & Salicath 2023 and Lindqvist et al 2020, were merged into their local PDFs' records on 2026-12-21)
 
 -- Published generated IDs predating the strict manual ID grammar.
 -- Keep only these exact pairs, without relaxing validation of GTX input.

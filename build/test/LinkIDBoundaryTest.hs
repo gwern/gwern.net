@@ -11,8 +11,7 @@ import System.Environment (setEnv)
 import System.IO.Temp (withSystemTempDirectory)
 import Blog (blogPostPaths)
 import qualified Config.Misc as Site (currentYear)
-import qualified Config.LinkID as C
-import LinkID (authorsToCite, referenceIndex, referenceShards, writeOutID2URLdb, generateID, generateURL, id2URLdb, isValidID)
+import LinkID (authorsToCite, referenceIndex, referenceIndexWithMirrors, referenceShards, writeOutID2URLdb, generateID, generateURL, id2URLdb, isValidID)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error $ "LinkIDBoundaryTest: " ++ label
@@ -96,16 +95,32 @@ checkIndex = do
   assert "all 64 shards and Unicode fallback" $
     length shards == 64 && all (\(c,rows) -> lookup (ident c) rows == Just ("/" <> ident c)) shards &&
     (lookup '-' shards >>= lookup "école") == Just "/école"
-  forM_ C.referenceMirrors $ \(i,local,remote) -> do
-    let mirror d = item [("id",i),("doi",d)]
-        owners = M.fromList [(local,mirror "10.1234/a"),(remote,mirror "10.1234/A")]
-    ok <- either (fail . show) pure (referenceIndex owners)
-    assert "declared mirror keeps local destination" $
-      concatMap snd (referenceShards ok) == [(i,local)]
-    assert "no unrelated owner may join a mirror" $
-      isLeft (referenceIndex (M.insert "/third" (mirror "10.1234/a") owners))
-    assert "different paper at known URL" $
-      isLeft (referenceIndex (M.insert remote (mirror "10.1234/b") owners))
+  -- A terse tooltip can give a stub the same surname and year as
+  -- a curated paper. The URL-specific override belongs only to the stub.
+  let stub = ("", "Hsu", "2019", "", [], [], "")
+      paper = ("Paper", "Alice Hsu", "2019", "", [], ["test"], "Full abstract")
+      target = "/doc/cs/algorithm/2019-hsu-3.pdf#page=33"
+      entries = M.fromList [(target,stub), ("/paper.pdf",paper)]
+  resolved <- either (fail . show) pure (referenceIndex entries)
+  let byID = M.fromList (concatMap snd (referenceShards resolved))
+  assert "override scoped to stub" (M.lookup "hsu-2019-page-33" byID == Just target)
+  assert "curated citation retained" (M.lookup "hsu-2019" byID == Just "/paper.pdf")
+  assert "new unconfigured stub still rejected" $
+    isLeft (referenceIndex (M.insert "https://example.org/third" stub entries))
+  let i = "paper-2020"
+      local = "/paper.pdf"
+      remote = "https://example.org/paper"
+      mirror d = item [("id",i),("doi",d)]
+      owners = M.fromList [(local,mirror "10.1234/a"),(remote,mirror "10.1234/A")]
+      declared = referenceIndexWithMirrors [(i,local,remote)]
+  assert "matching DOI alone does not permit an ID collision" $ isLeft (referenceIndex owners)
+  ok <- either (fail . show) pure (declared owners)
+  assert "declared mirror keeps local destination" $
+    concatMap snd (referenceShards ok) == [(i,local)]
+  assert "no unrelated owner may join a mirror" $
+    isLeft (declared (M.insert "/third" (mirror "10.1234/a") owners))
+  assert "different paper at known URL" $
+    isLeft (declared (M.insert remote (mirror "10.1234/b") owners))
   withSystemTempDirectory "reference-rejection" $ \home -> do
     setEnv "HOME" home
     let wiki = home ++ "/wiki"
