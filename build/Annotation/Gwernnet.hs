@@ -15,10 +15,10 @@ import Text.Regex.TDFA ((=~))
 import Annotation.Probe (ProbeResult(..), ProbeError(..), runProbe, fromScraper)
 import Annotation.PDF (pdf)
 import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, imageInversionClasses, thumbnailFilePath)
-import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
+import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path, MetadataFields(..), metadataItem)
 import Metadata.Format (checkURL, cleanTitleHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
-import Metadata.Date (isDate)
+import Metadata.Calendar (PartialDate, parseDate, renderDate)
 import Metadata.HTMLStructure (balancedHTMLFragment)
 import Utils (pathDirectory, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
@@ -42,10 +42,47 @@ gwern md p = asAnnotation <$> refreshEssay md p
 
 -- Only an explicit opt-out on a successfully parsed page authorizes erasure.
 -- A skipped URL, missing page or failed request cannot invalidate a previous scrape.
-data EssayUpdate = SuppressAbstract | Scraped (Path, MetadataItem)
+data DateField = Missing | Invalid T.Text | Observed PartialDate deriving (Eq, Show)
+
+dateField :: T.Text -> DateField
+dateField raw
+  | raw `elem` ["", "N/A", "2009-01-01"] = Missing
+  | otherwise = either (const (Invalid raw)) Observed (parseDate raw)
+
+data EssayUpdate = SuppressAbstract
+                 | Scraped Path (MetadataFields [(T.Text,T.Text)] DateField)
+                 | OtherSource (Path, MetadataItem)
+
+-- The historical fallback is only for constructing a new annotation.
+dateOr :: T.Text -> DateField -> T.Text
+dateOr _ (Observed d) = renderDate d
+dateOr fallback _ = fallback
+
+mergeRefresh :: (Path, MetadataItem) -> EssayUpdate -> IO (Path, MetadataItem)
+mergeRefresh old@(p,(t,a,d,m,kv,tags,_)) update = case update of
+  SuppressAbstract -> pure (p,(t,a,d,m,kv,tags,""))
+  OtherSource (_, (title,author,issued,modified,_,_,body))
+    | not (T.null body) -> pure (p,(title,author,issued,modified,kv,tags,body))
+  Scraped _ (MetadataFields title author issued modified _ _ body)
+    | not (T.null body) -> do
+      let warn field raw = printRed ("Keeping stored " <> field <> " for " <> p <> " (received " <> raw <> ")")
+          observed field previous value = case value of
+            Invalid raw -> warn field raw >> pure previous
+            _ -> pure (dateOr previous value)
+      publication <- observed "publication date" d issued
+      revision <- observed "modification date" m modified
+      let conflict = not (T.null d) && d /= publication
+      when conflict (warn "first publication date" publication)
+      let byline = if T.null (trim author) || author == "N/A" then a else author
+      pure (p,(title,byline,if conflict then d else publication,revision,kv,tags,body))
+  _ -> pure old
 
 asAnnotation :: ProbeResult EssayUpdate -> Either Failure (Path, MetadataItem)
-asAnnotation (Found (Scraped item)) = Right item
+asAnnotation (Found (OtherSource item)) = Right item
+asAnnotation (Found (Scraped p fields)) =
+  let issued = dateOr "" (publishedOn fields)
+      modified = dateOr issued (addedOrModifiedOn fields)
+  in Right (p, metadataItem fields { publishedOn = issued, addedOrModifiedOn = modified })
 asAnnotation (ProbeFailed _) = Left Temporary
 asAnnotation _ = Left Permanent
 
@@ -75,7 +112,7 @@ gwernWith fetch md p = asAnnotation <$> scrapeWith saved md p
             _ -> Found bytes
 
 legacyResult :: Either Failure (Path, MetadataItem) -> ProbeResult EssayUpdate
-legacyResult = fromScraper . fmap Scraped
+legacyResult = fromScraper . fmap OtherSource
 
 scrapeWith :: (T.Text -> IO (ProbeResult BL.ByteString)) -> Metadata -> Path -> IO (ProbeResult EssayUpdate)
 scrapeWith fetch md p
@@ -123,9 +160,9 @@ scrapeWith fetch md p
             | Left err <- parsed = pure (ProbeFailed err)
             | Right (essay,sectTitle,abstract,toc) <- parsed = do
                 let title = cleanTitleHTML (essayTitle essay)
-                    date = checkedDate "" (essayIssued essay)
+                    date = dateField (essayIssued essay)
                     -- Field 5 records page modification for Gwern.net essays.
-                    dateModified = checkedDate date (essayModified essay)
+                    dateModified = dateField (essayModified essay)
                     description = descriptionHTML (essayDescription essay)
                     keywordTags = if "#" `T.isInfixOf` p then [] else essayKeywords essay
                     author' = if indexP then "" else cleanAuthors (essayAuthor essay)
@@ -165,7 +202,7 @@ scrapeWith fetch md p
                     | title == "404 Not Found" || gabstract == "404 Not Found Error: no page by this name!" -> NoMetadata
                   OptOut -> Found SuppressAbstract
                   _ | T.null gabstract && null keywordTags -> NoMetadata
-                  _ -> Found (Scraped (p, (title', author', date, dateModified, doi, keywordTags, combinedAnnotation)))
+                  _ -> Found (Scraped p (MetadataFields title' author' date dateModified doi keywordTags combinedAnnotation))
             where
               f = unwrapFigures $ parseTags b
               parsed = do
@@ -173,9 +210,6 @@ scrapeWith fetch md p
                 (title,abstract) <- scopedAbstract (scopeOf p') f
                 toc <- findDivContent $ takeWhile (/= TagClose "body") $ dropWhile dropToBody f
                 pure (essay,title,abstract,toc)
-              checkedDate fallback raw
-                | T.null raw || raw == "N/A" || raw == "2009-01-01" || not (isDate raw) = fallback
-                | otherwise = raw
 
           ext :: T.Text
           ext =  T.map toLower $ delete "." $ pathExtension $ T.takeWhile (/='#') p

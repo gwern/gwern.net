@@ -107,7 +107,7 @@ module GTX
   , gtxOneLine, gtxAbstract, doiOrIDorKV
   , writeGTX, rewriteLinkMetadata, appendLinkMetadata
   , RecordedNegative, appendNegative, upgradeNegative
-  , GTXTransaction, runGTXTransaction, readGTXIn, writeGTXIn, rewriteLinkMetadataIn
+  , GTXTransaction, runGTXTransaction, readGTXIn, writeGTXIn, refreshGTXIn, rewriteLinkMetadataIn
   ) where
 
 import qualified Data.ByteString as B
@@ -383,10 +383,19 @@ writeGTX :: FilePath -> MetadataList -> IO ()
 writeGTX f ml = runGTXTransaction (takeDirectory f) $ writeGTXIn f ml
 
 writeGTXIn :: FilePath -> MetadataList -> GTXTransaction ()
-writeGTXIn f m0 = inDirectory f $ do
+writeGTXIn f rows = do
+  today <- liftIO C.todayDayString
+  writeWithDefault today f rows
+
+-- A refresh cannot manufacture a modification date for an old record,
+-- including untouched records in the same file.
+refreshGTXIn :: FilePath -> MetadataList -> GTXTransaction ()
+refreshGTXIn = writeWithDefault ""
+
+writeWithDefault :: T.Text -> FilePath -> MetadataList -> GTXTransaction ()
+writeWithDefault today f m0 = inDirectory f $ do
   let ml = map (\(k, v) -> (canonicalURL k, v)) m0
   validateGTXPaths f ml
-  today <- C.todayDayString -- fill missing added/modified dates, not publication dates
   db <- aliasesForFile f (bylines ml)
   records <- either error pure $ traverse (encodeRecord f today . canonicalAuthors db) ml
   (ending, _) <- fileLayout f

@@ -64,12 +64,12 @@ import qualified Data.Text.IO as TIO (putStrLn)
 import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (ProbedLink, probeLink, storedTarget, resolveProbe)
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
-import Annotation.Gwernnet (EssayUpdate(..), refreshEssay)
+import Annotation.Gwernnet (mergeRefresh, refreshEssay)
 import Annotation.PDF (isPDFSoftwareAuthor)
 import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
 import Metadata.Stores (Stores)
-import GTX (readSnapshot, snapshotRows, snapshotAuthorDB, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
+import GTX (readSnapshot, snapshotRows, snapshotAuthorDB, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, refreshGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
 import Metadata.Author (AuthorDB, authorCollapse)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
@@ -262,18 +262,17 @@ rescrapeItem update gtx index path =
         fresh <- readGTXIn gtx
         unless (M.lookup path (refreshIndex fresh) == Just target) $
           liftIO $ ioError $ userError ("GTX entry changed or duplicated during scrape, retry: " ++ show path)
-        writeGTXIn gtx $ map (\entry -> if fst entry == path then new else entry) fresh
+        refreshGTXIn gtx $ map (\entry -> if fst entry == path then new else entry) fresh
         refreshIndex <$> readGTXIn gtx
 
 -- Preserve curated K-Vs/tags; refresh source fields, including page modification time (not annotation creation time).
 -- The scraped publication date must remain the work's first public release date; see GTX.hs for field/merge semantics.
 updateGwernEntry :: (Path, MetadataItem) -> IO (Path, MetadataItem)
-updateGwernEntry old@(path,(title,author,date,dc,kvs,tags,_)) = do
+updateGwernEntry old@(path,_) = do
   result <- refreshEssay M.empty path
-  pure $ case result of
-    Found SuppressAbstract -> (path,(title,author,date,dc,kvs,tags,""))
-    Found (Scraped (_, (t,a,d,m,_,_,body))) | not (T.null body) -> (path,(t,a,d,m,kvs,tags,body))
-    _ -> old
+  case result of
+    Found update -> mergeRefresh old update
+    _ -> pure old
 
 -- read the annotation base (no checks, >8× faster)
 readLinkMetadata :: IO Metadata

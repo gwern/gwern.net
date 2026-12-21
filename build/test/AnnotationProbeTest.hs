@@ -17,7 +17,7 @@ import Query (AnnotationLink(..), extractAnnotationLinks)
 
 import qualified Annotation.Gwernnet as Essay
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
-import LinkMetadataTypes (Failure(..))
+import LinkMetadataTypes (Failure(..), MetadataFields(itemAbstract))
 import System.Exit (ExitCode(ExitSuccess))
 import qualified Config.Misc as C (root)
 import LinkMetadata (annotateLink, readGTXFast, rescrapeGTX)
@@ -146,12 +146,12 @@ main = do
           NoMetadata -> pure ()
           _ -> fail "child suppression leaked into enclosing section"
         savedBody (private <> "<section id='child'><div class='abstract'><p>Visible</p></div></section>") "/demo#child" >>= \result -> case result of
-          Found (Essay.Scraped (_,(_,_,_,_,_,_,body))) -> assert "parent blocked child" ("Visible" `T.isInfixOf` body)
+          Found (Essay.Scraped _ fields) | body <- itemAbstract fields -> assert "parent blocked child" ("Visible" `T.isInfixOf` body)
           _ -> fail "parent suppression leaked into child"
         let nested = "<div class='abstract'><blockquote><p>first</p><div class='warning'><div class='title'>warning</div><p>alternatives</p></div><p>last</p></blockquote></div>"
             toc = "<div class='columns TOC' role='navigation' id='TOC'><div class='inner'>item</div>tail</div>"
         savedBody (toc <> nested) "/demo" >>= \result -> case result of
-          Found (Essay.Scraped (_,(_,_,_,_,_,_,body))) -> do
+          Found (Essay.Scraped _ fields) | body <- itemAbstract fields -> do
             forM_ ["<p>first</p>", "<div class=\"warning\">", "alternatives", "<p>last</p>", ">item</div>tail"] $ \piece ->
               assert ("lost nested content " ++ show piece) (piece `T.isInfixOf` body)
             assert "outer blockquote" (not ("<blockquote>" `T.isInfixOf` body))
@@ -166,6 +166,27 @@ main = do
           saved (titleTag <> desc) "/demo" >>= \result -> case result of
             Right (_,(_,_,_,_,_,_,body)) -> assert "plain vs legacy description" (want `T.isInfixOf` body)
             _ -> fail "missing description"
+        let old = "---\n/demo\nTitle\nGwern\n2020\n2025-04-01\n[(\"note\",\"mine\")]\ncs\nExisting.\n"
+            issued = "<meta name=\"dc.date.issued\" content=\"2020\">"
+            revision day = "<meta name=\"dcterms.modified\" content=\"" ++ day ++ "\">"
+        forM_ [("", "2025-04-01"), (issued, "2025-04-01"),
+               (issued ++ revision "2025-02-31","2025-04-01"),
+               ("<meta name=\"dc.date.issued\" content=\"2021\">","2025-04-01"),
+               (issued ++ revision "2026-06-01","2026-06-01")] $ \(extra,expected) -> do
+          TIO.writeFile store old
+          script curl ("printf '%s' '<html><head><meta name=\"title\" content=\"New\">" ++ extra ++
+                       "</head><body><div class=\"abstract\">New body</div></body></html>200'")
+          refresh
+          readGTXFast store >>= assert "preserve missing data on refresh" .
+            (== [("/demo",("New","Gwern","2020",expected,[("note","mine")],["cs"],"<p>New body</p>\n"))])
+          once <- TIO.readFile store
+          refresh
+          TIO.readFile store >>= assert "repeated refresh" . (== once)
+        TIO.writeFile store (T.replace "2025-04-01" "" old)
+        script curl (response "abstract" "Updated")
+        refresh
+        readGTXFast store >>= assert "no synthetic date on refresh" . all (\(_,(_,_,_,m,_,_,_)) -> T.null m)
+        TIO.writeFile store original
         script curl (response "abstract" "Recovered body mentions scrape-abstract-not")
         refresh
         essayRows <- readGTXFast store
