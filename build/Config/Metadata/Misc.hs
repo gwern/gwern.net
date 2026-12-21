@@ -5,12 +5,42 @@ module Config.Metadata.Misc where
 
 import qualified Data.Text as T
 
+-- One exhaustive definition supplies the wire spelling and the progress
+-- indicator. Keep the ordinal essay scale distinct from confidence labels.
+data Status = Finished | InProgress | Draft | Notes | Abandoned | Obsolete
+  deriving (Eq, Show, Enum, Bounded)
+
+data Confidence = Certain | HighlyLikely | Likely | Possible | Unlikely
+                | HighlyUnlikely | Remote | Impossible | Log | Emotional | Fiction
+  deriving (Eq, Show, Enum, Bounded)
+
+statusDisplay :: Status -> (T.Text, T.Text)
+statusDisplay Finished   = ("finished", "100")
+statusDisplay InProgress = ("in progress", "75")
+statusDisplay Draft      = ("draft", "50")
+statusDisplay Notes      = ("notes", "25")
+statusDisplay Abandoned  = ("abandoned", "0")
+statusDisplay Obsolete   = ("obsolete", "0")
+
+confidenceDisplay :: Confidence -> (T.Text, T.Text)
+confidenceDisplay Certain        = ("certain", "100")
+confidenceDisplay HighlyLikely   = ("highly likely", "84")
+confidenceDisplay Likely         = ("likely", "67")
+confidenceDisplay Possible       = ("possible", "50")
+confidenceDisplay Unlikely       = ("unlikely", "34")
+confidenceDisplay HighlyUnlikely = ("highly unlikely", "17")
+confidenceDisplay Remote         = ("remote", "0")
+confidenceDisplay Impossible     = ("impossible", "0")
+confidenceDisplay Log            = ("log", "100")
+confidenceDisplay Emotional      = ("emotional", "0")
+confidenceDisplay Fiction        = ("fiction", "0")
+
+parseLabel :: (Bounded a, Enum a) => (a -> (T.Text,T.Text)) -> T.Text -> Maybe a
+parseLabel display label = lookup label [(fst (display x),x) | x <- [minBound..maxBound]]
+
 yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions :: [T.Text]
-yamlValidStatuses = ["finished", "in progress", "draft", "notes", "abandoned", "obsolete"]
--- Kesselman estimative words + custom extensions. See: <https://en.wikipedia.org/wiki/Words_of_estimative_probability>
-yamlValidConfidences = ["certain", "highly likely", "likely", "possible", "unlikely"
-                       , "highly unlikely", "remote", "impossible"
-                       , "log", "emotional", "fiction"]
+yamlValidStatuses = map (fst . statusDisplay) [minBound..maxBound]
+yamlValidConfidences = map (fst . confidenceDisplay) [minBound..maxBound]
 -- site-specific extensions:
 yamlValidCssExtensions = ["dark-mode", "dropcaps-not" -- "dropcap-not" is local, and "dropcaps-not" is the page-level
                          , "dropcaps-cheshire", "dropcaps-de-zs"

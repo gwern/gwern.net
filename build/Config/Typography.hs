@@ -7,6 +7,7 @@ import Data.Maybe (fromMaybe)
 import Text.Pandoc (Inline(Str, Subscript, Superscript, Span))
 import qualified Data.Text as T (Text)
 
+import qualified Config.Metadata.Misc as Fields
 import Count (Count, mkCount)
 import Utils (setLike)
 
@@ -23,8 +24,8 @@ lowercaseUnicode = "-azØàáâãäåæçèéêëìíîïðñòóôõöøùúû�
 -- Testing: unique pairs, unique keys, non-empty keys, and values parse as integer percentages 0–100 for all 3 config lists
 completionMap, essayCompletionMap, confidenceMap :: [(T.Text,T.Text)]
 completionMap = essayCompletionMap ++ confidenceMap
-essayCompletionMap = setLike [("finished", "100"), ("in progress", "75"), ("draft", "50"), ("notes", "25"), ("abandoned", "0"), ("obsolete", "0")]
-confidenceMap = setLike [("certain", "100"), ("highly likely", "84"), ("likely", "67"), ("possible", "50"), ("unlikely", "34"), ("highly unlikely", "17"), ("remote", "0"), ("log", "100"), ("emotional", "0"), ("fiction", "0")]
+essayCompletionMap = setLike $ map Fields.statusDisplay [minBound..maxBound]
+confidenceMap = setLike $ map Fields.confidenceDisplay [minBound..maxBound]
 
 -- rewrites for mangled spans by the title-case transform:
 -- Testing: unique pairs, unique keys, no cycles

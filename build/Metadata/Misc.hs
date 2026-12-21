@@ -28,7 +28,7 @@ newtype Misc = Misc [Entry] deriving (Eq, Show)
 data Entry = Identifier T.Text | DOI T.Text
            | Title T.Text | Description T.Text | Note T.Text
            | Created PartialDate | Modified (Maybe PartialDate)
-           | Status T.Text | Confidence T.Text | Importance (Maybe Int)
+           | Status C.Status | Confidence C.Confidence | Importance (Maybe Int)
            | CSS T.Text | Invert Bool | Backlink Bool | Placeholder Bool | Index Bool
            | Thumbnail T.Text | ThumbnailText T.Text | ThumbnailCSS T.Text
   deriving (Eq, Show)
@@ -42,8 +42,8 @@ pair e = case e of
   Note x          -> ("note",x)
   Created d       -> ("created",renderDate d)
   Modified d      -> ("modified",maybe "N/A" renderDate d)
-  Status x        -> ("status",x)
-  Confidence x    -> ("confidence",x)
+  Status x        -> ("status",fst (C.statusDisplay x))
+  Confidence x    -> ("confidence",fst (C.confidenceDisplay x))
   Importance n    -> ("importance",maybe "N/A" tshow n)
   CSS x           -> ("css-extension",x)
   Invert b        -> ("invert",tshow b)
@@ -126,8 +126,8 @@ parsers =
   , ("note", Just . Note) -- plain text, supported by the exact editor
   , ("created", fmap Created . date)
   , ("modified", \x -> if x == "N/A" then Just (Modified Nothing) else Modified . Just <$> date x)
-  , ("status", member C.yamlValidStatuses Status)
-  , ("confidence", member C.yamlValidConfidences Confidence)
+  , ("status", fmap Status . C.parseLabel C.statusDisplay)
+  , ("confidence", fmap Confidence . C.parseLabel C.confidenceDisplay)
   , ("importance", importance)
   , ("css-extension", classes (`elem` C.yamlValidCssExtensions) CSS)
   , ("invert", flag Invert)
@@ -142,7 +142,6 @@ parsers =
     check valid make x = if valid x then Just (make x) else Nothing
     date = either (const Nothing) Just . parseDate
     html = check validHTML
-    member allowed = check (`elem` allowed)
     classes valid make = check (all valid . T.words) (make . T.unwords . T.words)
     flag make x = case T.toLower x of
       "true" -> Just (make True)

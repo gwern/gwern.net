@@ -425,6 +425,18 @@ testSharedVocabulary = do
     case Misc.entry k bad of
       Left _ -> pure ()
       Right _ -> fail ("Expected GTX rejection for " ++ show k)
+  let checkDisplay display value = do
+        let (label,n) = display value
+        check ("round trip " <> label) (Fields.parseLabel display label == Just value)
+        check ("progress " <> label) (completionProgressInline label ==
+          Span ("", ["completion-status"], [("progress-percentage", n)]) [Str label])
+  mapM_ (checkDisplay Fields.statusDisplay) [minBound..maxBound]
+  mapM_ (checkDisplay Fields.confidenceDisplay) [minBound..maxBound]
+  check "impossible is a zero-confidence label" (Fields.confidenceDisplay Fields.Impossible == ("impossible","0"))
+  forM_ [("confidence","draft"), ("status","impossible")] $ \(k,v) -> do
+    result <- try (yaml k v) :: IO (Either ErrorCall ())
+    check ("wrong field " <> k) (either (const True) (const False) result &&
+                                either (const True) (const False) (Misc.entry k v))
   let original = [("status","in progress"),("confidence","highly likely"),
                   ("importance","05"),("css-extension","reader-mode  toc-not")]
       expected = [("status","in progress"),("confidence","highly likely"),
