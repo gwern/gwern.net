@@ -27,7 +27,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 
 import Count (countToInt, countValue, mkCount, one, queryLimit)
-import qualified GenerateSimilar as GS (pruneEmbeddings, missingEmbeddings, embedWith, decodeEmbeddings, encodeEmbeddings, prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
+import qualified GenerateSimilar as GS (EmbeddingInput(..), embeddingInput, pruneEmbeddings, missingEmbeddings, embedWith, decodeEmbeddings, encodeEmbeddings, prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
@@ -99,6 +99,28 @@ testReuse = do
   let citations = M.singleton b [(b,[a])]
   (_,_,withRefs,_,_) <- GS.embedWith fresh [old] md citations (b,item)
   check "reverse citations affect reuse" (withRefs /= doc)
+  let paper = T.pack "/paper"
+      section = T.pack "/paper#s"
+      context = fixture [("/caller","Parent"),("/caller#known","Exact"),("/other","Other"),
+                         ("/file.pdf","File"),("https://example.org/","Site"),("/blank","")]
+      refs = M.singleton paper [(paper,[T.pack "/other"]),(section,map T.pack
+                ["/caller#known","/caller#one","/caller#two","/missing","/blank","/file.pdf#page=1","https://example.org/#a"])]
+      html = T.pack "<a href='/paper'>A</a> <a href='/paper#s'>B</a> <a href='/paper#second'>C</a> <a href='/paper-other'>D</a>"
+      content = (T.empty,T.empty,T.empty,T.empty,[],[],html)
+      input path = let GS.EmbeddingInput _ _ docText = GS.embeddingInput context refs (path,content) in docText
+      has part text = T.pack part `T.isInfixOf` text
+  check "anonymous drafts retain all references without backlinks" $
+    all (`has` input T.empty) ["/paper#s ","/paper#second ","/paper-other "] && not (has "Reverse citations" (input T.empty))
+  check "whole page omits its own fragments and retains siblings" $
+    has "/paper-other " (input paper) && not (has "/paper#" (input paper)) && has "Other" (input paper)
+  check "section uses exact target, then exact or parent callers, once each" $
+    T.pack "Reverse citations:\n\n- \"Exact\"\n- \"Parent\"" `T.isSuffixOf` input section &&
+    has "/paper#second " (input section) && not (has "/paper#s " (input section))
+  let missing = M.singleton paper [(section,[T.pack "/missing"])]
+      GS.EmbeddingInput _ _ nothingResolved = GS.embeddingInput context missing (section,content)
+  check "never append empty citations" (not (has "Reverse citations" nothingResolved))
+  (_,_,retrieved,_,_) <- GS.embedWith fresh [] context refs (section,content)
+  check "offline request uses the section document" (retrieved == input section)
   let modified = fixture [(T.unpack b,"Changed")] M.! b
   (_,_,changed,_,_) <- GS.embedWith fresh [old] md M.empty (b,modified)
   check "title affects reuse" (changed /= doc)

@@ -367,7 +367,7 @@ module GenerateSimilar (module GenerateSimilar, module GenerateSimilar.TopK) whe
 import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walk)
 
-import qualified Data.Text as T (Text, append, concat, head, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, unlines, unpack, unwords, replace)
+import qualified Data.Text as T (Text, append, breakOn, concat, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, unlines, unpack, unwords, replace)
 import qualified Data.Text.Encoding as TE (decodeLatin1)
 import qualified Data.Text.IO as TIO (putStrLn, appendFile, hPutStr, readFile)
 
@@ -384,7 +384,7 @@ import qualified Data.ByteString.Lazy as BL (ByteString, isPrefixOf, stripPrefix
 import Data.List (foldl', sort, sortBy, sortOn)
 import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, Map)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
-import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, mapMaybe)
+import Data.Maybe (listToMaybe, catMaybes, fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Time.Clock (UTCTime)
 import Data.Ord (Down(..))
 import qualified Data.Set as S (empty, insert, fromList, member, notMember, Set, union)
@@ -575,14 +575,45 @@ missingEmbeddings md edb =
 -- > - "On Seeing Through and Unseeing: The Hacker Mindset", Gwern Branwen (2012)
 -- > - "Lizardman Constant in Surveys", Gwern Branwen (2013)
 -- > - "Book Reviews", Gwern Branwen (2013)
+-- Classify once at the metadata boundary. An empty key represents an
+-- anonymous draft and must never act as a prefix matching every link.
+data EmbeddingSubject = AnonymousDraft | WholeDocument Path | SectionTarget Path T.Text
+
+embeddingSubject :: Path -> EmbeddingSubject
+embeddingSubject "" = AnonymousDraft
+embeddingSubject url = case T.breakOn "#" url of
+  (base,"") -> WholeDocument base
+  (base,fragment) -> SectionTarget base fragment
+
+selfReference :: EmbeddingSubject -> Path -> Bool
+selfReference AnonymousDraft _ = False
+selfReference (WholeDocument base) u = u == base || (base <> "#") `T.isPrefixOf` u
+selfReference (SectionTarget base fragment) u = u == base <> fragment
+
+-- Whole documents aggregate their target groups. A section receives only
+-- citations to that exact fragment, even when other sections share its base.
+subjectCallers :: Backlinks -> EmbeddingSubject -> [Path]
+subjectCallers _ AnonymousDraft = []
+subjectCallers db (WholeDocument base) = concatMap snd (M.findWithDefault [] base db)
+subjectCallers db (SectionTarget base fragment) =
+  concat [cs | (target,cs) <- M.findWithDefault [] base db, target == base <> fragment]
+
 formatDoc :: (Path, MetadataItem) -> T.Text
-formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
-  let dateModified = if dtM == "" then "" else "; updated " <> dtM
+formatDoc (path,mi) = formatSubject (embeddingSubject path) mi
+
+formatSubject :: EmbeddingSubject -> MetadataItem -> T.Text
+formatSubject subject mi@(t, aut, dt, dtM, _, tags, abst) =
+  let path = case subject of
+        AnonymousDraft -> ""
+        WholeDocument base -> base
+        SectionTarget base fragment -> base <> fragment
+      dateModified = if dtM == "" then "" else "; updated " <> dtM
       document = T.replace "\n" "\n\n" $ T.unlines
         [ (if t == "" then "" else "'" <> t <> "'" <>
-             if path == "" || T.head path == '/'
-               then " (https://gwern.net" <> path <> ")"
-               else " (" <> path <> ")") <>
+             case subject of
+               AnonymousDraft -> ""
+               _ | "/" `T.isPrefixOf` path -> " (https://gwern.net" <> path <> ")"
+                 | otherwise -> " (" <> path <> ")") <>
           (if aut == "" || aut == "N/A" then "" else ", by " <> authorsTruncateString aut) <>
           (if dt == "" then "." else " (" <> T.take 4 dt <> dateModified <> ").")
         , if null tags then "" else "Keywords: " <> T.intercalate ", " tags <> "."
@@ -595,7 +626,7 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
                                " : " <> tshow mi <> " : " <> document
              Right p -> p
       documentURLs = filter
-        (\(u, _) -> not (path `T.isPrefixOf` u) && anyPrefixT u ["/", "http"])
+        (\(u, _) -> not (selfReference subject u) && anyPrefixT u ["/", "http"])
         $ extractURLsAndAnchorTooltips parsedEither
       documentURLsText =
         if null documentURLs
@@ -614,23 +645,19 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
 data EmbeddingInput = EmbeddingInput T.Text Int T.Text
 
 embeddingInput :: Metadata -> Backlinks -> (Path, MetadataItem) -> EmbeddingInput
-embeddingInput mdb bdb i@(path, _) =
-      let backlinks = case M.lookup path bdb of
-                        Nothing -> []
-                        Just bl -> concatMap snd bl
-          backlinksMetadata =
-            if null backlinks
-              then ""
-              else "\n\nReverse citations:\n\n- " <> T.intercalate "\n- "
-                (nubOrd $ map
-                  (\b -> case M.lookup b mdb of
-                           Nothing -> ""
-                           Just (t, a, d, _, _, _, _) ->
-                             "\"" <> t <> "\", " <> authorsTruncateString a <>
-                             (if d == "" then "" else " (" <> T.take 4 d <> ")"))
-                  backlinks)
-          doc = formatDoc i `T.append` backlinksMetadata
-      in EmbeddingInput "text-embedding-3-large" 512 doc
+embeddingInput mdb bdb (path,mi) =
+  let subject = embeddingSubject path
+      citation caller = listToMaybe
+        ["\"" <> title <> "\"" <> (if T.null author then "" else ", " <> authorsTruncateString author)
+         <> (if T.null date then "" else " (" <> T.take 4 date <> ")")
+        | key <- forwardCallerKeys caller
+        , Just (title,author,date,_,_,_,_) <- [M.lookup key mdb]
+        , not (T.null (T.strip title))]
+      citations = nubOrd $ mapMaybe citation $ subjectCallers bdb subject
+      suffix = case citations of
+        [] -> ""
+        _ -> "\n\nReverse citations:\n\n- " <> T.intercalate "\n- " citations
+  in EmbeddingInput "text-embedding-3-large" 512 (formatSubject subject mi <> suffix)
 
 embed :: Embeddings -> Metadata -> Backlinks -> (Path, MetadataItem) -> IO Embedding
 embed = embedWith oaAPIEmbed
