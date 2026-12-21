@@ -17,7 +17,13 @@ module LinkBibliography (writeBibliographies, isEssaySelfLink, essayReference, e
 -- They are compiled like normal pages by Hakyll, and they are exposed to readers as an additional
 -- link in the page metadata block, paired with the backlinks.
 
-import Control.Monad (guard, when)
+import Control.Monad (guard, when, unless)
+import qualified Crypto.Hash.SHA256 as SHA256 (hash, hashlazy)
+import qualified Data.Aeson as JSON (encode)
+import qualified Data.ByteString as BS (ByteString, hPut, readFile)
+import qualified Data.Text.Encoding as TE (encodeUtf8)
+import System.FilePath ((</>), takeFileName)
+import System.IO.Error (tryIOError)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromListWith, toList, lookup, keys)
 import Data.Maybe (isJust, isNothing)
@@ -26,20 +32,20 @@ import Network.URI (URI(..), URIAuth(..), escapeURIString, isUnescapedInURI, par
 
 import Data.Text.IO as TIO (readFile)
 import qualified Data.Text as T (toLower, take, stripPrefix, dropWhile, drop, any, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
-import System.Directory (doesFileExist, getModificationTime, removeFile)
+import System.Directory (doesFileExist, removeFile)
 import Control.Monad.Parallel as Par (mapM_)
 
 import Text.Pandoc (Inline(Code, Link, RawInline, Span, Str, Strong, Space), Format(Format), def, nullAttr, nullMeta, readMarkdown, readerExtensions, writerExtensions, runPure, pandocExtensions, ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Block(BlockQuote, Div, OrderedList, Para), Pandoc(..), writeHtml5String)
 import Text.Pandoc.Walk (walk)
 
 import LinkArchive (ArchiveMetadata)
-import LinkBacklink (getLinkBibLink, getAnnotationLink)
+import LinkBacklink (getLinkBibLink)
 import LinkID (metadataItem2ID)
 import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPagePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (uriPathT, errorT, tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, writeUpdatedFile, printRed, toPandoc, escapeBareAmpersands)
+import Utils (uriPathT, errorT, tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, publishFile, writeUpdatedFile, printRed, toPandoc, escapeBareAmpersands)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
@@ -91,39 +97,54 @@ writeLinkBibliographyFragment rebuild am md path file = do
     Just (_,_,_,_,_,_,abstract)
       | T.null abstract && (isNothing essay || T.any (=='#') path) -> removeStale
       | otherwise -> do
-          let source = case essay of
-                Just _ -> essaySourcePath path
-                Nothing -> fst (getAnnotationLink path)
-          sourceExists <- doesFileExist source
-          if isJust essay && not sourceExists then
+          let source = essaySourcePath path
+          sourceExists <- if isJust essay then doesFileExist source else pure True
+          if not sourceExists then
             printRed ("generateLinkBibliography: missing essay source: " <> fileT source)
           else do
-            shouldWrite <- if rebuild || not exists || not sourceExists then return True
-                           else (>=) <$> getModificationTime source <*> getModificationTime file
-            when shouldWrite $ do
-              linksRaw <- case essay of
-                Just base -> extractLinksFromPage base source
-                Nothing -> return $ nubOrd $
-                             extractLinkIDsWith (const True) path $ toPandoc abstract
-              let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw
-                  qualifies = fromIntegral (length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links))
-                              >= C.mininumLinkBibliographyFragment
-              if qualifies then renderBibliography am md path file links else removeStale
+            linksRaw <- case essay of
+              Just base -> extractLinksFromPage base source
+              Nothing -> return $ nubOrd $
+                           extractLinkIDsWith (const True) path $ toPandoc abstract
+            let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw
+                qualifies = fromIntegral (length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links))
+                            >= C.mininumLinkBibliographyFragment
+            if qualifies then renderBibliography rebuild am md path file links else removeStale
 
-renderBibliography :: ArchiveMetadata -> Metadata -> Path -> FilePath -> [(Path,T.Text)] -> IO ()
-renderBibliography am md path path' links = do
+-- Cache the exact input to the writer after resolving links, titles,
+-- generated IDs, archive choices and annotation availability. The source
+-- timestamp alone cannot detect changes to those dependencies. Bind the
+-- stamp to the output bytes too, so an interrupted write or a restored
+-- old HTML file can never inherit a newer stamp.
+newtype RenderInput = RenderInput Pandoc
+
+renderStamp :: RenderInput -> BS.ByteString -> BS.ByteString
+renderStamp (RenderInput doc) html =
+  "bibliography-v1\n" <> SHA256.hashlazy (JSON.encode doc) <> SHA256.hash html
+
+renderBibliography :: Bool -> ArchiveMetadata -> Metadata -> Path -> FilePath -> [(Path,T.Text)] -> IO ()
+renderBibliography rebuild am md path path' links = do
   let triplets  = linksToAnnotations md path links
       tripletsN = length triplets
       countString = if tripletsN < 2 then [] else [Str " (", Str (tshow tripletsN), Str ")"]
       body = [Para [Link ("",["icon-special"], []) [Strong $ [Str "Bibliography"]++countString++[Str ":"]] ("/design#link-bibliographies", "")], generateLinkBibliographyItems am path triplets]
       document = Pandoc nullMeta body
-      html = runPure $ writeHtml5String def{writerExtensions = pandocExtensions} $
-        walk typographyTransformTemporary $ convertInterwikiLinks $ walk (hasAnnotation md) document
-  case html of
-    Left e   -> printRed (tshow e)
-    -- compare with the old version, and update if there are any differences:
-    Right p' -> do when (path' == "") $ errorT ("generateLinkBibliography.hs: writeLinkBibliographyFragment: writing out failed because received empty path' from getLinkBibLink for original path: " <> path)
-                   writeUpdatedFile "link-bibliography-fragment" path' p'
+      resolved = walk typographyTransformTemporary $ convertInterwikiLinks $ walk (hasAnnotation md) document
+      stamp = renderStamp (RenderInput resolved)
+      -- Private disposable cache. Avoid appending a suffix to already
+      -- length-limited filenames. No cache file is served under metadata/.
+      cache = "_cache" </> "link-bibliography" </> takeFileName path'
+  reusable <- if rebuild then pure False else do
+    previous <- tryIOError (BS.readFile cache)
+    case previous of
+      Left _ -> pure False
+      Right expected -> either (const False) ((== expected) . stamp) <$> tryIOError (BS.readFile path')
+  unless reusable $
+    case runPure (writeHtml5String def{writerExtensions = pandocExtensions} resolved) of
+      Left e -> printRed (tshow e)
+      Right html -> do
+        writeUpdatedFile "link-bibliography-fragment" path' html
+        publishFile "bibliography-stamp" cache (\h -> BS.hPut h (stamp $ TE.encodeUtf8 html)) (const $ pure ())
 
 generateLinkBibliographyItems :: ArchiveMetadata -> Path -> [(Path,T.Text,MetadataItem)] -> Block
 generateLinkBibliographyItems _ _ [] = Para []

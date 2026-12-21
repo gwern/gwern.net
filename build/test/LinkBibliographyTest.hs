@@ -11,7 +11,7 @@ import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import System.Directory (createDirectoryIfMissing, doesFileExist, getModificationTime, setModificationTime, removeFile, withCurrentDirectory)
 import Network.HTTP (urlEncode)
-import System.FilePath ((</>), takeDirectory)
+import System.FilePath ((</>), takeDirectory, takeFileName)
 import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 
 import LinkBacklink (getLinkBibLink)
@@ -44,13 +44,37 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   html <- T.unpack <$> TIO.readFile file
   forM_ (take 3 other) $ \u -> assert (("href=\"" ++ u ++ "\"") `isInfixOf` html) ("missing link " ++ u)
   assert (not ("foo#notes" `isInfixOf` html || "foo#one" `isInfixOf` html)) "retained self"
+  let stamp = "_cache" </> "link-bibliography" </> takeFileName file
+      withTitle t = M.insert (T.pack "/x/file.pdf#part") (T.pack t,T.empty,T.empty,T.empty,[],[],T.empty) md
+      warm db = Bib.writeBibliographies False M.empty db >> TIO.readFile file
+      contains part = T.isInfixOf (T.pack part)
+  original <- warm (withTitle "Original")
+  renamed <- warm (withTitle "Renamed")
+  assert (contains "Original" original && contains "Renamed" renamed && original /= renamed) "cited title edit missed"
+  let changed = M.insert (T.pack "/x/foobar")
+                  (T.pack "Section",T.empty,T.empty,T.empty,[(T.pack "id",T.pack "new-id")],[],T.pack "<p>New abstract</p>") md
+  annotated <- warm changed
+  assert (contains "foo#new-id" annotated && contains "include-annotation" annotated) "new ID or abstract missed"
+  run changed
+  TIO.readFile file >>= \clean -> assert (clean == annotated) "incremental output differs from rebuild"
+  restored <- warm md
+  assert (not (contains "foo#new-id" restored || contains "include-annotation" restored)) "removed annotation retained"
+  old <- getModificationTime file
+  setModificationTime file (addUTCTime (-86400) old)
+  before <- getModificationTime file
+  _ <- warm md
+  getModificationTime file >>= \after -> assert (before == after) "warm rewrite"
+  writeFile stamp "truncated"
+  writeFile file "broken"
+  warm md >>= \output -> assert (output == restored) "corrupt cache"
+  writeFile file "restored old output"
+  warm md >>= \output -> assert (output == restored) "stale output with fresh stamp"
+  removeFile stamp
+  warm (withTitle "Legacy") >>= \output -> assert (contains "Legacy" output) "legacy output without stamp"
   writeFile source "[a](/x/foobar)"
-  -- A newly installed generator can rebuild older inputs on demand.
   modified <- getModificationTime source
   setModificationTime file (addUTCTime 86400 modified)
   Bib.writeBibliographies False M.empty md
-  checkFile file True
-  run md
   checkFile file False
   let pdf = "/file.pdf#one"
       pdfFile = fst $ getLinkBibLink $ T.pack pdf
