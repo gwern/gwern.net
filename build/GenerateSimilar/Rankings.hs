@@ -14,7 +14,7 @@ import qualified Config.Misc as CM (currentYear)
 import qualified Config.GenerateSimilar as C
 import qualified GenerateSimilar as GS
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, neighborCount, neighborInt)
-import LinkBacklink (FragmentKind(Similar), fragmentFiles, Backlinks, forwardCallerKeys, getSimilarLink)
+import LinkBacklink (FragmentKind(Similar), fragmentFiles, Backlinks, getSimilarLink)
 import LinkMetadataTypes (Metadata, Path)
 import Utils (tshow, printGreen, printRed)
 
@@ -99,12 +99,7 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
       uniqueTargets = filter (`S.notMember` skipped) targets
       protected = S.union protectedBefore (S.unions $ map aliases $ S.toList skipped)
       currentFiles = S.fromList (map outputPath targets)
-      -- Use the same caller identities in both directions as generateMatches:
-      -- local essay anchors also identify the essay, but file/external
-      -- fragments remain independent annotations.
-      callerKeys = M.map (S.fromList . concatMap (concatMap forwardCallerKeys . snd)) bdb
-      contains index a b = maybe False (S.member b) (M.lookup a index)
-      linked a b = contains callerKeys a b || contains callerKeys b a
+      linked = GS.directlyLinked (GS.citationIndex bdb)
       title p = case M.lookup p md of
         Just (t,_,_,_,_,_,a) | not (T.null a) -> t
         _ -> T.empty

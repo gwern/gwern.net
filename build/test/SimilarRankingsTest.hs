@@ -610,14 +610,14 @@ testCustomCapacity = do
 testPublishDecision :: IO ()
 testPublishDecision = forM_ [False, True] $ \full ->
   withSystemTempDirectory "gwern-similar-publish" $ \tmp -> withCurrentDirectory tmp $ do
-    let target = "/publish/target"
+    let target = "/publish/target#s"
         others = ["/publish/" ++ [c] | c <- "abc"]
         paths = target : others
         pathsT = map T.pack paths
         md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
         file = fst $ getSimilarLink $ T.pack target
-        callers n = if n == 0 then M.empty else M.singleton (T.pack target) [(T.pack target, map T.pack (take n others))]
+        callers n = if n == 0 then M.empty else M.singleton (T.pack "/publish/target") [(T.pack target, map T.pack (take n others))]
         -- `n` of the 3 candidates link the target, so 3 - n suggestions survive
         refresh n = refreshRankings full md (callers n) corpus pathsT >> readIfExists file
         label what = what ++ (if full then " (full refresh)" else " (warm refresh)")
@@ -643,16 +643,23 @@ testPublishDecision = forM_ [False, True] $ \full ->
 testBacklinkIdentities :: IO ()
 testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
   withSystemTempDirectory "gwern-similar-backlinks" $ \tmp -> withCurrentDirectory tmp $ do
-    let target = "/target"
-        paths = [target, caller, owner, "/unrelated-a", "/unrelated-b", "/unrelated-c"] -- 3 unrelated: the minimum which survive every exclusion
+    let base = case label of
+          "PDF fragment" -> "/doc/target.pdf"
+          "external fragment" -> "https://example.org/target"
+          _ -> "/target"
+        target = base ++ "#first"
+        sibling = base ++ "#second"
+        paths = [base, target, sibling, caller, owner, "/unrelated-a", "/unrelated-b", "/unrelated-c"] -- 3 unrelated: the minimum which survive every exclusion
         md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
         pathsT = map T.pack paths
-        bdb = M.singleton (T.pack target) [(T.pack target, [T.pack caller])]
+        bdb = M.singleton (T.pack base) [(T.pack target, [T.pack caller])]
         hasLink candidate = T.isInfixOf (T.pack $ "href=\"" ++ candidate ++ "\"")
         direct p = generateMatches md bdb True (T.pack p) (T.pack "Example abstract.") pathsT
         checks = [(target, owner, not ownerLinked), (owner, target, not ownerLinked),
                   (target, caller, False), (caller, target, False),
+                  (base,caller,False), (caller,base,False),
+                  (caller,sibling,True), (sibling,caller,True),
                   (target, "/unrelated-a", True)]
         checkLinks source render = forM_ checks $ \(p, candidate, expected) -> do
           html <- render p
@@ -665,8 +672,10 @@ testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
     -- The backlink-only edit must invalidate a warm ranking in both directions.
     refreshRankings False md bdb corpus pathsT
     checkLinks "cached" readFragment
+    warm <- mapM readFragment paths
     refreshRankings True md bdb corpus pathsT
     checkLinks "full" readFragment
+    mapM readFragment paths >>= check (label ++ ": cached and full HTML differ") . (== warm)
     refreshRankings False md M.empty corpus pathsT
     restored <- mapM readFragment paths
     check (label ++ ": removing backlinks restores all fragments") (restored == original)

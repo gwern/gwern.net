@@ -409,7 +409,7 @@ import qualified GenerateSimilar.Checked as Checked
 import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
 import qualified GenerateSimilar.TopK as TK (scanTopK)
 import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
-import LinkBacklink (Backlinks, forwardCallerKeys, getForwardLinks, getSimilarLink)
+import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
@@ -1094,7 +1094,7 @@ singleShotRecommendations html = C.rankingLimits `seq` do
 -- | Render and write the on-disk similar-link fragment for one annotated item.
 --
 -- The input paths should already be selected and, if desired, seriated.
--- NOTE: for one item at a time: `linkedCandidate` scans the whole backlinks database (`getForwardLinks`). The bulk path
+-- NOTE: for one item at a time: `linkedCandidate` indexes the whole backlinks database. The bulk path
 -- (`GenerateSimilar.Rankings`) builds an index once and calls `writeOutMatchWithLinksWith` directly.
 writeOutMatch :: Metadata -> Backlinks -> (Path, [Path]) -> IO ()
 writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
@@ -1144,14 +1144,22 @@ similarFragmentWorthWritingWith minimumSuggestions md linked p matches = case M.
 generateMatches :: Metadata -> Backlinks -> Bool -> Path -> T.Text -> [Path] -> T.Text
 generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandidate bdb p) singleShot p
 
+-- Targets keep both the document aggregate and each exact group. Caller
+-- aliases have different semantics: only local essay anchors imply a page.
+newtype CitationIndex = CitationIndex (M.Map Path (S.Set Path))
+
+citationIndex :: Backlinks -> CitationIndex
+citationIndex db = CitationIndex $ M.fromListWith S.union
+  [(key, citing) | (base,groups) <- M.toList db, (target,callers) <- groups
+                 , let citing = S.fromList (concatMap forwardCallerKeys callers)
+                 , key <- base : [target | target /= base]]
+
+directlyLinked :: CitationIndex -> Path -> Path -> Bool
+directlyLinked (CitationIndex index) a b = cites a b || cites b a
+  where cites source target = maybe False (S.member source) (M.lookup target index)
+
 linkedCandidate :: Backlinks -> Path -> Path -> Bool
-linkedCandidate bdb target = (`S.member` linked)
- where
-  forward = if T.null target then [] else getForwardLinks bdb target
-  -- Local essay anchors also identify their source page; external/file
-  -- fragments retain their separate annotation identities.
-  reverseLinks = maybe [] (concatMap (concatMap forwardCallerKeys . snd)) (M.lookup target bdb)
-  linked = S.fromList (forward ++ reverseLinks)
+linkedCandidate = directlyLinked . citationIndex
 
 generateMatchesWithLinks :: Metadata -> (Path -> Bool) -> Bool -> Path -> T.Text -> [Path] -> T.Text
 generateMatchesWithLinks _ _ _ _ _ [] = ""
