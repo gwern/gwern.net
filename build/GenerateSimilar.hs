@@ -319,7 +319,7 @@ and extracted references.
 'embed' reuses an existing embedding only for the same model, dimensions and complete input,
 otherwise it calls 'oaAPIEmbed'.
 
-'oaAPIEmbed' shells out to @static/build/embed.sh@, which handles API access and
+'oaAPIEmbed' shells out to @static/build/embed.py@, which handles API access and
 JSON processing.
 
 == Persistence and pruning
@@ -609,7 +609,7 @@ formatDoc (path, mi@(t, aut, dt, dtM, _, tags, abst)) =
       gptPlainText = T.take (queryLimit C.maximumLength) $ T.strip plainText
   in gptPlainText
 
--- Match the request made by embed.sh. The URL, when present in formatDoc,
+-- Match the request made by embed.py. The URL, when present in formatDoc,
 -- and reverse citations are part of the input. Renames alone prove nothing.
 data EmbeddingInput = EmbeddingInput T.Text Int T.Text
 
@@ -652,14 +652,10 @@ embedWith fetch edb mdb bdb i@(path, _) =
     EmbeddingInput model dimensions doc = embeddingInput mdb bdb i
     usable xs = length xs == dimensions && validEmbedding xs
 
--- | Shell out to static/build/embed.sh for curl + JSON processing.
+-- | Shell out to static/build/embed.py for the API request + JSON processing.
 oaAPIEmbed :: Path -> T.Text -> IO (T.Text, [Double])
 oaAPIEmbed p doc = do
-  let args =
-        [ "static/build/embed.sh"
-        , T.replace "\"" "\\\"" $ T.replace "\n" "\\n" doc
-        ]
-  (status, stderr, mb) <- runShell "bash" args
+  (status, stderr, mb) <- runShell "static/build/embed.py" [doc] -- plain text: embed.py does the JSON serialization
   case status of
     ExitFailure err ->
       errorT $ "Exit Failure: " <> T.intercalate " ::: "
@@ -673,12 +669,12 @@ oaAPIEmbed p doc = do
     _ -> do
       let results = T.lines $ outputText mb
       case results of
-        [] -> errorT $ "Failed to read any embed.sh output at all for the path: " <> p <>
+        [] -> errorT $ "Failed to read any embed.py output at all for the path: " <> p <>
                       "\n" <> tshow (T.length doc) <> "\n" <> doc <>
                       "\n" <> outputText mb <> "\n" <> tshow stderr
         (modelType:latents) ->
           case readMaybeT (T.unlines latents) :: Maybe [Double] of
-            Nothing -> errorT $ "Failed to read embed.sh's generated embeddings? " <>
+            Nothing -> errorT $ "Failed to read embed.py's generated embeddings? " <>
                                "\n" <> tshow (T.length doc) <> "\n" <> doc <>
                                "\n" <> outputText mb <> "\n" <> tshow stderr
             Just embedding
