@@ -22,7 +22,7 @@ additionItem :: Addition -> ArchiveMetadataItem
 additionItem (Discovered day) = Left (toModifiedJulianDay day)
 additionItem (Imported path) = Right (Just path)
 
--- linkArchive.sh has already tried its live and Wayback fallbacks.
+-- linkArchive.py has already tried its live and Wayback fallbacks.
 classifyFailure :: Int -> Attempt
 classifyFailure 1 = Retryable Network
 classifyFailure 2 = Rejected Dead

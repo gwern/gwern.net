@@ -4,7 +4,7 @@ Author: Gwern Branwen
 Date: 2019-11-20
 When:  Time-stamp: "2026-02-06 13:16:16 gwern"
 License: CC-0
-Dependencies: pandoc, filestore, tld, pretty; runtime: SingleFile CLI extension, Chromium, wget, etc. (see `linkArchive.sh`)
+Dependencies: pandoc, filestore, tld, pretty; runtime: SingleFile CLI extension, Chromium, wget, etc. (see `linkArchive.py`)
 -}
 
 {- Local Mirror design: <https://gwern.net/archiving#preemptive-local-archiving>
@@ -67,7 +67,7 @@ Details:
       NSFW like the darknet market ones) rather than archiving useless login wall pages.
 - a mirror attempt can 'succeed' (HTTP 200, a non-trivial file) and still be worthless, so every
   fresh snapshot must pass [`linkArchiveCheck.py`](https://gwern.net/static/build/linkArchiveCheck.py)
-  before `linkArchive.sh` accepts it (a 2026-12 audit of all of `/doc/www/` found ~13% of snapshots
+  before `linkArchive.py` accepts it (a 2026-12 audit of all of `/doc/www/` found ~13% of snapshots
   broken or degraded, and cataloged how):
 
     - static rules (error-page titles & text, paywall phrases, redirects to a site root or login
@@ -498,14 +498,14 @@ archiveURL :: Path -> IO Attempt
 archiveURL url = do
                   let l = T.unpack url -- OK: a process argument
                   let args = if C.isCheapArchive url then ["--no-preview", l] else [l]
-                  (exit,stderr',stdout) <- runShellCommand "./" Nothing "linkArchive.sh" args
+                  (exit,stderr',stdout) <- runShellCommand "./" Nothing "linkArchive.py" args
                   case exit of
                      ExitSuccess -> do let result = U.toString stdout
                                        putStrStdErr (green "Archiving (LinkArchive.hs): " <> url <> green  " returned: "  <> outputText stdout <> "\n")
                                        if result == "" then return (Retryable NoOutput) else
                                          do let filepath = takeWhile (/='#') result
                                             exists <- doesFileExist filepath
-                                            unless exists $ error ("LinkArchive.hs:archiveURL: Archived file not found: " ++ filepath ++ " (original path returned by linkArchive.sh: " ++ result ++ " for URL: " ++ l ++ "); this should never happen.")
+                                            unless exists $ error ("LinkArchive.hs:archiveURL: Archived file not found: " ++ filepath ++ " (original path returned by linkArchive.py: " ++ result ++ " for URL: " ++ l ++ "); this should never happen.")
                                             return $ Captured result
                      ExitFailure status -> do
                        let failure = classifyFailure status

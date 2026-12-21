@@ -1,4 +1,4 @@
-// linkArchive-killsticky.js: SingleFile user-script for `linkArchive.sh`; removes overlays before a snapshot is serialized.
+// linkArchive-killsticky.js: SingleFile user-script for `linkArchive.py`; removes overlays before a snapshot is serialized.
 // Author: Gwern Branwen
 // Date: 2026-12-11
 // License: CC-0

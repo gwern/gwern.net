@@ -64,7 +64,7 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
   setEnv "XDG_CACHE_HOME" (home ++ "/cache")
   setEnv "PATH" home
   let wiki = home ++ "/wiki/"
-      script = home ++ "/linkArchive.sh"
+      script = home ++ "/linkArchive.py"
       db = "metadata/archive.hs"
       initial = [("https://example.org/audit/synthetic-01", Left 1)] :: [(String, Either Integer (Maybe FilePath))]
   unless (CM.root == wiki) $ fail "expected a temporary wiki"

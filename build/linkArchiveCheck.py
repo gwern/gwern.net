@@ -5,7 +5,7 @@ Author: Gwern Branwen
 Date: 2026-12-11
 License: CC-0
 
-Called by `linkArchive.sh` on every fresh snapshot before it is accepted into `/doc/www/`; also usable in bulk to audit
+Called by `linkArchive.py` on every fresh snapshot before it is accepted into `/doc/www/`; also usable in bulk to audit
 the existing archive corpus. Background: <https://gwern.net/archiving#preemptive-local-archiving> & `LinkArchive.hs`.
 
 Why: a snapshot can 'succeed' (HTTP 200, >1kb of HTML) and still be worthless. The 2026-12 audit of `/doc/www/`
@@ -46,7 +46,7 @@ Usage:
 
     linkArchiveCheck.py --wayback URL
         print up to 2 Internet Archive copies of URL to try instead of the live page (newest first), one per line, in the toolbar-less
-        `https://web.archive.org/web/TIMESTAMPif_/URL` form; nothing if the IA has no successful capture. Used by `linkArchive.sh` as its last resort.
+        `https://web.archive.org/web/TIMESTAMPif_/URL` form; nothing if the IA has no successful capture. Used by `linkArchive.py` as its last resort.
 
 Requires: Python 3; for the render check, a `chromium-browser`/`chromium`/`google-chrome` binary & the `websockets` + `Pillow` modules
 (if unavailable, the render check is skipped with a warning & only the static checks apply); for PDFs, `pdfinfo` (poppler-utils);
@@ -204,7 +204,7 @@ def check_html_static(html: bytes, url: str = '') -> dict:
     if _META_REFRESH.search(html): reasons.append('meta-refresh: snapshot has a <meta http-equiv=refresh> (informational)')
     return dict(reasons=reasons, title=title, words=words, chars=len(body), final=final, scripts=scripts, body=body)
 
-USER_AGENT = 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/124.0'  # same as `linkArchive.sh`
+USER_AGENT = 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/124.0'  # same as `linkArchive.py`
 
 def fetch(url: str):
     """(HTTP status, body) of a live URL via curl, or (0, '') on any failure."""
