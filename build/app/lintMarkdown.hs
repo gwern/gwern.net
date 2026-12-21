@@ -21,25 +21,29 @@ import Text.Pandoc (Block(CodeBlock), Inline(Link, Image, Note, Str), Pandoc(..)
 import Text.Pandoc.Walk (query)
 
 import Boundary (fileT, parseURIReferenceT, tshow, uriHostT, uriPathT)
+import LinkAttributes (linkAttributeWarnings)
 import Utils (markdownExtensions)
 
 main :: IO ()
 main = do
-    files <- getArgs
-    when (null files) $ die "Usage: lintMarkdown PAGE.md ..."
+    args <- getArgs
+    let (inspect, files) = case args of
+          "--link-attributes":rest -> (\(Pandoc _ blocks) -> query linkAttributeWarnings blocks, rest)
+          _ -> (lint, args)
+    when (null files) $ die "Usage: lintMarkdown [--link-attributes] PAGE.md ..."
     -- A bad input must not hide later files in the same sync batch.
-    results <- mapM (tryIOError . check) files
+    results <- mapM (tryIOError . check inspect) files
     let failures = lefts results
     mapM_ (hPrint stderr) failures
     unless (null failures) exitFailure
 
-check :: FilePath -> IO ()
-check file = do
+check :: (Pandoc -> [T.Text]) -> FilePath -> IO ()
+check inspect file = do
     source <- TIO.readFile file
     let options = def {readerExtensions = enableExtension Ext_smart markdownExtensions}
     case runPure (readMarkdown options source) of
       Left err -> ioError (userError (file ++ ": " ++ show err))
-      Right doc -> mapM_ (TIO.putStrLn . ((fileT file <> ": ") <>)) (lint doc)
+      Right doc -> mapM_ (TIO.putStrLn . ((fileT file <> ": ") <>)) (inspect doc)
 
 lint :: Pandoc -> [T.Text]
 lint (Pandoc _ blocks) =

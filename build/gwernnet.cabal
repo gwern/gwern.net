@@ -124,6 +124,7 @@ library
       Inflation
       Interwiki
       LinkArchive
+      LinkAttributes
       LinkArchive.Schedule
       LinkBacklink
       LinkBibliography

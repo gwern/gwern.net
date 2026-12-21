@@ -25,11 +25,12 @@ import System.Environment (getArgs)
 import System.FilePath (normalise, takeFileName)
 
 import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExtensions,
-                    Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc))
+                    Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc), PandocError)
 import Text.Pandoc.Walk (walk)
 
 import Count (countValue, naturalLimit, positiveSetting, queryLimit)
 import LinkArchive (readArchiveMetadata, ArchiveMetadata)
+import LinkAttributes (canonicalDirectoryLink)
 import LinkID (authorsToCite)
 import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
 import LinkMetadata as LM (readLinkMetadataSlow, generateAnnotationTransclusionBlock, hasAnnotation, annotateLink, lookupFallback, sortItemPathDateCreated, sortItemDateModified, sortByDateModified, sortByDatePublished)
@@ -252,7 +253,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
                  linkBibList)
 
   let document = Pandoc nullMeta body
-  let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} $
+  let p = directoryMarkdown $
            walk identUniquefy $ walk (hasAnnotation md') document  -- global rewrite to de-duplicate all of the inserted URLs
 
   case p of
@@ -315,6 +316,10 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
         link = if t=="" then Link nullAttr [Code nullAttr f'] (f, "") : author
                else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (f, "") : author
     in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (fragmentHref lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
+
+-- Order only the final links, after annotation and ID assignment.
+directoryMarkdown :: Pandoc -> Either PandocError T.Text
+directoryMarkdown = runPure . writeMarkdown def{writerExtensions = markdownExtensions} . walk canonicalDirectoryLink
 
 data DirectoryCounts = DirectoryCounts
   { relatedCount, annotationCount, linkCount :: Natural }

@@ -17,7 +17,8 @@ import Text.HTML.TagSoup (Tag(..), parseTags)
 import GenerateDirectory.Section
 import LinkID (generateID)
 import LinkMetadataTypes (MetadataItem, Path)
-import Utils (frequency, safeHtmlWriterOptions)
+import LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings)
+import Utils (frequency, markdownExtensions, safeHtmlWriterOptions)
 import Numeric.Natural (Natural)
 
 assert :: String -> Bool -> IO ()
@@ -39,9 +40,44 @@ targets :: Inline -> [T.Text]
 targets (Link _ _ (url,_)) = [url]
 targets _ = []
 
+-- Exercise the final directory writer, read its Markdown back, and compare
+-- HTML attributes as the browser sees them, including ID, href and title.
+linkOrder :: IO ()
+linkOrder = do
+  let link cs kv = Link ("stable",cs,kv) [Str "example"] ("/dest","title")
+      input = link ["link-annotated","id-not","include-annotation"]
+                   [("link-icon","example"),("link-icon-type","text"),("link-icon-color","red")]
+      expected = link ["id-not","include-annotation","link-annotated"]
+                      [("link-icon","example"),("link-icon-color","red"),("link-icon-type","text")]
+      doc = Pandoc nullMeta [Para [input], CodeBlock ("",["python","bash"],[]) "print(1)"]
+      readBack t = runPure $ readMarkdown def{readerExtensions = markdownExtensions} t
+      render d = case runPure (writeHtml5String safeHtmlWriterOptions d) of
+        Left err -> error (show err)
+        Right html -> map normalize (parseTags html)
+      normalize (TagOpen "a" attrs) = TagOpen "a" $ sort
+        [(k,if k=="class" then T.unwords (sort $ T.words v) else v) | (k,v) <- attrs]
+      normalize other = other
+      untouched = [link ["icon-z","icon-a"] [], link ["link-tag","id-not","id-not"] [],
+                   link ["link-tag","id-not"] [("rel","a"),("rel","b")],
+                   link [] [("k","a"),("data-k","b")],
+                   Image ("",["link-tag","id-not"],[]) [] ("/img",""),
+                   Code ("",["python","bash"],[]) "x"]
+  assert "preserve ambiguous or non-link attributes" $ map canonicalDirectoryLink untouched == untouched
+  assert "report duplicates" $ all (not . null . linkAttributeWarnings) (take 2 (drop 1 untouched))
+  assert "sort only link class names and attribute keys" (canonicalDirectoryLink input == expected)
+  case Directory.directoryMarkdown doc of
+    Left err -> fail (show err)
+    Right md -> case readBack md of
+      Left err -> fail (show err)
+      Right parsed -> do
+        assert "directory writer ordered link" (query (\x -> [x | x == expected]) parsed == [expected])
+        assert "stable second pass" (either (const False) (== md) (Directory.directoryMarkdown parsed))
+        assert "same HTML and code highlighting" (render parsed == render doc)
+
 -- The real transclusion producer records sizes for local documents, so run in a scratch directory which has them.
 main :: IO ()
 main = withSystemTempDirectory "directory-sections" $ \directory -> do
+  linkOrder
   let aliases = ["doc/b/", "./doc/a/", "doc/a/index", "doc/b/index.md", "doc/./b/", "doc/b//"]
       firstJob = Directory.DirectoryJob Nothing "doc/a/" (Just "doc/b/")
       lastJob = Directory.DirectoryJob (Just "doc/a/") "doc/b/" Nothing
