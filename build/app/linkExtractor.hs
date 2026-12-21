@@ -17,39 +17,65 @@ module Main where
 
 import Control.Monad (unless)
 import Data.List (isSuffixOf)
-import qualified Data.Text as T (append,  head, pack, unlines)
+import Data.List.NonEmpty (NonEmpty(..))
+import qualified Data.Text as T (isPrefixOf, pack, unlines)
 import qualified Data.Text.IO as TIO (getContents, readFile, putStr, putStrLn)
-import System.Directory (doesFileExist)
+import System.Directory (canonicalizePath, doesFileExist, makeAbsolute)
 import System.Environment (getArgs)
-import System.FilePath (takeBaseName)
+import System.FilePath (isRelative, makeRelative, normalise, splitDirectories, takeBaseName)
 
+import qualified Config.Misc as C (root)
+import LinkMetadataTypes (markdownRoute)
 import Query (extractLinks)
 
--- | Map over the filenames
+data Labels = Plain | WithFilename
+data Input = Stdin | Files Labels (NonEmpty FilePath)
+
+parseInput :: [String] -> Input
+parseInput ("--print-filenames":xs) = files WithFilename xs
+parseInput xs = files Plain xs
+
+files :: Labels -> [FilePath] -> Input
+files _ [] = Stdin -- There is no filename to prefix on piped input.
+files labels (f:fs) = Files labels (f :| fs)
+
 main :: IO ()
 main = do
-  fs <- getArgs
-  let printfilename = take 1 fs == ["--print-filenames"]
-  let fs' = if printfilename then Prelude.drop 1 fs else fs
-  if null fs then do stdin <- TIO.getContents
-                     let links = extractLinks True stdin
-                     let links' = if links /= [] then links else extractLinks False stdin
-                     mapM_ TIO.putStrLn links'
-    else mapM_ (printURLs printfilename) fs'
+  input <- parseInput <$> getArgs
+  case input of
+    Stdin -> do
+      text <- TIO.getContents
+      let links = extractLinks True text
+      mapM_ TIO.putStrLn (if null links then extractLinks False text else links)
+    Files labels paths -> mapM_ (printURLs labels) paths
 
--- | Read 1 file and print out its URLs
-printURLs :: Bool -> FilePath -> IO ()
-printURLs printfilename file = do
+-- Use the same route as Hakyll for Markdown under the wiki, including
+-- paths supplied from a subdirectory. Never expose an absolute local path
+-- in a standalone document's self-links. Preserve HTML basename behavior.
+selfRoute :: FilePath -> IO FilePath
+selfRoute file
+  | ".md" `isSuffixOf` file = do
+      absolute <- if ".." `elem` splitDirectories file then canonicalizePath file else makeAbsolute file
+      let relative = makeRelative C.root (normalise absolute)
+      -- A portable checkout may also supply site-relative names from
+      -- its own root. Do not turn ../ paths into public routes.
+      let supplied = normalise file
+      pure $ if isRelative relative then markdownRoute relative
+             else if isRelative supplied && length (splitDirectories supplied) > 1 &&
+                     ".." `notElem` splitDirectories supplied
+                  then markdownRoute supplied
+                  else takeBaseName file
+  | otherwise = pure (takeBaseName file)
+
+printURLs :: Labels -> FilePath -> IO ()
+printURLs labels file = do
   exists <- doesFileExist file
-  unless exists $ error ("A specified file argument is invalid/does not exist? Arguments: " ++ show printfilename ++ " : " ++ file)
+  unless exists $ ioError $ userError ("File does not exist: " ++ file)
   input <- TIO.readFile file
-  let converted = extractLinks (".md"`isSuffixOf`file) input
-  -- rewrite self-links like "#discriminator-ranking" → "/face#discriminator-ranking" by prefixing the original Markdown filename's absolute-ized base-name;
-  -- this makes frequency counts more informative, eg. for deciding what sections to refactor out into standalone pages (because heavy cross-referencing
-  -- *inside* a page is an important indicator of a section being 'too big', just like cross-page references are).
-  let selfPrefix = "/" `T.append` T.pack (takeBaseName file) -- OK: file name
-      filePrefix = T.pack file `T.append` ":" -- OK: file name
-      converted' = map (\u -> if T.head u /= '#' then u else selfPrefix `T.append` u) converted
-
-  if printfilename then TIO.putStr $ T.unlines $ Prelude.map (filePrefix `T.append`) converted' else
-     TIO.putStr $ T.unlines converted'
+  route <- selfRoute file
+  let selfPrefix = "/" <> T.pack route -- OK: file name
+      label = case labels of
+        Plain -> ""
+        WithFilename -> T.pack file <> ":" -- OK: file name
+      render u = label <> (if "#" `T.isPrefixOf` u then selfPrefix <> u else u)
+  TIO.putStr $ T.unlines $ map render (extractLinks (".md" `isSuffixOf` file) input)

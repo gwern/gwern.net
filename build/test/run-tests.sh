@@ -62,9 +62,9 @@ exe_bin  () { local B="${EXE_BIN_TEMPLATE//changeMetadata/$1}"; [ -x "$B" ] || B
 JOBLIST="$LOGS/jobs.tsv"; : > "$JOBLIST"
 while IFS= read -r SUITE; do
     BIN="$(test_bin "$SUITE")"
-    if [ "$SUITE" = "thumbnail-anchor-fixture" ] || [ "$SUITE" = "blog-title-fixture" ]; then
-        continue # the compiled half of a Python test, which is passed its path below
-    elif [ "$SUITE" = "test-all" ]; then
+    # The two fixtures run inside Python tests below.
+    [[ $SUITE == thumbnail-anchor-fixture || $SUITE == blog-title-fixture ]] && continue
+    if [ "$SUITE" = "test-all" ]; then
         [ "$TESTALL" = 1 ] && printf '%s\t%s\t%s\n' "$SUITE" "$WIKI" "$BIN +RTS -N8 -A64m -RTS" >> "$JOBLIST"
     else
         printf '%s\t%s\t%s\n' "$SUITE" "$STATIC" "$BIN" >> "$JOBLIST"
@@ -83,6 +83,7 @@ if [ "$PYTHON" = 1 ]; then
             test_change_metadata_cli)    ARG="$(exe_bin changeMetadata)" ;;
             test_gtx_review)             ARG="$(exe_bin gtx-inspect) $(exe_bin gtx-diff)" ;;
             test_lint_markdown|test_link_attributes) ARG="$(exe_bin lintMarkdown)" ;;
+            test_link_extractor)        ARG="$(exe_bin linkExtractor)" ;;
             test_redirect_review)       ARG="$(exe_bin redirectGuesser)" ;;
             test_generate_backlinks_cli) ARG="$(exe_bin generateBacklinks)" ;;
             *)                           ARG="" ;;
