@@ -17,7 +17,7 @@
 -- For multi-user websites, the obvious extension is to split by author-ID (cf. <https://gwern.net/blog/2024/multiuser-wiki>).
 
 {-# LANGUAGE OverloadedStrings #-}
-module Blog (writeOutBlogEntries, generateBlogLink, annotation2Markdown) where
+module Blog (writeOutBlogEntries, generateBlogLink, annotation2Markdown, blogPostPaths) where
 
 import Numeric.Natural (Natural)
 import Data.Char (isAlphaNum, isControl, toLower)
@@ -42,7 +42,7 @@ import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, MetadataFields(..), checkedMetadataFields, Path)
 import Typography (titlecase')
-import Unique (isUniqueList)
+import Unique (getDuplicates)
 import Utils (errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment, escapeBareAmpersands)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
@@ -72,26 +72,7 @@ writeOutBlogEntries md =
      let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> fromIntegral (T.length t) > titleMax ) writings
      unless (null badTitles) $ printRed $ "Blog.writeOutBlogEntries: warning, entry title awkwardly long, please prune down: " <> tshow badTitles
 
-     let idents = map (uncurry (metadataItem2ID md)) writings
-     let identsInvalid = filter (not . checkIdent) idents
-     unless (null identsInvalid) $ error $ "Blog.writeOutBlogEntries: invalid IDs which can’t be turned into good /blog/YYYY/slug paths. Offending entries: " ++ show identsInvalid ++ ". Expected format: 'gwern-YYYY/slug' or 'gwern-YYYY-slug'. All IDs: " ++ show (zip idents writings)
-
-     -- Construct paths like 'blog/YYYY/slug.md' regardless of input ID format
-     let paths = isUniqueList $ map (\ident ->
-                                        let rest = T.drop (T.length authorID + 1) ident -- "YYYY/slug" or "YYYY-slug"
-                                            year = T.take 4 rest                     -- "YYYY"
-                                            separator = T.take 1 (T.drop 4 rest)     -- "/" or "-" or ""
-                                            slug = T.drop 5 rest                     -- "slug" or ""
-                                        -- Validate parsed components (partially redundant with checkIdent but good safety)
-                                        in if not (isYear year) then errorT $ "Blog.writeOutBlogEntries: Invalid year '"<>year<>"' parsed from ID '" <> ident <> "'"
-                                           else if separator /= "/" && separator /= "-" then errorT $ "Blog.writeOutBlogEntries: Invalid separator '"<>separator<>"' after year in ID '" <> ident <> "'. Expected '/' or '-'."
-                                           else if T.null slug then errorT $ "Blog.writeOutBlogEntries: Empty slug parsed from ID '" <> ident <> "'"
-                                           else if not (T.all (\c -> isAlphaNum c || c=='-') slug) then errorT $ "Blog.writeOutBlogEntries: Invalid characters in slug '"<>slug<>"' parsed from ID '" <> ident <> "'"
-                                           -- Construct the consistent output path:
-                                           else "blog/" <> year <> "/" <> slug <> ".md" -- Always "blog/YYYY/slug.md"
-                                     )
-                 idents
-
+     paths <- either errorT pure (blogPostPaths (map (uncurry (metadataItem2ID md)) writings))
      let targets = zipWith (\a (b,c) -> (a, b, c)) paths writings :: [(T.Text, Path, MetadataItem)]
      C.cd
      mapM_ writeOutBlogEntry targets
@@ -103,27 +84,29 @@ writeOutBlogEntries md =
      generateDirectoryBlogSimplified targets
      printGreen "Wrote /blog/newest.md."
 
--- Checks if an ID is valid for blog post generation.
--- Expects format 'gwern-YYYY/slug' OR 'gwern-YYYY-slug'
-checkIdent :: T.Text -> Bool
-checkIdent "" = False
-checkIdent ident
-  | T.length ident < (T.length authorID + 1 + 4 + 1 + 1) = False -- Minimum length for 'gwern-YYYY?s'
-  | T.length ident > 47 = False -- Arbitrary upper limit, set by "gwern-2025-you-could-have-invented-transformers"
-  -- Check prefix and overall structure
-  | authorID `T.isPrefixOf` ident &&
-    (let rest = T.drop (T.length authorID + 1) ident -- "YYYY/slug" or "YYYY-slug"
-         year = T.take 4 rest                     -- "YYYY"
-         separator = T.take 1 (T.drop 4 rest)     -- "/" or "-" or ""
-         slug = T.drop 5 rest                     -- "slug" or ""
-     in -- Check Year:
-        year /= "" && isYear year && year >= "2009" && year < tshow (C.currentYear+1) &&
-        -- Check Separator: Must be '-' or '/'
-        (separator == "/" || separator == "-") &&
-        -- Check Slug: Must exist and have valid characters
-        not (T.null slug) && T.all (\c -> isAlphaNum c || c=='-') slug
-    ) = True
-  | otherwise = False
+-- Accept both historic separators after the year. They name the same page.
+data BlogPostID = BlogPostID T.Text T.Text deriving (Eq, Ord)
+
+parseBlogPostID :: T.Text -> Either T.Text BlogPostID
+parseBlogPostID ident
+  | T.length ident <= 47
+  , Just rest <- T.stripPrefix (authorID <> "-") ident
+  , (year,suffix) <- T.splitAt 4 rest
+  , Just (separator,slug) <- T.uncons suffix
+  , separator == '-' || separator == '/'
+  , isYear year && year >= "2009" && year <= tshow C.currentYear
+  , not (T.null slug) && T.all (\c -> isAlphaNum c || c == '-') slug
+  = Right (BlogPostID year slug)
+  | otherwise = Left ("Invalid blog ID " <> ident <> ", expected " <> authorID <> "-YYYY-slug or " <> authorID <> "-YYYY/slug")
+
+-- Validate every destination before the first page is published.
+blogPostPaths :: [T.Text] -> Either T.Text [T.Text]
+blogPostPaths raw = do
+  ids <- traverse parseBlogPostID raw
+  let path (BlogPostID year slug) = "blog/" <> year <> "/" <> slug <> ".md"
+  case getDuplicates ids of
+    [] -> Right (map path ids)
+    duplicates -> Left ("Duplicate blog destinations " <> tshow (map path duplicates))
 
 -- | The text a reader actually sees: tags, attributes (image URLs, alt text, classes) and entity
 -- spellings are dropped, so a post with many figures is not counted as 'long' for its markup alone.

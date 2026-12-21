@@ -9,6 +9,8 @@ import qualified Data.Text as T
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
 import System.IO.Temp (withSystemTempDirectory)
+import Blog (blogPostPaths)
+import qualified Config.Misc as Site (currentYear)
 import qualified Config.LinkID as C
 import LinkID (authorsToCite, referenceIndex, referenceShards, writeOutID2URLdb, generateID, generateURL, id2URLdb, isValidID)
 
@@ -18,6 +20,17 @@ assert label result = unless result $ error $ "LinkIDBoundaryTest: " ++ label
 main :: IO ()
 main = do
   checkIndex
+  let current = T.pack (show Site.currentYear)
+      future = T.pack (show (Site.currentYear + 1))
+  forM_ ["gwern-2020-post","gwern-2020/post"] $ \ident ->
+    assert "historic blog spelling" (blogPostPaths [ident] == Right ["blog/2020/post.md"])
+  assert "both blog ID year bounds and Unicode" $
+    blogPostPaths ["gwern-2009-a","gwern-" <> current <> "-café-2"] ==
+      Right ["blog/2009/a.md","blog/" <> current <> "/café-2.md"]
+  forM_ ["gwernX2020-post","gwern_2020-post","gwern-2008-post","gwern-" <> future <> "-a",
+         "gwern-2020-","gwern-2020_/post","gwern-2020/a/b","gwern-2020-" <> T.replicate 37 "x"] $ \bad ->
+    assert ("invalid blog ID " ++ T.unpack bad) (isLeft (blogPostPaths [bad]))
+  assert "two IDs naming the same post" (isLeft (blogPostPaths ["gwern-2020/post","gwern-2020-post"]))
   forM_ [("/doc/café.pdf#page=2"," (page 2)"),("/doc/x%ZZ.pdf#page=4"," (page 4)"),
          ("/doc/paper-2.pdf#page=2","b (page 2)"),("/doc/paper-27.pdf#page=3-5","aa (page 3 5)"),
          ("/doc/paper-2.pdf?download=yes#page=7","b (page 7)"),("/doc/paper-0.pdf","a"),
