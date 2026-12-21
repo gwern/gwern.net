@@ -18,7 +18,6 @@ from test_shellcheck import ROOT, scripts
 SCRIPT, FUNCTION = 100, 40  # lines of code: not blank, not a comment
 
 OVERSIZED_SCRIPTS = {
-    "build/convertToJPG": 110,
     "build/gwsed.sh": 209,
     "build/sync-status.sh": 103,
     "build/test/run-tests.sh": 101,

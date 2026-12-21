@@ -1,63 +1,65 @@
-#!/usr/bin/env bash
-#
-# convertToJPG—convert PNG/GIF/WebP images to JPG in place, in parallel, deleting each original once its JPG is verified.
-#
-# Author: Gwern Branwen
-# Date: 2016-01-17
-# When:  Time-stamp: "2026-12-11 22:40:00 gwern"
-# License: CC-0
-#
-# Usage:
-#   convertToJPG [--dry-run] [--verbose] [--] [FILE|DIRECTORY]…
-#
-#   $ convertToJPG ~/pics2/ ~/h/   # recursively convert every PNG/GIF/WebP in both directories
-#   $ convertToJPG foo.png         # 'foo.png' → 'foo.jpg'
-#   $ N=4 convertToJPG ~/pics2/    # limit to 4 parallel jobs (default: all cores)
-#
-# With no arguments, converts the images in the current directory (non-recursively).
-#
-# Notes:
-# - Uses GNU userland and the adjacent Python helper.
-# - Meant for bulk archives of downloaded images (it runs daily from cron), where a high-quality JPG
-#   is a fraction of the size of a photographic PNG; it is silent on success unless `--verbose`.
-# - Preserve animations, transparency and originals with less than 10% savings.
-# - Decode sources and outputs fully and compare dimensions before installation.
-# - Preserve timestamps and permissions. Never overwrite an existing target.
-# - JPEG data with a different extension can be renamed without re-encoding.
-#
-# Requires: media_safe.py, Python 3 with Pillow, ImageMagick (`convert`/`identify`), GNU parallel, file
+#!/usr/bin/python3 -I
+"""convertToJPG: convert PNG/GIF/WebP images to JPG in place, in parallel, deleting each original once its JPG is verified.
+Author: Gwern Branwen
+Date: 2016-01-17 (as a Bash script driving GNU `parallel`; Python since 2026-12-21)
+License: CC-0
 
-set -e
-
-########################################
-# Configuration
-########################################
-
-N="${N:-$(nproc)}" # permissible parallelism; cron etc. do not define it
-QUALITY="${QUALITY:-95}"        # JPEG quality: high enough to be visually lossless & keep 4:4:4 chroma (ImageMagick only subsamples <90)
-MIN_JPEG_SAVINGS="${MIN_JPEG_SAVINGS:-10}"
-DRY_RUN=0
-VERBOSE=0
-
-########################################
-# Helpers
-########################################
-
-## Inlining for portability
-# shellcheck source=./bash.sh
-# . ~/wiki/static/build/bash.sh # for 'get_image_files', 'green', 'red'
-red   () { echo -e "\e[41m$*\e[0m"; }
-green () { echo -e "\e[32m$*\e[0m"; }
-log   () { if ((VERBOSE)); then green "$@"; fi; }
-get_image_files () {
-    mapfile -d '' -t "$1" < <(find . -maxdepth 1 -type f \
-                                   \( -iname "*.png" -o -iname "*.gif" -o -iname "*.webp" \) -print0 \
-                                  | sort --zero-terminated --version-sort)
-}
-
-usage () {
-    cat <<'EOF' >&2
 Usage:
+  convertToJPG [--dry-run] [--verbose] [--] [FILE|DIRECTORY]…
+
+  $ convertToJPG ~/pics2/ ~/h/   # recursively convert every PNG/GIF/WebP in both directories
+  $ convertToJPG foo.png         # 'foo.png' → 'foo.jpg'
+  $ N=4 convertToJPG ~/pics2/    # limit to 4 parallel jobs (default: all cores)
+
+With no arguments, converts the images in the current directory (non-recursively). Options & environment: `--help`.
+
+Notes:
+- Meant for bulk archives of downloaded images (it runs daily from cron), where a high-quality JPG is a fraction of the
+  size of a photographic PNG; it is silent on success unless `--verbose`, and nothing to convert is not an error.
+- Preserve animations, transparency and originals with less than 10% savings.
+- Decode sources and outputs fully and compare dimensions before installation.
+- Preserve timestamps and permissions. Never overwrite an existing target.
+- JPEG data with a different extension can be renamed without re-encoding.
+- The default quality of 95 is high enough to be visually lossless & keep 4:4:4 chroma (ImageMagick only subsamples <90).
+- Formats are passed to ImageMagick as explicit 'FORMAT:-' on stdin throughout, so that neither a misleading extension
+  nor a strange filename (leading '-', ':' prefixes, trailing '[0]') can be misparsed.
+
+A driver: the per-file transaction (decode, encode, verify, install, delete) is `to_jpeg()` in the adjacent
+`media_safe.py`, called here in `$N` forked worker *processes* at idle CPU & I/O priority. Processes and not threads, because the
+pure-Python checks hold the interpreter lock, and because an image which crashes its decoder then takes down 1 worker,
+not the run: that file is reported, and the worker replaced. An interruption (^C, or SIGTERM to this process) lets
+the files in hand finish, so none is left half-installed, and starts no more. Messages are printed in the order of the arguments (directories in byte
+order of path; the implied current directory in version order), each file once, however the arguments overlap.
+
+Discovery: explicitly-named files are attempted whatever their extension (the content decides); in a directory, only
+regular files named '.png'/'.gif'/'.webp' (any case) are, and symlinks are not followed, except a directory argument
+which is itself one (it is resolved first).
+
+Exit status: 0 success (including nothing to do); 1 `media_safe.py` missing; 2 unknown option, missing dependency or
+I/O priority could not be lowered; 3 invalid `$N`; 4 invalid `$QUALITY` or `$MIN_JPEG_SAVINGS`; 5 a named path does
+not exist (nothing is touched), or a directory could not be searched (the rest is still converted);
+6 some files could not be converted (the count is reported; the others are still converted); 130/143 interrupted.
+
+Requires: media_safe.py, Python 3 with Pillow, ImageMagick (`convert`), file, djpeg, pngcheck, ionice
+"""
+import contextlib
+import multiprocessing
+import multiprocessing.connection
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+EXTENSIONS = (".png", ".gif", ".webp")
+COMMANDS = ("convert", "file", "djpeg", "pngcheck", "ionice")
+SETTINGS = {"QUALITY": ("95", 1, 100, "1–100"), "MIN_JPEG_SAVINGS": ("10", 0, 99, "0–99")}
+USAGE = """Usage:
   convertToJPG [--dry-run] [--verbose] [--] [FILE|DIRECTORY]…
 
 Convert PNG/GIF/WebP images to high-quality JPGs in place ('foo.png' → 'foo.jpg'), deleting the
@@ -71,106 +73,232 @@ Options:
 Environment:
   N             Number of parallel jobs (default: number of cores)
   QUALITY       JPEG quality, 1–100 (default: 95)
-  MIN_JPEG_SAVINGS    Minimum reduction in percent (default 10)
-EOF
-    exit 0
-}
+  MIN_JPEG_SAVINGS    Minimum reduction in percent, 0–99 (default 10)
+"""
+DIED = "worker process died (crashed or killed) while converting"
 
-## exit early with all missing dependencies to avoid wasting user time/effort:
-require_cmds () {
-    local -a missing=()
-    local cmd
-    for cmd in "$@"; do
-        command -v "$cmd" > /dev/null 2>&1 || missing+=("$cmd")
-    done
-    if ((${#missing[@]})); then
-        red "Error: missing required commands: ${missing[*]}" >&2
-        exit 2
-    fi
-}
 
-## Workers decode both sides of each conversion using media_safe.py.
-## Formats are passed to ImageMagick as explicit 'FORMAT:-' on stdin throughout, so that neither a
-## misleading extension nor a strange filename (leading '-', ':' prefixes, trailing '[0]') can be misparsed.
-MEDIA_SAFE="$(dirname -- "$(realpath -- "$0")")/media_safe.py"
-[[ -r $MEDIA_SAFE ]] || { red "Missing $MEDIA_SAFE" >&2; exit 1; }
-convert_one () {
-    local -a opts=()
-    if ((DRY_RUN)); then opts+=(--dry-run); fi
-    if ((VERBOSE)); then opts+=(--verbose); fi
-    /usr/bin/python3 -I -B "$MEDIA_SAFE" jpeg "${opts[@]}" -- "$1"
-}
+def red(message):
+    print(f"\033[41m{message}\033[0m", file=sys.stderr, flush=True)
 
-ARGS=()
-while (($#)); do
-    case "$1" in
-        --dry-run) DRY_RUN=1; shift ;;
-        --verbose) VERBOSE=1; shift ;;
-        --help|-h) usage ;;
-        --) shift; ARGS+=("$@"); break ;;
-        -*) red "Error: unknown option: $1" >&2; exit 2 ;;
-        *) ARGS+=("$1"); shift ;;
-    esac
-done
 
-if [[ ! "$N" =~ ^[1-9][0-9]*$ ]]; then
-    red "Error: \$N must be a positive integer number of parallel jobs, not '$N'." >&2
-    exit 3
-fi
-if [[ ! "$QUALITY" =~ ^[0-9]+$ ]] || ((10#$QUALITY < 1 || 10#$QUALITY > 100)); then
-    red "Error: \$QUALITY must be an integer 1–100, not '$QUALITY'." >&2
-    exit 4
-fi
+def green(message):
+    print(f"\033[32m{message}\033[0m", flush=True)
 
-require_cmds convert identify parallel file find sort nice ionice
 
-########################################
-# Main
-########################################
+def usage():
+    print(USAGE, end="", file=sys.stderr)
 
-FILES=()
-if ((${#ARGS[@]} == 0)); then
-    get_image_files FILES
-    if ((${#FILES[@]})); then log "Attempting to use implied arguments: ${FILES[*]}"; fi
-else
-    for ITEM in "${ARGS[@]}"; do
-        case "$ITEM" in -*) ITEM="./$ITEM" ;; esac # `find` has no '--', so keep filenames from being parsed as its options
-        if [[ -d "$ITEM" ]]; then
-            mapfile -d '' -t FOUND < <(find "$ITEM" -type f \
-                                            \( -iname "*.png" -o -iname "*.gif" -o -iname "*.webp" \) -print0 \
-                                           | sort --zero-terminated)
-            FILES+=("${FOUND[@]}")
-        elif [[ -e "$ITEM" || -L "$ITEM" ]]; then
-            FILES+=("$ITEM") # explicitly-named files are attempted whatever their extension; `convert_one` vets them
-        else
-            red "Error: no such file or directory: $ITEM" >&2
-            exit 5
-        fi
-    done
-fi
 
-# nothing to convert is the normal case for a daily cron job, not an error:
-if ((${#FILES[@]} == 0)); then
-    log "No PNG/GIF/WebP files found."
-    exit 0
-fi
+def interrupted(number, _frame):
+    """SIGTERM, here or in a worker: unwind (removing temporary directories) instead of dying in place."""
+    sys.exit(128 + number)
 
-export -f convert_one
-export MEDIA_SAFE QUALITY MIN_JPEG_SAVINGS DRY_RUN VERBOSE
-PARALLEL_SHELL="$(command -v bash)" # the workers call exported Bash functions, whatever `$SHELL` the caller (eg. cron) has
-export PARALLEL_SHELL
 
-# `parallel` exits with the number of failed jobs, which we report ourselves, so step outside `set -e`:
-set +e
-printf '%s\0' "${FILES[@]}" | \
-    nice --adjustment=19 ionice --class 3 \
-    parallel --null --max-args=1 --jobs "$N" convert_one
-FAILED=$?
-set -e
+def version_key(name):
+    """Like `sort --version-sort` for ordinary names: runs of digits compare as numbers."""
+    return [int(part) if i % 2 else part for i, part in enumerate(re.split(r"([0-9]+)", name))]
 
-if ((FAILED != 0)); then
-    if ((FAILED > 100)); then FAILED=">100"; fi # `parallel` cannot count failures past 100
-    red "Error: $FAILED of ${#FILES[@]} file(s) could not be converted (see above)." >&2
-    exit 6
-fi
-log "Done: ${#FILES[@]} file(s) processed."
+
+def images(folder, recursive, errors):
+    """Regular files with an image extension in `folder`, like `find FOLDER -type f -iname '*.png' …`."""
+    found = []
+    try:
+        with os.scandir(folder) as entries:
+            entries = list(entries)
+    except OSError as exc:
+        errors.append(f"{folder}: {exc.strerror}")
+        return found
+    for entry in entries:
+        try:
+            if entry.is_dir(follow_symlinks=False):
+                if recursive:
+                    found += images(entry.path, True, errors)
+            elif entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(EXTENSIONS):
+                found.append(entry.path)
+        except OSError as exc:
+            errors.append(f"{entry.path}: {exc.strerror}")
+    return found
+
+
+def identity(name):
+    folder, base = os.path.split(name)
+    return os.path.realpath(folder or "."), base
+
+
+def convert_one(name, dry):
+    """Run in a worker. Returns (message, failed); prints nothing, so that only the parent writes."""
+    path = Path(name)
+    try:
+        return f"{path}  {media_safe.process(path, 'jpeg', dry)}", False
+    except media_safe.ERRORS as exc:
+        return f"{path}  {exc}", True
+    except Exception as exc:  # a decoder bug is that file's failure, not the run's
+        return f"{path}  unexpected {type(exc).__name__}: {exc}", True
+
+
+def worker(link, inherited, dry):
+    for other in inherited:  # so that each pipe closes when its 1 worker (or the parent) dies
+        other.close()
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # ^C reaches the whole group: the parent decides, we finish the file in hand
+    with contextlib.suppress(EOFError, OSError):
+        while (name := link.recv()) is not None:
+            link.send(convert_one(name, dry))
+
+
+def convert_all(files, jobs, dry):
+    """Yield (message, failed) for each file, in order. Single-threaded: workers are only ever forked from here."""
+    fork = multiprocessing.get_context("fork")  # workers inherit the settings, priorities & imported Pillow
+    todo = iter(enumerate(files))
+    busy, results, shown = {}, {}, 0  # busy: our end of a worker's pipe → (process, (index, file) in its hands)
+
+    def dismiss(link, process):
+        with contextlib.suppress(OSError):
+            link.send(None)
+        link.close()
+        process.join()
+
+    def dispatch(link=None, process=None):
+        """Hand the next file to this worker, or to a new one; with no files left, dismiss it."""
+        job = next(todo, None)
+        while job:
+            if link is None:
+                link, theirs = fork.Pipe()
+                process = fork.Process(target=worker, args=(theirs, [*busy, link], dry))
+                process.start()
+                theirs.close()
+            try:
+                link.send(job[1])
+                busy[link] = process, job
+                return
+            except OSError:  # it died idle
+                dismiss(link, process)
+                link = None
+        if link:
+            dismiss(link, process)
+
+    try:
+        for _ in range(min(jobs, len(files))):
+            dispatch()
+        while busy:
+            for link in multiprocessing.connection.wait(list(busy)):
+                process, (index, name) = busy.pop(link)
+                try:
+                    results[index] = link.recv()
+                except (EOFError, OSError):  # only that worker's file is lost: replace the worker
+                    results[index] = f"{Path(name)}  {DIED}", True
+                    dismiss(link, process)
+                    link = None
+                dispatch(link, process)
+            while shown in results:
+                yield results.pop(shown)
+                shown += 1
+    finally:  # interrupted: files in hand are finished (never abandoned half-installed), the rest are not started
+        for link in busy:
+            link.close()
+        for process, _ in busy.values():
+            process.join()
+
+
+def main(argv):
+    dry = verbose = False
+    args = []
+    while argv:
+        arg = argv.pop(0)
+        if arg == "--dry-run":
+            dry = True
+        elif arg == "--verbose":
+            verbose = True
+        elif arg in ("--help", "-h"):
+            usage()
+            return 0
+        elif arg == "--":
+            args += argv
+            break
+        elif arg.startswith("-"):
+            red(f"Error: unknown option: {arg}")
+            return 2
+        else:
+            args.append(arg)
+
+    jobs = os.environ.get("N") or str(len(os.sched_getaffinity(0)))  # permissible parallelism; cron etc. do not define it
+    if not re.fullmatch(r"[1-9][0-9]*", jobs):
+        red(f"Error: $N must be a positive integer number of parallel jobs, not '{jobs}'.")
+        return 3
+    for variable, (default, low, high, span) in SETTINGS.items():
+        value = os.environ.get(variable) or default
+        if not re.fullmatch(r"[0-9]+", value) or not low <= int(value) <= high:
+            red(f"Error: ${variable} must be an integer {span}, not '{value}'.")
+            return 4
+        os.environ[variable] = value  # `media_safe.py` reads them in the workers
+
+    # exit early with all missing dependencies to avoid wasting user time/effort:
+    missing = [command for command in COMMANDS if not shutil.which(command)]
+    try:
+        import PIL.Image  # noqa: F401
+    except ImportError:
+        missing.append("Pillow (Python)")
+    if missing:
+        red(f"Error: missing required commands: {' '.join(missing)}")
+        return 2
+
+    files, errors = [], []
+    if not args:
+        files = sorted(images(".", False, errors), key=version_key)
+        if files and verbose:
+            green(f"Attempting to use implied arguments: {' '.join(files)}")
+    for item in args:
+        if os.path.isdir(item):  # (resolved, if a symlink: `media_safe.py` will not lock a directory through one)
+            top = os.path.realpath(item) if os.path.islink(item.rstrip("/") or item) else item
+            files += sorted(images(top, True, errors), key=os.fsencode)
+        elif os.path.lexists(item):
+            files.append(item)  # explicitly-named files are attempted whatever their extension; `to_jpeg` vets them
+        else:
+            red(f"Error: no such file or directory: {item}")
+            return 5
+    for error in errors:
+        red(f"Error: cannot search {error}")
+    unique = {}  # 2 jobs on 1 file would race
+    for name in files:
+        unique.setdefault(identity(name), name)
+    files = list(unique.values())
+
+    # nothing to convert is the normal case for a daily cron job, not an error:
+    if not files:
+        if verbose and not errors:
+            green("No PNG/GIF/WebP files found.")
+        return 5 if errors else 0
+
+    os.nice(19)
+    idle = subprocess.run(["ionice", "--class", "3", "--pid", str(os.getpid())], capture_output=True, text=True)
+    if idle.returncode:
+        red(f"Error: could not set idle I/O priority: {idle.stderr.strip()}")
+        return 2
+    signal.signal(signal.SIGTERM, interrupted)
+    failed = 0
+    try:
+        for message, failure in convert_all(files, int(jobs), dry):
+            failed += failure
+            if failure:
+                print(message, file=sys.stderr, flush=True)
+            elif dry or verbose:
+                print(("Preview " if dry else "") + message, flush=True)
+    except KeyboardInterrupt:
+        return 130
+    if failed:
+        red(f"Error: {failed} of {len(files)} file(s) could not be converted (see above).")
+        return 6
+    if verbose and not errors:
+        green(f"Done: {len(files)} file(s) processed.")
+    return 5 if errors else 0
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="surrogateescape")  # filenames need not be UTF-8
+    try:
+        import media_safe
+    except ImportError:
+        red(f"Missing {Path(__file__).resolve().parent / 'media_safe.py'}")
+        sys.exit(1)
+    sys.exit(main(sys.argv[1:]))

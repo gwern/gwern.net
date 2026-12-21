@@ -4,8 +4,10 @@
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 
 from PIL import Image
@@ -13,14 +15,14 @@ from PIL import Image
 
 BUILD = Path(__file__).resolve().parents[1]
 SCRIPT = BUILD / "convertToJPG"
-REQUIRED = ["convert", "identify", "parallel", "file", "img2webp", "pngcheck", "djpeg"]
+REQUIRED = ["convert", "file", "img2webp", "pngcheck", "djpeg", "ionice"]
 
 
 def run(*args, cwd=None, env=None):
     environment = {"HOME": os.environ["HOME"], "PATH": os.environ["PATH"]}  # like cron: no `N`, no `SHELL`
     environment.update(env or {})
-    return subprocess.run([str(SCRIPT), *map(str, args)], cwd=cwd, env=environment,
-                          capture_output=True, text=True, timeout=120)
+    return subprocess.run([str(SCRIPT), *map(os.fspath, args)], cwd=cwd, env=environment,
+                          capture_output=True, text=True, errors="surrogateescape", timeout=120)
 
 
 def magick(*args):
@@ -50,6 +52,17 @@ class ConvertToJPGTest(unittest.TestCase):
         path = self.dir / name
         magick("-size", "16x16", f"xc:{color}", path)
         return path
+
+    def stub(self, name, body):
+        """A stand-in for a tool on a private PATH; `$REAL` is the tool it shadows."""
+        folder = self.dir / "stubs"
+        folder.mkdir(exist_ok=True)
+        (folder / name).write_text(f"#!/bin/sh\nREAL={shutil.which(name)}\n{body}\n")
+        (folder / name).chmod(0o755)
+        return {"PATH": f"{folder}:{os.environ['PATH']}"}
+
+    def leftovers(self):
+        return [path for path in self.dir.rglob(".jpg-*")]
 
     def assert_converted(self, original, target=None):
         target = target or original.with_suffix(".jpg")
@@ -172,27 +185,195 @@ class ConvertToJPGTest(unittest.TestCase):
         original = self.still("keep.png")
         before = original.read_bytes()
         for args, env, code in [(["--bogus", self.dir], {}, 2),
+                                ([self.dir, "-"], {}, 2),
                                 ([self.dir], {"N": "many"}, 3),
+                                ([self.dir], {"N": "0"}, 3),
+                                ([self.dir], {"N": "-1"}, 3),
+                                ([self.dir], {"N": "2.5"}, 3),
+                                ([self.dir], {"N": " 2"}, 3),
+                                ([self.dir], {"N": "٣"}, 3),  # a digit to `int()`, but not a number of jobs
                                 ([self.dir], {"QUALITY": "101"}, 4),
-                                ([self.dir, self.dir / "missing"], {}, 5)]:
+                                ([self.dir], {"QUALITY": "0"}, 4),
+                                ([self.dir], {"QUALITY": "9_5"}, 4),
+                                ([self.dir], {"MIN_JPEG_SAVINGS": "100"}, 4),
+                                ([self.dir], {"MIN_JPEG_SAVINGS": "ten"}, 4),
+                                ([self.dir, self.dir / "missing"], {}, 5),
+                                ([self.dir, ""], {}, 5)]:
             with self.subTest(args=args, env=env):
                 result = run(*args, env=env)
                 self.assertEqual(result.returncode, code)
                 self.assertNotEqual(result.stderr, "")
                 self.assert_untouched(original, before)
 
-    def test_nothing_to_do_is_silent_success(self):
-        result = run(self.dir)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+    def test_settings_are_taken_from_the_environment(self):
+        original = self.still("many.png")
+        result = run("--verbose", original, env={"N": "64", "QUALITY": "090", "MIN_JPEG_SAVINGS": ""})
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assert_converted(original)
+        self.assertIn("Done: 1 file(s) processed.", result.stdout)
 
-    def test_no_temporary_files_are_left_behind(self):
-        scratch = self.dir / "scratch"
-        scratch.mkdir()
+    def test_help_changes_nothing(self):
+        original = self.still("keep.png")
+        result = run("--help", "--bogus", cwd=self.dir)
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        self.assertIn("Usage:\n  convertToJPG [--dry-run] [--verbose] [--] [FILE|DIRECTORY]…", result.stderr)
+        self.assertTrue(original.exists())
+
+    def test_strange_names_are_files_not_options(self):
+        names = ["-dash.png", "--verbose", "new\nline.png", " leading space.png", "@at.png", "colon:png:x.png",
+                 os.fsdecode(b"latin-\xe9.png")]
+        originals = [self.still("first.png").rename(self.dir / name) for name in names]
+        result = run("--verbose", "--", *names, cwd=self.dir)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        for original in originals:
+            self.assert_converted(original)
+            self.assertIn(f"{original.name}  convert to {original.with_suffix('.jpg')}\n", result.stdout)
+        again = [self.still("first.png").rename(self.dir / name) for name in ["-x.png", "new\nline 2.png"]]
+        self.assertEqual(run(cwd=self.dir).returncode, 0)  # found, not named
+        for original in again:
+            self.assert_converted(original)
+
+    def test_messages_follow_the_order_of_the_arguments(self):
+        for name in ["a10.png", "a2.png", "a1.png", "sub/b.png", "sub/a.png", "z.png"]:
+            self.still(name)
+        explicit = self.still("explicit.gif")
+        result = run("--verbose", cwd=self.dir, env={"N": "4"})
+        lines = result.stdout.splitlines()
+        self.assertIn("implied arguments: ./a1.png ./a2.png ./a10.png ./explicit.gif ./z.png", lines[0])
+        self.assertEqual([line.split("  ")[0] for line in lines[1:-1]], ["a1.png", "a2.png", "a10.png", "explicit.gif", "z.png"])
+        for name in ["a10.png", "a2.png", "a1.png", "sub/b.png", "sub/a.png", "z.png"]:
+            self.still("tree/" + name)
+        explicit, tree = self.still("tree/explicit.gif"), self.dir / "tree"
+        result = run("--dry-run", explicit, tree, env={"N": "4"})
+        self.assertEqual([line.split("  ")[0] for line in result.stdout.splitlines()],
+                         [f"Preview {tree / name}" for name in ["explicit.gif", "a1.png", "a10.png", "a2.png", "sub/a.png",
+                                                                "sub/b.png", "z.png"]])  # each file once
+
+    def test_a_file_named_twice_is_converted_once(self):
+        original = self.still("sub/twice.png")
+        result = run("--verbose", self.dir, original, self.dir / "sub", self.dir / "sub" / ".." / "sub" / "twice.png")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertIn("Done: 1 file(s) processed.", result.stdout)
+        self.assert_converted(original)
+
+    def test_symlinks_are_not_followed_inside_a_directory(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        elsewhere = Path(outside.name) / "elsewhere"
+        elsewhere.mkdir()
+        target = self.still("target.png").rename(elsewhere / "target.png")
+        inside = self.still("tree/inside.png")
+        (self.dir / "tree" / "folder").symlink_to(elsewhere)
+        (self.dir / "tree" / "file.png").symlink_to(target)
+        (self.dir / "tree" / "directory.png").mkdir()
+        self.assertEqual(run(self.dir / "tree").returncode, 0)
+        self.assert_converted(inside)
+        self.assertTrue(target.exists())
+        (self.dir / "link").symlink_to(elsewhere)  # but a directory argument is searched, even through a symlink
+        self.assertEqual(run(self.dir / "link").returncode, 0)
+        self.assert_converted(target)
+        target = self.still("target.png").rename(elsewhere / "target.png")
+        result = run(self.dir / "tree" / "file.png")  # and an explicit symlink is refused, not silently skipped
+        self.assertEqual(result.returncode, 6)
+        self.assertIn("symlink or non-regular file", result.stderr)
+
+    @unittest.skipIf(os.geteuid() == 0, "root can read anything")
+    def test_unreadable_directory_is_reported_and_the_rest_converted(self):
+        good, hidden = self.still("tree/good.png"), self.still("tree/locked/hidden.png")
+        (self.dir / "tree" / "locked").chmod(0)
+        self.addCleanup((self.dir / "tree" / "locked").chmod, 0o755)
+        result = run("--verbose", self.dir / "tree")
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(f"cannot search {self.dir / 'tree' / 'locked'}: Permission denied", result.stderr)
+        self.assertNotIn("Done", result.stdout)
+        self.assert_converted(good)
+        (self.dir / "tree" / "locked").chmod(0o755)
+        self.assertTrue(hidden.exists())
+
+    def test_every_failure_is_counted_and_none_stops_the_others(self):
+        for i in range(130):
+            (self.dir / f"bad-{i}.png").write_text("<html>404 Not Found</html>")
+        good = [self.still("good-0.png")]
+        good += [Path(shutil.copy(good[0], self.dir / f"good-{i}.png")) for i in range(1, 6)]
+        result = run(self.dir, env={"N": "8"})
+        self.assertEqual(result.returncode, 6)
+        self.assertIn("130 of 136 file(s) could not be converted", result.stderr)
+        self.assertEqual(result.stderr.count("unsupported image content text/html"), 130)
+        for original in good:
+            self.assert_converted(original)
+
+    def test_a_crashed_worker_costs_only_its_own_file(self):
+        env = self.stub("file", 'for last; do :; done\ncase "$last" in */killer-*) kill -KILL "$PPID"; sleep 1 ;; esac\n'
+                                'exec "$REAL" "$@"')
+        self.still("images/good-0.png")
         images = self.dir / "images"
-        self.still("images/good.png")
-        (images / "bad.png").write_bytes(self.still("images/whole.png").read_bytes()[:60])
-        run(images, env={"TMPDIR": str(scratch)})
-        self.assertEqual(list(scratch.iterdir()), [])
+        good = [images / "good-0.png"] + [Path(shutil.copy(images / "good-0.png", images / f"good-{i}.png")) for i in range(1, 12)]
+        killers = [Path(shutil.copy(good[0], images / f"killer-{i}.png")) for i in range(3)]
+        for jobs in ("4", "1"):
+            with self.subTest(jobs=jobs):
+                result = run(images, env={**env, "N": jobs})
+                self.assertEqual(result.returncode, 6, result.stderr)
+                self.assertIn("3 of ", result.stderr)
+                for killer in killers:
+                    self.assertIn(f"{killer}  worker process died", result.stderr)
+                    self.assertTrue(killer.exists())
+                for original in good:
+                    self.assert_converted(original)
+                    original.with_suffix(".jpg").unlink()
+                    shutil.copy(killers[0], original)
+                self.assertEqual(self.leftovers(), [])
+
+    def test_workers_run_at_idle_priority(self):
+        log = self.dir / "priority.log"
+        env = self.stub("file", f'echo "$(nice) $(ionice -p $$)" >> {log}\nexec "$REAL" "$@"')
+        self.still("images/a.png"), self.still("images/b.png")
+        self.assertEqual(run(self.dir / "images", env=env).returncode, 0)
+        self.assertEqual(set(log.read_text().splitlines()), {"19 idle"})
+
+    def test_missing_dependencies_are_all_named_before_touching_anything(self):
+        original = self.still("keep.png")
+        before = original.read_bytes()
+        tools = self.dir / "tools"
+        tools.mkdir()
+        for name in ("convert", "file", "ionice"):
+            (tools / name).symlink_to(shutil.which(name))
+        result = run(original, env={"PATH": str(tools)})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("missing required commands: djpeg pngcheck", result.stderr)
+        self.assert_untouched(original, before)
+        result = run(original, env=self.stub("ionice", "echo denied >&2; exit 1"))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("could not set idle I/O priority: denied", result.stderr)
+        self.assert_untouched(original, before)
+
+    def test_interruption_finishes_the_files_in_hand_and_starts_no_more(self):
+        marker = self.dir / "started"
+        env = self.stub("convert", f'case "$*" in *-quality*) echo x >> {marker}; sleep 2 ;; esac\nexec "$REAL" "$@"')
+        for signum, status in ((signal.SIGTERM, 143), (signal.SIGINT, 130)):
+            with self.subTest(signal=signum):
+                marker.unlink(missing_ok=True)
+                images = self.dir / f"images-{status}"
+                first = self.still(images / "a-0.png")
+                originals = [first] + [Path(shutil.copy(first, images / f"a-{i}.png")) for i in range(1, 8)]
+                process = subprocess.Popen([str(SCRIPT), str(images)], stderr=subprocess.PIPE, text=True,
+                                           env={"HOME": os.environ["HOME"], "N": "2", **env}, start_new_session=True)
+                for _ in range(200):
+                    if marker.exists() and len(marker.read_text()) >= 4:
+                        break
+                    time.sleep(0.05)
+                else:
+                    process.kill()
+                    self.fail("no conversion was started")
+                if signum == signal.SIGINT:
+                    os.killpg(process.pid, signum)  # like ^C: every process in the foreground group
+                else:
+                    process.send_signal(signum)
+                stderr = process.communicate(timeout=60)[1]
+                self.assertEqual((process.returncode, stderr), (status, ""))
+                self.assertEqual(len([path for path in originals if not path.exists()]), 2, "the 2 files in hand, and no others")
+                for path in originals:
+                    self.assertNotEqual(path.exists(), path.with_suffix(".jpg").exists(), "exactly 1 of original & JPG")
+                self.assertEqual(self.leftovers(), [])
 
 
 if __name__ == "__main__":
