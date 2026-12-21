@@ -798,25 +798,6 @@ if [[ $- == *i* ]]; then
     complete -F _compress_complete compressGIF compressJPG compressPDF compressPNG
 fi
 
-# wait for a file (first argument) to become quiescent because eg. the web browser is still downloading it; optional second argument is the minimum size in kilobytes (eg. archived webpages are almost always >10kb these days, even if it's an old-school all-text HTML page):
-is_downloading () {
-    local file=$1 min=${2:-0} timeout=${MEDIA_WAIT_TIMEOUT:-60} prior='' sample size mtime start=$SECONDS
-    [[ $min =~ ^[0-9]+$ && $timeout =~ ^[1-9][0-9]*$ ]] || return 2
-    while (( SECONDS-start < timeout )); do
-        if [[ -f $file && ! -L $file && -s $file ]] && sample=$(stat -c '%s %Y %y %i' -- "$file"); then
-            read -r size mtime _ <<< "$sample"
-            if [[ $sample == "$prior" ]] && (( size >= 10#$min*1024 && EPOCHSECONDS-mtime >= 3 )); then return 0; fi
-            prior=$sample
-        else
-            prior=''
-        fi
-        sleep 1 || return 1
-    done
-    printf 'Timed out waiting for a stable download of %q\n' "$file" >&2
-    return 1
-}
-export -f is_downloading
-
 # Each object file corresponds to a source module. On a warm run, check
 # just these dependencies in Bash and avoid launching the compiler.
 _gwern_metadata_current () (
@@ -856,95 +837,9 @@ _gwern_metadata () (
     fi
 )
 
-# The oldest browser save goes first, even if later downloads have started.
-_mvuri_oldest () (
-    unset GLOBIGNORE
-    shopt -s nullglob dotglob
-    local p oldest=
-    for p in "$HOME"/*.html; do
-        [[ -f $p ]] || continue
-        if [[ -z $oldest || $p -ot $oldest ]]; then oldest=$p; fi
-    done
-    printf '%s' "$oldest"
-)
-
-# shortcut for handling link-archiving review:
-# `mvuri`: takes a filename with a URI encoding
-# like `file:///home/gwern/wiki/doc/www/www.patterns.app/d7aaf7b7491492af22c98dae1079fbfa93961b5b.html`
-# and transform that argument into `/home/gwern/wiki/doc/www/www.patterns.app/d7aaf7b7491492af22c98dae1079fbfa93961b5b.html`
-# (ignoring any anchor/hash on the original .html file) and then `mv` the URL snapshot to that like normal.
-# If the target starts with 'doc/' (perhaps because it has been copied from `/metadata/archive.hs` while manually fixing)
-# It is treated as if it had started with `file:///home/gwern/wiki/doc/`
-#
-# eg. `$ mvuri file:///home/gwern/wiki/doc/www/www.patterns.app/d7aaf7b7491492af22c98dae1079fbfa93961b5b.html`
-# `$ mvuri file:///home/gwern/wiki/doc/www/www.patterns.app/d7aaf7b7491492af22c98dae1079fbfa93961b5b.html#toc`
-# `$ mvuri doc/www/www.patterns.app/d7aaf7b7491492af22c98dae1079fbfa93961b5b.html`
-# are all equivalent.
-mvuri () {
-    # URL case: argument begins with 'http'/'https', which means we are doing a manual insertion of a particular URL into the local-archive as a whole, rather than overwriting an existing snapshot, so we need to update the database once we've injected the new one:
-    if [[ "$1" =~ ^https?:// ]]; then
-        local TARGET_PATH NEW
-        TARGET_PATH=$(cd "$HOME/wiki" && linkArchive.py --dry-run "$1") || return 1
-        [[ $TARGET_PATH == doc/www/*/*.html ]] || { red "Invalid or existing archive path: $TARGET_PATH" >&2; return 2; }
-
-        if [[ -e "$HOME/wiki/$TARGET_PATH" || -L "$HOME/wiki/$TARGET_PATH" ]]; then
-            red "Refusing to overwrite existing $TARGET_PATH for $1. Do it manually if intended."
-            return 2
-        fi
-
-        NEW=$(_mvuri_oldest)
-
-        if [[ -z "$NEW" ]]; then
-            red "No freshly-saved HTML file found in \$HOME to move to $TARGET_PATH."
-            return 3
-        fi
-
-        _gwern_metadata archive "$NEW" "$TARGET_PATH" "$1"
-        return $?
-    fi
-
-    # Check if inotifywait is installed
-    if ! command -v inotifywait &> /dev/null; then
-        red "inotifywait could not be found. Please install 'inotify-tools' package."
-        return 1
-    fi
-
-  local -r ENCODED_PATH="$1"
-  local DECODED_PATH; DECODED_PATH=$(printf '%b' "${ENCODED_PATH//\%/\\x}") # '%20' → '\x20' → ' '
-  DECODED_PATH="${DECODED_PATH#file://}"
-  DECODED_PATH="${DECODED_PATH%%#*}" # ignore anchors like `foo.html#id` by stripping them
-
-  # Check if DECODED_PATH starts with 'doc/', if so prepend with '/home/gwern/wiki/'
-  if [[ $DECODED_PATH == doc/* ]]; then
-    DECODED_PATH="$HOME/wiki/$DECODED_PATH"
-  fi
-
-  local -r DESTINATION="$DECODED_PATH"
-  if [ ! -f "$DESTINATION" ]; then red "WARNING: destination target $DESTINATION does not exist!"; fi
-
-  local SOURCE
-  # the browser may not have yet begun writing the file, so make sure we wait until it does:
-  while true; do
-      # we target the oldest .html file, in case others have started being created in the mean time:
-    SOURCE=$(_mvuri_oldest)
-    if [ -n "$SOURCE" ]; then
-      break
-    else
-      inotifywait --quiet --event create --event moved_to --timeout 2 "$HOME" >/dev/null || [[ $? == 2 ]] || return 1
-    fi
-  done
-  # the file may not yet be fully written, so we additionally wait until it's (probably) complete:
-  is_downloading "$SOURCE" 10 || return 1 # most web pages <10kb are broken or error pages
-  bold "$SOURCE" "$(du -ch "$SOURCE")" "$DESTINATION"
-  if [[ $(stat -c%s "$SOURCE") -ge 10000000 ]]; then # EXPERIMENTAL: optimize large HTML files (>10MB) by splitting back into separate files to avoid strict downloads
-      mv -- "$SOURCE" "$DESTINATION" || return 1
-      php ~/wiki/static/build/deconstruct_singlefile.php "$DESTINATION" || return 1
-  else
-      mv -- "$SOURCE" "$DESTINATION" || return 1
-  fi
-
-  echo -n -e '\a'; # ring bell because done
-}
+# shortcut for handling link-archiving review: put the page the browser just saved into ~/ over an archived snapshot
+# (`mvuri file:///home/gwern/wiki/doc/www/…/HASH.html#toc`, `mvuri doc/www/…/HASH.html`), or insert it as the new archive of a URL (`mvuri https://…`); see mvuri.py.
+mvuri () { /usr/bin/python3 -I -B "$HOME/wiki/static/build/mvuri.py" "$@"; }
 
 # convert a static HTML file into an efficient Gwtar (see </gwtar>)
 alias gwtar="php ~/wiki/static/build/deconstruct_singlefile.php --create-gwtar"
