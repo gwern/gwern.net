@@ -1,39 +1,53 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation.OpenReview where
+module Annotation.OpenReview (openreview) where
 
-import qualified Data.Text as T (concat, intercalate, lines, unlines, replace)
-import System.Exit (ExitCode(ExitFailure))
+import Control.Monad (guard)
+import Data.Aeson (FromJSON(..), eitherDecode, withObject, (.:), (.:?), (.!=))
+import qualified Data.Text as T
+import Data.Time (Day)
 
-import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path)
-import Metadata.Format (cleanAbstractsHTML, trimTitle, checkURL)
+import Annotation.Arxiv (parseArxivAbstract)
+import Annotation.Probe (ProbeError(..), ProbeResult(..), runProbe)
+import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import Metadata.Format (trimTitle, checkURL)
 import Metadata.Author (cleanAuthors)
+import Utils (tshow, sed)
 
-import Utils (runShell, outputText, trim, printRed)
-import Paragraph (processParagraphizer)
+data Note = Note T.Text T.Text Day T.Text T.Text [T.Text]
 
-import Annotation.Arxiv (processArxivAbstract)
+instance FromJSON Note where
+  parseJSON = withObject "OpenReview note" $ \o -> do
+    title <- trimTitle . singleLine <$> o .: "title"
+    authors <- map singleLine <$> o .: "authors"
+    date <- o .: "date"
+    short <- o .:? "tldr" .!= ""
+    body <- o .: "abstract"
+    keywords <- map singleLine <$> o .:? "keywords" .!= []
+    let byline = cleanAuthors (T.intercalate ", " authors)
+    guard (not (any T.null (title : byline : T.strip body : authors)))
+    pure (Note title byline date short body keywords)
+    where singleLine = T.unwords . T.words
 
-openreview :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
-openreview md p =
-               do checkURL p
-                  let p' = T.replace "/pdf?id=" "/forum?id=" p
-                  (status,_,bs) <- runShell "openReviewAbstract.sh" [p']
-                  case status of
-                      ExitFailure _ -> printRed ("OpenReview download failed: " <> p) >> return (Left Permanent)
-                      _ -> do
-                             let results = T.lines $ outputText bs
-                             case results of
-                               (title:author:date:tldr:desc:keywords) -> do
-                                    let keywords'
-                                           | null keywords || keywords == [""] = ""
-                                           | length keywords > 1 =
-                                             T.unlines (init keywords) <> "\n<!-- [Keywords: " <> last keywords <> "] -->"
-                                           | otherwise = "<!-- [Keywords: " <> T.concat keywords <> "] -->"
-                                    let tldr' = cleanAbstractsHTML $ processArxivAbstract tldr
-                                    let desc' = cleanAbstractsHTML $ processArxivAbstract desc
-                                    abstract <- processParagraphizer md p' $ cleanAbstractsHTML $ processArxivAbstract keywords'
-                                    let abstractCombined = trim $ T.intercalate "\n" [tldr', desc', abstract]
-                                    return $ Right (p, (trimTitle title, cleanAuthors $ trim author, date, "", [], [],
-                                                        -- due to pseudo-LaTeX
-                                                          abstractCombined))
-                               _ -> printRed ("OpenReview failed to parse enough metadata fields? " <> T.unlines results) >> return (Left Permanent)
+-- Keep free text inside its own field through TeX processing. A trailing
+-- hyphen or a line break must never consume the next field.
+renderNote :: Note -> Either T.Text MetadataItem
+renderNote (Note title byline day short body keywords) = do
+  let render = parseArxivAbstract . sed "\\\\citep?\\{([^{}]+)\\}" "(\\\\texttt{\\1})"
+                                  . T.replace "\\mbox{" "\\emph{" . T.replace "-\n" ""
+      comment = case filter (not . T.null) keywords of
+        [] -> ""
+        ks -> "<!-- [Keywords: " <> T.replace ">" "&gt;" (T.intercalate ", " ks) <> "] -->"
+  summary <- render short
+  description <- render body
+  if T.null (T.strip description) then Left "empty abstract"
+    else Right (title, byline, tshow day, "", [], [], T.intercalate "\n" (filter (not . T.null) [summary,description,comment]))
+
+openreview :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
+openreview _ path = do
+  checkURL path
+  result <- runProbe "openReviewAbstract.sh" ["--json", T.replace "/pdf?id=" "/forum?id=" path]
+  pure $ case result of
+    ProbeFailed e -> ProbeFailed e
+    NoMetadata -> NoMetadata
+    Found bytes | Right note <- eitherDecode bytes, Right item <- renderNote note -> Found (path,item)
+                | otherwise -> ProbeFailed (Malformed "OpenReview note")

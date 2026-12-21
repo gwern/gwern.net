@@ -28,37 +28,21 @@
 #
 # Requires: curl, HTML Tidy, jq
 
-# set -e
-# set -x
-
-# Fail (non-zero) rather than print an empty record: the caller must be able to tell an outage from a page with no metadata.
+# The backend requests one JSON record. Keep the standalone six-line
+# interface for other callers. Unwrap each field independently.
+mode=lines
+if [[ ${1-} == --json ]]; then mode=json; shift; fi
 HTML=$(curl --silent --fail --location "$@") || { echo "openReviewAbstract.sh: download failed: $*" >&2; exit 1; }
-# normalizing with Tidy puts the JSON object on a single line, which we can then grep out without full-blown HTML parsing:
-JSON=$(echo "$HTML" | tidy -quiet 2>/dev/null | grep --fixed-strings "pageProps")
+JSON=$(printf '%s\n' "$HTML" | tidy -quiet 2>/dev/null | grep --fixed-strings "pageProps")
 if [[ -z $JSON ]]; then echo "openReviewAbstract.sh: no 'pageProps' metadata found: $*" >&2; exit 2; fi
-PARSED=""
-if [[ $JSON == *'"value":'* ]]; then
-   PARSED=$(echo "$JSON" |
-    jq --raw-output '(.props.pageProps.forumNote.content.title.value),
-       (.props.pageProps.forumNote.content.authors.value | join(", ")),
-       (.props.pageProps.forumNote.tmdate / 1000 | strftime("%F")),
-       .props.pageProps.forumNote.content."TL;DR",
-       (.props.pageProps.forumNote.content.abstract.value | sub("\n"; " ")),
-       (.props.pageProps.forumNote.content.keywords | join(", "))?' )
-else
-   PARSED=$(echo "$JSON" |
-    jq --raw-output '(.props.pageProps.forumNote.content.title),
-       (.props.pageProps.forumNote.content.authors | join(", ")),
-       (.props.pageProps.forumNote.tmdate / 1000 | strftime("%F")),
-       .props.pageProps.forumNote.content."TL;DR",
-       (.props.pageProps.forumNote.content.abstract | sub("\n"; " ")),
-       (.props.pageProps.forumNote.content.keywords | join(", "))?' )
-fi
-# cleanup:
-# empty fields should be empty lines
- echo "$PARSED" | \
-     sed -e 's/^null$//' | \
-        # join hyphen-broken newlines
-        sed -e ':again' -e '/[[:alpha:]]-$/ { N; s/-\n//; b again; }' | \
-            # manually clean up some LaTeXisms that Pandoc ignores:
-            sed -e 's/\\mbox{\([[:graph:]]*\)}/\\emph{\1}/g' -e 's/\\citep\?{\([[:graph:]]*\)}/\(\\texttt{\1}\)/g'
+note=$(printf '%s\n' "$JSON" | jq -ce '
+  def field: if type == "object" then .value else . end;
+  .props.pageProps.forumNote | .content as $c |
+  {title: ($c.title|field), authors: ($c.authors|field),
+   date: (.tmdate / 1000 | strftime("%F")), tldr: ($c."TL;DR"|field),
+   abstract: ($c.abstract|field), keywords: ($c.keywords|field)}') || exit 3
+if [[ $mode == json ]]; then printf '%s\n' "$note"; exit; fi
+printf '%s\n' "$note" | jq -r '
+  .title, (.authors|join(", ")), .date, (.tldr // ""), .abstract,
+  ((.keywords // [])|join(", ")) | gsub("[\r\n]+"; " ")' |
+  sed -e 's/\\mbox{\([[:graph:]]*\)}/\\emph{\1}/g' -e 's/\\citep\?{\([[:graph:]]*\)}/\(\\texttt{\1}\)/g'

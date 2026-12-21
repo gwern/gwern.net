@@ -93,7 +93,7 @@ linkDispatcherURL md l
                                                                        (wikipediaURLToTitle l, "", "", "", [], [], ""))
   | "arxiv.org/abs/" `T.isInfixOf` l = fromScraper <$> arxiv md l
   | "https://openreview.net/forum?id=" `T.isPrefixOf` l || "https://openreview.net/pdf?id=" `T.isPrefixOf` l =
-      fromScraper <$> openreview md l
+      openreview md l
   | anyPrefixT l ["https://www.biorxiv.org/content/", "https://www.medrxiv.org/content/"] = fromScraper <$> biorxiv md l
   | "https://x.com/" `T.isPrefixOf` l = fromScraper <$> twitter l
   | T.null l = return NoMetadata

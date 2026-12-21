@@ -37,6 +37,12 @@ main :: IO ()
 main = do
   args <- getArgs
   case args of
+    ["openreview", url] -> do
+      result <- probe (T.pack url) ""
+      case result of
+        Available _ (_,_, "2020-01-01",_,_,_,body) ->
+          assert "lost OpenReview fields" (all (`T.isInfixOf` body) ["Short","First","Second","Third","Keywords: A, B"])
+        _ -> fail ("failed OpenReview retry " ++ show result)
     ["retry",wiki] -> do
       assert "wrong subprocess wiki" (C.root == wiki)
       result <- probe "/stub.mp4" ""
@@ -74,6 +80,17 @@ main = do
         script curl "printf unavailable503"
         probe "/unavailable" "" >>= assert "retry HTTP 503" . (== RetryLater)
         TIO.readFile db >>= assert "temporary essay failure published a negative" . T.null
+        let worker = home ++ "/openReviewAbstract.sh"
+            forum = "https://openreview.net/forum?id="
+        forM_ [("outage","exit 28"), ("layout","exit 2"), ("short","echo incomplete"),
+               ("empty", "echo '{}'"), ("tex", "echo '{\"title\":\"Works\",\"authors\":[\"A\"],\"date\":\"2020-01-01\",\"abstract\":\"}\"}'")] $ \(key,cmd) -> do
+          script worker cmd
+          probe (forum <> key) "" >>= assert "OpenReview should retry" . (== RetryLater)
+          TIO.readFile db >>= assert "poisoned OpenReview cache" . T.null
+        script worker "printf '%s' '{\"title\":\"Works\",\"authors\":[\"A\"],\"date\":\"2020-01-01\",\"tldr\":\"Short\",\"abstract\":\"First\\nSecond\\nThird\",\"keywords\":[\"A\",\"B\"]}'"
+        self <- getExecutablePath
+        callProcess self ["openreview", T.unpack (forum <> "outage")]
+        TIO.writeFile db ""
         let paper = "https://arxiv.org/abs/1706.03762"
             savedPaper = T.replace "/demo" paper original
         TIO.writeFile db savedPaper
