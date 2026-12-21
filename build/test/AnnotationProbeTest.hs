@@ -124,6 +124,24 @@ main = do
         savedBody (private <> "<section id='child'><div class='abstract'><p>Visible</p></div></section>") "/demo#child" >>= \result -> case result of
           Found (Essay.Scraped (_,(_,_,_,_,_,_,body))) -> assert "parent blocked child" ("Visible" `T.isInfixOf` body)
           _ -> fail "parent suppression leaked into child"
+        let nested = "<div class='abstract'><blockquote><p>first</p><div class='warning'><div class='title'>warning</div><p>alternatives</p></div><p>last</p></blockquote></div>"
+            toc = "<div class='columns TOC' role='navigation' id='TOC'><div class='inner'>item</div>tail</div>"
+        savedBody (toc <> nested) "/demo" >>= \result -> case result of
+          Found (Essay.Scraped (_,(_,_,_,_,_,_,body))) -> do
+            forM_ ["<p>first</p>", "<div class=\"warning\">", "alternatives", "<p>last</p>", ">item</div>tail"] $ \piece ->
+              assert ("lost nested content " ++ show piece) (piece `T.isInfixOf` body)
+            assert "outer blockquote" (not ("<blockquote>" `T.isInfixOf` body))
+          _ -> fail "missing nested essay"
+        forM_ ["<div class='TOC' id='TOC'>unfinished","<div class='TOC' id='TOC'><div class='inner'>item</div>"] $ \bad ->
+          savedBody (nested <> bad) "/demo" >>= \result -> case result of
+            ProbeFailed _ -> pure ()
+            _ -> fail "unbalanced TOC was accepted"
+        let plain = "<meta name='description' content='&lt;b&gt; &amp; text'>"
+            legacy = "<meta name='description-raw' content='&lt;em&gt;Rich&lt;/em&gt;'>"
+        forM_ [(plain <> "<!--" <> legacy <> "-->", "&lt;b&gt; &amp; text"),(plain <> legacy,"<em>Rich</em>")] $ \(desc,want) ->
+          saved (titleTag <> desc) "/demo" >>= \result -> case result of
+            Right (_,(_,_,_,_,_,_,body)) -> assert "plain vs legacy description" (want `T.isInfixOf` body)
+            _ -> fail "missing description"
         script curl (response "abstract" "Recovered body mentions scrape-abstract-not")
         refresh
         essayRows <- readGTXFast store

@@ -20,6 +20,8 @@ import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, with
 import System.Environment (setEnv, withArgs)
 import System.Exit (ExitCode(ExitSuccess))
 import System.IO.Temp (withSystemTempDirectory)
+import qualified Annotation.Gwernnet as Essay
+import Text.HTML.TagSoup (parseTags)
 import qualified Page
 
 main :: IO ()
@@ -93,6 +95,9 @@ main = withSystemTempDirectory "page-rendering" $ \home -> do
       unless (result == ExitSuccess) $ fail "Hakyll render failed"
       forM_ cases $ \(name,_,index,err,placeholder) -> do
         html <- TIO.readFile ("_site/" ++ name ++ ".html")
+        case Essay.parseEssayMetadata (takeWhile Essay.dropToBody (parseTags html)) of
+          Right essay | Essay.PlainDescription "A description long enough for the validator." <- Essay.essayDescription essay -> pure ()
+          _ -> fail ("template/reader description mismatch for " ++ name)
         forM_ [("name=\"robots\" content=\"noindex",err), ("404-guesser.js",err),
                ("GW.refMappingFileVersion =",placeholder), ("FOOTER-BEGIN",not placeholder),
                ("class=\"page-description\"",not index)] $ \(marker,expected) ->

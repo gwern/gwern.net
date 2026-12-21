@@ -3,11 +3,11 @@ module Annotation.Gwernnet where
 
 import Control.Monad (when)
 import Data.Maybe (fromMaybe)
-import Data.Char (toLower)
+import Data.Char (isSpace, toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length, splitAt)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, unpack, unwords, words, Text)
+import qualified Data.Text as T (all, unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Text.Regex.TDFA ((=~))
@@ -24,30 +24,18 @@ import Utils (pathDirectory, tshow, errorT, outputText, pathExtension, anyInfixT
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
 
-import Text.HTML.TagSoup (renderTags, parseTags, isTagOpenName, Tag(TagClose, TagOpen))
+import Text.HTML.TagSoup (renderTags, parseTags, isTagOpenName, Tag(TagClose, TagOpen, TagText))
 
--- | Extracts the content of the first div with the specified id and class.
-findDivContent :: T.Text -> Maybe T.Text
-findDivContent html = renderTags <$> extractDivContents 0 (parseTags html)
+-- Read the same parsed body as the abstract. Attributes and class tokens
+-- have no required order, and a malformed TOC must not replace good data.
+findDivContent :: [Tag T.Text] -> Either ProbeError (Maybe T.Text)
+findDivContent tags = case dropWhile (not . target) tags of
+  [] -> Right Nothing
+  _:rest -> Just . renderTags <$> divContents rest
   where
-    targetOpenTag = TagOpen "div" [("id", "TOC"), ("class", "TOC")]
-
-    -- Recursively search for the target div, tracking nesting level to find the matching closing tag.
-    extractDivContents :: Int -> [Tag T.Text] -> Maybe [Tag T.Text]
-    extractDivContents _ [] = Nothing  -- End of tags, target not found.
-    extractDivContents level (tag:tags)
-      | tag == targetOpenTag && level == 0 = Just $ takeContent 1 tags
-      | otherwise = extractDivContents level tags
-
-    -- Take tags until the matching closing tag for the target div is found, considering nested divs.
-    takeContent :: Int -> [Tag T.Text] -> [Tag T.Text]
-    takeContent 0 _ = []  -- Closed target div.
-    takeContent level (tag:tags)
-      | tag == TagOpen "div" [] = tag : takeContent (level + 1) tags  -- Found a nested open div.
-      | tag == TagClose "div" && level == 1 = []  -- Found the closing tag of target div.
-      | tag == TagClose "div" = tag : takeContent (level - 1) tags  -- Found a closing tag of a nested div.
-      | otherwise = tag : takeContent level tags  -- Continue with the next tag.
-    takeContent x y = error $ "Gwernnet.hs: findDivContent: takeContent: pattern-match failed, which should be impossible: " ++ show x ++ " : " ++ show y
+    target (TagOpen "div" attrs) = lookup "id" attrs == Just "TOC" &&
+      maybe False (elem "TOC" . T.words) (lookup "class" attrs)
+    target _ = False
 
 gwern :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 gwern md p = asAnnotation <$> refreshEssay md p
@@ -133,12 +121,12 @@ scrapeWith fetch md p
             | TagClose "body" `notElem` f || not (any (isTagOpenName "body") f) =
                 pure (ProbeFailed (Malformed "incomplete essay"))
             | Left err <- parsed = pure (ProbeFailed err)
-            | Right (essay,sectTitle,abstract) <- parsed = do
+            | Right (essay,sectTitle,abstract,toc) <- parsed = do
                 let title = cleanTitleHTML (essayTitle essay)
                     date = checkedDate "" (essayIssued essay)
                     -- Field 5 records page modification for Gwern.net essays.
                     dateModified = checkedDate date (essayModified essay)
-                    description = essayDescription essay
+                    description = descriptionHTML (essayDescription essay)
                     keywordTags = if "#" `T.isInfixOf` p then [] else essayKeywords essay
                     author' = if indexP then "" else cleanAuthors (essayAuthor essay)
                     thumbnail = fromMaybe "" (essayThumbnail essay)
@@ -162,7 +150,6 @@ scrapeWith fetch md p
                 let doi = [] -- I explored the idea but DOIs are too expensive & ultimately do little useful
                 -- let footnotesP = "<section class=\"footnotes\"" `isInfixOf` b
 
-                let toc = findDivContent b
                 let toc' = case toc of
                       Nothing -> ""
                       Just t -> let t' = trim t in if t' == "" then "" else "<div class=\"columns TOC\">" <> t <> "</div>"
@@ -184,7 +171,8 @@ scrapeWith fetch md p
               parsed = do
                 essay <- parseEssayMetadata (takeWhile dropToBody f)
                 (title,abstract) <- scopedAbstract (scopeOf p') f
-                pure (essay,title,abstract)
+                toc <- findDivContent $ takeWhile (/= TagClose "body") $ dropWhile dropToBody f
+                pure (essay,title,abstract,toc)
               checkedDate fallback raw
                 | T.null raw || raw == "N/A" || raw == "2009-01-01" || not (isDate raw) = fallback
                 | otherwise = raw
@@ -200,20 +188,33 @@ data EssayMetadata = EssayMetadata
   , essayAuthor :: T.Text
   , essayIssued :: T.Text
   , essayModified :: T.Text
-  , essayDescription :: T.Text
+  , essayDescription :: Description
   , essayKeywords :: [T.Text]
   , essayThumbnail :: Maybe T.Text
   , essayThumbnailAlt :: Maybe T.Text
   , essayThumbnailClasses :: [T.Text]
   } deriving (Eq, Show)
 
+-- TagSoup decodes entities in attributes. The live plain description
+-- must be escaped exactly once when it becomes HTML. An active legacy
+-- description-raw tag already carries markup. A comment is neither.
+data Description = PlainDescription T.Text | LegacyHTML T.Text deriving (Eq, Show)
+
+descriptionHTML :: Description -> T.Text
+descriptionHTML (PlainDescription t) = renderTags [TagText t]
+descriptionHTML (LegacyHTML t) = t
+
 parseEssayMetadata :: [Tag T.Text] -> Either ProbeError EssayMetadata
 parseEssayMetadata tags = do
   title <- named "title"
   when (T.null (trim title)) $ Left (Malformed "missing essay title")
   keywords <- named "keywords"
+  raw <- field "name" "description-raw"
+  description <- case raw of
+    Just t | not (T.null t) -> pure (LegacyHTML t)
+    _ -> PlainDescription <$> named "description"
   EssayMetadata title <$> named "author" <*> named "dc.date.issued" <*> named "dcterms.modified"
-    <*> named "description-raw" <*> pure (if T.null keywords then [] else T.splitOn ", " keywords)
+    <*> pure description <*> pure (if T.null keywords then [] else T.splitOn ", " keywords)
     <*> field "property" "og:image" <*> field "property" "og:image:alt"
     <*> (maybe [] T.words <$> field "property" "gwern:thumbnail:css-classes")
   where
@@ -287,10 +288,12 @@ gwernAbstract :: T.Text -> T.Text -> T.Text -> Abstract -> T.Text
 gwernAbstract p' description toc abstract =
   let baseURL = T.takeWhile (/= '#') p'
       abstrct = case abstract of
-        Present ts -> trim $ renderTags $ filter filterAbstract ts
+        Present ts -> trim $ renderTags $ unwrapAbstract ts
         _ -> ""
-      abstrct'  = (if anyPrefixT abstrct ["<p>", "<p>", "<figure>"] then abstrct
-                    else if T.null abstrct then "" else "<p>"<>abstrct<>"</p>") <> " " <> toc
+      block = anyPrefixT abstrct ["<p>", "<p ", "<figure", "<div", "<blockquote", "<ul", "<ol", "<table", "<pre", "<dl"]
+      content | T.null abstrct || block = abstrct
+              | otherwise = "<p>" <> abstrct <> "</p>"
+      abstrct' = trim (content <> " " <> toc)
       -- combine description + abstract; if there's no abstract, settle for the description:
       abstrct'' | description /= "" && abstrct' /= "" = "<div class=\"page-description-annotation\"><p>"<>description<>"</p></div>"<>
                                                               abstrct'
@@ -301,6 +304,18 @@ gwernAbstract p' description toc abstract =
                    trim $ T.replace "href=\"#" ("href=\"/"<>baseURL<>"#") abstrct'' -- turn relative anchor paths into absolute paths
       abstrct'''' = sed " id=\"fnref[0-9]+\"" "" abstrct''' -- rm footnote IDs - cause problems when transcluded
   in if "#" `T.isInfixOf` p' && T.null abstrct then "" else abstrct''''
+
+-- The conventional outer blockquote is editorial wrapping. Keep nested
+-- admonitions, separate quotations and any content following those blocks.
+unwrapAbstract :: [Tag T.Text] -> [Tag T.Text]
+unwrapAbstract tags = case dropWhile blank tags of
+  TagOpen "blockquote" [] : rest -> case dropWhile blank (reverse rest) of
+    TagClose "blockquote" : rev | let inside = reverse rev, balancedHTMLFragment (renderTags inside) -> inside
+    _ -> tags
+  _ -> tags
+  where
+    blank (TagText t) = T.all isSpace t
+    blank _ = False
 
 -- Our compiled pages wrap a figure's image & caption in paragraphs, `<figure><p><img></p><figcaption><p>Foo</p></figcaption></figure>`,
 -- but annotations do not (& `sync.sh` lints for it), so we convert them when scraping our pages. A caption of several paragraphs is left alone.
@@ -343,17 +358,12 @@ sectionTitle anchor = go
         unspan stack (t : ts) = t : unspan stack ts
         unspan _ [] = []
 
-filterAbstract, dropToBody, dropToSectionEnd :: Tag T.Text -> Bool
+dropToBody, dropToSectionEnd :: Tag T.Text -> Bool
 dropToID :: T.Text -> Tag T.Text -> Bool
 dropToID    i (TagOpen _ attrs) = case lookup "id" attrs of
                                              Nothing -> True
                                              Just id' -> i /= id'
 dropToID _ _                               = True
-filterAbstract (TagOpen  "div" _)        = False
-filterAbstract (TagClose "div")          = False
-filterAbstract (TagOpen  "blockquote" _) = False
-filterAbstract (TagClose "blockquote")   = False
-filterAbstract _                         = True
 dropToBody (TagOpen "body" _) = False
 dropToBody _ = True
 dropToSectionEnd (TagClose "section") = False
