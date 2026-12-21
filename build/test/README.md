@@ -443,6 +443,12 @@ runs. A failure stops generation and upload in phase `reference_ids`. See
 `reference-ids.log` in the run directory. Hakyll checks its own snapshot
 again before replacing the index.
 
+If bibliography generation fails, sync stops in phase `bibliographies`
+before upload. Inspect `bibliographies.log` in the same run directory.
+A rendering error leaves that bibliography's prior HTML and stamp intact.
+Other pages may have finished already. Missing sources and ambiguous owners
+remain diagnostics and never authorize overwriting another owner's file.
+
 ## Did the site sync finish?
 
 Read the last run locally. This works from any directory and never starts

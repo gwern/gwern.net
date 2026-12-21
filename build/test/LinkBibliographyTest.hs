@@ -1,6 +1,9 @@
 module Main (main) where
 
 import Control.Exception (bracket, bracket_)
+import qualified Data.ByteString as BS
+import System.IO.Error (tryIOError)
+import Text.Pandoc (PandocError(PandocAppError))
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import System.IO (SeekMode(AbsoluteSeek), hClose, hFlush, hSeek, stderr)
 import Control.Monad (forM_, unless)
@@ -49,6 +52,16 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
       warm db = Bib.writeBibliographies False M.empty db >> TIO.readFile file
       contains part = T.isInfixOf (T.pack part)
   original <- warm (withTitle "Original")
+  -- A renderer error must reach the process and leave the last
+  -- successful output and its stamp paired, even on a forced rebuild.
+  priorStamp <- BS.readFile stamp
+  let broken _ = Left (PandocAppError (T.pack "injected writer failure"))
+  failed <- tryIOError (Bib.writeBibliographiesWith broken True M.empty (withTitle "Interrupted"))
+  case failed of
+    Left err -> assert (all (`isInfixOf` show err) [file,"injected writer failure"]) (show err)
+    Right () -> fail "rendering failure was reported as success"
+  TIO.readFile file >>= \output -> assert (output == original) "failed render changed HTML"
+  BS.readFile stamp >>= \savedStamp -> assert (savedStamp == priorStamp) "failed render changed stamp"
   renamed <- warm (withTitle "Renamed")
   assert (contains "Original" original && contains "Renamed" renamed && original /= renamed) "cited title edit missed"
   let changed = M.insert (T.pack "/x/foobar")

@@ -368,7 +368,9 @@ else
         sync_logged annotations el hakyll build +RTS -N"$N" -RTS --annotation-missing-one-shot
         # rm --recursive --force -- ./_cache/ ./_site/ & # faster than 'hakyll build clean'
         bold "Updating link bibliographies…"
-        el generateLinkBibliography +RTS -N"$N" -RTS || true
+        sync_stage bibliographies
+        sync_logged bibliographies el generateLinkBibliography +RTS -N"$N" -RTS
+        sync_stage generation
 
         # we want to generate all directories first before running Hakyll in case a new tag was created
         bold "Building directory indexes…"

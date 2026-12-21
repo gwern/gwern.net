@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module LinkBibliography (writeBibliographies, isEssaySelfLink, essayReference, essaySourcePath) where
+module LinkBibliography (writeBibliographies, writeBibliographiesWith, isEssaySelfLink, essayReference, essaySourcePath) where
 
 -- Generate "link bibliographies" for Gwern.net pages: automatically-generated bibliographies of references (links).
 -- To avoid confusing readers, they are just called 'bibliographies' in the UI.
@@ -39,7 +39,7 @@ import Control.Concurrent.Async (mapConcurrently_)
 import Data.List (transpose)
 import Count (chunksOfCount, positiveSetting)
 
-import Text.Pandoc (Inline(Code, Link, RawInline, Span, Str, Strong, Space), Format(Format), def, nullAttr, nullMeta, writerExtensions, runPure, pandocExtensions, ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Block(BlockQuote, Div, Header, OrderedList, Para), Pandoc(..), writeHtml5String)
+import Text.Pandoc (Inline(Code, Link, RawInline, Span, Str, Strong, Space), Format(Format), def, nullAttr, nullMeta, writerExtensions, runPure, pandocExtensions, ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Block(BlockQuote, Div, Header, OrderedList, Para), Pandoc(..), PandocError, writeHtml5String)
 import Text.Pandoc.Walk (walk, query)
 
 import LinkArchive (ArchiveMetadata)
@@ -58,7 +58,12 @@ import Boundary (fileT, unEscapeT)
 -- Only update or remove current filenames with one owner. Old truncated
 -- files can have several possible owners; never guess from their prefixes.
 writeBibliographies :: Bool -> ArchiveMetadata -> Metadata -> IO ()
-writeBibliographies rebuild am md = do
+writeBibliographies = writeBibliographiesWith (runPure . writeHtml5String def{writerExtensions = pandocExtensions})
+
+type Render = Pandoc -> Either PandocError T.Text
+
+writeBibliographiesWith :: Render -> Bool -> ArchiveMetadata -> Metadata -> IO ()
+writeBibliographiesWith render rebuild am md = do
   forM_ [(file,urls) | (file,urls) <- M.toList owners, length urls > 1] $ \(file,urls) ->
     printRed ("Ambiguous bibliography file " <> fileT file <> ": " <> tshow urls)
   parallel writeBody annotations
@@ -105,7 +110,7 @@ writeBibliographies rebuild am md = do
     let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw
         qualifies = fromIntegral (length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links))
                     >= C.mininumLinkBibliographyFragment
-    if qualifies then renderBibliography rebuild am md path file links else retire file
+    if qualifies then renderBibliography render rebuild am md path file links else retire file
 
 data EssayScope = WholeEssay | EssaySection T.Text
 
@@ -167,8 +172,8 @@ renderStamp :: RenderInput -> BS.ByteString -> BS.ByteString
 renderStamp (RenderInput doc) html =
   "bibliography-v1\n" <> SHA256.hashlazy (JSON.encode doc) <> SHA256.hash html
 
-renderBibliography :: Bool -> ArchiveMetadata -> Metadata -> Path -> FilePath -> [(Path,T.Text)] -> IO ()
-renderBibliography rebuild am md path path' links = do
+renderBibliography :: Render -> Bool -> ArchiveMetadata -> Metadata -> Path -> FilePath -> [(Path,T.Text)] -> IO ()
+renderBibliography render rebuild am md path path' links = do
   let triplets  = linksToAnnotations md path links
       tripletsN = length triplets
       countString = if tripletsN < 2 then [] else [Str " (", Str (tshow tripletsN), Str ")"]
@@ -185,8 +190,8 @@ renderBibliography rebuild am md path path' links = do
       Left _ -> pure False
       Right expected -> either (const False) ((== expected) . stamp) <$> tryIOError (BS.readFile path')
   unless reusable $
-    case runPure (writeHtml5String def{writerExtensions = pandocExtensions} resolved) of
-      Left e -> printRed (tshow e)
+    case render resolved of
+      Left e -> fail ("Cannot render bibliography " ++ path' ++ ": " ++ show e)
       Right html -> do
         writeUpdatedFile "link-bibliography-fragment" path' html
         publishFile "bibliography-stamp" cache (\h -> BS.hPut h (stamp $ TE.encodeUtf8 html)) (const $ pure ())

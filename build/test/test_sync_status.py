@@ -177,6 +177,23 @@ class SyncStatus(unittest.TestCase):
                 self.assertEqual(status['deployment'], 'not_started')
                 self.assertIn('Conflicting reference ID', (self.latest / 'reference-ids.log').read_text())
 
+    def test_bibliography_failure_retains_log_and_stops_upload(self):
+        run = PRELUDE + section('    ELAPSED_MIN=', '    if [ "$SLOW" ]; then (cd') + """
+        N=2
+        generateLinkBibliography() {
+            if [[ $FAIL == render ]]; then
+                echo "Cannot render bibliography" >&2
+                return 23
+            fi
+        }
+        """ + section('        bold "Updating link bibliographies', '        # we want to generate') + UPLOAD + FINISH
+        status = self.execute(code=run, fail='render', rc=23)
+        self.assertEqual((status['phase'], status['result'], status['deployment']),
+                         ('bibliographies', 'failed', 'not_started'))
+        self.assertIn('Cannot render bibliography', (self.latest / 'bibliographies.log').read_text())
+        self.assertEqual(self.execute(code=run)['deployment'], 'uploaded')
+        self.assertFalse((self.latest / 'bibliographies.log').exists())
+
     def test_upload_and_live_failures(self):
         for transfer in ("static", "pages", "other"):
             with self.subTest(transfer=transfer):
