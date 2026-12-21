@@ -295,20 +295,20 @@ class TextTypographyTest(unittest.TestCase):
             (f'<p>a/<wbr>{link} b/<wbr>"c" d/<wbr>e</p>', f'<p>a/{HAIR}{link} b/{HAIR}"c" d/<wbr>e</p>'),
             # Parenthetical links, with formatting outside the link.
             (f'<p>a ({link}) (<strong>{link}</strong>) (<em>{link}</em>) (<span class="smallcaps">{link}</span>)</p>',
-             f'<p>a ({HAIR}{link}) ({HAIR}<strong>{link}</strong>) ({HAIR}<em>{link}</em>) ({HAIR}<span class="smallcaps">{link}</span>)</p>'),
-            (f"<p>({link})</p>", f"<p>({HAIR}{link})</p>"),
+             f'<p>a ({HAIR}{WJ}{link}) ({HAIR}{WJ}<strong>{link}</strong>) ({HAIR}{WJ}<em>{link}</em>) ({HAIR}{WJ}<span class="smallcaps">{link}</span>)</p>'),
+            (f"<p>({link})</p>", f"<p>({HAIR}{WJ}{link})</p>"),
             # Variable-ellipsis-index compounds, across <sub> boundaries.
             ("<p>x…9 a⋯<sub>3</sub> b<sub>…7</sub> c<sub>⋱</sub>2</p>",
              f"<p>x{WJ}…{WJ}9 a{WJ}⋯{WJ}<sub>3</sub> b<sub>{WJ}…{WJ}7</sub> c<sub>{WJ}⋱{WJ}</sub>2</p>"),
-            ("<p>“““a””” 𝒪(n)</p>", f"<p>“{HAIR}“{HAIR}“a”{HAIR}”{HAIR}” 𝒪{THIN}(n)</p>"),
+            ("<p>“““a””” 𝒪(n)</p>", f"<p>“{HAIR}{WJ}“{HAIR}{WJ}“a”{HAIR}{WJ}”{HAIR}{WJ}” 𝒪{THIN}{WJ}(n)</p>"),
             # Citations, including an entity ampersand & a year wrapped by the date-range pass.
             ("<p>Smith et al 2020; Smith &amp; Jones 2020a, O’Brien et al 1999.</p>",
-             f"<p>Smith{CITE}et{CITE}al{CITE}2020; Smith{CITE}&amp;{CITE}Jones{CITE}2020a, O’Brien{CITE}et{CITE}al{CITE}1999.</p>"),
+             f"<p>Smith{CITE}{WJ}et{CITE}{WJ}al{CITE}{WJ}2020; Smith{CITE}{WJ}&amp;{CITE}Jones{CITE}{WJ}2020a, O’Brien{CITE}{WJ}et{CITE}{WJ}al{CITE}{WJ}1999.</p>"),
             # A single author is only unambiguous as the whole text of a link.
             ('<p><a href="/x">Smith 2020</a> <a href="/x">Smith <span class="date-range">2020<sub><span title="x">6ya</span></sub></span></a></p>',
-             f'<p><a href="/x">Smith{CITE}2020</a> <a href="/x">Smith{CITE}<span class="date-range">2020<sub><span title="x">6ya</span></sub></span></a></p>'),
+             f'<p><a href="/x">Smith{CITE}{WJ}2020</a> <a href="/x">Smith{CITE}{WJ}<span class="date-range">2020<sub><span title="x">6ya</span></sub></span></a></p>'),
             ('<p>DeGutis et al <span class="date-range">2014<sub><span title="x">12ya</span></sub></span></p>',
-             f'<p>DeGutis{CITE}et{CITE}al{CITE}<span class="date-range">2014<sub><span title="x">12ya</span></sub></span></p>'),
+             f'<p>DeGutis{CITE}{WJ}et{CITE}{WJ}al{CITE}{WJ}<span class="date-range">2014<sub><span title="x">12ya</span></sub></span></p>'),
             # Invisible-space clusters collapse; a cluster with a HAIR SPACE stays visible.
             (f"<p>a{HAIR}{HAIR}{HAIR}b{ZWSP}{ZWSP}c{ZWSP}{HAIR}{ZWSP}d</p>", f"<p>a{HAIR}b{ZWSP}c{HAIR}d</p>"),
         ]
@@ -316,6 +316,21 @@ class TextTypographyTest(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(transform(source, "spacing"), expected)
                 self.assertEqual(transform(expected, "spacing"), expected)
+
+    def test_joiners_upgrade_cached_html_and_preserve_intentional_breaks(self):
+        w, h, t, c = "\u2060", "\u200a", "\u2009", "\u2005"
+        link = '<a href="/x">link</a>'
+        raw = f'<p>({link}) ““a”” 𝒪(n) Foo et al 2020 Smith &amp; Jones 2001</p>'
+        cached = f'<p>({h}{link}) “{h}“a”{h}” 𝒪{t}(n) Foo{c}et{c}al{c}2020 Smith{c}&amp;{c}Jones{c}2001</p>'
+        expected = (f'<p>({h}{w}{link}) “{h}{w}“a”{h}{w}” 𝒪{t}{w}(n) '
+                    f'Foo{c}{w}et{c}{w}al{c}{w}2020 Smith{c}{w}&amp;{c}Jones{c}{w}2001</p>')
+        for mode in ("spacing", "all"):
+            for source in (raw, cached, expected):
+                self.assertEqual(transform(source, mode), expected)
+            literal = f'<code>{cached}</code><p>f({link}) ( {link}) /{h}{link}</p>'
+            self.assertEqual(transform(literal, mode), literal)
+            self.assertEqual(transform(f'<p>/{link}/<wbr>{link}</p>', mode),
+                             f'<p>/{link}{w}{h}{w}/{h}{link}</p>')
 
     def test_spacing_leaves_non_matches_and_protected_contexts_alone(self):
         link = '<a href="/x">x</a>'

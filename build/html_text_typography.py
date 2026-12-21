@@ -44,9 +44,10 @@ WJ, HAIR, THIN, ZWSP, CITE_SPACE = "\u2060", "\u200a", "\u2009", "\u200b", "\u20
 # Formatting which may sit between a link and adjacent punctuation without
 # separating them visually (unlike eg. <sup>, <code>, or an image).
 INLINE_FORMATTING = frozenset(("em", "strong", "i", "b", "span"))
-RUN_MARKERS = re.compile(r"[…⋯⋱]|““|””|𝒪\(")
+RUN_MARKERS = re.compile(r"[…⋯⋱]|“\u200a?“|”\u200a?”|𝒪\u2009?\(")
 ELLIPSIS_INDEX = re.compile(r"(?<=[a-z])[…⋯⋱](?=[0-9])")
-ADJACENT_QUOTES = re.compile(r"“(?=“)|”(?=”)")
+ADJACENT_QUOTES = re.compile(r"“\u200a?(?=“)|”\u200a?(?=”)")
+BIG_O = re.compile(r"𝒪\u2009?(?=\()")
 INVISIBLE_SPACES = re.compile("[" + HAIR + ZWSP + "]{2,}")
 CITE_NAME = r"[A-Z\u00C0-\u00DE](?:[\w-]|[’'](?=\w\w))*"  # "O’Brien", but not the possessive "Smith’s"
 CITE_YEAR = r"(?:1[5-9][0-9]{2}|20[0-9]{2})[a-z]?(?![\w/–-]|[.,][0-9])"
@@ -290,6 +291,10 @@ class Spacing(TextTypography):
         run, self.run = self.run, []
         text = run[0][0] if len(run) == 1 else "".join(data for data, _ in run)
         link = self.in_link() if in_link is None else in_link
+        # Cached fragments can already contain the old breakable gaps.
+        # Match citations in either spelling without changing source offsets.
+        if CITE_SPACE in text:
+            text = text.replace(CITE_SPACE, " ")
         # Build the character-to-source map only for runs with possible edits.
         if not (RUN_MARKERS.search(text) or " et al" in text or " & " in text
                 or (link and " " in text)):
@@ -303,21 +308,26 @@ class Spacing(TextTypography):
         for match in ELLIPSIS_INDEX.finditer(text):
             self.insert(position[match.start()], WJ)
             self.insert(position[match.start()] + 1, WJ)
-        for match in ADJACENT_QUOTES.finditer(text):
-            self.insert(position[match.start()] + 1, HAIR)
-        for match in re.finditer(r"𝒪\(", text):
-            self.insert(position[match.start()] + 1, THIN)
-        spaces = set()
-        for marker, pattern in ((" et al", CITE_ET_AL), (" & ", CITE_PAIR)):
+        # A hair/thin space permits a break after itself. Glue the gap to
+        # the next glyph, also when upgrading previously formatted fragments.
+        for pattern, gap in ((ADJACENT_QUOTES, HAIR), (BIG_O, THIN)):
+            for match in pattern.finditer(text):
+                self.insert(position[match.end() - 1] + 1, (gap if len(match[0]) == 1 else "") + WJ)
+        # Do not force an arbitrarily long pair of surnames onto one line.
+        # Allow wrapping after "&", keeping it with the first surname.
+        # Keep single surnames, "et al" and their years together.
+        spaces = {}
+        for marker, pattern, breakable in ((" et al", CITE_ET_AL, None), (" & ", CITE_PAIR, 2)):
             if marker not in text:
                 continue
             for match in pattern.finditer(text):
-                spaces.update(match.start(group) for group in (1, 2, 3))
+                for group in (1, 2, 3):
+                    spaces[match.start(group)] = group != breakable
         match = CITE_SINGLE.fullmatch(text) if link else None
         if match and match[1] not in NOT_SURNAMES:
-            spaces.add(match.start(2))
-        for i in sorted(spaces):
-            self.edits.append((position[i], position[i] + 1, CITE_SPACE))
+            spaces[match.start(2)] = True
+        for i, glue in spaces.items():
+            self.edits.append((position[i], position[i] + 1, CITE_SPACE + (WJ if glue else "")))
 
     def handle_starttag(self, tag, attrs):
         start, length = self.here(), len(self.get_starttag_text())
@@ -333,10 +343,12 @@ class Spacing(TextTypography):
             where, data = self.last_text
             tags = [(event[1], event[2]) for event in self.since_text]
             if all(event[0] == "start" for event in self.since_text):
-                # "( <a>": the open parenthesis otherwise touches the link.
+                # Separate the link underline from "(" without stranding
+                # the parenthesis at line end. Retain ordinary author spaces.
+                before = data.removesuffix(HAIR)
                 if (all(name in ("em", "strong") or (name == "span" and "smallcaps" in names) for name, names in tags)
-                        and data.endswith("(") and (len(data) == 1 or data[-2].isspace())):
-                    self.insert(where + len(data), HAIR)
+                        and before.endswith("(") and (len(before) == 1 or before[-2].isspace())):
+                    self.insert(where + len(data), (HAIR if before == data else "") + WJ)
                 # "/<wbr><a>": a visible gap rather than a bare break opportunity.
                 elif [name for name, _ in tags] == ["wbr"] and data.endswith("/"):
                     self.replace_wbr()
