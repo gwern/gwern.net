@@ -3,10 +3,13 @@
 -- changes, and only to the order-independent vocabulary it produces.
 module LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings) where
 
+import Data.Char (isAsciiUpper, toLower)
 import Data.List (sort, sortOn)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Text as T
-import Text.Pandoc.Definition (Inline(Link))
+import Text.Pandoc (Inline(Link), Pandoc(..), Block(Plain), nullMeta, runPure, writeHtml5String)
+import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
+import Utils (safeHtmlWriterOptions)
 
 data OrderingCheck = Ordered | Repeated | Review | Reorder Inline
 
@@ -36,9 +39,27 @@ canonicalDirectoryLink x = case check x of
     _ -> x
 
 linkAttributeWarnings :: Inline -> [T.Text]
-linkAttributeWarnings link@(Link _ _ (url,_)) = case check link of
+linkAttributeWarnings link@(Link (_,_,pairs) _ (url,_))
+  | not (null pairs), Just key <- emittedDuplicate link =
+      ["duplicate HTML attribute " <> key <> " on " <> url]
+  | otherwise = case check link of
     Ordered -> []
     Repeated -> ["duplicate class or attribute key on " <> url]
     Review -> ["review link attribute order on " <> url]
     Reorder _ -> ["noncanonical link attribute order on " <> url]
 linkAttributeWarnings _ = []
+
+-- Keep Pandoc's HTML5 attribute rules in one place: the writer itself.
+-- This is opt-in lint only. It includes implicit href/title/id attributes
+-- and does not alter the AST or run during normal directory generation.
+emittedDuplicate :: Inline -> Maybe T.Text
+emittedDuplicate link = case runPure (writeHtml5String safeHtmlWriterOptions (Pandoc nullMeta [Plain [link]])) of
+  Right html | attrs:_ <- [xs | TagOpen "a" xs <- parseTags html] ->
+    firstDuplicate [] (map (asciiLower . fst) attrs)
+  _ -> Nothing
+  where
+    asciiLower = T.map (\c -> if isAsciiUpper c then toLower c else c)
+    firstDuplicate _ [] = Nothing
+    firstDuplicate seen (key:keys)
+      | key `elem` seen = Just key
+      | otherwise = firstDuplicate (key:seen) keys

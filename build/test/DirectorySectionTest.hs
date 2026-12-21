@@ -70,6 +70,15 @@ linkOrder = do
                    Code ("",["python","bash"],[]) "x"]
   assert "preserve ambiguous or non-link attributes" $ map canonicalDirectoryLink untouched == untouched
   assert "report duplicates" $ all (not . null . linkAttributeWarnings) (take 2 (drop 1 untouched))
+  forM_ [[("data-k","a"),("k","b")], [("k","a"),("data-k","a")],
+         [("data-K","a"),("k","b")]] $ \pairs -> do
+    let example = link [] pairs
+        anchors = [attrs | TagOpen "a" attrs <- render (Pandoc nullMeta [Para [example]])]
+    assert "writer emits duplicate data-k" (any ((== 2) . length . filter ((== "data-k") . T.toLower . fst)) anchors)
+    assert "lint emitted collisions without rewriting"
+      (linkAttributeWarnings example == ["duplicate HTML attribute data-k on /dest"] &&
+       canonicalDirectoryLink example == example)
+  assert "HTML rel differs from data-rel" (null (linkAttributeWarnings (link [] [("data-rel","a"),("rel","b")])))
   assert "sort only link class names and attribute keys" (canonicalDirectoryLink input == expected)
   case Directory.directoryMarkdown doc of
     Left err -> fail (show err)
