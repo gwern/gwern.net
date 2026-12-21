@@ -27,8 +27,8 @@ class BacklinksTest(unittest.TestCase):
         for name in ['me', 'full', 'half', 'auto']:
             (self.meta / (name + '.gtx')).write_text(UNLINKED_RECORD)
 
-    def run_build(self, files=(), full=False, success=True):
-        result = subprocess.run([EXEC] + (['--full'] if full else []),
+    def run_build(self, files=(), full=False, success=True, empty=False):
+        result = subprocess.run([EXEC] + (['--full'] if full else []) + (['--empty'] if empty else []),
                                 input=''.join(f + '\n' for f in files),
                                 env={**os.environ, 'HOME': str(self.home)},
                                 capture_output=True, text=True)
@@ -41,12 +41,12 @@ class BacklinksTest(unittest.TestCase):
     def html(self, key):
         return self.meta / 'annotation' / 'backlink' / (quote(key, safe='')[:246] + '.html')
 
-    def assert_rejected_without_writes(self, files, *diagnostics):
+    def assert_rejected_without_writes(self, files, *diagnostics, full=False):
         def snapshot():
             return {p: (p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes())
                     for p in self.root.rglob('*') if p.is_file() and p.name != 'lock'}
         before = snapshot()
-        output = self.run_build(files, success=False)
+        output = self.run_build(files, full=full, success=False)
         self.assertEqual(snapshot(), before)
         for message in diagnostics:
             self.assertIn(message, output)
@@ -71,9 +71,36 @@ class BacklinksTest(unittest.TestCase):
         (self.root / 'doc/b.html').unlink()
         self.run_build(['doc/b.html'])
         self.assertFalse(self.html('/t').exists())
-        self.run_build([], full=True)
+        self.run_build([], full=True, empty=True)
         self.assertEqual(self.callers(), {})
         self.assertFalse(self.html('/v').exists())
+
+    def test_checked_full_manifest_and_incremental_routes(self):
+        self.assert_rejected_without_writes([], "incomplete", "--empty", full=True)
+        a = self.root / 'a b.md'
+        a.write_text('[one](/one)')
+        b = self.root / 'b.md'
+        b.write_text('[two](/two)')
+        html = self.root / 'doc/c.html'
+        html.write_text('<a href="/three">third</a>')
+        (self.root / 'doc/archive.html').write_text('<a href="/never">archive</a>')
+        self.assert_rejected_without_writes([a.name], 'omitted', b.name, full=True)
+        files = [a.name, b.name, 'doc/c.html']
+        self.run_build(files + ['./b.md'], full=True)
+        self.assertEqual(set(self.callers()), {'/one','/two','/three'})
+        self.assert_rejected_without_writes([], 'incomplete', full=True)
+        self.assert_rejected_without_writes(files[:-1], 'omitted', 'doc/c.html', full=True)
+        self.assert_rejected_without_writes(files + ['missing.md'], 'missing listed source', full=True)
+        self.assert_rejected_without_writes([a.name,'doc/c.html'], 'omitted', b.name, full=True)
+        other = self.root / 'a-b.md'
+        other.write_text('[four](/four)')
+        self.assert_rejected_without_writes([other.name], 'conflicting source routes', a.name, other.name)
+        self.assert_rejected_without_writes(files + [other.name], 'conflicting source routes', full=True)
+        other.unlink()
+        b.unlink()
+        self.run_build([a.name,'doc/c.html'], full=True)
+        self.assertEqual(set(self.callers()), {'/one','/three'})
+        self.assertFalse(self.html('/two').exists())
 
     def test_markdown_caller_uses_published_page_route(self):
         name = "Alice's Day, Two.md"
@@ -117,7 +144,7 @@ class BacklinksTest(unittest.TestCase):
         self.db.write_text('[("/t",[("/t#x",["/a","/a"])]),("/t",[("/t#x",["/b"]),("/t#y",["/b"])])]')
         self.run_build()
         self.assertEqual(self.callers(), {'/t': {'/t#x': ['/a', '/b'], '/t#y': ['/b']}})
-        self.run_build([], full=True)
+        self.run_build([], full=True, empty=True)
         self.assertEqual(self.callers(), {})
         self.assertFalse(self.html('/t').exists())
 
@@ -264,7 +291,7 @@ class BacklinksTest(unittest.TestCase):
         self.assertEqual(self.callers(), {})
         self.assertFalse(self.html('/new').exists())
         self.assertEqual({path: path.read_bytes() for path in protected}, remaining)
-        self.run_build([], full=True)
+        self.run_build([], full=True, empty=True)
         self.assertEqual({path: path.read_bytes() for path in protected}, remaining)
 
     def test_long_backlink_retirement(self):

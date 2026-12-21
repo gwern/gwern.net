@@ -12,18 +12,19 @@ import Text.Pandoc.Walk (walk)
 import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
 import Data.List (find, isSuffixOf, sort)
-import Data.Maybe (catMaybes, fromMaybe, mapMaybe)
+import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
-import System.FilePath (normalise, (</>))
+import System.FilePath ((</>))
 import System.Environment (getArgs)
 import System.Exit (die, exitFailure)
 import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, stderr)
 import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
 import Control.Exception (bracket)
 import Control.Monad (forM_, unless, when)
-import BinaryCache (CacheFile, cacheFile, cachePath, requireCache, saveCache)
+import BinaryCache (CacheFile, cacheFile, cachePath, readCache, requireCache, saveCache)
+import qualified GenerateBacklinks.Sources as Sources
 import Data.Containers.ListUtils (nubOrd)
 
 import qualified Control.Monad.Parallel as Par (mapM)
@@ -34,7 +35,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute)
 import LinkBacklink (Backlinks, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, getBackLink, readBacklinksDB, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
-import Utils (escapeBareAmpersands, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyPrefix, anyInfix, printRed, safeHtmlWriterOptions)
+import Utils (escapeBareAmpersands, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyInfix, printRed, safeHtmlWriterOptions)
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
@@ -42,7 +43,7 @@ import Boundary (fileT)
 
 -- stdin lists site-root-relative Markdown/HTML source filenames. The default
 -- replaces the listed files; a missing listed file is a deletion. --full takes
--- a complete file list (omissions are deletions). GTX is always a full snapshot.
+-- a checked complete list. GTX is always a full snapshot.
 -- A source page and its GTX entry can contribute the same edge. Keep only the
 -- file half in the private cache; deriving it from the combined DB is lossy.
 type FileEdges = M.Map FilePath [(T.Text, T.Text)]
@@ -62,16 +63,17 @@ pendingTargets = cacheFile $ stateDir </> "pending-targets"
 protectedFragments :: CacheFile (S.Set FilePath)
 protectedFragments = cacheFile $ stateDir </> "protected-fragments"
 
-data Mode = Incremental | Full | Check deriving Eq
+data Mode = Build Sources.Mode | Check deriving Eq
 
 main :: IO ()
 main = do
   args <- getArgs
   mode <- case args of
-    [] -> pure Incremental
-    ["--full"] -> pure Full
+    [] -> pure (Build Sources.Incremental)
+    ["--full"] -> pure (Build Sources.Full)
+    ["--full","--empty"] -> pure (Build Sources.Empty)
     ["--check"] -> pure Check
-    _ -> die "usage: generateBacklinks [--full|--check] < source-filenames"
+    _ -> die "usage: generateBacklinks [--full [--empty]|--check] < source-filenames"
   C.cd
   let lock = stateDir </> "lock"
   exists <- doesFileExist lock
@@ -84,7 +86,7 @@ main = do
 
 generate :: Mode -> IO ()
 generate mode = do
-  let full = mode == Full
+  let full = mode `elem` [Build Sources.Full, Build Sources.Empty]
   old <- readBacklinksDB
   pending <- doesFileExist (cachePath pendingTargets)
   interrupted <- if pending then requireCache pendingTargets else pure S.empty
@@ -99,22 +101,35 @@ generate mode = do
     if full then "generateBacklinks: warning: " <> problem <> " (preserving files during --full)"
             else "generateBacklinks: " <> problem
   unless (full || null problems) $ die "Rebuild with --full and the complete source list."
-  unless (mode == Check) $ rebuild full old pending interrupted untrusted
+  case mode of
+    Check -> pure ()
+    Build requested -> do
+      raw <- lines <$> getContents
+      cached <- doesFileExist (cachePath fileCache)
+      -- A damaged cache can still be replaced by a complete rebuild.
+      previous <- if not cached then pure M.empty else
+        if full then either (const M.empty) id <$> readCache fileCache else requireCache fileCache
+      sources <- Sources.checkedSources requested (M.keys previous) raw
+      rebuild sources (if cached && not full then Just previous else Nothing)
+        old pending interrupted untrusted
 
-rebuild :: Bool -> Backlinks -> Bool -> S.Set T.Text -> S.Set T.Text -> IO ()
-rebuild full old pending interrupted untrusted = do
+rebuild :: Sources.Sources -> Maybe FileEdges -> Backlinks -> Bool -> S.Set T.Text -> S.Set T.Text -> IO ()
+rebuild sources cache old pending interrupted untrusted = do
+  let full = Sources.fullSnapshot sources
+      fs = Sources.paths sources
+      previous = fromMaybe M.empty cache
   md <- readLinkMetadata
-  fs <- fmap (nubOrd . filter sourceFile . map normalise . lines) getContents
-  cached <- doesFileExist (cachePath fileCache)
-  previous <- if full || not cached then pure M.empty else requireCache fileCache
   protectedExists <- doesFileExist (cachePath protectedFragments)
   previouslyProtected <- if protectedExists then requireCache protectedFragments else pure S.empty
   changes <- Par.mapM scan fs
+  when full $ forM_ (zip fs changes) $ \(file,result) -> case result of
+    Nothing -> die ("generateBacklinks: missing listed source " ++ show file)
+    Just _ -> pure ()
   -- An existing file with no outgoing links still owns its public route. Only
   -- a missing listed file should lose its entry in the source manifest.
   let files = M.union (M.fromList $ catMaybes changes) (M.withoutKeys previous $ S.fromList fs)
       annotations = concat [parseAnnotationForLinks url item | (url,item) <- M.toList md]
-      exact = full || cached || M.null old
+      exact = full || isJust cache || M.null old
       touched = S.fromList [url | file <- fs, url <- [sourcePath (T.pack file), fileSourcePath file]] -- OK: a file name → its URL
       -- The old reverse DB doesn't identify whether a local page/HTML edge was
       -- contributed by a file or by its annotation. Until the first --full,
@@ -127,6 +142,7 @@ rebuild full old pending interrupted untrusted = do
       sourceOf target caller = case find (elem (target,caller) . snd) (M.toList files) of
         Just (file,_) -> " source=" <> tshow file
         Nothing -> ""
+  sourcesByRoute <- Sources.uniqueRoutes fileSourcePath (M.keys files)
   checked <- case fromBacklinkEdges sourceOf edges of
     Left msg -> TIO.hPutStrLn stderr ("generateBacklinks: generated graph: " <> msg) >> exitFailure
     Right result -> pure result
@@ -144,8 +160,7 @@ rebuild full old pending interrupted untrusted = do
   -- Persist inputs before emitting derived artifacts. A retry can replay a
   -- committed input change even if a renderer failed halfway through. Keep the
   -- old public DB until cleanup succeeds, so obsolete paths are discoverable.
-  let sourcesByRoute = M.fromList [(fileSourcePath file, file) | file <- M.keys files]
-      localFiles = nubOrd [M.findWithDefault (if '.' `elem` file then file else file ++ ".md")
+  let localFiles = nubOrd [M.findWithDefault (if '.' `elem` file then file else file ++ ".md")
                                              route sourcesByRoute
                           | url <- M.keys graph ++ concatMap snd (concat $ M.elems graph)
                           , let route = truncateAnchors url
@@ -171,8 +186,6 @@ rebuild full old pending interrupted untrusted = do
   writeBacklinksDB checked
   when (pending || not (S.null started)) $ removeFile (cachePath pendingTargets)
   where
-    sourceFile f = not (anyPrefix f ["/backlink/","#",".#"]) &&
-                   (".md" `isSuffixOf` f || ".html" `isSuffixOf` f)
     scan f = do
       exists <- doesFileExist f
       if exists then do

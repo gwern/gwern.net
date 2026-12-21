@@ -745,7 +745,13 @@ icon rule and stops the build. Markdown sources normally produce extensionless U
 
 Run `generateBacklinks --check` to report all invalid stored keys and pending retirements without rebuilding.
 For an existing site, pass the normal **complete** list of Markdown and HTML
-source filenames on stdin to `generateBacklinks --full` once. Subsequent default
+source filenames on stdin to `generateBacklinks --full` once. This checks all Markdown
+pages (including generated indexes) and surviving previously indexed sources.
+Supply intended HTML sources explicitly, particularly on initial setup or cache
+recovery. Archived HTML is never discovered automatically. A listed missing
+file or two files sharing a public route stops publication. To deliberately drop
+all file contributions while retaining GTX, use `generateBacklinks --full --empty </dev/null`.
+Subsequent default
 runs replace listed files (including deleted filenames) and read all GTX
 annotations. The private `.backlinks/` directory is outside the published
 `metadata/**` tree. Its file-edge cache distinguishes citations in a page from
