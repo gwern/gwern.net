@@ -83,6 +83,33 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   checkFile pdfFile True
   run (single pdf "")
   checkFile pdfFile False
+  let section key = page ++ "#" ++ key
+      pathFor = fst . getLinkBibLink . T.pack . section
+      sections keys = M.unions (md : [single (section key) "Summary" | key <- keys])
+      citations name = unwords ["[x](/" ++ name ++ show n ++ ".pdf)" | n <- [1..3::Int]]
+      grouped = sections ["first","child","other","box","short"]
+      body = unlines ["# First {#first}", "", citations "first", "", "[s](#other) [r](child.pdf)", "",
+                      "## Child {#child}", "", citations "child", "", "# Other {#other}", "", citations "other", "",
+                      "::: {#box}", "", citations "box", "", ":::", "", "# Short {#short}", "", "[x](/only.pdf)"]
+      verify key include exclude = do
+        output <- TIO.readFile (pathFor key)
+        assert (all (`contains` output) include && not (any (`contains` output) exclude)) ("scope: " ++ key)
+  writeFile source body
+  run grouped
+  verify "first" ["/first1.pdf","/child2.pdf","/x/child.pdf"] ["/other1.pdf","/box1.pdf","foo#other"]
+  verify "child" ["/child1.pdf"] ["/first1.pdf","/other1.pdf"]
+  verify "other" ["/other1.pdf","/box2.pdf"] ["/child1.pdf","/only.pdf"]
+  verify "box" ["/box1.pdf"] ["/other1.pdf","/only.pdf"]
+  checkFile (pathFor "short") False
+  writeFile source (body ++ "\n# Duplicate {#first}\n")
+  warns "ambiguous anchor" (Bib.writeBibliographies False M.empty grouped)
+  checkFile (pathFor "first") False
+  writeFile source "# Removed\n"
+  warns "missing anchor" (Bib.writeBibliographies False M.empty grouped)
+  checkFile (pathFor "other") False
+  let remote = "https://example.org/p#part"
+  run (single remote full)
+  checkFile (fst $ getLinkBibLink $ T.pack remote) True
   writeFile file "last known bibliography"
   removeFile source
   warns "missing essay source" (run md)

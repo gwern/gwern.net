@@ -17,26 +17,30 @@ module LinkBibliography (writeBibliographies, isEssaySelfLink, essayReference, e
 -- They are compiled like normal pages by Hakyll, and they are exposed to readers as an additional
 -- link in the page metadata block, paired with the backlinks.
 
-import Control.Monad (guard, when, unless)
+import Control.Monad (guard, when, unless, forM_)
+import Hakyll.Core.Provider.Metadata (parsePage)
+import EssaySource (Anchor(..), anchorIndex, parseBody)
 import qualified Crypto.Hash.SHA256 as SHA256 (hash, hashlazy)
 import qualified Data.Aeson as JSON (encode)
 import qualified Data.ByteString as BS (ByteString, hPut, readFile)
 import qualified Data.Text.Encoding as TE (encodeUtf8)
 import System.FilePath ((</>), takeFileName)
 import System.IO.Error (tryIOError)
+import Data.Either (partitionEithers)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map as M (fromListWith, toList, lookup, keys)
-import Data.Maybe (isJust, isNothing)
+import qualified Data.Map as M (fromListWith, toList, lookup, keys, Map)
 import Data.Char (toLower)
 import Network.URI (URI(..), URIAuth(..), escapeURIString, isUnescapedInURI, parseURIReference, relativeTo)
 
 import Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (toLower, take, stripPrefix, dropWhile, drop, any, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
+import qualified Data.Text as T (toLower, breakOn, take, stripPrefix, dropWhile, drop, any, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
 import System.Directory (doesFileExist, removeFile)
-import Control.Monad.Parallel as Par (mapM_)
+import Control.Concurrent.Async (mapConcurrently_)
+import Data.List (transpose)
+import Count (chunksOfCount, positiveSetting)
 
-import Text.Pandoc (Inline(Code, Link, RawInline, Span, Str, Strong, Space), Format(Format), def, nullAttr, nullMeta, readMarkdown, readerExtensions, writerExtensions, runPure, pandocExtensions, ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Block(BlockQuote, Div, OrderedList, Para), Pandoc(..), writeHtml5String)
-import Text.Pandoc.Walk (walk)
+import Text.Pandoc (Inline(Code, Link, RawInline, Span, Str, Strong, Space), Format(Format), def, nullAttr, nullMeta, writerExtensions, runPure, pandocExtensions, ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Block(BlockQuote, Div, Header, OrderedList, Para), Pandoc(..), writeHtml5String)
+import Text.Pandoc.Walk (walk, query)
 
 import LinkArchive (ArchiveMetadata)
 import LinkBacklink (getLinkBibLink)
@@ -45,20 +49,85 @@ import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPageP
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
-import Utils (uriPathT, errorT, tshow, markdownExtensions, differenceOrd, pathDirectory, pathFileName, publishFile, writeUpdatedFile, printRed, toPandoc, escapeBareAmpersands)
+import Utils (uriPathT, errorT, tshow, differenceOrd, pathDirectory, pathFileName, publishFile, writeUpdatedFile, printRed, toPandoc, escapeBareAmpersands)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
-import Boundary (fileT)
+import Boundary (fileT, unEscapeT)
 
 -- Only update or remove current filenames with one owner. Old truncated
 -- files can have several possible owners; never guess from their prefixes.
 writeBibliographies :: Bool -> ArchiveMetadata -> Metadata -> IO ()
-writeBibliographies rebuild am md = Par.mapM_ writeOwner $ M.toList owners
+writeBibliographies rebuild am md = do
+  forM_ [(file,urls) | (file,urls) <- M.toList owners, length urls > 1] $ \(file,urls) ->
+    printRed ("Ambiguous bibliography file " <> fileT file <> ": " <> tshow urls)
+  parallel writeBody annotations
+  -- Parse each physical essay once, including its named sections.
+  parallel writeGroup (M.toList $ M.fromListWith (++) essays)
  where
+  -- Bound simultaneous Pandoc trees even for a cold build. Spread work
+  -- round-robin rather than starting a thread for every GTX record.
+  parallel f = mapConcurrently_ (mapM_ f) . transpose .
+               chunksOfCount (positiveSetting "bibliography workers" 8)
   owners = M.fromListWith (++) [(fst (getLinkBibLink url), [url]) | url <- M.keys md]
-  writeOwner (file, [url]) = writeLinkBibliographyFragment rebuild am md url file
-  writeOwner (file, urls) = printRed ("Ambiguous bibliography file " <> fileT file <> ": " <> tshow urls)
+  (annotations,essays) = partitionEithers
+    [classify url file body | (file,[url]) <- M.toList owners,
+                              Just (_,_,_,_,_,_,body) <- [M.lookup url md]]
+  classify url file body = case essayReference url of
+    Nothing -> Left (url,file,body)
+    Just base -> case T.breakOn "#" url of
+      (_,"") -> edition base WholeEssay
+      (_,suffix) | T.null body -> Left (url,file,body)
+                 | otherwise -> edition base (EssaySection $ unEscapeT $ T.drop 1 suffix)
+    where edition base scope = Right (essaySourcePath url,[(url,file,base,scope)])
+  retire file = doesFileExist file >>= \exists -> when exists (removeFile file)
+  writeBody (url,file,body)
+    | T.null body = retire file
+    | otherwise = write Nothing url file (nubOrd $ extractLinkIDsWith (const True) url $ toPandoc body)
+  writeGroup (source,jobs) = do
+    exists <- doesFileExist source
+    if not exists then printRed ("generateLinkBibliography: missing essay source: " <> fileT source)
+    else do
+      raw <- TIO.readFile source
+      let parsed = case parsePage (T.unpack raw) of -- OK: Hakyll takes String
+            Left err -> Left (show err)
+            Right (_,body) -> parseBody (T.pack body) -- OK: Hakyll returns String
+      case parsed of
+        Left err -> fail ("Cannot parse bibliography source " ++ source ++ ": " ++ err)
+        Right doc -> do
+          let anchors = anchorIndex doc
+              select WholeEssay = Right doc
+              select (EssaySection key) = sectionDocument anchors key doc
+          forM_ jobs $ \(url,file,base,scope) -> case select scope of
+            Left reason -> printRed ("generateLinkBibliography: " <> reason <> ": " <> url) >> retire file
+            Right selected -> write (Just base) url file (extractLinksFromPage base source selected)
+  write essay path file linksRaw = do
+    let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw
+        qualifies = fromIntegral (length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links))
+                    >= C.mininumLinkBibliographyFragment
+    if qualifies then renderBibliography rebuild am md path file links else retire file
+
+data EssayScope = WholeEssay | EssaySection T.Text
+
+-- Select within the containing block list. A child heading belongs to
+-- its parent, but a sibling, the next parent and the next Div do not.
+sectionDocument :: M.Map T.Text Anchor -> T.Text -> Pandoc -> Either T.Text Pandoc
+sectionDocument anchors key doc = case M.lookup key anchors of
+  Nothing -> Left "missing anchor"
+  Just Ambiguous -> Left "ambiguous anchor"
+  Just Other -> Left "not a section"
+  Just _ -> case query select doc of
+    [blocks] -> Right (Pandoc nullMeta blocks)
+    _ -> Left "cannot isolate section"
+ where
+  select :: [Block] -> [[Block]]
+  select [] = []
+  select (heading@(Header level (ident,_,_) _):rest)
+    | ident == key = [heading : takeWhile (inside level) rest]
+  select (Div (ident,_,_) contents:_) | ident == key = [contents]
+  select (_:rest) = select rest
+  inside level (Header n _ _) = n > level
+  inside _ _ = True
 
 -- The site's extensionless essay paths identify documents. Fragments and query
 -- strings identify views of an essay; different fragments of a PDF or an
@@ -86,30 +155,6 @@ essayReference path = do
 isEssaySelfLink :: Maybe URI -> T.Text -> Bool
 isEssaySelfLink Nothing _ = False
 isEssaySelfLink (Just base) raw = (uriPath <$> localReference base raw) == Just (uriPath base)
-
-writeLinkBibliographyFragment :: Bool -> ArchiveMetadata -> Metadata -> Path -> FilePath -> IO ()
-writeLinkBibliographyFragment rebuild am md path file = do
-  exists <- doesFileExist file
-  let removeStale = when exists $ removeFile file
-      essay = essayReference path
-  case M.lookup path md of
-    Nothing -> return ()
-    Just (_,_,_,_,_,_,abstract)
-      | T.null abstract && (isNothing essay || T.any (=='#') path) -> removeStale
-      | otherwise -> do
-          let source = essaySourcePath path
-          sourceExists <- if isJust essay then doesFileExist source else pure True
-          if not sourceExists then
-            printRed ("generateLinkBibliography: missing essay source: " <> fileT source)
-          else do
-            linksRaw <- case essay of
-              Just base -> extractLinksFromPage base source
-              Nothing -> return $ nubOrd $
-                           extractLinkIDsWith (const True) path $ toPandoc abstract
-            let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw
-                qualifies = fromIntegral (length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links))
-                            >= C.mininumLinkBibliographyFragment
-            if qualifies then renderBibliography rebuild am md path file links else removeStale
 
 -- Cache the exact input to the writer after resolving links, titles,
 -- generated IDs, archive choices and annotation availability. The source
@@ -201,12 +246,8 @@ essaySourcePath path = T.unpack (T.takeWhile (\c -> c /= '?' && c /= '#') local 
               | Just rest      <- T.stripPrefix "/"  fromSlash = rest
               | otherwise = errorT ("Expected a local essay URL: " <> path)
 
-extractLinksFromPage :: URI -> FilePath -> IO [(Path,T.Text)]
-extractLinksFromPage base path = do
-  markdown <- TIO.readFile path
-  case runPure $ readMarkdown def{readerExtensions=markdownExtensions} markdown of
-    Left err -> fail ("Cannot parse bibliography source " ++ path ++ ": " ++ show err)
-    Right doc -> return $ nubOrd
+extractLinksFromPage :: URI -> FilePath -> Pandoc -> [(Path,T.Text)]
+extractLinksFromPage base path doc = nubOrd
       [(localize raw, ident) | (raw,ident) <- extractLinkIDsWith (const True) (T.pack path) doc, -- OK: a file name, as the page's path
                                not (T.null raw || "#" `T.isPrefixOf` raw)]
  where
