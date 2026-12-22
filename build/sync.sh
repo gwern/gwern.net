@@ -611,7 +611,7 @@ else
     }
     export -f staticCompileMathJax
     (find ./ -path ./_site -prune -type f -o -name "*.md" | gfv -e 'doc/www/' -e '#' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/';
-     find _site/metadata/annotation/ -name '*.html') | parallel --jobs "$N" --max-args=1000 grep --fixed-strings --files-with-matches -e '<span class="math inline"' -e '<span class="math display"' | \
+     find _site/metadata/annotation/ -name '*.html') | parallel --quote --jobs "$N" --max-args=1000 grep --fixed-strings --files-with-matches -e '<span class="math inline"' -e '<span class="math display"' | \
         el parallel --jobs "$N" --max-args=1 staticCompileMathJax
 
     # Normalize Pandoc void tags, apply prose typography, wrap fractions (1⁄2) and inline bullets (•),

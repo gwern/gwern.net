@@ -112,6 +112,18 @@ class ShellWorkers(unittest.TestCase):
                 expected.append("Header: ./doc/ip.pdf")
             self.assertCountEqual(result.stdout.splitlines(), expected)
 
+    def test_mathjax_page_selection(self):
+        # GNU parallel passes its command through a shell: an unquoted '<span' becomes a redirection.
+        start = SYNC.index("parallel", SYNC.index("find _site/metadata/annotation/ -name '*.html')"))
+        worker = SYNC[start:SYNC.index("| \\\n", start)]
+        self.assertIn("math display", worker)
+        (self.root / "inline page").write_text('<span class="math inline">x</span>')
+        (self.root / "display").write_text('<span class="math display">x</span>')
+        (self.root / "none").write_text('<span class="mathematics">x</span>')
+        result = self.shell("printf '%s\\n' 'inline page' display none | " + worker, N="2")
+        self.assertEqual(result.stderr, "")
+        self.assertCountEqual(result.stdout.splitlines(), ["inline page", "display"])
+
     def sync_check(self, label):
         end = SYNC.index('wrap λ "' + label)
         return SYNC[SYNC.rindex('λ(){', 0, end):end] + "\nλ"
