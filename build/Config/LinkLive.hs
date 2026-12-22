@@ -2468,7 +2468,6 @@ badDomainsSimple = setLike ["2chan.us"
    , "www.dartmouth.edu"
    , "www.rwagner.net" -- redirects to an unrelated domain (2026-12-16)
    , "google-summer-of-code-2009-haskell.googlecode.com" -- dead: everything 404s (2026-12-16)
-   , "www.pragmatic.ml" -- dead: everything 404s (2026-12-16)
    , "socghop.appspot.com" -- dead: everything 404s (2026-12-16)
    , "www.gawkerarchives.com"
    , "content.time.com"

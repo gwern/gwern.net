@@ -18,8 +18,8 @@ import Annotation.OpenReview (openreview)
 import Annotation.Arxiv (arxiv)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
 import Metadata.Format as MF (linkCanonicalize, cleanTitleHTML)
-import Metadata.Date (guessDateFromString, isDate)
-import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint)
+import Metadata.Date (guessDateFromString, isDate, tweetDate)
+import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint, authorsCanonicalize, cleanAuthors, manualAuthorDB)
 import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean, normalizeTitle, checkTitleForCache, fixMojibake)
 import Typography (typesetHtmlFieldPermanent)
 import Utils (runShell, tshow, tshowPretty, anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
@@ -57,9 +57,11 @@ resolveProbe tooltip (ProbedLink l' mi) = do
         do let author = fixMojibake authorRaw
            date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title <> " : " <> l'')
            title' <- checkTitleForCache l'' =<< reformatTitle l'' author date title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
-           print $ "guessAuthorDateFromPath : " ++ show (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
+           let guess@(path, (t,a,d,created,k,ts,abst)) = guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
+           -- log the author as `GTX` will store it, with aliases resolved ('stevenkaas' → 'Steven Kaas'), so a raw handle here is a real gap:
+           print $ "New annotation : " ++ show (path, (t,authorsCanonicalize manualAuthorDB (cleanAuthors a),d,created,k,ts,abst))
            authorsUnknownPrint author
-           return $ Right $ guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
+           return $ Right guess
       ProbeFailed ServiceUnavailable -> return (Left Temporary)
       ProbeFailed reason -> do
         printRed ("Metadata probe failed for " <> l' <> " " <> tshow reason)
@@ -109,9 +111,9 @@ linkDispatcherURL md l
                         Just "" -> NoMetadata
                         Just t  -> Found (l, (t, "", "", "", [], [], ""))
 
---- currently can only extract Twitter username due to difficulty scraping/parsing Twitter
+--- currently can only extract Twitter username & date (both from the URL) due to difficulty scraping/parsing Twitter
 twitter :: Path -> IO (Either Failure (Path, MetadataItem))
-twitter u = return $ Right (u, ("", extractTwitterUsername u, "", "", [], [], ""))
+twitter u = return $ Right (u, ("", extractTwitterUsername u, tweetDate u, "", [], [], ""))
 
 -- The path/author/date (any of which may be empty) are passed as separate metadata, because a bare title is often ambiguous:
 -- "Human Accomplishment" could be an essay, but by 'Charles Murray' in a 692-page PDF (`italicizer.py` looks up the page count), it must be a book.

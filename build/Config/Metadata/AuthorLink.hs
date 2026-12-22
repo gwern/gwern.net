@@ -2954,6 +2954,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("ProdanStatev", "https://x.com/ProdanStatev")
     , ("Oliver Klingefjord", "https://x.com/klingefjord")
     , ("Machine Learning Street Talk", "https://x.com/MLStreetTalk")
+    , ("Madison May", "https://github.com/madisonmay")
     , ("Christian Hendriksen", "https://x.com/chehendriksen")
     , ("Clockwork Whale", "https://x.com/clockworkwhale")
     , ("Yichao Ji", "https://x.com/peakji")

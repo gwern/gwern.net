@@ -2356,7 +2356,6 @@ badLinks =  setLike ["https://1d4chan.org/wiki/Tale_of_an_Industrious_Rogue,_Par
             , "https://www.dartmouth.edu/~milton/reading_room/conscience/text.shtml"
             , "https://www.rwagner.net/libretti/parsifal/e-pars-a3.html"
             , "https://google-summer-of-code-2009-haskell.googlecode.com/files/Niklas_Broberg.tar.gz"
-            , "https://www.pragmatic.ml/a-survey-of-methods-for-incorporating-long-term-context/"
             , "https://socghop.appspot.com/gsoc/student_project/show/google/gsoc2009/haskell/t124022467805"
             , "https://www.gawkerarchives.com/5926440/are-authorities-closing-in-on-the-online-drug-market-silk-road"
             , "https://content.time.com/time/printout/0,8816,1893946,00.html"

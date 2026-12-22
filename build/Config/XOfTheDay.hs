@@ -290,7 +290,7 @@ siteBlackList = setLike [
           , "www.oricon.co.jp", "www.orlandosentinel.com", "www.osti.gov", "www.otakustudy.com", "www.overthinkingit.com"
           , "www.owenstephens.co.uk", "www.patreon.com", "www.pcmag.com", "www.pcworld.com"
           , "www.petco.com", "www.petforums.co.uk", "www.pewresearch.org", "www.pharma.uzh.ch", "www.pnas.org"
-          , "www.poetryfoundation.org", "www.politie.nl", "www.popsci.com", "www.popularmechanics.com", "www.pragmatic.ml"
+          , "www.poetryfoundation.org", "www.politie.nl", "www.popsci.com", "www.popularmechanics.com"
           , "www.pressandjournal.co.uk", "www.princeton.edu", "www.project-imas.com", "www.prolific.co", "www.propublica.org"
           , "www.proquest.com", "www.protocol.com", "www.protoculture.ca", "www.psychologicalscience.org", "www.psychologytoday.com"
           , "www.psy.lmu.de", "www.quora.com", "www.rand.org", "www.rationaloptimist.com", "www.rechem.ca"

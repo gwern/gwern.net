@@ -3,13 +3,15 @@
 module Metadata.Date where
 
 import qualified Metadata.Calendar as Calendar (isDate, isYear, isValidDate, parseDate, dateYear)
-import qualified Data.Text as T (any, append, intercalate, concat, isPrefixOf, isSuffixOf, null, take, uncons, length, Text, elem)
+import qualified Data.Text as T (any, append, breakOn, drop, replace, intercalate, concat, isPrefixOf, isSuffixOf, null, take, uncons, length, Text, elem)
 import Text.Pandoc (Inline(..), nullAttr)
 import System.Exit (ExitCode(ExitFailure))
 import Text.Regex.TDFA (Regex, makeRegex, match)
 
 import Utils (runShell, errorT, outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, formatIntegerWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
 import qualified Data.Text.Read as TR (decimal)
+import Data.Time (DayOfWeek(Sunday), UTCTime(..), addDays, addUTCTime, firstDayOfWeekOnAfter, fromGregorian, toGregorian)
+import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
 
@@ -53,6 +55,20 @@ guessDateFromLocalSchema url date = if not ("/" `T.isPrefixOf` url) || date /= "
                                                    -- a date-shaped prefix which is not a real date (eg. '2020-13-45-foo.pdf') means a misnamed file: refuse rather than store or silently drop it.
                                                    else error $ "Date.guessDateFromLocalSchema: filename starts with an invalid date " ++ show datePossible ++ "; path: " ++ show url
                                              _ -> date
+
+-- A tweet's ID encodes its creation time ('Snowflake': milliseconds since 2010-11-04, shifted left 22 bits), so its date needs no scraping.
+-- Dates are US Eastern time, like the hand-checked ones. Tweets from before Snowflake have sequential IDs (all <30 billion), which encode nothing: "".
+-- > tweetDate "https://x.com/stevenkaas/status/148884531917766656" → "2011-12-19"
+tweetDate :: T.Text -> T.Text
+tweetDate url = case TR.decimal $ T.drop (T.length "/status/") $ snd $ T.breakOn "/status/" $ T.replace "/statuses/" "/status/" url of
+  Right (n, _) | n >= (30000000000 :: Integer) ->
+    let utc = posixSecondsToUTCTime $ fromInteger ((n `div` 4194304) + 1288834974657) / 1000
+        (y,_,_) = toGregorian (utctDay utc)
+        sunday month weeks = addDays (7*weeks) $ firstDayOfWeekOnAfter Sunday $ fromGregorian y month 1
+        -- daylight saving: from the 2nd Sunday of March to the 1st Sunday of November, changing at 2AM local time
+        summer = utc >= UTCTime (sunday 3 1) (7*3600) && utc < UTCTime (sunday 11 0) (6*3600)
+    in tshow $ utctDay $ addUTCTime (if summer then -4*3600 else -5*3600) utc
+  _ -> ""
 
 -- TODO: in a few months, after more counter-examples have been added, run this on all outstanding date-less metadata items. But first check it against all known dates.
 -- LinkMetadata.walkAndUpdateLinkMetadata True (\x@(a,(_,_,d,_,_,_,_)) -> if d == "" && (not (null (intersect "0123456789" a))) then let date = System.IO.Unsafe.unsafePerformIO (guessDateFromString a) in if null date then return x else putStrLn (a ++ " : " ++ System.IO.Unsafe.unsafePerformIO (guessDateFromString a)) >> return x else return x)

@@ -7,13 +7,14 @@ import Data.Char (isSpace, toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length, splitAt)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (all, unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, unpack, unwords, words, Text)
+import qualified Data.Text as T (all, unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, toLower, unpack, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Text.Regex.TDFA ((=~))
 
 import Annotation.Probe (ProbeResult(..), ProbeError(..), runProbe, fromScraper)
 import Annotation.PDF (pdf)
+import Config.FileExtension (fileExtensions)
 import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, imageInversionClasses, thumbnailFilePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path, MetadataFields(..), metadataItem)
 import Metadata.Format (checkURL, cleanTitleHTML, sectionAnonymousRegex, footnoteRegex)
@@ -120,16 +121,8 @@ scrapeWith fetch md p
         | p == "/" || p == "" = return NoMetadata
         | ext == "pdf" = legacyResult <$> pdf md p
         -- skip potentially very large archives or files which cannot be parsed as HTML later on
-        -- REMINDER: add new formats to LinkIcon!
-        -- TODO: figure out somewhere sensible to factor out all the redundant lists of file extensions.
-        | ext `elem` ["avi", "bmp", "conf", "css", "csv", "doc", "docx", "ebt", "epub"
-                     , "gif", "hi", "hs", "htm", "html", "ico", "idx", "img"
-                     , "jpeg", "jpg", "js", "json", "jsonl", "maff", "mdb", "mht"
-                     , "mp3", "mp4", "mkv", "o", "ods", "opml", "pack", "md", "patch"
-                     , "php", "png", "r", "rm", "sh", "svg", "swf", "tar", "ttf", "txt"
-                     , "wav", "webm", "xcf", "xls", "xlsx", "xml", "xz", "zip", "sqlite"
-                     , "par2", "pkl", "h5", "t7", "weights", "el", "py", "lean", "srt", "ass"
-                     ] = return NoMetadata
+        -- (a new kind of file is added in `Config.FileExtension`, not here)
+        | T.cons '.' ext `elem` map T.toLower fileExtensions = return NoMetadata
         | anyPrefixT p ["metadata", "/metadata", "/blog/2", "blog/2"] ||
           anySuffixT p ["#external-links", "#see-also", "#see-also", "#see-alsos", "#see-also-1"
                        , "#see-also-2", "#footnotes", "#links", "#misc", "#miscellaneous", "#appendix"

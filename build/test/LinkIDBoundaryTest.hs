@@ -38,6 +38,13 @@ main = do
     assert ("citation locator " ++ show path) (authorsToCite path "Alice Smith" "2020" == "Smith 2020" <> suffix)
   assert "new page IDs include the filename disambiguator" $
     generateID M.empty "/doc/paper-2.pdf#page=2" "Alice Smith" "2020" == "smith-2020b-page-2"
+  -- my own files get IDs from their filenames, as a series would otherwise all be 'gwern-YYYY'; but not PDF/HTML documents:
+  forM_ [("/doc/ai/nn/gan/biggan/2019-06-03-gwern-biggan-256px-danbooru20181k-95160.tar.xz","2019-06-03","gwern-2019-biggan-256px-danbooru20181k-95160"),
+         ("/doc/ai/nn/gan/biggan/2019-06-01-gwern-biggan-256px-danbooru20181k-92160.tar.xz","2019-06-01","gwern-2019-biggan-256px-danbooru20181k-92160"),
+         ("/doc/zeo/2011-01-18-gwern-sleep.png","2011-01-18","gwern-2011-sleep"),
+         ("/doc/personal/2012-gwern-personalityproject.html","2012","gwern-2012"),
+         ("/doc/personal/2012-gwern-foo.pdf","2012","gwern-2012")] $ \(path,date,ident) ->
+    assert ("own-file ID " ++ show path) (generateID M.empty path "Gwern" date == ident)
   assert "published page ID remains stable" $
     generateID M.empty "/doc/cs/algorithm/2019-hsu-3.pdf#page=33" "Hsu" "2019" == "hsu-2019-page-33"
   let metadata = ("Title", "Gwern", "2020", "", [], ["test"], "Abstract")

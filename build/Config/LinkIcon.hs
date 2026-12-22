@@ -88,6 +88,25 @@ aU', aU'' :: T.Text -> [T.Text] -> Bool
 aU'  url = any (u'  url)
 aU'' url = any (u'' url)
 
+-- TODO: visual review of the link-icons, from screenshots of </lorem-link#link-icons> in Chromium (2026-12-21). Per-icon ideas (eg. white-on-color backgrounds) are in the rules below.
+-- Rendering bugs:
+-- - MacTutor: the EN SPACE padding defeats 'quad': it renders as a wide inline 'M   T', not a diagonal. Needs a small SVG.
+-- - 🐾 (Messy Beast), 🏅 (Nobel), 👨🏾 (JayMan) render as full-color emoji (platform-dependent, always colored, ignoring the hover color), when every other icon is monochrome until hover. Replace with SVGs, or 'JM' for JayMan; check 🍬 & 🗨 too.
+-- File types:
+-- - the 'archive' zipper is wrong for things which are not compressed archives: '.sqlite3'/'.dat', and models/arrays ('.onnx', '.pt', '.h5', '.npz', '.pkl', '.weights', '.t7'). Add a 'database' (cylinder) icon, for '.mdb' as well (now 'misc'), and perhaps a 'binary' or 'model' one.
+-- - fonts ('.ttf', '.otf', '.woff', '.woff2', '.eot') are a blank page: add an 'Aa' page icon.
+-- - '.ods' & '.odt' (LibreOffice) show Excel's 'X' & Word's 'W': use a neutral grid & text page.
+-- - '.epub' is the only file type which is a quad rather than a page: make a page or book SVG.
+-- Ambiguous (icons are gray until hover, so color does not help tell them apart):
+-- - 'S': Stanford CS, _Sydney Morning Herald_, _Slate_, _Science_, Stripe; & _Salon_ (a bold 's'). 'H': Harvard, _Harper’s_, Harney, Hustwit. 'M': MuJoCo, Baka-Updates, _Mirror_; & Medium. 'E': Edge, ScienceDirect, _Economist_. 'T': _Time_, _Technology Review_. 'F': _Fortune_, _Forbes_. 'W': Wildbow, Wiley.
+--   Prefer 2–4 letters: 'SMH', 'Sci', 'Forb', 'Econ', 'MTR' ('TR' is _The Ringer_)…
+-- - also shared: 'SM' (SuperMemo, _Smithsonian_), 'SA' (Scott Aaronson, _Scientific American_), 'TC' (TechCrunch, The Cut), 'NS' (Nick Szabo, _New Scientist_), 'SD' (ScienceDaily, Stability), 'ℰ' (_Esquire_, Every), '𝔐' (_Daily Mail_, _Mercury News_).
+-- Legibility & weight:
+-- - PLOS & Hoover Institution are too detailed to read at icon size: simplify, or use text ('PLOS' quad).
+-- - quads, STAT, NLM/NCBI & EleutherAI look darker than the other icons: even out the `--link-icon-opacity`s in links.css.
+-- - Radiolab: the last bar of 'audio-waveform-lines' is the full height & at the very edge, so the waveform looks cut off: make it symmetrical.
+-- Missing test-cases in </lorem-link>: '.npz', and fonts other than '.ttf'.
+
 -- The URL matches:
 linkIconRules, linkIconRulesOverrides, linkIconRulesSingle, linkIconRulesDouble, linkIconRulesTriple, linkIconRulesQuad,
   linkIconRulesSVG, linkIconRulesFiletypes, linkIconRulesColors :: T.Text -> (T.Text, T.Text, T.Text)
@@ -184,7 +203,6 @@ linkIconRulesSingle u
  | u'' u "harpers.org" = ("H", "text", "") -- color: none; Harpers historically sometimes used rubrication or red, but not now
  | u'' u "www.thelancet.com" = ("L", "text", "#004582") -- color: blue; TODO: white-on-blue text background
  | u' u "github.com/huggingface/" || u' u "medium.com/huggingface/" || u'' u "huggingface.co" = ("\129303", "text", "#ffcc4d") -- "🤗" HUGGING FACE U+1F917; color: emoji yellow
- | u'' u "www.pragmatic.ml" = ("𝕄", "text", "") -- Madison May, machine learning blog; color: none (too many)
  | u'' u "www.outsideonline.com" = ("𝕆", "text", "#ffd204") -- imitate the shadowing on Outside Online's 'O' <https://www.outsideonline.com/wp-content/uploads/2021/07/favicon-194x194-1.png>; color: yellow
  | u'' u "norvig.com" = ("N", "text,sans", blueG) -- Google Director of Research <https://en.wikipedia.org/wiki/Peter_Norvig>; <https://norvig.com/favicon.ico> is actually instantly recognizable & well-chosen, but unfortunately, only works because of the *colors*... so we'll settle for a plain sans capital N.
  | u'' u "novelai.net" || u'' u "blog.novelai.net" = ("🖋", "text", "") -- LOWER LEFT FOUNTAIN PEN (U+1F58B); NovelAI logo is a fountain pen nib.
@@ -194,7 +212,7 @@ linkIconRulesSingle u
  | u'' u "waitbutwhy.com" = ("♔", "text", "#fd992c") -- Wait But Why: longform blog: logo is a playing card king (black, king of clubs?); approximate it with a "♔" WHITE CHESS KING (BLACK CHESS KING looks like a blob at link-icon size). If that doesn't work, a 'WBW' tri-text icon is feasible. color: orange
  | u'' u "senseis.xmp.net" = ("❍", "text", "") -- Sensei's Library (Go wiki); Unicode: SHADOWED WHITE CIRCLE U+274D; we can't use a solid black/white circle to represent a Go stone, because then how would it look in dark-mode vs light-mode? However, a 'shadowed' circle' ought to be legible in both. (The official icon is some horrible cartoon character, and the wordmark is 'SL' with 2 red lines, which is unfamiliar and hard to replicate well, while a 'Go stone' lets me lump in other Go websites as need be.)
  | u'' u "messybeast.com" = ("🐾", "text", "#fafa02") -- Sarah Hartwell's cat compilations; color: yellow (from <http://messybeast.com/favicon.ico>); use Unicode PAW PRINTS for now because not sure I can clean up the logo. TODO: black-on-yellow text background
- | u'' u "www.animesuki.com" || u'' u "forums.animesuki.com" = ("̅□", "text", "#008080") -- color: teal geometric icon; didn't try to replicate as an SVG, but settled for WHITE SQUARE + COMBINING OVERLINE
+ | u'' u "www.animesuki.com" || u'' u "forums.animesuki.com" = ("□̅", "text", "#008080") -- color: teal geometric icon; didn't try to replicate as an SVG, but settled for WHITE SQUARE + COMBINING OVERLINE
  | u'' u "www.theregister.com" = ("𓅐", "text", "#ff0000") -- The Register: color, red; icon: vulture (EGYPTIAN HIEROGLYPH G014)
  | u'' u "ki.se" = ("caduceus", "svg", "#830154") -- Karolinska Institute <https://en.wikipedia.org/wiki/Karolinska_Institute>; we skip openarchive.ki.se because it's just PDFs; icon: complex <https://en.wikipedia.org/wiki/File:Karolinska_Institutet_seal.svg>, the Unicode CADUCEUS '☤' point turns out to be way too complex to be recognizable as a link-icon in any variant, so we chop it down to the core Rod of Asclepius image of the snake-stick <https://commons.wikimedia.org/wiki/File:Med_logo_simpleicon.svg>; color: purple
  | u'' u "www.e-codices.unifr.ch" = ("e", "text,sans", "#e7d7a5") -- e-codices - Virtual Manuscript Library of Switzerland; color: yellow; 'e' circular logo illegible so just an 'e'
@@ -319,7 +337,7 @@ linkIconRulesDouble u
  | u'' u "www.spencergreenberg.com" = ("SG", "text,sans", "#04a3ed") -- 'SG' blue
  | u'' u "www.researchgate.net" = ("RG", "text,sans", "#006dd9") -- 'RG' light blue
  | u'' u "www.rug.nl" = ("UG", "text", "#dc002d") -- 'UG' red-orange (University of Groningen)
- | u'' u "www.takimag.com" = ("TM", "text", "#da464f") -- 'TM' red
+ | u'' u "www.takimag.com" = ("Taki", "text,quad", "#da464f") -- red; not 'TM', which reads as a trademark sign
  | otherwise = ("", "", "")
 
 -- Tri/triple TLAs
@@ -563,6 +581,7 @@ linkIconRulesFiletypes "" = error "Config.LinkIcon.linkIconRulesFiletypes: passe
 linkIconRulesFiletypes u
  | iE ["tar", "zip", "xz", "img", "bin", "pkl", "npz", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3", "dat"] = ("archive", "svg", "")
  | iE ["maff"] = ("archive", "svg", "#e66000") -- Mozilla Archive File Format; color: Firefox orange
+ | iE ["mht"] = ("archive", "svg", "") -- MHTML: like MAFF, a saved web page
  | iE ["opml", "txt", "xml", "json", "jsonl", "md", "gtx", "srt", "ass", "yaml"] || u'' u "pastebin.com" = ("txt", "svg", "")
  | iE ["conf", "config", "sh", "patch", "diff", "java", "wasm", "tmpl", "htm", "html5"] = ("code", "svg", "")
  | iE ["r", "R"] = ("code", "svg", redR)
@@ -583,8 +602,7 @@ linkIconRulesFiletypes u
  | iE ["webm"] = ("file-video", "svg", "#acd147") -- WebM; color: green (picked most average-looking green from <https://en.wikipedia.org/wiki/File:WebM_logo.svg>)
  | iE ["mkv"] = ("file-video", "svg", "#0067ad") -- Matroska video format; color: green-blue (<https://en.m.wikipedia.org/wiki/File:Matroska_Logo.svg>); NOTE: a '.m4v' == '.mp4' but worse, so we don't support it; just rename 'm4v' → 'mp4'
  | iE ["swf"] = ("file-video", "svg", "#490202") -- color: red-purple (<https://en.wikipedia.org/wiki/File:Flash_Player_34_SWF_icon.png>)
- | iE ["ebt", "mdb", "mht", "ttf", "otf", "woff", "woff2", "eot"] = ("misc", "svg", "")
- | iE ["mht"] = ("misc", "svg", "") -- TODO: Microsoft
+ | iE ["ebt", "mdb", "ttf", "otf", "woff", "woff2", "eot"] = ("misc", "svg", "")
  | iE ["epub"] = ("EPUB", "text,quad,sans", "#87ba11") -- color: neon green <https://commons.wikimedia.org/wiki/File:Epub_logo.svg>
  | iE ["el"] = ("emacs", "svg", "#c04c39") -- Elisp/Emacs Lisp
  | iE ["lean"] = ("code", "svg", "#2D5FCE") -- Lean4, royal blue
@@ -1059,7 +1077,7 @@ linkIconTestUnitsText = setLike
          , ("https://distill.pub/2016/augmented-rnns/",  "distillpub","svg", "")
          , ("/static/font/dropcap/de-zs/DeutscheZierschrift-M.ttf",  "misc","svg", "")
          , ("/doc/dual-n-back/2012-zhong.ebt",  "misc","svg", "")
-         , ("/doc/cs/linkrot/2009-08-20-b3ta-fujitsuhtml.mht",  "misc","svg", "")
+         , ("/doc/cs/linkrot/2009-08-20-b3ta-fujitsuhtml.mht",  "archive","svg", "")
          , ("https://www.wired.com/2012/01/everything-about-learning/",  "wired","svg", "")
          , ("https://www.wired.com/story/lsd-microdosing-drugs-silicon-valley/", "wired","svg", "")
          , ("https://www.erowid.org/",  "erowid","svg", "#a06929")
@@ -1265,7 +1283,6 @@ linkIconTestUnitsText = setLike
          , ("https://www.reddit.com/r/TOUHOUMUSIC/search/?q=author%3Agwern&sort=new&restrict_sr=on&t=all", "☯", "text", "#e44031")
          , ("https://w.atwiki.jp/toho/pages/948.html", "☯", "text", "#e44031")
          , ("/metadata/annotation/similar/https%3A%2F%2Fgithub.com%2Fnyu-mll%2Fpretraining-learning-curves%2Fblob%2Fmain%2FWhen%2520Do%2520You%2520Need%2520Billions%2520of%2520Words%2520of%2520Pretraining%2520Data.pdf.html", "≈", "text", "")
-         , ("https://www.pragmatic.ml/sparse-sinkhorn-attention/", "𝕄", "text", "")
          , ("https://www.smithsonianmag.com/history/native-intelligence-109314481/", "SM", "text", "")
          , ("https://carryiton.net/chain-letter/bibliography.htm", "✉", "text", "")
          , ("https://carryiton.net/chain-letter/evolution.html", "✉", "text", "")
@@ -1309,7 +1326,7 @@ linkIconTestUnitsText = setLike
          , ("https://wellcomecollection.org/stories/XV_E7BEAACIAo9Vz", "", "", "#ffce3c")
          , ("https://www.acpjournals.org/doi/10.7326/0003-4819-152-11-201006010-00232?articleid=745807", "", "", "#007377")
          , ("https://digital.library.unt.edu/explore/partners/TAMS/browse/?q=%22Julian+Stanley%22+OR+%22SMPY%22&sort=date_a&t=fulltext", "UNT", "text,tri", "#00863c")
-         , ("https://forums.animesuki.com/showpost.php?p=3996631&postcount=387", "̅□", "text", "#008080")
+         , ("https://forums.animesuki.com/showpost.php?p=3996631&postcount=387", "□̅", "text", "#008080")
          , ("https://www.theregister.com/2019/01/29/how_i_caught_silk_road_mastermind/?page=2", "𓅐", "text", "#ff0000")
          , ("https://infoproc.blogspot.com/2014/02/hints-of-genomic-dark-matter-rare.html", "Hsu", "text,tri,sans", "")
          , ("https://www.manifold1.com/episodes/robin-hanson-prediction-markets-the-future-of-civilization-and-polymathy-66/transcript#elon-musk", "Hsu", "text,tri,sans", "")
@@ -1382,7 +1399,7 @@ linkIconTestUnitsText = setLike
          , ("https://www.spencergreenberg.com/2023/02/doing-what-you-value-as-a-way-of-life-an-introduction-to-valuism/", "SG", "text,sans", "#04a3ed")
          , ("https://www.researchgate.net/profile/Thomas-Muehleisen", "RG", "text,sans", "#006dd9")
          , ("https://www.rug.nl/staff/l.h.franke/cv", "UG", "text", "#dc002d")
-         , ("https://www.takimag.com/article/the_second_least_glamorous_job_in_showbiz/", "TM", "text", "#da464f")
+         , ("https://www.takimag.com/article/the_second_least_glamorous_job_in_showbiz/", "Taki", "text,quad", "#da464f")
          , ("https://cs.stanford.edu/people/karpathy/reinforcejs/","S", "text,mono", "#8c1515")
          , ("https://www.marxists.org/archive/marx/works/1852/18th-brumaire/ch02.htm", "☭", "text", "#c40303")
          , ("http://linuxmafia.com/~rick/xmas.html", "LNUX", "text,mono,quad", "#7a7a99")

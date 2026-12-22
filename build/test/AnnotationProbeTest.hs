@@ -19,6 +19,8 @@ import qualified Annotation.Gwernnet as Essay
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
 import LinkMetadataTypes (Failure(..), MetadataFields(itemAbstract))
 import System.Exit (ExitCode(ExitSuccess))
+import Config.FileExtension (fileExtensions)
+import Metadata.Date (tweetDate)
 import qualified Config.Misc as C (root)
 import LinkMetadata (annotateLink, readGTXFast, rescrapeGTX)
 
@@ -107,6 +109,14 @@ main = do
           case item of
             Right (_,("Essay","","2020","2020",[],["a","b"],_)) -> pure ()
             _ -> fail ("metadata attribute order " ++ show item)
+        -- winter; summer; the evening of the day before in US Eastern time; pre-Snowflake; not a tweet
+        forM_ [("https://x.com/stevenkaas/status/148884531917766656","2011-12-19"), ("https://x.com/kleptid/status/1284098635689611264","2020-07-17")
+              ,("https://x.com/amanrsanger/status/1554218254805225472","2022-08-01"), ("https://x.com/a/status/1234567890",""), ("https://x.com/a","")] $ \(url,date) ->
+          assert ("tweet date: " ++ T.unpack url) (tweetDate url == date)
+        -- every whitelisted file type but PDF (which has its own scraper) must be skipped, not fetched as an essay
+        forM_ (filter (/= ".pdf") fileExtensions) $ \ext -> do
+          result <- Essay.gwernWith (\_ -> fail ("fetched a file as an essay: " ++ T.unpack ext)) M.empty ("/doc/test" <> ext)
+          assert ("file not skipped: " ++ T.unpack ext) (case result of { Left Permanent -> True; _ -> False })
         section <- Essay.gwernWith (\_ -> pure (ExitSuccess, titleTag <> other <>
           "<body><section id='part'><h2><a href='#part'>Part</a></h2><div class='abstract'><p>Local section.</p></div></section></body>")) M.empty "/demo#part"
         case section of

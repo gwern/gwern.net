@@ -431,6 +431,13 @@ test-suite link-id-boundary-tests
   hs-source-dirs: test
   build-depends: gwernnet
 
+test-suite lorem-link-icon-tests
+  import: gwern-common
+  type: exitcode-stdio-1.0
+  main-is: LoremLinkIconTest.hs
+  hs-source-dirs: test
+  build-depends: gwernnet
+
 test-suite metadata-format-tests
   import: gwern-common
   type: exitcode-stdio-1.0
