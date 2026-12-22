@@ -86,6 +86,8 @@ def rebuild(target):
     before = media_safe.identity(target)
     if compress.is_signed_pdf(target):
         raise Failure(f'Refusing to modify digitally-signed PDF (any rewrite would invalidate the signature): {target}')
+    if compress.strip_usage_rights(Path(target)):  # a 'Reader-enabled' PDF: void after this edit, so delete it outright
+        before = media_safe.identity(target)
     with tempfile.TemporaryDirectory(prefix='edit-metadata-') as work:
         source, decrypted, rebuilt = str(target), os.path.join(work, 'decrypted.pdf'), os.path.join(work, 'rebuilt.pdf')
         if encrypted(source) and quiet('pdftk', source, 'input_pw', 'output', decrypted) and os.path.isfile(decrypted):

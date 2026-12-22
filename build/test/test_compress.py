@@ -123,5 +123,21 @@ class CompressTest(unittest.TestCase):
         self.assertEqual(signed.read_bytes(), original + b"/ByteRange [0 1 2 3]")
 
 
+class UsageRights(unittest.TestCase):
+    """`strip_usage_rights` only touches a PDF with a `/ByteRange` which is not a real signature, & never raises."""
+    def test_leaves_other_files_alone(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        import compress
+        with tempfile.TemporaryDirectory() as work:
+            plain, fake = Path(work) / "plain.pdf", Path(work) / "fake.pdf"
+            plain.write_bytes(b"%PDF-1.4 no signature here\n")
+            fake.write_bytes(b"%PDF-1.4\n<< /Perms << /UR3 5 0 R >> /ByteRange [0 1 2 3] >>\n")  # not parseable by qpdf
+            for path in (plain, fake):
+                content = path.read_bytes()
+                self.assertFalse(compress.strip_usage_rights(path))
+                self.assertEqual(path.read_bytes(), content)
+
+
 if __name__ == "__main__":
     unittest.main()

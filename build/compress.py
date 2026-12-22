@@ -300,6 +300,37 @@ def is_signed_pdf(path):
         return byterange
 
 
+def strip_usage_rights(path):
+    """Delete an Adobe 'usage rights' signature (`/Perms /UR3`, 'Reader-enabled' PDFs) from `path`, if it has one & is not
+    genuinely signed. Such a signature only unlocks form-saving in old Adobe Readers, but it looks like a real one to every
+    `/ByteRange` test, & is void anyway after any edit. Returns whether the file was replaced; never raises: a PDF which
+    `qpdf` cannot rewrite with the same pages & text is left alone."""
+    with path.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        if data.find(b"/ByteRange") < 0:
+            return False
+    if is_signed_pdf(path) or not shutil.which("qpdf"):
+        return False
+
+    def text(pdf):
+        return subprocess.run(["pdftotext", str(pdf), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL).stdout
+    before = media_safe.identity(path)
+    with tempfile.TemporaryDirectory(prefix="strip-usage-rights-") as work:
+        stripped = Path(work) / "stripped.pdf"
+        status = subprocess.run(["qpdf", "--remove-restrictions", "--", str(path), str(stripped)], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        if status not in (0, 3) or not stripped.is_file() or b"/ByteRange" in stripped.read_bytes():
+            return False
+        if pdf_info(stripped).get("Pages") != pdf_info(path).get("Pages") or text(stripped) != text(path):
+            return False
+        try:
+            replace(stripped, path, before)
+        except Failure:
+            return False
+    print(f"Removed usage-rights signature: {path}", flush=True)
+    return True
+
+
 def pdf_info(path):
     """`pdfinfo`'s fields, or {} if it cannot read the PDF."""
     result = subprocess.run(["pdfinfo", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -331,6 +362,7 @@ def compress_pdf(path):
     if is_signed_pdf(path):
         raise Skip(f"Skipping digitally-signed PDF (compression would invalidate the signature): {path}")
     path = normalize(path, ".pdf", r"\.pdf$")  # only case variants of the extension ('.PDF', '.Pdf')
+    strip_usage_rights(path)  # (even if there turn out to be no size savings)
 
     # Delete recognized publisher download stamps, even if there turn out to be no size savings. Stop on a failed
     # integrity check (exit 3). This is before the cache check, because stamped PDFs may already be recorded as
