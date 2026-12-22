@@ -115,10 +115,13 @@ invisibleCharactersTestCases =
   , ("https://example.com/2011/%E6%9C%80%E7%B5%82%E8%80%83%E5%AF%9F%E3%80%80%E3%81%86/a%C2%A0b", "") -- escaped ideographic & no-break spaces: legitimate, like '%20'
   ]
 
+-- (The em dash is the 1 visible exception: a raw '—' in a URL is nearly always the typography pass rewriting a '---' or
+-- '--' which was part of the URL, & `LinkMetadata.readLinkMetadataSlowAndHarshlyCheck` rejects it as broken. The few real
+-- ones (''—All You Zombies—'') therefore stay escaped, so that the check keeps its meaning.)
 -- | A non-ASCII character which may stand unescaped in a URL: visible, so neither a space, a control or format character
 -- (zero-width joiners, bidirectional marks), a surrogate, a private-use nor an unassigned code point.
 isReadable :: Char -> Bool
-isReadable c = not (isAscii c) && generalCategory c `notElem`
+isReadable c = not (isAscii c) && c /= '—' && generalCategory c `notElem`
   [Control, Format, Surrogate, PrivateUse, NotAssigned, Space, LineSeparator, ParagraphSeparator]
 
 -- | `(input, expected)`: run by `Test.testAll`, which also checks idempotence.
@@ -132,7 +135,8 @@ canonicalEscapesTestCases =
   , ("https://example.com/a%2fb%23c%3fd%26e%20f%25", "https://example.com/a%2Fb%23c%3Fd%26e%20f%25") -- reserved: kept, upper-cased
   , ("https://example.com/Foo_%28bar%29", "https://example.com/Foo_%28bar%29") -- '(' is reserved: the host decides
   , ("https://example.com/Foo_(bar)", "https://example.com/Foo_(bar)")
-  , ("https://example.com/a%E2%80%94b#Y%C5%ABgen", "https://example.com/a—b#Yūgen")
+  , ("https://example.com/a%E2%80%93b#Y%C5%ABgen", "https://example.com/a–b#Yūgen")
+  , ("https://example.com/a%e2%80%94b", "https://example.com/a%E2%80%94b") -- an em dash stays escaped: raw, it is a typography accident
   , ("https://example.com/a%C2%A0b%E2%80%8Bc", "https://example.com/a%C2%A0b%E2%80%8Bc") -- no-break & zero-width spaces: invisible, kept
   , ("https://example.com/Ju\x0308rgen", "https://example.com/Ju%CC%88rgen") -- decomposed: escaped, not normalized (another resource to a byte-exact server)
   , ("https://example.com/Ju%cc%88rgen", "https://example.com/Ju%CC%88rgen")

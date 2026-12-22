@@ -77,6 +77,7 @@ canonicalWikipediaURLTestCases =
   , ("https://en.wikipedia.org/wiki/193%E2%80%8B9_VFL_Grand_Final",            "https://en.wikipedia.org/wiki/1939_VFL_Grand_Final") -- invisible characters are never part of a title
   , ("https://en.wikipedia.org/wiki/U.\x2060S._National\x00A0Institutes_of%C2%A0Health", "https://en.wikipedia.org/wiki/U.S._National_Institutes_of_Health")
   , ("https://en.wikipedia.org/wiki/Ju%CC%88rgen_Schmidhuber",                 "https://en.wikipedia.org/wiki/Jürgen_Schmidhuber") -- MediaWiki normalizes titles to NFC
+  , ("https://en.wikipedia.org/wiki/'—All_You_Zombies—'",                       "https://en.wikipedia.org/wiki/%27%E2%80%94All_You_Zombies%E2%80%94%27")
   , ("https://de.wikipedia.org/wiki/stra%C3%9Fe",                              "https://de.wikipedia.org/wiki/straße")
   , ("https://en.wikipedia.org/wiki/Japanese_aesthetics#Y%C5%ABgen",           "https://en.wikipedia.org/wiki/Japanese_aesthetics#Yūgen")
   , ("https://en.wikipedia.org/w/index.php?title=H%C4%81fu&oldid=689268209#List_of_notable_h%C4%81fus", "https://en.wikipedia.org/w/index.php?title=Hāfu&oldid=689268209#List_of_notable_hāfus")
