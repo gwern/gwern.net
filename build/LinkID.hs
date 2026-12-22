@@ -23,7 +23,7 @@ import Data.Aeson (object, (.=), encode)
 import qualified Data.Aeson.Key as Key (fromText)
 
 import Image (isImagePath)
-import Metadata.ID (isValidID)
+import Metadata.ID (isValidID, asciiID)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Utils (kvDOI, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
@@ -196,7 +196,7 @@ isPlainName :: T.Text -> Bool
 isPlainName a = not (T.null a) && T.all (\c -> isAlpha c || c == ' ' || c == '.') a
                 && T.head a /= ' ' && T.last a /= ' ' && not ("  " `T.isInfixOf` a) && not (".." `T.isInfixOf` a)
 citeToID :: T.Text -> T.Text
-citeToID = T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . T.map toLower . T.replace " " "-" . T.replace " & " "-"
+citeToID = asciiID . T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=')') . T.map toLower . T.replace " " "-" . T.replace " & " "-"
 
 -- Find ambiguous link IDs and print provisional '-n' suggestions. These are not applied or checked against unrelated IDs: curate meaningful, globally unique GTX IDs instead (see field 6 of the GTX format documentation in GTX.hs; the MoS has no section on link IDs).
 getDisambiguatedPairs :: Metadata -> [(Path, T.Text)]

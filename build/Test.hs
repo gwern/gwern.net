@@ -27,6 +27,7 @@ import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, 
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
 import Utils (parseURIReferenceT, readMaybeT, tshow, redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
 import LinkID (url2ID, isValidID)
+import Metadata.ID (asciiID, asciiIDTestCases, isValidIDTestCases)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
 
 -- module self-tests:
@@ -530,6 +531,12 @@ testAll = do Config.Misc.cd
                    unless (null invisibleFailures) $ printRed ("Invisible-character URL test-cases failed; `(input, intended, actual)`: " <> tshow invisibleFailures)
                    let corruptFailures = [(i, o, c) | (i, o) <- corruptCharactersTestCases, let c = corruptCharacters i, c /= o]
                    unless (null corruptFailures) $ printRed ("Corrupt-character test-cases failed; `(input, intended, actual)`: " <> tshow corruptFailures)
+                   let idFailures = [(i, o) | (i, o) <- isValidIDTestCases, isValidID i /= o]
+                   unless (null idFailures) $ printRed ("`isValidID` test-cases failed; `(input, intended)`: " <> tshow idFailures)
+                   let asciiIDFailures = [(i, o, c) | (i, o) <- asciiIDTestCases, let c = asciiID i, c /= o || asciiID c /= c]
+                   unless (null asciiIDFailures) $ printRed ("`asciiID` test-cases failed; `(input, intended, actual)`: " <> tshow asciiIDFailures)
+                   let overrideIDs = filter (not . isValidID . snd) Config.LinkID.linkIDOverrides
+                   unless (null overrideIDs) $ printRed ("Config.LinkID.linkIDOverrides: IDs must be ASCII `[a-z0-9-]` (see `Metadata.ID.isValidID`): " <> tshow overrideIDs)
                    let trackingFailures = [(i, o, c) | (i, o) <- stripTrackingTestCases, let c = stripTracking i, c /= o || stripTracking c /= c]
                    unless (null trackingFailures) $ printRed ("Tracking-parameter test-cases failed; `(input, intended, actual)`: " <> tshow trackingFailures)
                    -- a redirect between 2 spellings of 1 article ('Foo_%28bar%29' → 'Foo_(bar)') does nothing now that every link is canonicalized:

@@ -21,11 +21,6 @@ legacyReferences =
   , ("gwern-lorem-header--headers:", "/lorem-header#headers:")
   , ("gwern-lorem-link--internal-page-links:", "/lorem-link#internal-page-links:")
   , ("gwern-lorem-list--lists:", "/lorem-list#lists:")
-  , ("_jgvg-2018", "https://news.ycombinator.com/item?id=17048329")
-  , ("_delirium-2015", "https://news.ycombinator.com/item?id=9333611")
-  , ("___mlm___-2019", "https://www.reddit.com/r/MachineLearning/comments/aq6jxf/p_stylegan_encoder_from_real_images_to_latent/")
-  , ("__waitwut-2023", "https://www.reddit.com/r/afinil/comments/1701qka/modafinil_extraction_active_ingredient_extremely/")
-  , ("_johnnyjones-2026", "https://x.com/_JohnnyJones/status/2097357027202777199")
   ]
 
 -- Testing: unique list

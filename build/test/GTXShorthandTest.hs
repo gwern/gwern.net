@@ -78,7 +78,7 @@ main = do
                        validateGTXPaths "half.gtx" stored
       Left e -> error $ "The editor refused a valid URL key: " ++ show key ++ ": " ++ show e
 
-  forM_ ["good-test", "_01234567", "école--section"] $ \v ->
+  forM_ ["good-test", "_01234567", "ecole--section"] $ \v ->
     case planEdits "2026-12-13" [Edit "/id" "id" (Just v)] emptyDocs of
       Right docs | [("/id",(_,_,_,_,[("id",actual)],_,_))] <- parseGTX (renderDocument (docs !! 2))
                  , actual == v -> pure ()
@@ -244,7 +244,7 @@ main = do
 
 checkMisc :: IO ()
 checkMisc = do
-  let valid = [("doi","10.1234/foo/Bar"), ("id","école--2025"), ("title","<em>Title</em>"),
+  let valid = [("doi","10.1234/foo/Bar"), ("id","ecole--2025"), ("title","<em>Title</em>"),
                ("description","One <br> two <a href=\"/doc/a\">link</a>"), ("note","Case"),
                ("created","2000-02-29"), ("modified","N/A"), ("importance","10"),
                ("confidence","highly likely"), ("status","in progress"),

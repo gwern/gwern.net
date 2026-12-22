@@ -85,16 +85,19 @@ checkIndex = do
       same kv = M.fromList [(url, item kv) | url <- ["https://example.org/a","https://example.org/b"]]
       manual = same [("id","duplicate")]
       ident c = "_" <> T.singleton c <> "1234567"
-      allIDs = "école" : map ident "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+      allIDs = "ecole" : map ident "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
       unique = M.fromList [("/" <> i,item [("id",i)]) | i <- allIDs]
   assert "generated ID collision" $ isLeft (referenceIndex (same []))
   assert "manual ID collision" $ isLeft (referenceIndex manual)
   assert "malformed ID" $ isLeft (referenceIndex (M.singleton "/a" (item [("id","bad/id")])))
   index <- either (fail . show) pure (referenceIndex unique)
   let shards = referenceShards index
-  assert "all 64 shards and Unicode fallback" $
+  assert "all 64 shards, and a structured ID under its first letter" $
     length shards == 64 && all (\(c,rows) -> lookup (ident c) rows == Just ("/" <> ident c)) shards &&
-    (lookup '-' shards >>= lookup "école") == Just "/école"
+    (lookup 'e' shards >>= lookup "ecole") == Just "/ecole"
+  -- IDs are ASCII `[a-z0-9-]` only (`Metadata.ID.isValidID`): a Unicode or underscored one is an invalid reference.
+  assert "non-ASCII or underscored ID rejected" $
+    all (\i -> isLeft (referenceIndex (M.fromList [("/x", item [("id",i)])]))) ["école", "images_ai-2022", "Smith-2020"]
   -- A terse tooltip can give a stub the same surname and year as
   -- a curated paper. The URL-specific override belongs only to the stub.
   let stub = ("", "Hsu", "2019", "", [], [], "")
