@@ -683,10 +683,10 @@ annotateLink md x@(AnnotationLink targetT tooltip)
        do let localPath = sitePathToFile target''
           isDirectory <- doesDirectoryExist localPath
           when isDirectory $ errorT ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
-          let target''' = (\f -> if '.' `notElem` f then f ++ ".md" else f) localPath
+          let target''' = either id id (localSizeFile target'')
 
           unless (takeFileName target''' == "index" || takeFileName target''' == "index.md") $
-             do exist <- doesFileExist target'''
+             do exist <- (||) <$> doesFileExist target''' <*> doesFileExist localPath -- an extensionless path can be a script (`/static/build/newsletter-lint`), not an essay
                 unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> fileT target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")")
 
      let key = canonicalURL (linkCanonicalize target'')

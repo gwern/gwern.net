@@ -811,7 +811,7 @@ whiteListMatchesFixed = [
       , "console.cloud.google.com" -- cloud service requiring login
       , "imsdb.com" -- homepage
       , "www.reg.ru/blog/anime-generation-with-stylegan/" -- unnecessary (mirror of /face)
-      , "catscan2.toolforge.org" -- interactive/service
+      , "petscan.toolforge.org" -- interactive/service
       , "www.mangafox.com/manga" -- service/pirated
       , "highlightcam.co.nz" -- homepage
       , "michaelnielsen.org" -- stable/homepage

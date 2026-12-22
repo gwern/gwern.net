@@ -10,9 +10,9 @@ import qualified Data.ByteString as B (pack)
 import Data.Text.Encoding (decodeUtf8')
 import qualified Data.Text as T (all, any, isSuffixOf, stripPrefix, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
-import Network.HTTP (urlDecode)
 import System.Exit (ExitCode(ExitFailure))
 
+import Boundary (unEscapeT)
 import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanTitleHTML)
 import Utils (runShell, tshow, outputText, delete, sed, anyInfixT, trim, trimNbsp, fixedPoint, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst, host, extension)
 import qualified Config.Misc as CM (cd)
@@ -39,7 +39,7 @@ tooltipToMetadata path s = case T.uncons s of
 
 wikipediaURLToTitle :: T.Text -> T.Text
 wikipediaURLToTitle "" = error "Metadata.Title.wikipediaURLToTitle: passed an empty string argument, which should never happen!"
-wikipediaURLToTitle u  = trimTitle $ cleanTitleHTML $ T.replace "#" " § " $ T.pack $ urlDecode $ T.unpack $ T.replace "% " "%25 " $ T.replace "_" " " $ -- `urlDecode`: a `String` library function -- OK: `urlDecode` is a `String` library function
+wikipediaURLToTitle u  = trimTitle $ cleanTitleHTML $ T.replace "#" " § " $ unEscapeT $ T.replace "% " "%25 " $ T.replace "_" " " $ -- not `Network.HTTP.urlDecode`, which corrupts raw Latin-1 characters ("Studio_4°C" → "Studio 4\xFFFD\&C")
                           delete "https://en.wikipedia.org/wiki/" u
 
 -- `Nothing` means a *transient* failure, which must not be cached as 'this URL has no title' (`Annotation.linkDispatcherURL`

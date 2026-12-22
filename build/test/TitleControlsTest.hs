@@ -7,7 +7,7 @@ import qualified Data.Text as T (elem, isInfixOf, null, Text)
 import Text.HTML.TagSoup (parseTags, renderTags, Tag)
 import Annotation.Gwernnet (dropToID, sectionTitle, unwrapFigures)
 import Metadata.Format (cleanTitleHTMLTest)
-import Metadata.Title (checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, invalidTitleControls, normalizeTitleTest, prepareTitle, transientDownloadFailure)
+import Metadata.Title (checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, invalidTitleControls, normalizeTitleTest, prepareTitle, transientDownloadFailure, wikipediaURLToTitle)
 
 main :: IO ()
 main = do
@@ -40,6 +40,9 @@ main = do
     all (T.null . prepareTitle) ["", "Home", "Amazon.com", " 404 Not Found\n", "429 Too Many Requests", "Just a moment...", "Foo"]
   check "only rate-limits & overload are transient download failures" $
     map (\code -> transientDownloadFailure ("curl: (22) The requested URL returned error: " <> code <> "\\n")) ["429", "503", "403", "404", "500"] == [True, True, False, False, False]
+  check "a Wikipedia URL gives the same title whether or not its non-ASCII is escaped" $
+    map (wikipediaURLToTitle . ("https://en.wikipedia.org/wiki/" <>)) ["Studio_4°C", "Studio_4%C2%B0C", "Studio_4℃", "Pokémon", "100%_renewable_energy", "Tree#Bark"] ==
+    ["Studio 4°C", "Studio 4°C", "Studio 4℃", "Pokémon", "100% renewable energy", "Tree § Bark"]
   check ("house-style title punctuation: " ++ show normalizeTitleTest) $ null normalizeTitleTest
   check ("title wording is kept: " ++ show cleanTitleHTMLTest) $ null cleanTitleHTMLTest
   let figure t = renderTags $ unwrapFigures $ parseTags (t :: T.Text)

@@ -5,7 +5,7 @@
 module Main where
 
 import Control.Monad (unless, when)
-import Data.Char (isDigit)
+import Data.Char (isAlphaNum, isDigit)
 import Data.Either (lefts)
 import Data.List (nub)
 import Data.Maybe (mapMaybe)
@@ -16,7 +16,7 @@ import System.Environment (getArgs)
 import System.Exit (die, exitFailure)
 import System.IO (hPrint, stderr)
 import System.IO.Error (tryIOError)
-import Text.Pandoc (Block(CodeBlock), Inline(Link, Image, Note, Str), Pandoc(..), Extension(Ext_smart),
+import Text.Pandoc (Block(CodeBlock), Inline(Link, Image, Note, Quoted, Str), QuoteType(DoubleQuote), Pandoc(..), Extension(Ext_smart),
                     def, enableExtension, nullMeta, readMarkdown, readerExtensions, runPure, writePlain)
 import Text.Pandoc.Walk (query)
 
@@ -53,7 +53,8 @@ lint :: Pandoc -> [T.Text]
 lint (Pandoc _ blocks) =
     concat (zipWith code [1..] (query codeBlocks blocks)) ++
     concat (zipWith note [1..] (query notes blocks)) ++
-    nub (query inline blocks)
+    nub (query inline blocks) ++
+    query quotes blocks
   where
     codeBlocks (CodeBlock _ body) = [body]
     codeBlocks _ = []
@@ -67,6 +68,13 @@ lint (Pandoc _ blocks) =
                         | marker <- ["redirect-from-id", "{,smallcaps}", "[.smallcaps}", "(!Wikipedia"],
                           marker `T.isInfixOf` word]
     inline _ = []
+
+-- Straight double quotes nested in double quotes: "I said "foo" twice" parses as the quote "I said " (whose space Pandoc
+-- trims), a bare 'foo', and a second quote; displayed as '“I said”foo” twice”'. The source looks fine, and it is no misspelling.
+quotes :: [Inline] -> [T.Text]
+quotes inlines = ["double quote closes against the next word (nested \"\"? use '' inside): ”" <> word
+                 | (Quoted DoubleQuote _, Str word) <- zip inlines (drop 1 inlines), T.any isAlphaNum (T.take 1 word),
+                   T.takeWhile isAlphaNum word `notElem` ["s", "es", "d", "ed", "ing"]] -- an inflected quotation: '"Z"es'
 
 -- Report the first long line in each block, without dumping the block.
 code :: Natural -> T.Text -> [T.Text]

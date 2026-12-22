@@ -75,6 +75,15 @@ class MarkdownLint(unittest.TestCase):
                    "[old](http://www.pnas.org/content/100/1/123.abstract)")
         self.assertEqual(self.command(LINT, "papers.md").stdout.count("legacy paper URL"), 2)
 
+    def test_nested_double_quotes(self):
+        self.write("quotes.md", """He said, "I kept going "What did I just read" the entire novel."
+
+Fine: "a 'b c' d", "foo"-bar, "x"s, ["a"](/a)b, "quoted," he said.
+""")
+        lines = self.command(LINT, "quotes.md").stdout.splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("”What", lines[0])
+
     def test_intentional_examples(self):
         self.write("clean.md", """## Appendix {.collapse}
 
