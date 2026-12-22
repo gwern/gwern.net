@@ -20,37 +20,23 @@ infinitely more reliable, also be faster for the reader to load & browse, as the
 from the current domain's CDN and are the final DOMs saved using adblock etc. (benefiting the large
 fraction of Gwern.net readers who do not have ad blockers installed).
 
-The implementation strategy is, similar to the [link
-popups](https://gwern.net/static/build/LinkMetadata.hs), a Pandoc Hakyll plugin which at
-Markdown → HTML compile-time traverses the Markdown AST for non-whitelisted external links, looks
-for a local mirror of each one, create a local mirror via SingleFile
-(https://github.com/gildas-lormeau/SingleFile/) if necessary, and rewrites the link to point to the
-local mirror.
+At build time, `localizeLink` looks up links in the checked archive map. It records
+eligible new URLs for later capture. The scheduler runs separately from page rendering.
 
-Details:
+- `metadata/archive.hs` maps the original URL, with tracking parameters removed, to
+  `Left day` (first seen, or zero to recheck), `Right Nothing` (gave up), or
+  `Right (Just ref)` (saved). The scheduler combines pending entries with matching
+  retries from the cache. See `LinkArchive.Schedule` for the transitions.
+- `Config.LinkArchive.whiteList` excludes links such as local pages. For eligible URLs,
+  `archiveDelay` gives pages time to settle before capture. A quota limits the number
+  of expensive captures in a run.
+- To name the snapshot, rewrite the complete URL first. A LessWrong comment ID can
+  become part of the GreaterWrong request path. Drop any remaining fragment, retain
+  the query and hash the UTF-8 request URL followed by a newline.
+- A saved reference such as `doc/www/example.org/HASH.pdf#page=6` is relative to the
+  wiki root. Keep its own suffix when rendering. An abstract's topic tag can correspond
+  to a page in a PDF. Only the part before `#` goes to the filesystem.
 
-- at compile-time, [`hakyll.hs`](https://gwern.net/static/build/app/hakyll.hs) reads the local
-  database, and feeds it into a `localizeLink` function which walks the Pandoc AST and processes all
-  external links
-- mirror metadata is stored in a local database (a Haskell association list read in as a
-  [`Data.Map`](https://hackage.haskell.org/package/containers-0.4.0.0/docs/Data-Map.html) for now,
-  like the popup previews) with the schema: `(URL, MIRROR_FILE, FIRST_SEEN, MIRRORED_SUCCESSFULLY)`
-- links are checked against a whitelist of domains to exclude, where mirroring is either unnecessary
-  or undesirable: arxiv.org, Wikipedia, Gwern.net, lesswrong.com, HN, Nature, Youtube etc. (Primary
-  exclusion reasons: services, interactive pages, pages which are too hard to snapshot, pages which
-  are too large due to inline media, domains which are stable & not at linkrot risk, pages which are
-  inherently updated frequently & archiving is not helpful.)
-- links are only mirrored _n_ days after first being seen, giving them time to reach a finalized
-  form (eg. blog post discussions); if there is no entry in the database, one is made with the
-  current date as `FIRST_SEEN` and the link is skipped; if an entry with `FIRST_SEEN` exists and the
-  current date is ≥ _n_ days later and `MIRROR_FILE` does not exist, then unless `Failed` is false
-  (indicating the previous mirror attempt failed and it's probably a permanently broken link which
-  must be updated manually), it is mirrored and rewritten, otherwise, just rewritten
-
-    - Only a few URLs should be mirrored each time. Simply downloading *all* links turns out to have
-      a lot of undesired consequences: bulk-adds of PDFs will trigger anti-bot defenses & corrupt PDFs
-      requiring extremely labor-intensive checks & repairs; and manual review of a dozen simultaneous
-      HTML snapshots can come at unwelcome, stressed-out times (which is _muri_).
 - mirrors are made using SingleFile, which runs Chromium to serialize a DOM
 
     - PDFs are just downloaded unconditionally because they are so easy to archive
@@ -81,33 +67,12 @@ Details:
       without
     - a failed attempt is retried once more patiently, and then falls back to Internet Archive
       copies of the URL (saved under the original URL's path, and subject to the same checks)
-    - a URL which fails all of that is recorded as failed and is not retried automatically
-- mirrors are saved to `wiki/doc/www/$DOMAIN($URL)/SHA1($URL).html`; the additional nesting by
-  domain name is necessary to allow CSS link annotations to match rewritten links
-
-    - `/doc/www/` is excluded from the `sitemap.xml` & `sync-gwern.net` compile-time checks,
-      blocked in `robots.txt`, `rel="canonical"` is set in the mirrors by SingleFile,
-      additional`rel="archive nofollow"` attributes are set on each link when used in Gwern.net, and
-      noarchive/noindex/nofollow/nocache are set as HTTP headers by nginx for `/doc/www/`; exposing
-      thousands of mirrors to the rest of the Internet risks causing SEO issues, high bandwidth
-      consumption, and legal or social problems
-- links are rewritten to point the `href` to `wiki/doc/www/$DOMAIN($URL)/SHA1($URL).html`; like
-  inflation-adjustments or link popups, the original `href` is stored as a span (eg. `<a
-  href="https://foo.com">foo</a>` → `<a rel="archive nofollow" data-url-original="https://foo.com"
-  href="/doc/www/foo.com/cf934d97a8012ba1c2d354d6cd39e77535fd0fb9.html">foo</a></span>`)
-
-  WARNING: the details here are in flux, as we try to eliminate linkrot/external links by linking
-  local archives where they exist, but we also want to avoid users copy-pasting those URLs rather
-  than the original, canonical URLs. (The local archive URLs are fragile and cause other problems;
-  for example, they make my writing a lot harder as I can no longer search using a URL I right-click
-  because all of the references in Markdown or annotations will be to the original URL, not the current
-  local archive in `/doc/www/`.) Our current attempt as of April 2025 is to link in the HTML source to the
-  local archive, `href=archive`, but then on page load, the links will be rewritten by JS to `href=original`.
-  This should in theory give the best of both worlds.
-- the `data-url-original` metadata is used by `popups.js` to add to link popups a '[original]'
-  hyperlink (using the JS templating, something like `<p>…"Title" [<a
-  href="${target.dataset.urlOriginal}" title="Original (live) Internet version of
-  ${target.dataset.popupTitle}">original</a>]…</p>`)
+    - the scheduler retries transient failures after one day and then seven days.
+      Permanent failures go directly to `Right Nothing`.
+- Saved files live under `doc/www/HOST/`. In compiled HTML the archive link has a
+  leading slash and appears in `href` and `data-url-archive`. The original link is in
+  `data-url-original`. On page load, `reverseArchivedLinkPolarity` in `js/rewrite.js`
+  restores the original href and retains the archive link for previews.
 
 There are approximately 30k external links on Gwern.net as of October 2019, of which perhaps 5k need
 to be mirrored; I estimate this will take up somewhere on the order of ~50GB and add a few dollars
@@ -117,11 +82,12 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (Addition(..), insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (Addition(..), checkArchiveImport, insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, checkArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Monad (filterM, unless, void)
 import Data.Time.Calendar (Day(..))
 import LinkArchive.Schedule (Addition(..), Attempt(..), Retry, RetryReason(NoOutput), additionItem, classifyFailure, restore, persist, schedule, finish)
+import Metadata.URLCruft (stripTracking)
 import Metadata.GTXLock (withGTXLock, withGTXReadLock)
 import qualified Data.Set as S (filter, union)
 import qualified Data.Map.Strict as M (Map, delete, keysSet, restrictKeys, withoutKeys, toList, fromList, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
@@ -372,8 +338,16 @@ archiveItemDue today item = case schedule (ModifiedJulianDay today) (restore ite
   Just _ -> True
   Nothing -> False
 
+-- An import is already named for the supplied URL. Reject a mismatch before
+-- mvuri moves the saved file, and also guard direct imports.
+checkArchiveImport :: Path -> IO ()
+checkArchiveImport url = unless (url == clean) $ fail ("Import the clean URL instead: " ++ show clean)
+  where clean = stripTracking url
+
 insertLinkIntoDB :: Addition -> Path -> IO ()
-insertLinkIntoDB entry url = void $ recordAddition entry url
+insertLinkIntoDB entry url = case entry of
+  Discovered _ -> void $ recordAddition entry (stripTracking url)
+  Imported _   -> checkArchiveImport url >> void (recordAddition entry url)
 
 -- Discovery can race with another process or even a later page of this
 -- build. Only an explicit import may replace an existing entry.
@@ -465,15 +439,15 @@ checkArchiveMetadata pdl = do
     let pdl''' = map (\(p,ami) ->  if checksumIsValid p ami then (p,ami) else (p, Left 0)) pdl''
     return $ M.fromList pdl'''
 
--- When we rewrite links to fix link rot, archive.hs can become stale: it records a failed archive of the old URL, and doesn't know there's a new URL because archive.hs was rewritten with the rest of Gwern.net.
--- But since the checksum is deterministically derived from the URL, the checksum of the URL will no longer match the checksum encoded in the file name.
--- So when there is a mismatch, we can drop that entry, deleting it, and now the new URL will get picked up as a fresh URL entered into the archive queue.
+-- Match archiveDue and linkArchive.py: rewrite first, then drop the remaining fragment.
+-- A LessWrong #commentID becomes part of the GreaterWrong request path. Dropping it
+-- before rewriting would compare a comment capture with the digest of the whole post.
 checksumIsValid :: Path -> ArchiveMetadataItem -> Bool
 checksumIsValid _ (Left _) = True
 checksumIsValid _ (Right Nothing) = True
 checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Char8.unpack $
                                                 Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
-                                                TE.encodeUtf8 (C.transformURLsForArchiving (T.takeWhile (/='#') url) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
+                                                TE.encodeUtf8 (T.takeWhile (/='#') (C.transformURLsForArchiving url) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
                                               storedChecksum = takeWhile (/= '.') $ takeFileName file
                                           in derivedChecksum == storedChecksum
 
@@ -484,7 +458,7 @@ checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.
 -- 4. Else, return the archive as a site path ('/doc/www/…'). `Nothing` is "no archive (yet)": it used to be the URL itself,
 --    in the same `Text` as a slashless file name, which every caller had to tell apart with `==` & prefix with '/' (#26).
 rewriteLink :: ArchiveMetadata -> Path -> IO (Maybe Path)
-rewriteLink adb url
+rewriteLink adb original
   | C.whiteList url = pure Nothing
   | otherwise = do
       item <- case M.lookup url adb of
@@ -496,6 +470,8 @@ rewriteLink adb url
         Right (Just "") -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> pure Nothing
         Right (Just archive) -> pure (Just (T.pack ('/' : archive))) -- OK: archive file → its site path
         _ -> pure Nothing
+  -- Links outside the Pandoc interwiki pass can still carry tracking parameters.
+  where url = stripTracking original
 
 -- take a URL, archive it, and if successful return the hashed path
 archiveURL :: Path -> IO Attempt

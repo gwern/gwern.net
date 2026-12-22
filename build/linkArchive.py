@@ -113,14 +113,15 @@ def existing(stem):
     return next((path for path in paths if os.path.isfile(path)), None)
 
 
-def save_pdf(url, stem, work):
+def save_pdf(url, stem, work, requested):
     """Download URL as a PDF to `$STEM.pdf`."""
     target = f"{work}/download.pdf"
     run(["timeout", "--kill-after=1800s", "1400s", "wget", f"--user-agent={USER_AGENT}", "--quiet", "--output-file=/dev/null",
          url, f"--output-document={target}"])
     # Servers lie, and a former PDF URL may have linkrotted or changed to a HTML landing page:
     # is it a complete, parseable PDF (not a truncated download or an error page with a `.pdf` name)?
-    status, problems = run([CHECKER, target], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    # A Wayback CDX candidate can lack the fragment on the originally requested URL.
+    status, problems = run([CHECKER, "--url", requested, target], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     if status != 0:
         raise Failure(4, problems.rstrip("\n"))
     saved = stem + ".pdf"
@@ -129,7 +130,8 @@ def save_pdf(url, stem, work):
     # OCR & optimize. The PDF is archived either way, so the optional compression's failure is not ours. (`compressPDF`
     # preserves metadata & refuses to 'compress' a PDF to 50× its original size, as happened with one Arxiv PDF.)
     try:
-        run(["compressPDF", saved], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        run(["compressPDF", saved], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env={**os.environ, "GWERN_PDF_FRAGMENT": requested.partition("#")[2]})
     except OSError:
         pass
     return saved
@@ -204,7 +206,7 @@ def save_html(url, stem, patient, work):
     return stem + ".html"
 
 
-def capture(url, stem, patient):
+def capture(url, stem, patient, requested):
     """One attempt to archive URL under STEM; returns the path saved, or raises `Failure`."""
     # 404? NOTE: Infuriatingly, Nitter domains will lie to curl when we use `--head` requests to be bandwidth-efficient,
     # and will return 404 hits for *everything*. So we have to do a full request just to be sure we aren't being lied to
@@ -228,7 +230,7 @@ def capture(url, stem, patient):
     # a private scratch directory: 2 concurrent archivings of the same URL must not write the same download
     with tempfile.TemporaryDirectory(prefix="linkArchive-") as work:
         if "application/pdf" in mime or any(mark in url for mark in (".pdf", "_pdf", "#pdf", "/pdf/")):
-            return save_pdf(url, stem, work)
+            return save_pdf(url, stem, work, requested)
         return save_html(url, stem, patient, work)
 
 
@@ -241,7 +243,7 @@ def archive(url, stem):
         if source.startswith("https://arxiv.org/"):
             source = source.replace("arxiv.org", "export.arxiv.org", 1)
         try:
-            return capture(source, stem, patient), source
+            return capture(source, stem, patient, url), source
         except Failure as failure:
             print(f"Unsuccessful: {source} {os.path.basename(stem)}" + (f" ({failure.why})" if failure.why else ""), file=sys.stderr)
             statuses.append(failure.status)
@@ -312,6 +314,11 @@ def main(argv):
         return 0
     if "--check" in options or (found and os.path.getsize(found) >= MINIMUM):
         if found:  # A miss must return no bytes, even when the URL has a fragment.
+            if "--check" not in options and found.endswith(".pdf") and re.search(r"(?:^|&)(?:page|nameddest)=", fragment):
+                # The same physical file can be reused for a new, invalid destination.
+                status, _ = run([CHECKER, "--url", url, found], stdout=subprocess.DEVNULL)
+                if status:
+                    return 4
             print(found + mark + fragment, end="")
         return 0
     if not os.path.isdir("doc/www"):

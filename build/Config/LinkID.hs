@@ -25,12 +25,12 @@ legacyReferences =
 
 -- Testing: unique list
 affiliationAnchors :: [T.Text]
-affiliationAnchors = setLike ["adobe", "ai21", "alephalpha", "alibaba", "allen", "amazon", "anthropic", "apollo", "apple", "arc", "autodesk"
-                     , "baai", "baidu", "bair", "bilibili", "bloomberg", "borealis", "bytedance", "cerebras", "cohere", "conjecture"
-                     , "databricks", "deepmind", "deepseek", "disney", "elementai", "eleutherai", "elicit", "epoch", "facebook"
+affiliationAnchors = setLike ["01ai", "adobe", "ai21", "alephalpha", "alibaba", "allen", "amazon", "anthropic", "apollo", "apple", "arc", "assembly", "autodesk"
+                     , "baai", "baidu", "bair", "bilibili", "bloomberg", "borealis", "bytedance", "cerebras", "chainalysis", "cohere", "conjecture"
+                     , "databricks", "deepmind", "deepmindopenai", "deepseek", "disney", "elementai", "eleutherai", "elicit", "epoch", "facebook"
                      , "flickr", "futurehouse", "github", "goodfire", "google", "google-graphcore", "googledeepmind", "graphcore"
-                     , "huawei", "huggingface", "ibm", "inspur", "intel", "jd", "jetbrains", "kakao", "laion", "layer6ai", "lg"
-                     , "lighton", "meituan", "microsoft", "microsoftnvidia", "minimax", "miri", "mistral", "moonshot", "naver"
+                     , "huawei", "huggingface", "ibm", "inspur", "intel", "jd", "jetbrains", "kakao", "kimi", "laion", "layer6ai", "lg"
+                     , "lighton", "meituan", "microsoft", "microsoft-openai", "microsoftnvidia", "minimax", "miri", "mistral", "moonshot", "naver"
                      , "netflix", "nnaisense", "nous", "novelai", "nvidia", "openai", "pangram", "pdf", "pinterest", "redwood"
                      , "sakana", "salesforce", "samsung", "sberbank", "scale", "schmidhuber", "sensetime", "snapchat", "sony"
                      , "spotify", "square", "stability", "stepfun", "tencent", "tensorfork", "twitter", "uber", "vivo", "yandex"

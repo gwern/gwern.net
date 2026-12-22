@@ -63,6 +63,12 @@ class MarkdownLint(unittest.TestCase):
                      "#fn2", "#page=page2", "images/file.jpg", "empty link", "{,smallcaps}", "redirect-from-id"]:
             self.assertEqual(sum(part in line for line in lines), 1, part)
 
+    def test_pdf_page_parameters(self):
+        self.write("pages.md", "[a](/doc/a.PDF#page=0) [b](https://arxiv.org/pdf/2404.07965#page=19q&org=microsoft) "
+                   "[c](/doc/a.pdf#openai&page=2) [d](/doc/a.pdf#page=2&org=nvidia)")
+        result = self.command(LINT, "pages.md").stdout
+        self.assertEqual(result.count("check PDF fragment"), 2, result)
+
     def test_legacy_paper_links(self):
         self.write("papers.md", "[old](https://www.ncbi.nlm.nih.gov/pubmed/12345) "
                    "[new](https://pubmed.ncbi.nlm.nih.gov/12345/) "

@@ -41,8 +41,9 @@ doesFileExistT      = doesFileExist . T.unpack
 doesDirectoryExistT = doesDirectoryExist . T.unpack
 
 -- | The file on disk (relative to the wiki root) of a site path: strip a leading '/' & any '?query' or '#fragment'.
--- The one such conversion (#26): file names here never contain '?', '#' or '%', so nothing is decoded; and a URL or a
--- network-path reference ('//host/…') names no file, which is an error rather than a wrong answer.
+-- Strip only the URL delimiters. A generated filename can itself contain percent escapes.
+-- Its writer owns the filename/href conversion (see LinkBacklink.fragmentHref). This helper
+-- neither decodes escapes nor resolves an essay route to its Markdown source.
 -- > sitePathToFile "/doc/foo.pdf?v=2#page=2" → "doc/foo.pdf"; sitePathToFile "doc/foo.pdf" → "doc/foo.pdf"
 sitePathToFile :: HasCallStack => T.Text -> FilePath
 sitePathToFile p

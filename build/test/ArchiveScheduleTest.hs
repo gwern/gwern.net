@@ -3,12 +3,14 @@ module Main (main) where
 
 import Control.Monad (forM_, join, unless)
 import Data.Maybe (isNothing)
-import Config.LinkArchive (archiveDelay)
-import LinkArchive (Addition(..), archiveItemDue, manualArchive, readArchiveMetadata, insertLinkIntoDB, localizeLinkURL)
+import Config.LinkArchive (archiveDelay, isCheapArchive, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, whiteList)
+import LinkArchive (Addition(..), archiveItemDue, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck, insertLinkIntoDB, localizeLinkURL)
 import qualified Data.Map.Strict as M
 import qualified Config.Misc as CM (root)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
+import System.IO.Error (tryIOError)
+import Data.Either (isLeft)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Posix.Files (setFileMode)
 import LinkArchive.Schedule (Attempt(Captured), classifyFailure, restore, persist, schedule, finish)
@@ -20,6 +22,7 @@ main = do
   forM_ cases $ \(label, item, expected) -> do
     unless (archiveItemDue today item == expected) $ fail ("archiveItemDue: " ++ label)
     unless (persist (restore item Nothing) == (item,Nothing)) $ fail ("legacy archive round trip: " ++ label)
+  checkRewrites
   checkRestart
   let now = ModifiedJulianDay today
       tomorrow = addDays 1 now
@@ -57,6 +60,26 @@ main = do
           , ("failed attempt", Right Nothing, False)
           , ("completed attempt", Right (Just "doc/www/test.pdf"), False) ]
 
+-- The path decides the preview type. Only the outer host decides the X rewrite.
+checkRewrites :: IO ()
+checkRewrites = do
+  forM_ [ ("/doc/a.docx#page=2", "/doc/a.docx.html#page=2")
+        , ("/doc/a.xlsx?v=1#sheet?2", "/doc/a.xlsx.html?v=1#sheet?2")
+        , ("/doc/a.csv#", "/doc/a.csv.html#") ] $ \(u, expected) ->
+    unless (transformURLsForLiveLinking u == expected) $ fail ("wrong HTML preview: " ++ show u)
+  forM_ ["/gpt-3#foo.docx", "/doc/a.pdf?name=.docx", "/doc/a.docx.html", "/doc/a.csv/b.pdf"] $ \u ->
+    unless (transformURLsForLiveLinking u == u) $ fail ("spurious HTML preview: " ++ show u)
+  let post = "https://x.com/user/status/1"
+  unless (transformURLsForMobile post == "https://nitter.net/user/status/1" &&
+          transformURLsForArchiving post == "http://localhost:8081/user/status/1" && isCheapArchive post)
+    $ fail "X post rewrite"
+  forM_ ["https://x.com.example.org/a", "https://example.org/?next=https://x.com/a", "https://slatestarcodex.com/a"] $ \u ->
+    unless (transformURLsForMobile u == u && transformURLsForArchiving u == u && not (isCheapArchive u))
+      $ fail ("false X host match: " ++ show u)
+  unless (whiteList "https://gwern.net/doc/a.pdf" && whiteList "https://www.gwern.net/a" &&
+          not (whiteList "https://gwern.net.example.org/a") && not (whiteList "https://example.org/?next=https://gwern.net/a"))
+    $ fail "archive whitelist must check the host"
+
 -- Run the actual scheduler twice against the same pending URL, with no network.
 checkRestart :: IO ()
 checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
@@ -89,6 +112,15 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     localized <- localizeLinkURL M.empty url
     unless (localized == "/saved.html") $ fail "stale discovery replaced an import"
 
+    -- Tracking variants must hit an existing capture and never start a separate job.
+    tracked <- localizeLinkURL M.empty (url <> "?utm_source=test")
+    unless (tracked == "/saved.html") $ fail "tracking variant missed the saved archive"
+    insertLinkIntoDB (Discovered (ModifiedJulianDay 99)) (url <> "?gclid=test")
+    rejected <- tryIOError (insertLinkIntoDB (Imported "tracked.html") (url <> "?utm_source=test"))
+    unless (isLeft rejected) $ fail "tracking import would have a mismatched filename"
+    stored <- readArchiveMetadata
+    unless (M.keys stored == [url]) $ fail "tracking variants created archive rows"
+
     -- Simulate another writer between scheduling and publication. Include
     -- both a replacement and a new row, while a third row is unchanged.
     let other = "https://example.org/audit/other"
@@ -101,3 +133,23 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     unless (current == M.fromList after) $ fail "scheduler overwrote another writer"
     sidecar <- readFile (home ++ "/cache/gwernnet/archive-retries.hs")
     unless (sidecar == "[]") $ fail "stale retry survived an import"
+
+    -- The archiver receives a comment path even for a fragment-form key. Stub the
+    -- worker with the filename linkArchive.py computes from that request plus LF.
+    let post = "https://www.lesswrong.com/posts/abc/foo"
+        comment = post <> "#123aKje3en6bnhabc"
+        query = post <> "?commentId=123aKje3en6bnhabc"
+        request = "https://www.greaterwrong.com/posts/abc/foo/comment/123aKje3en6bnhabc?format=preview&theme=classic"
+        saved = "9b08d2ba814c41042ff253a874b45f61183be9e0.html"
+    writeFile saved (replicate 2048 'x')
+    writeFile db (show [(comment, Left 0 :: Either Integer (Maybe FilePath))])
+    writeFile script ("#!/bin/sh\necho \"$2\" >> requests\nprintf '%s' " ++ saved ++ "\n")
+    manualArchive 1
+    manualArchive 1
+    requests <- readFile "requests"
+    unless (lines requests == [request]) $ fail "wrong archive request or spurious recapture"
+    let captured = Right (Just saved) :: Either Integer (Maybe FilePath)
+    writeFile db (show [(comment, captured), (query, captured), (post, captured)])
+    checked <- readArchiveMetadataAndCheck
+    unless (checked == M.fromList [(comment, captured), (query, captured), (post, Left 0)]) $
+      fail "comment spelling changed the digest or the checker accepted the wrong page"

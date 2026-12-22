@@ -780,6 +780,8 @@ _gwern_metadata () (
     fi
     if [[ $1 == archive ]]; then
         local source=$2 target=$3 url=$4
+        # Reject tracking variants before moving the download to a hash the clean URL cannot use.
+        if [[ $url == *'?'* ]]; then "$dir/metadata" check-archive-url "$url" || exit $?; fi
         mkdir -p -- "${target%/*}" || exit 1
         mv -nT -- "$source" "$target" || exit 1
         [[ ! -e $source ]] || { red "Refusing to overwrite $target" >&2; exit 2; }

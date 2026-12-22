@@ -24,7 +24,7 @@ Why: a snapshot can 'succeed' (HTTP 200, >1kb of HTML) and still be worthless. T
 5. *truncating paywalls*: the article starts, then 'Subscribe to keep reading'.
 6. *not a web page*: a bare image/video viewer.
 7. *blank or mostly-missing renders*, and pages whose images are mostly broken.
-8. PDFs: truncated downloads, HTML error pages saved as `.pdf`.
+8. PDFs: truncated downloads, HTML error pages saved as `.pdf`, invalid page or named destinations.
 
 Usage:
 
@@ -49,7 +49,7 @@ Usage:
         `https://web.archive.org/web/TIMESTAMPif_/URL` form; nothing if the IA has no successful capture. Used by `linkArchive.py` as its last resort.
 
 Requires: Python 3; for the render check, a `chromium-browser`/`chromium`/`google-chrome` binary & the `websockets` + `Pillow` modules
-(if unavailable, the render check is skipped with a warning & only the static checks apply); for PDFs, `pdfinfo` (poppler-utils);
+(if unavailable, the render check is skipped with a warning & only the static checks apply); for PDFs, `pdfinfo` (poppler-utils) and pikepdf for fragments;
 for `--vision`, the `openai` module & `$OPENAI_API_KEY`.
 """
 
@@ -242,7 +242,7 @@ def check_soft404(url: str, body: str) -> list:
         if sim >= 0.9: return [f'soft-404: {what} <{probe}> serves the same text as this snapshot ({sim:.0%} similar)']
     return []
 
-def check_pdf(path: str) -> list:
+def check_pdf(path: str, url: str = '') -> list:
     reasons = []
     size = os.path.getsize(path)
     with open(path, 'rb') as f:
@@ -259,6 +259,12 @@ def check_pdf(path: str) -> list:
                 reasons.append(f'pdf: pdfinfo cannot read it ({(r.stderr.strip().splitlines() or ["no page count"])[0][:80]})')
         except subprocess.TimeoutExpired:
             reasons.append('pdf: pdfinfo timed out')
+    if not reasons and '#' in url:
+        import pdf_fragments
+        try:
+            pdf_fragments.check_download(path, url)
+        except pdf_fragments.PDF_ERRORS as error:
+            reasons.append(f'pdf: {url}: {error}')
     return reasons
 
 # ---------------------------------------------------------------- render analysis (headless Chromium over the DevTools protocol)
@@ -526,7 +532,7 @@ async def check_files(items, render=True, out=None, probe=False, vision=False):
             record = {'file': path, 'url': url}
             try:
                 if path.lower().endswith('.pdf'):
-                    reasons = check_pdf(path)
+                    reasons = check_pdf(path, url)
                 else:
                     static = check_html_static(open(path, 'rb').read(), url)
                     reasons = static.pop('reasons'); record.update({k: v for k, v in static.items() if k != 'body'})

@@ -86,14 +86,14 @@ destination url
     | any (`T.isPrefixOf` url) ["/doc/genetic/", "wiki/", "/wiki/", "image/", "/image/", "images/", "/images/", "www.", "~/", "/home/gwern/"] =
         ["check link path " <> url]
     | T.isPrefixOf "//" url = ["supply a scheme for " <> url]
-    | "#page=page" `T.isPrefixOf` fragment =
+    | pdf && any badPage parts || "#page=page" `T.isPrefixOf` fragment =
         ["check PDF fragment " <> url]
     | local && any digits (mapMaybe (`T.stripPrefix` fragment) ["#fn", "#fnref"]) =
         ["use a stable ID for footnote link " <> url]
     | (host == Just "www.pnas.org" && "/content/" `T.isPrefixOf` path && ".abstract" `T.isSuffixOf` path) ||
       (host `elem` [Just "ncbi.nlm.nih.gov", Just "www.ncbi.nlm.nih.gov"] && "/pubmed/" `T.isPrefixOf` path) =
         ["check legacy paper URL " <> url]
-    | preprint && not (any specific (T.splitOn "&" (T.drop 1 fragment))) =
+    | preprint && not (any specific parts) =
         ["prefer the preprint landing page for " <> url]
     | otherwise = []
   where
@@ -103,6 +103,11 @@ destination url
     path = maybe base uriPathT uri
     local = T.null base || "/" `T.isPrefixOf` base || host `elem` [Just "gwern.net", Just "www.gwern.net"]
     digits s = not (T.null s) && T.all isDigit s
+    pdf = ".pdf" `T.isSuffixOf` T.toLower path || (host == Just "arxiv.org" && "/pdf/" `T.isPrefixOf` path)
+    parts = T.splitOn "&" (T.drop 1 fragment)
+    badPage s = case T.stripPrefix "page=" s of
+      Just n -> not (digits n) || T.all (== '0') n
+      Nothing -> s == "page"
     -- PDFs also have named destinations (eg. #figure.caption.2&org=nvidia).
     -- An attribution such as #org=openai by itself does not target a passage.
     specific s = maybe (not (T.null s) && not ("=" `T.isInfixOf` s)) digits (T.stripPrefix "page=" s)

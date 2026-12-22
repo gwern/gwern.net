@@ -388,9 +388,15 @@ def compress_pdf(path):
         pages = int(info["Pages"]) if info.get("Pages", "").isdigit() and int(info["Pages"]) >= 1 else 0
         if not pages:  # unreadable by Poppler: still try, but record nothing
             pages, token = 1, ""
-        # Ghostscript's PDF/A conversion drops non-printing link annotations and can fail on tagged Oxford articles.
-        # Keep the original PDF structure when optimizing them.
-        options = ["--output-type", "pdf"] if info.get("Creator") == "OUP" and info.get("Tagged") == "yes" else []
+        # Ghostscript's PDF/A conversion can fail on tagged Oxford articles and
+        # discard named destinations. Keep ordinary PDF output in those cases.
+        import pdf_fragments
+        try:
+            protected = pdf_fragments.referenced_names(path, source)
+        except pdf_fragments.PDF_ERRORS as error:
+            raise Failure(f"{path}: cannot check PDF destinations: {error}") from error
+        tagged_oup = info.get("Creator") == "OUP" and info.get("Tagged") == "yes"
+        options = ["--output-type", "pdf"] if protected or tagged_oup else []
         # The timeout scales with length: a flat 10 minutes silently failed on book-length scans (OCR runs ~1–5s/page/core).
         timeout = f"{600 + 10 * pages}s"
 
@@ -405,6 +411,10 @@ def compress_pdf(path):
             # copy over all the metadata that ocrmypdf/Ghostscript erases by default
             # <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>; without it, do not replace:
             run("exiftool", "-overwrite_original", "-TagsFromFile", source, candidate)
+            try:
+                pdf_fragments.check_replacement(candidate, protected)
+            except pdf_fragments.PDF_ERRORS as error:
+                raise Failure(f"{path}: {error}; leaving original unchanged") from error
             if token:
                 cache.quietly("output", candidate, token)
             replace(candidate, path, before)

@@ -262,15 +262,22 @@ class MvuriTest(unittest.TestCase):
         self.save("first.html", b"first", age=90)  # no waiting & no minimum size in this mode
         self.mvuri(url, DRY=path)
         self.assertEqual((self.wiki / path).read_text(), "first")
-        self.assertEqual(self.log(), [asked, "ghc", f"metadata archive {path} {url}"])
+        self.assertEqual(self.log(), [asked, "ghc", f"metadata check-archive-url {url}", f"metadata archive {path} {url}"])
         # the helper's status is mvuri's; the compiled helper is reused
         other = f"doc/www/example.com/{'0' * 40}.html"
         self.mvuri("http://example.com/2", status=7, DRY=other, METADATA_STATUS="7")
         self.assertEqual((self.wiki / other).read_text(), "second")
-        self.assertEqual(self.log()[3:], [f"linkArchive {self.wiki} --dry-run http://example.com/2", f"metadata archive {other} http://example.com/2"])
+        self.assertEqual(self.log()[4:], [f"linkArchive {self.wiki} --dry-run http://example.com/2", f"metadata archive {other} http://example.com/2"])
         (self.bin / "linkArchive.py").unlink()
         out, err = self.mvuri(url, status=1)
         self.assertIn("linkArchive.py: No such file", err)
+
+    def test_rejected_url_keeps_download(self):
+        saved = self.save()
+        path = f"doc/www/example.com/{HASH}.html"
+        self.mvuri("https://example.com/a?utm_source=x", status=1, DRY=path, METADATA_STATUS="1")
+        self.assertTrue(saved.exists())
+        self.assertFalse((self.wiki / path).exists())
 
     def test_bash_wrapper(self):
         saved = self.save()

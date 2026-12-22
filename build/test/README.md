@@ -307,6 +307,40 @@ python3 build/test/test_directory_sections.py
 
 ## Local archives
 
+**Archive destinations.** Check the key, request and saved reference separately.
+A LessWrong comment fragment can become part of the request path. A PDF archive
+can use a page number where the original abstract used a topic tag. In
+`metadata/archive.hs`, keep the selected suffix on the saved reference, without
+a leading slash. Leave the key and filename unchanged when correcting only the
+archive destination. Refresh affected annotations too, as fast sync can reuse
+their HTML. `ArchiveScheduleTest.hs` covers request naming, exact host matches
+and preview links with queries and fragments.
+
+**PDF fragments.** Before upload, both fast and full syncs check rendered links.
+To check a few built files without replacing the full scan cache, run this from
+the wiki root in Bash.
+
+```bash
+(
+  cache=$(mktemp -d) || exit 1
+  trap 'rm -rf -- "$cache"' EXIT
+  printf '%s\n' _site/face _site/everything | XDG_CACHE_HOME="$cache" checkMetadata --pdf-fragments
+)
+```
+
+The checker uses GNU grep, Python lxml and pikepdf. It checks physical page
+bounds, PDF name trees, legacy destination dictionaries and explicit selectors
+lost during archiving. Remote URLs receive syntax checks only. Unknown bare
+fragments are advisory because some are metadata. The build does not compare
+text between editions.
+
+The last successful scan records page counts and named targets in
+`$XDG_CACHE_HOME/gwernnet/pdf-fragments-v1.json` (default `~/.cache`). A file identity
+change invalidates its measurements. `compressPDF` also receives the fragment on new
+captures and checks any previously resolved names before replacing the PDF. The
+offline `test_pdf_fragments.py` exercises real PDFs, an archive and a mock OCR conversion
+which preserves page count but strips destinations.
+
 `test_link_archive_check.py` checks `linkArchiveCheck.py` offline. Fixtures cover the
 breakage classes of the 2026-12 `/doc/www/` audit: error pages and bot walls saved
 with HTTP 200, redirects to a site root, client-side crashes, and empty pages, while

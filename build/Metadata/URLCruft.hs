@@ -19,7 +19,8 @@ import WikipediaURL (canonicalWikipediaURL)
 
 -- | The one spelling of any URL used as a key.
 canonicalURL :: T.Text -> T.Text
-canonicalURL = canonicalWikipediaURL . stripTracking . canonicalEscapes . siteLocal . deduplicateURL
+-- Check the origin after spelling the host canonically, before stripping remote tracking fields.
+canonicalURL = canonicalWikipediaURL . stripTracking . siteLocal . canonicalEscapes . deduplicateURL
 
 -- | A link to this site is keyed by its site path, however it was spelled: the newsletters (mailed off-site) link
 -- absolutely, & 'https://gwern.net/foo' would otherwise be a second, empty record shadowing '/foo' (#26).
@@ -144,6 +145,8 @@ canonicalURLTestCases =
   , ("http://gwern.net/gpt-3", "/gpt-3")
   , ("https://gwern.net", "/")
   , ("https://gwern.net#top", "/#top")
+  , ("HTTPS://GWERN.NET/Foo", "/Foo")
+  , ("https://gwern%2Enet/Foo?utm_source=local#x", "/Foo?utm_source=local#x")
   , ("https://gwern.net.example.com/x", "https://gwern.net.example.com/x")
   ] ++ map (\u -> (u,u))
   [ "https://web.archive.org/web/20210101/https://a.org/"

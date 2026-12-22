@@ -6,26 +6,33 @@ import Data.Maybe (fromMaybe, isJust)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, find, delete)
 import Numeric.Natural (Natural)
 import Utils (sed, anyInfixT, anyInfixOfList, anyPrefixT, anySuffixT)
-import Boundary (escapedNonASCII)
+import Boundary (escapedNonASCII, parseURIReferenceT, uriHostT)
 import Metadata.URLEscape (canonicalEscapes)
 import Network.URI (parseURI, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, URI, URIAuth)
 import Network.HTTP.Types.URI (parseQuery, renderQuery)
 import qualified Data.ByteString.Char8 as C8 (pack, unpack)
-import qualified Data.Text as T (all, head, pack, Text, replace)
+import qualified Data.Text as T (all, head, isInfixOf, isSuffixOf, null, pack, stripPrefix, Text, replace)
 import qualified Data.Map.Strict as M (fromList)
 
-import LinkMetadataTypes (ArchiveMetadata, hasHTMLSubstitute)
+import LinkMetadataTypes (ArchiveMetadata, htmlSubstitute)
 import LinkLive (linkLiveP, wikipediaLiveP)
 
 archiveDelay :: Natural
 archiveDelay = 60
 
+-- For canonical links, use a cheap substring check before parsing the actual host.
+-- In particular, “x.com” also occurs in “slatestarcodex.com” and in Wayback paths.
+onDomain :: T.Text -> T.Text -> Bool
+onDomain domain u = domain `T.isInfixOf` u && case parseURIReferenceT u >>= uriHostT of
+  Just h -> h == domain || ("." <> domain) `T.isSuffixOf` h
+  Nothing -> False
+
 -- some URLs are so cheap & easy & reliable to archive that we don't need to count them
 -- against our manual-review limit, because we won't meaningfully manually review them.
 isCheapArchive :: T.Text -> Bool
 isCheapArchive url = f url || f (transformURLsForArchiving url)
-  where f u = anyInfixT u [".pdf", "#pdf", "news.ycombinator.com", "localhost:8081"
-                         , "x.com", "greaterwrong.com", "https://github.com/"
+  where f u = onDomain "x.com" u || anyInfixT u [".pdf", "#pdf", "news.ycombinator.com", "localhost:8081"
+                         , "greaterwrong.com", "https://github.com/"
                          , "https://chatgpt.com/share/", "https://claude.ai/share/", "https://claude.ai/public/", "https://aistudio.google.com/app/prompts/"
                          , "https://web.archive.org/web/"] -- see <https://gwern.net/archiving#why-not-internet-archive>
 
@@ -45,7 +52,7 @@ transformURLsForArchiving u   = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*
                             $ T.replace "https://openreview.net/forum" "https://openreview.net/pdf"
                             -- Old Reddit is the preferred browsing & archiving frontend given the death of `i.reddit.com` & `.compact`
                             $ T.replace "https://www.reddit.com" "https://old.reddit.com"
-                            $ T.replace "https://x.com/" "http://localhost:8081/"
+                            $ rewriteX "http://localhost:8081"
                             $ sed "^https://(.*)\\.fandom.com/(.*)$" "https://antifandom.com/\\1/\\2" -- clean Wikia/Fandom frontend
                             $ sed "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2" -- <https://en.wikipedia.org/wiki/Help:Using_the_Wayback_Machine#Removing_the_navigational_toolbar>
                             $ transformURItoGW u
@@ -53,7 +60,13 @@ transformURLsForArchiving u   = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*
 -- `data-href-mobile`:
 transformURLsForMobile   u    = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/html/\\1?fallback=original\\2"
   $ sed "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/html/\\1/\\2?fallback=original\\3" -- handle oddities like hep-ph
-  $ T.replace "https://x.com" "https://nitter.net" u
+  $ rewriteX "https://nitter.net" u
+
+-- Rewrite the origin only. Preserve embedded X links and lookalike hosts.
+rewriteX :: T.Text -> T.Text -> T.Text
+rewriteX origin u = case T.stripPrefix "https://x.com" u of
+  Just rest | T.null rest || T.head rest `elem` ("/?#" :: String) -> origin <> rest
+  _ -> u
 
 -- `data-url-iframe`:
  -- T.replace "https://www.reddit.com" "https://old.reddit.com" $ -- Old Reddit is much politer to send people to
@@ -67,14 +80,14 @@ transformURLsForLiveLinking u =
         $ transformWPtoMobileWP
         $ sed "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2"
         -- have HTML substitutes (not syntax-highlighted versions); see LinkMetadata.isDocumentViewable filetypes
-        $ if not (hasHTMLSubstitute u) then u else u <> ".html"
+        $ fromMaybe u (htmlSubstitute u)
  in if u == urlFinal || T.head urlFinal == '/' || linkLiveP urlFinal then urlFinal
      else error $ "LinkArchive.transformURLsForLiveLinking: link-live testing of a changed URL failed! 'data-url-iframe' URLs are required to be valid live links or else they don't work. Input/output was: " ++ show (u, urlFinal) -- only check the rare modified URL, to avoid the performance hit.
   where archiveTheater u' = if u' `anyPrefixT` ["https://archive.org/details/"]    && T.all (/= '#') u' && not (u' `anyInfixT` ["?view=theater"]) then u' <> "?view=theater" else u'
 
 -- called by `LinkArchive.testLinkRewrites`:
 localizeLinktestCases :: [(T.Text, -- original URL
-                           (T.Text, -- on-disk archive file (if any); absolute for inserting into links, not relative
+                           (T.Text, -- public archive href, with leading slash and any saved fragment
                             T.Text, -- mobile version
                             T.Text, -- HTML version
                             [T.Text]))] -- classes (just in case, so far)
@@ -313,10 +326,10 @@ While the logic is a little opaque to readers, I think this handles Arxiv much m
 whiteList :: T.Text -> Bool
 whiteList url
   | anyInfixT url ["citeseerx.ist.psu.edu"] = False -- TODO: after fixing all existing CiteSeerx links, set this rule to False
-  | anyPrefixT url ["/", "./", "../", "https://gwern.net", "#", "!", "$", "mailto", "irc", "/metadata/", "/doc/"] = True
+  | anyPrefixT url ["/", "./", "../", "#", "!", "$", "mailto", "irc"] = True
+  | onDomain "gwern.net" url = True
   | anySuffixT url [".pdf", "/pdf", ".pdf#"] = False
-  | whiteListMatches url = True
-    | otherwise = False
+  | otherwise = whiteListMatches url
 
 -- TODO: refactor into URLs vs regexps vs domains (so they can be validated & tested)
 -- TODO: begin removing 'stable' because now we reuse local-archives for file-transcludes and so there's a reason to make local-archives beyond avoiding linkrot
@@ -572,7 +585,6 @@ whiteListMatchesFixed = [
       , "researchgate.net" -- needs to be replaced by hand
       , "nearlyfreespeech.net" -- service
       , "epjournal.net"
-      , "gwern.net" -- redundant
       , "videolectures.net" -- service/interactive
       , "ankisrs.net" -- stable
       , "cloudfront.net" -- service

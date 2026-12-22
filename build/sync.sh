@@ -60,7 +60,7 @@ checkDependency () {
         ERROR_OUTPUTS["$name"]="$error_msg"
     fi
 }
-for MODULE in PIL websockets bs4 openai; do
+for MODULE in PIL websockets bs4 openai pikepdf lxml.html; do
     checkDependency "Python module '$MODULE'" python3 -c "import $MODULE"
 done
 for EXTENSION in gd dom; do
@@ -1498,6 +1498,9 @@ cleanClasses () {
     # Sync:
     set -e
     sync_stage validation
+    # Check the actual rewritten hrefs, including archive links, on fast and full builds.
+    # A bad local destination must stop the upload. This check never fetches remote PDFs.
+    sync_logged pdf-fragments checkMetadata --pdf-fragments <<< "$PAGES_ALL" || exit 6
     sync_logged check-build python3 ./static/build/site_access.py check-build
     ## silent on success (test tallies & `nginx -t` chatter are noise); on failure, print the full log & abort the sync:
     if ! NGINX_CHECK_LOG="$(sync_logged nginx bash ./static/build/nginx-check.sh 2>&1)"; then

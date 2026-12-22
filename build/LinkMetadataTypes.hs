@@ -2,20 +2,20 @@
 module LinkMetadataTypes where
 
 import qualified Data.Map.Strict as M (Map)
-import qualified Data.Text as T (isPrefixOf, Text, null, stripPrefix, takeWhile)
+import qualified Data.Text as T (break, isPrefixOf, Text, null, stripPrefix, takeWhile)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
 import qualified Metadata.Calendar as Calendar (PartialDate, dateYear, optionalDate)
 import qualified Metadata.Misc as Misc (Misc, fromPairs)
 import Percentile (Percentile)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import Config.FileExtension (fileExtensions, htmlSubstituteExtensions)
-import Utils (isLocal, anyInfixT, pathExtension)
+import Utils (isLocal, pathExtension)
 
 type ArchiveMetadataItem = Either
   Integer -- Age: first seen date -- ModifiedJulianDay, eg. 2019-11-22 = 58810
-  (Maybe FilePath) -- Our archive of the URL: local archive path (if successful, otherwise, should be skipped - already dead?)
+  (Maybe FilePath) -- Saved as doc/www/… plus the archive’s own optional fragment. Only the part before # names a file.
 type ArchiveMetadataList= [(Path, -- URL: original raw URL of an external link
                             ArchiveMetadataItem)] -- date/path
 type ArchiveMetadata = M.Map Path ArchiveMetadataItem
@@ -109,4 +109,11 @@ isPagePath f
 -- This is to be distinguished from syntax-highlighted versions of files.
 -- If True, then `$FILE.html` must exist and be of high-quality for the reader, and an acceptable replacement for the original.
 hasHTMLSubstitute :: Path -> Bool
-hasHTMLSubstitute f = isLocal f && anyInfixT f htmlSubstituteExtensions -- converted by LibreOffice to HTML, see `/static/build/sync.sh`
+hasHTMLSubstitute = isJust . htmlSubstitute
+
+-- LibreOffice produces $FILE.html. Keep the query and fragment on the new URL.
+htmlSubstitute :: Path -> Maybe Path
+htmlSubstitute u
+  | isLocal u && pathExtension path `elem` htmlSubstituteExtensions = Just (path <> ".html" <> suffix)
+  | otherwise = Nothing
+  where (path, suffix) = T.break (\c -> c == '?' || c == '#') u

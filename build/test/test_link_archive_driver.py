@@ -44,7 +44,7 @@ printf '<html><title>Stub</title><body>'; head -c 2000 /dev/zero | tr '\0' 'x'; 
 """
 
 CHECKER = r"""#!/bin/bash
-# `--wayback URL` lists the configured candidates; otherwise reject the snapshot if its `--url` matches the reject pattern (a PDF has none)
+# `--wayback URL` lists the configured candidates; otherwise reject the snapshot if its `--url` matches the reject pattern
 if [ "$1" = --wayback ]; then [ -n "$STUB_WAYBACK" ] && printf '%s\n' $STUB_WAYBACK; exit 0; fi
 url=""; while [ $# -gt 0 ]; do if [ "$1" = --url ]; then url="$2"; fi; shift; done
 if [ -n "$STUB_REJECT_REGEX" ] && [[ "$url" =~ $STUB_REJECT_REGEX ]]; then echo "stub: rejected" >&2; exit 1; fi
@@ -167,7 +167,9 @@ def main():
     run("PDF by MIME type, compression fails", 0, [URL], pdf, mime="application/pdf", sleeps=[])
     run("PDF by URL, with a fragment", 0, ["http://example.org/a.pdf#page=2"], archive_path("http://example.org/a.pdf", ".pdf"),
         args=("http://example.org/a.pdf#page=2",), browser=[])
-    run("bad PDF: exit 4, no retry", 4, [URL], False, mime="application/pdf", reject_regex="^$", sleeps=[])
+    run("bad PDF: exit 4, no retry", 4, [URL], False, mime="application/pdf", reject_regex=".", sleeps=[])
+    run("checker sees the PDF fragment", 4, [URL + "#page=42"], False,
+        args=(URL + "#page=42",), mime="application/pdf", reject_regex="#page=42$", sleeps=[])
 
     # Previews: opened for a fresh HTML snapshot only, and the browser's output is not ours.
     run("preview", 0, [URL + "#one"], True, args=(URL + "#one",), browser=[f"./{expected_path}#one {URL}#one"])
