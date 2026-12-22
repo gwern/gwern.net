@@ -1,0 +1,106 @@
+# Expectations of the live site, checked after every sync by `site_live.py` (which see).
+# Tab-separated: `redirect  URL  FINAL-URL` (where URL must end up after following redirects)
+# or `mime  URL  CONTENT-TYPE` (the exact Content-Type header). `#` starts a comment line.
+
+redirect	https://gwern.net/DNM-archives	https://gwern.net/dnm-archive
+redirect	https://gwern.net/doc/dnb/1978-zimmer.pdf	https://gwern.net/doc/psychology/music/distraction/1978-zimmer.pdf
+redirect	https://gwern.net/AB%20testing	https://gwern.net/ab-test
+redirect	https://gwern.net/Archiving%20URLs.html	https://gwern.net/archiving
+redirect	https://gwern.net/Book-reviews	https://gwern.net/review/book
+redirect	https://gwern.net/doc/ai/2019-10-21-gwern-gpt2-folkrnn-samples.ogg	https://gwern.net/doc/ai/music/2019-10-21-gwern-gpt2-folkrnn-samples.mp3
+redirect	https://gwern.net/doc/sr/2013-06-07-premiumdutch-profile.htm	https://gwern.net/doc/darknet-market/silk-road/1/2013-06-07-premiumdutch-profile.html
+redirect	https://gwern.net/doc/elections/2012-gwern-notes.txt	https://gwern.net/doc/statistics/prediction/election/2012-gwern-notes.md.txt
+redirect	https://gwern.net/doc/statistics/peerreview/1976-rosenthal-experimenterexpectancyeffects-ch3.pdf	https://gwern.net/doc/statistics/peer-review/1976-rosenthal-experimenterexpectancyeffects-ch3.pdf
+redirect	https://gwern.net/doc/longnow/form990-longnowfoundation-2001-12.pdf	https://gwern.net/doc/long-now/form990-longnowfoundation-2001-12.pdf
+redirect	https://gwern.net/doc/eva/2011-house	https://gwern.net/doc/anime/eva/2011-house
+redirect	https://gwern.net/doc/cs/1955-nash	https://gwern.net/doc/cs/cryptography/nash/1955-nash
+# check www.gwern.net → gwern.net redirect
+redirect	https://gwern.net/doc/cs/cryptography/nash/1955-nash	https://gwern.net/doc/cs/cryptography/nash/1955-nash
+redirect	https://gwern.net/dropcap.page	https://gwern.net/dropcap.md
+mime	https://gwern.net/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs.epub	application/epub+zip
+mime	https://gwern.net/static/font/dropcap/kanzlei/Kanzlei-Initialen-M.ttf	application/font-sfnt
+mime	https://gwern.net/doc/statistics/order/beanmachine-multistage/script.js	application/javascript
+mime	https://gwern.net/static/js/rewrite.js	application/javascript
+mime	https://gwern.net/static/js/sidenotes.js	application/javascript
+mime	https://gwern.net/doc/touhou/2013-c84-downloads.json	application/json
+mime	https://gwern.net/doc/iq/2014-tenijenhuis-supplement.doc	application/msword
+mime	https://gwern.net/doc/zeo/firmware-v2.6.3R-zeo.img	application/octet-stream
+mime	https://gwern.net/doc/cs/hardware/2010-bates.pdf	application/pdf
+mime	https://gwern.net/doc/history/1694-gregory.pdf	application/pdf
+mime	https://gwern.net/doc/statistics/decision/1994-benter.pdf	application/pdf
+mime	https://gwern.net/doc/dual-n-back/2012-05-30-kundu-dnbrapm.xls	application/vnd.ms-excel
+mime	https://gwern.net/doc/genetics/heritable/1980-osborne-twinsblackandwhite-appendix.ods	application/vnd.oasis.opendocument.spreadsheet
+mime	https://gwern.net/doc/cs/hardware/2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix.xlsx	application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+mime	https://gwern.net/doc/genetics/heritable/2015-mosing-supplement.docx	application/vnd.openxmlformats-officedocument.wordprocessingml.document
+mime	https://gwern.net/doc/anime/eva/2001-pulpmag-hernandez-2.html.maff	application/x-maff
+mime	https://gwern.net/doc/rotten.com/library/bio/entertainers/comic/patton-oswalt/patton.swf	application/x-shockwave-flash
+mime	https://gwern.net/doc/dual-n-back/2011-zhong.tar	application/x-tar
+mime	https://gwern.net/doc/personal/2013-09-25-gwern-googlealertsemails.tar.xz	application/x-xz
+mime	https://gwern.net/doc/statistics/bayes/2014-tenan-supplement.zip	application/zip
+mime	https://gwern.net/doc/history/1969-schirra-apollo11flighttothemoon.mp3	audio/mpeg
+mime	https://gwern.net/doc/rotten.com/library/bio/crime/serial-killers/elmer-wayne-henley/areyouguilty.mp3	audio/mpeg
+mime	https://gwern.net/doc/gwern.net-gitstats/arrow-none.gif	image/gif
+mime	https://gwern.net/doc/rotten.com/library/religion/creationism/creationism6.gif	image/gif
+mime	https://gwern.net/doc/personal/2011-gwern-yourmorals.org/schwartz_process.php_files/schwartz_graph.jpg	image/jpeg
+mime	https://gwern.net/doc/rotten.com/library/bio/pornographers/al-goldstein/goldstein-fuck-you.jpg	image/jpeg
+mime	https://gwern.net/doc/rotten.com/library/religion/heresy/circumcellions/circumcellions-augustine.jpg	image/jpeg
+mime	https://gwern.net/doc/statistics/order/beanmachine-multistage/beanmachine-demo.png	image/png
+mime	https://gwern.net/static/img/logo/logo.png	image/png
+mime	https://gwern.net/doc/psychology/spaced-repetition/gwern-forgetting-curves.svg	image/svg+xml
+mime	https://gwern.net/static/img/logo/logo-smooth.svg	image/svg+xml
+mime	https://gwern.net/static/img/icon/alcor.svg	image/svg+xml
+mime	https://gwern.net/doc/genetics/selection/www.mountimprobable.com/assets/images/verm_darkeryellow.svg	image/svg+xml
+mime	https://gwern.net/static/img/triple-question-mark.svg	image/svg+xml
+mime	https://gwern.net/static/img/icon/arrow-up.svg	image/svg+xml
+mime	https://gwern.net/static/img/favicon.ico	image/x-icon
+mime	https://gwern.net/doc/rotten.com/library/bio/hackers/robert-morris/morris.bmp	image/x-ms-bmp
+mime	https://gwern.net/doc/personal/businesscard-front-draft.xcf	image/x-xcf
+mime	https://gwern.net/doc/cs/linkrot/2009-08-20-b3ta-fujitsuhtml.mht	message/rfc822
+mime	https://gwern.net/doc/gwern.net-gitstats/gitstats.css	text/css; charset=utf-8
+mime	https://gwern.net/doc/statistics/order/beanmachine-multistage/offsets.css	text/css; charset=utf-8
+mime	https://gwern.net/doc/statistics/order/beanmachine-multistage/style.css	text/css; charset=utf-8
+mime	https://gwern.net/static/css/default.css	text/css; charset=utf-8
+mime	https://gwern.net/static/css/fonts.css	text/css; charset=utf-8
+mime	https://gwern.net/static/css/initial.css	text/css; charset=utf-8
+mime	https://gwern.net/static/css/links.css	text/css; charset=utf-8
+mime	https://gwern.net/static/css/colors.css	text/css; charset=utf-8
+mime	https://gwern.net/doc/statistics/2013-google-index.csv	text/csv; charset=utf-8
+mime	https://gwern.net/atom.xml	text/html
+mime	https://gwern.net/doc/cs/security/2012-terencetao-anonymity.html	text/html; charset=utf-8
+mime	https://gwern.net/doc/darknet-market/silk-road/1/2013-06-07-premiumdutch-profile.html	text/html; charset=utf-8
+mime	https://gwern.net/	text/html; charset=utf-8
+mime	https://gwern.net/doc/ai/nn/transformer/attention/abstract	text/html; charset=utf-8
+mime	https://gwern.net/note/faster	text/html; charset=utf-8
+mime	https://gwern.net/nootropic/magnesium	text/html; charset=utf-8
+mime	https://gwern.net/zeo/co2	text/html; charset=utf-8
+mime	https://gwern.net/review/book	text/html; charset=utf-8
+mime	https://gwern.net/review/anime	text/html; charset=utf-8
+mime	https://gwern.net/review/movie	text/html; charset=utf-8
+mime	https://gwern.net/doc/existential-risk/1985-hofstadter	text/html; charset=utf-8
+mime	https://gwern.net/review/bakewell	text/html; charset=utf-8
+mime	https://gwern.net/backfire-effect	text/html; charset=utf-8
+mime	https://gwern.net/console-insurance	text/html; charset=utf-8
+mime	https://gwern.net/sitemap.xml	text/xml
+mime	https://gwern.net/2014-spirulina.md	text/markdown; charset=utf-8
+mime	https://gwern.net/dnm-archive.md	text/markdown; charset=utf-8
+mime	https://gwern.net/gpt-3.md	text/markdown; charset=utf-8
+mime	https://gwern.net/catitecture.md	text/markdown; charset=utf-8
+mime	https://gwern.net/doc/personal/2009-sleep.txt	text/plain; charset=utf-8
+mime	https://gwern.net/static/nginx/redirect/move.conf	text/plain; charset=utf-8
+mime	https://gwern.net/doc/dual-n-back/2012-zhong.ebt	text/x-adobe-acrobat-drm
+mime	https://gwern.net/static/build/app/hakyll.hs	text/x-haskell; charset=utf-8
+mime	https://gwern.net/doc/personal/rss-subscriptions.opml	text/x-opml; charset=utf-8
+mime	https://gwern.net/doc/ai/music/2019-12-22-gpt2-preferencelearning-gwern-abcmusic.patch	text/x-patch; charset=utf-8
+mime	https://gwern.net/doc/darknet-market/2013-05-05-moore-bitcoinexchangesurvivalanalysis.R	text/x-r; charset=utf-8
+mime	https://gwern.net/static/build/sync.sh	text/plain; charset=utf-8
+mime	https://gwern.net/metadata/full.gtx	text/x-gtx; charset=utf-8
+mime	https://gwern.net/metadata/me.gtx	text/x-gtx; charset=utf-8
+mime	https://gwern.net/doc/genetics/selection/artificial/2019-coop-illinoislongtermselectionexperiment-responsetoselection-animation.mp4	video/mp4
+mime	https://gwern.net/doc/statistics/2017-03-26-gwern-murray-humanaccomplishment-region-proportions-bootstrap.webm	video/webm
+mime	https://gwern.net/doc/cs/security/lobel-frogandtoadtogether-thebox-crop.jpg	image/jpeg
+mime	https://gwern.net/doc/technology/google/gwern-googlesearch-tools-daterange.png	image/png
+mime	https://gwern.net/doc/technology/google/gwern-15-predicted-survivorship-curves.png	image/png
+mime	https://gwern.net/static/js/patterns/en-us.wasm	application/wasm
+# special-case rewrite, handling double-slashed prefixes:
+mime	https://gwern.net//doc/sociology/2022-yuan.pdf	application/pdf
+mime	https://gwern.net//index	text/html; charset=utf-8

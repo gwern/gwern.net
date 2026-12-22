@@ -18,6 +18,23 @@
 # ghostscript, pngquant, jbig2), docker (with a SingleFile image tagged `singlefile`: see `linkArchive.py`)…
 # optional: aspell (pre-commit spellcheck), evince (PDF viewing), par2 (`deconstruct_singlefile.php --add-fec-data`)
 
+# TODO (proposal): move the lint checks out of this file into Python (`build/lint_site.py`).
+# Why: ~175 checks below are `λ(){ PIPELINE; }; wrap λ "MESSAGE" [&]`, where any output is a finding & none is a pass. So a
+# check whose tool crashed, whose pattern is malformed, or whose file list came up empty looks exactly like one which
+# passed; no check can be run alone, & none has ever been shown to fire on a known-bad input.
+# 1. Runner: a registry of checks, each an ID, the message, a named file set (pages, annotations, GTX, built HTML,
+#    PDFs, images…), & either pattern lists (include/exclude, still matched by ugrep via an argv list, so no pattern
+#    changes meaning in the move) or a Python function for the ones that are not a grep. 3 outcomes, not 2: pass,
+#    findings, or *error* (tool exit ≥2, empty file set, timeout), which is always reported. A worker pool replaces
+#    `&`/`wait`; `everyNDays` becomes a field. `lint_site.py --list`, `lint_site.py ID…`, `--stage pre-upload|post-upload`.
+# 2. Here: 1 `wrap`-format line per stage; this file keeps the build, upload, & stage bookkeeping (~700 lines).
+# 3. Migrate a section per commit, smallest first: PDF (4 checks), HTML (8), image (12), file (15), site
+#    functionality (13), then the ~110 pre-upload source/metadata lints in batches of ~25. Per batch: old & new must
+#    give identical findings on the same tree, & every check gets a 1-line fixture which must trigger it.
+# 4. Not part of this: the in-place repairs (`reencode_misnamed_image`, PDF decryption; port separately, as
+#    `compress.py` was), checks implemented in Haskell (the runner just calls them), & `cleanClasses`.
+# Done when no `wrap λ` is left here. (The live-site checks have already moved: `site_live.py`.)
+
 cd ~/wiki/ || exit 1
 # shellcheck source=bash.sh
 . ./static/build/bash.sh # import a bunch of Bash utilities for output formatting, checks, file IO etc: red/bold, wrap, gf/gfc/gfv/ge/gec/gev, png2JPGQualityCheck, gwmv...
@@ -1630,161 +1647,13 @@ cleanClasses () {
 
     # Testing post-sync:
     bold "Checking MIME types, redirects, content…"
-    c () { curl --max-filesize 200000000 --compressed --silent --output /dev/null --head "$@"; }
-    λ(){ cr () { [[ "$2" != $(c --location --write-out '%{url_effective}' "$1") ]] && echo "$1" "$2"; }
-         cr 'https://gwern.net/DNM-archives' 'https://gwern.net/dnm-archive'
-         cr 'https://gwern.net/doc/dnb/1978-zimmer.pdf' 'https://gwern.net/doc/psychology/music/distraction/1978-zimmer.pdf'
-         cr 'https://gwern.net/AB%20testing' 'https://gwern.net/ab-test'
-         cr 'https://gwern.net/Archiving%20URLs.html' 'https://gwern.net/archiving'
-         cr 'https://gwern.net/Book-reviews' 'https://gwern.net/review/book'
-         cr 'https://gwern.net/doc/ai/2019-10-21-gwern-gpt2-folkrnn-samples.ogg' 'https://gwern.net/doc/ai/music/2019-10-21-gwern-gpt2-folkrnn-samples.mp3';
-         cr 'https://gwern.net/doc/sr/2013-06-07-premiumdutch-profile.htm' 'https://gwern.net/doc/darknet-market/silk-road/1/2013-06-07-premiumdutch-profile.html'
-         cr 'https://gwern.net/doc/elections/2012-gwern-notes.txt' 'https://gwern.net/doc/statistics/prediction/election/2012-gwern-notes.md.txt'
-         cr 'https://gwern.net/doc/statistics/peerreview/1976-rosenthal-experimenterexpectancyeffects-ch3.pdf' 'https://gwern.net/doc/statistics/peer-review/1976-rosenthal-experimenterexpectancyeffects-ch3.pdf'
-         cr 'https://gwern.net/doc/longnow/form990-longnowfoundation-2001-12.pdf' 'https://gwern.net/doc/long-now/form990-longnowfoundation-2001-12.pdf'
-         cr 'https://gwern.net/doc/eva/2011-house' 'https://gwern.net/doc/anime/eva/2011-house'
-         cr 'https://gwern.net/doc/cs/1955-nash' 'https://gwern.net/doc/cs/cryptography/nash/1955-nash'
-         cr 'https://gwern.net/doc/cs/cryptography/nash/1955-nash' 'https://gwern.net/doc/cs/cryptography/nash/1955-nash' # check www.gwern.net → gwern.net redirect
-         cr 'https://gwern.net/dropcap.page' 'https://gwern.net/dropcap.md'
-
-       }
-    wrap λ "Check that some redirects go where they should"
-    λ() { cm () { [[ "$1" != $(c --write-out '%{content_type}' "$2") ]] && echo "$1" "$2"; }
-          ### check key pages:
-          ## check every possible extension:
-          ## check some arbitrary ones:
-          cm "application/epub+zip" 'https://gwern.net/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs.epub'
-          cm "application/font-sfnt" 'https://gwern.net/static/font/dropcap/kanzlei/Kanzlei-Initialen-M.ttf'
-          cm "application/javascript" 'https://gwern.net/doc/statistics/order/beanmachine-multistage/script.js'
-          cm "application/javascript" 'https://gwern.net/static/js/rewrite.js'
-          cm "application/javascript" 'https://gwern.net/static/js/sidenotes.js'
-          cm "application/json" 'https://gwern.net/doc/touhou/2013-c84-downloads.json'
-          cm "application/msword" 'https://gwern.net/doc/iq/2014-tenijenhuis-supplement.doc'
-          cm "application/octet-stream" 'https://gwern.net/doc/zeo/firmware-v2.6.3R-zeo.img'
-          cm "application/pdf" 'https://gwern.net/doc/cs/hardware/2010-bates.pdf'
-          cm "application/pdf" 'https://gwern.net/doc/history/1694-gregory.pdf'
-          cm "application/pdf" 'https://gwern.net/doc/statistics/decision/1994-benter.pdf'
-          cm "application/vnd.ms-excel" 'https://gwern.net/doc/dual-n-back/2012-05-30-kundu-dnbrapm.xls'
-          cm "application/vnd.oasis.opendocument.spreadsheet" 'https://gwern.net/doc/genetics/heritable/1980-osborne-twinsblackandwhite-appendix.ods'
-          cm "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" 'https://gwern.net/doc/cs/hardware/2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix.xlsx'
-          cm "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 'https://gwern.net/doc/genetics/heritable/2015-mosing-supplement.docx'
-          cm "application/x-maff" 'https://gwern.net/doc/anime/eva/2001-pulpmag-hernandez-2.html.maff'
-          cm "application/x-shockwave-flash" 'https://gwern.net/doc/rotten.com/library/bio/entertainers/comic/patton-oswalt/patton.swf'
-          cm "application/x-tar" 'https://gwern.net/doc/dual-n-back/2011-zhong.tar'
-          cm "application/x-xz" 'https://gwern.net/doc/personal/2013-09-25-gwern-googlealertsemails.tar.xz'
-          cm "application/zip" 'https://gwern.net/doc/statistics/bayes/2014-tenan-supplement.zip'
-          cm "audio/mpeg" 'https://gwern.net/doc/history/1969-schirra-apollo11flighttothemoon.mp3'
-          cm "audio/mpeg" 'https://gwern.net/doc/rotten.com/library/bio/crime/serial-killers/elmer-wayne-henley/areyouguilty.mp3'
-          cm "image/gif" 'https://gwern.net/doc/gwern.net-gitstats/arrow-none.gif'
-          cm "image/gif" 'https://gwern.net/doc/rotten.com/library/religion/creationism/creationism6.gif'
-          cm "image/jpeg" 'https://gwern.net/doc/personal/2011-gwern-yourmorals.org/schwartz_process.php_files/schwartz_graph.jpg'
-          cm "image/jpeg" 'https://gwern.net/doc/rotten.com/library/bio/pornographers/al-goldstein/goldstein-fuck-you.jpg'
-          cm "image/jpeg" 'https://gwern.net/doc/rotten.com/library/religion/heresy/circumcellions/circumcellions-augustine.jpg'
-          cm "image/png" 'https://gwern.net/doc/statistics/order/beanmachine-multistage/beanmachine-demo.png'
-          cm "image/png" 'https://gwern.net/static/img/logo/logo.png'
-          cm "image/svg+xml" 'https://gwern.net/doc/psychology/spaced-repetition/gwern-forgetting-curves.svg'
-          cm "image/svg+xml" 'https://gwern.net/static/img/logo/logo-smooth.svg'
-          cm "image/svg+xml" 'https://gwern.net/static/img/icon/alcor.svg'
-          cm "image/svg+xml" 'https://gwern.net/doc/genetics/selection/www.mountimprobable.com/assets/images/verm_darkeryellow.svg'
-          cm "image/svg+xml" 'https://gwern.net/static/img/triple-question-mark.svg'
-          cm "image/svg+xml" 'https://gwern.net/static/img/icon/arrow-up.svg'
-          cm "image/x-icon" 'https://gwern.net/static/img/favicon.ico'
-          cm "image/x-ms-bmp" 'https://gwern.net/doc/rotten.com/library/bio/hackers/robert-morris/morris.bmp'
-          cm "image/x-xcf" 'https://gwern.net/doc/personal/businesscard-front-draft.xcf'
-          cm "message/rfc822" 'https://gwern.net/doc/cs/linkrot/2009-08-20-b3ta-fujitsuhtml.mht'
-          cm "text/css; charset=utf-8" 'https://gwern.net/doc/gwern.net-gitstats/gitstats.css'
-          cm "text/css; charset=utf-8" 'https://gwern.net/doc/statistics/order/beanmachine-multistage/offsets.css'
-          cm "text/css; charset=utf-8" 'https://gwern.net/doc/statistics/order/beanmachine-multistage/style.css'
-          cm "text/css; charset=utf-8" 'https://gwern.net/static/css/default.css'
-          cm "text/css; charset=utf-8" 'https://gwern.net/static/css/fonts.css'
-          cm "text/css; charset=utf-8" 'https://gwern.net/static/css/initial.css'
-          cm "text/css; charset=utf-8" 'https://gwern.net/static/css/links.css'
-          cm "text/css; charset=utf-8" 'https://gwern.net/static/css/colors.css'
-          cm "text/csv; charset=utf-8" 'https://gwern.net/doc/statistics/2013-google-index.csv'
-          cm "text/html" 'https://gwern.net/atom.xml'
-          cm "text/html; charset=utf-8" 'https://gwern.net/doc/cs/security/2012-terencetao-anonymity.html'
-          cm "text/html; charset=utf-8" 'https://gwern.net/doc/darknet-market/silk-road/1/2013-06-07-premiumdutch-profile.html'
-          cm "text/html; charset=utf-8" 'https://gwern.net/'
-          cm "text/html; charset=utf-8" 'https://gwern.net/doc/ai/nn/transformer/attention/abstract'
-          cm "text/html; charset=utf-8" 'https://gwern.net/note/faster'
-          cm "text/html; charset=utf-8" 'https://gwern.net/nootropic/magnesium'
-          cm "text/html; charset=utf-8" 'https://gwern.net/zeo/co2'
-          cm "text/html; charset=utf-8" 'https://gwern.net/review/book'
-          cm "text/html; charset=utf-8" 'https://gwern.net/review/anime'
-          cm "text/html; charset=utf-8" 'https://gwern.net/review/movie'
-          cm "text/html; charset=utf-8" 'https://gwern.net/doc/existential-risk/1985-hofstadter'
-          cm "text/html; charset=utf-8" 'https://gwern.net/review/bakewell'
-          cm "text/html; charset=utf-8" 'https://gwern.net/backfire-effect'
-          cm "text/html; charset=utf-8" 'https://gwern.net/console-insurance'
-          cm "text/xml" 'https://gwern.net/sitemap.xml'
-          cm "text/markdown; charset=utf-8" 'https://gwern.net/2014-spirulina.md'
-          cm "text/markdown; charset=utf-8" 'https://gwern.net/dnm-archive.md'
-          cm "text/markdown; charset=utf-8" 'https://gwern.net/gpt-3.md'
-          cm "text/markdown; charset=utf-8" 'https://gwern.net/catitecture.md'
-          cm "text/plain; charset=utf-8" 'https://gwern.net/doc/personal/2009-sleep.txt'
-          cm "text/plain; charset=utf-8" 'https://gwern.net/static/nginx/redirect/move.conf'
-          cm "text/x-adobe-acrobat-drm" 'https://gwern.net/doc/dual-n-back/2012-zhong.ebt'
-          cm "text/x-haskell; charset=utf-8" 'https://gwern.net/static/build/app/hakyll.hs'
-          cm "text/x-opml; charset=utf-8" 'https://gwern.net/doc/personal/rss-subscriptions.opml'
-          cm "text/x-patch; charset=utf-8" 'https://gwern.net/doc/ai/music/2019-12-22-gpt2-preferencelearning-gwern-abcmusic.patch'
-          cm "text/x-r; charset=utf-8" 'https://gwern.net/doc/darknet-market/2013-05-05-moore-bitcoinexchangesurvivalanalysis.R'
-          cm "text/plain; charset=utf-8" 'https://gwern.net/static/build/sync.sh'
-          cm "text/x-gtx; charset=utf-8" 'https://gwern.net/metadata/full.gtx'
-          cm "text/x-gtx; charset=utf-8" 'https://gwern.net/metadata/me.gtx'
-          cm "video/mp4"  'https://gwern.net/doc/genetics/selection/artificial/2019-coop-illinoislongtermselectionexperiment-responsetoselection-animation.mp4'
-          cm "video/webm" 'https://gwern.net/doc/statistics/2003-gwern-murray-humanaccomplishment-region-proportions-bootstrap.webm'
-          cm "image/jpeg" 'https://gwern.net/doc/cs/security/lobel-frogandtoadtogether-thebox-crop.jpg'
-          cm "image/png"  'https://gwern.net/doc/technology/google/gwern-googlesearch-tools-daterange.png'
-          cm "image/png"  'https://gwern.net/doc/technology/google/gwern-15-predicted-survivorship-curves.png'
-          cm "application/wasm"  'https://gwern.net/static/js/patterns/en-us.wasm'
-          # special-case rewrite, handling double-slashed prefixes:
-          cm "application/pdf" 'https://gwern.net//doc/sociology/2022-yuan.pdf'
-          cm "text/html; charset=utf-8" 'https://gwern.net//index'
-        }
-    wrap λ "The live MIME types are incorrect" &
-
-    ## known-content check:
-    elinks -dump 'https://gwern.net/index'   | gf --quiet -e 'This is the website of' || red "/index content-check failed"
-    elinks -dump 'https://gwern.net/zeo/zeo' | gf --quiet -e 'lithium orotate'        || red "/zeo/zeo content-check failed"
-
-    ## check that tag-directories have the right thumbnails (ie. *not* the fallback thumbnail):
-    λ(){ curl --silent 'https://gwern.net/doc/sociology/index' 'https://gwern.net/doc/psychology/index' 'https://gwern.net/doc/economics/index' | \
-             gf 'https://gwern.net/static/img/logo/logo-whitebg-large-border.png'; }
-    wrap λ "Tag-directories missing their automatically-extracted-from-annotation thumbnails & instead having the site-wide default thumbnail?"
-
-    λ() { OUTPUT=$(./static/nginx/memoriam.py) # NOTE: time is set to 'America/New_York' in the script
-          if [[ -n $OUTPUT ]]; then
-              HEADER=$(curl --head --silent -- 'https://gwern.net/index' | gf --ignore-case 'X-Clacks-Overhead')
-              if [[ -z "$HEADER" ]]; then
-                  echo "$OUTPUT"
-              fi
-          fi; }
-    wrap λ "X-Clacks-Overhead HTTP header check failed."
-
+    ## The expected redirects & MIME types are rows of `site_live.tsv`; each finding is prefixed by its check (see `site_live.py`).
+    λ(){ python3 ./static/build/site_live.py; }
+    wrap λ "Live site is wrong: redirects, MIME types, known content, tag thumbnails, X-Clacks-Overhead/robots headers, or Range requests"
     wait;
-    ## check that the robots-headers are being set appropriately:
-    curl --silent --head "https://gwern.net/doc/www/www.usagi.org/4b4194c682efeeab1f37fd9956dff3fc3807e3c8.html"  "https://gwern.net/doc/www/www.usagi.org/df4966e6908602944e3f0f22e9a818ffbfe09086.html" | ge --quiet "^x-robots-tag: " || red "/doc/www/ paths missing robots tag! ✗" # these mirrors are chosen to trigger SSI errors, if SSI processing is incorrectly happening on /doc/www/ files
-    curl --silent --head "https://gwern.net/doc/index" | ge --quiet "^x-robots-tag: " && red "/doc/index has robots tag! ✗"
 
-    ## check that Range requests are working on Gwtar files like </doc/philosophy/religion/2010-02-brianmoriarty-thesecretofpsalm46.gwtar.html>:
-    GWTAR_RANGE=$(curl --silent --head --header "Range: bytes=0-99" 'https://gwern.net/doc/philosophy/religion/1999-03-17-brianmoriarty-whoburiedpaul.gwtar.html')
-    echo "$GWTAR_RANGE" | ge --quiet "^HTTP/[0-9.]* 206" || red "gwtar Range request not returning 206! ✗"
-    echo "$GWTAR_RANGE" | ge --quiet "^content-range:"   || red "gwtar Range request missing Content-Range! ✗"
-
-    ## check that all tag shortcuts are working, and create missing ones:
-    ( find ./doc/ -type f -name "index.md" | sort | while IFS= read -r file; do
-        dir=$(basename "$(dirname "$file")")
-        fullpath=${file#./}
-        fullpath=${fullpath%.md}
-        url="https://gwern.net/$dir"
-        if timeout 30s curl --silent --output /dev/null --write "%{http_code}" "$url" | \
-                gf --quiet "404"; then
-            # `$dir` goes into an nginx regex, so escape its metacharacters (eg. the '.' of a tag like 'gpt/4.5');
-            # & this runs on every sync until the new rule is deployed, so do not append a rule already there.
-            rule="\"~^/$(printf '%s' "$dir" | sed -e 's/[][\\.*^$+?(){}|]/\\&/g')\$\" \"/$fullpath\";"
-            gf --quiet --line-regexp -e "$rule" ./static/nginx/redirect/move.conf || echo "$rule" >> ./static/nginx/redirect/move.conf
-        fi
-    done; ) &
+    ## check that all tag shortcuts are working, and create missing ones (appended to move.conf):
+    python3 ./static/build/site_live.py tags &
 
     ## did any of the key pages mysteriously vanish from the live version?
     linkchecker --ignore-url='https://www.googletagmanager.com' --ignore-url="https://docs.google.com/forms/d/e/1FAIpQLSd7uqL7B_l1HFIfXc8D_nZyumaOv58msK7jhl4XzQjWODWKdA/viewform" --threads=5 --check-extern --recursion-level=1 'https://gwern.net/index' &
@@ -2230,14 +2099,8 @@ cleanClasses () {
     if [ "$(date +"%d")" == "1" ]; then
 
         bold "Checking all MIME types…"
-        c () { curl --max-filesize 200000000 --compressed --silent --output /dev/null --head "$@"; }
-        for PAGE in "${PAGE_FILES[@]}"; do
-            MIME=$(c --max-redirs 0 --write-out '%{content_type}' "https://gwern.net/$PAGE")
-            if [ "$MIME" != "text/html; charset=utf-8" ]; then red "$PAGE : $MIME"; fi
-
-            SIZE=$(curl --max-filesize 200000000 --max-redirs 0 --compressed --silent "https://gwern.net/$PAGE" | wc --bytes)
-            if [ "$SIZE" -lt 7500 ]; then red "$PAGE : $SIZE : $MIME"; fi
-        done
+        λ(){ printf '%s\n' "${PAGE_FILES[@]}" | python3 ./static/build/site_live.py pages; }
+        wrap λ "Live pages which are not HTML, are redirects, or are suspiciously small (<7.5kb)"
 
         # check for any pages that could use multi-columns now:
         λ(){ (find . -name "*.md"; find ./metadata/annotation/ -maxdepth 1 -name "*.html") | \
@@ -2252,18 +2115,9 @@ cleanClasses () {
     # once a year, check all on-site local links to make sure they point to the true current URL; this avoids excess redirects and various possible bugs (such as an annotation not being applied because it's defined for the true current URL but not the various old ones, or going through HTTP nginx redirects first)
     if [ "$(date +"%j")" == "002" ]; then
         bold "Checking all URLs for redirects…"
-        for URL in $(find . -type f -name "*.md" | parallel --jobs "$N" --max-args=500 linkExtractor | \
-                         ge -e '^/' | cut --delimiter=' ' --field=1 | sort --unique); do
-            echo "$URL"
-            MIME=$(curl --max-filesize 200000000 --silent --max-redirs 0 --output /dev/null --write '%{content_type}' "https://gwern.net$URL");
-            if [[ "$MIME" == "" ]]; then red "redirect! $URL (MIME: $MIME)"; fi;
-        done
-
-        for URL in $(find . -type f -name "*.md" | parallel --jobs "$N" --max-args=500 linkExtractor | \
-                         ge -e '^https://gwern.net' | sort --unique); do
-            MIME=$(curl --max-filesize 200000000 --silent --max-redirs 0 --output /dev/null --write '%{content_type}' "$URL");
-            if [[ "$MIME" == "" ]]; then red "redirect! $URL"; fi;
-        done
+        λ(){ find . -type f -name "*.md" | parallel --jobs "$N" --max-args=500 linkExtractor | ge -e '^/' -e '^https://gwern\.net' | \
+                 cut --delimiter=' ' --field=1 | sort --unique | python3 ./static/build/site_live.py links; }
+        wrap λ "Local links which are redirects (update them with gwsed)"
     fi
   fi
 
