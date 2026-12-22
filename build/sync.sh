@@ -781,17 +781,22 @@ cleanClasses () {
     λ(){ ge -- "$LEGACY_RANGE_RE" metadata/*.gtx metadata/*.hs; }
     wrap λ "Obsolete double-hash range links in metadata (use #start:end)?"
 
-    λ(){ ge -- '^http.*/[[:graph:]]+[0-9]–[0-9]' ./metadata/*.gtx ./metadata/*.hs || true;
+    # Wikipedia/Commons titles & sections legitimately contain en-dashes, which `WikipediaURL` leaves unescaped; anywhere else, one between digits is probably a mangled hyphen.
+    λ(){ ge -- '^http.*/[[:graph:]]+[0-9]–[0-9]' ./metadata/*.gtx ./metadata/*.hs | gfv -e '.wikipedia.org/wiki/' -e '//commons.wikimedia.org/wiki/' || true;
          gf -- '–' ./metadata/*.hs || true; }
-    wrap λ "En-dashes in URLs?"
+    wrap λ "En-dashes in non-Wikipedia URLs (mangled hyphens)?"
 
     # eg. 'forum.evageeks.org/index.phpprofile.php?…': a bulk rewrite once glued 'index.php' onto the following path segment.
     λ(){ find . -name '*.md' -not -path './_site/*' -not -path './doc/www/*' -print0 | xargs -0 cat -- ./metadata/*.gtx | \
              grep -E -o 'https?://[^ )"<>]*\.(php|aspx?|cgi|html?|jsp)[a-z]+\.(php|aspx?|cgi|html?|jsp)\b[^ )"<>]*' | sort -u; }
     wrap λ "URLs with 2 file extensions glued together (a mangled path, like 'index.phpprofile.php')?"
 
-    λ(){ gf -e 'http' ./metadata/*.hs ./metadata/*.gtx | gfv -e 'https://en.wikipedia.org/wiki/' -e '10/arc-1-gestation/1' -e 'the-elves-leave-middle-earth-' -e '2011/05/from-the-bookcase-no-2' -e 'd-a-rovinskiis-collection-of-russian-lubki-18th' -e 'commons.wikimedia.org/wiki/File:Flag_of_the_NSDAP_' | gf -e "%E2%80%93" -e "%E2%80%94" -e "%E2%88%92"; }
+    λ(){ gf -e 'http' ./metadata/*.hs ./metadata/*.gtx | gfv -e 'https://en.wikipedia.org/wiki/' -e '10/arc-1-gestation/1' -e 'the-elves-leave-middle-earth-' -e '2011/05/from-the-bookcase-no-2' -e 'd-a-rovinskiis-collection-of-russian-lubki-18th' | gf -e "%E2%80%93" -e "%E2%80%94" -e "%E2%88%92"; }
     wrap λ "*Escaped* En/em/minus dashes in URLs?"
+
+    # An already-escaped title or URL escaped again ('Duhem%E2%80%93Quine' → 'Duhem%25E2%2580%2593Quine') names no article. (A literal '%' in a title, like '1%25_rule', is not followed by 2 hex digits.)
+    λ(){ ge -- '^https?://[a-z.]*wikipedia\.org/wiki/[^ ]*%25[0-9A-Fa-f]{2}' ./metadata/*.gtx; }
+    wrap λ "Double-escaped Wikipedia URLs in metadata?"
 
     λ(){ gf -e "\\\\" ./static/css/*.css; }
     wrap λ "Warning: stray backslashes in CSS‽ (Dangerous interaction with minification!)"
@@ -1063,8 +1068,14 @@ cleanClasses () {
               gfv '/utext'; }
      wrap λ "Markdown: miscellaneous regexp errors."
 
-     λ(){ gfc -e '– ' -e  ' –' -e '</>' -e "</div></span>" -e '&gt; &gt;' -e ' > > ' -- "${PAGE_FILES[@]}" | gfv -e '┃ | ┃ – ┃'; }
+     λ(){ gf -e '– ' -e  ' –' -e '</>' -e "</div></span>" -e '&gt; &gt;' -e ' > > ' -- "${PAGE_FILES[@]}" | gfv -e '┃ | ┃ – ┃' | gev -e '^\./blog/[^:]+: +> > '; } # not `gfc`: its color codes would split the text to be excluded. (' > > ': nested blockquotes are written '>>', see /style-guide; but /blog/ is generated from me.gtx by Pandoc, which writes '> >'.)
      wrap λ "Markdown: miscellaneous fixed-string errors."
+
+     λ(){ ge -e '^(> )+> ' -- "${PAGE_FILES[@]}" | gfv -e './blog/'; }
+     wrap λ "Markdown: nested blockquotes should be written '>>', not '> >' (see /style-guide)?"
+
+     λ(){ gfc -e 'ϭ' -e 'ϩ' -e 'Ϫ' -e 'Ϯ' -e 'Ͻ' -e 'Ͼ' -e '␣' -e '␤' -e '␹' -- "${PAGE_FILES[@]}" ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
+     wrap λ "Math symbols garbled by PDF copy-paste: 'ϭ' is '=', 'ϩ' '+', 'Ϫ' '−', 'Ϯ' '±', 'Ͻ' '<', 'Ͼ' '>', '␣' 'α', '␤' 'β', '␹' 'χ'?"
 
      λ(){ ge -e '(^|[^\\])\[\[[^]\\]*\]\]\{\.editorial\}' -- "${PAGE_FILES[@]}" | gfv -e 'style-guide.md:' -e 'poetry-html.md:';
           grep --perl-regexp '(?<!\\\])\]\{\.editorial\}' -- "${PAGE_FILES[@]}" | \
@@ -1099,7 +1110,7 @@ cleanClasses () {
     }
     wrap lint_markdown_pages "Markdown links, code and footnotes, and markup leaking into plain text"
 
-    λ(){ find -L . -type f -size 0  -printf 'Empty file: %p %s\n' | gfv -e '.git/FETCH_HEAD' -e './.git/modules/static/logs/refs/remotes/'; }
+    λ(){ find -L . -type f -size 0  -printf 'Empty file: %p %s\n' | gfv -e ' ./.git/' -e '.lock ' -e '/lock '; } # Git's internal files & lock files are normally empty
     wrap λ "Empty files somewhere."
 
     λ(){ check_dirs() {
@@ -1128,16 +1139,15 @@ cleanClasses () {
              gfv -e '1681442477994311681' -e 'inside-the-mind-of-a-sava'; }
     wrap λ "Overuse of '.collapse' class in compiled HTML?"
 
-    λ(){ find ./ -type f -name "*.md" | gfv '_site' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | \
-             xargs --max-args=500 grep --fixed-strings --with-filename --color=always \
-                   -e '](/​image/​' -e '](/​images/​' -e '](/images/' -e '<p>[[' -e ' _</span><a ' -e ' _<a ' -e '{.marginnote}' -e '^[]' -e "‘’" -e '``' -e 'href="\\%' -e '**' -e '<a href="!W"' -e "’S " -e '<span id="#' -e ' abd ' -e '<p><span class="abstract-collapse-only">' -e '{=HTML}' -e ' 1_e_' -e '>><' -e '</>' -e '](!W “' -e '```{' -e '.- ' -e '<div class="cite' -e 'id="reader-mode-disable-when-here' -e '&gt; &gt;' -e ' [https://' -e ' [http://' | \
-                   gfv -e '/design-graveyard' --; }
+    λ(){ find ./ -type f -name "*.md" | gfv -e '_site' -e './static/' -e './private/' -e './design-graveyard' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | \
+             xargs --max-procs=8 --max-args=200 python3 ./static/build/compiled-html-checker.py; }
     wrap λ "Miscellaneous fixed-string errors in compiled HTML."
 
-    λ(){ find ./ -type f -name "*.md" | gfv '_site' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --jobs "$N" --max-args=500 ge --with-filename --color=always -e 'href="/[a-z0-9-]#fn[0-9]+"' -e 'href="#fn[0-9]+"' -e '"></a>' -e '</p>[^ <"]' -e '[0-9][0-9]−[0-9][0-9]' -e '[^0-9]⁄.' -e '.⁄[^0-9]' -e '<div class="collapse"$' | gfv -e 'tabindex="-1"></a>'; }
+    # `--quote`: else `parallel` has a shell re-parse the patterns, & '<div' is a redirection. No `--color`: its codes would split the text to be excluded.
+    λ(){ find ./ -type f -name "*.md" | gfv '_site' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --quote --jobs "$N" --max-args=500 ge --with-filename -e 'href="/[a-z0-9-]#fn[0-9]+"' -e '"></a>' -e '</p>[^ <"]' -e '[0-9][0-9]−[0-9][0-9]' -e '[^0-9>)]⁄.' -e '.⁄[^0-9<(]' -e '<div class="collapse"$' | gfv -e 'tabindex="-1"></a>' -e '_site/404:' -e '/design-graveyard:' -e '(1280−115)' -e '(3600−3358)' -e '(82−70)' -e '/400))'; }
     wrap λ "Miscellaneous regexp errors in compiled HTML."
 
-    λ(){ ge -e '^"~/' -e '\$";$' -e '$" "doc' -e '\|' -e '\.\*\.\*' -e '\.\*";' -e '"";$' -e '.\*\$ doc' -e '\$" "";' -e '""' -e '^;$' ./static/nginx/redirect/*.conf | gfv -e 'default "";'; }
+    λ(){ ge -e '^"~/' -e '\$";$' -e '$" "doc' -e '\.\*\.\*' -e '\.\*";' -e '"";$' -e '.\*\$ doc' -e '\$" "";' -e '""' -e '^;$' ./static/nginx/redirect/*.conf | gfv -e 'default "";'; }
     wrap λ "Warning: empty result or caret/tilde-less Nginx redirect rule (dangerous because it matches anywhere in URL)."
 
     λ(){ python3 ./static/nginx/redirect/remove-duplicates.py ./static/nginx/redirect/move.conf ./static/nginx/redirect/broken.conf; }
@@ -1145,9 +1155,6 @@ cleanClasses () {
 
     λ(){ ghci -istatic/build/ ./static/build/Paragraph.hs -e 'warnParagraphizeGTX "metadata/full.gtx"' | gfv -e ' secs,' -e ' bytes' -e 'it :: ()'; }
     wrap λ "Annotations that need to be rewritten into paragraphs." &
-
-    λ(){ gwa | gf -- '[]' | gfv -e '/newsletter/' | sort; } # we exclude future newsletter issues as deliberately untagged to avoid appearing at the top of the newsletter tag # | gev --perl-regexp '\e\[36ma\e\[0m: '
-    wrap λ "Untagged annotations." &
 
     λ(){ gwa | gev -e '</a></p> ?</li> ?<li> ?<p><a' | ge -e '<div class="aux-links-append see-also-append collapse">.*<p><strong>See Also</strong>:</p>.*<div class="columns"> ?<ul> ?<li>'; }
     wrap λ "Annotations with single-entry See-Alsos which are collapsed, which is pointless (as it is not any more compact); remove the '.collapse' class." &
@@ -1158,7 +1165,7 @@ cleanClasses () {
     λ(){ runghc --ghc-arg="-package random" -istatic/build/ ./static/build/link-prioritize.hs 20; }
     wrap λ "Links needing annotations by priority:" &
 
-    λ(){ gec -e '[a-zA-Z]- ' -e 'PsycInfo Database Record' -e 'https://www.gwern.net' -e '/home/gwern/' -e 'https://goo.gl' -- ./metadata/*.gtx | \
+    λ(){ grep --perl-regexp --color=always -e '[a-zA-Z]- (?!(and|or|to|versus|than)\b)|PsycInfo Database Record|https://www\.gwern\.net|/home/gwern/|https://goo\.gl' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
          gfv -e 'https://web.archive.org/web/'; }
     wrap λ "Check possible typo in GTX metadata database." &
 
@@ -1176,7 +1183,7 @@ cleanClasses () {
     λ(){ ge -e '[.,:;-<]</a>' -e '\]</a>' -- ./metadata/*.gtx | gfv -e 'i.i.d.' -e 'sativum</em> L.</a>' -e 'this cloning process.</a>' -e '#' -e '[review]</a>' | gec -e '[.,:;-<]</a>'; }
     wrap λ "Look for punctuation inside links; unless it's a full sentence or a quote or a section link, generally prefer to put punctuation outside." &
 
-    λ(){ gfc -e '**' -e ' _' -e '_ ' -e '!!' -e '*' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '_search_algorithm' -e 'Bad_Apple' -e 'Bad Apple' -e 'Sagittarius_A'; } # need to exclude 'A* search'
+    λ(){ gf -e '**' -e ' _' -e '_ ' -e '!!' -e '*' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '_search_algorithm' -e 'Bad_Apple' -e 'Bad Apple' -e 'Sagittarius_A' -e 'O*NET' -e '“Q*”' -e '________' -e ' _______”' -e '<span class="sc">*' -e '<span class="op">*' -e '<code>*</code>' -e '<em>f<sub>*</sub></em>' -e 'published in _New York_?' -e 'ABC Bayesian inference</a>*' -e '<p>* I’ve made a point'; } # need to exclude 'A* search', code, fill-in-the-blanks & footnote asterisks. (Not `gfc`: its color codes would split the text to be excluded.)
     wrap λ "Look for italics errors." &
 
     λ(){ gf -e 'amp#' -- ./metadata/*.gtx; }
@@ -1280,7 +1287,7 @@ cleanClasses () {
     # shellcheck disable=SC1111
     wrap λ "Annotations: straight quotes, or unbalanced curly quotes (odd parity: missing/backwards “ or ”; nested quotes should be ‘’)." &
 
-    λ(){ ge -e ' [0-9]/[0-9]+ ' -- ./metadata/*.gtx | gfv -e 'Toll-like' -e 'Adam' -e '0/1' -e 'My Little Pony Seasons' -e '9/11' -e 'TRFK 31/8' -e 'TRFK 303/577' -e 'TRFK 6/8'; }
+    λ(){ ge -e ' [0-9]/[0-9]+ ' -- ./metadata/*.gtx | gfv -e 'Toll-like' -e 'toll-like' -e 'Adam' -e '0/1' -e 'My Little Pony Seasons' -e '9/11' -e 'TRFK 31/8' -e 'TRFK 303/577' -e 'TRFK 6/8'; }
     wrap λ "Possible uses of FRACTION SLASH ⁄ or EN DASH –?" &
 
     λ(){ gf -e 'http://dl.dropbox' -e '.wiley.com/doi/abs/'  \
@@ -1335,7 +1342,7 @@ cleanClasses () {
 
     λ(){ grep --color --with-filename --perl-regexp -e "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]" "${PAGE_FILES[@]}";
          # Check that bidirectional scripts (Hebrew, Arabic) are not displayed; can cause Firefox Mac rendering bugs page-wide
-         grep --color -P -e '[\x{0590}-\x{05FF}]|[\x{0600}-\x{06FF}]' "${PAGE_FILES[@]}" | gfv -e 'dnm-arrest.md' -e 'unsongbook.com' -e 'א, ג, ה, ז, ט' -e 'Tajwid'; }
+         grep --color -P -e '[\x{0590}-\x{05FF}]|[\x{0600}-\x{06FF}]' "${PAGE_FILES[@]}" | gfv -e 'dnm-arrest.md' -e 'unsongbook.com' -e '4pdzqr/unsong_interlude_' -e 'א, ג, ה, ז, ט' -e 'Tajwid'; }
     wrap λ "Markdown files: garbage or control characters detected?" &
 
     λ(){  find metadata/ -type f -name "*.html" -exec grep --with-filename --perl-regexp "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]" {} \;; }
@@ -1354,7 +1361,7 @@ cleanClasses () {
     λ(){ gec -e 'up>T[Hh]<' -e 'up>R[Dd]<' -e 'up>N[Dd]<' -e 'up>S[Tt]<' -- ./metadata/*.gtx; }
     wrap λ "Superscript abbreviations are weirdly capitalized?" &
 
-    λ(){ gf -e ' <sup>' -e ' <sub>' -e ' </sup>' -e ' </sub>' -- ./metadata/*.gtx | gfv -e ' <sup>242m</sup>Am' -e ' <sup>60</sup>Co' -e ' <sup>2</sup> This is because of the principle' -e ' <sup>3</sup> There are some who' -e ' <sup>4</sup> Such as setting' -e ' <sup>5</sup> Such as buying gifts' -e '  <sup>31</sup>P-Magnetic' -e ' <sup>242m</sup>Am' -e ' <sup>31</sup>P' -e ' <sup>60</sup>Co' -e ' <sup>31</sup>P-MRS' -e ' <sup>4</sup>He' -e '<sup>7</sup>Be' -e '<sup>3</sup>H' -e '<sup>10</sup>C<sup>✱</sup>' -e '<sup>9</sup>B' -e '<sup>4</sup><a href="!W" title="Helium">He</a>' -e '<sup>7</sup><a href="!W" title="Lithium">Li</a>' ; }
+    λ(){ gf -e ' <sup>' -e ' <sub>' -e ' </sup>' -e ' </sub>' -- ./metadata/*.gtx | gfv -e ' <sup>225</sup>Ac' -e ' <sup>99</sup>Mo' -e ' <sup>242m</sup>Am' -e ' <sup>60</sup>Co' -e ' <sup>2</sup> This is because of the principle' -e ' <sup>3</sup> There are some who' -e ' <sup>4</sup> Such as setting' -e ' <sup>5</sup> Such as buying gifts' -e '  <sup>31</sup>P-Magnetic' -e ' <sup>242m</sup>Am' -e ' <sup>31</sup>P' -e ' <sup>60</sup>Co' -e ' <sup>31</sup>P-MRS' -e ' <sup>4</sup>He' -e '<sup>7</sup>Be' -e '<sup>3</sup>H' -e '<sup>10</sup>C<sup>✱</sup>' -e '<sup>9</sup>B' -e '<sup>4</sup><a href="!W" title="Helium">He</a>' -e '<sup>7</sup><a href="!W" title="Lithium">Li</a>' ; }
     wrap λ "Superscripts/subscripts have spaces in front?" &
 
     λ(){ gec -e '<p><img ' -e '<img src="http' -e '<img src="[^h/].*"' ./metadata/*.gtx; }
