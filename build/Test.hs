@@ -26,7 +26,7 @@ import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, 
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
 import Utils (parseURIReferenceT, readMaybeT, tshow, redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
-import LinkID (url2ID, isValidID)
+import LinkID (url2ID, isValidID, referenceIndex)
 import Metadata.ID (asciiID, asciiIDTestCases, isValidIDTestCases)
 import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
 
@@ -562,6 +562,9 @@ testAll = do Config.Misc.cd
                , do
                    printGreen "Reading in metadata databases…"
                    md <- readLinkMetadata
+                   -- every ID is valid & has 1 owner: the check which `checkMetadata` aborts on, so that a collision made by a
+                   -- change to ID generation (eg. 'Kühn' & 'Kuhn' both transliterating to 'kuhn-et-al-2014') fails here first
+                   either (\problems -> printRed ("Link IDs: invalid or conflicting reference IDs; give each annotation a unique `id`: " <> tshow problems)) (const (return ())) (referenceIndex md)
                    -- every local key is an essay or a file of a whitelisted type: `isPagePath` aborts on any other extension
                    let localKeys = filter ("/" `T.isPrefixOf`) (M.keys md)
                    when (not (null localKeys) && not (any isPagePath localKeys)) $ printRed "No local metadata key is an essay?"

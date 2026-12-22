@@ -460,6 +460,8 @@ readLinkMetadataAndCheck = do
              -- A date in the author field, or a stray leading punctuation mark. (Handles may begin with a digit or an underscore: '17th-angel', '_delirium'.)
              let authorsDates = nubOrd $ filter (\a -> not (T.null a) && (authorLooksDated a || (isPunctuation (T.head a) && T.head a /= '_' && not (M.member a CL.authorLinkDB || a `elem` CA.authorWhitelist)))) authors
              unless (null authorsDates) (printRed "Mixed up author & date?: " >> printGreen (tshowPretty authorsDates))
+             let authorsURLs = nubOrd $ filter authorLooksLikeURL authors
+             unless (null authorsURLs) (printRed "Author is a URL? (For an unsigned piece, the author is the name of the publication or organization.)" >> printGreen (tshowPretty authorsURLs))
              let authorsBadChars = nubOrd $ filter authorLooksMangled authors
              unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (tshowPretty authorsBadChars))
 
@@ -935,6 +937,11 @@ authorLooksMangled a = not (T.null a) && a `notElem` CA.authorWhitelist &&
         -- A final author's punctuation exception must not hide errors elsewhere in the byline.
         badEnding = isPunctuation end && end `notElem` ['.', '_'] &&
                     snd (T.breakOnEnd ", " a) `notElem` CA.authorWhitelist
+
+-- | Is one of the authors a URL ("www.protoculture-mag.com", "https://example.com/about")? A PDF's 'Creator' field or a
+-- page's byline link scraped as its author. (A bare domain can be the name an organization goes by: "15.ai", "Rotten.com".)
+authorLooksLikeURL :: T.Text -> Bool
+authorLooksLikeURL = any (\a -> a `notElem` CA.authorWhitelist && ("www." `T.isPrefixOf` T.toLower a || "://" `T.isInfixOf` a)) . T.splitOn ", "
 
 -- | Is a date in the author field, as the whole field or inside it? Either an ISO date/year as 1 of the comma-separated 'authors', or
 -- a month written out next to a day or year: "Mar 15, 2017", "Written on Sat, 24 Jul 2021". (`isDate` alone accepts only

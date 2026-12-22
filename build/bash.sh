@@ -405,15 +405,20 @@ cr () { crossref "$@" & }
 
 # Is this PDF digitally signed (eg. Docusign/Adobe Sign)? Any rewrite (decryption, pdftk, exiftool, ocrmypdf) invalidates
 # the signature, so signed PDFs must be left exactly as received (see /style-guide#pdfs). Same test as `compressPDF`:
-# a real signature always has an uncompressed `/ByteRange` entry; `pdfsig` (Poppler) is a second opinion. Empty, unsigned signature fields do not count.
+# a real signature always has an uncompressed `/ByteRange` entry; `pdfsig` (Poppler) is a second opinion. Empty, unsigned signature fields do not count,
+# nor does an Adobe 'usage rights' signature (`/Perms /UR3`, 'Reader-enabled' PDFs), which signs nothing a reader cares about &
+# which `compressPDF`/`e` delete: a `/ByteRange` is only that if `pdfsig` positively reports that there are no signatures.
 is_signed_pdf () {
-    if grep --text --quiet --fixed-strings -e '/ByteRange' -- "$1"; then return 0; fi
+    local SIGS="" FIELDS UNSIGNED
     if command -v pdfsig > /dev/null; then
-        local SIGS FIELDS UNSIGNED
-        SIGS=$(pdfsig -nocert "$1" 2> /dev/null || true)
+        SIGS=$(pdfsig -nocert "$1" 2>&1 || true)
         FIELDS=$(echo "$SIGS"   | grep --count '^Signature #' || true)
         UNSIGNED=$(echo "$SIGS" | grep --count 'is not signed' || true)
         if (( FIELDS > UNSIGNED )); then return 0; fi
+    fi
+    if grep --text --quiet --fixed-strings -e '/ByteRange' -- "$1"; then
+        if [[ "$SIGS" == *"does not contain any signatures"* ]] && grep --text --quiet --extended-regexp -e '/UR3? *(<<|[0-9]+ +[0-9]+ +R)' -- "$1"; then return 1; fi
+        return 0
     fi
     return 1
 }
