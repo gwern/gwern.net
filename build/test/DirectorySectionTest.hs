@@ -235,13 +235,19 @@ test = do
       noisy = M.fromList [(bare,empty),(bare <> "-other",baker),(bare <> "?x",baker),
                           (bare <> "#empty",empty),("https://deepmind.google/about/",baker)]
       one = M.insert org baker noisy
-      many = M.insert (bare <> "#page=2") lawItem one
+      excerpts = M.insert (bare <> "#org&page=4") lawItem $ M.insert (bare <> "#page=2") lawItem noisy
+      paged = M.union excerpts one
+      many = M.insert (bare <> "#org2") lawItem one
   assert "no prefix or hostname guesses" $
     directoryMatch noisy bare == MissingItem && lookupFallback noisy bare == (bare,empty)
     && directoryMatch noisy "https://deepmind.google/" == MissingItem
   assert "only a single annotated fragment qualifies" $
     directoryMatch one bare == UniqueFragment org baker && lookupFallback one bare == (org,baker)
     && directoryMatch one (bare <> "#o") == MissingItem
+  assert "a whole-file fragment outranks page excerpts, which are ambiguous alone" $
+    directoryMatch paged bare == UniqueFragment org baker && lookupFallback paged bare == (org,baker)
+    && directoryMatch excerpts bare == AmbiguousFragments
+    && directoryMatch (M.insert (bare <> "#org2") lawItem paged) bare == AmbiguousFragments
   assert "preserve ambiguous original and exact matches" $
     directoryMatch many bare == AmbiguousFragments && lookupFallback many bare == (bare,empty)
     && directoryMatch (M.insert bare wikiItem many) bare == ExactItem wikiItem

@@ -1157,6 +1157,8 @@ findDuplicatesURLsByAffiliation md = let urls  = filter (T.any (=='.')) $ M.keys
 
 -- Files may be annotated only under an affiliation or page fragment.
 -- A sibling, query variant or arbitrary descendant is never an alias.
+-- A '#page=' annotation describes an excerpt, so it does not compete with a sole whole-file annotation ('#openai' beats
+-- '#openai&page=4'): otherwise the tag index links the bare file, which is then scraped into auto.gtx as a duplicate with a conflicting ID.
 data DirectoryMatch = ExactItem MetadataItem | UniqueFragment Path MetadataItem
                     | MissingItem | AmbiguousFragments deriving (Eq, Show)
 
@@ -1167,10 +1169,12 @@ directoryMatch m u
   | otherwise = case candidates of
       [] -> MissingItem
       [(key,mi)] -> UniqueFragment key mi
-      _ -> AmbiguousFragments
+      _ | [(key,mi)] <- filter (not . isExcerpt . fst) candidates -> UniqueFragment key mi
+        | otherwise -> AmbiguousFragments
   where
     useful ("","","",_,_,_,"") = False
     useful _ = True
+    isExcerpt key = any ("page=" `T.isPrefixOf`) $ T.splitOn "&" $ T.drop (T.length prefix) key
     -- Only traverse the contiguous range beginning with the literal '#'.
     prefix = u <> "#"
     candidates = filter (useful . snd) $ takeWhile (T.isPrefixOf prefix . fst)
