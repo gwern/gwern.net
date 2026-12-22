@@ -15,6 +15,8 @@ with non-ASCII text in its readable IRI form, as browsers display it & Pandoc wr
 - every other escape is kept, with upper-case hex: it stands for a reserved character ('%2F', '%23', '%3F', '%26', '%20'…),
   a control or space character, or bytes which are not UTF-8, & decoding it would change what the URL names or break it.
 
+The scheme & host, which are case-insensitive, are put in lower case.
+
 A raw reserved character is likewise left as it is: whether '(' & '%28' are the same resource is up to the host (for
 Wikipedia, `WikipediaURL` decides). Idempotent. Imports only libraries, so that any module may use it.
 
@@ -27,13 +29,26 @@ module Metadata.URLEscape (canonicalEscapes, isReadable, isInvisible, invisibleC
 
 import qualified Data.ByteString as B (pack, unpack)
 import Data.Char (GeneralCategory(..), chr, digitToInt, generalCategory, intToDigit, isAscii, isAsciiLower, isAsciiUpper, isDigit, isHexDigit, toUpper)
-import qualified Data.Text as T (Text, all, filter, pack, unpack)
+import qualified Data.Text as T (Text, all, any, break, breakOn, drop, filter, null, pack, toLower, unpack)
 import qualified Data.Text.Encoding as TE (decodeUtf8', encodeUtf8)
 import Data.Text.Normalize (NormalizationMode(NFC), normalize)
 import Data.Word (Word8)
 
 canonicalEscapes :: T.Text -> T.Text
-canonicalEscapes url
+canonicalEscapes = lowerCaseHost . canonicalEscapes'
+
+-- | The scheme & host in lower case: both are case-insensitive (RFC 3986 §3.1, §3.2.2), unlike everything after them.
+-- (Not if there is a 'user:password@', which is case-sensitive, nor a non-ASCII host.)
+lowerCaseHost :: T.Text -> T.Text
+lowerCaseHost url = case T.breakOn "://" url of
+  (scheme, rest) | not (T.null rest) && not (T.null scheme) && T.all (\c -> isAsciiLower c || isAsciiUpper c || isDigit c || c `elem` ("+-." :: String)) scheme ->
+    let (authority, path) = T.break (`elem` ("/?#" :: String)) (T.drop 3 rest)
+    in if T.all (\c -> isAscii c && c /= '@') authority && T.any isAsciiUpper (scheme <> authority)
+       then T.toLower scheme <> "://" <> T.toLower authority <> path else url
+  _ -> url
+
+canonicalEscapes' :: T.Text -> T.Text
+canonicalEscapes' url
   | T.all (\c -> isAscii c && c /= '%') url = url
   | otherwise = T.pack $ escapeUnnormalized Nothing $ go $ T.unpack url -- OK: a scan over escaped bytes, which are not characters until decoded
   where
@@ -127,4 +142,7 @@ canonicalEscapesTestCases =
   , ("https://example.com/100%", "https://example.com/100%") -- a stray '%'
   , ("https://example.com/100%zz", "https://example.com/100%zz")
   , ("/doc/foo.pdf#page=3", "/doc/foo.pdf#page=3")
+  , ("HTTPS://Www.Example.COM:8080/Path/File.PDF?Q=A#Frag", "https://www.example.com:8080/Path/File.PDF?Q=A#Frag") -- scheme & host only
+  , ("https://User:Pass@Example.com/a", "https://User:Pass@Example.com/a") -- userinfo is case-sensitive: left alone
+  , ("/doc/a?u=HTTP://Example.com/", "/doc/a?u=HTTP://Example.com/")
   ]

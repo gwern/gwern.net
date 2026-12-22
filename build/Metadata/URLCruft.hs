@@ -134,7 +134,7 @@ canonicalURLTestCases :: [(T.Text, T.Text)]
 canonicalURLTestCases =
   [ ("http:foohttp:foo", "http:foo")
   , ("https://a.org/ahttps://a.org/a", "https://a.org/a")
-  , ("HTTP://a/xHTTP://a/x", "HTTP://a/x")
+  , ("HTTP://a/xHTTP://a/x", "http://a/x")
   , ("https://x/文#phttps://x/文#p", "https://x/文#p")
   , ("https://x/a?utm_source=t&n=1#phttps://x/a?utm_source=t&n=1#p", "https://x/a?n=1#p")
   , ("https://x/https://x/https://x/https://x/", "https://x/")
