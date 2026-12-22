@@ -1548,6 +1548,8 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Claude-5-sonnet", "https://www.anthropic.com/news/claude-sonnet-5")
     , ("Claude-5.5-opus", "https://www.anthropic.com/claude-opus-5-5")
     , ("Claude-5.5-haiku", "https://www.anthropic.com/claude-haiku-5-5")
+    , ("Claude-5.6-opus", "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6#opus")
+    , ("Claude-5.6-sonnet", "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6#sonnet")
     , ("Vishal Prasad", "https://substack.com/@vishalprasad1")
     , ("GPT-5.3-Codex", "https://openai.com/index/introducing-gpt-5-3-codex/")
     , ("GPT-5.5 Pro", "https://openai.com/index/introducing-gpt-5-5/#pro")
