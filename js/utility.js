@@ -114,7 +114,7 @@ if (Array.prototype.findLastIndex === undefined) {
 				return i;
 		}
 		return -1;
-	}
+	};
 }
 
 /************************************************************/
@@ -505,7 +505,7 @@ if (crypto.randomUUID === undefined) {
 		return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c =>
 			(c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)
 		);
-	}
+	};
 }
 
 /***************************************************************/
@@ -1798,32 +1798,38 @@ function onEventAfterDelayDo(target, triggerEventName, delay, func, options) {
 /************************************************/
 /*	Polyfill for requestIdleCallback() in Safari.
  */
-if (window.requestIdleCallback == null) {
-	window.requestIdleCallback = (fn) => { setTimeout(fn, 0) };
+if (window.requestIdleCallback === undefined) {
+	window.requestIdleCallback = function (fn) {
+		setTimeout(fn, 0)
+	};
 }
 
 /***********************************/
 /*	Polyfill for Set.intersection().
  */
-Set.prototype.intersection = function (other) {
-	let result = new Set();
-	let big   = this.size > other.size ? this : other;
-	let small = this.size > other.size ? other : this;
-	for (let x of small)
-		if (big.has(x))
-			result.add(x);
-	return result;
-};
+if (Set.prototype.intersection === undefined) {
+	Set.prototype.intersection = function (other) {
+		let result = new Set();
+		let big   = this.size > other.size ? this : other;
+		let small = this.size > other.size ? other : this;
+		for (let x of small)
+			if (big.has(x))
+				result.add(x);
+		return result;
+	};
+}
 
 /****************************/
 /*	Polyfill for Set.union().
  */
-Set.prototype.union = function (other) {
-	let result = new Set(this);
-	for (let x of other)
-		result.add(x);
-	return result;
-};
+if (Set.prototype.union === undefined) {
+	Set.prototype.union = function (other) {
+		let result = new Set(this);
+		for (let x of other)
+			result.add(x);
+		return result;
+	};
+}
 
 /*******************************************/
 /*	Return array of words found in a string.
