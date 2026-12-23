@@ -8036,7 +8036,7 @@ Content = {
                 let tweetDate = new Date(Date.parse(tweetContent.document.querySelector(".main-tweet .tweet-date").textContent));
                 let tweetDateString = ("" + tweetDate.getFullYear())
                                     + "-"
-                                    + ("" + tweetDate.getMonth()).padStart(2, '0')
+                                    + ("" + (tweetDate.getMonth() + 1)).padStart(2, '0') // Month is zero-indexed for some reason...
                                     + "-"
                                     + ("" + tweetDate.getDate()).padStart(2, '0');
 
