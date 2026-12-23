@@ -2651,15 +2651,6 @@ function cleanLocationHash() {
 doWhenPageLayoutComplete(GW.pageLayoutCompleteHashHandlingSetup = (info) => {
     GWLog("GW.pageLayoutCompleteHashHandlingSetup", "misc.js", 1);
 
-    //  Chrome’s fancy new “scroll to text fragment”. Deal with it in Firefox.
-    if (GW.isFirefox()) {
-        if (location.hash.startsWith("#:~:")) {
-            relocate(location.pathname);
-        } else if (location.hash.includes(":~:")) {
-            relocate(location.hash.replace(/:~:.*$/, ""));
-        }
-    }
-
     //  Clean location hash.
     cleanLocationHash();
 
