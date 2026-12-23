@@ -19816,7 +19816,7 @@ function preload(url) {
 		return;
 
 	const prefetcher = document.createElement("link");
-    console.log("Prefetched: " + url);
+// 	console.log("Prefetched: " + url);
 	prefetcher.rel = "prefetch";
 	prefetcher.href = url;
 	document.head.appendChild(prefetcher);
