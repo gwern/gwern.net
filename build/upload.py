@@ -65,7 +65,7 @@ Each file is handled in 3 phases:
 
 2. Local changes. OGG & WebP are converted into a scratch directory (the original is deleted only once the
    result is in the wiki). Temporary uploads: JPG/PNGs are stripped of potentially dangerous metadata
-   (`exiftool`), and text is folded at 80 columns to avoid unreadably-long lines ('prettier' is not installed and
+   (`exiftool`) after building any rotation or non-sRGB color profile into the pixels, and text is folded at 80 columns to avoid unreadably-long lines ('prettier' is not installed and
    I don't like Pandoc's default formatting choices), both in place, before the move. The file then moves to its
    final name in `doc/www/misc/` or `doc/DIR/`, never over an existing file. Permanent uploads are then
    processed there:
@@ -112,6 +112,7 @@ downloadable; 18 `exiftool` or `fold` failed; 19 `rsync` failed; 130 interrupted
 """
 import datetime
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -346,12 +347,60 @@ def fold(path):
             os.unlink(folded)
 
 
+def flatten(path, result):
+    """Build an image's rotation tag & color profile into its pixels, writing it to `result`, so that it looks right without
+    any metadata. Returns whether there was anything to do: an upright sRGB image is not re-encoded."""
+    from PIL import Image, ImageCms, ImageOps, JpegImagePlugin
+    with Image.open(path) as image:
+        kind = 'JPEG' if image.format == 'MPO' else image.format  # `MPO`: with an HDR gain map, which is dropped
+        profile = image.info.get('icc_profile')
+        if profile:
+            profile = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+            if 'srgb' in ImageCms.getProfileDescription(profile).lower():
+                profile = None
+        if not profile and image.getexif().get(0x0112, 1) == 1:
+            return False
+        if kind not in ('JPEG', 'PNG') or (kind == 'PNG' and getattr(image, 'n_frames', 1) > 1) or image.mode.startswith(('I', 'F')):
+            raise ValueError(f'unsupported image type ({kind}, {image.mode})')  # animated or 16-bit: would lose data
+        # Reuse the JPEG's own quality settings, so that it is neither visibly degraded nor bloated.
+        options = dict(qtables=image.quantization, subsampling=JpegImagePlugin.get_sampling(image), optimize=True) if kind == 'JPEG' else {}
+        flat = ImageOps.exif_transpose(image)
+        if profile:
+            if flat.mode in ('P', 'PA', 'LA'):
+                flat = flat.convert('RGBA' if 'transparency' in flat.info or flat.mode != 'P' else 'RGB')
+            flat = ImageCms.profileToProfile(flat, profile, ImageCms.createProfile('sRGB'), outputMode='RGBA' if flat.mode == 'RGBA' else 'RGB')
+            flat.info.pop('icc_profile', None)
+        flat.save(result, kind, **options)
+    return True
+
+
+def scrub(path):
+    """Strip an image's metadata (GPS, dates, camera etc) in place, without changing how it looks; the file is replaced
+    only by a complete result."""
+    handle, flat = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.upload-')
+    os.close(handle)
+    try:
+        keep = []
+        try:
+            changed = flatten(path, flat)
+        except Exception as error:  # Pillow raises a wide variety of exceptions
+            red(f"Warning: could not build the rotation & color profile of '{path}' into its pixels ({error}); keeping any such tags instead.")
+            changed, keep = False, ['--ICC_Profile:All', '-TagsFromFile', '@', '-EXIF:Orientation']
+        if run('exiftool', '-overwrite_original', '-All=', *keep, flat if changed else path) != 0:
+            raise Failure(18, f"`exiftool` could not strip the metadata of '{path}'; it was not uploaded or changed.")
+        if changed:
+            shutil.copymode(path, flat)
+            os.replace(flat, path)
+    finally:
+        if os.path.lexists(flat):
+            os.unlink(flat)
+
+
 def install(job, scratch):
     """Convert & clean the file, then move it to its place in the wiki under its final name."""
     work = converted(job, scratch) if job.convert else job.source
     if job.temporary and job.name.endswith(('.jpg', '.png')):  # strip potentially dangerous metadata from scrap images
-        if run('exiftool', '-overwrite_original', '-All=', work) != 0:
-            raise Failure(18, f"`exiftool` could not strip the metadata of '{job.source}'; it was not uploaded or renamed.")
+        scrub(work)
     if job.temporary and job.name.endswith('.txt'):  # format Markdown/text files for more readability
         fold(work)
     destination = os.path.join(WIKI, job.target)
