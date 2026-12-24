@@ -70,7 +70,7 @@ checkRewrites = do
   forM_ ["/gpt-3#foo.docx", "/doc/a.pdf?name=.docx", "/doc/a.docx.html", "/doc/a.csv/b.pdf"] $ \u ->
     unless (transformURLsForLiveLinking u == u) $ fail ("spurious HTML preview: " ++ show u)
   let post = "https://x.com/user/status/1"
-  unless (transformURLsForMobile post == "https://nitter.net/user/status/1" &&
+  unless (transformURLsForMobile post == post &&
           transformURLsForArchiving post == "http://localhost:8081/user/status/1" && isCheapArchive post)
     $ fail "X post rewrite"
   forM_ ["https://x.com.example.org/a", "https://example.org/?next=https://x.com/a", "https://slatestarcodex.com/a"] $ \u ->

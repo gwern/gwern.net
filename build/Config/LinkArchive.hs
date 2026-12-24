@@ -59,8 +59,18 @@ transformURLsForArchiving u   = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*
 
 -- `data-href-mobile`:
 transformURLsForMobile   u    = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*)?" "https://arxiv.org/html/\\1?fallback=original\\2"
-  $ sed "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/html/\\1/\\2?fallback=original\\3" -- handle oddities like hep-ph
-  $ rewriteX "https://nitter.net" u
+  $ sed "https://arxiv.org/abs/([a-z-]+)/([0-9]+).*(#.*)?" "https://arxiv.org/html/\\1/\\2?fallback=original\\3" u -- handle oddities like hep-ph
+
+-- WORKAROUND (2026-12-22): nothing listens at the `localhost:8081` which `transformURLsForArchiving` rewrites tweets to: it was our
+-- local Nitter, which is dead (X Corp cease-and-desists of 2026-08-24). The URL is now only a name, which `linkArchive.py`
+-- intercepts to render the tweet from the FxTwitter API: see `tweetArchive.py`.
+-- WARNING: do *not* 'clean up' that rewrite. Snapshots are named by the SHA-1 of the rewritten URL, so `checksumIsValid` would
+-- reject every existing tweet snapshot, and queue them all for re-archiving.
+-- If FxTwitter dies too: the official X API was $0.005/post read as of 2026-12, but its policy requires removing deleted tweets.
+-- Avoid logged-in scrapers (twscrape, gallery-dl): both had open reports of account bans in 2026-11/12.
+--
+-- TODO (2026-12-22): tweet popups still link to the dead `nitter.poast.org`: `liveNitterHosts` in `content.js`. (The `nitter.net`
+-- rewrite in `transformURLsForMobile` was removed the same day; phone readers now get the original x.com link.)
 
 -- Rewrite the origin only. Preserve embedded X links and lookalike hosts.
 rewriteX :: T.Text -> T.Text -> T.Text
@@ -98,8 +108,8 @@ localizeLinktestCases = [
     , ("https://arxiv.org/abs/hep-ph/0204295", ("/doc/www/arxiv.org/4a7da1a80a185d239f989fa3c4773db572c441b0.pdf", "https://arxiv.org/html/hep-ph/0204295?fallback=original", "", []))
     , ("https://scholar.sun.ac.za/server/api/core/bitstreams/6dfdb0ca-e7e5-403e-9a2b-4161e3d93385/content#pdf", ("/doc/www/scholar.sun.ac.za/597ea379e3550e15a6355df58db5b19464dddd42.pdf", "", "", []))
     , ("https://scholar.sun.ac.za/server/api/core/bitstreams/6dfdb0ca-e7e5-403e-9a2b-4161e3d93385/content#pdf", ("/doc/www/scholar.sun.ac.za/597ea379e3550e15a6355df58db5b19464dddd42.pdf", "", "", []))
-    , ("https://x.com/alexeyguzey/status/1068583101633359874", ("", "https://nitter.net/alexeyguzey/status/1068583101633359874", "", []))
-    , ("https://x.com/gdb/status/1495821544370708486", ("/doc/www/localhost/26c5938a85b27e976fdbaecb8570d9830362501e.html", "https://nitter.net/gdb/status/1495821544370708486", "", []))
+    , ("https://x.com/alexeyguzey/status/1068583101633359874", ("", "", "", []))
+    , ("https://x.com/gdb/status/1495821544370708486", ("/doc/www/localhost/26c5938a85b27e976fdbaecb8570d9830362501e.html", "", "", []))
     , ("https://news.ycombinator.com/item?id=17110385", ("/doc/www/news.ycombinator.com/de1d1ce15816a607ef9cfb9e04c34051ee08211f.html", "", "", []))
     , ("https://openreview.net/forum?id=0ZbPmmB61g#google", ("/doc/www/openreview.net/ec11c5bdd2766cd352fe7df9ae60e748f06d5175.pdf#google", "", "", []))
     -- , ("https://www.reddit.com/r/AnarchyChess/comments/10ydnbb/i_placed_stockfish_white_against_chatgpt_black/", ("/doc/www/old.reddit.com/bd98124b170baeb9324c51c734083302aa65323a.html", "", "https://old.reddit.com/r/AnarchyChess/comments/10ydnbb/i_placed_stockfish_white_against_chatgpt_black/", []))

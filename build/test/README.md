@@ -50,6 +50,7 @@ python3 -B build/test/test_pdf_helpers.py
 python3 -B build/test/test_shell_arguments.py
 python3 -B build/test/test_shell_workers.py
 python3 -B build/test/test_link_archive_driver.py
+python3 -B build/test/test_tweet_archive.py
 python3 -B build/test/test_sync_status.py
 python3 -B build/test/quiet-sync.py
 ```
@@ -359,10 +360,15 @@ browser capture, that an Internet Archive copy is saved under the original URL's
 path, PDF downloads (whose compression may fail), that only the path reaches stdout,
 and that rejected or killed captures leave no archive, staged, or scratch files.
 
-Both run in slow sync and are silent on success. From static:
+`test_tweet_archive.py` renders invented tweets with `tweetArchive.py`, without the network. It verifies the Nitter-like
+markup which `content.js` parses, escaping, what media is inlined or saved beside the page, thread order, and that a tweet is only reported as permanently
+gone if X's own server agrees.
+
+All run in slow sync and are silent on success. From static:
 
 ```bash
 set -e
+python3 build/test/test_tweet_archive.py
 python3 build/test/test_link_archive_check.py
 python3 build/test/test_link_archive_driver.py
 ```

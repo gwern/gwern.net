@@ -37,6 +37,7 @@ nothing else ever is; diagnostics go to stderr.
 
 An archiving run is up to 4 attempts:
 1. the live URL;
+   (A tweet, `http://localhost:8081/$USER/status/$ID`, is instead rendered from an API by `tweetArchive.py`.)
 2. the live URL once more, more patiently, if the failure looks transient (network error, rate-limit/5xx, or a snapshot
    which was rejected: slow pages & bot-check interstitials often clear on a second visit);
 3. the newest Internet Archive copy of the URL, then one from the middle of its captured lifetime
@@ -156,9 +157,8 @@ def save_html(url, stem, patient, work):
     # NOTE: `linkArchive-killsticky.js` is run by SingleFile just before serialization to delete cookie/consent bars,
     # sign-up modals & other fixed-position overlays (and un-stick sticky headers), which otherwise are frozen over the
     # text forever in a static snapshot.
-    # NOTE: we must specify '--network=host' to Docker, so that SingleFile inside Docker (its own private network
-    # namespace) can 'see' the local Nitter instance for making Twitter snapshots; if we forget, we get unhelpful
-    # errors like "net::ERR_CONNECTION_REFUSED at http://localhost:8081/novelaiofficial/status/1723601550927356343".
+    # NOTE: '--network=host' lets SingleFile inside Docker 'see' servers on localhost. It was for our local Nitter; tweets
+    # are archived by `save_tweet` instead since 2026-12-22, so it could be dropped if nothing else needs it.
     # NOTE: `timeout` (not a Python-side timeout, which could only SIGKILL the client) so that Docker gets a SIGTERM
     # to pass on to the container.
     with open(target, "wb") as snapshot:
@@ -206,8 +206,25 @@ def save_html(url, stem, patient, work):
     return stem + ".html"
 
 
+def save_tweet(url, stem):
+    """Render a tweet from the FxTwitter API to `$STEM.html` (& large media to `$STEM/`): see `tweetArchive.py`, which does its own checks."""
+    import tweetArchive  # only when needed: every other URL works without it
+    try:
+        return tweetArchive.store(lambda assets: tweetArchive.snapshot(url, assets), stem)
+    except tweetArchive.TweetError as error:
+        raise Failure(error.status, error.why) from error
+
+
 def capture(url, stem, patient, requested):
     """One attempt to archive URL under STEM; returns the path saved, or raises `Failure`."""
+    # Tweets: `Config/LinkArchive.hs` rewrites `x.com` to a local Nitter, which no longer exists; the URL is only a name now.
+    if re.match(r"http://localhost:8081/[^/?#]+/status(es)?/[0-9]{2,20}([/?#]|$)", url):
+        return save_tweet(url, stem)
+    # Other X pages (profiles, searches, hashtags) need a login, and FxTwitter cannot render them: a permanent failure (2), so that
+    # `LinkArchive.hs` stops retrying them. (Not done in `Config.LinkArchive.whiteList`, which would also hide the ~50 profiles &
+    # searches which Nitter did archive.)
+    if re.match(r"http://localhost:8081([/?#]|$)", url):
+        raise Failure(2, "an X page which is not a tweet cannot be archived")
     # 404? NOTE: Infuriatingly, Nitter domains will lie to curl when we use `--head` requests to be bandwidth-efficient,
     # and will return 404 hits for *everything*. So we have to do a full request just to be sure we aren't being lied to
     # about the status. (Jerks.)

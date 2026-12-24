@@ -1937,7 +1937,8 @@ cleanClasses () {
     λ(){ find . -type f -name "*.gwtar.html" | parallel --jobs "$N" --max-args=500 grep --files-without-match --fixed-strings -e "PAR2"; }
     wrap λ "Gwtar archive file found which likely does not contain any PAR2 FEC (no hit for the string 'PAR2')? Add PAR2 to it."
 
-    λ(){ JPGS_BIG="$(find ./doc/ -type f -mtime -31 -name "*.jpg" | gfv -e 'doc/www/misc/' | \
+    # (/doc/www/localhost/ holds the full-quality originals of tweets' images, which `tweetArchive.py` saves on purpose: do not degrade them here, or as PNGs below.)
+    λ(){ JPGS_BIG="$(find ./doc/ -type f -mtime -31 -name "*.jpg" | gfv -e 'doc/www/misc/' -e 'doc/www/localhost/' | \
                           parallel --jobs "$N" --max-args=500 "identify -ping -format '%Q %i\n'" {} | sort --numeric-sort | \
                           ge -e '^[7-9][0-9] ' -e '^6[6-9]' -e '^100')"
          echo "$JPGS_BIG"
@@ -1948,7 +1949,7 @@ cleanClasses () {
     wrap λ "Compressing high-quality JPGs to ≤65% quality…" &
 
     bold "Compressing new PNGs…"
-    find ./doc/ -type f -name "*.png" -mtime -3 ! -path './doc/www/misc/*' \
+    find ./doc/ -type f -name "*.png" -mtime -3 ! -path './doc/www/misc/*' ! -path './doc/www/localhost/*' \
         ! -name '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png' \
         -exec compressPNG --skip-invalid {} + &> /dev/null &
     COMPRESS_PNG_PID=$!
