@@ -16,7 +16,7 @@ module Typography (linebreakingTransform, rulersCycle, typographyTransformTempor
 import Control.Monad.State.Lazy (evalState, get, put, State)
 import Data.Char (isAsciiLower, isAsciiUpper, isPunctuation, isSpace, toLower, toUpper)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (all, break, breakOn, drop, zipWith, length, uncons, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
+import qualified Data.Text as T (elem, all, break, breakOn, drop, zipWith, length, uncons, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import qualified Data.Map.Strict as M (empty, insert, lookup, Map)
@@ -539,7 +539,7 @@ figureCaptionLinebreak (Figure attr (Caption short blocks) body) =
     -- Keep external sentence punctuation with the summary, even after
     -- mergeSpaces has coalesced it with the following description.
     captionPunctuation (Str text : rest) =
-      let (punctuation, remainder) = T.span (`elem` (".!?…’”)]}" :: String)) text
+      let (punctuation, remainder) = T.span (`T.elem` ".!?…’”)]}") text
       in ([Str punctuation | not (T.null punctuation)],
           [Str remainder | not (T.null remainder)] ++ rest)
     captionPunctuation rest = ([], rest)
@@ -548,8 +548,8 @@ figureCaptionLinebreak (Figure attr (Caption short blocks) body) =
     -- **Figure 4**: _People's Daily_ Reports on ... must stay together.
     sentenceEnd = endsSentence . stringify
       where
-        endsSentence text = case T.unsnoc (T.dropWhileEnd (`elem` ("’”)]}" :: String)) text) of
-          Just (_, c) -> c `elem` (".!?…" :: String)
+        endsSentence text = case T.unsnoc (T.dropWhileEnd (`T.elem` "’”)]}") text) of
+          Just (_, c) -> c `T.elem` ".!?…"
           Nothing -> False
 
     captionBreak :: Inline -> [()]

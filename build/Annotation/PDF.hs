@@ -9,7 +9,7 @@ import Data.Aeson (eitherDecode, FromJSON)
 import Annotation.Probe (ProbeResult(..), runProbe, asScraper, combine)
 import GHC.Generics (Generic)
 import qualified Data.ByteString.Lazy as BL (empty, ByteString)
-import qualified Data.Text as T (pack, length, null, Text, replace, isInfixOf, toLower, words, map, any, all)
+import qualified Data.Text as T (elem, pack, length, null, Text, replace, isInfixOf, toLower, words, map, any, all)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure)
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
@@ -74,8 +74,8 @@ isPDFSoftware c = isPDFSoftwareAuthor c || any (`elem` ["inc", "inc."]) (T.words
 isPDFSoftwareAuthor :: T.Text -> Bool
 isPDFSoftwareAuthor c = any (`T.isInfixOf` lc) pdfSoftwareInfixes || any (`elem` pdfSoftwareWords) ws || any isVersion ws
   where lc = T.toLower c
-        ws = T.words $ T.map (\x -> if x `elem` (",;:()®™" :: String) then ' ' else x) lc
-        isVersion w = T.any isDigit w && T.any (== '.') w && T.all (\x -> isDigit x || x `elem` (".-_v" :: String)) w -- "15.50", "v2.1"
+        ws = T.words $ T.map (\x -> if x `T.elem` ",;:()®™" then ' ' else x) lc
+        isVersion w = T.any isDigit w && T.any (== '.') w && T.all (\x -> isDigit x || x `T.elem` ".-_v") w -- "15.50", "v2.1"
 
 pdfSoftwareInfixes, pdfSoftwareWords :: [T.Text]
 pdfSoftwareInfixes = ["version", "acrobat", "adobe", "distiller", "microsoft", "latex", "pdftex", "hyperref", "indesign", "quarkxpress"

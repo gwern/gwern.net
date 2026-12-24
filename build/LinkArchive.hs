@@ -108,7 +108,6 @@ import Text.Pandoc (Inline(Link, Str), Block(Para), Pandoc(Pandoc), nullAttr, nu
 import Text.Pandoc.Walk (walkM)
 import Data.ByteString.Base16 (encode) -- base16-bytestring
 import Crypto.Hash.SHA1 (hash) -- cryptohash
-import Data.ByteString.Char8 (unpack)
 import System.FilePath (takeFileName, takeExtension, dropExtension)
 import System.Directory (doesFileExist, makeAbsolute, getXdgDirectory, XdgDirectory(XdgCache))
 import Control.Concurrent.Async (mapConcurrently)
@@ -121,7 +120,7 @@ import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetad
 import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg))
 
 import qualified Config.Misc as CM (cd, todayDay)
-import Boundary (escapedNonASCII, sitePathToFile)
+import Boundary (escapedNonASCII, fileT, sitePathToFile)
 import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
@@ -445,10 +444,9 @@ checkArchiveMetadata pdl = do
 checksumIsValid :: Path -> ArchiveMetadataItem -> Bool
 checksumIsValid _ (Left _) = True
 checksumIsValid _ (Right Nothing) = True
-checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Char8.unpack $
-                                                Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
+checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
                                                 TE.encodeUtf8 (T.takeWhile (/='#') (C.transformURLsForArchiving url) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
-                                              storedChecksum = takeWhile (/= '.') $ takeFileName file
+                                              storedChecksum = TE.encodeUtf8 $ fileT $ takeWhile (/= '.') $ takeFileName file
                                           in derivedChecksum == storedChecksum
 
 -- rewriteLink:

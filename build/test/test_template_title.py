@@ -48,7 +48,7 @@ import PageMetadata (plainEscaped)
 import Data.Aeson (encode)
 import qualified Data.ByteString.Lazy.Char8 as B
 import qualified Data.Text as T
-renderTitle :: String -> String
+renderTitle :: String -> T.Text
 renderTitle = plainEscaped . T.pack
 main :: IO ()
 main = mapM_ (B.putStrLn . encode . renderTitle)

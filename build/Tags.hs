@@ -149,12 +149,14 @@ listTagDirectoriesAll = listTagDirectories True
 -- If no whole tag is close enough, fall back to `closestSegmentTags`.
 closestTags :: Natural -> [T.Text] -> T.Text -> [T.Text]
 closestTags maxDist allTags s =
-  let s' = T.unpack s -- OK: edit distance uses String
-      maxDist' = typoMaxDistance maxDist s
-      distances = [(restrictedDamerauLevenshteinDistance defaultEditCosts s' (T.unpack tag), tag) | tag <- allTags] -- OK: edit distance uses String
+  let maxDist' = typoMaxDistance maxDist s
+      distances = [(editDistance s tag, tag) | tag <- allTags]
   in case bestTags (filter (\(d, _) -> d > 0 && d <= maxDist') distances) of
        [] -> closestSegmentTags maxDist allTags s
        xs -> xs
+
+editDistance :: T.Text -> T.Text -> Int
+editDistance a b = restrictedDamerauLevenshteinDistance defaultEditCosts (T.unpack a) (T.unpack b) -- OK: a `String` library function
 
 bestTags :: [(Int,T.Text)] -> [T.Text]
 bestTags [] = []
@@ -172,11 +174,10 @@ typoMaxDistance maxDist s = min (naturalLimit maxDist) (max 1 (T.length s `div` 
 -- so retain all the best candidates until resolution.
 closestSegmentTags :: Natural -> [T.Text] -> T.Text -> [T.Text]
 closestSegmentTags maxDist allTags s =
-  let s' = T.unpack s -- OK: `restrictedDamerauLevenshteinDistance` is a `String` library function
-      segmentSuffixes tag = map (T.intercalate "/") $ init $ tails $ T.splitOn "/" tag
+  let segmentSuffixes tag = map (T.intercalate "/") $ init $ tails $ T.splitOn "/" tag
       canonical tag = fromMaybe tag (lookup tag C.tagsShort2Long)
       withinThreshold = [ (d, canonical tag) | tag <- nubOrd allTags, suffix <- segmentSuffixes tag
-                                             , let d = restrictedDamerauLevenshteinDistance defaultEditCosts s' (T.unpack suffix) -- OK: a `String` library function
+                                             , let d = editDistance s suffix
                                              , d <= typoMaxDistance maxDist s ]
   in bestTags withinThreshold
 

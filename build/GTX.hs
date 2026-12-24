@@ -125,7 +125,7 @@ import Control.Monad.IO.Class (MonadIO, liftIO)
 import Control.Monad.Reader (ReaderT, ask, runReaderT)
 import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (any, count, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
+import qualified Data.Text    as T (elem, any, count, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
 import System.FilePath (equalFilePath, takeDirectory, takeFileName, (</>))
 import Metadata.GTXLock (withGTXLock, withGTXReadLock)
@@ -477,7 +477,7 @@ untupleize today = either error recordLines . encodeRecord "untupleize" today . 
 -- line breaks in single-line fields become spaces, & an abstract line '---' is escaped (it renders identically).
 gtxOneLine :: T.Text -> T.Text
 gtxOneLine s = if T.any isGTXLineBreak s then T.intercalate " " $ filter (not . T.null) $ map T.strip $ T.split isGTXLineBreak s else s
-  where isGTXLineBreak c = c `elem` ("\n\r\v\f\x85\x2028\x2029" :: String) -- (`T.lines` splits only on '\n', but the rest are line breaks to an editor or reader)
+  where isGTXLineBreak c = c `T.elem` "\n\r\v\f\x85\x2028\x2029" -- (`T.lines` splits only on '\n', but the rest are line breaks to an editor or reader)
 
 gtxAbstract :: T.Text -> T.Text
 gtxAbstract s = if "---" `T.isInfixOf` s then T.intercalate "\n" $ map (\l -> if l == "---" then "&#45;--" else l) $ T.splitOn "\n" s else s

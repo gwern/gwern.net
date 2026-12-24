@@ -398,8 +398,6 @@ import System.FilePath ((</>))
 import System.IO (IOMode(AppendMode), hClose, withFile)
 import System.IO.Temp (withTempFile)
 import System.IO.Unsafe (unsafePerformIO)
-import Text.Read (readMaybe)
-import Text.Show.Pretty (ppShow)
 
 import System.GlobalLock as GL (lock)
 
@@ -422,7 +420,7 @@ import Utils (publishFile, escapeBareAmpersands, urlEncodeT, tshowPretty, runShe
 
 import qualified Config.GenerateSimilar as C (minTagAuto, cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
-import Boundary (fileT)
+import Boundary (fileT, readT)
 import Annotation.Probe (ProbeResult(..), runProbe)
 
 --------------------------------------------------------------------------------
@@ -1246,7 +1244,7 @@ readListName = do
       ls <- TIO.readFile p
       -- (`ShowParser`: `read` took minutes & gigabytes on this ~60MB file; it remains the fallback for any other layout)
       return $ if T.null ls then M.empty else M.fromList $ validateListName $
-        fromMaybe (read (T.unpack ls) :: [([Path], T.Text)]) (SP.parseAll (SP.list (SP.pair (SP.list SP.string) SP.string)) ls) -- OK: `read` is a `String` API
+        fromMaybe (readT ls :: [([Path], T.Text)]) (SP.parseAll (SP.list (SP.pair (SP.list SP.string) SP.string)) ls)
  where
   validateListName :: [([Path], T.Text)] -> [([Path], T.Text)]
   validateListName l =
@@ -1304,10 +1302,10 @@ decodeListSortedMagic ls
   | T.null ls = M.empty
   -- 1 entry per line; the first entry for a key wins (as `storeSeriation` never replaces one); a torn final line is skipped:
   | Just rows <- T.stripPrefix seriationVersion ls   = M.fromListWith (\_ old -> old) $ mapMaybe (SP.parseAll seriationRow) (T.lines rows)
-  | Just rows <- T.stripPrefix seriationVersionV2 ls = M.fromList $ fromMaybe (read (T.unpack rows)) (SP.parseAll (SP.list seriationRow) rows) -- OK: `read` is a `String` API
+  | Just rows <- T.stripPrefix seriationVersionV2 ls = M.fromList $ fromMaybe (readT rows) (SP.parseAll (SP.list seriationRow) rows)
   -- V1 begins `[ ( fromList [`: recognize it by that, instead of `read`ing all of a 200MB file to learn that it is of no use:
   | isJust (SP.word "fromList" =<< SP.symbol '(' =<< SP.symbol '[' ls) = M.empty
-  | otherwise = case readMaybe (T.unpack ls) :: Maybe [(S.Set Path, [Path])] of -- OK: `read` is a `String` API
+  | otherwise = case readMaybeT ls :: Maybe [(S.Set Path, [Path])] of
       Just _  -> M.empty
       Nothing -> error "GenerateSimilar.readListSortedMagic: unrecognized cache format"
   where seriationRow = SP.pair SP.string (SP.list SP.string)
@@ -1366,7 +1364,7 @@ storeSeriationBy validate key paths = withCacheLock $ do
     case M.lookup key cache >>= validate of
       Just cached -> return cached
       Nothing -> do
-        let row (k, ps) = T.pack (show (k, ps)) `T.append` "\n" -- OK: `show` is a `String` API
+        let row (k, ps) = tshow (k, ps) `T.append` "\n"
             updated     = M.insert key paths cache
         if appendable && not (M.member key cache) then TIO.appendFile seriationCachePath (row (key, paths))
           else withTempFile "metadata" "listsortedmagic.tmp" $ \tmp handle -> do -- absent, V1/V2, or torn: write it out afresh as V3
@@ -1674,9 +1672,9 @@ generateSimilarTest =
          && key [] == key (row toyQuery toyModel [1,0]))
 
   , ("legacy seriation keys are cold; current keys round-trip",
-      M.null (decodeListSortedMagic $ T.pack $ show [(S.fromList [toyA,toyB], [toyB,toyA])]) && -- OK: `show`n test fixture
-      M.null (decodeListSortedMagic $ T.pack $ ppShow [(S.fromList [toyA,toyB], [toyB,toyA])]) && -- OK: `show`n test fixture
-      decodeListSortedMagic (seriationVersionV2 `T.append` T.pack (ppShow [("abc" :: String, [toyB,toyA])])) -- OK: `show`n test fixture
+      M.null (decodeListSortedMagic $ tshow [(S.fromList [toyA,toyB], [toyB,toyA])]) &&
+      M.null (decodeListSortedMagic $ tshowPretty [(S.fromList [toyA,toyB], [toyB,toyA])]) &&
+      decodeListSortedMagic (seriationVersionV2 `T.append` tshowPretty [("abc" :: T.Text, [toyB,toyA])])
         == M.fromList [("abc", [toyB,toyA])] &&
       -- V3: 1 row per line; the first row for a key wins; a torn final row is skipped
       decodeListSortedMagic (seriationVersion `T.append` T.pack (unlines [show ("abc" :: String, [toyB,toyA]), show ("d\"e\n" :: String, [toyA]), show ("abc" :: String, [toyA])] ++ "(\"torn\",[\"/a")) -- OK: `show`n test fixture

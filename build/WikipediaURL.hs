@@ -29,7 +29,7 @@ import Metadata.URLEscape (canonicalEscapes, isInvisible, isReadable)
 -- sometimes: so any kind of space is a space, & the rest are deleted. The title is put in NFC, as MediaWiki does.
 escapeWikiArticleTitle :: T.Text -> T.Text
 escapeWikiArticleTitle ""    = error "WikipediaURL.escapeWikiArticleTitle: called with an empty string! This should never happen."
-escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `elem` (";@$!*(),/:#" :: String) || isReadable c) $
+escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `T.elem` ";@$!*(),/:#" || isReadable c) $
                                replaceAll [(" ", "_"), ("<span class=\"smallcaps\"", ""), ("</span>", "")] $
                                T.filter (not . isInvisible) $ T.map (\c -> if isSpace c && c /= '\x2009' then ' ' else c) $ -- (a thin space separates digits or initials: deleted)
                                replaceAll [("‘", "\'"), ("’", "\'"), ("\x2009", "")] $ normalize NFC title

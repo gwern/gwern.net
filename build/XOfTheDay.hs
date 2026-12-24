@@ -25,8 +25,7 @@ import Numeric.Natural (Natural)
 import Count (naturalLimit)
 import qualified Data.Set as S (fromList, member, notMember, size, union)
 import System.Directory (doesFileExist)
-import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, unpack, Text)
+import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, Text)
 import qualified Data.Map.Strict as M (Map, toList, map, fromListWith)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import Data.List (sortOn, sort)
@@ -35,6 +34,7 @@ import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nul
 import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract)
 import Typography (typesetHtmlField)
 import LinkBacklink (Backlinks, callerPage, readBacklinksDB)
+import Boundary (readT, tshowPretty)
 import Utils (host, anyInfixT, safeHtmlWriterOptions)
 import LinkArchive (readArchiveMetadata, localizeLink, ArchiveMetadata)
 import LinkIcon (linkIcon)
@@ -59,10 +59,10 @@ sited (site,name,_) = "<div class=\"site-of-the-day\">\n<blockquote><p><a href=\
 
 readTTDB :: FilePath -> IO TTDB
 readTTDB path = do exists <- doesFileExist path
-                   if not exists then return [] else fmap read $ readFile path
+                   if not exists then return [] else readT <$> TIO.readFile path
 
 writeTTDB :: FilePath -> TTDB -> IO ()
-writeTTDB path = writeFile path . ppShow
+writeTTDB path = TIO.writeFile path . tshowPretty
 
 writeSnippet :: FilePath -> (Snippet -> T.Text) -> Snippet -> IO ()
 writeSnippet path formatter x = TIO.writeFile path (formatter x)
@@ -127,9 +127,9 @@ annotated a url = do
 
 readAnnotDayDB :: FilePath -> IO AotD
 readAnnotDayDB path = do exists <- doesFileExist path
-                         if not exists then return [] else read . T.unpack <$> TIO.readFile path -- OK: `Read` parses a `String`
+                         if not exists then return [] else readT <$> TIO.readFile path
 writeAnnotDayDB :: FilePath -> AotD -> IO ()
-writeAnnotDayDB path = writeFile path . ppShow
+writeAnnotDayDB path = TIO.writeFile path . tshowPretty
 
 selectAnnotation :: Metadata -> AotD -> Selection T.Text AotD
 selectAnnotation md = selectNext (map snd $ reverse $ sort eligible)

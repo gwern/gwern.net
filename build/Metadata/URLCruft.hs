@@ -12,7 +12,7 @@ appearances: 'context=' selects the PDF on Digital Commons sites, & '*_access_to
 module Metadata.URLCruft (canonicalURL, deduplicateURL, stripTracking, videoFirst, stripTrackingTestCases, canonicalURLTestCases) where
 
 import Data.Char (isDigit, isHexDigit)
-import qualified Data.Text as T (Text, all, breakOn, concat, drop, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
+import qualified Data.Text as T (Text, all, elem, breakOn, concat, drop, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
 
 import Metadata.URLEscape (canonicalEscapes)
 import WikipediaURL (canonicalWikipediaURL)
@@ -87,7 +87,7 @@ stripTracking url
                               (Just rest, _) -> hostname rest
                               (_, Just rest) -> hostname rest
                               _              -> "web.archive.org" -- not an external URL: leave it alone
-        hostname          = T.takeWhile (`notElem` ("/:" :: String))
+        hostname          = T.takeWhile (not . (`T.elem` "/:"))
         parameters        = splitQuery (T.drop 1 query)
         kept              = filter (not . tracking . snd) parameters
         tracking p        = let (name, value) = T.breakOn "=" p in not (T.null value) && isTracking host name (T.drop 1 value)

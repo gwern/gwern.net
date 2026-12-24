@@ -48,15 +48,16 @@ module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjuster
 import Control.Monad (guard, unless)
 import Data.Array ((!), bounds)
 import Data.Maybe (isNothing)
-import Data.Time (Day, defaultTimeLocale, diffDays, parseTimeM, toGregorian)
+import Data.Time (Day, diffDays, toGregorian)
 import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
 import Text.Regex (Regex, matchTestT, mkRegexWithOpts)
 import qualified Data.Map.Strict as M (fromList, lookupGE, lookupLE, Map)
-import qualified Data.Text as T (any, concat, filter, head, isInfixOf, length, stripPrefix, take, takeWhile, unpack, unsnoc, tail, Text, replace)
+import qualified Data.Text as T (any, concat, filter, head, isInfixOf, length, stripPrefix, take, takeWhile, unsnoc, tail, Text, replace)
 
 import qualified Config.Misc as CM (currentYear)
 import Metadata.Format (printDouble)
 import Metadata.Date (isDate, isYear, readYear)
+import Boundary (parseDayT)
 import Utils (isFinite, readMaybeT, errorT, inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
 import qualified Config.Inflation as C (validPrice, cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
 
@@ -232,7 +233,7 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
           Just amount | Just value <- decimalAmount amount -> (amount,value)
           _ -> error $ "Inflation: malformed bitcoin amount in " ++ show l
         oldYear = T.take 4 oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip
-        date = bitcoinDay (T.unpack oldDate) -- OK: `parseTimeM` & the exchange-rate table are `String`
+        date = bitcoinDay oldDate
         (year, _, _) = toGregorian date
         nominalUSD = finiteAmount "nominal dollars" $ oldBitcoin * nominalBitcoinQuote bitcoinQuotes date
         adjustedBitcoinString = printDouble 2 (inflationAdjustUSD nominalUSD (fromInteger year) currentyear)
@@ -244,11 +245,11 @@ bitcoinQuotes :: M.Map Day Double
 bitcoinQuotes = M.fromList [(bitcoinDay date, checked date quote) | (date, quote) <- C.bitcoinUSDExchangeRateHistory]
  where
   checked date x | C.validPrice x = x
-                 | otherwise = error $ "Invalid bitcoin quote for " ++ date
+                 | otherwise = error $ "Invalid bitcoin quote for " ++ show date
 
-bitcoinDay :: String -> Day -- NOTE: `String`: `parseTimeM` & the exchange-rate table are `String`
-bitcoinDay date = case parseTimeM False defaultTimeLocale "%F" date of
-  Just day | show day == date -> day
+bitcoinDay :: T.Text -> Day
+bitcoinDay date = case parseDayT "%F" date of
+  Just day | tshow day == date -> day
   _ -> error $ "Inflation: expected a valid YYYY-MM-DD bitcoin date, got " ++ show date
 
 nominalBitcoinQuote :: M.Map Day Double -> Day -> Double

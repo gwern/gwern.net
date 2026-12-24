@@ -29,7 +29,7 @@ import Image (isImageFilename, isImagePath, isVideoFilename, isVideoPath)
 import Config.Misc (fileExtensionToEnglish)
 import Text.Pandoc (Inline(Link, Span, Str), nullAttr)
 import Typography (completionProgressInline)
-import Text.Regex (compileTemplate, mkRegex, subRegex)
+import Text.Regex (compileTemplate)
 import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
 
 main :: IO ()
@@ -319,10 +319,9 @@ testReplacementTemplates :: IO ()
 testReplacementTemplates = do
   let beyond = show ((2 :: Integer) ^ finiteBitSize (0 :: Int) + 1)
       repl = '\\' : beyond
-  forM_ [length (subRegex (mkRegex "(a)b") "ab" repl), T.length (sed "(a)b" (T.pack repl) "ab")] $ \size -> do
-    result <- try (evaluate size) :: IO (Either ErrorCall Int)
-    check "oversized group cannot wrap to group 1" $
-      case result of
+  result <- try (evaluate (T.length (sed "(a)b" (T.pack repl) "ab"))) :: IO (Either ErrorCall Int)
+  check "oversized group cannot wrap to group 1" $
+    case result of
         Left e -> beyond `isInfixOf` displayException e
         Right _ -> False
   equal "multi-digit references and full match" "jab/abcdefghij"
@@ -340,7 +339,7 @@ testReplacementTemplates = do
               merge []                     = []
       pieces = ["", "a", "é", "\\", "\\\\", "\\1", "\\0", "\\12", "\\x", "1", " ", "<b>"]
       templates = [ concat [a, b, c, d] | a <- pieces, b <- pieces, c <- pieces, d <- pieces ] ++ map T.unpack (concatMap (\(a,b) -> [a,b]) C.htmlRewriteRegexpAfter)
-      wrong = [ t | t <- templates, compileTemplate t /= reference t ]
+      wrong = [ t | t <- templates, compileTemplate (T.pack t) /= reference t ]
   check ("compileTemplate == reference; differs on: " <> tshow (take 5 wrong)) (null wrong)
   check "template: groups, escaped backslash, trailing backslash" (compileTemplate "a\\1b\\\\c\\0\\" == [Left "a", Right 1, Left "b\\c", Right 0, Left "\\"])
 

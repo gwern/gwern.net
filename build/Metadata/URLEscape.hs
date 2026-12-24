@@ -29,7 +29,7 @@ module Metadata.URLEscape (canonicalEscapes, isReadable, isInvisible, invisibleC
 
 import qualified Data.ByteString as B (pack, unpack)
 import Data.Char (GeneralCategory(..), chr, digitToInt, generalCategory, intToDigit, isAscii, isAsciiLower, isAsciiUpper, isDigit, isHexDigit, toUpper)
-import qualified Data.Text as T (Text, all, any, break, breakOn, drop, filter, null, pack, toLower, unpack)
+import qualified Data.Text as T (Text, all, any, break, breakOn, concat, drop, elem, filter, null, singleton, span, stripPrefix, take, takeEnd, toLower, toUpper, uncons, unpack)
 import qualified Data.Text.Encoding as TE (decodeUtf8', encodeUtf8)
 import Data.Text.Normalize (NormalizationMode(NFC), normalize)
 import Data.Word (Word8)
@@ -41,8 +41,8 @@ canonicalEscapes = lowerCaseHost . canonicalEscapes'
 -- (Not if there is a 'user:password@', which is case-sensitive, nor a non-ASCII host.)
 lowerCaseHost :: T.Text -> T.Text
 lowerCaseHost url = case T.breakOn "://" url of
-  (scheme, rest) | not (T.null rest) && not (T.null scheme) && T.all (\c -> isAsciiLower c || isAsciiUpper c || isDigit c || c `elem` ("+-." :: String)) scheme ->
-    let (authority, path) = T.break (`elem` ("/?#" :: String)) (T.drop 3 rest)
+  (scheme, rest) | not (T.null rest) && not (T.null scheme) && T.all (\c -> isAsciiLower c || isAsciiUpper c || isDigit c || c `T.elem` "+-.") scheme ->
+    let (authority, path) = T.break (`T.elem` "/?#") (T.drop 3 rest)
     in if T.all (\c -> isAscii c && c /= '@') authority && T.any isAsciiUpper (scheme <> authority)
        then T.toLower scheme <> "://" <> T.toLower authority <> path else url
   _ -> url
@@ -50,37 +50,47 @@ lowerCaseHost url = case T.breakOn "://" url of
 canonicalEscapes' :: T.Text -> T.Text
 canonicalEscapes' url
   | T.all (\c -> isAscii c && c /= '%') url = url
-  | otherwise = T.pack $ escapeUnnormalized Nothing $ go $ T.unpack url -- OK: a scan over escaped bytes, which are not characters until decoded
+  | otherwise = T.concat $ escapeUnnormalized $ T.concat $ go url
   where
-    go :: String -> String
-    go s@('%':a:b:rest)
-      | isHexDigit a && isHexDigit b =
-          let byte = hexByte a b
-          in if byte >= 0x80 then highRun s
-             else let c = chr (fromIntegral byte) in if unreserved c then c : go rest else '%' : toUpper a : toUpper b : go rest
-    go (c:rest) = c : go rest
-    go [] = []
+    go :: T.Text -> [T.Text]
+    go t = let (before, s) = T.break (=='%') t in before : case escapedByte s of
+      _ | T.null s -> []
+      Nothing      -> "%" : go (T.drop 1 s) -- a stray '%'
+      Just (byte, rest)
+        | byte >= 0x80 -> highRun s
+        | unreserved c -> T.singleton c : go rest
+        | otherwise    -> T.toUpper (T.take 3 s) : go rest
+        where c = chr (fromIntegral byte)
     -- a maximal run of escaped non-ASCII bytes: text, if it is UTF-8 for readable characters; else kept (in upper case)
     highRun s = let (bytes, rest) = spanHigh s
                 in case TE.decodeUtf8' (B.pack bytes) of
-                     Right t | T.all isReadable t -> T.unpack t ++ go rest -- OK: decoded bytes rejoin the scan
-                     _ -> concatMap escape bytes ++ go rest
+                     Right t | T.all isReadable t -> t : go rest
+                     _ -> map escape bytes ++ go rest
     -- a run of non-ASCII text (with the ASCII character before it, which a combining mark would attach to) not in NFC: escaped
-    escapeUnnormalized :: Maybe Char -> String -> String
-    escapeUnnormalized before s = case span (not . isAscii) s of
-      ([], c:rest) -> c : escapeUnnormalized (Just c) rest
-      ([], [])     -> []
-      (run, rest)  -> let context = T.pack (maybe run (:run) before) -- OK: for the normalizer
-                      in (if normalize NFC context == context then run else concatMap escape (B.unpack (TE.encodeUtf8 (T.pack run)))) ++ escapeUnnormalized Nothing rest -- OK: to bytes
-    escape :: Word8 -> String
-    escape byte = ['%', toUpper (intToDigit (fromIntegral byte `div` 16)), toUpper (intToDigit (fromIntegral byte `mod` 16))]
-    unreserved c = isAsciiLower c || isAsciiUpper c || isDigit c || c `elem` ("-._~" :: String)
+    escapeUnnormalized :: T.Text -> [T.Text]
+    escapeUnnormalized s
+      | T.null s  = []
+      | otherwise = let (ascii, s')  = T.span isAscii s
+                        (run, rest)  = T.break isAscii s'
+                        context      = T.takeEnd 1 ascii <> run
+                    in ascii : (if normalize NFC context == context then [run] else map escape (B.unpack (TE.encodeUtf8 run))) ++ escapeUnnormalized rest
+    escape :: Word8 -> T.Text
+    escape byte = "%" <> hexDigit (byte `div` 16) <> hexDigit (byte `mod` 16)
+    hexDigit = T.singleton . toUpper . intToDigit . fromIntegral
+    unreserved c = isAsciiLower c || isAsciiUpper c || isDigit c || c `T.elem` "-._~"
+
+-- the byte of a percent-escape at the start of the text, & what follows it
+escapedByte :: T.Text -> Maybe (Word8, T.Text)
+escapedByte t = do
+  (a, t') <- T.uncons =<< T.stripPrefix "%" t
+  (b, rest) <- T.uncons t'
+  if isHexDigit a && isHexDigit b then Just (hexByte a b, rest) else Nothing
 
 -- a maximal run of escaped non-ASCII bytes, & what follows it
-spanHigh :: String -> ([Word8], String)
-spanHigh ('%':a:b:rest) | isHexDigit a && isHexDigit b, let byte = hexByte a b, byte >= 0x80 =
-  let (bytes, rest') = spanHigh rest in (byte : bytes, rest')
-spanHigh rest = ([], rest)
+spanHigh :: T.Text -> ([Word8], T.Text)
+spanHigh t = case escapedByte t of
+  Just (byte, rest) | byte >= 0x80 -> let (bytes, rest') = spanHigh rest in (byte : bytes, rest')
+  _ -> ([], t)
 
 hexByte :: Char -> Char -> Word8
 hexByte a b = fromIntegral (16 * digitToInt a + digitToInt b)
@@ -91,13 +101,15 @@ hexByte a b = fromIntegral (16 * digitToInt a + digitToInt b)
 invisibleCharacters :: T.Text -> String
 invisibleCharacters url
   | T.all isAscii url && T.all (/= '%') url = []
-  | otherwise = go $ T.unpack url -- OK: a scan over escaped bytes, which are not characters until decoded
+  | otherwise = T.unpack $ T.concat $ go url -- OK: the offenders, for an error message
   where
-    go s@('%':a:b:_) | isHexDigit a && isHexDigit b && hexByte a b >= 0x80 =
-      let (bytes, rest) = spanHigh s
-      in either (const []) (T.unpack . T.filter (\c -> isInvisible c && generalCategory c /= Space)) (TE.decodeUtf8' (B.pack bytes)) ++ go rest -- OK: the offenders, for an error message
-    go (c:rest) = [c | isInvisible c] ++ go rest
-    go [] = []
+    go t = let (before, s) = T.break (=='%') t
+               (bytes, rest) = spanHigh s
+           in T.filter isInvisible before :
+              if T.null s then [] else
+                if null bytes then go' s else
+                  either (const "") (T.filter (\c -> isInvisible c && generalCategory c /= Space)) (TE.decodeUtf8' (B.pack bytes)) : go rest
+    go' = go . T.drop 1 -- (an ASCII escape, or a stray '%')
 
 isInvisible :: Char -> Bool
 isInvisible c = not (isAscii c) && generalCategory c `elem` [Control, Format, Space, LineSeparator, ParagraphSeparator]

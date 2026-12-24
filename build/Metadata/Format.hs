@@ -6,7 +6,7 @@ module Metadata.Format where
 import Data.List (intercalate, partition, sortOn)
 import Data.Maybe (fromMaybe)
 import Data.Char (isAlpha, isAlphaNum, isMark, isSpace)
-import qualified Data.Text as T (breakOnAll, breakOnEnd, splitAt, takeWhile, takeWhileEnd, unsnoc, span, length, uncons, isInfixOf, isPrefixOf, null, pack, stripPrefix, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
+import qualified Data.Text as T (elem, breakOnAll, breakOnEnd, splitAt, takeWhile, takeWhileEnd, unsnoc, span, length, uncons, isInfixOf, isPrefixOf, null, pack, stripPrefix, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
 import Numeric.Natural (Natural)
 import Numeric (showFFloat)
 
@@ -16,7 +16,7 @@ import Count (chunksOfCount, positiveSetting)
 import Cycle (testInfixRewriteLoops)
 import Metadata.Arxiv (arxivDOI, parseArxiv)
 import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
-import Utils (isFinite, errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, delete)
+import Utils (isFinite, errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, tshow, delete)
 import Metadata.URLCruft (deduplicateURL)
 import Unique (isUniqueList)
 import qualified Config.Metadata.Format as C
@@ -141,16 +141,16 @@ numberListMarkers t0 = foldl number t0 [ (attachable, [ "(" <> r <> ")" | r <- r
     romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]
     number t (valid, markers)
       | length run < 2 = t
-      | otherwise = foldl (\acc (n, m) -> replaceValid valid m ("(" <> T.pack (show n) <> ")") acc) t (zip [(1::Int)..] run) -- OK: a small number
+      | otherwise = foldl (\acc (n, m) -> replaceValid valid m ("(" <> tshow n <> ")") acc) t (zip [(1::Int)..] run)
       where run = takeWhile (\m -> not (null (offsets valid m t))) markers
     offsets valid m t = [ T.length pre | (pre, rest) <- T.breakOnAll m t, not (insideTag pre), valid pre (T.drop (T.length m) rest) ]
     -- back to front, so that a replacement does not shift the remaining offsets:
     replaceValid valid m new t = foldr (\i acc -> let (pre, rest) = T.splitAt i acc in pre <> new <> T.drop (T.length m) rest) t (offsets valid m t)
-    attachable pre _ = maybe True (\c -> not (isAlphaNum c || isMark c || c `elem` (")]}|'′’*_" :: String))) (precedingChar pre)
+    attachable pre _ = maybe True (\c -> not (isAlphaNum c || isMark c || c `T.elem` ")]}|'′’*_")) (precedingChar pre)
     -- `a)` has no opening parenthesis of its own, so it must not close somebody else's: '(plan a) is'
     halfOpen pre post = maybe True isSpace (precedingChar pre) && maybe True (\(c,_) -> isSpace c || c == '<') (T.uncons post) &&
-                        not ("(" `T.isSuffixOf` T.dropEnd (T.length (T.takeWhileEnd (`notElem` ("()" :: String)) pre)) pre)
-    insideTag pre = let afterBracket = T.takeWhileEnd (`notElem` ("<>" :: String)) pre in
+                        not ("(" `T.isSuffixOf` T.dropEnd (T.length (T.takeWhileEnd (not . (`T.elem` "()")) pre)) pre)
+    insideTag pre = let afterBracket = T.takeWhileEnd (not . (`T.elem` "<>")) pre in
                       "<" `T.isSuffixOf` T.dropEnd (T.length afterBracket) pre && maybe False (\(c,_) -> isAlpha c || c == '/' || c == '!') (T.uncons afterBracket)
     -- the character displayed before this point: looks through inline tags; `Nothing` at the start of a block
     precedingChar pre = case T.unsnoc pre of

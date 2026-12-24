@@ -22,6 +22,7 @@ import qualified Data.Set as S
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
+import Boundary (tshow) -- (not `Utils`: this module & the `changeMetadata` tool built on it stay free of it & its package dependencies)
 import Metadata.GTXFormat (LineEnding, Slice(..), newline, startDocument, nextRecord)
 import Metadata.Misc (parseNakedKV)
 import qualified Metadata.Misc as Misc
@@ -49,10 +50,6 @@ data Record = Record T.Text [T.Text] | Unchanged B.ByteString
 
 data Document = Document { documentNewline :: LineEnding, documentRecords :: [Record] }
   deriving (Eq, Show)
-
--- (Local, not `Utils.tshow`: this module & the `changeMetadata` tool built on it stay free of `Utils` & its package dependencies.)
-tshow :: Show a => a -> T.Text
-tshow = T.pack . show -- OK: `show` produces a `String`
 
 parseDocument :: T.Text -> Either T.Text Document
 parseDocument = parseFor (const True) . TE.encodeUtf8
@@ -177,7 +174,7 @@ localInvertFiles root (Edit url "invert" (Just _))
   | "/" `T.isPrefixOf` url && not ("//" `T.isPrefixOf` url) = do
       let literal = T.unpack (T.drop 1 url) -- OK: from here on it is a file path
           safe candidate = not (null candidate || isAbsolute candidate || ".." `elem` splitDirectories candidate || any isControl candidate)
-          path = T.takeWhile (`notElem` ("?#" :: String)) (T.drop 1 url)
+          path = T.takeWhile (not . (`T.elem` "?#")) (T.drop 1 url)
           bytes = B.unpack $ TE.encodeUtf8 path
           decode [] = Right []
           decode (37:a:b:rest)

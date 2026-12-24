@@ -7,16 +7,16 @@ import Count (lengthRange)
 import Numeric.Natural (Natural)
 
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (toLower, pack, head, takeWhile, Text)
+import qualified Data.Text as T (toLower, head, takeWhile, Text)
 import System.Directory (setCurrentDirectory, getHomeDirectory)
 import System.IO.Unsafe (unsafePerformIO)
 
 import Data.Time.Calendar (addDays, diffDays, toModifiedJulianDay, toGregorian, Day)
 import Data.Time.Clock (getCurrentTime)
 import Data.Time (utcToLocalTime, localDay, localTimeOfDay, getCurrentTimeZone, todHour)
-import Data.Time.Format   (formatTime, defaultTimeLocale)
 import qualified Metadata.Calendar as Calendar (parseDate, startOfPeriod)
 
+import Boundary (formatDayT, tshow)
 import Utils (anyInfixT, anyPrefixT, setLike)
 
 author, authorL :: T.Text
@@ -53,12 +53,12 @@ currentYear = unsafePerformIO $ do
     let localTime = utcToLocalTime tz now
     return $ (\(year,_,_) -> fromInteger year) . toGregorian . localDay $ localTime
 currentYearS :: T.Text
-currentYearS = T.pack (show currentYear) -- OK: `show`n number
+currentYearS = tshow currentYear
 
 lastYear :: Int
 lastYear = currentYear - 1
 lastYearS :: T.Text
-lastYearS = T.pack (show lastYear) -- OK: `show`n number
+lastYearS = tshow lastYear
 
 todayDay :: IO Integer
 todayDay = do
@@ -74,7 +74,7 @@ currentMonthAgo = unsafePerformIO $ do
     let localTime = utcToLocalTime tz now
         today = localDay localTime
         monthAgo = addDays (negate $ toInteger isNewWithinNDays) today
-    return $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d" monthAgo -- OK: `formatTime` produces a `String`
+    return $ formatDayT monthAgo
 
 -- New generic function to format a day, relative to today, as 'YYYY-MM-DD' (`Text`, as every consumer compares it with, or stores it in, metadata dates)
 dayStringFromToday :: Integer -> IO T.Text
@@ -84,7 +84,7 @@ dayStringFromToday offset = do
     let localTime = utcToLocalTime tz now
         localDay' = localDay localTime
         targetDay = addDays offset localDay'
-    return $ T.pack $ formatTime defaultTimeLocale "%Y-%m-%d" targetDay -- OK: `Data.Time` formats to `String`
+    return $ formatDayT targetDay
 
 todayDayString :: IO T.Text
 todayDayString = dayStringFromToday 0

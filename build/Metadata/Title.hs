@@ -8,7 +8,7 @@ import Data.Maybe (fromMaybe)
 import Data.List (foldl')
 import qualified Data.ByteString as B (pack)
 import Data.Text.Encoding (decodeUtf8')
-import qualified Data.Text as T (all, any, isSuffixOf, stripPrefix, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import qualified Data.Text as T (elem, all, any, isSuffixOf, stripPrefix, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import System.Exit (ExitCode(ExitFailure))
 
@@ -126,7 +126,7 @@ normalizeTitleTest = [ (i, o, r) | (i, o) <- cases, let r = normalizeTitle i, r 
 -- metadata/tooltips. Check again after the external cleaner and HTML rewrites.
 -- HTML whitespace is allowed; C1 controls such as a misdecoded U+0092, or the replacement character U+FFFD, are not.
 invalidTitleControls :: T.Text -> [Char]
-invalidTitleControls = nubOrd . filter (\c -> c == '\xFFFD' || isControl c && c `notElem` ("\t\n\r\f" :: String)) . T.unpack -- OK: the offending characters, as a list
+invalidTitleControls = nubOrd . filter (\c -> c == '\xFFFD' || isControl c && not (c `T.elem` "\t\n\r\f")) . T.unpack -- OK: the offending characters, as a list
 
 checkTitleForCache :: T.Text -> T.Text -> IO T.Text
 checkTitleForCache = checkTitleForCacheWith printRed

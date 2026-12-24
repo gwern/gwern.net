@@ -8,11 +8,12 @@ import Control.Monad (unless, when)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
 import Data.Either (lefts)
-import Data.List (isInfixOf, isPrefixOf, partition)
+import Data.List (isPrefixOf, partition)
 import qualified Data.Map.Strict as M (keys, elems, lookup, toList)
 import qualified Data.Set as S (toList)
 import Data.Char (isAlpha, isAlphaNum, isAsciiLower, isDigit, isLower)
-import qualified Data.Text as T (unlines, pack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, unpack, elem, head, length, tail, toLower, Text, replace, replicate, takeWhile)
+import qualified Data.Text as T (unlines, unpack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, elem, head, length, tail, toLower, Text, replace, replicate, takeWhile, any, dropWhileEnd, lines, map, takeWhileEnd, words)
+import qualified Data.Text.IO as TIO (readFile)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
 import Text.Regex (Regex)
@@ -50,7 +51,7 @@ import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTe
                        abbreviationCandidates, authorAbbreviations, uniqueAbbreviations, authorsUnknown, authorNeedsLink, authorsLinkifyAndExtractURLs)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
-import SourceScan (backendSources, stringConversions, stringConversionsTest)
+import SourceScan (backendSources, stringConversions, stringConversionsTest, stringGrowth)
 import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
 
@@ -260,7 +261,7 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
               , length $ isUniqueKeys Config.Misc.arxivAbstractRegexps
               , length $ isUniqueKeys Config.Misc.arxivAbstractFixedRewrites
               , length $ isUniqueKeys Config.Inflation.bitcoinUSDExchangeRateHistory, length $ isUniqueAll Config.Inflation.inflationDollarLinkTestCases
-              , length $ ensure "Test.Inflation.dates" "isDate" (isDate . T.pack . fst) Config.Inflation.bitcoinUSDExchangeRateHistory -- OK: the exchange-rate table is `String`
+              , length $ ensure "Test.Inflation.dates" "isDate" (isDate . fst) Config.Inflation.bitcoinUSDExchangeRateHistory
               , length $ isUniqueAll Config.LinkID.linkIDOverrides
               , length $ ensure "Test.linkIDOverrides" "HTML identifier lambda" (\(_,ident) -> -- NOTE: HTML identifiers *must* start with `[a-zA-Z]`, and not numbers or periods etc.; they must not contain periods for CSS/JS compatibility
                                                                                         T.all (/= '.') ident && isAlpha (T.head ident))
@@ -372,7 +373,7 @@ completionProgressExpected status progress =
 -- is registered as one or the other: so a new rule list cannot be added without deciding which it is.
 
 -- (name, order-dependence violations on the test inputs); an empty list of violations is a pass.
-rewriteListsUnordered :: [T.Text] -> [(String, [T.Text])] -- (name, as it appears in the sources; violations)
+rewriteListsUnordered :: [T.Text] -> [(T.Text, [T.Text])] -- (name, as it appears in the sources; violations)
 rewriteListsUnordered titlesT =
   [ ("stringReplace",           check (uncurry T.replace) replaceMany Config.Metadata.Title.stringReplace
                                   (pairInputs Config.Metadata.Title.stringReplace ++ titlesT))
@@ -426,10 +427,10 @@ rewriteListsUnordered titlesT =
 testSitewideRewrites :: [(T.Text,T.Text)]
 testSitewideRewrites = [ r | r@(before, after) <- isUniqueKeys Config.Metadata.Sitewide.sitewideRewrites -- (errors on a duplicate key)
                            , T.null before || T.null after || before == after || before `T.isInfixOf` after
-                             || any (\c -> T.elem c before || T.elem c after) ("\t\n\r" :: String) ]
+                             || T.any (\c -> T.elem c before || T.elem c after) "\t\n\r" ]
 
 -- ordered by design; must not be a `setLike`.
-rewriteListsOrdered :: [String]
+rewriteListsOrdered :: [T.Text]
 rewriteListsOrdered = [ "cleanArxivAbstracts", "arxivAbstractFixedRewrites" -- specific-before-general; normalize-then-escape (test-cases: `arxivRewriteTestCases`)
                       , "tagsLong2Short" -- 'first one wins' (test-cases: `abbreviateTagTestCases`)
                       ]
@@ -438,7 +439,7 @@ testRewriteLists :: [T.Text] -> IO ()
 testRewriteLists titles = do
   -- 1. unordered lists must be order-independent:
   mapM_ (\(name, violations) -> unless (null violations) $
-          printRed ("Rewrite list `" <> T.pack name <> "` is unordered (a `setLike`, applied in a random order each run), but its result depends on the order of its rules: either make the rules independent, or make it an ordered list & move it to `Test.rewriteListsOrdered`. " <> T.unlines violations)) -- OK: an identifier, matched against the sources' tokens
+          printRed ("Rewrite list `" <> name <> "` is unordered (a `setLike`, applied in a random order each run), but its result depends on the order of its rules: either make the rules independent, or make it an ordered list & move it to `Test.rewriteListsOrdered`. " <> T.unlines violations))
         (rewriteListsUnordered titles)
   -- 2. ordered lists: fixed test-cases
   let arxiv = [ (i, o, r) | (isClean, i, o) <- Config.Misc.arxivRewriteTestCases
@@ -448,21 +449,21 @@ testRewriteLists titles = do
   let root = "static/build/"
   paths <- backendSources root
   -- Each file is read once and shared by both checks.
-  allSources <- mapM (\f -> do src <- readFile (root ++ f)
+  allSources <- mapM (\f -> do src <- TIO.readFile (root ++ f)
                                pure (f,src)) paths
   let (configSources, sources) = partition (("Config/" `isPrefixOf`) . fst) allSources
   let configs = map snd configSources
   let registered = map fst (rewriteListsUnordered []) ++ rewriteListsOrdered
       helpers    = ["sedMany", "replaceMany", "deleteMany", "deleteMixedMany"]
-      tokens src = filter (/= "rulesLongestFirst") $ words (map (\c -> if c `elem` ("()$,[]" :: String) then ' ' else c) src)
+      tokens src = filter (/= "rulesLongestFirst") $ T.words (T.map (\c -> if c `T.elem` "()$,[]" then ' ' else c) src)
       -- a `*Many` helper immediately followed by a qualified config name, like `replaceMany C.stringReplace`:
       uses       = [ (file, name) | (file, src) <- sources, let ts = tokens src, (f, arg) <- zip ts (drop 1 ts), f `elem` helpers
-                                  , '.' `elem` arg, head arg == 'C', let name = reverse (takeWhile (/= '.') (reverse arg)) ]
+                                  , T.elem '.' arg, T.head arg == 'C', let name = T.takeWhileEnd (/= '.') arg ]
       unregistered = filter (\(_, name) -> name `notElem` registered) uses -- O(n) OK: a few dozen config lists
       -- an ordered list defined as `name = setLike …` (on the same or the following line):
-      configLines  = lines (unlines configs)
+      configLines  = T.lines (T.unlines configs)
       shuffled     = [ name | name <- rewriteListsOrdered
-                            , any (\(l, l') -> (name ++ " =") `isPrefixOf` l && ("setLike" `isInfixOf` l || ("setLike" `isInfixOf` l' && (name ++ " =") == reverse (dropWhile (== ' ') (reverse l))))) (zip configLines (drop 1 configLines)) ]
+                            , any (\(l, l') -> (name <> " =") `T.isPrefixOf` l && ("setLike" `T.isInfixOf` l || ("setLike" `T.isInfixOf` l' && (name <> " =") == T.dropWhileEnd (== ' ') l))) (zip configLines (drop 1 configLines)) ]
   unless (null unregistered) $
     printRed ("These config rule lists are passed to a `*Many` rewrite function, but are not registered in `Test.rewriteListsUnordered` (if a `setLike`) or `Test.rewriteListsOrdered` (if order matters); `(file, list)`: " <> tshow unregistered)
   unless (null shuffled) $
@@ -481,6 +482,12 @@ testRewriteLists titles = do
       gained = [ (file, n) | (file, n, _) <- counts, n > 0 ]
   unless (null gained) $
     printRed ("These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, unmarked)`: " <> tshow gained)
+  -- Code written on `String` throughout converts nothing, so its uses are counted too, against a ceiling per file.
+  let (grown, stale) = stringGrowth allSources
+  unless (null grown) $
+    printRed ("These files use `String` more than `SourceScan.stringCeilings` permits (#24): use `Text`; `(file, ceiling, uses)`: " <> tshow grown)
+  unless (null stale) $
+    printRed ("These files no longer use `String`: delete them from `SourceScan.stringCeilings`: " <> tshow stale)
   printGreen ("String↔Text conversions: " <> tshow (sum [ n | (_, n, _) <- counts ]) <> " unmarked, " <> tshow (sum [ n | (_, _, n) <- counts ]) <> " justified (`-- OK: reason`).")
 
 --------------------------------------------------------------------------------------------------------

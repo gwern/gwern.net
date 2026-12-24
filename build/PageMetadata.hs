@@ -4,8 +4,8 @@
 -- real functions cheaply (test/test_native_metadata.py, test_template_title.py, test_template_html.py), instead of
 -- extracting expressions from the source text or loading the whole site compiler.
 --
--- The metadata stay `Text` through their transformations; the result is a `String` because that is what a Hakyll
--- field holds, and every result is HTML-escaped because every template use is an HTML text/attribute context.
+-- The metadata are `Text` throughout (`Page.textField` hands them to Hakyll, whose fields hold a `String`), and every
+-- result is HTML-escaped because every template use is an HTML text/attribute context.
 module PageMetadata (PageMode(..), PageFlags(..), parsePageFlags, parseFlag, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, unicodeHTMLMetadata, importanceValid) where
 
 import Data.Aeson (Value(..))
@@ -13,29 +13,32 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.Text as Text
 import qualified Hakyll
 import Metadata.Misc (importanceValid)
-import qualified Data.Text as T (intercalate, unpack, Text)
+import qualified Data.Text as T (intercalate, pack, unpack, Text)
 import Hakyll (escapeHtml)
 
 import Utext (rawMarkdown2Utext)
 import Utils (plainHTMLMetadata, preserveHTMLMetadata)
 
+escapeHtmlT :: T.Text -> T.Text
+escapeHtmlT = T.pack . escapeHtml . T.unpack -- OK: Hakyll's escaper is `String`-only
+
 -- | Fields which may hold formatting like `<em>` (`title`, `thumbnail-text`), flattened to plain text for a non-display
 -- context like `<title>` or `og:image:alt`. Ambiguous literal angle-bracket text (such as Markdown autolinks) is preserved.
-plainEscaped :: T.Text -> String
-plainEscaped = escapeHtml . T.unpack . plainHTMLMetadata -- OK: Hakyll field value
+plainEscaped :: T.Text -> T.Text
+plainEscaped = escapeHtmlT . plainHTMLMetadata
 
 -- | Fields rendered to plain Unicode text via Utext, for `<meta>` tags (`description`, `author`).
-unicodeEscaped :: T.Text -> String
-unicodeEscaped = escapeHtml . T.unpack . unicodeHTMLMetadata -- OK: Hakyll field value
+unicodeEscaped :: T.Text -> T.Text
+unicodeEscaped = escapeHtmlT . unicodeHTMLMetadata
 
 -- | Literal attribute-only fields are not HTML prose: they are not parsed or decoded. Escaping preserves filenames,
 -- CSS class strings, and literal entities.
-literalEscaped :: String -> String
-literalEscaped = escapeHtml
+literalEscaped :: T.Text -> T.Text
+literalEscaped = escapeHtmlT
 
 -- | The comma-separated tag list of `<meta name="keywords">`.
-tagsPlainEscaped :: [T.Text] -> String
-tagsPlainEscaped = escapeHtml . T.unpack . T.intercalate ", " -- OK: Hakyll field value
+tagsPlainEscaped :: [T.Text] -> T.Text
+tagsPlainEscaped = escapeHtmlT . T.intercalate ", "
 
 -- | Preserve literal angle-bracket text in native metadata when it cannot safely be parsed as HTML.
 -- Complete HTML/Markdown retains the usual Utext styling.

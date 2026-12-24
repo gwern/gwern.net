@@ -3,7 +3,7 @@
 module Metadata.HTMLStructure (closeFigureCaptions, invalidURL, invalidURLAttributes, isHTMLVoidTag, balancedHTMLFragment) where
 
 import Data.Char (toLower)
-import qualified Data.Text as T (isInfixOf, map, pack, take, toLower, unpack, Text)
+import qualified Data.Text as T (concat, isInfixOf, map, take, toLower, uncons, Text)
 import Text.HTML.TagSoup (Tag(..), ParseOptions(..), parseOptions, parseTags, parseTagsOptions)
 import Metadata.URLKey (invalidURL)
 
@@ -55,7 +55,7 @@ closeFigureCaptions :: T.Text -> T.Text
 closeFigureCaptions source = case scan [] (1, 1) [] tags of
   Nothing -> source
   Just [] -> source -- the usual case: nothing to repair
-  Just positions -> T.pack $ insertAt (reverse positions) (1, 1) (T.unpack source) -- OK: insertion at (line, column) positions walks a `String`
+  Just positions -> T.concat $ insertAt (reverse positions) (1, 1) 0 source source
   where
     tags = parseTagsOptions parseOptions{optTagPosition = True} source
 
@@ -79,13 +79,14 @@ closeFigureCaptions source = case scan [] (1, 1) [] tags of
     protected :: [T.Text]
     protected = ["figure", "code", "pre", "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "plaintext", "noscript", "template", "svg", "math"]
 
-    insertAt :: [(Int, Int)] -> (Int, Int) -> String -> String
-    insertAt [] _ input = input
-    insertAt (target : rest) position input
-      | target == position = "</figcaption>" ++ insertAt rest position input
-    insertAt targets (row, column) (character : rest) =
-      character : insertAt targets (advance row column character) rest
-    insertAt _ _ [] = []
+    -- `n` characters of `chunk`, the text since the last insertion, have been passed; `input` is the rest of it.
+    insertAt :: [(Int, Int)] -> (Int, Int) -> Int -> T.Text -> T.Text -> [T.Text]
+    insertAt [] _ _ chunk _ = [chunk]
+    insertAt (target : rest) position n chunk input
+      | target == position = T.take n chunk : "</figcaption>" : insertAt rest position 0 input input
+    insertAt targets (row, column) n chunk input = case T.uncons input of
+      Nothing -> [chunk]
+      Just (character, input') -> insertAt targets (advance row column character) (n + 1) chunk input'
 
     -- TagSoup positions use one-based columns and eight-column tab stops.
     advance row _ '\n' = (row + 1, 1)

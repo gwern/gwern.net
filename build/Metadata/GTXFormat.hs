@@ -11,6 +11,8 @@ import qualified Data.ByteString.Char8 as C
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 
+import Boundary (tshow)
+
 data LineEnding = LF | CRLF deriving (Eq, Show)
 
 newline :: LineEnding -> B.ByteString
@@ -41,7 +43,7 @@ nextRecord ending n bytes = do
       count = case ending of
         LF -> C.count '\n' body
         CRLF -> T.count "\r\n" (TE.decodeUtf8 body)
-      context = "GTX record #" <> T.pack (show n) -- OK: record number
+      context = "GTX record #" <> tshow n
       blankTag = count == 6 && nl `B.isSuffixOf` body
       missing = count < 6 || (blankTag && isNothing rest)
   when (("---" <> nl) `B.isPrefixOf` body) $ Left (context <> " has a separator as its URL key")

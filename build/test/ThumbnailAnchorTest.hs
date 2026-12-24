@@ -15,7 +15,7 @@ import System.Exit (ExitCode(ExitSuccess))
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 
 import qualified Annotation.Gwernnet as Gwernnet
-import Image (imageMagickDimensions, isImageFilename, staticImg)
+import Image (imageMagickDimensionsInt, pixelHeight, pixelWidth, isImageFilename, staticImg)
 import LinkMetadata (lookupFallback)
 import Page (validateYAMLMetadata, imageDimensionWidth)
 
@@ -94,8 +94,8 @@ run validate dimensions = do
             maybe False (elem "invert" . words) (lookup "class" attrs)
         imgs -> error $ "Unexpected scraped images: " ++ show imgs
       failure -> error $ "Scrape failed: " ++ show failure
-  literal <- imageMagickDimensions "doc/hash#name.png"
-  check "raw filesystem hash is never stripped by the dimension reader" $ literal == ("4","5")
+  literal <- imageMagickDimensionsInt "doc/hash#name.png"
+  check "raw filesystem hash is never stripped by the dimension reader" $ (pixelHeight literal, pixelWidth literal) == (4,5)
   rawImg <- staticImg $ TagOpen "img" [("src","/doc/hash%23name.png#openai")]
   case rawImg of
     TagOpen "img" attrs -> check "existing raw HTML image URL still works" $

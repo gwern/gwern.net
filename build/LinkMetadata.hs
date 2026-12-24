@@ -949,7 +949,7 @@ authorLooksLikeURL = any (\a -> a `notElem` CA.authorWhitelist && ("www." `T.isP
 authorLooksDated :: T.Text -> Bool
 authorLooksDated a = T.any isDigit a && a `notElem` CA.authorWhitelist && not (M.member a CL.authorLinkDB) &&
                      (any (\x -> x /= "" && isDate x) (T.splitOn ", " a) || or (zipWith monthAndNumber ws (drop 1 ws)))
-  where ws = T.words $ T.map (\c -> if c `elem` (",.()" :: String) then ' ' else c) $ T.toLower a
+  where ws = T.words $ T.map (\c -> if c `T.elem` ",.()" then ' ' else c) $ T.toLower a
         monthAndNumber x y = (isMonth x && isDayOrYear y) || (isDayOrYear x && isMonth y)
         isMonth w = w `elem` months || w `elem` map (T.take 3) months || w == "sept"
         months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"] :: [T.Text]

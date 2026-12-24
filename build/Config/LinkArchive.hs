@@ -2,16 +2,16 @@
 module Config.LinkArchive where
 
 import Data.Char (isAlphaNum)
-import Data.Maybe (fromMaybe, isJust)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, find, delete)
+import Control.Monad (guard)
+import Data.Maybe (fromMaybe)
+import Data.List (find, delete)
 import Numeric.Natural (Natural)
 import Utils (sed, anyInfixT, anyInfixOfList, anyPrefixT, anySuffixT)
-import Boundary (escapedNonASCII, parseURIReferenceT, uriHostT)
+import Boundary (escapeNonASCII, parseURIReferenceT, parseURIT, uriFragmentT, uriHostT, uriOriginT, uriPathT, uriQueryT)
 import Metadata.URLEscape (canonicalEscapes)
-import Network.URI (parseURI, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, URI, URIAuth)
-import Network.HTTP.Types.URI (parseQuery, renderQuery)
-import qualified Data.ByteString.Char8 as C8 (pack, unpack)
-import qualified Data.Text as T (all, head, isInfixOf, isSuffixOf, null, pack, stripPrefix, Text, replace)
+import Network.HTTP.Types.URI (parseQueryText, queryTextToQuery, renderQuery)
+import qualified Data.Text as T (all, concat, elem, head, isInfixOf, isPrefixOf, isSuffixOf, length, null, stripPrefix, stripSuffix, Text, replace)
+import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
 import qualified Data.Map.Strict as M (fromList)
 
 import LinkMetadataTypes (ArchiveMetadata, htmlSubstitute)
@@ -75,7 +75,7 @@ transformURLsForMobile   u    = sed "https://arxiv.org/abs/([0-9]+\\.[0-9]+)(#.*
 -- Rewrite the origin only. Preserve embedded X links and lookalike hosts.
 rewriteX :: T.Text -> T.Text -> T.Text
 rewriteX origin u = case T.stripPrefix "https://x.com" u of
-  Just rest | T.null rest || T.head rest `elem` ("/?#" :: String) -> origin <> rest
+  Just rest | T.null rest || T.head rest `T.elem` "/?#" -> origin <> rest
   _ -> u
 
 -- `data-url-iframe`:
@@ -165,72 +165,37 @@ localizeLinkTestDB = M.fromList $
 -- > transformURItoGW "https://www.lesswrong.com/posts/thePw6qdyabD8XR4y/interpreting-openai-s-whisper#3_1__Whisper_learns_language_modelling_bigrams"
 -- → "https://www.greaterwrong.com/posts/thePw6qdyabD8XR4y/interpreting-openai-s-whisper?format=preview&theme=classic#3_1__Whisper_learns_language_modelling_bigrams"
 transformURItoGW :: T.Text -> T.Text
-transformURItoGW u = if not (anyInfixT u ["lesswrong.com", "alignmentforum.org", "effectivealtruism.org", "arbital.com"]) then u -- fast path: cannot have a mirror (see `originalDomains`), so skip parsing the URL
-                     else canonicalEscapes $ T.pack $ transformURItoGWString $ escapedNonASCII u -- OK: `Network.URI` is `String`-only, & rejects raw non-ASCII: escaped for it, then respelled
--- (`Network.URI` is `String`-only)
-transformURItoGWString :: String -> String
-transformURItoGWString uri = fromMaybe uri $ do
-    parsedURI <- parseURI uri
-    auth <- uriAuthority parsedURI
-    let hostname = uriRegName auth
-    mirrorPrefix <- findMirrorPrefix hostname
-    let transformedURI = transformToMirrorURI mirrorPrefix parsedURI auth
-    let transformedCommentURI = handleCommentId transformedURI
-    return $ if shouldTransform hostname uri
-    then let fragment = uriFragment transformedCommentURI
-             baseURI = transformedCommentURI { uriFragment = "" }
-             transformedStr = uriToString id baseURI ""
-             queryParams = if null (uriQuery transformedCommentURI)
-                           then "?format=preview&theme=classic"
-                           else "&format=preview&theme=classic"
-         in transformedStr ++ queryParams ++ fragment
-    else uri
+transformURItoGW u
+  | not (anyInfixT u ["lesswrong.com", "alignmentforum.org", "effectivealtruism.org", "arbital.com"]) = u -- fast path: cannot have a mirror (see `mirrors`), so skip parsing the URL
+  | otherwise = canonicalEscapes $ fromMaybe escaped $ do
+      uri    <- parseURIT escaped
+      host   <- uriHostT uri
+      mirror <- snd <$> find ((`T.isSuffixOf` host) . fst) mirrors
+      guard $ escaped `notElem` gwBlacklist && not ("view=alignment-forum" `T.isInfixOf` escaped && "www" `T.isPrefixOf` host)
+      let (path, query, fragment) = commentPath (rewritePath (uriPathT uri), uriQueryT uri, uriFragmentT uri)
+      return $ T.concat [ uriOriginT (mirror <> ".greaterwrong.com") uri, path, query
+                        , if T.null query then "?" else "&", "format=preview&theme=classic", fragment ]
   where
-    originalDomains :: [String]
-    originalDomains = [".lesswrong.com", ".alignmentforum.org", ".effectivealtruism.org", "arbital.com"]
+    escaped = escapeNonASCII u -- `Network.URI` rejects raw non-ASCII: escaped for it, then respelled by `canonicalEscapes`
 
-    mirrorPrefixes :: [String]
-    mirrorPrefixes = ["www", "www", "ea", "arbital"]
+    mirrors :: [(T.Text, T.Text)]
+    mirrors = [(".lesswrong.com", "www"), (".alignmentforum.org", "www"), (".effectivealtruism.org", "ea"), ("arbital.com", "arbital")]
 
-    domainMapping :: [(String,String)]
-    domainMapping = zip originalDomains mirrorPrefixes
-
-    findMirrorPrefix :: String -> Maybe String
-    findMirrorPrefix hostname = snd <$> find ((`isSuffixOf` hostname) . fst) domainMapping
-
-    rewritePath :: String -> String
+    rewritePath :: T.Text -> T.Text
     rewritePath "/wikitags" = "/tags" -- 301 Redirects
     rewritePath p           = p
 
-    transformToMirrorURI :: String -> URI -> URIAuth -> URI
-    transformToMirrorURI mirrorPrefix parsedURI auth =
-        parsedURI { uriAuthority = Just $ auth { uriRegName = mirrorPrefix ++ ".greaterwrong.com" }
-                  , uriPath      = rewritePath (uriPath parsedURI)
-                  }
-
-    handleCommentId :: URI -> URI
-    handleCommentId uri' =
-        let query = parseQuery (C8.pack (uriQuery uri'))
-            frag = uriFragment uri'
-            validFrag = case frag of
-                          ('#':rest) | length rest == 17 && all isAlphaNum rest -> Just (C8.pack rest)
-                          _ -> Nothing
-        in case lookup "commentId" query of
-             Just (Just cid) ->
-                uri' { uriPath = uriPath uri' ++ "/comment/" ++ C8.unpack cid,
-                       uriQuery = C8.unpack (renderQuery True (delete ("commentId", Just cid) query)),
-                       uriFragment = "" }
-             _ -> case validFrag of
-                    Just cid ->
-                      uri' { uriPath = uriPath uri' ++ "/comment/" ++ C8.unpack cid,
-                             uriFragment = "" }
-                    Nothing -> uri'
-
-    shouldTransform :: String -> String -> Bool
-    shouldTransform hostname uri'' = uri'' `notElem` gwBlacklist && isJust (findMirrorPrefix hostname) && not ("view=alignment-forum" `isInfixOf` uri'' && "www" `isPrefixOf` hostname)
+    -- '?commentId=ID' or '#ID' → '/comment/ID'
+    commentPath :: (T.Text, T.Text, T.Text) -> (T.Text, T.Text, T.Text)
+    commentPath (path, query, fragment)
+      | Just (Just cid) <- lookup "commentId" parameters =
+          (path <> "/comment/" <> cid, TE.decodeUtf8 $ renderQuery True $ queryTextToQuery $ delete ("commentId", Just cid) parameters, "")
+      | Just cid <- T.stripPrefix "#" fragment, T.length cid == 17, T.all isAlphaNum cid = (path <> "/comment/" <> cid, query, "")
+      | otherwise = (path, query, fragment)
+      where parameters = parseQueryText (TE.encodeUtf8 query)
 
   -- special LW pages that GW doesn't try to replicate and so do not exist
-    gwBlacklist :: [String]
+    gwBlacklist :: [T.Text]
     gwBlacklist = ["https://www.lesswrong.com/books"
      , "https://www.lesswrong.com/bestoflesswrong"
      , "https://www.lesswrong.com/community"
@@ -244,20 +209,15 @@ transformURItoGWString uri = fromMaybe uri $ do
 -- > transformWPtoMobileWP "https://en.wikipedia.org/wiki/George_Washington"
 -- → "https://en.​m.​wikipedia.org/wiki/George_Washington#bodyContent"
 transformWPtoMobileWP :: T.Text -> T.Text
-transformWPtoMobileWP u = if not (wikipediaLiveP u) then u else canonicalEscapes $ T.pack $ transformWPtoMobileWPString $ escapedNonASCII u -- OK: `Network.URI` is `String`-only, & rejects raw non-ASCII ('Jürgen_Schmidhuber'): escaped for it, then respelled
-transformWPtoMobileWPString :: String -> String
-transformWPtoMobileWPString uri = fromMaybe uri $ do
-    parsedURI <- parseURI uri
-    auth <- uriAuthority parsedURI
-    let hostname = uriRegName auth
-    if ".wikipedia.org" `isSuffixOf` hostname
-        then return $ show $ parsedURI { uriAuthority = Just $ auth { uriRegName = modifyHostname hostname }, uriFragment = "#bodyContent" }
-        else return uri
-    where
-        modifyHostname :: String -> String
-        modifyHostname hostname = if ".m.wikipedia.org" `isInfixOf` hostname then hostname else replaceSuffix ".wikipedia.org" ".m.wikipedia.org" hostname
-        replaceSuffix :: String -> String -> String -> String
-        replaceSuffix old new s = if old `isSuffixOf` s then take (length s - length old) s ++ new else s
+transformWPtoMobileWP u
+  | not (wikipediaLiveP u) = u
+  | otherwise = canonicalEscapes $ fromMaybe escaped $ do
+      uri  <- parseURIT escaped
+      host <- uriHostT uri
+      wiki <- T.stripSuffix ".wikipedia.org" host
+      let mobile = if ".m" `T.isSuffixOf` wiki then host else wiki <> ".m.wikipedia.org"
+      return $ T.concat [uriOriginT mobile uri, uriPathT uri, uriQueryT uri, "#bodyContent"]
+  where escaped = escapeNonASCII u -- (as in `transformURItoGW`)
 
 -- For Amazon links, there are two scenarios: there are parameters (denoted by a
 -- '?' in the URL), or there are not. In the former, we need to append the tag as

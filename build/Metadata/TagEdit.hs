@@ -21,7 +21,7 @@ import System.IO.Error (tryIOError)
 import System.IO.Temp (withTempFile)
 import System.Posix.Files (FileStatus, deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
 import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
-import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, pack, replace, splitOn, take, uncons, unwords, words, Text)
+import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, replace, splitOn, take, uncons, unwords, words, Text)
 
 import GTX (GTXTransaction, runGTXTransaction, parseGTX, snapshotIn, snapshotRows, writeGTXIn)
 import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename)
@@ -31,7 +31,7 @@ import Tags (validateTagSyntax, resolveTag, resolvedTag)
 import LinkMetadataTypes (MetadataList, Path)
 import Annotation.Probe (AnnotationOutcome(..))
 import Utils (errorT, printGreen)
-import Boundary (doesFileExistT)
+import Boundary (doesFileExistT, tshow)
 
 -- Create an annotation for a link which is in none of the 4 files (appending it to auto.gtx), returning the key
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
@@ -221,8 +221,8 @@ stamp path = do
 
 -- On this Linux filesystem a rename changes the inode, and an in-place
 -- rewrite changes ctime even if the size and modification time are restored.
-identity :: FileStatus -> String
-identity f = show (deviceID f, fileID f, fileSize f, modificationTimeHiRes f, statusChangeTimeHiRes f)
+identity :: FileStatus -> T.Text
+identity f = tshow (deviceID f, fileID f, fileSize f, modificationTimeHiRes f, statusChangeTimeHiRes f)
 
 fingerprint :: FileStatus -> IO B.ByteString
 fingerprint info = do
@@ -230,7 +230,7 @@ fingerprint info = do
     -- An interpreter's identity says nothing about the source it just loaded.
     when (take 3 (takeFileName program) == "ghc") $ ioError (userError "interpreted changeTag")
     exe <- getFileStatus "/proc/self/exe"
-    pure (TE.encodeUtf8 (T.pack (identity exe ++ identity info))) -- OK: `show` produces a `String`
+    pure (TE.encodeUtf8 (identity exe <> identity info))
 
 normalized :: FilePath -> FileStatus -> IO Bool
 normalized path initial = do

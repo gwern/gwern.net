@@ -5,8 +5,11 @@ module Metadata.Calendar
   , isDate, isYear, isValidDate ) where
 
 import Data.Char (isDigit)
+import Data.Maybe (isJust)
 import qualified Data.Text as T
-import Data.Time (parseTimeM, defaultTimeLocale, Day, fromGregorian, fromGregorianValid, toGregorian)
+import Data.Time (Day, fromGregorian, fromGregorianValid, toGregorian)
+
+import Boundary (parseDayT)
 
 -- Precision is part of the publication date. A missing field, an unknown
 -- month, and an invalid calendar day have three different meanings.
@@ -25,12 +28,11 @@ parseDate raw
       -- The old reader also accepted a padded year such as " 202-01".
       -- Keep its spelling and precision. Never try a shorter prefix after
       -- a failed full-date parse.
-      [_,_] | n == 7, Just day <- legacy "%Y-%m" ->
+      [_,_] | n == 7, Just day <- parseDayT "%Y-%m" raw ->
         let (y,m,_) = toGregorian day in Right (YearMonth raw (fromInteger y) m)
-      [_,_,_] | n == 10, Just day <- legacy "%Y-%m-%d" -> Right (Exact raw day)
+      [_,_,_] | n == 10, Just day <- parseDayT "%Y-%m-%d" raw -> Right (Exact raw day)
       _ -> invalid
   where
-    legacy format = parseTimeM True defaultTimeLocale format (T.unpack raw) -- OK: `parseTimeM` parses a String
     n = T.length raw
     invalid = Left (InvalidDate raw)
     year t = T.length t == 4 && T.all isDigit t
@@ -65,7 +67,5 @@ isYear :: T.Text -> Bool
 isYear "" = True
 isYear d = T.length d == 4 && T.all isDigit d
 
-isValidDate :: String -> T.Text -> Bool -- `parseTimeM` is a `String` library function
-isValidDate format str = case parseTimeM True defaultTimeLocale format (T.unpack str) :: Maybe Day of -- OK: `parseTimeM` parses a `String`
-    Just _ -> True
-    Nothing -> False
+isValidDate :: String -> T.Text -> Bool -- (the format, a constant, is a `String` for `parseTimeM`)
+isValidDate format = isJust . parseDayT format

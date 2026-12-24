@@ -98,7 +98,7 @@ inflationDollarLinkTestCases =
     ]
 
 -- Testing: unique keys
-bitcoinUSDExchangeRateHistory :: [(String,Double)]
+bitcoinUSDExchangeRateHistory :: [(T.Text,Double)]
 bitcoinUSDExchangeRateHistory = [
     -- extrapolate from Pizza Day (22 May 2010), $30/₿10,000
     ("2010-05-20", 0.003)

@@ -53,7 +53,7 @@ preprintTarget url
   , validSuffix (T.splitOn "." suffix) = Preprint (prefix <> "/" <> suffix)
   | otherwise = Unsupported
   where
-    path = T.drop (T.length "/content/") $ snd $ T.breakOn "/content/" $ T.takeWhile (`notElem` ("?#" :: String)) url
+    path = T.drop (T.length "/content/") $ snd $ T.breakOn "/content/" $ T.takeWhile (not . (`T.elem` "?#")) url
     digits t = not (T.null t) && T.all isDigit t
     validSuffix [serial] = digits serial
     validSuffix [y,m,d,serial] = map T.length [y,m,d] == [4,2,2] && all digits [y,m,d,serial]
@@ -142,7 +142,7 @@ jatsAbstract = T.strip . T.replace "<jats:p></jats:p>" "" . headings . tighten .
       (x:xs) -> T.concat (x : map heading xs)
     heading s = let (title, rest) = T.breakOn "</jats:title>" s
                     body = T.drop (T.length "</jats:title>") rest
-                    title' = T.dropWhileEnd (`elem` (":. " :: String)) title -- NOTE: 'A<jats:sc>bstract</jats:sc>' is by now 'A bstract'
+                    title' = T.dropWhileEnd (`T.elem` ":. ") title -- NOTE: 'A<jats:sc>bstract</jats:sc>' is by now 'A bstract'
                 in if T.toLower (T.filter (/=' ') title') `elem` ["abstract", "graphicalabstract", "summary", ""] then body
                    else case T.stripPrefix "<jats:p>" (T.stripStart body) of
                           Just b  -> "<jats:p><jats:bold>" <> title' <> "</jats:bold>: " <> b

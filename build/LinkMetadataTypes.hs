@@ -2,7 +2,7 @@
 module LinkMetadataTypes where
 
 import qualified Data.Map.Strict as M (Map)
-import qualified Data.Text as T (break, isPrefixOf, Text, null, stripPrefix, takeWhile)
+import qualified Data.Text as T (elem, break, isPrefixOf, Text, null, stripPrefix, takeWhile)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
@@ -65,7 +65,7 @@ metadataRecency :: Path -> MetadataItem -> Maybe Recency
 metadataRecency target item = do
   Right (Just day) <- pure (Calendar.optionalDate (addedOrModifiedOn (metadataFields item)))
   let local = fromMaybe target (T.stripPrefix "https://gwern.net" target)
-      page = T.takeWhile (`notElem` ("#?" :: String)) local
+      page = T.takeWhile (not . (`T.elem` "#?")) local
       essay = isPagePath page && not (any (`T.isPrefixOf` page)
                 ["//","/metadata/","/blog/","/ref/","/doc/www/"])
   pure (if essay then EssayModified day else AnnotationAdded day)

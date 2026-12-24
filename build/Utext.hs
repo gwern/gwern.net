@@ -156,6 +156,7 @@ import Text.Pandoc.Options (ReaderOptions, def, readerExtensions)
 import Text.Pandoc.Readers (readHtml, readMarkdown)
 import Text.Pandoc.Walk (walkM)
 
+import Boundary (tshow)
 import qualified Config.Utext as C (defaultStyle, Style(..), traceLimit)
 
 -----------------------------------------------------------------------
@@ -223,12 +224,12 @@ rawMarkdown2Utext t = renderParsed pandocToUtext t (parseMarkdown t)
 
 parseMarkdown :: Text -> Either Text Pandoc
 parseMarkdown t = case runPure (readMarkdown markdownOpts t) of
-  Left err  -> Left (T.pack (show err)) -- OK: `show`n parse error
+  Left err  -> Left (tshow err)
   Right doc -> Right doc
 
 parseHtml :: Text -> Either Text Pandoc
 parseHtml t = case runPure (readHtml def t) of
-  Left err  -> Left (T.pack (show err)) -- OK: `show`n parse error
+  Left err  -> Left (tshow err)
   Right doc -> Right doc
 
 -- | Parse an HTML fragment and return its top-level blocks.
@@ -326,7 +327,7 @@ renderBlock s (Header _ _ inlines)   = [renderInlines (s { C.sBold = True }) inl
 renderBlock s (BlockQuote blocks)    = [T.intercalate "\n" $ map ("  " <>) $ T.lines $ renderBlocks s blocks]
 renderBlock s (BulletList items)     = map (\item -> "• " <> renderBlocks s item) items
 -- NOTE: ignores Pandoc's start number / style / delimiter metadata.
-renderBlock s (OrderedList _ items)  = zipWith (\n item -> T.pack (show n) <> ". " <> renderBlocks s item) -- OK: `show`n number
+renderBlock s (OrderedList _ items)  = zipWith (\n item -> tshow n <> ". " <> renderBlocks s item)
                                               [(1 :: Int) ..] items
 renderBlock _ (CodeBlock _ code)     = [T.map codeMono code]
 renderBlock _ HorizontalRule         = ["———"]

@@ -10,6 +10,7 @@ import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
 import qualified Data.Text as T
 import qualified Data.Map.Strict as M
+import qualified Data.Text.IO as TIO (readFile, writeFile)
 import qualified Data.Text.Read as TR (decimal)
 import Utils (tshow)
 import System.Directory (createDirectory, doesFileExist, getCurrentDirectory, getPermissions, setPermissions,
@@ -23,7 +24,7 @@ import Text.HTML.TagSoup (Tag(..))
 import Text.Pandoc (Inline(..))
 
 import LinkIcon (isValidCssHexColor)
-import Image (InversionDecision(..), InversionFailure(..), invertImage, invertImageInline, imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet, imageMagickDimensions,
+import Image (InversionDecision(..), InversionFailure(..), invertImage, invertImageInline, imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet,
               Dimensions, mkDimensions, pixelWidth, pixelHeight, imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
 
 assert :: String -> Bool -> IO ()
@@ -62,7 +63,7 @@ main = do
   -- Standalone tests, sync.sh and Cabal run from static/, wiki/ and static/build/.
   assetPaths <- filterM doesFileExist ["img/icon/yud.svg", "static/img/icon/yud.svg", "../img/icon/yud.svg"]
   yudSVG <- case assetPaths of
-    path:_ -> readFile path
+    path:_ -> TIO.readFile path
     [] -> error "Cannot find the real yud.svg regression asset from this working directory"
   assert "real yud asset retains its exact viewBox ratio" $
     svgViewBoxDimensions yudSVG == mkDimensions 16976 26755
@@ -86,7 +87,7 @@ main = do
            "zero.png", "negative.png", "empty.png", "malformed.png", "overflow.png",
            "identify-fail.png", "movie.mp4", "movie.mp4-poster.jpg", "no-poster.mp4"] $ \name ->
       writeFile (directory </> "doc" </> name) ""
-    writeFile (directory </> "doc" </> "yud.svg") yudSVG
+    TIO.writeFile (directory </> "doc" </> "yud.svg") yudSVG
     writeFile (directory </> "doc" </> "explicit.svg")
       "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100px\" height=\"50px\" viewBox=\"0 0 1 1\"></svg>"
     oldPath <- getEnv "PATH"
@@ -210,7 +211,7 @@ pureSVGDimensions = do
          ("0 0 2.e-1 3.e-1", (3,2)),
          ("0 0 1e-400 2e-400", (2,1))] $ \(viewBox,(height,width)) ->
     assert ("exact SVG viewBox: " ++ viewBox) $
-      svgViewBoxDimensions ("<svg viewBox=\"" ++ viewBox ++ "\"></svg>") == mkDimensions width height
+      svgViewBoxDimensions ("<svg viewBox=\"" <> T.pack viewBox <> "\"></svg>") == mkDimensions width height
   assert "XML declaration and comment precede the SVG root" $
     svgViewBoxDimensions "<?xml version=\"1.0\"?><!-- icon --><svg viewBox=\"0 0 3 4\"/>" == mkDimensions 3 4
   assert "nested SVG does not replace outer dimensions" $
@@ -222,22 +223,25 @@ pureSVGDimensions = do
   forM_ ["width=\"100\" height=\"50\"", "width=\"1in\"", "height=\"50%\"",
          "width=\"0\" height=\"0\"", "style=\"width: 100px; height: 50px\""] $ \viewport ->
     assert ("explicit SVG viewport defers to identify: " ++ viewport) $
-      isNothing (svgViewBoxDimensions ("<svg " ++ viewport ++ " viewBox=\"0 0 1 1\"/>"))
+      isNothing (svgViewBoxDimensions ("<svg " <> T.pack viewport <> " viewBox=\"0 0 1 1\"/>"))
   let tooLarge = show (toInteger (maxBound :: Int) + 1)
   forM_ ["", "0 0 1", "0 0 1 2 3", "0 0 0 1", "0 0 1 0", "0 0 -1 2",
          ". 0 1 2", "0 .e1 1 2",
          "0 0 NaN 1", "0 0 1 Infinity", "0 0 2px 1", "0 0 1e1025 2e1025",
          "0 0 " ++ tooLarge ++ " 1", "0 0 1e-30 1.1"] $ \viewBox ->
     assert ("invalid or unrepresentable SVG viewBox is rejected: " ++ viewBox) $
-      isNothing (svgViewBoxDimensions ("<svg viewBox=\"" ++ viewBox ++ "\"/>"))
+      isNothing (svgViewBoxDimensions ("<svg viewBox=\"" <> T.pack viewBox <> "\"/>"))
+
+heightWidth :: FilePath -> IO (Int,Int)
+heightWidth path = (\dims -> (pixelHeight dims, pixelWidth dims)) <$> imageMagickDimensionsInt path
 
 ioSVGDimensions :: IO ()
 ioSVGDimensions = do
   -- The fake identify rejects yud.svg, so these calls prove that SVG coordinate
   -- dimensions bypass raster probing instead of depending on its 0x0/1x1 result.
-  dimensions <- imageMagickDimensions "/doc/yud.svg"
+  dimensions <- heightWidth "/doc/yud.svg"
   assert "real fractional SVG gets positive proportional dimensions" $
-    dimensions == ("26755","16976")
+    dimensions == (26755,16976)
   html <- addImgDimensions "<figure><img src=\"/doc/yud.svg\"></figure>"
   forceShown html
   assert "SVG HTML preserves exact non-square viewBox ratio" $
@@ -258,9 +262,9 @@ ioSVGDimensions = do
     forceShown suffixed
     assert ("SVG with " ++ T.unpack suffix ++ " is sized as the bare SVG is: " ++ T.unpack suffixed) $
       suffixed == T.replace "/doc/explicit.svg" ("/doc/explicit.svg" <> suffix) plain && not ("decoding" `T.isInfixOf` suffixed)
-  explicit <- imageMagickDimensions "/doc/explicit.svg"
+  explicit <- heightWidth "/doc/explicit.svg"
   assert "explicit SVG viewport dimensions take precedence over square viewBox" $
-    explicit == ("50","100")
+    explicit == (50,100)
   explicitHTML <- addImgDimensions "<img src=\"/doc/explicit.svg\">"
   forceShown explicitHTML
   assert "explicit SVG viewport ratio survives HTML rendering" $
@@ -269,8 +273,8 @@ ioSVGDimensions = do
 ioDimensions :: IO ()
 ioDimensions = do
   forM_ ["doc/normal.png", "/doc/normal.png", "https://gwern.net/doc/normal.png"] $ \path -> do
-    dimensions <- imageMagickDimensions path
-    assert ("height/width order and path resolution: " ++ path) $ dimensions == ("200","2800")
+    dimensions <- heightWidth path
+    assert ("height/width order and path resolution: " ++ path) $ dimensions == (200,2800)
     typed <- imageMagickDimensionsInt path
     assert ("typed positive dimensions: " ++ path) $ pixelWidth typed == 2800 && pixelHeight typed == 200
   portrait <- imageMagickDimensionsInt "/doc/tall.png"
@@ -279,10 +283,10 @@ ioDimensions = do
     pixelWidth portrait == 1 && pixelHeight portrait == 3000 &&
     lookup "width" attrs == Just "1" && lookup "height" attrs == Just "3000" &&
     lookup "data-aspect-ratio" attrs == Just "1 / 3000"
-  frames <- imageMagickDimensions "/doc/animated.gif"
-  assert "animated images use the first frame" $ frames == ("10","20")
-  poster <- imageMagickDimensions "/doc/movie.mp4"
-  assert "video dimensions come from its poster" $ poster == ("90","160")
+  frames <- heightWidth "/doc/animated.gif"
+  assert "animated images use the first frame" $ frames == (10,20)
+  poster <- heightWidth "/doc/movie.mp4"
+  assert "video dimensions come from its poster" $ poster == (90,160)
 
   forM_ [("wide.png","2800 / 1"),("wider.png","3000 / 1")] $ \(name,ratio) -> do
     let path = "/doc/" <> name
@@ -321,11 +325,11 @@ ioDimensions = do
          ("identify-fail.png",["7","failed stdout","failed stderr"])] $ \(name,details) -> do
     let path = "/doc/" ++ name
     expectFailure ("invalid identify output: " ++ name) (path:("doc/" ++ name):details) $
-      imageMagickDimensions path
+      heightWidth path
   expectFailure "missing local image" ["/doc/missing.png","doc/missing.png"] $
-    imageMagickDimensions "/doc/missing.png"
+    heightWidth "/doc/missing.png"
   expectFailure "missing video poster" ["/doc/no-poster.mp4","doc/no-poster.mp4-poster.jpg"] $
-    imageMagickDimensions "/doc/no-poster.mp4"
+    heightWidth "/doc/no-poster.mp4"
   expectFailure "missing video poster in a popup link" ["no-poster.mp4","no-poster.mp4-poster.jpg"] $
     imageLinkHeightWidthSet $ Link ("",[],[]) [Str "video"] ("/doc/no-poster.mp4","")
   expectFailure "invalid dimensions through the HTML image path" ["zero.png","0","1200"] $

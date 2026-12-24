@@ -162,7 +162,7 @@ escapeBareAmpersands t = case T.splitOn "&" t of
                            (x:xs) -> T.concat (x : map (\p -> (if isReference p then "&" else "&amp;") <> p) xs)
   where isReference p = case T.uncons p of
           Just ('#', r) -> case T.uncons r of
-                             Just (c, r') | c `elem` ("xX" :: String) -> terminated isHexDigit r'
+                             Just (c, r') | c `T.elem` "xX" -> terminated isHexDigit r'
                              _                                       -> terminated isDigit r
           Just (c, _) | isAlpha c -> terminated isAlphaNum p
           _ -> False
@@ -653,7 +653,7 @@ sed before after =
       failed :: T.Text -> SomeException -> IO a
       failed context e = throwIO $ ErrorCall $ broken (context <> ": " <> tshow e)
       regex    = unsafePerformIO $ catch (compileRegexCached before) (failed " (invalid pattern)")
-      template = compileTemplate (T.unpack after) -- OK: the template compiler walks a `String`
+      template = compileTemplate after
   in if before == after then error (broken ": it rewrites the pattern to itself (before == after)")
      -- (the input is forced first: if producing *it* fails, eg. in the rule applied before this one, that is not this rule's failure)
      else regex `seq` \s -> s `seq` unsafePerformIO $
@@ -668,14 +668,14 @@ regexCache :: IORef (Map.Map T.Text Regex)
 regexCache = unsafePerformIO (newIORef Map.empty)
 {-# NOINLINE regexCache #-}
 
-compileRegexCached :: T.Text -> IO Regex -- (keyed by the pattern as `Text`: it is unpacked for regex-tdfa only on a miss)
+compileRegexCached :: T.Text -> IO Regex
 compileRegexCached pat = do
   cache <- readIORef regexCache
   case Map.lookup pat cache of
     Just regex -> return regex
     -- An invalid pattern throws here (`sed` adds which rule it was). It must throw *before* the cache is touched:
     -- stored unevaluated, the failure was written into the cache itself, and every later lookup of any pattern rethrew it.
-    Nothing    -> do regex <- evaluate (mkRegex (T.unpack pat)) -- OK: regex-tdfa compiles a `String`
+    Nothing    -> do regex <- evaluate (mkRegex pat)
                      atomicModifyIORef' regexCache (\c -> (if Map.size c >= 4096 then c else Map.insert pat regex c, ()))
                      return regex
 
@@ -704,8 +704,7 @@ sedGroupMatches :: [(T.Text,T.Text)] -> (T.Text -> Bool)
 sedGroupMatches rules
   | length rules < 2 = const True
   | otherwise        = maybe (const True) matchTestT compiled
-  where patterns = map (T.unpack . fst) rules -- OK: regex-tdfa compiles a `String`
-        combined = intercalate "|" (map (\p -> "(" ++ p ++ ")") patterns)
+  where combined = T.intercalate "|" (map (\(p, _) -> "(" <> p <> ")") rules)
         -- compiled once: the same value is probed here (a match forces the whole compilation) & then used as the predicate
         compiled = unsafePerformIO $ do let regex = mkRegex combined
                                         r <- try (evaluate (matchTestT regex "")) :: IO (Either SomeException Bool)

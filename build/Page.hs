@@ -10,11 +10,11 @@ import Data.Char (toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup, notMember)
 import Data.Maybe (isJust, isNothing, fromMaybe)
-import qualified Data.Text as T (append, filter, isInfixOf, pack, unpack, length, strip, Text, words)
+import qualified Data.Text as T (append, drop, filter, isInfixOf, isPrefixOf, pack, unpack, length, strip, Text, words)
 import Network.HTTP (urlEncode)
 import System.Directory (doesFileExist)
 import System.IO.Unsafe (unsafePerformIO)
-import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), MonadMetadata(getMetadata), Context(..))
+import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), Context(..))
 import qualified Hakyll (Metadata)
 import Text.Pandoc (Inline(Str, Link, Note), nullAttr, compileTemplate, runPure, defaultMathJaxURL, readMarkdown, writeHtml5String, nullMeta, def, HTMLMathMethod(MathJax), ObfuscationMethod(NoObfuscation), ReaderOptions(readerExtensions), WriterOptions(writerEmailObfuscation, writerSectionDivs, writerTableOfContents, writerColumns, writerTemplate, writerTOCDepth, writerHTMLMathMethod), WithDefaultPartials(runWithDefaultPartials), Block(Plain, Para, Header), Pandoc(..))
 import Text.Pandoc.Shared (stringify)
@@ -22,7 +22,7 @@ import Text.Pandoc.Walk (walk, walkM, query)
 
 -- local custom modules:
 import qualified Config.Misc as C (pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays)
-import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImageFilename, thumbnailFilePath)
+import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, thumbnailFilePath)
 import Inflation (nominalToRealInflationAdjuster)
 import Interwiki (convertInterwikiLinks)
 import LinkArchive (ArchiveMetadata, localizeLink)
@@ -36,6 +36,7 @@ import Tags (tagsToLinksDiv)
 import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
 import PageHeader (checkFields)
 import PageMetadata (PageFlags(..), PageMode(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
+import Boundary (errorT, fileT)
 import Utils (tshow, plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
 
 
@@ -84,7 +85,7 @@ authorPlainField :: Author.AuthorDB -> String -> Context String
 authorPlainField db d = textField d (lookupAuthorCanonical db)
 
 authorEscapedField :: Author.AuthorDB -> String -> Context String
-authorEscapedField db d = field d $ \item ->
+authorEscapedField db d = textField d $ \item ->
  unicodeEscaped <$> lookupAuthorCanonical db item
 
 authorHTMLField :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> PageMode -> String -> Context String
@@ -196,7 +197,7 @@ fieldsTagHTML m = textField "tagsHTML" $ \item -> do
                    Right html -> return html
 
 fieldsTagPlain :: Metadata -> Context String
-fieldsTagPlain m = field "tags-plain" $ \item -> do
+fieldsTagPlain m = textField "tags-plain" $ \item -> do
     maybeTags <- lookupTags m item
     case maybeTags of
       Nothing -> return "" -- noResult "no tag field"
@@ -233,7 +234,7 @@ escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" .
 -- So we render a simplified ASCII version of every 'title' field, '$title-plain$', and use that in default.html when we need a non-display
 -- title. The value is still HTML-escaped because every template use is an HTML text/attribute context.
 titlePlainField :: String -> Context String
-titlePlainField d = field d $ \item -> do
+titlePlainField d = textField d $ \item -> do
                   metadataMaybe <- metadataText item "title"
                   case metadataMaybe of
                     Nothing -> noResult "no title field"
@@ -243,7 +244,7 @@ titlePlainField d = field d $ \item -> do
 -- in a quoted attribute. Flatten complete HTML; preserve ambiguous literal
 -- angle-bracket text such as Markdown autolinks. Escape either result.
 thumbnailTextField :: String -> Context String
-thumbnailTextField d = field d $ \item -> do
+thumbnailTextField d = textField d $ \item -> do
                   metadataMaybe <- metadataText item "thumbnail-text"
                   case metadataMaybe of
                     Nothing -> noResult "no thumbnail-text field"
@@ -252,8 +253,8 @@ thumbnailTextField d = field d $ \item -> do
 -- Literal attribute-only fields are not HTML prose: do not parse or decode
 -- them. Escaping preserves filenames, CSS class strings, and literal entities.
 escapedMetadataField :: String -> String -> Context String
-escapedMetadataField source destination = field destination $ \item -> do
-                  metadataMaybe <- getMetadataField (itemIdentifier item) source
+escapedMetadataField source destination = textField destination $ \item -> do
+                  metadataMaybe <- metadataText item source
                   case metadataMaybe of
                     Nothing -> noResult ("no " ++ source ++ " field")
                     Just value -> return (literalEscaped value)
@@ -292,12 +293,11 @@ dateRangeHTMLField d = textField d $ \item -> do
    (_,_) -> noResult "missing created and/or modified field, so could not adjust the date range subscript."
 
 descField :: Bool -> String -> String -> Context String
-descField escape d d' = field d' $ \item -> do
-                  metadata <- getMetadata (itemIdentifier item)
-                  let descMaybe = lookupString d metadata
+descField escape d d' = textField d' $ \item -> do
+                  descMaybe <- metadataText item d
                   case descMaybe of
                     Nothing -> noResult "no description field"
-                    Just descString
+                    Just desc
                       | escape ->
                           -- For <meta> tags (og:description, etc.): render to plain Unicode text
                           -- via Utext, stripping all HTML/Markdown formatting like <span> wrappers.
@@ -310,8 +310,7 @@ descField escape d d' = field d' $ \item -> do
                                 writeHtml5String safeHtmlWriterOptions pandocDesc'
                           in case cleanedDesc of
                                Left _          -> noResult "no description field"
-                               Right finalDesc -> return $ T.unpack $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] finalDesc -- OK: Hakyll field value
-                      where desc = T.pack descString -- OK: Hakyll metadata fields are `String`
+                               Right finalDesc -> return $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] finalDesc
 
 pandocTransform :: Metadata -> ArchiveMetadata -> PageMode -> Pandoc -> IO Pandoc
 pandocTransform md = pandocTransformWith (createAnnotationLinks md) md
@@ -360,100 +359,100 @@ validatePageMetadata :: Hakyll.Metadata -> FilePath -> IO PageFlags
 validatePageMetadata hakyllMeta filepath = do
   either (error . ((filepath ++ ": ") ++)) pure (checkFields hakyllMeta)
   flags <- either (error . ((filepath ++ ": ") ++)) pure (parsePageFlags hakyllMeta)
-  let getString :: String -> Maybe String
-      getString = flip lookupString hakyllMeta
-      fieldText :: String -> T.Text
-      fieldText = T.pack -- OK: Hakyll metadata fields are `String`
-      plausibleDate :: String -> Bool
-      plausibleDate = isDatePossibleGwernnet . fieldText
+  let getText :: String -> Maybe T.Text
+      getText key = T.pack <$> lookupString key hakyllMeta -- OK: Hakyll metadata fields are `String`
+      invalid :: T.Text -> IO ()
+      invalid = invalidIn ""
+      invalidIn :: T.Text -> T.Text -> IO () -- (naming the list of valid values)
+      invalidIn source msg = errorT ("hakyll.validateYAMLMetadata" <> source <> " (" <> fileT filepath <> "): " <> msg)
 
-      missingMandatory = filter (isNothing . getString) C.pageMetadataFieldsMandatory
+      missingMandatory = filter (isNothing . getText) C.pageMetadataFieldsMandatory
 
   unless (null missingMandatory || "/index.md" `isSuffixOf` filepath || "/abstract.md" `isSuffixOf` filepath || "newsletter/20"`isPrefixOf`filepath) $
-    error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): missing mandatory fields: " ++ show missingMandatory ++ "; metadata was: " ++ show hakyllMeta
+    invalid $ "missing mandatory fields: " <> tshow missingMandatory <> "; metadata was: " <> tshow hakyllMeta
 
-  case getString "title" of
+  case getText "title" of
     Nothing -> return ()
     Just title -> do
-      let wordCount = length $ T.words $ plainHTMLMetadata $ fieldText title
+      let wordCount = length $ T.words $ plainHTMLMetadata title
       when (fromIntegral wordCount >= C.pageTitleMaxWords) $
-        error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'title' must be <"++ show C.pageTitleMaxWords++" words, got " ++ show wordCount ++ ": " ++ title
+        invalid $ "'title' must be <" <> tshow C.pageTitleMaxWords <> " words, got " <> tshow wordCount <> ": " <> title
 
   -- `description`: length range limits
-  case getString "description" of
+  case getText "description" of
     Nothing -> return ()
     -- /blog/ posts are deliberate exceptions to the description rule, because they exist to be 'lightweight' pages which skip polish like descriptions. It would be nice if all blog posts had descriptions, and maybe at some point I'll make an LLM pass for that, but they don't.
     Just desc -> unless ("blog/" `isPrefixOf` filepath || "newsletter/20"`isPrefixOf`filepath || "/index.md" `isSuffixOf` filepath || "/abstract.md" `isSuffixOf` filepath) $ do
-      when (fromIntegral (length desc) > C.pageDescriptionMaxLength) $
-        error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'description' should be <"++show C.pageDescriptionMaxLength++" characters, was " ++ show (length desc) ++ " characters; string: " ++ show desc
-      when (fromIntegral (length desc) < C.pageDescriptionMinLength) $
-        error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'description' should be >"++show C.pageDescriptionMinLength++" characters: " ++ show desc
+      when (fromIntegral (T.length desc) > C.pageDescriptionMaxLength) $
+        invalid $ "'description' should be <" <> tshow C.pageDescriptionMaxLength <> " characters, was " <> tshow (T.length desc) <> " characters; string: " <> tshow desc
+      when (fromIntegral (T.length desc) < C.pageDescriptionMinLength) $
+        invalid $ "'description' should be >" <> tshow C.pageDescriptionMinLength <> " characters: " <> tshow desc
 
   -- `created`: YYYY-MM-DD or N/A
-  case getString "created" of
+  case getText "created" of
     Nothing -> return ()
-    Just created -> unless (plausibleDate created || created == "N/A") $
-      error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'created' must be a plausible YYYY-MM-DD, got: " ++ created
+    Just created -> unless (isDatePossibleGwernnet created || created == "N/A") $
+      invalid $ "'created' must be a plausible YYYY-MM-DD, got: " <> created
 
   -- `modified`: YYYY-MM-DD (optional field)
-  case getString "modified" of
+  case getText "modified" of
     Nothing -> return ()
-    Just modified -> unless (plausibleDate modified || modified == "N/A") $
-      error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'modified' must be a plausible YYYY-MM-DD, got: " ++ modified
+    Just modified -> unless (isDatePossibleGwernnet modified || modified == "N/A") $
+      invalid $ "'modified' must be a plausible YYYY-MM-DD, got: " <> modified
 
   -- Only compare exact dates. A partial date denotes a period and N/A
   -- is not a chronological observation.
-  case (getString "created", getString "modified") of
-    (Just c, Just m) | length c == 10, length m == 10, m < c ->
-      error (filepath ++ ": modified " ++ m ++ " precedes created " ++ c)
+  case (getText "created", getText "modified") of
+    (Just c, Just m) | T.length c == 10, T.length m == 10, m < c ->
+      errorT (fileT filepath <> ": modified " <> m <> " precedes created " <> c)
     _ -> pure ()
 
   -- `status`: enumerated
-  case getString "status" of
+  case getText "status" of
     Nothing -> return ()
-    Just status -> unless (fieldText status `elem` C.yamlValidStatuses) $
-      error $ "hakyll.validateYAMLMetadata C.yamlValidStatuses (" ++ filepath ++ "): 'status' must be one of " ++ show C.yamlValidStatuses ++ ", got: " ++ status
+    Just status -> unless (status `elem` C.yamlValidStatuses) $
+      invalidIn " C.yamlValidStatuses" $ "'status' must be one of " <> tshow C.yamlValidStatuses <> ", got: " <> status
 
   -- `confidence`: Kesselman estimative word
-  case getString "confidence" of
+  case getText "confidence" of
     Nothing -> return ()
-    Just conf -> unless (fieldText conf `elem` C.yamlValidConfidences) $
-      error $ "hakyll.validateYAMLMetadata C.yamlValidConfidences (" ++ filepath ++ "): 'confidence' must be a Kesselman word from " ++ show C.yamlValidConfidences ++ ", got: " ++ conf
+    Just conf -> unless (conf `elem` C.yamlValidConfidences) $
+      invalidIn " C.yamlValidConfidences" $ "'confidence' must be a Kesselman word from " <> tshow C.yamlValidConfidences <> ", got: " <> conf
 
   -- `importance`: N/A, 0–10
-  case getString "importance" of
+  case getText "importance" of
     Nothing -> return ()
-    Just imp -> unless (importanceValid (fieldText imp)) $
-           error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'importance' must be 0-10 or N/A, got: " ++ imp
+    Just imp -> unless (importanceValid imp) $
+           invalid $ "'importance' must be 0-10 or N/A, got: " <> imp
 
   -- `css-extension`: known classes only
-  case getString "css-extension" of
+  case getText "css-extension" of
     Nothing -> return ()
     Just cssExt -> do
-      let classes = T.words (fieldText cssExt)
+      let classes = T.words cssExt
           unknown = filter (`notElem` C.yamlValidCssExtensions) classes
       unless (null unknown) $
-        error $ "hakyll.validateYAMLMetadata C.yamlValidCssExtensions (" ++ filepath ++ "): 'css-extension' has unknown classes: " ++ show unknown
+        invalidIn " C.yamlValidCssExtensions" $ "'css-extension' has unknown classes: " <> tshow unknown
 
   -- `thumbnail`: absolute path
-  case getString "thumbnail" of
+  case getText "thumbnail" of
     Nothing -> return ()
     Just thumb -> do
-      unless (not (null thumb) && head thumb == '/') $
-        error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'thumbnail' must start with /, got: " ++ thumb
-      existsp <- System.Directory.doesFileExist (thumbnailFilePath $ tail thumb)
-      unless (existsp && Image.isImageFilename thumb) $
-        error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'thumbnail' filename either not an image filename or doesn't exist, got: " ++ thumb
+      unless ("/" `T.isPrefixOf` thumb) $
+        invalid $ "'thumbnail' must start with /, got: " <> thumb
+      existsp <- System.Directory.doesFileExist (thumbnailFilePath $ T.unpack $ T.drop 1 thumb) -- OK: a file
+      unless (existsp && isImagePath thumb) $
+        invalid $ "'thumbnail' filename either not an image filename or doesn't exist, got: " <> thumb
 
   -- `thumbnail-text` / `thumbnail-css`: only valid when `thumbnail` is defined, because otherwise, what are they styling...?
-  case getString "thumbnail" of
+  case getText "thumbnail" of
     Just _  -> return ()
     Nothing -> do
-      case getString "thumbnail-text" of
-        Just tt -> error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'thumbnail-text' defined but no 'thumbnail' set: " ++ tt
+      case getText "thumbnail-text" of
+        Just tt -> invalid $ "'thumbnail-text' defined but no 'thumbnail' set: " <> tt
         Nothing -> return ()
-      case getString "thumbnail-css" of
-        Just tc -> error $ "hakyll.validateYAMLMetadata (" ++ filepath ++ "): 'thumbnail-css' defined but no 'thumbnail' set: " ++ tc
+      case getText "thumbnail-css" of
+        Just tc -> invalid $ "'thumbnail-css' defined but no 'thumbnail' set: " <> tc
         Nothing -> return ()
   pure flags
 

@@ -59,7 +59,7 @@ nativeValues tag =
       | T.null input = []
       | otherwise =
       let (space, afterSpace) = T.span isSpace input
-          (name, afterName) = T.span (\c -> not (isSpace c) && c `notElem` ("=/>\"'" :: String)) afterSpace
+          (name, afterName) = T.span (\c -> not (isSpace c) && not (c `T.elem` "=/>\"'")) afterSpace
           (gap, afterGap) = T.span isSpace afterName
       in if T.null name
          then [Left input]
@@ -186,10 +186,10 @@ scanTag input
   where
     -- `start`: how many characters ('<' or '</') precede the tag name
     ordinary closing start =
-      let (name, afterName) = T.span (\c -> isAlphaNum c || c `elem` (":-_" :: String)) (T.drop start input)
+      let (name, afterName) = T.span (\c -> isAlphaNum c || c `T.elem` ":-_") (T.drop start input)
       in case T.uncons afterName of
         Nothing -> Incomplete
-        Just (c, _) | isSpace c || c `elem` ("/>" :: String) ->
+        Just (c, _) | isSpace c || c `T.elem` "/>" ->
           quotedTag (start + T.length name) (T.map toLower name) closing
         _ -> NotTag
 

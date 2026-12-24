@@ -70,7 +70,7 @@ import qualified Data.Text.IO as T
 import Data.Aeson (encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as B
 import System.Environment (getArgs)
-thumbnailText :: String -> String
+thumbnailText :: String -> T.Text
 thumbnailText = plainEscaped . T.pack
 main :: IO ()
 main = do

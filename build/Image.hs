@@ -4,9 +4,9 @@
 module Image (module Image, module Image.Dimensions) where
 
 import Control.Monad (void, when, unless, guard)
-import Data.ByteString.Lazy.Char8 as B8 (unpack)
+import qualified Data.ByteString.Lazy as BL (readFile)
 import Data.Char (isDigit, toLower)
-import Data.List (isPrefixOf, isSuffixOf, nubBy, sort)
+import Data.List (isPrefixOf, nubBy, sort)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
 import qualified Data.Map as M
@@ -21,8 +21,7 @@ import System.IO (hPutStrLn, stderr)
 import System.IO.Temp (withSystemTempDirectory)
 import System.IO.Error (catchIOError)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
-import Text.Read (readMaybe)
-import qualified Data.Text as T (take, all, break, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
+import qualified Data.Text as T (take, all, any, break, elem, length, uncons, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
 import qualified Data.Text.IO as TIO (putStrLn)
 
 import Data.FileStore.Utils (runShellCommand)
@@ -34,7 +33,7 @@ import LinkMetadataTypes (Metadata, checkedMetadataFields, itemKVs)
 import qualified Metadata.Misc as Misc (invertValue)
 import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtensions)
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
-import Boundary (fileT, percentDecode)
+import Boundary (fileT, percentDecode, readMaybeT)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -227,7 +226,7 @@ invertImage f = catchIOError probe $ \err -> do
             case status of
               ExitFailure n -> pure (Unavailable (DownloadFailed n))
               ExitSuccess
-                | "image/" `isPrefixOf` map toLower (unpack mime) -> do
+                | "image/" `T.isPrefixOf` T.toLower (outputText mime) -> do
                     decision <- probeColor f temp
                     when (decision == Invert) $ invertImagePreview temp
                     pure decision
@@ -278,10 +277,10 @@ imageMagickColor f f' = do
       failed msg = printRed ("imageMagickColor: " <> fileT f <> " : " <> msg) >> return Nothing
   (status,_,bs) <- runShellCommand "./" Nothing "convert"
     [temp, "-colorspace", "HSL", "-channel", "g", "-separate", "+channel", "-format", "%[fx:mean]\n", "info:"]
-  let first = takeWhile (/= '\n') (unpack bs)
+  let first = T.takeWhile (/= '\n') (outputText bs)
   case status of
     ExitFailure err -> failed ("ImageMagick color read error: " <> tshow err)
-    ExitSuccess -> case readMaybe first of
+    ExitSuccess -> case readMaybeT first of
       Just c | isFinite c && c >= 0 && c <= 1 -> return (Just c)
       _ -> failed ("Invalid saturation: " <> tshow first)
 
@@ -306,13 +305,8 @@ outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (
 -- SVG viewBox coordinates are arbitrary user units, not raster pixels. Read a
 -- viewBox-only SVG directly: identify can round valid subunit extents to 0x0
 -- (or 1x1), losing the aspect ratio. Explicit viewport sizes still use identify.
-imageMagickDimensions :: FilePath -> IO (String,String)
-imageMagickDimensions f = do
-  dims <- imageMagickDimensionsInt f
-  return (show (pixelHeight dims), show (pixelWidth dims))
-
 -- Validate dimensions in IO, before a lazy HTML/Pandoc value can hide the source
--- of a parsing or ratio error. Keep the string wrapper for existing callers.
+-- of a parsing or ratio error.
 imageMagickDimensionsInt :: FilePath -> IO Dimensions
 imageMagickDimensionsInt f =
   let f'
@@ -320,22 +314,22 @@ imageMagickDimensionsInt f =
         | "https://gwern.net/" `isPrefixOf` f = drop (length ("https://gwern.net/" :: String)) f
         | otherwise = f
       f'' = if isVideoFilename f' then f' ++ "-poster.jpg" else f'
-      context = "Image.imageMagickDimensions: image " ++ show f ++ "; resolved path " ++ show f''
+      context = "Image.imageMagickDimensionsInt: image " ++ show f ++ "; resolved path " ++ show f''
       failDimensions reason = ioError $ userError $ context ++ "; " ++ reason
   in do
     exists <- doesFileExist f''
     unless exists $ failDimensions "file does not exist"
     svg <- if map toLower (takeExtension f'') == ".svg"
-           then svgViewBoxDimensions <$> readFile f'' else return Nothing
+           then svgViewBoxDimensions . outputText <$> BL.readFile f'' else return Nothing
     case svg of
       Just dimensions -> return dimensions
       Nothing -> do
         (status,err,bs) <- runShellCommand "./" Nothing "identify" ["-ping", "-format", "%h %w\n", f'']
-        let raw = B8.unpack bs
-            details = "; stdout=" ++ show raw ++ "; stderr=" ++ show (B8.unpack err)
+        let raw = outputText bs
+            details = "; stdout=" ++ show raw ++ "; stderr=" ++ show (outputText err)
         case status of
           ExitFailure exit -> failDimensions $ "identify exited " ++ show exit ++ details
-          _ -> case mapM readMaybe (words $ takeWhile (/='\n') raw) :: Maybe [Integer] of
+          _ -> case mapM readMaybeT (T.words $ T.takeWhile (/='\n') raw) :: Maybe [Integer] of
             Just [height,width] | Just dims <- mkDimensions width height -> do
               when (width >= 2800 * height) $
                 hPutStrLn stderr $ context ++ "; dimensions " ++ show width ++ "x" ++ show height ++
@@ -349,13 +343,13 @@ imageMagickDimensionsInt f =
 -- For example, yud.svg's 0.16976x0.26755 becomes 16976x26755.
 -- Do not replace an explicit viewport (which may letterbox the viewBox), or
 -- attempt to resolve CSS sizes here. Those cases retain the identify path.
-svgViewBoxDimensions :: String -> Maybe Dimensions
+svgViewBoxDimensions :: T.Text -> Maybe Dimensions
 svgViewBoxDimensions source = do
   (name,attributes) <- listToMaybe [(n,as) | TagOpen n as <- parseTags source,
-                                           not (any (`isPrefixOf` n) ["?","!"])]
+                                           not (any (`T.isPrefixOf` n) ["?","!"])]
   guard $ name == "svg" && all (\key -> isNothing $ lookup key attributes) ["width","height","style"]
   box <- lookup "viewBox" attributes
-  [_,_,width,height] <- mapM svgNumber $ words $ map (\c -> if c == ',' then ' ' else c) box
+  [_,_,width,height] <- mapM svgNumber $ T.words $ T.map (\c -> if c == ',' then ' ' else c) box
   guard $ width > 0 && height > 0
   let integral = R.denominator width == 1 && R.denominator height == 1
       ratio = width / height
@@ -366,23 +360,22 @@ svgViewBoxDimensions source = do
 -- SVG numbers allow .5, 1., leading signs and scientific notation. Parse as
 -- Rational directly, avoiding binary floating-point rounding. Bound numeric
 -- input before exponentiation; absurd exponents fall back to identify.
-svgNumber :: String -> Maybe Rational
+svgNumber :: T.Text -> Maybe Rational
 svgNumber token = do
-  guard $ length token <= 256
-  let (sign,unsigned) = case token of
-        '-':rest -> (-1,rest)
-        '+':rest -> (1,rest)
+  guard $ T.length token <= 256
+  let (sign,unsigned) = case T.uncons token of
+        Just ('-',rest) -> (-1,rest)
+        Just ('+',rest) -> (1,rest)
         _ -> (1,token)
-      (mantissa,exponentPart) = break (`elem` ("eE" :: String)) unsigned
-      leading = if "." `isPrefixOf` mantissa then '0':mantissa else mantissa
-      normalized = if "." `isSuffixOf` leading then leading ++ "0" else leading
-  guard $ any isDigit mantissa
-  case exponentPart of
-    [] -> return ()
-    _:exponentText -> do
-      exponentValue <- readMaybe $ case exponentText of '+':rest -> rest; _ -> exponentText
-      guard $ abs (exponentValue :: Integer) <= 1024
-  case readFloat (normalized ++ exponentPart) of
+      (mantissa,exponentPart) = T.break (`T.elem` "eE") unsigned
+      leading = if "." `T.isPrefixOf` mantissa then "0" <> mantissa else mantissa
+      normalized = if "." `T.isSuffixOf` leading then leading <> "0" else leading
+  guard $ T.any isDigit mantissa
+  unless (T.null exponentPart) $ do
+    let exponentText = T.drop 1 exponentPart
+    exponentValue <- readMaybeT $ fromMaybe exponentText $ T.stripPrefix "+" exponentText
+    guard $ abs (exponentValue :: Integer) <= 1024
+  case readFloat (T.unpack (normalized <> exponentPart)) of -- OK: `Numeric` parses a `String`
     [(value,"")] -> return $ sign * value
     _ -> Nothing
 

@@ -25,6 +25,7 @@ import System.IO (hClose, hFlush, openBinaryTempFile)
 import System.Posix.IO (closeFd, handleToFd)
 import System.Posix.Unistd (fileSynchronise)
 
+import Boundary (formatDayT)
 import Metadata.GTXLock (syncDirectory, tryGTXLock)
 
 import Metadata.Stores (at, enumerate, filename, owners)
@@ -102,7 +103,7 @@ run args = do
     -- once, independent of the locale, including files with CRLF endings.
     originals <- mapM B.readFile paths
     now <- getCurrentTime
-    let today = T.pack $ formatTime defaultTimeLocale "%F" now -- OK: `Data.Time` formats to `String`
+    let today = formatDayT now
     changed <- either dieT pure $ planEditsBytes today edits originals
     -- Leave unchanged documents as slices of their input. Even for changed
     -- documents, a dry run needs only the count, never the rendered bytes.

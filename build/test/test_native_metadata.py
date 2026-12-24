@@ -72,7 +72,7 @@ import qualified Data.Text.IO as T
 import Data.Aeson (encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as B
 import System.Environment (getArgs)
-renderTitle, renderThumbnail, renderAuthor, renderDescription :: String -> String
+renderTitle, renderThumbnail, renderAuthor, renderDescription :: String -> T.Text
 renderTitle = plainEscaped . T.pack
 renderThumbnail = plainEscaped . T.pack
 renderAuthor = unicodeEscaped . T.pack
@@ -84,8 +84,8 @@ main = do
   compiled <- compileTemplate templatePath source :: IO (Either String (Template T.Text))
   template <- either fail pure compiled
   values <- read <$> readFile valuesPath :: IO [String]
-  let thumbnail = "/doc/a&b\\".png" :: String
-      css = "wide\\" data-extra=\\"value&literal;" :: String
+  let thumbnail = "/doc/a&b\\".png" :: T.Text
+      css = "wide\\" data-extra=\\"value&literal;" :: T.Text
       tags = ["science/a&b", "a\\" data-extra=\\"value", "literal&amp;tag"] :: [T.Text]
       output t = render Nothing $ renderTemplate template $ object
         [ "title-plain" .= renderTitle t, "title-escaped" .= renderDescription t

@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 -- | Counting `String`↔`Text` conversions in Haskell source, for the ratchet in `Test.testRewriteLists` (#24).
 --
 -- Only real calls are counted: a `T.pack`/`T.unpack` token in code, not one mentioned in a comment or a string literal
@@ -6,11 +7,13 @@
 --
 -- A call is /justified/ by a line comment `-- OK: reason` on its line; a marker without a reason does not count as one.
 -- The marker covers its whole line, so 2 calls on a marked line are both justified: put a call which is not on its own line.
-module SourceScan (backendSources, stringConversions, stringConversionsTestCases, stringConversionsTest) where
+module SourceScan (backendSources, stringConversions, stringUses, stringCeilings, stringGrowth, stringConversionsTestCases, stringConversionsTest) where
 
 import Control.Monad (forM)
 import Data.Char (isAlphaNum, isSpace)
-import Data.List (isPrefixOf, sort, tails)
+import Data.List (isPrefixOf, sort)
+import qualified Data.Map.Strict as M (Map, findWithDefault, fromList, keys)
+import qualified Data.Text as T (Text, any, break, breakOnAll, concat, drop, dropWhile, elem, isPrefixOf, last, length, null, replace, singleton, strip, stripPrefix, take, takeEnd, uncons)
 import System.Directory (doesDirectoryExist, listDirectory, pathIsSymbolicLink)
 import System.FilePath ((</>), takeExtension)
 
@@ -32,64 +35,85 @@ backendSources root = sort <$> descend ""
             if directory then descend path else pure [path | takeExtension name == ".hs"]
 
 -- | `(unmarked, justified)`: the numbers of conversion calls on lines without & with a justification.
-stringConversions :: String -> (Int, Int)
+stringConversions :: T.Text -> (Int, Int)
 stringConversions source = (sum [ n | (n, False) <- perLine ], sum [ n | (n, True) <- perLine ])
-  where perLine = [ (calls code, justified comment) | (code, comment) <- codeAndComments source ]
+  where perLine = [ (sum (map (`occurrences` code) ["T.pack", "T.unpack"]), justified comment) | (code, comment) <- codeAndComments source ]
+
+-- | What counting conversions cannot see: code written on `String` throughout, & bytes unpacked into one (as Latin-1).
+-- Counts the name `String` (type or constructor, but not the usual error type `Either String`) & `Char8`'s `unpack`.
+stringUses :: T.Text -> Int
+stringUses source = sum [ occurrences name (T.replace "Either String" "Either" (T.replace "Data.String" "Data" code))
+                        | (code, _) <- codeAndComments source, name <- ["String", "C8.unpack", "B8.unpack", "Char8.unpack"] ]
+
+-- | The files which use `String` more than `stringCeilings` permits, `(file, ceiling, uses)`; & those which no longer need
+-- their entry (0 uses, or deleted).
+stringGrowth :: [(FilePath, T.Text)] -> ([(FilePath, Int, Int)], [FilePath])
+stringGrowth sources = ( [ (file, ceiling', n) | (file, n) <- uses, let ceiling' = M.findWithDefault 0 file stringCeilings, n > ceiling' ]
+                       , [ file | file <- M.keys stringCeilings, M.findWithDefault 0 file (M.fromList uses) == 0 ] )
+  where uses = [ (file, stringUses source) | (file, source) <- sources, file /= "Boundary.hs" ]
 
 -- A `-- OK: reason` anywhere in the line comment (which begins with its own dashes).
-justified :: String -> Bool
-justified comment = any (\rest -> "-- OK: " `isPrefixOf` rest && any (not . isSpace) (drop 7 rest)) (tails comment)
+justified :: T.Text -> Bool
+justified comment = or [ not (T.null (T.strip (T.drop 7 rest))) | (_, rest) <- T.breakOnAll "-- OK: " comment ]
 
--- Calls in a line of code which has had its comments & literals blanked.
-calls :: String -> Int
-calls code = length [ () | (before, rest) <- zip (' ' : code) (tails code), not (identifier before)
-                         , name <- ["T.pack", "T.unpack"], name `isPrefixOf` rest
-                         , not (any identifier (take 1 (drop (length name) rest))) ]
+-- Uses of a name in a line of code which has had its comments & literals blanked: whole identifiers only.
+occurrences :: T.Text -> T.Text -> Int
+occurrences name code = length [ () | (before, rest) <- T.breakOnAll name code
+                                    , not (T.any identifier (T.takeEnd 1 before))
+                                    , not (T.any identifier (T.take 1 (T.drop (T.length name) rest))) ]
 
 identifier :: Char -> Bool
 identifier c = isAlphaNum c || c == '_' || c == '\''
 
 -- Each line as (its code, its line comment): string & character literals, and block comments (which nest, & span lines),
--- are replaced by spaces. A lexer for the purpose, not for the language: it knows escapes, string gaps, primes in names,
+-- are replaced by a space. A lexer for the purpose, not for the language: it knows escapes, string gaps, primes in names,
 -- and that `-->` or `|--` is an operator and not a comment.
-codeAndComments :: String -> [(String, String)]
-codeAndComments = code ' ' [] where
-  line done rest = (reverse done, "") : rest
-  code :: Char -> String -> String -> [(String, String)]
-  code _ done [] = [(reverse done, "") | not (null done)]
-  code prev done input@(c:cs) = case input of
-    '\n':_                                     -> line done (code ' ' [] cs)
-    '"':_                                      -> string (' ':done) cs
-    '{':'-':rest                               -> block (1 :: Int) (' ':' ':done) rest
-    '-':'-':_ | not (symbol prev), not (any symbol (take 1 (dropWhile (=='-') input)))
-                                               -> let (comment, rest) = break (=='\n') input
-                                                  in (reverse done, comment) : code ' ' [] (drop 1 rest)
-    '\'':'\\':rest | not (identifier prev)     -> let afterEscape = drop 1 (dropWhile (/='\'') (drop 1 rest)) -- '\n', '\'', '\x41'
-                                                  in code ' ' (' ':done) afterEscape
-    '\'':_:'\'':rest | not (identifier prev)   -> code ' ' (' ':done) rest                                    -- 'a', '"'
-    _                                          -> code c (c:done) cs
-  string done input = case input of
-    []                              -> [(reverse done, "")]
-    '"':rest                        -> code ' ' (' ':done) rest
-    '\\':c:rest | isSpace c         -> gap done (c:rest)       -- a string gap: backslash, whitespace (& line breaks), backslash
-                | otherwise         -> string (' ':done) rest
-    '\n':rest                       -> line done (code ' ' [] rest) -- unterminated: do not swallow the rest of the file
-    _:rest                          -> string (' ':done) rest
-  gap done input = case input of
-    []          -> [(reverse done, "")]
-    '\\':rest   -> string done rest
-    '\n':rest   -> line done (gap [] rest)
-    _:rest      -> gap (' ':done) rest
-  block n done input = case input of
-    []            -> [(reverse done, "")]
-    '-':'}':rest  -> if n == 1 then code ' ' (' ':' ':done) rest else block (n-1) (' ':' ':done) rest
-    '{':'-':rest  -> block (n+1) (' ':' ':done) rest
-    '\n':rest     -> line done (block n [] rest)
-    _:rest        -> block n (' ':done) rest
-  symbol = (`elem` ("!#$%&*+./<=>?@\\^|-~:" :: String))
+data Piece = Code T.Text | Comment T.Text | LineBreak
+
+codeAndComments :: T.Text -> [(T.Text, T.Text)]
+codeAndComments = gather . code ' ' where
+  gather pieces = case break isLineBreak pieces of
+    (line, rest) -> (T.concat [ t | Code t <- line ], T.concat [ t | Comment t <- line ]) : if null rest then [] else gather (drop 1 rest)
+  isLineBreak piece = case piece of LineBreak -> True; _ -> False
+  blank = Code " "
+  -- (`prev` is the character before the input: is a quote a prime, or a dash part of an operator?)
+  code :: Char -> T.Text -> [Piece]
+  code prev input = case T.uncons input of
+    Nothing                                           -> []
+    Just ('\n', rest)                                 -> LineBreak : code ' ' rest
+    Just ('"', rest)                                  -> blank : string rest
+    Just ('{', _) | Just rest <- T.stripPrefix "{-" input -> blank : block (1 :: Int) rest
+    Just ('-', _) | "--" `T.isPrefixOf` input, not (symbol prev), not (T.any symbol (T.take 1 (T.dropWhile (=='-') input)))
+                                                      -> let (comment, rest) = T.break (=='\n') input in Comment comment : code ' ' rest
+    Just ('\'', rest) | not (identifier prev)
+                      , Just rest' <- characterLiteral rest -> blank : code ' ' rest'
+    Just (c, rest) | special c                        -> Code (T.singleton c) : code c rest
+    _                                                 -> let (plain, rest) = T.break special input in Code plain : code (T.last plain) rest
+  special c = c `T.elem` "\n\"{-'"
+  characterLiteral t = case T.uncons t of
+    Just ('\\', escape) -> Just (T.drop 1 (T.dropWhile (/='\'') (T.drop 1 escape))) -- '\n', '\'', '\x41'
+    Just (_, rest)      -> T.stripPrefix "'" rest                                  -- 'a', '"'
+    Nothing             -> Nothing
+  string input = let rest = T.dropWhile (not . (`T.elem` "\"\\\n")) input in case T.uncons rest of
+    Nothing         -> []
+    Just ('"', t)   -> code ' ' t
+    Just ('\\', t) | T.any isSpace (T.take 1 t) -> gap t     -- a string gap: backslash, whitespace (& line breaks), backslash
+                   | otherwise                  -> string (T.drop 1 t)
+    Just (_, t)     -> LineBreak : code ' ' t                 -- unterminated: do not swallow the rest of the file
+  gap input = let rest = T.dropWhile (not . (`T.elem` "\\\n")) input in case T.uncons rest of
+    Nothing        -> []
+    Just ('\\', t) -> string t
+    Just (_, t)    -> LineBreak : gap t
+  block n input = case T.uncons input of
+    Nothing                                         -> []
+    Just ('\n', t)                                  -> LineBreak : block n t
+    _ | Just t <- T.stripPrefix "-}" input          -> if n == 1 then blank : code ' ' t else block (n-1) t
+      | Just t <- T.stripPrefix "{-" input          -> block (n+1) t
+      | otherwise                                   -> block n (T.dropWhile (not . (`T.elem` "\n-{")) (T.drop 1 input))
+  symbol = (`T.elem` "!#$%&*+./<=>?@\\^|-~:")
 
 -- | `(source, (unmarked, justified))`.
-stringConversionsTestCases :: [(String, (Int, Int))]
+stringConversionsTestCases :: [(T.Text, (Int, Int))]
 stringConversionsTestCases =
   [ ("f = T.pack x", (1,0))
   , ("f = T.unpack (T.pack x)", (2,0))                                    -- 2 calls on 1 line
@@ -131,6 +155,22 @@ stringConversionsTestCases =
   ]
 
 -- | The failing test-cases, as `(source, expected, actual)`; empty is a pass.
-stringConversionsTest :: [(String, (Int, Int), (Int, Int))]
+stringConversionsTest :: [(T.Text, (Int, Int), (Int, Int))]
 stringConversionsTest = [ (source, expected, actual) | (source, expected) <- stringConversionsTestCases
                                                     , let actual = stringConversions source, actual /= expected ]
+
+-- | The `String` uses which remain (`stringUses`): a file may drop below its number but not exceed it, & a new file gets none.
+-- Lower a number when its file improves & delete it at 0; raise one only for a library which demands `String`.
+stringCeilings :: M.Map FilePath Int
+stringCeilings = M.fromList
+  [ ("Annotation/Video.hs",18), ("Blog.hs",1), ("Config/LinkMetadata.hs",1), ("Config/Misc.hs",1)
+  , ("Config/XOfTheDay.hs",1), ("Count.hs",2), ("Cycle.hs",1), ("GenerateSimilar.hs",8)
+  , ("GenerateSimilar/Limits.hs",1), ("Image.hs",2), ("Inflation.hs",1), ("LinkBacklink.hs",1)
+  , ("LinkID.hs",1), ("LinkIcon.hs",1), ("Metadata/Calendar.hs",1), ("Metadata/Corrupt.hs",3)
+  , ("Metadata/Date.hs",1), ("Metadata/Edit.hs",1), ("Metadata/Format.hs",8), ("Metadata/URLEscape.hs",2)
+  , ("Page.hs",47), ("PageHeader.hs",1), ("PageMetadata.hs",1), ("RedirectGuesser.hs",46)
+  , ("ShowParser.hs",4), ("Test.hs",4), ("Typography.hs",6), ("Unique.hs",2)
+  , ("Utext.hs",2), ("Utils.hs",9), ("app/GTXRecords.hs",1), ("app/changeMetadata.hs",5)
+  , ("app/essay-dates.hs",1), ("app/generateSimilarLinks.hs",1), ("app/linkExtractor.hs",1), ("app/linkTitler.hs",1)
+  , ("app/redirectGuesser.hs",14), ("duplicatequotesitefinder.hs",2), ("rename.hs",2)
+  ]

@@ -10,9 +10,9 @@ boundary recurs. (`Utils` re-exports the general-purpose ones, so most modules g
 Only pure adapters belong here: a conversion inside real logic (eg. compiling a regex in `Utils.sed`) stays where it is,
 marked. -}
 module Boundary (getArgsT, fileT, doesFileExistT, doesDirectoryExistT, sitePathToFile
-                , tshow, tshowPretty, errorT, readMaybeT, runShell, runShellEnv
+                , tshow, tshowPretty, errorT, readMaybeT, readT, parseDayT, formatDayT, runShell, runShellEnv
                 , urlEncodeT, percentDecode, unEscapeT
-                , parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString, escapedNonASCII) where
+                , parseURIT, parseURIReferenceT, uriOriginT, uriPathT, uriQueryT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString, escapeNonASCII, escapedNonASCII) where
 
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import Data.FileStore.Utils (runShellCommand)
@@ -21,7 +21,8 @@ import qualified Data.Text as T (Text, any, isInfixOf, isPrefixOf, pack, stripPr
 import GHC.Stack (HasCallStack)
 import Network.HTTP (urlDecode, urlEncode)
 import Data.Char (isAscii)
-import Network.URI (URI, isURI, isURIReference, isUnescapedInURI, escapeURIString, parseURIReference, uriAuthority, uriFragment, uriPath, uriRegName, unEscapeString)
+import Data.Time (Day, FormatTime, defaultTimeLocale, formatTime, parseTimeM)
+import Network.URI (URI, isURI, isURIReference, isUnescapedInURI, escapeURIString, parseURI, parseURIReference, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, unEscapeString)
 import System.Directory (doesDirectoryExist, doesFileExist)
 import System.Environment (getArgs)
 import System.Exit (ExitCode)
@@ -69,6 +70,18 @@ errorT = error . T.unpack
 readMaybeT :: Read a => T.Text -> Maybe a
 readMaybeT = readMaybe . T.unpack
 
+-- | `read`, for our own `show`n databases: a parse failure is fatal.
+readT :: (HasCallStack, Read a) => T.Text -> a
+readT = read . T.unpack
+
+-- | Parse a date in a `Data.Time` format such as "%Y-%m-%d" (as with any `parseTimeM`, surrounding whitespace is accepted).
+parseDayT :: String -> T.Text -> Maybe Day
+parseDayT format = parseTimeM True defaultTimeLocale format . T.unpack
+
+-- | 'YYYY-MM-DD'.
+formatDayT :: FormatTime t => t -> T.Text
+formatDayT = T.pack . formatTime defaultTimeLocale "%Y-%m-%d"
+
 -- | Run a program (in the current directory, with the current environment, or an explicit one) with `Text` arguments.
 runShell :: FilePath -> [T.Text] -> IO (ExitCode, BL.ByteString, BL.ByteString)
 runShell = runShellEnv Nothing
@@ -97,8 +110,13 @@ unEscapeT = T.pack . unEscapeString . T.unpack
 parseURIReferenceT :: T.Text -> Maybe URI
 parseURIReferenceT = parseURIReference . escapedNonASCII
 
-uriPathT, uriFragmentT :: URI -> T.Text
+-- | An absolute URI only.
+parseURIT :: T.Text -> Maybe URI
+parseURIT = parseURI . escapedNonASCII
+
+uriPathT, uriQueryT, uriFragmentT :: URI -> T.Text -- (with the leading '/', '?' & '#', if any)
 uriPathT     = T.pack . uriPath
+uriQueryT    = T.pack . uriQuery
 uriFragmentT = T.pack . uriFragment
 
 isURIT :: T.Text -> Bool
@@ -109,9 +127,17 @@ isURIT = isURI . escapedNonASCII
 escapedNonASCII :: T.Text -> String
 escapedNonASCII = escapeURIString isAscii . T.unpack
 
+escapeNonASCII :: T.Text -> T.Text
+escapeNonASCII = T.pack . escapedNonASCII
+
 -- | The host name ('en.wikipedia.org'), if the URI has an authority.
 uriHostT :: URI -> Maybe T.Text
 uriHostT = fmap (T.pack . uriRegName) . uriAuthority
+
+-- | The scheme & authority of a URI, moved to another host: 'https://en.wikipedia.org:80/wiki/X' → 'https://HOST:80'.
+uriOriginT :: T.Text -> URI -> T.Text
+uriOriginT host uri = T.pack $ uriToString id uri{ uriAuthority = fmap (\auth -> auth{ uriRegName = T.unpack host }) (uriAuthority uri)
+                                                 , uriPath = "", uriQuery = "", uriFragment = "" } ""
 
 isURIReferenceT :: T.Text -> Bool
 isURIReferenceT = isURIReference . escapedURIString
