@@ -89,6 +89,53 @@ class CompressTest(unittest.TestCase):
         jpg.write_bytes(plain + b"\0\0\n")  # harmless padding is not a payload
         self.run_tool("compressJPG", jpg, CANDIDATE=str(self.root / "candidate.jpeg.data"))
         self.assertEqual((jpg.read_bytes(), self.runs()), ((self.root / "candidate.jpeg.data").read_bytes(), 1))
+        # Some other 2nd picture (eg. a stereo pair): a JPEG indexed by an MPF segment, which Pillow reports as format `MPO` rather than `JPEG`.
+        image.save(jpg, format="MPO", save_all=True, append_images=[Image.new("L", (16, 16))])
+        original = jpg.read_bytes()
+        with Image.open(jpg) as multiple:
+            self.assertEqual(multiple.format, "MPO")
+        output = self.run_tool("compressJPG", jpg, CANDIDATE=str(self.root / "candidate.jpeg.data"))
+        self.assertIn("multiple pictures (MPF)", output)
+        self.assertEqual((jpg.read_bytes(), self.runs()), (original, 1))
+
+    def test_gain_map(self):
+        # An 'Ultra HDR' photo: the primary image is compressed; its metadata & the gain map after it are kept, & found.
+        self.stub("jpegtran", 'echo run >> "$HOME/log"; cp -- "$7" "$6"')
+        self.stub("mogrify", 'cp -- "$CANDIDATE" "$3"')
+        self.stub("exiftool", "exit 2")
+        small = self.root / "candidate.jpeg.data"
+        image = Image.effect_noise((64, 64), 60).convert("RGB")
+        image.save(small, format="JPEG", quality=5)
+        gain = Image.effect_noise((16, 16), 60)
+        gain.info["comment"] = b"http://ns.adobe.com/hdr-gain-map/1.0/"
+        exif = Image.Exif()
+        exif[0x0110] = "Pixel"
+        jpg = self.root / "hdr.jpg"
+        image.save(jpg, format="MPO", save_all=True, append_images=[gain], quality=95, exif=exif, icc_profile=b"profile" * 20)
+        data = jpg.read_bytes()
+        extra = data[data.rindex(b"\xff\xd8\xff"):]
+        signature = b"\xff\xeb\x00\x10JP c2pa manife"
+        original = data[:2] + signature + data[2:]  # as Pixels do, leaving the primary image's recorded size out of date
+        # Anything beyond the gain map (eg. a Motion Photo's video), or an index pointing elsewhere: left alone.
+        for unknown in (original + b"\0\0\0\x18ftypmp42", original[:-len(extra)] + b"\0" + extra, original[:-40]):
+            jpg.write_bytes(unknown)
+            self.assertIn("leaving it alone", self.run_tool("compressJPG", jpg, CANDIDATE=str(small)))
+            self.assertEqual((jpg.read_bytes(), self.runs()), (unknown, 0))
+        jpg.write_bytes(original)
+        self.run_tool("compressJPG", jpg, CANDIDATE=str(small))
+        result = jpg.read_bytes()
+        self.assertLess(len(result), len(original))
+        self.assertTrue(result.endswith(b"\xff\xd9" + extra))
+        self.assertNotIn(b"c2pa", result)
+        with Image.open(jpg) as new, Image.open(small) as expected:
+            self.assertEqual((new.format, new.n_frames, new.getexif()[0x0110], new.info["icc_profile"]),
+                             ("MPO", 2, "Pixel", b"profile" * 20))
+            self.assertEqual(new.convert("RGB").tobytes(), expected.convert("RGB").tobytes())
+            sizes = [(entry["Size"], entry["DataOffset"]) for entry in new.mpinfo[0xB002]]
+            start = len(result) - len(extra)
+            self.assertEqual(sizes, [(start, 0), (len(extra), start - (result.index(b"MPF\0") + 4))])
+        self.run_tool("compressJPG", jpg, CANDIDATE=str(small))  # no further savings
+        self.assertEqual((jpg.read_bytes(), self.runs()), (result, 2))
 
     def test_batches(self):
         self.assertEqual(self.run_tool("compressPNG", "--skip-invalid"), "")  # an empty listing is not 'the current directory'

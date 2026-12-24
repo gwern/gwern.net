@@ -27,8 +27,9 @@ this file; `compressVideo` is separate). All 4 do the same thing with a differen
     compressPDF [FILE...]                                      # ocrmypdf (JBIG2, OCR); replace if >1.5× or ≥10MB smaller
 
 Deliberately left alone, because the encoder would silently destroy something: animated PNGs (pngnq keeps only the
-first frame), JPEGs with data after the image (Motion Photos, gain maps: the re-encode keeps only the primary image),
-and digitally-signed PDFs (any rewrite invalidates the signature).
+first frame), JPEGs with data after the image (Motion Photos, stereo pairs: the re-encode keeps only the primary image),
+and digitally-signed PDFs (any rewrite invalidates the signature). The exception is a JPEG with an HDR gain map & nothing
+else ('Ultra HDR', eg. Pixel photos): the primary image is compressed & the gain map carried over (see `gain_map`).
 
 Exit status: 0 if every file was compressed or deliberately left alone; 1 on an invalid argument or a failed encode;
 2 if an extension could not be normalized; 3 (compressJPG) if a file embeds GPS coordinates, or (compressPDF) if a
@@ -45,6 +46,7 @@ import os
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -106,7 +108,8 @@ def probe(path, kind):
     limit, Image.MAX_IMAGE_PIXELS = Image.MAX_IMAGE_PIXELS, None
     try:
         with Image.open(path) as image:
-            if image.format != KINDS[kind].pillow:
+            # Pillow calls a JPEG with an MPF index of further images (eg. a Pixel's HDR gain map) `MPO`; see `gain_map`.
+            if ("JPEG" if image.format == "MPO" else image.format) != KINDS[kind].pillow:
                 raise Failure(f"not {KINDS[kind].pillow} data: {path}")
             return (*image.size, getattr(image, "n_frames", 1))
     except Failure:
@@ -222,6 +225,80 @@ def jpeg_trailer(path):
     return ""
 
 
+def jpeg_header(data):
+    """The segments of a JPEG before its first scan, as `[(marker, offset, bytes)]`, & the offset of that scan."""
+    segments, position = [], 2
+    if data[:2] != b"\xff\xd8":
+        raise ValueError("no start of image")
+    while data[position + 1] != 0xda:
+        end = position + 2 + int.from_bytes(data[position + 2:position + 4], "big")
+        if data[position] != 0xff or end < position + 4 or end >= len(data):
+            raise ValueError("malformed segment")
+        segments.append((data[position + 1], position, data[position:end]))
+        position = end
+    return segments, position
+
+
+def gain_map(data):
+    """The HDR gain map of an 'Ultra HDR' JPEG, as `(gain map, MPF segment, byte order, offset in it of the picture table)`;
+    or None for any other layout, however slightly different, as it could not be safely rewritten.
+    Such a file is an ordinary JPEG + a small 2nd JPEG saying how much an HDR screen should brighten each area, which is
+    located by the Multi-Picture Format (CIPA DC-007) index in an APP2 segment of the 1st: a TIFF directory whose tag
+    0xB002 is a table of (attributes, size, offset, dependents) per picture, with offsets relative to the TIFF header.
+    <https://developer.android.com/media/platform/hdr-image-format>"""
+    try:
+        indexes = [(at, segment) for marker, at, segment in jpeg_header(data)[0]
+                   if marker == 0xe2 and segment.startswith(b"MPF\0", 4)]
+        (at, segment), = indexes
+        order = {b"II": "<", b"MM": ">"}[segment[8:10]]
+        directory = 8 + struct.unpack_from(order + "I", segment, 12)[0]
+        tags = [struct.unpack_from(order + "HHII", segment, directory + 2 + 12 * i)
+                for i in range(struct.unpack_from(order + "H", segment, directory)[0])]
+        (length, table), = [(count, 8 + value) for tag, _, count, value in tags if tag == 0xb002]
+        if length != 32:  # exactly 2 pictures
+            return None
+        _, _, first, _, _, _, size, offset, _, _ = struct.unpack_from(order + "IIIHHIIIHH", segment, table)
+        start = at + 8 + offset
+        extra = data[start:]
+        # The size recorded for the 1st picture is not checked: Pixels add a C2PA segment without updating it.
+        if first or offset == 0 or len(extra) != size or not extra.endswith(b"\xff\xd9") or data[start - 2:start] != b"\xff\xd9":
+            return None
+        header = b"".join(part for _, _, part in jpeg_header(extra)[0])
+        if b"http://ns.adobe.com/hdr-gain-map/" not in header and b"urn:iso:std:iso:ts:21496" not in header:
+            return None
+        return extra, segment, order, table
+    except (ValueError, LookupError, struct.error):
+        return None
+
+
+def attach_gain_map(source, candidate):
+    """Give a re-encoded primary image the original's metadata & gain map, & update the index to the new positions."""
+    original, encoded = source.read_bytes(), candidate.read_bytes()
+    extra, index, order, table = gain_map(original)
+    try:
+        segments, scan = jpeg_header(encoded)
+    except (ValueError, LookupError) as error:
+        raise Failure(f"unreadable compression output: {error}") from error
+
+    def is_metadata(marker):
+        return 0xe0 <= marker <= 0xef or marker == 0xfe
+    # JFIF (APP0) & Adobe (APP14) describe how the pixels were encoded, so they must come from the encoder; the rest is the
+    # original's, except for C2PA 'Content Credentials' (APP11), a signature of the exact file which any edit invalidates.
+    coding = (0xe0, 0xee)
+    head = [part for marker, _, part in segments if marker in coding]
+    head += [part for marker, _, part in jpeg_header(original)[0] if is_metadata(marker) and marker not in (*coding, 0xeb)]
+    body = b"".join(part for marker, _, part in segments if not is_metadata(marker)) + encoded[scan:]
+    size = 2 + sum(map(len, head)) + len(body)
+    at = 2 + sum(map(len, head[:head.index(index)]))
+    updated = bytearray(index)
+    struct.pack_into(order + "I", updated, table + 4, size)
+    struct.pack_into(order + "I", updated, table + 24, size - (at + 8))
+    head[head.index(index)] = bytes(updated)
+    candidate.write_bytes(b"\xff\xd8" + b"".join(head) + body + extra)
+    if (result := gain_map(candidate.read_bytes())) is None or result[0] != extra:
+        raise Failure("the HDR gain map did not survive compression")
+
+
 class Kind:
     def __init__(self, name, extension, pattern, content, pillow, jobs, encode, worthwhile):
         self.name, self.extension, self.pattern, self.content, self.pillow = name, extension, pattern, content, pillow
@@ -251,10 +328,13 @@ def compress_image(kind, path):
         geometry = probe(source, kind)
         if kind == "png" and geometry[2] > 1:
             raise Skip(f"{path} is an animated PNG, which pngnq would reduce to its first frame; leaving it alone.")
-        if kind == "jpg" and (extra := jpeg_trailer(source)):
+        hdr = kind == "jpg" and gain_map(source.read_bytes()) is not None
+        if kind == "jpg" and not hdr and (extra := jpeg_trailer(source)):
             raise Skip(f"{path} holds {extra}, which re-encoding would drop; leaving it alone.")
         old = source.stat().st_size
         candidate = tool.encode(source)
+        if hdr:
+            attach_gain_map(source, candidate)
         new = candidate.stat().st_size if candidate.is_file() else 0
         if not new:
             raise Failure(f"empty compression output for {path}")
