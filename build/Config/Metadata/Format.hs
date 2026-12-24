@@ -179,7 +179,9 @@ filterMetaBadWholes = setLike ["Linux", "2001", "2014", "Copyright", "Preview", 
 
 -- tests: unique-all
 htmlRewriteTestCases :: [(T.Text, T.Text)]
-htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 8 → 256 GPUs")
+htmlRewriteTestCases = setLike [("a highly-cited, randomly-selected statistically-significant early-stage family-based trial", "a highly cited, randomly selected statistically-significant early-stage family-based trial")
+                       , ("non-genetically-modified; infinitely-many-sites; <a href=\"/doc/fully-connected\">fully-connected</a>", "non-genetically-modified; infinitely-many-sites; <a href=\"/doc/fully-connected\">fully-connected</a>")
+                       , ("when moving from 8 to 256 GPUs", "when moving 8 → 256 GPUs")
                                 , ("given as a once-weekly injection", "given as a once-weekly injection")
                                 , ("often a euphemism for it", "often a euphemism for it")
                                 , ("a oneness & a one-time fee, but a onerous rule & a oneiric scene", "a oneness & a one-time fee, but an onerous rule & an oneiric scene")
@@ -188,6 +190,13 @@ htmlRewriteTestCases = setLike [("when moving from 8 to 256 GPUs", "when moving 
                                 , ("released on 2019-02-11.", "released on 2019-02-11.")
                                 , ("with a CI of 0.10-0.28.", "with a CI of 0.10–0.28.")
                        , ("*foo* bar", "<em>foo</em> bar")
+                       -- list markers are numbered only as a run from the first marker on, & never a function's argument (`Metadata.Format.numberListMarkers`):
+                       , ("<p>We show (i) foo, (ii) bar, and (iii) baz.</p>", "<p>We show (1) foo, (2) bar, and (3) baz.</p>")
+                       , ("<p>We show i) foo and ii) bar.</p>", "<p>We show (1) foo and (2) bar.</p>")
+                       , ("<p>a) foo; b) bar; c) baz</p>", "<p>(1) foo; (2) bar; (3) baz</p>")
+                       , ("<p>Let F(x) be f<sub>N</sub>(x) or <em>g</em>(x), at (x).</p>", "<p>Let F(x) be f<sub>N</sub>(x) or <em>g</em>(x), at (x).</p>")
+                       , ("<p>(i) solve f(f(i)) = 16; (ii) plot (t, i) and K(y, x).</p>", "<p>(1) solve f(f(i)) = 16; (2) plot (t, i) and K(y, x).</p>")
+                       , ("<p>a lone (v) or (ii) is not a list</p>", "<p>a lone (v) or (ii) is not a list</p>")
                        , ("<p>Here we utilized ~one year of data, which can be utilized.</p>", "<p>Here we used ~1 year of data, which can be used.</p>")
                        , ("<jats:title>ABSTRACT</jats:title>\n                  <jats:p>The traditional conception.</jats:p>", "<p>The traditional conception.</p>")
                        , ("<jats:title>ABSTRACT</jats:title>\n <jats:p>\n <jats:bold>Background\8194</jats:bold>\n Numerous studies.</jats:p>", "<p>\n <strong>Background\8194</strong>\n Numerous studies.</p>")
@@ -644,7 +653,7 @@ htmlRewriteRegexpAfter = [
 -- Put any new rule which is appropriate only to running prose in `proseOnly`.
 (htmlRewriteFixed, htmlRewriteFixedTitle) = (titleSafe ++ proseOnly, titleSafe)
   where
-    proseOnly = enumerations ++ numberWords
+    proseOnly = numberWords -- (list markers, `(ii)` → `(2)`, need context: `Metadata.Format.numberListMarkers`)
     titleSafe = concat    [sitewideRewrites, -- shared with the site-wide source cleanup: `Config.Metadata.Sitewide`
                            sectionHeadings, publisherXML, statisticsMarkup, markupRepair, blockLayout, mathInline, tex,
                            encoding, punctuation, fractions, ordinals, unitsExponents, notation, statisticalVariables,
@@ -1306,7 +1315,7 @@ htmlRewriteRegexpAfter = [
       , ("<span class=\"math inline\">\\(O(n^2)\\)</span>", "𝒪(<em>n</em><sup>2</sup>)")
       , ("<span class=\"math inline\">\\(O(N^2)\\)</span>", "𝒪(<em>n</em><sup>2</sup>)")
       , ("<span class=\"math inline\">\\(O(n \\sqrt{n})\\)</span>", "𝒪(<em>n</em> √<em>n</em>)")
-      , ("<span class=\"math inline\">\\(\\operatorname{bessel0}(10)\\approx \\frac{\\sin(10)+\\cos(10)}{\\sqrt{\\pi x}}\\)</span>", "<code>bessel0(<em>x</em>) ≈ sin(<em>x</em>)+cos(<em>x</em>) / √π<em>x</em></code>")
+      , ("<span class=\"math inline\">\\(\\operatorname{bessel0}(x)\\approx \\frac{\\sin(x)+\\cos(x)}{\\sqrt{\\pi x}}\\)</span>", "<code>bessel0(<em>x</em>) ≈ sin(<em>x</em>)+cos(<em>x</em>) / √π<em>x</em></code>")
       , ("<span class=\"math inline\">\\(O\\sqrt{n})\\)</span>", "𝒪(√<em>n</em>)")
       , ("<span class=\\\"math inline\\\">\\\\(O(\\\\sqrt{n})\\\\)</span>", "𝒪(√<em>n</em>)")
       , ("<span class=\"math inline\">\\(O(\\sqrt{nT})\\)</span>", "𝒪(√<em>nT</em>)")
@@ -1320,7 +1329,7 @@ htmlRewriteRegexpAfter = [
       , ("<span class=\"math inline\">\\(P_B(f\\mid S)\\)</span>", "<em>P</em><sub><em>b</em></sub>(<em>f</em>|<em>S</em>)")
       , ("<span class=\"math inline\">\\(\\perp\\)</span>", "⟂")
       , ("<span class=\"math inline\">\\(^{\\perp}\\)</span>", "<sup>⟂</sup>")
-      , ("<span class=\"math inline\">\\(\\Phi(10)\\)</span>", "Φ(<em>x</em>)")
+      , ("<span class=\"math inline\">\\(\\Phi(x)\\)</span>", "Φ(<em>x</em>)")
       , ("<span class=\"math inline\">\\(\\pi_1\\)</span>", "π<sub>1</sub>")
       , ("<span class=\"math inline\">\\(\\pi\\)</span>", "π")
       , ("<span class=\"math inline\">\\(\\pi^*\\)</span>", "π<sup>✱</sup>")
@@ -1379,13 +1388,13 @@ htmlRewriteRegexpAfter = [
       , ("<span class=\"math inline\">\\(W z_i\\)</span>", "<em>Wz<sub>i</sub></em>")
       , ("<span class=\"math inline\">\\(X_1,\\ldots,X_p\\)</span>", "<em>X</em><sub>1</sub>,...,<em>X</em><sub><em>p</em></sub>")
       , ("<span class=\"math inline\">\\(x&#39;(t) = Ax(t) + Bu(t), y(t) = Cx(t) + Du(t)\\)</span>", "<em>x&#39;(t)</em> = <em>Ax(t)</em> + <em>Bu(t)</em>, <em>y(t)</em> = <em>Cx(t)</em> + <em>Du(t)</em>")
-      , ("<span class=\"math inline\">\\((x, f(10))\\)</span>", "(<em>x</em>, <em>f</em>(10))")
+      , ("<span class=\"math inline\">\\((x, f(x))\\)</span>", "(<em>x</em>, <em>f</em>(<em>x</em>))")
       , ("<span class=\"math inline\">\\(x_i \\in {\\mathbb R}^p\\)</span>", "<em>x<sub>i</sub></em> ∈ ℝ<sup><em>p</em></sup>")
       , ("<span class=\"math inline\">\\(x_i = \\Sigma^{1/2} z_i\\)</span>", "<em>x<sub>i</sub></em> = ∑<sup>1⁄2</sup><em>z<sub>i</sub></em>")
       , ("<span class=\"math inline\">\\(x_i = \\varphi(W z_i)\\)</span>", "<em>x<sub>i</sub></em> = ϕ(<em>Wz<sub>i</sub></em>")
       , ("<span class=\"math inline\">\\(x &lt; 1\\)</span>", "<em>x</em> &lt; 1")
       , ("<span class=\"math inline\">\\(x\\mathbf{1}_{x&gt;0}\\)</span>", "<em>x</em><strong>1</strong><sub><em>x</em>&gt;0</sub>")
-      , ("<span class=\"math inline\">\\(x\\Phi(10)\\)</span>", "<em>x</em>Φ(<em>x</em>)")
+      , ("<span class=\"math inline\">\\(x\\Phi(x)\\)</span>", "<em>x</em>Φ(<em>x</em>)")
       , ("<span class=\"math inline\">\\(z=0\\)</span>", "<em>z</em> = 0")
       , ("<span class=\"math inline\">\\(z_i \\in {\\mathbb R}^d\\)</span>", "<em>z<sub>i</sub></em> ∈ ℝ<sup><em>d</em></sup>")
       , ("<span class=\"math inline\">\\(z_i \\in {\\mathbb R}^p\\)</span>", "<em>z<sub>i</sub></em> ∈ ℝ<sup><em>p</em></sup>")
@@ -1912,7 +1921,6 @@ htmlRewriteRegexpAfter = [
       , (" significant allele-phenotype associations", " statistically-significant allele-phenotype associations")
       , ("statistically significant", "statistically-significant")
       , ("clinical significance", "clinical-significance")
-      , ("clinically significant", "clinically-significant")
       , ("signifi- cantly", "significantly")
       , ("was significantly diminished", "was statistically-significantly diminished")
       , ("decreased significantly", "decreased statistically-significantly")
@@ -2121,8 +2129,6 @@ htmlRewriteRegexpAfter = [
     hyphenation :: [(T.Text, T.Text)]
     hyphenation =
       [ (" back-prop", " backprop")
-      , ("genetically informative", "genetically-informative")
-      , ("Genetically Informative", "Genetically-Informative")
       , ("longstanding", "long-standing")
       , ("eyetracking", "eye tracking")
       , ("apriori", "a priori")
@@ -2185,50 +2191,6 @@ htmlRewriteRegexpAfter = [
       , ("Fr’echet", "Fréchet")
       , ("Frechet", "Fréchet")
       , ("Frechette", "Frechette") -- exception: the surname
-      ]
-    -- inline list markers: `(i)`, `a)` → `(1)` (39 rules)
-    enumerations :: [(T.Text, T.Text)]
-    enumerations =
-      [ (" (x) ",   " (10) ")
-      , (" (ix) ",  " (9) ")
-      , (" (viii) "," (8) ")
-      , (" (vii) ", " (7) ")
-      , (" (vi) ",  " (6) ")
-      , (" (v) ",   " (5) ")
-      , (" (iv) ",  " (4) ")
-      , (" (iii) ", " (3) ")
-      , (" (ii) ",  " (2) ")
-      , (" (i) ",   " (1) ")
-      , ("(i)",     "(1)")
-      , (" i)",     " (1)")
-      , ("(ii)",    "(2)")
-      , (" ii)",    " (2)")
-      , ("(iii)",   "(3)")
-      , (" iii)",   " (3)")
-      , ("(iv)",    "(4)")
-      , (" iv)",    " (4)")
-      , ("(v)",     "(5)")
-      , (" v)",     " (5)")
-      , ("(vi)",    "(6)")
-      , (" vi)",    " (6)")
-      , ("(vii)",   "(7)")
-      , (" vii)",   " (7)")
-      , ("(viii)",  "(8)")
-      , (" viii)",  " (8)")
-      , ("(ix)",    "(9)")
-      , (" ix)",    " (9)")
-      , ("(x)",     "(10)")
-      , (" x)",     " (10)")
-      , (" a) ", " (1) ")
-      , (" b) ", " (2) ")
-      , (" c) ", " (3) ")
-      , (" d) ", " (4) ")
-      , (" e) ", " (5) ")
-      , (" f) ", " (6) ")
-      , (" h) ", " (7) ")
-      -- i excluded due to ambiguity with Roman numeral i/ii/iii etc numbering
-      , (" j) ", " (9) ")
-      , (" k) ", " (10) ")
       ]
     -- spelled-out numbers → numerals (41 rules)
     numberWords :: [(T.Text, T.Text)]

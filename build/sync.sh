@@ -801,8 +801,11 @@ cleanClasses () {
     λ(){ gf -e "\\\\" ./static/css/*.css; }
     wrap λ "Warning: stray backslashes in CSS‽ (Dangerous interaction with minification!)"
 
-    λ(){ echo "$PAGES_ALL" | find ./ -type f -name "*.md" | grep --fixed-strings -v -e '_site/' -e 'static/' -e 'Modafinil' -e 'Blackmail' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | xargs grep --fixed-strings --with-filename --color=always -e '!Wikipedia' -e '!W'")" -e '!W \"' -e ']( http' -e ']( /' -e '](#fn' -e '!Margin' -e '<span></span>' -e '<span />' -e '<span/>' -e 'http://gwern.net' -e 'http://www.gwern.net' -e 'https://www.gwern.net' -e 'https//www' -e 'http//www'  -e 'hhttp://' -e 'hhttps://' -e ' _n_s' -e '/journal/vaop/ncurrent/' -e '://bit.ly/' -e 'remote/check_cookie.html' -e 'https://www.biorxiv.org/node/' -e '/article/info:doi/10.1371/' -e 'https://PaperCode.cc' -e '?mod=' -e 'www.researchgate.net' -e '.pdf&amp;rep=rep1&amp;type=pdf' -e '.pdf&rep=rep1&type=pdf' -e ".pdf#subsection" -e ".pdf#Appendix" -e 'linkinghub.elsevier.com' -e 'https://www.youtube.com/watch?t=' | \
-         ge -e 'https://web.archive.org/web/.*gwern\.net.*' -e 'Blackmail';
+    # shellcheck disable=SC2016 # `$ARGV` & `$_` are Perl variables
+    λ(){ echo "$PAGES_ALL" | find ./ -type f -name "*.md" | grep --fixed-strings -v -e '_site/' -e 'static/' -e '/lorem' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | \
+         xargs perl -0777 -ne 's{<!--.*?-->|<pre\b.*?</pre>|<code\b.*?</code>}{}gs; print "$ARGV:$_\n" foreach split /\n/;' | `# commented-out drafts & code samples legitimately contain raw Markdown` \
+         gf --color=always -e '!Wikipedia' -e '!W'")" -e '!W \"' -e ']( http' -e ']( /' -e '](#fn' -e '!Margin' -e '<span></span>' -e '<span />' -e '<span/>' -e 'http://gwern.net' -e 'http://www.gwern.net' -e 'https://www.gwern.net' -e 'https//www' -e 'http//www'  -e 'hhttp://' -e 'hhttps://' -e ' _n_s' -e '/journal/vaop/ncurrent/' -e '://bit.ly/' -e 'remote/check_cookie.html' -e 'https://www.biorxiv.org/node/' -e '/article/info:doi/10.1371/' -e 'https://PaperCode.cc' -e '?mod=' -e 'www.researchgate.net' -e '.pdf&amp;rep=rep1&amp;type=pdf' -e '.pdf&rep=rep1&type=pdf' -e ".pdf#subsection" -e ".pdf#Appendix" -e 'linkinghub.elsevier.com' -e 'https://www.youtube.com/watch?t=' | \
+         gev -e 'https://web.archive.org/web/.*gwern\.net.*'; # whitelist: must be an *inverted* match
        }
     wrap λ "Stray or bad URL links in Markdown-sourced HTML."
 
@@ -977,11 +980,11 @@ cleanClasses () {
              `## blacklist of fraudsters or bad papers:` \
              gf \
                   `### authors:` \
-                  -e 'Francesca Gino' -e 'Dan Ariely' -e 'Michael LaCour' -e 'David Rosenhan' -e 'Diederik Stapel' -e 'Didier Raoult' -e 'Brian Wansink' -e 'Marc Hauser' -e 'Robert Rosenthal' -e 'J. Hendrik Schön' -e 'Matthew Walker' -e 'Guéguen' -e 'Gueguen' -e 'Stephan Lewandowsky' -e 'Sander van der Linden' -e 'Bharat B. Aggarwal' -e 'Bharat Aggarwal' -e 'Changhwan Yoon' -e 'Sam Yoon' -e 'Juan Manuel Corchado' -e 'Adrien Matray' -e 'Ping Dong' -e 'Sylvain Lesné' -e 'Aidan Toner-Rodgers' -e 'Auré' -e 'Michela Giorcelli' \
+                  -e 'Francesca Gino' -e 'Dan Ariely' -e 'Michael LaCour' -e 'David Rosenhan' -e 'Diederik Stapel' -e 'Didier Raoult' -e 'Brian Wansink' -e 'Marc Hauser' -e 'Robert Rosenthal' -e 'J. Hendrik Schön' -e 'Matthew Walker' -e 'Guéguen' -e 'Gueguen' -e 'Stephan Lewandowsky' -e 'Sander van der Linden' -e 'Bharat B. Aggarwal' -e 'Bharat Aggarwal' -e 'Changhwan Yoon' -e 'Sam Yoon' -e 'Juan Manuel Corchado' -e 'Adrien Matray' -e 'Ping Dong' -e 'Sylvain Lesné' -e 'Aidan Toner-Rodgers' -e 'Michela Giorcelli' \
                   `### papers:` \
                   -e "A Fine is a Price" -e 'Artificial Intelligence, Scientific Discovery, and Product Innovation' | \
              ## whitelist of papers to not warn about, because not dangerous or have appropriate warnings/caveats:
-             gfv -e '/doc/economics/experience-curve/2020-kc.pdf' -e '/doc/food/2002-wansink.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2244801/' -e 'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0069258' -e '/doc/statistics/bias/2012-levelt.pdf' -e 'https://en.wikipedia.org/wiki/' -e 'https://guzey.com/books/why-we-sleep/' -e 'https://statmodeling.stat.columbia.edu/2019/11/' -e '/doc/psychiatry/schizophrenia/rosenhan/2020-01-25-andrewscull-howafraudulentexperimentsetpsychiatrybackdecades.html' -e 'https://osf.io/preprints/psyarxiv/m6s28/' -e '/doc/statistics/bias/1968-rosenthal-pygmalionintheclassroom.pdf' -e '/doc/statistics/bias/1976-rosenthal-experimenterexpectancyeffects.pdf' -e '/doc/statistics/bias/2023-amabile.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7615113/' -e 'https://www.nytimes.com/2013/04/28/magazine/diederik-stapels-audacious-academic-fraud.html' -e '/doc/psychology/novelty/2017-huang.pdf' -e '/doc/psychology/cognitive-bias/2020-ruggeri.pdf' -e 'https://www.buzzfeednews.com/article/stephaniemlee/brian-wansink-cornell-p-hacking' -e 'https://economics.mit.edu/news/assuring-accurate-research-record' -e '/doc/economics/2024-giorcelli.pdf';
+             gfv -e '/doc/economics/experience-curve/2020-kc.pdf' -e '/doc/food/2002-wansink.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2244801/' -e 'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0069258' -e '/doc/statistics/bias/2012-levelt.pdf' -e 'https://en.wikipedia.org/wiki/' -e 'https://guzey.com/books/why-we-sleep/' -e 'https://statmodeling.stat.columbia.edu/2019/11/' -e '/doc/psychiatry/schizophrenia/rosenhan/2020-01-25-andrewscull-howafraudulentexperimentsetpsychiatrybackdecades.html' -e 'https://osf.io/preprints/psyarxiv/m6s28/' -e '/doc/statistics/bias/1968-rosenthal-pygmalionintheclassroom.pdf' -e '/doc/iq/animal/1963-rosenthal.pdf' -e 'https://wiki.ubc.ca/images/3/3c/Rosnow_%26_Rosenthal._1998._Statistical_Procedures_(aspirin_example).pdf' -e '/doc/statistics/bias/1976-rosenthal-experimenterexpectancyeffects.pdf' -e '/doc/statistics/bias/2023-amabile.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7615113/' -e 'https://www.nytimes.com/2013/04/28/magazine/diederik-stapels-audacious-academic-fraud.html' -e '/doc/psychology/novelty/2017-huang.pdf' -e '/doc/psychology/cognitive-bias/2020-ruggeri.pdf' -e 'https://www.buzzfeednews.com/article/stephaniemlee/brian-wansink-cornell-p-hacking' -e 'https://economics.mit.edu/news/assuring-accurate-research-record' -e '/doc/economics/2024-giorcelli.pdf';
        }
     wrap λ "Dishonest or serial fabricators detected as authors? (If a fraudulent publication should be annotated anyway, add a warning to the annotation & whitelist it.)" &
 
@@ -1144,7 +1147,7 @@ cleanClasses () {
     wrap λ "Miscellaneous fixed-string errors in compiled HTML."
 
     # `--quote`: else `parallel` has a shell re-parse the patterns, & '<div' is a redirection. No `--color`: its codes would split the text to be excluded.
-    λ(){ find ./ -type f -name "*.md" | gfv '_site' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --quote --jobs "$N" --max-args=500 ge --with-filename -e 'href="/[a-z0-9-]#fn[0-9]+"' -e '"></a>' -e '</p>[^ <"]' -e '[0-9][0-9]−[0-9][0-9]' -e '[^0-9>)]⁄.' -e '.⁄[^0-9<(]' -e '<div class="collapse"$' | gfv -e 'tabindex="-1"></a>' -e '_site/404:' -e '/design-graveyard:' -e '(1280−115)' -e '(3600−3358)' -e '(82−70)' -e '/400))'; }
+    λ(){ find ./ -type f -name "*.md" | gfv -e '_site' -e './static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --quote --jobs "$N" --max-args=500 ge --with-filename -e 'href="/[a-z0-9-]#fn[0-9]+"' -e '"></a>' -e '</p>[^ <"]' -e '[0-9][0-9]−[0-9][0-9]' -e '[^0-9>)]⁄.' -e '.⁄[^0-9<(]' -e '<div class="collapse"$' | gfv -e 'tabindex="-1"></a>' -e '_site/404:' -e '/design-graveyard:' -e '(1280−115)' -e '(3600−3358)' -e '(82−70)' -e '/400))'; }
     wrap λ "Miscellaneous regexp errors in compiled HTML."
 
     λ(){ ge -e '^"~/' -e '\$";$' -e '$" "doc' -e '\.\*\.\*' -e '\.\*";' -e '"";$' -e '.\*\$ doc' -e '\$" "";' -e '""' -e '^;$' ./static/nginx/redirect/*.conf | gfv -e 'default "";'; }
@@ -1177,12 +1180,13 @@ cleanClasses () {
              gec -e ',[A-Za-z]'; }
     wrap λ "Look for run-together commas (but exclude chemical names where that's correct)." &
 
-    λ(){ gev '^- - http' ./metadata/*.gtx | ge '[a-zA-Z0-9>]-$'; }
+    λ(){ gev '^https?://' ./metadata/*.gtx | ge '[a-zA-Z0-9>]-$' | gfv -e 'eringint(o-'; } # a URL may end in a hyphen; so may a line of Cummings
     wrap λ "Look for GTX line breaking at a hyphen." &
 
-    λ(){ ge -e '[.,:;-<]</a>' -e '\]</a>' -- ./metadata/*.gtx | gfv -e 'i.i.d.' -e 'sativum</em> L.</a>' -e 'this cloning process.</a>' -e '#' -e '[review]</a>' | gec -e '[.,:;-<]</a>'; }
+    λ(){ ge -e '[.,:;-<]</a>' -e '\]</a>' -- ./metadata/*.gtx | gfv -e 'i.i.d.' -e 'sativum</em> L.</a>' -e 'this cloning process.</a>' -e '#' -e '[review]</a>' -e 'MAGA Inc.</a>' -e 'Mission. Accomplished.</a>' | gec -e '[.,:;-<]</a>'; }
     wrap λ "Look for punctuation inside links; unless it's a full sentence or a quote or a section link, generally prefer to put punctuation outside." &
 
+    # shellcheck disable=SC1112 # the curly apostrophe is searched for literally
     λ(){ gf -e '**' -e ' _' -e '_ ' -e '!!' -e '*' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '_search_algorithm' -e 'Bad_Apple' -e 'Bad Apple' -e 'Sagittarius_A' -e 'O*NET' -e '“Q*”' -e '________' -e ' _______”' -e '<span class="sc">*' -e '<span class="op">*' -e '<code>*</code>' -e '<em>f<sub>*</sub></em>' -e 'published in _New York_?' -e 'ABC Bayesian inference</a>*' -e '<p>* I’ve made a point'; } # need to exclude 'A* search', code, fill-in-the-blanks & footnote asterisks. (Not `gfc`: its color codes would split the text to be excluded.)
     wrap λ "Look for italics errors." &
 
@@ -1325,6 +1329,13 @@ cleanClasses () {
     λ(){ gf -e "'''" -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
     wrap λ "Triple quotes in GTX, should be curly quotes for readability/safety." &
 
+    # shellcheck disable=SC2016 # `$_` etc. are Perl variables
+    λ(){ perl -0777 -CSD -ne 's{<!--.*?-->|<pre\b.*?</pre>|<code\b.*?</code>|^(```+|~~~+).*?^\1}{}gsm;
+             foreach (split /\n/) { next unless /ly-/; next if $ARGV =~ /\.gtx$/ && !/^\s*</;
+                 s{`[^`\n]*`|\]\([^)\s]*(\s+"[^"]*")?|https?://\S+|[\w-]+\s*=\s*"[^"]*"|<a [^>]*>[^<]*</a>|\["[^\]\n]*"\]}{}g;
+                 while (/(?<![-\w\/.])(?!statistically-(?:in)?signif)((?:[a-zA-Z]{2,}(?:ally|[aiu]bly|ntly|ngly|edly|ously|ively|tely|arily|ctly)|[Ff]ully|[Hh]ighly|[Ww]idely|[Nn]ewly|[Pp]oorly|[Pp]urely|[Bb]roadly|[Rr]oughly|[Ww]eakly|[Cc]losely|[Hh]eavily|[Ee]asily|[Oo]verly|[Nn]early|[Mm]ostly|[Rr]andomly|[Cc]ommonly|[Uu]niformly|[Ss]imilarly|[Ff]reshly|[Tt]ightly|[Ff]inely|[Bb]adly|[Pp]roperly|[Cc]learly)-(?-i:[a-z]+))(?![-\w])/gi) { print "$ARGV: $1\n"; } }' -- "${PAGE_FILES[@]}" ./metadata/{me,full,half}.gtx | gfv -e './blog/' -e './style-guide.md: highly-cited' -e 'definitely-maybe' -e 'Congressionally-authorized'; }
+    wrap λ "Hyphenated '-ly' adverb? ('highly cited', not 'highly-cited': see /style-guide#adverb-hyphens)" &
+
     λ(){ gev '^- - ' -- ./metadata/*.gtx | gf -e ' -- '; }
     wrap λ "Markdown hyphen problems in GTX metadata database" &
 
@@ -1338,7 +1349,7 @@ cleanClasses () {
                                               -e '_[Seeds in the Heart: Japanese Literature from Earliest Times to the Late Sixteenth Century](!W)_' \
                                               -e '_[Neon Genesis Evangelion (manga)](!W)_' -e '_[Dendrocnide moroides](!W)_';
           }
-    wrap λ "Markdown files: incorrect list nesting using italics for second-level list instead of smallcaps?" &
+    wrap λ "Markdown files: second-level list keywords italicized with '_' (titles, foreign words) instead of '*' (emphasis)?" &
 
     λ(){ grep --color --with-filename --perl-regexp -e "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]" "${PAGE_FILES[@]}";
          # Check that bidirectional scripts (Hebrew, Arabic) are not displayed; can cause Firefox Mac rendering bugs page-wide

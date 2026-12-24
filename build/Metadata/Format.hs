@@ -5,8 +5,8 @@ module Metadata.Format where
 
 import Data.List (intercalate, partition, sortOn)
 import Data.Maybe (fromMaybe)
-import Data.Char (isAlphaNum, isSpace)
-import qualified Data.Text as T (span, length, uncons, isInfixOf, isPrefixOf, null, pack, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
+import Data.Char (isAlpha, isAlphaNum, isMark, isSpace)
+import qualified Data.Text as T (breakOnAll, breakOnEnd, splitAt, takeWhile, takeWhileEnd, unsnoc, span, length, uncons, isInfixOf, isPrefixOf, null, pack, stripPrefix, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
 import Numeric.Natural (Natural)
 import Numeric (showFFloat)
 
@@ -119,7 +119,47 @@ cleanAbstractsHTMLTest = testInfixRewriteLoops C.htmlRewriteFixed cleanAbstracts
 
 -- run all necessary rewrites on a string to clean up malformation, inconsistent formatting, errors, convert to house style, etc
 cleanAbstractsHTML :: T.Text -> T.Text
-cleanAbstractsHTML = cleanAbstractsHTMLWith C.htmlRewriteRegexpBefore C.htmlRewriteFixed C.htmlRewriteRegexpAfter C.htmlAutolinkRegexps
+cleanAbstractsHTML = cleanAbstractsHTMLWith C.htmlRewriteRegexpBefore C.htmlRewriteFixed C.htmlRewriteRegexpAfter C.htmlAutolinkRegexps . mapHTMLTextOutsideLinks openAdverbs . numberListMarkers
+
+-- An '-ly' adverb is not hyphenated to the word it modifies ("highly cited", not "highly-cited"), except in "statistically-significant":
+-- see `/style-guide#adverb-hyphens`. Skipped: links & titles (`cleanTitleHTML`), which may quote a published title, and longer
+-- compounds ("infinitely-many-sites model"). Adverbs are listed by ending, to avoid nouns & adjectives ("family-", "early-").
+-- `sync.sh` lints for the same endings.
+openAdverbs :: T.Text -> T.Text
+openAdverbs = T.replace "tatistically signif" "tatistically-signif" . fixedPoint (sed ("(^|[^-/.a-zA-Z0-9])(" <> adverbs <> ")-([a-z]+)($|[^-a-zA-Z])") "\\1\\2 \\4\\5")
+  where adverbs = "[a-zA-Z]{2,}(ally|[aiu]bly|ntly|ngly|edly|ously|ively|tely|arily|ctly)|[Ff]ully|[Hh]ighly|[Ww]idely|[Nn]ewly|[Pp]oorly|[Pp]urely|[Bb]roadly|[Rr]oughly|[Ww]eakly|[Cc]losely|[Hh]eavily|[Ee]asily|[Oo]verly|[Nn]early|[Mm]ostly|[Rr]andomly|[Cc]ommonly|[Uu]niformly|[Ss]imilarly|[Ff]reshly|[Tt]ightly|[Ff]inely|[Bb]adly|[Pp]roperly|[Cc]learly"
+
+-- Inline list markers → house style: `(i) foo, (ii) bar`, `i) foo, ii) bar`, or `a) foo, b) bar` → `(1) foo, (2) bar`.
+-- As fixed-string rules, these also rewrote function arguments & variables: 'F(x)' → 'F(10)', 'f(f(i))' → 'f(f(1))'.
+-- So a marker is converted only as part of a run starting at the first marker & with at least 2 markers (an 'x' is a 10 only
+-- after i–ix), & only where it stands alone: not attached to a preceding symbol, inline markup included ('<em>f</em>(x)').
+numberListMarkers :: T.Text -> T.Text
+numberListMarkers t0 = foldl number t0 [ (attachable, [ "(" <> r <> ")" | r <- romans ])
+                                       , (halfOpen,   [ r <> ")" | r <- romans ])
+                                       , (halfOpen,   [ T.pack [c, ')'] | c <- ['a'..'k'] ]) ] -- OK: built from code points
+  where
+    romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]
+    number t (valid, markers)
+      | length run < 2 = t
+      | otherwise = foldl (\acc (n, m) -> replaceValid valid m ("(" <> T.pack (show n) <> ")") acc) t (zip [(1::Int)..] run) -- OK: a small number
+      where run = takeWhile (\m -> not (null (offsets valid m t))) markers
+    offsets valid m t = [ T.length pre | (pre, rest) <- T.breakOnAll m t, not (insideTag pre), valid pre (T.drop (T.length m) rest) ]
+    -- back to front, so that a replacement does not shift the remaining offsets:
+    replaceValid valid m new t = foldr (\i acc -> let (pre, rest) = T.splitAt i acc in pre <> new <> T.drop (T.length m) rest) t (offsets valid m t)
+    attachable pre _ = maybe True (\c -> not (isAlphaNum c || isMark c || c `elem` (")]}|'′’*_" :: String))) (precedingChar pre)
+    -- `a)` has no opening parenthesis of its own, so it must not close somebody else's: '(plan a) is'
+    halfOpen pre post = maybe True isSpace (precedingChar pre) && maybe True (\(c,_) -> isSpace c || c == '<') (T.uncons post) &&
+                        not ("(" `T.isSuffixOf` T.dropEnd (T.length (T.takeWhileEnd (`notElem` ("()" :: String)) pre)) pre)
+    insideTag pre = let afterBracket = T.takeWhileEnd (`notElem` ("<>" :: String)) pre in
+                      "<" `T.isSuffixOf` T.dropEnd (T.length afterBracket) pre && maybe False (\(c,_) -> isAlpha c || c == '/' || c == '!') (T.uncons afterBracket)
+    -- the character displayed before this point: looks through inline tags; `Nothing` at the start of a block
+    precedingChar pre = case T.unsnoc pre of
+      Nothing -> Nothing
+      Just (before, '>') | "<" `T.isInfixOf` before ->
+        let (upToTag, tag) = T.breakOnEnd "<" before
+            name = T.takeWhile isAlphaNum (fromMaybe tag (T.stripPrefix "/" tag))
+        in if name `elem` ["em", "strong", "i", "b", "sub", "sup", "span", "a", "code"] then precedingChar (T.dropEnd 1 upToTag) else Nothing
+      Just (_, c) -> Just c
 
 -- The same for titles, without the rules which alter wording or add links: see `C.htmlRewriteFixedTitle`. Every scraper must
 -- use this for titles, as `cleanAbstractsHTML` damages them irreversibly.

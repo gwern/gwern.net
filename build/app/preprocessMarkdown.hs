@@ -8,6 +8,7 @@ import qualified Data.Text.IO as TIO (getContents, putStrLn)
 import Text.Pandoc (def, runPure, readerExtensions, readMarkdown, writeHtml5String, Pandoc)
 
 import LinkMetadata (cleanAbstractsHTML)
+import Paragraph (unwrapInlineLists)
 import Interwiki (convertInterwikiLinks, isWPArticle, isWPDisambig)
 import qualified GenerateSimilar as GS (singleShotRecommendations)
 import Utils (markdownExtensions, safeHtmlWriterOptions, sed)
@@ -19,7 +20,7 @@ main = do originalMarkdown <- TIO.getContents
 
           let pandocCleanEither = runPure $ do
                 pandoc      <- readMarkdown def{readerExtensions=markdownExtensions} originalMarkdown
-                let pandoc'  = convertInterwikiLinks pandoc
+                let pandoc'  = convertInterwikiLinks $ unwrapInlineLists pandoc
                 return pandoc'
           case pandocCleanEither of
             Left       e           -> error $ show e ++ ": " ++ show originalMarkdown

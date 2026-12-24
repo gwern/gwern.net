@@ -1108,36 +1108,6 @@ See `fmt-preview' for a noninteractive preview of automatic edits."
     ("L2" . "𝓁<sub>2</sub>")
     ("L1" . "𝓁<sub>1</sub>")
     (":   " . ": ")
-    ("(i)" . "(1)")
-    ("(ii)" . "(2)")
-    ("(iii)" . "(3)")
-    ("(iv)" . "(4)")
-    ("(v)" . "(5)")
-    ("(vi)" . "(6)")
-    ("(vii)" . "(7)")
-    ("(viii)" . "(8)")
-    ("(ix)" . "(9)")
-    ("(x)" . "(10)")
-    ("(a)" . "(1)")
-    ("(b)" . "(2)")
-    ("(c)" . "(3)")
-    ("(d)" . "(4)")
-    ("(e)" . "(5)")
-    ("(f)" . "(6)")
-    ("(g)" . "(7)")
-    ("(h)" . "(8)")
-    ("(i)" . "(9)")
-    ("(j)" . "(10)")
-    (" i)" . " (1)")
-    (" ii)" . " (2)")
-    (" iii)" . " (3)")
-    (" iv)" . " (4)")
-    (" v)" . " (5)")
-    (" vi)" . " (6)")
-    (" vii)" . " (7)")
-    (" viii)" . " (8)")
-    (" ix)" . " (9)")
-    (" x)" . " (10)")
     ("DALL-E" . "DALL·E")
     ("DALL-e" . "DALL·E")
     ("NOVA1" . "_NOVA1_")
@@ -1749,7 +1719,6 @@ allows groups and an optional required substring."
     (auto "statistically significant" "statistically-significant")
     (auto "Statistically significant" "Statistically-significant")
     (auto "clinical significance" "clinical-significance")
-    (auto "clinically significant" "clinically-significant")
     (auto "statistically different" "statistically-significantly different")
     (auto "statistical difference" "statistically-significant difference")
     (auto "type I error rate" "false positive rate")
@@ -2115,6 +2084,44 @@ allows groups and an optional required substring."
     (query-regexp "\\[\\([^][()]+\\)\\] " "[\\\\[\\1\\\\]]{.editorial} "))
   "Remaining citations, spacing and editorial brackets.")
 
+(defun gwern-format--number-lists (begin end)
+  "Number the inline list markers between BEGIN and END: (i), (ii) → (1), (2).
+As literal rewrites, these also hit function arguments: F(x) → F(10).  So
+convert only a run of 2+ markers starting from the first one, and only a
+marker which is not attached to a preceding symbol or inline HTML tag."
+  (let* ((case-fold-search nil)
+         (romans '("i" "ii" "iii" "iv" "v" "vi" "vii" "viii" "ix" "x"))
+         (attached "\\(?:[]|)}'’′*_~^[:alnum:]\u0300-\u036f]\\|</\\(?:em\\|strong\\|i\\|b\\|su[bp]\\|span\\|a\\|code\\)>\\)")
+         (find (lambda (marker half)
+                 ;; Point after the next valid MARKER, or nil.
+                 (let (found)
+                   (while (and (not found) (search-forward marker end t))
+                     (save-excursion
+                       (goto-char (match-beginning 0))
+                       (setq found (if half
+                                       (and (or (bolp) (memq (char-before) '(?\s ?\n ?\u00a0)))
+                                            ;; `a)' must not close another parenthesis: (plan a)
+                                            (save-match-data
+                                              (not (looking-back "([^()\n]*" (line-beginning-position)))))
+                                     (save-match-data
+                                       (not (looking-back attached (max (point-min) (- (point) 9)))))))))
+                   found)))
+         (end (copy-marker end t)))
+    (save-excursion
+      (dolist (style (list (cons nil (mapcar (lambda (r) (concat "(" r ")")) romans))
+                           (cons nil (mapcar (lambda (c) (format "(%c)" c)) "abcdefghij"))
+                           (cons t   (mapcar (lambda (r) (concat r ")")) romans))))
+        (let ((run (cl-loop for marker in (cdr style)
+                            while (progn (goto-char begin) (funcall find marker (car style)))
+                            collect marker)))
+          (when (cdr run)
+            (cl-loop for marker in run
+                     for n from 1
+                     do (goto-char begin)
+                     (while (funcall find marker (car style))
+                       (replace-match (format "(%d)" n) t t)))))))
+    (set-marker end nil)))
+
 (defun gwern-format--rewrites (begin end)
   "Run the ordered editing passes on the narrowed buffer from BEGIN to END."
   (goto-char begin)
@@ -2123,6 +2130,7 @@ allows groups and an optional required substring."
     (clean-pdf-text))
   (dolist (pair gwern-format--literals)
     (replace-string-in-region (car pair) (cdr pair) begin end))
+  (gwern-format--number-lists begin end)
   (unless gwern-format--automatic-only
     (dolist (pair gwern-format--questions)
       (gwern-format--query (car pair) (cdr pair) begin end))

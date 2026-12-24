@@ -2,7 +2,10 @@ module Main (main) where
 
 import Control.Monad (forM_, unless)
 import Metadata.Format (cleanAbstractsHTML)
-import qualified Data.Text as T (pack, unpack)
+import Paragraph (unwrapInlineLists)
+import qualified Data.Text as T (Text, pack, unpack)
+import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String)
+import Utils (markdownExtensions, safeHtmlWriterOptions)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error ("HTMLParagraphBoundaryTest: " ++ label)
@@ -36,6 +39,23 @@ main = do
       (actual == expected)
     assert (label ++ ": cleanup is idempotent")
       (clean actual == actual)
+
+  -- An inline enumeration at the start of a paragraph is not a list; items on their own lines, or '1.' items, are.
+  let lists =
+        [ ("inline enumeration", "We:\n\n(1) foo, (2) bar, and (3) baz.", "<p>We:</p>\n<p>(1) foo, (2) bar, and (3) baz.</p>")
+        , ("lone later marker", "(2) bar", "<p>(2) bar</p>")
+        , ("half-split enumeration", "(1) foo, (2) bar\n\n(3) baz", "<p>(1) foo, (2) bar</p>\n<p>(3) baz</p>")
+        , ("last item swallows", "(1) foo\n\n(2) bar, (3) baz", "<p>(1) foo</p>\n<p>(2) bar, (3) baz</p>")
+        , ("real list", "(1) foo\n(2) bar", "<ol type=\"1\">\n<li>foo</li>\n<li>bar</li>\n</ol>")
+        , ("period list", "1. foo (2) bar", "<ol type=\"1\">\n<li>foo (2) bar</li>\n</ol>")
+        ]
+  forM_ lists $ \(label, input, expected) -> do
+    let actual = render (T.pack input)
+    assert (label ++ ": expected " ++ show expected ++ ", got " ++ show actual) (actual == expected)
+
+render :: T.Text -> String
+render markdown = either show T.unpack $ runPure $
+  readMarkdown def{readerExtensions = markdownExtensions} markdown >>= writeHtml5String safeHtmlWriterOptions . unwrapInlineLists
 
 -- the fixtures are `String`s:
 clean :: String -> String

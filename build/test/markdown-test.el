@@ -30,6 +30,18 @@
         (should-not answers)
         (should (equal (buffer-string) "xy"))))))
 
+(ert-deftest gwern-format-number-lists ()
+  (dolist (case '(("We show (i) foo, (ii) bar" . "We show (1) foo, (2) bar")
+                  ("(a) foo, (b) bar, (c) baz" . "(1) foo, (2) bar, (3) baz")
+                  ("either i) foo or ii) bar" . "either (1) foo or (2) bar")
+                  ("Let F(x) be _f_(x) or <em>g</em>(x), at (x)" . "Let F(x) be _f_(x) or <em>g</em>(x), at (x)")
+                  ("(i) solve f(f(i)); (ii) plot (t, i)" . "(1) solve f(f(i)); (2) plot (t, i)")
+                  ("P(a) and P(b), or (v), (c) 2020" . "P(a) and P(b), or (v), (c) 2020")))
+    (with-temp-buffer
+      (insert (car case))
+      (gwern-format--number-lists (point-min) (point-max))
+      (should (equal (buffer-string) (cdr case))))))
+
 (ert-deftest gwern-gtx-xml-guess ()
   ;; Compare the stock detector on an ordinary filename with the GTX path.
   (dolist (text '("---\nNo declaration."
