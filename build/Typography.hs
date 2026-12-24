@@ -16,7 +16,7 @@ module Typography (linebreakingTransform, rulersCycle, typographyTransformTempor
 import Control.Monad.State.Lazy (evalState, get, put, State)
 import Data.Char (isAsciiLower, isAsciiUpper, isPunctuation, isSpace, toLower, toUpper)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (all, break, breakOn, drop, length, uncons, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
+import qualified Data.Text as T (all, break, breakOn, drop, zipWith, length, uncons, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
 import Data.Text.Read (decimal)
 import Text.Regex.TDFA (Regex, makeRegex, match)
 import qualified Data.Map.Strict as M (empty, insert, lookup, Map)
@@ -403,7 +403,13 @@ titlecase' t = let s  = T.unpack t -- NOTE: `String` up to here: the `titlecase`
   -- TODO: `titlecase` strips whitespace <https://github.com/peti/titlecase/issues/7> so have to restore it
                    t'' = if T.head t == ' ' then " " <> t' else t'
                    t''' = if T.last t == ' ' then t'' <> " " else t''
-             in cleanTitlecase $ restoreHtmlTags t t'''
+             in cleanTitlecase $ restoreGreek t $ restoreHtmlTags t t'''
+
+-- A Greek letter in a title is a symbol, & its capital is another symbol or looks Latin: 'β-Cell', not 'Β-Cell'; 'α-Klotho', not 'Α-Klotho'.
+restoreGreek :: T.Text -> T.Text -> T.Text
+restoreGreek original titled
+  | T.length original == T.length titled = T.zipWith (\o c -> if o >= 'α' && o <= 'ω' then o else c) original titled
+  | otherwise = titled
 
 -- Title-casing treats inline HTML as prose, & mangles attributes: `<span class="date-range" title="The date">` → `<span Class="Date-Range" Title="The Date">`.
 -- Changing case cannot add, remove, or reorder tags, so we put back each tag of the original verbatim, by position.

@@ -181,6 +181,7 @@ filterMetaBadWholes = setLike ["Linux", "2001", "2014", "Copyright", "Preview", 
 htmlRewriteTestCases :: [(T.Text, T.Text)]
 htmlRewriteTestCases = setLike [("a highly-cited, randomly-selected statistically-significant early-stage family-based trial", "a highly cited, randomly selected statistically-significant early-stage family-based trial")
                        , ("non-genetically-modified; infinitely-many-sites; <a href=\"/doc/fully-connected\">fully-connected</a>", "non-genetically-modified; infinitely-many-sites; <a href=\"/doc/fully-connected\">fully-connected</a>")
+                       , ("effects were statistically non-significant", "effects were non-statistically-significant")
                        , ("when moving from 8 to 256 GPUs", "when moving 8 → 256 GPUs")
                                 , ("given as a once-weekly injection", "given as a once-weekly injection")
                                 , ("often a euphemism for it", "often a euphemism for it")
@@ -1950,6 +1951,7 @@ htmlRewriteRegexpAfter = [
       , (" significant at the ", " statistically-significant at the ")
       , ("genome-wide significance", "genome-wide statistical-significance")
       , ("genome-wide significant", "genome-wide statistically-significant")
+      , ("statistically non-significant", "non-statistically-significant")
       , ("non-significant", "non-statistically-significant")
       , ("non-significance", "non-statistical-significance")
       , ("statistically statistically-significant", "statistically-significant")

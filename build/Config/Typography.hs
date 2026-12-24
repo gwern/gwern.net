@@ -54,6 +54,7 @@ titleCaseTestCases = setLike [
             , ("state-of-the-art technology", "State-Of-The-Art Technology")
             , ("x-ray", "X-Ray")
             , ("e-commerce", "E-Commerce")
+            , ("senolytics restore α-Klotho in β-cells via TGF-β", "Senolytics Restore α-Klotho in β-Cells via TGF-β")
             , ("co-worker", "Co-Worker")
             , ("self-esteem", "Self-Esteem")
             , ("long-term plan", "Long-Term Plan")
