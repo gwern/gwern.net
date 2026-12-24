@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-{- Metadata.URLCruft: delete tracking parameters ('?utm_source=…', '&gclid=…') from URLs.
+{- Metadata.URLCruft: delete tracking parameters ('?utm_source=…', '&gclid=…') from URLs, & put a YouTube video's ID first.
 
 Their values are unique to each click or visitor, so `sync.sh`'s literal cruft rules ('?usp=sharing') cannot match them, & each
 variant would be another key for the same page. Like `WikipediaURL`, this is applied (as `canonicalURL`) wherever a key gets its
@@ -9,7 +9,7 @@ leftovers in the hand-edited databases, & </static/build/strip-tracking.hs> clea
 Only parameters which never select content are listed: 's', 't', 'source', 'ref' etc. are real arguments on many sites, so they
 are deleted only on a specific host or with a specific value, or not at all. (Not cruft, despite
 appearances: 'context=' selects the PDF on Digital Commons sites, & '*_access_token=' is a gift link.) -}
-module Metadata.URLCruft (canonicalURL, deduplicateURL, stripTracking, stripTrackingTestCases, canonicalURLTestCases) where
+module Metadata.URLCruft (canonicalURL, deduplicateURL, stripTracking, videoFirst, stripTrackingTestCases, canonicalURLTestCases) where
 
 import Data.Char (isDigit, isHexDigit)
 import qualified Data.Text as T (Text, all, breakOn, concat, drop, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
@@ -20,7 +20,7 @@ import WikipediaURL (canonicalWikipediaURL)
 -- | The one spelling of any URL used as a key.
 canonicalURL :: T.Text -> T.Text
 -- Check the origin after spelling the host canonically, before stripping remote tracking fields.
-canonicalURL = canonicalWikipediaURL . stripTracking . siteLocal . canonicalEscapes . deduplicateURL
+canonicalURL = canonicalWikipediaURL . videoFirst . stripTracking . siteLocal . canonicalEscapes . deduplicateURL
 
 -- | A link to this site is keyed by its site path, however it was spelled: the newsletters (mailed off-site) link
 -- absolutely, & 'https://gwern.net/foo' would otherwise be a second, empty record shadowing '/foo' (#26).
@@ -80,7 +80,7 @@ archiveHosts = ["web.archive.org", "archive.today", "archive.is", "archive.ph", 
 stripTracking :: T.Text -> T.Text
 stripTracking url
   | T.null query || host `elem` archiveHosts || length kept == length parameters = url
-  | otherwise = base <> rejoin kept <> fragment
+  | otherwise = base <> joinQuery kept <> fragment
   where (whole, fragment) = T.breakOn "#" url
         (base, query)     = T.breakOn "?" whole
         host              = case (T.stripPrefix "https://" base, T.stripPrefix "http://" base) of
@@ -88,16 +88,33 @@ stripTracking url
                               (_, Just rest) -> hostname rest
                               _              -> "web.archive.org" -- not an external URL: leave it alone
         hostname          = T.takeWhile (`notElem` ("/:" :: String))
-        parameters        = split "" (T.drop 1 query)
+        parameters        = splitQuery (T.drop 1 query)
         kept              = filter (not . tracking . snd) parameters
         tracking p        = let (name, value) = T.breakOn "=" p in not (T.null value) && isTracking host name (T.drop 1 value)
-        rejoin []             = ""
-        rejoin ((_, p) : ps)  = T.concat ("?" : p : concatMap (\(separator, p') -> [separator, p']) ps)
-        split separator s = let (p, rest) = T.breakOn "&" s in (separator, p) :
+
+-- | 'watch?t=60&v=ID' is the page 'watch?v=ID&t=60': as 2 keys, it would be 2 records with 1 link ID. Idempotent.
+videoFirst :: T.Text -> T.Text
+videoFirst url
+  | base `elem` [scheme <> host <> "youtube.com/watch" | scheme <- ["https://", "http://"], host <- ["www.", "m.", ""]]
+  , (before@(_:_), video : after) <- break ("v=" `T.isPrefixOf`) parameters
+  = base <> joinQuery (zip separators (video : before ++ after)) <> fragment
+  | otherwise = url
+  where (whole, fragment)        = T.breakOn "#" url
+        (base, query)            = T.breakOn "?" whole
+        (separators, parameters) = unzip (splitQuery (T.drop 1 query))
+
+-- | Each parameter of a query, with the separator before it ('&' or '&amp;'; the first has none).
+splitQuery :: T.Text -> [(T.Text, T.Text)]
+splitQuery = split ""
+  where split separator s = let (p, rest) = T.breakOn "&" s in (separator, p) :
                               case (T.null rest, T.stripPrefix "&amp;" rest) of
                                 (True, _)       -> []
                                 (_, Just rest') -> split "&amp;" rest'
                                 _               -> split "&" (T.drop 1 rest)
+
+joinQuery :: [(T.Text, T.Text)] -> T.Text
+joinQuery []            = ""
+joinQuery ((_, p) : ps) = T.concat ("?" : p : concatMap (\(separator, p') -> [separator, p']) ps)
 
 -- | `(input, expected)`: run by `Test.testAll`.
 stripTrackingTestCases :: [(T.Text, T.Text)]
@@ -148,9 +165,17 @@ canonicalURLTestCases =
   , ("HTTPS://GWERN.NET/Foo", "/Foo")
   , ("https://gwern%2Enet/Foo?utm_source=local#x", "/Foo?utm_source=local#x")
   , ("https://gwern.net.example.com/x", "https://gwern.net.example.com/x")
+  , ("https://www.youtube.com/watch?t=60&v=_QC48pBlA98", "https://www.youtube.com/watch?v=_QC48pBlA98&t=60")
+  , ("https://youtube.com/watch?list=PL1&amp;v=s_X&index=2#c", "https://youtube.com/watch?v=s_X&amp;list=PL1&index=2#c")
+  , ("https://www.youtube.com/watch?si=vO4h&t=3510&v=s_X", "https://www.youtube.com/watch?v=s_X&t=3510")
   ] ++ map (\u -> (u,u))
   [ "https://web.archive.org/web/20210101/https://a.org/"
   , "https://x/?next=https://x/"
+  , "https://www.youtube.com/watch?v=s_X&t=60"
+  , "https://www.youtube.com/watch?list=PL1"
+  , "https://www.youtube.com/results?t=60&v=s_X"
+  , "https://web.archive.org/web/2020/https://www.youtube.com/watch?t=60&v=s_X"
+  , "https://a.com/watch?t=60&v=s_X"
   , "https://x/ahttps://x/b"
   , "https://x/ahttps://x/a#keep"
   , "https://x/ahttps://x/a?keep=1"
