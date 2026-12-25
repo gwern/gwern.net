@@ -13,6 +13,8 @@ import tempfile
 import time
 import unittest
 
+from PIL import Image, ImageCms
+
 BUILD = Path(__file__).resolve().parents[1]
 TODAY = datetime.date.today().isoformat()
 LOG = 'echo "${0##*/} $*" >> "$HOME/log"\n'
@@ -129,10 +131,42 @@ class UploadTest(unittest.TestCase):
         self.assertIn("SHA-256 verified", p.stdout)
         self.assertIn("located chat image", p.stdout)
         log = self.log(wait="chromium")
-        self.assertEqual(log[0], f"exiftool -overwrite_original -All= {self.dl}/Chat Image Sep 25, 2026, 03_27_09 PM (2).PNG")
+        self.assertEqual(log[0], f"exiftool -overwrite_original -All= --ICC_Profile:All -TagsFromFile @ -EXIF:Orientation {self.dl}/Chat Image Sep 25, 2026, 03_27_09 PM (2).PNG")
         self.assertEqual(log[1], f"rsync --chmod=a+r --quiet doc/www/misc/{name} gwern@176.9.41.242:/home/gwern/gwern.net/doc/www/misc/")
         self.assertEqual(log[2:], [f"chromium https://gwern.net/doc/www/misc/{name}"])  # no CloudFlare, curl or compression
         self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "")  # and no `git add`
+
+    def test_temporary_image(self):
+        # Private metadata is stripped, but the picture must look the same without it: its rotation & colors become pixels.
+        self.stub(self.home / "bin/exiftool", f'#!/bin/bash\nexec {shutil.which("exiftool")} "$@"')
+        # a profile which swaps red & green (sRGB's, with those 2 tags exchanged), so that applying it is unmistakable
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        profile = profile.replace(b"rXYZ", b"tmp_", 1).replace(b"gXYZ", b"rXYZ", 1).replace(b"tmp_", b"gXYZ", 1)
+        profile = profile.replace("sRGB".encode("utf-16-be"), "swap".encode("utf-16-be"))
+        exif = Image.Exif()
+        exif[0x0110], exif[0x0112] = "SecretCamera", 6  # model; rotate 90° clockwise to display
+        exif.get_ifd(0x8825)[1] = "N"  # GPS
+        picture = Image.new("RGB", (64, 32), (200, 0, 0))
+        picture.paste((0, 0, 200), (0, 0, 32, 32))  # blue on the left, so on top once rotated
+
+        def result(name, **options):
+            picture.save(self.dl / name, **options)
+            before = (self.dl / name).read_bytes()
+            self.upload(name)
+            path = self.misc / f"{TODAY}-{name}"
+            self.assertNotIn(b"SecretCamera", path.read_bytes())
+            with Image.open(path) as image:
+                self.assertEqual((dict(image.getexif()), image.info.get("icc_profile")), ({}, None))
+                return before, path.read_bytes(), image.convert("RGB")
+        for name, options in [("a.jpg", dict(quality=90)), ("a.png", {})]:
+            _, _, image = result(name, exif=exif, icc_profile=profile, **options)
+            self.assertEqual(image.size, (32, 64))
+            (r, g, b), top = image.getpixel((16, 48)), image.getpixel((16, 16))
+            self.assertTrue(g > 180 and r < 30 and b < 30 and top[2] > 180, (r, g, b, top))
+        # Upright & sRGB already: the pixels are not re-encoded
+        exif[0x0112] = 1
+        before, after, _ = result("b.jpg", exif=exif, quality=90)
+        self.assertEqual(after[after.index(b"\xff\xdb"):], before[before.index(b"\xff\xdb"):])
 
     def test_temporary_text(self):
         # Markdown becomes `.md.txt`, folded in place without losing its permissions or leaving a temporary file behind

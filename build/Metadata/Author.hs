@@ -365,7 +365,8 @@ authorBrowseSearchEngines []   = error "Metadata.Author.authorBrowseSearchEngine
 authorBrowseSearchEngines [""] = error "Metadata.Author.authorBrowseSearchEngines: passed an empty string; this should never happen!"
 authorBrowseSearchEngines authors =
   let urls = concatMap authorURLs authors in
-    void $ forkIO $ void $ runShellEnv (Just [("DISPLAY", ":0")]) "chromium" urls
+    -- not `forkIO`: `site-lint` would exit, killing the thread, before Chromium starts. (`sync.sh` runs this in the background.)
+    void $ runShellEnv (Just [("DISPLAY", ":0")]) "chromium" urls
  where authorURLs :: T.Text -> [T.Text]
        authorURLs "" = error "Metadata.Author.authorURLs: passed an empty string for an author; this should never happen!"
        authorURLs author = let escapedAuthor = urlEncodeT author

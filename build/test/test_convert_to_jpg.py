@@ -100,8 +100,27 @@ class ConvertToJPGTest(unittest.TestCase):
         before = clear.read_bytes()
         result = run("--verbose", clear)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("preserved animation or transparency", result.stdout)
+        self.assertRegex(result.stdout, r"preserved source, has transparency \(min alpha (49|50)%\)")
         self.assert_untouched(clear, before)
+
+    def test_invisible_transparency_is_ignored(self):
+        for alpha, converted in [(254, True), (250, True), (249, False), (0, False)]:
+            with self.subTest(alpha=alpha):
+                original = self.still(f"alpha-{alpha}.png")
+                magick(original, "-depth", "8", original)  # Pillow would clip 16-bit grayscale to white
+                with Image.open(original) as im:
+                    im = im.convert("RGBA")
+                r, g, b, _ = im.getpixel((5, 5))
+                im.putpixel((5, 5), (r, g, b, alpha))  # 1 pixel is enough to make `%[opaque]` false
+                im.save(original)
+                before = original.read_bytes()
+                result = run("--verbose", original)
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                if converted:
+                    self.assert_converted(original)
+                else:
+                    self.assertIn("has transparency", result.stdout)
+                    self.assert_untouched(original, before)
 
     def test_inadequate_savings_keep_the_original(self):
         flat, photo = self.flat("flat.png"), self.still("photo.png")
@@ -136,7 +155,7 @@ class ConvertToJPGTest(unittest.TestCase):
         before = {path: path.read_bytes() for path in (gif, webp, apng)}
         result = run("--verbose", self.dir)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.count("preserved animation or transparency"), 3, result.stdout)
+        self.assertEqual(result.stdout.count("preserved source, animated (2 frames)"), 3, result.stdout)
         for path, data in before.items():
             self.assert_untouched(path, data)
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["anim.gif", "anim.png", "anim.webp"])

@@ -4,6 +4,7 @@
 import Count (naturalLimit)
 import Numeric.Natural (Natural)
 import Data.List (sortOn)
+import System.Exit (die)
 import Text.Read (readMaybe)
 import Text.EditDistance (levenshteinDistance, defaultEditCosts)
 
@@ -16,14 +17,18 @@ readData :: Read a => FilePath -> IO [a]
 readData path = do
     content <- readFile path
     case readMaybe content of
-        Just dta -> return dta
-        Nothing -> return []
+        Just dta@(_:_) -> return dta
+        Just [] -> die $ "duplicatequotesitefinder.hs: empty database: " ++ path
+        Nothing -> die $ "duplicatequotesitefinder.hs: could not parse database: " ++ path
 
 sortData :: [Site] -> [Site]
 sortData = sortOn (\(site, _, _) -> site)
 
+-- Edit distance is at least the difference in length, so most pairs can be skipped without the (quadratic) computation.
 rankData :: Natural -> [Site] -> [(Site, [(Site, Int)])]
-rankData maxDist dta = [(datum, filter ((<= naturalLimit maxDist) . snd) . sortOn snd $ [(other, levenshteinDistance defaultEditCosts d o) | other@(o, _, _) <- dta, datum /= other]) | datum@(d, _, _) <- dta]
+rankData maxDist dta = [(datum, filter ((<= limit) . snd) $ sortOn snd [(other, levenshteinDistance defaultEditCosts d o) | (n', other@(o, _, _)) <- sized, abs (n - n') <= limit, datum /= other]) | (n, datum@(d, _, _)) <- sized]
+  where limit = naturalLimit maxDist
+        sized = [(length d, datum) | datum@(d, _, _) <- dta]
 
 main :: IO ()
 main = do

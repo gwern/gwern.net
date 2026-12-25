@@ -136,7 +136,8 @@ listLengthMaxN = 75
 
 -- LinkBacklinks:
 sectionizeWhiteList :: [T.Text]
-sectionizeWhiteList = setLike ["/danbooru2021#danbooru2018", "/danbooru2021#danbooru2019", "/danbooru2021#danbooru2020"]
+sectionizeWhiteList = setLike ["/danbooru2021#danbooru2018", "/danbooru2021#danbooru2019", "/danbooru2021#danbooru2020"
+                              , "/index#abstract"] -- the author link for 'gwern'
 sectionizeMinN :: Natural
 sectionizeMinN = 3
 
@@ -245,12 +246,12 @@ minimumAnnotationLength = 250
 -- Testing: unique keys; `arxivRewriteTestCases`
 cleanArxivAbstracts :: [(T.Text, T.Text)]
 cleanArxivAbstracts = reverse -- (`replaceMany` applies the *last* rule of a list first)
-                       [ ("more significantly correlate", "more correlate")
-                       , ("significantly yet smoothly", "substantially get smoothly")
+                       [ ("more significantly", "more")
+                       , ("significantly yet smoothly", "substantially yet smoothly")
                        , ("without significant overhead", "without much overhead")
                        , ("significant semantic complexity", "high semantic complexity")
                        , ("hugely significant", "important")
-                       , ("more significant", "important")
+                       , ("more significant", "more important")
                        , ("significant margin", "large margin")
                        , ("significant capital", "large capital")
                        , ("significant amount", "large amount")
@@ -286,8 +287,9 @@ arxivRewriteTestCases = [ (False, "50% of runs, 10\\% of cost, and $\\%$ signs",
                         , (False, "A & B, with \\sigma\\ = 1 \\& n ~ 5", "A & B, with σ = 1 & n  \\sim 5")
                         , (True, "a significantly better result", "a better result")
                         , (True, "by a significant margin", "by a large margin")
-                        , (True, "is more significant than", "is important than")
+                        , (True, "is more significant than", "is more important than")
                         , (True, "which more significantly correlate with", "which more correlate with")
+                        , (True, "changes significantly yet smoothly", "changes substantially yet smoothly")
                         , (True, "the significance metric of significance", "the statistical-significance metric of")
                         , (True, "without significant overhead or significant cost", "without much overhead or large cost")
                         ]

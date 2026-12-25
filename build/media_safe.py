@@ -78,7 +78,8 @@ class Raster:
     width: int
     height: int
     frames: int
-    opaque: bool
+    opaque: bool  # strictly: every pixel has full alpha
+    alpha: float = 1.0  # lowest alpha of any pixel, 0--1; measured only for stills
 
 
 # Outside a segment, FF 00 is stuffed data, FF FF is padding and D0-D7
@@ -223,7 +224,10 @@ def image(path, allow_mismatch=False):
     require(len(raw)==1, 'unexpected image count')
     width,height,opaque = raw[0].split()
     require(int(width)>0 and int(height)>0, 'invalid dimensions')
-    return Raster(fmt,int(width),int(height),1,opaque.lower()=='true')
+    if opaque.lower()=='true':
+        return Raster(fmt,int(width),int(height),1,True)
+    alpha = float(magick(path,fmt,'-alpha','extract','-format','%[fx:minima]','info:'))
+    return Raster(fmt,int(width),int(height),1,False,alpha)
 
 
 def video(path):
@@ -292,13 +296,28 @@ def install(tmp, target, source, before, *, replace=False, remove=False):
             sync(source.parent)
 
 
+# Image editors & generators often export stray pixels of alpha 252--254 of 255, which no one can see
+# but which make `%[opaque]` false. JPEG conversion ignores them; resizing & cropping remain strict.
+MIN_JPEG_ALPHA = 250/255
+
+
+def jpeg_obstacle(raster):
+    """Why this image cannot become a JPEG, or '' if it can."""
+    if raster.frames>1:
+        return f'animated ({raster.frames} frames)'
+    if not raster.opaque and raster.alpha < MIN_JPEG_ALPHA - 1e-4:  # tolerate rounding in the printed minimum
+        return f'has transparency (min alpha {int(raster.alpha*100)}%)'
+    return ''
+
+
 def jpeg_candidate(path, raster, tmp):
-    if raster.frames>1 or not raster.opaque:
-        return 'animation or transparency'
+    obstacle = jpeg_obstacle(raster)
+    if obstacle:
+        return obstacle
     quality = int(os.environ.get('QUALITY','95'))
     minimum = int(os.environ.get('MIN_JPEG_SAVINGS','10'))
     require(1<=quality<=100 and 0<=minimum<100, 'invalid JPEG quality or savings threshold')
-    magick(path,raster.fmt,'-quality',str(quality),'jpeg:'+str(tmp))
+    magick(path,raster.fmt,'-alpha','off','-quality',str(quality),'jpeg:'+str(tmp))
     out = image(tmp)
     require((out.width,out.height,out.frames)==(raster.width,raster.height,1),'JPEG geometry changed')
     if tmp.stat().st_size * 100 > path.stat().st_size * (100-minimum):
@@ -314,8 +333,9 @@ def to_jpeg(path, dry):
     if target==path:
         require(r.fmt=='jpeg','non-JPEG data named .jpg')
         return 'already JPEG'
-    if r.frames>1 or not r.opaque:
-        return 'preserved animation or transparency'
+    obstacle = jpeg_obstacle(r)
+    if obstacle:
+        return 'preserved source, '+obstacle
     require(not os.path.lexists(target),f'target exists {target}')
     if r.fmt=='jpeg':
         if not dry:

@@ -16,7 +16,7 @@ With no arguments, converts the images in the current directory (non-recursively
 Notes:
 - Meant for bulk archives of downloaded images (it runs daily from cron), where a high-quality JPG is a fraction of the
   size of a photographic PNG; it is silent on success unless `--verbose`, and nothing to convert is not an error.
-- Preserve animations, transparency and originals with less than 10% savings.
+- Preserve animations, visible transparency and originals with less than 10% savings.
 - Decode sources and outputs fully and compare dimensions before installation.
 - Preserve timestamps and permissions. Never overwrite an existing target.
 - JPEG data with a different extension can be renamed without re-encoding.
@@ -63,7 +63,7 @@ USAGE = """Usage:
   convertToJPG [--dry-run] [--verbose] [--] [FILE|DIRECTORY]…
 
 Convert PNG/GIF/WebP images to high-quality JPGs in place ('foo.png' → 'foo.jpg'), deleting the
-originals only for verified, opaque stills with adequate savings. Directories are searched recursively; with no arguments, the current directory's images
+originals only for verified, opaque (or invisibly transparent) stills with adequate savings. Directories are searched recursively; with no arguments, the current directory's images
 are converted. Animations and files whose '.jpg' already exists are left untouched.
 
 Options:

@@ -17,7 +17,8 @@ import System.Exit (die, exitFailure)
 import System.IO (hPrint, stderr)
 import System.IO.Error (tryIOError)
 import Text.Pandoc (Block(CodeBlock), Inline(Link, Image, Note, Quoted, Str), QuoteType(DoubleQuote), Pandoc(..), Extension(Ext_smart),
-                    def, enableExtension, nullMeta, readMarkdown, readerExtensions, runPure, writePlain)
+                    def, enableExtension, getLog, nullMeta, readMarkdown, readerExtensions, runPure, writePlain)
+import Text.Pandoc.Logging (LogMessage(DuplicateNoteReference, NoteDefinedButNotUsed))
 import Text.Pandoc.Walk (query)
 
 import Boundary (fileT, parseURIReferenceT, tshow, uriHostT, uriPathT)
@@ -42,12 +43,18 @@ check :: (Pandoc -> [T.Text]) -> FilePath -> IO ()
 check inspect file = do
     source <- TIO.readFile file
     let options = def {readerExtensions = enableExtension Ext_smart markdownExtensions}
-    case runPure (readMarkdown options source) of
+    case runPure ((,) <$> readMarkdown options source <*> getLog) of
       Left err -> ioError (userError (file ++ ": " ++ show err))
-      Right doc -> mapM_ (TIO.putStrLn . ((fileT file <> ": ") <>)) (corrupt source ++ inspect doc)
+      Right (doc, logged) -> mapM_ (TIO.putStrLn . ((fileT file <> ": ") <>)) (corrupt source ++ concatMap lostNote logged ++ inspect doc)
   where -- the source, not the parse: these are damage wherever they are, & Pandoc drops some
         corrupt source = ["line " <> tshow n <> ": corrupt characters " <> tshow bad <> " (control, bidirectional control, byte-order mark or U+FFFD: a bad paste or decoding?)"
                          | (n, bad) <- corruptLines source]
+
+-- Pandoc drops an unreferenced note from the parse (so no check of the AST or the HTML can see that it is missing), & says so only in its log.
+lostNote :: LogMessage -> [T.Text]
+lostNote (NoteDefinedButNotUsed key _)     = ["dead footnote [^" <> key <> "]: defined but never referenced, so readers never see it"]
+lostNote (DuplicateNoteReference key _) = ["duplicate footnote [^" <> key <> "]: defined more than once, so only one is shown"]
+lostNote _ = []
 
 lint :: Pandoc -> [T.Text]
 lint (Pandoc _ blocks) =
@@ -66,7 +73,9 @@ lint (Pandoc _ blocks) =
     -- redirect lives in an attribute, not a word visible to the reader.
     inline (Str word) = ["markup in prose: " <> marker
                         | marker <- ["redirect-from-id", "{,smallcaps}", "[.smallcaps}", "(!Wikipedia"],
-                          marker `T.isInfixOf` word]
+                          marker `T.isInfixOf` word] ++
+                        -- the converse of `lostNote`: a reference with no definition, or a definition which did not parse ('[^x] :')
+                        ["broken footnote in prose: " <> word | "[^" `T.isInfixOf` word]
     inline _ = []
 
 -- Straight double quotes nested in double quotes: "I said "foo" twice" parses as the quote "I said " (whose space Pandoc

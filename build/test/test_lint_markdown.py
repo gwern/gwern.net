@@ -84,6 +84,14 @@ Fine: "a 'b c' d", "foo"-bar, "x"s, ["a"](/a)b, "quoted," he said.
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("”What", lines[0])
 
+    def test_lost_footnotes(self):
+        self.write("dead.md", "A[^used] B[^missing] `[^code]`\n\n[^used]: x\n\n[^unused]: y\n\n"
+                   "C[^twice]\n\n[^twice]: z\n\n[^twice]: w\n")
+        lines = self.command(LINT, "dead.md").stdout.splitlines()
+        self.assertEqual(len(lines), 3, lines)
+        for part in ["dead footnote [^unused]", "duplicate footnote [^twice]", "broken footnote in prose: B[^missing]"]:
+            self.assertEqual(sum(part in line for line in lines), 1, part)
+
     def test_intentional_examples(self):
         self.write("clean.md", """## Appendix {.collapse}
 
