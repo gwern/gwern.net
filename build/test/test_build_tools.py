@@ -32,7 +32,9 @@ for line in manifest.read_text().splitlines():
     path = dist / "build" / "bin" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     if change != "missing" or name != "gtx-inspect":
-        path.write_text("new " + name)
+        # A 'gw-*' program lists its commands, 1 per letter after the dash: 'gw-ab' has 'a' & 'b'.
+        path.write_text("new " + name if not name.startswith("gw-") else
+                        "#!/bin/sh\necho " + (" ; echo ".join(name[3:]) if change != "badlist" else "../x") + " # " + os.environ.get("VERSION", "1"))
         path.chmod(0o755)
     plan.append({"component-name": "exe:" + name, "bin-file": str(path),
                  "pkg-name": "gwernnet", "style": "local"})
@@ -68,8 +70,8 @@ class BuildToolsTest(unittest.TestCase):
             command.write_text(text)
             command.chmod(0o755)
 
-    def install(self, change, count=1, success=True):
-        env = dict(os.environ, HOME=str(self.root), XDG_CACHE_HOME=str(self.root / "cache"),
+    def install(self, change, count=1, success=True, version="1"):
+        env = dict(os.environ, VERSION=version, HOME=str(self.root), XDG_CACHE_HOME=str(self.root / "cache"),
                    PATH=str(self.root) + os.pathsep + os.environ["PATH"], CHANGE=change)
         result = subprocess.run(["bash", "build-tools.sh"], cwd=self.root, env=env,
                                 capture_output=True, text=True, timeout=30)
@@ -98,6 +100,56 @@ class BuildToolsTest(unittest.TestCase):
     def test_strip_failure_preserves_installed_commands(self):
         (self.root / "strip-fails").touch()
         self.install("none", success=False)
+
+    def grouped(self):
+        self.manifest.write_text("executable linkSuggester\nexecutable gw-ab\nexecutable gw-c\n")
+
+    def inodes(self):
+        return {path.name: (path.stat().st_ino, path.stat().st_ctime_ns) for path in self.bin.iterdir()}
+
+    def test_grouped_commands_are_hard_links(self):
+        self.grouped()
+        (self.bin / "a").write_text("old separate executable")
+        (self.bin / "b").symlink_to("gw-ab")
+        self.install("none")
+        self.assertEqual({path.name for path in self.bin.iterdir()}, {"linkSuggester", "gw-ab", "gw-c", "a", "b", "c"})
+        for name, program in (("a", "gw-ab"), ("b", "gw-ab"), ("c", "gw-c")):
+            self.assertFalse((self.bin / name).is_symlink())
+            self.assertTrue((self.bin / name).samefile(self.bin / program))
+        before = self.inodes()
+        self.install("none", 2)
+        self.assertEqual(self.inodes(), before)
+
+    def test_missing_name_is_restored(self):
+        self.grouped()
+        self.install("none")
+        (self.bin / "b").unlink()
+        self.install("none", 2)
+        self.assertTrue((self.bin / "b").samefile(self.bin / "gw-ab"))
+
+    def test_interrupted_install_is_completed(self):
+        self.grouped()
+        self.install("none")
+        # As if killed between the renames: the new program is in place, but 'b' is still the old one.
+        (self.bin / "b").unlink()
+        (self.bin / "b").write_text("old")
+        self.install("none", 2)
+        self.assertTrue((self.bin / "b").samefile(self.bin / "gw-ab"))
+
+    def test_replaced_program_is_kept_and_names_follow(self):
+        self.grouped()
+        self.install("none")
+        self.install("none", 2, version="2")
+        self.assertIn("# 2", (self.bin / "a").read_text())
+        self.assertTrue((self.bin / "a").samefile(self.bin / "gw-ab"))
+        self.assertIn("# 1", (self.root / "cache/gwernnet/previous-tools/gw-ab").read_text())
+
+    def test_bad_lists_install_nothing(self):
+        for programs in ("gw-ab", "gw-ab\nexecutable gw-bc"):
+            with self.subTest(programs):
+                self.manifest.write_text("executable linkSuggester\nexecutable " + programs + "\n")
+                (self.root / "calls").unlink(missing_ok=True)
+                self.install("badlist" if programs == "gw-ab" else "none", success=False)
 
     def test_added_during_build(self):
         self.install("once", 2)

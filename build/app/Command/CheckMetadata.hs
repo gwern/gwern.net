@@ -1,4 +1,4 @@
-module Main where
+module Command.CheckMetadata where
 
 import Control.Monad (void)
 

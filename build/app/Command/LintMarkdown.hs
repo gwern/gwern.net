@@ -2,7 +2,7 @@
 -- lintMarkdown PAGE.md ...  (also run by sync.sh and newsletter-lint)
 -- One site-dialect parse per file. Keep YAML policy in Page, domain policy in
 -- sync's backlink check, and HTML/highlighting checks on the actual site output.
-module Main where
+module Command.LintMarkdown where
 
 import Control.Monad (unless, when)
 import Data.Char (isAlphaNum, isDigit)

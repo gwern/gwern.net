@@ -1,5 +1,4 @@
-#!/usr/bin/env runghc
-module Main (main) where
+module Command.GenerateLinkBibliography (main) where
 
 import System.Environment (getArgs)
 import LinkArchive (readArchiveMetadata)

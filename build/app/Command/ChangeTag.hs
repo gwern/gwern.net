@@ -1,4 +1,3 @@
-#!/usr/bin/env runghc
 {-# LANGUAGE OverloadedStrings #-}
 
 -- CLI tool to add/remove link-tags to specified URLs/paths. eg. to add one tag: 'changeTag.hs
@@ -25,7 +24,7 @@
 -- Tags can be tagged by tagging their directory-index file (`/doc/$TAG1/index`); to do a one-way tag (to make $TAG1 'see also' $TAG2),
 -- one does `changeTag.hs $TAG1 /doc/$TAG2/index`. Since it's common to want tags to be reciprocal or bidirectional, this is a shortcut,
 -- just `changeTag.hs $TAG1 $TAG2`.
-module Main where
+module Command.ChangeTag where
 
 import Control.Monad (unless, when)
 import System.Directory (doesDirectoryExist)

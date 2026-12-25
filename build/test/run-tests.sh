@@ -20,10 +20,10 @@
 # (The interpreted commands in README.md still work, & need no build; use them to iterate on 1 test without a Cabal rebuild.)
 set -u
 DEVDIR="${GWERNNET_DEV_BUILDDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/gwernnet/dist-dev}"
-JOBS="$(nproc)"; PYTHON=1; TESTALL=1; SLOW=0; QUIET=0; CABALFLAGS=(--enable-tests); MODE="optimized"
+JOBS="$(nproc)"; PYTHON=1; TESTALL=1; SLOW=0; QUIET=0; DEVBUILD=""; CABALFLAGS=(--enable-tests); MODE="optimized"
 while [ $# -gt 0 ]; do
     case "$1" in
-        --dev)        CABALFLAGS=(--enable-tests --disable-optimization --disable-shared --disable-executable-dynamic --disable-library-for-ghci --disable-library-profiling "--ghc-options=-O0 -ffull-laziness -j8" "--builddir=$DEVDIR"); MODE="unoptimized, $DEVDIR" ;;
+        --dev)        CABALFLAGS=(--enable-tests --disable-optimization --disable-shared --disable-executable-dynamic --disable-library-for-ghci --disable-library-profiling "--ghc-options=-O0 -ffull-laziness -j8" "--builddir=$DEVDIR"); DEVBUILD="$DEVDIR"; MODE="unoptimized, $DEVDIR" ;;
         --slow)       SLOW=1 ;;
         --quiet)      QUIET=1 ;;
         --no-python)  PYTHON=0 ;;
@@ -53,9 +53,17 @@ fi
 # Where the binaries are. (`cabal list-bin` takes ~0.6s per call, which for ~30 binaries was half the run time of an up-to-date
 # suite; so ask for 1 test-suite & 1 executable, & substitute the other names into those paths.)
 TEST_BIN_TEMPLATE="$(cabal list-bin "${CABALFLAGS[@]}" test:test-all)"
-EXE_BIN_TEMPLATE="$(cabal list-bin "${CABALFLAGS[@]}" exe:changeMetadata)"
+GW_TEMPLATE="$(cabal list-bin "${CABALFLAGS[@]}" exe:gw-tools)"
 test_bin () { local B="${TEST_BIN_TEMPLATE//test-all/$1}";      [ -x "$B" ] || B="$(cabal list-bin "${CABALFLAGS[@]}" "test:$1")"; echo "$B"; }
-exe_bin  () { local B="${EXE_BIN_TEMPLATE//changeMetadata/$1}"; [ -x "$B" ] || B="$(cabal list-bin "${CABALFLAGS[@]}" "exe:$1")";  echo "$B"; }
+# The `gw-*` executables act as the command whose name they are called by, so link the names to them, as `build-tools.sh` does.
+COMMANDS="$(realpath "${DEVBUILD:-dist-newstyle}")/commands"
+mkdir -p "$COMMANDS"
+for GW in gw-tools gw-threaded gw-batch; do
+    PROGRAM="${GW_TEMPLATE//gw-tools/$GW}"
+    NAMES="$("$PROGRAM" --list)" || { echo "FAILED: $PROGRAM --list"; exit 1; }
+    for NAME in $NAMES; do ln -fT "$PROGRAM" "$COMMANDS/$NAME" || exit 1; done
+done
+exe_bin  () { echo "$COMMANDS/$1"; }
 
 # 1 line per job: NAME <TAB> DIRECTORY <TAB> COMMAND
 JOBLIST="$LOGS/jobs.tsv"; : > "$JOBLIST"

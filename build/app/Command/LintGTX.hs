@@ -9,7 +9,7 @@ the sign of a record whose lines were shifted by a line break inside a field), s
 takes seconds. Errors exit non-zero; suspicious-but-legal fields (authors which look mangled, or are a date or PDF software) are printed as warnings.
 
 Usage (from the wiki root): `lintGTX` -}
-module Main where
+module Command.LintGTX where
 
 import Control.DeepSeq (force)
 import Control.Exception (ErrorCall (..), evaluate, try)

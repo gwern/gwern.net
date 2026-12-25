@@ -128,7 +128,8 @@ def check(root):
             'import os, sys\nif os.environ["QUIET_SYNC_MODE"] == "python":\n    sys.exit("diagnostic-python")\n')
         suites = here / 'suites'
         suites.mkdir()
-        for name, text in [('alpha-tests', 'exit 0\n'),
+        for name, text in [('gw-tools', 'echo lintMarkdown\n'), ('gw-threaded', 'echo linkExtractor\n'), ('gw-batch', 'echo checkMetadata\n'),
+                           ('alpha-tests', 'exit 0\n'),
                            ('beta-tests', 'if [ "$QUIET_SYNC_MODE" = haskell ]; then echo diagnostic-haskell; exit 7; fi\n')]:
             (suites / name).write_text('#!/bin/sh\n' + text)
             (suites / name).chmod(0o755)

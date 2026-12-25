@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Read-only comparison for #52. Never scrape a live page or select one
 -- of several GTX rows silently. The caller supplies same-build HTML.
-module Main (main) where
+module Command.EssayDates (main) where
 
 import Control.Monad (forM_, when)
 import Data.Aeson (Value, encode, object, (.=))

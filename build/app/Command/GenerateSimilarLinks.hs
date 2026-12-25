@@ -1,7 +1,6 @@
-#!/usr/bin/env runghc
 {-# LANGUAGE OverloadedStrings #-}
 
-module Main where
+module Command.GenerateSimilarLinks where
 
 import Control.Exception (evaluate)
 import Control.Monad (void, when)

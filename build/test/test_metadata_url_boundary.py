@@ -51,7 +51,8 @@ def main():
         output = pathlib.Path(directory)
         executable = output / 'changeMetadata'
         command = ['ghc', '-v0', '-Wall', '-Werror', '-i' + str(ROOT / 'build'),
-                   '-outputdir', str(output), str(ROOT / 'build/app/changeMetadata.hs'),
+                   '-outputdir', str(output), '-main-is', 'Command.ChangeMetadata',
+                   str(ROOT / 'build/app/Command/ChangeMetadata.hs'),
                    '-o', str(executable)]
         subprocess.run(command, check=True)
         check(executable, batch=False)

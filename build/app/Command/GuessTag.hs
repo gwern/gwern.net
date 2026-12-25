@@ -1,4 +1,5 @@
-#!/usr/bin/env runghc
+
+module Command.GuessTag (main) where
 
 import System.Exit (die)
 import System.Environment (getArgs)

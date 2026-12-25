@@ -1,8 +1,9 @@
-#!/usr/bin/env runghc
 -- Print out single-line-formatted annotations for easier grepping.
 -- If URL lines on stdin are provided, they are read as URLs/paths to query for; their annotation (if non-empty) is provided, as well as any other annotation which contains them as a substring.
 {-# LANGUAGE OverloadedStrings #-}
 -- If an argument has an empty annotation, it is printed out as well, as a separate line. (This enables use-cases like parsing all the links out of a file using link-extracter.hs and passing it into annotation-dump.hs to see which ones do not so much as have a tag, so a tag can be added.)
+
+module Command.AnnotationDump (main) where
 
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M

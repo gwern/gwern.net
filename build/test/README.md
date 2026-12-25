@@ -542,6 +542,13 @@ runner in a temporary wiki with fake transfers and fixtures.
 
 ## Installing local commands
 
+The commands are linked into 4 executables: `hakyll`, & `gw-tools`,
+`gw-threaded` and `gw-batch`, which act as the command whose name they are
+called by (`app/Dispatch.hs`). Each `gw-*` prints its commands with `--list`,
+and the installer hard-links those names to it. From a build directory, name
+the command first: `cabal run gw-tools -- lintGTX`. A replaced executable is
+kept in `~/.cache/gwernnet/previous-tools/`.
+
 `build-tools.sh` installs the local executables from Cabal's completed
 `all:exes` plan, using `jq` to read `cache/plan.json`. A separate
 `cabal list-bin` after a long build could resolve a newer package file
@@ -554,8 +561,8 @@ cache. If the targets keep changing, rerun the installer after edits settle. The
 Leave an active build's Cabal directory to that process.
 
 Run `python3 -B build/test/test_build_tools.py` from the static checkout
-to exercise stable builds, added targets, repeated edits, stripping and
-unchanged commands with fake `cabal` and `strip` executables and a
+to exercise stable builds, added targets, repeated edits, stripping,
+hard links and unchanged commands with fake `cabal` and `strip` executables and a
 temporary home.
 
 ## Markdown checks

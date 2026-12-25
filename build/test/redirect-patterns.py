@@ -46,7 +46,7 @@ def main():
     expression = 'mapM_ (putStrLn . mkPattern) ' + json.dumps([case[0] for case in CASES])
     producer = subprocess.run(
         ['ghc', '-ignore-dot-ghci', '-v0', '-package', 'random', '-package', 'parallel', '-Wall', '-Werror',
-         '-i' + str(ROOT / 'build'), str(ROOT / 'build/app/redirectGuesser.hs'), '-e', expression],
+         '-i' + str(ROOT / 'build'), str(ROOT / 'build/app/Command/RedirectGuesser.hs'), '-e', expression],
         cwd=ROOT, capture_output=True, text=True, check=False)
     if producer.returncode:
         raise AssertionError('Production redirectGuesser failed:\n' + producer.stdout + producer.stderr)

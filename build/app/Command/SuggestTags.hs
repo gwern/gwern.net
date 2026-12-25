@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- From the wiki root, print JSON Lines for manual review. Never embed,
 -- mutate metadata or interpret similarity as a probability.
-module Main (main) where
+module Command.SuggestTags (main) where
 
 import Control.Monad (forM_, unless)
 import Data.Aeson (encode, object, (.=))

@@ -19,7 +19,7 @@ def main():
         executable = output / 'generateBacklinks'
         command = ['ghc', '-v0', '-Wall', '-Werror', '-package', 'random', '-threaded',
                    '-i' + str(ROOT / 'build'), '-outputdir', str(output),
-                   str(ROOT / 'build/app/generateBacklinks.hs'), '-o', str(executable)]
+                   '-main-is', 'GenerateBacklinks', str(ROOT / 'build/GenerateBacklinks.hs'), '-o', str(executable)]
         subprocess.run(command, cwd=ROOT, check=True)
         subprocess.run([sys.executable, str(ROOT / 'build/test/test_generate_backlinks_cli.py'),
                         str(executable)], cwd=ROOT, check=True)

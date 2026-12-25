@@ -202,110 +202,54 @@ executable hakyll
   -- `--nonmoving-gc` were no better or worse. Command-line `+RTS … -RTS` options (eg. `-N14`) are added to this.
   ghc-options: -threaded -rtsopts "-with-rtsopts=-A256m"
 
-executable lintMarkdown
+-- All the other commands. Each static executable carries ~100MB of libraries & takes seconds to link, so there is only 1 per
+-- set of runtime options, which are fixed before `main` runs. It acts as the command by whose name it was run (`Dispatch`), &
+-- `build-tools.sh` installs those names as hard links. From the build directory: `cabal run gw-tools -- lintGTX`.
+-- To add a command: write `app/Command/NAME.hs`, & list it in the executable's `app/gw-*.hs` & `other-modules`.
+executable gw-tools
   import: exe-common
-  main-is: lintMarkdown.hs
+  main-is: gw-tools.hs
+  other-modules:
+      Dispatch
+      GTXRecords
+      Command.EssayDates
+      Command.GTXDiff
+      Command.GTXInspect
+      Command.GuessTag
+      Command.LintGTX
+      Command.LintMarkdown
+      Command.PreprocessMarkdown
 
-executable preprocessMarkdown
+-- `-O2` is for `redirectGuesser`; `site-lint` is threaded because `link-live-good` & `link-live-bad` wait on 20 `curl`s at once.
+executable gw-threaded
   import: exe-common
-  main-is: preprocessMarkdown.hs
-
-executable generateLinkBibliography
-  import: exe-common
-  main-is: generateLinkBibliography.hs
-  ghc-options: -threaded -rtsopts
-
-executable generateDirectory
-  import: exe-common
-  main-is: generateDirectory.hs
-  ghc-options: -threaded -rtsopts
-
-executable generateBacklinks
-  import: exe-common
-  main-is: generateBacklinks.hs
-  ghc-options: -threaded -rtsopts
-
-executable checkMetadata
-  import: exe-common
-  main-is: checkMetadata.hs
-  -- GTX.readGTXSlow cleans entries in parallel; ~8 threads is the measured optimum (more just adds GC contention):
-  ghc-options: -threaded -rtsopts "-with-rtsopts=-N8 -A64m"
-
-executable lintGTX
-  import: exe-common
-  main-is: lintGTX.hs
-
-executable essay-dates
-  import: exe-common
-  main-is: essay-dates.hs
-  other-modules: GTXRecords
-
-executable gtx-inspect
-  import: exe-common
-  main-is: gtx-inspect.hs
-  other-modules: GTXRecords
-
-executable gtx-diff
-  import: exe-common
-  main-is: gtx-diff.hs
-  other-modules: GTXRecords
-
--- `-threaded`: `link-live-good` & `link-live-bad` wait on 20 `curl`s at once.
-executable site-lint
-  import: exe-common
-  main-is: site-lint.hs
-  other-modules: LinkPrioritize, MissingFiles
-  ghc-options: -threaded -rtsopts
-
-executable suggest-tags
-  import: exe-common
-  main-is: suggest-tags.hs
-  ghc-options: -threaded -rtsopts
-
-executable guessTag
-  import: exe-common
-  main-is: guessTag.hs
-
-executable changeTag
-  import: exe-common
-  main-is: changeTag.hs
-  ghc-options: -threaded -rtsopts
-
-executable changeMetadata
-  import: exe-common
-  main-is: changeMetadata.hs
-  ghc-options: -threaded -rtsopts
-
-executable generateSimilarLinks
-  import: exe-common
-  main-is: generateSimilarLinks.hs
-  ghc-options: -threaded -rtsopts
-
-executable linkTitler
-  import: exe-common
-  main-is: linkTitler.hs
-  ghc-options: -threaded -rtsopts
-
-executable redirectGuesser
-  import: exe-common
-  main-is: redirectGuesser.hs
+  main-is: gw-threaded.hs
+  other-modules:
+      Dispatch
+      LinkPrioritize
+      LinkSuggestions
+      MissingFiles
+      Command.ChangeMetadata
+      Command.ChangeTag
+      Command.GenerateLinkBibliography
+      Command.GenerateSimilarLinks
+      Command.LinkExtractor
+      Command.LinkSuggester
+      Command.LinkTitler
+      Command.RedirectGuesser
+      Command.SiteLint
+      Command.SuggestTags
   ghc-options: -O2 -threaded -rtsopts
 
-executable linkSuggester
+-- `checkMetadata`: `GTX.readGTXSlow` cleans entries in parallel; ~8 threads is the measured optimum (more just adds GC contention).
+-- `annotation-dump`, the backend of `gwa` & `crossref`, formats its ~40k output lines in parallel.
+executable gw-batch
   import: exe-common
-  main-is: linkSuggester.hs
-  other-modules: LinkSuggestions
-  ghc-options: -threaded -rtsopts
-
-executable linkExtractor
-  import: exe-common
-  main-is: linkExtractor.hs
-  ghc-options: -threaded -rtsopts
-
--- backend of `gwa` & `crossref`. Threaded, because it formats its ~40k output lines in parallel.
-executable annotation-dump
-  import: exe-common
-  main-is: annotation-dump.hs
+  main-is: gw-batch.hs
+  other-modules:
+      Dispatch
+      Command.AnnotationDump
+      Command.CheckMetadata
   ghc-options: -threaded -rtsopts "-with-rtsopts=-N8 -A64m"
 
 test-suite source-scan-tests

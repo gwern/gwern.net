@@ -202,7 +202,7 @@ request_uri	status	location	reason
 /doc/iq/ses/2012-lynn.pdf	301	https://richardlynn.net/wp-content/uploads/2025/02/2012-lynn.pdf	link to the author copy
 /lorem-transcludes.md	301	/lorem-transclude.md	specific source format or stylesheet precedes article fallback
 /hakyll.hs.html	301	/static/build/app/hakyll.hs.html	specific source format or stylesheet precedes article fallback
-/haskell/markdown-footnote-length.hs.html	301	/static/build/app/lintMarkdown.hs.html	specific source format or stylesheet precedes article fallback
+/haskell/markdown-footnote-length.hs.html	301	/static/build/app/Command/LintMarkdown.hs.html	specific source format or stylesheet precedes article fallback
 /doc/iq/1972-shockley.pdf?download=1	301	https://archive.org/download/william-shockley-dysgenics-geneticity-raceology-a-challenge-to-the-intellectual-/William%20Shockley%20-%20Dysgenics%2C%20Geneticity%2C%20Raceology%2C%20A%20Challenge%20to%20the%20Intellectual%20Responsibility%20of%20Educators.pdf	return does not append query parameters
 /ethicists/index.md	301	/doc/philosophy/ethics/ethicists/index.md	specific source format or stylesheet precedes article fallback
 /competence.md	301	/note/competence.md	specific source format or stylesheet precedes article fallback
@@ -247,7 +247,7 @@ request_uri	status	location	reason
 /metadata/annotation/backlink/%252Fdanbooru2021.html	204		backlink fragment stays canonical
 /doc/iq/1972-jensen-8.pdf	204		canonical path must not redirect
 /static/font/dropcap/ninit/dark/C-63-scifi.png	301	/static/font/dropcap/ninit/dark/C-scifi-dark-9.png	renumbered drop cap goes directly to the same image
-/static/build/preprocess-markdown.hs.html	301	/static/build/app/preprocessMarkdown.hs.html	generated preview follows the source rename
+/static/build/preprocess-markdown.hs.html	301	/static/build/app/Command/PreprocessMarkdown.hs.html	generated preview follows the source rename
 /doc/iq/1986-gottfredson-3.pdf?download=1	301	https://www1.udel.edu/educ/gottfredson/reprints/1986societalconseq.pdf	return does not append query parameters
 /agora-moreira-mad-09506722843.pdf	301	/doc/darknet-market/agora/moreira-mad-09506722843.pdf	renamed paper bypasses the obsolete directory
 /doc/darknet-market/silk-road/1/lewis-declaration.pdf	301	/doc/darknet-market/silk-road/1/gov.uscourts.nysd.422824.242.0.pdf	unstamped copy of the filed declaration
@@ -312,29 +312,31 @@ request_uri	status	location	reason
 //evil.test)|3	301	/evil.test	debris rule must not emit a network-path URL
 /doc/2002-gibson)	204		bare parenthesis is not table debris
 /doc/2002-gibson)|x	204		debris needs a number
-/static/build/app/lintMarkdown.hs	204		canonical Markdown checker must not redirect
-/static/build/markdown-lint.sh	301	/static/build/app/lintMarkdown.hs	retired Markdown checker
-/static/build/markdown-length-checker.hs	301	/static/build/app/lintMarkdown.hs	retired Markdown checker
-/static/build/markdown-footnote-length.hs	301	/static/build/app/lintMarkdown.hs	retired Markdown checker
-/static/build/app/lintMarkdown.hs.html	204		canonical Markdown checker must not redirect
-/static/build/markdown-lint.sh.html	301	/static/build/app/lintMarkdown.hs.html	retired Markdown checker
-/static/build/markdown-length-checker.hs.html	301	/static/build/app/lintMarkdown.hs.html	retired Markdown checker
-/static/build/markdown-footnote-length.hs.html	301	/static/build/app/lintMarkdown.hs.html	retired Markdown checker
-/markdown-lint	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/markdown-lint.sh	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/markdown-lint.sh/	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/markdown-lint.sh?download=1	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/static/build/markdown-lint	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/static/markdown-lint.sh	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/markdown-lint.html	301	/static/build/app/lintMarkdown.hs.html	legacy Markdown checker alias
-/markdown-lint.sh.html	301	/static/build/app/lintMarkdown.hs.html	legacy Markdown checker alias
-/static/markdown-lint.sh.html?format=1	301	/static/build/app/lintMarkdown.hs.html	legacy Markdown checker alias
-/haskell/markdown-length-checker.hs.html	301	/static/build/app/lintMarkdown.hs.html	legacy Markdown checker alias
-/haskell/markdown-footnote-length	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/markdown-footnote-length.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/static/build/markdown-footnote-length	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/static/markdown-footnote-length.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/haskell/markdown-length-checker	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/markdown-length-checker.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/haskell/markdown-length-checker.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
-/haskell/markdown-footnote-length.hs	301	/static/build/app/lintMarkdown.hs	legacy Markdown checker alias
+/static/build/app/Command/LintMarkdown.hs	204		canonical Markdown checker must not redirect
+/static/build/app/lintMarkdown.hs	301	/static/build/app/Command/LintMarkdown.hs	command sources moved into app/Command/
+/static/build/markdown-lint.sh	301	/static/build/app/Command/LintMarkdown.hs	retired Markdown checker
+/static/build/markdown-length-checker.hs	301	/static/build/app/Command/LintMarkdown.hs	retired Markdown checker
+/static/build/markdown-footnote-length.hs	301	/static/build/app/Command/LintMarkdown.hs	retired Markdown checker
+/static/build/app/Command/LintMarkdown.hs.html	204		canonical Markdown checker must not redirect
+/static/build/app/lintMarkdown.hs.html	301	/static/build/app/Command/LintMarkdown.hs.html	command sources moved into app/Command/
+/static/build/markdown-lint.sh.html	301	/static/build/app/Command/LintMarkdown.hs.html	retired Markdown checker
+/static/build/markdown-length-checker.hs.html	301	/static/build/app/Command/LintMarkdown.hs.html	retired Markdown checker
+/static/build/markdown-footnote-length.hs.html	301	/static/build/app/Command/LintMarkdown.hs.html	retired Markdown checker
+/markdown-lint	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/markdown-lint.sh	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/markdown-lint.sh/	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/markdown-lint.sh?download=1	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/static/build/markdown-lint	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/static/markdown-lint.sh	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/markdown-lint.html	301	/static/build/app/Command/LintMarkdown.hs.html	legacy Markdown checker alias
+/markdown-lint.sh.html	301	/static/build/app/Command/LintMarkdown.hs.html	legacy Markdown checker alias
+/static/markdown-lint.sh.html?format=1	301	/static/build/app/Command/LintMarkdown.hs.html	legacy Markdown checker alias
+/haskell/markdown-length-checker.hs.html	301	/static/build/app/Command/LintMarkdown.hs.html	legacy Markdown checker alias
+/haskell/markdown-footnote-length	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/markdown-footnote-length.hs	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/static/build/markdown-footnote-length	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/static/markdown-footnote-length.hs	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/haskell/markdown-length-checker	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/markdown-length-checker.hs	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/haskell/markdown-length-checker.hs	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/haskell/markdown-footnote-length.hs	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias

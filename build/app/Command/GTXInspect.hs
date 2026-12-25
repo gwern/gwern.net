@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main where
+module Command.GTXInspect where
 
 import Control.Monad (unless)
 import Data.Aeson (Value, encode, object, (.=))

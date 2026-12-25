@@ -4,7 +4,7 @@
 --
 -- Run from the wiki root: `site-lint COMMAND [ARGS]`. Findings go to stdout, 1 per line, & no findings means no output,
 -- so that `sync.sh` can filter them by line.
-module Main (main) where
+module Command.SiteLint (main) where
 
 import qualified Data.Map.Strict as M (toList)
 import qualified Data.Text as T (Text, intercalate, justifyLeft, unpack)

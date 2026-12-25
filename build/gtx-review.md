@@ -81,8 +81,9 @@ an isolated test, run from the static repository with a local Cabal build.
 
 ```bash
 cd build
-cabal build exe:gtx-inspect exe:gtx-diff
-python3 -B test/test_gtx_review.py "$(cabal list-bin exe:gtx-inspect)" "$(cabal list-bin exe:gtx-diff)"
+cabal build exe:gw-tools
+for command in gtx-inspect gtx-diff; do ln -f "$(cabal list-bin exe:gw-tools)" /tmp/$command; done
+python3 -B test/test_gtx_review.py /tmp/gtx-inspect /tmp/gtx-diff
 ```
 
 The backend test runner also runs these fixtures. They use temporary

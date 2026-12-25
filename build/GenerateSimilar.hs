@@ -512,7 +512,7 @@ validEmbedding = Checked.validEmbedding
 validSquaredNorm :: Double -> Bool
 validSquaredNorm = Checked.validSquaredNorm
 
--- called in 'app/generateSimilar.hs'
+-- called in 'app/Command/GenerateSimilarLinks.hs'
 writeEmbeddings :: Embeddings -> IO ()
 writeEmbeddings es = do
    let !es'checked = validateEmbeddings "<writeEmbeddings>" es

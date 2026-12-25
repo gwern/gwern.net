@@ -170,7 +170,7 @@ stringCeilings = M.fromList
   , ("Metadata/Date.hs",1), ("Metadata/Edit.hs",1), ("Metadata/Format.hs",8), ("Metadata/URLEscape.hs",2)
   , ("Page.hs",47), ("PageHeader.hs",1), ("PageMetadata.hs",1), ("RedirectGuesser.hs",46)
   , ("ShowParser.hs",4), ("Test.hs",4), ("Typography.hs",6), ("Unique.hs",2)
-  , ("Utext.hs",2), ("Utils.hs",9), ("app/GTXRecords.hs",1), ("app/changeMetadata.hs",5)
-  , ("app/essay-dates.hs",1), ("app/generateSimilarLinks.hs",1), ("app/linkExtractor.hs",1), ("app/linkTitler.hs",1)
-  , ("app/redirectGuesser.hs",14), ("duplicatequotesitefinder.hs",2), ("rename.hs",2)
+  , ("Utext.hs",2), ("Utils.hs",9), ("app/GTXRecords.hs",1), ("app/Command/ChangeMetadata.hs",5)
+  , ("app/Command/EssayDates.hs",1), ("app/Command/GenerateSimilarLinks.hs",1), ("app/Command/LinkExtractor.hs",1), ("app/Command/LinkTitler.hs",1)
+  , ("app/Command/RedirectGuesser.hs",14), ("duplicatequotesitefinder.hs",2), ("rename.hs",2)
   ]

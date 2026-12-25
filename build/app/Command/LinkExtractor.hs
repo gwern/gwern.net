@@ -1,4 +1,3 @@
-#!/usr/bin/env runghc
 {-# LANGUAGE OverloadedStrings #-}
 -- dependencies: libghc-pandoc-dev
 
@@ -13,7 +12,7 @@
 -- '/local/file.pdf' or '!W').
 -- This reads multiple files and processes them one by one, so is not parallelized, but you can parallelize it at the process level with eg. `parallel --max-args=500 --jobs 30` to use 30 cores, more or less.
 
-module Main where
+module Command.LinkExtractor where
 
 import Control.Monad (unless)
 import Data.List (isSuffixOf)

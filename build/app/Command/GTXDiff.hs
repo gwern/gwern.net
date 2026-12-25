@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main where
+module Command.GTXDiff where
 
 import Control.Monad (unless, when)
 import Data.Aeson (Value, encode, object, (.=))

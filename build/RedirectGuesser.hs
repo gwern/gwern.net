@@ -1,4 +1,4 @@
--- Indexed matching for app/redirectGuesser.hs. Distances count Haskell Chars,
+-- Indexed matching for app/Command/RedirectGuesser.hs. Distances count Haskell Chars,
 -- preserving the original edit-distance package's Unicode semantics.
 {-# LANGUAGE DeriveGeneric #-}
 module RedirectGuesser (parseRuleLine, RuleLine(..), Rule, destination, Origin(..), Source(..),

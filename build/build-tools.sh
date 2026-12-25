@@ -52,22 +52,53 @@ for attempt in 1 2; do
     build
 done
 
-# Stage all executables before replacing any installed command.
+# Stage everything before replacing any installed command.
 # Strip only these copies: Cabal's outputs keep their symbols.
-while IFS=$'\t' read -r command built; do
-    [[ $command =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]
-    [[ $built == "$dist"/build/*/"$command" && -x $built && -f $built ]] ||
-        { echo "Invalid or missing executable for $command: $built" >&2; exit 1; }
-    install -m 755 -- "$built" "$stage/$command"
+valid='^[a-zA-Z0-9][a-zA-Z0-9_-]*$'
+while IFS=$'\t' read -r program built; do
+    [[ $program =~ $valid && $built == "$dist"/build/*/"$program" && -x $built && -f $built ]] ||
+        { echo "Invalid or missing executable for $program: $built" >&2; exit 1; }
+    install -m 755 -- "$built" "$stage/$program"
 done < "$stage/.outputs"
 xargs -d '\n' -P 8 -I{} strip -- "$stage/{}" < "$stage/.planned"
 if ! cmp -s -- "$stage/.manifest" gwernnet.cabal; then
     echo 'gwernnet.cabal changed while staging. No commands installed.' >&2
     exit 1
 fi
-# Renaming on the same filesystem lets already running processes finish. Leave
-# identical commands alone, as 'gwa' caches by its executable's inode & times.
-while read -r command; do
-    if [[ ! -L $bin/$command && -x $bin/$command ]] && cmp -s -- "$stage/$command" "$bin/$command"; then continue; fi
-    mv -fT -- "$stage/$command" "$bin/$command"
+
+# Each 'gw-*' program contains several commands, & acts as the one it is called by: hard-link their names to it. (A symlink
+# would not do: a program which looks up its own path would find 'gw-*'.)
+while read -r program; do
+    if [[ $program == gw-* ]]; then
+        "$stage/$program" --list > "$stage/.$program"
+        if [[ ! -s $stage/.$program ]] || grep -Evq -- "$valid" "$stage/.$program"; then
+            echo "Invalid list of commands from $program" >&2
+            exit 1
+        fi
+    else : > "$stage/.$program"
+    fi
+done < "$stage/.planned"
+duplicate=$(while read -r program; do echo "$program"; cat -- "$stage/.$program"; done < "$stage/.planned" | sort | uniq -d)
+[[ -z $duplicate ]] || { echo "Commands declared twice: $duplicate" >&2; exit 1; }
+
+# Leave whatever has not changed alone, links included: 'gwa' & 'changeTag' key their caches by the executable's inode & ctime,
+# which linking changes. Keep the programs which are replaced, in case the new ones are broken.
+previous="$cache/previous-tools"
+mkdir -p -- "$previous"
+while read -r program; do
+    source="$stage/$program"
+    if [[ -f $bin/$program && ! -L $bin/$program && -x $bin/$program ]]; then
+        if cmp -s -- "$source" "$bin/$program"; then rm -- "$source"; source="$bin/$program"
+        else cp --link --force -- "$bin/$program" "$previous/$program"; fi
+    fi
+    while read -r command; do
+        if [[ -L $bin/$command || ! $bin/$command -ef $source ]]; then ln -- "$source" "$stage/$command"; fi
+    done < "$stage/.$program"
+done < "$stage/.planned"
+
+# Renaming on the same filesystem lets already running processes finish.
+while read -r program; do
+    while read -r command; do
+        if [[ -e $stage/$command ]]; then mv -fT -- "$stage/$command" "$bin/$command"; fi
+    done < <(echo "$program"; cat -- "$stage/.$program")
 done < "$stage/.planned"

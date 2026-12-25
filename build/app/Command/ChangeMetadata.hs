@@ -1,10 +1,9 @@
-#!/usr/bin/env runghc
 -- Set miscellaneous GTX metadata without scraping or normalizing unrelated fields.
 -- From ~/wiki: changeMetadata invert=true /doc/example.png
 --             changeMetadata --batch inversion.tsv
 -- TSV rows are URL<TAB>KEY<TAB>VALUE (no header). See changeMetadata.md.
 {-# LANGUAGE OverloadedStrings #-}
-module Main where
+module Command.ChangeMetadata where
 
 import Control.Exception (bracket, bracketOnError, finally)
 import Control.Monad (filterM, forM_, unless, when)

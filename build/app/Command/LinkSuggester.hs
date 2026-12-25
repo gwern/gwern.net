@@ -1,4 +1,3 @@
-#!/usr/bin/env runghc
 {-# LANGUAGE OverloadedStrings #-}
 -- dependencies: libghc-pandoc-dev, Unique, monad-parallel, Interwiki.hs
 
@@ -14,7 +13,7 @@
 -- own `metadata/`. The full input (~760 essays & ~60k annotation fragments) takes over an hour & a lot of RAM: test on a
 -- `shuf -n` sample first, check that 'Parsed all files for links: N' is nonzero, & keep outputs out of `/tmp`.
 
-module Main where
+module Command.LinkSuggester where
 
 import Data.List (isSuffixOf, maximumBy, sortOn)
 import Numeric.Natural (Natural)

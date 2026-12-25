@@ -11,7 +11,7 @@ This is useful for automatically defining concepts, terms, and proper names usin
 updated list of regexp/URL pairs. (Terms like "BERT" or "GPT-3" or "RoBERTa" are too hard to all
 define manually on every appearance, particularly in abstracts/annotations which themselves may be
 generated automatically, so it makes more sense to try to do it automatically.)
-This was used on Gwern.net 2021-06–2026-04, and removed due to slowness and </static/build/app/linkSuggester.hs>
+This was used on Gwern.net 2021-06–2026-04, and removed due to slowness and </static/build/app/Command/LinkSuggester.hs>
 increasingly superseding it (as well as hopes for agentic LLMs to handle hyperlinking in the future).
 
 Regexps are guarded with space/punctuation/string-end-begin delimiters, to try to avoid problems of

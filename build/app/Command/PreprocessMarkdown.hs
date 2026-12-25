@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main where
+module Command.PreprocessMarkdown where
 
 import Control.Monad (unless, void)
 import qualified Data.Text as T (replace, isInfixOf)

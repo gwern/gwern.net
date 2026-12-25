@@ -25,6 +25,8 @@
 -- "~^/static/font/dropcap/ninit/dark/C-28-scifi.png$" "/static/font/dropcap/ninit/dark/index";
 -- "~^/static/font/dropcap/ninit/light/C-3-abstract.png$" "/static/font/dropcap/ninit/light/C-abstract-light-6.png";
 
+module Command.RedirectGuesser (main) where
+
 import Control.DeepSeq (force)
 import Control.Exception (evaluate)
 import Control.Monad (forM)

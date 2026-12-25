@@ -8,7 +8,7 @@
 # License: CC-0
 
 # Cache only the complete listing. The four inputs are the ones read by
-# app/annotation-dump.hs. Include inode and nanosecond change time so atomic
+# app/Command/AnnotationDump.hs. Include inode and nanosecond change time so atomic
 # saves, preserved mtimes and replacement executables invalidate the snapshot.
 set -o pipefail
 umask 077

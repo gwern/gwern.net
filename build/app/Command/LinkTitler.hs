@@ -1,4 +1,3 @@
-#!/usr/bin/env runghc
 {-# LANGUAGE OverloadedStrings #-}
 
 -- linkTitler.hs: add titles to bare links in a Markdown file using a database of link metadata
@@ -29,6 +28,8 @@
 --
 -- The reason for the editing-raw-text-file is because Pandoc does not preserve the original Markdown formatting/syntax (only semantics)
 -- and its converted version I find uglier. The linebreaks make it harder to search. And full conversion would severely clutter the VCS history.
+
+module Command.LinkTitler (main) where
 
 import Control.Monad.Parallel as Par (mapM_)
 
