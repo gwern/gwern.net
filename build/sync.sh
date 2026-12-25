@@ -275,7 +275,7 @@ else
           s '.svg-530px.jpg' '.svg'; s '<A Href' '<a href'; s "</a>’s" "’s</a>"; s '-530px.jpg' ''; s '-768px.png' ''; s '-768px.jpg' ''; s '—-' '—'; s 'collapse-summary' 'abstract-collapse'; s 'collapse-abstract' 'abstract-collapse';
           # (The '℃' rules must not touch the URL of the anime studio 'Studio 4°C': `Config.Interwiki` redirects links to that spelling, so a rewritten auto.gtx key is never found, & is re-created every build.)
           s 'href="ttp' 'href="http'; s '\xmlpi{\\}' ''; s '°C' '℃'; s ' degrees Celsius' '℃'; s '° C' '℃'; s '°F' '℉'; s '° F' '℉'; s '℉ahrenheit' '℉'; s '℃elsius' '℃'; s ' ℃' '℃'; s ' ℉' '℉'; s 'wiki/Studio_4℃' 'wiki/Studio_4°C'; s 'marginnnote' 'margin-note'; s ' <br></li>' '</li>';
-          s ' <br> </li>' '</li>'; s '<psna ' '<span '; s '……' '…'; s '</strong>::' '</strong>:'; s '](//' '](/'; s '{.full-width' '{.width-full'; s '<div class="admonition">' '<div class="admonition note">'; s '](/home/gwern/wiki/' '](/'; s '](wiki/' '](/';
+          s ' <br> </li>' '</li>'; s '<psna ' '<span '; s '……' '…'; s '</strong>::' '</strong>:'; s ':</strong>:' '</strong>:'; s '>CI=</a>' '>CI</a> = '; s $'\u2062' ''; s $'\u2061 ' ' '; s $'\u2061' ' '; s '](//' '](/'; s '{.full-width' '{.width-full'; s '<div class="admonition">' '<div class="admonition note">'; s '](/home/gwern/wiki/' '](/'; s '](wiki/' '](/';
           s '<a href="/home/gwern/wiki/' '<a href="/'; s '.png.png' '.png'; s '.jpg.jpg' '.jpg'; s ".’</p>" "’.</p>";
           s 'Cite-Author' 'cite-author'; s 'cite-author-Plural' 'cite-author-plural'; s 'Cite-Date' 'cite-date'; s 'Cite-Joiner' 'cite-joiner'; s 'class="Cite' 'class="cite'; s 'Logotype-Tex' 'logotype-tex'; s 'Date-Range' 'date-range'; s 'Inflation-Adjusted' 'inflation-adjusted'; s 'Logotype-Latex-A' 'logotype-latex-a'; s 'Logotype-Latex-E' 'logotype-latex-e'; s 'SUbsup' 'subsup';
           # Keep the literal curly quotation marks, replacing the space with a hair space.
@@ -1171,7 +1171,7 @@ cleanClasses () {
     λ(){ gf -e ' ?' ./metadata/full.gtx; }
     wrap λ "Problem with question-marks (perhaps the crossref/Emacs copy-paste problem?)." &
 
-    λ(){ gfv -e 'N,N-DMT' -e 'E,Z-nepetalactone' -e 'Z,E-nepetalactone' -e 'N,N-Dimethyltryptamine' -e 'N,N-dimethyltryptamine' -e 'h,s,v' -e ',VGG<sub>' -e 'data-link-icon-type="text,' -e 'data-link-icon-type=\"text,' -e '(R,S)' -e 'R,R-formoterol' -e '(18)F-FDG' -e '<em>N,N</em>' -e '3,n-butylphthalide' -e '3,n-butylhexahydrophthalide' -e 'AUC0-5h,para' -e '0-1h,para' -e '"text,tri' -e '"text,quad' -e '"text,sans"' -e '<sub>T,c</sub>' -e '<sub>T,t</sub>' -e '<sub>C,t</sub>' -e '<em>L<sub>ρ,n</sub></em>' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
+    λ(){ gfv -e 'N,N-DMT' -e 'E,Z-nepetalactone' -e 'Z,E-nepetalactone' -e 'N,N-Dimethyltryptamine' -e 'N,N-dimethyltryptamine' -e 'h,s,v' -e ',VGG<sub>' -e 'data-link-icon-type="text,' -e 'data-link-icon-type=\"text,' -e '(R,S)' -e 'R,R-formoterol' -e '(18)F-FDG' -e '<em>N,N</em>' -e '3,n-butylphthalide' -e '3,n-butylhexahydrophthalide' -e 'AUC0-5h,para' -e '0-1h,para' -e '"text,tri' -e '"text,quad' -e '"text,sans"' -e '<sub>T,c</sub>' -e '<sub>T,t</sub>' -e '<sub>C,t</sub>' -e '<em>L<sub>ρ,n</sub></em>' -e 'N<sup>ω</sup>,N<sup>’ω</sup>-dimethyl-arginine' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
              gec -e ',[A-Za-z]'; }
     wrap λ "Look for run-together commas (but exclude chemical names where that's correct)." &
 
@@ -1382,6 +1382,15 @@ cleanClasses () {
     λ(){ gfc -e ' significant' -- ./metadata/me.gtx ./metadata/full.gtx | \
              gfv `# not statistical claims: a title, & ‘affects greatly’ (Bahrick 1984); these must not overlap the colorized match:` -e " economic value yet?’" -e 'ly affect learning and memory'; }
     wrap λ "Misleading language in full.gtx" &
+
+    λ(){ gec -e '[Cc]linical(ly)?[ -]significan(t|ce)' -e '([Cc]ultural|[Ee]conomical|[Pp]ractical)ly[ -]significant' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
+    wrap λ "Misleading language in GTX: reserve 'significant' for statistics; write 'clinically important' etc. instead." &
+
+    λ(){ gec -e '<strong>(Figure|Table) [0-9]+[a-z]?\.</strong>' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
+    wrap λ "Annotations: sentence-ending period inside a bold figure/table reference; write '<strong>Figure 1</strong>.'" &
+
+    λ(){ python3 ./static/build/gtx-metadata-checker.py ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
+    wrap λ "GTX metadata: 'created' before the publication date, future dates, or a missing date which is in the URL." &
 
     λ(){ gfc -e '/doc/www/' -- ./metadata/me.gtx ./metadata/full.gtx; }
     wrap λ "Generated local archive links showing up in manual annotations." &
