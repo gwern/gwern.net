@@ -6,14 +6,14 @@
 -- so that `sync.sh` can filter them by line.
 module Main (main) where
 
-import Data.List (intercalate)
 import qualified Data.Map.Strict as M (toList)
-import qualified Data.Text as T (Text)
-import qualified Data.Text.IO as TIO (putStrLn)
+import qualified Data.Text as T (Text, intercalate, justifyLeft, unpack)
+import qualified Data.Text.IO as TIO (hPutStrLn, putStrLn)
 import Numeric.Natural (Natural)
-import System.Environment (getArgs)
-import System.Exit (die)
+import System.Exit (exitFailure)
+import System.IO (stderr)
 
+import Boundary (getArgsT)
 import Columns (printLists)
 import LinkBacklink (suggestAnchorsToSplitOut)
 import LinkIcon (linkIconPrioritize)
@@ -26,7 +26,7 @@ import Utils (tshow)
 import XOfTheDay (aotd, qotd, sitePrioritize, sotd)
 
 -- name, description, action (`Nothing` if it was given the wrong arguments)
-type Command = (String, String, [String] -> Maybe (IO ()))
+type Command = (T.Text, T.Text, [T.Text] -> Maybe (IO ()))
 
 commands :: [Command]
 commands =
@@ -35,13 +35,13 @@ commands =
   , ("site-of-the-day",       "pick & write the next site-of-the-day", none sotd)
   , ("anchors",               "popular page sections which could be split out into pages", none (suggestAnchorsToSplitOut >>= counts))
   , ("authors-browse",        "open web searches for the top 4 authors without a bio link", none (readLinkMetadata >>= \md -> authorBrowseTopN md 4))
-  , ("columns",               "FILE…: files with long lists which could be multi-column", Just . mapM_ (printLists True))
+  , ("columns",               "FILE…: files with long lists which could be multi-column", Just . mapM_ (printLists True . T.unpack)) -- OK: file paths
   , ("link-icons",            "domains which could use a link-icon", none (linkIconPrioritize >>= counts))
   , ("link-live",             "domains needing live-link testing (also adds a test-case to /lorem-link)", none (linkLivePrioritize >>= counts))
   , ("link-live-good",        "fetch the whitelisted live links; do they still work?", none linkLiveTestHeaders)
   , ("link-live-bad",         "fetch the blacklisted live links; do any work now?", none linkLiveTestHeadersBad)
   , ("links",                 "[N]: the N most-used links without a good annotation (default: all)", linkPrioritize)
-  , ("paragraphs",            "GTX-FILE: annotations which need to be split into paragraphs", one warnParagraphizeGTX)
+  , ("paragraphs",            "GTX-FILE: annotations which need to be split into paragraphs", one (warnParagraphizeGTX . T.unpack)) -- OK: a file path
   , ("sites",                 "candidates for site-of-the-day", none (sitePrioritize >>= mapM_ TIO.putStrLn))
   , ("titles",                "every annotation, as 'URL : title : authors'", none titles)
   ]
@@ -57,12 +57,12 @@ titles = do md <- readLinkMetadata
 
 main :: IO ()
 main = do
-  args <- getArgs
+  args <- getArgsT
   case args of
-    ["--help"] -> putStrLn usage
+    ["--help"] -> TIO.putStrLn usage
     (name:rest) | (action:_) <- [a | (n,_,command) <- commands, n == name, Just a <- [command rest]] -> action
-    _ -> die usage
+    _ -> TIO.hPutStrLn stderr usage >> exitFailure
 
-usage :: String
-usage = intercalate "\n" $ "Usage (from the wiki root): site-lint COMMAND [ARGS]" :
-          [ "  " ++ name ++ replicate (23 - length name) ' ' ++ description | (name,description,_) <- commands ]
+usage :: T.Text
+usage = T.intercalate "\n" $ "Usage (from the wiki root): site-lint COMMAND [ARGS]" :
+          [ "  " <> T.justifyLeft 23 ' ' name <> description | (name,description,_) <- commands ]

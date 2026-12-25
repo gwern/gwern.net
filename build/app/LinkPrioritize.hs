@@ -37,8 +37,8 @@ import qualified Data.Map.Strict as M (elems, fromListWith, lookup, map, size, t
 import Data.List (sort)
 import qualified Data.Set as S (fromList, notMember)
 import qualified Data.Text as T (unlines, isInfixOf, length, Text, replace)
-import Text.Read (readMaybe)
 
+import Boundary (readMaybeT)
 import LinkBacklink (readBacklinksDB)
 import LinkMetadata (readLinkMetadata)
 import LinkMetadataTypes (Metadata)
@@ -48,11 +48,11 @@ import qualified Config.Metadata.AuthorLink as CA (authorLinkDB)
 
 -- | The optional argument is how many to print: none or an empty one means all of them (which is not the same as 0).
 -- It is read as an `Integer`, so an oversized one is a large limit & not a wrapped-around `Int`. `Nothing` if it is invalid.
-linkPrioritize :: [String] -> Maybe (IO ())
+linkPrioritize :: [T.Text] -> Maybe (IO ())
 linkPrioritize args = case args of
   []   -> Just (printLinks id)
   [""] -> Just (printLinks id)
-  [n]  -> case readMaybe n :: Maybe Integer of
+  [n]  -> case readMaybeT n :: Maybe Integer of
             Just k | k >= 0 -> Just $ printLinks $ take (fromInteger (min k (toInteger (maxBound :: Int))))
             _ -> Nothing
   _    -> Nothing
