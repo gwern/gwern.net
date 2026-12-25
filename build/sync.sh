@@ -2011,6 +2011,11 @@ cleanClasses () {
     λ() { site-lint anchors | gfv -e '/me#contact'; }
     wrap λ "Refactor out pages?" &
 
+    # nginx redirects can hide these from readers, but not from a build. Takes ~2 minutes:
+    λ() { everyNDays 7 && find . -name "*.md" -not -path './_site/*' -not -path './static/*' -not -path './doc/www/*' -not -name "index.md" -printf '%P\0' | \
+              xargs -0 --no-run-if-empty --max-args=5000 site-lint +RTS -N8 -A64m -RTS missing-files; }
+    wrap λ "Links to local files which do not exist (renamed?)" &
+
     λ() { find ./metadata/annotation/similar/ -type f -name "*.html" | xargs --max-args=1000 grep --fixed-strings --no-filename -e '<a href="' -- | sort | uniq --count | sort --numeric-sort | ge '^ +[4-9][0-9][0-9][0-9]+ +' | gfv '/design#similar-links'; }
     wrap λ "Similar-links: overused links (>999) indicate pathological lookups; blacklist links as necessary." &
 

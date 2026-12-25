@@ -21,6 +21,7 @@ import LinkLive (linkLivePrioritize, linkLiveTestHeaders, linkLiveTestHeadersBad
 import LinkMetadata (readLinkMetadata)
 import LinkPrioritize (linkPrioritize)
 import Metadata.Author (authorBrowseTopN)
+import MissingFiles (missingFiles)
 import Paragraph (warnParagraphizeGTX)
 import Utils (tshow)
 import XOfTheDay (aotd, qotd, sitePrioritize, sotd)
@@ -41,6 +42,7 @@ commands =
   , ("link-live-good",        "fetch the whitelisted live links; do they still work?", none linkLiveTestHeaders)
   , ("link-live-bad",         "fetch the blacklisted live links; do any work now?", none linkLiveTestHeadersBad)
   , ("links",                 "[N]: the N most-used links without a good annotation (default: all)", linkPrioritize)
+  , ("missing-files",         "PAGE…: local links in these pages & all annotations whose file does not exist", Just . missingFiles . map T.unpack) -- OK: file paths
   , ("paragraphs",            "GTX-FILE: annotations which need to be split into paragraphs", one (warnParagraphizeGTX . T.unpack)) -- OK: a file path
   , ("sites",                 "candidates for site-of-the-day", none (sitePrioritize >>= mapM_ TIO.putStrLn))
   , ("titles",                "every annotation, as 'URL : title : authors'", none titles)

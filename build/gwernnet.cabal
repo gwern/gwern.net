@@ -254,7 +254,7 @@ executable gtx-diff
 executable site-lint
   import: exe-common
   main-is: site-lint.hs
-  other-modules: LinkPrioritize
+  other-modules: LinkPrioritize, MissingFiles
   ghc-options: -threaded -rtsopts
 
 executable suggest-tags
