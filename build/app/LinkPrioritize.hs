@@ -1,5 +1,4 @@
-#!/usr/bin/env runghc
-{- LinkPrioritize.hs: simple CLI utility for taking a list of URLs, comparing to automatic & manual
+{- LinkPrioritize.hs: simple CLI utility for taking all URLs with backlinks, comparing to automatic & manual
                       link annotation databases, and ranking poorly-annotated links by frequency to help prioritize
                       creation of manual link annotations.
 Author: Gwern Branwen
@@ -18,40 +17,20 @@ supported.
 So instead we take a more heavyweight approach of explicitly parsing both and checking for no or
 short entries.
 
-Simple use: (because it uses the LinkMetadata module, invoking it from a different directory than
-inside static/build/ is a bit tricky)
+The links & their frequencies come from the backlinks database (`metadata/backlinks.hs`), not from arguments or stdin.
 
-$ linkExtractor dnb-faq.md | runghc -istatic/build/ ./static/build/link-prioritize.hs
-175 : !W
-4 : https://groups.google.com/g/brain-training/browse_thread/thread/3008683d4b314f6/5e833c4c0df9fb9b
-4 : #jaeggi-2010
-4 : #jaeggi-2008
-3 : https://www.newsweek.com/2010/06/18/this-is-your-brain-aging.print.html
-3 : https://www.mindsparke.com/
-3 : https://www.klingberglab.se/pub/McNab2008.pdf
-...
+Use (the optional argument is how many links to print; default: all):
 
-More complex use:
+$ site-lint links 3
+181 https://openai.com/index/gpt-4-research/
+30 https://stability.ai/news/stable-diffusion-public-release
+28 https://en.wikipedia.org/w/index.php?title=Genome-wide_complex_trait_analysis&oldid=871165308
 
-$ find ~/wiki/ -name "*.md" -type f -print0 | parallel --null linkExtractor | grep -E '^http' | ./static/build/link-prioritize.hs
-65 https://www.patreon.com/cw/gwern
-15 https://fis.fda.gov/sense/app/d10be6bb-494e-4cd2-82e4-0135608ddc13/sheet/45beeb74-30ab-46be-8267-5756582633b4/state/analysis
-12 http://forum.evageeks.org/viewtopic.php?p=366709#366709
-9 http://forum.evageeks.org/viewtopic.php?p=366717#366717
-8 http://forum.evageeks.org/viewtopic.php?p=366731#366731
-7 https://www.lesswrong.com/w/inside-outside-view
-7 http://predictionbook.com/users/gwern
-6 https://www.reddit.com/r/TOUHOUMUSIC/search/?q=author%3Agwern&sort=new&restrict_sr=on&t=all
-...
-1 https://17th-angel.tumblr.com/post/11409371268/anno-a-transfer-student-opens-the-door-with-a
-1 http://1000enpark.com/park/tokyo/oota/photo_heiwajima/p_main.jpg
-1 http://10000yearclock.net/
-1 https://0xeb.net/wp-content/uploads/2018/02/StarCraft_EUD_Emulator.pdf
-1 http://0b4af6cdc2f0c5998459-c0245c5c937c5dedcca3f1764ecc9b2f.r43.cf2.rackcdn.com/12061-woot13-bangert.pdf
+This is part of `site-lint.hs`, compiled by Cabal, because `runghc` took 59s versus 2s compiled.
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module Main where
+module LinkPrioritize (linkPrioritize) where
 
 import Control.Monad (when)
 import qualified Data.Map.Strict as M (elems, fromListWith, lookup, map, size, toList, elems)
@@ -59,7 +38,6 @@ import Data.List (sort)
 import qualified Data.Set as S (fromList, notMember)
 import qualified Data.Text as T (unlines, isInfixOf, length, Text, replace)
 import Text.Read (readMaybe)
-import System.Environment (getArgs)
 
 import LinkBacklink (readBacklinksDB)
 import LinkMetadata (readLinkMetadata)
@@ -68,19 +46,21 @@ import Utils (tshow)
 import qualified Data.Text.IO as TIO (putStrLn)
 import qualified Config.Metadata.AuthorLink as CA (authorLinkDB)
 
-main :: IO ()
-main = do args <- getArgs
-          -- how many to print: no argument or an empty one means all of them (which is not the same as 0);
-          -- the number is read as an `Integer`, so an oversized one is a large limit & not a wrapped-around `Int`.
-          let limit = case args of
-                        []     -> id
-                        ("":_) -> id
-                        (n:_)  -> case readMaybe n :: Maybe Integer of
-                                    Just k | k >= 0 -> take (fromInteger (min k (toInteger (maxBound :: Int))))
-                                    _ -> error $ "link-prioritize.hs: the number of links to print must be a non-negative integer (or empty for all); was: " ++ show n
+-- | The optional argument is how many to print: none or an empty one means all of them (which is not the same as 0).
+-- It is read as an `Integer`, so an oversized one is a large limit & not a wrapped-around `Int`. `Nothing` if it is invalid.
+linkPrioritize :: [String] -> Maybe (IO ())
+linkPrioritize args = case args of
+  []   -> Just (printLinks id)
+  [""] -> Just (printLinks id)
+  [n]  -> case readMaybe n :: Maybe Integer of
+            Just k | k >= 0 -> Just $ printLinks $ take (fromInteger (min k (toInteger (maxBound :: Int))))
+            _ -> Nothing
+  _    -> Nothing
 
+printLinks :: ([(Int, T.Text)] -> [(Int, T.Text)]) -> IO ()
+printLinks limit = do
           db <- readLinkMetadata
-          when (M.size db < 1000) $ error $ "link-prioritize.hs: GTX databases are suspiciously small? final database was: " ++ show db
+          when (M.size db < 1000) $ error $ "LinkPrioritize: GTX databases are suspiciously small? final database was: " ++ show db
           bdb <- readBacklinksDB
           -- filter out all URLs used as author bio links: these will often rack up many backlinks, but we generally do not intend to write biographies or summaries of an author's entire career & bibliography, as that is way too hard compared to a more normal annotation requirement. So we extract all URLs from the author database, and filter those out:
           let authorURLs = S.fromList $ M.elems CA.authorLinkDB
@@ -91,7 +71,7 @@ main = do args <- getArgs
 
           let uses = reverse $ sort $ map (\(a,b) -> (b,a)) urls'
 
-          TIO.putStrLn $ T.unlines $ limit $ map (\(n,url) -> tshow n <> " " <> url) uses
+          TIO.putStrLn $ T.unlines $ map (\(n,url) -> tshow n <> " " <> url) $ limit uses
 
 isAnnotated :: Metadata -> T.Text -> Bool
 isAnnotated md target =

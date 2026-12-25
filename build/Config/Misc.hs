@@ -136,7 +136,8 @@ listLengthMaxN = 75
 
 -- LinkBacklinks:
 sectionizeWhiteList :: [T.Text]
-sectionizeWhiteList = setLike ["/danbooru2021#danbooru2018", "/danbooru2021#danbooru2019", "/danbooru2021#danbooru2020"]
+sectionizeWhiteList = setLike ["/danbooru2021#danbooru2018", "/danbooru2021#danbooru2019", "/danbooru2021#danbooru2020"
+                              , "/index#abstract"] -- the author link for 'gwern'
 sectionizeMinN :: Natural
 sectionizeMinN = 3
 

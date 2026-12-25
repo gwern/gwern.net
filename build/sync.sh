@@ -396,9 +396,7 @@ else
         sync_logged directories el generateDirectory +RTS -N8 -A64m -RTS "${DIRECTORY_TAGS[@]}"
 
         # ensure that the list of test-cases has been updated so we can look at <https://gwern.net/lorem-link#live-link-testcases> immediately after the current sync (rather than afterwards, delaying it to after the next sync)
-        λ() { ghci -istatic/build/ ./static/build/LinkLive.hs \
-                   -e 'do { l <- linkLivePrioritize; putStrLn (Text.Show.Pretty.ppShow l); }' | \
-                  gfv -e ' secs,' -e 'it :: ()' -e '[]'; }
+        λ() { site-lint link-live; }
         wrap λ "Need link live whitelist/blacklisting?" &
     else
         # we don't rebuild *all* tag-directories, but we will build any empty ones (ie. newly-created ones), because otherwise they will kill a fast sync (and I'd often forget at night that it has to be a full sync after creating a tag during the day):
@@ -456,17 +454,13 @@ else
     if [ "$SLOW" ]; then
 
         bold "Updating annotation-of-the-day…"
-        ghci -istatic/build/ ./static/build/XOfTheDay.hs ./static/build/LinkMetadata.hs \
-             -e 'do {md <- LinkMetadata.readLinkMetadata; aotd md; }' | \
-            gfv -e ' secs,' -e 'it :: ()' -e '[]' &
+        site-lint annotation-of-the-day &
 
         bold "Updating quote-of-the-day…"
-        ghci -istatic/build/ ./static/build/XOfTheDay.hs -e 'qotd' | \
-            gfv -e ' secs,' -e 'it :: ()' -e '[]' &
+        site-lint quote-of-the-day &
 
         bold "Updating site-of-the-day…"
-        ghci -istatic/build/ ./static/build/XOfTheDay.hs -e 'sotd' | \
-            gfv -e ' secs,' -e 'it :: ()' -e '[]' &
+        site-lint site-of-the-day &
     fi
 
     bold "Results size:"
@@ -976,7 +970,7 @@ cleanClasses () {
     wrap λ "Misspelled/outdated classes in HTML."
 
     λ(){
-        ghci -istatic/build/ static/build/LinkMetadata.hs -e 'do { md <- readLinkMetadata; putStrLn $ unlines $ map (\(f,(t,auts,_,_,_,_,_)) -> T.unpack f ++ " : " ++ T.unpack t ++ " : " ++ T.unpack auts) $ M.toList md; }' | \
+        site-lint titles | \
              `## blacklist of fraudsters or bad papers:` \
              gf \
                   `### authors:` \
@@ -1156,7 +1150,7 @@ cleanClasses () {
     λ(){ python3 ./static/nginx/redirect/remove-duplicates.py ./static/nginx/redirect/move.conf ./static/nginx/redirect/broken.conf; }
     wrap λ "Warning: duplicate/overlapping/dead nginx redirect rules?"
 
-    λ(){ ghci -istatic/build/ ./static/build/Paragraph.hs -e 'warnParagraphizeGTX "metadata/full.gtx"' | gfv -e ' secs,' -e ' bytes' -e 'it :: ()'; }
+    λ(){ site-lint paragraphs metadata/full.gtx; }
     wrap λ "Annotations that need to be rewritten into paragraphs." &
 
     λ(){ gwa | gev -e '</a></p> ?</li> ?<li> ?<p><a' | ge -e '<div class="aux-links-append see-also-append collapse">.*<p><strong>See Also</strong>:</p>.*<div class="columns"> ?<ul> ?<li>'; }
@@ -1165,7 +1159,7 @@ cleanClasses () {
     λ(){ gwa | gf -- '[("doi"'; }
     wrap λ "Broken annotations leaking into each other in GTX?" &
 
-    λ(){ runghc --ghc-arg="-package random" -istatic/build/ ./static/build/link-prioritize.hs 20; }
+    λ(){ site-lint links 20; }
     wrap λ "Links needing annotations by priority:" &
 
     λ(){ grep --perl-regexp --color=always -e '[a-zA-Z]- (?!(and|or|to|versus|than)\b)|PsycInfo Database Record|https://www\.gwern\.net|/home/gwern/|https://goo\.gl' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
@@ -1600,7 +1594,7 @@ cleanClasses () {
 
    sync_stage post_upload
    # continue building author database
-   (ghci -istatic/build/ ./static/build/Metadata/Author.hs ./static/build/LinkMetadata.hs -e 'do { md <- LinkMetadata.readLinkMetadata; authorBrowseTopN md 4; }' > /dev/null &)
+   (site-lint authors-browse > /dev/null &)
 
    # test a random page modified in the past month for W3 validation & dead-link/anchor errors (HTML tidy misses some, it seems, and the W3 validator is difficult to install locally):
    CHECKED_URLS_FILE="./metadata/urls-linkchecker-checked.txt"
@@ -1653,9 +1647,9 @@ cleanClasses () {
     everyNDays 200 && chromium "https://wave.webaim.org/report#/$CHECK_RANDOM_PAGE" &
 
     # some of the live popups have probably broken, since websites keep adding X-FRAME options…
-    everyNDays 50 && ghci -istatic/build/ ./static/build/LinkLive.hs -e 'linkLiveTestHeaders'
+    everyNDays 50 && site-lint link-live-good
     # …and a few blacklisted ones may have become frameable again (eg. a dead domain revived, or a site dropping X-Frame-Options); candidates only, to check in a popup by hand:
-    everyNDays 180 && ghci -istatic/build/ ./static/build/LinkLive.hs -e 'linkLiveTestHeadersBad'
+    everyNDays 180 && site-lint link-live-bad
 
     # it is rare, but some duplicates might've crept into the X-of-the-day databases:
     everyNDays 30 && (runghc --ghc-arg="-package random" -istatic/build/ ./static/build/duplicatequotesitefinder.hs &)
@@ -1997,19 +1991,18 @@ cleanClasses () {
     sync_stage final_lints
 
     ## Look for domains that may benefit from link icons or link live status now:
-    λ() { everyNDays 7 && ghci -istatic/build/ ./static/build/LinkIcon.hs  -e 'linkIconPrioritize' | gfv -e ' secs,' -e 'it :: [(Natural, T.Text)]' -e '[]'; }
+    λ() { everyNDays 7 && site-lint link-icons; }
     wrap λ "Need link icons?" &
     λ() { gf '>{.archive-not .link-annotated-not .link-live}' ./lorem-link.md; }
     wrap λ "Sites needing link live whitelist/blacklisting? (see <https://gwern.net/lorem-link#live-link-testcases>)"
 
-    λ() { ghci -istatic/build/ ./static/build/LinkBacklink.hs  -e 'suggestAnchorsToSplitOut' | gfv -e ' secs,' -e 'it :: [(Natural, T.Text)]' -e '[]' -e '/me#contact'; }
+    λ() { site-lint anchors | gfv -e '/me#contact'; }
     wrap λ "Refactor out pages?" &
 
     λ() { find ./metadata/annotation/similar/ -type f -name "*.html" | xargs --max-args=1000 grep --fixed-strings --no-filename -e '<a href="' -- | sort | uniq --count | sort --numeric-sort | ge '^ +[4-9][0-9][0-9][0-9]+ +' | gfv '/design#similar-links'; }
     wrap λ "Similar-links: overused links (>999) indicate pathological lookups; blacklist links as necessary." &
 
-    λ(){ ghci -istatic/build/ ./static/build/XOfTheDay.hs -e 'sitePrioritize' | \
-             gfv -e ' secs,' -e 'it :: [T.Text]' -e '[]' || true; }
+    λ(){ site-lint sites; }
     wrap λ "Site-of-the-day: check for recommendations?" &
 
     # Typecheck the source files actually present; -v0 suppresses progress only.
@@ -2123,7 +2116,7 @@ cleanClasses () {
 
         # check for any pages that could use multi-columns now:
         λ(){ (find . -name "*.md"; find ./metadata/annotation/ -maxdepth 1 -name "*.html") | \
-                 parallel --jobs "$N" --max-args=500 runghc --ghc-arg="-package random" -istatic/build/ ./static/build/Columns.hs --print-filenames; }
+                 parallel --jobs "$N" --max-args=500 site-lint columns; }
         wrap λ "Multi-columns use?"
     fi
     # if the end of the month, expire all of the annotations to get rid of stale ones:
