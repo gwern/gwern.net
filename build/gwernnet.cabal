@@ -13,6 +13,12 @@ category:      Web
 -- NOTE: Cabal hides every package not listed in `build-depends` below, and compiles as Haskell2010. A bare `ghc`/`ghci`
 -- typecheck sees all installed packages (and defaults to GHC2021), so it will *not* catch a missing dependency or extension:
 -- when a module gains an import from a new package, add the package here and run `cabal build`.
+--
+-- 2026-12-25: these pins do not resolve with Ubuntu 26.04's GHC 9.10.3: hakyll 4.16.2.0 needs template-haskell <2.22, and
+-- relaxing only that pin fails too, because of the http-conduit & pandoc pins. (`--allow-newer` does yield a plan, but it was
+-- not built.) Ubuntu 26.04's own libghc-hakyll-dev cannot be installed either: it needs an aeson & pandoc which 26.04 lacks.
+-- So before upgrading, install GHC 9.4.7 with `ghcup`, or else port to newer versions first. Note that `sync.sh`'s
+-- `-Wall -Werror` typecheck will also fail on GHC 9.10's new `-Wx-partial` warnings (`head`, `tail`).
 common gwern-common
   default-language: Haskell2010
 

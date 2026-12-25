@@ -222,7 +222,7 @@ class StripStamp(unittest.TestCase):
                 pdf.save(path)
             before = path.read_bytes()
             for check in (True, False):
-                with self.assertRaisesRegex(stamp.IntegrityError, "page 2"):
+                with self.assertRaisesRegex(stamp.IntegrityError, "invalid page tree"):
                     stamp.process(path, check=check)
                 self.assertEqual(before, path.read_bytes())
 

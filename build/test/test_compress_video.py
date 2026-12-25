@@ -16,7 +16,9 @@ FFMPEG = shutil.which("ffmpeg")
 SOURCE = ["-f", "lavfi", "-i", "testsrc2=size=64x64:rate=10:duration=1"]
 TONE = ["-f", "lavfi", "-i", "sine=duration=1"]
 H264 = ["-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv444p"]  # lossless & untagged: recompression saves ~45%
-PAL = ["-colorspace", "bt470bg", "-color_primaries", "bt470bg", "-color_trc", "gamma28"]
+# (A filter, because FFmpeg 8 ignores `-color_primaries` & `-color_trc` as output options here.)
+PAL = ["-vf", "setparams=colorspace=bt470bg:color_primaries=bt470bg:color_trc=bt470bg"]
+HLG = ["-vf", "setparams=colorspace=bt2020nc:color_primaries=bt2020:color_trc=arib-std-b67"]
 # Between the tool and FFmpeg: log each encode's CRF, & inject the faults a real run only meets rarely.
 WRAPPER = r"""#!/bin/bash
 args=("$@")
@@ -63,8 +65,7 @@ class CompressVideo(unittest.TestCase):
                 "audio2.mp4": [*SOURCE, *TONE, *H264, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-c:a", "aac", "-shortest"],
                 "subtitle.mp4": [*SOURCE, "-i", "s.srt", *H264, "-c:s", "mov_text"],
                 "timecode.mp4": [*SOURCE, *H264, "-timecode", "01:00:00:00"],
-                "hlg.mp4": [*SOURCE, *x265, "-pix_fmt", "yuv420p10le", "-colorspace", "bt2020nc",
-                            "-color_primaries", "bt2020", "-color_trc", "arib-std-b67"]}.items():
+                "hlg.mp4": [*SOURCE, *x265, "-pix_fmt", "yuv420p10le", *HLG]}.items():
             subprocess.run([FFMPEG, "-nostdin", "-v", "error", *args, name], cwd=cls.clips, check=True)
 
     def setUp(self):
@@ -212,7 +213,7 @@ class CompressVideo(unittest.TestCase):
     def test_color(self):  # fix 3
         pal = self.clip("pal.mp4")
         tags = colors(pal)
-        self.assertEqual(tags, ("bt470bg",) * 3)  # (matrix, primaries, transfer; FFmpeg takes the transfer as "gamma28")
+        self.assertEqual(tags, ("bt470bg",) * 3)  # (matrix, primaries, transfer)
         self.run_tool("pal.mp4")
         self.assertEqual((video(pal), colors(pal)), (("hevc", "hvc1"), tags))
         # HDR is tone-mapped to BT.709, & replaced whatever the saving.

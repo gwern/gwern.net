@@ -335,6 +335,9 @@ class IntegrityError(ValueError):
 
 
 def checked_pages(pdf):
+    # qpdf 12 (Ubuntu 26.04) drops non-dictionary entries from the page tree while opening the file, leaving only a warning.
+    if any("Pages tree includes non-dictionary object" in str(warning) for warning in pdf.get_warnings()):
+        raise IntegrityError("invalid page tree: an entry is not a page")
     for number, page in enumerate(pdf.pages, 1):
         # A broken page tree can point at XMP, sometimes rewritten as a
         # /Page dictionary with just the XML header. Both count as a page.

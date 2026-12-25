@@ -10,12 +10,13 @@ checker = importlib.util.module_from_spec(spec); spec.loader.exec_module(checker
 
 
 def minimal_pdf():
-    pdf = b'%PDF-1.4\n'; offsets = []
-    for i, obj in enumerate((b'<</Type/Catalog/Pages 2 0 R>>', b'<</Type/Pages/Kids[]/Count 0>>'), 1):
+    pdf = b'%PDF-1.4\n'; offsets = []  # 1 blank page, because `qpdf --check` 12 rejects a PDF with none
+    for i, obj in enumerate((b'<</Type/Catalog/Pages 2 0 R>>', b'<</Type/Pages/Kids[3 0 R]/Count 1>>',
+                             b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>'), 1):
         offsets.append(len(pdf)); pdf += b'%d 0 obj\n%s\nendobj\n' % (i, obj)
     xref = len(pdf)
-    return pdf + b'xref\n0 3\n0000000000 65535 f \n' + b''.join(b'%010d 00000 n \n' % o for o in offsets) + \
-        b'trailer\n<</Size 3/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n' % xref
+    return pdf + b'xref\n0 4\n0000000000 65535 f \n' + b''.join(b'%010d 00000 n \n' % o for o in offsets) + \
+        b'trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n' % xref
 
 
 def undersized_pdf():

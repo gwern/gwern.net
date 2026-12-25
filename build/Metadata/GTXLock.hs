@@ -1,4 +1,4 @@
-{-# LANGUAGE CApiFFI #-}
+{-# LANGUAGE CApiFFI, CPP #-}
 -- All GTX writers lock the directory, not a file that a rename replaces.
 -- This is the same advisory lock as the shell's 'flock -x' on metadata/.
 module Metadata.GTXLock (withGTXLock, withGTXReadLock, tryGTXLock, syncDirectory) where
@@ -19,9 +19,16 @@ foreign import capi "sys/file.h value LOCK_NB" nonblocking :: CInt
 
 withDirectoryFd :: FilePath -> (Fd -> IO a) -> IO a
 withDirectoryFd directory action =
-  bracket (openFd directory ReadOnly Nothing defaultFileFlags) closeFd $ \fd -> do
+  bracket open closeFd $ \fd -> do
     setFdOption fd CloseOnExec True
     action fd
+  where
+    -- 2026-12-25: unix 2.8 (GHC >=9.6) dropped the file-mode argument. Delete the old branch once GHC 9.4 is gone.
+#if MIN_VERSION_unix(2,8,0)
+    open = openFd directory ReadOnly defaultFileFlags
+#else
+    open = openFd directory ReadOnly Nothing defaultFileFlags
+#endif
 
 syncDirectory :: FilePath -> IO ()
 syncDirectory directory = withDirectoryFd directory fileSynchronise

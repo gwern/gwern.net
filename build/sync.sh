@@ -1906,8 +1906,9 @@ cleanClasses () {
           'xmllint --noout "$1" 2>/dev/null && identify "$1" >/dev/null 2>&1 || echo "$1"' sh; }
     wrap λ "Corrupted SVGs" &
 
+    # `--ignore-case`: ImageMagick 6 prints 'false', but 7 (Ubuntu 26.04) prints 'False'.
     λ(){  find ./doc/ -type f -mtime -31 -name "*.png" | gfv -e '/static/img/' -e '/doc/www/misc/' | \
-              xargs identify -ping -format '%i %[opaque]\n' | gf ' false' | cut --delimiter=' ' --field=1 | \
+              xargs identify -ping -format '%i %[opaque]\n' | gf --ignore-case ' false' | cut --delimiter=' ' --field=1 | \
               xargs mogrify -background white -alpha remove -alpha off |
               gfv -e ': ICC profile tag start not a multiple of 4' | \
               gfv -e '2024-12-04-gwern-claude36-secondlifesentence-sls-square-thumbnail-512px.png'; }
