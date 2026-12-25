@@ -75,6 +75,11 @@ common exe-common
 
 library
   import: gwern-common
+  -- Most `Config.*` modules override this with an `OPTIONS_GHC` pragma, so that editing a rule recompiles only that module, not
+  -- also the ~20 which import it (GHC otherwise copies small definitions into importers), & does so quickly:
+  -- `-O0` for those which are only data (99s → 3s for `Config.Interwiki`); `-fomit-interface-pragmas` for those with functions
+  -- called at runtime, which stay optimized but are opaque to importers. Do not use `-O0` for the latter: eg.
+  -- `Config.LinkSuggester.filterAnchors` would rebuild its regex on every call.
   ghc-options: -O2
   hs-source-dirs: .
   build-depends: yaml, libyaml

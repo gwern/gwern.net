@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fomit-interface-pragmas #-}
 {- Config.LinkMetadata: config data, unit-tests, for LinkMetadata
 Author: Gwern Branwen
 Date: 2019-08-20

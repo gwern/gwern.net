@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
 -- | Author → biographical URL tables, used by `Metadata.Author` to hyperlink author names.
 -- Split from `Config.Metadata.Author` (whose alias & cleanup tables `gwsed` must not touch) so that `gwsed` & `gwmv` keep these

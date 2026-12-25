@@ -19,7 +19,15 @@ if [[ -d $dist ]]; then
         cabal clean --builddir="$dist"
     fi
 fi
-cabal build --builddir="$dist" all:exes
+
+# Build only what the installed commands use: static code, 8 modules at a time.
+# By default Cabal also compiles every library module as shared, profiled &
+# GHCi objects. To profile, see 'Profiling' in test/README.md.
+build() {
+    cabal build --builddir="$dist" --disable-shared --disable-executable-dynamic \
+        --disable-library-for-ghci --disable-library-profiling --ghc-options=-j8 all:exes
+}
+build
 
 # A new executable can be declared during a long build. Asking list-bin
 # afterwards can resolve a newer plan and point to a missing or stale file.
@@ -41,21 +49,25 @@ for attempt in 1 2; do
         exit 1
     fi
     echo 'Cabal targets changed during the build. Rebuilding the current targets.' >&2
-    cabal build --builddir="$dist" all:exes
+    build
 done
 
 # Stage all executables before replacing any installed command.
-# Renaming on the same filesystem lets already running processes finish.
+# Strip only these copies: Cabal's outputs keep their symbols.
 while IFS=$'\t' read -r command built; do
     [[ $command =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]]
     [[ $built == "$dist"/build/*/"$command" && -x $built && -f $built ]] ||
         { echo "Invalid or missing executable for $command: $built" >&2; exit 1; }
     install -m 755 -- "$built" "$stage/$command"
 done < "$stage/.outputs"
+xargs -d '\n' -P 8 -I{} strip -- "$stage/{}" < "$stage/.planned"
 if ! cmp -s -- "$stage/.manifest" gwernnet.cabal; then
     echo 'gwernnet.cabal changed while staging. No commands installed.' >&2
     exit 1
 fi
+# Renaming on the same filesystem lets already running processes finish. Leave
+# identical commands alone, as 'gwa' caches by its executable's inode & times.
 while read -r command; do
+    if [[ ! -L $bin/$command && -x $bin/$command ]] && cmp -s -- "$stage/$command" "$bin/$command"; then continue; fi
     mv -fT -- "$stage/$command" "$bin/$command"
 done < "$stage/.planned"

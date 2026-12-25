@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
 -- Fixed-string rewrites enforced across the whole site: names, abbreviations, spellings & a little markup, which have one
 -- correct form everywhere.

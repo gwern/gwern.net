@@ -548,13 +548,15 @@ runner in a temporary wiki with fake transfers and fixtures.
 and return a missing or stale executable. The installer compares the
 planned targets with `gwernnet.cabal` and retries the build once on a
 mismatch. It checks each executable and rechecks the manifest before
-replacing any commands. If the targets keep changing, rerun the
-installer after edits settle. The build lock coordinates installers.
+replacing any commands. It strips the installed copies, but not Cabal's
+own, and leaves a command which did not change alone, so `gwa` keeps its
+cache. If the targets keep changing, rerun the installer after edits settle. The build lock coordinates installers.
 Leave an active build's Cabal directory to that process.
 
 Run `python3 -B build/test/test_build_tools.py` from the static checkout
-to exercise stable builds, added targets and repeated edits with a fake
-Cabal executable and a temporary home.
+to exercise stable builds, added targets, repeated edits, stripping and
+unchanged commands with fake `cabal` and `strip` executables and a
+temporary home.
 
 ## Markdown checks
 

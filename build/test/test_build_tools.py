@@ -17,7 +17,8 @@ import os
 from pathlib import Path
 import sys
 
-assert sys.argv[1] == "build" and sys.argv[3] == "all:exes"
+assert sys.argv[1] == "build" and sys.argv[-1] == "all:exes"
+assert {"--disable-shared", "--disable-library-profiling"} <= set(sys.argv)
 dist = Path(sys.argv[2].split("=", 1)[1])
 manifest = Path("gwernnet.cabal")
 with open("calls", "a") as log:
@@ -44,6 +45,11 @@ if change == "always" or (change == "once" and len(plan) == 3):
         file.write("executable " + ("gtx-inspect" if len(plan) == 3 else "gtx-diff") + "\n")
 """
 
+# The fake executables are text files, which the real 'strip' would reject.
+STRIP = """#!/bin/sh
+[ "$1" = -- ] && [ ! -e "$HOME/strip-fails" ] && printf ' stripped' >> "$2"
+"""
+
 
 class BuildToolsTest(unittest.TestCase):
     def setUp(self):
@@ -57,9 +63,10 @@ class BuildToolsTest(unittest.TestCase):
         self.manifest = self.root / "gwernnet.cabal"
         self.manifest.write_text("executable linkSuggester\n")
         shutil.copy(SCRIPT, self.root)
-        cabal = self.root / "cabal"
-        cabal.write_text(CABAL)
-        cabal.chmod(0o755)
+        for name, text in (("cabal", CABAL), ("strip", STRIP)):
+            command = self.root / name
+            command.write_text(text)
+            command.chmod(0o755)
 
     def install(self, change, count=1, success=True):
         env = dict(os.environ, HOME=str(self.root), XDG_CACHE_HOME=str(self.root / "cache"),
@@ -68,7 +75,7 @@ class BuildToolsTest(unittest.TestCase):
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode == 0, success, result.stderr)
         self.assertEqual((self.root / "calls").read_text().splitlines(), ["build"] * count)
-        self.assertEqual(self.previous.read_text(), "new linkSuggester" if success else "installed")
+        self.assertEqual(self.previous.read_text(), "new linkSuggester stripped" if success else "installed")
         if not success:
             self.assertEqual(list(self.bin.iterdir()), [self.previous])
 
@@ -76,9 +83,25 @@ class BuildToolsTest(unittest.TestCase):
         self.install("none")
         self.assertEqual(list(self.bin.iterdir()), [self.previous])
 
+    def test_only_installed_copy_is_stripped(self):
+        self.install("none")
+        built = self.root / "cache/gwernnet/dist-production/build/bin/linkSuggester"
+        self.assertEqual(built.read_text(), "new linkSuggester")
+
+    def test_unchanged_command_is_not_replaced(self):
+        self.install("none")
+        before = self.previous.stat()
+        self.install("none", 2)
+        after = self.previous.stat()
+        self.assertEqual((before.st_ino, before.st_ctime_ns), (after.st_ino, after.st_ctime_ns))
+
+    def test_strip_failure_preserves_installed_commands(self):
+        (self.root / "strip-fails").touch()
+        self.install("none", success=False)
+
     def test_added_during_build(self):
         self.install("once", 2)
-        self.assertEqual((self.bin / "gtx-inspect").read_text(), "new gtx-inspect")
+        self.assertEqual((self.bin / "gtx-inspect").read_text(), "new gtx-inspect stripped")
 
     def test_stale_target_is_rebuilt(self):
         stale = self.root / "cache/gwernnet/dist-production/build/bin/gtx-inspect"
@@ -86,7 +109,7 @@ class BuildToolsTest(unittest.TestCase):
         stale.write_text("stale")
         stale.chmod(0o755)
         self.install("once", 2)
-        self.assertEqual((self.bin / "gtx-inspect").read_text(), "new gtx-inspect")
+        self.assertEqual((self.bin / "gtx-inspect").read_text(), "new gtx-inspect stripped")
 
     def test_repeated_changes_abort(self):
         self.install("always", 2, success=False)

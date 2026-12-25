@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkArchive where
 

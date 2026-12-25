@@ -1,3 +1,4 @@
+{-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
 -- | Example URLs for the live-link ('link-live') verdicts of `Config.LinkLive`, fetched by `LinkLive.linkLiveTest`.
 -- These are fixed test inputs, not references to keep current: a URL here stands for its domain's framing policy,
