@@ -82,7 +82,7 @@ Fine: "a 'b c' d", "foo"-bar, "x"s, ["a"](/a)b, "quoted," he said.
 """)
         lines = self.command(LINT, "quotes.md").stdout.splitlines()
         self.assertEqual(len(lines), 1, lines)
-        self.assertIn("”What", lines[0])
+        self.assertIn("before: What", lines[0])
 
     def test_lost_footnotes(self):
         self.write("dead.md", "A[^used] B[^missing] `[^code]`\n\n[^used]: x\n\n[^unused]: y\n\n"

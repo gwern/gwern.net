@@ -81,7 +81,7 @@ lint (Pandoc _ blocks) =
 -- Straight double quotes nested in double quotes: "I said "foo" twice" parses as the quote "I said " (whose space Pandoc
 -- trims), a bare 'foo', and a second quote; displayed as '“I said”foo” twice”'. The source looks fine, and it is no misspelling.
 quotes :: [Inline] -> [T.Text]
-quotes inlines = ["double quote closes against the next word (nested \"\"? use '' inside): ”" <> word
+quotes inlines = ["double quote closes against the next word (nested \"\"? use '' inside), before: " <> word
                  | (Quoted DoubleQuote _, Str word) <- zip inlines (drop 1 inlines), T.any isAlphaNum (T.take 1 word),
                    T.takeWhile isAlphaNum word `notElem` ["s", "es", "d", "ed", "ing"]] -- an inflected quotation: '"Z"es'
 
