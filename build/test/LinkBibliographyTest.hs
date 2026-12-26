@@ -99,6 +99,10 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   checkFile pdfFile True
   run (single pdf "")
   checkFile pdfFile False
+  -- A link to the site by its full URL finds the annotation, which is stored under the local path.
+  run $ M.insert (toKey (T.pack "/cited.pdf")) (T.pack "Cited Title",T.empty,T.empty,T.empty,[],[],T.pack "<p>Summary.</p>") $
+    single pdf "<p><a href='https://gwern.net/cited.pdf'>a</a> <a href='/x/b'>b</a> <a href='/x/c'>c</a></p>"
+  TIO.readFile pdfFile >>= \output -> assert (contains "Cited Title" output && contains "include-annotation" output) "a link by full URL missed its annotation"
   let section key = page ++ "#" ++ key
       pathFor = fst . getLinkBibLink . T.pack . section
       sections keys = M.unions (md : [single (section key) "Summary" | key <- keys])
