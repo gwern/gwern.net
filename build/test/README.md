@@ -910,6 +910,20 @@ requires the normal GHC packages and ImageMagick, and runs in slow sync.
 The low-level dimension reader still accepts literal filesystem names; it must
 not strip hashes from paths already decoded by a caller.
 
+## Path types
+
+`site-path-tests` compares what each helper makes of ~55 awkward URLs with the
+table `fixtures/site-paths.tsv` ('-' is no result, '!' an error). After an
+intended change, write the table anew from the `static/` directory & review
+its diff:
+
+```bash
+site-path-tests --print > build/test/fixtures/site-paths.tsv
+```
+
+`test_path_types.py` checks that the mistakes which `RepoFile`, `ArchiveRef` &
+`LinkKey` exist to prevent do not compile.
+
 ## Running the site generator off the live tree
 
 To benchmark, profile or compare `hakyll build` output without touching the live
