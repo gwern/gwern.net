@@ -101,8 +101,9 @@ if [ ${#DEPENDENCIES_MISSING[@]} -ne 0 ]; then
 fi
 
 # The Snap Chromium is chatty when handing URLs to an existing session ('Opening in existing browser session.', zygote 'Broken pipe'
-# errors, ibus symlink complaints), all harmless; shadow it so the tabs opened for manual checks don't spam the sync log:
-chromium () { command chromium "$@" &> /dev/null; }
+# errors, ibus symlink complaints), all harmless; shadow it so the tabs opened for manual checks don't spam the sync log.
+# Detach it, too: a new instance runs until its window is closed, & would leave a shell of this script (or the sync itself) waiting for it.
+chromium () { setsid --fork chromium "$@" &> /dev/null; }
 
 # Lock the wiki directory before cleanup. The lock spans preparation,
 # Hakyll and upload even when status recording is unavailable. Close fd 9
@@ -1642,7 +1643,7 @@ cleanClasses () {
             chromium "$CHECK_RANDOM_PAGE#reminder-to-manually-print-out-and-check-the-page" && evince ~/"$TODAY"-gwernnet-printmode.pdf >/dev/null 2>&1 &
         fi
 
-    (chromium --temp-profile "https://gwern.net/index#footer" &> /dev/null &) # check the X-of-the-day in a different & cache-free browser instance
+    chromium --temp-profile "https://gwern.net/index#footer" # check the X-of-the-day in a different & cache-free browser instance
 
     λ(){ run_gold_test; }
     wrap λ "Lorem pages changed? Review, and if good, run 'lorem_update' to update the gold snapshots."
