@@ -84,7 +84,8 @@ dealing with the latest broken links. -}
 {-# LANGUAGE OverloadedStrings #-}
 module LinkArchive (Addition(..), checkArchiveImport, insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, checkArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
-import Control.Monad (filterM, unless, void)
+import Control.Applicative ((<|>))
+import Control.Monad (filterM, unless, void, when)
 import Data.Time.Calendar (Day(..))
 import LinkArchive.Schedule (Addition(..), Attempt(..), Retry, RetryReason(NoOutput), additionItem, classifyFailure, restore, persist, schedule, finish)
 import Metadata.URLCruft (stripTracking)
@@ -93,12 +94,12 @@ import qualified Data.Set as S (filter, union)
 import qualified Data.Map.Strict as M (Map, delete, keysSet, restrictKeys, withoutKeys, toList, fromList, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
 import Data.List (sortOn, sort)
 import Data.Containers.ListUtils (nubOrd)
+import Data.Either (fromRight)
 import Data.Maybe (fromMaybe, isNothing)
 import Numeric.Natural (Natural)
 import Text.Read (readMaybe)
 import qualified Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, takeWhile, Text)
-import qualified Data.ByteString.Lazy.UTF8 as U (toString)
+import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, take, takeWhile, Text)
 import qualified Data.Text.Encoding as TE (encodeUtf8)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import System.Posix.Files (getFileStatus, fileSize)
@@ -117,11 +118,12 @@ import qualified Control.Monad.Parallel as Par (mapM)
 
 import Count (Count, mkMachineCount, queryLimit)
 import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetadata, Path, SizeDB)
-import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg))
+import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, Value(List, Tuple, Con, Integer, Neg))
 
 import qualified Config.Misc as CM (cd, todayDay)
-import Boundary (escapedNonASCII, fileT)
-import RepoFile (repoFilePath, sitePathToFile)
+import Boundary (escapedNonASCII, fileT, readMaybeT)
+import RepoFile (RepoFile, existingFile, repoFilePath)
+import LinkArchive.Ref (ArchiveRef, archiveFile, archiveHref, archiveText, knownArchiveRef, parseArchiveRef)
 import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
@@ -143,18 +145,16 @@ data ArchiveSize = Unarchived | MissingArchive | Measured Natural deriving (Eq, 
 getTotalSizeArchiveURL :: ArchiveMetadata -> Path -> IO ArchiveSize
 getTotalSizeArchiveURL _ "" = error "LinkArchive.getTotalSizeArchiveURL: passed empty URL."
 getTotalSizeArchiveURL am url = do
-    archive <- localizeLinkURL am url
-    -- Compare before stripping the leading slash and fragment for disk lookup.
-    if archive == url then return Unarchived else do
-        size <- maybe (pure Nothing) (getTotalSizeArchive . repoFilePath) (sitePathToFile archive)
-        return $ maybe MissingArchive Measured size
+    archive <- rewriteLink am url
+    case archive of
+      Nothing  -> return Unarchived
+      Just ref -> maybe MissingArchive Measured <$> getTotalSizeArchive (archiveFile ref)
 
 -- | A missing primary file has no measurement. Split HTML archives include
 -- all resources beneath the directory named for the file without its extension.
-getTotalSizeArchive :: FilePath -> IO (Maybe Natural)
-getTotalSizeArchive "" = error "LinkArchive.getTotalSizeArchive: passed empty URL."
-getTotalSizeArchive relativeFilePath = do
-    path <- makeAbsolute relativeFilePath
+getTotalSizeArchive :: RepoFile -> IO (Maybe Natural)
+getTotalSizeArchive file = do
+    path <- makeAbsolute (repoFilePath file)
     exists <- doesFileExist path
     if not exists then return Nothing else do
         primary <- safeGetFileSize path
@@ -165,7 +165,7 @@ getTotalSizeArchive relativeFilePath = do
 
 localizeLink :: ArchiveMetadata -> Inline -> IO Inline
 localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescription)) = do
-  archive <- rewriteLink adb targetURL
+  archive <- fmap archiveHref <$> rewriteLink adb targetURL
   let mobileURL = C.transformURLsForMobile targetURL
       liveURL   = C.transformURLsForLiveLinking targetURL
        -- NOTE: because the archive database is checked before the whitelist or `.archive-not` class, the archive database now overrides the whitelist or transforms
@@ -195,7 +195,6 @@ localizeLinkURL _   ""  = error "LinkArchive.localizeLinkURL: called on an empty
 localizeLinkURL adb url = do (Link (_,_,kvs) _ _) <- localizeLink adb (Link nullAttr [] (url,""))
                              case lookup "data-url-archive" kvs of
                                Nothing   -> return url
-                               Just ""   -> errorT $ "LinkArchive.localizeLinkURL: data-url-archive lookup returned an empty string; this should never happen! Tried to look up URL: " <> url <> "; key-values were: " <> tshow kvs
                                Just url' -> return url'
 
 testLinkRewrites :: IO [(Inline, Inline)]
@@ -247,7 +246,7 @@ testLinkRewritesHTML = do
     iframe = "https://en.m.wikipedia.org/wiki/Gene_Wolfe#bodyContent"
     arxiv = "https://arxiv.org/abs/1909.05858#salesforce"
     archive = "/doc/www/arxiv.org/test.pdf"
-    db = M.fromList [(arxiv, Right (Just "doc/www/arxiv.org/test.pdf"))] `M.union` linkRewriteTestDB
+    db = M.fromList [(arxiv, Right (Just (knownArchiveRef "doc/www/arxiv.org/test.pdf")))] `M.union` linkRewriteTestDB
     unrelated = [("aria-label", "keep this"), ("foo", "keep this too")]
     cases =
       [ (link wiki [] [("data-url-iframe", iframe)], wanted wiki [] [("data-url-iframe", iframe)])
@@ -382,18 +381,19 @@ archiveMetadataText :: ArchiveMetadata -> T.Text
 archiveMetadataText adb = ppValue $ List [ Tuple [vText url, item i] | (url, i) <- M.toAscList adb ]
   where item (Left day)          = Con "Left" [if day < 0 then Neg (Integer (show (negate day))) else Integer (show day)]
         item (Right Nothing)     = Con "Right" [Con "Nothing" []]
-        item (Right (Just path)) = Con "Right" [Con "Just" [vString path]]
+        item (Right (Just path)) = Con "Right" [Con "Just" [vText (archiveText path)]]
 
 -- fast path:
 readArchiveMetadata :: IO ArchiveMetadata
 readArchiveMetadata = do CM.cd
                          pdlText <- TIO.readFile "metadata/archive.hs"
-                         let pdlString = T.unpack pdlText -- OK: only for the `Read` fallback & the error message
-                         case parseArchiveMetadataText pdlText of
-                           Just pdl -> return $ M.fromList pdl
-                           Nothing  -> case (readMaybe pdlString :: Maybe ArchiveMetadataList) of -- not the layout we expected: let `Read` decide
-                             Nothing  -> error $ "Failed to read metadata/archive.hs. First 10k characters of read string: " ++ take 10000 pdlString
-                             Just pdl -> return $ M.fromList pdl
+                         case parseArchiveMetadataText pdlText <|> (readMaybeT pdlText :: Maybe ArchiveMetadataList) of -- (if not in the layout we expected, let `Read` decide)
+                           Nothing  -> errorT $ "Failed to read metadata/archive.hs. First 10k characters of read string: " <> T.take 10000 pdlText
+                           Just pdl -> case traverse checked pdl of
+                             -- Fatal, because this is also read to be written back: to drop the row would lose it.
+                             Left message -> errorT $ "metadata/archive.hs: " <> message
+                             Right rows   -> return $ M.fromList rows
+  where checked (url, row) = (,) url <$> either (const $ Left $ "bad row for " <> url <> ": " <> tshow row) Right (traverse (traverse parseArchiveRef) row)
 
 -- | Parse the text of metadata/archive.hs: a `show`n `ArchiveMetadataList`, ie. `[(url, Left day | Right Nothing | Right (Just "path"))]`
 -- as pretty-printed by `writeArchiveMetadata`. See `ShowParser`; `Nothing` if the input is not exactly such a value.
@@ -407,7 +407,7 @@ parseArchiveMetadataText = parseAll (list (pair string item))
                                    Just rest -> Just (Right Nothing, rest)
                                    Nothing   -> do (path, t'') <- string =<< word "Just" =<< symbol '(' t'
                                                    rest <- symbol ')' t''
-                                                   Just (Right (Just (T.unpack path)), rest) -- OK: `ArchiveMetadataItem` holds a `FilePath`
+                                                   Just (Right (Just path), rest)
 -- slow path with error-checking:
 -- TODO (2024-02-07): refactor into a pure check, which just checks URL/URI, and an IO check, which checks file existences.
 readArchiveMetadataAndCheck :: IO ArchiveMetadata
@@ -417,16 +417,14 @@ checkArchiveMetadata :: ArchiveMetadata -> IO ArchiveMetadata
 checkArchiveMetadata pdl = do
     -- check for failed archives:
     pdl' <- filterM (\(p,ami) -> case ami of
-             Right (Just "") -> printRed' "Error! Invalid empty archive link: " (tshow p <> " : " <> tshow ami) >> return False
-             Right u@(Just ('/':'/':_)) -> printRed' "Error! Invalid double-slash archive link: " (tshow p <> tshow ami <> tshow u) >> return False
              Right (Just u)  -> if not ("http" `T.isPrefixOf` p || "\n" `T.isInfixOf` p) then
                                   printGreen "Warning: Did a local link slip in somehow? (this will be removed automatically): " >> print (show p ++ show u ++ show ami) >> return False
                                 else
                                   if isNothing (parseTLD (escapedNonASCII p)) then -- (`parseTLD` (`Network.URI.TLD`) takes a `String`, & rejects raw non-ASCII)
                                    printRed' "Error! Invalid URI link in archive? " (tshow p <> tshow u <> tshow ami) >> return False
-                                  else do let filepath = takeWhile (/='#') u
+                                  else do let filepath = repoFilePath (archiveFile u)
                                           exists <- doesFileExist filepath
-                                          unless exists $ error ("Archive file not found: " ++ filepath ++ " (original path in archive.hs: " ++ u ++ "; original tuple: " ++ show (p,ami) ++ ")")
+                                          unless exists $ error ("Archive file not found: " ++ filepath ++ " (original path in archive.hs: " ++ show (archiveText u) ++ "; original tuple: " ++ show (p,ami) ++ ")")
                                           size <- getFileStatus filepath >>= \s -> return $ fileSize s
                                           if size == 0 then
                                             printRed' "Error! Empty archive file. Not using: " (tshow p <> tshow u <> tshow ami) >> return False
@@ -447,16 +445,15 @@ checksumIsValid _ (Left _) = True
 checksumIsValid _ (Right Nothing) = True
 checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
                                                 TE.encodeUtf8 (T.takeWhile (/='#') (C.transformURLsForArchiving url) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
-                                              storedChecksum = TE.encodeUtf8 $ fileT $ takeWhile (/= '.') $ takeFileName file
+                                              storedChecksum = TE.encodeUtf8 $ fileT $ takeWhile (/= '.') $ takeFileName $ repoFilePath $ archiveFile file
                                           in derivedChecksum == storedChecksum
 
 -- rewriteLink:
 -- 1. Skip whitelisted URLs.
 -- 2. Access what we know about the URL, defaulting to "First I've heard of it.".
 -- 3. If not seen before, insert into the archive DB with the current date as 'first-seen'
--- 4. Else, return the archive as a site path ('/doc/www/…'). `Nothing` is "no archive (yet)": it used to be the URL itself,
---    in the same `Text` as a slashless file name, which every caller had to tell apart with `==` & prefix with '/' (#26).
-rewriteLink :: ArchiveMetadata -> Path -> IO (Maybe Path)
+-- 4. Else, return the archive. `Nothing` is "no archive (yet)".
+rewriteLink :: ArchiveMetadata -> Path -> IO (Maybe ArchiveRef)
 rewriteLink adb original
   | C.whiteList url = pure Nothing
   | otherwise = do
@@ -465,10 +462,7 @@ rewriteLink adb original
         Nothing -> do
           today <- CM.todayDay
           recordAddition (Discovered (ModifiedJulianDay today)) url
-      case item of
-        Right (Just "") -> printRed' "Error! Tried to return a link to a non-existent archive! " url >> pure Nothing
-        Right (Just archive) -> pure (Just (T.pack ('/' : archive))) -- OK: archive file → its site path
-        _ -> pure Nothing
+      pure $ fromRight Nothing item
   -- Links outside the Pandoc interwiki pass can still carry tracking parameters.
   where url = stripTracking original
 
@@ -479,13 +473,13 @@ archiveURL url = do
                   let args = if C.isCheapArchive url then ["--no-preview", l] else [l]
                   (exit,stderr',stdout) <- runShellCommand "./" Nothing "linkArchive.py" args
                   case exit of
-                     ExitSuccess -> do let result = U.toString stdout
+                     ExitSuccess -> do let result = outputText stdout
                                        putStrStdErr (green "Archiving (LinkArchive.hs): " <> url <> green  " returned: "  <> outputText stdout <> "\n")
                                        if result == "" then return (Retryable NoOutput) else
-                                         do let filepath = takeWhile (/='#') result
-                                            exists <- doesFileExist filepath
-                                            unless exists $ error ("LinkArchive.hs:archiveURL: Archived file not found: " ++ filepath ++ " (original path returned by linkArchive.py: " ++ result ++ " for URL: " ++ l ++ "); this should never happen.")
-                                            return $ Captured result
+                                         do ref <- either (\message -> errorT ("LinkArchive.hs:archiveURL: linkArchive.py returned " <> message <> " for URL: " <> url)) pure (parseArchiveRef result)
+                                            found <- existingFile (Just (archiveFile ref))
+                                            when (isNothing found) $ errorT ("LinkArchive.hs:archiveURL: Archived file not found: " <> tshow ref <> " (for URL: " <> url <> "); this should never happen.")
+                                            return $ Captured ref
                      ExitFailure status -> do
                        let failure = classifyFailure status
                        printRed' "LA: archive attempt failed: " (url <> " " <> tshow failure <> " " <> outputText stderr')

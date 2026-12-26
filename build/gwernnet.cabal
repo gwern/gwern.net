@@ -142,6 +142,7 @@ library
       Interwiki
       LinkArchive
       LinkAttributes
+      LinkArchive.Ref
       LinkArchive.Schedule
       LinkBacklink
       LinkBibliography

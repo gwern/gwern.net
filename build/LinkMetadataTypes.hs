@@ -11,13 +11,15 @@ import qualified Metadata.Misc as Misc (Misc, fromPairs)
 import Percentile (Percentile)
 import Data.Maybe (fromMaybe, isJust)
 import Config.FileExtension (fileExtensions, htmlSubstituteExtensions)
+import LinkArchive.Ref (ArchiveRef)
 import Utils (isLocal, pathExtension)
 
 type ArchiveMetadataItem = Either
   Integer -- Age: first seen date -- ModifiedJulianDay, eg. 2019-11-22 = 58810
-  (Maybe FilePath) -- Saved as doc/www/… plus the archive’s own optional fragment. Only the part before # names a file.
+  (Maybe ArchiveRef) -- Saved (or given up on)
+-- The rows as they are stored & read, before the references are checked.
 type ArchiveMetadataList= [(Path, -- URL: original raw URL of an external link
-                            ArchiveMetadataItem)] -- date/path
+                            Either Integer (Maybe T.Text))] -- date/path
 type ArchiveMetadata = M.Map Path ArchiveMetadataItem
 
 type Metadata = M.Map Path MetadataItem

@@ -22,6 +22,7 @@ import Text.Pandoc.Shared (stringify)
 import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import Boundary (unEscapeT)
+import LinkArchive.Ref (archiveFile, knownArchiveRef)
 import RepoFile (repoFilePath, sitePathToFile)
 import Config.FileExtension (fileExtensions)
 import Control.Exception (ErrorCall, evaluate, try)
@@ -57,7 +58,7 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   bytes "doc/www/example.org/split.html" 3
   bytes "doc/www/example.org/split/css/a.css" 2
   bytes "doc/www/example.org/split/img/deep/b.png" 3
-  let archived path = Right (Just path)
+  let archived = Right . Just . knownArchiveRef
       am :: ArchiveMetadata
       am = M.fromList [ ("http://example.org/book.pdf",          archived "doc/www/example.org/book.pdf")
                       , ("http://example.org/book.pdf#page=133", archived "doc/www/example.org/book.pdf#page=133")
@@ -68,8 +69,8 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
                       , ("http://example.org/failed",            Right Nothing)
                       , ("http://example.org/gone#x",            archived "doc/www/example.org/gone.html#x")
                       , ("http://example.org/pending",           Left 61000) ]
-  equal "missing primary" Nothing =<< getTotalSizeArchive "doc/www/example.org/gone.html"
-  equal "empty primary" (Just 0) =<< getTotalSizeArchive "doc/www/example.org/empty.pdf"
+  equal "missing primary" Nothing =<< getTotalSizeArchive (archiveFile (knownArchiveRef "doc/www/example.org/gone.html"))
+  equal "empty primary" (Just 0) =<< getTotalSizeArchive (archiveFile (knownArchiveRef "doc/www/example.org/empty.pdf#page=2"))
   sizes <- mapM (\u -> (,) u <$> getTotalSizeArchiveURL am u) (M.keys am)
   equal "archive sizes by URL"
         [ ("http://example.org/book.pdf", Measured 5000), ("http://example.org/book.pdf#page=133", Measured 5000), ("http://example.org/book.pdf#page=7", Measured 5000)

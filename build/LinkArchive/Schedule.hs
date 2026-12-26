@@ -5,17 +5,18 @@ module LinkArchive.Schedule
   , classifyFailure, restore, persist, schedule, finish, additionItem ) where
 
 import Data.Time.Calendar (Day(..), addDays)
+import LinkArchive.Ref (ArchiveRef)
 import LinkMetadataTypes (ArchiveMetadataItem)
 import Config.LinkArchive (archiveDelay)
 
-data Addition = Discovered Day | Imported FilePath
+data Addition = Discovered Day | Imported ArchiveRef
 data RetryReason = Network | RateOrServer | NoOutput | RejectedSnapshot | ToolError Int
   deriving (Eq, Show)
 data TerminalReason = BadPDF | Dead deriving (Eq, Show)
-data Attempt = Captured FilePath | Retryable RetryReason | Rejected TerminalReason deriving (Eq, Show)
+data Attempt = Captured ArchiveRef | Retryable RetryReason | Rejected TerminalReason deriving (Eq, Show)
 data Round = FirstRetry | LastRetry deriving (Eq, Read, Show)
 data Retry = Retry Day Day Round deriving (Eq, Read, Show)
-data ArchiveState = Pending Day | RecheckNow | RetryAfter Retry | Archived FilePath | GaveUp
+data ArchiveState = Pending Day | RecheckNow | RetryAfter Retry | Archived ArchiveRef | GaveUp
   deriving (Eq, Show)
 
 additionItem :: Addition -> ArchiveMetadataItem

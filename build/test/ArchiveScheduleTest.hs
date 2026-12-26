@@ -2,7 +2,10 @@
 module ArchiveScheduleTest (main) where
 
 import Control.Monad (forM_, join, unless)
+import Control.Exception (ErrorCall, try)
+import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
+import qualified Data.Text as T
 import Config.LinkArchive (archiveDelay, isCheapArchive, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, whiteList)
 import LinkArchive (Addition(..), archiveItemDue, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck, insertLinkIntoDB, localizeLinkURL)
 import qualified Data.Map.Strict as M
@@ -13,6 +16,8 @@ import System.IO.Error (tryIOError)
 import Data.Either (isLeft)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Posix.Files (setFileMode)
+import LinkArchive.Ref (knownArchiveRef)
+import LinkMetadataTypes (ArchiveMetadataItem, Path)
 import LinkArchive.Schedule (Attempt(Captured), classifyFailure, restore, persist, schedule, finish)
 import Data.Time.Calendar (Day(..), addDays)
 import Text.Read (readMaybe)
@@ -38,11 +43,11 @@ main = do
     $ fail "rate limit must survive restart, retain first seen and retry tomorrow"
   unless (isNothing (schedule tomorrow second) && fmap fst (schedule lastTry second) == Just lastTry && persist done == (Right Nothing,Nothing))
     $ fail "bounded network retry"
-  unless (persist (complete tomorrow reload (Captured "a.pdf")) == (Right (Just "a.pdf"),Nothing))
+  unless (persist (complete tomorrow reload (Captured (ref "a.pdf"))) == (Right (Just (ref "a.pdf")),Nothing))
     $ fail "a successful retry clears the cache"
   unless (persist (complete now initial (classifyFailure 2)) == (Right Nothing,Nothing))
     $ fail "dead after fallbacks must be terminal"
-  forM_ [Left 0, Left today, Right Nothing, Right (Just "done")] $ \row ->
+  forM_ [Left 0, Left today, Right Nothing, Right (Just (ref "done"))] $ \row ->
     unless (persist (restore row cache) == (row,Nothing)) $ fail "stale retry overrode another state"
  where
   complete day state = case schedule day state of
@@ -58,7 +63,8 @@ main = do
           , ("past due", pending (delay + 1), True)
           , ("prioritized by resetting first-seen date", Left 0, True)
           , ("failed attempt", Right Nothing, False)
-          , ("completed attempt", Right (Just "doc/www/test.pdf"), False) ]
+          , ("completed attempt", Right (Just (ref "test.pdf")), False) ]
+  ref = knownArchiveRef . ("doc/www/" <>)
 
 -- The path decides the preview type. Only the outer host decides the X rewrite.
 checkRewrites :: IO ()
@@ -108,15 +114,15 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     insertLinkIntoDB (Discovered (ModifiedJulianDay 99)) url
     pendingDB <- readArchiveMetadata
     unless (M.lookup url pendingDB == Just (Left 1)) $ fail "reset discovery"
-    insertLinkIntoDB (Imported "saved.html") url
+    insertLinkIntoDB (Imported (knownArchiveRef "doc/www/saved.html")) url
     localized <- localizeLinkURL M.empty url
-    unless (localized == "/saved.html") $ fail "stale discovery replaced an import"
+    unless (localized == "/doc/www/saved.html") $ fail "stale discovery replaced an import"
 
     -- Tracking variants must hit an existing capture and never start a separate job.
     tracked <- localizeLinkURL M.empty (url <> "?utm_source=test")
-    unless (tracked == "/saved.html") $ fail "tracking variant missed the saved archive"
+    unless (tracked == "/doc/www/saved.html") $ fail "tracking variant missed the saved archive"
     insertLinkIntoDB (Discovered (ModifiedJulianDay 99)) (url <> "?gclid=test")
-    rejected <- tryIOError (insertLinkIntoDB (Imported "tracked.html") (url <> "?utm_source=test"))
+    rejected <- tryIOError (insertLinkIntoDB (Imported (knownArchiveRef "doc/www/tracked.html")) (url <> "?utm_source=test"))
     unless (isLeft rejected) $ fail "tracking import would have a mismatched filename"
     stored <- readArchiveMetadata
     unless (M.keys stored == [url]) $ fail "tracking variants created archive rows"
@@ -125,12 +131,12 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     -- both a replacement and a new row, while a third row is unchanged.
     let other = "https://example.org/audit/other"
         added = "https://example.org/audit/new"
-        after = [(url, Right (Just "newer.html")), (added, Left 2), (other, Left 3)]
+        after = [(url, Right (Just "doc/www/newer.html")), (added, Left 2), (other, Left 3)]
     writeFile db (show [(url, Left 0 :: Either Integer (Maybe FilePath)), (other, Left 3)])
     writeFile script ("#!/bin/sh\nprintf '%s' '" ++ show after ++ "' > metadata/archive.hs\nexit 7\n")
     manualArchive 1
     current <- readArchiveMetadata
-    unless (current == M.fromList after) $ fail "scheduler overwrote another writer"
+    unless (current == M.fromList (typed after)) $ fail "scheduler overwrote another writer"
     sidecar <- readFile (home ++ "/cache/gwernnet/archive-retries.hs")
     unless (sidecar == "[]") $ fail "stale retry survived an import"
 
@@ -140,7 +146,8 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
         comment = post <> "#123aKje3en6bnhabc"
         query = post <> "?commentId=123aKje3en6bnhabc"
         request = "https://www.greaterwrong.com/posts/abc/foo/comment/123aKje3en6bnhabc?format=preview&theme=classic"
-        saved = "9b08d2ba814c41042ff253a874b45f61183be9e0.html"
+        saved = "doc/www/9b08d2ba814c41042ff253a874b45f61183be9e0.html"
+    createDirectoryIfMissing True "doc/www"
     writeFile saved (replicate 2048 'x')
     writeFile db (show [(comment, Left 0 :: Either Integer (Maybe FilePath))])
     writeFile script ("#!/bin/sh\necho \"$2\" >> requests\nprintf '%s' " ++ saved ++ "\n")
@@ -151,5 +158,17 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     let captured = Right (Just saved) :: Either Integer (Maybe FilePath)
     writeFile db (show [(comment, captured), (query, captured), (post, captured)])
     checked <- readArchiveMetadataAndCheck
-    unless (checked == M.fromList [(comment, captured), (query, captured), (post, Left 0)]) $
+    unless (checked == M.fromList (typed [(comment, captured), (query, captured), (post, Left 0)])) $
       fail "comment spelling changed the digest or the checker accepted the wrong page"
+
+    -- A row which names no archived file is fatal, & named, & the database is left as it was: to skip it would lose it at the next write.
+    forM_ ["", "/doc/www/a.html", "doc/a.pdf", "doc/www/", "doc/www/../../me.md", "https://example.org/a.html", "doc/www/a.html?x"] $ \bad -> do
+      let damaged = show [(url, Right (Just bad) :: Either Integer (Maybe FilePath))]
+      writeFile db damaged
+      result <- try (insertLinkIntoDB (Discovered (ModifiedJulianDay 99)) other)
+      kept <- readFile db
+      unless (either (\e -> T.unpack url `isInfixOf` show (e :: ErrorCall)) (const False) result && kept == damaged) $
+        fail ("accepted a bad archive row: " ++ show bad)
+ where
+  typed :: [(Path, Either Integer (Maybe FilePath))] -> [(Path, ArchiveMetadataItem)]
+  typed = map (fmap (fmap (fmap (knownArchiveRef . T.pack))))

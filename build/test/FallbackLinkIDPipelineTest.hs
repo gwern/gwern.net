@@ -13,6 +13,7 @@ import Image (applyImageInversion, imageLinkHeightWidthSet)
 import Inflation (nominalToRealInflationAdjuster)
 import LinkArchive (ArchiveMetadata, localizeLink)
 import LinkID (url2ID)
+import LinkArchive.Ref (knownArchiveRef)
 import LinkMetadata (Metadata, addPageLinkWalk, addCanPrefetch, hasAnnotation)
 import Page (pandocTransformTail, headerSelflinkAndSanitize)
 import Typography (typographyTransformTemporary)
@@ -29,7 +30,7 @@ oldTail md adb indexp pw = do
 main :: IO ()
 main = forM_ cases $ \(label, doc, expected) ->
     forM_ [False, True] $ \indexp ->
-      forM_ [Nothing, Just "doc/www/fallback-fixture.invalid/entry"] $ \archive -> do
+      forM_ [Nothing, Just (knownArchiveRef "doc/www/fallback-fixture.invalid/entry")] $ \archive -> do
         let md = M.empty
             adb = M.singleton url $ Right archive
         actual <- pandocTransformTail md adb doc
