@@ -1185,7 +1185,7 @@ cleanClasses () {
     wrap λ "Look for punctuation inside links; unless it's a full sentence or a quote or a section link, generally prefer to put punctuation outside." &
 
     # shellcheck disable=SC1112 # the curly apostrophe is searched for literally
-    λ(){ gf -e '**' -e ' _' -e '_ ' -e '!!' -e '*' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '_search_algorithm' -e 'Bad_Apple' -e 'Bad Apple' -e 'Sagittarius_A' -e 'O*NET' -e '“Q*”' -e '________' -e ' _______”' -e '<span class="sc">*' -e '<span class="op">*' -e '<code>*</code>' -e '<em>f<sub>*</sub></em>' -e 'published in _New York_?' -e 'ABC Bayesian inference</a>*' -e '<p>* I’ve made a point'; } # need to exclude 'A* search', code, fill-in-the-blanks & footnote asterisks. (Not `gfc`: its color codes would split the text to be excluded.)
+    λ(){ gf -e '**' -e ' _' -e '_ ' -e '!!' -e '*' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '_search_algorithm' -e 'Bad_Apple' -e 'Bad Apple' -e 'Sagittarius_A' -e 'O*NET' -e '“Q*”' -e '________' -e ' _______”' -e '<span class="sc">*' -e '<span class="op">*' -e '<code>*</code>' -e '<em>f<sub>*</sub></em>' -e 'A* (A-Star)' -e 'the unglossable* language' -e 'published in _New York_?' -e 'ABC Bayesian inference</a>*' -e '<p>* I’ve made a point'; } # need to exclude 'A* search', code, fill-in-the-blanks & footnote asterisks. (Not `gfc`: its color codes would split the text to be excluded.)
     wrap λ "Look for italics errors." &
 
     λ(){ gf -e 'amp#' -- ./metadata/*.gtx; }
