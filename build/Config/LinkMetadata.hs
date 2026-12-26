@@ -95,7 +95,7 @@ duplicateAffiliationWhitelist = ["page=", "lilianweng.github.io"]
 -- config testing: none? too many overlaps
 fileTranscludesTest :: (ArchiveMetadata -> Path -> Maybe T.Text -> [Block]) -> Metadata -> ArchiveMetadata -> [([Block], [Block])]
 fileTranscludesTest f md am =
-  let testFileTransclude md' am' path = let (title,_,_,_,_,_,_) = fromJustWithError path $ M.lookup path md'
+  let testFileTransclude md' am' path = let (title,_,_,_,_,_,_) = fromJustWithError path $ M.lookup (toKey path) md'
                                              in f am' path (if title == "" then Nothing else Just title)
       -- 'No local archive': the URL must be *in* the database as unarchivable (`Right Nothing`), not merely missing from an empty
       -- one, because `LinkArchive.rewriteLink` records a missing URL as first seen today: with `M.empty`, every run of this test

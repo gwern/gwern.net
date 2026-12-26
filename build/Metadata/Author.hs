@@ -54,7 +54,7 @@ import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pando
 
 import Count (Count, mkMachineCount, queryLimit)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
-import LinkMetadataTypes (Metadata)
+import LinkMetadataTypes (Metadata, metadataRows)
 import Utils (urlEncodeT, runShellEnv, runShell, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
@@ -354,7 +354,7 @@ authorsToBrowse quota md backlinks =
  where
   totals :: M.Map T.Text Natural
   totals = M.fromListWith (+)
-    [(author, weight) | (url, (_,names,_,_,_,_,_)) <- M.toList md
+    [(author, weight) | (url, (_,names,_,_,_,_,_)) <- metadataRows md
                       , let weight = 1 + sum [fromIntegral (length xs) | (_,xs) <- fromMaybe [] (M.lookup url backlinks)]
                       , author <- T.splitOn ", " names]
 

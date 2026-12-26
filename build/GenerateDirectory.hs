@@ -17,7 +17,7 @@ import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
 import Data.List (dropWhileEnd, find, isPrefixOf, partition, sort)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey, fromList, toList)
+import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (intercalate, tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
 import System.Directory (listDirectory)
@@ -34,7 +34,7 @@ import LinkAttributes (canonicalDirectoryLink)
 import LinkID (authorsToCite)
 import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
 import LinkMetadata as LM (readLinkMetadataSlow, generateAnnotationTransclusionBlock, hasAnnotation, annotateLink, lookupFallback, sortItemPathDateCreated, sortItemDateModified, sortByDateModified, sortByDatePublished)
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows, metadataMap)
 import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
 import LinkBacklink (Fragment, fragmentHref, getLinkBibLinkCheck)
 import Query (AnnotationLink(..), extractImages)
@@ -47,6 +47,7 @@ import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, S
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
 import Image (isImagePath)
 import Boundary (doesFileExistT)
+import Metadata.LinkKey (keyText, toKey)
 -- import Text.Show.Pretty (ppShow)
 
 main :: IO ()
@@ -168,7 +169,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
   when (not newestp && 0 == sum [length dirsChildren, length dirsSeeAlsos, length triplets, length linksAll, length linksSelf]) $ error $ "generateDirectory.listings: non-'newest' tag contained no directory children, see-also tags, files, annotations, or links? This would appear to be a meaningless tag; remove or populate it! : " ++ " : " ++ show dir''
 
   -- walk the list of observed links and if they do not have an entry in the annotation database, try to create one now before doing any more work:
-  Prelude.mapM_ (\(l,_,_) -> case M.lookup l md' of
+  Prelude.mapM_ (\(l,_,_) -> case M.lookup (toKey l) md' of
                          Nothing -> void $ annotateLink md' (AnnotationLink l "")
                          _ -> return ()
         ) links
@@ -284,15 +285,15 @@ data NewestLimits = NewestLimits
 filterDbNewest :: NewestLimits -> Metadata -> Metadata
 filterDbNewest limits md =
   let
-      mdEligible = M.filterWithKey (\p _ -> not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
+      mdEligible = M.filterWithKey (\key _ -> let p = keyText key in not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
       mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> abst /= "") mdEligible
-      selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ M.toList $ M.filterWithKey (\p (t,aut,_,_,_,_,_) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (T.any (=='#') p)) mdEligible
+      selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ filter (\(p,(t,aut,_,_,_,_,_)) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (T.any (=='#') p)) $ metadataRows mdEligible
 
-      annotations = take (naturalLimit $ newestAnnotations limits) $ sortItemPathDateCreated $ M.toList $
+      annotations = take (naturalLimit $ newestAnnotations limits) $ sortItemPathDateCreated $ metadataRows $
                     M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfixT` ["Gwern", "gwern"])) mdAnnotated
-      links       = take (naturalLimit $ newestLinks limits) $ sortItemPathDateCreated $ M.toList $
+      links       = take (naturalLimit $ newestLinks limits) $ sortItemPathDateCreated $ metadataRows $
                     M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfixT` ["Gwern", "gwern"])) md
-  in M.fromList $ selfs ++ annotations ++ links
+  in metadataMap $ selfs ++ annotations ++ links
 
 generateLinkBibliographyItems :: [(Path,MetadataItem,Fragment)] -> [Block]
 generateLinkBibliographyItems [] = []
@@ -404,8 +405,8 @@ listTagged linkBibLookup newestp m dir = if not ("doc/" `T.isPrefixOf` dir) then
                    let dirTag = delete "doc/" dir
                        ownDirectory = "/" <> dir in
                      -- (the tag is tested first: nearly every record fails it, and so never has its key unpacked & split into a directory)
-                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (T.takeWhile (/='#') u) /= ownDirectory) m in -- O(n) OK: 1 item's tags
-                       do let files = nubOrd $ map truncateAnchors $ M.keys tagged
+                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (T.takeWhile (/='#') (keyText u)) /= ownDirectory) m in -- O(n) OK: 1 item's tags
+                       do let files = nubOrd $ map (truncateAnchors . keyText) $ M.keys tagged
                           let fileAnnotationsMi = map (lookupFallback m) files
                           linkbiblios <- mapM (linkBibLookup . fst) fileAnnotationsMi
                           return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios

@@ -33,11 +33,12 @@ import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragment
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
 import qualified GenerateSimilar.TagSuggestions as Tags
 import LinkBacklink (countSimilarLinks, getSimilarLink)
-import LinkMetadataTypes (Metadata)
+import LinkMetadataTypes (Metadata, metadataMap, metadataRows)
+import Metadata.LinkKey (toKey)
 
 -- An annotated fixture item: a path, its title, and a fixed abstract.
 fixture :: [(FilePath, String)] -> Metadata
-fixture items = M.fromList [(T.pack p, (T.pack t, e, e, e, [], [], T.pack "Example abstract.")) | (p,t) <- items]
+fixture items = metadataMap [(T.pack p, (T.pack t, e, e, e, [], [], T.pack "Example abstract.")) | (p,t) <- items]
   where e = T.empty
 
 check :: String -> Bool -> IO ()
@@ -72,7 +73,7 @@ testReuse = do
   let a = T.pack "/doc/alpha/report.pdf"
       b = T.pack "/doc/beta/report.pdf"
       md = fixture [(T.unpack a,"First"),(T.unpack b,"Second")]
-      item = md M.! b
+      item = md M.! toKey b
       model = T.pack "text-embedding-3-large"
       vector = replicate 512 0.25
       fresh _ _ = pure (model,vector)
@@ -82,7 +83,7 @@ testReuse = do
   let old = (a,1,doc,model,vector)
   let empty = (b,1,T.empty,model,[])
       good = (b,1,doc,model,vector)
-      single = M.singleton b item
+      single = M.singleton (toKey b) item
   check "placeholder schedules retry" (GS.missingEmbeddings single [empty] == [(b,item)])
   check "placeholder survives legacy round trip" (GS.pruneEmbeddings single [empty] == [empty])
   forM_ [[empty,good],[good,empty]] $ \rows -> do
@@ -94,7 +95,7 @@ testReuse = do
   check "orphan pruned" (null (GS.pruneEmbeddings single [old]))
   reused <- run never [old]
   check "same effective input at moved key" (reused == (b,1,doc,model,vector))
-  first <- GS.embedWith fresh [] md M.empty (a,md M.! a)
+  first <- GS.embedWith fresh [] md M.empty (a,md M.! toKey a)
   forM_ [first, (a,1,doc,T.pack "other",vector), (a,1,doc,model,[1])] $ \stale -> do
     (_,_,text,_,xs) <- run (\_ _ -> pure (model,map negate vector)) [stale]
     check "namesake, model or dimension changed" (text == doc && xs == map negate vector)
@@ -120,7 +121,7 @@ testReuse = do
   forM_ ["","/blog/foo","/doc/www/example.org/x","https://example.org/post","/doc/a.pdf#page=2"] $ \url ->
     check "addition date described as an update" (not (has "updated" (formatted url "2025-06-03")))
   let cached = (b,1,T.pack "Title (1998; updated 2025-06-03)",model,vector)
-      external = M.singleton b (dated "2025-06-03")
+      external = M.singleton (toKey b) (dated "2025-06-03")
   check "wording change must not enqueue or discard existing vectors"
     (null (GS.missingEmbeddings external [cached]) && GS.pruneEmbeddings external [cached] == [cached])
   check "anonymous drafts retain all references without backlinks" $
@@ -135,7 +136,7 @@ testReuse = do
   check "never append empty citations" (not (has "Reverse citations" nothingResolved))
   (_,_,retrieved,_,_) <- GS.embedWith fresh [] context refs (section,content)
   check "offline request uses the section document" (retrieved == input section)
-  let modified = fixture [(T.unpack b,"Changed")] M.! b
+  let modified = fixture [(T.unpack b,"Changed")] M.! toKey b
   (_,_,changed,_,_) <- GS.embedWith fresh [old] md M.empty (b,modified)
   check "title affects reuse" (changed /= doc)
 
@@ -330,7 +331,7 @@ testSeriationRepair = withSystemTempDirectory "gwern-orders" $ \tmp -> withCurre
     check "bad row was appended to rather than replaced" . (== 2) . length . lines =<< readFile file
     check "second read differed" . (== request) =<< order index disk
   let md = fixture [(T.unpack p,"Title") | p <- request]
-  noSeeds <- GS.sortNewestPrepared M.empty md M.empty (M.toList md)
+  noSeeds <- GS.sortNewestPrepared M.empty md M.empty (metadataRows md)
   check "a directory without usable seeds tried to sort" (null noSeeds)
 
 -- Vary both settings against a single snapshot. A suppressed fragment still owns its raw ranking.
@@ -338,7 +339,7 @@ testCapacityChanges :: IO ()
 testCapacityChanges = withSystemTempDirectory "gwern-similar-limits" $ \tmp -> withCurrentDirectory tmp $ do
   let ps = [T.pack ("/check/" ++ show i) | i <- [1..23 :: Int]]
       target = head ps
-      md = M.fromList [(p, (p, T.empty, T.empty, T.empty, [], [], T.pack "Abstract.")) | p <- ps]
+      md = metadataMap [(p, (p, T.empty, T.empty, T.empty, [], [], T.pack "Abstract.")) | p <- ps]
       corpus = [toyEmbedding p toyModel [1,0] | p <- ps]
       file = fst $ getSimilarLink target
       snap = ".similar-rankings/rankings.bin"
@@ -634,7 +635,7 @@ testPublishDecision = forM_ [False, True] $ \full ->
     restored <- refresh 0
     check (label "returning suggestions did not restore the fragment") (restored == three)
     -- a candidate without an abstract is not listed, so does not count:
-    let stub = M.adjust (\(t,a,b,c,d,e,_) -> (t,a,b,c,d,e,T.empty)) (T.pack (head others)) md
+    let stub = M.adjust (\(t,a,b,c,d,e,_) -> (t,a,b,c,d,e,T.empty)) (toKey (T.pack (head others))) md
     refreshRankings full stub M.empty corpus pathsT
     unlisted <- doesFileExist file
     check (label "an unlistable candidate was counted as a suggestion") (not unlisted)
@@ -757,7 +758,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   build False allPaths
   recovered <- BS.readFile sample
   check "removed backlink failed to restore the recommendation" (recovered == inserted)
-  let titles = M.adjust (\(_,a,b,c,d,e,f) -> (T.pack "Changed candidate title",a,b,c,d,e,f)) (T.pack new) (md allPaths)
+  let titles = M.adjust (\(_,a,b,c,d,e,f) -> (T.pack "Changed candidate title",a,b,c,d,e,f)) (toKey (T.pack new)) (md allPaths)
   refreshRankings False titles M.empty (es allPaths) (map T.pack allPaths)
   updated <- BS.readFile sample
   check "candidate title edit failed to invalidate renderer" (BSC.pack "Changed candidate title" `BS.isInfixOf` updated)
@@ -792,7 +793,7 @@ testTagSuggestions = do
          ("/mirror","mirror",0.05,["dup"],"10.1000/A"),("/sibling","q mirror",0.02,["skip"],"10.1000/q"),
          ("/same","plain",0.01,["skip"],"")]]
       es = map snd rows
-      md = M.fromList (map fst rows)
+      md = metadataMap (map fst rows)
       legacy = DB.encode [(T.unpack p,age,T.unpack doc,T.unpack m,xs) | (p,age,doc,m,xs) <- es]
       checkPool input = do
         let pool = Tags.preparePool md input

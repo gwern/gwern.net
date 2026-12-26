@@ -19,6 +19,7 @@ import Image (imageMagickDimensionsInt, pixelHeight, pixelWidth, isImageFilename
 import LinkMetadata (lookupFallback)
 import RepoFile (repoFile)
 import Page (validateYAMLMetadata, imageDimensionWidth)
+import Metadata.LinkKey (toKey)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error $ "ThumbnailAnchorTest: " ++ label
@@ -33,7 +34,7 @@ run :: (Metadata -> FilePath -> IO ()) -> (String -> Context String) -> IO ()
 run validate dimensions = do
   let original = "/doc/ai/nn/fully-connected/2021-power-poster.png"
       item = ("Poster", "OpenAI", "2021", "", [], [], "")
-      metadata = M.singleton (T.pack (original ++ "#openai")) item
+      metadata = M.singleton (toKey (T.pack (original ++ "#openai"))) item
       selected = T.unpack $ fst $ lookupFallback metadata (T.pack original)
       cases = [("plain", original, "2", "3"),
                ("affiliation", selected, "2", "3"),
@@ -83,7 +84,7 @@ run validate dimensions = do
        "<meta property=\"og:image:alt\" content=\"Poster\">",
        "<!-- optional thumbnail CSS deliberately absent -->",
        "</head><body><div class=\"abstract\"><p>Fixture abstract.</p></div></body></html>"]
-    let override = M.singleton (T.pack url) ("", "", "", "", [("invert","True")], [], "")
+    let override = M.singleton (toKey (T.pack url)) ("", "", "", "", [("invert","True")], [], "")
     annotation <- Gwernnet.gwern override "/thumbnail-regression"
     case annotation of
       Right (_,(_,_,_,_,_,_,body)) -> case [attrs | TagOpen "img" attrs <- parseTags (T.unpack body)] of

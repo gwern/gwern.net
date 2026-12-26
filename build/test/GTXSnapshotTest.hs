@@ -17,6 +17,8 @@ import System.Directory (createDirectory, withCurrentDirectory)
 import System.Environment (setEnv)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Timeout (timeout)
+import LinkMetadataTypes (metadataRows)
+import Metadata.LinkKey (toKey)
 
 main :: IO ()
 main = withSystemTempDirectory "snapshot" $ \home -> withCurrentDirectory home $ do
@@ -30,7 +32,7 @@ main = withSystemTempDirectory "snapshot" $ \home -> withCurrentDirectory home $
         moving = row "/moving" "Moving"
         check md = do
           let title (v,_,_,_,_,_,_) = v
-          unless (fmap title (M.lookup "/p" md) == Just "Last" && M.member "/moving" md)
+          unless (fmap title (M.lookup (toKey "/p") md) == Just "Last" && M.member (toKey "/moving") md)
             (fail "snapshot precedence or promotion")
     write "me" (row "/p" "First" <> row "/p" "Last")
     write "full" (row "/p" "Shadow")
@@ -67,8 +69,8 @@ main = withSystemTempDirectory "snapshot" $ \home -> withCurrentDirectory home $
           Just (_,a,_,_,_,_,_) | a == expected -> pure ()
           actual -> fail ("expected " ++ show expected ++ ", got " ++ show actual)
         checkAll expected = do
-          readLinkMetadata >>= checkRows expected . M.toList
-          readLinkMetadataSlow >>= checkRows expected . M.toList
+          readLinkMetadata >>= checkRows expected . metadataRows
+          readLinkMetadataSlow >>= checkRows expected . metadataRows
           readGTXFast "metadata/full.gtx" >>= checkRows expected
           readGTXSlow "metadata/full.gtx" >>= checkRows expected
     forM_ stores $ \store -> write store ""

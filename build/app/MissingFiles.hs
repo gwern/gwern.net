@@ -18,6 +18,7 @@ import Boundary (doesDirectoryExistT, doesFileExistT, fileT, unEscapeT)
 import LinkMetadata (readLinkMetadata)
 import Query (extractImages, extractURLs, parseMarkdownOrHTML)
 import Utils (anyPrefixT)
+import LinkMetadataTypes (metadataRows)
 
 -- | Print each missing path & everything which uses it, given the Markdown pages to read. All annotations are always checked.
 -- (All ~800 pages take ~5 minutes on 1 thread, so run it with `+RTS -N8 -A64m`.)
@@ -25,10 +26,10 @@ missingFiles :: [FilePath] -> IO ()
 missingFiles pages = do
   md <- readLinkMetadata
   sources <- mapM (\page -> (,) (fileT page) <$> TIO.readFile page) pages
-  let keys        = [ (path, ["(annotation)"]) | (url,_) <- M.toList md, Just path <- [localPath url] ]
+  let keys        = [ (path, ["(annotation)"]) | (url,_) <- metadataRows md, Just path <- [localPath url] ]
       pageTargets = withStrategy (parList rdeepseq) [ (page, targets (pageURLs source)) | (page, source) <- sources ]
       inPages     = [ (path, [page]) | (page, paths) <- pageTargets, path <- paths ]
-      inAbstracts = [ (path, [url])  | (url, (_,_,_,_,_,_,abstract)) <- M.toList md, path <- targets (abstractURLs abstract) ]
+      inAbstracts = [ (path, [url])  | (url, (_,_,_,_,_,_,abstract)) <- metadataRows md, path <- targets (abstractURLs abstract) ]
       uses = M.fromListWith (flip (++)) $ keys ++ inPages ++ inAbstracts
   missing <- filterM (fmap not . exists . fst) $ M.toList uses
   mapM_ (\(path, users) -> TIO.putStrLn ("/" <> path <> " : " <> T.intercalate " " (nubOrd users))) missing

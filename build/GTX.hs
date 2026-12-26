@@ -123,7 +123,6 @@ import Data.List (mapAccumL, sort)
 import Control.Monad (unless, void)
 import Control.Monad.IO.Class (MonadIO, liftIO)
 import Control.Monad.Reader (ReaderT, ask, runReaderT)
-import qualified Data.Map.Strict as M (fromList, toList)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
 import qualified Data.Text    as T (elem, any, count, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
 import System.Directory (doesFileExist)
@@ -135,7 +134,7 @@ import Text.Show.Pretty (ppShow)
 import System.GlobalLock as GL (lock) -- global-lock
 
 import qualified Config.Misc as C (cd, root, todayDayString, yesterdayDayString, lateNight)
-import LinkMetadataTypes (Metadata, MetadataFields(..), MetadataList, MetadataItem, Path, checkedMetadataFields)
+import LinkMetadataTypes (MetadataFields(..), MetadataList, MetadataItem, Path, checkedMetadataFields, metadataRows, metadataMap)
 import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
 import qualified Metadata.Misc as Misc
 import Metadata.Arxiv (checkArxivDOI)
@@ -502,9 +501,9 @@ rewriteLinkMetadataIn half full gtx
        -- NOTE: must be a Set: a list `notElem` here is O(|auto| × (|half|+|full|)) String comparisons, which was ~82% of `checkMetadata`'s runtime (17 of 21 minutes at ~45k × ~42k entries).
        let betterURLs = S.fromList (halfURLs ++ fullURLs)
        let old' = filter (\(p,_) -> p `S.notMember` betterURLs) old
-       let new = M.fromList old' :: Metadata -- NOTE: constructing a Map data structure automatically sorts/dedupes
+       let new = metadataMap old' -- NOTE: constructing a Map data structure automatically sorts/dedupes
        let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a,(normalizeTitle b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
-                     M.toList new
+                     metadataRows new
        writeGTXIn gtx newGTX
 
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:

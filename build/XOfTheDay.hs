@@ -31,7 +31,7 @@ import qualified Data.Text.IO as TIO (readFile, writeFile)
 import Data.List (sortOn, sort)
 import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nullMeta, Block(Div,Para))
 
-import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract)
+import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract, metadataRows)
 import Typography (typesetHtmlField)
 import LinkBacklink (Backlinks, callerPage, readBacklinksDB)
 import Boundary (readT, tshowPretty)
@@ -134,7 +134,7 @@ writeAnnotDayDB path = TIO.writeFile path . tshowPretty
 selectAnnotation :: Metadata -> AotD -> Selection T.Text AotD
 selectAnnotation md = selectNext (map snd $ reverse $ sort eligible)
   where
-    eligible = [(n,url) | (url,item) <- M.toList md,
+    eligible = [(n,url) | (url,item) <- metadataRows md,
                 let fields = metadataFields item,
                 let n = T.length (itemAbstract fields),
                 fromIntegral n > C.minAnnotationAbstractLength,

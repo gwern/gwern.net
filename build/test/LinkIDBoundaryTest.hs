@@ -12,6 +12,8 @@ import System.IO.Temp (withSystemTempDirectory)
 import Blog (blogPostPaths)
 import qualified Config.Misc as Site (currentYear)
 import LinkID (authorsToCite, referenceIndex, referenceIndexWithMirrors, referenceShards, writeOutID2URLdb, generateID, generateURL, id2URLdb, isValidID)
+import LinkMetadataTypes (metadataMap)
+import Metadata.LinkKey (toKey)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error $ "LinkIDBoundaryTest: " ++ label
@@ -62,7 +64,7 @@ main = do
     assert ("blog section /ref URL is usable: " ++ T.unpack url) $
       generateURL M.empty url metadata == "https://gwern.net/ref/" <> expected
   assert "published ID database accepts root and blog section" $
-    all (isValidID . fst) $ id2URLdb $ M.fromList [("/", metadata), ("/blog/2025/example#section", metadata)]
+    all (isValidID . fst) $ id2URLdb $ metadataMap [("/", metadata), ("/blog/2025/example#section", metadata)]
   forM_ [("/blog/2025/example", "Gwern", "2025", "gwern-2025-example"),
          ("/essay#section", "Gwern", "2020", "gwern-essay--section"),
          ("https://example.org/paper", "Jane Doe", "2020", "doe-2020")] $ \(url, author, date, expected) ->
@@ -76,10 +78,10 @@ main = do
          ("Ofir Press", "2023", "press-2023")] $ \(author, date, expected) ->
     assert ("organization short citation name: " ++ T.unpack author) $
       generateID M.empty "https://example.org/report" author date == expected
-  let overridden = M.fromList [("/", ("Title", "Gwern", "2020", "", [("id", "custom-home")], ["test"], "Abstract"))]
+  let overridden = metadataMap [("/", ("Title", "Gwern", "2020", "", [("id", "custom-home")], ["test"], "Abstract"))]
   assert "manual homepage ID still takes precedence" $ generateID overridden "/" "" "" == "custom-home"
   let comic = "/doc/ai/2026-01-30-gwern-nanobananapro-comic-foo.jpg"
-      annotated = M.fromList [(comic, ("Foo", "Gwern, Google Nano Banana Pro", "2026-01-30", "", [("id","gwern-2026-foo")], [], ""))]
+      annotated = metadataMap [(comic, ("Foo", "Gwern, Google Nano Banana Pro", "2026-01-30", "", [("id","gwern-2026-foo")], [], ""))]
   forM_ [comic, "https://gwern.net" <> comic] $ \url ->
     assert ("absolute & local URLs share the annotation's explicit ID: " ++ T.unpack url) $
       generateID annotated url "Gwern, Google Nano Banana Pro" "2026-01-30" == "gwern-2026-foo"
@@ -89,14 +91,14 @@ main = do
 checkIndex :: IO ()
 checkIndex = do
   let item kv = ("Paper","First Author","2020","",kv,["test"],"")
-      same kv = M.fromList [(url, item kv) | url <- ["https://example.org/a","https://example.org/b"]]
+      same kv = metadataMap [(url, item kv) | url <- ["https://example.org/a","https://example.org/b"]]
       manual = same [("id","duplicate")]
       ident c = "_" <> T.singleton c <> "1234567"
       allIDs = "ecole" : map ident "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
-      unique = M.fromList [("/" <> i,item [("id",i)]) | i <- allIDs]
+      unique = metadataMap [("/" <> i,item [("id",i)]) | i <- allIDs]
   assert "generated ID collision" $ isLeft (referenceIndex (same []))
   assert "manual ID collision" $ isLeft (referenceIndex manual)
-  assert "malformed ID" $ isLeft (referenceIndex (M.singleton "/a" (item [("id","bad/id")])))
+  assert "malformed ID" $ isLeft (referenceIndex (metadataMap [("/a", item [("id","bad/id")])]))
   index <- either (fail . show) pure (referenceIndex unique)
   let shards = referenceShards index
   assert "all 64 shards, and a structured ID under its first letter" $
@@ -104,33 +106,33 @@ checkIndex = do
     (lookup 'e' shards >>= lookup "ecole") == Just "/ecole"
   -- IDs are ASCII `[a-z0-9-]` only (`Metadata.ID.isValidID`): a Unicode or underscored one is an invalid reference.
   assert "non-ASCII or underscored ID rejected" $
-    all (\i -> isLeft (referenceIndex (M.fromList [("/x", item [("id",i)])]))) ["école", "images_ai-2022", "Smith-2020"]
+    all (\i -> isLeft (referenceIndex (metadataMap [("/x", item [("id",i)])]))) ["école", "images_ai-2022", "Smith-2020"]
   -- A terse tooltip can give a stub the same surname and year as
   -- a curated paper. The URL-specific override belongs only to the stub.
   let stub = ("", "Hsu", "2019", "", [], [], "")
       paper = ("Paper", "Alice Hsu", "2019", "", [], ["test"], "Full abstract")
       target = "/doc/cs/algorithm/2019-hsu-3.pdf#page=33"
-      entries = M.fromList [(target,stub), ("/paper.pdf",paper)]
+      entries = metadataMap [(target,stub), ("/paper.pdf",paper)]
   resolved <- either (fail . show) pure (referenceIndex entries)
   let byID = M.fromList (concatMap snd (referenceShards resolved))
   assert "override scoped to stub" (M.lookup "hsu-2019-page-33" byID == Just target)
   assert "curated citation retained" (M.lookup "hsu-2019" byID == Just "/paper.pdf")
   assert "new unconfigured stub still rejected" $
-    isLeft (referenceIndex (M.insert "https://example.org/third" stub entries))
+    isLeft (referenceIndex (M.insert (toKey "https://example.org/third") stub entries))
   let i = "paper-2020"
       local = "/paper.pdf"
       remote = "https://example.org/paper"
       mirror d = item [("id",i),("doi",d)]
-      owners = M.fromList [(local,mirror "10.1234/a"),(remote,mirror "10.1234/A")]
+      owners = metadataMap [(local,mirror "10.1234/a"),(remote,mirror "10.1234/A")]
       declared = referenceIndexWithMirrors [(i,local,remote)]
   assert "matching DOI alone does not permit an ID collision" $ isLeft (referenceIndex owners)
   ok <- either (fail . show) pure (declared owners)
   assert "declared mirror keeps local destination" $
     concatMap snd (referenceShards ok) == [(i,local)]
   assert "no unrelated owner may join a mirror" $
-    isLeft (declared (M.insert "/third" (mirror "10.1234/a") owners))
+    isLeft (declared (M.insert (toKey "/third") (mirror "10.1234/a") owners))
   assert "different paper at known URL" $
-    isLeft (declared (M.insert remote (mirror "10.1234/b") owners))
+    isLeft (declared (M.insert (toKey remote) (mirror "10.1234/b") owners))
   withSystemTempDirectory "reference-rejection" $ \home -> do
     setEnv "HOME" home
     let wiki = home ++ "/wiki"

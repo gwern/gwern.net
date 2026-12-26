@@ -22,8 +22,8 @@ import Text.HTML.TagSoup (Tag(..), parseTags)
 import GenerateDirectory.Section
 import LinkMetadata (DirectoryMatch(..), directoryMatch, lookupFallback)
 import LinkID (generateID)
-import LinkMetadataTypes (MetadataItem, Path)
-import Metadata.LinkKey (toKey)
+import LinkMetadataTypes (MetadataItem, Path, metadataMap)
+import Metadata.LinkKey (toKey, keyText)
 import LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings)
 import Utils (frequency, markdownExtensions, safeHtmlWriterOptions)
 import Numeric.Natural (Natural)
@@ -134,8 +134,8 @@ main = withSystemTempDirectory "directory-sections" $ \directory -> do
           Directory.directoryPlan ["doc/newest-paper"] == (False,[Directory.DirectoryJob Nothing "doc/newest-paper/" Nothing])) $
     fail "special directory dispatch"
   let entry author abstract = ("Title",author,"2020","2020",[],[],abstract)
-      newest = M.fromList [("/self",entry "Gwern" "text"), ("/other",entry "Anon" "text"), ("/link",entry "Anon" "")]
-      chosen a b c = M.keys $ Directory.filterDbNewest (Directory.NewestLimits a b c) newest
+      newest = metadataMap [("/self",entry "Gwern" "text"), ("/other",entry "Anon" "text"), ("/link",entry "Anon" "")]
+      chosen a b c = map keyText $ M.keys $ Directory.filterDbNewest (Directory.NewestLimits a b c) newest
       huge = fromIntegral (maxBound :: Int) + 1
   unless (null (chosen 0 0 0) && chosen 1 0 0 == ["/self"] && chosen 0 1 0 == ["/other"] &&
           chosen 0 0 huge == ["/link"]) $ error "newest quotas are independent"
@@ -183,7 +183,7 @@ test = do
   let later = "https://example.com/later"
       existing = item "Existing suffixed ID" "Later Author" "2026" [("id","gpt-62-et-al-2026-2")] []
       items = [(law,lawItem),(wiki,wikiItem),(later,existing)]
-      metadata = M.fromList items
+      metadata = metadataMap items
       sections = allocateSectionIDs metadata items
       expected = ["gpt-62-et-al-2026-section", "gpt-62-et-al-2026-3-section", "gpt-62-et-al-2026-2-section"]
       archives = M.fromList [(toKey url, Right Nothing) | (url, _) <- items]
@@ -218,7 +218,7 @@ test = do
   assert "rendered section wrappers are unique and unchanged by Markdown roundtrip" (sectionIDs == expected)
   assert "rendered TOC targets each generated section exactly once"
     (sort tocTargets == sort (map ("#" <>) expected))
-  let fixed = allocateSectionIDs (M.singleton later (item "Collision" "Author" "2026" [("id","link-bibliography")] []))
+  let fixed = allocateSectionIDs (M.singleton (toKey later) (item "Collision" "Author" "2026" [("id","link-bibliography")] []))
         [(later,item "Collision" "Author" "2026" [("id","link-bibliography")] [])]
   assert "fixed bibliography heading remains reserved" (sectionIDFor fixed later == "link-bibliography-2-section")
   -- The real Baker duplicate is an empty tagged base URL that resolves to the
@@ -230,15 +230,15 @@ test = do
       baker = item "Emergent Tool Use from Multi-Agent Interaction § Surprising behavior"
         "Bowen Baker, Ingmar Kanitscheider, Todor Markov, Yi Wu, Glenn Powell, Bob McGrew, Igor Mordatch"
         "2019-09-17" [("id","baker-et-al-2019-1")] [tag]
-      bakerMetadata = M.fromList [(base,empty),(full,baker)]
+      bakerMetadata = metadataMap [(base,empty),(full,baker)]
   let bare = "/paper.pdf"
       org = bare <> "#org"
-      noisy = M.fromList [(bare,empty),(bare <> "-other",baker),(bare <> "?x",baker),
+      noisy = metadataMap [(bare,empty),(bare <> "-other",baker),(bare <> "?x",baker),
                           (bare <> "#empty",empty),("https://deepmind.google/about/",baker)]
-      one = M.insert org baker noisy
-      excerpts = M.insert (bare <> "#org&page=4") lawItem $ M.insert (bare <> "#page=2") lawItem noisy
+      one = M.insert (toKey org) baker noisy
+      excerpts = M.insert (toKey (bare <> "#org&page=4")) lawItem $ M.insert (toKey (bare <> "#page=2")) lawItem noisy
       paged = M.union excerpts one
-      many = M.insert (bare <> "#org2") lawItem one
+      many = M.insert (toKey (bare <> "#org2")) lawItem one
   assert "no prefix or hostname guesses" $
     directoryMatch noisy bare == MissingItem && lookupFallback noisy bare == (bare,empty)
     && directoryMatch noisy "https://deepmind.google/" == MissingItem
@@ -248,10 +248,10 @@ test = do
   assert "a whole-file fragment outranks page excerpts, which are ambiguous alone" $
     directoryMatch paged bare == UniqueFragment org baker && lookupFallback paged bare == (org,baker)
     && directoryMatch excerpts bare == AmbiguousFragments
-    && directoryMatch (M.insert (bare <> "#org2") lawItem paged) bare == AmbiguousFragments
+    && directoryMatch (M.insert (toKey (bare <> "#org2")) lawItem paged) bare == AmbiguousFragments
   assert "preserve ambiguous original and exact matches" $
     directoryMatch many bare == AmbiguousFragments && lookupFallback many bare == (bare,empty)
-    && directoryMatch (M.insert bare wikiItem many) bare == ExactItem wikiItem
+    && directoryMatch (M.insert (toKey bare) wikiItem many) bare == ExactItem wikiItem
   retained <- Directory.listTagged (const $ pure Nothing) False noisy ("doc/" <> tag)
   assert "cross-tagged empty record is not replaced by a sibling" ((bare,empty,Nothing) `elem` retained)
   let checkBib url = if url == full then pure Nothing else fail "bibliography key differs from selected annotation"

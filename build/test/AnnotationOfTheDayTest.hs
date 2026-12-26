@@ -10,6 +10,7 @@ import System.IO.Temp (withSystemTempDirectory)
 
 import Config.XOfTheDay (minAnnotationAbstractLength)
 import XOfTheDay (siteCounts, rankSites, SiteCounts(..), SiteMeasure(..), TargetCount(..), CallerCount(..), selectSnippet, Selection(..), readTTDB, generateSnippetAndWriteTTDB, generateAnnotationOfTheDay, readAnnotDayDB)
+import LinkMetadataTypes (metadataMap)
 
 main :: IO ()
 main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do
@@ -30,7 +31,7 @@ main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do
   let db = dir </> "history.hs"
       snippet = dir </> "today.html"
       item n = ("", "Someone", "", "", [], [], T.replicate (fromIntegral minAnnotationAbstractLength + n) "a")
-      metadata = M.fromList [("/long", item 2), ("/short", item 1)]
+      metadata = metadataMap [("/long", item 2), ("/short", item 1)]
       run m = generateAnnotationOfTheDay m db snippet pure
       check history displayed = do
         actual <- readAnnotDayDB db
@@ -45,7 +46,7 @@ main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do
   check ["/long"] "/long"
   run metadata
   check ["/long","/short"] "/short"
-  run (M.fromList [("/a",item 1),("/b",item 1)])
+  run (metadataMap [("/a",item 1),("/b",item 1)])
   check ["/long","/short","/b"] "/b"
   run M.empty
   check [] "/b"

@@ -31,7 +31,7 @@ import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, localSizeFile, titleHasTeX)
 import Percentile (mkPercentile, percentileValue)
 import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers, isHostOrArchive, isLocal)
-import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, isPagePath)
+import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, isPagePath, metadataMap)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)
@@ -79,13 +79,14 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
         , ("http://example.org/gone#x", MissingArchive), ("http://example.org/pending", Unarchived)
         , ("http://example.org/split", Measured 8), ("http://example.org/split#section", Measured 8) ] sizes
   db <- calculateArchiveSizePercentiles am
+  let sizeOf u = M.lookup (toKey u) db
   equal "each anchored URL keeps its own entry; missing & unarchived URLs have none"
-        ["http://example.org/book.pdf", "http://example.org/book.pdf#page=133", "http://example.org/book.pdf#page=7", "http://example.org/split", "http://example.org/split#section"] (M.keys db)
-  equal "anchors share the base file's size & percentile" (M.lookup "http://example.org/book.pdf" db) (M.lookup "http://example.org/book.pdf#page=133" db)
-  equal "nested resources are counted through an anchor" (M.lookup "http://example.org/split" db) (M.lookup "http://example.org/split#section" db)
-  check "percentiles are ordered by size" (fmap snd (M.lookup "http://example.org/split" db) < fmap snd (M.lookup "http://example.org/book.pdf" db))
+        ["http://example.org/book.pdf", "http://example.org/book.pdf#page=133", "http://example.org/book.pdf#page=7", "http://example.org/split", "http://example.org/split#section"] (map keyText (M.keys db))
+  equal "anchors share the base file's size & percentile" (sizeOf "http://example.org/book.pdf") (sizeOf "http://example.org/book.pdf#page=133")
+  equal "nested resources are counted through an anchor" (sizeOf "http://example.org/split") (sizeOf "http://example.org/split#section")
+  check "percentiles are ordered by size" (fmap snd (sizeOf "http://example.org/split") < fmap snd (sizeOf "http://example.org/book.pdf"))
 
-  equal "each anchor contributes to the histogram" (Just (8,25)) (fmap percentileValue <$> M.lookup "http://example.org/split" db)
+  equal "each anchor contributes to the histogram" (Just (8,25)) (fmap percentileValue <$> sizeOf "http://example.org/split")
 
   -- 2. local essays & files
   let sizeFile = maybe (error "names no file") (bimap repoFilePath repoFilePath) . localSizeFile
@@ -122,24 +123,24 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   let urls = [ "/gpt-3", "/gpt-3#section-1.2", "/doc/personal/2011-gwern-yourmorals.org/index", "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index"
              , "/doc/ai/2020-foo.pdf", "/doc/ai/2020-foo.pdf#page=3", "/doc/ai/empty.txt", "/doc/ai/missing.pdf", "/missing-essay", "https://example.com/a.pdf" ]
       md :: Metadata
-      md = M.fromList (map (\u -> (u, item)) urls)
+      md = metadataMap (map (\u -> (u, item)) urls)
   local <- annotationSizeDB md M.empty
   equal "local sizes (zero-byte & missing files keep their zero entries; external URLs have none)"
         [ ("/doc/ai/2020-foo.pdf", 900), ("/doc/ai/2020-foo.pdf#page=3", 900), ("/doc/ai/empty.txt", 0), ("/doc/ai/missing.pdf", 0)
         , ("/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index", 30846), ("/doc/personal/2011-gwern-yourmorals.org/index", 10598)
         , ("/gpt-3", 700), ("/gpt-3#section-1.2", 700), ("/missing-essay", 0) ]
-        (M.toList (M.map fst local))
+        (map (bimap keyText fst) (M.toList local))
   -- essays & files are 2 separate populations for the percentiles: the biggest of each is at the top of its own
   equal "biggest essay & biggest file are both top of their own histogram"
-        (fmap snd (M.lookup "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index" local)) (fmap snd (M.lookup "/doc/ai/2020-foo.pdf" local))
+        (fmap snd (M.lookup (toKey "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index") local)) (fmap snd (M.lookup (toKey "/doc/ai/2020-foo.pdf") local))
 
   bytes "empty.pdf" 0
   bytes "one.pdf" 1
   bytes "short.md" 3
   let documents = ["/missing.pdf", "/empty.pdf", "/one.pdf", "/missing", "/short", "/short#x.y"]
-  small <- annotationSizeDB (M.fromList [(u,item) | u <- documents]) M.empty
+  small <- annotationSizeDB (metadataMap [(u,item) | u <- documents]) M.empty
   equal "independent local histograms include ties at zero"
-        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (fmap percentileValue . (small M.!)) documents)
+        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (fmap percentileValue . (small M.!) . toKey) documents)
 
   -- A missing PDF still gets an annotation. Both prefetch and its caption inspect the file.
   let pdf u classes = Link ("id", classes, []) [Str "Paper"] (u, "Title")
@@ -180,7 +181,7 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
         [100,0,67,67] (calculatePercentilesFromWholeNumbers [4,0,1,2,-1,2])
   equal "unbounded sizes" [(b,0),(b+1,50),(huge,100)] (ranks [huge,b+1,b])
   Just top <- return $ mkPercentile 100
-  let sdb = M.insert "/huge" (huge,top) small
+  let sdb = M.insert (toKey "/huge") (huge,top) small
       spanFor = filesizeSpan sdb
       eligible u = annotationWorthWriting item (not $ null $ spanFor u) 0 0
   equal "absent size" [] (spanFor "/unknown")

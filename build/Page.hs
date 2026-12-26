@@ -38,6 +38,7 @@ import PageHeader (checkFields)
 import PageMetadata (PageFlags(..), PageMode(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
 import Boundary (errorT, fileT)
 import Utils (tshow, plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
+import Metadata.LinkKey (toKey)
 
 
 woptions :: Text.Pandoc.WriterOptions
@@ -181,7 +182,7 @@ pageCreatedRecentlyClass = "page-created-recently"
 lookupTags :: Metadata -> Item a -> Compiler (Maybe [T.Text])
 lookupTags m item = do
   let path = "/" ++ replace ".md" "" (toFilePath $ itemIdentifier item)
-  case M.lookup (T.pack path) m of -- OK: a Hakyll identifier
+  case M.lookup (toKey (T.pack path)) m of -- OK: a Hakyll identifier
     Nothing                 -> return Nothing
     Just (_,_,_,_,_,tags,_) -> return $ Just tags
 
@@ -328,7 +329,7 @@ pandocTransformWith create md adb mode p =
            = if indexp then convertInterwikiLinks p else
                walk footnoteAnchorChecker $ convertInterwikiLinks p
      let links = extractAnnotationLinks pw
-     create $ if indexp then filter ((`M.notMember` md) . annotationTarget) links else links
+     create $ if indexp then filter ((`M.notMember` md) . toKey . annotationTarget) links else links
      pandocTransformTail md adb pw
 
 -- | The second half of `pandocTransform`, after the annotations have been created: annotate & localize links, clean up headers,

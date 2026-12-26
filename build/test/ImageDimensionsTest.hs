@@ -24,6 +24,7 @@ import Text.HTML.TagSoup (Tag(..))
 import Text.Pandoc (Inline(..))
 
 import LinkIcon (isValidCssHexColor)
+import Metadata.LinkKey (toKey)
 import RepoFile (RepoFile, siteImageFile)
 import Image (InversionDecision(..), InversionFailure(..), invertImage, invertImageInline, imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet,
               Dimensions, mkDimensions, pixelWidth, pixelHeight, imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
@@ -129,7 +130,7 @@ ioInversion bin = do
   writeFile "fail" ""
   remote (Unavailable (DownloadFailed 22))
   let image cls = Image ("",cls,[]) [] (T.pack url,"")
-      md = M.singleton (T.pack url) ("","","","",[("invert","false")],[],"")
+      md = M.singleton (toKey (T.pack url)) ("","","","",[("invert","false")],[],"")
   invertImageInline M.empty (image ["invert"]) >>= assert "explicit class" . (== image ["invert"])
   invertImageInline md (image []) >>= assert "explicit metadata" . (== image ["invert-not"])
   downloads <- lines <$> readFile "downloads"

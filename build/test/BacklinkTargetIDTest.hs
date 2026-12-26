@@ -10,6 +10,8 @@ import Text.Pandoc.Walk (query)
 import GenerateBacklinks (generateCaller)
 import LinkID (url2ID)
 import LinkMetadata (Metadata, hasAnnotationOrIDInline)
+import LinkMetadataTypes (metadataMap)
+import Metadata.LinkKey (toKey)
 
 -- Tests the actual `GenerateBacklinks.generateCaller`; no copy of the renderer or its ID-selection logic is tested.
 -- Run by `run-tests.sh` as `backlink-target-id-tests`, or interpreted via test_backlink_target_id.py.
@@ -42,18 +44,18 @@ testBacklinkTargetIDs render = forM_ cases $ \(label, md, rowBase, rowTarget, ex
     alpha = (base, item "Alice Alpha" "2001" [])
     beta = (exact, item "Bob Beta" "2002" [])
     cases =
-      [ ("fragment metadata overrides base authorship", M.fromList [alpha, beta], base, exact, "beta-2002")
-      , ("fragment metadata without a base record", M.fromList [beta], base, exact, "beta-2002")
-      , ("base metadata is not inherited by an unannotated fragment", M.fromList [alpha], base, exact, url2ID exact)
+      [ ("fragment metadata overrides base authorship", metadataMap [alpha, beta], base, exact, "beta-2002")
+      , ("fragment metadata without a base record", metadataMap [beta], base, exact, "beta-2002")
+      , ("base metadata is not inherited by an unannotated fragment", metadataMap [alpha], base, exact, url2ID exact)
       , ("missing metadata uses fallback", M.empty, base, exact, url2ID exact)
       , ("fragment ID override without base record",
-         M.singleton exact $ item "" "" [("id", "section-override")], base, exact, "section-override")
+         M.singleton (toKey exact) $ item "" "" [("id", "section-override")], base, exact, "section-override")
       , ("fragment and base ID overrides differ",
-         M.fromList [(base, item "" "" [("id", "base-override")]),
+         metadataMap [(base, item "" "" [("id", "base-override")]),
                      (exact, item "" "" [("id", "section-override")])], base, exact, "section-override")
-      , ("canonical target lookup", M.fromList [beta], base,
+      , ("canonical target lookup", metadataMap [beta], base,
          "https://gwern.net" <> exact, "beta-2002")
       , ("annotator deliberately omits blog IDs",
-         M.singleton "/blog/2025/example" $ item "Gwern Branwen" "2025" [],
+         M.singleton (toKey "/blog/2025/example") $ item "Gwern Branwen" "2025" [],
          "/blog/2025/example", "/blog/2025/example", "")
       ]

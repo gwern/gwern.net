@@ -19,6 +19,8 @@ import Metadata.Stores (Owner(..), enumerate)
 import Utils (anyInfixT, tshow)
 import Metadata.Author (authorsTruncateString)
 import Tags (validateTagsSyntax)
+import Metadata.LinkKey (keyText, toKey)
+import Data.Bifunctor (first)
 
 ownerLabel :: Owner -> T.Text
 ownerLabel Me = "m"
@@ -32,16 +34,16 @@ main = do
   -- choose the last row per store and the highest-priority store before
   -- filtering the search view. An exact lookup sees even a hidden winner.
   stores <- snapshotRows <$> readSnapshot (C.root ++ "metadata")
-  let owned (owner,rows) = M.fromList [(p,(item,owner)) | (p,item) <- rows]
+  let owned (owner,rows) = M.fromList [(toKey p,(item,owner)) | (p,item) <- rows]
       winners = foldr (M.union . owned) M.empty (enumerate stores)
       db = M.map fst winners
-      visible f ((title,_,_,_,_,_,_),_) =
+      visible (f, ((title,_,_,_,_,_,_),_)) =
         not (T.null title || "en.wikipedia.org" `T.isInfixOf` f ||
              ("/doc/" `T.isPrefixOf` f && "/index" `T.isSuffixOf` f))
-      ordered = sortItemPathDate $ M.toList $ M.filterWithKey visible winners
+      ordered = sortItemPathDate $ filter visible $ map (first keyText) $ M.toList winners
       lines' = parChunksDeep metadataChunkSize $ map (toSingleLine db) ordered
       exact "" = ""
-      exact p = maybe (p <> " []") (\row -> toSingleLine db (p,row)) (M.lookup p winners)
+      exact p = maybe (p <> " []") (\row -> toSingleLine db (p,row)) (M.lookup (toKey p) winners)
   stdin <- nubOrd . T.lines <$> TIO.getContents
   TIO.putStrLn $ T.unlines $ if null stdin then lines'
     else filter (`anyInfixT` stdin) lines' ++ map exact stdin

@@ -44,6 +44,7 @@ import LinkMetadata (walkAndUpdateLinkMetadata, readLinkMetadataSlow)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
 import Utils (printGreen, writeUpdatedFile, deleteMany)
+import Metadata.LinkKey (toKey)
 
 main :: IO ()
 main = do md <- readLinkMetadataSlow
@@ -69,7 +70,7 @@ addTitlesToFile md filepath = do
 
  let titled = filter (\(u',t'') -> not (u' == "" || t'' == "")) $
                         map (\(u,t') ->
-                         case M.lookup u md of
+                         case M.lookup (toKey u) md of
                            Nothing                 -> ("","")
                            Just ("",_,_,_,_,_,_)   -> ("","")
                            Just (_, "",_,_,_,_,_)  -> ("","")
@@ -101,7 +102,7 @@ addTitlesToHTML md (path,(title,author,date,dc,kvs,tags,abstract))
                    filter (\(_,titles) -> length titles == 1) links :: [(T.Text, T.Text)]
 
         titled = filter (\(u',t'') -> not (u' == "" || t'' == "")) $
-                           map (\(u,t') -> case M.lookup u md of
+                           map (\(u,t') -> case M.lookup (toKey u) md of
                          Nothing -> ("","")
                          Just ("",  _,_, _,_,_,_) -> ("","")
                          Just (_,  "",_, _,_,_,_) -> ("","")

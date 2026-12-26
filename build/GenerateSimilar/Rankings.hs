@@ -17,6 +17,7 @@ import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, neighbor
 import LinkBacklink (FragmentKind(Similar), fragmentFiles, Backlinks, getSimilarLink)
 import LinkMetadataTypes (Metadata, Path)
 import Utils (tshow, printGreen, printRed)
+import Metadata.LinkKey (toKey)
 
 -- A snapshot describes both the corpus used to rank and the last successful
 -- rendering of each target. Bump the format on changes to ranking/rendering
@@ -100,7 +101,7 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
       protected = S.union protectedBefore (S.unions $ map aliases $ S.toList skipped)
       currentFiles = S.fromList (map outputPath targets)
       linked = GS.directlyLinked (GS.citationIndex bdb)
-      title p = case M.lookup p md of
+      title p = case M.lookup (toKey p) md of
         Just (t,_,_,_,_,_,a) | not (T.null a) -> t
         _ -> T.empty
   unless (M.null collisions) $
@@ -123,7 +124,7 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
         -- Everything the fragment, & the decision to publish one, depend on. The decision itself is the stamp's last
         -- character, so that a warm refresh need not re-derive it (it parses the target's abstract for its links).
         -- The minimum is an input of the decision: without it, a change of that setting left every cached decision stale.
-        inputs = GS.sha256 (minimumInt limits, CM.currentYear, p, M.lookup p md,
+        inputs = GS.sha256 (minimumInt limits, CM.currentYear, p, M.lookup (toKey p) md,
                   [(h, M.lookup h current, title h, linked p h) | h <- candidates])
         cached = if full then Nothing else prev >>= decodeDecision inputs . snd
         decide = if GS.similarFragmentWorthWritingWith (minimumCount limits) md (linked p) p candidates

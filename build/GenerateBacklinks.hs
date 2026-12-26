@@ -32,7 +32,7 @@ import qualified Control.Monad.Parallel as Par (mapM)
 
 -- import Columns as C (listLength)
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
-import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute)
+import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute, metadataRows)
 import LinkBacklink (Backlinks, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, getBackLink, readBacklinksDB, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
@@ -42,6 +42,7 @@ import qualified Config.Misc as C (backlinkBlackList, cd)
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
 import Boundary (fileT)
 import RepoFile (repoFilePath, sitePathToFile)
+import Metadata.LinkKey (toKey)
 
 -- stdin lists site-root-relative Markdown/HTML source filenames. The default
 -- replaces the listed files; a missing listed file is a deletion. --full takes
@@ -130,7 +131,7 @@ rebuild sources cache old pending interrupted untrusted = do
   -- An existing file with no outgoing links still owns its public route. Only
   -- a missing listed file should lose its entry in the source manifest.
   let files = M.union (M.fromList $ catMaybes changes) (M.withoutKeys previous $ S.fromList fs)
-      annotations = concat [parseAnnotationForLinks url item | (url,item) <- M.toList md]
+      annotations = concat [parseAnnotationForLinks url item | (url,item) <- metadataRows md]
       exact = full || isJust cache || M.null old
       touched = S.fromList [url | file <- fs, url <- [sourcePath (T.pack file), fileSourcePath file]] -- OK: a file name → its URL
       -- The old reverse DB doesn't identify whether a local page/HTML edge was
@@ -236,7 +237,7 @@ generateCaller md _ (caller, callers) =
      callerDatesTitles = map (\url -> let u = if isCallerPage url then T.takeWhile (/='#') url else url
                                           filepathTitle = if T.head u == '/' then "<code>" `T.append` T.tail u `T.append`  "</code>" else u
                                       in
-                               case M.lookup u md of
+                               case M.lookup (toKey u) md of
                                 Nothing                -> ("",filepathTitle,url)
                                 Just ("",_,"",_,_,_,_) -> ("",filepathTitle,url)
                                 Just ("",_,_,_,_,_,_)  -> ("",filepathTitle,url)
@@ -289,7 +290,7 @@ generateCallerSublist md selfIdent backlinkContextP titles =
 -- TODO (2024-06-01): This is very clumsy. There ought to be a better way to check for authorship than compiling & extracting URLs. But I'm not confident in matching on title either... We only have the caller URL here, not the original anchor text. Do we want to allow the author DB to be *bi-directional*? That would mean we couldn't procedurally-generate author URLs.
 filterIfAuthored :: Metadata -> T.Text -> [(T.Text,T.Text,T.Text)] -> [(T.Text,T.Text,T.Text)]
 filterIfAuthored md caller = filter (\(_,_,url) -> f url)
-   where f u = case M.lookup (if isCallerPage u then T.takeWhile (/='#') u else u) md of
+   where f u = case M.lookup (toKey (if isCallerPage u then T.takeWhile (/='#') u else u)) md of
                  Nothing -> False
                  Just (_,authors,_,_,_,_,_) -> caller `elem` map (\(a,_,_) -> a) (concatMap Query.extractURL $ Metadata.Author.authorsLinkify authors)
 

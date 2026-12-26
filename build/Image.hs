@@ -34,6 +34,7 @@ import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtension
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
 import Boundary (fileT, percentDecode, readMaybeT)
 import RepoFile (RepoFile, existingFile, repoFilePath, siteImageFile, sitePathToFile)
+import Metadata.LinkKey (toKey)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -96,7 +97,7 @@ invertGlobalOverride :: Metadata -> T.Text -> Maybe Bool
 invertGlobalOverride md path = lookupKeys $ imageInversionPaths path
   where
     lookupKeys [] = Nothing
-    lookupKeys (key:keys) = case M.lookup key md of
+    lookupKeys (key:keys) = case M.lookup (toKey key) md of
       Nothing -> lookupKeys keys
       Just item -> case checkedMetadataFields item of
         Left message -> error $ "Image.invertGlobalOverride: " ++ show key ++ ": " ++ show message

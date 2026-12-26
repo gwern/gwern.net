@@ -138,7 +138,7 @@ calculateArchiveSizePercentiles am = do
     -- when several URLs refer to the same bytes on disk.
     let measured = [(url, n) | (url, Measured n) <- zip keys sizes, n > 0]
         ranks = calculateSizeToPercentileMap (map snd measured)
-    return $ M.fromList [(keyText url, (n, ranks M.! n)) | (url, n) <- measured]
+    return $ M.fromList [(url, (n, ranks M.! n)) | (url, n) <- measured]
 
 data ArchiveSize = Unarchived | MissingArchive | Measured Natural deriving (Eq, Show)
 

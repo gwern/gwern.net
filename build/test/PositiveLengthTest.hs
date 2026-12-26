@@ -18,6 +18,7 @@ import LinkArchive (archiveSelections)
 import Metadata.LinkKey (toKey)
 import Metadata.Author (authorsToBrowse)
 import Utils (truncateString)
+import LinkMetadataTypes (metadataMap)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)
@@ -37,7 +38,7 @@ main = do
   check "all cheap items plus the oldest due items, including overlap" $
     archiveSelections (positive 2) [extra, second, cheap] == ([extra, cheap], [cheap, second])
   let entry names = ("", names, "", "", [], [], "")
-      md = M.fromList [("/a", entry "Fixture A, Fixture B"), ("/b", entry "Fixture A"), ("/c", entry "Fixture C")]
+      md = metadataMap [("/a", entry "Fixture A, Fixture B"), ("/b", entry "Fixture A"), ("/c", entry "Fixture C")]
       links = M.singleton "/c" [("/c", ["/x", "/y"])]
   check "empty author pool" (null $ authorsToBrowse one M.empty M.empty)
   check "weighted authors" (authorsToBrowse one md links == ["Fixture C"])
