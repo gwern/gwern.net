@@ -1148,6 +1148,11 @@ cleanClasses () {
              xargs --delimiter='\n' --max-procs=8 --max-args=500 python3 ./static/build/nested-class-checker.py; }
     wrap λ "Element nested inside another of the same class (eg. 'div.editorial div.editorial') in compiled HTML: remove one."
 
+    λ(){ (find ./ -type f -name "*.md" | gfv -e '_site' -e './static/' -e './private/' -e './design-graveyard' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'
+          find ./metadata/annotation/ -maxdepth 1 -name "*.html" -type f) | \
+             xargs --delimiter='\n' --max-procs=8 --max-args=500 python3 ./static/build/interview-checker.py; }
+    wrap λ "Malformed 'div.interview' in compiled HTML: it must be lists, where each item starts with a bold speaker name & colon."
+
     # `--quote`: else `parallel` has a shell re-parse the patterns, & '<div' is a redirection. No `--color`: its codes would split the text to be excluded.
     λ(){ find ./ -type f -name "*.md" | gfv -e '_site' -e './static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --quote --jobs "$N" --max-args=500 ge --with-filename -e 'href="/[a-z0-9-]#fn[0-9]+"' -e '"></a>' -e '</p>[^ <"]' -e '[0-9][0-9]−[0-9][0-9]' -e '[^0-9>)]⁄.' -e '.⁄[^0-9<(]' -e '<div class="collapse"$' | gfv -e 'tabindex="-1"></a>' -e '_site/404:' -e '/design-graveyard:' -e '(1280−115)' -e '(3600−3358)' -e '(82−70)' -e '/400))'; }
     wrap λ "Miscellaneous regexp errors in compiled HTML."
@@ -1288,6 +1293,9 @@ cleanClasses () {
 
     λ(){ python3 ./static/build/nested-class-checker.py ./metadata/*.gtx; }
     wrap λ "GTX: element nested inside another of the same class (eg. 'div.editorial div.editorial'): remove one." &
+
+    λ(){ python3 ./static/build/interview-checker.py ./metadata/*.gtx; }
+    wrap λ "GTX: malformed 'div.interview': it must be lists, where each item starts with a bold speaker name & colon." &
 
     λ(){ grep -A4 --no-filename -E -e '^https://(www\.cell\.com|([a-z]+\.)?royalsocietypublishing\.org)/' -- ./metadata/full.gtx ./metadata/half.gtx | grep -B4 -e "^$(date '+%Y-%m')-[0-9][0-9]\$" | grep -E -e '^https://(www\.cell\.com|([a-z]+\.)?royalsocietypublishing\.org)/'; } # only new annotations, as the remaining old ones have no PMC copy
     wrap λ "New annotations of 'cell.com' or the Royal Society, which block fetches: is there a PubMed Central copy to link instead? (see </style-guide>)" &
