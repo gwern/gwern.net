@@ -82,7 +82,7 @@ addTitlesToFile md filepath = do
                                      else "‘" <> T.replace "\"" "'" (T.replace "’’" "’" t) <> "’, " <> authorCite)
                       ) untitled :: [(T.Text, T.Text)]
 
- let updatedFile = foldr (\(url,titleNew) text -> T.replace (url `T.append` ")") -- TODO: `replaceCheckedT`
+ let updatedFile = foldr (\(url,titleNew) text -> T.replace (url `T.append` ")") -- TODO (<=2024-02-07): `replaceCheckedT`
                                                             (url `T.append` " \"" `T.append` titleNew `T.append` "\")")
                                                             text)
                     fileContents titled
@@ -90,7 +90,7 @@ addTitlesToFile md filepath = do
  writeUpdatedFile "link-titler" filepath updatedFile
  return ()
 
--- TODO: refactor; most of this is redundant
+-- TODO (<=2022-04-03): refactor; most of this is redundant
 addTitlesToHTML :: Metadata -> (Path,MetadataItem) -> IO (Path,MetadataItem)
 addTitlesToHTML md (path,(title,author,date,dc,kvs,tags,abstract))
   = let pandoc = parseMarkdownOrHTML False abstract
