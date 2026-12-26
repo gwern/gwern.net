@@ -808,6 +808,7 @@ cleanClasses () {
     ## Whitelist of HTML classes & data-attributes which are authorized for use. Any new classes/attributes should be added here.
     λ(){
         # parse all HTML files, print out classes to a unique newline-delimited list, and return classes not in the whitelist, for detailed examination as either bugs or new classes to whitelist:
+        # If a new class should never be nested inside itself (true of most), add it to `NOT_NESTED` in `nested-class-checker.py` too.
         declare -a html_classes_whitelist=(
             "see-also-append" "archive-not" "archive-local" "author" "full-authors-list" "aux-links"
             "backlink-not" "backlinks" "backlinks-append" "aux-links-append" "aux-links-transclude-file" "bash"
@@ -1142,6 +1143,11 @@ cleanClasses () {
              xargs --max-procs=8 --max-args=200 python3 ./static/build/compiled-html-checker.py; }
     wrap λ "Miscellaneous fixed-string errors in compiled HTML."
 
+    λ(){ (find ./ -type f -name "*.md" | gfv -e '_site' -e './static/' -e './private/' -e './design-graveyard' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'
+          find ./metadata/annotation/ -maxdepth 1 -name "*.html" -type f) | \
+             xargs --delimiter='\n' --max-procs=8 --max-args=500 python3 ./static/build/nested-class-checker.py; }
+    wrap λ "Element nested inside another of the same class (eg. 'div.editorial div.editorial') in compiled HTML: remove one."
+
     # `--quote`: else `parallel` has a shell re-parse the patterns, & '<div' is a redirection. No `--color`: its codes would split the text to be excluded.
     λ(){ find ./ -type f -name "*.md" | gfv -e '_site' -e './static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'  | parallel --quote --jobs "$N" --max-args=500 ge --with-filename -e 'href="/[a-z0-9-]#fn[0-9]+"' -e '"></a>' -e '</p>[^ <"]' -e '[0-9][0-9]−[0-9][0-9]' -e '[^0-9>)]⁄.' -e '.⁄[^0-9<(]' -e '<div class="collapse"$' | gfv -e 'tabindex="-1"></a>' -e '_site/404:' -e '/design-graveyard:' -e '(1280−115)' -e '(3600−3358)' -e '(82−70)' -e '/400))'; }
     wrap λ "Miscellaneous regexp errors in compiled HTML."
@@ -1279,6 +1285,9 @@ cleanClasses () {
 
     λ(){ python3 ./static/build/gtx-tag-checker.py ./metadata/*.gtx; }
     wrap λ "Malformed HTML in GTX metadata databases: unknown, unclosed, or misnested elements." &
+
+    λ(){ python3 ./static/build/nested-class-checker.py ./metadata/*.gtx; }
+    wrap λ "GTX: element nested inside another of the same class (eg. 'div.editorial div.editorial'): remove one." &
 
     λ(){ grep -A4 --no-filename -E -e '^https://(www\.cell\.com|([a-z]+\.)?royalsocietypublishing\.org)/' -- ./metadata/full.gtx ./metadata/half.gtx | grep -B4 -e "^$(date '+%Y-%m')-[0-9][0-9]\$" | grep -E -e '^https://(www\.cell\.com|([a-z]+\.)?royalsocietypublishing\.org)/'; } # only new annotations, as the remaining old ones have no PMC copy
     wrap λ "New annotations of 'cell.com' or the Royal Society, which block fetches: is there a PubMed Central copy to link instead? (see </style-guide>)" &
