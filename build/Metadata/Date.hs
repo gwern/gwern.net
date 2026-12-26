@@ -70,7 +70,7 @@ tweetDate url = case TR.decimal $ T.drop (T.length "/status/") $ snd $ T.breakOn
     in tshow $ utctDay $ addUTCTime (if summer then -4*3600 else -5*3600) utc
   _ -> ""
 
--- TODO: in a few months, after more counter-examples have been added, run this on all outstanding date-less metadata items. But first check it against all known dates.
+-- TODO (<=2024-09-06): in a few months, after more counter-examples have been added, run this on all outstanding date-less metadata items. But first check it against all known dates.
 -- LinkMetadata.walkAndUpdateLinkMetadata True (\x@(a,(_,_,d,_,_,_,_)) -> if d == "" && (not (null (intersect "0123456789" a))) then let date = System.IO.Unsafe.unsafePerformIO (guessDateFromString a) in if null date then return x else putStrLn (a ++ " : " ++ System.IO.Unsafe.unsafePerformIO (guessDateFromString a)) >> return x else return x)
 -- `guessDateFromString` is called by `Annotation.linkDispatcher` & `GTX.fixDate` for slow reads.
 guessDateFromString :: T.Text -> IO T.Text
@@ -86,9 +86,9 @@ guessDateFromString u  =
 -- annotate 'YYYY--YYYY'/'YYYY-MM-DD--YYYY-MM-DD' date ranges with their range & duration since then; they are detected automatically, or can be constructed/manually written as span wrappers with the `date-range` class: eg. `<span class="date-range">1939–1945</span>` or
 -- `<span class="date-range" title="The date range 2020-09-27–2023-05-17 lasted 3 years (963 days), ending 2 years ago.">2020-09-27<span class="subsup"><sub>2y</sub><sup>–</sup></span>2023-05-17</span>`
 -- See </lorem-inline#date-subscripts>, </subscript#date-ranges>.
--- TODO: handle YYYY-MM and YYYY-MM-DD dates like "Heisenberg was able to find his error by 1945-08-14"
+-- TODO (<=2025-09-25): handle YYYY-MM and YYYY-MM-DD dates like "Heisenberg was able to find his error by 1945-08-14"
 -- NOTE: in general, we do not attempt to annotate dates in `<time>` microdata because there are no current use-cases (<https://nolanlawson.com/2025/12/14/the-time-element-should-actually-do-something/>) and it would clutter the HTML markup quite a bit & risk side-effects.
--- TODO: handle archaeological/geological/anthropologically-sized dates using 'kya'/'mya'/'gya'?
+-- TODO (<=2024-09-16): handle archaeological/geological/anthropologically-sized dates using 'kya'/'mya'/'gya'?
 dateRangeDuration :: Int -> Inline -> Inline
 dateRangeDuration todayYear x@(Str s)                                 = dateRangeDurationRaw todayYear x s
 dateRangeDuration todayYear x@(Span ("", ["date-range"], []) [Str s]) = dateRangeDurationRaw todayYear x s

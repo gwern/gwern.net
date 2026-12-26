@@ -634,7 +634,7 @@ If unsure, return "".
 Do not add commentary.
 """
 
-# TODO: No self-test runner, which could automate self-testing in the future, perhaps as part of sync.sh, like 'everyNDays 90 && date-guesser.py --test'?. The EXAMPLES list is tailor-made for this — a --test mode that iterates EXAMPLES, runs main-logic on each input, and asserts output matches would catch regressions every time you touch the regexes or prompt. Given the density of corner cases (leap years, pivot-year logic, archive wrappers, URL path dialects), this is the single most valuable addition. Maybe 30 lines.
+# TODO (2026-04-20): No self-test runner, which could automate self-testing in the future, perhaps as part of sync.sh, like 'everyNDays 90 && date-guesser.py --test'?. The EXAMPLES list is tailor-made for this — a --test mode that iterates EXAMPLES, runs main-logic on each input, and asserts output matches would catch regressions every time you touch the regexes or prompt. Given the density of corner cases (leap years, pivot-year logic, archive wrappers, URL path dialects), this is the single most valuable addition. Maybe 30 lines.
 EXAMPLES: list[ExampleRow] = [
     ("Published: 02-29-2024 | https://example.com/leap-year-article", "2024-02-29"),
     ("Published: 02-29-2023 | https://example.com/another-leap-year-article", EMPTY),

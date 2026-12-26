@@ -408,7 +408,7 @@ parseArchiveMetadataText = parseAll (list (pair string item))
                                                    rest <- symbol ')' t''
                                                    Just (Right (Just (T.unpack path)), rest) -- OK: `ArchiveMetadataItem` holds a `FilePath`
 -- slow path with error-checking:
--- TODO: refactor into a pure check, which just checks URL/URI, and an IO check, which checks file existences.
+-- TODO (2024-02-07): refactor into a pure check, which just checks URL/URI, and an IO check, which checks file existences.
 readArchiveMetadataAndCheck :: IO ArchiveMetadata
 readArchiveMetadataAndCheck = readArchiveMetadata >>= checkArchiveMetadata
 

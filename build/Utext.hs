@@ -34,7 +34,7 @@
 -- * Pure mode leaves Math as raw LaTeX with a trace warning; IO mode shells out
 --   to @latex2unicode.py@ first.
 -- * Footnotes are dropped.
--- * Tables are dropped (TODO: flatten simple tables to plain text).
+-- * Tables are dropped (TODO (<=2026-04-08): flatten simple tables to plain text).
 -- * Definition lists are flattened to @term: definition@ lines.
 -- * Ordered-list start numbers / numbering styles are ignored.
 -- * Arbitrary CSS in @Span@/@style=@ is ignored.
@@ -336,7 +336,7 @@ renderBlock s (Div _ blocks)         = [renderBlocks s blocks]
 -- RawBlock "html": attempt to re-parse and render (handles stray HTML from
 -- metadata or latex2unicode.py output).
 --
--- TODO: standalone wrapper tags like "<del>x</del>" still tend to arrive as
+-- TODO (2026-04-07): standalone wrapper tags like "<del>x</del>" still tend to arrive as
 -- RawBlock wrappers; fixing that cleanly needs a block-level analogue of
 -- 'reassembleHtmlInlines'.
 renderBlock s (RawBlock (Format "html") html) =

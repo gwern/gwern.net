@@ -73,7 +73,7 @@ abbreviateTagTestCases = [("cs/c", "C (language)"), ("cs/r", "R (language)"), ("
                          ]
 
 -- intended for use with full literal fixed-string matches, not regexps/infix/suffix/prefix matches.
--- TODO: refactor into semantic categories: `synonym`, `morphology`, and `typo`
+-- TODO (<=2026-04-18): refactor into semantic categories: `synonym`, `morphology`, and `typo`
 -- Testing: unique keys; keys are all-lowercase (on-disk directories are always lowercase)
 tagsLong2Short, tagsShort2Long, tagsShort2LongRewrites :: [(T.Text,T.Text)]
 tagsShort2LongRewrites =
@@ -243,7 +243,7 @@ shortTagBlacklist = setLike ["a", "al", "an", "analysis", "and", "are", "as", "a
                       "fine", "free", "g", "git", "if", "in", "is", "it", "of", "on", "option", "rm", "sed", "strong", "t",
                       "the", "to", "tr", "up", "we", "ls", "<ul>", "<ol>", "<p>", "<blockquote>"]
 
--- TODO: improve testing by adding tests for:
+-- TODO (<=2026-04-18): improve testing by adding tests for:
 -- - every `tagsLong2Short` key either exists in `listTagsAll` or is in `tagDisplayFossilWhitelist`;
 -- - no display-table key has leading/trailing whitespace;
 -- - every alias target resolves to a canonical tag;

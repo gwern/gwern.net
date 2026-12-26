@@ -38,7 +38,7 @@ biorxiv md p =
              if T.null abstrct then printRed ("BioRxiv: no abstract: " <> p) >> return (Left Temporary)
                else return $ Right (p, (cleanTitleHTML title, cleanAuthors authors, Calendar.renderDate posted, "", [("doi",doi)], [], abstrct))
 
--- "https://www.biorxiv.org/content/10.64898/2026.11.30.770408v1.full" → "10.64898/2026.11.30.770408": the DOI has no version.
+-- "https://www.biorxiv.org/content/10.64898/2026.11.30.770408.full" → "10.64898/2026.11.30.770408": the DOI has no version.
 data PreprintTarget = Preprint T.Text | Asset | Unsupported deriving (Eq,Show)
 
 preprintTarget :: Path -> PreprintTarget

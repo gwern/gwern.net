@@ -113,7 +113,7 @@ generateIDWithOrigin md url author date
     = (trim $ replaceMany [(".", "-"), ("/", "-"), ("#", "--"), ("'", ""), ("https://", "")] $ T.map toLower $ "gwern-" <> T.tail url', NonFallbackID)
     -- skip the ubiquitous WP links: I don't repeat WP refs, and the identical author/dates impedes easy cites/links anyway (forcing use of hashes).
     -- | "https://en.wikipedia.org/wiki/" `isPrefixOf` url = ""
-    | "#" `T.isPrefixOf` url = ("", NonFallbackID) -- HACK/TODO: skip self-links: often there's a bunch of them because we may repeatedly refer to a particular section on a page (is this safe? do we actually need self-links to have unique IDs per use?)
+    | "#" `T.isPrefixOf` url = ("", NonFallbackID) -- HACK (2024-11-04)/TODO: skip self-links: often there's a bunch of them because we may repeatedly refer to a particular section on a page (is this safe? do we actually need self-links to have unique IDs per use?)
     -- _shikata ga nai_, not enough metadata; we use the hash ID fallback:
     | author == "" || date == "" = (url2ID url, FallbackID)
     -- 'Foo 2020' → '#foo-2020'; 'Foo & Bar 2020' → '#foo-bar-2020'; 'foo et al 2020' → 'foo-et-al-2020'

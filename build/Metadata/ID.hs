@@ -13,7 +13,7 @@ import Metadata.Calendar (isDate)
 --    with a hyphen and is not a date. A double hyphen encodes a page section (@gwern-foo--bar@).
 --
 -- No other character is allowed, in particular no Unicode letter: IDs are written by hand as @#fragment@s, and a letter
--- which cannot be typed (or told apart: precomposed vs. combining \'é\') is a silently broken anchor; it is also
+-- which cannot be typed (or told apart: precomposed versus combining \'é\') is a silently broken anchor; it is also
 -- percent-escaped whenever the URL is copied, & backslash-escaped in the GTX. Surnames are transliterated instead by
 -- `asciiID` (\'Latané 1957\' → @latane-1957@); a name it cannot transliterate (eg. CJK) must be given a romanized `id`
 -- by hand in the annotation (\'鴨嘴 2019\' → @kamohashi-2019-…@): see <https://gwern.net/style-guide#link-ids>.

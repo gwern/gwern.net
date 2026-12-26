@@ -18,7 +18,7 @@
 # ghostscript, pngquant, jbig2), docker (with a SingleFile image tagged `singlefile`: see `linkArchive.py`)…
 # optional: aspell (pre-commit spellcheck), evince (PDF viewing), par2 (`deconstruct_singlefile.php --add-fec-data`)
 
-# TODO (proposal): move the lint checks out of this file into Python (`build/lint_site.py`).
+# TODO (2026-12-21) (proposal): move the lint checks out of this file into Python (`build/lint_site.py`).
 # Why: ~175 checks below are `λ(){ PIPELINE; }; wrap λ "MESSAGE" [&]`, where any output is a finding & none is a pass. So a
 # check whose tool crashed, whose pattern is malformed, or whose file list came up empty looks exactly like one which
 # passed; no check can be run alone, & none has ever been shown to fire on a known-bad input.
@@ -518,7 +518,7 @@ else
     ELAPSED_MIN=300 el python3 ./static/build/doc-preview.py --embed-images "doc" "docx"
     # Spreadsheets, without (LibreOffice fails on 'HTML:EmbedImages' for spreadsheets, while exiting with success):
     ELAPSED_MIN=300 el python3 ./static/build/doc-preview.py "csv" "ods" "xls" "xlsx" &
-    # NOTE: special-case: *very* complex multi-sheet spreadsheet with many images; HACK: LibreOffice also appears to ignore the embed option anyway, so we copy the images manually
+    # NOTE: special-case: *very* complex multi-sheet spreadsheet with many images; HACK (<=2024-03-05): LibreOffice also appears to ignore the embed option anyway, so we copy the images manually
     # python3 ./static/build/doc-preview.py "./doc/cs/hardware/2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix.xlsx"
 
     wait
@@ -627,7 +627,7 @@ else
     # 3. add hair space ( U+200A   HAIR SPACE (HTML &#8202; • &hairsp;)) in slash-separated links or quotes, to avoid overlap of '/' with curly-quote
                                # -e 's/\([a-zA-Z‘’-]\)[   ]et[   ]al[   ]\([1-2][0-9][0-9a-z]\+\)/\1 <span class="etal"><span class="etalMarker">et al<\/span> <span class="etalYear">\2<\/span><\/span>/g' \
                            # -e 's/\([A-Z][a-zA-Z]\+\)[   ]\&[   ]\([A-Z][a-zA-Z]\+\)[   ]\([1-2][0-9][0-9a-z]\+\)/\1 \& \2 <span class="etalYear">\3<\/span>/g' \
-    # bold "Adding non-breaking spaces…" ## TODO: rewrite <https://github.com/gwern/gwern.net/issues/55>
+    # bold "Adding non-breaking spaces…" ## TODO (2026-06-19): rewrite <https://github.com/gwern/gwern.net/issues/55>
     # nonbreakSpace () { sed -i -e 's/\([a-zA-Z]\) et al \([1-2]\)/\1 et al \2/g' \
     #                           -e 's/\([A-Z][a-zA-Z]\+\) \([1-2]\)/\1 \2/g' \
     #                           `# "Foo & Quux 2020" Markdown → "Foo &amp; Quux 2020" HTML` \
@@ -721,7 +721,7 @@ cleanClasses () {
             $hits
     }; export -f cleanClasses
     echo "$PAGES" | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 cleanClasses || true
-    # TODO: rewriting in place doesn't work because of the symbolic links. need to copy ./metadata/ instead of symlinking?
+    # TODO (<=2024-01-26): rewriting in place doesn't work because of the symbolic links. need to copy ./metadata/ instead of symlinking?
     find ./_site/metadata/ -type f -name "*.html" | el parallel --jobs "$N" --max-args=500 cleanClasses || true
 
     # HACK: clean up classes mangled by title-casing in the sources. (The cause was `Typography.titlecase'` capitalizing inside HTML tags; it now preserves tags, so this should only matter for old text.)
@@ -887,7 +887,7 @@ cleanClasses () {
 
         # Check for collisions: detect if any class/data-attribute appears multiple times in extracted HTML
         # eg. like '.link-live turning into 'data-link-live' (for class → data) or 'data-filesize-bytes' turning into '.data-filesize-bytes', (data → class).
-        # TODO: this is wrong and incomplete
+        # TODO (<=2025-11-29): this is wrong and incomplete
         # collision_check=$(echo "$PAGES_ALL" | xargs --max-procs=0 --max-args=500 ./static/build/htmlAttributesExtract.py | \
         #                       while IFS= read -r line; do
         #                           # Split each line into individual classes/attributes
@@ -1963,7 +1963,7 @@ cleanClasses () {
     wrap λ "Optimized WWW archive GIFs."
 
     ## Find JPGs/PNGs which are too wide (1600px is an entire screen width on even wide monitors, which is too large for a figure/illustration):
-    ## TODO: images currently sit uneasily between 'archival' full-resolution originals (suitable for research/design/close examination) and 'optimized' web images for pleasant fast efficient browsing.
+    ## TODO (<=2024-05-08): images currently sit uneasily between 'archival' full-resolution originals (suitable for research/design/close examination) and 'optimized' web images for pleasant fast efficient browsing.
     ## We should probably return to a regular image thumbnail system, so we never downscale the originals, and serve appropriate thumbnails instead.
     # λ() { for IMAGE in $(find ./doc/ -type f -mtime -31 -name "*.jpg" -or -name "*.png" | gfv -e 'doc/www/' -e '2020-07-19-oceaninthemiddleofanisland-gpt3-chinesepoetrytranslation.png' -e '2020-05-22-caji9-deviantart-stylegan-ahegao.jpg' -e '2021-anonymous-meme-virginvschad-journalpapervsblogpost.jpg' -e 'tadne-l4rz-kmeans-k256-n120k-centroidsamples.jpg' -e '2009-august-newtype-rebuildinterview-maayasakamoto-pg090091.jpg' -e 'doc/fiction/science-fiction/batman/' -e 'dall-e' -e 'midjourney' -e 'stablediffusion' -e '2022-09-27-gwern-gwernnet-indentjustification2x2abtest.png' -e 'reinforcement-learning/2022-bakhtin' -e 'technology/2021-roberts-figure2' -e '2022-10-02-mollywhite-annotate-latecomersdesktopscreenshot.png' -e '/doc/anime/eva/' -e 'doc/www/misc/' -e '2021-power-poster.png' -e '2002-change-table2-preandposttestscoresultsfrommindmappingshowminimaleffect.png' -e 'genetics/selection/www.mountimprobable.com/assets/images/card.png' -e 'reinforcement-learning/imperfect-information/diplomacy/2022-bakhtin-figure6-successfulcicerohumandialogueexamplesfromtestgames.jpg' -e 'reinforcement-learning/imperfect-information/diplomacy/2022-bakhtin-figure3-differentcicerointentsleadtodifferentdialogues.jpg' -e 'reinforcement-learning/imperfect-information/diplomacy/2022-bakhtin-figure5-theeffectofdialogueoncicerosplanningandintents3possiblescenariosinanegotiationwithengland.jpg' -e 'reinforcement-learning/imperfect-information/diplomacy/2022-bakhtin-figure2-trainingandinferenceofcicerointentcontrolleddialogue.jpg' -e 'reinforcement-learning/imperfect-information/diplomacy/2022-bakhtin-figure1-architectureofcicerodiplomacyagent.jpg' -e '2021-roberts-figure2-manufacturingofhumanbloodbricks.jpg' -e 'gwern-gwernnet' -e '2023-11-03-gwern-googleimages-catwindowbox-imagequilt.jpg' -e '1999-marklombardi-olivernorthlakeresourcespanamairancontra198486-v4-detail.jpg' -e '2022-09-24-aella-fetishtaboonessvspopularity-chart-large.jpg' -e '2024-perkovic-figure1-kidneydiseasesurvivalcurvesonsemaglutidevsplacebo.jpg' -e '1992-02-18-neilgaiman-sandman-issue36-agameofyoupart5-overtheseatothesky-theendoftheland.jpg' -e 'elementsglass-amberantelope-triptych' ); do
     #           SIZE_W=$(identify -ping -format "%w" "$IMAGE")

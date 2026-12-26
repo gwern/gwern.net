@@ -296,14 +296,14 @@ While the logic is a little opaque to readers, I think this handles Arxiv much m
 -- 3. after that, we may want to skip various filetypes and domains
 whiteList :: T.Text -> Bool
 whiteList url
-  | anyInfixT url ["citeseerx.ist.psu.edu"] = False -- TODO: after fixing all existing CiteSeerx links, set this rule to False
+  | anyInfixT url ["citeseerx.ist.psu.edu"] = False -- TODO (2023-04-16): after fixing all existing CiteSeerx links, set this rule to False
   | anyPrefixT url ["/", "./", "../", "#", "!", "$", "mailto", "irc"] = True
   | onDomain "gwern.net" url = True
   | anySuffixT url [".pdf", "/pdf", ".pdf#"] = False
   | otherwise = whiteListMatches url
 
--- TODO: refactor into URLs vs regexps vs domains (so they can be validated & tested)
--- TODO: begin removing 'stable' because now we reuse local-archives for file-transcludes and so there's a reason to make local-archives beyond avoiding linkrot
+-- TODO (2024-02-07): refactor into URLs vs regexps vs domains (so they can be validated & tested)
+-- TODO (2024-02-29): begin removing 'stable' because now we reuse local-archives for file-transcludes and so there's a reason to make local-archives beyond avoiding linkrot
 -- `whiteList` runs on every archived URL several times per build (>100k calls), over ~800 substrings: index them once.
 whiteListMatches :: T.Text -> Bool
 whiteListMatches = anyInfixOfList whiteListMatchesFixed
@@ -312,7 +312,7 @@ whiteListMatchesFixed :: [T.Text]
 whiteListMatchesFixed = [
       "archive.org/details/", "archive.org/download/", "scholar.archive.org"
       , "example.com"
-      , ".txt" -- TODO: generalize the PDF download to handle all non-HTML filetypes
+      , ".txt" -- TODO (2020-10-31): generalize the PDF download to handle all non-HTML filetypes
       , ".xlsx"
       , ".xz"
       , ".csv"
@@ -1155,7 +1155,7 @@ whiteListMatchesFixed = [
       , "https://bible.lorte.software/" -- interactive (service)
       , "https://donate.stripe.com/" -- interactive (service)
       ]
-      -- TODO: add either regexp or full-string match versions so we can archive pages *inside* the subreddit but not the raw subreddit homepage itself
+      -- TODO (2024-02-15): add either regexp or full-string match versions so we can archive pages *inside* the subreddit but not the raw subreddit homepage itself
       -- , "https://www.reddit.com/r/politics/" -- homepage
       -- , "https://www.reddit.com/r/keto/" -- homepage
       -- , "https://www.reddit.com/r/AnimeResearch/" -- homepage

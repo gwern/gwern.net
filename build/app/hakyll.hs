@@ -124,7 +124,7 @@ main =
                when (null args') $ version "static" $ mapM_ (`match` static) ["metadata/**"] -- we want to overwrite annotations in-place with various post-processing things
 
                -- handle the simple static non-.md files; we define this after the pages because the pages' compilation has side-effects which may create new static files (archives & downsized images)
-               let staticSymlink = route idRoute >> compile symlinkFileCompiler -- WARNING: custom optimization requiring forked Hakyll installation; see https://github.com/jaspervdj/hakyll/issues/786
+               let staticSymlink = route idRoute >> compile symlinkFileCompiler -- custom optimization, defined below; not in upstream Hakyll (as of 2026-12-22, 4.16.2.0): https://github.com/jaspervdj/hakyll/issues/786
                -- NOTE: 1 `match` of the union of the patterns, not 1 `match` per pattern. See 'Hakyll glob-matching cost' below:
                -- the union stops at the first pattern which matches a file, so patterns matching the most files should come first.
                when (null args') $ version "static" $ (`match` staticSymlink) $ foldr1 (.||.) [

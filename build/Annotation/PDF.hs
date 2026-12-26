@@ -57,7 +57,7 @@ pdfProbe md p = do
               let eauthor' = filterMeta $ outputText mbAuthor
               let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator || isPDFSoftware ecreator then eauthor' else ecreator
               let author' = if isPDFSoftwareAuthor author then "" else author -- (the 'Author' field can be software too: "Xerox WorkCentre 5645")
-              let ts = [] -- TODO: replace with ML call to infer tags
+              let ts = [] -- TODO (<=2023-02-12): replace with ML call to infer tags
               printGreen $ "PDF: " <> p <> " DOI: " <> edoi'
               at <- fmap (fromMaybe "") $ doi2Abstract md edoi'
               let date = outputText mbDate

@@ -218,7 +218,7 @@ preserveHTMLMetadata render html
   | balancedHTMLFragment html = render html
   | otherwise = innerText $ parseTags $ T.replace "<" "&lt;" html
 
--- HACK: this is a workaround for an edge-case: Pandoc reads complex tables as 'grid tables', which then, when written using the default writer options, will break elements arbitrarily at newlines (breaking links in particular). We set the column width *so* wide that it should never need to break, and also enable 'reference links' to shield links by sticking their definition 'outside' the table. See <https://github.com/jgm/pandoc/issues/7641>.
+-- HACK (2021-10-28): this is a workaround for an edge-case: Pandoc reads complex tables as 'grid tables', which then, when written using the default writer options, will break elements arbitrarily at newlines (breaking links in particular). We set the column width *so* wide that it should never need to break, and also enable 'reference links' to shield links by sticking their definition 'outside' the table. See <https://github.com/jgm/pandoc/issues/7641>.
 -- This also gives us somewhat cleaner HTML by making Pandoc not insert '\n'.
 safeHtmlWriterOptions :: Text.Pandoc.WriterOptions
 safeHtmlWriterOptions = def{writerColumns = 9999, writerExtensions = enableExtension Ext_shortcut_reference_links pandocExtensions}

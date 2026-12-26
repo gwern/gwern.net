@@ -219,7 +219,7 @@ writeOutCallers md target callerPairs
                                                               Left e -> error $ show target ++ show callerPairs ++ show e ++ show callerPairs
                                                               Right output -> output `T.append` "\n"
 
-                                       let backLinksHtmlFragment = html -- if C.listLength content > 60 || length callers' < 4 then html else "<div class=\"columns\">\n" `T.append` html `T.append` "\n</div>" -- FIXME: temporarily removed while the context transclusion is worked out
+                                       let backLinksHtmlFragment = html -- if C.listLength content > 60 || length callers' < 4 then html else "<div class=\"columns\">\n" `T.append` html `T.append` "\n</div>" -- FIXME (2022-11-27): temporarily removed while the context transclusion is worked out
 
                                        writeUpdatedFile "backlink" f backLinksHtmlFragment
 
@@ -266,7 +266,7 @@ generateCallerSublist md selfIdent backlinkContextP titles =
                                (if isCallerPage u then truncateAnchors u else u, "")] ++
                                -- for top-level pages, we need a second link, like 'Foo (context)', because 'Foo' will popup the scraped abstract/annotation, but it will not pop up the reverse citation context displayed right below; this leads to a UI trap: the reader might be interested in navigating to the context, but they can't! The transclusion has replaced itself, so it doesn't provide any way to navigate to the actual page, and the provided annotation link doesn't know anything about the reverse citation because it is about the entire page. So we provide a backup non-transcluding link to the actual context.
                                -- (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++
-                               (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++ -- TODO: do we actually need .link-annotated-not on either of these links?
+                               (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++ -- TODO (2024-04-17): do we actually need .link-annotated-not on either of these links?
                                (if not backlinkContextP then [] else [Str ":"])) :
                         (if not backlinkContextP then [] else
                          -- use transclusion to default to display inline the context of the reverse citation, akin to how it would display if the reader popped the link up as a live cross-page transclusion, but without needing to hover over each one.
@@ -285,7 +285,7 @@ generateCallerSublist md selfIdent backlinkContextP titles =
           ) callers'
        in content
 
--- TODO: This is very clumsy. There ought to be a better way to check for authorship than compiling & extracting URLs. But I'm not confident in matching on title either... We only have the caller URL here, not the original anchor text. Do we want to allow the author DB to be *bi-directional*? That would mean we couldn't procedurally-generate author URLs.
+-- TODO (2024-06-01): This is very clumsy. There ought to be a better way to check for authorship than compiling & extracting URLs. But I'm not confident in matching on title either... We only have the caller URL here, not the original anchor text. Do we want to allow the author DB to be *bi-directional*? That would mean we couldn't procedurally-generate author URLs.
 filterIfAuthored :: Metadata -> T.Text -> [(T.Text,T.Text,T.Text)] -> [(T.Text,T.Text,T.Text)]
 filterIfAuthored md caller = filter (\(_,_,url) -> f url)
    where f u = case M.lookup (if isCallerPage u then T.takeWhile (/='#') u else u) md of

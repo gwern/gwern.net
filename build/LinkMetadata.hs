@@ -82,7 +82,7 @@ import Boundary (escapedNonASCII, fileT, doesFileExistT, sitePathToFile, unEscap
 import Metadata.URLCruft (canonicalURL)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
--- TODO: we don't seem to use the percentile information anymore. Should we remove it (and simplify the code/data considerably, and let us remove the span.filesize wrapper too)?
+-- TODO (2026-05-08): we don't seem to use the percentile information anymore. Should we remove it (and simplify the code/data considerably, and let us remove the span.filesize wrapper too)?
 annotationSizeDB :: Metadata -> ArchiveMetadata -> IO SizeDB
 annotationSizeDB md am = do
   archiveSizes <- calculateArchiveSizePercentiles am
@@ -201,7 +201,7 @@ walkAndUpdateLinkMetadataGTX f file = do
 -- This can be run every few months to update abstracts (they generally don't change much).
 updateGwernEntries :: IO ()
 updateGwernEntries = do -- rescrapeGTX gwernEntries "metadata/me.gtx"
-                        -- rescrapeGTX gwernEntries "metadata/full.gtx" -- TODO: why would we try to rescrape me/full.gtx? is there anything we really want to clobber (even assuming we are excluding /blog/?); temporarily commented out to see if anything breaks
+                        -- rescrapeGTX gwernEntries "metadata/full.gtx" -- TODO (2025-12-29): why would we try to rescrape me/full.gtx? is there anything we really want to clobber (even assuming we are excluding /blog/?); temporarily commented out to see if anything breaks
                         rescrapeGTX gwernEntries "metadata/half.gtx"
                         rescrapeGTX gwernEntries "metadata/auto.gtx"
                         readLinkMetadataAndCheck >> printGreen "Validated all GTX post-update; exiting…"
@@ -315,7 +315,7 @@ checkReferenceIDs = do
       fail (T.unpack (describeReferenceProblems md location problems)) -- OK: IO diagnostic
 
 -- read the annotation database, and do extensive semantic & syntactic checks for errors/duplicates:
--- TODO: split out into 3 functions at different levels of intensity: 1 full, 1 half, 1 auto and the composition; many of these functions would be better off in Metadata.Format or somewhere
+-- TODO (2024-02-09): split out into 3 functions at different levels of intensity: 1 full, 1 half, 1 auto and the composition; many of these functions would be better off in Metadata.Format or somewhere
 -- keys whose annotation filename (the URL-encoded key) would be truncated, with their encoded lengths. ('%' is itself encoded, so non-ASCII URLs hit the limit fast.)
 overlongURLs :: [T.Text] -> [(Int, T.Text)]
 overlongURLs urls = [ (n, u) | u <- urls, let n = T.length (urlEncodeT u), fromIntegral n > C.annotationURLWarningLength, not (anyPrefixT u C.annotationURLLengthWhitelist) ]
@@ -368,7 +368,7 @@ readLinkMetadataAndCheck = do
              -- (the writers & editor canonicalize Wikipedia keys, but a hand edit in a text editor does not:)
              let nonCanonical = [(u, c) | u <- fullPaths ++ halfPaths, let c = canonicalURL u, c /= u]
              unless (null nonCanonical) $ printRed "URLs in me/full/half.gtx with tracking parameters, or Wikipedia URLs not in the canonical (`!W`) spelling; replace with: " >> printGreen (tshow nonCanonical)
-             duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO: fix that.
+             duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO (2025-04-01): fix that.
 
              let urlsCP = map fst (full ++ half)
              let files = map (T.takeWhile (/='#') . T.tail) $ filter (\u -> T.head u == '/') urlsCP
@@ -451,7 +451,7 @@ readLinkMetadataAndCheck = do
              let urlsDuplicateAffiliation = findDuplicatesURLsByAffiliation final
              unless (null urlsDuplicateAffiliation) $ printRed "Duplicated URLs by affiliation:" >> printGreen (tshow urlsDuplicateAffiliation)
 
-             -- TODO: there are way too many duplicate titles to deal with right now:
+             -- TODO (2025-03-05): there are way too many duplicate titles to deal with right now:
              -- let titlesSimilar = sort $ map (\(u,(t,_,_,_,_,_,_)) -> (u, map toLower t)) $ filter (\(u,_) -> '.' `elem` u && not ("wikipedia.org" `isInfixOf` u)) $ M.toList final
              -- let titles = filter (\title -> length title > 10) $ map snd titlesSimilar
              -- unless (length (nubOrd titles) == length titles) $ printRed  "Duplicate titles in GTXs!: " >> printGreen (show (sort (titles \\ nubOrd titles)))
@@ -634,7 +634,7 @@ writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
   let authorHtml   = typesetHtmlField b
   -- obviously no point in trying to reformatting date/DOI, so skip those
   let abstractHtml = typesetHtmlField abst
-  -- TODO: this is fairly redundant with 'pandocTransform' in hakyll.hs; but how to fix without circular dependencies…
+  -- TODO (2021-02-02): this is fairly redundant with 'pandocTransform' in hakyll.hs; but how to fix without circular dependencies…
   let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) aux
   unless (T.null abst) $ void $ createAnnotations md pandoc
   pandoc' <- do let p = walk (hasAnnotation md) $
@@ -778,7 +778,7 @@ hasAnnotationOrIDInlineWithOrigin md inline = case inline of
                Just ("","","","",[],[],"") -> addID metadatadb Nothing x
                Just metadataItem           -> addID metadatadb (Just metadataItem)
                                                (addRecentlyChanged metadataItem $ addHasAnnotation metadataItem x)
--- TODO: figure IDs & image backlinks, as one design: *the <figure> is the anchor of a figure, not its <img>*.
+-- TODO (2026-12-20): figure IDs & image backlinks, as one design: *the <figure> is the anchor of a figure, not its <img>*.
 -- Problem 1 (duplicate IDs): Pandoc turns a standalone captioned image `![caption](/foo.jpg){#foo-2 .bar}` into
 -- `Figure ("foo-2",[],[]) … [Plain [Image ("",["bar"],[]) …]]`: the ID moves to the <figure>, the classes stay on the <img>, and so
 -- `addID` gives the ID-less <img> its usual automatic ID. If the image (or a link to it) is already on the page, that is a duplicate ID
@@ -867,7 +867,7 @@ addCanPrefetch x = return x
 -- addHasAnnotation :: MetadataItem -> Inline -> Inline
 -- addHasAnnotation (title,aut,dt,_,miscMetadata,_,abstrct) x@(Link (a,b,c) e (f,g))
 --   | wasAnnotated x = x'
---   -- WARNING: Twitter is currently handled in Config.LinkArchive, because whether a Twitter/Nitter URL is a valid 'annotation' depends on whether there is a Nitter snapshot hosted locally the JS can query. Many Nitter snapshots, sadly, fail, so it is *not* guaranteed that a Twitter URL will have a usable snapshot. TODO: when Twitter is merged into the backend, parsing the Nitter mirrors to create proper annotations, rather than using JS to parse them at runtime, this should be removed.
+--   -- WARNING: Twitter is currently handled in Config.LinkArchive, because whether a Twitter/Nitter URL is a valid 'annotation' depends on whether there is a Nitter snapshot hosted locally the JS can query. Many Nitter snapshots, sadly, fail, so it is *not* guaranteed that a Twitter URL will have a usable snapshot. TODO (<=2025-12-31): when Twitter is merged into the backend, parsing the Nitter mirrors to create proper annotations, rather than using JS to parse them at runtime, this should be removed.
 --   | length abstrct > CM.minimumAnnotationLength  = addClassPopupNot miscMetadata $ addClass "link-annotated" x' -- full annotation, no problem.
 --    -- may be a partial…?
 --   | not $ unsafePerformIO $ doesFileExist $ fst $ getAnnotationLink $ T.unpack f = x'
@@ -1040,7 +1040,7 @@ generateAnnotationBlock md am sdb (f, ann) aux =
                       maybe "" (append "link-bibliography" lidLinkBibLinkFragmentID "<strong>Bibliography:</strong>") (bibliographyFragment aux)
            doi = kvDOI kvs
            values = if doi=="" then [] else [("doi",processDOI doi)]
-           link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK: force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
+           link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK (2024-04-13): force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
              -- NOTE: 'data-id-ref' is no longer used to provide '/ref/$ID' URLs in popup title-bars due to confusion and bad mobile UX, and currently has no function. I do still want to expose the /ref/ functionality to the reader *somehow*, just don't yet know how...
              Link (lid', [if T.null abst then "link-annotated-partial" else "link-annotated"], ("id-ref",lid):values) [RawInline (Format "html") (escapeBareAmpersands tle')] (f,"")
            -- Wrap inline abstracts without nesting block HTML inside a paragraph.
@@ -1074,7 +1074,7 @@ generateAnnotationTransclusionBlock am (f, x@(tle,_,_,_,_,_,_)) =
                                     fileTransclude = if wasAnnotated link then [] else generateFileTransclusionBlock am f Nothing
                                     linkColon | wasAnnotated link || null fileTransclude = []
                                               | ".pdf" `T.isInfixOf` f && not (wasAnnotated link) = [Span ("",["mobile-not"],[]) [Str " \8202:"]] -- if there is nothing like a bl/sl/abstract and it's a PDF, then the transcluded PDF will be invisible on mobile, and we will see a weird section like 'PDF title:\n[blank space]', because the PDF transclude will be hidden as useless on mobile but the colon will still be implying it's there
-                                              | otherwise = [] -- TODO: might be causing link chomping now? -- [Str " \8202:"] -- HAIR SPACE to avoid link chomping
+                                              | otherwise = [] -- TODO (2025-12-27): might be causing link chomping now? -- [Str " \8202:"] -- HAIR SPACE to avoid link chomping
                                 in Para [Strong (link:linkColon)] : fileTransclude
 
 -- transclude a *file* (or possibly a URL) directly, if possible. For example, an image will be displayed by `generateAnnotationTransclusionBlock` as a normal list item with its name & metadata as text, but then the image itself will be displayed immediately following it. `generateFileTransclusionBlock` handles the logic of transcluding each supported file type, as each file will require a different approach. (Image files are supported directly by Pandoc, but video files require raw HTML to be generated, while CSV files must be rendered to HTML etc.)
@@ -1116,7 +1116,7 @@ generateFileTransclusionBlock am f suppliedTitle = if null generateFileTransclus
       [Para [Link ("",["id-not", "include-content"],dataArguments) [title] (f, "")]] -- NOTE: Twitter/Wikipedia special-case: we link the *original* Twitter URL, to get the JS transform of the local-archive (instead of displaying the local Nitter snapshot in an iframe as a regular web page)
     -- PDFs cannot be viewed on mobile due to poor mobile browser support + a lack of good PDF → HTML converter, so we have to hide that specifically for mobile.
     | isDocumentPreviewable f' || isCodePreviewable f' = [Div ("", "collapse":(if ".pdf" `T.isInfixOf` f' then ["mobile-not"] else []), [])
-                                                      [Para titleCaption, Para [linkIcon $ Link ("", ["id-not", "link-annotated-not", "include-content", "include-lazy"], []) [title] (f', "")]]] -- TODO: do we need .link-annotated-not set on either of these links?
+                                                      [Para titleCaption, Para [linkIcon $ Link ("", ["id-not", "link-annotated-not", "include-content", "include-lazy"], []) [title] (f', "")]]] -- TODO (2024-04-17): do we need .link-annotated-not set on either of these links?
     -- image/video/audio:
     | isMediaViewable f' || C.youtubeWatchPrefix `T.isPrefixOf` f =
       -- multimedia can be annotated; if it is (has a title & author etc.), we don't need to display additional metadata, and we just display it immediately literally:

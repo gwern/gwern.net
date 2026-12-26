@@ -134,7 +134,7 @@ escapeNonASCII = T.pack . escapedNonASCII
 uriHostT :: URI -> Maybe T.Text
 uriHostT = fmap (T.pack . uriRegName) . uriAuthority
 
--- | The scheme & authority of a URI, moved to another host: 'https://en.wikipedia.org:80/wiki/X' → 'https://HOST:80'.
+-- | The scheme & authority of a URI, moved to another host: 'https://en.wikipedia.org/wiki/X' → 'https://HOST:80'.
 uriOriginT :: T.Text -> URI -> T.Text
 uriOriginT host uri = T.pack $ uriToString id uri{ uriAuthority = fmap (\auth -> auth{ uriRegName = T.unpack host }) (uriAuthority uri)
                                                  , uriPath = "", uriQuery = "", uriFragment = "" } ""

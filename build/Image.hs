@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Optimize or stylize images
--- TODO: warn on image filenames with whitespace in them!
+-- TODO (2026-06-05): warn on image filenames with whitespace in them!
 module Image (module Image, module Image.Dimensions) where
 
 import Control.Monad (void, when, unless, guard)

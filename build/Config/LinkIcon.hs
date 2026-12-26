@@ -89,7 +89,7 @@ aU', aU'' :: T.Text -> [T.Text] -> Bool
 aU'  url = any (u'  url)
 aU'' url = any (u'' url)
 
--- TODO: visual review of the link-icons, from screenshots of </lorem-link#link-icons> in Chromium (2026-12-21). Per-icon ideas (eg. white-on-color backgrounds) are in the rules below.
+-- TODO (2026-12-21): visual review of the link-icons, from screenshots of </lorem-link#link-icons> in Chromium (2026-12-21). Per-icon ideas (eg. white-on-color backgrounds) are in the rules below.
 -- Rendering bugs:
 -- - MacTutor: the EN SPACE padding defeats 'quad': it renders as a wide inline 'M   T', not a diagonal. Needs a small SVG.
 -- - 🐾 (Messy Beast), 🏅 (Nobel), 👨🏾 (JayMan) render as full-color emoji (platform-dependent, always colored, ignoring the hover color), when every other icon is monochrome until hover. Replace with SVGs, or 'JM' for JayMan; check 🍬 & 🗨 too.
@@ -158,7 +158,7 @@ linkIconRulesSingle u
  | (u' u "haskell.org" && (extension u /= ".hs")) || u' u "haskellers.com" = ("𝛌", "text", purpleHaskell) -- Haskell: simplify logo; the double-lambda is too busy when used for link icons (𝛌) MATHEMATICAL BOLD SMALL LAMBDA \120524 primary user: hackage.haskell.org; we make an exception for .hs files hosted on Haskell.org, like config files, where the source code-ness is more relevant than the organization/domain; color: faded purple
  | u' u "cerebras" = ("C", "text,sans", "#f05a29") -- Cerebras: <https://www.cerebras.net/>, <#cerebras> affiliation; overrides Arxiv.org; the Cerebras logo is a odd set of 4 semi-concentric circles <https://cerebras.ai/wp-content/uploads/2022/03/cerebras-white-01.png> which is both unfamiliar/odd and looks terrible at link-icon resolution (like some sort of small animal like a chipmunk or gerbil)
  | u'' u "arxiv.org" || u'' u "proceedings.mlr.press" || u'' u "aclanthology.org" = ("𝛘", "text", "#b31b1b") --  ArXiv: Their skull+smiley logo is too bizarre & off-putting to use, in addition to not working as a tiny monochrome image (𝛘) MATHEMATICAL BOLD SMALL CHI (bold makes it show up better when tiny); I lump in 'ACL' & 'PMLR' ("Proceedings of Machine Learning Research", "") because many PMLR were just Arxiv preprints beforehand & it amounts to about the same thing, really. color: red
- | u' u ".bloomberg.com" || u'' u "www.businessweek.com" = ("𝐁", "text", "") -- Bloomberg: no usable logo, just an inset-B (𝐁) MATHEMATICAL BOLD CAPITAL B; TODO: white-on-black text background
+ | u' u ".bloomberg.com" || u'' u "www.businessweek.com" = ("𝐁", "text", "") -- Bloomberg: no usable logo, just an inset-B (𝐁) MATHEMATICAL BOLD CAPITAL B; TODO (2024-11-06): white-on-black text background
  | u' u "theatlantic.com" = ("A", "text,italic", "#e7131a") -- The Atlantic: replicate sloping by italics
  | u'' u "www.dailymail.co.uk" = ("𝔐", "text", "#004db3") -- 𝔐 MATHEMATICAL FRAKTUR CAPITAL M; color: blue
  | aU'' u ["danbooru.donmai.us", "derpibooru.org", "safebooru.org"] = ("❐", "text", "#ba9570") -- ❐ U+2750 UPPER RIGHT DROP-SHADOWED WHITE SQUARE; color: brown
@@ -1412,6 +1412,6 @@ linkIconTestUnitsText = setLike
          , ("https://theonion.com/study-wolf-attacks-still-leading-cause-of-death-in-u-s-1819574862/", "the-onion", "svg", "#006b3a")
          , ("/doc/philosophy/logic/2026-12-04-gemini4neon-booleanreductioninnsteps-leanproof.lean", "code", "svg", "#2D5FCE")
   ]
--- TODO: more complex link-icon testing: suppression of redundant link-icons
+-- TODO (2023-12-03): more complex link-icon testing: suppression of redundant link-icons
 -- linkIcon $ Link nullAttr [Str "WSJ"] ("https://www.wsj.com/articles/world-chess-championship-magnus-carlsen-ian-nepomniachtchi-seconds-11638167905", "", "") →
 -- Link ("",["icon-not"],[]) [Str "WSJ"] ("https://www.wsj.com/articles/world-chess-championship-magnus-carlsen-ian-nepomniachtchi-seconds-11638167905","","")

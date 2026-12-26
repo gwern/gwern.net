@@ -23,7 +23,7 @@ check (Link (ident,classes,pairs) label target)
   where
     sortedClasses = sort classes
     keys = map fst pairs
-    -- Other consumers may select the first matching class (e.g. icon-*),
+    -- Other consumers may select the first matching class (eg. icon-*),
     -- and the HTML writer can map different keys to the same data-* name.
     knownClasses =
       ["directory-indexes-downwards","directory-indexes-sideways","directory-indexes-upwards",

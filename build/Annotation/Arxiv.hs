@@ -139,7 +139,7 @@ arxivEntry raw = do
   checkedEntry titles (mergeFragments authors) dates dois summaries ids
 
 -- The API splits parenthesized nicknames into adjacent space-prefixed
--- fragments, e.g. " Zijian" and " Guo". Preserve the existing repair.
+-- fragments, eg. " Zijian" and " Guo". Preserve the existing repair.
 mergeFragments :: [T.Text] -> [T.Text]
 mergeFragments (a:b:rest) | " " `T.isPrefixOf` a && " " `T.isPrefixOf` b =
   (T.stripStart a <> " " <> T.stripStart b) : mergeFragments rest

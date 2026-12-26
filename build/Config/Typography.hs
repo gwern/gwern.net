@@ -314,6 +314,6 @@ dateRangeDurationTestCases = setLike [
   , (2026, Str "In 1951, [193,707,721 × 761,838,257,287.] See 1979, pg269–270."
     , Span ("",[],[]) [Span ("",[],[]) [Str "In ",Span ("",["date-range"],[]) [Str "1951",Subscript [Span ("",[],[("title","1951 was 75 years ago.")]) [Str "75ya"]]],Str ", [193,707,721 × 761,838,257,287.] See "],Span ("",["date-range"],[]) [Str "1979",Subscript [Span ("",[],[("title","1979 was 47 years ago.")]) [Str "47ya"]]],Str ", pg269–270."]
     )
---  , (2025, Str "when they were captured and learned of the successful bombing of Hiroshima on 1945-08 ", Str "when they were captured and learned of the successful bombing of Hiroshima on 1945-08 ") -- TODO: should be fully date-adjusted
+--  , (2025, Str "when they were captured and learned of the successful bombing of Hiroshima on 1945-08 ", Str "when they were captured and learned of the successful bombing of Hiroshima on 1945-08 ") -- TODO (<=2025-09-25): should be fully date-adjusted
   ]
 

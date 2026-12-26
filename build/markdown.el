@@ -331,7 +331,7 @@ START and END specify the region to operate on."
 ; Easy Unicode insertion mnemonics; uses the unusual X modifier key 'Super'.
 ; This is not bound by default to a key usually, but on my 102-key US layout, I rebind the useless 'Menu' key to it: `$ modmap -e 'keysym Menu = Super_R'`.
 ; Then 's-' in `kbd` notation is 'Super-'. (I avoid use of 'Compose' key because I find the shortcuts highly unintuitive: <https://en.wikipedia.org/wiki/Compose_key#Common_compose_combinations>.)
-; TODO: for some reason this collides with XMonad keybindings on the Win key, despite that being assigned to 'Super'/mod4Mask and so in theory not being an issue with these Super keys?
+; TODO (2024-02-05): for some reason this collides with XMonad keybindings on the Win key, despite that being assigned to 'Super'/mod4Mask and so in theory not being an issue with these Super keys?
 (defun super-insert (key char)
   "Bind Super (s-) plus KEY to insert CHAR."
   (global-set-key (kbd (concat "s-" key))
@@ -3059,7 +3059,7 @@ Runs ORIG-FUN on ARGS to create the selected text (ie. original `gui-get-selecti
 (advice-add 'gui-get-selection :around #'my-trim-gui-selection)
 
 ; ispell: ignore code blocks in Pandoc Markdown
-; TODO: add a fix for '#' not being handled in URLs. current hack borrowed from <https://github.com/jrblevin/markdown-mode/issues/420> (also a good example of maintainers being lazy)
+; TODO (2023-02-11): add a fix for '#' not being handled in URLs. current hack borrowed from <https://github.com/jrblevin/markdown-mode/issues/420> (also a good example of maintainers being lazy)
 (add-to-list 'ispell-skip-region-alist
              '("^~~~" . "^~~~"))
 (add-to-list 'ispell-skip-region-alist '("#[a-zA-Z]+" forward-word))
@@ -3745,7 +3745,7 @@ before rendering the annotation.  C-g cancels the check and the caller."
 ;;
 ;; > allow-loopback-pinentry
 ;;
-;; TODO: Possible alternative: age <https://github.com/FiloSottile/age>. Benefits: scrypt, shorter outputs, simpler invocation with no pinentry. Drawbacks: not installed by default on Linux, still relatively new... Note to self: revisit in a few years.
+;; TODO (2025-12-21): Possible alternative: age <https://github.com/FiloSottile/age>. Benefits: scrypt, shorter outputs, simpler invocation with no pinentry. Drawbacks: not installed by default on Linux, still relatively new... Note to self: revisit in a few years.
 ;;
 ;;; Code:
 

@@ -142,7 +142,7 @@ postCtx db md am flags rts =
     knownImportanceField "importance-display" <>
     pageBodyClassesField     <> -- CSS classes shared by <body> and metadata
     constField "css-extension" defaultCssExtension <>
-    constField "thumbnail-css-escaped" "" <> -- TODO: all uses of `thumbnail-css` should be migrated to GTX
+    constField "thumbnail-css-escaped" "" <> -- TODO (2024-03-31): all uses of `thumbnail-css` should be migrated to GTX
     imageDimensionWidth "thumbnail-height" <>
     imageDimensionWidth "thumbnail-width" <>
     -- for use in templating, `<body class="page-$safe-url$">`, allowing page-specific CSS like `.page-sidenote` or `.page-slowing-moores-law`:

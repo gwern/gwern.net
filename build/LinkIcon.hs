@@ -175,7 +175,7 @@ linkIconPrioritize = do b <- LinkBacklink.readBacklinksDB
 -- entries of the enumeration `C.linkIconTypes`, to avoid issues like accidentally writing `"text,quad,monospace"`
 -- which would not trigger the unit-test and looks correct (because stringly-typed), but is wrong.
 --
--- TODO: does not test more complex behavior like suppression of redundant link-icons
+-- TODO (2023-12-03): does not test more complex behavior like suppression of redundant link-icons
 linkIconTest :: [(T.Text,T.Text,T.Text,T.Text)]
 linkIconTest = filter (\(url, li, lit, litc) ->
                          if not (all (`elem` C.linkIconTypes) (T.splitOn "," lit)) then error ("LinkIcon.linkIconTest: the type string contains unknown kinds of formatting commands. Original: " ++ show lit)

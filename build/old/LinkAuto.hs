@@ -132,7 +132,7 @@ defineLinks dict is = concatMap go $ mergeSpaces is
   where
    go :: Inline -> [Inline]
    go (Str "")   = []
-   -- TODO: all these guards don't work; we want to skip recursion into some Inline types to avoid useless markup, but both `bottomUp`/`walk` create links anyway, and `topDown` seems to infinitely loop?
+   -- TODO (<=2026-04-20): all these guards don't work; we want to skip recursion into some Inline types to avoid useless markup, but both `bottomUp`/`walk` create links anyway, and `topDown` seems to infinitely loop?
    go x@Link{}   = [x] -- skip links because can't have link inside link
    go x@Image{}  = [x] -- likewise
    go x@Code{}   = [x]
