@@ -2,7 +2,7 @@
 -- Run from static: ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/ImageDimensionsTest.hs -e 'main'
 -- Fake identify responses exercise the production IO paths without real images
 -- or network requests. Fully render the results: the old ratio failure was lazy.
-module Main (main) where
+module ImageDimensionsTest (main) where
 
 import Control.Exception (SomeException, bracket, bracket_, evaluate, try)
 import Control.Monad (filterM, forM_, unless, void)

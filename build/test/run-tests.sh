@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the backend's developer test suite: every Cabal test-suite (compiled, linked against the optimized library),
+# Run the backend's developer test suite: every Haskell suite (compiled, linked against the optimized library),
 # `testAll` (the `test-all` suite; run from the wiki root because it reads metadata/ & page sources), and the Python tests.
 #
 # Usage: build/test/run-tests.sh [--dev] [--quiet] [--no-python] [--no-testall] [--slow] [-j N]
@@ -50,50 +50,40 @@ if ! cabal build -j all "${CABALFLAGS[@]}" > "$LOGS/cabal-build.log" 2>&1; then
     echo "FAILED: cabal build (log: $LOGS/cabal-build.log)"; exit 1
 fi
 
-# Where the binaries are. (`cabal list-bin` takes ~0.6s per call, which for ~30 binaries was half the run time of an up-to-date
-# suite; so ask for 1 test-suite & 1 executable, & substitute the other names into those paths.)
-TEST_BIN_TEMPLATE="$(cabal list-bin "${CABALFLAGS[@]}" test:test-all)"
-GW_TEMPLATE="$(cabal list-bin "${CABALFLAGS[@]}" exe:gw-tools)"
-test_bin () { local B="${TEST_BIN_TEMPLATE//test-all/$1}";      [ -x "$B" ] || B="$(cabal list-bin "${CABALFLAGS[@]}" "test:$1")"; echo "$B"; }
-# The `gw-*` executables act as the command whose name they are called by, so link the names to them, as `build-tools.sh` does.
-COMMANDS="$(realpath "${DEVBUILD:-dist-newstyle}")/commands"
-mkdir -p "$COMMANDS"
-for GW in gw-tools gw-threaded gw-batch; do
-    PROGRAM="${GW_TEMPLATE//gw-tools/$GW}"
-    NAMES="$("$PROGRAM" --list)" || { echo "FAILED: $PROGRAM --list"; exit 1; }
-    for NAME in $NAMES; do ln -fT "$PROGRAM" "$COMMANDS/$NAME" || exit 1; done
+# The `gw-*` & `tests*` executables act as the command or test suite whose name they are called by (`app/Dispatch.hs`), so
+# link those names to them, as `build-tools.sh` does, in a private directory in case of simultaneous runs.
+NAMED="$(mktemp -d "$(realpath "${DEVBUILD:-dist-newstyle}")/by-name.XXXXXX")" || exit 1
+trap 'rm -rf -- "$NAMED"' EXIT
+printf -v QUOTED %q "$NAMED"
+for TARGET in exe:gw-tools exe:gw-threaded exe:gw-batch test:tests test:tests-threaded; do
+    PROGRAM="$(cabal list-bin "${CABALFLAGS[@]}" "$TARGET")"
+    NAMES="$("$PROGRAM" --list)"
+    if [ -z "$NAMES" ]; then echo "FAILED: $TARGET lists no commands"; exit 1; fi
+    for NAME in $NAMES; do ln -T "$PROGRAM" "$NAMED/$NAME" || exit 1; done
 done
-exe_bin  () { echo "$COMMANDS/$1"; }
 
 # 1 line per job: NAME <TAB> DIRECTORY <TAB> COMMAND
 JOBLIST="$LOGS/jobs.tsv"; : > "$JOBLIST"
-while IFS= read -r SUITE; do
-    BIN="$(test_bin "$SUITE")"
-    # The two fixtures run inside Python tests below.
-    [[ $SUITE == thumbnail-anchor-fixture || $SUITE == blog-title-fixture ]] && continue
-    if [ "$SUITE" = "test-all" ]; then
-        [ "$TESTALL" = 1 ] && printf '%s\t%s\t%s\n' "$SUITE" "${STATIC%/*}" "$BIN +RTS -N8 -A64m -RTS" >> "$JOBLIST"
-    else
-        printf '%s\t%s\t%s\n' "$SUITE" "$STATIC" "$BIN" >> "$JOBLIST"
-    fi
-done < <(awk '/^test-suite / { print $2 }' gwernnet.cabal)
+# (The 2 `*-fixture` suites run inside Python tests below.)
+for SUITE in "$NAMED"/*-tests; do printf '%s\t%s\t%q\n' "${SUITE##*/}" "$STATIC" "$SUITE" >> "$JOBLIST"; done
+[ "$TESTALL" = 1 ] && printf 'test-all\t%s\t%s\n' "${STATIC%/*}" "$QUOTED/test-all +RTS -N8 -A64m -RTS" >> "$JOBLIST"
 if [ "$PYTHON" = 1 ]; then
     for T in "$STATIC"/build/test/*.py; do
         NAME="$(basename "$T" .py)"
         case "$NAME" in
             test_backlinks_cli_build)    [ "$SLOW" = 1 ] || continue; ARG="" ;;
             content-fixtures)            continue ;; # needs the wiki root as an argument & checks live content: run by hand
-            # the same test as a Cabal test-suite above; the script only runs it through the interpreter instead:
+            # the same test as a Haskell suite above; the script only runs it through the interpreter instead:
             test_backlink_target_id|test_directory_sections|test_fallback_link_id_pipeline) continue ;;
-            test_blog_title)             ARG="$(test_bin blog-title-fixture)" ;;
-            test_thumbnail_anchors)      ARG="$(test_bin thumbnail-anchor-fixture)" ;;
-            test_change_metadata_cli)    ARG="$(exe_bin changeMetadata)" ;;
-            test_gtx_review)             ARG="$(exe_bin gtx-inspect) $(exe_bin gtx-diff)" ;;
-            test_lint_markdown|test_link_attributes) ARG="$(exe_bin lintMarkdown)" ;;
-            test_exe_*)                 ARG="$(exe_bin "${NAME#test_exe_}")" ;;
-            test_link_extractor)        ARG="$(exe_bin linkExtractor)" ;;
-            test_redirect_review)       ARG="$(exe_bin redirectGuesser)" ;;
-            test_generate_backlinks_cli) ARG="$(exe_bin generateBacklinks)" ;;
+            test_blog_title)             ARG="$QUOTED/blog-title-fixture" ;;
+            test_thumbnail_anchors)      ARG="$QUOTED/thumbnail-anchor-fixture" ;;
+            test_change_metadata_cli)    ARG="$QUOTED/changeMetadata" ;;
+            test_gtx_review)             ARG="$QUOTED/gtx-inspect $QUOTED/gtx-diff" ;;
+            test_lint_markdown|test_link_attributes) ARG="$QUOTED/lintMarkdown" ;;
+            test_exe_*)                 ARG="$QUOTED/${NAME#test_exe_}" ;;
+            test_link_extractor)        ARG="$QUOTED/linkExtractor" ;;
+            test_redirect_review)       ARG="$QUOTED/redirectGuesser" ;;
+            test_generate_backlinks_cli) ARG="$QUOTED/generateBacklinks" ;;
             *)                           ARG="" ;;
         esac
         printf '%s\t%s\t%s\n' "py:$NAME" "$STATIC" "python3 -B build/test/$NAME.py $ARG" >> "$JOBLIST"

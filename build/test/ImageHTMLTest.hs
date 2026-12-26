@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Run from static: ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/ImageHTMLTest.hs -e 'main'
 -- No image files, ImageMagick processes, or network requests are needed.
-module Main where
+module ImageHTMLTest (main) where
 
 import Control.Monad (forM_, unless)
 import Control.Exception (evaluate, try, SomeException)

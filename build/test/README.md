@@ -1,5 +1,12 @@
 # Backend/content regression checks
 
+`build/test/run-tests.sh --dev` builds & runs everything. The Haskell suites
+are linked into 2 executables, `tests` and `tests-threaded`, which act as the
+suite whose name they are called by. To add a suite, write `test/FooTest.hs`
+and list it in `test/tests.hs` and gwernnet.cabal. To run 1 compiled suite,
+use `cabal run tests -- title-controls-tests` in `build/`; to run 1 without
+Cabal, use the `ghc … -e main` commands below.
+
 ## ShellCheck
 
 Run `python3 -B build/test/test_shellcheck.py` from the static checkout.

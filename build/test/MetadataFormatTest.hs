@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main where
+module MetadataFormatTest (main) where
 
 import Control.Exception (ErrorCall, displayException, evaluate, try)
 import Cycle (cycleExists, findCycles, testCycleDetection, testInfixRewriteLoops)

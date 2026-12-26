@@ -1,4 +1,4 @@
-module Main (main) where
+module LinkBibliographyTest (main) where
 
 import Control.Exception (bracket, bracket_)
 import qualified Data.ByteString as BS

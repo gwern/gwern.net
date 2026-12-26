@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module FigureCaptionTest (main) where
 
 import Control.Monad (forM_, unless)
 import Data.Char (isSpace)

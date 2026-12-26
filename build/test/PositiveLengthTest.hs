@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module PositiveLengthTest (main) where
 
 import Numeric.Natural (Natural)
 import Control.Exception (ErrorCall, evaluate, try)

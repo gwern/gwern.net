@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Exercise actual Hakyll metadata decoding, context fallbacks and HTML conditionals together.
-module Main (main) where
+module PageRenderingTest (main) where
 
 import Control.Exception (SomeException, try, ErrorCall)
 import Data.Aeson (Value(..), object)

@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Exercise the real blog-link producer and its Markdown publication path.
-module Main (main) where
+module BlogTitleFixture (main) where
 
 import Blog (generateBlogLink)
 import Data.Aeson (encode)

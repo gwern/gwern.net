@@ -13,7 +13,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-# With the compiled fixture's path as 1st argument (`cabal list-bin test:blog-title-fixture`), run that; otherwise
+# With the compiled fixture's path as 1st argument (a link of that name to `cabal list-bin test:tests`), run that; otherwise
 # interpret build/test/BlogTitleFixture.hs, which needs no build but takes far longer.
 FIXTURE = (str(Path(sys.argv.pop(1)).resolve())
            if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else None)

@@ -1,7 +1,7 @@
 -- | The 2 standalone checks which live in library modules (they are also part of `testAll`): `TestHost.testHost`
 -- (`Utils.host` results & warnings) and `TestIdentUniquefy.testIdentUniquefy` (generated annotation identifiers).
 -- Exits with status 1 if either reports a problem. Quiet on success.
-module Main (main) where
+module HostAndIdentifierTest (main) where
 
 import Test (exitIfRed)
 import TestHost (testHost)

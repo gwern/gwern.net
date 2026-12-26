@@ -2,8 +2,8 @@
 -- | Exercise the real tail of the page transform (`Page.pandocTransformTail`) and heading rewrite
 -- (`Page.headerSelflinkAndSanitize`): which fallback link IDs survive heading cleanup, compared against the old ordering
 -- of the passes. The archive database is supplied explicitly; no network or DB writes. Quiet on success.
--- Run as the Cabal test-suite `fallback-link-id-pipeline-tests`, or interpreted via test_fallback_link_id_pipeline.py.
-module Main (main) where
+-- Run by `run-tests.sh` as `fallback-link-id-pipeline-tests`, or interpreted via test_fallback_link_id_pipeline.py.
+module FallbackLinkIDPipelineTest (main) where
 import Control.Monad ((<=<), forM_, unless, when)
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T

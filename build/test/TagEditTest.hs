@@ -2,7 +2,7 @@
 -- `changeTag` on a link which is in no metadata file: the scraper may store the annotation under another key
 -- than the one asked for (`http://arxiv.org/…` → `https://arxiv.org/…`). The edit must go to the stored key,
 -- after exactly 1 scrape; and a success which left no record must fail, not scrape again.
-module Main (main) where
+module TagEditTest (main) where
 
 import Control.Exception (ErrorCall(..), evaluate, try)
 import Control.Monad (unless)

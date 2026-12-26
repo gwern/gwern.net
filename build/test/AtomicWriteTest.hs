@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module AtomicWriteTest (main) where
 
 import Control.Exception (ErrorCall, try)
 import Control.Monad (unless)

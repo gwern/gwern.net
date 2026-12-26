@@ -2,7 +2,7 @@
 -- Sizes & counts which decide whether an annotation is worth writing:
 -- archive sizes of anchored URLs, sizes of local essays & files, and the number of similar-links.
 -- Also which links are marked as recently changed.
-module Main (main) where
+module SizeCountTest (main) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Map.Strict as M

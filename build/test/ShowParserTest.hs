@@ -3,7 +3,7 @@
 -- & must decline (`Nothing`, so that the caller falls back to `Read`) rather than guess. Quiet on success.
 -- With `GWERNNET_SHOWPARSER_LIVE=1`, also compares both parsers with `readMaybe` on the live databases (run from static/;
 -- slow, because `readMaybe` is: ~1 minute & ~10GB).
-module Main (main) where
+module ShowParserTest (main) where
 
 import Control.Monad (forM_, unless, when)
 import Data.List (sort)

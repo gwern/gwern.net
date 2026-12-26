@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module LinkLiveTest (main) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Text as T

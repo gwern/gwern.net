@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the actual backlink renderer's ID regressions; quiet on success.
 
-The test is build/test/BacklinkTargetIDTest.hs, also the Cabal test-suite
+The test is build/test/BacklinkTargetIDTest.hs, also the compiled suite
 `backlink-target-id-tests` (compiled; what build/test/run-tests.sh runs); this
 script runs it through the interpreter, which needs no build.
 """

@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main where
+module MetadataEditTest (main) where
 
 import Control.Monad (unless)
 import Data.Either (isLeft)

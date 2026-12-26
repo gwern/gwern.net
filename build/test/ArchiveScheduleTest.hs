@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module ArchiveScheduleTest (main) where
 
 import Control.Monad (forM_, join, unless)
 import Data.Maybe (isNothing)

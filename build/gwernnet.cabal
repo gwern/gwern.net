@@ -252,294 +252,65 @@ executable gw-batch
       Command.CheckMetadata
   ghc-options: -threaded -rtsopts "-with-rtsopts=-N8 -A64m"
 
-test-suite source-scan-tests
+-- The tests, linked into 2 executables for the same reason as the commands. `test/run-tests.sh` runs each suite by its own name,
+-- in its own process. (`blog-title-fixture` & `thumbnail-anchor-fixture` are not tests by themselves, but the compiled halves of
+-- test_blog_title.py & test_thumbnail_anchors.py, which take the binary's path as an argument.)
+test-suite tests
   import: gwern-common
   type: exitcode-stdio-1.0
-  main-is: SourceScanTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
+  main-is: tests.hs
+  hs-source-dirs: test, app
+  other-modules:
+      Dispatch
+      AnnotationBlockTest
+      AnnotationOfTheDayTest
+      AnnotationProbeTest
+      ArchiveScheduleTest
+      ArxivParseTest
+      AtomicWriteTest
+      BacklinkGraphTest
+      BacklinkTargetIDTest
+      BlogTitleFixture
+      DateRangeBoundaryTest
+      DirectorySectionTest
+      FallbackLinkIDPipelineTest
+      FallbackLinkIDTest
+      FigureCaptionClosureTest
+      FigureCaptionTest
+      GTXShorthandTest
+      HTMLParagraphBoundaryTest
+      HTMLStructureTest
+      HostAndIdentifierTest
+      ImageDimensionsTest
+      ImageHTMLTest
+      LinkBibliographyTest
+      LinkIDBoundaryTest
+      LinkLiveTest
+      LoremLinkIconTest
+      MetadataEditTest
+      MetadataFormatTest
+      PageRenderingTest
+      PositiveLengthTest
+      RawInlineBlockTest
+      ShowParserTest
+      SimilarRankingsTest
+      SizeCountTest
+      SourceScanTest
+      TagEditTest
+      TeXLogotypeTest
+      TitleControlsTest
+  build-depends: gwernnet, async, pretty-show, yaml
 
-test-suite html-structure-tests
+test-suite tests-threaded
   import: gwern-common
   type: exitcode-stdio-1.0
-  main-is: HTMLStructureTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet, yaml
-
-test-suite html-serialization-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: ImageHTMLTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite image-dimension-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: ImageDimensionsTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite metadata-edit-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: MetadataEditTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite gtx-snapshot-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: GTXSnapshotTest.hs
-  hs-source-dirs: test
-  ghc-options: -threaded
-  build-depends: gwernnet
-
-test-suite gtx-shorthand-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: GTXShorthandTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite backlink-graph-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: BacklinkGraphTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite link-bibliography-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: LinkBibliographyTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite similar-rankings-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: SimilarRankingsTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite annotation-probe-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: AnnotationProbeTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite annotation-block-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: AnnotationBlockTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite annotation-of-the-day-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: AnnotationOfTheDayTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite archive-schedule-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: ArchiveScheduleTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite date-range-boundary-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: DateRangeBoundaryTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite fallback-link-id-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: FallbackLinkIDTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite figure-caption-closure-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: FigureCaptionClosureTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite figure-caption-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: FigureCaptionTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite html-paragraph-boundary-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: HTMLParagraphBoundaryTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite link-id-boundary-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: LinkIDBoundaryTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite lorem-link-icon-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: LoremLinkIconTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite metadata-format-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: MetadataFormatTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite raw-inline-block-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: RawInlineBlockTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite tex-logotype-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: TeXLogotypeTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite title-controls-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: TitleControlsTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite atomic-write-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: AtomicWriteTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite once-per-run-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: OncePerRunTest.hs
-  hs-source-dirs: test
+  main-is: tests-threaded.hs
+  hs-source-dirs: test, app
+  other-modules:
+      Dispatch
+      GTXSnapshotTest
+      OncePerRunTest
+      TestAll
+      ThumbnailAnchorTest
   build-depends: gwernnet, async
-  ghc-options: -threaded
-
-test-suite backlink-target-id-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: BacklinkTargetIDTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite directory-section-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: DirectorySectionTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite fallback-link-id-pipeline-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: FallbackLinkIDPipelineTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite show-parser-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: ShowParserTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet, pretty-show
-
-test-suite live-link-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: LinkLiveTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite host-and-identifier-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: HostAndIdentifierTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
--- The next 2 are not tests by themselves but the compiled halves of Python tests (test_blog_title.py, test_thumbnail_anchors.py),
--- which take the binary's path as an argument; they are test-suites so that they are built with the tests & not installed.
-test-suite blog-title-fixture
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: BlogTitleFixture.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite thumbnail-anchor-fixture
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: ThumbnailAnchorTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-  ghc-options: -threaded
-test-suite test-all
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: TestAll.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
   ghc-options: -threaded -rtsopts
-
-test-suite positive-length-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: PositiveLengthTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite size-count-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: SizeCountTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite tag-edit-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: TagEditTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite arxiv-parse-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: ArxivParseTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet
-
-test-suite page-rendering-tests
-  import: gwern-common
-  type: exitcode-stdio-1.0
-  main-is: PageRenderingTest.hs
-  hs-source-dirs: test
-  build-depends: gwernnet

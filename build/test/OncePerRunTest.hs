@@ -1,4 +1,4 @@
-module Main (main) where
+module OncePerRunTest (main) where
 
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar, threadDelay, yield)
 import Control.Concurrent.Async (Async, asyncThreadId, cancel, mapConcurrently, wait, withAsync)

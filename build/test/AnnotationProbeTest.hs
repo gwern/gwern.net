@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module AnnotationProbeTest (main) where
 
 import Control.Exception (try, IOException)
 import Control.Monad (forM_, unless)

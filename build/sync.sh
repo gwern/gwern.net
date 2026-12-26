@@ -1989,13 +1989,13 @@ cleanClasses () {
 
     sync_stage regression_tests
     bold "Running site functionality checks…"
-    # All the backend regression tests, compiled & in parallel: every Cabal test-suite in gwernnet.cabal (which includes the
+    # All the backend regression tests, compiled & in parallel: every suite in static/build/test/tests.hs (which includes the
     # standalone `TestHost` & `TestIdentUniquefy` checks) & every Python test in static/build/test/. Interpreted 1-by-1
     # (`ghc -e main` × 22, plus the Python tests which loaded Haskell into the interpreter), they took ~8 minutes here; this
     # takes ~20s when the development build is up to date, & a few minutes after a change to a core module. The runner
     # keeps its own unoptimized build outside the wiki (~/.cache/gwernnet/dist-dev), so the `cabal clean` above does not
     # discard it. `--quiet`: no output unless something fails, so `wrap` stays silent on success. `--no-testall`: the
-    # slow Hakyll build has already run `testAll`. To add a test: a test-suite stanza in gwernnet.cabal, or a
+    # slow Hakyll build has already run `testAll`. To add a test: list it in tests.hs & gwernnet.cabal, or add a
     # static/build/test/*.py file; nothing needs adding here.
     λ() { GWERNNET_TEST_REPORT="${SYNC_DIR:-}" ./static/build/test/run-tests.sh --dev --quiet --no-testall; }
     wrap λ "Backend regression tests (static/build/test/run-tests.sh): failures?" --report sync_test_result backend

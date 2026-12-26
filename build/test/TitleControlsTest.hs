@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main where
+module TitleControlsTest (main) where
 
 import Control.Monad (unless)
 import Data.IORef (newIORef, modifyIORef', readIORef)

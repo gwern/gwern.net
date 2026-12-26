@@ -3,7 +3,7 @@
 -- rebuilt from an abstract page's `citation_*` tags when the API fails. Each is compared with the previous
 -- `String` implementation, kept here as the reference (it parsed the response twice, and rendered the rebuilt
 -- entry to bytes only to parse it again).
-module Main (main) where
+module ArxivParseTest (main) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.ByteString.Lazy as BL

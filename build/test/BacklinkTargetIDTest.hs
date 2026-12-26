@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module BacklinkTargetIDTest (main) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Map.Strict as M
@@ -12,7 +12,7 @@ import LinkID (url2ID)
 import LinkMetadata (Metadata, hasAnnotationOrIDInline)
 
 -- Tests the actual `GenerateBacklinks.generateCaller`; no copy of the renderer or its ID-selection logic is tested.
--- Run as the Cabal test-suite `backlink-target-id-tests`, or interpreted via test_backlink_target_id.py.
+-- Run by `run-tests.sh` as `backlink-target-id-tests`, or interpreted via test_backlink_target_id.py.
 main :: IO ()
 main = testBacklinkTargetIDs generateCaller
 

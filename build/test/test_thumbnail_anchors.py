@@ -43,7 +43,7 @@ def main():
         curl = binary / 'curl'
         curl.write_text('#!/bin/sh\nset -e\ncat response.html\nprintf 200\n')
         curl.chmod(0o755)
-        # With the compiled fixture's path as argument (`cabal list-bin test:thumbnail-anchor-fixture`), run that;
+        # With the compiled fixture's path as argument (a link of that name to `cabal list-bin test:tests-threaded`), run that;
         # otherwise interpret the fixture, which needs no build but takes far longer.
         command = [str(Path(sys.argv[1]).resolve())] if len(sys.argv) > 1 else [
             'ghc', '-ignore-dot-ghci', '-v0', '-XOverloadedStrings', '-package', 'random',

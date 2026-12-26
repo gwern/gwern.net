@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module HTMLStructureTest (main) where
 
 import Control.Monad (forM_, unless)
 import Blog (annotation2Markdown)

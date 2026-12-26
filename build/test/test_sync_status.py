@@ -78,8 +78,14 @@ class SyncStatus(unittest.TestCase):
         tests.mkdir(parents=True)
         shutil.copy(BUILD / "sync-status.sh", build)
         shutil.copy(BUILD / "test/run-tests.sh", tests)
-        (build / "gwernnet.cabal").touch()
-        (root / "cabal").write_text('#!/bin/bash\nif [[ $FAIL == build ]]; then echo broken; exit 2; fi\n')
+        # Each fake program contains 1 suite, which passes.
+        (root / "cabal").write_text('''#!/bin/bash
+if [[ $FAIL == build ]]; then echo broken; exit 2; fi
+if [[ $1 == list-bin ]]; then echo "$HOME/${*: -1}"; else mkdir -p "$XDG_CACHE_HOME/gwernnet/dist-dev"; fi
+''')
+        for program in "exe:gw-tools", "exe:gw-threaded", "exe:gw-batch", "test:tests", "test:tests-threaded":
+            (root / program).write_text('#!/bin/bash\nif [[ $1 == --list ]]; then echo "${0##*:}-tests"; fi\n')
+            (root / program).chmod(0o755)
         (root / "cabal").chmod(0o755)
         for script, name in [(build / "site_access.py", "live"), (tests / "content-fixtures.py", "content"),
                              (tests / "test_example.py", "backend")]:
@@ -156,7 +162,7 @@ class SyncStatus(unittest.TestCase):
         status = self.execute(flags=["--skip-directories"])
         self.assertTrue(status["skip_directories"])
         self.assertEqual((status["result"], status["deployment"]), ("success", "uploaded"))
-        self.assertEqual(status["tests"]["backend"]["total"], 1)
+        self.assertEqual(status["tests"]["backend"]["total"], 6)  # 5 suites & test_example
         self.assertTrue(all(t["status"] == "passed" for t in status["tests"].values()))
         old = self.latest.resolve()
         self.assertTrue((old / "results.tsv").is_file())

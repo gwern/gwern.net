@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module LinkIDBoundaryTest (main) where
 
 import Control.Exception (ErrorCall, evaluate, try)
 import Control.Monad (forM_, unless, (>=>))

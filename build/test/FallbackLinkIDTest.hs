@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Run from static: ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/FallbackLinkIDTest.hs -e main
-module Main (main) where
+module FallbackLinkIDTest (main) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Map.Strict as M

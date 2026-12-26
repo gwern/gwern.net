@@ -4,7 +4,7 @@
 -- Its links go stale silently: a link replaced by a copy elsewhere (eg. cell.com → PMC, or a dead page → the Internet Archive)
 -- still works, but shows a different icon. The expected icons are those of the unit-tests in `Config.LinkIcon`, so adding a
 -- rule (& its unit-test) requires adding an example to the page.
-module Main (main) where
+module LoremLinkIconTest (main) where
 
 import Control.Monad (unless)
 import qualified Data.Map.Strict as M

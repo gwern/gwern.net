@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Test how sync.sh runs the backend regression tests, without running a build.
 
-sync.sh runs them all through 1 command, build/test/run-tests.sh (compiled Cabal
-test-suites & the Python tests, in parallel), inside its `wrap` reporter. Checked:
+sync.sh runs them all through 1 command, build/test/run-tests.sh (compiled Haskell
+suites & the Python tests, in parallel), inside its `wrap` reporter. Checked:
 
 - sync.sh has exactly 1 such command, with the flags it relies on, & no test is
   run through the interpreter (`ghc -e`) any more;
-- every build/test/*.hs file is the `main-is` of a Cabal test-suite, so a new
-  test file cannot be silently left out; & none prints a success banner;
+- every build/test/*.hs file is listed in 1 of the 2 Cabal test-suites, so a
+  new test file cannot be silently left out; & none prints a success banner;
 - the real run-tests.sh & the real `wrap`, run against a fake `cabal` & fake
   test binaries: silent & exit 0 on success; on a failing test or a failing
   build, the diagnostic is printed & the exit status is non-zero;
@@ -48,7 +48,7 @@ if mode != 'success':
 sys.exit({'success': 0, 'warning': 0, 'assertion': 7, 'compiler': 8}[mode])
 '''
 
-# `cabal build …` & `cabal list-bin … test:NAME|exe:NAME`, as run-tests.sh calls them.
+# `cabal build …` & `cabal list-bin … test:tests|exe:gw-tools` etc., as run-tests.sh calls them.
 FAKE_CABAL = '''#!/usr/bin/env python3
 import os, sys
 args = sys.argv[1:]
@@ -61,17 +61,6 @@ elif args[0] == 'list-bin':
 else:
     sys.exit('Bad cabal invocation: ' + repr(args))
 '''
-
-FAKE_CABAL_FILE = '''test-suite alpha-tests
-  main-is: AlphaTest.hs
-
-test-suite beta-tests
-  main-is: BetaTest.hs
-
-test-suite test-all
-  main-is: TestAll.hs
-'''
-
 
 def check(root):
     source = (root / 'build/sync.sh').read_text()
@@ -86,7 +75,7 @@ def check(root):
 
     interpreted = [label for command, label in checks
                    if re.search(r'\bghc\s', command) and re.search(r'\s-e\s', command)]
-    require(not interpreted, 'Tests run through the interpreter again (add a Cabal test-suite instead; '
+    require(not interpreted, 'Tests run through the interpreter again (add them to test/tests.hs instead; '
             f'run-tests.sh runs them all): {interpreted!r}')
     runners = [(command, label) for command, label in checks if 'run-tests.sh' in command]
     require(len(runners) == 1, f'Expected exactly one run-tests.sh command, found {len(runners)}')
@@ -95,11 +84,12 @@ def check(root):
         require(re.search(r'\s' + flag + r'\b', runner_command), f'run-tests.sh is not called with {flag}')
     require('GenerateDirectoryTest.hs' not in source, 'Stale missing GenerateDirectoryTest reference')
 
-    cabal = (root / 'build/gwernnet.cabal').read_text()
-    mains = set(re.findall(r'^test-suite [^\n]+\n(?:[ \t]+[^\n]*\n)*?[ \t]+main-is:[ \t]*(\S+)', cabal, re.MULTILINE))
-    files = {path.name for path in (root / 'build/test').glob('*.hs')}
-    require(files == mains, 'build/test/*.hs & the Cabal test-suites differ (a test file without a test-suite '
-            f'stanza is never run): only files {sorted(files - mains)!r}, only stanzas {sorted(mains - files)!r}')
+    mains = ['tests.hs', 'tests-threaded.hs']
+    listed = [module + '.hs' for name in mains
+              for module in re.findall(r'^  [\[,] \("[^"]+", +(\w+)\.main\)', (root / 'build/test' / name).read_text(), re.MULTILINE)]
+    files = {path.name for path in (root / 'build/test').glob('*.hs')} - set(mains)
+    require(sorted(listed) == sorted(files), 'build/test/*.hs & the suites listed in tests.hs & tests-threaded.hs differ (an unlisted '
+            f'test is never run): only files {sorted(files - set(listed))!r}, only listed {sorted(set(listed) - files)!r}')
     for name in sorted(files):
         test = (root / 'build/test' / name).read_text()
         require(not re.search(r'\bputStrLn\s+"[^"\n]*\b(?:passed|success)[^"\n]*"', test, re.I),
@@ -121,17 +111,22 @@ def check(root):
             path = here / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
-        # The runner's fixtures: the real run-tests.sh, in a miniature checkout with 2 test-suites & 1 Python test.
+        # The runner's fixtures: the real run-tests.sh, in a miniature checkout with 2 suites & 1 Python test.
         shutil.copy(root / 'build/test/run-tests.sh', here / 'static/build/test/run-tests.sh')
-        (here / 'static/build/gwernnet.cabal').write_text(FAKE_CABAL_FILE)
+        (here / 'static/build/dist-newstyle').mkdir()
+        (here / 'dist-dev').mkdir()
         (here / 'static/build/test/test_gamma.py').write_text(
             'import os, sys\nif os.environ["QUIET_SYNC_MODE"] == "python":\n    sys.exit("diagnostic-python")\n')
         suites = here / 'suites'
         suites.mkdir()
-        for name, text in [('gw-tools', 'echo lintMarkdown\n'), ('gw-threaded', 'echo linkExtractor\n'), ('gw-batch', 'echo checkMetadata\n'),
-                           ('alpha-tests', 'exit 0\n'),
-                           ('beta-tests', 'if [ "$QUIET_SYNC_MODE" = haskell ]; then echo diagnostic-haskell; exit 7; fi\n')]:
-            (suites / name).write_text('#!/bin/sh\n' + text)
+        # A fake program lists its names, & acts as the one it is called by (run-tests.sh links them).
+        programs = {'gw-tools': 'lintMarkdown', 'gw-threaded': 'linkExtractor', 'gw-batch': 'checkMetadata',
+                    'tests': 'alpha-tests beta-tests', 'tests-threaded': 'test-all'}
+        for name, names in programs.items():
+            (suites / name).write_text(f'''#!/bin/sh
+if [ "$1" = --list ]; then printf '%s\\n' {names}; exit; fi
+if [ "$QUIET_SYNC_MODE" = haskell ] && [ "${{0##*/}}" = beta-tests ]; then echo diagnostic-haskell; exit 7; fi
+''')
             (suites / name).chmod(0o755)
 
         # The fake failures exercise the runner's log retention. Keep them in
@@ -186,7 +181,7 @@ def check(root):
         with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:  # `list` re-raises the first failure
             list(pool.map(typecheck_case, [(number,) + c for number, c in enumerate(typecheck_cases)]))
             list(pool.map(runner_case, [(100 + number,) + c for number, c in enumerate(runner_cases)]))
-    return len(mains), len(runner_cases) + len(typecheck_cases)
+    return len(files), len(runner_cases) + len(typecheck_cases)
 
 
 def main():
@@ -200,7 +195,7 @@ def main():
         print(f'Quiet-sync regression failure: {error}', file=sys.stderr)
         return 1
     if args.verbose:
-        print(f'Quiet sync: {suites} Cabal test-suites cover build/test/*.hs; {cases} runner & typecheck cases '
+        print(f'Quiet sync: {suites} Haskell suites cover build/test/*.hs; {cases} runner & typecheck cases '
               '(success, test failure, build failure, compiler diagnostics) passed.')
     return 0
 

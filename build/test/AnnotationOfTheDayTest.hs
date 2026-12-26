@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module AnnotationOfTheDayTest (main) where
 
 import Control.Monad (unless)
 import qualified Data.Map.Strict as M

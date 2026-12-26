@@ -2,7 +2,7 @@
 """Exercise the actual Hakyll transform tail and heading rewrite, quietly.
 
 The test is build/test/FallbackLinkIDPipelineTest.hs, which calls the production
-functions in the library module Page. It is also the Cabal test-suite
+functions in the library module Page. It is also the compiled suite
 `fallback-link-id-pipeline-tests` (compiled; what build/test/run-tests.sh runs);
 this script runs it through the interpreter, which needs no build.
 """

@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Main (main) where
+module ThumbnailAnchorTest (main) where
 
 import Control.Exception (SomeException, try)
 import Control.Monad (forM_, unless)
@@ -23,7 +23,7 @@ check :: String -> Bool -> IO ()
 check label ok = unless ok $ error $ "ThumbnailAnchorTest: " ++ label
 
 -- Run from the miniature wiki which test_thumbnail_anchors.py creates (PNGs & a `curl` stand-in), using the actual site
--- validator and context fields (`Page`). Built by Cabal as the test-suite `thumbnail-anchor-fixture`, which is therefore
+-- validator and context fields (`Page`). Built as the suite `thumbnail-anchor-fixture`, which is therefore
 -- not a test by itself: test_thumbnail_anchors.py takes the path of that binary, or else interprets this file.
 main :: IO ()
 main = run validateYAMLMetadata imageDimensionWidth

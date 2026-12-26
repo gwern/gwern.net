@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- Run from static: ghc -ignore-dot-ghci -v0 -package random -Wall -Werror -ibuild build/test/TeXLogotypeTest.hs -e 'main'
-module Main where
+module TeXLogotypeTest (main) where
 
 import Control.Monad (unless)
 import Data.List (isInfixOf)

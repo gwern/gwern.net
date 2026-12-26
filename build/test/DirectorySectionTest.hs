@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- | Tag-directory section IDs & entry deduplication, through the real producers in the library module `GenerateDirectory`
 -- (`generateSections'`, `generateReferenceToPreviousSection`, `listTagged`). Quiet on success.
--- Run as the Cabal test-suite `directory-section-tests`, or interpreted via test_directory_sections.py.
-module Main (main) where
+-- Run by `run-tests.sh` as `directory-section-tests`, or interpreted via test_directory_sections.py.
+module DirectorySectionTest (main) where
 import qualified GenerateDirectory as Directory
 import qualified GenerateSimilar as Similar
 import Control.Exception (bracket_)

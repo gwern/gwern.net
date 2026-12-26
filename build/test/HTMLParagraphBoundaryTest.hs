@@ -1,4 +1,4 @@
-module Main (main) where
+module HTMLParagraphBoundaryTest (main) where
 
 import Control.Monad (forM_, unless)
 import Metadata.Format (cleanAbstractsHTML)

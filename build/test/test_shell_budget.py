@@ -19,7 +19,6 @@ SCRIPT, FUNCTION = 100, 40  # lines of code: not blank, not a comment
 
 OVERSIZED_SCRIPTS = {
     "build/sync-status.sh": 103,
-    "build/test/run-tests.sh": 101,
 }
 OVERSIZED_FUNCTIONS = {
     "build/bash.sh:_gwern_search_grep": 42,

@@ -1,4 +1,4 @@
-module Main where
+module SimilarRankingsTest (main) where
 
 import Control.Exception (ErrorCall, bracket, bracket_, evaluate, try)
 import Control.Monad (forM, forM_, unless, void, when)
