@@ -13,6 +13,53 @@ candidates and are not probabilities. Check the image and the post before credit
 See image-match.md for search coverage, date semantics and examples.
 """
 
+# TODO (2026-12-23): extend `--duplicates` to replace findimagedupes for routine checks of large image collections.
+#
+# Why: findimagedupes 2.20.1 compares every pair of fingerprints on one core, rewrites its whole database on each `--prune`,
+# can hang forever loading a damaged database, and has no memory of reviewed pairs, so the same false positives return.
+# `--duplicates` already has a cache, an index instead of all pairs, crops & flips, and a check of the actual pixels.
+#
+# Steps, in order. 1--4 need no neural net & may be enough:
+# 1. Remember decisions: store pairs judged "not duplicates" (by pixel hash, so renames do not matter) & omit them.
+#    Design: after review, `--reject report.tsv --cache DB` records each pair whose files both still exist; `--unreject` undoes it.
+#    Refuse exact pairs: both sides have the same hash, so rejecting one would hide every later copy of that image.
+# 2. Incremental: verify only pairs with a new or changed image. The cache now saves decoding, but every run reverifies all.
+#    Design: cache each `verify_pair` result, including failures, by both pixel hashes, flip & settings; commit often, so that an
+#    interrupted run resumes. `candidate_pairs` would still scan everything: time it at full scale, & limit it to new images if slow.
+# 3. Parallelize decoding & verification, which run one image at a time.
+# 4. Local differences: "strong" allows 2% of pixels to differ, enough to hide a changed face or caption. Find the most
+#    different block, not just the whole-image average, & demote such pairs to a separate "variant" class.
+# 5. Optional: embeddings as a second source of candidates, cached per file & model version. `verify_pair` rejects recolored
+#    or watermarked copies, so matches found only by embedding need their own "edited" class, not a looser threshold.
+# Then compare with findimagedupes on hand-labeled pairs (false positives & misses), & drop `--exclude-findimagedupes`.
+#
+# Embeddings should improve recall (heavy edits), not precision: they are trained to ignore small changes. No index is needed:
+# at 200,000 images, brute force over all pairs in C on 6 laptop cores took an estimated 1--9 minutes (64--512 int8 dimensions),
+# & 200 new images against the rest, ~1 second or less. Decoding & embedding every image once will dominate (not measured).
+#
+# Candidate model: CopyNCE (Lu et al 2025, ICCV; https://arxiv.org/abs/2602.17484 , https://github.com/eddielyc/CopyNCE )
+# - Code & weights are Apache-2.0. Only the 2 base ViT-S/16 224px checkpoints are public (on Google Drive, so keep a copy & its
+#   SHA-256): a descriptor (1 vector per image, cosine similarity; use for candidates) & a matcher (scores a pair jointly, so
+#   only for reranking a shortlist). Trained on DISC21 with flips, crops, overlays, color changes, blur & recompression.
+# - DISC21 results from the paper (micro-AP / recall at 90% precision; SN = score normalization):
+#     CopyNCE descriptor 70.5 / 63.6, with SN 72.6 / 68.4; matcher 83.5 / 75.4
+#     SSCD ResNet-50     61.5 / 38.3, with SN 72.5 / 63.1 (Pizzi et al 2022; repository archived 2023)
+#   SN needs embeddings of a background image set; try a fixed sample of the collection. Skip the matcher's "local crop
+#   ensembling": 260x the cost.
+# - WARNING: the README says the released models may miss "straightforward cases of direct image copying" or "recall strange false
+#   positives", & calls fine-tuning "highly necessary" before real use. So never let it replace the exact & pixel checks.
+# - Fine-tuning (untested) looks feasible on a laptop CPU, as ViT-S is only 22M parameters (87MB). Measured with random weights,
+#   PyTorch, 6 threads, power-saver mode & a heavily loaded machine: ~3 images/second to embed (18 hours per 200,000; should be
+#   much faster when idle), & training costs ~5x embedding per image view. So 20,000 images x 2 views x 3 epochs = ~3 full
+#   embedding runs. Their own recipe assumes DISC21 & 8 A100s, but a mostly static collection may be trained on directly:
+#   positives = synthetic edits of our own images; hard negatives = the pairs rejected in step 1. Remove exact & "strong" duplicates
+#   first, or they become false negatives; hold out reviewed pairs for evaluation; re-embed everything after each new version.
+# - No published results on illustrations or line art, & none found on similar-but-distinct pairs beyond DISC21/NDEC photos.
+# - requirements.txt pins PyTorch 2.1 & Python 3.8-era packages; inference should need only the ViT code. Load the pickled
+#   checkpoint with `torch.load(..., weights_only=True)`, then export to ONNX to avoid needing PyTorch at runtime.
+# Test SSCD (`sscd_disc_mixup`, 512 dimensions, cosine >0.75 = 90% precision on DISC21) beside it as the baseline; adopt neither
+# unless it finds real duplicates which steps 1--4 miss.
+
 import argparse
 import base64
 import csv
