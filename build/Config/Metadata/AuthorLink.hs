@@ -4161,6 +4161,9 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Antti-Pekka Sarin", "https://www.sciencedirect.com/author/37117860200/antti-pekka-sarin")
     , ("Sven J. van der Lee", "https://www.amsterdamumc.org/en/research/researchers/sven-van-der-lee")
     , ("Patrick Esser", "https://latent.space/wiki/patrick-esser/")
+    , ("Martin Buschkuehl", "https://websites.umich.edu/jjonides/martin-buschkuehl.html")
+    , ("Atsushi Takahashi", "https://orcid.org/0000-0001-7099-8767") -- statistical geneticist (RIKEN, then the National Cerebral & Cardiovascular Center); the Wikipedia article is about an astronomer
+    , ("Lydia Quaye", "https://discovery.ucl.ac.uk/id/eprint/1310441/") -- PhD thesis on ovarian cancer genetics (UCL), before TwinsUK; no current profile found
     ]
 
 -- Skip only the automatic Wikipedia suggestion. Keep looking for other biographical links.
@@ -4208,7 +4211,7 @@ authorWpMismatches = setLike
     , "A. L. Barker", "Akhilesh Jaiswal", "Alain Pellet", "Alan Sullivan", "Alec Smith"
     , "Alejandro Pardo", "Alexander Hart", "Alexander Roberts", "Amy Price", "Ana Miranda"
     , "Andreas Brandstätter", "Andrew Berg", "Andrew Jackson", "Andrew Keller", "Andy Cox"
-    , "Arne Skaug", "Arun Kumar Gupta", "Ashish Khetan", "Atsushi Takahashi", "Audrey Smith"
+    , "Arne Skaug", "Arun Kumar Gupta", "Ashish Khetan", "Audrey Smith"
     , "Benjamin McMahon", "Bo Yang", "Brian Williams", "Bruce M. Cohen", "Catherine Marshall"
     , "Charles Curtis", "Charles Dickens", "Charles P. Davis", "Christian Schneider", "Christian Wirth"
     , "Christopher Koch", "Claude Gaillard", "Colleen Lawless", "Craig Ross", "Dan Liu"
@@ -5212,7 +5215,7 @@ authorWpLinkDB = setLike
     ,"Robert Plomin", "Robert R. Sears", "Robert Root-Bernstein"
     ,"Robert S. Kaplan", "Robert S. Rosenson", "Robert S. Woodworth", "Robert Schlaifer"
     ,"Robert Scoble", "Robert Slimbach", "Robert Stickgold", "Robert T. Knight"
-    ,"Robert T. Pennock", "Robert Tibshirani", "Robert W. Cox", "Robert W. McCarley"
+    ,"Robert T. Pennock", "Robert Tibshirani", "Robert Tryon", "Robert W. Cox", "Robert W. McCarley"
     ,"Robert \214stling"
     ,"Roberta Sinatra", "Roberto Car", "Roberto Cipolla", "Roberto Colom"
     ,"Roberto Esposito", "Roberto Toro", "Robin Carhart-Harris", "Robin Goldstein", "Robin Hanson"
