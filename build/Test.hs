@@ -51,7 +51,7 @@ import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTe
                        abbreviationCandidates, authorAbbreviations, uniqueAbbreviations, authorsUnknown, authorNeedsLink, authorsLinkifyAndExtractURLs)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
-import SourceScan (backendSources, stringConversions, stringConversionsTest, stringGrowth)
+import SourceScan (originGrowth, backendSources, stringConversions, stringConversionsTest, stringGrowth)
 import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
 
@@ -490,6 +490,11 @@ testRewriteLists titles = do
     printRed ("These files use `String` more than `SourceScan.stringCeilings` permits (#24): use `Text`; `(file, ceiling, uses)`: " <> tshow grown)
   unless (null stale) $
     printRed ("These files no longer use `String`: delete them from `SourceScan.stringCeilings`: " <> tshow stale)
+  let (originGrown, originStale) = originGrowth allSources
+  unless (null originGrown) $
+    printRed ("These files cut or compare this site's origin more than `SourceScan.originCeilings` permits (#26): use `Metadata.LinkKey.toKey` or `RepoFile`; `(file, ceiling, uses)`: " <> tshow originGrown)
+  unless (null originStale) $
+    printRed ("These files no longer mention this site's origin: delete them from `SourceScan.originCeilings`: " <> tshow originStale)
   printGreen ("String↔Text conversions: " <> tshow (sum [ n | (_, n, _) <- counts ]) <> " unmarked, " <> tshow (sum [ n | (_, _, n) <- counts ]) <> " justified (`-- OK: reason`).")
 
 --------------------------------------------------------------------------------------------------------

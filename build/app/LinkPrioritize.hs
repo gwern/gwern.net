@@ -36,7 +36,7 @@ import Control.Monad (when)
 import qualified Data.Map.Strict as M (elems, fromListWith, lookup, map, size, toList, elems)
 import Data.List (sort)
 import qualified Data.Set as S (fromList, notMember)
-import qualified Data.Text as T (unlines, isInfixOf, length, Text, replace)
+import qualified Data.Text as T (unlines, isInfixOf, length, Text)
 
 import Boundary (readMaybeT)
 import LinkBacklink (readBacklinksDB)
@@ -76,8 +76,7 @@ printLinks limit = do
 
 isAnnotated :: Metadata -> T.Text -> Bool
 isAnnotated md target =
-  let target' = T.replace "https://gwern.net/" "/" target in
-    let annotated = M.lookup (toKey target') md in
+  let annotated = M.lookup (toKey target) md in
       case annotated of
        -- the link has a valid annotation already defined (>100 chars, no meaningful abstract can be written in <100), so build & return;
        Just (_,_,_,_,_,_,abstrct)  -> T.length abstrct > 100

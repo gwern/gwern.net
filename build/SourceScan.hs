@@ -7,13 +7,13 @@
 --
 -- A call is /justified/ by a line comment `-- OK: reason` on its line; a marker without a reason does not count as one.
 -- The marker covers its whole line, so 2 calls on a marked line are both justified: put a call which is not on its own line.
-module SourceScan (backendSources, stringConversions, stringUses, stringCeilings, stringGrowth, stringConversionsTestCases, stringConversionsTest) where
+module SourceScan (backendSources, stringConversions, stringUses, stringCeilings, stringGrowth, originUses, originGrowth, stringConversionsTestCases, stringConversionsTest) where
 
 import Control.Monad (forM)
 import Data.Char (isAlphaNum, isSpace)
 import Data.List (isPrefixOf, sort)
 import qualified Data.Map.Strict as M (Map, findWithDefault, fromList, keys)
-import qualified Data.Text as T (Text, any, break, breakOnAll, concat, drop, dropWhile, elem, isPrefixOf, last, length, null, replace, singleton, strip, stripPrefix, take, takeEnd, uncons)
+import qualified Data.Text as T (Text, any, break, breakOnAll, concat, count, drop, dropWhile, elem, isPrefixOf, last, length, lines, null, replace, singleton, strip, stripPrefix, take, takeEnd, uncons)
 import System.Directory (doesDirectoryExist, listDirectory, pathIsSymbolicLink)
 import System.FilePath ((</>), takeExtension)
 
@@ -48,9 +48,21 @@ stringUses source = sum [ occurrences name (T.replace "Either String" "Either" (
 -- | The files which use `String` more than `stringCeilings` permits, `(file, ceiling, uses)`; & those which no longer need
 -- their entry (0 uses, or deleted).
 stringGrowth :: [(FilePath, T.Text)] -> ([(FilePath, Int, Int)], [FilePath])
-stringGrowth sources = ( [ (file, ceiling', n) | (file, n) <- uses, let ceiling' = M.findWithDefault 0 file stringCeilings, n > ceiling' ]
-                       , [ file | file <- M.keys stringCeilings, M.findWithDefault 0 file (M.fromList uses) == 0 ] )
-  where uses = [ (file, stringUses source) | (file, source) <- sources, file /= "Boundary.hs" ]
+stringGrowth sources = growth stringCeilings [ (file, stringUses source) | (file, source) <- sources, file /= "Boundary.hs" ]
+
+growth :: M.Map FilePath Int -> [(FilePath, Int)] -> ([(FilePath, Int, Int)], [FilePath])
+growth ceilings uses = ( [ (file, ceiling', n) | (file, n) <- uses, let ceiling' = M.findWithDefault 0 file ceilings, n > ceiling' ]
+                       , [ file | file <- M.keys ceilings, M.findWithDefault 0 file (M.fromList uses) == 0 ] )
+
+-- | Literals which are only this site's origin ("https://gwern.net/"): nearly always there to be cut from a link or compared
+-- with one, by code which respells URLs its own way instead of using `Metadata.LinkKey.toKey` or `RepoFile` (#26).
+originUses :: T.Text -> Int
+originUses source = sum [ count line - count comment | (line, (_, comment)) <- zip (T.lines source) (codeAndComments source) ]
+  where count t = sum [ T.count ("\"" <> scheme <> "//gwern.net" <> slash <> "\"") t | scheme <- ["https:", "http:", ""], slash <- ["", "/"] ]
+
+-- | As `stringGrowth`, for `originUses`. The modules which define the spelling are exempt.
+originGrowth :: [(FilePath, T.Text)] -> ([(FilePath, Int, Int)], [FilePath])
+originGrowth sources = growth originCeilings [ (file, originUses source) | (file, source) <- sources, file `notElem` ["Metadata/URLCruft.hs", "SourceScan.hs"] ]
 
 -- A `-- OK: reason` anywhere in the line comment (which begins with its own dashes).
 justified :: T.Text -> Bool
@@ -158,6 +170,14 @@ stringConversionsTestCases =
 stringConversionsTest :: [(T.Text, (Int, Int), (Int, Int))]
 stringConversionsTest = [ (source, expected, actual) | (source, expected) <- stringConversionsTestCases
                                                     , let actual = stringConversions source, actual /= expected ]
+
+-- | The `originUses` which remain: lower a number when its file improves, & delete it at 0.
+originCeilings :: M.Map FilePath Int
+originCeilings = M.fromList
+  [ ("Annotation/Gwernnet.hs",3), ("GenerateBacklinks.hs",1), ("Image.hs",5), ("LinkID.hs",1), ("LinkLive.hs",2)
+  , ("LinkMetadata.hs",3), ("LinkMetadataTypes.hs",2), ("Metadata/Edit.hs",3), ("Metadata/Format.hs",2), ("Metadata/TagEdit.hs",2)
+  , ("RedirectGuesser.hs",3), ("app/Command/LinkSuggester.hs",1), ("app/MissingFiles.hs",1)
+  ]
 
 -- | The `String` uses which remain (`stringUses`): a file may drop below its number but not exceed it, & a new file gets none.
 -- Lower a number when its file improves & delete it at 0; raise one only for a library which demands `String`.
