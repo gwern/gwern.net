@@ -600,6 +600,7 @@ whiteListMatchesFixed = [
       , "reddit.com/r/gwern/.rss" -- news/portal
       , "antilop.cc" -- stable
       , "www.ncbi.nlm.nih.gov" -- stable
+      , "pmc.ncbi.nlm.nih.gov" -- stable
       , "eric.ed.gov" -- stable
       , "scholars-stage.org" -- stable
       , "toolbox.google.com/datasetsearch/" -- interactive
@@ -842,10 +843,10 @@ whiteListMatchesFixed = [
       , "advertising-effects.chicagobooth.edu/" -- interactive
       , "carbonplan.org/research/forest-offsets" -- interactive
       , "www.avclub.com/the-100-best-worst-and-weirdest-things-we-saw-on-the-1839566367" -- too much media
-      , "https://ww2.arb.ca.gov/our-work/programs/cap-and-trade-program" -- homepage
+      , "https://ww2.arb.ca.gov/our-work/programs/cap-and-invest-program" -- homepage
       , "https://egamebook.com/lochness/" -- interactive
       , "https://sites.research.google/trc/about/" -- homepage
-      , "https://realbotix.com/" -- homepage
+      , "https://www.realbotix.com/" -- homepage
       , "https://www.grillitype.com/" -- homepage
       , "https://www.royalroad.com/fiction/" -- stable
       , "https://www.lipreading.org/" -- homepage
@@ -858,7 +859,7 @@ whiteListMatchesFixed = [
       , "dev.kanotype.net:8003/deepdanbooru/" -- interactive/service
       , "https://app.inferkit.com/demo"  -- interactive/service
       , "https://animetudes.com" -- low quality (media)
-      , "https://icar-project.com/" -- homepage
+      , "https://sms.statistik.tu-dortmund.de/en/research/projects/completed-research-projects/international-cognitive-ability-resource-icar/" -- homepage
       , "https://discord.com/invite/" -- service
       , "https://same.energy/" -- interactive/service
       , "https://www.reddit.com/r/MediaSynthesis/" -- low-quality due to Imgur/image embeds
@@ -869,7 +870,7 @@ whiteListMatchesFixed = [
       , "https://demo.allennlp.org" -- interactive demos
       , "https://www.cancerresearchuk.org/about-us" -- homepage
       , "mymodafinil.net" -- dead
-      , "https://free.law/recap" -- homepage
+      , "https://free.law/recap/" -- homepage
       , "https://dominicfrisby.com/" -- homepage
       , "https://forum.effectivealtruism.org" -- stable
       , "https://bwc.thelab.dc.gov/" -- low quality
@@ -886,7 +887,7 @@ whiteListMatchesFixed = [
       , "http://www.michaelburge.us/2019/05/21/marai-agent.html" -- low quality (YT embed breaks)
       , "https://pol.is/home" -- homepage
       , "http://images.google.com/images" -- interactive (search engine query)
-      , "https://danijar.com/project/apd/" -- video embed
+      , "https://danijar.com/apd" -- video embed
       , "http://lispm.de/symbolics-lisp-machine-ergonomics" -- video embed
       , "https://boardgamegeek.com" -- stable
       , "https://dl.acm.org/doi/10.1145/3266037.3266090" -- Open Access
@@ -897,14 +898,14 @@ whiteListMatchesFixed = [
       , "https://xbpeng.github.io/projects/VDB/index.html" -- video embed
       , "https://news.ycombinator.com/newest" -- updated
       , "https://news.ycombinator.com/news" -- updated
-      , "http://www.packomania.com/" -- low quality/updated
+      , "https://www.packomania.com/" -- low quality/updated
       , "https://metarationality.com/rational-pcr" -- video embed
       , "https://ashish-kmr.github.io/rma-legged-robots/" -- video embed
       , "https://www.clinicaltrialsregister.eu/ctr-search/search" -- interactive
       , "https://imagelibrary.bgu.ac.il/pf.tlx/O6ORSOx-nut" -- already mirrored locally
       , "https://models.aminer.cn/CogView/index.html" -- interactive
       , "https://tfhub.dev/google/collections/gtr/1" -- source code/doc/updated
-      , "https://universome.github.io/stylegan-v" -- video embed
+      , "https://skor.sh/stylegan-v/" -- video embed
       , "https://openaipublic.blob.core.windows.net/webgpt-answer-viewer/index.html" -- interactive
       , "http://recur-env.eba-rm3fchmn.us-east-2.elasticbeanstalk.com/" -- interactive
       , "https://pandoc.org/" -- homepage
@@ -918,7 +919,7 @@ whiteListMatchesFixed = [
       , "https://manifold.markets/" -- homepage
       , "https://highnoongmt.wordpress.com/" -- homepage
       , "https://fanfox.net/manga/oyasumi_punpun/v08/c084/15.html" -- blocks mirroring
-      , "https://mru.org/development-economics" -- video embeds
+      , "https://learn.mru.org/courses/development-economics" -- video embeds
       , "https://www.pluralsight.com/" -- interactive
       , "https://www.sapa-project.org/" -- homepage
       , "https://www.cram.com/topics/popular" -- updated
@@ -960,7 +961,7 @@ whiteListMatchesFixed = [
       , "https://energy-based-model.github.io/comet/" -- low quality (video embeds)
       , "https://huggingface.co/spaces/" -- interactive
       , "https://www.arknights.global/" -- homepage
-      , "http://arborjs.org/" -- homepage
+      , "https://arborjs.org/" -- homepage
       , "https://songweige.github.io/projects/tats/index.html" -- video
       , "https://self-distilled-stylegan.github.io/" -- low quality (video embeds)
       , "https://www.flavorwire.com/415737/5-of-the-most-scandalous-affairs-in-literary-history" -- fails to archive, as does https://story.californiasunday.com/cosmic-crisp-apple-launch/ https://www.outsideonline.com/health/training-performance/inside-look-surprisingly-violent-quidditch-world-cup/ https://www.technologyreview.com/2020/02/17/844721/ai-openai-moonshot-elon-musk-sam-altman-greg-brockman-messy-secretive-reality/
@@ -976,7 +977,7 @@ whiteListMatchesFixed = [
       , "https://www.flickchart.com/Splash.aspx?return=%2F" -- interactive service/homepage
       , "https://sites.google.com/view/hybridmrca" -- low quality (video embeds)
       , "https://roboturk.stanford.edu/realrobotdataset" -- low quality (video embeds)
-      , "https://wenlong.page/modular-rl/" -- low quality (video embeds)
+      , "https://wenlonghuang.com/modular-rl/" -- low quality (video embeds)
       , "https://retinagan.github.io/" -- low quality (entire page broken?)
       , "https://speechresearch.github.io/deepsinger/" -- low quality (sound embeds)
       , "https://sites.google.com/view/efficient-robotic-manipulation" -- low quality (video embeds)
@@ -986,23 +987,23 @@ whiteListMatchesFixed = [
       , "https://speechresearch.github.io/naturalspeech/" -- low quality (audio embeds)
       , "https://keithito.com/LJ-Speech-Dataset/" -- low quality (audio embeds)
       , "https://carolineec.github.io/informative_drawings/" -- low quality (video embeds)
-      , "https://parti.research.google/" -- low-quality (initial image carousel doesn't work)
+      , "https://sites.research.google/parti/" -- low-quality (initial image carousel doesn't work)
       , "https://unconventionality.github.io/" -- low-quality (interactive app breaks)
       , "https://elicit.com/" -- homepage
       , "https://yzqin.github.io/dexmv/" -- low-quality (video, GIF embeds break)
       , "https://say-can.github.io/" -- low quality (video embeds)
-      , "https://wenlong.page/language-planner/" -- low quality (video embeds)
+      , "https://wenlonghuang.com/language-planner/" -- low quality (video embeds)
       , "https://patents.google.com/?inventor" -- interactive
       , "https://sites.google.com/view/ving-robot" -- low quality (video embeds)
       , "https://agility.csail.mit.edu/" -- low quality (video embeds)
       , "https://plai.cs.ubc.ca/2022/05/20/flexible-diffusion-modeling-of-long-videos/" -- low quality (video embeds)
       , "https://models.aminer.cn/cogvideo/" -- interactive service
-      , "https://danijar.com/project/director/" -- low quality (video embeds)
+      , "https://danijar.com/director" -- low quality (video embeds)
       , "https://bigvgan-demo.github.io/" -- low quality (audio embeds)
       , "https://gist.github.com/brockmanmatt/7265297f21634693868c2aad9d2c5919" -- Github iPython notebook - always fail to render for me
       , "https://gist.github.com/brockmanmatt/deafb4dba7e4399327e44f2c8fd97b2b" -- Github iPython notebook - always fail to render for me
       , "https://sites.google.com/berkeley.edu/fleet-dagger/home" -- low quality (video embeds)
-      , "https://danijar.com/project/daydreamer/" -- low quality (video embeds)
+      , "https://danijar.com/daydreamer" -- low quality (video embeds)
       , "https://sites.google.com/view/lmnav" -- low quality (video embeds)
       , "https://innermonologue.github.io/" -- low quality (video embeds)
       , "https://salu133445.github.io/mtmt/" -- low quality (audio embeds)
@@ -1101,7 +1102,7 @@ whiteListMatchesFixed = [
       , "https://vecta.io/nano" -- service
       , "https://jukebox.openai.com/" -- interactive
       , "https://www.photoprompts.io/" -- interactive
-      , "https://danijar.com/project/dreamerv3/" -- low quality (video embeds)
+      , "https://danijar.com/dreamer3" -- low quality (video embeds)
       , "https://tonyzhaozh.github.io/aloha/" -- low quality (video embeds)
       , "https://maggieappleton.com/transcopyright-dreams#designing-speculative-interfaces" -- low quality (Figma embeds)
       , "https://dl.fbaipublicfiles.com/imagebind/imagebind_video.mp4" -- low quality (video embed - file format?)
@@ -1115,7 +1116,7 @@ whiteListMatchesFixed = [
       , "http://www.cgg.cs.tsukuba.ac.jp/~endo/projects/UserControllableLT/" -- low quality (video embeds)
       , "https://sites.google.com/view/aistat/home" -- low quality (video embeds)
       , "https://sites.google.com/view/llm-superpositions" -- low quality (contentless)
-      , "http://writingclaritycalculator.com/" -- interactive (tool)
+      , "https://gutianyu.com/tools/writingcalc" -- interactive (tool)
       , "https://evolutiongym.github.io/" -- low quality (video embeds)
       , "https://sermanet.github.io/imitate/" -- low quality (video embeds)
       , "https://maayanlab.cloud/Enrichr/" -- interactive
@@ -1140,7 +1141,7 @@ whiteListMatchesFixed = [
       , "https://hanlab.mit.edu/projects/tsm" -- low-quality (YouTube video embeds)
       , "https://abagames.github.io/crisp-game-lib-11-games/?pakupaku" -- inactive (game) / low-quality (broken in snapshot?)
       , "https://billsworld.neocities.org/" -- low-quality (broken snapshot)
-      , "http://timbaumann.info/svd-image-compression-demo/" -- interactive
+      , "https://timbaumann.info/svd-image-compression-demo/" -- interactive
       , "https://killedbyapixel.github.io/TinyCode/games/CrossMyHeart/" -- interactive game
       , "https://samwho.dev/bloom-filters/" -- interactive
       , "https://suno.com/" -- low-quality (audio embeds)

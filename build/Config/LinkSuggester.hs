@@ -294,7 +294,7 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "'Chinese journal finds 31% of submissions plagiarized', Zhang 2010"
       ]
     )
-  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3147063/"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC3147063/"
     , [ "Why are children in the same family so different from one another"
       ]
     )
@@ -1205,18 +1205,18 @@ whiteList = setLike [ ( "/crop#hands"
       , "Lello et al 2017"
       ]
     )
-  , ( "https://deepmind.google/discover/blog/agent57-outperforming-the-human-atari-benchmark/"
+  , ( "https://deepmind.google/blog/agent57-outperforming-the-human-atari-benchmark/"
     , [ "Agent57"
       , "Agent57: Outperforming the Atari Human Benchmark', Badia et al 2020"
       ]
     )
-  , ( "https://deepmind.google/discover/blog/learning-through-human-feedback/"
+  , ( "https://deepmind.google/blog/learning-through-human-feedback/"
     , [ "Learning through human feedback" ]
     )
-  , ( "https://deepmind.google/discover/blog/prefrontal-cortex-as-a-meta-reinforcement-learning-system/"
+  , ( "https://deepmind.google/blog/prefrontal-cortex-as-a-meta-reinforcement-learning-system/"
     , [ "Prefrontal cortex as a meta-reinforcement learning system" ]
     )
-  , ( "https://deepmind.google/discover/blog/wavenet-a-generative-model-for-raw-audio/"
+  , ( "https://deepmind.google/blog/wavenet-a-generative-model-for-raw-audio/"
     , [ "WaveNet: A Generative Model for Raw Audio" ]
     )
   , ( "https://www.dougengelbart.org/pubs/papers/scanned/Doug_Engelbart-AugmentingHumanIntellect.pdf"
@@ -1233,7 +1233,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://www.lesswrong.com/"
     , [ "Less Wrong" , "LessWrong" , "LessWrong.com" ]
     )
-  , ( "https://www.lesswrong.com/tag/computing-overhang"
+  , ( "https://www.lesswrong.com/w/computing-overhang"
     , [ "hardware overhang" ]
     )
   , ( "https://www.lesswrong.com/w/inside-outside-view"
@@ -1242,33 +1242,33 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://www.lightspeedmagazine.com/fiction/exhalation/"
     , [ "Exhalation" ]
     )
-  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4356746/"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC4356746/"
     , [ "Genetic contributions to variation in general cognitive function: a meta-analysis of genome-wide association studies in the CHARGE consortium (<em>n</em> = 53949"
       ]
     )
   , ( "https://www.nature.com/articles/mp2016107"
     , [ "Predicting educational achievement from DNA" ]
     )
-  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3270388/"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC3270388/"
     , [ "The time resolution of the St Petersburg paradox" ]
     )
-  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3652710/"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC3652710/"
     , [ "Common DNA Markers Can Account for More Than Half of the Genetic Influence on Cognitive Abilities"
       ]
     )
-  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3969807/"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC3969807/"
     , [ "The 1% of the population accountable for 63% of all violent crime convictions"
       ]
     )
-  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4313871/"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC4313871/"
     , [ "The contribution of <em>de novo</em> coding mutations to autism spectrum disorder"
       ]
     )
-  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4417674/"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC4417674/"
     , [ "CRISPR/Cas9-mediated gene editing in human tripronuclear zygotes"
       ]
     )
-  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4883595/"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC4883595/"
     , [ "Genome-wide association study identifies 74 [162] loci associated with educational attainment"
       , "Genome-wide association study identifies 74 loci associated with educational attainment"
       , "Okbay et al 2016"
