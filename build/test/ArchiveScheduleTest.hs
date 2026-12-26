@@ -3,6 +3,7 @@ module ArchiveScheduleTest (main) where
 
 import Control.Monad (forM_, join, unless)
 import Control.Exception (ErrorCall, try)
+import Data.Bifunctor (bimap)
 import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
 import qualified Data.Text as T
@@ -17,6 +18,7 @@ import Data.Either (isLeft)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Posix.Files (setFileMode)
 import LinkArchive.Ref (knownArchiveRef)
+import Metadata.LinkKey (LinkKey, toKey)
 import LinkMetadataTypes (ArchiveMetadataItem, Path)
 import LinkArchive.Schedule (Attempt(Captured), classifyFailure, restore, persist, schedule, finish)
 import Data.Time.Calendar (Day(..), addDays)
@@ -113,7 +115,7 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     let url = "https://example.org/audit/synthetic-01"
     insertLinkIntoDB (Discovered (ModifiedJulianDay 99)) url
     pendingDB <- readArchiveMetadata
-    unless (M.lookup url pendingDB == Just (Left 1)) $ fail "reset discovery"
+    unless (M.lookup (toKey url) pendingDB == Just (Left 1)) $ fail "reset discovery"
     insertLinkIntoDB (Imported (knownArchiveRef "doc/www/saved.html")) url
     localized <- localizeLinkURL M.empty url
     unless (localized == "/doc/www/saved.html") $ fail "stale discovery replaced an import"
@@ -125,7 +127,7 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     rejected <- tryIOError (insertLinkIntoDB (Imported (knownArchiveRef "doc/www/tracked.html")) (url <> "?utm_source=test"))
     unless (isLeft rejected) $ fail "tracking import would have a mismatched filename"
     stored <- readArchiveMetadata
-    unless (M.keys stored == [url]) $ fail "tracking variants created archive rows"
+    unless (M.keys stored == [toKey url]) $ fail "tracking variants created archive rows"
 
     -- Simulate another writer between scheduling and publication. Include
     -- both a replacement and a new row, while a third row is unchanged.
@@ -161,6 +163,12 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     unless (checked == M.fromList (typed [(comment, captured), (query, captured), (post, Left 0)])) $
       fail "comment spelling changed the digest or the checker accepted the wrong page"
 
+    -- 2 spellings of 1 page are 1 key, whichever is asked for, & an archive is not lost to a pending row.
+    writeFile db (show [("https://example.org/st%C3%B8r" :: Path, Right (Just "doc/www/a.html")), ("https://example.org/st\248r", Left 5 :: Either Integer (Maybe FilePath))])
+    spellings <- readArchiveMetadata
+    found <- mapM (localizeLinkURL spellings) ["https://example.org/st%C3%B8r", "https://example.org/st\248r", "https://example.org/st\248r?utm_source=x"]
+    unless (M.size spellings == 1 && found == replicate 3 "/doc/www/a.html") $ fail ("2 spellings of 1 key: " ++ show (spellings, found))
+
     -- A row which names no archived file is fatal, & named, & the database is left as it was: to skip it would lose it at the next write.
     forM_ ["", "/doc/www/a.html", "doc/a.pdf", "doc/www/", "doc/www/../../me.md", "https://example.org/a.html", "doc/www/a.html?x"] $ \bad -> do
       let damaged = show [(url, Right (Just bad) :: Either Integer (Maybe FilePath))]
@@ -170,5 +178,5 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
       unless (either (\e -> T.unpack url `isInfixOf` show (e :: ErrorCall)) (const False) result && kept == damaged) $
         fail ("accepted a bad archive row: " ++ show bad)
  where
-  typed :: [(Path, Either Integer (Maybe FilePath))] -> [(Path, ArchiveMetadataItem)]
-  typed = map (fmap (fmap (fmap (knownArchiveRef . T.pack))))
+  typed :: [(Path, Either Integer (Maybe FilePath))] -> [(LinkKey, ArchiveMetadataItem)]
+  typed = map (bimap toKey (fmap (fmap (knownArchiveRef . T.pack))))

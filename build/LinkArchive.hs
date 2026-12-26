@@ -82,16 +82,16 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (Addition(..), checkArchiveImport, insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, checkArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (Addition(..), checkArchiveImport, insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveRows, checkArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
 
 import Control.Applicative ((<|>))
 import Control.Monad (filterM, unless, void, when)
 import Data.Time.Calendar (Day(..))
 import LinkArchive.Schedule (Addition(..), Attempt(..), Retry, RetryReason(NoOutput), additionItem, classifyFailure, restore, persist, schedule, finish)
-import Metadata.URLCruft (stripTracking)
+import Metadata.LinkKey (LinkKey, keyText, toKey)
 import Metadata.GTXLock (withGTXLock, withGTXReadLock)
 import qualified Data.Set as S (filter, union)
-import qualified Data.Map.Strict as M (Map, delete, keysSet, restrictKeys, withoutKeys, toList, fromList, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
+import qualified Data.Map.Strict as M (Map, delete, keysSet, restrictKeys, withoutKeys, toList, fromList, fromListWith, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
 import Data.List (sortOn, sort)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (fromRight)
@@ -99,7 +99,7 @@ import Data.Maybe (fromMaybe, isNothing)
 import Numeric.Natural (Natural)
 import Text.Read (readMaybe)
 import qualified Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, take, takeWhile, Text)
+import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, null, take, takeWhile, Text)
 import qualified Data.Text.Encoding as TE (encodeUtf8)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import System.Posix.Files (getFileStatus, fileSize)
@@ -138,12 +138,11 @@ calculateArchiveSizePercentiles am = do
     -- when several URLs refer to the same bytes on disk.
     let measured = [(url, n) | (url, Measured n) <- zip keys sizes, n > 0]
         ranks = calculateSizeToPercentileMap (map snd measured)
-    return $ M.fromList [(url, (n, ranks M.! n)) | (url, n) <- measured]
+    return $ M.fromList [(keyText url, (n, ranks M.! n)) | (url, n) <- measured]
 
 data ArchiveSize = Unarchived | MissingArchive | Measured Natural deriving (Eq, Show)
 
-getTotalSizeArchiveURL :: ArchiveMetadata -> Path -> IO ArchiveSize
-getTotalSizeArchiveURL _ "" = error "LinkArchive.getTotalSizeArchiveURL: passed empty URL."
+getTotalSizeArchiveURL :: ArchiveMetadata -> LinkKey -> IO ArchiveSize
 getTotalSizeArchiveURL am url = do
     archive <- rewriteLink am url
     case archive of
@@ -165,7 +164,7 @@ getTotalSizeArchive file = do
 
 localizeLink :: ArchiveMetadata -> Inline -> IO Inline
 localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescription)) = do
-  archive <- fmap archiveHref <$> rewriteLink adb targetURL
+  archive <- fmap archiveHref <$> rewriteLink adb (toKey targetURL)
   let mobileURL = C.transformURLsForMobile targetURL
       liveURL   = C.transformURLsForLiveLinking targetURL
        -- NOTE: because the archive database is checked before the whitelist or `.archive-not` class, the archive database now overrides the whitelist or transforms
@@ -218,7 +217,7 @@ testLinkRewrites = filterNotEqual $ mapM (\(u, results) -> do
 -- Missing no-archive fixtures must never cause a test to write to metadata/archive.hs.
 linkRewriteTestDB :: ArchiveMetadata
 linkRewriteTestDB = C.localizeLinkTestDB `M.union`
-  M.fromList [(url, Right Nothing) | (url, _) <- C.localizeLinktestCases]
+  M.fromList [(toKey url, Right Nothing) | (url, _) <- C.localizeLinktestCases]
 
 -- Exercise the HTML reader/writer boundary too: Pandoc changes the spelling of data-* keys.
 -- Compare rendered HTML, since unequal AST keys can still produce duplicate HTML attributes.
@@ -246,7 +245,7 @@ testLinkRewritesHTML = do
     iframe = "https://en.m.wikipedia.org/wiki/Gene_Wolfe#bodyContent"
     arxiv = "https://arxiv.org/abs/1909.05858#salesforce"
     archive = "/doc/www/arxiv.org/test.pdf"
-    db = M.fromList [(arxiv, Right (Just (knownArchiveRef "doc/www/arxiv.org/test.pdf")))] `M.union` linkRewriteTestDB
+    db = M.fromList [(toKey arxiv, Right (Just (knownArchiveRef "doc/www/arxiv.org/test.pdf")))] `M.union` linkRewriteTestDB
     unrelated = [("aria-label", "keep this"), ("foo", "keep this too")]
     cases =
       [ (link wiki [] [("data-url-iframe", iframe)], wanted wiki [] [("data-url-iframe", iframe)])
@@ -275,7 +274,7 @@ manualArchive n = case mkMachineCount n of
 
 -- Include both files in the comparison. A retry can change while the
 -- corresponding archive.hs entry still has the same discovery day.
-data ArchiveSnapshot = Snapshot ArchiveMetadata (M.Map Path Retry)
+data ArchiveSnapshot = Snapshot ArchiveMetadata (M.Map LinkKey Retry)
 
 readSnapshot :: FilePath -> IO ArchiveSnapshot
 readSnapshot cache = do
@@ -284,7 +283,7 @@ readSnapshot cache = do
   retries <- if exists then do
       raw <- readFile cache
       case readMaybe raw of
-        Just entries -> pure (M.fromList entries)
+        Just entries -> pure (M.fromList [(toKey url, retry) | (url, retry) <- entries])
         Nothing -> printRed' "Ignoring unreadable archive retry cache: " (T.pack cache) >> pure M.empty -- OK: cache is a FilePath from the filesystem
     else pure M.empty
   pure (Snapshot rows retries)
@@ -321,16 +320,16 @@ archiveDue quota = do
   -- WARNING: bound the concurrency: the quota does not limit cheap items, and hundreds of simultaneous downloads/Dockers/OCRs
   -- exhaust the RAM and cause timeouts.
   slots <- newQSem 8
-  let attempt url = finish (snd (jobs M.! url)) <$> archiveURL (C.transformURLsForArchiving url)
+  let attempt url = finish (snd (jobs M.! url)) <$> archiveURL (C.transformURLsForArchiving (keyText url))
   results <- mapConcurrently (bracket_ (waitQSem slots) (signalQSem slots) . attempt) urlsToArchive
   let updated = fmap persist (M.union (M.fromList $ zip urlsToArchive results) states)
       saved = M.mapMaybe snd updated
   commitSnapshot cache original (Snapshot (fmap fst updated) saved)
 
 -- Include all cheap items and the oldest N due items. They can overlap.
-archiveSelections :: Count -> [(Path, Integer)] -> ([(Path, Integer)], [(Path, Integer)])
+archiveSelections :: Count -> [(LinkKey, Integer)] -> ([(LinkKey, Integer)], [(LinkKey, Integer)])
 archiveSelections quota items =
-  (filter (C.isCheapArchive . fst) items, take (queryLimit quota) $ sortOn snd items)
+  (filter (C.isCheapArchive . keyText . fst) items, take (queryLimit quota) $ sortOn snd items)
 
 archiveItemDue :: Integer -> ArchiveMetadataItem -> Bool
 archiveItemDue today item = case schedule (ModifiedJulianDay today) (restore item Nothing) of
@@ -341,17 +340,17 @@ archiveItemDue today item = case schedule (ModifiedJulianDay today) (restore ite
 -- mvuri moves the saved file, and also guard direct imports.
 checkArchiveImport :: Path -> IO ()
 checkArchiveImport url = unless (url == clean) $ fail ("Import the clean URL instead: " ++ show clean)
-  where clean = stripTracking url
+  where clean = keyText (toKey url)
 
 insertLinkIntoDB :: Addition -> Path -> IO ()
 insertLinkIntoDB entry url = case entry of
-  Discovered _ -> void $ recordAddition entry (stripTracking url)
-  Imported _   -> checkArchiveImport url >> void (recordAddition entry url)
+  Discovered _ -> void $ recordAddition entry (toKey url)
+  Imported _   -> checkArchiveImport url >> void (recordAddition entry (toKey url))
 
 -- Discovery can race with another process or even a later page of this
 -- build. Only an explicit import may replace an existing entry.
-recordAddition :: Addition -> Path -> IO ArchiveMetadataItem
-recordAddition _ "" = error "LinkArchive.insertLinkIntoDB: empty URL"
+recordAddition :: Addition -> LinkKey -> IO ArchiveMetadataItem
+recordAddition _ url | T.null (keyText url) = error "LinkArchive.insertLinkIntoDB: empty URL"
 recordAddition entry url = do
   CM.cd
   withGTXLock "metadata" $ do
@@ -378,22 +377,28 @@ writeArchiveMetadata adb = writeUpdatedFile "archive-metadata-auto.db.hs" "metad
 -- | The text of metadata/archive.hs: the same bytes as `ppShow (M.toAscList adb)`, without the detour through `show` & a
 -- re-parse (see `ShowParser`).
 archiveMetadataText :: ArchiveMetadata -> T.Text
-archiveMetadataText adb = ppValue $ List [ Tuple [vText url, item i] | (url, i) <- M.toAscList adb ]
+archiveMetadataText adb = ppValue $ List [ Tuple [vText (keyText url), item i] | (url, i) <- M.toAscList adb ]
   where item (Left day)          = Con "Left" [if day < 0 then Neg (Integer (show (negate day))) else Integer (show day)]
         item (Right Nothing)     = Con "Right" [Con "Nothing" []]
         item (Right (Just path)) = Con "Right" [Con "Just" [vText (archiveText path)]]
 
--- fast path:
-readArchiveMetadata :: IO ArchiveMetadata
-readArchiveMetadata = do CM.cd
+-- | The rows as they are in the file, eg. to check their spelling.
+readArchiveRows :: IO ArchiveMetadataList
+readArchiveRows     = do CM.cd
                          pdlText <- TIO.readFile "metadata/archive.hs"
                          case parseArchiveMetadataText pdlText <|> (readMaybeT pdlText :: Maybe ArchiveMetadataList) of -- (if not in the layout we expected, let `Read` decide)
                            Nothing  -> errorT $ "Failed to read metadata/archive.hs. First 10k characters of read string: " <> T.take 10000 pdlText
-                           Just pdl -> case traverse checked pdl of
-                             -- Fatal, because this is also read to be written back: to drop the row would lose it.
-                             Left message -> errorT $ "metadata/archive.hs: " <> message
-                             Right rows   -> return $ M.fromList rows
-  where checked (url, row) = (,) url <$> either (const $ Left $ "bad row for " <> url <> ": " <> tshow row) Right (traverse (traverse parseArchiveRef) row)
+                           Just pdl -> return pdl
+
+-- fast path:
+readArchiveMetadata :: IO ArchiveMetadata
+readArchiveMetadata = do rows <- readArchiveRows
+                         -- Fatal, because this is also read to be written back: to drop the row would lose it.
+                         either (errorT . ("metadata/archive.hs: " <>)) (return . M.fromListWith saved) (traverse checked rows)
+  where -- 2 spellings of 1 page: the later row, unless only the earlier has an archive
+        saved _ old@(Right (Just _)) = old
+        saved new _                  = new
+        checked (url, row) = (,) (toKey url) <$> either (const $ Left $ "bad row for " <> url <> ": " <> tshow row) Right (traverse (traverse parseArchiveRef) row)
 
 -- | Parse the text of metadata/archive.hs: a `show`n `ArchiveMetadataList`, ie. `[(url, Left day | Right Nothing | Right (Just "path"))]`
 -- as pretty-printed by `writeArchiveMetadata`. See `ShowParser`; `Nothing` if the input is not exactly such a value.
@@ -416,7 +421,7 @@ readArchiveMetadataAndCheck = readArchiveMetadata >>= checkArchiveMetadata
 checkArchiveMetadata :: ArchiveMetadata -> IO ArchiveMetadata
 checkArchiveMetadata pdl = do
     -- check for failed archives:
-    pdl' <- filterM (\(p,ami) -> case ami of
+    pdl' <- filterM (\(key,ami) -> let p = keyText key in case ami of
              Right (Just u)  -> if not ("http" `T.isPrefixOf` p || "\n" `T.isInfixOf` p) then
                                   printGreen "Warning: Did a local link slip in somehow? (this will be removed automatically): " >> print (show p ++ show u ++ show ami) >> return False
                                 else
@@ -432,9 +437,9 @@ checkArchiveMetadata pdl = do
              Right Nothing   -> return True
              Left  _         -> return True)
          $ M.toList pdl
-    let pdl'' = filter (\(p,_) -> "http" `T.isPrefixOf` p && not (C.whiteList p)) pdl'
+    let pdl'' = filter (\(key,_) -> let p = keyText key in "http" `T.isPrefixOf` p && not (C.whiteList p)) pdl'
     -- for mismatches, we know they were archived before, so we should archive them ASAP:
-    let pdl''' = map (\(p,ami) ->  if checksumIsValid p ami then (p,ami) else (p, Left 0)) pdl''
+    let pdl''' = map (\(p,ami) ->  if checksumIsValid (keyText p) ami then (p,ami) else (p, Left 0)) pdl''
     return $ M.fromList pdl'''
 
 -- Match archiveDue and linkArchive.py: rewrite first, then drop the remaining fragment.
@@ -453,9 +458,9 @@ checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.
 -- 2. Access what we know about the URL, defaulting to "First I've heard of it.".
 -- 3. If not seen before, insert into the archive DB with the current date as 'first-seen'
 -- 4. Else, return the archive. `Nothing` is "no archive (yet)".
-rewriteLink :: ArchiveMetadata -> Path -> IO (Maybe ArchiveRef)
-rewriteLink adb original
-  | C.whiteList url = pure Nothing
+rewriteLink :: ArchiveMetadata -> LinkKey -> IO (Maybe ArchiveRef)
+rewriteLink adb url
+  | C.whiteList (keyText url) = pure Nothing
   | otherwise = do
       item <- case M.lookup url adb of
         Just known -> pure known
@@ -463,8 +468,6 @@ rewriteLink adb original
           today <- CM.todayDay
           recordAddition (Discovered (ModifiedJulianDay today)) url
       pure $ fromRight Nothing item
-  -- Links outside the Pandoc interwiki pass can still carry tracking parameters.
-  where url = stripTracking original
 
 -- take a URL, archive it, and if successful return the hashed path
 archiveURL :: Path -> IO Attempt

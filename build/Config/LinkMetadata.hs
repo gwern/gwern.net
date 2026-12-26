@@ -15,6 +15,7 @@ import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
 import qualified Data.Map.Strict as M (lookup, singleton)
 import Text.Pandoc (Format(..), Block(Div, Para), Inline(Link, Str, Code, Strong, RawInline))
+import Metadata.LinkKey (toKey)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, Path)
 
 annotationClasses, positiveAnnotationClasses :: [T.Text]
@@ -100,7 +101,7 @@ fileTranscludesTest f md am =
       -- one, because `LinkArchive.rewriteLink` records a missing URL as first seen today: with `M.empty`, every run of this test
       -- inserted these URLs into the live metadata/archive.hs with today's date & rewrote the whole file (~6s each), which also
       -- meant that they never came due for archiving.
-      simpleTestEmpty path = testFileTransclude md (M.singleton path (Right Nothing)) path
+      simpleTestEmpty path = testFileTransclude md (M.singleton (toKey path) (Right Nothing)) path
       simpleTest = testFileTransclude md am
   in -- config test: unique-keys
     [ (simpleTest "/review/bakker", [])

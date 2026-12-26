@@ -19,6 +19,7 @@ import GenerateSimilar (listNameText)
 import LinkArchive (archiveMetadataText, parseArchiveMetadataText)
 import LinkBacklink (backlinksText, mergeBacklinkRows, parseBacklinksText)
 import LinkArchive.Ref (knownArchiveRef)
+import Metadata.LinkKey (toKey)
 import LinkMetadataTypes (ArchiveMetadataList)
 import ShowParser (parseAll, list, pair, string)
 
@@ -50,7 +51,7 @@ main = do
   let wide = T.replicate 30 "wide/"
       bl = M.fromList [("/a", [("/a#b", ["/d", "/c", "é", "Z"]), ("/a", [])]), (wide, [(wide, [wide, "x \"q\" \\ \n"])]), ("", [])]
       ar = M.fromList [("https://a.example/", Left 61381), ("b", Left (-5)), ("c", Right Nothing), ("d", Right (Just "doc/www/a/b.html")), (wide, Right (Just ("doc/www/" <> wide <> "\"#page=1")))] :: M.Map T.Text (Either Integer (Maybe T.Text))
-      typed = fmap (fmap (fmap knownArchiveRef))
+      typed = M.mapKeys toKey . fmap (fmap (fmap knownArchiveRef))
       ln = M.fromList [(["/z", "/a"], "nick"), ([wide, wide], "x \"q\""), ([], "")] :: M.Map [T.Text] T.Text
   check "backlinks writer == ppShow" (backlinksText bl == T.pack (ppShow [(T.unpack b, [(T.unpack t, sort (map T.unpack cs)) | (t, cs) <- gs]) | (b, gs) <- M.toAscList bl]))
   check "archive writer == ppShow"   (archiveMetadataText (typed ar) == T.pack (ppShow (M.toAscList ar)))

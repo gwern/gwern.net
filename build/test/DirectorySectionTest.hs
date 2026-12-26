@@ -23,6 +23,7 @@ import GenerateDirectory.Section
 import LinkMetadata (DirectoryMatch(..), directoryMatch, lookupFallback)
 import LinkID (generateID)
 import LinkMetadataTypes (MetadataItem, Path)
+import Metadata.LinkKey (toKey)
 import LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings)
 import Utils (frequency, markdownExtensions, safeHtmlWriterOptions)
 import Numeric.Natural (Natural)
@@ -185,7 +186,7 @@ test = do
       metadata = M.fromList items
       sections = allocateSectionIDs metadata items
       expected = ["gpt-62-et-al-2026-section", "gpt-62-et-al-2026-3-section", "gpt-62-et-al-2026-2-section"]
-      archives = M.fromList [(url, Right Nothing) | (url, _) <- items]
+      archives = M.fromList [(toKey url, Right Nothing) | (url, _) <- items]
       blocks = Directory.generateSections' sections archives 2 items
       references = Directory.generateReferenceToPreviousSection sections ("Fixture", reverse items)
   forM_ [2,3,4] $ \n -> do
@@ -202,7 +203,7 @@ test = do
     (filter (T.isPrefixOf "#") (query targets references) == map ("#" <>) (reverse expected))
   -- a tweet's section is titled `USER @ DATE` (the date as written: it once came out wrapped in Haskell string-literal quotes)
   let tweet date = ("https://x.com/exampleuser/status/123", item "A tweet" "exampleuser" date [] [])
-      tweetTitles date = [ title | Header _ _ [RawInline (Format "html") title] <- Directory.generateSections' sections (M.fromList [(fst (tweet date), Right Nothing)]) 2 [tweet date] ]
+      tweetTitles date = [ title | Header _ _ [RawInline (Format "html") title] <- Directory.generateSections' sections (M.fromList [(toKey (fst (tweet date)), Right Nothing)]) 2 [tweet date] ]
   assert "tweet section titles" (map tweetTitles ["2026-12-13", "2026", ""] == [["exampleuser @ 2026-12-13"], ["exampleuser @ 2026"], ["exampleuser"]])
   let markdown = either (error . show) id $ runPure $ writeMarkdown def{writerExtensions=pandocExtensions} (Pandoc nullMeta blocks)
       reparsed = either (error . show) id $ runPure $ readMarkdown def{readerExtensions=pandocExtensions} markdown
@@ -260,7 +261,7 @@ test = do
   let unique = uniqueDirectoryEntries tagged
       bakerItems = [(url,metadataItem) | (url,metadataItem,_) <- unique]
       bakerSections = allocateSectionIDs bakerMetadata bakerItems
-      bakerBlocks = Directory.generateSections' bakerSections (M.singleton full $ Right Nothing) 2 bakerItems
+      bakerBlocks = Directory.generateSections' bakerSections (M.singleton (toKey full) $ Right Nothing) 2 bakerItems
   assert "resolved annotation appears once with its existing ID"
     (length unique == 1 && concatMap headers bakerBlocks == ["baker-et-al-2019-1-section"])
   assert "stable URL deduplication retains the first bibliography value"

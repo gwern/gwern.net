@@ -12,6 +12,7 @@ import Percentile (Percentile)
 import Data.Maybe (fromMaybe, isJust)
 import Config.FileExtension (fileExtensions, htmlSubstituteExtensions)
 import LinkArchive.Ref (ArchiveRef)
+import Metadata.LinkKey (LinkKey)
 import Utils (isLocal, pathExtension)
 
 type ArchiveMetadataItem = Either
@@ -20,7 +21,7 @@ type ArchiveMetadataItem = Either
 -- The rows as they are stored & read, before the references are checked.
 type ArchiveMetadataList= [(Path, -- URL: original raw URL of an external link
                             Either Integer (Maybe T.Text))] -- date/path
-type ArchiveMetadata = M.Map Path ArchiveMetadataItem
+type ArchiveMetadata = M.Map LinkKey ArchiveMetadataItem
 
 type Metadata = M.Map Path MetadataItem
 -- See GTX.hs for the on-disk schema and curation rules. Publication date means first public release, not latest revision.

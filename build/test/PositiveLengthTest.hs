@@ -15,6 +15,7 @@ import Count (Count, lengthRange, chunksOfCount, countValue, mkCount, mkMachineC
 import GTX (metadataChunkSize, parChunksDeep)
 import Typography (rulersCycle)
 import LinkArchive (archiveSelections)
+import Metadata.LinkKey (toKey)
 import Metadata.Author (authorsToBrowse)
 import Utils (truncateString)
 
@@ -30,9 +31,9 @@ main = do
   forM_ [-1,0,bound+1,2*bound+3] $ \n ->
     check "invalid manual quota" (isNothing $ mkMachineCount n)
   forM_ [1,bound] $ \n -> check "exact manual quota" ((countValue <$> mkMachineCount n) == Just (fromInteger n))
-  let cheap = ("https://example.org/first.pdf", 1)
-      extra = ("https://example.org/third.pdf", 3)
-      second = ("https://example.org/second", 2)
+  let cheap = (toKey "https://example.org/first.pdf", 1)
+      extra = (toKey "https://example.org/third.pdf", 3)
+      second = (toKey "https://example.org/second", 2)
   check "all cheap items plus the oldest due items, including overlap" $
     archiveSelections (positive 2) [extra, second, cheap] == ([extra, cheap], [cheap, second])
   let entry names = ("", names, "", "", [], [], "")

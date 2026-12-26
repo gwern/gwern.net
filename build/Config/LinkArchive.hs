@@ -2,6 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkArchive where
 
+import Data.Bifunctor (first)
 import Data.Char (isAlphaNum)
 import Control.Monad (guard)
 import Data.Maybe (fromMaybe)
@@ -16,6 +17,7 @@ import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
 import qualified Data.Map.Strict as M (fromList)
 
 import LinkArchive.Ref (knownArchiveRef)
+import Metadata.LinkKey (toKey)
 import LinkMetadataTypes (ArchiveMetadata, htmlSubstitute)
 import LinkLive (linkLiveP, wikipediaLiveP)
 
@@ -135,7 +137,7 @@ localizeLinktestCases = [
     ]
 
 localizeLinkTestDB :: ArchiveMetadata
-localizeLinkTestDB = M.fromList $
+localizeLinkTestDB = M.fromList $ map (first toKey) $
   -- links should not have archives (must be specified to be permanent failures to avoid the link-archive test suite trying to archive them):
   map (\a -> (a,Right Nothing)) ["https://x.com/alexeyguzey/status/1068583101633359874", "https://darkrunescape.fandom.com/wiki/Doubling_money_scam", "https://archive.org/details/in.ernet.dli.2015.90433", "https://www.amazon.com/Exploring-World-Dreaming-Stephen-LaBerge/dp/034537410X/", "https://www.lesswrong.com/posts/WDcXoMdFxkSXPSrwR/n-back-news-jaeggi-2011-or-is-there-a-psychologist?commentId=kuKaKje3en6bnhgFD", "https://www.lesswrong.com/posts/mf5LS5pxAy6WxCFNW/what-would-you-do-if-blood-glucose-theory-of-willpower-was", "https://www.alignmentforum.org/posts/PTkd8nazvH9HQpwP8/building-brain-inspired-agi-is-infinitely-easier-than", "https://forum.effectivealtruism.org/posts/dCjz5mgQdiv57wWGz/ingredients-for-creating-disruptive-research-teams", "https://en.wikipedia.org/wiki/George_Washington"]
   -- links which should have archives:

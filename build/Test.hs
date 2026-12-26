@@ -42,7 +42,7 @@ import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, st
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
 import Metadata.Corrupt (corruptCharacters, corruptCharactersTestCases)
 import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases)
-import LinkArchive (readArchiveMetadata, checkArchiveMetadata, testLinkRewrites, testLinkRewritesHTML)
+import LinkArchive (readArchiveMetadata, readArchiveRows, checkArchiveMetadata, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLiveHeadersTest, linkLivePrioritize)
 import Tags (testTags)
@@ -585,7 +585,8 @@ testAll = do Config.Misc.cd
                    unless (null corrupt) $ printRed ("Metadata records with corrupt characters (" <> tshow (length corrupt) <> "); `(key, characters)`: " <> tshow (take 30 corrupt))
                    -- Inspect all stored keys before filtering. Compiled links have already lost tracking parameters.
                    rawArchives <- readArchiveMetadata
-                   let archiveUncanonical = [(k, clean) | k <- M.keys rawArchives, let clean = stripTracking (canonicalEscapes k), clean /= k]
+                   archiveKeys <- map fst <$> readArchiveRows
+                   let archiveUncanonical = [(k, clean) | k <- archiveKeys, let clean = canonicalURL k, clean /= k]
                    unless (null archiveUncanonical) $ printRed ("Archive keys with tracking parameters or noncanonical escapes (" <> tshow (length archiveUncanonical) <> "); `(key, canonical)`: " <> tshow (take 20 archiveUncanonical))
                    am <- checkArchiveMetadata rawArchives
                    concurrently_
