@@ -317,6 +317,30 @@ class TextTypographyTest(unittest.TestCase):
                 self.assertEqual(transform(source, "spacing"), expected)
                 self.assertEqual(transform(expected, "spacing"), expected)
 
+    def test_slashes_inside_links_are_not_bitten_by_the_underline(self):
+        slash = "\u2060\u200a\u2060/\u200a"
+        def a(text, attrs='href="/doc/a/b" title="p/q"'):
+            return f"<p>x/y <a {attrs}>{text}</a> x/y</p>"
+        changed = [
+            ("Pop/Rock/Classical MIDI Files", f"Pop{slash}Rock{slash}Classical MIDI Files"),
+            ("<em>A/B</em> testing", f"<em>A{slash}B</em> testing"),
+            # A slash at the edge of nested formatting still has letters beside it.
+            ("A/<em>B</em>", f"A{slash}<em>B</em>"),
+            ("<em>A</em>/B", f"<em>A</em>{slash}B"),
+            ("<code>a/b</code>/C", f"<code>a/b</code>{slash}C"),
+            ("don&#39;t/won&#39;t", f"don&#39;t{slash}won&#39;t"),
+            ("Q&amp;A/FAQ", f"Q&amp;A{slash}FAQ"),
+            ("Nolan-Dev/GANInterface", f"Nolan-Dev{slash}GANInterface"),
+        ]
+        unchanged = ["A / B", "A\u200a/\u200aB", "<code>a/b</code>", "https://example.com/a/b", "https://example.com/<em>a</em>/b", "/doc/index", "x/",
+                     "www.example.com/a", "example.com/a/b", "A//B", '<img src="/a/b.png" alt="A/B">']
+        self.assertEqual(transform(a("1⁄2/B"), "all"), a(f'<span class="fraction">1⁄2</span>{slash}B'))
+        for mode in ("spacing", "all"):
+            for source, expected in changed + [(x, x) for x in unchanged]:
+                with self.subTest(mode=mode, source=source):
+                    self.assertEqual(transform(a(source), mode), a(expected))
+                    self.assertEqual(transform(a(expected), mode), a(expected))
+
     def test_joiners_upgrade_cached_html_and_preserve_intentional_breaks(self):
         w, h, t, c = "\u2060", "\u200a", "\u2009", "\u2005"
         link = '<a href="/x">link</a>'

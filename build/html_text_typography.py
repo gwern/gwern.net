@@ -48,6 +48,8 @@ RUN_MARKERS = re.compile(r"[…⋯⋱]|“\u200a?“|”\u200a?”|𝒪\u2009?\(
 ELLIPSIS_INDEX = re.compile(r"(?<=[a-z])[…⋯⋱](?=[0-9])")
 ADJACENT_QUOTES = re.compile(r"“\u200a?(?=“)|”\u200a?(?=”)")
 BIG_O = re.compile(r"𝒪\u2009?(?=\()")
+# Link texts which are themselves a URL or path: '/doc/index', 'https://…', 'www.…', 'example.com/foo'.
+URL_TEXT = re.compile(r"\s*(?:/|www\.|[\w.-]+\.[a-z]{2,}/\S*\s*$)|.*://", re.S)
 INVISIBLE_SPACES = re.compile("[" + HAIR + ZWSP + "]{2,}")
 CITE_NAME = r"[A-Z\u00C0-\u00DE](?:[\w-]|[’'](?=\w\w))*"  # "O’Brien", but not the possessive "Smith’s"
 CITE_YEAR = r"(?:1[5-9][0-9]{2}|20[0-9]{2})[a-z]?(?![\w/–-]|[.,][0-9])"
@@ -250,6 +252,7 @@ class Spacing(TextTypography):
         super().__init__(source, "spacing")
         self.last_text = None  # (source offset, data) of the preceding visible text node
         self.since_text = []   # tag events since then: ("start"|"end", tag, classes, offset, length)
+        self.link = None       # [(visible text, source offset or None if not editable)] of the current link
         self.run = []          # [(visible text, source offset or None for &amp;)]
         self.markup = [] if markup else None
         self.growth = 0
@@ -284,6 +287,31 @@ class Spacing(TextTypography):
 
     def in_link(self):
         return any(tag == "a" for tag, _ in self.stack)
+
+    def link_text(self, data, start=None):
+        if self.link is not None:
+            self.link.append((data, start))
+
+    def space_link_slashes(self):
+        """'A/B' in a link: the underline's text-shadow bites the letters beside the slash.
+
+        Decided on the whole link text, so that formatting ('A/<em>B</em>') does not matter
+        & links which show a URL or path can be skipped. As with "</a>/", a line can break
+        only after the slash. Existing gaps are kept.
+        """
+        chunks, self.link = self.link or [], None
+        text = "".join(data for data, _ in chunks)
+        if "/" not in text or URL_TEXT.match(text):
+            return
+        position = [None if start is None else start + i for data, start in chunks for i in range(len(data))]
+        gaps = "/" + WJ + HAIR + THIN + ZWSP
+        for i in range(1, len(text) - 1):
+            if text[i] != "/" or position[i] is None or "/" in (text[i - 1], text[i + 1]):
+                continue
+            if not (text[i - 1].isspace() or text[i - 1] in gaps):
+                self.insert(position[i], WJ + HAIR + WJ)
+            if not (text[i + 1].isspace() or text[i + 1] in gaps):
+                self.insert(position[i] + 1, HAIR)
 
     def flush(self, in_link=None):
         if not self.run:
@@ -334,6 +362,10 @@ class Spacing(TextTypography):
         classes = (dict(attrs).get("class") or "").split()
         was_literal = self.literal()
         super().handle_starttag(tag, attrs)
+        if tag == "a" and not was_literal:
+            self.link = []
+        elif tag in ("br", "wbr"):
+            self.link_text("\n" if tag == "br" else ZWSP)
         if was_literal or self.literal():
             self.interrupt()
             return
@@ -359,6 +391,8 @@ class Spacing(TextTypography):
     def handle_endtag(self, tag):
         was_literal, in_link = self.literal(), self.in_link()
         super().handle_endtag(tag)
+        if tag == "a":
+            self.space_link_slashes()
         if was_literal:
             self.interrupt()
             return
@@ -377,6 +411,7 @@ class Spacing(TextTypography):
 
     def handle_data(self, data):
         if self.literal():
+            self.link_text(data)
             self.interrupt()
             return
         start = self.here()
@@ -399,6 +434,7 @@ class Spacing(TextTypography):
         for wrapper in GENERATED.finditer(text):
             self.visible(start + offset, text[offset:wrapper.start()])
             self.interrupt()
+            self.link_text("&")
             if wrapper[1]:
                 # The last closing tag still matters. In particular, </sup>
                 # blocks link punctuation spacing whereas </em> allows it.
@@ -427,6 +463,7 @@ class Spacing(TextTypography):
         return html, checker.warnings
 
     def space_text(self, start, data):
+        self.link_text(data, start)
         events = self.since_text
         if any(event[1] == "a" for event in events) \
                 and all(event[0] == "end" and (event[1] == "a" or event[1] in INLINE_FORMATTING) for event in events):
@@ -446,6 +483,7 @@ class Spacing(TextTypography):
         self.since_text = []
 
     def handle_entityref(self, name):
+        self.link_text("&") # stands for any visible character
         if self.literal() or name != "amp":
             self.interrupt()
         else:  # visible, but never edited: the offset is that of the entity
@@ -454,6 +492,7 @@ class Spacing(TextTypography):
             self.since_text = []
 
     def handle_charref(self, name):
+        self.link_text("&")
         self.interrupt()
 
     def handle_comment(self, data):
