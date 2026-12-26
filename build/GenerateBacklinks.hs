@@ -34,7 +34,7 @@ import qualified Control.Monad.Parallel as Par (mapM)
 -- import Columns as C (listLength)
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
 import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute, metadataRows)
-import LinkBacklink (BacklinkRows, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, callerPage, getBackLink, readBacklinkRows, writeBacklinksDB)
+import LinkBacklink (BacklinkRows, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, callerPage, fragmentFile, fragmentFor, readBacklinkRows, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment, splitSuffix, withFragment)
@@ -215,7 +215,7 @@ writeOutCallers :: Metadata -> PageKey -> [(LinkKey, [LinkKey])] -> IO ()
 writeOutCallers _      _               [] = return ()
 writeOutCallers _ target callerPairs | T.null (pageText target) = error $ "generateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
 writeOutCallers md target callerPairs
-                                  = do let f = fst (getBackLink (pageText target))
+                                  = do let f = fragmentFile (fragmentFor Backlink (pageKey target))
                                        -- guess at the anchor ID in the calling page, so the cross-page popup will pop up at the calling site,
                                        -- rather than merely popping up the entire page (and who knows *where* in it the reverse citation is).
                                        -- (NOTE: This will fail if the default generated link ID has been overridden to disambiguate, unfortunately, and

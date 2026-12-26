@@ -407,7 +407,7 @@ import qualified GenerateSimilar.Checked as Checked
 import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
 import qualified GenerateSimilar.TopK as TK (scanTopK)
 import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
-import LinkBacklink (Backlinks, callersOf, forwardCallerKeys, getSimilarLink)
+import LinkBacklink (Backlinks, callersOf, forwardCallerKeys, FragmentKind(Similar), fragmentFile, fragmentFor)
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
@@ -1114,7 +1114,7 @@ writeOutMatchWithLinksWith limits md linked (p, matches) = limits `seq`
         | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " <> p)
         | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
-            f = fst $ getSimilarLink p
+            f = fragmentFile (fragmentFor Similar (toKey p))
         writeUpdatedFile "similar" f similarLinksHtmlFragment
         TIO.putStrLn $ "Wrote: " <> p <> " (" <> fileT f <> ")"
 

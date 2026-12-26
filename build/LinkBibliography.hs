@@ -44,7 +44,7 @@ import Text.Pandoc (Inline(Code, Link, RawInline, Span, Str, Strong, Space), For
 import Text.Pandoc.Walk (walk, query)
 
 import LinkArchive (ArchiveMetadata)
-import LinkBacklink (getLinkBibLink)
+import LinkBacklink (FragmentKind(Bibliography), fragmentFile, fragmentFor)
 import LinkID (metadataItem2ID)
 import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPagePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows)
@@ -78,7 +78,7 @@ writeBibliographiesWith render rebuild am md = do
   -- round-robin rather than starting a thread for every GTX record.
   parallel f = mapConcurrently_ (mapM_ f) . transpose .
                chunksOfCount (positiveSetting "bibliography workers" 8)
-  owners = M.fromListWith (++) [(fst (getLinkBibLink url), [url]) | (url,_) <- metadataRows md]
+  owners = M.fromListWith (++) [(fragmentFile (fragmentFor Bibliography (toKey url)), [url]) | (url,_) <- metadataRows md]
   (annotations,essays) = partitionEithers
     [classify url file body | (file,[url]) <- M.toList owners,
                               Just (_,_,_,_,_,_,body) <- [M.lookup (toKey url) md]]

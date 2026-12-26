@@ -38,7 +38,7 @@ import PageHeader (checkFields)
 import PageMetadata (PageFlags(..), PageMode(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
 import Boundary (errorT, fileT)
 import Utils (tshow, plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
-import Metadata.LinkKey (toKey)
+import Metadata.LinkKey (LinkKey, toKey)
 
 
 woptions :: Text.Pandoc.WriterOptions
@@ -206,9 +206,9 @@ fieldsTagPlain m = textField "tags-plain" $ \item -> do
 
 -- should backlinks be in the metadata? We skip backlinks for newsletters & indexes (excluded from the backlink generation process as well) due to lack of any value of looking for backlinks to hose.
 -- HACK: uses unsafePerformIO. Not sure how to check up front without IO... Read the backlinks DB and thread it all the way through `postCtx`, and `main`?
-check :: (String -> Bool) -> (T.Text -> IO (Maybe Fragment)) -> Item a -> Bool
+check :: (String -> Bool) -> (LinkKey -> IO (Maybe Fragment)) -> Item a -> Bool
 check filterfunc checkfunc i = unsafePerformIO $ do let p = pageIdentifierToPath i
-                                                    found <- checkfunc (T.pack p) -- OK: a Hakyll identifier
+                                                    found <- checkfunc (toKey (T.pack p)) -- OK: a Hakyll identifier
                                                     return $ isJust found && filterfunc p
 notNewsletterOrIndex :: String -> Bool
 notNewsletterOrIndex p = not ("newsletter/" `isInfixOf` p || "index" `isSuffixOf` p)

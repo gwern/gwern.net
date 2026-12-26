@@ -17,7 +17,7 @@ import Network.HTTP (urlEncode)
 import System.FilePath ((</>), takeDirectory, takeFileName)
 import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 
-import LinkBacklink (getLinkBibLink)
+import LinkBacklink (FragmentKind(Bibliography), fragmentFile, fragmentFor)
 import qualified LinkBibliography as Bib
 import RepoFile (repoFilePath)
 import LinkMetadataTypes (metadataMap)
@@ -29,7 +29,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
       item abstract = (T.empty, T.empty, T.empty, T.empty, [], [], T.pack abstract)
       single key abstract = M.singleton (toKey (T.pack key)) (item abstract)
       source = "x/foo.md"
-      file = fst $ getLinkBibLink $ T.pack page
+      file = fragmentFile $ fragmentFor Bibliography $ toKey $ T.pack page
       run = Bib.writeBibliographies True M.empty
       md = single page ""
       self = ["#notes", "/x/foo#notes.1", "foo", "./foo", "../x/foo", "?v=2",
@@ -93,7 +93,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   Bib.writeBibliographies False M.empty md
   checkFile file False
   let pdf = "/file.pdf#one"
-      pdfFile = fst $ getLinkBibLink $ T.pack pdf
+      pdfFile = fragmentFile $ fragmentFor Bibliography $ toKey $ T.pack pdf
       full = "<p><a href='/file.pdf#two'>a</a> <a href='/x/b'>b</a> <a href='/x/c'>c</a></p>"
   run (single pdf full)
   checkFile pdfFile True
@@ -104,7 +104,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
     single pdf "<p><a href='https://gwern.net/cited.pdf'>a</a> <a href='/x/b'>b</a> <a href='/x/c'>c</a></p>"
   TIO.readFile pdfFile >>= \output -> assert (contains "Cited Title" output && contains "include-annotation" output) "a link by full URL missed its annotation"
   let section key = page ++ "#" ++ key
-      pathFor = fst . getLinkBibLink . T.pack . section
+      pathFor = fragmentFile . fragmentFor Bibliography . toKey . T.pack . section
       sections keys = M.unions (md : [single (section key) "Summary" | key <- keys])
       citations name = unwords ["[x](/" ++ name ++ show n ++ ".pdf)" | n <- [1..3::Int]]
       grouped = sections ["first","child","other","box","short"]
@@ -129,7 +129,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   checkFile (pathFor "other") False
   let remote = "https://example.org/p#part"
   run (single remote full)
-  checkFile (fst $ getLinkBibLink $ T.pack remote) True
+  checkFile (fragmentFile $ fragmentFor Bibliography $ toKey $ T.pack remote) True
   writeFile file "last known bibliography"
   removeFile source
   warns "missing essay source" (run md)
@@ -139,8 +139,8 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   let prefix = "https://example.org/" ++ replicate 250 'q'
       keyA = prefix ++ "1"
       keyB = prefix ++ "2"
-      fileA = fst $ getLinkBibLink $ T.pack keyA
-      fileB = fst $ getLinkBibLink $ T.pack keyB
+      fileA = fragmentFile $ fragmentFor Bibliography $ toKey $ T.pack keyA
+      fileB = fragmentFile $ fragmentFor Bibliography $ toKey $ T.pack keyB
       legacy = takeDirectory fileA </> (take 246 (urlEncode keyA) ++ ".html")
       markerA = "/marker-a"
       markerB = "/marker-b"

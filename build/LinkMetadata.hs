@@ -50,7 +50,7 @@ import Interwiki (convertInterwikiLinks, isWPAPI)
 import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
-import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
+import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFile, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck)
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs, referenceIndex, describeReferenceProblems)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
@@ -556,15 +556,15 @@ data AnnotationPass = MissingOnly | CheckControls | RebuildAnnotations deriving 
 -- in annotations.js), and not that of `preferredSource`.
 uniqueOwners :: Metadata -> MetadataList
 uniqueOwners md = [entry | [entry] <- M.elems groups]
-  where groups = M.fromListWith (++) [(fst (getAnnotationLink u), [(u,i)])
+  where groups = M.fromListWith (++) [(fragmentFile (fragmentFor Annotation (toKey u)), [(u,i)])
                                     | (u,i) <- metadataRows md]
 
-readAuxLinks :: Path -> IO AuxLinks
+readAuxLinks :: LinkKey -> IO AuxLinks
 readAuxLinks key = AuxLinks <$> getBackLinkCheck key <*> getSimilarLinkCheck key <*> getLinkBibLinkCheck key
 
 -- Inspect the generated header only. An abstract can itself contain a
 -- transcluded annotation or an example of an auxiliary link.
-controlsChanged :: Path -> FilePath -> IO Bool
+controlsChanged :: LinkKey -> FilePath -> IO Bool
 controlsChanged key file
   | fragmentMayBeTruncated (fragmentFor Annotation key) = pure False
   | otherwise = do
@@ -582,11 +582,12 @@ controlsChanged key file
 staleAnnotationControls :: Metadata -> IO [Path]
 staleAnnotationControls md = do
   CM.cd
-  let check (key,_) = do
-        let file = fst (getAnnotationLink key)
+  let check (u,_) = do
+        let key  = toKey u
+            file = fragmentFile (fragmentFor Annotation key)
         exists <- doesFileExist file
         changed <- if exists then controlsChanged key file else pure False
-        pure [key | changed]
+        pure [u | changed]
   concat <$> mapM check (uniqueOwners md)
 
 writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()
@@ -614,34 +615,36 @@ data AnnotationPlan = KeepAnnotation | Ambiguous | RetireAnnotation FilePath | W
 
 planAnnotation :: SizeDB -> AnnotationPass -> Path -> MetadataItem -> IO AnnotationPlan
 planAnnotation sizes pass u i = do
-  let path = fst (getAnnotationLink u)
+  let key  = toKey u
+      path = fragmentFile (fragmentFor Annotation key)
       excluded = ("/index#" `T.isInfixOf` u && "/index#abstract" /= u &&
                   ("#section" `T.isInfixOf` u || "-section" `T.isSuffixOf` u)) ||
                  anyInfixT u ["/index#see-also", "/index#links", "/index#miscellaneous"]
       emptyItem = case i of
-        ("","","",_,[],[],"") -> not (M.member (toKey u) sizes)
+        ("","","",_,[],[],"") -> not (M.member key sizes)
         _ -> False
       -- A truncated basename could also belong to a former owner.
       stale | pass == MissingOnly = KeepAnnotation
-            | fragmentMayBeTruncated (fragmentFor Annotation u) = Ambiguous
+            | fragmentMayBeTruncated (fragmentFor Annotation key) = Ambiguous
             | otherwise = RetireAnnotation path
   exists <- doesFileExist path
   recheck <- case pass of
-    CheckControls | exists -> controlsChanged u path
+    CheckControls | exists -> controlsChanged key path
     _ -> pure (pass == RebuildAnnotations)
   if exists && not recheck then pure KeepAnnotation
   else if excluded || emptyItem then pure stale
   else do
-    blN <- getBackLinkCount u
-    slN <- getSimilarLinkCount u
+    blN <- getBackLinkCount key
+    slN <- getSimilarLinkCount key
     pure $ if annotationWorthWriting i (not (null (filesizeSpan sizes u))) blN slN
            then WriteAnnotation u i else stale
 
 writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Path -> MetadataItem -> IO ()
 writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
-  let u' = keyText (toKey u)
-      (filepath',_) = getAnnotationLink u'
-  aux <- readAuxLinks u'
+  let key = toKey u
+      u' = keyText key
+      filepath' = fragmentFile (fragmentFor Annotation key)
+  aux <- readAuxLinks key
   let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
   let authorHtml   = typesetHtmlField b
   -- obviously no point in trying to reformatting date/DOI, so skip those
@@ -883,7 +886,7 @@ addCanPrefetch x = return x
 --   -- WARNING: Twitter is currently handled in Config.LinkArchive, because whether a Twitter/Nitter URL is a valid 'annotation' depends on whether there is a Nitter snapshot hosted locally the JS can query. Many Nitter snapshots, sadly, fail, so it is *not* guaranteed that a Twitter URL will have a usable snapshot. TODO (<=2025-12-31): when Twitter is merged into the backend, parsing the Nitter mirrors to create proper annotations, rather than using JS to parse them at runtime, this should be removed.
 --   | length abstrct > CM.minimumAnnotationLength  = addClassPopupNot miscMetadata $ addClass "link-annotated" x' -- full annotation, no problem.
 --    -- may be a partial…?
---   | not $ unsafePerformIO $ doesFileExist $ fst $ getAnnotationLink $ T.unpack f = x'
+--   | not $ unsafePerformIO $ doesFileExist $ fragmentFile $ fragmentFor Annotation $ toKey f = x'
 --   -- | unsafePerformIO $ do
 --   --                         (filepath',_) <- getAnnotationLinkCheck $ T.unpack f
 --   --                         return $ filepath' == ""
@@ -912,7 +915,7 @@ addHasAnnotationLinkLike :: MetadataItem
 addHasAnnotationLinkLike (title,aut,dt,_,miscMetadata,_,abstrct) prefix mkInline (a,b,c) e (f,g) x
   | wasAnnotated x = x'
   | T.compareLength abstrct (naturalLimit CM.minimumAnnotationLength) == GT = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated") x'
-  | not $ unsafePerformIO $ doesFileExist $ fst $ getAnnotationLink f = x'
+  | not $ unsafePerformIO $ doesFileExist $ fragmentFile $ fragmentFor Annotation (toKey f) = x'
   | otherwise = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated-partial") x'
   where
     g'

@@ -19,7 +19,6 @@ is also a convenient way to get a list of all URLs. -}
 module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, BacklinkRows, mergeBacklinkRows, keyBacklinks, readBacklinksDB, readBacklinkRows, writeBacklinksDB, getForwardLinks, forwardCallerKeys, callerPage,
                     BacklinkGraph, graphRows, fromBacklinkEdges, callersOf, backlinkProblem, invalidBase,
                     FragmentKind(..), Fragment, fragmentMayBeTruncated, fragmentFile, fragmentHref, fragmentFiles, fragmentFor,
-                    getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
 import Data.List (find, sort)
@@ -171,8 +170,9 @@ fragmentFile (Fragment dir name) = dir ++ name
 fragmentHref :: Fragment -> Path
 fragmentHref (Fragment dir name) = T.pack ('/' : dir ++ urlEncode name) -- OK: a file name → its URL
 
-fragmentFor :: FragmentKind -> Path -> Fragment
-fragmentFor kind = fst . destinations kind
+-- | Named by the key of the record, which is how compiled links are spelled, & so what the browser requests.
+fragmentFor :: FragmentKind -> LinkKey -> Fragment
+fragmentFor kind = fst . destinations kind . keyText
 
 -- Pre-migration writers truncated the whole path, sometimes losing .html.
 -- Keep the alias for reads, ownership checks and retirement.
@@ -190,16 +190,15 @@ destinations kind target = (current, [old | kind == Backlink || kind == Similar,
     current = Fragment dir (take fragmentLimit encoded ++ ".html")
     old = Fragment dir (take (274 - length dir) (encoded ++ ".html"))
 
-fragmentFiles :: FragmentKind -> Path -> [FilePath]
+-- | Every file which may have been written for a name, to find what to delete or protect: it takes text & not a `LinkKey` because
+-- an old database may have named a file by another spelling.
+fragmentFiles :: FragmentKind -> T.Text -> [FilePath]
 fragmentFiles kind target = let (current, old) = destinations kind target in map fragmentFile (current:old)
 
-getXLink :: FragmentKind -> Path -> (FilePath, Path)
-getXLink kind target = let f = fragmentFor kind target in (fragmentFile f, fragmentHref f)
-
-getXLinkExists :: FragmentKind -> Path -> IO (Maybe Fragment)
+getXLinkExists :: FragmentKind -> LinkKey -> IO (Maybe Fragment)
 getXLinkExists kind target = do
   C.cd
-  let (current, old) = destinations kind target
+  let (current, old) = destinations kind (keyText target)
   firstExisting (current:old)
   where
     firstExisting [] = pure Nothing
@@ -207,24 +206,18 @@ getXLinkExists kind target = do
       exists <- doesFileExist (fragmentFile f)
       if exists then pure (Just f) else firstExisting fs
 
-getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink :: Path -> (FilePath, Path)
-getAnnotationLink = getXLink Annotation
-getBackLink       = getXLink Backlink
-getLinkBibLink    = getXLink Bibliography
-getSimilarLink    = getXLink Similar
-
-getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: Path -> IO (Maybe Fragment)
+getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: LinkKey -> IO (Maybe Fragment)
 getAnnotationLinkCheck = getXLinkExists Annotation
 getBackLinkCheck       = getXLinkExists Backlink
 getLinkBibLinkCheck    = getXLinkExists Bibliography
 getSimilarLinkCheck    = getXLinkExists Similar
 
-getBackLinkCount, getSimilarLinkCount :: Path -> IO Natural
+getBackLinkCount, getSimilarLinkCount :: LinkKey -> IO Natural
 getBackLinkCount = countFragment Backlink (fromIntegral . T.count "[backlink context]")
 getSimilarLinkCount = countFragment Similar countSimilarLinks
 
-countFragment :: FragmentKind -> (T.Text -> Natural) -> Path -> IO Natural
-countFragment _ _ "" = pure 0
+countFragment :: FragmentKind -> (T.Text -> Natural) -> LinkKey -> IO Natural
+countFragment _ _ p | T.null (keyText p) = pure 0
 countFragment kind count p = do
   found <- getXLinkExists kind p
   maybe (pure 0) (fmap count . TIO.readFile . fragmentFile) found

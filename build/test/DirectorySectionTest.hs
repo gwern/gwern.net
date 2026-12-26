@@ -254,7 +254,7 @@ test = do
     && directoryMatch (M.insert (toKey bare) wikiItem many) bare == ExactItem wikiItem
   retained <- Directory.listTagged (const $ pure Nothing) False noisy ("doc/" <> tag)
   assert "cross-tagged empty record is not replaced by a sibling" ((bare,empty,Nothing) `elem` retained)
-  let checkBib url = if url == full then pure Nothing else fail "bibliography key differs from selected annotation"
+  let checkBib url = if url == toKey full then pure Nothing else fail "bibliography key differs from selected annotation"
   tagged <- Directory.listTagged checkBib False bakerMetadata ("doc/" <> tag)
   assert "actual fallback lookup reproduces two entries for the same resolved URL"
     (map (\(url,_,_) -> url) tagged == [full,full])

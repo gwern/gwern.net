@@ -8,10 +8,11 @@ import System.IO.Temp (withSystemTempDirectory)
 import qualified Data.Map.Strict as M (empty)
 import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
 import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(RawBlock), Format(Format), Pandoc(Pandoc))
-import LinkBacklink (getAnnotationLink, FragmentKind(..), fragmentFor, fragmentHref, fragmentFile)
+import LinkBacklink (FragmentKind(..), fragmentFor, fragmentHref, fragmentFile)
 import LinkMetadata (writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
 import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
 import LinkMetadataTypes (metadataMap)
+import Metadata.LinkKey (toKey)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error ("AnnotationBlockTest: " ++ label)
@@ -26,7 +27,7 @@ render = either (error . show) id . runPure . writeHtml5String Utils.safeHtmlWri
 main :: IO ()
 main = do
   retirement
-  let opt kind = [Nothing,Just (fragmentFor kind (T.pack "/test"))]
+  let opt kind = [Nothing,Just (fragmentFor kind (toKey (T.pack "/test")))]
   forM_ [(hasTags,b,s,l) | hasTags <- [True,False], b <- opt Backlink, s <- opt Similar, l <- opt Bibliography] $
     \(hasTags,b,s,l) -> do
       let slots = auxiliaryControls hasTags (AuxLinks b s l)
@@ -97,7 +98,7 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
         titleOnly = (T.pack "Title",empty,empty,empty,[],[],empty)
         key = T.pack "/doc/obsolete.pdf"
         long suffix = T.pack ("/doc/" ++ replicate 270 'a' ++ suffix)
-        file = fst . getAnnotationLink
+        file = fragmentFile . fragmentFor Annotation . toKey
         trees u = [file u,"./_site/" ++ file u]
         unknown = T.pack "/unknown"
         protected = concatMap trees [long "1",unknown]
@@ -132,7 +133,7 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
     check
     audit []
     forM_ [Backlink,Similar,Bibliography] $ \kind -> do
-      let f = fragmentFor kind u
+      let f = fragmentFor kind (toKey u)
       createDirectoryIfMissing True (takeDirectory $ fragmentFile f)
       writeFile (fragmentFile f) "present"
       audit [u]
