@@ -153,7 +153,7 @@ sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapit
       , ("c.f., ", "cf. ")
       , ("v.s.", "versus")
       ]
-    -- misspellings, Americanization (see /style-guide), & house hyphenation (61 rules)
+    -- misspellings, Americanization (see /style-guide), & house hyphenation (72 rules)
     spelling :: [(T.Text, T.Text)]
     spelling =
       [ ("border colly", "border collie")
@@ -236,7 +236,7 @@ sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapit
       ]
     -- British → American spelling. Lowercase & anchored on a leading space, so that proper nouns ("Globe Theatre", "Labour"),
     -- URLs & filenames are left alone; where the British word is a prefix of an American one ("enrol"/"enroll",
-    -- "programme"/"programmer", "grey"/"greyhound"), it is matched only as a whole word. (163 rules)
+    -- "programme"/"programmer", "grey"/"greyhound"), it is matched only as a whole word. (170 rules)
     british :: [(T.Text, T.Text)]
     british =
       [ (" abridgement", " abridgment")
@@ -267,14 +267,21 @@ sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapit
       , (" enrolment", " enrollment")
       , (" equalled", " equaled")
       , (" unequalled", " unequaled")
-      , (" faecal", " fecal")
+      , (" faecal ", " fecal ") -- the adjective only: never Americanize the species names _Enterococcus faecalis_ & _Faecalibacterium_
+      , (" faecal-", " fecal-")
       , (" fuelled", " fueled")
       , (" fulfilment", " fulfillment")
       , (" glycerine", " glycerin")
       , (" gobbledegook", " gobbledygook")
       , (" goitre", " goiter")
       , (" greyish", " grayish")
-      , (" haemato", " hemato")
+      , (" haematochezia", " hematochezia") -- not all of " haemato": likewise, _Schistosoma haematobium_ & _Haematococcus_
+      , (" haematocrit", " hematocrit")
+      , (" haematogen", " hematogen")
+      , (" haematolog", " hematolog")
+      , (" haematoma", " hematoma")
+      , (" haematopoie", " hematopoie")
+      , (" haematoxylin", " hematoxylin")
       , (" haemoglobin", " hemoglobin")
       , (" haemophili", " hemophili")
       , (" haemorrhag", " hemorrhag")
@@ -407,7 +414,7 @@ sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapit
     -- because a capitalized British spelling is usually a name which must keep it: Theatre (Globe Theatre), Grey (Aubrey de Grey,
     -- Earl Grey), Programme (World Food Programme), Encyclopaedia (Britannica), Enquirer, Anaesthesia & Orthopaedic (journal
     -- names), Armour, Plough, Sabre, Lustre, Aeon, Traveller, Tyre, Sulphur (Springs), Catalogue (of Life), Licence, Saviour,
-    -- Councillor/Counsellor (titles), Pedlar, Jeweller, Moustache (the handle 'La Moustache'). (114 rules)
+    -- Councillor/Counsellor (titles), Pedlar, Jeweller, Moustache (the handle 'La Moustache'). (121 rules)
     britishCapitalized :: [(T.Text, T.Text)]
     britishCapitalized =
       [ (" Abridgement", " Abridgment")
@@ -430,13 +437,20 @@ sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapit
       , (" Enrolment", " Enrollment")
       , (" Equalled", " Equaled")
       , (" Unequalled", " Unequaled")
-      , (" Faecal", " Fecal")
+      , (" Faecal ", " Fecal ")
+      , (" Faecal-", " Fecal-")
       , (" Fuelled", " Fueled")
       , (" Fulfilment", " Fulfillment")
       , (" Glycerine", " Glycerin")
       , (" Gobbledegook", " Gobbledygook")
       , (" Goitre", " Goiter")
-      , (" Haemato", " Hemato")
+      , (" Haematochezia", " Hematochezia")
+      , (" Haematocrit", " Hematocrit")
+      , (" Haematogen", " Hematogen")
+      , (" Haematolog", " Hematolog")
+      , (" Haematoma", " Hematoma")
+      , (" Haematopoie", " Hematopoie")
+      , (" Haematoxylin", " Hematoxylin")
       , (" Haemoglobin", " Hemoglobin")
       , (" Haemophili", " Hemophili")
       , (" Haemorrhag", " Hemorrhag")
