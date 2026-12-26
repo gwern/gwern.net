@@ -1,4 +1,4 @@
-input	isLocal	isPagePath	invalidURL	canonicalURL	linkCanonicalize	canonicalImagePath	file	sizeFile	imageFile	essaySource
+input	isLocal	isPagePath	invalidURL	canonicalURL	preferredSource	canonicalImagePath	file	sizeFile	imageFile	essaySource
 "/"	True	True	False	/	/	/	-	-	-	!
 "/index"	True	True	False	/index	/index	/index	index	essay:index.md	index	index.md
 "/gpt-3"	True	True	False	/gpt-3	/gpt-3	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md

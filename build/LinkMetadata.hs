@@ -59,7 +59,7 @@ import Percentile (percentileValue)
 import Query (AnnotationLink(..), extractAnnotationLinks)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
-import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, linkCanonicalize, balanced)
+import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, preferredSource, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
 import qualified Data.Text.IO as TIO (putStrLn, readFile)
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
@@ -549,11 +549,13 @@ annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars 
 -- pass also reconciles controls whose dependencies appeared or went away.
 data AnnotationPass = MissingOnly | CheckControls | RebuildAnnotations deriving Eq
 
--- Group after canonicalization and truncation. Never infer a former
--- owner's identity from a truncated filename.
+-- Group after truncation. Never infer a former owner's identity from a
+-- truncated filename. A fragment is named by its record's own key, as the
+-- browser requests the one named by the link (`Annotations.targetIdentifier`
+-- in annotations.js), and not that of `preferredSource`.
 uniqueOwners :: Metadata -> MetadataList
 uniqueOwners md = [entry | [entry] <- M.elems groups]
-  where groups = M.fromListWith (++) [(fst (getAnnotationLink (linkCanonicalize u)), [(u,i)])
+  where groups = M.fromListWith (++) [(fst (getAnnotationLink u), [(u,i)])
                                     | (u,i) <- metadataRows md]
 
 readAuxLinks :: Path -> IO AuxLinks
@@ -579,12 +581,11 @@ controlsChanged key file
 staleAnnotationControls :: Metadata -> IO [Path]
 staleAnnotationControls md = do
   CM.cd
-  let check (u,_) = do
-        let key = linkCanonicalize u
-            file = fst (getAnnotationLink key)
+  let check (key,_) = do
+        let file = fst (getAnnotationLink key)
         exists <- doesFileExist file
         changed <- if exists then controlsChanged key file else pure False
-        pure [u | changed]
+        pure [key | changed]
   concat <$> mapM check (uniqueOwners md)
 
 writeAnnotationFragments :: ArchiveMetadata -> Metadata -> SizeDB -> Bool -> IO ()
@@ -612,33 +613,32 @@ data AnnotationPlan = KeepAnnotation | Ambiguous | RetireAnnotation FilePath | W
 
 planAnnotation :: SizeDB -> AnnotationPass -> Path -> MetadataItem -> IO AnnotationPlan
 planAnnotation sizes pass u i = do
-  let key = linkCanonicalize u
-      path = fst (getAnnotationLink key)
+  let path = fst (getAnnotationLink u)
       excluded = ("/index#" `T.isInfixOf` u && "/index#abstract" /= u &&
                   ("#section" `T.isInfixOf` u || "-section" `T.isSuffixOf` u)) ||
                  anyInfixT u ["/index#see-also", "/index#links", "/index#miscellaneous"]
       emptyItem = case i of
-        ("","","",_,[],[],"") -> not (M.member (toKey key) sizes)
+        ("","","",_,[],[],"") -> not (M.member (toKey u) sizes)
         _ -> False
       -- A truncated basename could also belong to a former owner.
       stale | pass == MissingOnly = KeepAnnotation
-            | fragmentMayBeTruncated (fragmentFor Annotation key) = Ambiguous
+            | fragmentMayBeTruncated (fragmentFor Annotation u) = Ambiguous
             | otherwise = RetireAnnotation path
   exists <- doesFileExist path
   recheck <- case pass of
-    CheckControls | exists -> controlsChanged key path
+    CheckControls | exists -> controlsChanged u path
     _ -> pure (pass == RebuildAnnotations)
   if exists && not recheck then pure KeepAnnotation
   else if excluded || emptyItem then pure stale
   else do
-    blN <- getBackLinkCount key
-    slN <- getSimilarLinkCount key
-    pure $ if annotationWorthWriting i (not (null (filesizeSpan sizes key))) blN slN
+    blN <- getBackLinkCount u
+    slN <- getSimilarLinkCount u
+    pure $ if annotationWorthWriting i (not (null (filesizeSpan sizes u))) blN slN
            then WriteAnnotation u i else stale
 
 writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Path -> MetadataItem -> IO ()
 writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
-  let u' = linkCanonicalize u
+  let u' = keyText (toKey u)
       (filepath',_) = getAnnotationLink u'
   aux <- readAuxLinks u'
   let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
@@ -701,9 +701,9 @@ annotateLink md x@(AnnotationLink targetT tooltip)
                 unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> fileT target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")")
                 pure (not exist)
 
-     -- (An Arxiv PDF or a mirror can have a record of its own, before that of the page which `linkCanonicalize` prefers.)
+     -- (An Arxiv PDF or a mirror can have a record of its own, before that of the page which `preferredSource` chooses.)
      let known = toKey target''
-         key = keyText (toKey (linkCanonicalize target''))
+         key = keyText (toKey (preferredSource target''))
      case M.lookup known md of
        Just i -> pure (Available (keyText known) i)
        Nothing | Just i <- M.lookup (toKey key) md -> pure (Available key i)
@@ -783,7 +783,7 @@ hasAnnotationOrIDInlineWithOrigin md inline = case inline of
 
     processLink :: Metadata -> T.Text -> Inline -> (Inline, Bool)
     processLink metadatadb url x =
-        let canonicalUrl = linkCanonicalize url
+        let canonicalUrl = keyText (toKey url)
          -- NOTE: we do not implement any blacklists or exclusion here, but defer it to the Metadata database, which will or will not have a Nothing vs Just entry; so all that logic is handled by `linkDispatcherURL` creating them in the first place.
         in if "/blog/" `T.isPrefixOf` canonicalUrl then (x, False) else
              case M.lookup (toKey canonicalUrl) metadatadb of

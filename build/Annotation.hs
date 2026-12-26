@@ -17,7 +17,7 @@ import Annotation.Video (mediaProbe, isMediaPath)
 import Annotation.OpenReview (openreview)
 import Annotation.Arxiv (arxiv)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
-import Metadata.Format as MF (linkCanonicalize, cleanTitleHTML)
+import Metadata.Format as MF (preferredSource, cleanTitleHTML)
 import Metadata.Date (guessDateFromString, isDate, tweetDate)
 import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint, authorsCanonicalize, cleanAuthors, manualAuthorDB)
 import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean, normalizeTitle, checkTitleForCache, fixMojibake)
@@ -40,7 +40,7 @@ data ProbedLink = ProbedLink Path (ProbeResult (Path, MetadataItem))
 
 probeLink :: Metadata -> Path -> IO ProbedLink
 probeLink md target = ProbedLink key <$> linkDispatcherURL md key
-  where key = MF.linkCanonicalize target
+  where key = MF.preferredSource target
 
 storedTarget :: ProbedLink -> Path
 storedTarget (ProbedLink _ (Found (key,_))) = key
@@ -100,10 +100,10 @@ linkDispatcherURL md l
   | "https://x.com/" `T.isPrefixOf` l = fromScraper <$> twitter l
   | T.null l = return NoMetadata
   -- locally-hosted PDF?
-  | ".pdf" `T.isInfixOf` l = let l' = MF.linkCanonicalize l in if T.head l' == '/' then pdfProbe md l' else return NoMetadata
+  | ".pdf" `T.isInfixOf` l = let l' = MF.preferredSource l in if T.head l' == '/' then pdfProbe md l' else return NoMetadata
   -- locally-hosted audio/video? (embedded title/author/date tags, if any; else falls back to the tooltip & filename guesses like any other file)
   | isMediaPath l = mediaProbe md l
-  | otherwise = let l' = MF.linkCanonicalize l in if T.head l' == '/' then fromScraper <$> gwern md l
+  | otherwise = let l' = MF.preferredSource l in if T.head l' == '/' then fromScraper <$> gwern md l
   -- And everything else is unhandled:
      else do title <- htmlDownloadAndParseTitleClean l
              return $ case title of
