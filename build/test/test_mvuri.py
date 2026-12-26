@@ -136,7 +136,7 @@ class MvuriTest(unittest.TestCase):
                 out, err = self.mvuri(*args, status=status)
                 self.assertIn(message, err)
                 self.assertEqual(out, "")
-        self.assertLess(time.monotonic() - start, 5)  # refused before any waiting
+        self.assertLess(time.monotonic() - start, 15)  # refused before any waiting, which would take 20s (`MEDIA_WAIT_TIMEOUT`); normally <1s, but ~8s on a busy machine
         out, err = self.mvuri(str(self.target), status=1, PATH=str(self.bin))
         self.assertIn("inotifywait could not be found", err)
         self.assertEqual((saved.read_bytes(), self.target.read_text(), list((self.site / "folder.html").iterdir())), (PAGE, "old snapshot", []))
