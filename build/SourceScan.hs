@@ -165,7 +165,7 @@ stringCeilings :: M.Map FilePath Int
 stringCeilings = M.fromList
   [ ("Annotation/Video.hs",18), ("Blog.hs",1), ("Config/LinkMetadata.hs",1), ("Config/Misc.hs",1)
   , ("Config/XOfTheDay.hs",1), ("Count.hs",2), ("Cycle.hs",1), ("GenerateSimilar.hs",8)
-  , ("GenerateSimilar/Limits.hs",1), ("Image.hs",2), ("Inflation.hs",1), ("LinkBacklink.hs",1)
+  , ("GenerateSimilar/Limits.hs",1), ("Inflation.hs",1), ("LinkBacklink.hs",1)
   , ("LinkID.hs",1), ("LinkIcon.hs",1), ("Metadata/Calendar.hs",1), ("Metadata/Corrupt.hs",3)
   , ("Metadata/Date.hs",1), ("Metadata/Edit.hs",1), ("Metadata/Format.hs",8), ("Metadata/URLEscape.hs",2)
   , ("Page.hs",47), ("PageHeader.hs",1), ("PageMetadata.hs",1), ("RedirectGuesser.hs",46)

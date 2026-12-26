@@ -28,6 +28,7 @@ import Network.URI (isURIReference)
 import Count (naturalLimit)
 import Data.Ratio ((%))
 import Numeric.Natural (Natural)
+import Data.Maybe (isJust)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize, removeFile)
 import System.FilePath (takeDirectory, takeFileName)
 import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
@@ -78,7 +79,8 @@ import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSiz
 import qualified Config.Metadata.Author as CA (authorWhitelist)
 import qualified Config.Metadata.AuthorLink as CL (authorLinkDB)
 import qualified Config.LinkMetadata as C (badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
-import Boundary (escapedNonASCII, fileT, doesFileExistT, sitePathToFile, unEscapeT)
+import Boundary (escapedNonASCII, fileT, doesFileExistT, unEscapeT)
+import RepoFile (RepoFile, appendToFile, existingFile, repoFilePath, sitePathToFile)
 import Metadata.URLCruft (canonicalURL)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
@@ -86,15 +88,15 @@ import Metadata.URLCruft (canonicalURL)
 annotationSizeDB :: Metadata -> ArchiveMetadata -> IO SizeDB
 annotationSizeDB md am = do
   archiveSizes <- calculateArchiveSizePercentiles am
-  let local = [(u, localSizeFile u) | u <- M.keys md, isLocal u]
+  let local = [(u, f) | u <- M.keys md, isLocal u, Just f <- [localSizeFile u]]
   fileSizes <- localSizes [(u, f) | (u, Right f) <- local]
   essaySizes <- localSizes [(u, f) | (u, Left f) <- local]
   return $ essaySizes `M.union` archiveSizes `M.union` fileSizes
  where
   -- Rank essays and files separately, retaining zero measurements in both.
-  localSizes :: [(Path, FilePath)] -> IO SizeDB
+  localSizes :: [(Path, RepoFile)] -> IO SizeDB
   localSizes paths = do
-    sizes <- Par.mapM (safeGetFileSize . snd) paths
+    sizes <- Par.mapM (safeGetFileSize . repoFilePath . snd) paths
     let ranks = calculateSizeToPercentileMap sizes
     return $ M.fromList [(u, (n, ranks M.! n)) | ((u, _), n) <- zip paths sizes]
 
@@ -102,9 +104,11 @@ annotationSizeDB md am = do
 -- `Right` a file (`/doc/ai/2020-foo.pdf#page=3` → "doc/ai/2020-foo.pdf"). An essay is a path whose *last component*, without
 -- the fragment, has no extension. (This used to look for a '.' anywhere in the URL: so essays under a dotted directory, like
 -- `/doc/personal/2011-gwern-yourmorals.org/index`, or with a dotted anchor, were looked up as files which do not exist, size 0.)
-localSizeFile :: Path -> Either FilePath FilePath
-localSizeFile u = let path = sitePathToFile u
-                  in if '.' `elem` takeFileName path then Right path else Left (path ++ ".md")
+-- `Nothing` names no file ('/').
+localSizeFile :: Path -> Maybe (Either RepoFile RepoFile)
+localSizeFile u = do
+  file <- sitePathToFile u
+  pure $ if '.' `elem` takeFileName (repoFilePath file) then Right file else Left (file `appendToFile` ".md")
 
 filesizeSpan :: SizeDB -> Path -> [Inline]
 filesizeSpan sdb u =
@@ -231,7 +235,7 @@ rescrapeMediaGTX = rescrapeGTXWith updateMediaEntry isMediaPath
 -- The file is the source of truth for the fields it has; a field it lacks keeps its old value (as do the date-added, K-Vs, tags & abstract), and a missing or untagged file changes nothing.
 updateMediaEntry :: (Path, MetadataItem) -> IO (Path, MetadataItem)
 updateMediaEntry x@(path,(title,author,date,dc,kvs,tags,abstract)) =
-  do existsP <- doesFileExist (T.unpack $ T.takeWhile (/='#') $ T.drop 1 path) -- OK: a file
+  do existsP <- isJust <$> existingFile (sitePathToFile path)
      if not existsP then return x else
        do new <- media M.empty path
           case new of
@@ -680,10 +684,10 @@ annotateLink md x@(AnnotationLink targetT tooltip)
 
      -- check local link validity: every local link except tags should exist on-disk:
      missing <- if T.head target'' /= '/' || "/metadata/annotation/" `T.isPrefixOf` target'' then pure False else
-       do let localPath = sitePathToFile target''
+       do let localPath = maybe "" repoFilePath (sitePathToFile target'') -- ("": the root, which is no file)
           isDirectory <- doesDirectoryExist localPath
           when isDirectory $ errorT ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
-          let target''' = either id id (localSizeFile target'')
+          let target''' = maybe "" (repoFilePath . either id id) (localSizeFile target'')
 
           if takeFileName target''' == "index" || takeFileName target''' == "index.md" then pure False else
              do exist <- (||) <$> doesFileExist target''' <*> doesFileExist localPath -- an extensionless path can be a script (`/static/build/newsletter-lint`), not an essay
@@ -843,11 +847,10 @@ addID md maybeMetadataItem inline = case inline of
 -- an empty one. Handle disappearance at the stat itself, including during a build.
 localFileSize :: Path -> IO (Maybe Natural)
 localFileSize url = do
-  let path = sitePathToFile url
-  result <- tryIOError (getFileSize path)
+  result <- traverse (tryIOError . getFileSize . repoFilePath) (sitePathToFile url)
   case result of
-    Left err | not (isDoesNotExistError err) -> ioError err
-    Right n | n >= 0 -> return (Just (fromInteger n))
+    Just (Left err) | not (isDoesNotExistError err) -> ioError err
+    Just (Right n) | n >= 0 -> return (Just (fromInteger n))
     _ -> return Nothing
 
 -- The JS prefetches by default. Opt out for missing, large or unviewable local files.

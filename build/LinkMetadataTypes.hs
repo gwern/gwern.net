@@ -71,7 +71,7 @@ metadataRecency target item = do
   pure (if essay then EssayModified day else AnnotationAdded day)
 
 type MetadataList = [(Path, MetadataItem)]
--- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (strip the leading '/' & any '#fragment', then `T.unpack`, marked `-- OK: a file`; the `Utils.path*` functions take its components as `Text`).
+-- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (`RepoFile` converts it; the `Utils.path*` functions take its components as `Text`).
 type Path = T.Text
 
 -- the size of each URL if known, in bytes and as a percentile; percentiles are normalized within 3 classes:

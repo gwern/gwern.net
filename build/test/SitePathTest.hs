@@ -13,14 +13,14 @@ import qualified Data.Text.IO as TIO
 import System.Directory (doesFileExist)
 import System.Environment (getArgs)
 
-import Boundary (sitePathToFile)
-import Image (canonicalImagePath, thumbnailFilePath)
+import Image (canonicalImagePath)
 import LinkBibliography (essaySourcePath)
 import LinkMetadata (localSizeFile)
 import LinkMetadataTypes (isPagePath)
 import Metadata.Format (linkCanonicalize)
 import Metadata.URLCruft (canonicalURL)
 import Metadata.URLKey (invalidURL)
+import RepoFile (RepoFile, repoFilePath, siteImageFile, sitePathToFile)
 import Utils (isLocal, tshow)
 
 columns :: [(T.Text, T.Text -> T.Text)]
@@ -31,10 +31,11 @@ columns =
   , ("canonicalURL",   canonicalURL)
   , ("linkCanonicalize", linkCanonicalize)
   , ("canonicalImagePath", canonicalImagePath)
-  , ("file",           T.pack . sitePathToFile)
-  , ("sizeFile",       either (("essay:" <>) . T.pack) (("file:" <>) . T.pack) . localSizeFile)
-  , ("imageFile",      T.pack . thumbnailFilePath . T.unpack)
-  , ("essaySource",    T.pack . essaySourcePath) ]
+  , ("file",           maybe "-" file . sitePathToFile)
+  , ("sizeFile",       maybe "-" (either (("essay:" <>) . file) (("file:" <>) . file)) . localSizeFile)
+  , ("imageFile",      maybe "-" file . siteImageFile)
+  , ("essaySource",    file . essaySourcePath) ]
+  where file = T.pack . repoFilePath :: RepoFile -> T.Text
 
 inputs :: [T.Text]
 inputs =
@@ -57,7 +58,9 @@ table :: IO T.Text
 table = do
   rows <- mapM (\u -> (tshow u :) <$> mapM (cell u . snd) columns) inputs
   pure $ T.unlines $ map (T.intercalate "\t") (("input" : map fst columns) : rows)
-  where cell u f = either (\e -> const "!" (e :: SomeException)) id <$> try (let r = f u in evaluate (T.length r) >> pure r)
+  where cell u f = either failed id <$> try (let r = f u in evaluate (T.length r) >> pure r)
+        failed :: SomeException -> T.Text
+        failed _ = "!"
 
 main :: IO ()
 main = do

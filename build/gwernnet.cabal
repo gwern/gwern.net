@@ -177,6 +177,7 @@ library
       Paragraph
       Percentile
       Query
+      RepoFile
       RedirectGuesser
       ShowParser
       SourceScan

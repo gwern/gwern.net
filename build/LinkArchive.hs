@@ -120,7 +120,8 @@ import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetad
 import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg))
 
 import qualified Config.Misc as CM (cd, todayDay)
-import Boundary (escapedNonASCII, fileT, sitePathToFile)
+import Boundary (escapedNonASCII, fileT)
+import RepoFile (repoFilePath, sitePathToFile)
 import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 
@@ -145,7 +146,7 @@ getTotalSizeArchiveURL am url = do
     archive <- localizeLinkURL am url
     -- Compare before stripping the leading slash and fragment for disk lookup.
     if archive == url then return Unarchived else do
-        size <- getTotalSizeArchive (sitePathToFile archive)
+        size <- maybe (pure Nothing) (getTotalSizeArchive . repoFilePath) (sitePathToFile archive)
         return $ maybe MissingArchive Measured size
 
 -- | A missing primary file has no measurement. Split HTML archives include

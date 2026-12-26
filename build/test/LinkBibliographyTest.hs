@@ -19,6 +19,7 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 
 import LinkBacklink (getLinkBibLink)
 import qualified LinkBibliography as Bib
+import RepoFile (repoFilePath)
 
 main :: IO ()
 main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir $ do
@@ -39,7 +40,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   forM_ other $ \u -> assert (not (parser u)) ("distinct: " ++ u)
   forM_ ["/file.pdf#one", "https://example.org/foo"] $ \u ->
     assert (not (Bib.isEssaySelfLink (Bib.essayReference (T.pack u)) (T.pack (takeWhile (/= '#') u ++ "#two")))) u
-  assert (Bib.essaySourcePath (T.pack "https://gwern.net/x/café#section") == "x/café.md") "Unicode source"
+  assert (repoFilePath (Bib.essaySourcePath (T.pack "https://gwern.net/x/café#section")) == "x/café.md") "Unicode source"
   createDirectoryIfMissing True (takeDirectory source)
   writeFile source $ unlines ["[a](/x/foobar) [b](foo/bar) [c](/x/file.pdf#part)",
                               "[s](./foo#notes) [s](https://gwern.net/x/foo#one)"]

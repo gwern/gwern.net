@@ -10,9 +10,8 @@ import Data.Char (toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup, notMember)
 import Data.Maybe (isJust, isNothing, fromMaybe)
-import qualified Data.Text as T (append, drop, filter, isInfixOf, isPrefixOf, pack, unpack, length, strip, Text, words)
+import qualified Data.Text as T (append, filter, isInfixOf, isPrefixOf, pack, unpack, length, strip, Text, words)
 import Network.HTTP (urlEncode)
-import System.Directory (doesFileExist)
 import System.IO.Unsafe (unsafePerformIO)
 import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), Context(..))
 import qualified Hakyll (Metadata)
@@ -22,7 +21,8 @@ import Text.Pandoc.Walk (walk, walkM, query)
 
 -- local custom modules:
 import qualified Config.Misc as C (pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays)
-import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, thumbnailFilePath)
+import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath)
+import RepoFile (existingFile, siteImageFile)
 import Inflation (nominalToRealInflationAdjuster)
 import Interwiki (convertInterwikiLinks)
 import LinkArchive (ArchiveMetadata, localizeLink)
@@ -222,10 +222,10 @@ imageDimensionWidth d = field d $ \item ->
    let width = d == "thumbnail-width"
    case metadataMaybe of
      Nothing -> return (if width then "441" else "530")
-     Just ('/':path) -> do
-       dims <- unsafeCompiler $ imageMagickDimensionsInt (thumbnailFilePath path)
+     Just path | Just file <- siteImageFile (T.pack path) -> do -- OK: Hakyll metadata fields are `String`
+       dims <- unsafeCompiler $ imageMagickDimensionsInt file
        return $ show $ if width then pixelWidth dims else pixelHeight dims
-     Just path -> error ("hakyll.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show path)
+               | otherwise -> error ("hakyll.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show path)
 
 escapedTitleField :: String -> Context String
 escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" . replace ".md" "") . pathField
@@ -440,7 +440,7 @@ validatePageMetadata hakyllMeta filepath = do
     Just thumb -> do
       unless ("/" `T.isPrefixOf` thumb) $
         invalid $ "'thumbnail' must start with /, got: " <> thumb
-      existsp <- System.Directory.doesFileExist (thumbnailFilePath $ T.unpack $ T.drop 1 thumb) -- OK: a file
+      existsp <- isJust <$> existingFile (siteImageFile thumb)
       unless (existsp && isImagePath thumb) $
         invalid $ "'thumbnail' filename either not an image filename or doesn't exist, got: " <> thumb
 

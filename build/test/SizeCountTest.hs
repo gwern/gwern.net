@@ -6,7 +6,8 @@ module SizeCountTest (main) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Map.Strict as M
-import Data.Maybe (isNothing)
+import Data.Bifunctor (bimap)
+import Data.Maybe (isJust, isNothing)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO (writeFile)
 import Numeric.Natural (Natural)
@@ -20,7 +21,8 @@ import Text.Pandoc.Shared (stringify)
 
 import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
-import Boundary (sitePathToFile, unEscapeT)
+import Boundary (unEscapeT)
+import RepoFile (repoFilePath, sitePathToFile)
 import Config.FileExtension (fileExtensions)
 import Control.Exception (ErrorCall, evaluate, try)
 import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, getBackLinkCheck, countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
@@ -84,15 +86,16 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "each anchor contributes to the histogram" (Just (8,25)) (fmap percentileValue <$> M.lookup "http://example.org/split" db)
 
   -- 2. local essays & files
-  equal "essay" (Left "gpt-3.md") (localSizeFile "/gpt-3")
-  equal "essay, anchor" (Left "gpt-3.md") (localSizeFile "/gpt-3#prompts")
-  equal "essay, dotted anchor" (Left "gpt-3.md") (localSizeFile "/gpt-3#section-1.2")
-  equal "essay under a dotted directory" (Left "doc/personal/2011-gwern-yourmorals.org/index.md") (localSizeFile "/doc/personal/2011-gwern-yourmorals.org/index")
-  equal "file" (Right "doc/ai/2020-foo.pdf") (localSizeFile "/doc/ai/2020-foo.pdf")
-  equal "file, page anchor" (Right "doc/ai/2020-foo.pdf") (localSizeFile "/doc/ai/2020-foo.pdf#page=3")
-  equal "file under a dotted directory, dotted anchor" (Right "doc/a.b/c.pdf") (localSizeFile "/doc/a.b/c.pdf#x.y")
-  equal "essay, query" (Left "gpt-3.md") (localSizeFile "/gpt-3?x=1.5#a.b")
-  equal "file, query" (Right "doc/a.pdf") (localSizeFile "/doc/a.pdf?v=1#page=2")
+  let sizeFile = maybe (error "names no file") (bimap repoFilePath repoFilePath) . localSizeFile
+  equal "essay" (Left "gpt-3.md") (sizeFile "/gpt-3")
+  equal "essay, anchor" (Left "gpt-3.md") (sizeFile "/gpt-3#prompts")
+  equal "essay, dotted anchor" (Left "gpt-3.md") (sizeFile "/gpt-3#section-1.2")
+  equal "essay under a dotted directory" (Left "doc/personal/2011-gwern-yourmorals.org/index.md") (sizeFile "/doc/personal/2011-gwern-yourmorals.org/index")
+  equal "file" (Right "doc/ai/2020-foo.pdf") (sizeFile "/doc/ai/2020-foo.pdf")
+  equal "file, page anchor" (Right "doc/ai/2020-foo.pdf") (sizeFile "/doc/ai/2020-foo.pdf#page=3")
+  equal "file under a dotted directory, dotted anchor" (Right "doc/a.b/c.pdf") (sizeFile "/doc/a.b/c.pdf#x.y")
+  equal "essay, query" (Left "gpt-3.md") (sizeFile "/gpt-3?x=1.5#a.b")
+  equal "file, query" (Right "doc/a.pdf") (sizeFile "/doc/a.pdf?v=1#page=2")
   -- #26: an anchor or query is not part of the file name, so a dot in one is not an extension
   forM_ ["/gpt-3", "/gpt-3#prompts", "/gpt-3#section-1.5", "/gpt-3?x=1.5", "https://gwern.net/gpt-3#a.b", "/doc/ai/index"] $ \u ->
     check ("page: " <> T.unpack u) (isPagePath u)
@@ -103,9 +106,10 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
                                                  && not (isHostOrArchive "example.com" "/doc/www/example.community/abc.html"))
   forM_ (fileExtensions :: [T.Text]) $ \e -> check ("whitelisted extension is a file: " <> T.unpack e) (not (isPagePath ("/doc/test" <> e <> "#a.b")))
   check "an unknown extension under /static/ is not judged" (not (isPagePath "/static/build/foo.unknown"))
+  equal "the root names no file" Nothing (localSizeFile "/")
   forM_ [("isPagePath, unknown extension", evaluate (isPagePath "/doc/ai/2020-foo.pfd")), ("isPagePath, dotted essay name", evaluate (isPagePath "/gpt-3.5")),
          ("isPagePath", evaluate (isPagePath "//example.org/post")), ("isLocal", evaluate (isLocal "//example.org/post"))
-        , ("sitePathToFile", evaluate (null (sitePathToFile "//example.org/a.png"))), ("sitePathToFile, URL", evaluate (null (sitePathToFile "https://example.org/a.png")))] $ \(name, action) -> do
+        , ("sitePathToFile", evaluate (isJust (sitePathToFile "//example.org/a.png"))), ("sitePathToFile, URL", evaluate (isJust (sitePathToFile "https://example.org/a.png")))] $ \(name, action) -> do
     result <- try action
     check ("network-path reference or URL is fatal: " <> name) (either (\e -> seq (e :: ErrorCall) True) (const False) result)
   bytes "gpt-3.md" 700

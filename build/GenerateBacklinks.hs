@@ -9,7 +9,7 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool, MetaString, MetaInline
                     runPure, writeHtml5String,
                     Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
 import Text.Pandoc.Walk (walk)
-import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, unpack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
+import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
 import Data.List (find, isSuffixOf, sort)
 import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe)
@@ -41,6 +41,7 @@ import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
 import Boundary (fileT)
+import RepoFile (repoFilePath, sitePathToFile)
 
 -- stdin lists site-root-relative Markdown/HTML source filenames. The default
 -- replaces the listed files; a missing listed file is a deletion. --full takes
@@ -165,8 +166,8 @@ rebuild sources cache old pending interrupted untrusted = do
                                              route sourcesByRoute
                           | url <- M.keys graph ++ concatMap snd (concat $ M.elems graph)
                           , let route = truncateAnchors url
-                          , Just relative <- [T.stripPrefix "/" route]
-                          , let file = T.unpack relative -- OK: a URL → its file name
+                          , "/" `T.isPrefixOf` route, not ("//" `T.isPrefixOf` route)
+                          , Just file <- [repoFilePath <$> sitePathToFile route]
                           , not (anyInfix file ["/index","/link-bibliography/"])]
   forM_ localFiles $ \file -> do
     exists <- doesFileExist file

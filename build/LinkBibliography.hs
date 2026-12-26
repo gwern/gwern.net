@@ -27,6 +27,7 @@ import qualified Data.Text.Encoding as TE (encodeUtf8)
 import System.FilePath ((</>), takeFileName)
 import System.IO.Error (tryIOError)
 import Data.Either (partitionEithers)
+import Data.Maybe (isNothing)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromListWith, toList, lookup, keys, Map)
 import Data.Char (toLower)
@@ -54,6 +55,7 @@ import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
 import Boundary (fileT, unEscapeT)
+import RepoFile (RepoFile, appendToFile, existingFile, repoFilePath, sitePathToFile)
 
 -- Only update or remove current filenames with one owner. Old truncated
 -- files can have several possible owners; never guess from their prefixes.
@@ -89,9 +91,10 @@ writeBibliographiesWith render rebuild am md = do
   writeBody (url,file,body)
     | T.null body = retire file
     | otherwise = write Nothing url file (nubOrd $ extractLinkIDsWith (const True) url $ toPandoc body)
-  writeGroup (source,jobs) = do
-    exists <- doesFileExist source
-    if not exists then printRed ("generateLinkBibliography: missing essay source: " <> fileT source)
+  writeGroup (sourceFile,jobs) = do
+    let source = repoFilePath sourceFile
+    found <- existingFile (Just sourceFile)
+    if isNothing found then printRed ("generateLinkBibliography: missing essay source: " <> fileT source)
     else do
       raw <- TIO.readFile source
       let parsed = case parsePage (T.unpack raw) of -- OK: Hakyll takes String
@@ -244,8 +247,8 @@ generateLinkBibliographyItem am pathParent _ (f,ident,mi) =
 -- TODO: refactor out to Query?
 -- The public URI parser escapes non-ASCII characters. Read Markdown using
 -- its source spelling, which can itself contain Unicode or percent signs.
-essaySourcePath :: T.Text -> FilePath
-essaySourcePath path = T.unpack (T.takeWhile (\c -> c /= '?' && c /= '#') local <> ".md") -- OK: a file
+essaySourcePath :: T.Text -> RepoFile
+essaySourcePath path = maybe (errorT ("Expected a local essay URL: " <> path)) (`appendToFile` ".md") (sitePathToFile ("/" <> local))
   where fromSlash = T.dropWhile (/= '/') path
         local | Just authority <- T.stripPrefix "//" fromSlash = T.drop 1 (T.dropWhile (/= '/') authority)
               | Just rest      <- T.stripPrefix "/"  fromSlash = rest

@@ -7,7 +7,7 @@ module ImageDimensionsTest (main) where
 import Control.Exception (SomeException, bracket, bracket_, evaluate, try)
 import Control.Monad (filterM, forM_, unless, void)
 import Data.List (isInfixOf)
-import Data.Maybe (isNothing)
+import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Text as T
 import qualified Data.Map.Strict as M
 import qualified Data.Text.IO as TIO (readFile, writeFile)
@@ -24,6 +24,7 @@ import Text.HTML.TagSoup (Tag(..))
 import Text.Pandoc (Inline(..))
 
 import LinkIcon (isValidCssHexColor)
+import RepoFile (RepoFile, siteImageFile)
 import Image (InversionDecision(..), InversionFailure(..), invertImage, invertImageInline, imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet,
               Dimensions, mkDimensions, pixelWidth, pixelHeight, imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
 
@@ -105,7 +106,7 @@ ioInversion bin = do
         perms <- getPermissions path
         setPermissions path perms{executable=True}
       url = "https://example.invalid/image.png"
-      remote expected = invertImage url >>= assert ("remote " ++ show expected) . (== expected)
+      remote expected = invertImage (T.pack url) >>= assert ("remote " ++ show expected) . (== expected)
   stub "curl" $ unlines
     [ "while [ $# -gt 0 ]; do"
     , "  case \"$1\" in --output) shift; out=$1;; --write-out) shift; test \"$1\" = '%{content_type}' || exit 1;; esac; shift"
@@ -136,9 +137,11 @@ ioInversion bin = do
   assert "one download per probe, none for explicit decisions" (length downloads == 5 && length previews == 1)
   remain <- filterM doesFileExist (downloads ++ previews)
   assert "temporary images removed on success and failure" (null remain)
-  invertImage "absent.png" >>= assert "missing file" . (== Unavailable MissingImage)
+  invertImage "/absent.png" >>= assert "missing file" . (== Unavailable MissingImage)
   writeFile "mono.png" "0.09"
-  invertImage "mono.png?size=2#crop" >>= assert "local threshold" . (== Invert)
+  invertImage "/mono.png?size=2#crop" >>= assert "local threshold" . (== Invert)
+  invertImage "https://gwern.net/mono.png" >>= assert "this site is local" . (== Invert)
+  invertImage "//example.org/mono.png" >>= assert "a network-path reference is not a file" . (== Unavailable UnsupportedImage)
 
 ioColors :: IO ()
 ioColors = do
@@ -232,8 +235,11 @@ pureSVGDimensions = do
     assert ("invalid or unrepresentable SVG viewBox is rejected: " ++ viewBox) $
       isNothing (svgViewBoxDimensions ("<svg viewBox=\"" <> T.pack viewBox <> "\"/>"))
 
-heightWidth :: FilePath -> IO (Int,Int)
-heightWidth path = (\dims -> (pixelHeight dims, pixelWidth dims)) <$> imageMagickDimensionsInt path
+heightWidth :: T.Text -> IO (Int,Int)
+heightWidth path = (\dims -> (pixelHeight dims, pixelWidth dims)) <$> imageMagickDimensionsInt (imageFile path)
+
+imageFile :: T.Text -> RepoFile
+imageFile path = fromMaybe (error ("not a file: " ++ show path)) (siteImageFile path)
 
 ioSVGDimensions :: IO ()
 ioSVGDimensions = do
@@ -272,12 +278,12 @@ ioSVGDimensions = do
 
 ioDimensions :: IO ()
 ioDimensions = do
-  forM_ ["doc/normal.png", "/doc/normal.png", "https://gwern.net/doc/normal.png"] $ \path -> do
+  forM_ ["/doc/normal.png", "/doc/normal.png#fig", "/doc/n%6Frmal.png?v=1"] $ \path -> do
     dimensions <- heightWidth path
-    assert ("height/width order and path resolution: " ++ path) $ dimensions == (200,2800)
-    typed <- imageMagickDimensionsInt path
-    assert ("typed positive dimensions: " ++ path) $ pixelWidth typed == 2800 && pixelHeight typed == 200
-  portrait <- imageMagickDimensionsInt "/doc/tall.png"
+    assert ("height/width order and path resolution: " ++ show path) $ dimensions == (200,2800)
+    typed <- imageMagickDimensionsInt (imageFile path)
+    assert ("typed positive dimensions: " ++ show path) $ pixelWidth typed == 2800 && pixelHeight typed == 200
+  portrait <- imageMagickDimensionsInt (imageFile "/doc/tall.png")
   let attrs = sizeAspectRatioKV portrait
   assert "portrait orientation survives extraction and rendering" $
     pixelWidth portrait == 1 && pixelHeight portrait == 3000 &&
@@ -323,12 +329,11 @@ ioDimensions = do
          ("malformed.png",["not-a-number","malformed diagnostic"]),
          ("overflow.png",["999999999999999999999999999999"]),
          ("identify-fail.png",["7","failed stdout","failed stderr"])] $ \(name,details) -> do
-    let path = "/doc/" ++ name
-    expectFailure ("invalid identify output: " ++ name) (path:("doc/" ++ name):details) $
-      heightWidth path
-  expectFailure "missing local image" ["/doc/missing.png","doc/missing.png"] $
+    expectFailure ("invalid identify output: " ++ name) (("doc/" ++ name):details) $
+      heightWidth ("/doc/" <> T.pack name)
+  expectFailure "missing local image" ["doc/missing.png"] $
     heightWidth "/doc/missing.png"
-  expectFailure "missing video poster" ["/doc/no-poster.mp4","doc/no-poster.mp4-poster.jpg"] $
+  expectFailure "missing video poster" ["doc/no-poster.mp4","doc/no-poster.mp4-poster.jpg"] $
     heightWidth "/doc/no-poster.mp4"
   expectFailure "missing video poster in a popup link" ["no-poster.mp4","no-poster.mp4-poster.jpg"] $
     imageLinkHeightWidthSet $ Link ("",[],[]) [Str "video"] ("/doc/no-poster.mp4","")

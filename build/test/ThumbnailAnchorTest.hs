@@ -17,6 +17,7 @@ import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 import qualified Annotation.Gwernnet as Gwernnet
 import Image (imageMagickDimensionsInt, pixelHeight, pixelWidth, isImageFilename, staticImg)
 import LinkMetadata (lookupFallback)
+import RepoFile (repoFile)
 import Page (validateYAMLMetadata, imageDimensionWidth)
 
 check :: String -> Bool -> IO ()
@@ -94,10 +95,15 @@ run validate dimensions = do
             maybe False (elem "invert" . words) (lookup "class" attrs)
         imgs -> error $ "Unexpected scraped images: " ++ show imgs
       failure -> error $ "Scrape failed: " ++ show failure
-  literal <- imageMagickDimensionsInt "doc/hash#name.png"
+  literal <- maybe (error "not a file") imageMagickDimensionsInt (repoFile "doc/hash#name.png")
   check "raw filesystem hash is never stripped by the dimension reader" $ (pixelHeight literal, pixelWidth literal) == (4,5)
   rawImg <- staticImg $ TagOpen "img" [("src","/doc/hash%23name.png#openai")]
   case rawImg of
     TagOpen "img" attrs -> check "existing raw HTML image URL still works" $
       lookup "src" attrs == Just "/doc/hash%23name.png#openai" && lookup "width" attrs == Just "5"
+    other -> error $ "Unexpected image: " ++ show other
+  canonical <- staticImg $ TagOpen "img" [("src","/doc/na\239ve%20+%20space.png")]
+  case canonical of
+    TagOpen "img" attrs -> check "a raw non-ASCII URL (the canonical spelling) names the same file as an escaped one" $
+      lookup "width" attrs == Just "9"
     other -> error $ "Unexpected image: " ++ show other

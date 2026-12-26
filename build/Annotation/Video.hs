@@ -15,14 +15,13 @@
 -- asks of a PDF, `XMP-dc:Date`) but not Matroska tags; `ffprobe` reads every container's native tags but not XMP.
 module Annotation.Video (video, audio, media, mediaProbe, isMediaPath, mediaExtensions, videoMetadataParse, videoDateClean, videoTest) where
 
-import Control.Monad (unless)
 import Data.Char (isDigit)
 import Data.Maybe (mapMaybe)
 import Data.Aeson (eitherDecode, encode, Value(Array, Number, String))
 import Data.Foldable (toList)
 import Annotation.Probe (ProbeResult(..), ProbeError(Malformed), runProbe, asScraper, combine)
 import qualified Data.Map.Strict as M (Map, empty, findWithDefault, fromList, lookup, mapKeys, union)
-import qualified Data.Text as T (all, any, drop, intercalate, isPrefixOf, length, null, split, strip, tail, take, takeWhile, toLower, Text)
+import qualified Data.Text as T (all, any, drop, intercalate, isPrefixOf, length, null, split, strip, take, takeWhile, toLower, Text)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure)
 import Metadata.Author (cleanAuthors)
@@ -31,7 +30,8 @@ import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMet
 import Utils (errorT, tshow, outputText, printGreen, anySuffixT, trim)
 import qualified Config.Misc as C (cd, tomorrowDayStringUnsafe)
 import qualified Config.FileExtension as FE (mediaExtensions)
-import Boundary (doesFileExistT)
+import Boundary (fileT)
+import RepoFile (existingFile, repoFilePath, sitePathToFile)
 
 -- The audio/video containers we can read tags from: `Config.FileExtension.mediaExtensions` (a superset of its
 -- `videoExtensions`, which lists only the formats which can be *displayed*).
@@ -50,9 +50,7 @@ mediaProbe :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
 mediaProbe _ "" = error "Fatal error: `Annotation.Video.media` called on empty string argument; this should never happen."
 mediaProbe _ p = do
                C.cd
-               let file = T.takeWhile (/='#') $ if "/" `T.isPrefixOf` p then T.tail p else p
-               existsp <- doesFileExistT file
-               unless existsp $ errorT $ "Media file doesn't exist? Tried to query " <> p
+               file <- maybe (errorT $ "Media file doesn't exist? Tried to query " <> p) (pure . fileT . repoFilePath) =<< existingFile (sitePathToFile p)
                -- `-json` yields `[{"SourceFile": …, "Title": …}]`, simply omitting absent tags. (RIFF/AVI text is UTF-8 as `ffmpeg` writes it, not exiftool's default of Latin-1.)
                -- NOTE: we do *not* ask for `CreateDate`/`ModifyDate`/`DateTimeOriginal`/`creation_time`: those record when the *file* was muxed, not when the work was published.
                exif <- runProbe "exiftool" (["-json", "-quiet", "-charset", "riff=utf8"] ++ map ("-" <>) exiftoolTags ++ ["--", file])
