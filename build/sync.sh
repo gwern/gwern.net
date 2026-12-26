@@ -293,8 +293,6 @@ else
           s ' > > ' ' >> '; s '</pan>' '</span>'; s 'display:none;' 'display: none;'; s '</spam>' '</span>'; s '\U0001D4AA' '𝒪̃';
           s 'class="Editorial"' 'class="editorial"'; s '<a herf=' '<a href='; s '<a ref=' '<a href='; s '<a hrfe=' '<a href='; s '<a rhef=' '<a href='; s '<a href"$' '<a href="$'; s '<a hrref=' '<a href='; s '<a hre=' '<a href='; s '<a hef=' '<a href='; s '1-5 stars' '1–5 stars'; s '_p_<.' '_p_ < 0.'; s '<div clss=' '<div class='; s '<a hre=f"' '<a href="';
 
-          ## TODO: duplicate HTML classes from Pandoc reported as issue #8705 & fixed; fix should be in >pandoc 3.1.1 (2023-03-05), so can remove these two rewrites once I upgrade past that:
-          s 'class="odd odd' 'class="odd'; s 'class="even even' 'class="even';
           s '  ' ' '; s '​ ' ' ';
           flush_rewrites --batch-prose 2>&3 || echo 'gwsed: literal cleanup failed.' >&3
 
@@ -1401,7 +1399,7 @@ cleanClasses () {
     λ(){ gfc -e 'backlink/' -e 'metadata/annotation/' -e '?gi=' -- ./metadata/backlinks.hs; }
     wrap λ "Bad paths in backlinks databases: metadata paths are being annotated when they should not be!" &
 
-    λ(){ find _site/ -type f -name "index" | gf -e '{#'; }
+    λ(){ find _site/ -type f -name "index" -print0 | xargs --null --no-run-if-empty grep --fixed-strings --files-with-matches -e '{#'; }
     wrap λ "Broken anchors in directory indexes." &
 
     λ(){
@@ -1516,9 +1514,6 @@ cleanClasses () {
 
     bold "Waiting on tests…"
     wait;
-
-    ## Is the remote server up?
-    ping -q -c 5 gwern.net  &>/dev/null
 
     # Testing complete.
   fi
@@ -1701,7 +1696,7 @@ cleanClasses () {
     λ(){ find ./ -type f | gfv -e 'git/' -e 'newsletter/' -e 'doc/rotten.com/' -e 'doc/www/' -e 'metadata/annotation/' -e 'doc/personal/2011-gwern-yourmorals.org/' -e 'index.md' -e 'abstract.md' -e 'index.html' -e 'favicon.ico' -e 'generator_config.txt' -e '.gitignore' -e 'static/build/Config/' -e 'README.md' -e 'static/build/test/fixtures/' -e 'static/font/dropcap/' -e 'static/img/ornament/' -e '2024-11-22-gwern-midjourneyv6-logarithmicspiralsunflower-schematic' | xargs --max-procs=0 --max-args=1 basename  | sort | uniq --count | gev -e '^ +1 ' | sort --numeric-sort; }
     wrap λ "File base names are preferably globally-unique, to avoid issues with duplicate search results and clashing link IDs."
 
-    λ() { find . -perm u=r -path '.git' -prune; }
+    λ() { find . \( -name '.git' -o -path './_site' -o -path './_cache' \) -prune -o -type f ! -perm -u=w -print; }
     wrap λ "Read-only file check" ## check for read-only outside ./.git/ (weird but happened):
 
     λ() { find . -executable -type f | gfv -e 'static/build/' -e 'nginx/memoriam.py' -e 'haskell/lcp.hs' -e '.git/hooks/post-commit' -e '.git/hooks/pre-commit'; }
@@ -1726,7 +1721,7 @@ cleanClasses () {
     λ(){ gf -e '//"' ./metadata/archive.hs | gfv -e 'https://esolangs.org/wiki////' | cut --delimiter='"' --fields=2; }
     wrap λ "Links rewritten incorrectly (double trailing-slash) in archive DB (broken)."
 
-    λ(){ find . -type f | gfv -e '.'; }
+    λ(){ find . \( -name '.git' -o -path './_site' -o -path './_cache' -o -path './metadata/snapshot' -o -path './.backlinks' -o -path './static/build' \) -prune -o -type f ! -name '*.*' ! -name 'test-include' -print; } # compiled pages & executable scripts legitimately have no extension
     wrap λ "Every file should have at least one period in them (extension)."
 
     λ(){ find . -type f -name "*\.*\.md" | gfv -e '404.md'; }

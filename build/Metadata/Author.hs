@@ -47,7 +47,7 @@ import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (lookup, fromListWith, fromList, toList, keys, member, notMember, mapMaybe, unionWith, unionWithKey, Map)
 import qualified Data.Set as S (Set, difference, fromList, member, singleton, toList, union)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Data.Text as T (breakOnEnd, find, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, words, Text, append)
+import qualified Data.Text as T (breakOnEnd, elem, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, words, Text, append)
 import Data.Maybe (isJust, isNothing, fromMaybe)
 import Numeric.Natural (Natural)
 import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pandoc(Pandoc), Block(Para), nullMeta)
@@ -315,7 +315,7 @@ linkify :: T.Text -> Inline
 linkify ""  = Space
 linkify " " = Space
 linkify aut -- skip anything which might be HTML:
-  | isJust (T.find (== '<') aut) || isJust (T.find (== '>') aut) = RawInline (Format "html") aut' -- TODO: my installation of text-1.2.4.1 doesn't provide `T.elem`, so we use a more convoluted `T.find` call until an upgrade
+  | T.elem '<' aut || T.elem '>' aut = RawInline (Format "html") aut'
   | otherwise = case M.lookup aut CL.authorLinkDB of
                   Nothing -> Str aut'
                   Just u ->  Link ("",["id-not"],[]) [Str aut'] (u, "")

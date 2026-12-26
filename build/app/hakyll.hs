@@ -178,8 +178,7 @@ main =
                                        "static/build/crossref",
                                        "static/build/compressPDF",
                                        "static/build/compressJPG",
-                                       "test-include",
-                                       "atom.xml"] -- copy stub of deprecated RSS feed
+                                       "test-include"]
 
                match "static/template/*.html" $ compile templateCompiler
 

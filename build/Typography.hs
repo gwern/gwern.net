@@ -400,9 +400,10 @@ titlecase' :: T.Text -> T.Text
 titlecase' "" = ""
 titlecase' t = let s  = T.unpack t -- NOTE: `String` up to here: the `titlecase` library is `String`-only, so its 2 pre-passes are too -- OK: the `titlecase` library is `String`-only
                    t' = T.pack $ titlecase $ capitalizeAfterApostrophe $ capitalizeAfterHyphen s s -- OK: the `titlecase` library is `String`-only
-  -- TODO: `titlecase` strips whitespace <https://github.com/peti/titlecase/issues/7> so have to restore it
-                   t'' = if T.head t == ' ' then " " <> t' else t'
-                   t''' = if T.last t == ' ' then t'' <> " " else t''
+  -- WORKAROUND (<=2022-09-30): `titlecase` <=1.0.1 strips leading/trailing whitespace <https://github.com/peti/titlecase/issues/7>, so we restore it.
+  -- Expires: fixed in 1.0.2, which Cabal uses, but bare `runghc` still gets Ubuntu 24.04's 1.0.1. So restore only what is missing; delete once 1.0.1 is gone.
+                   t'' = if T.head t == ' ' && T.take 1 t' /= " " then " " <> t' else t'
+                   t''' = if T.last t == ' ' && T.takeEnd 1 t'' /= " " then t'' <> " " else t''
              in cleanTitlecase $ restoreGreek t $ restoreHtmlTags t t'''
 
 -- A Greek letter in a title is a symbol, & its capital is another symbol or looks Latin: 'β-Cell', not 'Β-Cell'; 'α-Klotho', not 'Α-Klotho'.

@@ -1242,7 +1242,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "https://www.lightspeedmagazine.com/fiction/exhalation/"
     , [ "Exhalation" ]
     )
-  , ( "https://www.nature.com/articles/mp2014188/"
+  , ( "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4356746/"
     , [ "Genetic contributions to variation in general cognitive function: a meta-analysis of genome-wide association studies in the CHARGE consortium (<em>n</em> = 53949"
       ]
     )

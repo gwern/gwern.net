@@ -993,7 +993,7 @@ authorLink = zip authorWpLinkDB (map toWikipediaEnURL authorWpLinkDB) ++ -- we p
     , ("Steven Gazal", "https://gazal-lab.org/lab-members")
     , ("0xType", "https://github.com/0xType")
     , ("Katherine Crowson", "https://github.com/crowsonkb")
-    , ("Riley Goodside", "https://twitter.com/goodside")
+    , ("Riley Goodside", "https://x.com/goodside")
     , ("Stefan Gustafsson", "https://research.com/u/stefan-gustafsson")
     , ("MichelangEmoji Bot", "https://x.com/somnai_dreams")
     , ("Daniel Severo", "https://github.com/dsevero")

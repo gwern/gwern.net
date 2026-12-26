@@ -1,6 +1,6 @@
 -- Indexed matching for app/Command/RedirectGuesser.hs. Distances count Haskell Chars,
 -- preserving the original edit-distance package's Unicode semantics.
-{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE DeriveGeneric, NoOverloadedStrings #-} -- `NoOverloadedStrings`: `~/.ghci` turns it on globally, which makes ``c `elem` "abc"`` here ambiguous in GHCi (but not in Cabal)
 module RedirectGuesser (parseRuleLine, RuleLine(..), Rule, destination, Origin(..), Source(..),
                         RedirectIndex, Proposal, Checked, proposals, checkBatch, rejections, reviewChecked, bestChecked, RequestPattern(..), emittedPattern,
                         buildIndex, buildRuleIndex, bestMatch, RedirectMatch(..), Evidence(..), reviewMatch, redirectGuesserTest) where
