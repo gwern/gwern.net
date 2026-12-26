@@ -24,6 +24,7 @@ import System.Directory (copyFileWithMetadata, createDirectoryIfMissing, createF
 import System.Environment (getArgs, withArgs, lookupEnv)
 import System.Exit (ExitCode(ExitSuccess), exitSuccess, exitWith)
 import System.FilePath ((</>), takeDirectory)
+import System.IO (BufferMode(LineBuffering), hSetBuffering, stdout)
 import System.IO.Error (catchIOError)
 import Hakyll (getResourceFilePath, getUnderlying, unsafeCompiler, defaultConfiguration, copyFileCompiler, toFilePath, (.&&.), (.||.), complement, fromGlob, customRoute, idRoute, compile, match, preprocess, route, version, hakyllWithExitCode, defaultHakyllReaderOptions, pandocCompilerWithTransformM, loadAndApplyTemplate, templateCompiler, Compiler, Configuration(destinationDirectory, ignoreFile), Item, MonadMetadata(getMetadata))
 import Hakyll.Core.Compiler (makeItem)
@@ -52,7 +53,8 @@ import Utils (markdownExtensions, printGreen, getMostRecentlyModifiedDir)
 
 main :: IO ()
 main =
- do arg <- System.Environment.lookupEnv "SLOW" -- whether to do the more expensive stuff; Hakyll eats the CLI arguments, so we pass it in as an exported environment variable instead
+ do hSetBuffering stdout LineBuffering -- piped into a log, it would be flushed in mid-line, & interrupted there by messages on stderr
+    arg <- System.Environment.lookupEnv "SLOW" -- whether to do the more expensive stuff; Hakyll eats the CLI arguments, so we pass it in as an exported environment variable instead
     let slow = "true" == fromMaybe "" arg
     args <- getArgs
     let args' = filter (/="build") args

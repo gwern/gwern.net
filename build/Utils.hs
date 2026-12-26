@@ -19,8 +19,9 @@ import System.IO (Handle, hClose, stderr, openTempFileWithDefaultPermissions)
 import Text.Show.Pretty (ppShow)
 import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons, splitOn)
 import System.Exit (ExitCode(ExitFailure))
+import qualified Data.ByteString as B (hPut)
 import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
-import qualified Data.Text.Encoding as TE (decodeUtf8With)
+import qualified Data.Text.Encoding as TE (decodeUtf8With, encodeUtf8)
 import Data.Text.Encoding.Error (lenientDecode)
 import Control.DeepSeq (deepseq, NFData)
 
@@ -618,7 +619,8 @@ printGreenIO msg x = unsafePerformIO (printGreen msg >> return x)
 {-# NOINLINE printGreenIO #-}
 
 putStrStdErr :: T.Text -> IO ()
-putStrStdErr = TIO.hPutStr stderr
+-- In 1 write: `stderr` is unbuffered, so `TIO.hPutStr` would write each character separately, & scramble simultaneous messages.
+putStrStdErr = B.hPut stderr . TE.encodeUtf8
 
 -- Repeatedly apply `f` to an input until the input stops changing. 'Show' constraint is required for better error reporting on the occasional infinite loop, and 'Ord' constraint is required for easy duplicate-checking via Sets. (If necessary, this could be removed with the Floyd tortoise-and-hare cycle detector <https://en.wikipedia.org/wiki/Cycle_detection#Floyd%27s_tortoise_and_hare>, although that is more complicated & probably a bit slower for our uses.)
 -- A deterministic lookup in a finite table of n whole keys needs at most n
