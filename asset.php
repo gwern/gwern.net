@@ -14,8 +14,8 @@ else if (str_ends_with($file_name, '.css'))
 
 header ("Content-type: {$content_type}; charset=utf-8");
 
-if (   `git diff`
-	&& `git add . ; ./build/pre-commit.hook.php | tee -a asset.log`)
+if (   shell_exec("git diff")
+	&& shell_exec("git add . ; ./build/pre-commit.hook.php | tee -a asset.log"))
 	`rm .git/index.lock`;
 
 echo file_get_contents($file_name);

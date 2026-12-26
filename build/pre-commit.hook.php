@@ -12,12 +12,12 @@ function process_source_files($source_file_paths, $script_file_name) {
 	global $force, $build_dir, $updated_files;
 
 	$file_paths_string = implode(" ", $source_file_paths);
-	if ($force || (`git diff-index --cached HEAD -- {$file_paths_string} {$build_dir}/{$script_file_name}`)) {
+	if ($force || (shell_exec("git diff-index --cached HEAD -- {$file_paths_string} {$build_dir}/{$script_file_name}"))) {
 		require_once("{$build_dir}/{$script_file_name}");
 
 		## Add updated files and clear updated files array.
 		$updated_files = implode(" ", $updated_files);
-		`git add {$updated_files}`;
+		shell_exec("git add {$updated_files}");
 		$updated_files = [ ];
 	}
 }
