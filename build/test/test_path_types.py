@@ -15,6 +15,7 @@ module Fixture where
 import qualified Data.Map.Strict as M
 import qualified Data.Text as T
 import LinkArchive.Ref
+import LinkBacklink
 import LinkMetadataTypes
 import Metadata.LinkKey
 import RepoFile
@@ -32,6 +33,7 @@ INVALID = {
     "an archive made without a check": 'f :: ArchiveRef\nf = "doc/www/example.org/a.html"',
     "a lookup by the text of a link": "f :: Metadata -> T.Text -> Maybe MetadataItem\nf md url = M.lookup url md",
     "a lookup of an archive by text": "f :: ArchiveMetadata -> T.Text -> Maybe ArchiveMetadataItem\nf am url = M.lookup url am",
+    "a lookup of backlinks by text": "f :: Backlinks -> T.Text -> Maybe [(LinkKey, [LinkKey])]\nf db url = M.lookup url db",
     "a key made without respelling": "f :: T.Text -> LinkKey\nf = LinkKey",
 }
 

@@ -33,7 +33,7 @@ This is part of `site-lint.hs`, compiled by Cabal, because `runghc` took 59s ver
 module LinkPrioritize (linkPrioritize) where
 
 import Control.Monad (when)
-import qualified Data.Map.Strict as M (elems, fromListWith, lookup, map, size, toList, elems)
+import qualified Data.Map.Strict as M (elems, fromListWith, lookup, size, toList, elems)
 import Data.List (sort)
 import qualified Data.Set as S (fromList, notMember)
 import qualified Data.Text as T (unlines, isInfixOf, length, Text)
@@ -45,7 +45,7 @@ import LinkMetadataTypes (Metadata)
 import Utils (tshow)
 import qualified Data.Text.IO as TIO (putStrLn)
 import qualified Config.Metadata.AuthorLink as CA (authorLinkDB)
-import Metadata.LinkKey (toKey)
+import Metadata.LinkKey (toKey, keyText)
 
 -- | The optional argument is how many to print: none or an empty one means all of them (which is not the same as 0).
 -- It is read as an `Integer`, so an oversized one is a large limit & not a wrapped-around `Int`. `Nothing` if it is invalid.
@@ -66,7 +66,7 @@ printLinks limit = do
           -- filter out all URLs used as author bio links: these will often rack up many backlinks, but we generally do not intend to write biographies or summaries of an author's entire career & bibliography, as that is way too hard compared to a more normal annotation requirement. So we extract all URLs from the author database, and filter those out:
           let authorURLs = S.fromList $ M.elems CA.authorLinkDB
 
-          let urls = M.toList $ M.map length $ M.fromListWith (++) $ concat $ M.elems bdb
+          let urls = [(keyText target, length callers) | (target, callers) <- M.toList $ M.fromListWith (++) $ concat $ M.elems bdb]
 
           let urls' = filter (\(url,_) -> not (isAnnotated db url) && "." `T.isInfixOf` url && not ("wikipedia.org/wiki/" `T.isInfixOf` url) && url `S.notMember` authorURLs) urls
 

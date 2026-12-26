@@ -422,7 +422,7 @@ import qualified Config.GenerateSimilar as C (minTagAuto, cacheDirectory, bestNE
 import qualified Config.Misc as CM (cd, todayDay)
 import Boundary (fileT, readT)
 import Annotation.Probe (ProbeResult(..), runProbe)
-import Metadata.LinkKey (toKey)
+import Metadata.LinkKey (LinkKey, toKey)
 
 --------------------------------------------------------------------------------
 -- Public embedding storage type
@@ -594,11 +594,11 @@ selfReference (SectionTarget base fragment) u = u == base <> fragment
 
 -- Whole documents aggregate their target groups. A section receives only
 -- citations to that exact fragment, even when other sections share its base.
-subjectCallers :: Backlinks -> EmbeddingSubject -> [Path]
+subjectCallers :: Backlinks -> EmbeddingSubject -> [LinkKey]
 subjectCallers _ AnonymousDraft = []
-subjectCallers db (WholeDocument base) = concatMap snd (M.findWithDefault [] base db)
+subjectCallers db (WholeDocument base) = concatMap snd (M.findWithDefault [] (toKey base) db)
 subjectCallers db (SectionTarget base fragment) =
-  concat [cs | (target,cs) <- M.findWithDefault [] base db, target == base <> fragment]
+  concat [cs | (target,cs) <- M.findWithDefault [] (toKey base) db, target == toKey (base <> fragment)]
 
 formatDoc :: (Path, MetadataItem) -> T.Text
 formatDoc (path,mi) = formatSubject (embeddingSubject path) mi
@@ -659,7 +659,7 @@ embeddingInput mdb bdb (path,mi) =
         ["\"" <> title <> "\"" <> (if T.null author then "" else ", " <> authorsTruncateString author)
          <> (if T.null date then "" else " (" <> T.take 4 date <> ")")
         | key <- forwardCallerKeys caller
-        , Just (title,author,date,_,_,_,_) <- [M.lookup (toKey key) mdb]
+        , Just (title,author,date,_,_,_,_) <- [M.lookup key mdb]
         , not (T.null (T.strip title))]
       citations = nubOrd $ mapMaybe citation $ subjectCallers bdb subject
       suffix = case citations of
@@ -1146,7 +1146,7 @@ generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandida
 
 -- Targets keep both the document aggregate and each exact group. Caller
 -- aliases have different semantics: only local essay anchors imply a page.
-newtype CitationIndex = CitationIndex (M.Map Path (S.Set Path))
+newtype CitationIndex = CitationIndex (M.Map LinkKey (S.Set LinkKey))
 
 citationIndex :: Backlinks -> CitationIndex
 citationIndex db = CitationIndex $ M.fromListWith S.union
@@ -1155,7 +1155,7 @@ citationIndex db = CitationIndex $ M.fromListWith S.union
                  , key <- base : [target | target /= base]]
 
 directlyLinked :: CitationIndex -> Path -> Path -> Bool
-directlyLinked (CitationIndex index) a b = cites a b || cites b a
+directlyLinked (CitationIndex index) a = let from = toKey a in \b -> let to = toKey b in cites from to || cites to from
   where cites source target = maybe False (S.member source) (M.lookup target index)
 
 linkedCandidate :: Backlinks -> Path -> Path -> Bool

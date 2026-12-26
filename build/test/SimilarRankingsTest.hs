@@ -32,7 +32,7 @@ import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankin
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
 import qualified GenerateSimilar.TagSuggestions as Tags
-import LinkBacklink (countSimilarLinks, getSimilarLink)
+import LinkBacklink (countSimilarLinks, keyBacklinks, getSimilarLink)
 import LinkMetadataTypes (Metadata, metadataMap, metadataRows)
 import Metadata.LinkKey (toKey)
 
@@ -99,14 +99,14 @@ testReuse = do
   forM_ [first, (a,1,doc,T.pack "other",vector), (a,1,doc,model,[1])] $ \stale -> do
     (_,_,text,_,xs) <- run (\_ _ -> pure (model,map negate vector)) [stale]
     check "namesake, model or dimension changed" (text == doc && xs == map negate vector)
-  let citations = M.singleton b [(b,[a])]
+  let citations = keyBacklinks $ M.singleton b [(b,[a])]
   (_,_,withRefs,_,_) <- GS.embedWith fresh [old] md citations (b,item)
   check "reverse citations affect reuse" (withRefs /= doc)
   let paper = T.pack "/paper"
       section = T.pack "/paper#s"
       context = fixture [("/caller","Parent"),("/caller#known","Exact"),("/other","Other"),
                          ("/file.pdf","File"),("https://example.org/","Site"),("/blank","")]
-      refs = M.singleton paper [(paper,[T.pack "/other"]),(section,map T.pack
+      refs = keyBacklinks $ M.singleton paper [(paper,[T.pack "/other"]),(section,map T.pack
                 ["/caller#known","/caller#one","/caller#two","/missing","/blank","/file.pdf#page=1","https://example.org/#a"])]
       html = T.pack "<a href='/paper'>A</a> <a href='/paper#s'>B</a> <a href='/paper#second'>C</a> <a href='/paper-other'>D</a>"
       content = (T.empty,T.empty,T.empty,T.empty,[],[],html)
@@ -131,7 +131,7 @@ testReuse = do
   check "section uses exact target, then exact or parent callers, once each" $
     T.pack "Reverse citations:\n\n- \"Exact\"\n- \"Parent\"" `T.isSuffixOf` input section &&
     has "/paper#second " (input section) && not (has "/paper#s " (input section))
-  let missing = M.singleton paper [(section,[T.pack "/missing"])]
+  let missing = keyBacklinks $ M.singleton paper [(section,[T.pack "/missing"])]
       GS.EmbeddingInput _ _ nothingResolved = GS.embeddingInput context missing (section,content)
   check "never append empty citations" (not (has "Reverse citations" nothingResolved))
   (_,_,retrieved,_,_) <- GS.embedWith fresh [] context refs (section,content)
@@ -620,7 +620,7 @@ testPublishDecision = forM_ [False, True] $ \full ->
         md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
         file = fst $ getSimilarLink $ T.pack target
-        callers n = if n == 0 then M.empty else M.singleton (T.pack "/publish/target") [(T.pack target, map T.pack (take n others))]
+        callers n = if n == 0 then M.empty else keyBacklinks $ M.singleton (T.pack "/publish/target") [(T.pack target, map T.pack (take n others))]
         -- `n` of the 3 candidates link the target, so 3 - n suggestions survive
         refresh n = refreshRankings full md (callers n) corpus pathsT >> readIfExists file
         label what = what ++ (if full then " (full refresh)" else " (warm refresh)")
@@ -656,7 +656,7 @@ testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
         md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
         pathsT = map T.pack paths
-        bdb = M.singleton (T.pack base) [(T.pack target, [T.pack caller])]
+        bdb = keyBacklinks $ M.singleton (T.pack base) [(T.pack target, [T.pack caller])]
         hasLink candidate = T.isInfixOf (T.pack $ "href=\"" ++ candidate ++ "\"")
         direct p = generateMatches md bdb True (T.pack p) (T.pack "Example abstract.") pathsT
         checks = [(target, owner, not ownerLinked), (owner, target, not ownerLinked),
@@ -749,7 +749,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   equalToFull allPaths
   -- Explicit per-link IDs in a local page still suppress its forward links.
   -- Updating only backlink state must update the file, even on a ranking hit.
-  let bdb = M.singleton (T.pack new) [(T.pack new,[T.pack $ head base ++ "#citation"])]
+  let bdb = keyBacklinks $ M.singleton (T.pack new) [(T.pack new,[T.pack $ head base ++ "#citation"])]
   refreshRankings False (md allPaths) bdb (es allPaths) (map T.pack allPaths)
   suppressed <- BS.readFile sample
   check "explicit-ID backlink edit left a stale recommendation"

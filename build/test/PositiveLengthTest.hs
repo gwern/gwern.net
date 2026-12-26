@@ -16,6 +16,7 @@ import GTX (metadataChunkSize, parChunksDeep)
 import Typography (rulersCycle)
 import LinkArchive (archiveSelections)
 import Metadata.LinkKey (toKey)
+import LinkBacklink (keyBacklinks)
 import Metadata.Author (authorsToBrowse)
 import Utils (truncateString)
 import LinkMetadataTypes (metadataMap)
@@ -39,7 +40,7 @@ main = do
     archiveSelections (positive 2) [extra, second, cheap] == ([extra, cheap], [cheap, second])
   let entry names = ("", names, "", "", [], [], "")
       md = metadataMap [("/a", entry "Fixture A, Fixture B"), ("/b", entry "Fixture A"), ("/c", entry "Fixture C")]
-      links = M.singleton "/c" [("/c", ["/x", "/y"])]
+      links = keyBacklinks $ M.singleton "/c" [("/c", ["/x", "/y"])]
   check "empty author pool" (null $ authorsToBrowse one M.empty M.empty)
   check "weighted authors" (authorsToBrowse one md links == ["Fixture C"])
   check "short list and descending ties" $

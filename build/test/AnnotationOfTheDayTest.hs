@@ -10,12 +10,13 @@ import System.IO.Temp (withSystemTempDirectory)
 
 import Config.XOfTheDay (minAnnotationAbstractLength)
 import XOfTheDay (siteCounts, rankSites, SiteCounts(..), SiteMeasure(..), TargetCount(..), CallerCount(..), selectSnippet, Selection(..), readTTDB, generateSnippetAndWriteTTDB, generateAnnotationOfTheDay, readAnnotDayDB)
+import LinkBacklink (keyBacklinks)
 import LinkMetadataTypes (metadataMap)
 
 main :: IO ()
 main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do
   let link p cs = (p,[(p,cs)])
-      graph = M.fromList [link "https://example.org/a" ["/a#x","/a#y","/b","/c"],
+      graph = keyBacklinks $ M.fromList [link "https://example.org/a" ["/a#x","/a#y","/b","/c"],
                           link "https://example.com/a" ["/a#x","/a#y"],
                           link "https://example.com/b" ["/a","/a#x"],
                           link "https://example.com/c" ["/a"],

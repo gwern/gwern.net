@@ -11,6 +11,7 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool, MetaString, MetaInline
 import Text.Pandoc.Walk (walk)
 import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
+import Data.Bifunctor (bimap)
 import Data.List (find, isSuffixOf, sort)
 import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe)
 import qualified Data.Map.Strict as M
@@ -33,7 +34,7 @@ import qualified Control.Monad.Parallel as Par (mapM)
 -- import Columns as C (listLength)
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
 import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute, metadataRows)
-import LinkBacklink (Backlinks, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, getBackLink, readBacklinksDB, writeBacklinksDB)
+import LinkBacklink (BacklinkRows, baseKey, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, callerPage, getBackLink, readBacklinkRows, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
 import Utils (escapeBareAmpersands, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyInfix, printRed, safeHtmlWriterOptions)
@@ -42,19 +43,28 @@ import qualified Config.Misc as C (backlinkBlackList, cd)
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
 import Boundary (fileT)
 import RepoFile (repoFilePath, sitePathToFile)
-import Metadata.LinkKey (toKey)
+import Metadata.LinkKey (LinkKey, keyText, toKey)
 
 -- stdin lists site-root-relative Markdown/HTML source filenames. The default
 -- replaces the listed files; a missing listed file is a deletion. --full takes
 -- a checked complete list. GTX is always a full snapshot.
 -- A source page and its GTX entry can contribute the same edge. Keep only the
 -- file half in the private cache; deriving it from the combined DB is lossy.
-type FileEdges = M.Map FilePath [(T.Text, T.Text)]
+type FileEdges = M.Map FilePath [(LinkKey, LinkKey)]
+
+-- In the file, the URLs are text; they are respelled when it is read, in case the canonical spelling has changed since.
+type StoredEdges = M.Map FilePath [(T.Text, T.Text)]
+
+storeEdges :: FileEdges -> StoredEdges
+storeEdges = M.map (map (bimap keyText keyText))
+
+loadEdges :: StoredEdges -> FileEdges
+loadEdges = M.map (map (bimap toKey toKey))
 
 stateDir :: FilePath
 stateDir = ".backlinks"
 
-fileCache :: CacheFile FileEdges
+fileCache :: CacheFile StoredEdges
 fileCache = cacheFile $ stateDir </> "file-edges-v1"
 
 pendingTargets :: CacheFile (S.Set T.Text)
@@ -90,7 +100,7 @@ main = do
 generate :: Mode -> IO ()
 generate mode = do
   let full = mode `elem` [Build Sources.Full, Build Sources.Empty]
-  old <- readBacklinksDB
+  old <- readBacklinkRows
   pending <- doesFileExist (cachePath pendingTargets)
   interrupted <- if pending then requireCache pendingTargets else pure S.empty
   -- Validate the original keys before flattening legacy groups, even with a warm cache.
@@ -110,13 +120,13 @@ generate mode = do
       raw <- lines <$> getContents
       cached <- doesFileExist (cachePath fileCache)
       -- A damaged cache can still be replaced by a complete rebuild.
-      previous <- if not cached then pure M.empty else
+      previous <- fmap loadEdges $ if not cached then pure M.empty else
         if full then either (const M.empty) id <$> readCache fileCache else requireCache fileCache
       sources <- Sources.checkedSources requested (M.keys previous) raw
       rebuild sources (if cached && not full then Just previous else Nothing)
         old pending interrupted untrusted
 
-rebuild :: Sources.Sources -> Maybe FileEdges -> Backlinks -> Bool -> S.Set T.Text -> S.Set T.Text -> IO ()
+rebuild :: Sources.Sources -> Maybe FileEdges -> BacklinkRows -> Bool -> S.Set T.Text -> S.Set T.Text -> IO ()
 rebuild sources cache old pending interrupted untrusted = do
   let full = Sources.fullSnapshot sources
       fs = Sources.paths sources
@@ -137,12 +147,12 @@ rebuild sources cache old pending interrupted untrusted = do
       -- The old reverse DB doesn't identify whether a local page/HTML edge was
       -- contributed by a file or by its annotation. Until the first --full,
       -- retain the unlisted local file candidates and refresh the other sources.
-      legacy = [(target, caller) | groups <- M.elems old, (target, callers) <- groups,
+      legacy = [(toKey target, toKey caller) | groups <- M.elems old, (target, callers) <- groups,
                         caller <- callers, let path = truncateAnchors caller,
                         "/" `T.isPrefixOf` path,
                         S.notMember path touched]
       edges = annotations ++ concat (M.elems files) ++ (if exact then [] else legacy)
-      sourceOf target caller = case find (elem (target,caller) . snd) (M.toList files) of
+      sourceOf target caller = case find (elem (toKey target, toKey caller) . snd) (M.toList files) of
         Just (file,_) -> " source=" <> tshow file
         Nothing -> ""
   sourcesByRoute <- Sources.uniqueRoutes fileSourcePath (M.keys files)
@@ -150,8 +160,9 @@ rebuild sources cache old pending interrupted untrusted = do
     Left msg -> TIO.hPutStrLn stderr ("generateBacklinks: generated graph: " <> msg) >> exitFailure
     Right result -> pure result
   let graph = graphRows checked
+      targets = S.map keyText $ M.keysSet graph
   createDirectoryIfMissing True "metadata/annotation/backlink"
-  let owners = M.fromListWith S.union [(path, S.singleton key) | key <- M.keys graph, path <- backlinkNames key]
+  let owners = M.fromListWith S.union [(path, S.singleton key) | key <- S.toList targets, path <- backlinkNames key]
       collisions = M.filter ((> 1) . S.size) owners
       colliding = S.unions $ M.elems collisions
       protected = S.union previouslyProtected $ S.fromList [path | key <- S.toList colliding, path <- backlinkNames key]
@@ -166,7 +177,7 @@ rebuild sources cache old pending interrupted untrusted = do
   let localFiles = nubOrd [M.findWithDefault (if '.' `elem` file then file else file ++ ".md")
                                              route sourcesByRoute
                           | url <- M.keys graph ++ concatMap snd (concat $ M.elems graph)
-                          , let route = truncateAnchors url
+                          , let route = keyText (baseKey url)
                           , "/" `T.isPrefixOf` route, not ("//" `T.isPrefixOf` route)
                           , Just file <- [repoFilePath <$> sitePathToFile route]
                           , not (anyInfix file ["/index","/link-bibliography/"])]
@@ -174,12 +185,12 @@ rebuild sources cache old pending interrupted untrusted = do
     exists <- doesFileExist file
     unless exists $ printRed ("Backlinks: local file does not exist: " <> fileT file)
   let oldKeys = M.keysSet old
-      newKeys = M.keysSet graph
+      newKeys = targets
       prior = S.difference (S.union oldKeys interrupted) untrusted
       started = S.union (S.difference interrupted untrusted) (S.difference newKeys oldKeys)
   unless (S.null started) $ saveCache pendingTargets started
-  when exact $ saveCache fileCache files
-  mapM_ (uncurry $ writeOutCallers md) (M.toList $ M.withoutKeys graph colliding)
+  when exact $ saveCache fileCache (storeEdges files)
+  mapM_ (uncurry $ writeOutCallers md) (M.toList $ M.withoutKeys graph (S.map toKey colliding))
   -- Some existing deployments used a different truncated writer filename.
   -- Compare ownership by filename before removing either spelling.
   let names keys = S.fromList [path | key <- S.toList keys, path <- backlinkNames key]
@@ -199,11 +210,11 @@ rebuild sources cache old pending interrupted untrusted = do
 backlinkNames :: T.Text -> [FilePath]
 backlinkNames = fragmentFiles Backlink
 
-writeOutCallers :: Metadata -> T.Text -> [(T.Text, [T.Text])] -> IO ()
+writeOutCallers :: Metadata -> LinkKey -> [(LinkKey, [LinkKey])] -> IO ()
 writeOutCallers _      _               [] = return ()
-writeOutCallers _      ""     callerPairs = error $ "generateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
+writeOutCallers _ target callerPairs | T.null (keyText target) = error $ "generateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
 writeOutCallers md target callerPairs
-                                  = do let f = fst (getBackLink target)
+                                  = do let f = fst (getBackLink (keyText target))
                                        -- guess at the anchor ID in the calling page, so the cross-page popup will pop up at the calling site,
                                        -- rather than merely popping up the entire page (and who knows *where* in it the reverse citation is).
                                        -- (NOTE: This will fail if the default generated link ID has been overridden to disambiguate, unfortunately, and
@@ -213,7 +224,7 @@ writeOutCallers md target callerPairs
 
                                        let blN = length (concatMap snd callerPairs)
                                        let preface = [Para [Link ("",["icon-special"], []) [Strong [Str (if blN > 1 then "Backlinks (" `T.append` tshow blN `T.append` ")" else "Backlink"), Str ":"]] ("/design#backlink", "")]] -- we need .icon-special to avoid arrow-up-rewrites from rewrite.js
-                                       let content = BulletList $ concatMap (generateCaller md target) callerPairs
+                                       let content = BulletList $ concatMap (generateCaller md) callerPairs
 
                                        let pandoc = walk typographyTransformTemporary $ walk (hasAnnotation md) $ Pandoc nullMeta $ preface++[content]
                                        let html = let htmlEither = runPure $ writeHtml5String safeHtmlWriterOptions pandoc
@@ -225,16 +236,17 @@ writeOutCallers md target callerPairs
 
                                        writeUpdatedFile "backlink" f backLinksHtmlFragment
 
-generateCaller :: Metadata -> T.Text -> (T.Text, [T.Text]) -> [[Block]]
-generateCaller md _ (caller, callers) =
+generateCaller :: Metadata -> (LinkKey, [LinkKey]) -> [[Block]]
+generateCaller md (target, callers) =
  -- Use the same exact-target lookup and ID policy as the source citation.
  -- Grouping backlink rows by a base URL must not substitute the base's author,
  -- date, or ID for a separately annotated fragment. Missing metadata still gets
  -- the ordinary URL-hash fallback; targets skipped by the annotator get no ID.
- let selfIdent = case hasAnnotationOrIDInline md $ Link ("", [], []) [] (caller, "") of
+ let selfIdent = case hasAnnotationOrIDInline md $ Link ("", [], []) [] (keyText target, "") of
                        Link (ident, _, _) _ _ -> ident
                        other -> error $ "generateBacklinks: link annotator returned a non-Link: " ++ show other
-     callerDatesTitles = map (\url -> let u = if isCallerPage url then T.takeWhile (/='#') url else url
+     callerDatesTitles = map (\key -> let url = keyText key
+                                          u = keyText (callerPage key)
                                           filepathTitle = if T.head u == '/' then "<code>" `T.append` T.tail u `T.append`  "</code>" else u
                                       in
                                case M.lookup (toKey u) md of
@@ -246,7 +258,7 @@ generateCaller md _ (caller, callers) =
                     callers
      -- a backlink can be triggered by an ordinary link, or it can be triggered by an *author* metadata field which gets turned into a link; if the latter is the case, the backlink means that an annotation was written by the author, and we are creating an author bibliography.
      -- In that case, we want to handle the author links specially, and provide them first, so we check the database for each of the callers, to see if the caller has the
-     callerDatesTitlesAuthored    = filterIfAuthored md caller callerDatesTitles
+     callerDatesTitlesAuthored    = filterIfAuthored md target callerDatesTitles
      callerDatesTitlesAuthoredNot = callerDatesTitles `differenceOrd` callerDatesTitlesAuthored
   in generateCallerSublist md selfIdent False callerDatesTitlesAuthored ++
      generateCallerSublist md selfIdent True  callerDatesTitlesAuthoredNot
@@ -288,20 +300,20 @@ generateCallerSublist md selfIdent backlinkContextP titles =
        in content
 
 -- TODO (2024-06-01): This is very clumsy. There ought to be a better way to check for authorship than compiling & extracting URLs. But I'm not confident in matching on title either... We only have the caller URL here, not the original anchor text. Do we want to allow the author DB to be *bi-directional*? That would mean we couldn't procedurally-generate author URLs.
-filterIfAuthored :: Metadata -> T.Text -> [(T.Text,T.Text,T.Text)] -> [(T.Text,T.Text,T.Text)]
-filterIfAuthored md caller = filter (\(_,_,url) -> f url)
-   where f u = case M.lookup (toKey (if isCallerPage u then T.takeWhile (/='#') u else u)) md of
+filterIfAuthored :: Metadata -> LinkKey -> [(T.Text,T.Text,T.Text)] -> [(T.Text,T.Text,T.Text)]
+filterIfAuthored md target = filter (\(_,_,url) -> f url)
+   where f u = case M.lookup (callerPage (toKey u)) md of
                  Nothing -> False
-                 Just (_,authors,_,_,_,_,_) -> caller `elem` map (\(a,_,_) -> a) (concatMap Query.extractURL $ Metadata.Author.authorsLinkify authors)
+                 Just (_,authors,_,_,_,_,_) -> target `elem` map (\(a,_,_) -> toKey a) (concatMap Query.extractURL $ Metadata.Author.authorsLinkify authors)
 
-parseAnnotationForLinks :: T.Text -> MetadataItem -> [(T.Text,T.Text)]
+parseAnnotationForLinks :: T.Text -> MetadataItem -> [(LinkKey,LinkKey)]
 parseAnnotationForLinks caller (_,aut,_,_,_,_,abstract) =
   let source = sourcePath caller
       authorURLs = authorsLinkifyAndExtractURLs aut
       targets = map fst $ extractLinkIDsWith backLinksNot source (parseMarkdownOrHTML False abstract)
   in mapMaybe (backlinkEdge source) (authorURLs ++ targets)
 
-parseFileForLinks :: Bool -> FilePath -> IO [(T.Text,T.Text)]
+parseFileForLinks :: Bool -> FilePath -> IO [(LinkKey,LinkKey)]
 parseFileForLinks mdp file = do
   text <- TIO.readFile file
   let source = fileSourcePath file
@@ -322,13 +334,15 @@ parseFileForLinks mdp file = do
 -- Query returns (target URL, optional link ID), not (target URL, caller URL).
 -- A fragment-only href is a within-document link. Never feed an empty URL to
 -- the blacklist, and preserve annotation source fragments such as .pdf#org.
-backlinkEdge :: T.Text -> T.Text -> Maybe (T.Text,T.Text)
+backlinkEdge :: T.Text -> T.Text -> Maybe (LinkKey,LinkKey)
 backlinkEdge caller raw
   | T.null target || T.null caller || T.null (truncateAnchors target) = Nothing
   | C.backlinkBlackList target || C.backlinkBlackList caller = Nothing
-  | truncateAnchors target == truncateAnchors caller = Nothing
-  | otherwise = Just (target, caller)
-  where target = resolveRelative caller (localize raw)
+  | baseKey targetKey == baseKey callerKey = Nothing
+  | otherwise = Just (targetKey, callerKey)
+  where targetKey = toKey $ resolveRelative caller (localize raw)
+        callerKey = toKey caller
+        target = keyText targetKey
 
 -- A relative link (`[x](gtx-review.md)`, `[x](../gtx-review.md)`) in a local page names a page relative to the *caller's* directory.
 -- Used verbatim as a DB key it is wrong twice over: it is not a site path (so the backlink is attached to no page), & one

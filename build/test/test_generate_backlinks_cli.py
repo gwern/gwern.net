@@ -162,6 +162,18 @@ class BacklinksTest(unittest.TestCase):
         self.assertEqual(self.callers(), {})
         self.assertFalse(self.html('/t').exists())
 
+    def test_spellings_of_a_target_are_one_row(self):
+        good, bad = 'https://a.org/~b/c', 'https://a.org/%7Eb/c'
+        (self.root / 'a.md').write_text(f'[x]({bad}#one) [y]({good}#one) [z](https://gwern.net/t)')
+        # An old database's spelling is not kept, nor the fragment which was named by it; no `--full` is needed.
+        self.db.write_text(f'[("{bad}",[("{bad}",["/b"])])]')
+        self.html(bad).parent.mkdir(parents=True)
+        self.html(bad).write_text('old')
+        self.run_build(['a.md'])
+        self.assertEqual(self.callers(), {good: {good: ['/b'], good + '#one': ['/a']}, '/t': {'/t': ['/a']}})
+        self.assertFalse(self.html(bad).exists())
+        self.assertTrue(self.html(good).is_file())
+
     def test_invalid_stored_rows_fail_even_with_a_warm_cache(self):
         source = self.root / 'a.md'
         source.write_text('[old](/old)')
