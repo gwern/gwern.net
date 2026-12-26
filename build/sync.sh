@@ -1464,20 +1464,20 @@ cleanClasses () {
     wrap λ "Malformed filenames: there are ≥10 files with the same prefix, but the first 9 may not be appropriately zero-padded to 'PREFIX-0n.EXT'."
 
     λ(){
-        set +e;
-        local -a others; local -i TIDY_EXPIRED=0
-        mapfile -d '' -t others < <(find metadata/annotation/ -name "*.html" -print0)
-        for PAGE in "${PAGE_FILES[@]}" "${others[@]}" index ./404; do
-            HTML="./_site/${PAGE%.md}"
-            if [ ! -f "$HTML" ]; then red "Tidy validation pass: file ($PAGE → $HTML) not readable?"; fi
-            # we do not reformat HTML files with Tidy, because it has caused too many subtle bugs in the long run.
-            # however, we still want to use Tidy to lint and look for HTML validation problems.
-            # Empty elements are valid HTML and can carry layout, anchors, or JS hooks.
-            # In particular, MathJax's empty mjx-line/mjx-vsize spans draw fraction bars
-            # and reserve vertical space. Disable this cleanup, not structural diagnostics.
-            # Likewise, valid Unicode IRIs need no URI-escaping repair; illegal URI
-            # characters (eg. spaces) are still diagnosed with fix-uri disabled.
-            TIDY=$(tidy -quiet -errors --fix-style-tags no --drop-empty-elements no --fix-uri no --doctype html5 "$HTML" 2>&1 | \
+        # we do not reformat HTML files with Tidy, because it has caused too many subtle bugs in the long run.
+        # however, we still want to use Tidy to lint and look for HTML validation problems.
+        # Empty elements are valid HTML and can carry layout, anchors, or JS hooks.
+        # In particular, MathJax's empty mjx-line/mjx-vsize spans draw fraction bars
+        # and reserve vertical space. Disable this cleanup, not structural diagnostics.
+        # Likewise, valid Unicode IRIs need no URI-escaping repair; illegal URI
+        # characters (eg. spaces) are still diagnosed with fix-uri disabled.
+        # `--gnu-emacs` prefixes each warning with its file, so 1 Tidy can check many: a loop which forked for each of the
+        # ~150k files took 3 hours, as each fork copies this shell's page tables. (Not `--max-procs`: Tidy's output is
+        # unbuffered, so simultaneous Tidies scramble each other's warnings.)
+        local findings; local -a expire
+        findings=$({ printf '%s\0' "${PAGE_FILES[@]%.md}" index 404; find metadata/annotation/ -name "*.html" -print0; } | \
+                       sed --null-data 's|^|./_site/|' | \
+                       xargs --null --max-args=500 tidy -quiet -errors --gnu-emacs yes --fix-style-tags no --drop-empty-elements no --fix-uri no --doctype html5 2>&1 | \
                        gfv \
                                   -e '<link> proprietary attribute ' \
                                   -e 'Warning: <img> proprietary attribute "loading"' \
@@ -1490,24 +1490,20 @@ cleanClasses () {
                                   -e 'Warning: <script> proprietary attribute "fetchpriority"' \
                                   -e 'Warning: <img> lacks "alt" attribute' \
                                   -e 'fix-style-tags: yes to move' \
-                       || true)
-            if [[ -n $TIDY ]]; then echo -e "\n\e[31m$PAGE\e[0m:\n$TIDY"
-               # A normal build writes an annotation fragment only if it is missing, so a fragment keeps a bug fixed since
-               # (in the code or its GTX source) until the monthly expiry, & this lint keeps reporting it. So expire an invalid
-               # fragment's *source* copy now: the next build regenerates it with current code & data (the built copy in
-               # _site/, already validated & uploaded, stays live meanwhile, so popups do not break); if the bug is live, it
-               # is reported again next time. (Only plain & link-bibliography fragments: those are rewritten when missing.)
-               case "$PAGE" in
-                   metadata/annotation/link-bibliography/*.html|metadata/annotation/*.html)
-                       # (Capped: if a Tidy upgrade invents a new warning, *every* fragment is 'invalid'; do not then expire them all & force a full rebuild.)
-                       if [[ "$PAGE" == metadata/annotation/*/* && "$PAGE" != metadata/annotation/link-bibliography/* ]]; then :
-                       elif (( ++TIDY_EXPIRED <= 200 )); then rm -f -- "./$PAGE"
-                       elif (( TIDY_EXPIRED == 201 )); then red "Tidy: >200 invalid annotation fragments; not expiring any more this run (new Tidy warning to whitelist?)"; fi ;;
-               esac
-            fi
-        done
-
-        set -e;
+                                  -e 'This document has errors that must be fixed before' \
+                                  -e 'using HTML Tidy to generate a tidied up version.' | \
+                       gev '^$') || true
+        if [[ -z $findings ]]; then return 0; fi
+        printf '%s\n' "$findings"
+        # A normal build writes an annotation fragment only if it is missing, so a fragment keeps a bug fixed since
+        # (in the code or its GTX source) until the monthly expiry, & this lint keeps reporting it. So expire an invalid
+        # fragment's *source* copy now: the next build regenerates it with current code & data (the built copy in
+        # _site/, already validated & uploaded, stays live meanwhile, so popups do not break); if the bug is live, it
+        # is reported again next time. (Only plain & link-bibliography fragments: those are rewritten when missing.)
+        mapfile -t expire < <(sed -n -E 's#^\./_site/(metadata/annotation/(link-bibliography/)?[^/]+\.html):[0-9]+:[0-9]+: .*#\1#p' <<< "$findings" | sort --unique)
+        rm -f -- "${expire[@]:0:200}"
+        # (Capped: if a Tidy upgrade invents a new warning, *every* fragment is 'invalid'; do not then expire them all & force a full rebuild.)
+        if (( ${#expire[@]} > 200 )); then red "Tidy: ${#expire[@]} invalid annotation fragments; expired only 200 of them (new Tidy warning to whitelist?)"; fi
     }
     wrap λ "Markdown→HTML pages don't validate as HTML5" &
 
