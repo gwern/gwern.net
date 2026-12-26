@@ -126,6 +126,8 @@ import RepoFile (RepoFile, existingFile, repoFilePath)
 import LinkArchive.Ref (ArchiveRef, archiveFile, archiveHref, archiveText, knownArchiveRef, parseArchiveRef)
 import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
+import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import System.IO.Unsafe (unsafePerformIO)
 
 -- | Calculate file size and percentile rank for each entry in the archive database.
 --   Percentiles are calculated relative to all entries with positive file sizes.
@@ -372,7 +374,17 @@ recordAddition entry url = do
         pure item
 
 writeArchiveMetadata :: ArchiveMetadata -> IO ()
-writeArchiveMetadata adb = writeUpdatedFile "archive-metadata-auto.db.hs" "metadata/archive.hs" (archiveMetadataText adb)
+writeArchiveMetadata adb = do
+  let text = archiveMetadataText adb
+  writeUpdatedFile "archive-metadata-auto.db.hs" "metadata/archive.hs" text
+  writeIORef lastArchiveRead (Just (text, adb))
+
+-- The database as last read or written by this process, & its text. A build adds each newly seen link by itself (`recordAddition`),
+-- rereading the file in case another process has changed it; it seldom has, & to compare the text is much cheaper than to parse
+-- the text & respell its ~43k keys again.
+lastArchiveRead :: IORef (Maybe (T.Text, ArchiveMetadata))
+lastArchiveRead = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE lastArchiveRead #-}
 
 -- | The text of metadata/archive.hs: the same bytes as `ppShow (M.toAscList adb)`, without the detour through `show` & a
 -- re-parse (see `ShowParser`).
@@ -384,17 +396,26 @@ archiveMetadataText adb = ppValue $ List [ Tuple [vText (keyText url), item i] |
 
 -- | The rows as they are in the file, eg. to check their spelling.
 readArchiveRows :: IO ArchiveMetadataList
-readArchiveRows     = do CM.cd
-                         pdlText <- TIO.readFile "metadata/archive.hs"
-                         case parseArchiveMetadataText pdlText <|> (readMaybeT pdlText :: Maybe ArchiveMetadataList) of -- (if not in the layout we expected, let `Read` decide)
-                           Nothing  -> errorT $ "Failed to read metadata/archive.hs. First 10k characters of read string: " <> T.take 10000 pdlText
-                           Just pdl -> return pdl
+readArchiveRows = archiveRows <$> readArchiveText
+
+readArchiveText :: IO T.Text
+readArchiveText = CM.cd >> TIO.readFile "metadata/archive.hs"
+
+archiveRows :: T.Text -> ArchiveMetadataList
+archiveRows pdlText = fromMaybe (errorT $ "Failed to read metadata/archive.hs. First 10k characters of read string: " <> T.take 10000 pdlText) $
+  parseArchiveMetadataText pdlText <|> (readMaybeT pdlText :: Maybe ArchiveMetadataList) -- (if not in the layout we expected, let `Read` decide)
 
 -- fast path:
 readArchiveMetadata :: IO ArchiveMetadata
-readArchiveMetadata = do rows <- readArchiveRows
-                         -- Fatal, because this is also read to be written back: to drop the row would lose it.
-                         either (errorT . ("metadata/archive.hs: " <>)) (return . M.fromListWith saved) (traverse checked rows)
+readArchiveMetadata = do text <- readArchiveText
+                         previous <- readIORef lastArchiveRead
+                         case previous of
+                           Just (old, adb) | old == text -> return adb
+                           _ -> do
+                             -- Fatal, because this is also read to be written back: to drop the row would lose it.
+                             adb <- either (errorT . ("metadata/archive.hs: " <>)) (return . M.fromListWith saved) (traverse checked (archiveRows text))
+                             writeIORef lastArchiveRead (Just (text, adb))
+                             return adb
   where -- 2 spellings of 1 page: the later row, unless only the earlier has an archive
         saved _ old@(Right (Just _)) = old
         saved new _                  = new
