@@ -7,6 +7,7 @@
     gwsed --wait                 finish pending annotation edits & report failures; use before consuming generated HTML
     gwsed --sitewide             apply the shared cleanup rules (`Config.Metadata.Sitewide`) synchronously in 1 batch
     gwsed --batch OLD NEW ...    apply ordered literal pairs from sync.sh, including deletions (empty NEW)
+    gwsed --batch-prose OLD NEW ...  the same for prose & markup rules: like `--sitewide`, skips Haskell code
     GWSED_SYNC=1 gwsed OLD NEW   wait for earlier edits & do the entire rewrite in the foreground
 
 Exit status: 0 done (a miss is not an error); 1 a search, replacement or lock failed, or `--wait` & the synchronous
@@ -39,6 +40,10 @@ A literal rewrite runs `stringReplace OLD NEW FILES…` (in-place, not atomic), 
 second pass over `metadata/archive.hs` & the case-variant report. Adding `#deepmind` to a URL that already has it
 can double the suffix: when NEW contains `OLD#fragment`, 2 cleanup passes `#fragment#fragment` → `#fragment`
 follow in the same scope, under the same lock.
+
+Prose rules skip Haskell code (`CODE`), where a string or comment is not prose: on 2026-12-25 the rule for backwards
+quotes was found to be editing a message in lintMarkdown.hs, breaking its test after each sync. The generated or
+data `/metadata/*.hs` are still cleaned. URLs in code do need updating, so `--batch` & `gwsed OLD NEW` include it.
 
 `--sitewide`/`--batch`: sync.sh used to discard the diagnostics from hundreds of individual gwsed calls. One
 fixed-string search finds the union of possible targets; a later rule can only gain a match in a file that an
@@ -90,6 +95,7 @@ EXCLUDE_SEARCH_AND_REPLACE = EXCLUDE + [
     'Metadata/TagEdit.hs',
     # test fixtures, whose URLs are fixed inputs (often deliberately 'bad' ones) & not references to keep current:
     'Config/LinkLiveTestcases.hs', 'lorem-link.md']  # not: 'static/includes/', 'Utils.hs'
+CODE = re.compile(rb'/(static|haskell)/.*\.hs\Z', re.DOTALL)  # skipped by the prose rules, below ~/wiki
 NEVER = ['-g', '!/metadata/backlinks.hs', '-g', '!**/metadata/changeMetadata-backup-*/**']
 SOURCES = ['-g', '*.md', '-g', '/{metadata,haskell,static}/**/*.{gtx,hs,html}', '-g', '!/static/build/test/']
 VERIFY = ['--ignore-case', '-g', '*.md', '-g', '*.md.txt', '-g', '*.html', '-g', '!**/doc/**/*.html',
@@ -223,11 +229,11 @@ def rewrite(scope, old, new):
 
 
 def rewrite_sitewide(arguments):
-    """`--sitewide` or `--batch OLD NEW …`: 1 search for every key, then `rewrite_sitewide.py` on the hits; an exit status."""
+    """`--sitewide`, `--batch OLD NEW …` or `--batch-prose OLD NEW …`: 1 search for every key, then `rewrite_sitewide.py` on the hits; an exit status."""
     if not os.path.isdir(WIKI):
         warn(f'gwsed: {WIKI}: not a directory')
         return 1
-    options = arguments[:1] if arguments[0] == '--batch' else []
+    options = [] if arguments[0] == '--sitewide' else ['--batch']
     try:
         if options:
             pairs = arguments[1:]
@@ -253,6 +259,8 @@ def rewrite_sitewide(arguments):
         except SearchFailed:
             warn('gwsed: site-wide search failed before rewriting')
             return 1
+        if arguments[0] != '--batch':
+            files = [path for path in files if not CODE.match(path.removeprefix(os.fsencode(WIKI)))]
         if not files:
             return 0
         return status(subprocess.run([sys.executable, './static/build/rewrite_sitewide.py', rules] + options, cwd=WIKI,
@@ -448,7 +456,7 @@ def run_rewrite(arguments):
         return 1
     if not arguments:
         return wait_annotations()
-    if arguments[0] in ('--batch', '--sitewide'):
+    if arguments[0] in ('--batch', '--batch-prose', '--sitewide'):
         return wait_annotations() or with_gtx_lock(rewrite_sitewide, arguments)
     if os.environ.get('GWSED_SYNC') == '1':
         return wait_annotations() or with_gtx_lock(lambda: 0 if rewrite('all', *arguments) else 1)
@@ -493,7 +501,7 @@ def literal(old, new):
 
 def main(arguments):
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # die as the shell script did, releasing the locks
-    if arguments == ['--sitewide'] or arguments[:1] == ['--batch']:
+    if arguments == ['--sitewide'] or arguments[:1] in (['--batch'], ['--batch-prose']):
         return run_rewrite(arguments)
     if arguments == ['--wait']:
         return run_rewrite([])

@@ -4,12 +4,12 @@
 -- correct form everywhere.
 --
 -- This list has 2 users, and is their single source of truth (the rules used to be duplicated, and drifted apart):
--- 1. the site-wide source cleanup in the sync script, which applies each rule with `gwsed` to every Markdown/GTX/Haskell/HTML
---    source file (it reads the list through `/static/build/sitewide-rewrites.hs`);
+-- 1. the site-wide source cleanup in the sync script, which applies each rule with `gwsed` to every Markdown/GTX/HTML
+--    source file & `/metadata/*.hs`, but not to Haskell code (it reads the list through `/static/build/sitewide-rewrites.hs`);
 -- 2. `Config.Metadata.Format.htmlRewriteFixed`, which includes it, so a newly-created annotation is already clean.
 --
 -- Requirements:
--- - a rule must be safe to apply blindly to *any* file as a raw string: source code, URLs, & other people's quoted text
+-- - a rule must be safe to apply blindly to *any* file as a raw string: code examples, URLs, & other people's quoted text
 --   included. Rules which are only right in the prose of an abstract belong in `htmlRewriteFixed` instead.
 -- - no tabs or line-breaks (`gwsed` refuses them), & no rule whose replacement contains its own key (it would grow each run).
 -- - unique keys; the order does not matter (both users apply the longest keys first).

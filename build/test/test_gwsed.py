@@ -302,6 +302,18 @@ class GwsedTest(unittest.TestCase):
         self.assertEqual(tracking.read_bytes(), b"alpha")
         for args in [(), ("a",), ("", "a"), ("a", "aa"), ("a", "b\nc"), ("a", "b\tc")]:
             run("--batch", *args, ok=False)
+            run("--batch-prose", *args, ok=False)
+        # Prose rules skip Haskell code, but not data; URL rules & literal calls update both.
+        code = [build / "app/lint.hs", self.wiki / "haskell/x.hs"]
+        for path in code:
+            path.parent.mkdir(exist_ok=True)
+        for args, changed in [((), False), (("--batch-prose", "alpha", "omega"), False),
+                              (("--batch", "alpha", "omega"), True), (("alpha", "omega"), True)]:
+            for path in [*code, article, self.archive]:
+                path.write_bytes(b"alpha")
+            run(*(args or ["--sitewide"]))
+            self.assertEqual([path.read_bytes() for path in code], [b"omega" if changed else b"alpha"] * 2, args)
+            self.assertEqual(article.read_bytes() + self.archive.read_bytes(), b"omegaomega", args)
         article.write_bytes(b"alpha")
         (self.home / "rules").write_bytes(rules + b"extra\textra-extra\n")
         run(ok=False)
