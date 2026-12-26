@@ -600,7 +600,6 @@ whiteListMatchesFixed = [
       , "reddit.com/r/gwern/.rss" -- news/portal
       , "antilop.cc" -- stable
       , "www.ncbi.nlm.nih.gov" -- stable
-      , "pmc.ncbi.nlm.nih.gov" -- stable
       , "eric.ed.gov" -- stable
       , "scholars-stage.org" -- stable
       , "toolbox.google.com/datasetsearch/" -- interactive
