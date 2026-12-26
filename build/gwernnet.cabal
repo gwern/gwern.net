@@ -169,6 +169,7 @@ library
       Metadata.TagEdit
       Metadata.Title
       Metadata.LinkKey
+      URLParts
       Metadata.URLCruft
       Metadata.Corrupt
       Metadata.URLEscape

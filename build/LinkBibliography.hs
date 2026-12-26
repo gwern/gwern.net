@@ -34,7 +34,7 @@ import Data.Char (toLower)
 import Network.URI (URI(..), URIAuth(..), escapeURIString, isUnescapedInURI, parseURIReference, relativeTo)
 
 import Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (toLower, breakOn, take, stripPrefix, dropWhile, drop, any, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
+import qualified Data.Text as T (toLower, take, stripPrefix, dropWhile, drop, isPrefixOf, isSuffixOf, null, pack, unpack, Text)
 import System.Directory (doesFileExist, removeFile)
 import Control.Concurrent.Async (mapConcurrently_)
 import Data.List (transpose)
@@ -44,12 +44,13 @@ import Text.Pandoc (Inline(Code, Link, RawInline, Span, Str, Strong, Space), For
 import Text.Pandoc.Walk (walk, query)
 
 import LinkArchive (ArchiveMetadata)
-import LinkBacklink (getLinkBibLink)
+import LinkBacklink (FragmentKind(Bibliography), fragmentFile, fragmentFor)
 import LinkID (metadataItem2ID)
 import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPagePath)
 import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
+import URLParts (hasFragment, splitFragment, withFragment)
 import Utils (uriPathT, errorT, tshow, differenceOrd, pathDirectory, pathFileName, publishFile, writeUpdatedFile, printRed, toPandoc, escapeBareAmpersands)
 import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
@@ -77,13 +78,13 @@ writeBibliographiesWith render rebuild am md = do
   -- round-robin rather than starting a thread for every GTX record.
   parallel f = mapConcurrently_ (mapM_ f) . transpose .
                chunksOfCount (positiveSetting "bibliography workers" 8)
-  owners = M.fromListWith (++) [(fst (getLinkBibLink url), [url]) | (url,_) <- metadataRows md]
+  owners = M.fromListWith (++) [(fragmentFile (fragmentFor Bibliography (toKey url)), [url]) | (url,_) <- metadataRows md]
   (annotations,essays) = partitionEithers
     [classify url file body | (file,[url]) <- M.toList owners,
                               Just (_,_,_,_,_,_,body) <- [M.lookup (toKey url) md]]
   classify url file body = case essayReference url of
     Nothing -> Left (url,file,body)
-    Just base -> case T.breakOn "#" url of
+    Just base -> case splitFragment url of
       (_,"") -> edition base WholeEssay
       (_,suffix) | T.null body -> Left (url,file,body)
                  | otherwise -> edition base (EssaySection $ unEscapeT $ T.drop 1 suffix)
@@ -220,13 +221,13 @@ generateLinkBibliographyItem _ pathParent False (f,ident,(t,_,_,_,_,_,""))  = --
        | "index" `T.isSuffixOf` f = pathDirectory f
        | otherwise = pathFileName f
        -- NOTE: this must include the parent URL, like '/design#gwern-sidenote' instead of just '#gwern-sidenote', otherwise it will be rewritten incorrectly when transcluded. Like in the link-bib for '/design', a href='#gwern-sidenote' would be rewritten by the transclude JS to point to the 'original within-page anchor', in this case, '/metadata/annotation/link-bibliography/%2fdesign.html', which is of course completely incorrect - we want it to point to the ID anchor in */design*.
-     prefix = if T.null ident || not (isPagePath f) then [] else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (T.takeWhile (/='#') pathParent <> "#" <> ident, "Original context in page."), Space] -- ZERO WIDTH SPACE to make clear that 'this link intentionally left blank';
+     prefix = if T.null ident || not (isPagePath f) then [] else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (withFragment pathParent ident, "Original context in page."), Space] -- ZERO WIDTH SPACE to make clear that 'this link intentionally left blank';
      -- Imagine we link to a target on another Gwern.net page like </question#feynman>. It has no full annotation and never will, not even a title.
      -- So it would show up in the link-bib as merely eg. '55. `/question#feynman`'. Not very useful! Why can't it simply transclude that snippet instead?
      -- So, we do that here: if it is a local page path, has an anchor `#` in it, and does not have an annotation ("" pattern-match guarantees that),'
      -- we try to append a blockquote with the `.include-block-context` class, to make it look like the backlinks approach to transcluding the context
      -- at a glance:
-     transcludeTarget = if not (isPagePath f && T.any (=='#') f) then [] else
+     transcludeTarget = if not (isPagePath f && hasFragment f) then [] else
                           [BlockQuote [Para [Link ("", ["backlink-not", "include-block-context", "link-annotated-not", "collapsible"], []) -- TODO: do we need .link-annotated-not if we are explicitly transcluding .include-block-context?
                                               [Span ("",["abstract-collapse"],[]) [Str "[Transclude the forward-link's context]"]] (f,"")]]]
      -- I skip date because files don't usually have anything better than year, and that's already encoded in the filename which is shown
@@ -238,7 +239,7 @@ generateLinkBibliographyItem _ pathParent False (f,ident,(t,_,_,_,_,_,""))  = --
 -- long items:
 generateLinkBibliographyItem am pathParent _ (f,ident,mi) =
   let prefix = if T.null ident || not (isPagePath f) then []
-               else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (T.takeWhile (/='#') pathParent <> "#" <> ident, "Original context in page."), Space]
+               else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (withFragment pathParent ident, "Original context in page."), Space]
   in
     wrapWith prefix $ generateAnnotationTransclusionBlock am (f,mi)
    where wrapWith p ((Para x) : xs) = Para (p++x) : xs -- inject the prefix into the first Paragraph which is the regular link generated by the transclusion block

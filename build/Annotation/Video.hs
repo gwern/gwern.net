@@ -27,6 +27,7 @@ import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta)
+import URLParts (dropSuffix)
 import Utils (errorT, tshow, outputText, printGreen, anySuffixT, trim)
 import qualified Config.Misc as C (cd, tomorrowDayStringUnsafe)
 import qualified Config.FileExtension as FE (mediaExtensions)
@@ -39,7 +40,7 @@ mediaExtensions :: [T.Text]
 mediaExtensions = FE.mediaExtensions
 
 isMediaPath :: Path -> Bool
-isMediaPath p = "/" `T.isPrefixOf` p && anySuffixT (T.toLower $ T.takeWhile (/='#') p) mediaExtensions
+isMediaPath p = "/" `T.isPrefixOf` p && anySuffixT (T.toLower $ dropSuffix p) mediaExtensions
 
 video, audio, media :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 video = media

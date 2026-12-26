@@ -1,61 +1,61 @@
-input	isLocal	isPagePath	invalidURL	canonicalURL	linkCanonicalize	canonicalImagePath	file	sizeFile	imageFile	essaySource
-"/"	True	True	False	/	/	/	-	-	-	!
-"/index"	True	True	False	/index	/index	/index	index	essay:index.md	index	index.md
-"/gpt-3"	True	True	False	/gpt-3	/gpt-3	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
-"/gpt-3#"	True	True	False	/gpt-3#	/gpt-3#	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
-"/gpt-3#prompts"	True	True	False	/gpt-3#prompts	/gpt-3#prompts	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
-"/gpt-3#section-1.5"	True	True	False	/gpt-3#section-1.5	/gpt-3#section-1.5	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
-"/gpt-3?x=1.5"	True	True	False	/gpt-3?x=1.5	/gpt-3?x=1.5	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
-"/gpt-3?x=1.5#a.b"	True	True	False	/gpt-3?x=1.5#a.b	/gpt-3?x=1.5#a.b	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
-"/gpt-3/"	True	True	False	/gpt-3/	/gpt-3/	/gpt-3/	gpt-3/	essay:gpt-3/.md	gpt-3/	gpt-3/.md
-"/gpt-3.md"	True	False	False	/gpt-3.md	/gpt-3.md	/gpt-3.md	gpt-3.md	file:gpt-3.md	gpt-3.md	gpt-3.md.md
-"/gpt-3.5"	True	!	False	/gpt-3.5	/gpt-3.5	/gpt-3.5	gpt-3.5	file:gpt-3.5	gpt-3.5	gpt-3.5.md
-"/doc/ai/index"	True	True	False	/doc/ai/index	/doc/ai/index	/doc/ai/index	doc/ai/index	essay:doc/ai/index.md	doc/ai/index	doc/ai/index.md
-"/doc/ai/"	True	True	False	/doc/ai/	/doc/ai/	/doc/ai/	doc/ai/	essay:doc/ai/.md	doc/ai/	doc/ai/.md
-"/doc/personal/2011-gwern-yourmorals.org/index"	True	True	False	/doc/personal/2011-gwern-yourmorals.org/index	/doc/personal/2011-gwern-yourmorals.org/index	/doc/personal/2011-gwern-yourmorals.org/index	doc/personal/2011-gwern-yourmorals.org/index	essay:doc/personal/2011-gwern-yourmorals.org/index.md	doc/personal/2011-gwern-yourmorals.org/index	doc/personal/2011-gwern-yourmorals.org/index.md
-"/newsletter/2022/01#fiction"	True	True	False	/newsletter/2022/01#fiction	/newsletter/2022/01#fiction	/newsletter/2022/01	newsletter/2022/01	essay:newsletter/2022/01.md	newsletter/2022/01	newsletter/2022/01.md
-"/doc/a.pdf"	True	False	False	/doc/a.pdf	/doc/a.pdf	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
-"/doc/a.pdf#"	True	False	False	/doc/a.pdf#	/doc/a.pdf#	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
-"/doc/a.pdf#page=3"	True	False	False	/doc/a.pdf#page=3	/doc/a.pdf#page=3	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
-"/doc/a.pdf?v=1#page=2"	True	False	False	/doc/a.pdf?v=1#page=2	/doc/a.pdf?v=1#page=2	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
-"/doc/a.pdf#page=3&org=x"	True	False	False	/doc/a.pdf#page=3&org=x	/doc/a.pdf#page=3&org=x	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
-"/doc/a.b/c.pdf#x.y"	True	False	False	/doc/a.b/c.pdf#x.y	/doc/a.b/c.pdf#x.y	/doc/a.b/c.pdf	doc/a.b/c.pdf	file:doc/a.b/c.pdf	doc/a.b/c.pdf	doc/a.b/c.pdf.md
-"/doc/a.pdf##b"	True	False	False	/doc/a.pdf##b	/doc/a.pdf##b	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
-"/doc/a%20b.png"	True	False	False	/doc/a%20b.png	/doc/a%20b.png	/doc/a%20b.png	doc/a%20b.png	file:doc/a%20b.png	doc/a b.png	doc/a%20b.png.md
-"/doc/hash%23name.png#openai"	True	False	False	/doc/hash%23name.png#openai	/doc/hash%23name.png#openai	/doc/hash%23name.png	doc/hash%23name.png	file:doc/hash%23name.png	doc/hash#name.png	doc/hash%23name.png.md
-"/doc/percent%2523.png"	True	False	False	/doc/percent%2523.png	/doc/percent%2523.png	/doc/percent%2523.png	doc/percent%2523.png	file:doc/percent%2523.png	doc/percent%23.png	doc/percent%2523.png.md
-"/doc/na%C3%AFve.png"	True	False	False	/doc/naïve.png	/doc/na%C3%AFve.png	/doc/na%C3%AFve.png	doc/na%C3%AFve.png	file:doc/na%C3%AFve.png	doc/naïve.png	doc/na%C3%AFve.png.md
-"/doc/na\239ve.png"	True	False	False	/doc/naïve.png	/doc/naïve.png	/doc/naïve.png	doc/naïve.png	file:doc/naïve.png	doc/naïve.png	doc/naïve.png.md
-"/doc/plot.svg#view"	True	False	False	/doc/plot.svg#view	/doc/plot.svg#view	/doc/plot.svg	doc/plot.svg	file:doc/plot.svg	doc/plot.svg	doc/plot.svg.md
-"/doc/plot.svg?v=1"	True	False	False	/doc/plot.svg?v=1	/doc/plot.svg?v=1	/doc/plot.svg	doc/plot.svg	file:doc/plot.svg	doc/plot.svg	doc/plot.svg.md
-"/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png"	True	False	False	/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	file:metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	metadata/thumbnail/530px/%2Fdoc%2Fai%2Fa.png	metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png.md
-"/static/build/sync"	True	False	False	/static/build/sync	/static/build/sync	/static/build/sync	static/build/sync	essay:static/build/sync.md	static/build/sync	static/build/sync.md
-"/static/build/foo.unknown"	True	False	False	/static/build/foo.unknown	/static/build/foo.unknown	/static/build/foo.unknown	static/build/foo.unknown	file:static/build/foo.unknown	static/build/foo.unknown	static/build/foo.unknown.md
-"/doc/www/example.org/abc.pdf#page=6"	True	False	False	/doc/www/example.org/abc.pdf#page=6	/doc/www/example.org/abc.pdf#page=6	/doc/www/example.org/abc.pdf	doc/www/example.org/abc.pdf	file:doc/www/example.org/abc.pdf	doc/www/example.org/abc.pdf	doc/www/example.org/abc.pdf.md
-"doc/a.pdf"	False	False	False	doc/a.pdf	doc/a.pdf	/doc/a.pdf	!	!	!	a.pdf.md
-"./doc/a.pdf"	False	False	False	./doc/a.pdf	./doc/a.pdf	/doc/a.pdf	!	!	!	doc/a.pdf.md
-"../doc/a.pdf"	False	False	False	../doc/a.pdf	../doc/a.pdf	../doc/a.pdf	!	!	!	doc/a.pdf.md
-"/./doc/a.pdf"	True	False	False	/./doc/a.pdf	/./doc/a.pdf	/./doc/a.pdf	-	-	-	!
-"/doc/../a.pdf"	True	False	False	/doc/../a.pdf	/doc/../a.pdf	/doc/../a.pdf	-	-	-	!
-"/doc//a.pdf"	True	False	False	/doc//a.pdf	/doc//a.pdf	/doc//a.pdf	doc//a.pdf	file:doc//a.pdf	doc//a.pdf	doc//a.pdf.md
-"//example.org/a.png"	!	!	True	//example.org/a.png	//example.org/a.png	//example.org/a.png	!	!	!	a.png.md
-"//gwern.net/doc/a.png"	!	!	True	//gwern.net/doc/a.png	//gwern.net/doc/a.png	/doc/a.png	!	!	!	doc/a.png.md
-"///doc/a.pdf"	!	!	True	///doc/a.pdf	///doc/a.pdf	///doc/a.pdf	!	!	!	doc/a.pdf.md
-"https://gwern.net"	False	False	False	/	https://gwern.net	https://gwern.net	!	!	!	!
-"https://gwern.net/"	False	True	False	/	/	/	!	!	!	!
-"https://gwern.net/doc/a.pdf#page=3"	False	False	False	/doc/a.pdf#page=3	/doc/a.pdf#page=3	/doc/a.pdf	!	!	!	doc/a.pdf.md
-"http://gwern.net/gpt-3"	False	False	False	/gpt-3	http://gwern.net/gpt-3	/gpt-3	!	!	!	gpt-3.md
-"https://www.gwern.net/gpt-3"	False	False	False	https://www.gwern.net/gpt-3	https://www.gwern.net/gpt-3	https://www.gwern.net/gpt-3	!	!	!	gpt-3.md
-"https://gwern.net.example.com/x"	False	False	False	https://gwern.net.example.com/x	https://gwern.net.example.com/x	https://gwern.net.example.com/x	!	!	!	x.md
-"#top"	False	False	False	#top	#top		!	!	!	!
-""	!	False	False				!	!	!	!
-"/doc/a b.pdf"	True	False	True	/doc/a b.pdf	/doc/a b.pdf	/doc/a b.pdf	doc/a b.pdf	file:doc/a b.pdf	doc/a b.pdf	doc/a b.pdf.md
-"/ref/smith-2020"	True	True	False	/ref/smith-2020	/ref/smith-2020	/ref/smith-2020	ref/smith-2020	essay:ref/smith-2020.md	ref/smith-2020	ref/smith-2020.md
-"/blog/2025/good-ai-samples"	True	True	False	/blog/2025/good-ai-samples	/blog/2025/good-ai-samples	/blog/2025/good-ai-samples	blog/2025/good-ai-samples	essay:blog/2025/good-ai-samples.md	blog/2025/good-ai-samples	blog/2025/good-ai-samples.md
-"https://example.org/a.png#b"	False	False	False	https://example.org/a.png#b	https://example.org/a.png#b	https://example.org/a.png	!	!	!	a.png.md
-"https://example.org/a.png?w=2"	False	False	False	https://example.org/a.png?w=2	https://example.org/a.png?w=2	https://example.org/a.png?w=2	!	!	!	a.png.md
-"HTTPS://Example.ORG/A"	False	False	False	https://example.org/A	HTTPS://Example.ORG/A	HTTPS://Example.ORG/A	!	!	!	A.md
-"https://en.wikipedia.org/wiki/J%C3%BCrgen"	False	False	False	https://en.wikipedia.org/wiki/Jürgen	https://en.wikipedia.org/wiki/J%C3%BCrgen	https://en.wikipedia.org/wiki/J%C3%BCrgen	!	!	!	wiki/J%C3%BCrgen.md
-"https://example.org/?u=/doc/a.pdf"	False	False	False	https://example.org/?u=/doc/a.pdf	https://example.org/?u=/doc/a.pdf	https://example.org/?u=/doc/a.pdf	!	!	!	!
-"mailto:gwern@gwern.net"	False	False	False	mailto:gwern@gwern.net	mailto:gwern@gwern.net	mailto:gwern@gwern.net	!	!	!	!
-"irc://irc.libera.chat/x"	False	False	False	irc://irc.libera.chat/x	irc://irc.libera.chat/x	irc://irc.libera.chat/x	!	!	!	x.md
+input	isLocal	isPagePath	invalidURL	canonicalURL	preferredSource	page	canonicalImagePath	file	sizeFile	imageFile	essaySource
+"/"	True	True	False	/	/	/	/	-	-	-	!
+"/index"	True	True	False	/index	/index	/index	/index	index	essay:index.md	index	index.md
+"/gpt-3"	True	True	False	/gpt-3	/gpt-3	/gpt-3	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
+"/gpt-3#"	True	True	False	/gpt-3#	/gpt-3#	/gpt-3	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
+"/gpt-3#prompts"	True	True	False	/gpt-3#prompts	/gpt-3#prompts	/gpt-3	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
+"/gpt-3#section-1.5"	True	True	False	/gpt-3#section-1.5	/gpt-3#section-1.5	/gpt-3	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
+"/gpt-3?x=1.5"	True	True	False	/gpt-3?x=1.5	/gpt-3?x=1.5	/gpt-3	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
+"/gpt-3?x=1.5#a.b"	True	True	False	/gpt-3?x=1.5#a.b	/gpt-3?x=1.5#a.b	/gpt-3	/gpt-3	gpt-3	essay:gpt-3.md	gpt-3	gpt-3.md
+"/gpt-3/"	True	True	False	/gpt-3/	/gpt-3/	/gpt-3/	/gpt-3/	gpt-3/	essay:gpt-3/.md	gpt-3/	gpt-3/.md
+"/gpt-3.md"	True	False	False	/gpt-3.md	/gpt-3.md	/gpt-3.md	/gpt-3.md	gpt-3.md	file:gpt-3.md	gpt-3.md	gpt-3.md.md
+"/gpt-3.5"	True	!	False	/gpt-3.5	/gpt-3.5	/gpt-3.5	/gpt-3.5	gpt-3.5	file:gpt-3.5	gpt-3.5	gpt-3.5.md
+"/doc/ai/index"	True	True	False	/doc/ai/index	/doc/ai/index	/doc/ai/index	/doc/ai/index	doc/ai/index	essay:doc/ai/index.md	doc/ai/index	doc/ai/index.md
+"/doc/ai/"	True	True	False	/doc/ai/	/doc/ai/	/doc/ai/	/doc/ai/	doc/ai/	essay:doc/ai/.md	doc/ai/	doc/ai/.md
+"/doc/personal/2011-gwern-yourmorals.org/index"	True	True	False	/doc/personal/2011-gwern-yourmorals.org/index	/doc/personal/2011-gwern-yourmorals.org/index	/doc/personal/2011-gwern-yourmorals.org/index	/doc/personal/2011-gwern-yourmorals.org/index	doc/personal/2011-gwern-yourmorals.org/index	essay:doc/personal/2011-gwern-yourmorals.org/index.md	doc/personal/2011-gwern-yourmorals.org/index	doc/personal/2011-gwern-yourmorals.org/index.md
+"/newsletter/2022/01#fiction"	True	True	False	/newsletter/2022/01#fiction	/newsletter/2022/01#fiction	/newsletter/2022/01	/newsletter/2022/01	newsletter/2022/01	essay:newsletter/2022/01.md	newsletter/2022/01	newsletter/2022/01.md
+"/doc/a.pdf"	True	False	False	/doc/a.pdf	/doc/a.pdf	/doc/a.pdf	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
+"/doc/a.pdf#"	True	False	False	/doc/a.pdf#	/doc/a.pdf#	/doc/a.pdf	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
+"/doc/a.pdf#page=3"	True	False	False	/doc/a.pdf#page=3	/doc/a.pdf#page=3	/doc/a.pdf	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
+"/doc/a.pdf?v=1#page=2"	True	False	False	/doc/a.pdf?v=1#page=2	/doc/a.pdf?v=1#page=2	/doc/a.pdf	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
+"/doc/a.pdf#page=3&org=x"	True	False	False	/doc/a.pdf#page=3&org=x	/doc/a.pdf#page=3&org=x	/doc/a.pdf	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
+"/doc/a.b/c.pdf#x.y"	True	False	False	/doc/a.b/c.pdf#x.y	/doc/a.b/c.pdf#x.y	/doc/a.b/c.pdf	/doc/a.b/c.pdf	doc/a.b/c.pdf	file:doc/a.b/c.pdf	doc/a.b/c.pdf	doc/a.b/c.pdf.md
+"/doc/a.pdf##b"	True	False	False	/doc/a.pdf##b	/doc/a.pdf##b	/doc/a.pdf	/doc/a.pdf	doc/a.pdf	file:doc/a.pdf	doc/a.pdf	doc/a.pdf.md
+"/doc/a%20b.png"	True	False	False	/doc/a%20b.png	/doc/a%20b.png	/doc/a%20b.png	/doc/a%20b.png	doc/a%20b.png	file:doc/a%20b.png	doc/a b.png	doc/a%20b.png.md
+"/doc/hash%23name.png#openai"	True	False	False	/doc/hash%23name.png#openai	/doc/hash%23name.png#openai	/doc/hash%23name.png	/doc/hash%23name.png	doc/hash%23name.png	file:doc/hash%23name.png	doc/hash#name.png	doc/hash%23name.png.md
+"/doc/percent%2523.png"	True	False	False	/doc/percent%2523.png	/doc/percent%2523.png	/doc/percent%2523.png	/doc/percent%2523.png	doc/percent%2523.png	file:doc/percent%2523.png	doc/percent%23.png	doc/percent%2523.png.md
+"/doc/na%C3%AFve.png"	True	False	False	/doc/naïve.png	/doc/na%C3%AFve.png	/doc/naïve.png	/doc/na%C3%AFve.png	doc/na%C3%AFve.png	file:doc/na%C3%AFve.png	doc/naïve.png	doc/na%C3%AFve.png.md
+"/doc/na\239ve.png"	True	False	False	/doc/naïve.png	/doc/naïve.png	/doc/naïve.png	/doc/naïve.png	doc/naïve.png	file:doc/naïve.png	doc/naïve.png	doc/naïve.png.md
+"/doc/plot.svg#view"	True	False	False	/doc/plot.svg#view	/doc/plot.svg#view	/doc/plot.svg	/doc/plot.svg	doc/plot.svg	file:doc/plot.svg	doc/plot.svg	doc/plot.svg.md
+"/doc/plot.svg?v=1"	True	False	False	/doc/plot.svg?v=1	/doc/plot.svg?v=1	/doc/plot.svg	/doc/plot.svg	doc/plot.svg	file:doc/plot.svg	doc/plot.svg	doc/plot.svg.md
+"/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png"	True	False	False	/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	/metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	file:metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png	metadata/thumbnail/530px/%2Fdoc%2Fai%2Fa.png	metadata/thumbnail/530px/%252Fdoc%252Fai%252Fa.png.md
+"/static/build/sync"	True	False	False	/static/build/sync	/static/build/sync	/static/build/sync	/static/build/sync	static/build/sync	essay:static/build/sync.md	static/build/sync	static/build/sync.md
+"/static/build/foo.unknown"	True	False	False	/static/build/foo.unknown	/static/build/foo.unknown	/static/build/foo.unknown	/static/build/foo.unknown	static/build/foo.unknown	file:static/build/foo.unknown	static/build/foo.unknown	static/build/foo.unknown.md
+"/doc/www/example.org/abc.pdf#page=6"	True	False	False	/doc/www/example.org/abc.pdf#page=6	/doc/www/example.org/abc.pdf#page=6	/doc/www/example.org/abc.pdf	/doc/www/example.org/abc.pdf	doc/www/example.org/abc.pdf	file:doc/www/example.org/abc.pdf	doc/www/example.org/abc.pdf	doc/www/example.org/abc.pdf.md
+"doc/a.pdf"	False	False	False	doc/a.pdf	doc/a.pdf	doc/a.pdf	/doc/a.pdf	!	!	!	a.pdf.md
+"./doc/a.pdf"	False	False	False	./doc/a.pdf	./doc/a.pdf	./doc/a.pdf	/doc/a.pdf	!	!	!	doc/a.pdf.md
+"../doc/a.pdf"	False	False	False	../doc/a.pdf	../doc/a.pdf	../doc/a.pdf	../doc/a.pdf	!	!	!	doc/a.pdf.md
+"/./doc/a.pdf"	True	False	False	/./doc/a.pdf	/./doc/a.pdf	/./doc/a.pdf	/./doc/a.pdf	-	-	-	!
+"/doc/../a.pdf"	True	False	False	/doc/../a.pdf	/doc/../a.pdf	/doc/../a.pdf	/doc/../a.pdf	-	-	-	!
+"/doc//a.pdf"	True	False	False	/doc//a.pdf	/doc//a.pdf	/doc//a.pdf	/doc//a.pdf	doc//a.pdf	file:doc//a.pdf	doc//a.pdf	doc//a.pdf.md
+"//example.org/a.png"	!	!	True	//example.org/a.png	//example.org/a.png	//example.org/a.png	//example.org/a.png	!	!	!	a.png.md
+"//gwern.net/doc/a.png"	!	!	True	//gwern.net/doc/a.png	//gwern.net/doc/a.png	//gwern.net/doc/a.png	/doc/a.png	!	!	!	doc/a.png.md
+"///doc/a.pdf"	!	!	True	///doc/a.pdf	///doc/a.pdf	///doc/a.pdf	///doc/a.pdf	!	!	!	doc/a.pdf.md
+"https://gwern.net"	False	False	False	/	https://gwern.net	/	https://gwern.net	!	!	!	!
+"https://gwern.net/"	False	True	False	/	/	/	/	!	!	!	!
+"https://gwern.net/doc/a.pdf#page=3"	False	False	False	/doc/a.pdf#page=3	/doc/a.pdf#page=3	/doc/a.pdf	/doc/a.pdf	!	!	!	doc/a.pdf.md
+"http://gwern.net/gpt-3"	False	False	False	/gpt-3	http://gwern.net/gpt-3	/gpt-3	/gpt-3	!	!	!	gpt-3.md
+"https://www.gwern.net/gpt-3"	False	False	False	https://www.gwern.net/gpt-3	https://www.gwern.net/gpt-3	https://www.gwern.net/gpt-3	https://www.gwern.net/gpt-3	!	!	!	gpt-3.md
+"https://gwern.net.example.com/x"	False	False	False	https://gwern.net.example.com/x	https://gwern.net.example.com/x	https://gwern.net.example.com/x	https://gwern.net.example.com/x	!	!	!	x.md
+"#top"	False	False	False	#top	#top			!	!	!	!
+""	!	False	False					!	!	!	!
+"/doc/a b.pdf"	True	False	True	/doc/a b.pdf	/doc/a b.pdf	/doc/a b.pdf	/doc/a b.pdf	doc/a b.pdf	file:doc/a b.pdf	doc/a b.pdf	doc/a b.pdf.md
+"/ref/smith-2020"	True	True	False	/ref/smith-2020	/ref/smith-2020	/ref/smith-2020	/ref/smith-2020	ref/smith-2020	essay:ref/smith-2020.md	ref/smith-2020	ref/smith-2020.md
+"/blog/2025/good-ai-samples"	True	True	False	/blog/2025/good-ai-samples	/blog/2025/good-ai-samples	/blog/2025/good-ai-samples	/blog/2025/good-ai-samples	blog/2025/good-ai-samples	essay:blog/2025/good-ai-samples.md	blog/2025/good-ai-samples	blog/2025/good-ai-samples.md
+"https://example.org/a.png#b"	False	False	False	https://example.org/a.png#b	https://example.org/a.png#b	https://example.org/a.png	https://example.org/a.png	!	!	!	a.png.md
+"https://example.org/a.png?w=2"	False	False	False	https://example.org/a.png?w=2	https://example.org/a.png?w=2	https://example.org/a.png?w=2	https://example.org/a.png?w=2	!	!	!	a.png.md
+"HTTPS://Example.ORG/A"	False	False	False	https://example.org/A	HTTPS://Example.ORG/A	https://example.org/A	HTTPS://Example.ORG/A	!	!	!	A.md
+"https://en.wikipedia.org/wiki/J%C3%BCrgen"	False	False	False	https://en.wikipedia.org/wiki/Jürgen	https://en.wikipedia.org/wiki/J%C3%BCrgen	https://en.wikipedia.org/wiki/Jürgen	https://en.wikipedia.org/wiki/J%C3%BCrgen	!	!	!	wiki/J%C3%BCrgen.md
+"https://example.org/?u=/doc/a.pdf"	False	False	False	https://example.org/?u=/doc/a.pdf	https://example.org/?u=/doc/a.pdf	https://example.org/?u=/doc/a.pdf	https://example.org/?u=/doc/a.pdf	!	!	!	!
+"mailto:gwern@gwern.net"	False	False	False	mailto:gwern@gwern.net	mailto:gwern@gwern.net	mailto:gwern@gwern.net	mailto:gwern@gwern.net	!	!	!	!
+"irc://irc.libera.chat/x"	False	False	False	irc://irc.libera.chat/x	irc://irc.libera.chat/x	irc://irc.libera.chat/x	irc://irc.libera.chat/x	!	!	!	x.md

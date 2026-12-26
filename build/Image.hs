@@ -6,7 +6,7 @@ module Image (module Image, module Image.Dimensions) where
 import Control.Monad (void, when, unless, guard)
 import qualified Data.ByteString.Lazy as BL (readFile)
 import Data.Char (isDigit, toLower)
-import Data.List (isPrefixOf, nubBy, sort)
+import Data.List (nubBy, sort)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
 import qualified Data.Map as M
@@ -31,6 +31,7 @@ import Image.Dimensions (Dimensions, mkDimensions, pixelHeight, pixelWidth)
 import LinkMetadataTypes (Metadata, checkedMetadataFields, itemKVs)
 import qualified Metadata.Misc as Misc (invertValue)
 import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtensions)
+import URLParts (dropFragment, dropSuffix)
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
 import Boundary (fileT, percentDecode, readMaybeT)
 import RepoFile (RepoFile, existingFile, repoFilePath, siteImageFile, sitePathToFile)
@@ -38,21 +39,19 @@ import Metadata.LinkKey (toKey)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
-isImageFilename :: FilePath -> Bool
-isImageFilename "" = error "Image.isImageFilename: passed empty string as filepath!"
-isImageFilename i  = not ("http" `isPrefixOf` i) && -- we need to avoid doppelganger URLs like Wikimedia Commons where a '.jpg' or '.png' suffix is the HTML page *for* a file, but we also don't want to do IO to check arbitrary paths like 'doc/foo.jpg' for validity, so we just ignore anything starting with 'http' as that would have to be a hotlink and we avoid those to begin with
-                     anySuffix (takeWhile (/='#') i) imageExtensions
-
--- The same 2 tests on a link (`Text`), for callers which hold a URL & not a file name:
+-- The query or fragment of a link is no part of its extension ('/doc/plot.svg?v=1#view'). We need to avoid doppelganger URLs like
+-- Wikimedia Commons, where a '.jpg' or '.png' suffix is the HTML page *for* a file, but we also don't want to do IO to check: so,
+-- nothing on another site is an image.
 isImagePath, isVideoPath :: T.Text -> Bool
 isImagePath "" = error "Image.isImagePath: passed empty string as path!"
-isImagePath i  = not ("http" `T.isPrefixOf` i) && anySuffixT (T.takeWhile (/='#') i) imageExtensions
+isImagePath i  = not ("http" `T.isPrefixOf` i) && anySuffixT (dropSuffix i) imageExtensions
 isVideoPath "" = error "Image.isVideoPath: passed empty string as path!"
-isVideoPath i  = not ("http" `T.isPrefixOf` i) && anySuffixT (T.takeWhile (/='#') i) videoExtensions
+isVideoPath i  = not ("http" `T.isPrefixOf` i) && anySuffixT (dropSuffix i) videoExtensions
 
-isVideoFilename :: FilePath -> Bool
-isVideoFilename "" = error "Image.isVideoFilename: passed empty string as filepath!"
-isVideoFilename i  = not ("http" `isPrefixOf` i) && anySuffix (takeWhile (/='#') i) videoExtensions
+-- The same 2 tests, for callers which hold a file name:
+isImageFilename, isVideoFilename :: FilePath -> Bool
+isImageFilename = isImagePath . fileT
+isVideoFilename = isVideoPath . fileT
 
 -------------------------------------------
 -- Dark-mode
@@ -87,7 +86,7 @@ imageInversionClassesForPaths md paths classes
 -- Content.contentTypes.localImage. Keep this test independent of local-file IO.
 -- (Only the last 5 characters before any query/fragment can matter: the longest extension is 5 long.)
 isImageInversionURL :: T.Text -> Bool
-isImageInversionURL path = let ending = T.map toLower $ T.takeEnd 5 $ T.takeWhile (\c -> c /= '?' && c /= '#') path
+isImageInversionURL path = let ending = T.map toLower $ T.takeEnd 5 $ dropSuffix path
                            in any (`T.isSuffixOf` ending) (imageURLExtensions :: [T.Text])
 
 -- Prefer an exact metadata key (including a deliberately specific fragment),
@@ -115,8 +114,8 @@ canonicalImagePath path =
         | "doc/" `T.isPrefixOf` path || "static/" `T.isPrefixOf` path || "metadata/" `T.isPrefixOf` path = T.cons '/' path
         | otherwise = path
   in if "/" `T.isPrefixOf` withoutOrigin && not ("//" `T.isPrefixOf` withoutOrigin)
-     then T.takeWhile (\c -> c /= '?' && c /= '#') withoutOrigin
-     else T.takeWhile (/='#') withoutOrigin
+     then dropSuffix withoutOrigin
+     else dropFragment withoutOrigin
 
 -- Preserve the exact/encoded key first, then try a decoded local path. Never
 -- decode an external URL: reserved characters and query parameters can change
@@ -447,7 +446,7 @@ imageLinkHeightWidthSet x@(Link _ _ ("",_)) = error $ "Image.imageLinkHeightWidt
 imageLinkHeightWidthSet x@(Link (htmlid, classes, kvs) xs (p,t)) =
   let dimensionp = lookup "image-height" kvs in
     if isJust dimensionp then return x else
-     let target = T.takeWhile (/='#') $ T.replace "https://gwern.net/" "/" p in
+     let target = dropFragment $ T.replace "https://gwern.net/" "/" p in
       if T.null target then return x -- if it was an empty string after the `takeWhile` but wasn't before, then `p` was an anchor self-link, presumably, and we skip it.
       else
         -- a site-relative URL, not merely a leading slash: '//example.org/a.png' is another host, not the file '/example.org/a.png'

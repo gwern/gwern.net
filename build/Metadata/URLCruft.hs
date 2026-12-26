@@ -11,6 +11,7 @@ are deleted only on a specific host or with a specific value, or not at all. (No
 appearances: 'context=' selects the PDF on Digital Commons sites, & '*_access_token=' is a gift link.) -}
 module Metadata.URLCruft (canonicalURL, deduplicateURL, stripTracking, videoFirst, stripTrackingTestCases, canonicalURLTestCases) where
 
+import URLParts (URLParts(..), splitURL)
 import Data.Char (isDigit, isHexDigit)
 import qualified Data.Text as T (Text, all, elem, breakOn, concat, drop, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
 
@@ -81,8 +82,7 @@ stripTracking :: T.Text -> T.Text
 stripTracking url
   | T.null query || host `elem` archiveHosts || length kept == length parameters = url
   | otherwise = base <> joinQuery kept <> fragment
-  where (whole, fragment) = T.breakOn "#" url
-        (base, query)     = T.breakOn "?" whole
+  where URLParts base query fragment = splitURL url
         host              = case (T.stripPrefix "https://" base, T.stripPrefix "http://" base) of
                               (Just rest, _) -> hostname rest
                               (_, Just rest) -> hostname rest
@@ -99,8 +99,7 @@ videoFirst url
   , (before@(_:_), video : after) <- break ("v=" `T.isPrefixOf`) parameters
   = base <> joinQuery (zip separators (video : before ++ after)) <> fragment
   | otherwise = url
-  where (whole, fragment)        = T.breakOn "#" url
-        (base, query)            = T.breakOn "?" whole
+  where URLParts base query fragment = splitURL url
         (separators, parameters) = unzip (splitQuery (T.drop 1 query))
 
 -- | Each parameter of a query, with the separator before it ('&' or '&amp;'; the first has none).

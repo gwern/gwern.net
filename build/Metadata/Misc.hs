@@ -6,6 +6,7 @@ module Metadata.Misc
   ( Misc, Entry, entry, pair, fromPairs, pairs, render, keys, parseRaw, parseNakedKV
   , parseMisc, importanceValid, invertValue, doiValue ) where
 
+import URLParts (dropFragment)
 import Control.Monad (unless, when)
 import Data.Char (isAlphaNum, isControl, isDigit, isSpace)
 import Data.List (partition)
@@ -111,7 +112,7 @@ validThumbnail path =
         Just body -> all (`notElem` ["",".",".."]) (T.splitOn "/" body)
                      && not (T.any (\c -> isControl c || c == '\\') body)
         Nothing -> False
-      file = T.takeWhile (/= '#') path
+      file = dropFragment path
   in not (invalidURL path) && not (T.any (== '?') path)
      && local file && local (unEscapeT file)
      && any (`T.isSuffixOf` T.toLower file) (imageURLExtensions :: [T.Text])

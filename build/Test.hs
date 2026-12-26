@@ -12,7 +12,7 @@ import Data.List (isPrefixOf, partition)
 import qualified Data.Map.Strict as M (keys, elems, lookup, toList)
 import qualified Data.Set as S (toList)
 import Data.Char (isAlpha, isAlphaNum, isAsciiLower, isDigit, isLower)
-import qualified Data.Text as T (unlines, unpack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, elem, head, length, tail, toLower, Text, replace, replicate, takeWhile, any, dropWhileEnd, lines, map, takeWhileEnd, words)
+import qualified Data.Text as T (unlines, unpack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, elem, head, length, tail, toLower, Text, replace, replicate, any, dropWhileEnd, lines, map, takeWhileEnd, words)
 import qualified Data.Text.IO as TIO (readFile)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
@@ -26,6 +26,7 @@ import Cycle (isCycleLess)
 import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML, cleanAbstractsHTMLWith, htmlFixedRewrites,
                       footnoteRegex, sectionAnonymousRegex, badUrlRegex)
 import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
+import URLParts (dropFragment)
 import Utils (parseURIReferenceT, readMaybeT, tshow, redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
 import LinkID (url2ID, isValidID, referenceIndex)
 import Metadata.ID (asciiID, asciiIDTestCases, isValidIDTestCases)
@@ -51,7 +52,7 @@ import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTe
                        abbreviationCandidates, authorAbbreviations, uniqueAbbreviations, authorsUnknown, authorNeedsLink, authorsLinkifyAndExtractURLs)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
-import SourceScan (originGrowth, backendSources, stringConversions, stringConversionsTest, stringGrowth)
+import SourceScan (originGrowth, suffixGrowth, backendSources, stringConversions, stringConversionsTest, stringGrowth)
 import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
 
@@ -495,6 +496,11 @@ testRewriteLists titles = do
     printRed ("These files cut or compare this site's origin more than `SourceScan.originCeilings` permits (#26): use `Metadata.LinkKey.toKey` or `RepoFile`; `(file, ceiling, uses)`: " <> tshow originGrown)
   unless (null originStale) $
     printRed ("These files no longer mention this site's origin: delete them from `SourceScan.originCeilings`: " <> tshow originStale)
+  let (suffixGrown, suffixStale) = suffixGrowth allSources
+  unless (null suffixGrown) $
+    printRed ("These files look for a URL's '#' or '?' by hand more than `SourceScan.suffixCeilings` permits (#26): use `URLParts`; `(file, ceiling, uses)`: " <> tshow suffixGrown)
+  unless (null suffixStale) $
+    printRed ("These files no longer mention a '#' or '?': delete them from `SourceScan.suffixCeilings`: " <> tshow suffixStale)
   printGreen ("String↔Text conversions: " <> tshow (sum [ n | (_, n, _) <- counts ]) <> " unmarked, " <> tshow (sum [ n | (_, _, n) <- counts ]) <> " justified (`-- OK: reason`).")
 
 --------------------------------------------------------------------------------------------------------
@@ -554,7 +560,7 @@ testAll = do Config.Misc.cd
                    let trackingFailures = [(i, o, c) | (i, o) <- stripTrackingTestCases, let c = stripTracking i, c /= o || stripTracking c /= c]
                    unless (null trackingFailures) $ printRed ("Tracking-parameter test-cases failed; `(input, intended, actual)`: " <> tshow trackingFailures)
                    -- a redirect between 2 spellings of 1 article ('Foo_%28bar%29' → 'Foo_(bar)') does nothing now that every link is canonicalized:
-                   let wpRedirectsRedundant = [(a', b) | (a', b) <- Config.Interwiki.redirectDB, canonicalWikipediaURL (T.takeWhile (/= '#') a') == canonicalWikipediaURL b]
+                   let wpRedirectsRedundant = [(a', b) | (a', b) <- Config.Interwiki.redirectDB, canonicalWikipediaURL (dropFragment a') == canonicalWikipediaURL b]
                    unless (null wpRedirectsRedundant) $ printRed ("Interwiki redirects between spellings of 1 article (delete them): " <> tshow wpRedirectsRedundant)
                    unless (null interwikiCycleTestSuite) $ printRed ("Interwiki redirect rewrite rules have errors in: " <> tshow interwikiCycleTestSuite)
 

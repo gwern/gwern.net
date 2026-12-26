@@ -233,8 +233,10 @@ htmlRegexRewrites rules = apply
           in if result == input then input else mapHTMLText (sed before after) input
       | otherwise = sed before after
 
-linkCanonicalize :: T.Text -> T.Text
-linkCanonicalize u | "https://gwern.net/" `T.isPrefixOf` l = T.replace "https://gwern.net/" "/" l
+-- | Which page to annotate, when a link has no record yet: an arXiv abstract & not its PDF, LessWrong & not a mirror.
+-- This may be another page, so it must not be used to find the record or the files of a link: that is `Metadata.LinkKey.toKey`.
+preferredSource :: T.Text -> T.Text
+preferredSource u | "https://gwern.net/" `T.isPrefixOf` l = T.replace "https://gwern.net/" "/" l
                    -- so we can more carelessly tag PDFs,
                      -- like `gwtag adversarial https://arxiv.org/pdf/2406.20053`, and create the annotation for the abstract page instead:
                    -- eg. "https://arxiv.org/pdf/2406.20053#org=foo"

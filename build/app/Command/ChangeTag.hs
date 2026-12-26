@@ -34,7 +34,7 @@ import qualified Data.Text as T (cons, drop, filter, isPrefixOf, pack, replace, 
 import qualified Config.Misc as C (cd, root)
 import qualified Config.Tags as CT (tagListBlacklist, tagsShort2Long)
 import LinkMetadata (annotateLink, readLinkMetadata)
-import Metadata.Format (linkCanonicalize)
+import Metadata.Format (preferredSource)
 import Metadata.TagEdit (Annotator, runTagEdits, resolveTagEdit, tagName, planTagEdits)
 import Tags (listTagsAll, validateTagSyntax)
 import Utils (anyInfixT, errorT, printRed, sed)
@@ -84,7 +84,7 @@ directTag t = do
 
 -- A link as typed: a URL, a site path, or a file in the wiki (absolute, or relative to it, with or without `.md`).
 normalizeArgument :: T.Text -> T.Text
-normalizeArgument = docShorthand . sed "\\.md$" "" . T.replace (T.pack C.root) "/" . linkCanonicalize -- OK: the wiki root is a `FilePath`
+normalizeArgument = docShorthand . sed "\\.md$" "" . T.replace (T.pack C.root) "/" . preferredSource -- OK: the wiki root is a `FilePath`
   where docShorthand a = let a' = if "//" `T.isPrefixOf` a then T.drop 1 a else a
                          in if "doc/" `T.isPrefixOf` a' then T.cons '/' a' else a'
 

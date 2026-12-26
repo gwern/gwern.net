@@ -18,6 +18,7 @@ import Annotation.PDF (crossrefDownload)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
 import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML)
 import Metadata.Author (cleanAuthors)
+import URLParts (dropSuffix)
 import Utils (tshow, printRed)
 import Paragraph (processParagraphizer)
 
@@ -53,7 +54,7 @@ preprintTarget url
   , validSuffix (T.splitOn "." suffix) = Preprint (prefix <> "/" <> suffix)
   | otherwise = Unsupported
   where
-    path = T.drop (T.length "/content/") $ snd $ T.breakOn "/content/" $ T.takeWhile (not . (`T.elem` "?#")) url
+    path = T.drop (T.length "/content/") $ snd $ T.breakOn "/content/" $ dropSuffix url
     digits t = not (T.null t) && T.all isDigit t
     validSuffix [serial] = digits serial
     validSuffix [y,m,d,serial] = map T.length [y,m,d] == [4,2,2] && all digits [y,m,d,serial]

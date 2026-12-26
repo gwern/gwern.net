@@ -55,11 +55,12 @@ import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 
 import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
+import URLParts (dropSuffix)
 import Utils (tshow, runShell, addClass, hasClass, host, intersectOrd, anySuffixT, outputText, printGreen, printRed, printRed', anyInfixT, ensure, isURL)
 import qualified Config.LinkLive as C
 import qualified Config.LinkLiveTestcases as CT (goodLinks, badLinks)
 import qualified Config.Misc as CM (userAgent)
-import Metadata.LinkKey (keyText)
+import Metadata.LinkKey (pageText)
 
 linkLiveP :: T.Text -> Bool
 linkLiveP u
@@ -114,7 +115,7 @@ liveCandidates backlinks = reverse $ sortOn priority
   where
     grouped = M.fromListWith combine
       [(domain, (fromIntegral (length groups), url' :| []))
-      | (key, groups) <- M.toDescList backlinks, let url' = keyText key
+      | (key, groups) <- M.toDescList backlinks, let url' = pageText key
       , "." `T.isInfixOf` url', not (isDownload url')
       , not (any (`T.isInfixOf` url') ["pdf","PDF",".ps"])
       , let domain = host url'
@@ -122,7 +123,7 @@ liveCandidates backlinks = reverse $ sortOn priority
       , isNothing (urlLive url')]
     combine (n,xs) (m,ys) = (n + m, xs <> ys)
     isDownload :: T.Text -> Bool
-    isDownload u = let u' = T.toLower $ T.takeWhile (\c -> c /= '?' && c /= '#') u
+    isDownload u = let u' = T.toLower $ dropSuffix u
                    in any (`T.isSuffixOf` u') [".pdf", ".ps", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar", ".gz", ".xz", ".bz2", ".zip", ".7z", ".rar", ".exe", ".dmg", ".iso", ".deb", ".jar", ".whl", ".epub", ".djvu", ".csv", ".json"]
 
 linkLivePrioritize :: IO [(Natural, T.Text)]

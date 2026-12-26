@@ -367,7 +367,7 @@ module GenerateSimilar (module GenerateSimilar, module GenerateSimilar.TopK) whe
 import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
 import Text.Pandoc.Walk (walk)
 
-import qualified Data.Text as T (Text, append, breakOn, concat, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, unlines, unpack, unwords, replace)
+import qualified Data.Text as T (Text, append, concat, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, unlines, unpack, unwords, replace)
 import qualified Data.Text.Encoding as TE (decodeLatin1)
 import qualified Data.Text.IO as TIO (putStrLn, appendFile, hPutStr, readFile)
 
@@ -407,7 +407,7 @@ import qualified GenerateSimilar.Checked as Checked
 import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
 import qualified GenerateSimilar.TopK as TK (scanTopK)
 import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
-import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
+import LinkBacklink (Backlinks, callersOf, forwardCallerKeys, FragmentKind(Similar), fragmentFile, fragmentFor)
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
@@ -416,13 +416,14 @@ import qualified Metadata.Calendar as Calendar (renderDate, parseDate, startOfPe
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
 import Typography (typographyTransformTemporary)
+import URLParts (dropFragment, splitFragment)
 import Utils (publishFile, escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, anyPrefixT, deleteMany, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
 
 import qualified Config.GenerateSimilar as C (minTagAuto, cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
 import Boundary (fileT, readT)
 import Annotation.Probe (ProbeResult(..), runProbe)
-import Metadata.LinkKey (LinkKey, toKey)
+import Metadata.LinkKey (LinkKey, pageKey, toKey)
 
 --------------------------------------------------------------------------------
 -- Public embedding storage type
@@ -583,22 +584,21 @@ data EmbeddingSubject = AnonymousDraft | WholeDocument Path | SectionTarget Path
 
 embeddingSubject :: Path -> EmbeddingSubject
 embeddingSubject "" = AnonymousDraft
-embeddingSubject url = case T.breakOn "#" url of
+embeddingSubject url = case splitFragment url of
   (base,"") -> WholeDocument base
   (base,fragment) -> SectionTarget base fragment
 
 selfReference :: EmbeddingSubject -> Path -> Bool
 selfReference AnonymousDraft _ = False
-selfReference (WholeDocument base) u = u == base || (base <> "#") `T.isPrefixOf` u
+selfReference (WholeDocument base) u = dropFragment u == base
 selfReference (SectionTarget base fragment) u = u == base <> fragment
 
 -- Whole documents aggregate their target groups. A section receives only
 -- citations to that exact fragment, even when other sections share its base.
 subjectCallers :: Backlinks -> EmbeddingSubject -> [LinkKey]
 subjectCallers _ AnonymousDraft = []
-subjectCallers db (WholeDocument base) = concatMap snd (M.findWithDefault [] (toKey base) db)
-subjectCallers db (SectionTarget base fragment) =
-  concat [cs | (target,cs) <- M.findWithDefault [] (toKey base) db, target == toKey (base <> fragment)]
+subjectCallers db (WholeDocument base) = callersOf db (toKey base)
+subjectCallers db (SectionTarget base fragment) = callersOf db (toKey (base <> fragment))
 
 formatDoc :: (Path, MetadataItem) -> T.Text
 formatDoc (path,mi) = formatSubject (embeddingSubject path) mi
@@ -1114,7 +1114,7 @@ writeOutMatchWithLinksWith limits md linked (p, matches) = limits `seq`
         | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " <> p)
         | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
-            f = fst $ getSimilarLink p
+            f = fragmentFile (fragmentFor Similar (toKey p))
         writeUpdatedFile "similar" f similarLinksHtmlFragment
         TIO.putStrLn $ "Wrote: " <> p <> " (" <> fileT f <> ")"
 
@@ -1152,7 +1152,7 @@ citationIndex :: Backlinks -> CitationIndex
 citationIndex db = CitationIndex $ M.fromListWith S.union
   [(key, citing) | (base,groups) <- M.toList db, (target,callers) <- groups
                  , let citing = S.fromList (concatMap forwardCallerKeys callers)
-                 , key <- base : [target | target /= base]]
+                 , key <- pageKey base : [target | target /= pageKey base]]
 
 directlyLinked :: CitationIndex -> Path -> Path -> Bool
 directlyLinked (CitationIndex index) a = let from = toKey a in \b -> let to = toKey b in cites from to || cites to from

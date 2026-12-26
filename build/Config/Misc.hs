@@ -8,7 +8,7 @@ import Count (lengthRange)
 import Numeric.Natural (Natural)
 
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (toLower, head, takeWhile, Text)
+import qualified Data.Text as T (toLower, head, Text)
 import System.Directory (setCurrentDirectory, getHomeDirectory)
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -18,6 +18,7 @@ import Data.Time (utcToLocalTime, localDay, localTimeOfDay, getCurrentTimeZone, 
 import qualified Metadata.Calendar as Calendar (parseDate, startOfPeriod)
 
 import Boundary (formatDayT, tshow)
+import URLParts (dropFragment)
 import Utils (anyInfixT, anyPrefixT, setLike)
 
 author, authorL :: T.Text
@@ -150,7 +151,7 @@ backlinkBlackList e
   | anyPrefixT f ["$", "#", "!", "mailto:", "irc://", "\8383", "/doc/www/", "https://example.com"] = True
                    -- WARNING: do not filter out 'metadata/annotation' because that leads to empty databases & infinite loops
   | otherwise = False
-  where f = if T.head e == '#' then e else T.takeWhile (/= '#') e -- drop anchors to avoid spurious mismatches eg. '/index#backlink-id-of-some-sort' would bypass a mere '"/index" `isSuffixOf`' check without this.
+  where f = if T.head e == '#' then e else dropFragment e -- drop anchors to avoid spurious mismatches eg. '/index#backlink-id-of-some-sort' would bypass a mere '"/index" `isSuffixOf`' check without this.
 
 -- generateLinkbibliography.hs:
 -- don't waste the user's time if the annotation is not heavily linked, as most are not, or if all the links are WP links:
@@ -209,7 +210,7 @@ cycleTestCases = [ ([], False) -- no rules, no cycles
 
 -- convert a file extension like 'webm' to a human-readable name like 'WebM' (not always simply an upcase).
 fileExtensionToEnglish :: T.Text -> T.Text
-fileExtensionToEnglish ext = fromMaybe "" (lookup (T.takeWhile (/= '#') ext) extensionMapping)
+fileExtensionToEnglish ext = fromMaybe "" (lookup (dropFragment ext) extensionMapping)
   where extensionMapping = map (\(a,b) -> ("." <> a,b)) $ setLike [("json", "JSON"), ("jsonl", "JSON Lines"), ("opml", "OPML"), ("md", "Markdown")
                            , ("pdf", "PDF"), ("txt", "text"), ("xml", "XML"), ("R", "R code"), ("css", "CSS")
                            , ("hs", "Haskell"), ("js", "JavaScript"), ("patch", "patch"), ("sh", "Bash")

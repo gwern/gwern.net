@@ -32,7 +32,7 @@ import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankin
 import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
 import qualified GenerateSimilar.TagSuggestions as Tags
-import LinkBacklink (countSimilarLinks, keyBacklinks, getSimilarLink)
+import LinkBacklink (countSimilarLinks, keyBacklinks, FragmentKind(Similar), fragmentFile, fragmentFor)
 import LinkMetadataTypes (Metadata, metadataMap, metadataRows)
 import Metadata.LinkKey (toKey)
 
@@ -341,7 +341,7 @@ testCapacityChanges = withSystemTempDirectory "gwern-similar-limits" $ \tmp -> w
       target = head ps
       md = metadataMap [(p, (p, T.empty, T.empty, T.empty, [], [], T.pack "Abstract.")) | p <- ps]
       corpus = [toyEmbedding p toyModel [1,0] | p <- ps]
-      file = fst $ getSimilarLink target
+      file = fragmentFile $ fragmentFor Similar $ toKey target
       snap = ".similar-rankings/rankings.bin"
       capture = (,) <$> BS.readFile snap <*> readIfExists file
       order = [(3,20), (21,21), (3,21), (21,22), (22,22), (23,23), (1,1), (3,3), (20,20), (3,20)]
@@ -394,7 +394,7 @@ testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> wi
       second = short ++ ".html#second"
       ordinary = ["/unique-" ++ show i | i <- [0..3 :: Int]]
       colliders = [first, second, short]
-      file = fst . getSimilarLink . T.pack
+      file = fragmentFile . fragmentFor Similar . toKey . T.pack
       shared = file first
       alias = file short
       sentinel = BSC.pack "Existing shared similarity fragment"
@@ -463,7 +463,7 @@ testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> wi
       removed = last paths
       guarded = paths !! 4
       kept = take 4 paths
-      file = fst . getSimilarLink . T.pack
+      file = fragmentFile . fragmentFor Similar . toKey . T.pack
       snapshotFile = ".similar-rankings/rankings.bin"
       build full ps = refreshRankings full (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
       fragments = mapM (readIfExists . file)
@@ -527,7 +527,7 @@ testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> wi
 testDiscardedSnapshotIsReplaced :: IO ()
 testDiscardedSnapshotIsReplaced = withSystemTempDirectory "gwern-similar-discarded" $ \tmp -> withCurrentDirectory tmp $ do
   let paths = ["/discarded/" ++ show i | i <- [0..4 :: Int]]
-      file = fst . getSimilarLink . T.pack
+      file = fragmentFile . fragmentFor Similar . toKey . T.pack
       snapshotFile = ".similar-rankings/rankings.bin"
       refresh k ps = refreshRankingsWith (limits 3 k) False (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
       decode = DB.decodeFile snapshotFile :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
@@ -561,7 +561,7 @@ testMinimumIsADependency = withSystemTempDirectory "gwern-similar-minimum" $ \tm
       pathsT = map T.pack paths
       md = fixture [(p,p) | p <- paths]
       corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
-      file = fst $ getSimilarLink $ T.pack target
+      file = fragmentFile $ fragmentFor Similar $ toKey $ T.pack target
       refresh full minSuggestions = refreshRankingsWith (limits minSuggestions 20) full md M.empty corpus pathsT >> readIfExists file
   three <- refresh False 3
   check "minimum 3, 3 suggestions: no fragment" (isJust three)
@@ -583,7 +583,7 @@ testCustomCapacity = do
       pathsT = map T.pack paths
       md = fixture [(p,p) | p <- paths]
       corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
-      file = fst $ getSimilarLink $ T.pack target
+      file = fragmentFile $ fragmentFor Similar $ toKey $ T.pack target
       pendingFile = ".similar-rankings/rankings.bin.pending"
       inFresh label action = withSystemTempDirectory "gwern-similar-capacity" $ \tmp -> withCurrentDirectory tmp (action (\what -> label ++ ": " ++ what))
       refresh full pair = refreshRankingsWith (uncurry limits pair) full md M.empty corpus [T.pack target]
@@ -619,7 +619,7 @@ testPublishDecision = forM_ [False, True] $ \full ->
         pathsT = map T.pack paths
         md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
-        file = fst $ getSimilarLink $ T.pack target
+        file = fragmentFile $ fragmentFor Similar $ toKey $ T.pack target
         callers n = if n == 0 then M.empty else keyBacklinks $ M.singleton (T.pack "/publish/target") [(T.pack target, map T.pack (take n others))]
         -- `n` of the 3 candidates link the target, so 3 - n suggestions survive
         refresh n = refreshRankings full md (callers n) corpus pathsT >> readIfExists file
@@ -668,7 +668,7 @@ testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
           html <- render p
           check (label ++ ": " ++ source ++ " link " ++ show (p,candidate))
                 (hasLink candidate html == expected)
-        readFragment p = T.pack . BSC.unpack <$> BS.readFile (fst $ getSimilarLink $ T.pack p)
+        readFragment p = T.pack . BSC.unpack <$> BS.readFile (fragmentFile $ fragmentFor Similar $ toKey $ T.pack p)
     checkLinks "direct" (return . direct)
     refreshRankings False md M.empty corpus pathsT
     original <- mapM readFragment paths
@@ -738,7 +738,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
         build True ps
         clean <- files
         check "incremental fragments differ from clean results" (incremental == clean)
-      sample = fst $ getSimilarLink $ T.pack $ head base
+      sample = fragmentFile $ fragmentFor Similar $ toKey $ T.pack $ head base
   createDirectoryIfMissing True directory
   writeFile sample "legacy stale fragment without a ranking snapshot"
   build False base

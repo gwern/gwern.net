@@ -14,7 +14,7 @@ import qualified Config.Misc as CM (currentYear)
 import qualified Config.GenerateSimilar as C
 import qualified GenerateSimilar as GS
 import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, neighborCount, neighborInt)
-import LinkBacklink (FragmentKind(Similar), fragmentFiles, Backlinks, getSimilarLink)
+import LinkBacklink (FragmentKind(Similar), fragmentFile, fragmentFiles, fragmentFor, Backlinks)
 import LinkMetadataTypes (Metadata, Path)
 import Utils (tshow, printGreen, printRed)
 import Metadata.LinkKey (toKey)
@@ -89,7 +89,7 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
       ix = GS.embeddings2Index corpus
       current = if null uniqueTargets then M.empty else GS.corpusStamp ix
       lookupOne = GS.incrementalLookups k ix old current
-      outputPath = fst . getSimilarLink
+      outputPath = fragmentFile . fragmentFor Similar . toKey
       -- Old writers truncated after appending .html. Both spellings can share
       -- an existing file with another owner, even across the two schemes.
       aliases = S.fromList . fragmentFiles Similar

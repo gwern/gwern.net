@@ -7,7 +7,7 @@ import Data.Char (isSpace, toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length, splitAt)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (all, unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, toLower, unwords, words, Text)
+import qualified Data.Text as T (all, unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, toLower, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Text.Regex.TDFA ((=~))
@@ -22,6 +22,7 @@ import Metadata.Author (cleanAuthors)
 import Metadata.Calendar (PartialDate, parseDate, renderDate)
 import Metadata.HTMLStructure (balancedHTMLFragment)
 import RepoFile (siteImageFile)
+import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment)
 import Utils (pathDirectory, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
@@ -131,7 +132,7 @@ scrapeWith fetch md p
                        , "#writings", "#filmtv", "#music", "#books"] ||
           anyInfixT p ["index.html", "/index#"] ||
           ("/index#" `T.isInfixOf` p && "-section" `T.isSuffixOf` p)  = return NoMetadata
-        | "/newsletter/" `T.isPrefixOf` p && T.any (== '#') p = return NoMetadata -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
+        | "/newsletter/" `T.isPrefixOf` p && hasFragment p = return NoMetadata -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
         | p =~ sectionAnonymousRegex = return NoMetadata -- unnamed sections are unstable, and also will never have abstracts because they would've gotten a name as part of writing it.
         | p =~ footnoteRegex= return NoMetadata -- shortcut optimization: footnotes will never have abstracts (right? that would just be crazy hahaha ・・；)
         | T.any (== '.') p = errorT $ "Annotation.Gwernnet: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " <> p
@@ -158,7 +159,7 @@ scrapeWith fetch md p
                     -- Field 5 records page modification for Gwern.net essays.
                     dateModified = dateField (essayModified essay)
                     description = descriptionHTML (essayDescription essay)
-                    keywordTags = if "#" `T.isInfixOf` p then [] else essayKeywords essay
+                    keywordTags = if hasFragment p then [] else essayKeywords essay
                     author' = if indexP then "" else cleanAuthors (essayAuthor essay)
                     thumbnail = fromMaybe "" (essayThumbnail essay)
                     thumbnail' = if "https://gwern.net/static/img/logo/logo-whitebg-large-border.png" `T.isPrefixOf` thumbnail
@@ -206,7 +207,7 @@ scrapeWith fetch md p
                 pure (essay,title,abstract,toc)
 
           ext :: T.Text
-          ext =  T.map toLower $ delete "." $ pathExtension $ T.takeWhile (/='#') p
+          ext =  T.map toLower $ delete "." $ pathExtension $ dropSuffix p
 
 -- The HTML adapter and a future local-source reader can share the fields
 -- that drive annotation generation. A missing optional tag differs from a
@@ -270,9 +271,7 @@ data Scope = WholePage | NamedSection T.Text deriving (Eq, Show)
 data Abstract = Absent | OptOut | Present [Tag T.Text] deriving (Eq, Show)
 
 scopeOf :: T.Text -> Scope
-scopeOf path = case T.splitOn "#" path of
-  _:anchor:_ -> NamedSection anchor
-  _ -> WholePage
+scopeOf = maybe WholePage NamedSection . fragmentOf
 
 -- Only a complete abstract belonging to this page or this specific section
 -- may opt out. A nested section's policy must never clear its parent.
@@ -314,7 +313,7 @@ divContents = go (1 :: Int) []
 
 gwernAbstract :: T.Text -> T.Text -> T.Text -> Abstract -> T.Text
 gwernAbstract p' description toc abstract =
-  let baseURL = T.takeWhile (/= '#') p'
+  let baseURL = dropFragment p'
       abstrct = case abstract of
         Present ts -> trim $ renderTags $ unwrapAbstract ts
         _ -> ""
@@ -331,7 +330,7 @@ gwernAbstract p' description toc abstract =
       abstrct''' = delete "<p><span class=\"print-mode-not reader-mode-not\"><strong>Note</strong>: to hide apparatus like the links, you can use reader-mode (<span class=\"reader-mode-selector-inline\"><!-- non-empty span placeholder --></span>).</div></p>" $
                    trim $ T.replace "href=\"#" ("href=\"/"<>baseURL<>"#") abstrct'' -- turn relative anchor paths into absolute paths
       abstrct'''' = sed " id=\"fnref[0-9]+\"" "" abstrct''' -- rm footnote IDs - cause problems when transcluded
-  in if "#" `T.isInfixOf` p' && T.null abstrct then "" else abstrct''''
+  in if hasFragment p' && T.null abstrct then "" else abstrct''''
 
 -- The conventional outer blockquote is editorial wrapping. Keep nested
 -- admonitions, separate quotations and any content following those blocks.

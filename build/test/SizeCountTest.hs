@@ -27,7 +27,7 @@ import Metadata.LinkKey (keyText, toKey)
 import RepoFile (repoFilePath, sitePathToFile)
 import Config.FileExtension (fileExtensions)
 import Control.Exception (ErrorCall, evaluate, try)
-import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, getBackLinkCheck, countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
+import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, fragmentFor, getBackLinkCheck, countSimilarLinks, getBackLinkCount, getSimilarLinkCount)
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, localSizeFile, titleHasTeX)
 import Percentile (mkPercentile, percentileValue)
 import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers, isHostOrArchive, isLocal)
@@ -212,9 +212,11 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   equal "7 recommendations" 7 (countSimilarLinks (fragment 7))
   equal "empty" 0 (countSimilarLinks "")
 
-  let target = "/count-test"
+  let target = toKey "/count-test"
+      getBackLink = fragmentFor Backlink
+      getSimilarLink = fragmentFor Similar
       writeFragment locate contents = do
-        let file = wiki </> fst (locate target)
+        let file = wiki </> fragmentFile (locate target)
         createDirectoryIfMissing True (takeDirectory file)
         TIO.writeFile file contents
       publish = annotationWorthWriting item False
@@ -225,22 +227,22 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   writeFragment getSimilarLink (fragment 6)
   forM_ ["/a#section","/doc/café.pdf#page=7","/a,b?x=1&y=2","/a%20b"] $ \u ->
     forM_ [getBackLink,getSimilarLink] $ \locate -> do
-      let (path,href) = locate u
+      let (path,href) = (fragmentFile (locate (toKey u)), fragmentHref (locate (toKey u)))
       equal "href decodes to the disk filename" (T.pack ('/':path)) (unEscapeT href) -- OK: a file name
-  equal "essay anchors share a backlink" (getBackLink "/a") (getBackLink "/a#section")
+  equal "essay anchors share a backlink" (getBackLink (toKey "/a")) (getBackLink (toKey "/a#section"))
   forM_ [239..249] $ \n -> do
     let u = "/" <> T.replicate n "x" <> "é"
-        (file,href) = getBackLink u
+        (file,href) = (fragmentFile (getBackLink (toKey u)), fragmentHref (getBackLink (toKey u)))
     equal "truncation also applies to href" (T.pack ('/':file)) (unEscapeT href) -- OK: a file name
   let long = "/" <> T.replicate 260 "x"
   case fragmentFiles Backlink long of
     [current,old] -> do
       TIO.writeFile (wiki </> old) "[backlink context]"
-      legacy <- getBackLinkCheck long
+      legacy <- getBackLinkCheck (toKey long)
       equal "old name remains readable" (Just old) (fragmentFile <$> legacy)
       equal "legacy href points to legacy file" (Just (T.pack ('/':old))) (unEscapeT . fragmentHref <$> legacy) -- OK: a file name
       TIO.writeFile (wiki </> current) ""
-      equal "prefer current spelling" 0 =<< getBackLinkCount long
+      equal "prefer current spelling" 0 =<< getBackLinkCount (toKey long)
     _ -> fail "lost historical backlink spelling"
   bl <- getBackLinkCount target
   sl <- getSimilarLinkCount target

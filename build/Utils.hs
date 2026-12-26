@@ -17,7 +17,7 @@ import System.FilePath (takeDirectory, (</>))
 import Numeric.Natural (Natural)
 import System.IO (Handle, hClose, stderr, openTempFileWithDefaultPermissions)
 import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, reverse, takeWhile, strip, dropWhile, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons, splitOn)
+import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, reverse, strip, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons, splitOn)
 import System.Exit (ExitCode(ExitFailure))
 import qualified Data.ByteString as B (hPut)
 import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
@@ -935,13 +935,6 @@ intersectOrd xs ys = let ys' = S.fromList ys in filter (`S.member` ys') xs
 -- in the second list; the two agree whenever the first list has no duplicates or the second is a sub-list of it.
 differenceOrd :: Ord a => [a] -> [a] -> [a]
 differenceOrd xs ys = let ys' = S.fromList ys in filter (`S.notMember` ys') xs
-
--- Data.Text equivalent of `System.FilePath.takeExtension`
-takeExtension :: T.Text -> T.Text
-takeExtension f = T.reverse $
-                  T.takeWhile ('.' /=) $
-                  (if '#' `T.elem` f then T.dropWhile (/='#') else id) $
-                  T.reverse f
 
 -- | 'repeated' finds only the elements that are present more than once in the list.
 -- Example:

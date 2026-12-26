@@ -7,13 +7,13 @@
 --
 -- A call is /justified/ by a line comment `-- OK: reason` on its line; a marker without a reason does not count as one.
 -- The marker covers its whole line, so 2 calls on a marked line are both justified: put a call which is not on its own line.
-module SourceScan (backendSources, stringConversions, stringUses, stringCeilings, stringGrowth, originUses, originGrowth, stringConversionsTestCases, stringConversionsTest) where
+module SourceScan (backendSources, stringConversions, stringUses, stringCeilings, stringGrowth, originUses, originGrowth, suffixUses, suffixGrowth, stringConversionsTestCases, stringConversionsTest) where
 
 import Control.Monad (forM)
 import Data.Char (isAlphaNum, isSpace)
 import Data.List (isPrefixOf, sort)
 import qualified Data.Map.Strict as M (Map, findWithDefault, fromList, keys)
-import qualified Data.Text as T (Text, any, break, breakOnAll, concat, count, drop, dropWhile, elem, isPrefixOf, last, length, lines, null, replace, singleton, strip, stripPrefix, take, takeEnd, uncons)
+import qualified Data.Text as T (Text, any, break, breakOnAll, concat, count, drop, dropWhile, elem, isInfixOf, isPrefixOf, last, length, lines, null, replace, singleton, strip, stripPrefix, take, takeEnd, uncons)
 import System.Directory (doesDirectoryExist, listDirectory, pathIsSymbolicLink)
 import System.FilePath ((</>), takeExtension)
 
@@ -63,6 +63,18 @@ originUses source = sum [ count line - count comment | (line, (_, comment)) <- z
 -- | As `stringGrowth`, for `originUses`. The modules which define the spelling are exempt.
 originGrowth :: [(FilePath, T.Text)] -> ([(FilePath, Int, Int)], [FilePath])
 originGrowth sources = growth originCeilings [ (file, originUses source) | (file, source) <- sources, file `notElem` ["Metadata/URLCruft.hs", "SourceScan.hs"] ]
+
+-- | Lines which cut something at a '#' or '?': mostly code looking for a URL's fragment or query by hand, which is easy to get
+-- wrong & should use `URLParts` (#26). The others cut `Foo#bar` author disambiguations, or a `String`: hence the ceilings.
+-- (A mere test for a leading '#' is fine, & not counted.)
+suffixUses :: T.Text -> Int
+suffixUses source = length [ () | (line, (code, _)) <- zip (T.lines source) (codeAndComments source)
+                                , any ((> 0) . (`occurrences` code)) ["takeWhile", "dropWhile", "break", "breakOn", "breakOnEnd", "span", "splitOn"]
+                                , any (`T.isInfixOf` line) ["'#'", "'?'", "\"#\"", "\"?\"", "\"?#\"", "\"#?\""] ]
+
+-- | As `stringGrowth`, for `suffixUses`.
+suffixGrowth :: [(FilePath, T.Text)] -> ([(FilePath, Int, Int)], [FilePath])
+suffixGrowth sources = growth suffixCeilings [ (file, suffixUses source) | (file, source) <- sources, file `notElem` ["URLParts.hs", "SourceScan.hs"] ]
 
 -- A `-- OK: reason` anywhere in the line comment (which begins with its own dashes).
 justified :: T.Text -> Bool
@@ -178,6 +190,11 @@ originCeilings = M.fromList
   , ("LinkMetadata.hs",3), ("LinkMetadataTypes.hs",2), ("Metadata/Edit.hs",3), ("Metadata/Format.hs",2), ("Metadata/TagEdit.hs",2)
   , ("RedirectGuesser.hs",3), ("app/Command/LinkSuggester.hs",1), ("app/MissingFiles.hs",1)
   ]
+
+-- | The `suffixUses` which remain: lower a number when its file improves, & delete it at 0.
+suffixCeilings :: M.Map FilePath Int
+suffixCeilings = M.fromList
+  [ ("Image.hs",1), ("LinkID.hs",1), ("Metadata/Author.hs",3), ("RedirectGuesser.hs",3), ("app/Command/EssayDates.hs",1) ]
 
 -- | The `String` uses which remain (`stringUses`): a file may drop below its number but not exceed it, & a new file gets none.
 -- Lower a number when its file improves & delete it at 0; raise one only for a library which demands `String`.

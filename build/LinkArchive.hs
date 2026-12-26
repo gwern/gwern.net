@@ -99,7 +99,7 @@ import Data.Maybe (fromMaybe, isNothing)
 import Numeric.Natural (Natural)
 import Text.Read (readMaybe)
 import qualified Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, null, take, takeWhile, Text)
+import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, null, take, Text)
 import qualified Data.Text.Encoding as TE (encodeUtf8)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import System.Posix.Files (getFileStatus, fileSize)
@@ -124,6 +124,7 @@ import qualified Config.Misc as CM (cd, todayDay)
 import Boundary (escapedNonASCII, fileT, readMaybeT)
 import RepoFile (RepoFile, existingFile, repoFilePath)
 import LinkArchive.Ref (ArchiveRef, archiveFile, archiveHref, archiveText, knownArchiveRef, parseArchiveRef)
+import URLParts (dropFragment)
 import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
 import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
@@ -351,6 +352,10 @@ insertLinkIntoDB entry url = case entry of
 
 -- Discovery can race with another process or even a later page of this
 -- build. Only an explicit import may replace an existing entry.
+--
+-- Each new link rewrites the whole database (~1s). Batching the writes was considered & rejected (2026-12-26): normal use adds
+-- 5--10 links a day, so it would save seconds per build, which is not worth the complexity of a pending state to flush, merge
+-- with other processes' writes & lose in a crash. Only a rare bulk update (~1,000+ new links) would notice.
 recordAddition :: Addition -> LinkKey -> IO ArchiveMetadataItem
 recordAddition _ url | T.null (keyText url) = error "LinkArchive.insertLinkIntoDB: empty URL"
 recordAddition entry url = do
@@ -470,7 +475,7 @@ checksumIsValid :: Path -> ArchiveMetadataItem -> Bool
 checksumIsValid _ (Left _) = True
 checksumIsValid _ (Right Nothing) = True
 checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
-                                                TE.encodeUtf8 (T.takeWhile (/='#') (C.transformURLsForArchiving url) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
+                                                TE.encodeUtf8 (dropFragment (C.transformURLsForArchiving url) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
                                               storedChecksum = TE.encodeUtf8 $ fileT $ takeWhile (/= '.') $ takeFileName $ repoFilePath $ archiveFile file
                                           in derivedChecksum == storedChecksum
 

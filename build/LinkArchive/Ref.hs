@@ -6,7 +6,8 @@
 -- The suffix is kept exactly (with its '#', as a bare '#' does occur), & belongs to the copy: it can differ from that of the URL.
 module LinkArchive.Ref (ArchiveRef, parseArchiveRef, knownArchiveRef, archiveFile, archiveHref, archiveText) where
 
-import qualified Data.Text as T (Text, any, break, isPrefixOf, unpack)
+import URLParts (splitFragment)
+import qualified Data.Text as T (Text, any, isPrefixOf, unpack)
 import GHC.Stack (HasCallStack)
 
 import Boundary (errorT, fileT, tshow)
@@ -19,7 +20,7 @@ parseArchiveRef :: T.Text -> Either T.Text ArchiveRef
 parseArchiveRef stored = case repoFile (T.unpack name) of -- OK: a file name
     Just file | "doc/www/" `T.isPrefixOf` name, name /= "doc/www/", not (T.any (`elem` ['?', '\n']) stored) -> Right (ArchiveRef file suffix)
     _ -> Left ("not an archived file (doc/www/HOST/HASH.EXT, & optionally a #fragment): " <> tshow stored)
-  where (name, suffix) = T.break (== '#') stored
+  where (name, suffix) = splitFragment stored
 
 -- | For literals, in tests.
 knownArchiveRef :: HasCallStack => T.Text -> ArchiveRef

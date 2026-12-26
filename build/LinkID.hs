@@ -24,6 +24,7 @@ import qualified Data.Aeson.Key as Key (fromText)
 
 import Metadata.ID (isValidID, asciiID)
 import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows)
+import URLParts (URLParts(..), hasFragment, splitURL)
 import Utils (kvDOI, pathExtension, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
 import qualified Config.LinkID as C (linkIDOverrides, authorCiteNames, referenceMirrors, legacyReferences)
@@ -126,7 +127,7 @@ generateIDWithOrigin md url author date
 ownFileID :: Path -> T.Text -> T.Text -> Maybe T.Text
 ownFileID url author date
   | author `elem` ["Gwern", "Gwern Branwen", "gwern"], T.length date >= 4, T.all isDigit (T.take 4 date)
-  , "/doc/" `T.isPrefixOf` url, T.all (/= '#') url, pathExtension url `notElem` ["", ".pdf", ".html", ".htm"]
+  , "/doc/" `T.isPrefixOf` url, not (hasFragment url), pathExtension url `notElem` ["", ".pdf", ".html", ".htm"]
   , let slug = T.toLower $ deletePrefix "gwern-" $ sedMany [("^[0-9]{4}(-[0-9]{2}){0,2}-", "")] $ dropTar $ T.dropEnd 1 (T.dropWhileEnd (/= '.') file) -- (checked above to have an extension)
         dropTar f = fromMaybe f (T.stripSuffix ".tar" f)
         file = T.takeWhileEnd (/= '/') url
@@ -142,8 +143,7 @@ data CitationLocator = CitationLocator (Maybe T.Text) (Maybe T.Text)
 citationLocator :: Path -> CitationLocator
 citationLocator url = CitationLocator suffix (T.stripPrefix "#page=" fragment)
   where
-    (base,fragment) = T.breakOn "#" url
-    path = T.takeWhile (/= '?') base
+    URLParts path _ fragment = splitURL url
     suffix
       | "/doc/" `T.isPrefixOf` path
       , let digits = docSuffix path, digits /= path

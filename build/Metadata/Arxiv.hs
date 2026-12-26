@@ -3,6 +3,7 @@
 -- to the API request, while query parameters and fragments belong to neither.
 module Metadata.Arxiv (ArxivId, parseArxiv, arxivDOI, checkArxivDOI) where
 
+import URLParts (dropSuffix)
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.Char (isAsciiLower, isDigit)
@@ -16,7 +17,7 @@ parseArxiv url = do
   hostPath <- T.stripPrefix "https://" url <|> T.stripPrefix "http://" url
   path <- T.stripPrefix "arxiv.org/" hostPath <|> T.stripPrefix "www.arxiv.org/" hostPath
   let (kind,rest) = T.breakOn "/" path
-      name = T.takeWhile (\c -> c /= '?' && c /= '#') (T.drop 1 rest)
+      name = dropSuffix (T.drop 1 rest)
       -- Older GTX links sometimes attach &org= directly to a PDF.
       -- Recognize this specific form without accepting arbitrary suffixes.
       pdf = case T.breakOn "&org=" name of

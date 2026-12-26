@@ -50,7 +50,7 @@ import Interwiki (convertInterwikiLinks, isWPAPI)
 import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
-import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck, getAnnotationLink)
+import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFile, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck)
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs, referenceIndex, describeReferenceProblems)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
@@ -59,10 +59,11 @@ import Percentile (percentileValue)
 import Query (AnnotationLink(..), extractAnnotationLinks)
 import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
-import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, linkCanonicalize, balanced)
+import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, preferredSource, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
 import qualified Data.Text.IO as TIO (putStrLn, readFile)
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
+import URLParts (URLParts(..), dropFragment, dropSuffix, hasFragment, splitURL)
 import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (ProbedLink, probeLink, storedTarget, resolveProbe)
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
@@ -381,7 +382,7 @@ readLinkMetadataAndCheck = do
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO (2025-04-01): fix that.
 
              let urlsCP = map fst (full ++ half)
-             let files = map (T.takeWhile (/='#') . T.tail) $ filter (\u -> T.head u == '/') urlsCP
+             let files = map (dropSuffix . T.tail) $ filter (\u -> T.head u == '/') urlsCP
 
              let ensureExtension f = if T.elem '.' f then f else f <> ".md"
              let checkFile f = fmap not $ doesFileExistT $ ensureExtension f
@@ -549,19 +550,21 @@ annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars 
 -- pass also reconciles controls whose dependencies appeared or went away.
 data AnnotationPass = MissingOnly | CheckControls | RebuildAnnotations deriving Eq
 
--- Group after canonicalization and truncation. Never infer a former
--- owner's identity from a truncated filename.
+-- Group after truncation. Never infer a former owner's identity from a
+-- truncated filename. A fragment is named by its record's own key, as the
+-- browser requests the one named by the link (`Annotations.targetIdentifier`
+-- in annotations.js), and not that of `preferredSource`.
 uniqueOwners :: Metadata -> MetadataList
 uniqueOwners md = [entry | [entry] <- M.elems groups]
-  where groups = M.fromListWith (++) [(fst (getAnnotationLink (linkCanonicalize u)), [(u,i)])
+  where groups = M.fromListWith (++) [(fragmentFile (fragmentFor Annotation (toKey u)), [(u,i)])
                                     | (u,i) <- metadataRows md]
 
-readAuxLinks :: Path -> IO AuxLinks
+readAuxLinks :: LinkKey -> IO AuxLinks
 readAuxLinks key = AuxLinks <$> getBackLinkCheck key <*> getSimilarLinkCheck key <*> getLinkBibLinkCheck key
 
 -- Inspect the generated header only. An abstract can itself contain a
 -- transcluded annotation or an example of an auxiliary link.
-controlsChanged :: Path -> FilePath -> IO Bool
+controlsChanged :: LinkKey -> FilePath -> IO Bool
 controlsChanged key file
   | fragmentMayBeTruncated (fragmentFor Annotation key) = pure False
   | otherwise = do
@@ -580,8 +583,8 @@ staleAnnotationControls :: Metadata -> IO [Path]
 staleAnnotationControls md = do
   CM.cd
   let check (u,_) = do
-        let key = linkCanonicalize u
-            file = fst (getAnnotationLink key)
+        let key  = toKey u
+            file = fragmentFile (fragmentFor Annotation key)
         exists <- doesFileExist file
         changed <- if exists then controlsChanged key file else pure False
         pure [u | changed]
@@ -612,13 +615,13 @@ data AnnotationPlan = KeepAnnotation | Ambiguous | RetireAnnotation FilePath | W
 
 planAnnotation :: SizeDB -> AnnotationPass -> Path -> MetadataItem -> IO AnnotationPlan
 planAnnotation sizes pass u i = do
-  let key = linkCanonicalize u
-      path = fst (getAnnotationLink key)
+  let key  = toKey u
+      path = fragmentFile (fragmentFor Annotation key)
       excluded = ("/index#" `T.isInfixOf` u && "/index#abstract" /= u &&
                   ("#section" `T.isInfixOf` u || "-section" `T.isSuffixOf` u)) ||
                  anyInfixT u ["/index#see-also", "/index#links", "/index#miscellaneous"]
       emptyItem = case i of
-        ("","","",_,[],[],"") -> not (M.member (toKey key) sizes)
+        ("","","",_,[],[],"") -> not (M.member key sizes)
         _ -> False
       -- A truncated basename could also belong to a former owner.
       stale | pass == MissingOnly = KeepAnnotation
@@ -633,14 +636,15 @@ planAnnotation sizes pass u i = do
   else do
     blN <- getBackLinkCount key
     slN <- getSimilarLinkCount key
-    pure $ if annotationWorthWriting i (not (null (filesizeSpan sizes key))) blN slN
+    pure $ if annotationWorthWriting i (not (null (filesizeSpan sizes u))) blN slN
            then WriteAnnotation u i else stale
 
 writeAnnotationFragment :: ArchiveMetadata -> Metadata -> SizeDB -> Path -> MetadataItem -> IO ()
 writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
-  let u' = linkCanonicalize u
-      (filepath',_) = getAnnotationLink u'
-  aux <- readAuxLinks u'
+  let key = toKey u
+      u' = keyText key
+      filepath' = fragmentFile (fragmentFor Annotation key)
+  aux <- readAuxLinks key
   let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
   let authorHtml   = typesetHtmlField b
   -- obviously no point in trying to reformatting date/DOI, so skip those
@@ -701,9 +705,9 @@ annotateLink md x@(AnnotationLink targetT tooltip)
                 unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> fileT target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")")
                 pure (not exist)
 
-     -- (An Arxiv PDF or a mirror can have a record of its own, before that of the page which `linkCanonicalize` prefers.)
+     -- (An Arxiv PDF or a mirror can have a record of its own, before that of the page which `preferredSource` chooses.)
      let known = toKey target''
-         key = keyText (toKey (linkCanonicalize target''))
+         key = keyText (toKey (preferredSource target''))
      case M.lookup known md of
        Just i -> pure (Available (keyText known) i)
        Nothing | Just i <- M.lookup (toKey key) md -> pure (Available key i)
@@ -783,7 +787,7 @@ hasAnnotationOrIDInlineWithOrigin md inline = case inline of
 
     processLink :: Metadata -> T.Text -> Inline -> (Inline, Bool)
     processLink metadatadb url x =
-        let canonicalUrl = linkCanonicalize url
+        let canonicalUrl = keyText (toKey url)
          -- NOTE: we do not implement any blacklists or exclusion here, but defer it to the Metadata database, which will or will not have a Nothing vs Just entry; so all that logic is handled by `linkDispatcherURL` creating them in the first place.
         in if "/blog/" `T.isPrefixOf` canonicalUrl then (x, False) else
              case M.lookup (toKey canonicalUrl) metadatadb of
@@ -882,7 +886,7 @@ addCanPrefetch x = return x
 --   -- WARNING: Twitter is currently handled in Config.LinkArchive, because whether a Twitter/Nitter URL is a valid 'annotation' depends on whether there is a Nitter snapshot hosted locally the JS can query. Many Nitter snapshots, sadly, fail, so it is *not* guaranteed that a Twitter URL will have a usable snapshot. TODO (<=2025-12-31): when Twitter is merged into the backend, parsing the Nitter mirrors to create proper annotations, rather than using JS to parse them at runtime, this should be removed.
 --   | length abstrct > CM.minimumAnnotationLength  = addClassPopupNot miscMetadata $ addClass "link-annotated" x' -- full annotation, no problem.
 --    -- may be a partial…?
---   | not $ unsafePerformIO $ doesFileExist $ fst $ getAnnotationLink $ T.unpack f = x'
+--   | not $ unsafePerformIO $ doesFileExist $ fragmentFile $ fragmentFor Annotation $ toKey f = x'
 --   -- | unsafePerformIO $ do
 --   --                         (filepath',_) <- getAnnotationLinkCheck $ T.unpack f
 --   --                         return $ filepath' == ""
@@ -911,7 +915,7 @@ addHasAnnotationLinkLike :: MetadataItem
 addHasAnnotationLinkLike (title,aut,dt,_,miscMetadata,_,abstrct) prefix mkInline (a,b,c) e (f,g) x
   | wasAnnotated x = x'
   | T.compareLength abstrct (naturalLimit CM.minimumAnnotationLength) == GT = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated") x'
-  | not $ unsafePerformIO $ doesFileExist $ fst $ getAnnotationLink f = x'
+  | not $ unsafePerformIO $ doesFileExist $ fragmentFile $ fragmentFor Annotation (toKey f) = x'
   | otherwise = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated-partial") x'
   where
     g'
@@ -977,7 +981,7 @@ authorLooksDated a = T.any isDigit a && a `notElem` CA.authorWhitelist && not (M
 -- The `filterMeta` blacklist runs when a PDF is scraped, so a name blacklisted later remains in the cache: for `auto.gtx`
 -- (`cached`), check that too. (Not in the curated databases, as its substrings can match within long lists of real authors.)
 authorLooksScraped :: Bool -> Path -> T.Text -> Bool
-authorLooksScraped cached p a = not (T.null a) && "/" `T.isPrefixOf` p && ".pdf" `T.isSuffixOf` T.takeWhile (/='#') p && a `notElem` CA.authorWhitelist &&
+authorLooksScraped cached p a = not (T.null a) && "/" `T.isPrefixOf` p && ".pdf" `T.isSuffixOf` dropSuffix p && a `notElem` CA.authorWhitelist &&
                                 (isPDFSoftwareAuthor a || (cached && T.null (filterMeta a)))
 
 addRecentlyChanged :: MetadataItem -> Inline -> Inline
@@ -1159,16 +1163,16 @@ findDuplicatesURLsByAffiliation :: Metadata -> [(Path, [Path])]
 findDuplicatesURLsByAffiliation md = let urls  = filter (T.any (=='.')) $ map keyText $ M.keys md
                                          -- only a URL with 2+ variants can be reported, so drop the singletons (nearly every URL) before
                                          -- checking the fragment & query of each URL against the affiliation set:
-                                         urlDB = M.filter (\v -> length v > 1) $ M.fromListWith (++) $ map (\u -> (T.takeWhile (/= '#') u, [u])) urls
+                                         urlDB = M.filter (\v -> length v > 1) $ M.fromListWith (++) $ map (\u -> (dropFragment u, [u])) urls
                                          affiliationURLs = M.filter (any hasAffiliation) urlDB
                                      in M.toList $ M.filter (\v -> length (filter (\v' -> not (anyInfixT v' C.duplicateAffiliationWhitelist)) v) > 1) affiliationURLs
   where
     -- an exact '#org' fragment or 'org=org' query parameter: a substring match would take '#architecture' for '#arc', or
     -- '/silk-road#archives-of-sr-pages' for an affiliation variant of '/silk-road'
     affiliations = Set.fromList CLID.affiliationAnchors
-    hasAffiliation u = let fragment = T.drop 1 $ T.dropWhile (/= '#') u
-                           parameters = T.splitOn "&" $ T.takeWhile (/= '#') $ T.drop 1 $ T.dropWhile (/= '?') u
-                       in fragment `Set.member` affiliations ||
+    hasAffiliation u = let URLParts _ query fragment = splitURL u
+                           parameters = T.splitOn "&" (T.drop 1 query)
+                       in T.drop 1 fragment `Set.member` affiliations ||
                           any (maybe False (`Set.member` affiliations) . T.stripPrefix "org=") parameters
 
 -- Files may be annotated only under an affiliation or page fragment.
@@ -1181,7 +1185,7 @@ data DirectoryMatch = ExactItem MetadataItem | UniqueFragment Path MetadataItem
 directoryMatch :: Metadata -> Path -> DirectoryMatch
 directoryMatch m u
   | Just mi <- M.lookup (toKey u) m, useful mi = ExactItem mi
-  | T.null u || T.elem '#' u = MissingItem
+  | T.null u || hasFragment u = MissingItem
   | otherwise = case candidates of
       [] -> MissingItem
       [(key,mi)] -> UniqueFragment key mi
