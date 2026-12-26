@@ -351,6 +351,10 @@ insertLinkIntoDB entry url = case entry of
 
 -- Discovery can race with another process or even a later page of this
 -- build. Only an explicit import may replace an existing entry.
+--
+-- Each new link rewrites the whole database (~1s). Batching the writes was considered & rejected (2026-12-26): normal use adds
+-- 5--10 links a day, so it would save seconds per build, which is not worth the complexity of a pending state to flush, merge
+-- with other processes' writes & lose in a crash. Only a rare bulk update (~1,000+ new links) would notice.
 recordAddition :: Addition -> LinkKey -> IO ArchiveMetadataItem
 recordAddition _ url | T.null (keyText url) = error "LinkArchive.insertLinkIntoDB: empty URL"
 recordAddition entry url = do
