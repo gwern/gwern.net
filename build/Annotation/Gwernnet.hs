@@ -197,7 +197,7 @@ scrapeWith fetch md p
                   _ | T.null gabstract && null keywordTags -> NoMetadata
                   _ -> Found (Scraped p (MetadataFields title' author' date dateModified doi keywordTags combinedAnnotation))
             where
-              f = unwrapFigures $ parseTags b
+              f = stripDateAnnotations $ unwrapFigures $ parseTags b
               parsed = do
                 essay <- parseEssayMetadata (takeWhile dropToBody f)
                 (title,abstract) <- scopedAbstract (scopeOf p') f
@@ -353,6 +353,24 @@ unwrapFigures (caption@(TagOpen "figcaption" _) : TagOpen "p" [] : ts)
 unwrapFigures (t : ts) = t : unwrapFigures ts
 unwrapFigures [] = []
 
+-- Undo `Metadata.Date.dateRangeDuration`. A page shows dates with durations & the years elapsed, as of that compile:
+-- `<span class="date-range">1976<sub><span title="1976 was 50 years ago.">50ya</span></sub></span>`, or
+-- `<span class="date-range" title="The date range 1788–1858 lasted 70 years, ending 168 years ago.">1788<span class="subsup"><sub>70</sub><sup>–</sup></span>1858<sub>…</sub></span>`.
+-- None of that may be stored in an annotation: it would be wrong by next year, and compiling the annotation adds it again,
+-- so that ranges were annotated twice ("2012–2013 13ya 13ya").
+stripDateAnnotations :: [Tag T.Text] -> [Tag T.Text]
+stripDateAnnotations = go []
+  where
+    -- the stack records, for each open span, whether it is a date-range (and so is dropped):
+    go stack (TagOpen "sub" _ : TagOpen "span" as : ts)
+      | maybe False (" ago." `T.isSuffixOf`) (lookup "title" as) = go stack $ drop 1 $ dropWhile (/= TagClose "sub") ts
+    go stack (TagOpen "span" [("class","subsup")] : TagOpen "sub" _ : TagText _ : TagClose "sub" : TagOpen "sup" _ : TagText "–" : TagClose "sup" : TagClose "span" : ts)
+      | or stack = TagText "–" : go stack ts
+    go stack (t@(TagOpen "span" as) : ts) = let date = lookup "class" as == Just "date-range" in [t | not date] ++ go (date:stack) ts
+    go (date:stack) (t@(TagClose "span") : ts) = [t | not date] ++ go stack ts
+    go stack (t : ts) = t : go stack ts
+    go _ [] = []
+
 -- The title (inline HTML) of the section with a given ID, from the page's tags starting at the element with that ID: the contents
 -- of the self-link which every heading has, `<section id="foo"><h1><a href="#foo">_Foo_ Bar</a></h1>`.
 --
@@ -367,19 +385,12 @@ sectionTitle anchor = go
           | h `elem` ["h1", "h2", "h3", "h4", "h5", "h6"] || (h == "p" && lookup "class" as == Just "heading") -- (there is no <h7>, so deeper headings are paragraphs)
           , (TagOpen _ attrs : link) <- dropWhile (not . isTagOpenName "a") $ takeWhile (/= TagClose h) rest
           , lookup "href" attrs == Just ("#" <> anchor)
-              = T.unwords $ T.words $ renderTags $ unspan [] $ dropDateSubscripts $ takeWhile (/= TagClose "a") link
+              = T.unwords $ T.words $ renderTags $ unspan [] $ takeWhile (/= TagClose "a") link
         go (_ : rest) = go rest
         go []         = ""
-        -- A page shows dates with the years elapsed, as of that compile: `1976<sub><span title="1976 was 50 years ago.">50ya</span></sub>`.
-        -- That must not be stored in a permanent title, where it would be wrong by next year.
-        dropDateSubscripts :: [Tag T.Text] -> [Tag T.Text]
-        dropDateSubscripts (TagOpen "sub" _ : TagOpen "span" attrs : ts)
-          | maybe False (" ago." `T.isSuffixOf`) (lookup "title" attrs) = dropDateSubscripts $ drop 1 $ dropWhile (/= TagClose "sub") ts
-        dropDateSubscripts (t : ts) = t : dropDateSubscripts ts
-        dropDateSubscripts [] = []
         -- the stack records, for each open span, whether it was kept:
         unspan :: [Bool] -> [Tag T.Text] -> [Tag T.Text]
-        unspan stack (t@(TagOpen "span" attrs) : ts) = let kept = maybe (not $ null attrs) (`notElem` ["smallcaps", "link-auto-first", "date-range"]) (lookup "class" attrs)
+        unspan stack (t@(TagOpen "span" attrs) : ts) = let kept = maybe (not $ null attrs) (`notElem` ["smallcaps", "link-auto-first"]) (lookup "class" attrs)
                                                        in [t | kept] ++ unspan (kept:stack) ts
         unspan (kept:stack) (t@(TagClose "span") : ts) = [t | kept] ++ unspan stack ts
         unspan stack (t : ts) = t : unspan stack ts

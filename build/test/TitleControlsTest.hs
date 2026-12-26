@@ -5,7 +5,7 @@ import Control.Monad (unless)
 import Data.IORef (newIORef, modifyIORef', readIORef)
 import qualified Data.Text as T (elem, isInfixOf, null, Text)
 import Text.HTML.TagSoup (parseTags, renderTags, Tag)
-import Annotation.Gwernnet (dropToID, sectionTitle, unwrapFigures)
+import Annotation.Gwernnet (dropToID, sectionTitle, stripDateAnnotations, unwrapFigures)
 import Metadata.Format (cleanTitleHTMLTest)
 import Metadata.Title (checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, invalidTitleControls, normalizeTitleTest, prepareTitle, transientDownloadFailure, wikipediaURLToTitle)
 
@@ -56,10 +56,13 @@ main = do
                        \<section id=\"next\"><h2><a href=\"#next\">Next <em>Section</em></a></h2></section>\n\
                        \<section id=\"study\"><h2><a href=\"#study\">Nichols <span class=\"date-range\">1976<sub><span title=\"1976 was 50 years ago.\">50ya</span></sub></span>: <em>A Study</em></a></h2></section>\n\
                        \<section id=\"deep\" class=\"level7\"><p class=\"heading\"><a href=\"#deep\">Deep</a></p></section>" :: [Tag T.Text]
-      titleOf anchor = sectionTitle anchor $ dropWhile (dropToID anchor) page
+      titleOf anchor = sectionTitle anchor $ dropWhile (dropToID anchor) $ stripDateAnnotations page
   check "a heading's markup is kept balanced" $ titleOf "srcset" == "<code>srcset</code> Mobile Optimization"
   check "a heading ending in markup" $ titleOf "next" == "Next <em>Section</em>"
   check "no elapsed-years subscript is stored" $ titleOf "study" == "Nichols 1976: <em>A Study</em>"
+  check "no duration or elapsed years is scraped from a date range, & other spans & subscripts are kept" $
+    renderTags (stripDateAnnotations $ parseTags "(<span class=\"date-range\" title=\"The date range 1788–1858 lasted 70 years, ending 168 years ago.\">1788<span class=\"subsup\"><sub>70</sub><sup>–</sup></span>1858<sub><span title=\"1858 was 168 years ago.\">168ya</span></sub></span>) <span class=\"smallcaps\">x</span><sub>2</sub> <span class=\"subsup\"><sub>a</sub><sup>b</sup></span>") ==
+    ("(1788–1858) <span class=\"smallcaps\">x</span><sub>2</sub> <span class=\"subsup\"><sub>a</sub><sup>b</sup></span>" :: T.Text)
   check "a level-7 heading, which is a paragraph" $ titleOf "deep" == "Deep"
   check "an anchor which is not a heading has no title, rather than the text of the next link" $ T.null $ titleOf "passage"
 
