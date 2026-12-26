@@ -9,15 +9,14 @@ boundary recurs. (`Utils` re-exports the general-purpose ones, so most modules g
 
 Only pure adapters belong here: a conversion inside real logic (eg. compiling a regex in `Utils.sed`) stays where it is,
 marked. -}
-module Boundary (getArgsT, fileT, doesFileExistT, doesDirectoryExistT, sitePathToFile
+module Boundary (getArgsT, fileT, doesFileExistT, doesDirectoryExistT
                 , tshow, tshowPretty, errorT, readMaybeT, readT, parseDayT, formatDayT, runShell, runShellEnv
                 , urlEncodeT, percentDecode, unEscapeT
                 , parseURIT, parseURIReferenceT, uriOriginT, uriPathT, uriQueryT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString, escapeNonASCII, escapedNonASCII) where
 
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import Data.FileStore.Utils (runShellCommand)
-import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (Text, any, isInfixOf, isPrefixOf, pack, stripPrefix, takeWhile, unpack)
+import qualified Data.Text as T (Text, any, pack, unpack)
 import GHC.Stack (HasCallStack)
 import Network.HTTP (urlDecode, urlEncode)
 import Data.Char (isAscii)
@@ -40,17 +39,6 @@ fileT = T.pack
 doesFileExistT, doesDirectoryExistT :: T.Text -> IO Bool
 doesFileExistT      = doesFileExist . T.unpack
 doesDirectoryExistT = doesDirectoryExist . T.unpack
-
--- | The file on disk (relative to the wiki root) of a site path: strip a leading '/' & any '?query' or '#fragment'.
--- Strip only the URL delimiters. A generated filename can itself contain percent escapes.
--- Its writer owns the filename/href conversion (see LinkBacklink.fragmentHref). This helper
--- neither decodes escapes nor resolves an essay route to its Markdown source.
--- > sitePathToFile "/doc/foo.pdf?v=2#page=2" → "doc/foo.pdf"; sitePathToFile "doc/foo.pdf" → "doc/foo.pdf"
-sitePathToFile :: HasCallStack => T.Text -> FilePath
-sitePathToFile p
-  | "//" `T.isPrefixOf` p || "://" `T.isInfixOf` file = errorT ("Boundary.sitePathToFile: not a site path: " <> p)
-  | otherwise = T.unpack file
-  where file = T.takeWhile (\c -> c /= '#' && c /= '?') (fromMaybe p (T.stripPrefix "/" p))
 
 -- * Messages
 

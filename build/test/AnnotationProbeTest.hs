@@ -17,7 +17,7 @@ import Query (AnnotationLink(..), extractAnnotationLinks)
 
 import qualified Annotation.Gwernnet as Essay
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
-import LinkMetadataTypes (Failure(..), MetadataFields(itemAbstract))
+import LinkMetadataTypes (Failure(..), MetadataFields(itemAbstract), metadataMap)
 import System.Exit (ExitCode(ExitSuccess))
 import Config.FileExtension (fileExtensions)
 import Metadata.Date (tweetDate)
@@ -228,12 +228,12 @@ main = do
         probe "/bad.mp4" "" >>= assert "malformed JSON" . (== RetryLater)
         TIO.readFile db >>= assert "failed probes wrote negative rows" . T.null
         let blank = ("","","","2026-01-01",[],[],"")
-        existing <- annotateLink (M.singleton "/manual.pdf" blank) (AnnotationLink "/manual.pdf" "")
+        existing <- annotateLink (metadataMap [("/manual.pdf", blank)]) (AnnotationLink "/manual.pdf" "")
         assert "curated blank record" (existing == Available "/manual.pdf" blank)
         -- A link to a file which does not exist must not get an entry, even if its tooltip could supply one.
         probe "/missing.pdf" "An informative tooltip" >>= assert "missing file" . (== RetryLater)
         TIO.readFile db >>= assert "missing file was recorded" . T.null
-        known <- annotateLink (M.singleton "/missing.pdf" blank) (AnnotationLink "/missing.pdf" "")
+        known <- annotateLink (metadataMap [("/missing.pdf", blank)]) (AnnotationLink "/missing.pdf" "")
         assert "missing file's existing record" (known == Available "/missing.pdf" blank)
         probe "#skip" "" >>= assert "skipped link" . (== Skipped)
         -- exiftool is still broken. The next process needs only ffprobe.

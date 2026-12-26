@@ -10,9 +10,8 @@ import Data.Char (toLower)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
 import qualified Data.Map.Strict as M (lookup, notMember)
 import Data.Maybe (isJust, isNothing, fromMaybe)
-import qualified Data.Text as T (append, drop, filter, isInfixOf, isPrefixOf, pack, unpack, length, strip, Text, words)
+import qualified Data.Text as T (append, filter, isInfixOf, isPrefixOf, pack, unpack, length, strip, Text, words)
 import Network.HTTP (urlEncode)
-import System.Directory (doesFileExist)
 import System.IO.Unsafe (unsafePerformIO)
 import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), Context(..))
 import qualified Hakyll (Metadata)
@@ -22,7 +21,8 @@ import Text.Pandoc.Walk (walk, walkM, query)
 
 -- local custom modules:
 import qualified Config.Misc as C (pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays)
-import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, thumbnailFilePath)
+import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath)
+import RepoFile (existingFile, siteImageFile)
 import Inflation (nominalToRealInflationAdjuster)
 import Interwiki (convertInterwikiLinks)
 import LinkArchive (ArchiveMetadata, localizeLink)
@@ -38,6 +38,7 @@ import PageHeader (checkFields)
 import PageMetadata (PageFlags(..), PageMode(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
 import Boundary (errorT, fileT)
 import Utils (tshow, plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
+import Metadata.LinkKey (toKey)
 
 
 woptions :: Text.Pandoc.WriterOptions
@@ -181,7 +182,7 @@ pageCreatedRecentlyClass = "page-created-recently"
 lookupTags :: Metadata -> Item a -> Compiler (Maybe [T.Text])
 lookupTags m item = do
   let path = "/" ++ replace ".md" "" (toFilePath $ itemIdentifier item)
-  case M.lookup (T.pack path) m of -- OK: a Hakyll identifier
+  case M.lookup (toKey (T.pack path)) m of -- OK: a Hakyll identifier
     Nothing                 -> return Nothing
     Just (_,_,_,_,_,tags,_) -> return $ Just tags
 
@@ -222,10 +223,10 @@ imageDimensionWidth d = field d $ \item ->
    let width = d == "thumbnail-width"
    case metadataMaybe of
      Nothing -> return (if width then "441" else "530")
-     Just ('/':path) -> do
-       dims <- unsafeCompiler $ imageMagickDimensionsInt (thumbnailFilePath path)
+     Just path | Just file <- siteImageFile (T.pack path) -> do -- OK: Hakyll metadata fields are `String`
+       dims <- unsafeCompiler $ imageMagickDimensionsInt file
        return $ show $ if width then pixelWidth dims else pixelHeight dims
-     Just path -> error ("hakyll.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show path)
+               | otherwise -> error ("hakyll.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show path)
 
 escapedTitleField :: String -> Context String
 escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" . replace ".md" "") . pathField
@@ -328,7 +329,7 @@ pandocTransformWith create md adb mode p =
            = if indexp then convertInterwikiLinks p else
                walk footnoteAnchorChecker $ convertInterwikiLinks p
      let links = extractAnnotationLinks pw
-     create $ if indexp then filter ((`M.notMember` md) . annotationTarget) links else links
+     create $ if indexp then filter ((`M.notMember` md) . toKey . annotationTarget) links else links
      pandocTransformTail md adb pw
 
 -- | The second half of `pandocTransform`, after the annotations have been created: annotate & localize links, clean up headers,
@@ -440,7 +441,7 @@ validatePageMetadata hakyllMeta filepath = do
     Just thumb -> do
       unless ("/" `T.isPrefixOf` thumb) $
         invalid $ "'thumbnail' must start with /, got: " <> thumb
-      existsp <- System.Directory.doesFileExist (thumbnailFilePath $ T.unpack $ T.drop 1 thumb) -- OK: a file
+      existsp <- isJust <$> existingFile (siteImageFile thumb)
       unless (existsp && isImagePath thumb) $
         invalid $ "'thumbnail' filename either not an image filename or doesn't exist, got: " <> thumb
 

@@ -1,7 +1,7 @@
 {-# LANGUAGE DeriveTraversable, OverloadedStrings #-}
 module LinkMetadataTypes where
 
-import qualified Data.Map.Strict as M (Map)
+import qualified Data.Map.Strict as M (Map, toList, fromList)
 import qualified Data.Text as T (elem, break, isPrefixOf, Text, null, stripPrefix, takeWhile)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
@@ -11,16 +11,20 @@ import qualified Metadata.Misc as Misc (Misc, fromPairs)
 import Percentile (Percentile)
 import Data.Maybe (fromMaybe, isJust)
 import Config.FileExtension (fileExtensions, htmlSubstituteExtensions)
+import LinkArchive.Ref (ArchiveRef)
+import Metadata.LinkKey (LinkKey, keyText, toKey)
 import Utils (isLocal, pathExtension)
+import Data.Bifunctor (first)
 
 type ArchiveMetadataItem = Either
   Integer -- Age: first seen date -- ModifiedJulianDay, eg. 2019-11-22 = 58810
-  (Maybe FilePath) -- Saved as doc/www/… plus the archive’s own optional fragment. Only the part before # names a file.
+  (Maybe ArchiveRef) -- Saved (or given up on)
+-- The rows as they are stored & read, before the references are checked.
 type ArchiveMetadataList= [(Path, -- URL: original raw URL of an external link
-                            ArchiveMetadataItem)] -- date/path
-type ArchiveMetadata = M.Map Path ArchiveMetadataItem
+                            Either Integer (Maybe T.Text))] -- date/path
+type ArchiveMetadata = M.Map LinkKey ArchiveMetadataItem
 
-type Metadata = M.Map Path MetadataItem
+type Metadata = M.Map LinkKey MetadataItem
 -- See GTX.hs for the on-disk schema and curation rules. Publication date means first public release, not latest revision.
 -- The fourth field is annotation addition time for ordinary links, but page modification time for scraped Gwern.net pages.
 type MetadataItem = (T.Text, T.Text, T.Text, T.Text, [(T.Text,T.Text)], [T.Text], T.Text) -- (Title, Author, Date-Published, Date-Added-Or-Modified, K-Vs, Tags, Abstract)
@@ -71,12 +75,21 @@ metadataRecency target item = do
   pure (if essay then EssayModified day else AnnotationAdded day)
 
 type MetadataList = [(Path, MetadataItem)]
--- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (strip the leading '/' & any '#fragment', then `T.unpack`, marked `-- OK: a file`; the `Utils.path*` functions take its components as `Text`).
+
+-- | The records in key order. Their URLs are only text again: to look one up needs `toKey`.
+metadataRows :: Metadata -> MetadataList
+metadataRows = map (first keyText) . M.toList
+
+-- | Of 2 rows for 1 page, however each spells its URL, the last wins.
+metadataMap :: MetadataList -> Metadata
+metadataMap = M.fromList . map (first toKey)
+
+-- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (`RepoFile` converts it; the `Utils.path*` functions take its components as `Text`).
 type Path = T.Text
 
 -- the size of each URL if known, in bytes and as a percentile; percentiles are normalized within 3 classes:
 -- essays (Markdown), local file sizes (PDFs, HTML files etc.), and local-archive snapshots of external URLs (taking into account the split-HTML archives as well).
-type SizeDB = M.Map Path (Natural, Percentile)
+type SizeDB = M.Map LinkKey (Natural, Percentile)
 
 data Failure = Temporary | Permanent deriving Show
 

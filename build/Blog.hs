@@ -26,7 +26,6 @@ import qualified Metadata.Misc as Misc
 import Control.Monad (when, unless)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
-import qualified Data.Map.Strict as M (toList, filterWithKey)
 import qualified Data.Text as T
 import Text.Pandoc (writerExtensions, writeMarkdown, def, nullMeta, runPure, Block(BulletList, Header, Para, Div), Inline(Link, Str, Strong, RawInline), Format(Format), Pandoc(Pandoc))
 import Text.HTML.TagSoup (Tag(TagOpen, TagClose, TagText), parseTags, innerText, renderTagsOptions, renderOptions, optMinimize)
@@ -38,7 +37,7 @@ import Metadata.Date (isYear)
 import Count (lengthRange, mkCount, naturalLimit, queryLimit)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
-import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, MetadataFields(..), checkedMetadataFields, Path)
+import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, MetadataFields(..), checkedMetadataFields, Path, metadataRows)
 import Typography (titlecase')
 import Unique (getDuplicates)
 import Utils (errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment, escapeBareAmpersands)
@@ -114,12 +113,12 @@ visibleText = innerText . parseTags
 
 filterForAuthoredAnnotations :: Metadata -> MetadataList
 filterForAuthoredAnnotations md =
-  M.toList $ M.filterWithKey (\url (_,aut,_,_,_,_,abst) ->
+  filter (\(url, (_,aut,_,_,_,_,abst)) ->
                                  (T.head url /= '/' || "/blog/" `T.isPrefixOf` url) &&
                                  not ("/index" `T.isSuffixOf` url) &&
                                   authorU `T.isPrefixOf` aut &&
-                                  T.compareLength abst (naturalLimit lengthMin) == GT)
-  md
+                                  T.compareLength abst (naturalLimit lengthMin) == GT) $
+  metadataRows md
 
 writeOutBlogEntry :: (T.Text, Path, MetadataItem) -> IO ()
 writeOutBlogEntry (path, p,mi) = do

@@ -382,12 +382,12 @@ import qualified Data.Binary as DB (Binary, encode)
 import BinaryCache (decodeExact, readUsing)
 import qualified Data.ByteString.Lazy as BL (ByteString, isPrefixOf, stripPrefix, hPut)
 import Data.List (foldl', sort, sortBy, sortOn)
-import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, Map)
+import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, Map, filterWithKey, withoutKeys)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Data.Maybe (listToMaybe, catMaybes, fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Time.Clock (UTCTime)
 import Data.Ord (Down(..))
-import qualified Data.Set as S (empty, insert, fromList, member, notMember, Set, union)
+import qualified Data.Set as S (empty, insert, fromList, member, notMember, Set, union, map)
 import qualified Data.Vector as V (empty, fromList, imap, length, null, toList, (!), Vector)
 import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
@@ -411,7 +411,7 @@ import LinkBacklink (Backlinks, forwardCallerKeys, getSimilarLink)
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
-import LinkMetadataTypes (Metadata, MetadataItem, Path, Recency(..), metadataRecency)
+import LinkMetadataTypes (Metadata, MetadataItem, Path, Recency(..), metadataRecency, metadataRows)
 import qualified Metadata.Calendar as Calendar (renderDate, parseDate, startOfPeriod)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
@@ -422,6 +422,7 @@ import qualified Config.GenerateSimilar as C (minTagAuto, cacheDirectory, bestNE
 import qualified Config.Misc as CM (cd, todayDay)
 import Boundary (fileT, readT)
 import Annotation.Probe (ProbeResult(..), runProbe)
+import Metadata.LinkKey (LinkKey, toKey)
 
 --------------------------------------------------------------------------------
 -- Public embedding storage type
@@ -525,11 +526,12 @@ writeEmbeddings es = do
 -- This generally means that it is a 'stale' embedding, corresponding to an outdated
 -- URL, and so is a false positive or bloating the embeddings database.
 pruneEmbeddings :: Metadata -> Embeddings -> Embeddings
-pruneEmbeddings md edb = M.elems (M.restrictKeys (Checked.mergedByPath edb) (M.keysSet md))
+pruneEmbeddings md edb = M.elems (M.filterWithKey (\p _ -> toKey p `M.member` md) (Checked.mergedByPath edb))
 
 missingEmbeddings :: Metadata -> Embeddings -> [(Path, MetadataItem)]
 missingEmbeddings md edb =
-  M.toList $ M.difference (M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md) (Checked.usableByPath edb)
+  metadataRows $ M.withoutKeys (M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md) embedded
+  where embedded = S.map toKey $ M.keysSet $ Checked.usableByPath edb
 
 --------------------------------------------------------------------------------
 -- Embedding text generation and OpenAI API shell-out
@@ -592,11 +594,11 @@ selfReference (SectionTarget base fragment) u = u == base <> fragment
 
 -- Whole documents aggregate their target groups. A section receives only
 -- citations to that exact fragment, even when other sections share its base.
-subjectCallers :: Backlinks -> EmbeddingSubject -> [Path]
+subjectCallers :: Backlinks -> EmbeddingSubject -> [LinkKey]
 subjectCallers _ AnonymousDraft = []
-subjectCallers db (WholeDocument base) = concatMap snd (M.findWithDefault [] base db)
+subjectCallers db (WholeDocument base) = concatMap snd (M.findWithDefault [] (toKey base) db)
 subjectCallers db (SectionTarget base fragment) =
-  concat [cs | (target,cs) <- M.findWithDefault [] base db, target == base <> fragment]
+  concat [cs | (target,cs) <- M.findWithDefault [] (toKey base) db, target == toKey (base <> fragment)]
 
 formatDoc :: (Path, MetadataItem) -> T.Text
 formatDoc (path,mi) = formatSubject (embeddingSubject path) mi
@@ -1104,7 +1106,7 @@ writeOutMatchWithLinks = writeOutMatchWithLinksWith C.rankingLimits
 -- A custom minimum may exceed the default capacity.
 writeOutMatchWithLinksWith :: RankingLimits -> Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
 writeOutMatchWithLinksWith limits md linked (p, matches) = limits `seq`
-  case M.lookup p md of
+  case M.lookup (toKey p) md of
       Nothing                  -> return ()
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
@@ -1134,7 +1136,7 @@ similarFragmentWorthWriting :: Metadata -> (Path -> Bool) -> Path -> [Path] -> B
 similarFragmentWorthWriting = similarFragmentWorthWritingWith C.minimumSuggestions
 
 similarFragmentWorthWritingWith :: Count -> Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
-similarFragmentWorthWritingWith minimumSuggestions md linked p matches = case M.lookup p md of
+similarFragmentWorthWritingWith minimumSuggestions md linked p matches = case M.lookup (toKey p) md of
   Just (title, _, _, _, _, _, abst) | not (T.null title || T.null abst) ->
     fromIntegral (length (displayedMatches md linked p abst matches)) >= countValue minimumSuggestions
   _ -> False
@@ -1144,7 +1146,7 @@ generateMatches md bdb singleShot p = generateMatchesWithLinks md (linkedCandida
 
 -- Targets keep both the document aggregate and each exact group. Caller
 -- aliases have different semantics: only local essay anchors imply a page.
-newtype CitationIndex = CitationIndex (M.Map Path (S.Set Path))
+newtype CitationIndex = CitationIndex (M.Map LinkKey (S.Set LinkKey))
 
 citationIndex :: Backlinks -> CitationIndex
 citationIndex db = CitationIndex $ M.fromListWith S.union
@@ -1153,7 +1155,7 @@ citationIndex db = CitationIndex $ M.fromListWith S.union
                  , key <- base : [target | target /= base]]
 
 directlyLinked :: CitationIndex -> Path -> Path -> Bool
-directlyLinked (CitationIndex index) a b = cites a b || cites b a
+directlyLinked (CitationIndex index) a = let from = toKey a in \b -> let to = toKey b in cites from to || cites to from
   where cites source target = maybe False (S.member source) (M.lookup target index)
 
 linkedCandidate :: Backlinks -> Path -> Path -> Bool
@@ -1165,7 +1167,7 @@ generateMatchesWithLinks md linked singleShot p abst matches =
   let matchesPruned = prunedMatches linked p abst matches
 
       similarItems = filter (not . null) $ map (generateItem md) matchesPruned
-      googleScholar = case M.lookup p md of
+      googleScholar = case M.lookup (toKey p) md of
         Nothing -> []
         Just ("", _, _, _, _, _, _) -> []
         Just (_, _, _, _, _, _, "") -> []
@@ -1218,7 +1220,7 @@ generateMatchesWithLinks md linked singleShot p abst matches =
   in similarLinksHtmlFragment
 
 generateItem :: Metadata -> Path -> [Block]
-generateItem md p2 = case M.lookup p2 md of
+generateItem md p2 = case M.lookup (toKey p2) md of
   Nothing -> []
   Just ("", _, _, _, _, _, _) -> []
   Just (_, _, _, _, _, _, "") -> []
@@ -1433,12 +1435,12 @@ sortNewestPrepared index md sortDB items = concat <$> mapM sortModel (M.elems gr
     [(model,[p]) | (p,_) <- items, Just (row,_) <- [M.lookup p index],
                   let (_,_,_,model,_) = Checked.embedding row]
   sortModel paths = do
-    let entries = M.restrictKeys md (S.fromList paths)
-        dated = LinkMetadata.sortItemPathDate [(p,(item,())) | (p,item) <- M.toList entries]
+    let entries = metadataRows $ M.restrictKeys md (S.fromList (map toKey paths))
+        dated = LinkMetadata.sortItemPathDate [(p,(item,())) | (p,item) <- entries]
     case dated of
       [] -> pure []
       (newest,_):_ -> do
-        ordered <- sortPrepared index sortDB newest (M.keys entries)
+        ordered <- sortPrepared index sortDB newest (map fst entries)
         let local = [Checked.embedding row | p <- ordered, Just (row,_) <- [M.lookup p index]]
         pure [[(p,item) | p <- group, Just item <- [lookup p items]] | group <- clusterIntoSublist local ordered]
 

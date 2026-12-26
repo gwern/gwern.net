@@ -3,7 +3,7 @@
 
 Their values are unique to each click or visitor, so `sync.sh`'s literal cruft rules ('?usp=sharing') cannot match them, & each
 variant would be another key for the same page. Like `WikipediaURL`, this is applied (as `canonicalURL`) wherever a key gets its
-spelling: compiled links (`Interwiki`), the GTX writers (`GTX`) & the exact editor (`Metadata.Edit`); `checkMetadata` reports
+spelling: `Metadata.LinkKey`, by which the databases are looked up, compiled links (`Interwiki`), the GTX writers (`GTX`) & the exact editor (`Metadata.Edit`); `checkMetadata` reports
 leftovers in the hand-edited databases, & </static/build/strip-tracking.hs> cleans the sources.
 
 Only parameters which never select content are listed: 's', 't', 'source', 'ref' etc. are real arguments on many sites, so they

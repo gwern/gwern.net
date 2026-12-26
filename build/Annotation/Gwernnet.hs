@@ -7,7 +7,7 @@ import Data.Char (isSpace, toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length, splitAt)
 -- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (all, unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, toLower, unpack, unwords, words, Text)
+import qualified Data.Text as T (all, unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, takeWhile, toLower, unwords, words, Text)
 import System.Exit (ExitCode(ExitFailure))
 -- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
 import Text.Regex.TDFA ((=~))
@@ -15,12 +15,13 @@ import Text.Regex.TDFA ((=~))
 import Annotation.Probe (ProbeResult(..), ProbeError(..), runProbe, fromScraper)
 import Annotation.PDF (pdf)
 import Config.FileExtension (fileExtensions)
-import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, imageInversionClasses, thumbnailFilePath)
+import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, imageInversionClasses)
 import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path, MetadataFields(..), metadataItem)
 import Metadata.Format (checkURL, cleanTitleHTML, sectionAnonymousRegex, footnoteRegex)
 import Metadata.Author (cleanAuthors)
 import Metadata.Calendar (PartialDate, parseDate, renderDate)
 import Metadata.HTMLStructure (balancedHTMLFragment)
+import RepoFile (siteImageFile)
 import Utils (pathDirectory, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
 import Tags (listTagDirectoriesAll, abbreviateTag)
 -- import Query (truncateTOCHTML)
@@ -167,7 +168,7 @@ scrapeWith fetch md p
                 when (not (T.null thumbnail') && T.null thumbnailText) $
                   print ("Minor Warning: no thumbnail-text alt text defined for URL " <> p)
 
-                dimensions <- if T.null thumbnail' then return Nothing else Just <$> imageMagickDimensionsInt (thumbnailFilePath (T.unpack thumbnail')) -- OK: a file
+                dimensions <- if T.null thumbnail' then return Nothing else traverse imageMagickDimensionsInt (siteImageFile (T.cons '/' thumbnail'))
                 -- Do not turn an unreviewed color heuristic into a manual
                 -- invert-not override: leave unknown thumbnails unclassified.
                 let thumbnailClasses = imageInversionClasses md (T.cons '/' thumbnail') thumbnailCSS

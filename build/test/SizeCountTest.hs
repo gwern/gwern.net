@@ -6,7 +6,8 @@ module SizeCountTest (main) where
 
 import Control.Monad (forM_, unless)
 import qualified Data.Map.Strict as M
-import Data.Maybe (isNothing)
+import Data.Bifunctor (bimap, first)
+import Data.Maybe (isJust, isNothing)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO (writeFile)
 import Numeric.Natural (Natural)
@@ -20,14 +21,17 @@ import Text.Pandoc.Shared (stringify)
 
 import Config.LinkMetadata (maxPrefetchBytes)
 import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
-import Boundary (sitePathToFile, unEscapeT)
+import Boundary (unEscapeT)
+import LinkArchive.Ref (archiveFile, knownArchiveRef)
+import Metadata.LinkKey (keyText, toKey)
+import RepoFile (repoFilePath, sitePathToFile)
 import Config.FileExtension (fileExtensions)
 import Control.Exception (ErrorCall, evaluate, try)
 import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, getBackLinkCheck, countSimilarLinks, getBackLink, getBackLinkCount, getSimilarLink, getSimilarLinkCount)
 import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, localSizeFile, titleHasTeX)
 import Percentile (mkPercentile, percentileValue)
 import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers, isHostOrArchive, isLocal)
-import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, isPagePath)
+import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, isPagePath, metadataMap)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)
@@ -55,9 +59,9 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   bytes "doc/www/example.org/split.html" 3
   bytes "doc/www/example.org/split/css/a.css" 2
   bytes "doc/www/example.org/split/img/deep/b.png" 3
-  let archived path = Right (Just path)
+  let archived = Right . Just . knownArchiveRef
       am :: ArchiveMetadata
-      am = M.fromList [ ("http://example.org/book.pdf",          archived "doc/www/example.org/book.pdf")
+      am = M.fromList $ map (first toKey) [ ("http://example.org/book.pdf",          archived "doc/www/example.org/book.pdf")
                       , ("http://example.org/book.pdf#page=133", archived "doc/www/example.org/book.pdf#page=133")
                       , ("http://example.org/book.pdf#page=7",   archived "doc/www/example.org/book.pdf#page=7")
                       , ("http://example.org/split",             archived "doc/www/example.org/split.html")
@@ -66,33 +70,35 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
                       , ("http://example.org/failed",            Right Nothing)
                       , ("http://example.org/gone#x",            archived "doc/www/example.org/gone.html#x")
                       , ("http://example.org/pending",           Left 61000) ]
-  equal "missing primary" Nothing =<< getTotalSizeArchive "doc/www/example.org/gone.html"
-  equal "empty primary" (Just 0) =<< getTotalSizeArchive "doc/www/example.org/empty.pdf"
-  sizes <- mapM (\u -> (,) u <$> getTotalSizeArchiveURL am u) (M.keys am)
+  equal "missing primary" Nothing =<< getTotalSizeArchive (archiveFile (knownArchiveRef "doc/www/example.org/gone.html"))
+  equal "empty primary" (Just 0) =<< getTotalSizeArchive (archiveFile (knownArchiveRef "doc/www/example.org/empty.pdf#page=2"))
+  sizes <- mapM (\u -> (,) (keyText u) <$> getTotalSizeArchiveURL am u) (M.keys am)
   equal "archive sizes by URL"
         [ ("http://example.org/book.pdf", Measured 5000), ("http://example.org/book.pdf#page=133", Measured 5000), ("http://example.org/book.pdf#page=7", Measured 5000)
         , ("http://example.org/empty", Measured 0), ("http://example.org/failed", Unarchived)
         , ("http://example.org/gone#x", MissingArchive), ("http://example.org/pending", Unarchived)
         , ("http://example.org/split", Measured 8), ("http://example.org/split#section", Measured 8) ] sizes
   db <- calculateArchiveSizePercentiles am
+  let sizeOf u = M.lookup (toKey u) db
   equal "each anchored URL keeps its own entry; missing & unarchived URLs have none"
-        ["http://example.org/book.pdf", "http://example.org/book.pdf#page=133", "http://example.org/book.pdf#page=7", "http://example.org/split", "http://example.org/split#section"] (M.keys db)
-  equal "anchors share the base file's size & percentile" (M.lookup "http://example.org/book.pdf" db) (M.lookup "http://example.org/book.pdf#page=133" db)
-  equal "nested resources are counted through an anchor" (M.lookup "http://example.org/split" db) (M.lookup "http://example.org/split#section" db)
-  check "percentiles are ordered by size" (fmap snd (M.lookup "http://example.org/split" db) < fmap snd (M.lookup "http://example.org/book.pdf" db))
+        ["http://example.org/book.pdf", "http://example.org/book.pdf#page=133", "http://example.org/book.pdf#page=7", "http://example.org/split", "http://example.org/split#section"] (map keyText (M.keys db))
+  equal "anchors share the base file's size & percentile" (sizeOf "http://example.org/book.pdf") (sizeOf "http://example.org/book.pdf#page=133")
+  equal "nested resources are counted through an anchor" (sizeOf "http://example.org/split") (sizeOf "http://example.org/split#section")
+  check "percentiles are ordered by size" (fmap snd (sizeOf "http://example.org/split") < fmap snd (sizeOf "http://example.org/book.pdf"))
 
-  equal "each anchor contributes to the histogram" (Just (8,25)) (fmap percentileValue <$> M.lookup "http://example.org/split" db)
+  equal "each anchor contributes to the histogram" (Just (8,25)) (fmap percentileValue <$> sizeOf "http://example.org/split")
 
   -- 2. local essays & files
-  equal "essay" (Left "gpt-3.md") (localSizeFile "/gpt-3")
-  equal "essay, anchor" (Left "gpt-3.md") (localSizeFile "/gpt-3#prompts")
-  equal "essay, dotted anchor" (Left "gpt-3.md") (localSizeFile "/gpt-3#section-1.2")
-  equal "essay under a dotted directory" (Left "doc/personal/2011-gwern-yourmorals.org/index.md") (localSizeFile "/doc/personal/2011-gwern-yourmorals.org/index")
-  equal "file" (Right "doc/ai/2020-foo.pdf") (localSizeFile "/doc/ai/2020-foo.pdf")
-  equal "file, page anchor" (Right "doc/ai/2020-foo.pdf") (localSizeFile "/doc/ai/2020-foo.pdf#page=3")
-  equal "file under a dotted directory, dotted anchor" (Right "doc/a.b/c.pdf") (localSizeFile "/doc/a.b/c.pdf#x.y")
-  equal "essay, query" (Left "gpt-3.md") (localSizeFile "/gpt-3?x=1.5#a.b")
-  equal "file, query" (Right "doc/a.pdf") (localSizeFile "/doc/a.pdf?v=1#page=2")
+  let sizeFile = maybe (error "names no file") (bimap repoFilePath repoFilePath) . localSizeFile
+  equal "essay" (Left "gpt-3.md") (sizeFile "/gpt-3")
+  equal "essay, anchor" (Left "gpt-3.md") (sizeFile "/gpt-3#prompts")
+  equal "essay, dotted anchor" (Left "gpt-3.md") (sizeFile "/gpt-3#section-1.2")
+  equal "essay under a dotted directory" (Left "doc/personal/2011-gwern-yourmorals.org/index.md") (sizeFile "/doc/personal/2011-gwern-yourmorals.org/index")
+  equal "file" (Right "doc/ai/2020-foo.pdf") (sizeFile "/doc/ai/2020-foo.pdf")
+  equal "file, page anchor" (Right "doc/ai/2020-foo.pdf") (sizeFile "/doc/ai/2020-foo.pdf#page=3")
+  equal "file under a dotted directory, dotted anchor" (Right "doc/a.b/c.pdf") (sizeFile "/doc/a.b/c.pdf#x.y")
+  equal "essay, query" (Left "gpt-3.md") (sizeFile "/gpt-3?x=1.5#a.b")
+  equal "file, query" (Right "doc/a.pdf") (sizeFile "/doc/a.pdf?v=1#page=2")
   -- #26: an anchor or query is not part of the file name, so a dot in one is not an extension
   forM_ ["/gpt-3", "/gpt-3#prompts", "/gpt-3#section-1.5", "/gpt-3?x=1.5", "https://gwern.net/gpt-3#a.b", "/doc/ai/index"] $ \u ->
     check ("page: " <> T.unpack u) (isPagePath u)
@@ -103,9 +109,10 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
                                                  && not (isHostOrArchive "example.com" "/doc/www/example.community/abc.html"))
   forM_ (fileExtensions :: [T.Text]) $ \e -> check ("whitelisted extension is a file: " <> T.unpack e) (not (isPagePath ("/doc/test" <> e <> "#a.b")))
   check "an unknown extension under /static/ is not judged" (not (isPagePath "/static/build/foo.unknown"))
+  equal "the root names no file" Nothing (localSizeFile "/")
   forM_ [("isPagePath, unknown extension", evaluate (isPagePath "/doc/ai/2020-foo.pfd")), ("isPagePath, dotted essay name", evaluate (isPagePath "/gpt-3.5")),
          ("isPagePath", evaluate (isPagePath "//example.org/post")), ("isLocal", evaluate (isLocal "//example.org/post"))
-        , ("sitePathToFile", evaluate (null (sitePathToFile "//example.org/a.png"))), ("sitePathToFile, URL", evaluate (null (sitePathToFile "https://example.org/a.png")))] $ \(name, action) -> do
+        , ("sitePathToFile", evaluate (isJust (sitePathToFile "//example.org/a.png"))), ("sitePathToFile, URL", evaluate (isJust (sitePathToFile "https://example.org/a.png")))] $ \(name, action) -> do
     result <- try action
     check ("network-path reference or URL is fatal: " <> name) (either (\e -> seq (e :: ErrorCall) True) (const False) result)
   bytes "gpt-3.md" 700
@@ -116,24 +123,24 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   let urls = [ "/gpt-3", "/gpt-3#section-1.2", "/doc/personal/2011-gwern-yourmorals.org/index", "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index"
              , "/doc/ai/2020-foo.pdf", "/doc/ai/2020-foo.pdf#page=3", "/doc/ai/empty.txt", "/doc/ai/missing.pdf", "/missing-essay", "https://example.com/a.pdf" ]
       md :: Metadata
-      md = M.fromList (map (\u -> (u, item)) urls)
+      md = metadataMap (map (\u -> (u, item)) urls)
   local <- annotationSizeDB md M.empty
   equal "local sizes (zero-byte & missing files keep their zero entries; external URLs have none)"
         [ ("/doc/ai/2020-foo.pdf", 900), ("/doc/ai/2020-foo.pdf#page=3", 900), ("/doc/ai/empty.txt", 0), ("/doc/ai/missing.pdf", 0)
         , ("/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index", 30846), ("/doc/personal/2011-gwern-yourmorals.org/index", 10598)
         , ("/gpt-3", 700), ("/gpt-3#section-1.2", 700), ("/missing-essay", 0) ]
-        (M.toList (M.map fst local))
+        (map (bimap keyText fst) (M.toList local))
   -- essays & files are 2 separate populations for the percentiles: the biggest of each is at the top of its own
   equal "biggest essay & biggest file are both top of their own histogram"
-        (fmap snd (M.lookup "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index" local)) (fmap snd (M.lookup "/doc/ai/2020-foo.pdf" local))
+        (fmap snd (M.lookup (toKey "/doc/fiction/hardtruthsfromsoftcats.tumblr.com/index") local)) (fmap snd (M.lookup (toKey "/doc/ai/2020-foo.pdf") local))
 
   bytes "empty.pdf" 0
   bytes "one.pdf" 1
   bytes "short.md" 3
   let documents = ["/missing.pdf", "/empty.pdf", "/one.pdf", "/missing", "/short", "/short#x.y"]
-  small <- annotationSizeDB (M.fromList [(u,item) | u <- documents]) M.empty
+  small <- annotationSizeDB (metadataMap [(u,item) | u <- documents]) M.empty
   equal "independent local histograms include ties at zero"
-        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (fmap percentileValue . (small M.!)) documents)
+        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (fmap percentileValue . (small M.!) . toKey) documents)
 
   -- A missing PDF still gets an annotation. Both prefetch and its caption inspect the file.
   let pdf u classes = Link ("id", classes, []) [Str "Paper"] (u, "Title")
@@ -174,7 +181,7 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
         [100,0,67,67] (calculatePercentilesFromWholeNumbers [4,0,1,2,-1,2])
   equal "unbounded sizes" [(b,0),(b+1,50),(huge,100)] (ranks [huge,b+1,b])
   Just top <- return $ mkPercentile 100
-  let sdb = M.insert "/huge" (huge,top) small
+  let sdb = M.insert (toKey "/huge") (huge,top) small
       spanFor = filesizeSpan sdb
       eligible u = annotationWorthWriting item (not $ null $ spanFor u) 0 0
   equal "absent size" [] (spanFor "/unknown")

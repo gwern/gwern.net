@@ -18,6 +18,8 @@ import Text.Show.Pretty (ppShow)
 import GenerateSimilar (listNameText)
 import LinkArchive (archiveMetadataText, parseArchiveMetadataText)
 import LinkBacklink (backlinksText, mergeBacklinkRows, parseBacklinksText)
+import LinkArchive.Ref (knownArchiveRef)
+import Metadata.LinkKey (toKey)
 import LinkMetadataTypes (ArchiveMetadataList)
 import ShowParser (parseAll, list, pair, string)
 
@@ -48,10 +50,11 @@ main = do
   -- the writers must produce exactly what `ppShow` did (wide & narrow rows, escapes, every constructor, a negative day):
   let wide = T.replicate 30 "wide/"
       bl = M.fromList [("/a", [("/a#b", ["/d", "/c", "é", "Z"]), ("/a", [])]), (wide, [(wide, [wide, "x \"q\" \\ \n"])]), ("", [])]
-      ar = M.fromList [("https://a.example/", Left 61381), ("b", Left (-5)), ("c", Right Nothing), ("d", Right (Just "doc/www/a/b.html")), (wide, Right (Just (T.unpack wide ++ "\"")))]
+      ar = M.fromList [("https://a.example/", Left 61381), ("b", Left (-5)), ("c", Right Nothing), ("d", Right (Just "doc/www/a/b.html")), (wide, Right (Just ("doc/www/" <> wide <> "\"#page=1")))] :: M.Map T.Text (Either Integer (Maybe T.Text))
+      typed = M.mapKeys toKey . fmap (fmap (fmap knownArchiveRef))
       ln = M.fromList [(["/z", "/a"], "nick"), ([wide, wide], "x \"q\""), ([], "")] :: M.Map [T.Text] T.Text
   check "backlinks writer == ppShow" (backlinksText bl == T.pack (ppShow [(T.unpack b, [(T.unpack t, sort (map T.unpack cs)) | (t, cs) <- gs]) | (b, gs) <- M.toAscList bl]))
-  check "archive writer == ppShow"   (archiveMetadataText ar == T.pack (ppShow (M.toAscList ar)))
+  check "archive writer == ppShow"   (archiveMetadataText (typed ar) == T.pack (ppShow (M.toAscList ar)))
   check "list-name writer == ppShow" (listNameText ln == T.pack (ppShow [(sort fs, n) | (fs, n) <- M.toList ln, n /= ""]))
   check "backlinks writer round-trips" (parseBacklinksText (backlinksText bl) == Just [(b, [(t, sort cs) | (t, cs) <- gs]) | (b, gs) <- M.toAscList bl])
 
@@ -67,6 +70,6 @@ main = do
     -- (against the rows the old `writeBacklinksDB` built from the database; the file itself may predate the merge of repeated targets)
     let oldRows db = [(T.unpack base, [(T.unpack t, sort (map T.unpack cs)) | (t, cs) <- gs]) | (base, gs) <- M.toAscList db]
     check "live backlinks.hs: writer == ppShow" (fmap (backlinksText . mergeBacklinkRows) (parseBacklinksText b) == fmap (T.pack . ppShow . oldRows . mergeBacklinkRows) (parseBacklinksText b))
-    check "live archive.hs: writer == ppShow"   (fmap (archiveMetadataText . M.fromList) (parseArchiveMetadataText a) == fmap (T.pack . ppShow . M.toAscList . M.fromList) (parseArchiveMetadataText a))
+    check "live archive.hs: writer == ppShow"   (fmap (archiveMetadataText . typed . M.fromList) (parseArchiveMetadataText a) == fmap (T.pack . ppShow . M.toAscList . M.fromList) (parseArchiveMetadataText a))
     check "live listname.hs: writer == ppShow"  (fmap (listNameText . M.fromList) names == fmap (\ns -> T.pack (ppShow [(sort fs, n) | (fs, n) <- M.toList (M.fromList ns), n /= ""])) names)
     putStrLn ("live databases agree: " ++ show (fmap length (parseBacklinksText b), fmap length (parseArchiveMetadataText a), fmap length names))

@@ -59,6 +59,7 @@ import Utils (tshow, runShell, addClass, hasClass, host, intersectOrd, anySuffix
 import qualified Config.LinkLive as C
 import qualified Config.LinkLiveTestcases as CT (goodLinks, badLinks)
 import qualified Config.Misc as CM (userAgent)
+import Metadata.LinkKey (keyText)
 
 linkLiveP :: T.Text -> Bool
 linkLiveP u
@@ -113,7 +114,7 @@ liveCandidates backlinks = reverse $ sortOn priority
   where
     grouped = M.fromListWith combine
       [(domain, (fromIntegral (length groups), url' :| []))
-      | (url', groups) <- M.toDescList backlinks
+      | (key, groups) <- M.toDescList backlinks, let url' = keyText key
       , "." `T.isInfixOf` url', not (isDownload url')
       , not (any (`T.isInfixOf` url') ["pdf","PDF",".ps"])
       , let domain = host url'

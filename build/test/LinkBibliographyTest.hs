@@ -19,12 +19,15 @@ import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 
 import LinkBacklink (getLinkBibLink)
 import qualified LinkBibliography as Bib
+import RepoFile (repoFilePath)
+import LinkMetadataTypes (metadataMap)
+import Metadata.LinkKey (toKey)
 
 main :: IO ()
 main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir $ do
   let page = "/x/foo"
       item abstract = (T.empty, T.empty, T.empty, T.empty, [], [], T.pack abstract)
-      single key abstract = M.singleton (T.pack key) (item abstract)
+      single key abstract = M.singleton (toKey (T.pack key)) (item abstract)
       source = "x/foo.md"
       file = fst $ getLinkBibLink $ T.pack page
       run = Bib.writeBibliographies True M.empty
@@ -39,7 +42,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   forM_ other $ \u -> assert (not (parser u)) ("distinct: " ++ u)
   forM_ ["/file.pdf#one", "https://example.org/foo"] $ \u ->
     assert (not (Bib.isEssaySelfLink (Bib.essayReference (T.pack u)) (T.pack (takeWhile (/= '#') u ++ "#two")))) u
-  assert (Bib.essaySourcePath (T.pack "https://gwern.net/x/café#section") == "x/café.md") "Unicode source"
+  assert (repoFilePath (Bib.essaySourcePath (T.pack "https://gwern.net/x/café#section")) == "x/café.md") "Unicode source"
   createDirectoryIfMissing True (takeDirectory source)
   writeFile source $ unlines ["[a](/x/foobar) [b](foo/bar) [c](/x/file.pdf#part)",
                               "[s](./foo#notes) [s](https://gwern.net/x/foo#one)"]
@@ -48,7 +51,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   forM_ (take 3 other) $ \u -> assert (("href=\"" ++ u ++ "\"") `isInfixOf` html) ("missing link " ++ u)
   assert (not ("foo#notes" `isInfixOf` html || "foo#one" `isInfixOf` html)) "retained self"
   let stamp = "_cache" </> "link-bibliography" </> takeFileName file
-      withTitle t = M.insert (T.pack "/x/file.pdf#part") (T.pack t,T.empty,T.empty,T.empty,[],[],T.empty) md
+      withTitle t = M.insert (toKey (T.pack "/x/file.pdf#part")) (T.pack t,T.empty,T.empty,T.empty,[],[],T.empty) md
       warm db = Bib.writeBibliographies False M.empty db >> TIO.readFile file
       contains part = T.isInfixOf (T.pack part)
   original <- warm (withTitle "Original")
@@ -64,7 +67,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   BS.readFile stamp >>= \savedStamp -> assert (savedStamp == priorStamp) "failed render changed stamp"
   renamed <- warm (withTitle "Renamed")
   assert (contains "Original" original && contains "Renamed" renamed && original /= renamed) "cited title edit missed"
-  let changed = M.insert (T.pack "/x/foobar")
+  let changed = M.insert (toKey (T.pack "/x/foobar"))
                   (T.pack "Section",T.empty,T.empty,T.empty,[(T.pack "id",T.pack "new-id")],[],T.pack "<p>New abstract</p>") md
   annotated <- warm changed
   assert (contains "foo#new-id" annotated && contains "include-annotation" annotated) "new ID or abstract missed"
@@ -96,6 +99,10 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   checkFile pdfFile True
   run (single pdf "")
   checkFile pdfFile False
+  -- A link to the site by its full URL finds the annotation, which is stored under the local path.
+  run $ M.insert (toKey (T.pack "/cited.pdf")) (T.pack "Cited Title",T.empty,T.empty,T.empty,[],[],T.pack "<p>Summary.</p>") $
+    single pdf "<p><a href='https://gwern.net/cited.pdf'>a</a> <a href='/x/b'>b</a> <a href='/x/c'>c</a></p>"
+  TIO.readFile pdfFile >>= \output -> assert (contains "Cited Title" output && contains "include-annotation" output) "a link by full URL missed its annotation"
   let section key = page ++ "#" ++ key
       pathFor = fst . getLinkBibLink . T.pack . section
       sections keys = M.unions (md : [single (section key) "Summary" | key <- keys])
@@ -138,11 +145,11 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
       markerA = "/marker-a"
       markerB = "/marker-b"
       bibliography marker = item ("<p><a href='/x/b'>b</a> <a href='/x/c'>c</a> <a href='" ++ marker ++ "'>marker</a></p>")
-      both = M.fromList [(T.pack keyA, bibliography markerA), (T.pack keyB, bibliography markerB)]
+      both = metadataMap [(T.pack keyA, bibliography markerA), (T.pack keyB, bibliography markerB)]
   writeFile legacy "ambiguous historical fragment"
   assert (fileA == legacy && fileB == legacy) "Expected the unchanged shared filename protocol"
   warns "Ambiguous bibliography file" (run both)
-  warns "Ambiguous bibliography file" (run (M.insert (T.pack keyA) (item "") both))
+  warns "Ambiguous bibliography file" (run (M.insert (toKey (T.pack keyA)) (item "") both))
   saved <- readFile legacy
   assert (saved == "ambiguous historical fragment") "Modified an unowned, truncated output"
 

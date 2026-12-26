@@ -6,7 +6,6 @@
 -- so that `sync.sh` can filter them by line.
 module Command.SiteLint (main) where
 
-import qualified Data.Map.Strict as M (toList)
 import qualified Data.Text as T (Text, intercalate, justifyLeft, unpack)
 import qualified Data.Text.IO as TIO (hPutStrLn, putStrLn)
 import Numeric.Natural (Natural)
@@ -25,6 +24,7 @@ import MissingFiles (missingFiles)
 import Paragraph (warnParagraphizeGTX)
 import Utils (tshow)
 import XOfTheDay (aotd, qotd, sitePrioritize, sotd)
+import LinkMetadataTypes (metadataRows)
 
 -- name, description, action (`Nothing` if it was given the wrong arguments)
 type Command = (T.Text, T.Text, [T.Text] -> Maybe (IO ()))
@@ -55,7 +55,7 @@ counts = mapM_ (\(n,x) -> TIO.putStrLn (tshow n <> " " <> x))
 
 titles :: IO ()
 titles = do md <- readLinkMetadata
-            mapM_ (\(url,(title,authors,_,_,_,_,_)) -> TIO.putStrLn (url <> " : " <> title <> " : " <> authors)) $ M.toList md
+            mapM_ (\(url,(title,authors,_,_,_,_,_)) -> TIO.putStrLn (url <> " : " <> title <> " : " <> authors)) $ metadataRows md
 
 main :: IO ()
 main = do

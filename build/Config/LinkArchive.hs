@@ -2,6 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkArchive where
 
+import Data.Bifunctor (first)
 import Data.Char (isAlphaNum)
 import Control.Monad (guard)
 import Data.Maybe (fromMaybe)
@@ -15,6 +16,8 @@ import qualified Data.Text as T (all, concat, elem, head, isInfixOf, isPrefixOf,
 import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
 import qualified Data.Map.Strict as M (fromList)
 
+import LinkArchive.Ref (knownArchiveRef)
+import Metadata.LinkKey (toKey)
 import LinkMetadataTypes (ArchiveMetadata, htmlSubstitute)
 import LinkLive (linkLiveP, wikipediaLiveP)
 
@@ -134,11 +137,11 @@ localizeLinktestCases = [
     ]
 
 localizeLinkTestDB :: ArchiveMetadata
-localizeLinkTestDB = M.fromList $
+localizeLinkTestDB = M.fromList $ map (first toKey) $
   -- links should not have archives (must be specified to be permanent failures to avoid the link-archive test suite trying to archive them):
   map (\a -> (a,Right Nothing)) ["https://x.com/alexeyguzey/status/1068583101633359874", "https://darkrunescape.fandom.com/wiki/Doubling_money_scam", "https://archive.org/details/in.ernet.dli.2015.90433", "https://www.amazon.com/Exploring-World-Dreaming-Stephen-LaBerge/dp/034537410X/", "https://www.lesswrong.com/posts/WDcXoMdFxkSXPSrwR/n-back-news-jaeggi-2011-or-is-there-a-psychologist?commentId=kuKaKje3en6bnhgFD", "https://www.lesswrong.com/posts/mf5LS5pxAy6WxCFNW/what-would-you-do-if-blood-glucose-theory-of-willpower-was", "https://www.alignmentforum.org/posts/PTkd8nazvH9HQpwP8/building-brain-inspired-agi-is-infinitely-easier-than", "https://forum.effectivealtruism.org/posts/dCjz5mgQdiv57wWGz/ingredients-for-creating-disruptive-research-teams", "https://en.wikipedia.org/wiki/George_Washington"]
   -- links which should have archives:
-  ++ map (\(a,b) -> (a,Right (Just b))) [("https://arxiv.org/abs/1909.05858#salesforce", "doc/www/arxiv.org/0b9e7be08a4baf0b4fc120364ea36172ecb3c9f0.pdf#salesforce")
+  ++ map (\(a,b) -> (a,Right (Just (knownArchiveRef b)))) [("https://arxiv.org/abs/1909.05858#salesforce", "doc/www/arxiv.org/0b9e7be08a4baf0b4fc120364ea36172ecb3c9f0.pdf#salesforce")
                     , ("https://arxiv.org/abs/hep-ph/0204295", "doc/www/arxiv.org/4a7da1a80a185d239f989fa3c4773db572c441b0.pdf")
                     , ("https://scholar.sun.ac.za/server/api/core/bitstreams/6dfdb0ca-e7e5-403e-9a2b-4161e3d93385/content#pdf", "doc/www/scholar.sun.ac.za/597ea379e3550e15a6355df58db5b19464dddd42.pdf")
                     , ("https://news.ycombinator.com/item?id=17110385", "doc/www/news.ycombinator.com/de1d1ce15816a607ef9cfb9e04c34051ee08211f.html")

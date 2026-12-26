@@ -5,12 +5,13 @@ import System.Directory (createDirectoryIfMissing, doesFileExist, withCurrentDir
 import System.Environment (setEnv)
 import System.FilePath (takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
-import qualified Data.Map.Strict as M (empty, fromList)
+import qualified Data.Map.Strict as M (empty)
 import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
 import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(RawBlock), Format(Format), Pandoc(Pandoc))
 import LinkBacklink (getAnnotationLink, FragmentKind(..), fragmentFor, fragmentHref, fragmentFile)
 import LinkMetadata (writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
 import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
+import LinkMetadataTypes (metadataMap)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error ("AnnotationBlockTest: " ++ label)
@@ -100,7 +101,7 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
         trees u = [file u,"./_site/" ++ file u]
         unknown = T.pack "/unknown"
         protected = concatMap trees [long "1",unknown]
-        run targets = writeAnnotationFragments M.empty (M.fromList [(u,titleOnly) | u <- targets]) M.empty
+        run targets = writeAnnotationFragments M.empty (metadataMap [(u,titleOnly) | u <- targets]) M.empty
         keys = [key,long "1",long "2"]
     assert "fixture collides" (file (long "1") == file (long "2"))
     forM_ (trees key ++ protected) $ \f -> do
@@ -114,7 +115,7 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
     forM_ protected $ (assert "ambiguous and unknown preserved" . (== "stale")) <=< readFile
 
     let u = T.pack "/doc/control,test.pdf"
-        md = M.fromList [(u,(T.pack "Test",empty,empty,empty,[],[T.pack "cs"],empty))]
+        md = metadataMap [(u,(T.pack "Test",empty,empty,empty,[],[T.pack "cs"],empty))]
         check = writeWithControlChecks M.empty md M.empty
         audit expected = staleAnnotationControls md >>= assert "control audit" . (== expected)
         verify f expected = forM_ (trees u) $ \tree -> do

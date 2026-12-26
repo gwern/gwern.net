@@ -42,7 +42,7 @@ import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, st
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
 import Metadata.Corrupt (corruptCharacters, corruptCharactersTestCases)
 import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases)
-import LinkArchive (readArchiveMetadata, checkArchiveMetadata, testLinkRewrites, testLinkRewritesHTML)
+import LinkArchive (readArchiveMetadata, readArchiveRows, checkArchiveMetadata, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLiveHeadersTest, linkLivePrioritize)
 import Tags (testTags)
@@ -51,7 +51,7 @@ import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTe
                        abbreviationCandidates, authorAbbreviations, uniqueAbbreviations, authorsUnknown, authorNeedsLink, authorsLinkifyAndExtractURLs)
 import GenerateSimilar (generateSimilarTestSuite)
 import RedirectGuesser (redirectGuesserTest)
-import SourceScan (backendSources, stringConversions, stringConversionsTest, stringGrowth)
+import SourceScan (originGrowth, backendSources, stringConversions, stringConversionsTest, stringGrowth)
 import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
 
@@ -79,11 +79,13 @@ import qualified Config.Paragraph (whitelist)
 import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
 import qualified Config.Metadata.AuthorLink (authorLink, authorWpLinkDB, authorWpMismatches)
 import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions, titleSkipTestCases)
-import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting, isPagePath)
+import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting, isPagePath, readMetadataURLs)
 import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
 
 import Utext (rawMarkdown2Utext, rawMarkdown2UtextStyled)
 import Config.Utext (utextTestSuite, defaultStyle, Style(sLigature))
+import LinkMetadataTypes (metadataRows)
+import Metadata.LinkKey (keyText)
 
 -- test function to validate lists of regex patterns
 testRegexPatterns :: [String] -> IO ()
@@ -488,6 +490,11 @@ testRewriteLists titles = do
     printRed ("These files use `String` more than `SourceScan.stringCeilings` permits (#24): use `Text`; `(file, ceiling, uses)`: " <> tshow grown)
   unless (null stale) $
     printRed ("These files no longer use `String`: delete them from `SourceScan.stringCeilings`: " <> tshow stale)
+  let (originGrown, originStale) = originGrowth allSources
+  unless (null originGrown) $
+    printRed ("These files cut or compare this site's origin more than `SourceScan.originCeilings` permits (#26): use `Metadata.LinkKey.toKey` or `RepoFile`; `(file, ceiling, uses)`: " <> tshow originGrown)
+  unless (null originStale) $
+    printRed ("These files no longer mention this site's origin: delete them from `SourceScan.originCeilings`: " <> tshow originStale)
   printGreen ("String↔Text conversions: " <> tshow (sum [ n | (_, n, _) <- counts ]) <> " unmarked, " <> tshow (sum [ n | (_, _, n) <- counts ]) <> " justified (`-- OK: reason`).")
 
 --------------------------------------------------------------------------------------------------------
@@ -573,19 +580,21 @@ testAll = do Config.Misc.cd
                    -- change to ID generation (eg. 'Kühn' & 'Kuhn' both transliterating to 'kuhn-et-al-2014') fails here first
                    either (\problems -> printRed ("Link IDs: invalid or conflicting reference IDs; give each annotation a unique `id`: " <> tshow problems)) (const (return ())) (referenceIndex md)
                    -- every local key is an essay or a file of a whitelisted type: `isPagePath` aborts on any other extension
-                   let localKeys = filter ("/" `T.isPrefixOf`) (M.keys md)
+                   let localKeys = filter ("/" `T.isPrefixOf`) (map keyText (M.keys md))
                    when (not (null localKeys) && not (any isPagePath localKeys)) $ printRed "No local metadata key is an essay?"
                    -- every key, in all 4 databases, has the one spelling of its URL (#26): any other spelling is a second record for 1 page
-                   let uncanonical = [(k, canonicalURL k) | k <- M.keys md, canonicalURL k /= k]
+                   urls <- readMetadataURLs
+                   let uncanonical = [(k, canonicalURL k) | k <- urls, canonicalURL k /= k]
                    unless (null uncanonical) $ printRed ("Metadata keys not in their canonical spelling (" <> tshow (length uncanonical) <> "); `(key, canonical)`: " <> tshow (take 20 uncanonical))
-                   let invisible = [(k, invisibleCharacters k) | k <- M.keys md, not (null (invisibleCharacters k))]
+                   let invisible = [(k, invisibleCharacters k) | k <- urls, not (null (invisibleCharacters k))]
                    unless (null invisible) $ printRed ("Metadata keys with invisible characters; `(key, characters)`: " <> tshow invisible)
                    -- no field holds a control character, bidirectional control, byte-order mark or U+FFFD: damage from a scrape or bad decoding
-                   let corrupt = [(k, bad) | (k, (title, author, _, _, _, _, abstract)) <- M.toList md, let bad = concatMap corruptCharacters [k, title, author, abstract], not (null bad)]
+                   let corrupt = [(k, bad) | (k, (title, author, _, _, _, _, abstract)) <- metadataRows md, let bad = concatMap corruptCharacters [k, title, author, abstract], not (null bad)]
                    unless (null corrupt) $ printRed ("Metadata records with corrupt characters (" <> tshow (length corrupt) <> "); `(key, characters)`: " <> tshow (take 30 corrupt))
                    -- Inspect all stored keys before filtering. Compiled links have already lost tracking parameters.
                    rawArchives <- readArchiveMetadata
-                   let archiveUncanonical = [(k, clean) | k <- M.keys rawArchives, let clean = stripTracking (canonicalEscapes k), clean /= k]
+                   archiveKeys <- map fst <$> readArchiveRows
+                   let archiveUncanonical = [(k, clean) | k <- archiveKeys, let clean = canonicalURL k, clean /= k]
                    unless (null archiveUncanonical) $ printRed ("Archive keys with tracking parameters or noncanonical escapes (" <> tshow (length archiveUncanonical) <> "); `(key, canonical)`: " <> tshow (take 20 archiveUncanonical))
                    am <- checkArchiveMetadata rawArchives
                    concurrently_
@@ -594,7 +603,7 @@ testAll = do Config.Misc.cd
                          testRewriteLists (take 3000 $ filter (not . T.null) $ map (\(t,_,_,_,_,_,_) -> t) $ M.elems md)
                       )
                       (do
-                         let linkids = map url2ID $ M.keys md
+                         let linkids = map (url2ID . keyText) $ M.keys md
                          let linkidLength = length $ isUniqueList linkids
                          printGreen ("Checked URL hash uniqueness for: " <> tshow linkidLength)
 

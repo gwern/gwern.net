@@ -14,7 +14,7 @@ import System.IO (IOMode(AppendMode), withFile)
 
 import LinkBacklink (Backlinks, readBacklinksDB)
 import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows)
 import qualified Data.Text as T (unlines, isPrefixOf, isSuffixOf)
 import Utils (tshow, printGreen)
 
@@ -76,7 +76,7 @@ annotatedMetadataPaths md =
   map fst $
   reverse $
   sortItemPathDateModified $
-  M.toList $
+  metadataRows $
   M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md
  where
   indexPath :: Path -> Bool

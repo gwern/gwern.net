@@ -54,7 +54,7 @@ import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pando
 
 import Count (Count, mkMachineCount, queryLimit)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
-import LinkMetadataTypes (Metadata)
+import LinkMetadataTypes (Metadata, metadataRows)
 import Utils (urlEncodeT, runShellEnv, runShell, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
@@ -63,6 +63,7 @@ import Metadata.Format (filterMeta)
 
 import qualified Config.Metadata.Author as CA
 import qualified Config.Metadata.AuthorLink as CL (authorLinkDB, authorWpMismatches)
+import Metadata.LinkKey (toKey)
 
 -- Convenience function for defining author aliases to map various ways of spelling or abbreviating an author's name, as papers & databases can be very inconsistent about how they handle first names & middle names. This avoids the manual toil of trying to catch every variant by hand.
 --
@@ -354,8 +355,8 @@ authorsToBrowse quota md backlinks =
  where
   totals :: M.Map T.Text Natural
   totals = M.fromListWith (+)
-    [(author, weight) | (url, (_,names,_,_,_,_,_)) <- M.toList md
-                      , let weight = 1 + sum [fromIntegral (length xs) | (_,xs) <- fromMaybe [] (M.lookup url backlinks)]
+    [(author, weight) | (url, (_,names,_,_,_,_,_)) <- metadataRows md
+                      , let weight = 1 + sum [fromIntegral (length xs) | (_,xs) <- fromMaybe [] (M.lookup (toKey url) backlinks)]
                       , author <- T.splitOn ", " names]
 
 -- search for an author in various search engines to conveniently define a URL for an author:

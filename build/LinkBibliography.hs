@@ -27,8 +27,9 @@ import qualified Data.Text.Encoding as TE (encodeUtf8)
 import System.FilePath ((</>), takeFileName)
 import System.IO.Error (tryIOError)
 import Data.Either (partitionEithers)
+import Data.Maybe (isNothing)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map as M (fromListWith, toList, lookup, keys, Map)
+import qualified Data.Map as M (fromListWith, toList, lookup, Map)
 import Data.Char (toLower)
 import Network.URI (URI(..), URIAuth(..), escapeURIString, isUnescapedInURI, parseURIReference, relativeTo)
 
@@ -46,7 +47,7 @@ import LinkArchive (ArchiveMetadata)
 import LinkBacklink (getLinkBibLink)
 import LinkID (metadataItem2ID)
 import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPagePath)
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows)
 import Query (extractLinkIDsWith)
 import Typography (typographyTransformTemporary, titlecase')
 import Utils (uriPathT, errorT, tshow, differenceOrd, pathDirectory, pathFileName, publishFile, writeUpdatedFile, printRed, toPandoc, escapeBareAmpersands)
@@ -54,6 +55,8 @@ import Interwiki (convertInterwikiLinks)
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 import Inflation (isInflationURL)
 import Boundary (fileT, unEscapeT)
+import RepoFile (RepoFile, appendToFile, existingFile, repoFilePath, sitePathToFile)
+import Metadata.LinkKey (toKey)
 
 -- Only update or remove current filenames with one owner. Old truncated
 -- files can have several possible owners; never guess from their prefixes.
@@ -74,10 +77,10 @@ writeBibliographiesWith render rebuild am md = do
   -- round-robin rather than starting a thread for every GTX record.
   parallel f = mapConcurrently_ (mapM_ f) . transpose .
                chunksOfCount (positiveSetting "bibliography workers" 8)
-  owners = M.fromListWith (++) [(fst (getLinkBibLink url), [url]) | url <- M.keys md]
+  owners = M.fromListWith (++) [(fst (getLinkBibLink url), [url]) | (url,_) <- metadataRows md]
   (annotations,essays) = partitionEithers
     [classify url file body | (file,[url]) <- M.toList owners,
-                              Just (_,_,_,_,_,_,body) <- [M.lookup url md]]
+                              Just (_,_,_,_,_,_,body) <- [M.lookup (toKey url) md]]
   classify url file body = case essayReference url of
     Nothing -> Left (url,file,body)
     Just base -> case T.breakOn "#" url of
@@ -89,9 +92,10 @@ writeBibliographiesWith render rebuild am md = do
   writeBody (url,file,body)
     | T.null body = retire file
     | otherwise = write Nothing url file (nubOrd $ extractLinkIDsWith (const True) url $ toPandoc body)
-  writeGroup (source,jobs) = do
-    exists <- doesFileExist source
-    if not exists then printRed ("generateLinkBibliography: missing essay source: " <> fileT source)
+  writeGroup (sourceFile,jobs) = do
+    let source = repoFilePath sourceFile
+    found <- existingFile (Just sourceFile)
+    if isNothing found then printRed ("generateLinkBibliography: missing essay source: " <> fileT source)
     else do
       raw <- TIO.readFile source
       let parsed = case parsePage (T.unpack raw) of -- OK: Hakyll takes String
@@ -244,8 +248,8 @@ generateLinkBibliographyItem am pathParent _ (f,ident,mi) =
 -- TODO: refactor out to Query?
 -- The public URI parser escapes non-ASCII characters. Read Markdown using
 -- its source spelling, which can itself contain Unicode or percent signs.
-essaySourcePath :: T.Text -> FilePath
-essaySourcePath path = T.unpack (T.takeWhile (\c -> c /= '?' && c /= '#') local <> ".md") -- OK: a file
+essaySourcePath :: T.Text -> RepoFile
+essaySourcePath path = maybe (errorT ("Expected a local essay URL: " <> path)) (`appendToFile` ".md") (sitePathToFile ("/" <> local))
   where fromSlash = T.dropWhile (/= '/') path
         local | Just authority <- T.stripPrefix "//" fromSlash = T.drop 1 (T.dropWhile (/= '/') authority)
               | Just rest      <- T.stripPrefix "/"  fromSlash = rest
@@ -268,7 +272,7 @@ linksToAnnotations _  _    [] = []
 linksToAnnotations m pt items = map (linkToAnnotation m pt) items
 linkToAnnotation :: Metadata -> Path -> (Path,T.Text) -> (Path,T.Text,MetadataItem)
 linkToAnnotation _ pt ("",ident) = errorT $ "generateLinkBibliography.linkToAnnotation: empty URL input; identifier: " <> ident <> "; parent: " <> pt
-linkToAnnotation m _ (u,ident) = case M.lookup u m of
+linkToAnnotation m _ (u,ident) = case M.lookup (toKey u) m of
                                  Just mi  ->
                                    let ident' = if ident /= "" then ident else LinkID.metadataItem2ID m u mi in
                                      (u,ident',mi)

@@ -15,6 +15,7 @@ import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
 import qualified Data.Map.Strict as M (lookup, singleton)
 import Text.Pandoc (Format(..), Block(Div, Para), Inline(Link, Str, Code, Strong, RawInline))
+import Metadata.LinkKey (toKey)
 import LinkMetadataTypes (ArchiveMetadata, Metadata, Path)
 
 annotationClasses, positiveAnnotationClasses :: [T.Text]
@@ -94,13 +95,13 @@ duplicateAffiliationWhitelist = ["page=", "lilianweng.github.io"]
 -- config testing: none? too many overlaps
 fileTranscludesTest :: (ArchiveMetadata -> Path -> Maybe T.Text -> [Block]) -> Metadata -> ArchiveMetadata -> [([Block], [Block])]
 fileTranscludesTest f md am =
-  let testFileTransclude md' am' path = let (title,_,_,_,_,_,_) = fromJustWithError path $ M.lookup path md'
+  let testFileTransclude md' am' path = let (title,_,_,_,_,_,_) = fromJustWithError path $ M.lookup (toKey path) md'
                                              in f am' path (if title == "" then Nothing else Just title)
       -- 'No local archive': the URL must be *in* the database as unarchivable (`Right Nothing`), not merely missing from an empty
       -- one, because `LinkArchive.rewriteLink` records a missing URL as first seen today: with `M.empty`, every run of this test
       -- inserted these URLs into the live metadata/archive.hs with today's date & rewrote the whole file (~6s each), which also
       -- meant that they never came due for archiving.
-      simpleTestEmpty path = testFileTransclude md (M.singleton path (Right Nothing)) path
+      simpleTestEmpty path = testFileTransclude md (M.singleton (toKey path) (Right Nothing)) path
       simpleTest = testFileTransclude md am
   in -- config test: unique-keys
     [ (simpleTest "/review/bakker", [])

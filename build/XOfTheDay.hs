@@ -31,7 +31,7 @@ import qualified Data.Text.IO as TIO (readFile, writeFile)
 import Data.List (sortOn, sort)
 import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nullMeta, Block(Div,Para))
 
-import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract)
+import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract, metadataRows)
 import Typography (typesetHtmlField)
 import LinkBacklink (Backlinks, callerPage, readBacklinksDB)
 import Boundary (readT, tshowPretty)
@@ -39,6 +39,7 @@ import Utils (host, anyInfixT, safeHtmlWriterOptions)
 import LinkArchive (readArchiveMetadata, localizeLink, ArchiveMetadata)
 import LinkIcon (linkIcon)
 import qualified Config.XOfTheDay as C (siteLinkMin, siteBlackList, minAnnotationAbstractLength, quoteDBPath, quotePath, siteDBPath, sitePath, annotDayDB, annotPath)
+import Metadata.LinkKey (keyText)
 
 type TTDB = [Snippet]
 type Snippet = (T.Text, T.Text, Bool)
@@ -134,7 +135,7 @@ writeAnnotDayDB path = TIO.writeFile path . tshowPretty
 selectAnnotation :: Metadata -> AotD -> Selection T.Text AotD
 selectAnnotation md = selectNext (map snd $ reverse $ sort eligible)
   where
-    eligible = [(n,url) | (url,item) <- M.toList md,
+    eligible = [(n,url) | (url,item) <- metadataRows md,
                 let fields = metadataFields item,
                 let n = T.length (itemAbstract fields),
                 fromIntegral n > C.minAnnotationAbstractLength,
@@ -164,7 +165,7 @@ data SiteCounts = SiteCounts TargetCount CallerCount deriving (Eq, Show)
 siteCounts :: TTDB -> Backlinks -> M.Map T.Text SiteCounts
 siteCounts history db = M.map counts $ M.fromListWith combine
   [(domain, (fromIntegral (length groups), S.fromList (map callerPage $ concatMap snd groups)))
-  | (url,groups) <- M.toList db, "." `T.isInfixOf` url, let domain = host url
+  | (key,groups) <- M.toList db, let url = keyText key, "." `T.isInfixOf` url, let domain = host url
   , not (T.null domain), domain `notElem` C.siteBlackList, not (anyInfixT (https url) known)]
   where
     https = T.replace "http://" "https://"

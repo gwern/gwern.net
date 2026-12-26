@@ -17,7 +17,9 @@ import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 import qualified Annotation.Gwernnet as Gwernnet
 import Image (imageMagickDimensionsInt, pixelHeight, pixelWidth, isImageFilename, staticImg)
 import LinkMetadata (lookupFallback)
+import RepoFile (repoFile)
 import Page (validateYAMLMetadata, imageDimensionWidth)
+import Metadata.LinkKey (toKey)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error $ "ThumbnailAnchorTest: " ++ label
@@ -32,7 +34,7 @@ run :: (Metadata -> FilePath -> IO ()) -> (String -> Context String) -> IO ()
 run validate dimensions = do
   let original = "/doc/ai/nn/fully-connected/2021-power-poster.png"
       item = ("Poster", "OpenAI", "2021", "", [], [], "")
-      metadata = M.singleton (T.pack (original ++ "#openai")) item
+      metadata = M.singleton (toKey (T.pack (original ++ "#openai"))) item
       selected = T.unpack $ fst $ lookupFallback metadata (T.pack original)
       cases = [("plain", original, "2", "3"),
                ("affiliation", selected, "2", "3"),
@@ -82,7 +84,7 @@ run validate dimensions = do
        "<meta property=\"og:image:alt\" content=\"Poster\">",
        "<!-- optional thumbnail CSS deliberately absent -->",
        "</head><body><div class=\"abstract\"><p>Fixture abstract.</p></div></body></html>"]
-    let override = M.singleton (T.pack url) ("", "", "", "", [("invert","True")], [], "")
+    let override = M.singleton (toKey (T.pack url)) ("", "", "", "", [("invert","True")], [], "")
     annotation <- Gwernnet.gwern override "/thumbnail-regression"
     case annotation of
       Right (_,(_,_,_,_,_,_,body)) -> case [attrs | TagOpen "img" attrs <- parseTags (T.unpack body)] of
@@ -94,10 +96,15 @@ run validate dimensions = do
             maybe False (elem "invert" . words) (lookup "class" attrs)
         imgs -> error $ "Unexpected scraped images: " ++ show imgs
       failure -> error $ "Scrape failed: " ++ show failure
-  literal <- imageMagickDimensionsInt "doc/hash#name.png"
+  literal <- maybe (error "not a file") imageMagickDimensionsInt (repoFile "doc/hash#name.png")
   check "raw filesystem hash is never stripped by the dimension reader" $ (pixelHeight literal, pixelWidth literal) == (4,5)
   rawImg <- staticImg $ TagOpen "img" [("src","/doc/hash%23name.png#openai")]
   case rawImg of
     TagOpen "img" attrs -> check "existing raw HTML image URL still works" $
       lookup "src" attrs == Just "/doc/hash%23name.png#openai" && lookup "width" attrs == Just "5"
+    other -> error $ "Unexpected image: " ++ show other
+  canonical <- staticImg $ TagOpen "img" [("src","/doc/na\239ve%20+%20space.png")]
+  case canonical of
+    TagOpen "img" attrs -> check "a raw non-ASCII URL (the canonical spelling) names the same file as an escaped one" $
+      lookup "width" attrs == Just "9"
     other -> error $ "Unexpected image: " ++ show other

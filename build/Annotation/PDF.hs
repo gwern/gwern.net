@@ -1,8 +1,6 @@
 {-# LANGUAGE DeriveGeneric, OverloadedStrings #-}
 module Annotation.PDF where
 
-import System.Directory (doesFileExist)
-import Control.Monad (unless)
 import Data.Maybe (fromMaybe)
 import Data.Char (isDigit)
 import Data.Aeson (eitherDecode, FromJSON)
@@ -18,7 +16,7 @@ import Metadata.Author (cleanAuthors)
 import Paragraph (processParagraphizer)
 import Utils (runShell, errorT, outputText, printGreen, printRed, trim)
 import qualified Config.Misc as C (cd)
-import Boundary (sitePathToFile)
+import RepoFile (existingFile, repoFilePath, sitePathToFile)
 
 pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 pdf md p = asScraper <$> pdfProbe md p
@@ -27,9 +25,7 @@ pdfProbe :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
 pdfProbe _ "" = error "Fatal error: `Annotation.PDF.pdf` called on empty string argument; this should never happen."
 pdfProbe md p = do
               C.cd
-              let p' = sitePathToFile p
-              existsp <- doesFileExist p'
-              unless existsp $ errorT $ "PDF file doesn't exist? Tried to query " <> p
+              p' <- maybe (errorT $ "PDF file doesn't exist? Tried to query " <> p) (pure . repoFilePath) =<< existingFile (sitePathToFile p)
               let pageNumber = pageNumberParse p
               let pageNumber' = if pageNumber == p then "" else pageNumber
 

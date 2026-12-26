@@ -14,6 +14,8 @@ import Text.Pandoc (Inline(..))
 import Text.HTML.TagSoup (Tag(..), parseTags)
 
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, invertGlobalOverride, invertImageInline)
+import Metadata.LinkKey (toKey)
+import LinkMetadataTypes (metadataMap)
 
 assert :: T.Text -> Bool -> IO ()
 assert label ok = unless ok $ TIO.putStrLn ("FAIL: " <> label) >> exitFailure
@@ -56,7 +58,7 @@ main = do
 inversionTests :: IO ()
 inversionTests = do
   let item value = ("", "", "", "", [("invert",value)], [], "")
-      md = M.fromList [("/doc/photo.jpg", item "false"), ("/doc/graph.png", item "true"),
+      md = metadataMap [("/doc/photo.jpg", item "false"), ("/doc/graph.png", item "true"),
                        ("/doc/legacy.svg", item "True"), ("/doc/legacy-no.jpeg", item "False"),
                        ("https://example.org/plot.png?crop=1", item "true"),
                        ("/doc/a+b é #.png", item "true"),
@@ -100,7 +102,7 @@ inversionTests = do
   assert "legacy positives bypass classifier" . (== mkLink ["invert"] "/doc/graph.png")
     =<< invertImageInline md (mkLink [] "/doc/graph.png")
   assert "external query is part of identity" $ isNothing (invertGlobalOverride md "https://example.org/plot.png?crop=2")
-  let bad = M.singleton "/doc/bad.jpg" $ item "maybe"
+  let bad = M.singleton (toKey "/doc/bad.jpg") $ item "maybe"
   invalid <- try (evaluate $ invertGlobalOverride bad "/doc/bad.jpg") :: IO (Either SomeException (Maybe Bool))
   assert "invalid metadata fails visibly" $ case invalid of Left _ -> True; Right _ -> False
   let raw = "<script>if (x < 1 && y > 2) alert(\"A&B\");</script><style>p::before { content: \"<&>\"; }</style>"
@@ -121,14 +123,16 @@ inversionTests = do
   let thumbnailHTML = "<img src=\"https://example.org/thumbnail?width=256\" data-src-size-full=\"/doc/graph.png\" />"
   assert "full-size source provides fallback metadata" $
     "class=\"invert\"" `T.isInfixOf` applyImageInversionHTML md thumbnailHTML
-  let exactMD = M.insert "/metadata/thumbnail/256px/%252Fdoc%252Fphoto.jpg" (item "true") md
+  let exactMD = M.insert (toKey "/metadata/thumbnail/256px/%252Fdoc%252Fphoto.jpg") (item "true") md
   assert "exact thumbnail metadata wins over original fallback" $
     invertGlobalOverride exactMD "/metadata/thumbnail/256px/%252Fdoc%252Fphoto.jpg" == Just True
   -- candidate keys: the URL as written, its canonical site path, the decoded filename; never a decoded external URL
-  let keyed key = M.singleton key (item "true")
+  let keyed key = M.singleton (toKey key) (item "true")
   forM_ [ ("//gwern.net/doc/a%20b.png?v=1#f", "/doc/a b.png", True), ("https://gwern.net/doc/a.PNG#f", "/doc/a.PNG", True), ("doc/a%2523b.jpg", "/doc/a%23b.jpg", True)
         , ("./doc/a.png", "/doc/a.png", True), ("/doc/a+b.png", "/doc/a+b.png", True), ("/doc/a+b.png", "/doc/a b.png", False), ("//example.org/a%20b.png", "//example.org/a b.png", False)
         , ("/doc/%C3%BC.png", "/doc/ü.png", True), ("/metadata/thumbnail/256px/%252Fdoc%252Fa%2520b.jpg", "/doc/a b.jpg", True), ("/metadata/thumbnail/px/%252Fdoc%252Fa.jpg", "/doc/a.jpg", False) ] $ \(url, key, found) ->
     assert ("metadata key " <> key <> (if found then " serves " else " does not serve ") <> url) $ (invertGlobalOverride (keyed key) url == Just True) == found
   assert "external percent encoding is preserved" $
-    isNothing (invertGlobalOverride md "https://example.org/plot.png?crop=%31")
+    isNothing (invertGlobalOverride md "https://example.org/plot.png?crop%3D1") -- (a reserved character: another URL)
+  assert "an escaped unreserved character is another spelling of the same key" $
+    invertGlobalOverride md "https://example.org/plot.png?crop=%31" == Just True

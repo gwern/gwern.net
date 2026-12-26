@@ -23,6 +23,7 @@ import System.IO.Temp (withSystemTempDirectory)
 import qualified Annotation.Gwernnet as Essay
 import Text.HTML.TagSoup (parseTags)
 import qualified Page
+import Metadata.LinkKey (toKey)
 
 main :: IO ()
 main = withSystemTempDirectory "page-rendering" $ \home -> do
@@ -75,10 +76,10 @@ main = withSystemTempDirectory "page-rendering" $ \home -> do
               called <- newIORef []
               let known = "https://example.org/existing"
                   fresh = "https://example.org/new"
-                  db = M.singleton known ("Existing","","","",[],[],"")
+                  db = M.singleton (toKey known) ("Existing","","","",[],[],"")
                   link url = P.Link P.nullAttr [P.Str "source"] (url,"")
                   doc = P.Pandoc P.nullMeta [P.Para [link known,link fresh,P.Link P.nullAttr [P.Str "$100"] ("$1990","")]]
-              output <- Page.pandocTransformWith (writeIORef called . map annotationTarget) db (M.fromList [(u, Right Nothing) | u <- [known,fresh]]) (pageMode flags) doc
+              output <- Page.pandocTransformWith (writeIORef called . map annotationTarget) db (M.fromList [(toKey u, Right Nothing) | u <- [known,fresh]]) (pageMode flags) doc
               requested <- readIORef called
               let unchanged = "$1990" `elem` P.queryWith (\i -> case i of
                     P.Link _ _ (url,_) -> [url]

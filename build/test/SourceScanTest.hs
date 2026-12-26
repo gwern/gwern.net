@@ -6,7 +6,7 @@ import qualified Data.Text.IO as TIO (readFile)
 import System.Directory (createDirectoryIfMissing, createDirectoryLink, doesFileExist)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
-import SourceScan (backendSources, stringConversions, stringConversionsTest, stringGrowth, stringUses)
+import SourceScan (originGrowth, originUses, backendSources, stringConversions, stringConversionsTest, stringGrowth, stringUses)
 
 main :: IO ()
 main = do
@@ -14,6 +14,9 @@ main = do
   forM_ [ ("f :: String -> Either String [String]", 2), ("f = g (x :: String) -- String", 1), ("f = \"String\" <> toString x", 0)
         , ("import Data.String (IsString)", 0), ("f = C8.unpack x ++ B.unpack y", 1) ] $ \(source, n) ->
     unless (stringUses source == n) $ fail ("stringUses: " ++ show (source, n, stringUses source))
+  forM_ [ ("f = T.replace \"https://gwern.net/\" \"/\" -- not \"https://gwern.net/\"", 1), ("f = [\"http://gwern.net\", \"//gwern.net/\"]", 2)
+        , ("f = \"https://gwern.net/ref/\" <> x", 0), ("-- \"https://gwern.net\"", 0) ] $ \(source, n) ->
+    unless (originUses source == n) $ fail ("originUses: " ++ show (source, n, originUses source))
   withSystemTempDirectory "source-scan" $ \root -> do
     let expected = ["A.hs","Config/Sub/X.hs","Future/Nested/New.hs","app/tool.hs"]
     forM_ (expected ++ ["old/a.hs","test/A.hs","dist-newstyle/build/Z.hs",".tmp/Q.hs","readme.md"]) $ \name -> do
@@ -33,4 +36,5 @@ main = do
     (unmarked, _) <- stringConversions <$> TIO.readFile (root </> name)
     unless (unmarked == 0) $ fail (name ++ ": unmarked String/Text conversions: " ++ show unmarked)
   sources <- mapM (\name -> (,) name <$> TIO.readFile (root </> name)) files
+  unless (originGrowth sources == ([],[])) $ fail ("Uses of this site's origin (over their ceiling, no longer needed): " ++ show (originGrowth sources))
   unless (stringGrowth sources == ([],[])) $ fail ("String uses (over their ceiling, no longer needed): " ++ show (stringGrowth sources))

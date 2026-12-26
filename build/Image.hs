@@ -12,7 +12,6 @@ import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToL
 import qualified Data.Map as M
 import Data.Ratio as R (denominator, numerator, (%))
 import Data.Time.Clock (diffUTCTime, getCurrentTime, nominalDay)
-import Network.HTTP (urlDecode)
 import Numeric (readFloat)
 import System.Directory (doesFileExist, getModificationTime)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
@@ -34,6 +33,8 @@ import qualified Metadata.Misc as Misc (invertValue)
 import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtensions)
 import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
 import Boundary (fileT, percentDecode, readMaybeT)
+import RepoFile (RepoFile, existingFile, repoFilePath, siteImageFile, sitePathToFile)
+import Metadata.LinkKey (toKey)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -41,13 +42,6 @@ isImageFilename :: FilePath -> Bool
 isImageFilename "" = error "Image.isImageFilename: passed empty string as filepath!"
 isImageFilename i  = not ("http" `isPrefixOf` i) && -- we need to avoid doppelganger URLs like Wikimedia Commons where a '.jpg' or '.png' suffix is the HTML page *for* a file, but we also don't want to do IO to check arbitrary paths like 'doc/foo.jpg' for validity, so we just ignore anything starting with 'http' as that would have to be a hotlink and we avoid those to begin with
                      anySuffix (takeWhile (/='#') i) imageExtensions
-
--- Resolve a raw thumbnail URL's filename without changing its metadata key or
--- rendered URL. Strip the fragment before decoding: %23 can be a literal file
--- character. Call only at URL-to-file boundaries, never on a decoded filename.
--- Site-origin/leading-slash handling remains with the caller.
-thumbnailFilePath :: FilePath -> FilePath
-thumbnailFilePath = urlDecode . takeWhile (/='#')
 
 -- The same 2 tests on a link (`Text`), for callers which hold a URL & not a file name:
 isImagePath, isVideoPath :: T.Text -> Bool
@@ -103,7 +97,7 @@ invertGlobalOverride :: Metadata -> T.Text -> Maybe Bool
 invertGlobalOverride md path = lookupKeys $ imageInversionPaths path
   where
     lookupKeys [] = Nothing
-    lookupKeys (key:keys) = case M.lookup key md of
+    lookupKeys (key:keys) = case M.lookup (toKey key) md of
       Nothing -> lookupKeys keys
       Just item -> case checkedMetadataFields item of
         Left message -> error $ "Image.invertGlobalOverride: " ++ show key ++ ": " ++ show message
@@ -190,14 +184,14 @@ invertImageInline md x@(Image (_, classes, _) _ (path,_))
   | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md path) =
       return $ applyImageInversion md x
   | otherwise = do
-      decision <- invertFile path
+      decision <- invertImage path
       return $ if decision == Invert then addClass "invert-auto" $ addLazyLoadingImage x else x
 invertImageInline md x@(Link (_, classes, _) _ (path,_))
   | not (isImageInversionURL path) = return x
   | any (`elem` classes) ["invert", "invert-not"] || isJust (invertGlobalOverride md path) =
       return $ applyImageInversion md x
   | otherwise = do
-      decision <- invertFile path
+      decision <- invertImage path
       return $ if decision == Invert then addClass "invert-auto" x else x
 invertImageInline _ x = return x
 
@@ -205,42 +199,38 @@ data InversionDecision = Invert | Keep | Unavailable InversionFailure deriving (
 data InversionFailure = MissingImage | UnsupportedImage | DownloadFailed Int | InvalidSaturation | ProbeIOError
   deriving (Eq, Show)
 
-invertFile :: T.Text -> IO InversionDecision
-invertFile path = invertImage (T.unpack $ fromMaybe path $ T.stripPrefix "/" path) -- OK: a file
-
-invertImage :: FilePath -> IO InversionDecision
+invertImage :: T.Text -> IO InversionDecision
 invertImage f = catchIOError probe $ \err -> do
-  printRed ("Image inversion failed: " <> fileT f <> " " <> tshow err)
+  printRed ("Image inversion failed: " <> f <> " " <> tshow err)
   pure (Unavailable ProbeIOError)
   where
     probe
-      | "https://gwern.net/" `isPrefixOf` f = invertImageLocal (drop (length ("https://gwern.net/" :: String)) f)
-      | any (`isPrefixOf` f) ["https://","http://"] =
+      | Just local <- T.stripPrefix "https://gwern.net" f, "/" `T.isPrefixOf` local = invertImageLocal local
+      | any (`T.isPrefixOf` f) ["https://","http://"] =
           withSystemTempDirectory "image-invert" $ \dir -> do
             let temp = dir </> "download"
             -- Only the MIME type goes to stdout. Keep the body in the same
             -- temporary directory through probing and optional preview.
             (status,_,mime) <- runShellCommand "./" Nothing "curl"
               ["--silent","--fail","--location","--user-agent","gwern+imagescraping@gwern.net",
-               "--output",temp,"--write-out","%{content_type}","--",f]
+               "--output",temp,"--write-out","%{content_type}","--",T.unpack f] -- OK: a process argument
             case status of
               ExitFailure n -> pure (Unavailable (DownloadFailed n))
               ExitSuccess
                 | "image/" `T.isPrefixOf` T.toLower (outputText mime) -> do
-                    decision <- probeColor f temp
+                    decision <- probeColor (T.unpack f) temp -- OK: names the image in messages
                     when (decision == Invert) $ invertImagePreview temp
                     pure decision
                 | otherwise -> pure (Unavailable UnsupportedImage)
       | otherwise = invertImageLocal f
 
-invertImageLocal :: FilePath -> IO InversionDecision
-invertImageLocal f = do
-  let path = takeWhile (\c -> c /= '#' && c /= '?') f
-  if not (anySuffix (map toLower path) [".png", ".jpg", ".webp"])
-    then pure (Unavailable UnsupportedImage)
-    else do
-      exists <- doesFileExist path
-      if exists then probeColor path path else pure (Unavailable MissingImage)
+invertImageLocal :: T.Text -> IO InversionDecision
+invertImageLocal f
+  | not ("/" `T.isPrefixOf` f) || "//" `T.isPrefixOf` f = pure (Unavailable UnsupportedImage)
+  | otherwise = case siteImageFile f of
+      Just file | path <- repoFilePath file, anySuffix (map toLower path) [".png", ".jpg", ".webp"] ->
+        existingFile (Just file) >>= maybe (pure (Unavailable MissingImage)) (const (probeColor path path))
+      _ -> pure (Unavailable UnsupportedImage)
 
 probeColor :: FilePath -> FilePath -> IO InversionDecision
 probeColor source path = do
@@ -307,13 +297,10 @@ outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (
 -- (or 1x1), losing the aspect ratio. Explicit viewport sizes still use identify.
 -- Validate dimensions in IO, before a lazy HTML/Pandoc value can hide the source
 -- of a parsing or ratio error.
-imageMagickDimensionsInt :: FilePath -> IO Dimensions
-imageMagickDimensionsInt f =
-  let f'
-        | "/" `isPrefixOf` f && not ("/tmp" `isPrefixOf` f) = tail f
-        | "https://gwern.net/" `isPrefixOf` f = drop (length ("https://gwern.net/" :: String)) f
-        | otherwise = f
-      f'' = if isVideoFilename f' then f' ++ "-poster.jpg" else f'
+imageMagickDimensionsInt :: RepoFile -> IO Dimensions
+imageMagickDimensionsInt file =
+  let f = repoFilePath file
+      f'' = if isVideoFilename f then f ++ "-poster.jpg" else f
       context = "Image.imageMagickDimensionsInt: image " ++ show f ++ "; resolved path " ++ show f''
       failDimensions reason = ioError $ userError $ context ++ "; " ++ reason
   in do
@@ -420,15 +407,16 @@ staticImg x@(TagOpen "img" xs) = do
        ("/" `T.isPrefixOf` p && not ("data:image/" `T.isPrefixOf` p)) then
          do
            -- the file is the URL without its fragment or query (cut before decoding: an encoded '%23' is part of the filename)
-           let p' = urlDecode $ T.unpack $ T.takeWhile (\c -> c /= '#' && c /= '?') $ T.drop 1 p -- OK: URL → file on disk
-           exists <- doesFileExist p'
-           if not exists then printRed "staticImg: File does not exist: " >> TIO.putStrLn p >> return x else
-            do intrinsic <- imageMagickDimensionsInt p'
+           found <- existingFile (siteImageFile p)
+           case found of
+            Nothing -> printRed "staticImg: File does not exist: " >> TIO.putStrLn p >> return x
+            Just file -> do
+               intrinsic <- imageMagickDimensionsInt file
                -- body max-width is 1600 px, sidebar is 150px, so any image wider than ~1400px
                -- will wind up being reflowed by the 'img { max-width: 100%; }' responsive-image CSS declaration;
                -- let's avoid that specific case by lying about its width, although this doesn't fix all the reflowing.
                let dims = sizeAspectRatioKV intrinsic
-               if map toLower (takeExtension p') == ".svg" then -- the file's extension (as `imageMagickDimensionsInt` tests it), not the URL's: '/doc/plot.svg#view' is an SVG
+               if map toLower (takeExtension (repoFilePath file)) == ".svg" then -- the file's extension (as `imageMagickDimensionsInt` tests it), not the URL's: '/doc/plot.svg#view' is an SVG
                  return $ TagOpen "img" $ uniq $ loading ++ dims ++ xs
                else
                  -- lazy load & async render all raster images
@@ -459,17 +447,16 @@ imageLinkHeightWidthSet x@(Link _ _ ("",_)) = error $ "Image.imageLinkHeightWidt
 imageLinkHeightWidthSet x@(Link (htmlid, classes, kvs) xs (p,t)) =
   let dimensionp = lookup "image-height" kvs in
     if isJust dimensionp then return x else
-     let target = T.takeWhile (/='#') $ T.replace "https://gwern.net/" "/" p
-         p' = T.unpack target -- OK: from here on it is a file path (unpacked only for site-local targets)
-     in
+     let target = T.takeWhile (/='#') $ T.replace "https://gwern.net/" "/" p in
       if T.null target then return x -- if it was an empty string after the `takeWhile` but wasn't before, then `p` was an anchor self-link, presumably, and we skip it.
       else
         -- a site-relative URL, not merely a leading slash: '//example.org/a.png' is another host, not the file '/example.org/a.png'
-        if "/" `T.isPrefixOf` target && not ("//" `T.isPrefixOf` target) && (isImageFilename p' || isVideoFilename p') then
-        do exists <- doesFileExist $ tail p'
-           if not exists then printRed "imageLinkHeightWidthSet: " >> putStr (show x) >> printRed " does not exist?" >> return x else
-             do let p'' = if isVideoFilename p' then p' ++ "-poster.jpg" else p'
-                intrinsic <- imageMagickDimensionsInt p''
+        if "/" `T.isPrefixOf` target && not ("//" `T.isPrefixOf` target) && (isImagePath target || isVideoPath target) then
+        do found <- existingFile (sitePathToFile target)
+           case found of
+             Nothing -> printRed "imageLinkHeightWidthSet: " >> putStr (show x) >> printRed " does not exist?" >> return x
+             Just file -> do
+                intrinsic <- imageMagickDimensionsInt file -- (for a video, those of its poster)
                 let aspectratio = take 1 $ sizeAspectRatioKV intrinsic
                 return (Link (htmlid, classes,
                               kvs++[("image-height",tshow (pixelHeight intrinsic)),

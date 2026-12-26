@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, checkReferenceIDs, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
+module LinkMetadata (readMetadataURLs, addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, checkReferenceIDs, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Monad.IO.Class (liftIO)
@@ -18,7 +18,7 @@ import Control.Exception (onException)
 import Control.Concurrent.MVar (MVar, modifyMVar, newMVar)
 
 import Data.Char (isAlpha, isDigit, isPunctuation, isNumber)
-import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, split, findWithDefault, member, keysSet, Map, (!)) -- traverseWithKey, union, Map
+import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, findWithDefault, member, keysSet, Map, (!), dropWhileAntitone) -- traverseWithKey, union, Map
 import qualified Data.Set as Set (fromList, member, null)
 import qualified Data.Text as T
 import Data.Containers.ListUtils (nubOrd)
@@ -28,6 +28,7 @@ import Network.URI (isURIReference)
 import Count (naturalLimit)
 import Data.Ratio ((%))
 import Numeric.Natural (Natural)
+import Data.Maybe (isJust)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize, removeFile)
 import System.FilePath (takeDirectory, takeFileName)
 import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
@@ -53,7 +54,7 @@ import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated,
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs, referenceIndex, describeReferenceProblems)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
-import LinkMetadataTypes (metadataDatesValid, metadataFields, publishedOn, addedOrModifiedOn, Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB)
+import LinkMetadataTypes (metadataDatesValid, metadataFields, publishedOn, addedOrModifiedOn, Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB, metadataRows, metadataMap)
 import Percentile (percentileValue)
 import Query (AnnotationLink(..), extractAnnotationLinks)
 import Tags (listTagsAll, tagsToLinksSpan)
@@ -78,23 +79,26 @@ import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSiz
 import qualified Config.Metadata.Author as CA (authorWhitelist)
 import qualified Config.Metadata.AuthorLink as CL (authorLinkDB)
 import qualified Config.LinkMetadata as C (badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
-import Boundary (escapedNonASCII, fileT, doesFileExistT, sitePathToFile, unEscapeT)
+import Boundary (escapedNonASCII, fileT, doesFileExistT, unEscapeT)
+import RepoFile (RepoFile, appendToFile, existingFile, repoFilePath, sitePathToFile)
 import Metadata.URLCruft (canonicalURL)
+import Metadata.LinkKey (LinkKey, keyText, toKey)
+import Data.Bifunctor (first)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
 -- TODO (2026-05-08): we don't seem to use the percentile information anymore. Should we remove it (and simplify the code/data considerably, and let us remove the span.filesize wrapper too)?
 annotationSizeDB :: Metadata -> ArchiveMetadata -> IO SizeDB
 annotationSizeDB md am = do
   archiveSizes <- calculateArchiveSizePercentiles am
-  let local = [(u, localSizeFile u) | u <- M.keys md, isLocal u]
+  let local = [(key, f) | key <- M.keys md, let u = keyText key, isLocal u, Just f <- [localSizeFile u]]
   fileSizes <- localSizes [(u, f) | (u, Right f) <- local]
   essaySizes <- localSizes [(u, f) | (u, Left f) <- local]
   return $ essaySizes `M.union` archiveSizes `M.union` fileSizes
  where
   -- Rank essays and files separately, retaining zero measurements in both.
-  localSizes :: [(Path, FilePath)] -> IO SizeDB
+  localSizes :: [(LinkKey, RepoFile)] -> IO SizeDB
   localSizes paths = do
-    sizes <- Par.mapM (safeGetFileSize . snd) paths
+    sizes <- Par.mapM (safeGetFileSize . repoFilePath . snd) paths
     let ranks = calculateSizeToPercentileMap sizes
     return $ M.fromList [(u, (n, ranks M.! n)) | ((u, _), n) <- zip paths sizes]
 
@@ -102,13 +106,15 @@ annotationSizeDB md am = do
 -- `Right` a file (`/doc/ai/2020-foo.pdf#page=3` → "doc/ai/2020-foo.pdf"). An essay is a path whose *last component*, without
 -- the fragment, has no extension. (This used to look for a '.' anywhere in the URL: so essays under a dotted directory, like
 -- `/doc/personal/2011-gwern-yourmorals.org/index`, or with a dotted anchor, were looked up as files which do not exist, size 0.)
-localSizeFile :: Path -> Either FilePath FilePath
-localSizeFile u = let path = sitePathToFile u
-                  in if '.' `elem` takeFileName path then Right path else Left (path ++ ".md")
+-- `Nothing` names no file ('/').
+localSizeFile :: Path -> Maybe (Either RepoFile RepoFile)
+localSizeFile u = do
+  file <- sitePathToFile u
+  pure $ if '.' `elem` takeFileName (repoFilePath file) then Right file else Left (file `appendToFile` ".md")
 
 filesizeSpan :: SizeDB -> Path -> [Inline]
 filesizeSpan sdb u =
-  case M.lookup u sdb of
+  case M.lookup (toKey u) sdb of
     Nothing -> []
     Just (bytes, percentile) ->
       [Span ("", ["filesize"], [])
@@ -231,7 +237,7 @@ rescrapeMediaGTX = rescrapeGTXWith updateMediaEntry isMediaPath
 -- The file is the source of truth for the fields it has; a field it lacks keeps its old value (as do the date-added, K-Vs, tags & abstract), and a missing or untagged file changes nothing.
 updateMediaEntry :: (Path, MetadataItem) -> IO (Path, MetadataItem)
 updateMediaEntry x@(path,(title,author,date,dc,kvs,tags,abstract)) =
-  do existsP <- doesFileExist (T.unpack $ T.takeWhile (/='#') $ T.drop 1 path) -- OK: a file
+  do existsP <- isJust <$> existingFile (sitePathToFile path)
      if not existsP then return x else
        do new <- media M.empty path
           case new of
@@ -282,6 +288,10 @@ readLinkMetadata = do
   let dir = if local then "metadata" else CM.root ++ "metadata"
   mergeStores . snapshotRows <$> readSnapshot dir
 
+-- | Every key as it is written in the databases, shadowed ones too, to check its spelling.
+readMetadataURLs :: IO [Path]
+readMetadataURLs = CM.cd >> concatMap (map fst) . snapshotRows <$> readSnapshot "metadata"
+
 readLinkMetadataSlow :: IO Metadata
 readLinkMetadataSlow = fst <$> readLinkMetadataWithAuthors
 
@@ -294,8 +304,8 @@ readLinkMetadataWithAuthors = do
   pure (mergeStores stores, snapshotAuthorDB snapshot)
 
 -- Preserve the left-biased store precedence and last row within each store.
-mergeStores :: Stores [(Path,a)] -> M.Map Path a
-mergeStores = foldr (M.union . M.fromList) M.empty
+mergeStores :: Stores [(Path,a)] -> M.Map LinkKey a
+mergeStores = foldr (M.union . M.fromList . map (first toKey)) M.empty
 
 -- Use the same author resolution, date inference and owner precedence
 -- as Hakyll. Do not install any JSON during this preflight.
@@ -310,7 +320,7 @@ checkReferenceIDs = do
     Left problems -> do
       let locate (owner,rows) = zipWith (\(u,_) n -> (u,(owner,n))) rows (at owner urlLines)
           locations = mergeStores (fmap locate (enumerate stores))
-          location u = let (owner,n) = locations M.! u
+          location u = let (owner,n) = locations M.! toKey u
                        in "metadata/" <> fileT (filename owner) <> ":" <> tshow n
       fail (T.unpack (describeReferenceProblems md location problems)) -- OK: IO diagnostic
 
@@ -388,8 +398,9 @@ readLinkMetadataAndCheck = do
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) auto)
 
              -- merge the hand-written & auto-generated link annotations, and return:
-             let final = M.union (M.fromList full) $ M.union (M.fromList half) (M.fromList auto) -- left-biased, so 'full' overrides 'half' overrides 'auto'
-             let finalL = M.toList final
+             let final = M.union (metadataMap full) $ M.union (metadataMap half) (metadataMap auto) -- left-biased, so 'full' overrides 'half' overrides 'auto'
+             let finalByURL = M.union (M.fromList full) $ M.union (M.fromList half) (M.fromList auto) -- (the URLs as written, for the checks of them below)
+             let finalL = M.toList finalByURL
 
              -- CHECK ALL (FULL+HALF+AUTO):
              -- Metadata.Misc checks DOI syntax and placeholders on every
@@ -405,7 +416,7 @@ readLinkMetadataAndCheck = do
              let texTitles = filter (\(_,(t,_,_,_,_,_,_)) -> titleHasTeX t) finalL
              unless (null texTitles) $ error $ "GTXes: Link Annotation Error: TeX math in a title; convert it to Unicode/HTML (cf. `latex2unicode.py`): " ++ show texTitles
 
-             let urlsFinal = M.keys final
+             let urlsFinal = map fst finalL
              let brokenUrlsFinal = filter (\u -> T.null u ||
                                             not (T.head u == 'h' || T.head u == '/' || anyPrefixT u C.allowedNonHttpURLPrefixes) ||
                                             (T.head u == '/' && "//" `T.isInfixOf` u) ||
@@ -478,7 +489,7 @@ readLinkMetadataAndCheck = do
 
              let tagIsNarrowerThanFilename = M.map (\(title,_,_,_,_,tags,_) -> (title,tags)) $ M.filterWithKey (\f (_,_,_,_,_,tags,_) -> if not ("/doc/" `T.isPrefixOf` f) then False else
                                                         let fileTag = delete "/doc/" $ pathDirectory f
-                                                         in any ((fileTag <> "/") `T.isPrefixOf`) tags) final
+                                                         in any ((fileTag <> "/") `T.isPrefixOf`) tags) finalByURL
              unless (null tagIsNarrowerThanFilename) (printRed "Files whose tags are more specific than their path: " >> printGreen (T.unlines $ map (\(f',(t',tag')) -> t' <> " : " <> f' <> " " <> T.unwords tag') $ M.toList tagIsNarrowerThanFilename))
 
              -- check tags (not just full but all of them, including half.gtx)
@@ -500,7 +511,7 @@ readLinkMetadataAndCheck = do
              unless (null disambigs) $ do
                printRed $ "Ambiguous link IDs: " <> tshow (length disambigs) <> " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful ID on the key-value line of its GTX entry (field 6: either a naked ID, or `[(\"id\",\"smith-2020-replication\")]`; see <https://gwern.net/static/build/GTX.hs>); the `-n` IDs below are only provisional suggestions, not applied anywhere:"
                let baseID = T.dropEnd 1 . T.dropWhileEnd isNumber -- 'smith-2013-2' → 'smith-2013'
-                   describe (u,i) = "    " <> i <> "  " <> u <> case M.lookup u final of
+                   describe (u,i) = "    " <> i <> "  " <> u <> case M.lookup (toKey u) final of
                                                                   Just (t,_,d,_,_,_,_) -> "  (" <> (if T.length t > 70 then T.take 70 t <> "…" else t) <> (if T.null d then "" else "; " <> d) <> ")"
                                                                   Nothing              -> ""
                -- `getDisambiguatedPairs` sorts by suggested ID, so colliding annotations are already adjacent:
@@ -543,7 +554,7 @@ data AnnotationPass = MissingOnly | CheckControls | RebuildAnnotations deriving 
 uniqueOwners :: Metadata -> MetadataList
 uniqueOwners md = [entry | [entry] <- M.elems groups]
   where groups = M.fromListWith (++) [(fst (getAnnotationLink (linkCanonicalize u)), [(u,i)])
-                                    | (u,i) <- M.toList md]
+                                    | (u,i) <- metadataRows md]
 
 readAuxLinks :: Path -> IO AuxLinks
 readAuxLinks key = AuxLinks <$> getBackLinkCheck key <*> getSimilarLinkCheck key <*> getLinkBibLinkCheck key
@@ -607,7 +618,7 @@ planAnnotation sizes pass u i = do
                   ("#section" `T.isInfixOf` u || "-section" `T.isSuffixOf` u)) ||
                  anyInfixT u ["/index#see-also", "/index#links", "/index#miscellaneous"]
       emptyItem = case i of
-        ("","","",_,[],[],"") -> not (M.member key sizes)
+        ("","","",_,[],[],"") -> not (M.member (toKey key) sizes)
         _ -> False
       -- A truncated basename could also belong to a former owner.
       stale | pass == MissingOnly = KeepAnnotation
@@ -680,27 +691,29 @@ annotateLink md x@(AnnotationLink targetT tooltip)
 
      -- check local link validity: every local link except tags should exist on-disk:
      missing <- if T.head target'' /= '/' || "/metadata/annotation/" `T.isPrefixOf` target'' then pure False else
-       do let localPath = sitePathToFile target''
+       do let localPath = maybe "" repoFilePath (sitePathToFile target'') -- ("": the root, which is no file)
           isDirectory <- doesDirectoryExist localPath
           when isDirectory $ errorT ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
-          let target''' = either id id (localSizeFile target'')
+          let target''' = maybe "" (repoFilePath . either id id) (localSizeFile target'')
 
           if takeFileName target''' == "index" || takeFileName target''' == "index.md" then pure False else
              do exist <- (||) <$> doesFileExist target''' <*> doesFileExist localPath -- an extensionless path can be a script (`/static/build/newsletter-lint`), not an essay
                 unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> fileT target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")")
                 pure (not exist)
 
-     let key = canonicalURL (linkCanonicalize target'')
-     case M.lookup target'' md of
-       Just i -> pure (Available target'' i)
-       Nothing | Just i <- M.lookup key md -> pure (Available key i)
+     -- (An Arxiv PDF or a mirror can have a record of its own, before that of the page which `linkCanonicalize` prefers.)
+     let known = toKey target''
+         key = keyText (toKey (linkCanonicalize target''))
+     case M.lookup known md of
+       Just i -> pure (Available (keyText known) i)
+       Nothing | Just i <- M.lookup (toKey key) md -> pure (Available key i)
        -- Record nothing, as the link or file will be fixed. An entry would be listed in /doc/newest/index, whose links
        -- would then recreate it whenever it was deleted.
        Nothing | missing -> pure RetryLater
        Nothing -> do
          probe <- oncePerRun probedThisRun key (probeLink md key)
-         let stored = canonicalURL (storedTarget probe)
-         case M.lookup stored md of
+         let stored = keyText (toKey (storedTarget probe))
+         case M.lookup (toKey stored) md of
            Just i -> pure (Available stored i)
            Nothing -> do
              slot <- oncePerRun publishedThisRun stored (newMVar Unpublished)
@@ -773,7 +786,7 @@ hasAnnotationOrIDInlineWithOrigin md inline = case inline of
         let canonicalUrl = linkCanonicalize url
          -- NOTE: we do not implement any blacklists or exclusion here, but defer it to the Metadata database, which will or will not have a Nothing vs Just entry; so all that logic is handled by `linkDispatcherURL` creating them in the first place.
         in if "/blog/" `T.isPrefixOf` canonicalUrl then (x, False) else
-             case M.lookup canonicalUrl metadatadb of
+             case M.lookup (toKey canonicalUrl) metadatadb of
                Nothing                     -> addID metadatadb Nothing x
                Just ("","","","",[],[],"") -> addID metadatadb Nothing x
                Just metadataItem           -> addID metadatadb (Just metadataItem)
@@ -843,11 +856,10 @@ addID md maybeMetadataItem inline = case inline of
 -- an empty one. Handle disappearance at the stat itself, including during a build.
 localFileSize :: Path -> IO (Maybe Natural)
 localFileSize url = do
-  let path = sitePathToFile url
-  result <- tryIOError (getFileSize path)
+  result <- traverse (tryIOError . getFileSize . repoFilePath) (sitePathToFile url)
   case result of
-    Left err | not (isDoesNotExistError err) -> ioError err
-    Right n | n >= 0 -> return (Just (fromInteger n))
+    Just (Left err) | not (isDoesNotExistError err) -> ioError err
+    Just (Right n) | n >= 0 -> return (Just (fromInteger n))
     _ -> return Nothing
 
 -- The JS prefetches by default. Opt out for missing, large or unviewable local files.
@@ -1144,7 +1156,7 @@ rewriteAnchors f = T.replace "href=\"#" ("href=\"" <> f <> "#")
 
 -- find all instances where I link "https://arxiv.org/abs/1410.5401" when it should be "https://arxiv.org/abs/1410.5401#deepmind", where they are inconsistent and the hash matches a whitelist of orgs.
 findDuplicatesURLsByAffiliation :: Metadata -> [(Path, [Path])]
-findDuplicatesURLsByAffiliation md = let urls  = filter (T.any (=='.')) $ M.keys md
+findDuplicatesURLsByAffiliation md = let urls  = filter (T.any (=='.')) $ map keyText $ M.keys md
                                          -- only a URL with 2+ variants can be reported, so drop the singletons (nearly every URL) before
                                          -- checking the fragment & query of each URL against the affiliation set:
                                          urlDB = M.filter (\v -> length v > 1) $ M.fromListWith (++) $ map (\u -> (T.takeWhile (/= '#') u, [u])) urls
@@ -1168,7 +1180,7 @@ data DirectoryMatch = ExactItem MetadataItem | UniqueFragment Path MetadataItem
 
 directoryMatch :: Metadata -> Path -> DirectoryMatch
 directoryMatch m u
-  | Just mi <- M.lookup u m, useful mi = ExactItem mi
+  | Just mi <- M.lookup (toKey u) m, useful mi = ExactItem mi
   | T.null u || T.elem '#' u = MissingItem
   | otherwise = case candidates of
       [] -> MissingItem
@@ -1182,7 +1194,7 @@ directoryMatch m u
     -- Only traverse the contiguous range beginning with the literal '#'.
     prefix = u <> "#"
     candidates = filter (useful . snd) $ takeWhile (T.isPrefixOf prefix . fst)
-                 $ M.toList $ snd $ M.split prefix m
+                 $ metadataRows $ M.dropWhileAntitone ((< prefix) . keyText) m
 
 lookupFallback :: Metadata -> Path -> (Path, MetadataItem)
 lookupFallback m u = case directoryMatch m u of
@@ -1190,7 +1202,7 @@ lookupFallback m u = case directoryMatch m u of
   UniqueFragment key mi -> (key,mi)
   MissingItem -> original
   AmbiguousFragments -> original
-  where original = (u, M.findWithDefault ("","","","",[],[],"") u m)
+  where original = (u, M.findWithDefault ("","","","",[],[],"") (toKey u) m)
 
 sortItemDate :: [MetadataItem] -> [MetadataItem]
 sortItemDate = reverse . sortBy (flip compare `on` publicationDate)

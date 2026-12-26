@@ -7,7 +7,7 @@ import Data.Either (partitionEithers)
 import Data.List (sortOn, elemIndex, sort)
 import Data.Maybe (fromMaybe, isNothing, mapMaybe)
 import qualified Data.Text as T
-import qualified Data.Map.Strict as M (toList, fromList, fromListWith, (!), mapWithKey, lookup, Map)
+import qualified Data.Map.Strict as M (toList, fromList, fromListWith, (!), lookup, Map)
 
 import Data.Array (accumArray, assocs, Array)
 
@@ -23,10 +23,11 @@ import Data.Aeson (object, (.=), encode)
 import qualified Data.Aeson.Key as Key (fromText)
 
 import Metadata.ID (isValidID, asciiID)
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows)
 import Utils (kvDOI, pathExtension, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
 import qualified Config.Misc as CM (currentYear, cd, authorL)
 import qualified Config.LinkID as C (linkIDOverrides, authorCiteNames, referenceMirrors, legacyReferences)
+import Metadata.LinkKey (toKey)
 
 -- Convert a URL/path to a 9-character URL-safe Base64 (the 64-character range [a-zA-Z0-9_-] or "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") ID, using SHA-1.
 -- This ID must start with an underscore, to uniquely identify hash-IDs from manually-written or citation-inferred cites (which themselves must not start with an underscore).
@@ -80,7 +81,7 @@ localIDPath url = let local = delete "https://gwern.net" url in if T.null local 
 idOverride :: Metadata -> Path -> Maybe (T.Text,T.Text)
 idOverride md url
   | Just ident <- firstJust (`lookup` C.linkIDOverrides) = Just (ident,"Config.LinkID")
-  | Just (_,_,_,_,kv,_,_) <- firstJust (`M.lookup` md)
+  | Just (_,_,_,_,kv,_,_) <- firstJust ((`M.lookup` md) . toKey)
   , Just ident <- lookup "id" kv = Just (ident,"GTX id")
   | otherwise = Nothing
  where
@@ -209,12 +210,12 @@ getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easie
         let ident = metadataItem2ID md url item
         in if T.null ident then Nothing else Just (ident, [url])
     ) $
-    M.toList md
+    metadataRows md
   where
     processDuplicates :: (T.Text, [Path]) -> [(Path, T.Text)]
     processDuplicates (ident, urls) =
         let padding = length (show (length urls))
-            sortedUrls = sortOn (metadataItem2ID md ident . (md M.!)) urls
+            sortedUrls = sortOn (metadataItem2ID md ident . (md M.!) . toKey) urls
         in zipWith (\url (n :: Int) -> (url, ident <> "-" <> T.justifyRight padding '0' (tshow n))) sortedUrls [1..]
 
 -- create a mapping of ID → URL for easier search.
@@ -229,7 +230,7 @@ getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easie
 id2URLdb :: Metadata -> [(T.Text, Path)]
 id2URLdb md = map (\(url,ident) -> (ident,url)) $
               sort $ -- URLs are much more compressible than random IDs, so we'll sort by the value (URL) instead of key (ID), to let URLs compress better with each other & save some bytes on the wire
-              M.toList $ M.mapWithKey (metadataItem2ID md) md
+              [(url, metadataItem2ID md url item) | (url, item) <- metadataRows md]
 
 newtype ReferenceID = ReferenceID T.Text
 data ReferenceIndex = ReferenceIndex [(Path, T.Text)] [(ReferenceID, Path)]
@@ -242,7 +243,7 @@ mirrorOwner mirrors md ident urls = case
              sort urls == sort [local,remote], let d = doi local, not (T.null d), d == doi remote] of
   [owner] -> Just owner
   _ -> Nothing
-  where doi u = maybe "" (\(_,_,_,_,kv,_,_) -> T.toCaseFold (kvDOI kv)) (M.lookup u md)
+  where doi u = maybe "" (\(_,_,_,_,kv,_,_) -> T.toCaseFold (kvDOI kv)) (M.lookup (toKey u) md)
 
 -- Validate both directions before any JSON object can discard a duplicate key.
 referenceIndex :: Metadata -> Either [ReferenceProblem] ReferenceIndex
@@ -263,7 +264,7 @@ referenceIndexWithMirrors mirrors md = case partitionEithers (map check (M.toLis
       | otherwise = Left (ConflictingOwners i urls)
       where accept url = Right (ReferenceID i, url)
     legacy i u = (i,u) `elem` C.legacyReferences &&
-      maybe False (\(_,_,_,_,kv,_,_) -> isNothing (lookup "id" kv)) (M.lookup u md)
+      maybe False (\(_,_,_,_,kv,_,_) -> isNothing (lookup "id" kv)) (M.lookup (toKey u) md)
 
 -- The caller supplies the winning row's location from the same snapshot.
 describeReferenceProblems :: Metadata -> (Path -> T.Text) -> [ReferenceProblem] -> T.Text
@@ -274,7 +275,7 @@ describeReferenceProblems md location = T.unlines . concatMap describe
     entry u = "  " <> location u <> " [" <> origin u <> "] " <> u
     origin u
       | Just (_,label) <- idOverride md u = label
-      | Just (_,author,date,_,_,_,_) <- M.lookup u md
+      | Just (_,author,date,_,_,_,_) <- M.lookup (toKey u) md
       , (_,FallbackID) <- generateIDWithOrigin md u author date = "URL hash"
       | otherwise = "generated"
 

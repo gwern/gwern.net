@@ -10,6 +10,7 @@ import Text.Pandoc.Walk (query, walk)
 
 import LinkID (generateID, generateIDWithOrigin, IDOrigin(..), url2ID)
 import LinkMetadata (Metadata, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith)
+import Metadata.LinkKey (toKey)
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual = unless (expected == actual) $
@@ -55,8 +56,8 @@ main = do
     atURL target = Link nullAttr [Str "Other"] (target, "")
     page = Pandoc nullMeta
     metadata kvs author date = ("", author, date, "", kvs, [], "")
-    hashOverride = M.singleton url $ metadata [("id", base)] "" ""
-    readable = M.singleton url $ metadata [] "Alice Smith" "2020"
+    hashOverride = M.singleton (toKey url) $ metadata [("id", base)] "" ""
+    readable = M.singleton (toKey url) $ metadata [] "Alice Smith" "2020"
     linkIDs :: Inline -> [T.Text]
     linkIDs (Link (ident, _, _) _ _) = [ident]
     linkIDs _ = []
@@ -86,14 +87,14 @@ main = do
       , ("metadata hash override duplicate IDs remain", hashOverride,
          page [Para [link "", link ""]], [base, base])
       , ("metadata override reserves base before fallback allocation",
-         M.singleton "https://example.org" $ metadata [("id", base)] "" "",
+         M.singleton (toKey "https://example.org") $ metadata [("id", base)] "" "",
          page [Para [link "", atURL "https://example.org", link ""]], [suffix 2, base, suffix 3])
       , ("readable citation duplicate IDs remain", readable,
          page [Para [link "", link ""]], ["smith-2020", "smith-2020"])
       , ("readable page duplicate IDs remain", M.empty,
          page [Para [atURL "/about", atURL "/about"]], ["gwern-about", "gwern-about"])
       , ("empty metadata override stays empty",
-         M.singleton url $ metadata [("id", "")] "" "",
+         M.singleton (toKey url) $ metadata [("id", "")] "" "",
          page [Para [link "", link ""]], ["", ""])
       , ("skip excluded and already annotated links", M.empty,
          page [Para [Link ("", ["id-not"], []) [] (url, ""),
