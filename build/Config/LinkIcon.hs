@@ -1,4 +1,4 @@
-{-# OPTIONS_GHC -O1 -fomit-interface-pragmas #-}
+{-# OPTIONS_GHC -fno-liberate-case -fno-spec-constr -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
 module Config.LinkIcon (prioritizeLinkIconMin, prioritizeLinkIconBlackList, overrideLinkIcons, linkIconTestUnitsText, linkIconRules, linkIconTypes) where
 
