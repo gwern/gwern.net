@@ -39,7 +39,7 @@ import Utils (host, anyInfixT, safeHtmlWriterOptions)
 import LinkArchive (readArchiveMetadata, localizeLink, ArchiveMetadata)
 import LinkIcon (linkIcon)
 import qualified Config.XOfTheDay as C (siteLinkMin, siteBlackList, minAnnotationAbstractLength, quoteDBPath, quotePath, siteDBPath, sitePath, annotDayDB, annotPath)
-import Metadata.LinkKey (keyText)
+import Metadata.LinkKey (pageText)
 
 type TTDB = [Snippet]
 type Snippet = (T.Text, T.Text, Bool)
@@ -165,7 +165,7 @@ data SiteCounts = SiteCounts TargetCount CallerCount deriving (Eq, Show)
 siteCounts :: TTDB -> Backlinks -> M.Map T.Text SiteCounts
 siteCounts history db = M.map counts $ M.fromListWith combine
   [(domain, (fromIntegral (length groups), S.fromList (map callerPage $ concatMap snd groups)))
-  | (key,groups) <- M.toList db, let url = keyText key, "." `T.isInfixOf` url, let domain = host url
+  | (key,groups) <- M.toList db, let url = pageText key, "." `T.isInfixOf` url, let domain = host url
   , not (T.null domain), domain `notElem` C.siteBlackList, not (anyInfixT (https url) known)]
   where
     https = T.replace "http://" "https://"

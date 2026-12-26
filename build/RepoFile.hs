@@ -14,7 +14,8 @@ There are 2 conversions from a URL, because the site has 2 kinds of file name:
 A `RepoFile` need not exist, now or later: check when opening it. -}
 module RepoFile (RepoFile, repoFile, repoFilePath, appendToFile, sitePathToFile, siteImageFile, existingFile) where
 
-import qualified Data.Text as T (Text, isPrefixOf, stripPrefix, takeWhile, unpack)
+import URLParts (dropSuffix)
+import qualified Data.Text as T (Text, isPrefixOf, stripPrefix, unpack)
 import GHC.Stack (HasCallStack)
 import System.Directory (doesFileExist)
 import System.FilePath (isAbsolute, splitDirectories)
@@ -59,5 +60,5 @@ siteImageFile = repoFile . T.unpack . unEscapeT . siteFileName -- OK: a file nam
 
 siteFileName :: HasCallStack => T.Text -> T.Text
 siteFileName url = case T.stripPrefix "/" url of
-  Just rest | not ("/" `T.isPrefixOf` rest) -> T.takeWhile (\c -> c /= '#' && c /= '?') rest
+  Just rest | not ("/" `T.isPrefixOf` rest) -> dropSuffix rest
   _ -> errorT ("RepoFile: not a site path: " <> url)

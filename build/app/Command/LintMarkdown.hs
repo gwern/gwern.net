@@ -24,6 +24,7 @@ import Text.Pandoc.Walk (query)
 import Boundary (fileT, parseURIReferenceT, tshow, uriHostT, uriPathT)
 import LinkAttributes (linkAttributeWarnings)
 import Metadata.Corrupt (corruptLines)
+import URLParts (splitFragment)
 import Utils (markdownExtensions)
 
 main :: IO ()
@@ -114,7 +115,7 @@ destination url
         ["prefer the preprint landing page for " <> url]
     | otherwise = []
   where
-    (base, fragment) = T.breakOn "#" url
+    (base, fragment) = splitFragment url
     uri = parseURIReferenceT base
     host = T.toLower <$> (uri >>= uriHostT)
     path = maybe base uriPathT uri

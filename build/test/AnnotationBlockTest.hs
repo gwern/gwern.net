@@ -117,6 +117,8 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
     -- A mirror & its original are 2 records with 2 files: a popup requests the file named by its own link.
     let pair = map T.pack ["https://www.greaterwrong.com/posts/a","https://www.lesswrong.com/posts/a"]
         tagged = (T.pack "Test",empty,empty,empty,[],[T.pack "cs"],empty)
+    createDirectoryIfMissing True "metadata"
+    writeFile "metadata/archive.hs" "[]\n"
     writeAnnotationFragments M.empty (metadataMap [(u,tagged) | u <- pair]) M.empty True
     forM_ (concatMap trees pair) $ assert "a mirror's annotation has its own file" <=< doesFileExist
 

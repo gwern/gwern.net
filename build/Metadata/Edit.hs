@@ -7,6 +7,7 @@ module Metadata.Edit
   , canonicalizeURL, parseBatch, validateEdit, localInvertFiles, setKV, parseKV, parseNakedKV
   ) where
 
+import URLParts (dropFragment, dropSuffix)
 import Control.Monad (foldM, unless, when)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Char8 as C
@@ -155,13 +156,13 @@ canonicalizeURL root raw = do
         Just p -> T.cons '/' p
         Nothing | "doc/" `T.isPrefixOf` host || "static/" `T.isPrefixOf` host -> T.cons '/' host
                 | otherwise -> host
-      path = T.takeWhile (\c -> c /= '?' && c /= '#') relative
+      path = dropSuffix relative
       image = map toLower (takeExtension (T.unpack path)) `elem` -- OK: `System.FilePath`'s notion of an extension
                 (imageURLExtensions :: [String])
       -- A network-path reference ('//host/…') is not a site path: `validateURL` below rejects it
       -- (#26). An external image keeps its query, which can identify a different image.
       canonical | image && "/" `T.isPrefixOf` relative && not ("//" `T.isPrefixOf` relative) = path
-                | image = T.takeWhile (/= '#') relative
+                | image = dropFragment relative
                 | otherwise = canonicalURL relative -- a pasted 'Foo_%28bar%29' edits the 'Foo_(bar)' record, & '…?utm_source=x' the '…' record
   validateURL canonical
   pure canonical
@@ -174,7 +175,7 @@ localInvertFiles root (Edit url "invert" (Just _))
   | "/" `T.isPrefixOf` url && not ("//" `T.isPrefixOf` url) = do
       let literal = T.unpack (T.drop 1 url) -- OK: from here on it is a file path
           safe candidate = not (null candidate || isAbsolute candidate || ".." `elem` splitDirectories candidate || any isControl candidate)
-          path = T.takeWhile (not . (`T.elem` "?#")) (T.drop 1 url)
+          path = dropSuffix (T.drop 1 url)
           bytes = B.unpack $ TE.encodeUtf8 path
           decode [] = Right []
           decode (37:a:b:rest)

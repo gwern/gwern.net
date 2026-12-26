@@ -17,16 +17,16 @@ is also a convenient way to get a list of all URLs. -}
 
 {-# LANGUAGE OverloadedStrings #-}
 module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, BacklinkRows, mergeBacklinkRows, keyBacklinks, readBacklinksDB, readBacklinkRows, writeBacklinksDB, getForwardLinks, forwardCallerKeys, callerPage,
-                    BacklinkGraph, graphRows, fromBacklinkEdges, baseKey, backlinkProblem, invalidBase,
+                    BacklinkGraph, graphRows, fromBacklinkEdges, callersOf, backlinkProblem, invalidBase,
                     FragmentKind(..), Fragment, fragmentMayBeTruncated, fragmentFile, fragmentHref, fragmentFiles, fragmentFor,
                     getAnnotationLink, getBackLink, getLinkBibLink, getSimilarLink,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
 import Data.List (find, sort)
 import Data.Maybe (listToMaybe, fromMaybe)
-import qualified Data.Map.Strict as M (empty, filter, fromDistinctAscList, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
+import qualified Data.Map.Strict as M (empty, filter, findWithDefault, fromDistinctAscList, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
 import Data.Char (isSpace)
-import qualified Data.Text as T (null, pack, all, count, drop, isInfixOf, splitOn, take, toLower, unpack, takeWhile, words, Text)
+import qualified Data.Text as T (null, pack, all, count, drop, splitOn, take, toLower, unpack, words, Text)
 import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
 import ShowParser (parseAll, list, pair, string, ppValue, vText, vString, Value(List, Tuple))
 import Data.Text.IO as TIO (readFile, hPutStr)
@@ -39,9 +39,10 @@ import Network.HTTP (urlEncode)
 import Numeric.Natural (Natural)
 import System.Directory (doesFileExist, renameFile, copyPermissions)
 
+import URLParts (hasFragment, pagePart)
 import Utils (readMaybeT, tshow)
 import LinkMetadataTypes (isPagePath, Path)
-import Metadata.LinkKey (LinkKey, keyText, toKey)
+import Metadata.LinkKey (LinkKey, PageKey, keyText, pageKey, pageOf, pageText, toKey)
 import qualified Config.Misc as C (sectionizeWhiteList, sectionizeMinN, cd)
 
 -- base URL, then fragment+links. eg. "/improvement" has links from "/note/note" etc., but those links may target anchors like "#microsoft", and those are conceptually distinct from the page as a whole - they are sub-pages. So to preserve that, we nest.
@@ -49,7 +50,7 @@ import qualified Config.Misc as C (sectionizeWhiteList, sectionizeMinN, cd)
 --                     [("/improvement#microsoft", ["/note/note", "/review/book"])
 --                      , ("/improvement", ["/index"])]
 --     )
-type Backlinks = M.Map LinkKey [(LinkKey, [LinkKey])]
+type Backlinks = M.Map PageKey [(LinkKey, [LinkKey])]
 
 -- The rows as they are spelled in the file. Only `generateBacklinks` needs them, to check them, & because the fragment of a badly
 -- spelled target is a file named by that spelling, which must be found to be deleted.
@@ -57,15 +58,15 @@ type BacklinkRows = M.Map T.Text [(T.Text, [T.Text])]
 
 keyBacklinks :: BacklinkRows -> Backlinks
 keyBacklinks rows = mergeBacklinkRows
-  [(toKey base, [(toKey target, map toKey callers) | (target, callers) <- groups]) | (base, groups) <- M.toAscList rows]
+  [(pageOf (toKey base), [(toKey target, map toKey callers) | (target, callers) <- groups]) | (base, groups) <- M.toAscList rows]
 
--- | The page or file which a target is part of: '/improvement#microsoft' → '/improvement'.
-baseKey :: LinkKey -> LinkKey
-baseKey = toKey . T.takeWhile (/= '#') . keyText
+-- | What cites this link: for a page or file, everything citing any place in it; for a place in one, only what cites exactly that.
+callersOf :: Backlinks -> LinkKey -> [LinkKey]
+callersOf db key = concat [callers | (target, callers) <- M.findWithDefault [] (pageOf key) db, not (hasFragment (keyText key)) || key == target]
 
 -- Old DBs can repeat both the outer target and the exact fragment. Each
 -- occurrence contributes independent edges; a repeated caller is one edge.
-mergeBacklinkRows :: Ord k => [(k, [(k, [k])])] -> M.Map k [(k, [k])]
+mergeBacklinkRows :: (Ord page, Ord k) => [(page, [(k, [k])])] -> M.Map page [(k, [k])]
 mergeBacklinkRows rows = M.map (M.toAscList . M.map S.toAscList) $
   M.fromListWith (M.unionWith S.union)
     [(target, M.fromListWith S.union [(fragment, S.fromList callers) | (fragment, callers) <- groups])
@@ -100,14 +101,13 @@ backlinksText bldb = ppValue $ List [ Tuple [vText base, List [Tuple [vText targ
 
 -- A DB key (including a pending retirement) must be a nonempty base URL.
 invalidBase :: T.Text -> Bool
-invalidBase key = T.null key || "#" `T.isInfixOf` key
+invalidBase key = T.null key || pagePart key /= key
 
 -- Report the first bad group per key, including targets with no callers.
 -- The source lookup is only needed on failure, after grouping has lost filenames.
 backlinkProblem :: (T.Text -> T.Text -> T.Text) -> T.Text -> [(T.Text, [T.Text])] -> Maybe T.Text
 backlinkProblem source key = check
   where
-    truncateAnchors = T.takeWhile (/= '#')
     check []
       | invalidBase key = Just ("invalid base key=" <> tshow key)
       | otherwise = Nothing
@@ -116,10 +116,10 @@ backlinkProblem source key = check
       | T.null base = bad "fragment-only target"
       | invalidBase key = bad "invalid base"
       | key /= base = bad "target does not match key"
-      | Just caller <- find (T.null . truncateAnchors) callers = problem "caller has no base URL" caller
+      | Just caller <- find (T.null . pagePart) callers = problem "caller has no base URL" caller
       | otherwise = check rest
       where
-        base = truncateAnchors target
+        base = pagePart target
         bad reason = problem reason (fromMaybe "" (listToMaybe callers))
         problem reason caller = Just (reason <> " key=" <> tshow key <> " target=" <> tshow target <>
                                       " caller=" <> tshow caller <> source target caller)
@@ -133,8 +133,8 @@ graphRows (Graph rows) = rows
 
 fromBacklinkEdges :: (T.Text -> T.Text -> T.Text) -> [(LinkKey,LinkKey)] -> Either T.Text BacklinkGraph
 fromBacklinkEdges source edges =
-  let rows = mergeBacklinkRows [(baseKey t, [(t,[c])]) | (t,c) <- edges]
-  in case [e | (key,groups) <- M.toList rows, Just e <- [backlinkProblem source (keyText key) (rowTexts groups)]] of
+  let rows = mergeBacklinkRows [(pageOf t, [(t,[c])]) | (t,c) <- edges]
+  in case [e | (key,groups) <- M.toList rows, Just e <- [backlinkProblem source (pageText key) (rowTexts groups)]] of
        e:_ -> Left e
        [] -> Right (Graph rows)
 
@@ -144,7 +144,7 @@ rowTexts groups = [(keyText target, map keyText callers) | (target, callers) <- 
 writeBacklinksDB :: BacklinkGraph -> IO ()
 writeBacklinksDB (Graph bldb) = do
   let path = "metadata/backlinks.hs"
-      contents = backlinksText $ M.fromDistinctAscList [(keyText base, rowTexts groups) | (base, groups) <- M.toAscList bldb]
+      contents = backlinksText $ M.fromDistinctAscList [(pageText base, rowTexts groups) | (base, groups) <- M.toAscList bldb]
   exists <- doesFileExist path
   unchanged <- if exists then (== contents) <$> TIO.readFile path else pure False
   unless unchanged $ withTempFile "metadata" ".backlinks.tmp" $ \tmp handle -> do
@@ -185,7 +185,7 @@ destinations kind target = (current, [old | kind == Backlink || kind == Similar,
       Backlink -> "backlink/"
       Bibliography -> "link-bibliography/"
       Similar -> "similar/"
-    key = if kind == Backlink && isPagePath target then T.takeWhile (/='#') target else target
+    key = if kind == Backlink && isPagePath target then pagePart target else target
     encoded = urlEncode (T.unpack key) -- OK: a file name
     current = Fragment dir (take fragmentLimit encoded ++ ".html")
     old = Fragment dir (take (274 - length dir) (encoded ++ ".html"))
@@ -245,7 +245,7 @@ countSimilarLinks html = fromIntegral $ length [ () | chunk <- drop 1 (T.splitOn
 -- a backlinks database implicitly defines all the forward links as well. It's not efficient compared to converting it to a 'forwardlinks database', but we can support one-off searches easily:
 -- WARNING: this scans the entire database, so it is for single queries only. To query many items, build an index once instead, as
 -- `GenerateSimilar.Rankings` does (`callerKeys`): calling this per item is quadratic.
-getForwardLinks :: Backlinks -> LinkKey -> [LinkKey]
+getForwardLinks :: Backlinks -> LinkKey -> [PageKey]
 getForwardLinks bdb p
   | T.null (keyText p) = error "LinkBacklink.getForwardLinks: queried for an empty URL, that should never happen."
   | otherwise = M.keys $ M.filter (any (any matches . snd)) bdb
@@ -259,13 +259,13 @@ forwardCallerKeys caller = caller : [base | let base = callerPage caller, base /
 
 callerPage :: LinkKey -> LinkKey
 callerPage caller =
-  let base = baseKey caller
+  let base = pageKey (pageOf caller)
   in if base /= caller && isPagePath (keyText base) then base else caller
 
 -- look for candidates to refactor into standalone pages, by reading the backlinks database to get internal frequency use, and ranking.
 suggestAnchorsToSplitOut :: IO [(Natural,T.Text)]
 suggestAnchorsToSplitOut = do bdb <- readBacklinksDB
-                              let anchors = filter (\(a,_) -> isPagePath a && "#" `T.isInfixOf` a && a `notElem` C.sectionizeWhiteList) $ concatMap (rowTexts . snd) $ M.toList bdb
+                              let anchors = filter (\(a,_) -> isPagePath a && hasFragment a && a `notElem` C.sectionizeWhiteList) $ concatMap (rowTexts . snd) $ M.toList bdb
                               let anchorsPopular = reverse $ sort $ filter (\(b,_) -> b > C.sectionizeMinN) $ map (\(a,b) -> (fromIntegral (length b), a)) anchors
                               return anchorsPopular
 

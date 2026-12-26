@@ -63,6 +63,7 @@ import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, preferredSou
 import Metadata.Date (dateTruncateBad, isDate)
 import qualified Data.Text.IO as TIO (putStrLn, readFile)
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
+import URLParts (URLParts(..), dropFragment, dropSuffix, hasFragment, splitURL)
 import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
 import Annotation (ProbedLink, probeLink, storedTarget, resolveProbe)
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
@@ -381,7 +382,7 @@ readLinkMetadataAndCheck = do
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO (2025-04-01): fix that.
 
              let urlsCP = map fst (full ++ half)
-             let files = map (T.takeWhile (/='#') . T.tail) $ filter (\u -> T.head u == '/') urlsCP
+             let files = map (dropSuffix . T.tail) $ filter (\u -> T.head u == '/') urlsCP
 
              let ensureExtension f = if T.elem '.' f then f else f <> ".md"
              let checkFile f = fmap not $ doesFileExistT $ ensureExtension f
@@ -977,7 +978,7 @@ authorLooksDated a = T.any isDigit a && a `notElem` CA.authorWhitelist && not (M
 -- The `filterMeta` blacklist runs when a PDF is scraped, so a name blacklisted later remains in the cache: for `auto.gtx`
 -- (`cached`), check that too. (Not in the curated databases, as its substrings can match within long lists of real authors.)
 authorLooksScraped :: Bool -> Path -> T.Text -> Bool
-authorLooksScraped cached p a = not (T.null a) && "/" `T.isPrefixOf` p && ".pdf" `T.isSuffixOf` T.takeWhile (/='#') p && a `notElem` CA.authorWhitelist &&
+authorLooksScraped cached p a = not (T.null a) && "/" `T.isPrefixOf` p && ".pdf" `T.isSuffixOf` dropSuffix p && a `notElem` CA.authorWhitelist &&
                                 (isPDFSoftwareAuthor a || (cached && T.null (filterMeta a)))
 
 addRecentlyChanged :: MetadataItem -> Inline -> Inline
@@ -1159,16 +1160,16 @@ findDuplicatesURLsByAffiliation :: Metadata -> [(Path, [Path])]
 findDuplicatesURLsByAffiliation md = let urls  = filter (T.any (=='.')) $ map keyText $ M.keys md
                                          -- only a URL with 2+ variants can be reported, so drop the singletons (nearly every URL) before
                                          -- checking the fragment & query of each URL against the affiliation set:
-                                         urlDB = M.filter (\v -> length v > 1) $ M.fromListWith (++) $ map (\u -> (T.takeWhile (/= '#') u, [u])) urls
+                                         urlDB = M.filter (\v -> length v > 1) $ M.fromListWith (++) $ map (\u -> (dropFragment u, [u])) urls
                                          affiliationURLs = M.filter (any hasAffiliation) urlDB
                                      in M.toList $ M.filter (\v -> length (filter (\v' -> not (anyInfixT v' C.duplicateAffiliationWhitelist)) v) > 1) affiliationURLs
   where
     -- an exact '#org' fragment or 'org=org' query parameter: a substring match would take '#architecture' for '#arc', or
     -- '/silk-road#archives-of-sr-pages' for an affiliation variant of '/silk-road'
     affiliations = Set.fromList CLID.affiliationAnchors
-    hasAffiliation u = let fragment = T.drop 1 $ T.dropWhile (/= '#') u
-                           parameters = T.splitOn "&" $ T.takeWhile (/= '#') $ T.drop 1 $ T.dropWhile (/= '?') u
-                       in fragment `Set.member` affiliations ||
+    hasAffiliation u = let URLParts _ query fragment = splitURL u
+                           parameters = T.splitOn "&" (T.drop 1 query)
+                       in T.drop 1 fragment `Set.member` affiliations ||
                           any (maybe False (`Set.member` affiliations) . T.stripPrefix "org=") parameters
 
 -- Files may be annotated only under an affiliation or page fragment.
@@ -1181,7 +1182,7 @@ data DirectoryMatch = ExactItem MetadataItem | UniqueFragment Path MetadataItem
 directoryMatch :: Metadata -> Path -> DirectoryMatch
 directoryMatch m u
   | Just mi <- M.lookup (toKey u) m, useful mi = ExactItem mi
-  | T.null u || T.elem '#' u = MissingItem
+  | T.null u || hasFragment u = MissingItem
   | otherwise = case candidates of
       [] -> MissingItem
       [(key,mi)] -> UniqueFragment key mi

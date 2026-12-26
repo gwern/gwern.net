@@ -6,13 +6,14 @@ import Data.List (isInfixOf)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Data.Text as T (uncons, intercalate, append, breakOn, head, isInfixOf, null, tail, take, toUpper, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
+import qualified Data.Text as T (uncons, intercalate, append, head, isInfixOf, null, tail, take, toUpper, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
 
 import Text.Pandoc (Inline(..), Pandoc)
 import Text.Pandoc.Walk (walk)
 
 import Cycle (isCycleLess, findCycles)
 import Inflation (isInflationURL)
+import URLParts (dropFragment, splitFragment)
 import Utils (uriPathT, uriHostT, parseURIReferenceT, tshow, intersectOrd, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
 import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
 import Metadata.URLCruft (deduplicateURL, stripTracking, videoFirst)
@@ -191,7 +192,7 @@ wpURLRewrites ref
 -- list's first-match precedence if rules share a page, and build the index once.
 wpRedirectsByPage :: M.Map T.Text T.Text
 wpRedirectsByPage = M.fromListWith (\_ earlier -> earlier)
-  [(T.takeWhile (/= '#') source, target) | (source, target) <- redirectDBCanonical]
+  [(dropFragment source, target) | (source, target) <- redirectDBCanonical]
 
 -- `C.redirectDB` in the spelling which links are canonicalized to (`WikipediaURL`), & so looked up in: keys which differ
 -- only in spelling are 1 key here, & a cycle may only show up here.
@@ -201,12 +202,12 @@ redirectDBCanonical = [(canonicalWikipediaURL source, canonicalWikipediaURL targ
 wpURLRedirectRewrites :: T.Text -> T.Text
 wpURLRedirectRewrites "" = error "Interwiki.wpURLRedirectRewrites: called with an empty string! This should never happen."
 wpURLRedirectRewrites url =
-  let (page, fragment) = T.breakOn "#" url
+  let (page, fragment) = splitFragment url
   in case M.lookup page wpRedirectsByPage of
        Nothing -> url
        Just target
          | T.null fragment -> target
-         | otherwise       -> T.takeWhile (/= '#') target <> fragment
+         | otherwise       -> dropFragment target <> fragment
 
 interwikiTestSuite :: [(Inline, Inline, Inline)]
 interwikiTestSuite = let redirectsCircular = map fst C.redirectDB `intersectOrd` map snd C.redirectDB

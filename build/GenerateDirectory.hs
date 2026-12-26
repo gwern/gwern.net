@@ -19,7 +19,7 @@ import Data.List (dropWhileEnd, find, isPrefixOf, partition, sort)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (intercalate, tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, takeWhile, unpack, Text)
+import qualified Data.Text as T (intercalate, tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, unpack, Text)
 import System.Directory (listDirectory)
 import System.Environment (getArgs)
 import System.FilePath (normalise, takeFileName)
@@ -41,6 +41,7 @@ import Query (AnnotationLink(..), extractImages)
 import Typography (identUniquefy, titleWrap)
 import Metadata.YAML (quoted, singleQuoted, plainAfter, dateScalar)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
+import URLParts (dropFragment, hasFragment)
 import Utils (escapeBareAmpersands, delete, anySuffixT, markdownExtensions, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anyInfixT, tshow)
 import qualified Config.Misc as C (cd)
 import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
@@ -287,7 +288,7 @@ filterDbNewest limits md =
   let
       mdEligible = M.filterWithKey (\key _ -> let p = keyText key in not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
       mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> abst /= "") mdEligible
-      selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ filter (\(p,(t,aut,_,_,_,_,_)) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (T.any (=='#') p)) $ metadataRows mdEligible
+      selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ filter (\(p,(t,aut,_,_,_,_,_)) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (hasFragment p)) $ metadataRows mdEligible
 
       annotations = take (naturalLimit $ newestAnnotations limits) $ sortItemPathDateCreated $ metadataRows $
                     M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfixT` ["Gwern", "gwern"])) mdAnnotated
@@ -405,7 +406,7 @@ listTagged linkBibLookup newestp m dir = if not ("doc/" `T.isPrefixOf` dir) then
                    let dirTag = delete "doc/" dir
                        ownDirectory = "/" <> dir in
                      -- (the tag is tested first: nearly every record fails it, and so never has its key unpacked & split into a directory)
-                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (T.takeWhile (/='#') (keyText u)) /= ownDirectory) m in -- O(n) OK: 1 item's tags
+                     let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (dropFragment (keyText u)) /= ownDirectory) m in -- O(n) OK: 1 item's tags
                        do let files = nubOrd $ map (truncateAnchors . keyText) $ M.keys tagged
                           let fileAnnotationsMi = map (lookupFallback m) files
                           linkbiblios <- mapM (linkBibLookup . fst) fileAnnotationsMi
@@ -413,7 +414,7 @@ listTagged linkBibLookup newestp m dir = if not ("doc/" `T.isPrefixOf` dir) then
   where
     -- for essays, not files/links, drop section anchors to look up/link:
     truncateAnchors :: Path -> Path
-    truncateAnchors str = if T.any (=='.') str then str else T.takeWhile (/='#') str
+    truncateAnchors str = if T.any (=='.') str then str else dropFragment str
 
 getDatesModified :: [(Path,MetadataItem,Maybe Fragment)] -> [T.Text]
 getDatesModified [] = ["N/A"]

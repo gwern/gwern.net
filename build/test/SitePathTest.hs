@@ -18,8 +18,10 @@ import LinkBibliography (essaySourcePath)
 import LinkMetadata (localSizeFile)
 import LinkMetadataTypes (isPagePath)
 import Metadata.Format (preferredSource)
+import Metadata.LinkKey (pageOf, pageText, toKey)
 import Metadata.URLCruft (canonicalURL)
 import Metadata.URLKey (invalidURL)
+import URLParts (joinURL, splitURL, urlPartsTestCases)
 import RepoFile (RepoFile, repoFilePath, siteImageFile, sitePathToFile)
 import Utils (isLocal, tshow)
 
@@ -30,6 +32,7 @@ columns =
   , ("invalidURL",     tshow . invalidURL)
   , ("canonicalURL",   canonicalURL)
   , ("preferredSource", preferredSource)
+  , ("page",           pageText . pageOf . toKey)
   , ("canonicalImagePath", canonicalImagePath)
   , ("file",           maybe "-" file . sitePathToFile)
   , ("sizeFile",       maybe "-" (either (("essay:" <>) . file) (("file:" <>) . file)) . localSizeFile)
@@ -64,6 +67,9 @@ table = do
 
 main :: IO ()
 main = do
+  let misread = [(url, parts, splitURL url) | (url, parts) <- urlPartsTestCases, splitURL url /= parts]
+      lossy   = [url | url <- inputs ++ map fst urlPartsTestCases, joinURL (splitURL url) /= url]
+  unless (null misread && null lossy) $ error $ "SitePathTest: URLParts: " ++ show (misread, lossy)
   actual <- table
   args <- getArgs
   if args == ["--print"] then TIO.putStr actual else do

@@ -13,7 +13,7 @@ import Text.Pandoc (Inline(Link), nullAttr)
 import LinkBacklink (readBacklinksDB)
 import Utils (host, hasKeyAL, anyPrefixT, inlinesToText, removeKey, addClass, isURLAny)
 import qualified Config.LinkIcon as C (prioritizeLinkIconMin, prioritizeLinkIconBlackList, overrideLinkIcons, linkIconTestUnitsText, linkIconRules, linkIconTypes)
-import Metadata.LinkKey (keyText)
+import Metadata.LinkKey (pageText)
 
 -- Statically, at site 'compile-time', define the link-icons for links. Doing this at runtime with CSS is
 -- entirely possible and originally done by links.css, but the logic becomes increasingly convoluted
@@ -157,7 +157,7 @@ removeIcon x        = x
 -- get suggested prefixes/domains worth adding link-icons for, or one can just look at the domains by `host`:
 linkIconPrioritize :: IO [(Natural,T.Text)]
 linkIconPrioritize = do b <- LinkBacklink.readBacklinksDB
-                        let b' = [(keyText url, fromIntegral (length groups)) | (url, groups) <- M.toList b]
+                        let b' = [(pageText url, fromIntegral (length groups)) | (url, groups) <- M.toList b]
                         let b'' = map (\(y,z) -> (host y,z)) $ filter (\(url,_) ->  host url `notElem` C.prioritizeLinkIconBlackList &&
                                                                                     not (hasIconURL url) &&
                                                                                     ("." `T.isInfixOf` url)) b'

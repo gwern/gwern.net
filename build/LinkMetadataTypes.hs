@@ -2,7 +2,7 @@
 module LinkMetadataTypes where
 
 import qualified Data.Map.Strict as M (Map, toList, fromList)
-import qualified Data.Text as T (elem, break, isPrefixOf, Text, null, stripPrefix, takeWhile)
+import qualified Data.Text as T (isPrefixOf, Text, null, stripPrefix)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
@@ -13,6 +13,7 @@ import Data.Maybe (fromMaybe, isJust)
 import Config.FileExtension (fileExtensions, htmlSubstituteExtensions)
 import LinkArchive.Ref (ArchiveRef)
 import Metadata.LinkKey (LinkKey, keyText, toKey)
+import URLParts (dropSuffix, splitSuffix)
 import Utils (isLocal, pathExtension)
 import Data.Bifunctor (first)
 
@@ -69,7 +70,7 @@ metadataRecency :: Path -> MetadataItem -> Maybe Recency
 metadataRecency target item = do
   Right (Just day) <- pure (Calendar.optionalDate (addedOrModifiedOn (metadataFields item)))
   let local = fromMaybe target (T.stripPrefix "https://gwern.net" target)
-      page = T.takeWhile (not . (`T.elem` "#?")) local
+      page = dropSuffix local
       essay = isPagePath page && not (any (`T.isPrefixOf` page)
                 ["//","/metadata/","/blog/","/ref/","/doc/www/"])
   pure (if essay then EssayModified day else AnnotationAdded day)
@@ -115,7 +116,7 @@ isPagePath f
   | ext `elem` fileExtensions = False
   | otherwise = error ("LinkMetadataTypes.isPagePath: local path with an unknown file extension " ++ show ext ++ " (if it is a real file type, add it to Config.FileExtension): " ++ show f)
   where f'   = fromMaybe f (T.stripPrefix "https://gwern.net" f)
-        path = T.takeWhile (\c -> c /= '#' && c /= '?') f'
+        path = dropSuffix f'
         ext  = pathExtension path
 
 -- Does this local file have a perfect HTML substitute usable for in-browser viewing, especially file-transclusion?
@@ -129,4 +130,4 @@ htmlSubstitute :: Path -> Maybe Path
 htmlSubstitute u
   | isLocal u && pathExtension path `elem` htmlSubstituteExtensions = Just (path <> ".html" <> suffix)
   | otherwise = Nothing
-  where (path, suffix) = T.break (\c -> c == '?' || c == '#') u
+  where (path, suffix) = splitSuffix u

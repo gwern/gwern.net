@@ -9,7 +9,7 @@ import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool, MetaString, MetaInline
                     runPure, writeHtml5String,
                     Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
 import Text.Pandoc.Walk (walk)
-import qualified Data.Text as T (break, stripPrefix, isPrefixOf, append, isInfixOf, head, pack, tail, takeWhile, drop, dropWhile, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
+import qualified Data.Text as T (stripPrefix, isPrefixOf, append, isInfixOf, head, pack, tail, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
 import Data.Bifunctor (bimap)
 import Data.List (find, isSuffixOf, sort)
@@ -34,16 +34,17 @@ import qualified Control.Monad.Parallel as Par (mapM)
 -- import Columns as C (listLength)
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
 import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute, metadataRows)
-import LinkBacklink (BacklinkRows, baseKey, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, callerPage, getBackLink, readBacklinkRows, writeBacklinksDB)
+import LinkBacklink (BacklinkRows, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, callerPage, getBackLink, readBacklinkRows, writeBacklinksDB)
 import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
 import Typography (typographyTransformTemporary)
+import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment, splitSuffix, withFragment)
 import Utils (escapeBareAmpersands, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyInfix, printRed, safeHtmlWriterOptions)
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
 import Boundary (fileT)
 import RepoFile (repoFilePath, sitePathToFile)
-import Metadata.LinkKey (LinkKey, keyText, toKey)
+import Metadata.LinkKey (LinkKey, PageKey, keyText, pageKey, pageOf, pageText, toKey)
 
 -- stdin lists site-root-relative Markdown/HTML source filenames. The default
 -- replaces the listed files; a missing listed file is a deletion. --full takes
@@ -148,7 +149,7 @@ rebuild sources cache old pending interrupted untrusted = do
       -- contributed by a file or by its annotation. Until the first --full,
       -- retain the unlisted local file candidates and refresh the other sources.
       legacy = [(toKey target, toKey caller) | groups <- M.elems old, (target, callers) <- groups,
-                        caller <- callers, let path = truncateAnchors caller,
+                        caller <- callers, let path = dropFragment caller,
                         "/" `T.isPrefixOf` path,
                         S.notMember path touched]
       edges = annotations ++ concat (M.elems files) ++ (if exact then [] else legacy)
@@ -160,7 +161,7 @@ rebuild sources cache old pending interrupted untrusted = do
     Left msg -> TIO.hPutStrLn stderr ("generateBacklinks: generated graph: " <> msg) >> exitFailure
     Right result -> pure result
   let graph = graphRows checked
-      targets = S.map keyText $ M.keysSet graph
+      targets = S.map pageText $ M.keysSet graph
   createDirectoryIfMissing True "metadata/annotation/backlink"
   let owners = M.fromListWith S.union [(path, S.singleton key) | key <- S.toList targets, path <- backlinkNames key]
       collisions = M.filter ((> 1) . S.size) owners
@@ -176,8 +177,8 @@ rebuild sources cache old pending interrupted untrusted = do
   -- old public DB until cleanup succeeds, so obsolete paths are discoverable.
   let localFiles = nubOrd [M.findWithDefault (if '.' `elem` file then file else file ++ ".md")
                                              route sourcesByRoute
-                          | url <- M.keys graph ++ concatMap snd (concat $ M.elems graph)
-                          , let route = keyText (baseKey url)
+                          | url <- map pageKey (M.keys graph) ++ concatMap snd (concat $ M.elems graph)
+                          , let route = pageText (pageOf url)
                           , "/" `T.isPrefixOf` route, not ("//" `T.isPrefixOf` route)
                           , Just file <- [repoFilePath <$> sitePathToFile route]
                           , not (anyInfix file ["/index","/link-bibliography/"])]
@@ -190,7 +191,7 @@ rebuild sources cache old pending interrupted untrusted = do
       started = S.union (S.difference interrupted untrusted) (S.difference newKeys oldKeys)
   unless (S.null started) $ saveCache pendingTargets started
   when exact $ saveCache fileCache (storeEdges files)
-  mapM_ (uncurry $ writeOutCallers md) (M.toList $ M.withoutKeys graph (S.map toKey colliding))
+  mapM_ (uncurry $ writeOutCallers md) (M.toList $ M.withoutKeys graph (S.map (pageOf . toKey) colliding))
   -- Some existing deployments used a different truncated writer filename.
   -- Compare ownership by filename before removing either spelling.
   let names keys = S.fromList [path | key <- S.toList keys, path <- backlinkNames key]
@@ -210,11 +211,11 @@ rebuild sources cache old pending interrupted untrusted = do
 backlinkNames :: T.Text -> [FilePath]
 backlinkNames = fragmentFiles Backlink
 
-writeOutCallers :: Metadata -> LinkKey -> [(LinkKey, [LinkKey])] -> IO ()
+writeOutCallers :: Metadata -> PageKey -> [(LinkKey, [LinkKey])] -> IO ()
 writeOutCallers _      _               [] = return ()
-writeOutCallers _ target callerPairs | T.null (keyText target) = error $ "generateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
+writeOutCallers _ target callerPairs | T.null (pageText target) = error $ "generateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
 writeOutCallers md target callerPairs
-                                  = do let f = fst (getBackLink (keyText target))
+                                  = do let f = fst (getBackLink (pageText target))
                                        -- guess at the anchor ID in the calling page, so the cross-page popup will pop up at the calling site,
                                        -- rather than merely popping up the entire page (and who knows *where* in it the reverse citation is).
                                        -- (NOTE: This will fail if the default generated link ID has been overridden to disambiguate, unfortunately, and
@@ -277,17 +278,17 @@ generateCallerSublist md selfIdent backlinkContextP titles =
      content =  -- WARNING: critical to insert '.backlink-not' or we might get weird recursive blowup!
        map (\(u,c,t) -> Para ([hasAnnotationOrIDInline md $ Link ("", "backlink-not":"id-not":c, [])
                                [RawInline (Format "html") (escapeBareAmpersands t)]
-                               (if isCallerPage u then truncateAnchors u else u, "")] ++
+                               (if isCallerPage u then dropFragment u else u, "")] ++
                                -- for top-level pages, we need a second link, like 'Foo (context)', because 'Foo' will popup the scraped abstract/annotation, but it will not pop up the reverse citation context displayed right below; this leads to a UI trap: the reader might be interested in navigating to the context, but they can't! The transclusion has replaced itself, so it doesn't provide any way to navigate to the actual page, and the provided annotation link doesn't know anything about the reverse citation because it is about the entire page. So we provide a backup non-transcluding link to the actual context.
                                -- (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++
-                               (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not ("#" `T.isInfixOf` u) then u`T.append`"#"`T.append`selfIdent else u,""), Str ")"] else []) ++ -- TODO (2024-04-17): do we actually need .link-annotated-not on either of these links?
+                               (if isCallerPage u then [Str " (", Link ("",["link-annotated-not"],[]) [Str "full context"] (if isCallerPage u && selfIdent/="" && not (hasFragment u) then withFragment u selfIdent else u,""), Str ")"] else []) ++ -- TODO (2024-04-17): do we actually need .link-annotated-not on either of these links?
                                (if not backlinkContextP then [] else [Str ":"])) :
                         (if not backlinkContextP then [] else
                          -- use transclusion to default to display inline the context of the reverse citation, akin to how it would display if the reader popped the link up as a live cross-page transclusion, but without needing to hover over each one.
                          -- NOTE: we skip this for 'author' backlinks, because when the backlink is from the author list, there is nowhere 'inside' the annotation or page to pop up, and indeed, may not even be an annotation. For example, if I create an image file, there will usually not be a description in which my name is linked; there will simply be an 'author: Gwern' metadata field which triggers a link.
                          [BlockQuote [Para [Link ("",
                                                   ["backlink-not", "include-block-context-expanded", "collapsible"]++(if isCallerPage u then ["link-annotated-not"] else ["link-annotated"]),
-                                                  let ident = if isCallerPage u && "#" `T.isInfixOf` u then T.drop 1 (T.dropWhile (/='#') u) else selfIdent in if T.null ident then [] else [("target-id",ident)]
+                                                  let ident = if isCallerPage u then fromMaybe selfIdent (fragmentOf u) else selfIdent in if T.null ident then [] else [("target-id",ident)]
                                                 )
                                                 [Str "[backlink context]"] -- NOTE: matched on by `LinkBacklink.getBackLinkCount`; if this is modified or rendered not 1-per-backlink, update that too.
                                                 (u, "")
@@ -319,7 +320,7 @@ parseFileForLinks mdp file = do
   let source = fileSourcePath file
       doc@(Pandoc metadata _) = parseMarkdownOrHTML mdp text
       edge (target, ident) = backlinkEdge
-        (if mdp && not (T.null ident) then source <> "#" <> ident else source) target
+        (if mdp && not (T.null ident) then withFragment source ident else source) target
       enabled = case M.lookup "backlink" (unMeta metadata) of
         Nothing -> Just True
         Just (MetaBool b) -> Just b
@@ -336,9 +337,9 @@ parseFileForLinks mdp file = do
 -- the blacklist, and preserve annotation source fragments such as .pdf#org.
 backlinkEdge :: T.Text -> T.Text -> Maybe (LinkKey,LinkKey)
 backlinkEdge caller raw
-  | T.null target || T.null caller || T.null (truncateAnchors target) = Nothing
+  | T.null target || T.null caller || T.null (dropFragment target) = Nothing
   | C.backlinkBlackList target || C.backlinkBlackList caller = Nothing
-  | baseKey targetKey == baseKey callerKey = Nothing
+  | pageOf targetKey == pageOf callerKey = Nothing
   | otherwise = Just (targetKey, callerKey)
   where targetKey = toKey $ resolveRelative caller (localize raw)
         callerKey = toKey caller
@@ -353,8 +354,8 @@ resolveRelative caller target
   | T.null target || not ("/" `T.isPrefixOf` caller) = target
   | anyPrefixT target ["/", "#", "$", "!", "mailto:", "irc://", "\8383"] || "://" `T.isInfixOf` target = target
   | otherwise = "/" <> T.intercalate "/" (foldl step [] (T.splitOn "/" (T.dropWhileEnd (/= '/') callerPath <> path))) <> suffix
-  where callerPath     = T.takeWhile (\c -> c /= '#' && c /= '?') caller
-        (path, suffix) = T.break (\c -> c == '#' || c == '?') target
+  where callerPath     = dropSuffix caller
+        (path, suffix) = splitSuffix target
         step acc ".." = if null acc then [] else init acc
         step acc "."  = acc
         step acc ""   = acc
@@ -374,7 +375,7 @@ localize text =
   let path = case T.stripPrefix "https://gwern.net/" text of
                Just relative -> "/" <> relative
                Nothing -> text
-      (base, suffix) = T.break (\c -> c == '#' || c == '?') path
+      (base, suffix) = splitSuffix path
   in if "://" `T.isInfixOf` base then path else fromMaybe base (T.stripSuffix ".md" base) <> suffix
 
 -- filter out links with the 'backlink-not' class. This is for when we want to insert a link, but not have it 'count' as a backlink for the purpose of linking the reader. eg. the 'similar links' which are put into a 'See Also' in annotations - they're not really 'backlinks' even if they are semi-automatically approved as relevant.
@@ -384,7 +385,4 @@ backLinksNot _ = True
 
 -- -- for URLs like 'arxiv.org/123#google' or 'doc/reinforcement-learning/2021-foo.pdf#deepmind', we want to preserve anchors; for on-site pages like '/gpt-3#prompt-programming' we want to merge all such anchor links into just callers of '/gpt-3'
 isCallerPage :: T.Text -> Bool
-isCallerPage = isPagePath . truncateAnchors
-
-truncateAnchors :: T.Text -> T.Text
-truncateAnchors = T.takeWhile (/='#')
+isCallerPage = isPagePath . dropFragment

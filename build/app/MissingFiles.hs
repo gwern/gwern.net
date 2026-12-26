@@ -6,7 +6,7 @@ module MissingFiles (missingFiles) where
 
 import Control.Monad (filterM)
 import qualified Data.Map.Strict as M (fromListWith, toList)
-import qualified Data.Text as T (Text, intercalate, isPrefixOf, stripPrefix, stripSuffix, takeWhile)
+import qualified Data.Text as T (Text, intercalate, isPrefixOf, stripPrefix, stripSuffix)
 import qualified Data.Text.IO as TIO (putStrLn, readFile)
 import Control.Parallel.Strategies (parList, rdeepseq, withStrategy)
 import Data.Containers.ListUtils (nubOrd)
@@ -17,6 +17,7 @@ import Text.Pandoc (Inline(Image))
 import Boundary (doesDirectoryExistT, doesFileExistT, fileT, unEscapeT)
 import LinkMetadata (readLinkMetadata)
 import Query (extractImages, extractURLs, parseMarkdownOrHTML)
+import URLParts (dropSuffix)
 import Utils (anyPrefixT)
 import LinkMetadataTypes (metadataRows)
 
@@ -47,7 +48,7 @@ abstractURLs abstract = [ url | TagOpen _ attributes <- parseTags abstract, (nam
 -- > localPath "https://gwern.net/doc/foo.pdf#page=2" → Just "doc/foo.pdf"; localPath "https://example.com/" → Nothing
 localPath :: T.Text -> Maybe T.Text
 localPath url = case T.stripPrefix "/" (fromMaybe url (T.stripPrefix "https://gwern.net" url)) of
-  Just rest | path <- T.takeWhile (\c -> c /= '#' && c /= '?') rest
+  Just rest | path <- dropSuffix rest
             , path /= "", not ("/" `T.isPrefixOf` path), not (anyPrefixT path ["ref/", "metadata/annotation/"]) -> Just path
   _ -> Nothing
 

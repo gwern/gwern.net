@@ -3,6 +3,7 @@
 -- of several GTX rows silently. The caller supplies same-build HTML.
 module Command.EssayDates (main) where
 
+import URLParts (hasFragment, splitFragment)
 import Control.Monad (forM_, when)
 import Data.Aeson (Value, encode, object, (.=))
 import qualified Data.Aeson.Key as Key
@@ -103,7 +104,7 @@ main = review $ do
       -- remains ambiguous even if just one of them has an abstract.
       hasBody r = let (_,_,_,_,_,_,body) = item r in not (T.null (T.strip body))
       children = M.fromListWith (++)
-        [(base,[u]) | (u,rs) <- M.toAscList byURL, let (base,suffix) = T.breakOn "#" u,
+        [(base,[u]) | (u,rs) <- M.toAscList byURL, let (base,suffix) = splitFragment u,
                       not (T.null suffix), any hasBody rs]
       scope _ Essay.WholePage = "page"
       scope parsed (Essay.NamedSection keyName) = case parsed of
@@ -115,7 +116,7 @@ main = review $ do
           Just Other -> "non-heading"
           Just Ambiguous -> "ambiguous-anchor" :: T.Text
   forM_ inputs $ \(src,route,requested) -> do
-    let urls | sections && not ("#" `T.isInfixOf` requested) =
+    let urls | sections && not (hasFragment requested) =
                  reverse (M.findWithDefault [] requested children)
              | otherwise = [requested]
     when (not (null urls)) $ do

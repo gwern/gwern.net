@@ -12,6 +12,7 @@ Kept free of the other site modules (but `Boundary`, which imports only librarie
 can use it. -}
 module WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL, canonicalWikipediaURLTestCases) where
 
+import URLParts (splitFragment)
 import Data.Char (isSpace)
 import qualified Data.Text as T (Text, any, breakOn, drop, elem, filter, map, isInfixOf, isSuffixOf, length, null, replace, stripPrefix, take, takeWhile, toUpper)
 import Data.Text.Normalize (NormalizationMode(NFC), normalize)
@@ -49,7 +50,7 @@ canonicalWikipediaURL url
   where onWikipedia       = any (\scheme -> maybe False ((".wikipedia.org" `T.isSuffixOf`) . T.takeWhile (/= '/')) (T.stripPrefix scheme url)) ["https://", "http://"]
         (host, rest)      = T.breakOn "/wiki/" url
         prefix            = host <> "/wiki/"
-        (title, fragment) = T.breakOn "#" (T.drop (T.length ("/wiki/" :: T.Text)) rest)
+        (title, fragment) = splitFragment (T.drop (T.length ("/wiki/" :: T.Text)) rest)
         decoded           = unEscapeT title
         capitalized       = if "//en.wikipedia.org" `T.isInfixOf` host then T.toUpper (T.take 1 decoded) <> T.drop 1 decoded else decoded
 
