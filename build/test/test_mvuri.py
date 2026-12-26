@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Run mvuri.py (`mvuri`) in a temporary HOME with a scratch wiki & stand-ins for php, linkArchive.py & ghc: nothing
-touches the real ~/wiki, its archive database, or the compiled-helper cache. `inotifywait` & bash.sh are the real ones. CC0."""
+touches the real ~/wiki, its archive database, or the compiled-helper cache. `inotifywait` & bash.sh are the real ones. CC0.
+
+This is often run on a very busy machine, where starting Python can take seconds. So never `sleep` & assume that mvuri has got
+somewhere, nor limit how long it takes: wait for what it does (`until`), and for a page which must not be moved yet, use one
+which can never look finished (`UNFINISHED`)."""
 import importlib.util
 import os
 from pathlib import Path
@@ -18,6 +22,7 @@ PROPOSED = 'mvuri () { /usr/bin/python3 -I -B "$HOME/wiki/static/build/mvuri.py"
 WRAPPER = next((line for line in (BUILD / "bash.sh").read_text().splitlines() if line.startswith("mvuri () { /usr/bin/python3")), PROPOSED)
 HASH = "d7aaf7b7491492af22c98dae1079fbfa93961b5b"
 PAGE = b"<html>" + b"x" * 11000 + b"</html>\n"
+UNFINISHED = -3600  # age of a page modified in the future: never quiet for long enough
 
 PHP = r"""
 echo "php $*" >> "$HOME/log"
@@ -64,19 +69,39 @@ class MvuriTest(unittest.TestCase):
 
     def save(self, name="Saved Page.html", data=PAGE, age=60, mode=0o600):
         """A page the browser finished saving `age` seconds ago."""
-        path = self.home / name
-        path.write_bytes(data)
-        path.chmod(mode)
-        os.utime(path, (time.time() - age,) * 2)
-        return path
+        path, draft = self.home / name, self.home / "tmp/draft"
+        draft.write_bytes(data)
+        draft.chmod(mode)
+        os.utime(draft, (time.time() - age,) * 2)
+        return draft.rename(path)  # so that a running mvuri never sees it with another age
 
     def start(self, *args, **env):
         return subprocess.Popen(["/usr/bin/python3", "-I", "-B", SCRIPT, *args], cwd=self.home, env=self.env | env,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
+    def until(self, condition):
+        deadline = time.monotonic() + 120  # only reached if it never happens
+        while not condition():
+            self.assertLess(time.monotonic(), deadline, "timed out")
+            time.sleep(0.02)
+
+    def watching(self, process):
+        """Is it running `inotifywait`, ie. waiting for a page to be saved?"""
+        self.assertIsNone(process.poll(), "exited early")
+        try:
+            children = Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
+            return any(Path(f"/proc/{child}/comm").read_text() == "inotifywait\n" for child in children)
+        except OSError:  # the child has just exited
+            return False
+
+    def interrupt(self, process):
+        process.send_signal(signal.SIGINT)
+        out, err = process.communicate(timeout=120)
+        self.assertEqual((process.returncode, out, err), (130, "", "\n"))
+
     def mvuri(self, *args, status=0, **env):
         process = self.start(*args, **env)
-        out, err = process.communicate(timeout=60)
+        out, err = process.communicate(timeout=120)
         self.assertEqual(process.returncode, status, (out, err))
         self.assertNotIn("Traceback", err)
         return out, err
@@ -124,19 +149,17 @@ class MvuriTest(unittest.TestCase):
         self.assertFalse(newer.exists())
 
     def test_refusals(self):
-        saved = self.save()
+        saved = self.save(age=UNFINISHED)  # refused before any waiting, which would never end
         (self.site / "folder.html").mkdir()
-        start = time.monotonic()
         for status, args, message in [
                 (2, [], "Usage: mvuri"), (2, [""], "Usage: mvuri"), (2, [str(self.target), "extra"], "Usage: mvuri"),
                 (2, ["file://#toc"], "Not a path"), (2, ["doc/x%00.html"], "Not a path"),
                 (1, ["doc/www/missing/x.html"], "in a directory which does not exist"),
                 (1, ["doc/www/www.patterns.app/folder.html"], "is a directory")]:  # `mv` moved the page *into* it
             with self.subTest(args=args):
-                out, err = self.mvuri(*args, status=status)
+                out, err = self.mvuri(*args, status=status, MEDIA_WAIT_TIMEOUT="9999")
                 self.assertIn(message, err)
                 self.assertEqual(out, "")
-        self.assertLess(time.monotonic() - start, 15)  # refused before any waiting, which would take 20s (`MEDIA_WAIT_TIMEOUT`); normally <1s, but ~8s on a busy machine
         out, err = self.mvuri(str(self.target), status=1, PATH=str(self.bin))
         self.assertIn("inotifywait could not be found", err)
         self.assertEqual((saved.read_bytes(), self.target.read_text(), list((self.site / "folder.html").iterdir())), (PAGE, "old snapshot", []))
@@ -156,34 +179,33 @@ class MvuriTest(unittest.TestCase):
 
     def test_waits(self):
         # nothing saved yet; then a file appears & is still being written; only once it has been quiet for 3s is it moved
-        process = self.start(str(self.target))
-        time.sleep(1)
-        self.assertIsNone(process.poll())
+        process = self.start(str(self.target), MEDIA_WAIT_TIMEOUT="100")
+        self.until(lambda: self.watching(process))
         saved = self.home / "page.html"
         with saved.open("wb") as page:
             for chunk in range(3):
                 page.write(PAGE[chunk * 4000:(chunk + 1) * 4000])
                 page.flush()
+                written = os.fstat(page.fileno()).st_mtime
                 time.sleep(0.7)
-                self.assertEqual(self.target.read_text(), "old snapshot")
-            written = time.time()
-        out, err = process.communicate(timeout=30)
+                content = self.target.read_text()
+                if time.time() - written < 2:  # else we were held up for so long that it may rightly have been moved
+                    self.assertEqual(content, "old snapshot")
+        out, err = process.communicate(timeout=120)
         self.assertEqual((process.returncode, err), (0, ""))
-        self.assertGreaterEqual(time.time() - written, 1.5)  # (whole seconds, as `stat` gives them)
+        self.assertGreater(time.time() - written, 2)  # not 3, as mvuri compares whole seconds
         self.assertEqual(self.target.read_bytes(), PAGE)
 
     def test_interrupt(self):
         process = self.start(str(self.target))
-        time.sleep(1)
-        process.send_signal(signal.SIGINT)
-        out, err = process.communicate(timeout=30)
-        self.assertEqual((process.returncode, out, err), (130, "", "\n"))
-        saved = self.save(age=0)  # & while waiting for the file to be complete
-        process = self.start(str(self.target))
-        time.sleep(1)
-        process.send_signal(signal.SIGINT)
-        out, err = process.communicate(timeout=30)
-        self.assertEqual((process.returncode, out, err), (130, "", "\n"))
+        self.until(lambda: self.watching(process))
+        self.interrupt(process)
+        # & while waiting for the file to be complete: it stops watching for good once there is a file
+        process = self.start(str(self.target), MEDIA_WAIT_TIMEOUT="9999")
+        self.until(lambda: self.watching(process))
+        saved = self.save(age=UNFINISHED)
+        self.until(lambda: not self.watching(process))
+        self.interrupt(process)
         self.assertEqual((saved.read_bytes(), self.target.read_text()), (PAGE, "old snapshot"))
 
     def large(self):
