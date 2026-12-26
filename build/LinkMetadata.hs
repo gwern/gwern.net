@@ -679,20 +679,24 @@ annotateLink md x@(AnnotationLink targetT tooltip)
      let target'' = if T.head target' == '.' then T.drop 1 target' else target'
 
      -- check local link validity: every local link except tags should exist on-disk:
-     when (T.head target'' == '/' && not ("/metadata/annotation/" `T.isPrefixOf` target'')) $
+     missing <- if T.head target'' /= '/' || "/metadata/annotation/" `T.isPrefixOf` target'' then pure False else
        do let localPath = sitePathToFile target''
           isDirectory <- doesDirectoryExist localPath
           when isDirectory $ errorT ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
           let target''' = either id id (localSizeFile target'')
 
-          unless (takeFileName target''' == "index" || takeFileName target''' == "index.md") $
+          if takeFileName target''' == "index" || takeFileName target''' == "index.md" then pure False else
              do exist <- (||) <$> doesFileExist target''' <*> doesFileExist localPath -- an extensionless path can be a script (`/static/build/newsletter-lint`), not an essay
                 unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> fileT target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")")
+                pure (not exist)
 
      let key = canonicalURL (linkCanonicalize target'')
      case M.lookup target'' md of
        Just i -> pure (Available target'' i)
        Nothing | Just i <- M.lookup key md -> pure (Available key i)
+       -- Record nothing, as the link or file will be fixed. An entry would be listed in /doc/newest/index, whose links
+       -- would then recreate it whenever it was deleted.
+       Nothing | missing -> pure RetryLater
        Nothing -> do
          probe <- oncePerRun probedThisRun key (probeLink md key)
          let stored = canonicalURL (storedTarget probe)

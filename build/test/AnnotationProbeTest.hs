@@ -63,7 +63,7 @@ main = do
       createDirectoryIfMissing True (wiki ++ "static/build")
       withCurrentDirectory wiki $ do
         writeFile db ""
-        mapM_ (`writeFile` "") ["manual.pdf","stub.pdf","stub.mp4","empty.mp4","bad.mp4","tip.mp4","late.mp4","race.mp4","changed.mp4","first.mp4"]
+        mapM_ (`writeFile` "") ["timeout.md","unavailable.md","manual.pdf","stub.pdf","stub.mp4","empty.mp4","bad.mp4","tip.mp4","late.mp4","race.mp4","changed.mp4","first.mp4"]
         script "static/build/date-guesser.py" "exit 0"
         script (home ++ "/python3") "exit 0"
         let curl = home ++ "/curl"
@@ -230,6 +230,11 @@ main = do
         let blank = ("","","","2026-01-01",[],[],"")
         existing <- annotateLink (M.singleton "/manual.pdf" blank) (AnnotationLink "/manual.pdf" "")
         assert "curated blank record" (existing == Available "/manual.pdf" blank)
+        -- A link to a file which does not exist must not get an entry, even if its tooltip could supply one.
+        probe "/missing.pdf" "An informative tooltip" >>= assert "missing file" . (== RetryLater)
+        TIO.readFile db >>= assert "missing file was recorded" . T.null
+        known <- annotateLink (M.singleton "/missing.pdf" blank) (AnnotationLink "/missing.pdf" "")
+        assert "missing file's existing record" (known == Available "/missing.pdf" blank)
         probe "#skip" "" >>= assert "skipped link" . (== Skipped)
         -- exiftool is still broken. The next process needs only ffprobe.
         script ff "echo '{\"format\":{\"tags\":{\"title\":\"Recovered title\"}}}'"
