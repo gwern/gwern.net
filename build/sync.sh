@@ -1790,6 +1790,13 @@ cleanClasses () {
     λ(){ find ./doc/www/ -type f | gfv -e '.html' -e '.pdf' -e '.txt' -e 'www/misc/' -e '.gif' -e '.mp4' -e '.png' -e '.jpg' -e '.dat' -e '.bak' -e '.woff' -e '.webp' -e '.ico' -e '.svg' -e '.ttf' -e '.otf' -e '.js' -e '.mp3' -e '.ogg' -e '.wav' -e '.webm' -e '.bmp' -e '.m4a' -e '.mov'; }
     wrap λ "Unexpected filetypes in /doc/www/ WWW archives."
 
+    ## a snapshot 'HASH.html' loads its assets from 'HASH/HASH-asset-N.EXT'; renaming it to a new URL hash without renaming its assets breaks all of them (61 snapshots by 2026-12-27).
+    ## (Whitelisted: a snapshot whose HTML refers to none of its assets.)
+    λ(){ find ./doc/www/ -mindepth 3 -maxdepth 3 -type f -name '*-asset-*' | gfv -e '/5c7da782f329aa2939ccd4a7c602aab6eb7eaf21/' | \
+             awk -F/ '$(NF-1) ~ /^[0-9a-f]+$/ && length($(NF-1)) == 40 && index($NF, $(NF-1) "-asset-") != 1 { dir = $0; sub(/\/[^\/]*$/, "", dir); n[dir]++; eg[dir] = $NF }
+                      END { for (dir in n) print dir "/: " n[dir] " misnamed, eg. " eg[dir] }'; }
+    wrap λ "Snapshot assets in /doc/www/ whose filename prefix does not match their directory (so they 404): rename them to 'HASH/HASH-asset-*'."
+
     λ(){ find ./ -type f -name "*.ogg" | gfv -e '/doc/www/'; }
     wrap λ "OGG files need to be converted to MP3 for compatibility with Apple devices (which refuses to support OGG to push its own monopoly file formats)."
 
