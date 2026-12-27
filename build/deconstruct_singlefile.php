@@ -34,7 +34,7 @@
 #   --backtrack-limit=5000000 PCRE backtrack limit for regex on large files
 #   --jpg-quality=80%         JPEG quality when converting from PNG
 #   --optimize-images=1       Run 'compressGIF'/'compressPNG'/'compressJPG' if available
-#   --save-original=1         Keep original SingleFile with '.bak' extension
+#   --save-original=0         Keep original SingleFile with '.bak' extension
 #   --create-gwtar=0          Create self-extracting '.gwtar.html' archive
 #   --add-fec-data=1          Append PAR2 parity files (requires '--create-gwtar')
 #   --keep-original=1         Retain original '.html' file when creating the Gwtar
@@ -120,7 +120,7 @@ $jpg_quality = $args['--jpg-quality'] ?? '80%';
 $optimize_images = $args['--optimize-images'] ?? true;
 
 ## Save original?
-$save_original = $args['--save-original'] ?? true;
+$save_original = $args['--save-original'] ?? false;
 
 ## Create a .gwtar?
 $create_gwtar = $args['--create-gwtar'] ?? false;
@@ -397,14 +397,25 @@ if (preg_last_error() != PREG_NO_ERROR)
 if ($create_gwtar)
     $input_file_hash = hash_file('sha256', $input_file_path);
 
+## The slimmed-down HTML file gets the permissions of the original.
+$input_file_mode = fileperms($input_file_path) & 0777;
+
 ## Save original singlefile, if need be.
 if (   $save_original
     || (   $create_gwtar
         && $keep_original))
     shell_exec('mv ' . escapeshellarg($input_file_path) . ' ' . escapeshellarg("{$input_file_path}.bak"));
 
-## Write out slimmed-down HTML file.
-file_put_contents($input_file_path, $output_file);
+## Write out slimmed-down HTML file. (As a rename, so that the page is always either whole or split,
+## even if we are killed: by default, there is no backup.)
+$temp_file_path = "{$input_file_path}.tmp";
+if (   file_put_contents($temp_file_path, $output_file) !== strlen($output_file)
+    || chmod($temp_file_path, $input_file_mode) == false
+    || rename($temp_file_path, $input_file_path) == false) {
+    @unlink($temp_file_path);
+    echo "ERROR: could not write ‘{$input_file_path}’! Exiting.\n";
+    exit(1);
+}
 
 ## If we’re making a .gwtar archive...
 if ($create_gwtar) {

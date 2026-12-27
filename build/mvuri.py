@@ -29,12 +29,11 @@ decoding is that of URLs (`%41` → `A`), with backslashes & stray `%` left alon
 4. The page takes the destination's place in a single rename (copied next to it first if ~/ is another filesystem),
    with the permissions of the snapshot it replaces; a new snapshot keeps those the browser gave it.
 5. EXPERIMENTAL: a large page (≥10MB) is then split back into separate files by `deconstruct_singlefile.php`, to
-   avoid strict downloads. That tool works in place (assets go into a directory named after the snapshot, the
-   original is kept as `PATH.bak`, and the slimmed page is written over PATH), so it can only run after the move. It
-   has succeeded if it exits 0 *and* has rewritten PATH (its own errors are a message & status 0). If it fails, the
-   whole page is still a complete snapshot at PATH (put back from `PATH.bak` if PHP died between the 2), possibly
-   next to a partial asset directory, and mvuri says so & exits 1: re-run the tool on PATH to finish. A split page
-   gets the permissions of the snapshot it replaced as well.
+   avoid strict downloads. That tool works in place (assets go into a directory named after the snapshot, and then the
+   slimmed page replaces PATH in 1 rename; no backup is kept), so it can only run after the move. It has succeeded if
+   it exits 0 *and* has rewritten PATH (some of its own errors are a message & status 0). If it fails, the whole page
+   is still a complete snapshot at PATH, possibly next to a partial asset directory, and mvuri says so & exits 1:
+   re-run the tool on PATH to finish. A split page gets the permissions of the snapshot it replaced as well.
 6. Ring the terminal bell, because done.
 
 URL (`http://`/`https://`) is the manual insertion of a page into the local archive as a whole, rather than the
@@ -147,9 +146,9 @@ def publish(source, target):
     return mode
 
 
-def split(target, size, mode):
+def split(target, mode):
     """Split a large page into separate files, in place; a failure leaves the whole page at `target`."""
-    backup, whole = target.with_name(target.name + '.bak'), sample(target)
+    whole = sample(target)
     try:
         code = subprocess.run(['php', BUILD / 'deconstruct_singlefile.php', target]).returncode
     except OSError as error:
@@ -158,8 +157,6 @@ def split(target, size, mode):
         if mode is not None:
             os.chmod(target, mode)
         return
-    if not sample(target) and backup.is_file() and backup.stat().st_size == size:
-        os.replace(backup, target)
     state = 'is the whole, unsplit page' if sample(target) == whole else 'may be incomplete'
     raise Failure(1, f'deconstruct_singlefile.php failed ({code}): {target} {state}; re-run it to split.')
 
@@ -182,7 +179,7 @@ def replace(argument):
     print(f'\033[1m{source} ({human(size)}) → {target}\033[0m', flush=True)
     mode = publish(source, target)
     if size >= LARGE:
-        split(target, size, mode)
+        split(target, mode)
     print('\a', end='', flush=True)  # ring bell because done
 
 
