@@ -340,3 +340,38 @@ request_uri	status	location	reason
 /markdown-length-checker.hs	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
 /haskell/markdown-length-checker.hs	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
 /haskell/markdown-footnote-length.hs	301	/static/build/app/Command/LintMarkdown.hs	legacy Markdown checker alias
+/doc/psychology/cognitive-bias/sunk-cost/1985-arkes.pdf	301	/doc/www/www.communicationcache.com/9c0357cb0b336fba06e7e00effd7e871d893dfcd.pdf	Arkes and Blumer 1985 in the sunk-cost bibliography
+/doc/psychology/cognitive-bias/sunk-cost/1985-arkes.pdf?download=1	301	/doc/www/www.communicationcache.com/9c0357cb0b336fba06e7e00effd7e871d893dfcd.pdf	query on a paper alias
+/doc/psychology/cognitive-bias/illusion-of-depth/2002-rozenblit.pdf	301	https://cogdevlab.yale.edu/sites/default/files/files/rozenblit%20%26%20keil%20%202002.pdf	Rozenblit and Keil 2002 at Yale
+/doc/psychology/spaced-repetition/2009-kornell.pdf	301	/doc/www/sites.williams.edu/08ce3bc11d6021b41f77b3fa150a94616702f1d6.pdf	Kornell 2009 is the flashcard paper
+/doc/sociology/1973-calhoun.pdf	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC1644264/	Calhoun 1973 is Death Squared
+/doc/sociology/1973-calhoun.pdf?download=1	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC1644264/	same article with a query
+/doc/psychology/1979-kahneman.pdf	301	/doc/psychology/cognitive-bias/1979-kahneman.pdf	existing suffixed alias must also match the bare PDF
+/doc/psychology/1979-kahneman.pdf?download=1	301	/doc/psychology/cognitive-bias/1979-kahneman.pdf	preserve the older suffixed alias
+/Crops/danbooru2019-portraits	301	/crop#danbooru2019-portraits	preserve the section identifier
+/doc/www/gamelab.mit.edu/04bec850e5f87290e6c76816ca461c1a4b5c2c6b-asset-100.jpg	301	/doc/www/gamelab.mit.edu/04bec850e5f87290e6c76816ca461c1a4b5c2c6b/04bec850e5f87290e6c76816ca461c1a4b5c2c6b-asset-100.jpg	MIT archive asset under its snapshot directory
+/doc/www/www.quantamagazine.org/0c49372e0e7306c596be73cf8c58af2d14c25c8d-asset-41.webp	301	/doc/www/www.quantamagazine.org/0c49372e0e7306c596be73cf8c58af2d14c25c8d/0c49372e0e7306c596be73cf8c58af2d14c25c8d-asset-41.webp	Quanta archive asset under its snapshot directory
+/static/js/js/404-guesser.js	301	/static/js/404-guesser.js	duplicate js directory
+/static/js/js/utility.js	301	/static/js/utility.js	last script in the list
+/static/js/extracts	301	/static/js/extracts.js	missing extension
+/doc/borges/1971-borges-anautobiographicale	301	/doc/borges/1971-borges-anautobiographicalessay.pdf	complete the clipped Borges filename
+/doc/psychology/cognitive-bias/sunk-cost/1985-arkes.pdf.bak	204		not an arbitrary PDF suffix
+/doc/www/www.communicationcache.com/9c0357cb0b336fba06e7e00effd7e871d893dfcd.pdf	204		canonical paper
+/static/js/404-guesser.js	204		canonical script
+/static/js/js/not-a-module.js	204		unknown script
+/doc/www/gamelab.mit.edu/04bec850e5f87290e6c76816ca461c1a4b5c2c6b-asset-100.png	204		unverified archive asset
+/doc/www/latanyasweeney.org/8ac513dd34bb2d424fb3a6e446d17bb3db230892.html	301	/doc/www/latanyasweeney.org/cef21b6af8a0fc1dcd86c3c17a0df2432166e0d9.html	http: snapshot superseded by its https: twin
+/doc/www/medium.com/d83f54b2fe0ea2ceee5b58d7fb47189c4a6f4919.html	301	https://web.archive.org/web/20250118184011/https://medium.com/@tonyszhou/postmortem-1b338537fabc	most-hit dead snapshot, now in Wayback
+/doc/economics/2020-camuffo.pdf	301	/doc/economics/2019-camuffo.pdf	filed under its online-first year
+/doc/statistics/decision/2021-silver.pdf	301	/doc/statistics/prediction/2021-silver.pdf	the 2021 Silver in statistics
+/doc/psychology/2018-klein.pdf	301	https://osf.io/preprints/psyarxiv/9654g	Many Labs 2
+/doc/reinforcement-learning/2021-silver.pdf	301	https://www.sciencedirect.com/science/article/pii/S0004370221000862	Reward is enough, not the 2021 Silver in statistics
+/doc/psychology/1983-gick.pdf(Gick	301	/doc/psychology/1983-gick.pdf	citation text pasted onto a PDF
+/doc/fiction/science-fi	301	/doc/fiction/science-fiction/index	clipped tag
+/speedrun	301	/speedrunning	clipped essay slug
+/dnm-ar?utm_source=chatgpt.comhive?utm_source=chatgpt.com	301	/dnm-archive	tracking query inserted mid-slug
+/doc/statistics/decision/1997-strathern.pdf%EF%BC%88%E5%9D%87	301	/doc/statistics/decision/1997-strathern.pdf	CJK parenthesis pasted onto a PDF
+/speedrunning	204		canonical essay
+/doc/psychology/novelty/2023-stuppy-appendix.pdf	204		canonical appendix
+/fmp-parody	204		page removed on purpose
+/doc/www/pijul.org/getting_started.html	301	https://pijul.org/manual/getting_started.html	relative link inside a snapshot
