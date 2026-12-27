@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Apply the ordered Config.Metadata.Sitewide rules to gwsed's NUL-delimited hits."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -18,6 +19,13 @@ def parse_rules(tsv, batch=False):
         seen.add(old)
         rules.append((old, new))
     return rules
+
+
+def json_rules(rules):
+    """The same rules for text inside a JSON string, where a quote is a backslash & quote."""
+    def spell(text):
+        return os.fsencode(json.dumps(os.fsdecode(text), ensure_ascii=False)[1:-1])
+    return [(spell(old), spell(new)) for old, new in rules]
 
 
 def rewrite(data, rules, archive):
@@ -51,12 +59,13 @@ def transform(data, rules, archive):
 def main():
     rules = parse_rules(os.fsencode(sys.argv[1]), batch=sys.argv[2:] == ["--batch"])
     archive = Path.home() / "wiki/metadata/archive.hs"
+    annotations, in_json = Path.home() / "wiki/metadata/annotation", json_rules(rules)
     for name in sys.stdin.buffer.read().split(b"\0"):
         if not name:
             continue
         path = Path(os.fsdecode(name))
         original = path.read_bytes()
-        updated = transform(original, rules, path == archive)
+        updated = transform(original, in_json if path.parent == annotations and path.suffix == ".json" else rules, path == archive)
         if updated != original:
             if path.read_bytes() != original:
                 sys.exit(f"gwsed: file changed during cleanup, skipping {path}")

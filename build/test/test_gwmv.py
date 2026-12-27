@@ -101,7 +101,8 @@ class GwmvTest(unittest.TestCase):
 
     def test_move(self):
         for name in ["%2Fdoc%2Fa.pdf.html", "%2Fdoc%2Fa.pdf%23page%3D2.html",  # the file's own fragments
-                     "%2Fdoc%2Fsub%2Fa.pdf.html", "%2Fdoc%2Fxa.pdf.html", "%2Fdoc%2Fa.pdfx.html", "%2Fdoc%2Fa.pdf.html%23x.html"]:
+                     "%2Fdoc%2Fsub%2Fa.pdf.html", "%2Fdoc%2Fxa.pdf.html", "%2Fdoc%2Fa.pdfx.html", "%2Fdoc%2Fa.pdf.html%23x.html",
+                     "%2Fdoc%2Fa.pdf.json", "%2Fdoc%2Fa.pdf%23page%3D2.json", "%2Fdoc%2Fa.pdfx.json"]:
             (self.fragments / name).touch()
         p = self.gwmv("doc/a.pdf", "doc/b.pdf")
         self.assertFalse((self.wiki / "doc/a.pdf").exists())
@@ -114,7 +115,7 @@ class GwmvTest(unittest.TestCase):
         self.assertEqual((self.conf / "move.conf").read_text(), '"~^/doc/z\\.pdf.*$" "/doc/b.pdf";\n' + rule + "\n")
         self.assertEqual((self.conf / "broken.conf").read_text(), '"~^/x$" "/doc/b.pdf";\n"~^/y$" "/doc/a.pdf.html";\n')
         self.assertEqual(sorted(f.name for f in self.fragments.iterdir()),
-                         ["%2Fdoc%2Fa.pdf.html%23x.html", "%2Fdoc%2Fa.pdfx.html", "%2Fdoc%2Fsub%2Fa.pdf.html", "%2Fdoc%2Fxa.pdf.html"])
+                         ["%2Fdoc%2Fa.pdf.html%23x.html", "%2Fdoc%2Fa.pdfx.html", "%2Fdoc%2Fa.pdfx.json", "%2Fdoc%2Fsub%2Fa.pdf.html", "%2Fdoc%2Fxa.pdf.html"])
         # The parent trace records launch order, independently of child scheduling.
         steps = ["+ gwsed --wait", "+ git ", "+ rsync ", "+ gwsed /doc/a.pdf /doc/b.pdf", "+ rm "]
         positions = [p.stderr.index(step) for step in steps]

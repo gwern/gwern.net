@@ -18,7 +18,7 @@ is also a convenient way to get a list of all URLs. -}
 {-# LANGUAGE OverloadedStrings #-}
 module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, BacklinkRows, mergeBacklinkRows, keyBacklinks, readBacklinksDB, readBacklinkRows, writeBacklinksDB, getForwardLinks, forwardCallerKeys, callerPage,
                     BacklinkGraph, graphRows, fromBacklinkEdges, callersOf, backlinkProblem, invalidBase,
-                    FragmentKind(..), Fragment, fragmentMayBeTruncated, fragmentFile, fragmentHref, fragmentFiles, fragmentFor,
+                    FragmentKind(..), Fragment, fragmentMayBeTruncated, fragmentFile, fragmentJSONFile, fragmentHref, fragmentFiles, fragmentFor,
                     getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
 
 import Data.List (find, sort)
@@ -162,10 +162,17 @@ fragmentLimit = 246
 
 -- At the limit even a currently unique filename may have had other owners.
 fragmentMayBeTruncated :: Fragment -> Bool
-fragmentMayBeTruncated (Fragment _ name) = length name >= fragmentLimit + length (".html" :: String)
+fragmentMayBeTruncated (Fragment _ name) = length name >= fragmentLimit + extensionLength
+
+extensionLength :: Int
+extensionLength = length (".html" :: String)
 
 fragmentFile :: Fragment -> FilePath
 fragmentFile (Fragment dir name) = dir ++ name
+
+-- | The same annotation as JSON (`AnnotationJSON`). The extension is as long as '.html', so both names are truncated alike.
+fragmentJSONFile :: Fragment -> FilePath
+fragmentJSONFile (Fragment dir name) = dir ++ take (length name - extensionLength) name ++ ".json"
 
 fragmentHref :: Fragment -> Path
 fragmentHref (Fragment dir name) = T.pack ('/' : dir ++ urlEncode name) -- OK: a file name → its URL

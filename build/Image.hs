@@ -19,6 +19,7 @@ import System.FilePath ((</>), takeExtension)
 import System.IO (hPutStrLn, stderr)
 import System.IO.Temp (withSystemTempDirectory)
 import System.IO.Error (catchIOError)
+import System.IO.Unsafe (unsafePerformIO)
 import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
 import qualified Data.Text as T (take, all, any, break, elem, length, uncons, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
 import qualified Data.Text.IO as TIO (putStrLn)
@@ -32,7 +33,7 @@ import LinkMetadataTypes (Metadata, checkedMetadataFields, itemKVs)
 import qualified Metadata.Misc as Misc (invertValue)
 import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtensions)
 import URLParts (dropFragment, dropSuffix)
-import Utils (isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
+import Utils (OncePerRun, newOncePerRun, oncePerRun, isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
 import Boundary (fileT, percentDecode, readMaybeT)
 import RepoFile (RepoFile, existingFile, repoFilePath, siteImageFile, sitePathToFile)
 import Metadata.LinkKey (toKey)
@@ -287,6 +288,15 @@ outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (
                                 when (outline == "") $ error $ "Image.outlineImage called on a file but 'should_image_have_outline.php' returned nothing? File was: " ++ f ++ "; converted to: " ++ f'
                                 return $ outline == "1"
 
+-- | Measure each image only once per run: 'identify' is a new process each time, & an annotation needs the same image several times
+-- (as the title link, as the file transclude, & in both the HTML & JSON versions).
+dimensionsOnce :: RepoFile -> IO Dimensions
+dimensionsOnce file = oncePerRun dimensionsThisRun file (imageMagickDimensionsInt file)
+
+dimensionsThisRun :: OncePerRun RepoFile Dimensions
+dimensionsThisRun = unsafePerformIO newOncePerRun
+{-# NOINLINE dimensionsThisRun #-}
+
 -- | Use FileStore utility to run imageMagick's 'identify', & extract the height/width dimensions
 -- Note that for animated GIFs, 'identify' returns width/height for each frame of the GIF, which in
 -- most cases will all be the same, so we take the first line of whatever dimensions 'identify' returns.
@@ -410,7 +420,7 @@ staticImg x@(TagOpen "img" xs) = do
            case found of
             Nothing -> printRed "staticImg: File does not exist: " >> TIO.putStrLn p >> return x
             Just file -> do
-               intrinsic <- imageMagickDimensionsInt file
+               intrinsic <- dimensionsOnce file
                -- body max-width is 1600 px, sidebar is 150px, so any image wider than ~1400px
                -- will wind up being reflowed by the 'img { max-width: 100%; }' responsive-image CSS declaration;
                -- let's avoid that specific case by lying about its width, although this doesn't fix all the reflowing.
@@ -455,7 +465,7 @@ imageLinkHeightWidthSet x@(Link (htmlid, classes, kvs) xs (p,t)) =
            case found of
              Nothing -> printRed "imageLinkHeightWidthSet: " >> putStr (show x) >> printRed " does not exist?" >> return x
              Just file -> do
-                intrinsic <- imageMagickDimensionsInt file -- (for a video, those of its poster)
+                intrinsic <- dimensionsOnce file -- (for a video, those of its poster)
                 let aspectratio = take 1 $ sizeAspectRatioKV intrinsic
                 return (Link (htmlid, classes,
                               kvs++[("image-height",tshow (pixelHeight intrinsic)),

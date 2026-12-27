@@ -91,6 +91,7 @@ library
   build-depends: yaml, libyaml
   exposed-modules:
       Annotation
+      AnnotationJSON
       Annotation.Arxiv
       Annotation.Biorxiv
       Annotation.Gwernnet

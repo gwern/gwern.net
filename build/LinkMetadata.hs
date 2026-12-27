@@ -50,7 +50,7 @@ import Interwiki (convertInterwikiLinks, isWPAPI)
 import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
 import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
-import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFile, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck)
+import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFile, fragmentJSONFile, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck)
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs, referenceIndex, describeReferenceProblems)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
@@ -65,6 +65,7 @@ import qualified Data.Text.IO as TIO (putStrLn, readFile)
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 import URLParts (URLParts(..), dropFragment, dropSuffix, hasFragment, splitURL)
 import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
+import AnnotationJSON (AnnotationFacts(..), annotationJSON)
 import Annotation (ProbedLink, probeLink, storedTarget, resolveProbe)
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
 import Annotation.Gwernnet (mergeRefresh, refreshEssay)
@@ -605,18 +606,19 @@ writeAnnotations pass am md sizes = do
       writeFragment (u,i) = writeAnnotationFragment am md sizes u i
         `onException` hPutStrLn stderr ("LinkMetadata.writeAnnotationFragment: while writing annotation for " ++ show u)
   -- Clear stale partials before deciding which links have popups.
-  mapM_ retire [f | RetireAnnotation path <- actions, f <- [path, "./_site/" ++ path]]
+  mapM_ retire [f | RetireAnnotation paths <- actions, path <- paths, f <- [path, "./_site/" ++ path]]
   mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst (naturalLimit CM.minimumAnnotationLength) /= GT) writes
   mapM_ writeFragment writes
   where
     retire path = doesFileExist path >>= \exists -> when exists (removeFile path)
 
-data AnnotationPlan = KeepAnnotation | Ambiguous | RetireAnnotation FilePath | WriteAnnotation Path MetadataItem
+data AnnotationPlan = KeepAnnotation | Ambiguous | RetireAnnotation [FilePath] | WriteAnnotation Path MetadataItem
 
 planAnnotation :: SizeDB -> AnnotationPass -> Path -> MetadataItem -> IO AnnotationPlan
 planAnnotation sizes pass u i = do
   let key  = toKey u
       path = fragmentFile (fragmentFor Annotation key)
+      json = fragmentJSONFile (fragmentFor Annotation key)
       excluded = ("/index#" `T.isInfixOf` u && "/index#abstract" /= u &&
                   ("#section" `T.isInfixOf` u || "-section" `T.isSuffixOf` u)) ||
                  anyInfixT u ["/index#see-also", "/index#links", "/index#miscellaneous"]
@@ -626,8 +628,8 @@ planAnnotation sizes pass u i = do
       -- A truncated basename could also belong to a former owner.
       stale | pass == MissingOnly = KeepAnnotation
             | fragmentMayBeTruncated (fragmentFor Annotation key) = Ambiguous
-            | otherwise = RetireAnnotation path
-  exists <- doesFileExist path
+            | otherwise = RetireAnnotation [path, json]
+  exists <- (&&) <$> doesFileExist path <*> doesFileExist json -- 1 without the other is also missing
   recheck <- case pass of
     CheckControls | exists -> controlsChanged key path
     _ -> pure (pass == RebuildAnnotations)
@@ -644,6 +646,7 @@ writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
   let key = toKey u
       u' = keyText key
       filepath' = fragmentFile (fragmentFor Annotation key)
+      jsonpath' = fragmentJSONFile (fragmentFor Annotation key)
   aux <- readAuxLinks key
   let titleHtml    = nominalToRealInflationAdjusterHTML c $ typesetHtmlField $ titlecase' a
   let authorHtml   = typesetHtmlField b
@@ -660,7 +663,15 @@ writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
                 walkM (imageLinkHeightWidthSet <=< addCanPrefetch <=< localizeLink am) $ walk (applyImageInversion md) p
   -- Repeated citations in generated fragments receive the same metadata ID.
   -- Disambiguate after all ID-producing transforms, including the header.
-  let finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions $ identUniquefy pandoc'
+  let final@(Pandoc _ finalBlocks) = identUniquefy pandoc'
+      finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions final
+      -- try to add image height=/width= attributes to `<img>` elements for faster rendering for annotations
+      finish = addImgDimensions . applyImageInversionHTML md
+      facts = AnnotationFacts { factDate = if isDate c then T.take 4 c else ""
+                              , factFileSize = (\(bytes, percentile) -> (bytes, percentileValue percentile)) <$> M.lookup key sdb
+                              , factBacklinks = fragmentHref <$> backlinksFragment aux
+                              , factSimilars = fragmentHref <$> similarFragment aux
+                              , factBibliography = fragmentHref <$> bibliographyFragment aux }
 
   let uEncoded = urlEncodeT u'
   when (fromIntegral (T.length uEncoded) > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
@@ -668,10 +679,13 @@ writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
 
   case finalHTMLEither of
     Left er -> error ("Writing annotation fragment failed! " ++ show u ++ " : " ++ show i ++ " : " ++ show er)
-    Right finalHTML -> do finalHTML' <- addImgDimensions $ applyImageInversionHTML md finalHTML -- try to add image height=/width= attributes to `<img>` elements for faster rendering for annotations
+    Right finalHTML -> do finalHTML' <- finish finalHTML
                           writeUpdatedFile "annotation" filepath' finalHTML'
                           -- Hakyll may already have taken its file listing.
                           writeUpdatedFile "annotation" ("./_site/"++filepath') finalHTML'
+                          finalJSON <- annotationJSON finish facts finalBlocks
+                          writeUpdatedFile "annotation" jsonpath' finalJSON
+                          writeUpdatedFile "annotation" ("./_site/"++jsonpath') finalJSON
 
 -- walk each page, extract the links, and create annotations as necessary for new links
 createAnnotations :: Metadata -> Pandoc -> IO ()

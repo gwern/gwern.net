@@ -542,6 +542,7 @@ else
     find _site/metadata/ -maxdepth 1 -type f,l -name "*.html" | gfv -e 'metadata/annotation/id/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --
     find _site/ -type f,l \
          -name "*.R" -or -name "*.c" -or -name "*.css" -or -name "*.hs" -or -name "*.js" -or -name "*.patch" -or -name "*.diff" -or -name "*.py" -or -name "*.sh" -or -name "*.bash" -or -name "*.php" -or -name "*.conf" -or -name "*.opml" -or -name "*.md" -or -name "*.txt" -or -name "*.json" -or -name "*.jsonl" -or -name "*.gtx" -or -name "*.xml" -or -name "*.lean" | \
+        gev -e '^_site/metadata/annotation/[^/]+\.json$' `# 1 per annotation, & only read by annotations.js` | \
         gfv \
                  `# Pandoc fails on embedded Unicode/regexps in JQuery` \
                  -e 'mountimprobable.com/assets/app.js' -e 'jquery.min.js' -e 'index.md' \
@@ -723,6 +724,10 @@ cleanClasses () {
     # TODO (<=2024-01-26): rewriting in place doesn't work because of the symbolic links. need to copy ./metadata/ instead of symlinking?
     find ./_site/metadata/ -type f -name "*.html" | el parallel --jobs "$N" --max-args=500 cleanClasses || true
 
+    # The steps above rewrite HTML files; do the same to the HTML inside the JSON annotations: <https://github.com/gwern/gwern.net/issues/56>
+    bold "Finishing JSON annotations…"
+    find ./_site/metadata/annotation/ -maxdepth 1 -type f -name "*.json" | el parallel --jobs "$N" --max-args=500 python3 ./static/build/annotation_json.py
+
     # HACK: clean up classes mangled by title-casing in the sources. (The cause was `Typography.titlecase'` capitalizing inside HTML tags; it now preserves tags, so this should only matter for old text.)
     (s 'cite-author-Plural' 'cite-author-plural' ; s 'Date-Range' 'date-range' ; s 'Inflation-Adjusted' 'inflation-adjusted' ; s 'Logotype-Latex-A' 'logotype-latex-a' ; s 'Logotype-Latex-E' 'logotype-latex-e' ; s 'SUbsup' 'subsup'; s 'Cite-Joiner' 'cite-joiner'; s '<span class="Poem"' '<span class="poem"'; s '<div class="Poem"' '<div class="poem"'; s '<span class="SMallcaps">' '<span class="smallcaps">'; flush_rewrites --batch-prose ) > /dev/null;
     wait;
@@ -762,9 +767,12 @@ cleanClasses () {
     λ(){ BACKLINKS_N=$(wc --lines < ./metadata/backlinks.hs);         [ "$BACKLINKS_N"   -le 180000 ] && echo "$BACKLINKS_N"; }
     wrap λ "Backlinks database broken?"
 
-    λ(){ ANNOTATION_FILES_N=$(find ./metadata/annotation/ -maxdepth 1 -type f | wc --lines);
+    λ(){ ANNOTATION_FILES_N=$(find ./metadata/annotation/ -maxdepth 1 -type f -name '*.html' | wc --lines);
          [ "$ANNOTATION_FILES_N"   -le 19000 ] && echo "$ANNOTATION_FILES_N"; }
     wrap λ "Annotation files are missing?"
+    λ(){ comm -3 <(find ./metadata/annotation/ -maxdepth 1 -type f -name '*.html' -printf '%f\n' | sed -e 's/\.html$//' | LC_ALL=C sort) \
+                 <(find ./metadata/annotation/ -maxdepth 1 -type f -name '*.json' -printf '%f\n' | sed -e 's/\.json$//' | LC_ALL=C sort) | head -20; }
+    wrap λ "Annotations which have only 1 of their HTML & JSON versions (left: only HTML; right: only JSON)."
     λ(){ BACKLINKS_FILES_N=$(find ./metadata/annotation/backlink/ -type f | wc --lines);
          [ "$BACKLINKS_FILES_N"    -le 28500 ] && echo "$BACKLINKS_FILES_N"; }
     wrap λ "Backlinks files are missing?"

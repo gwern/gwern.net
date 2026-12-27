@@ -24,6 +24,8 @@ substring blacklists below & sorted). Searching finishes before any write.
   & `/metadata/annotation/`;
 - `all` (GWSED_SYNC) & `sitewide` (the union of all rule keys, in 1 search): the same with the annotations;
 - `annotations`: `*.{md,gtx,hs,html}` under `metadata/annotation/` (nothing if that is missing or a symlink);
+- `json`: `metadata/annotation/*.json` (not `id/`), done whenever the annotations are. There the strings are spelled as in JSON
+  (`"` is `\\"`), as a raw replacement with a quote would leave a file which no longer parses;
 - `verify`: the case-insensitive report after a source rewrite, over more file types, of the remaining
   case variants of OLD, with grep's highlighting, each line cut to 2,548 bytes.
 Never searched: `/metadata/backlinks.hs` (rewriting a target without its group key invalidates the generated
@@ -70,6 +72,7 @@ Locking & the annotation queue, in `~/.local/state/gwsed` (0700; shared with any
 import contextlib
 import fcntl
 import glob
+import json
 import os
 import re
 import signal
@@ -96,6 +99,7 @@ EXCLUDE_SEARCH_AND_REPLACE = EXCLUDE + [
     # test fixtures, whose URLs are fixed inputs (often deliberately 'bad' ones) & not references to keep current:
     'Config/LinkLiveTestcases.hs', 'lorem-link.md']  # not: 'static/includes/', 'Utils.hs'
 CODE = re.compile(rb'/(static|haskell)/.*\.hs\Z', re.DOTALL)  # skipped by the prose rules, below ~/wiki
+JSON = ['-g', '/metadata/annotation/*.json']  # (`*` does not match the '/' of `id/`)
 NEVER = ['-g', '!/metadata/backlinks.hs', '-g', '!**/metadata/changeMetadata-backup-*/**']
 SOURCES = ['-g', '*.md', '-g', '/{metadata,haskell,static}/**/*.{gtx,hs,html}', '-g', '!/static/build/test/']
 VERIFY = ['--ignore-case', '-g', '*.md', '-g', '*.md.txt', '-g', '*.html', '-g', '!**/doc/**/*.html',
@@ -103,6 +107,7 @@ VERIFY = ['--ignore-case', '-g', '*.md', '-g', '*.md.txt', '-g', '*.html', '-g',
           '-g', '!**/metadata/annotation/', '-g', '!**/backlink/']
 RG = ['rg', '--no-config', '--hidden', '--no-ignore', '--threads', '8', '--encoding', 'none', '--text',
       '--files-with-matches', '--null', '--fixed-strings']
+ANNOTATION_SCOPES = ('annotations', 'json')
 COMMAND_LINE = 120_000  # bytes of file names per stringReplace/grep call (xargs's default limit is 128KiB)
 REPORT_WIDTH = 2548
 
@@ -128,23 +133,29 @@ def status(code):
     return 128 - code if code < 0 else code
 
 
+def json_text(text):
+    """How `text` is spelled inside a JSON string (by both aeson & Python)."""
+    return json.dumps(text, ensure_ascii=False)[1:-1]
+
+
 def search(scope, needle):
-    """The sorted files (bytes) of a scope which contain `needle` (for `sitewide`: any line of the bytes `needle`)."""
+    """The sorted files (bytes) of a scope which contain `needle` (if that is bytes: any line of it)."""
     globs, exclude, root, extra = SOURCES, EXCLUDE_SEARCH_AND_REPLACE, WIKI + '/', []
-    if scope == 'annotations':
+    if scope in ANNOTATION_SCOPES:
         if not os.path.isdir(ANNOTATIONS) or os.path.islink(ANNOTATIONS):
             return []
-        globs, root = ['-g', '*.{md,gtx,hs,html}'], ANNOTATIONS
+        globs, root = JSON if scope == 'json' else ['-g', '*.{md,gtx,hs,html}'], ANNOTATIONS
     elif scope == 'verify':
         globs, exclude = VERIFY, EXCLUDE_SEARCH
     else:
         if scope == 'sources':
             globs = globs + ['-g', '!/metadata/annotation/']
         extra = sorted(path for path in glob.glob(os.path.join(glob.escape(HOME), '*.md')) if os.path.isfile(path))
-    query = ['--file', '-', '--'] if scope == 'sitewide' else ['--', needle]
+    several = isinstance(needle, bytes)
+    query = ['--file', '-', '--'] if several else ['--', needle]
     try:  # ripgrep returns 1 for a clean miss; anything else may be a partial listing
         found = subprocess.run(RG + globs + NEVER + query + [root] + extra, cwd=WIKI, stdout=subprocess.PIPE,
-                               **({'input': needle} if scope == 'sitewide' else {'stdin': subprocess.DEVNULL}))
+                               **({'input': needle} if several else {'stdin': subprocess.DEVNULL}))
     except (OSError, ValueError) as error:
         warn(f'gwsed: {error}')
         raise SearchFailed from error
@@ -204,7 +215,13 @@ def report(old):
 
 
 def rewrite(scope, old, new):
-    """Run 1 literal rewrite in a scope; False if anything failed (some files may then already be rewritten)."""
+    """Run 1 literal rewrite in a scope, & with the annotations in their JSON; False if anything failed (some files may then already be rewritten)."""
+    if not rewrite_scope(scope, old, new):
+        return False
+    return scope not in ('annotations', 'all') or rewrite_scope('json', json_text(old), json_text(new))
+
+
+def rewrite_scope(scope, old, new):
     try:
         files = search(scope, old)
     except SearchFailed:
@@ -216,15 +233,15 @@ def rewrite(scope, old, new):
         elif scope == 'all':
             warn('No matches; exiting while doing nothing.')
         return True
-    if scope != 'annotations':
+    if scope not in ANNOTATION_SCOPES:
         write(1, b'Replacing in: ' + b''.join(path + b'\n' for path in files))
     if not replace(old, new, files):
         return False
-    if scope != 'annotations' and not (replace(old, new, [os.fsencode(ARCHIVE)]) and report(old)):
+    if scope not in ANNOTATION_SCOPES and not (replace(old, new, [os.fsencode(ARCHIVE)]) and report(old)):
         return False
     if re.search(re.escape(old) + '#.', new, re.DOTALL):
         doubled = '#' + new.rpartition('#')[2]
-        return rewrite(scope, doubled * 2, doubled) and rewrite(scope, doubled * 2, doubled)
+        return rewrite_scope(scope, doubled * 2, doubled) and rewrite_scope(scope, doubled * 2, doubled)
     return True
 
 
@@ -255,7 +272,9 @@ def rewrite_sitewide(arguments):
             warn('gwsed: empty site-wide rule list')
             return 1
         try:
-            files = search('sitewide', b''.join(line.split(b'\t')[0] + b'\n' for line in rules.split(b'\n')))
+            keys = [line.split(b'\t')[0] for line in rules.split(b'\n')]
+            files = search('sitewide', b''.join(key + b'\n' for key in keys))
+            files += search('json', b''.join(os.fsencode(json_text(os.fsdecode(key))) + b'\n' for key in keys))
         except SearchFailed:
             warn('gwsed: site-wide search failed before rewriting')
             return 1

@@ -7,6 +7,7 @@ retired Bash gwsed & other shell tools do. Nothing touches the real ~/wiki. CC0.
 import contextlib
 import fcntl
 import importlib.util
+import json
 import os
 from pathlib import Path
 import signal
@@ -249,6 +250,22 @@ class GwsedTest(unittest.TestCase):
         self.assertEqual([len(line) for line in variants if b"/long.md" in line], [2548, 2548])  # bytes, as `cut` counted
         self.assertIn(b"\x1b[01;31m\x1b[KAlpha\x1b[m\x1b[K", result.stdout)
 
+    def test_json(self):
+        old, new = '<a href="/x">', '<a class="y" href="/x\\z">'
+        path = self.wiki / "metadata/annotation/%2Fa b.json"
+        index = self.wiki / "metadata/annotation/id/all.json"
+        index.parent.mkdir(parents=True, exist_ok=True)
+        index.write_text(json.dumps({"k": old}))
+        def check(expected, *args, **options):
+            self.source.write_text(old)
+            path.write_text(json.dumps({"abstract": f"é {old}"}, ensure_ascii=False))
+            self.run_gwsed(*args, **options)
+            self.run_gwsed("--wait")
+            self.assertEqual(json.loads(path.read_text()), {"abstract": f"é {expected}"}, args)
+        check(new, old, new)              # in the background
+        check(new, old, new, sync=True)
+        self.assertEqual(json.loads(index.read_text()), {"k": old})
+
     def test_doubled_fragment(self):
         self.source.write_text("https://x.org/a https://x.org/a#b")
         self.popup.write_text("https://x.org/a#b")
@@ -296,6 +313,10 @@ class GwsedTest(unittest.TestCase):
         # archive.hs gets a second pass for EACH rule, including overlaps.
         self.archive.write_bytes(b"xxxx")
         popup.write_bytes(b"alpha--!")
+        annotation = self.wiki / "metadata/annotation/a.json"
+        annotation.write_text('{"abstract":"<b class=\\\\"alpha\\\\">"}'.replace("\\\\", "\\"))
+        run("--batch", 'class="alpha"', 'id="q"')
+        self.assertEqual(json.loads(annotation.read_text()), {"abstract": '<b id="q">'})
         run("--batch", "xx", "x", "alpha", "beta", "--", "", "beta", "alpha", "alpha", "z", "!", "")
         self.assertEqual(backup.read_bytes(), b"alpha beta")
         self.assertEqual(popup.read_bytes() + self.archive.read_bytes(), b"zx")

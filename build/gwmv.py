@@ -20,7 +20,7 @@ A move is a transaction in 3 phases, each step echoed to stderr as it runs (`+ �
    retargeted to NEW, and any redirect from NEW (left by an earlier move away) dropped; and the rule `"~^OLD.*$" "NEW";` (OLD regex-escaped) appended to `move.conf`.
 3. Changes which cannot be undone: the upload of NEW to the server (rsync, in the background) & the site-wide
    rewrite `GWSED_SYNC=1 gwsed OLD NEW`; then the annotation fragments of OLD are deleted, by exact URL-encoded
-   name (`metadata/annotation/%2Fdoc%2Ffoo.pdf.html` & `…%2Fdoc%2Ffoo.pdf%23*.html`: moving `2.jpg` must not
+   name (`metadata/annotation/%2Fdoc%2Ffoo.pdf.{html,json}` & `…%2Fdoc%2Ffoo.pdf%23*.{html,json}`: moving `2.jpg` must not
    delete the fragments of every `…2.jpg`).
 
 The redirect comes before the rewrite, not after as it used to: it is a local edit which can still be rolled
@@ -278,7 +278,8 @@ def git_mv(source, target):
 def delete_annotations(old):
     encoded = urllib.parse.quote(old, safe='', errors='surrogateescape')
     fragment = os.path.join(ROOT, 'metadata/annotation', encoded)
-    for path in [fragment + '.html', *glob.glob(glob.escape(fragment) + '%23*.html')]:
+    for path in [path for suffix in ('.html', '.json')
+                 for path in [fragment + suffix, *sorted(glob.glob(glob.escape(fragment) + '%23*' + suffix))]]:
         if os.path.lexists(path):
             step(f'rm {shlex.quote(path)}')
             os.unlink(path)
@@ -318,7 +319,7 @@ def move(old, new):
         raise Failure(1, f"""gwmv: gwsed failed (exit {rewritten}) & may have rewritten only some files, so nothing was undone.
   Done:     {old} moved to {new} by `git mv`{' & re-encoded as JPG' if jpg is not None else ''}; redirect {old} → {new} added to move.conf, and redirects to {old} retargeted; {new} {'uploaded' if uploaded else 'NOT uploaded'}.
   Not done: references to {old} may remain (they redirect meanwhile); its annotation fragments were not deleted.
-  To finish: GWSED_SYNC=1 gwsed {shlex.quote(old)} {shlex.quote(new)} && rm -f ~/wiki/metadata/annotation/{shlex.quote(urllib.parse.quote(old, safe='', errors='surrogateescape'))}{{,%23*}}.html""")
+  To finish: GWSED_SYNC=1 gwsed {shlex.quote(old)} {shlex.quote(new)} && rm -f ~/wiki/metadata/annotation/{shlex.quote(urllib.parse.quote(old, safe='', errors='surrogateescape'))}{{,%23*}}.{{html,json}}""")
     delete_annotations(old)
 
 

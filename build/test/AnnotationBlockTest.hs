@@ -5,10 +5,14 @@ import System.Directory (createDirectoryIfMissing, doesFileExist, withCurrentDir
 import System.Environment (setEnv)
 import System.FilePath (takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
-import qualified Data.Map.Strict as M (empty)
+import qualified Data.Map.Strict as M (empty, fromList)
+import Data.Aeson (Value(..), decodeStrict, object, (.=))
+import Data.String (fromString)
+import qualified Data.Text.Encoding as TE (encodeUtf8)
 import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
-import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(RawBlock), Format(Format), Pandoc(Pandoc))
-import LinkBacklink (FragmentKind(..), fragmentFor, fragmentHref, fragmentFile)
+import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(..), Format(Format), Pandoc(Pandoc))
+import AnnotationJSON (AnnotationFacts(..), annotationJSON)
+import LinkBacklink (FragmentKind(..), fragmentFor, fragmentHref, fragmentFile, fragmentJSONFile)
 import LinkMetadata (writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
 import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
 import LinkMetadataTypes (metadataMap)
@@ -27,6 +31,7 @@ render = either (error . show) id . runPure . writeHtml5String Utils.safeHtmlWri
 main :: IO ()
 main = do
   retirement
+  json
   let opt kind = [Nothing,Just (fragmentFor kind (toKey (T.pack "/test")))]
   forM_ [(hasTags,b,s,l) | hasTags <- [True,False], b <- opt Backlink, s <- opt Similar, l <- opt Bibliography] $
     \(hasTags,b,s,l) -> do
@@ -89,6 +94,30 @@ main = do
     assert "paragraph wrapping is idempotent"
       (wrapInlineHTMLInParagraph (wrapInlineHTMLInParagraph html) == wrapInlineHTMLInParagraph html)
 
+-- Every field, & that absent ones are left out rather than empty:
+json :: IO ()
+json = do
+  let t = T.pack
+      link classes = Link (t "annotation-a-2014", map t classes, [(t "doi", t "10.1/x"), (t "link-icon", t "pdf")]) [Str (t "“A & B”")] (t "/doc/a.pdf", t "")
+      span' cls = Span (t "", map t cls, [])
+      none = AnnotationFacts (t "") Nothing Nothing Nothing Nothing
+      check label facts blocks expected = do
+        result <- annotationJSON pure facts blocks
+        assert (label ++ ": " ++ T.unpack result) (decodeStrict (TE.encodeUtf8 result) == Just (object expected))
+      titled classes = [ fromString t' .= String (t v) | (t',v) <- [("title","“A &amp; B”"),("href","/doc/a.pdf"),("class",classes)] ]
+                       ++ [fromString "data" .= object [fromString "doi" .= t "10.1/x", fromString "link-icon" .= t "pdf"]]
+  check "minimal" none [Para [link ["link-annotated-partial"]], Para [], Para []] (titled "link-annotated-partial")
+  check "full" (AnnotationFacts (t "2014") (Just (2938017,70)) (Just (t "/b")) (Just (t "/s")) (Just (t "/l")))
+    [ Para [link ["link-live","link-annotated"]], Para [Space, span' ["author","cite-author"] [Str (t "Q")]]
+    , Para [span' ["date","cite-date"] [Str (t "2014")]], Para [span' ["link-tags"] [Str (t "x")]], Para [span' ["filesize"] []]
+    , Para [span' ["backlinks"] [Str (t "backlinks")]], Para [Str (t ";"), Space, span' ["similars"] []]
+    , BlockQuote [Para [Str (t "p")], BlockQuote [Para [Str (t "nested")]]]
+    , Div (t "",[t "aux-links-transclude-file"],[]) [Para [Str (t "f")]] ]
+    (titled "link-live link-annotated" ++
+     [ fromString "author" .= t "Q", fromString "authorClass" .= t "cite-author", fromString "date" .= t "2014", fromString "tags" .= t "x"
+     , fromString "fileSize" .= M.fromList [(t "bytes", 2938017::Int), (t "percentage",70)], fromString "backlinks" .= t "/b", fromString "similars" .= t "/s", fromString "linkBibliography" .= t "/l"
+     , fromString "abstract" .= t "<p>p</p>\n<blockquote>\n<p>nested</p>\n</blockquote>", fromString "fileIncludes" .= t "<p>f</p>" ])
+
 retirement :: IO ()
 retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentDirectory home $ do
   setEnv "HOME" home
@@ -99,7 +128,8 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
         key = T.pack "/doc/obsolete.pdf"
         long suffix = T.pack ("/doc/" ++ replicate 270 'a' ++ suffix)
         file = fragmentFile . fragmentFor Annotation . toKey
-        trees u = [file u,"./_site/" ++ file u]
+        jsonFile = fragmentJSONFile . fragmentFor Annotation . toKey
+        trees u = concat [[f,"./_site/" ++ f] | f <- [file u, jsonFile u]]
         unknown = T.pack "/unknown"
         protected = concatMap trees [long "1",unknown]
         run targets = writeAnnotationFragments M.empty (metadataMap [(u,titleOnly) | u <- targets]) M.empty
@@ -144,6 +174,9 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
       times <- mapM getModificationTime (trees u)
       check
       mapM getModificationTime (trees u) >>= assert "unchanged controls rewritten" . (== times)
+      removeFile (jsonFile u) -- eg. an annotation from before there was JSON
+      check
+      forM_ (trees u) $ assert "a missing JSON version is written" <=< doesFileExist
       writeFile (file u) "<a class=\"aux-links\" href=\"wrong\">outdated</a>"
       audit [u]
       check
