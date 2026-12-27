@@ -40,22 +40,23 @@ This could further come with some browser automation like searching Wikipedia + 
 module Metadata.Author where
 
 import Control.Concurrent (forkIO)
-import Control.Monad (filterM, void, unless)
+import Control.Monad (filterM, void, unless, when)
 import Data.Char (isLetter, toUpper)
 import Data.List (intersperse, sort, sortOn)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (lookup, fromListWith, fromList, toList, keys, member, notMember, mapMaybe, unionWith, unionWithKey, Map)
 import qualified Data.Set as S (Set, difference, fromList, member, singleton, toList, union)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Data.Text as T (breakOnEnd, elem, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, words, Text, append)
+import qualified Data.Text as T (breakOnEnd, elem, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, unlines, words, Text, append)
 import Data.Maybe (isJust, isNothing, fromMaybe)
 import Numeric.Natural (Natural)
+import System.Exit (ExitCode(ExitFailure))
 import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pandoc(Pandoc), Block(Para), nullMeta)
 
 import Count (Count, mkMachineCount, queryLimit)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata, metadataRows)
-import Utils (urlEncodeT, runShellEnv, runShell, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
+import Utils (urlEncodeT, runShellEnv, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
 import Cycle (testInfixRewriteLoops)
@@ -223,7 +224,21 @@ authorsUnknownPrint auts = do let missing = authorsUnknown $ T.splitOn ", " auts
                                                                     mapM_ TIO.putStrLn urls
 
                  -- and open in web browser, using forkIO to ensure we don't block the main Hakyll process:
-                                                                    mapM_ (\aut -> forkIO $ void $ runShell "chromium" [aut]) urls
+                                                                    void $ forkIO $ openInBrowser urls
+
+-- | Open URLs as tabs of the running Chromium, in 1 launch: a launch per URL can start several browsers on 1 profile.
+--
+-- A launch finds the running browser by the profile's `SingletonLock` (a symlink to 'HOST-PID'). If that is missing or stale while a
+-- browser runs, it would instead start a 2nd browser on the same profile, which can lose the tabs of the 1st; so then, skip it.
+openInBrowser :: [T.Text] -> IO ()
+openInBrowser urls = do
+  (status, _, _) <- runShellEnv (Just [("DISPLAY", ":0")]) "bash" (["-c", script, "openInBrowser"] ++ urls)
+  when (status == ExitFailure 75) $ printRed "Not opened: Chromium is running without its `SingletonLock`; quit every Chromium & start 1 to fix this."
+ where script = T.unlines
+         [ "owner=$(readlink ~/snap/chromium/common/chromium/SingletonLock)"
+         , "if ! kill -0 \"${owner##*-}\" 2>/dev/null &&"
+         , "   pgrep -u \"$UID\" -af '^/snap/chromium/[^ ]*/chrome( |$)' | grep -qvE -e '--(type|user-data-dir)='; then exit 75; fi"
+         , "exec chromium \"$@\"" ]
 
 -- A name with a middle initial can block a compact spelling generated from
 -- a full middle name (P. H. Lee#fiction vs Phil Hyoun Lee → P.H. Lee).
@@ -367,7 +382,7 @@ authorBrowseSearchEngines [""] = error "Metadata.Author.authorBrowseSearchEngine
 authorBrowseSearchEngines authors =
   let urls = concatMap authorURLs authors in
     -- not `forkIO`: `site-lint` would exit, killing the thread, before Chromium starts. (`sync.sh` runs this in the background.)
-    void $ runShellEnv (Just [("DISPLAY", ":0")]) "chromium" urls
+    openInBrowser urls
  where authorURLs :: T.Text -> [T.Text]
        authorURLs "" = error "Metadata.Author.authorURLs: passed an empty string for an author; this should never happen!"
        authorURLs author = let escapedAuthor = urlEncodeT author
