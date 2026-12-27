@@ -1791,8 +1791,7 @@ cleanClasses () {
     wrap λ "Unexpected filetypes in /doc/www/ WWW archives."
 
     ## a snapshot 'HASH.html' loads its assets from 'HASH/HASH-asset-N.EXT'; renaming it to a new URL hash without renaming its assets breaks all of them (61 snapshots by 2026-12-27).
-    ## (Whitelisted: a snapshot whose HTML refers to none of its assets.)
-    λ(){ find ./doc/www/ -mindepth 3 -maxdepth 3 -type f -name '*-asset-*' | gfv -e '/5c7da782f329aa2939ccd4a7c602aab6eb7eaf21/' | \
+    λ(){ find ./doc/www/ -mindepth 3 -maxdepth 3 -type f -name '*-asset-*' | \
              awk -F/ '$(NF-1) ~ /^[0-9a-f]+$/ && length($(NF-1)) == 40 && index($NF, $(NF-1) "-asset-") != 1 { dir = $0; sub(/\/[^\/]*$/, "", dir); n[dir]++; eg[dir] = $NF }
                       END { for (dir in n) print dir "/: " n[dir] " misnamed, eg. " eg[dir] }'; }
     wrap λ "Snapshot assets in /doc/www/ whose filename prefix does not match their directory (so they 404): rename them to 'HASH/HASH-asset-*'."
