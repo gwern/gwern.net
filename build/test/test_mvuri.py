@@ -29,8 +29,8 @@ echo "php $*" >> "$HOME/log"
 case ${PHP_MODE:-split} in
     fail)  exit 1 ;;
     error) echo "ERROR: Exiting."; exit 0 ;;                 # the tool's own errors: `die`, status 0, nothing done
-    dies)  exit 255 ;;                                       # killed before the slimmed page is renamed over the original
-    split) rm -- "$2"; mkdir -p -- "${2%.html}"; (umask 077; echo slim > "$2") ;;
+    dies)  mv -- "$2" "$2.bak"; exit 255 ;;                  # killed between saving the original & writing the page
+    split) mv -- "$2" "$2.bak"; mkdir -p -- "${2%.html}"; (umask 077; echo slim > "$2") ;;
 esac"""
 LINKARCHIVE = 'echo "linkArchive $PWD $*" >> "$HOME/log"; printf "%s" "$DRY"; exit "${DRY_STATUS:-0}"'
 # Stands in for the compiler of bash.sh's `_gwern_metadata`: "builds" the objects it checks for & a helper which logs its arguments.
@@ -240,7 +240,7 @@ class MvuriTest(unittest.TestCase):
         self.assertTrue(out.endswith("\a"))
         self.assertEqual(self.target.read_text(), "slim\n")
         self.assertEqual(stat.S_IMODE(self.target.stat().st_mode), 0o640)  # PHP wrote a new file, with the default mode
-        self.assertEqual(sorted(f.name for f in self.site.iterdir()), [HASH, self.target.name])  # no backup
+        self.assertEqual((self.site / f"{HASH}.html.bak").stat().st_size, 10_000_000)
 
     def test_large_split_fails(self):
         # However the split fails, the destination is the whole saved page & the failure is reported; no bell.
@@ -258,13 +258,15 @@ class MvuriTest(unittest.TestCase):
         out, err = self.mvuri(str(self.target), status=1, PATH=str(self.bin))  # (no real php either)
         self.assertIn("not run", err)
         self.assertEqual(self.target.stat().st_size, 10_000_000)
-        # a page which has vanished is not reported as whole
+        # an old `.bak` of another size is not mistaken for this page
         (self.bin / "php").write_text('#!/bin/bash\nrm -- "$2"; exit 1\n')
         (self.bin / "php").chmod(0o700)
+        backup = self.site / f"{HASH}.html.bak"
+        backup.write_text("earlier original")
         self.large()
         out, err = self.mvuri(str(self.target), status=1)
         self.assertIn("may be incomplete", err)
-        self.assertFalse(self.target.exists())
+        self.assertEqual((self.target.exists(), backup.read_text()), (False, "earlier original"))
 
     @unittest.skipUnless(os.path.isdir("/dev/shm") and os.stat("/dev/shm").st_dev != os.stat(tempfile.gettempdir()).st_dev, "needs a 2nd filesystem")
     def test_other_filesystem(self):

@@ -30,11 +30,12 @@ decoding is that of URLs (`%41` → `A`), with backslashes & stray `%` left alon
    with the permissions of the snapshot it replaces; a new snapshot keeps those the browser gave it.
    If the old snapshot had been split (see #5), its assets, which nothing uses any more, are deleted.
 5. EXPERIMENTAL: a large page (≥10MB) is then split back into separate files by `deconstruct_singlefile.php`, to
-   avoid strict downloads. That tool works in place (assets go into a directory named after the snapshot, and then the
-   slimmed page replaces PATH in 1 rename; no backup is kept), so it can only run after the move. It has succeeded if
-   it exits 0 *and* has rewritten PATH (some of its own errors are a message & status 0). If it fails, the whole page
-   is still a complete snapshot at PATH, possibly next to a partial asset directory, and mvuri says so & exits 1:
-   re-run the tool on PATH to finish. A split page gets the permissions of the snapshot it replaced as well.
+   avoid strict downloads. That tool works in place (assets go into a directory named after the snapshot, the
+   original is kept as `PATH.bak`, and the slimmed page is written over PATH), so it can only run after the move. It
+   has succeeded if it exits 0 *and* has rewritten PATH (its own errors are a message & status 0). If it fails, the
+   whole page is still a complete snapshot at PATH (put back from `PATH.bak` if PHP died between the 2), possibly
+   next to a partial asset directory, and mvuri says so & exits 1: re-run the tool on PATH to finish. A split page
+   gets the permissions of the snapshot it replaced as well.
 6. Ring the terminal bell, because done.
 
 URL (`http://`/`https://`) is the manual insertion of a page into the local archive as a whole, rather than the
@@ -162,9 +163,9 @@ def remove_assets(target):
         red(f'WARNING: {assets} has files other than the assets of the old snapshot; not deleted.')
 
 
-def split(target, mode):
+def split(target, size, mode):
     """Split a large page into separate files, in place; a failure leaves the whole page at `target`."""
-    whole = sample(target)
+    backup, whole = target.with_name(target.name + '.bak'), sample(target)
     try:
         code = subprocess.run(['php', BUILD / 'deconstruct_singlefile.php', target]).returncode
     except OSError as error:
@@ -173,6 +174,8 @@ def split(target, mode):
         if mode is not None:
             os.chmod(target, mode)
         return
+    if not sample(target) and backup.is_file() and backup.stat().st_size == size:
+        os.replace(backup, target)
     state = 'is the whole, unsplit page' if sample(target) == whole else 'may be incomplete'
     raise Failure(1, f'deconstruct_singlefile.php failed ({code}): {target} {state}; re-run it to split.')
 
@@ -196,7 +199,7 @@ def replace(argument):
     mode = publish(source, target)
     remove_assets(target)
     if size >= LARGE:
-        split(target, mode)
+        split(target, size, mode)
     print('\a', end='', flush=True)  # ring bell because done
 
 
