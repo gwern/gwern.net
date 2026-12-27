@@ -203,7 +203,8 @@ tagsShort2LongRewrites =
    , ("regression-to-the-mean", "regression-to-mean"), ("regression-mean", "mean-regression"), ("reversion-to-the-mean", "regression-to-mean"), ("reversion-to-mean", "regression-to-mean"), ("mean-reversion", "regression-to-mean")
    , ("ralafferty", "r-a-lafferty")
    , ("40", "4o"), ("04", "4o"), ("hertaible", "heritable")
-   , ("c4", "claude/4"), ("claude4", "claude/4")
+   , ("c4", "claude/4"), ("claude4", "claude/4"), ("claude/4", "ai/nn/transformer/gpt/claude/4") -- explicit, so that typos of it do not tie with 'claude/5'
+   , ("c5", "claude/mythos"), ("claude5", "claude/mythos"), ("claude-5", "claude/mythos"), ("claude/5", "claude/mythos") -- Mythos/Fable are the Claude-5 family
    , ("animal-bias", "statistics/bias/animal")
    , ("wm", "dual-n-back"), ("synthetic", "synthesis"), ("psychology/cat", "cat/psychology"), ("modecollapse", "mode-collapse"), ("shortsleep", "zeo/short-sleeper"), ("human-smell", "psychology/smell/human"), ("manhands", "man-hands"), ("spider", "biology/portia"), ("humor/math", "math/humor"), ("palm2", "palm/2"), ("dnd", "text-game"), ("cty", "smpy")
    , ("queing-theory", "queueing")
@@ -1189,6 +1190,7 @@ shortTagTestSuite = setLike
  , ("bpes", "ai/nn/tokenization")
  , ("brain/bird", "psychology/animal/bird/neuroscience")
  , ("c4", "ai/nn/transformer/gpt/claude/4")
+ , ("c5", "ai/nn/transformer/gpt/claude/mythos")
  , ("cab", "statistics/bayes/abc")
  , ("capture-recapture", "statistics/order/capture")
  , ("cat-allergies", "cat/biology/allergy")
@@ -1205,7 +1207,10 @@ shortTagTestSuite = setLike
  , ("chess/human", "psychology/chess")
  , ("clade-4", "ai/nn/transformer/gpt/claude/4")
  , ("claude-4", "ai/nn/transformer/gpt/claude/4")
+ , ("claude-5", "ai/nn/transformer/gpt/claude/mythos")
+ , ("claude/5", "ai/nn/transformer/gpt/claude/mythos")
  , ("claude4", "ai/nn/transformer/gpt/claude/4")
+ , ("claude5", "ai/nn/transformer/gpt/claude/mythos")
  , ("clock", "longevity/epigenetics")
  , ("clocks", "longevity/epigenetics")
  , ("cognitive-biases", "psychology/cognitive-bias")
