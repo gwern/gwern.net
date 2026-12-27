@@ -28,6 +28,7 @@ decoding is that of URLs (`%41` → `A`), with backslashes & stray `%` left alon
    (most web pages <10KB are broken or error pages). This wait gives up after `$MEDIA_WAIT_TIMEOUT` seconds (60).
 4. The page takes the destination's place in a single rename (copied next to it first if ~/ is another filesystem),
    with the permissions of the snapshot it replaces; a new snapshot keeps those the browser gave it.
+   If the old snapshot had been split (see #5), its assets, which nothing uses any more, are deleted.
 5. EXPERIMENTAL: a large page (≥10MB) is then split back into separate files by `deconstruct_singlefile.php`, to
    avoid strict downloads. That tool works in place (assets go into a directory named after the snapshot, and then the
    slimmed page replaces PATH in 1 rename; no backup is kept), so it can only run after the move. It has succeeded if
@@ -146,6 +147,21 @@ def publish(source, target):
     return mode
 
 
+def remove_assets(target):
+    """Delete the assets of the split snapshot which was just replaced: a saved page is self-contained, so nothing uses
+    them now, and they would be mixed up with the assets of a new split. Any other file or directory is left alone."""
+    assets = target.with_suffix('')
+    if not re.fullmatch(r'[0-9a-f]{40}\.html', target.name) or assets.is_symlink() or not assets.is_dir():
+        return
+    for path in assets.iterdir():
+        if path.name.startswith(f'{assets.name}-asset-') and path.is_file():
+            path.unlink()
+    try:
+        assets.rmdir()
+    except OSError:
+        red(f'WARNING: {assets} has files other than the assets of the old snapshot; not deleted.')
+
+
 def split(target, mode):
     """Split a large page into separate files, in place; a failure leaves the whole page at `target`."""
     whole = sample(target)
@@ -178,6 +194,7 @@ def replace(argument):
     size = source.stat().st_size
     print(f'\033[1m{source} ({human(size)}) → {target}\033[0m', flush=True)
     mode = publish(source, target)
+    remove_assets(target)
     if size >= LARGE:
         split(target, mode)
     print('\a', end='', flush=True)  # ring bell because done

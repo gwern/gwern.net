@@ -215,6 +215,23 @@ class MvuriTest(unittest.TestCase):
         os.utime(path, (time.time() - 60,) * 2)
         return path
 
+    def test_old_assets(self):
+        # The assets of a split snapshot go with it, but nothing else does.
+        assets, other = self.site / HASH, self.site / ("0" * 40)
+        for directory in [assets, other]:
+            directory.mkdir()
+            (directory / f"{directory.name}-asset-1.png").write_text("old")
+        self.save()
+        self.mvuri(str(self.target))
+        self.assertEqual((assets.exists(), len(list(other.iterdir()))), (False, 1))
+        assets.mkdir()
+        for name in [f"{HASH}-asset-1.png", "notes.txt"]:
+            (assets / name).write_text("old")
+        self.save()
+        out, err = self.mvuri(str(self.target))
+        self.assertIn("not deleted", err)
+        self.assertEqual([f.name for f in assets.iterdir()], ["notes.txt"])
+
     def test_large_split(self):
         self.target.chmod(0o640)
         self.large()
