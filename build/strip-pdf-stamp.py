@@ -5,7 +5,8 @@
   strip-pdf-stamp.py paper.pdf        # in place, also used by compressPDF
 
 Match publisher text AND layout. Don't mistake a quotation, a DOI, a copyright
-notice or a generic watermark for a stamp. Leave unsupported encodings alone.
+notice or a generic watermark for a stamp. Fonts with 2-byte codes are read through
+their Unicode map; leave other unsupported encodings alone.
 Skip encrypted and digitally signed files. A count is the number of matched
 objects, which can differ from the page count when a form is shared.
 """
@@ -74,6 +75,10 @@ NOTICES = {
 }
 ANNUAL = re.compile(rb"(?:Access provided by|by) .{1,180} on \d\d/\d\d/\d\d\. (For personal use only\.)")
 MIT = re.compile(rb"Downloaded from https?://www\.mitpressjournals\.org/doi/\S+ by (?:guest|.{1,180} user) on " + DMY)
+# Silverchair hosts many publishers (Duke, MIT Press, ASTM...) with the same sidebar.
+SILVERCHAIR = re.compile(rb"Downloaded from (?:https?://)?(?!academic\.oup\.com/)[a-z0-9.-]+/\S{1,500}\.pdf by (?:guest|.{1,180} user) on " + DMY)
+CMAP = re.compile(rb"beginbf(char|range)(.*?)endbf(?:char|range)", re.DOTALL)
+INVISIBLE = dict.fromkeys(map(ord, "\0\u00ad\u200b\u200c\u200d\u2060\ufeff"))
 Run = namedtuple("Run", "text matrix size spans block original position")
 TT = pikepdf.TokenType
 
@@ -147,6 +152,11 @@ def stamps(runs, merged, annual=False):
             if (all(k.block == r.block and k.size == 4.5 and vertical(k) for k in group)
                     and KARGER.fullmatch(group[-1].text)):
                 yield "Karger", group, b""
+        elif (first and vertical(r) and text.startswith(b"Downloaded from")
+              and len(group := [k for k in runs[i:i+3] if k.block == r.block]) <= 2
+              and all(k.matrix == r.matrix for k in group)
+              and SILVERCHAIR.fullmatch(b" ".join([k.text for k in group]))):
+            yield "Silverchair", group, b""
         elif vertical(r) and text.startswith(b"Downloaded"):
             if merged and first and last and OUP.fullmatch(text):
                 yield "Oxford", [r], b""
@@ -178,14 +188,54 @@ def stamps(runs, merged, annual=False):
                 yield "Wiley", group, b""
 
 
+def unicode_map(font):
+    """Map the 2-byte codes of a composite font to text, or None if that is not possible."""
+    if font.get("/Subtype") != "/Type0" or not isinstance(font.get("/ToUnicode"), pikepdf.Stream):
+        return None
+    codes = {}
+    def put(code, value):
+        codes[code] = value.decode("utf-16-be", "replace").translate(INVISIBLE).encode()
+    for kind, body in CMAP.findall(font.ToUnicode.read_bytes()):
+        items = [bytes.fromhex(h.decode()) if h else b for h, b in
+                 re.findall(rb"<([0-9A-Fa-f]+)>|([\[\]])", body)]
+        try:
+            while items:
+                low = items.pop(0)
+                if len(low) != 2:
+                    return None
+                start = int.from_bytes(low, "big")
+                if kind == b"char":
+                    put(start, items.pop(0))
+                    continue
+                end = int.from_bytes(items.pop(0), "big")
+                value = items.pop(0)
+                if value == b"[":
+                    while (value := items.pop(0)) != b"]":
+                        put(start, value)
+                        start += 1
+                else:
+                    for n in range(end - start + 1):
+                        put(start + n, value[:-2] + ((int.from_bytes(value[-2:], "big") + n) & 0xFFFF).to_bytes(2, "big"))
+        except IndexError:
+            return None
+    return codes
+
+
+def unicode_maps(resources):
+    maps = {name.encode(): unicode_map(font) for name, font in resources.get("/Font", {}).items()}
+    return {name: codes for name, codes in maps.items() if codes}
+
+
 class TextRuns(pikepdf.TokenFilter):
     """Locate string operands using qpdf's tokenizer, never a regex over PDF syntax.
 
     Record byte offsets so other operators, inline images, marked content and
     article text are preserved verbatim. Text matrices are local to a BT/ET.
     """
-    def __init__(self):
+    def __init__(self, maps=None):
         super().__init__()
+        self.maps = maps or {}
+        self.codes = None
         self.offset = self.block = self.position = 0
         self.runs = []
         self.active = False
@@ -201,6 +251,11 @@ class TextRuns(pikepdf.TokenFilter):
         self.offset += len(raw)
         if kind == TT.bad:
             self.valid = False
+        # The font survives ET, so track it outside text objects too.
+        if kind == TT.name_:
+            self.name = raw
+        elif kind == TT.word and raw == b"Tf":
+            self.codes = self.maps.get(getattr(self, "name", None))
         # Each of these sets the text cursor independently of glyph advances.
         if kind == TT.word and raw in (b"BT", b"Tm", b"Td", b"TD", b"T*", b"'", b'"'):
             self.position += 1
@@ -239,6 +294,9 @@ class TextRuns(pikepdf.TokenFilter):
                 if raw in (b"Tj", b"TJ", b"'", b'"'):
                     text = b"".join(s[1:-1] if s.startswith(b"(") and b"\\" not in s
                                     else bytes(pikepdf.Object.parse(s)) for _, _, s in self.strings)
+                    if self.codes:
+                        text = b"".join(self.codes.get(int.from_bytes(text[k:k+2], "big"), b"?")
+                                        for k in range(0, len(text), 2))
                     if text.strip():
                         self.runs.append(Run(b" ".join(text.split()), self.matrix, self.size,
                                              self.strings, self.block, text, self.position))
@@ -246,12 +304,12 @@ class TextRuns(pikepdf.TokenFilter):
         return token
 
 
-def cleaned(stream, raw, merged, counts, annual=False):
+def cleaned(stream, raw, merged, counts, annual=False, maps=None):
     # Bound Python tokenization on unusually large drawings. Small, separate
     # overlays are still checked even when the article itself exceeds this.
-    if len(raw) > 2 * 1024 * 1024 or not HINT.search(raw):
+    if len(raw) > 2 * 1024 * 1024 or not (maps or HINT.search(raw)):
         return None
-    tracker = TextRuns()
+    tracker = TextRuns(maps)
     # A temporary page lets qpdf tokenize a single stream, including a form.
     view = pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, Contents=stream))
     if view.get_filtered_contents(tracker) != raw or tracker.active or not tracker.valid:
@@ -289,9 +347,11 @@ def process_page(pdf, page, check, counts, seen):
         if form.objgen in seen:
             continue
         seen.add(form.objgen)
-        new = cleaned(form, form.read_bytes(), False, counts, annual)
+        new = cleaned(form, form.read_bytes(), False, counts, annual,
+                      unicode_maps(form.get("/Resources", page.resources)))
         if new is not None and not check:
             form.write(new)
+    maps = unicode_maps(page.resources)
     contents = page.obj.get("/Contents")
     if contents is None:
         return
@@ -304,7 +364,7 @@ def process_page(pdf, page, check, counts, seen):
             counts["Oxford"] += 1
             new = b" Q\n"
         else:
-            new = cleaned(part, raw, len(parts) == 1, counts)
+            new = cleaned(part, raw, len(parts) == 1, counts, maps=maps)
         if new is not None and not check:
             parts[i] = pdf.make_stream(new)
             changed = True

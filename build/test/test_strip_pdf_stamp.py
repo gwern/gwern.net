@@ -115,6 +115,47 @@ class StripStamp(unittest.TestCase):
                             margin.replace(b"8 Tf", b"8 Tf 7 Tr")):
                     self.assertEqual(self.run_on(bad), (0, bad))
 
+    def composite(self, line, matrix=b"0 -1 1 0 418 504"):
+        """A page whose stamp uses a font with 2-byte codes, as Duke does."""
+        lines = [line]
+        chars = sorted(set(b"".join(lines)))
+        cmap = b"%d beginbfchar\n%s\nendbfchar" % (len(chars), b"\n".join(b"<%04x> <%04x>" % (c+3, c) for c in chars))
+        with tempfile.TemporaryDirectory() as d, pikepdf.new() as pdf:
+            path = Path(d) / "a.pdf"
+            page = pdf.add_blank_page()
+            font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type0, ToUnicode=pdf.make_stream(cmap))
+            page.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(G1=font))
+            stamps = b"".join(b"BT /G1 6 Tf %s Tm <%s> Tj ET\n" % (matrix, b"".join(b"%04x" % (c+3) for c in l)) for l in lines)
+            page.obj.Contents = pdf.make_stream(text(b"Body") + stamps)
+            pdf.save(path)
+            n = stamp.strip(path)
+            with pikepdf.open(path) as out:
+                got = out.pages[0].Contents.read_bytes()
+            self.assertIn(b"(Body)", got)
+            return n, got
+
+    def test_two_byte_fonts(self):
+        duke = b"Downloaded from https://read.dukeupress.edu/demography/article-pdf/1/2/3/4/5example.pdf by guest on 27 December 2026"
+        n, got = self.composite(duke)
+        self.assertEqual(n, 1)
+        self.assertIn(b"() Tj", got)
+        self.assertEqual(self.composite(duke, b"1 0 0 1 50 400")[0], 0)
+        self.assertEqual(self.composite(duke + b". More text")[0], 0)
+
+    def test_two_strings_in_one_block(self):
+        # Ghostscript can split the line & hide the URL scheme behind invisible characters.
+        a, b = b"Downloaded from read.dukeupress.edu/demography/article-pdf/1/2/5example.pdf", b"by guest on 27 December 2026"
+        for second, count in [(b, 1), (b + b". More", 0)]:
+            body = b"BT /F1 6 Tf 0 -1 1 0 418 504 Tm (" + a + b") Tj (" + second + b") Tj ET\n"
+            n, got = self.run_on(text(b"Body") + body)
+            self.assertEqual((n, b"dukeupress" in got), (count, not count))
+
+    def test_silverchair(self):
+        for line, count in [(b"http://direct.mit.edu/rest/article-pdf/doi/10.1162/a/1/a.pdf by EXAMPLE user on 17 January 2022", 1),
+                            (b"http://direct.mit.edu/rest/article-pdf/doi/10.1162/a/1/a.pdf in 2022", 0)]:
+            body = b"BT /F1 6 Tf 0 -1 1 0 589 603 Tm (Downloaded from " + line + b")Tj ET\n"
+            self.assertEqual(self.run_on(text(b"Body") + body)[0], count)
+
     def test_jstor(self):
         prefix = b"This content downloaded from"
         stamp_text = b"192.0.2.1 on Thu, 11 Feb 2016 16:03:05 UTC"
