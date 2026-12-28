@@ -24,6 +24,7 @@ import Text.Pandoc.Walk (query)
 import Boundary (fileT, parseURIReferenceT, tshow, uriHostT, uriPathT)
 import LinkAttributes (linkAttributeWarnings)
 import Metadata.Corrupt (corruptLines)
+import Metadata.URLEscape (undecodable)
 import URLParts (splitFragment)
 import Utils (markdownExtensions)
 
@@ -104,6 +105,7 @@ destination url
     | any (`T.isPrefixOf` url) ["/doc/genetic/", "wiki/", "/wiki/", "image/", "/image/", "images/", "/images/", "www.", "~/", "/home/gwern/"] =
         ["check link path " <> url]
     | T.isPrefixOf "//" url = ["supply a scheme for " <> url]
+    | undecodable url = ["link has a stray '%' or non-UTF-8 escape, which throws an exception in the reader's browser (fix it, or localize the file): " <> url]
     | pdf && any badPage parts || "#page=page" `T.isPrefixOf` fragment =
         ["check PDF fragment " <> url]
     | local && any digits (mapMaybe (`T.stripPrefix` fragment) ["#fn", "#fnref"]) =

@@ -282,12 +282,15 @@ class ChangeMetadataTest(unittest.TestCase):
         self.assertEqual(self.read('me'), entry('/doc/curated.png', '[("note","preserve")]').encode())
 
     def test_literal_percent_and_hash_filenames_remain_usable(self):
-        for filename in ['100%.png', 'literal%20.png', 'hash#inside.png']:
+        for filename in ['literal%20.png', 'hash#inside.png']:
             with self.subTest(filename=filename):
                 (self.root / 'doc' / filename).write_bytes(b'image fixture')
                 key = '/doc/' + filename
                 self.run_cli('invert=true', key)
                 self.assertIn(key.encode() + b'\n', self.read('half'))
+        # A stray '%' is not a valid URL (`decodeURIComponent` throws an exception), so it must be escaped:
+        (self.root / 'doc' / '100%.png').write_bytes(b'image fixture')
+        self.run_cli('invert=true', '/doc/100%.png', succeeds=False)
         self.run_cli('invert=false', '/doc/100%25.png')
         self.assertIn(b'/doc/100%25.png\n', self.read('half'))
 

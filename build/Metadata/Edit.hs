@@ -130,7 +130,7 @@ validateURL :: T.Text -> Either T.Text ()
 validateURL url = do
   when (T.null url || T.any isSpace url) $ Left $ "Invalid URL: " <> tshow url
   -- the rule of the normalizing GTX writer & of the metadata check: a key stored here must be readable there
-  when (invalidGTXKey url) $ Left $ "Invalid URL (reserved, or containing a control character, '\"', '<', '>' or encoded markup): " <> tshow url
+  when (invalidGTXKey url) $ Left $ "Invalid URL (reserved, or containing a control character, '\"', '<', '>', encoded markup, or a percent-escape which is not UTF-8): " <> tshow url
   unless ("/" `T.isPrefixOf` url || "https://" `T.isPrefixOf` url || "http://" `T.isPrefixOf` url) $
     Left $ "Expected a site path or HTTP(S) URL: " <> url
 

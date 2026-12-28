@@ -75,6 +75,13 @@ class MarkdownLint(unittest.TestCase):
                    "[old](http://www.pnas.org/content/100/1/123.abstract)")
         self.assertEqual(self.command(LINT, "papers.md").stdout.count("legacy paper URL"), 2)
 
+    def test_undecodable_links(self):
+        self.write("essay.md", "[a](https://example.com/Jau%9Aovec.pdf) [b](https://example.com/Jau%C5%A1ovec%20x.pdf) [c](/doc/100%25.pdf)\n")
+        lines = self.command(LINT, "essay.md").stdout.splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("non-UTF-8 escape", lines[0])
+        self.assertTrue(lines[0].endswith("https://example.com/Jau%9Aovec.pdf"))
+
     def test_nested_double_quotes(self):
         self.write("quotes.md", """He said, "I kept going "What did I just read" the entire novel."
 

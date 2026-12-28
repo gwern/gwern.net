@@ -24,11 +24,16 @@ An invisible non-ASCII character (a zero-width space, word joiner, soft hyphen, 
 never part of a real URL: it is typography or a copy-paste accident which leaked in, raw or escaped
 ('193%E2%80%8B9_VFL_Grand_Final'). The canonical spelling cannot repair that (deleting it is a guess at what the URL was
 meant to be), so `invisibleCharacters` reports them & `Metadata.URLKey.invalidURL` rejects such a URL outright. The
-exception is an *escaped* space (a no-break or ideographic space, like '%20'), which real page names do contain. -}
-module Metadata.URLEscape (canonicalEscapes, isReadable, isInvisible, invisibleCharacters, canonicalEscapesTestCases, invisibleCharactersTestCases) where
+exception is an *escaped* space (a no-break or ideographic space, like '%20'), which real page names do contain.
+
+Likewise a URL whose escapes are not UTF-8 text ('Jau%9Aovec', from Windows-1250) or not escapes at all ('100%'): RFC 3986 allows
+the former, so `Network.URI` accepts it, but JavaScript's `decodeURIComponent` throws an exception, which breaks the page. So
+`undecodable` finds them, `invalidURL` rejects them, & `lintMarkdown` reports them. -}
+module Metadata.URLEscape (canonicalEscapes, isReadable, isInvisible, invisibleCharacters, undecodable, canonicalEscapesTestCases, invisibleCharactersTestCases, undecodableTestCases) where
 
 import qualified Data.ByteString as B (pack, unpack)
 import Data.Char (GeneralCategory(..), chr, digitToInt, generalCategory, intToDigit, isAscii, isAsciiLower, isAsciiUpper, isDigit, isHexDigit, toUpper)
+import Data.Either (isLeft)
 import qualified Data.Text as T (Text, all, any, break, breakOn, concat, drop, elem, filter, null, singleton, span, stripPrefix, take, takeEnd, toLower, toUpper, uncons, unpack)
 import qualified Data.Text.Encoding as TE (decodeUtf8', encodeUtf8)
 import Data.Text.Normalize (NormalizationMode(NFC), normalize)
@@ -110,6 +115,29 @@ invisibleCharacters url
                 if null bytes then go' s else
                   either (const "") (T.filter (\c -> isInvisible c && generalCategory c /= Space)) (TE.decodeUtf8' (B.pack bytes)) : go rest
     go' = go . T.drop 1 -- (an ASCII escape, or a stray '%')
+
+-- | Would JavaScript's `decodeURIComponent` throw a `URIError`? It does if a '%' does not begin an escape, or if escaped bytes are not UTF-8.
+undecodable :: T.Text -> Bool
+undecodable url = case T.break (=='%') url of
+  (_, "") -> False
+  (_, s)  -> case (spanHigh s, escapedByte s) of
+    (([], _), Nothing)        -> True -- a stray '%'
+    (([], _), Just (_, rest)) -> undecodable rest
+    ((bytes, rest), _)        -> isLeft (TE.decodeUtf8' (B.pack bytes)) || undecodable rest
+
+-- | `(URL, is it undecodable?)`: run by `Test.testAll`.
+undecodableTestCases :: [(T.Text, Bool)]
+undecodableTestCases =
+  [ ("http://jtoomim.org/files/Jau%9Aovec%20-%202012.pdf", True) -- Windows-1250 'š'
+  , ("https://example.com/%E2%80", True) -- truncated UTF-8
+  , ("https://example.com/%E2a%80%93", True) -- interrupted UTF-8
+  , ("https://example.com/%C0%AF", True) -- overlong UTF-8
+  , ("https://example.com/%ED%A0%80", True) -- a surrogate
+  , ("https://example.com/100%", True), ("https://example.com/100%zz", True), ("https://example.com/100%2", True)
+  , ("https://example.com/100%25", False), ("https://example.com/a%2Fb%20c%0A", False)
+  , ("https://example.com/Jau%C5%A1ovec", False), ("https://example.com/Jau%c5%a1ovec", False), ("https://example.com/Jaušovec", False)
+  , ("https://example.com/%F0%9F%98%80", False), ("/doc/www/misc/%25D0%25BA.html", False), ("", False)
+  ]
 
 isInvisible :: Char -> Bool
 isInvisible c = not (isAscii c) && generalCategory c `elem` [Control, Format, Space, LineSeparator, ParagraphSeparator]

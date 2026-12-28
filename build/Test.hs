@@ -42,7 +42,7 @@ import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWP
 import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, stripTrackingTestCases)
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
 import Metadata.Corrupt (corruptCharacters, corruptCharactersTestCases)
-import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases)
+import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases, undecodable, undecodableTestCases)
 import LinkArchive (readArchiveMetadata, readArchiveRows, checkArchiveMetadata, testLinkRewrites, testLinkRewritesHTML)
 import LinkIcon (linkIconTest)
 import LinkLive (linkLiveTest, linkLiveHeadersTest, linkLivePrioritize)
@@ -549,6 +549,8 @@ testAll = do Config.Misc.cd
                    unless (null escapeFailures) $ printRed ("URL escape-spelling test-cases failed; `(input, intended, actual)`: " <> tshow escapeFailures)
                    let invisibleFailures = [(i, o, c) | (i, o) <- invisibleCharactersTestCases, let c = invisibleCharacters i, c /= o]
                    unless (null invisibleFailures) $ printRed ("Invisible-character URL test-cases failed; `(input, intended, actual)`: " <> tshow invisibleFailures)
+                   let undecodableFailures = [(i, o) | (i, o) <- undecodableTestCases, undecodable i /= o]
+                   unless (null undecodableFailures) $ printRed ("Undecodable-URL test-cases failed; `(input, intended)`: " <> tshow undecodableFailures)
                    let corruptFailures = [(i, o, c) | (i, o) <- corruptCharactersTestCases, let c = corruptCharacters i, c /= o]
                    unless (null corruptFailures) $ printRed ("Corrupt-character test-cases failed; `(input, intended, actual)`: " <> tshow corruptFailures)
                    let idFailures = [(i, o) | (i, o) <- isValidIDTestCases, isValidID i /= o]
