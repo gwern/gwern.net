@@ -181,12 +181,18 @@ cloudflare-expire-all () {
         sed -e 's/\.md//' -e 's/^\.\/\(.*\)$/https:\/\/gwern\.net\/\1/' | sort | parallel cloudflare-expire;
     }
 
+# View PDFs in Evince immediately, and meanwhile compress them in the background, 1 at a time.
+# `compressPDF` records finished files in an xattr, so an already-processed PDF costs ~1s; a new one can take
+# minutes of OCR, so we do not wait for it. It replaces a file atomically, so the open copy stays readable.
 pdf () {
     local ARG TARGET
+    local -a TARGETS=()
     for ARG in "$@"; do
         TARGET=$(echo "$ARG" | sed -e 's/^\/doc\//\/home\/gwern\/wiki\/doc\//')
+        TARGETS+=("$TARGET")
         (evince "$TARGET" &);
-    done; }
+    done
+    (for TARGET in "${TARGETS[@]}"; do compressPDF "$TARGET"; done &> /dev/null &); }
 
 # delete the first page of the PDF. This is useful to remove the spam in PDFs from JSTOR and many other academic publishers. (Some of them do 2 or even 3 spam pages, but you can just run `pdf-cut` repeatedly quickly with <Up> arrow in bash, of course.)
 alias pdfcut="pdf-cut"
@@ -734,6 +740,12 @@ _upload () {
     fi
 }
 
+# shortcuts for the compress* tools (no `pdf` alias for `compressPDF`: the `pdf` viewer function already runs it)
+alias gif="compressGIF"
+alias jpg="compressJPG"
+alias png="compressPNG"
+alias video="compressVideo"
+
 ## tab-complete compress* commands to only the file extensions each accepts (plus directories);
 ## assumes `bash-completion` package is installed & sourced previously (see top of file)
 _compress_complete () {
@@ -742,17 +754,17 @@ _compress_complete () {
     local cur prev words cword
     _init_completion || return
     case "${COMP_WORDS[0]}" in
-        compressGIF) _filedir '@(gif|GIF)' ;;
-        compressJPG) _filedir '@(jpg|JPG|jpeg|JPEG)' ;;
+        compressGIF|gif) _filedir '@(gif|GIF)' ;;
+        compressJPG|jpg) _filedir '@(jpg|JPG|jpeg|JPEG)' ;;
         compressPDF) _filedir '@(pdf|PDF)' ;;
-        compressPNG) _filedir '@(png|PNG)' ;;
+        compressPNG|png) _filedir '@(png|PNG)' ;;
         *)           _filedir ;;
     esac
 }
 if [[ $- == *i* ]]; then
     complete -F _gwern_complete_tag u gwtag gwt t
     complete -F _upload upload
-    complete -F _compress_complete compressGIF compressJPG compressPDF compressPNG
+    complete -F _compress_complete compressGIF compressJPG compressPDF compressPNG gif jpg png
 fi
 
 # Each object file corresponds to a source module. On a warm run, check
