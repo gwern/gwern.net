@@ -670,7 +670,7 @@ writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
       finalHTMLEither = runPure $ writeHtml5String safeHtmlWriterOptions final
       -- try to add image height=/width= attributes to `<img>` elements for faster rendering for annotations
       finish = addImgDimensions . applyImageInversionHTML md
-      facts = AnnotationFacts { factDate = if isDate c then T.take 4 c else ""
+      facts = AnnotationFacts { factDate = if isDate c then dateTruncateBad c else ""
                               , factFileSize = (\(bytes, percentile) -> (bytes, percentileValue percentile)) <$> M.lookup key sdb
                               , factBacklinks = fragmentHref <$> backlinksFragment aux
                               , factSimilars = fragmentHref <$> similarFragment aux

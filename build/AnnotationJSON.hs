@@ -4,9 +4,10 @@ License: CC-0
 An annotation used to be sent to the browser as a HTML snippet, which annotations.js took apart again by class name. The JSON has
 the same contents, already apart (<https://github.com/gwern/gwern.net/issues/56>). The fields; an absent one is omitted, never null or empty:
 
-- `title`: HTML inside the title link; `href`; `class`: a string; `data`: its `data-*` attributes, without the prefix
+- `title`: HTML inside the title link; `href`; `class`: a string, to be used as-is (see `titleClasses`); `data`: its `data-*` attributes,
+  without the prefix
 - `author`: HTML; `authorClass`: any class besides 'author' (ie. 'cite-author', for 1--2 authors)
-- `date`: the year only, 'YYYY': readers do not need the month or day of a publication
+- `date`: as precise as is known, 'YYYY[-MM[-DD]]'; the frontend chooses how much to display (eg. the year, with the rest in a tooltip)
 - `tags`: HTML
 - `fileSize`: `bytes` & `percentage`
 - `backlinks`, `similars`, `linkBibliography`: URLs
@@ -52,7 +53,7 @@ annotationJSON finish facts blocks = do
       nonEmpty t = if T.null (T.strip t) then Nothing else Just t
       titleField = case one "title" [(t,h,c,d) | Title t h c d <- fields] of
         Nothing -> error ("AnnotationJSON.annotationJSON: no title link in: " ++ show blocks)
-        Just (t,h,c,d) -> "title" .= t <> "href" .= h <> text "class" (Just c) <> (if M.null d then mempty else "data" .= d)
+        Just (t,h,c,d) -> "title" .= t <> "href" .= h <> "class" .= c <> (if M.null d then mempty else "data" .= d)
       authorField = case one "author" [(a,c) | Author a c <- fields] of
         Nothing -> mempty
         Just (a,c) -> text "author" (Just a) <> text "authorClass" (Just c)
@@ -82,7 +83,7 @@ field block = case block of
   Div (_,classes,_) body | "aux-links-transclude-file" `elem` classes -> Just (FileIncludes (htmlBlocks body))
   Para inlines -> case filter (not . blank) inlines of
     []                                -> Nothing
-    [link@(Link _ label _)] | "link-annotated" `elem` linkClasses link || "link-annotated-partial" `elem` linkClasses link
+    [link@(Link _ label _)] | any (`elem` annotatedClasses) (linkClasses link)
                                       -> Just (titleOf link label)
     [Span (_,classes,_) body]
       | "author" `elem` classes       -> Just (Author (htmlInlines body) (T.unwords (filter (/="author") classes)))
@@ -99,10 +100,21 @@ field block = case block of
     control (Span (_,classes,_) _) = any (`elem` classes) ["backlinks", "similars", "link-bibliography"]
     control _ = False
 
+-- | These mark the title link among the blocks.
+annotatedClasses :: [T.Text]
+annotatedClasses = ["link-annotated", "link-annotated-partial"]
+
+-- | The title link's classes as the frontend needs them: always 'title-link'; never `annotatedClasses`, or the title link would pop up
+-- its own annotation; and 'link-live' if there is a separate URL for the iframe.
+titleClasses :: Bool -> [T.Text] -> [T.Text]
+titleClasses hasIframeURL classes = "title-link" : filter (`notElem` annotatedClasses) classes ++
+                                    ["link-live" | hasIframeURL, "link-live" `notElem` classes]
+
 -- The writer decides how each attribute is spelled (eg. 'doi' → 'data-doi'), so ask it instead of repeating its rules.
 titleOf :: Inline -> [Inline] -> Field
 titleOf link label = case [attributes | TagOpen "a" attributes <- parseTags (htmlInlines [link])] of
-  (attributes:_) -> Title (htmlInlines label) (attribute "href" attributes) (attribute "class" attributes)
+  (attributes:_) -> Title (htmlInlines label) (attribute "href" attributes)
+                          (T.unwords (titleClasses (any ((=="data-url-iframe") . fst) attributes) (T.words (attribute "class" attributes))))
                           (M.fromList [(name,value) | (key,value) <- attributes, Just name <- [T.stripPrefix "data-" key]])
   []             -> error ("AnnotationJSON.titleOf: link not written as a link: " ++ show link)
   where attribute key = fromMaybe "" . lookup key

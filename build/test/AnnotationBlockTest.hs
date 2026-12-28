@@ -106,15 +106,18 @@ json = do
         assert (label ++ ": " ++ T.unpack result) (decodeStrict (TE.encodeUtf8 result) == Just (object expected))
       titled classes = [ fromString t' .= String (t v) | (t',v) <- [("title","“A &amp; B”"),("href","/doc/a.pdf"),("class",classes)] ]
                        ++ [fromString "data" .= object [fromString "doi" .= t "10.1/x", fromString "link-icon" .= t "pdf"]]
-  check "minimal" none [Para [link ["link-annotated-partial"]], Para [], Para []] (titled "link-annotated-partial")
-  check "full" (AnnotationFacts (t "2014") (Just (2938017,70)) (Just (t "/b")) (Just (t "/s")) (Just (t "/l")))
+  check "minimal" none [Para [link ["link-annotated-partial"]], Para [], Para []] (titled "title-link")
+  forM_ [["link-annotated"], ["link-live","link-annotated"]] $ \classes -> do
+    result <- annotationJSON pure none [Para [Link (t "", map t classes, [(t "url-iframe", t "/i")]) [Str (t "A")] (t "/a", t "")]]
+    assert ("iframe URL implies link-live, once: " ++ T.unpack result) (T.isInfixOf (t "\"class\":\"title-link link-live\"") result)
+  check "full" (AnnotationFacts (t "2014-03-29") (Just (2938017,70)) (Just (t "/b")) (Just (t "/s")) (Just (t "/l")))
     [ Para [link ["link-live","link-annotated"]], Para [Space, span' ["author","cite-author"] [Str (t "Q")]]
     , Para [span' ["date","cite-date"] [Str (t "2014")]], Para [span' ["link-tags"] [Str (t "x")]], Para [span' ["filesize"] []]
     , Para [span' ["backlinks"] [Str (t "backlinks")]], Para [Str (t ";"), Space, span' ["similars"] []]
     , BlockQuote [Para [Str (t "p")], BlockQuote [Para [Str (t "nested")]]]
     , Div (t "",[t "aux-links-transclude-file"],[]) [Para [Str (t "f")]] ]
-    (titled "link-live link-annotated" ++
-     [ fromString "author" .= t "Q", fromString "authorClass" .= t "cite-author", fromString "date" .= t "2014", fromString "tags" .= t "x"
+    (titled "title-link link-live" ++
+     [ fromString "author" .= t "Q", fromString "authorClass" .= t "cite-author", fromString "date" .= t "2014-03-29", fromString "tags" .= t "x"
      , fromString "fileSize" .= M.fromList [(t "bytes", 2938017::Int), (t "percentage",70)], fromString "backlinks" .= t "/b", fromString "similars" .= t "/s", fromString "linkBibliography" .= t "/l"
      , fromString "abstract" .= t "<p>p</p>\n<blockquote>\n<p>nested</p>\n</blockquote>", fromString "fileIncludes" .= t "<p>f</p>" ])
 
@@ -147,11 +150,12 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
 
     -- A mirror & its original are 2 records with 2 files: a popup requests the file named by its own link.
     let pair = map T.pack ["https://www.greaterwrong.com/posts/a","https://www.lesswrong.com/posts/a"]
-        tagged = (T.pack "Test",empty,empty,empty,[],[T.pack "cs"],empty)
+        tagged = (T.pack "Test",empty,T.pack "2014-03-29",empty,[],[T.pack "cs"],empty)
     createDirectoryIfMissing True "metadata"
     writeFile "metadata/archive.hs" "[]\n"
     writeAnnotationFragments M.empty (metadataMap [(u,tagged) | u <- pair]) M.empty True
     forM_ (concatMap trees pair) $ assert "a mirror's annotation has its own file" <=< doesFileExist
+    forM_ pair $ (assert "JSON has the full date" . T.isInfixOf (T.pack "\"date\":\"2014-03-29\"") . T.pack) <=< readFile . jsonFile
 
     let u = T.pack "/doc/control,test.pdf"
         md = metadataMap [(u,(T.pack "Test",empty,empty,empty,[],[T.pack "cs"],empty))]
