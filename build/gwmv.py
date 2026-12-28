@@ -40,8 +40,9 @@ nor ImageMagick's frame count alone, which is 1 for an animated PNG.)
 
 Exit status of `mv`: 0 moved; 1 gwsed failed, or the redirect file or a tool is missing, or an I/O error; 2 usage;
 3 OLD is a directory, is not tracked by git, or `git mv` failed; 4 OLD not found; 5 NEW exists; 6 the PNG cannot
-be a JPG; 7 the directory of NEW does not exist; 8 a path is outside ~/wiki or has characters unsafe in a
-redirect. `dir`: the same per file, and 1 for a bad directory pair. `png-check`: always 0.
+be a JPG; 7 the directory of NEW does not exist; 8 a path is outside ~/wiki, has characters unsafe in a redirect,
+or (when run outside ~/wiki) is relative & also exists in the current directory, so OLD is ambiguous.
+`dir`: the same per file, and 1 for a bad directory pair. `png-check`: always 0.
 
 TODO: handle pages/essays, not just files? see </static/build/rename.hs> for a sketch.
 Markdown pages (`.md`), whether essays or transcripts under /doc/, are only half-handled.
@@ -117,6 +118,18 @@ def site_path(argument):
     if not real.startswith(ROOT + '/'):
         raise Failure(8, f"'{argument}' is not a path inside {WIKI}.")
     return real[len(ROOT):]
+
+
+def refuse_ambiguous(old):
+    """Outside ~/wiki, refuse a relative `old` which also exists in the current directory: from ~, `doc/foo.pdf`
+    could mean ~/doc/foo.pdf, but would move (& upload & redirect) ~/wiki/doc/foo.pdf."""
+    here = os.path.realpath(os.getcwd())
+    if (here + '/').startswith(ROOT + '/') or os.path.isabs(old):
+        return
+    local, ours = os.path.join(here, old), os.path.join(ROOT, old)
+    if os.path.lexists(local) and os.path.realpath(local) != os.path.realpath(ours):
+        raise Failure(8, f"Ambiguous: '{old}' could be {local} or {ours}. gwmv moves only files in {WIKI}: "
+                         f"if you mean that one, use its absolute path or run this inside {WIKI}.")
 
 
 # PNG → JPG
@@ -349,6 +362,7 @@ def main(arguments):
         arguments.append(arguments[0][:-len('.png')] + '.jpg')
     if command not in ('mv', 'dir') or len(arguments) != 2:
         raise Failure(2, f"Need two arguments: OLD file and NEW file! Only got: {' '.join(arguments)}")
+    refuse_ambiguous(arguments[0])
     old, new = map(site_path, arguments)
     if command == 'dir':
         return move_directory(old, new)

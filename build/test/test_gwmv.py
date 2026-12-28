@@ -91,6 +91,21 @@ class GwmvTest(unittest.TestCase):
         self.assertEqual(self.log(), ["gwsed 0 --wait"])
         self.assertEqual(self.state(), before)
 
+    def test_ambiguous_outside_wiki(self):
+        (self.home / "doc").mkdir()
+        (self.home / "doc/a.pdf").write_text("private")
+        before = self.state()
+        for command, args in [("mv", ["doc/a.pdf", "doc/b.pdf"]), ("mv", ["./doc/a.pdf", "/doc/b.pdf"]), ("dir", ["doc", "doc2"])]:
+            with self.subTest(command=command, args=args):
+                self.assertIn("Ambiguous", self.gwmv(*args, status=8, cwd=self.home, command=command).stderr)
+        self.assertEqual(self.log(), [])
+        self.assertEqual(self.state(), before)
+        # only OLD matters: ~/doc existing does not make the target ambiguous; nor does an absolute OLD
+        self.gwmv("/doc/a.pdf", "doc/b.pdf", cwd=self.home)
+        self.gwmv("doc/b.pdf", "doc/sub", cwd=self.home)
+        self.assertTrue((self.wiki / "doc/sub/b.pdf").exists())
+        self.assertEqual((self.home / "doc/a.pdf").read_text(), "private")
+
     def assertMoveLog(self, log, old, new, *, converted=False):
         # Only the upload and synchronous rewrite overlap. Check both exact
         # invocations, including multiplicity, without assuming who logs first.
