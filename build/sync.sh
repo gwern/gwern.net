@@ -222,7 +222,7 @@ else
                                      -e 'https?://[^\s"'"'"'<>()\[\]{}\\|`?]+\?[^\s"'"'"'<>()\[\]{}\\|`]+' . 2>&3 |
                                   sort --unique | runghc -i./static/build ./static/build/strip-tracking.hs 2>&3)
           (( ${#rewrites[@]} == 0 )) || flush_rewrites 2>&3 || echo 'gwsed: tracking-parameter cleanup failed.' >&3
-          stringReplace '&oi=ao' '' ./static/build/Config/Metadata/AuthorLink.hs; stringReplace '&hl=en' '' ./static/build/Config/Metadata/AuthorLink.hs; stringReplace '&oi=sra' '' ./static/build/Config/Metadata/AuthorLink.hs; stringReplace '?hl=en&' '?' ./static/build/Config/Metadata/AuthorLink.hs
+          stringReplace '&oi=ao' '' ./static/build/Config/Metadata/AuthorLink.tsv; stringReplace '&hl=en' '' ./static/build/Config/Metadata/AuthorLink.tsv; stringReplace '&oi=sra' '' ./static/build/Config/Metadata/AuthorLink.tsv; stringReplace '?hl=en&' '?' ./static/build/Config/Metadata/AuthorLink.tsv
 
           ## names, abbreviations, spelling errors & Americanization: the rules live in `Config.Metadata.Sitewide.sitewideRewrites`,
           ## which the annotation cleaner (`Config.Metadata.Format.htmlRewriteFixed`) shares, so they are defined exactly once.
@@ -770,7 +770,7 @@ cleanClasses () {
     λ(){ ANNOTATION_FILES_N=$(find ./metadata/annotation/ -maxdepth 1 -type f -name '*.html' | wc --lines);
          [ "$ANNOTATION_FILES_N"   -le 19000 ] && echo "$ANNOTATION_FILES_N"; }
     wrap λ "Annotation files are missing?"
-    λ(){ comm -3 <(find ./metadata/annotation/ -maxdepth 1 -type f -name '*.html' -printf '%f\n' | sed -e 's/\.html$//' | LC_ALL=C sort) \
+    λ(){ LC_ALL=C comm -3 <(find ./metadata/annotation/ -maxdepth 1 -type f -name '*.html' -printf '%f\n' | sed -e 's/\.html$//' | LC_ALL=C sort) \
                  <(find ./metadata/annotation/ -maxdepth 1 -type f -name '*.json' -printf '%f\n' | sed -e 's/\.json$//' | LC_ALL=C sort) | head -20; }
     wrap λ "Annotations which have only 1 of their HTML & JSON versions (left: only HTML; right: only JSON)."
     λ(){ BACKLINKS_FILES_N=$(find ./metadata/annotation/backlink/ -type f | wc --lines);
@@ -1076,7 +1076,7 @@ cleanClasses () {
               gfv '/utext'; }
      wrap λ "Markdown: miscellaneous regexp errors."
 
-     λ(){ gf -e '– ' -e  ' –' -e '</>' -e "</div></span>" -e '&gt; &gt;' -e ' > > ' -- "${PAGE_FILES[@]}" | gfv -e '┃ | ┃ – ┃' | gev -e '^\./blog/[^:]+: +> > '; } # not `gfc`: its color codes would split the text to be excluded. (' > > ': nested blockquotes are written '>>', see /style-guide; but /blog/ is generated from me.gtx by Pandoc, which writes '> >'.)
+     λ(){ gf -e '– ' -e  ' –' -e '</>' -e "</div></span>" -e '&gt; &gt;' -e ' > > ' -- "${PAGE_FILES[@]}" | gfv -e '┃ | ┃ – ┃' -e 'Dash substitutes (' | gev -e '^\./blog/[^:]+: +> > '; } # not `gfc`: its color codes would split the text to be excluded. (' > > ': nested blockquotes are written '>>', see /style-guide; but /blog/ is generated from me.gtx by Pandoc, which writes '> >'.)
      wrap λ "Markdown: miscellaneous fixed-string errors."
 
      λ(){ ge -e '^(> )+> ' -- "${PAGE_FILES[@]}" | gfv -e './blog/'; }
@@ -1184,7 +1184,7 @@ cleanClasses () {
     wrap λ "Links needing annotations by priority:" &
 
     λ(){ grep --perl-regexp --color=always -e '[a-zA-Z]- (?!(and|or|to|versus|than)\b)|PsycInfo Database Record|https://www\.gwern\.net|/home/gwern/|https://goo\.gl' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
-         gfv -e 'https://web.archive.org/web/'; }
+         gfv -e 'https://web.archive.org/web/' -e '4,445 individuals) and within-family'; }
     wrap λ "Check possible typo in GTX metadata database." &
 
 

@@ -1,0 +1,4765 @@
+# Authors whose name is the title of their English Wikipedia article: `authorWpLinkDB` in `Config.Metadata.AuthorLink`.
+# Tab-separated; one entry per line. Lines starting with `#` are comments, as is a last field starting with `# `. Read at runtime by `DataFile.loadTSV`, so edits need no recompile.
+European Medicines Agency
+Andrew G. Gosler
+A. A. Brill
+A. Bradford Hill
+A. C. Littleton
+A. G. W. Cameron
+Russell Impagliazzo
+A. L. Sadler
+A. Murat Eren
+A. Tversky
+Aanund Hylland
+Aaron Clauset
+Aaron D. Ames
+Aaron E. Carroll
+Aaron Reeves
+Aaron Roth
+Aaron Streets
+Abeba Birhane
+Abhijit Banerjee
+Abraham Flexner
+Abraham Loeb
+Abraham Palmer
+Ada Palmer
+Adam B. Jaffe
+Adam Cifu
+Adam D’Angelo
+Adam Frank
+Adam Gazzaley
+Adam M. Phillippy
+Adam Siepel
+Adam Tauman Kalai
+Adam Twardoch
+Adebowale Adeyemo
+Adele Eskeles Gottfried
+Adi Shamir
+Adolf Loos
+Adrian Bejan
+Adrian E. Raftery
+Adrian Furnham
+Adrian G. Barnett
+Adrian Raine
+Adrian V. S. Hill
+Adrian Zenz
+Adriana Galván
+Aggelos Kiayias
+Agnar Helgason
+Aja Huang
+Ajit Varki
+Akiyoshi Kitaoka
+Akiyuki Nosaka
+Alan Ashworth
+Alan B. Krueger
+Alan Bellows
+Alan Borning
+Alan Bovik
+Alan C. Evans
+Alan J. Auerbach
+Alan J. Gow
+Alan J. Perlis
+Alan Kay
+Alan Moore
+Alan S. Kaufman
+Alan Schatzberg
+Alan Turing
+Alan W. Black
+Alan Yuille
+Albert A. Bartlett
+Albert Einstein
+Albert J. Stunkard
+Albert Marcet
+Albert O. Hirschman
+Albert Wohlstetter
+Albert-László Barabási
+Alberto F. Alesina
+Alcino J. Silva
+Aldert Vrij
+Aldo Rustichini
+Alek Sigley
+Alessandra Voena
+Alessandro Liberati
+Alessandro Vespignani
+Alex Chen
+Alex Honnold
+Alex Kacelnik
+Alex Krizhevsky
+Alex Pentland
+Alex R. Piquero
+Alex Tabarrok
+Alex de Voogt
+Alexa Beiser
+Alexander Ljungqvist
+Alexander Rich
+Alexander Rosenberg
+Alexandra Barratt
+Alexandre Pouget
+Alexei A. Efros
+Alexis C. Madrigal
+Alexis Ohanian
+Alfonso Valencia
+Alfred J. Lewy
+Ali Farhadi
+Ali Ghodsi
+Ali Jadbabaie
+Ali R. Rezai
+Alice H. Eagly
+Alice Roberts
+Alison Goate
+Alison Gopnik
+Alison M. Goate
+Alkes Price
+All Things Considered
+Allan Rechtschaffen
+Allen Buchanan
+Allen Downey
+Allen Ginsberg
+Allen Neuringer
+Allyn A. Young
+Alon Halevy
+Alon Orlitsky
+Alvaro Pascual-Leone
+Alvin E. Roth
+Alvin Toffler
+Alvin W. Gouldner
+Alyssa Panitch
+Alzheimer’s Disease Neuroimaging Initiative
+Alán Aspuru-Guzik
+Amanda Feilding
+Amanda Gefter
+Ambrogio Fasoli
+American Medical Association
+American Physiological Society
+American Psychological Association
+Amit Lal
+Amit Sheth
+Ammar Al-Chalabi
+Amnon Rapoport
+Amnon Shashua
+Amos H. Hawley
+Amos Storkey
+Amos Tversky
+Amy Hauck Newman
+Amy J. Wagers
+Amy Orben
+Ana Maria Cuervo
+Anat Brunstein Klomek
+Anders Fjell
+Anders Krogh
+Anders Sandberg
+Andre Franke
+Andrea B. Troxel
+Andrea J. Liu
+Andrea L. Thomaz
+Andrea Natale
+Andrea Repetto
+Andrea Rusnock
+Andreas Arnold
+Andreas Buja
+Andreas Demetriou
+Andreas Meyer-Lindenberg
+Andreas Wagner
+Andreas Winter
+Andrej Karpathy
+Andres Metspalu
+Andrew Adamatzky
+Andrew B. Whinston
+Andrew Bolt
+Andrew C. Heath
+Andrew Carroll
+Andrew Childs
+Andrew D. Gordon
+Andrew D. Huberman
+Andrew Dalby
+Andrew Dillin
+Andrew E. Budson
+Andrew G. Barto
+Andrew G. Clark
+Andrew G. Walder
+Andrew G. White
+Andrew Gelman
+Andrew Goff
+Andrew Iwaniuk
+Andrew M. Colman
+Andrew M. Davis
+Andrew M. McIntosh
+Andrew Marantz
+Andrew Mayne
+Andrew McCallum
+Andrew Moravcsik
+Andrew Murphy
+Andrew N. Iwaniuk
+Andrew Ng
+Andrew Odlyzko
+Andrew O’Hagan
+Andrew Scull
+Andrew Singleton
+Andrew Steptoe
+Andrew Vickers
+Andrew W. Lo
+Andrew Whiten
+Andrew Z. Fire
+Andrew Zisserman
+Andrey Korotayev
+Andries van Dam
+András Hajnal
+Angela N. Brooks
+Angelica Ronald
+Angelika Steger
+Angelo Rizzo
+Angus Trumble
+Anil Madhavapeddy
+Anil Seth
+Anima Anandkumar
+Anita Thapar
+Anjan Chatterjee
+Ann Bartuska
+Ann Finkbeiner
+Ann L. Brown
+Ann Nowé
+Anna Belfer-Cohen
+Anna Dominiczak
+Anna Frebel
+Anna Grzymala-Busse
+Anna Middleton
+Anna Salamon
+Anna Schmidt
+Anna Sun
+Anna Van Meter
+Annamaria Lusardi
+Anne Anastasi
+Anne B. Newman
+Anne Broadbent
+Anne Brunet
+Anne C. Stone
+Anne Carson
+Anne Case
+Anne Chao
+Anne Cutler
+Anne E. Carpenter
+Anne E. Pusey
+Anne Farmer
+Anne Harrington
+Anne K. Churchland
+Anne McLaren
+Anne Roe
+Antal van den Bosch
+Anthony C. Davison
+Anthony G. Greenwald
+Anthony Jorm
+Anthony P. Monaco
+Anthony Trewavas
+Antoinette Schoar
+Antonio Damasio
+Anu Realo
+Anubha Mahajan
+Anupam Joshi
+Anya Kamenetz
+Anya Samek
+Apoorva Khare
+Ara Darzi
+Arang Rhie
+Aravinda Chakravarti
+Architectural Digest
+Are Holen
+Ari Holtzman
+Arie W. Kruglanski
+Ariel Darvasi
+Ariel Knafo-Noam
+Ariel Shamir
+Arindrajit Dube
+Arlindo Oliveira
+Armand M. Leroi
+Armen A. Alchian
+Armin Falk
+Armin Ronacher
+Arnab Rai Choudhuri
+Arne Mastekaasa
+Arno Villringer
+Arnold C. Cooper
+Arnold Thackray
+Arnout van de Rijt
+Arpana Agrawal
+Arren Bar-Even
+Arthur A. Lumsdaine
+Arthur Beaudet
+Arthur F. Kramer
+Arthur L. Norberg
+Arthur L. Samuel
+Arthur R. Jensen
+Arthur W. Toga
+Arvind Krishnamurthy
+Arvind Mahankali
+Arvind Narayanan
+Asbjørn Hróbjartsson
+Ashish Arora
+Ashish Vaswani
+Ashlee Vance
+Ashley Stewart
+Ashok Goel
+Asya Rolls
+Atul Gawande
+Aubrey Sheiham
+Aude Oliva
+Augustine Kong
+Auke Tellegen
+Aurelio José Figueredo
+Austan Goolsbee
+Austin Bradford Hill
+Aviv Regev
+Avshalom Caspi
+Axel D. Becke
+Ayelet Fishbach
+B. Douglas Bernheim
+B. F. Skinner
+B. M. Trost
+B. Timothy Walsh
+Babak Hassibi
+Babak Hodjat
+Barbara Grosz
+Barbara J. Sahakian
+Barbara Maughan
+Barbara Mellers
+Barbara S. Burks
+Barbara Schneider
+Barbara Stoddard Burks
+Barbara Wold
+Barry Cunliffe
+Baruch Fischhoff
+Basil Hetzel
+Beat Keller
+Beatrice H. Hahn
+Beatrice de Gelder
+Beatriz Luna
+Ben Goldacre
+Ben Horowitz
+Ben Laurie
+Ben Rattray
+Ben Shneiderman
+Ben Silverman
+Benedict Jones
+Benedict Smith
+Benedicto Crespo-Facorro
+Beng Chin Ooi
+Bengt Holmström
+Benjamin A. Garcia
+Benjamin A. Olken
+Benjamin B. Lahey
+Benjamin Breen
+Benjamin Djulbegovic
+Benjamin F. Jones
+Benjamin Mako Hill
+Benjamin M. Neale
+Benjamin S. Bloom
+Benjamin Tang
+Bent Flyvbjerg
+Bernard Zinman
+Bernd Weber
+Bernd Würsig
+Bernhard Ludvik
+Bernhard Nebel
+Bernhard Schölkopf
+Bernie Devlin
+Bernt Schiele
+Bert Hölldobler
+Bertram Gilfoyle
+Bertrand Meyer
+Bessel van der Kolk
+Beth Shapiro
+Beth Stevens
+Bhramar Mukherjee
+Bhuvana Ramabhadran
+Bilge Ebiri
+Bill Casselman
+Bill Dally
+Bill Gates
+Bill Hicks
+Bin Jiang
+Bin Liu
+Bin Yu
+Bing Zhang
+Blair Braverman
+Blaise Aguera y Arcas
+Blaise Agüera y Arcas
+Blake Ross
+Bluma Zeigarnik
+Boaz Barak
+Boaz Keysar
+Boehringer Ingelheim
+Bogusław Pawłowski
+Bonnie Berger
+Boris Katz
+Botond Roska
+Brad Leithauser
+Bradley Efron
+Bradley J. Nelson
+Bradley T. Hyman
+Brandon Carter
+Brandon Hill
+Brendan Burchell
+Brendan I. Koerner
+Brendan Nyhan
+Brent W. Roberts
+Bret S. Weinstein
+Bret Taylor
+Bret Victor
+Brian A. Jacob
+Brian Cantwell Smith
+Brian Charlesworth
+Brian D’Onofrio
+Brian Flanagan
+Brian G. Wowk
+Brian Hare
+Brian K. Kennedy
+Brian Krebs
+Brian L. Strom
+Brian M. D’Onofrio
+Brian Nosek
+Brian Uzzi
+Brian Wansink
+Brian Wowk
+British Medical Journal
+Broadridge Financial Solutions Inc
+Bruce Bode
+Bruce Bueno de Mesquita
+Bruce C. Gibb
+Bruce Castle
+Bruce Charles Heezen
+Bruce E. Wampold
+Bruce F. Pennington
+Bruce G. Charlton
+Bruce J. Ellis
+Bruce L. McNaughton
+Bruce R. Rosen
+Bruce S. Weir
+Bruce Sacerdote
+Bruce Tognazzini
+Bruce Western
+Bruno Pereira
+Bruno S. Frey
+Bruno de Finetti
+Bryan J. Traynor
+Bryan Kolb
+Bryan L. Roth
+Bryony James
+Burkhard Bilger
+Burkhard Rost
+Butler Lampson
+Butler W. Lampson
+Byeong Chun Lee
+Béla Bollobás
+C. A. B. Smith
+C. A. R. Hoare
+C. Anandharamakrishnan
+C. D. Darlington
+C. H. Waddington
+C. Radhakrishna Rao
+C. Robert Cloninger
+C. Scott Baker
+C. Sue Carter
+C. W. J. Granger
+Caitlin Flanagan
+Calvin Lo
+Camilla Benbow
+Camilla P. Benbow
+Camilla Persson Benbow
+Camilla Stoltenberg
+Camille Landais
+Candice Odgers
+Carel P. van Schaik
+Carl A. Anderson
+Carl Benedikt Frey
+Carl Feynman
+Carl I. Hovland
+Carl Sagan
+Carl Schreck
+Carl Shapiro
+Carl T. Bergstrom
+Carl Zimmer
+Carles Lalueza-Fox
+Carlos Cruchaga
+Carlos D. Bustamante
+Carlos M. Duarte
+Carlos Ribeiro
+Carol Brayne
+Carol S. Dweck
+Carole Lieberman
+Caroline Fraser
+Caroline Watt
+Carrick Flynn
+Carsen Stringer
+Casey B. Mulligan
+Cass R. Sunstein
+Catharine R. Gale
+Catherine Dulac
+Catherine Jami
+Catherine McBride
+Catherine Plaisant
+Catherine Potenski
+Cathleen Schine
+Catholijn Jonker
+Cathryn Lewis
+Cathryn M. Lewis
+Cathy J. Price
+Cathy King
+Cathy Spatz Widom
+Cathy Wu
+Cecil R. Reynolds
+Cecilia D’Anastasio
+Cees Dekker
+Celeste Kidd
+Celeste Lyn Paul
+Celia Greenwood
+Cell Press
+Celso Arango
+Chaim Goodman-Strauss
+Chandler Burr
+Chang Xu
+Chantal Radimilahy
+Chao Agnes Hsiung
+Charles A. Czeisler
+Charles B. Nemeroff
+Charles Duhigg
+Charles E. Leiserson
+Charles E. Osgood
+Charles F. Hockett
+Charles F. Reynolds III
+Charles G. Gross
+Charles George Herbermann
+Charles Geschke
+Charles Goodhart
+Charles H. Haskins
+Charles Hulme
+Charles I. Jones
+Charles Isbell
+Charles J. Lumsden
+Charles N. Rotimi
+Charles Ofria
+Charles Paul Conn
+Charles Piller
+Charles Rotimi
+Charles Spearman
+Charles Spence
+Charles W. Rees
+Charles ffrench-Constant
+Charlotta Pisinger
+Charlotte Blease
+Charlotte Buhler
+Chelsea Finn
+Cheng Li
+Cheng Xu
+Chengxiang Zhai
+Cheryl Dissanayake
+Chiara Sabatti
+Chicago Urban League
+Chip Heath
+Chris Apps
+Chris Eliasmith
+Chris Offutt
+Chris P. Ponting
+Chris Turney
+Chris Walshaw
+Christian Cachin
+Christian Catalini
+Christian Genest
+Christian Seel
+Christian T. Wentz
+Christina Paxson
+Christine E. Seidman
+Christine F. Baes
+Christine King
+Christine Payne
+Christine Van Broeckhoven
+Christof Koch
+Christoph Adami
+Christoph Hoerl
+Christoph Meinel
+Christophe Dessimoz
+Christopher A. Walsh
+Christopher Alexander
+Christopher B. Field
+Christopher Boehm
+Christopher Chabris
+Christopher Chen
+Christopher Cullen
+Christopher D. Gardner
+Christopher D. Manning
+Christopher F. Chabris
+Christopher Gillberg
+Christopher I. Amos
+Christopher M. Andrew
+Christopher Malloy
+Christopher Olah
+Christopher O’Neill
+Christopher Patrick
+Christopher Pittenger
+Christopher R. Brand
+Christopher Re
+Christopher Ré
+Christopher Weber
+Christos Davatzikos
+Christos H. Papadimitriou
+Christos Kozyrakis
+Christos Pantelis
+Christos Papadimitriou
+Christos S. Mantzoros
+Christy L. Haynes
+Chuan He
+Churchill Eisenhart
+Cisca Wijmenga
+Claire Haworth
+Claire Massey
+Clancy Blair
+Clara Sousa-Silva
+Claude Bouchard
+Claude Marcus
+Claude Roux
+Claude Shannon
+Claudi L. H. Bockting
+Claudia Clopath
+Claudio Stampi
+Claudius Gros
+Claus Lamm
+Clay Shirky
+Cliff Arnall
+Cliff Stoll
+Clifford Geertz
+Clinical Psychological Science
+Clive Ballard
+Clive D. L. Wynne
+Clyde A. Hutchison III
+Coalition for Evidence-Based Policy
+Colin Allen
+Colin Berry
+Colin Camerer
+Colin F. Camerer
+Colin G. DeYoung
+Colin Hodgkinson
+Colin Humphreys
+Colin Lankshear
+Colin Mallows
+Colin Martindale
+Colin Masters
+Colin Mathers
+Colin Skinner
+Collin Burns
+Collin Y. Ewald
+Colm McDonald
+Companies House
+Con Stough
+Constantine G. Lyketsos
+Cordelia Schmid
+Corey Powell
+Corinna Cortes
+Cormac Ó Gráda
+Cornelia M. Van Duijn
+Cornelia van Duijn
+Cosma Rohilla Shalizi
+Craig Haney
+Craig Partridge
+Craig Raine
+Craig S. Smith
+Cristopher Moore
+Csaba P. Kovesdy
+Cuilin Zhang
+Curtis C. Harris
+Curtis Huttenhower
+Curtis J. Milhaupt
+Curtis LeMay
+Cynthia Dwork
+Cynthia Kenyon
+Cynthia M. Beall
+Cynthia M. Bulik
+Cynthia Mulrow
+Cynthia Rudin
+Cyril Burt
+Cyril Ponnamperuma
+Czesław Miłosz
+D. C. Rao
+D. H. Mellor
+D. S. Falconer
+D. S. Hirschberg
+D. Taylor
+D. W. Fulker
+Dabeeru C. Rao
+Dacheng Tao
+Dacher Keltner
+Dagomar Degroot
+Dalton Conley
+Damien Broderick
+Damion Searls
+Dan Boneh
+Dan Hendrycks
+Dan J. Stein
+Dan Jurafsky
+Dan Klein
+Dan M. Roden
+Dan Roden
+Dan Roth
+Dana Angluin
+Dana H. Ballard
+Dana Klisanin
+Dana Scott
+Daniel A. Geller
+Daniel A. Spielman
+Daniel Bates
+Daniel Daneshvar
+Daniel Dennett
+Daniel E. Ho
+Daniel G. Goldstein
+Daniel Geschwind
+Daniel Gianola
+Daniel H. Geschwind
+Daniel I. Rees
+Daniel J. Bauer
+Daniel J. Bernstein
+Daniel J. Drucker
+Daniel J. Kleitman
+Daniel J. Rader
+Daniel Kahneman
+Daniel Kish
+Daniel Kokotajlo
+Daniel L. Schacter
+Daniel L. Schwartz
+Daniel M. Wegner
+Daniel Nettle
+Daniel Promislow
+Daniel R. Weinberger
+Daniel Rader
+Daniel S. Hamermesh
+Daniel S. Weld
+Daniel Schwartz
+Daniel T. Blumstein
+Daniel T. Gilbert
+Daniel T. Willingham
+Daniel Tranel
+Daniel Treisman
+Daniel Zhang
+Daniela Amodei
+Daniela Rus
+Danielle Dick
+Danielle M. Dick
+Danielle Posthuma
+Danielle S. McNamara
+Danqi Chen
+Danuta Wasserman
+Daphne Bavelier
+Darby Saxbe
+Dario Amodei
+Dario Maestripieri
+Dariush Mozaffarian
+Daron Acemoglu
+Daryl J. Bem
+Dashun Wang
+David  A. Steen
+David A. Fidock
+David A. Kenny
+David A. Scheinberg
+David A. Sinclair
+David A. Turner
+David B. Allison
+David B. Audretsch
+David B. Richman
+David Balding
+David Blitz
+David Borwein
+David C. Funder
+David C. Geary
+David C. McClelland
+David C. Parkes
+David C. Rowe
+David C. Schmittlein
+David Card
+David Cesarini
+David D. Friedman
+David D. Kirkpatrick
+David Deutsch
+David Dunning
+David E. Culler
+David E. Olson
+David E. Rumelhart
+David Edward Goldberg
+David F. Bjorklund
+David F. Dinges
+David F. Horrobin
+David Faust
+David Foster Wallace
+David G. Rand
+David G. Simons
+David G. Stork
+David Gelles
+David Goodstein
+David Grove
+David H. Autor
+David H. Hackworth
+David H. Ledbetter
+David Haussler
+David Heinemeier Hansson
+David Held
+David Hirshleifer
+David Hsu
+David I. Laibson
+David I. Stuart
+David J. Beerling
+David J. C. MacKay
+David J. Chalmers
+David J. Cooper
+David J. Deming
+David J. Hunter
+David J. Kupfer
+David J. Stevenson
+David L. Banks
+David L. Donoho
+David L. Fried
+David L. Hu
+David Laibson
+David Laitin
+David Lazer
+David Leiser
+David Lobell
+David Lordkipanidze
+David Lowenthal
+David Lubinski
+David M. Blei
+David M. Buss
+David M. Lee
+David M. Markowitz
+David Mazières
+David Metcalfe
+David Meyre
+David Moher
+David N. Weil
+David Nutt
+David O. Conover
+David P. Farrington
+David P. Strachan
+David R. Brillinger
+David R. Liu
+David Rios Insua
+David S. Johnson
+David S. Ludwig
+David Schlessinger
+David Sirlin
+David Smith Calverley
+David Stove
+David T. Lykken
+David Tan
+David Thissen
+David Vlahov
+David Vokrouhlický
+David W. Craig
+David W. Cushman
+David W. Keith
+David W. Macdonald
+David W. Tank
+David Wechsler
+David Weitz
+David de la Croix
+Davide Piffer
+Davide Scaramuzza
+Dawn Song
+Dawson R. Engler
+De Wet Swanepoel
+Dean Karlan
+Dean Keith Simonton
+Dean Rickles
+Debbie Lawlor
+Debby Herbenick
+Deborah A. Cobb-Clark
+Deborah A. Lawlor
+Deborah A. Nickerson
+Deborah H. Gruenfeld
+Deborah Jarvis
+Deborah Lowe Vandell
+Deborah Schofield
+Debra J. Skene
+Dedra Buchwald
+Deepak L. Bhatt
+Deepti Gurdasani
+Demis Hassabis
+Dena G. Hernandez
+Denise C. Park
+Dennis M. Levi
+Denny Borsboom
+Denys Ovenden
+Depths of Wikipedia
+Derek Abbott
+Derek C. Angus
+Derek de Solla Price
+Derk-Jan Dijk
+Detlef Weigel
+Devah Pager
+Devavrat Shah
+Devi Parikh
+Dharmendra Modha
+Dharmendra S. Modha
+Dharshan Kumaran
+Dian Donnai
+Diana Fleischman
+Diana O. Perkins
+Diana Reiss
+Diane F. Halpern
+Diane M. Becker
+Diane Van Deren
+Didier Sornette
+Dieter Ebert
+Dieter Fox
+Diether Lambrechts
+Dileep George
+Dimitri Bertsekas
+Dimitri P. Bertsekas
+Dimitris Bertsimas
+Dimitris Metaxas
+Dina Katabi
+Dinei Florencio
+Dinesh Chugtai
+Dirk Bergemann
+Dirk Bezemer
+Dirk Englund
+Diyi Yang
+Dobroslav Chrobak
+Doina Precup
+Dolores Albarracín
+Dolores Malaspina
+Dominic King
+Dominik Tatarka
+Don Syme
+Donald B. Lindsley
+Donald B. Rubin
+Donald F. Klein
+Donald G. Saari
+Donald Gurnett
+Donald I. Templer
+Donald Keene
+Donald Knuth
+Donald Michie
+Donald P. Green
+Donald T. Campbell
+Donald W. Black
+Donald W. Pfaff
+Dong Chen
+Dongju Zhang
+Donna K. Arnett
+Dora Akunyili
+Dora L. Costa
+Dorin Comaniciu
+Doris Tsao
+Doris Y. Tsao
+Dorothy Burlingham
+Dorothy Nevill
+Doug Lenat
+Douglas C. Schmidt
+Douglas F. Easton
+Douglas G. Altman
+Douglas Hofstadter
+Douglas K. Detterman
+Douglas T. Kenrick
+Douglas W. Allen
+Dragana Rogulja
+Dragomir Radev
+Drazen Prelec
+Drew McDermott
+Drew Weissman
+Duncan J. Watts
+Duncan Ryuken Williams
+E. B. Titchener
+E. E. Salpeter
+E. L. Lehmann
+E. M. Purcell
+E. Mavis Hetherington
+E. Paul Torrance
+E. S. Pearson
+E. S. Pondiczery
+E. W. Brown
+Eamon McCrory
+Earl Miner
+Ed Boyden
+Ed Chi
+Ed H. Chi
+Ed Yong
+Edmund Fantino
+Edmund Sonuga-Barke
+Edmund T. Rolls
+Edouard Machery
+Edsger W. Dijkstra
+Eduard Hovy
+Eduard Vieta
+Edvard I. Moser
+Edward Carmines
+Edward E. Leamer
+Edward F. Chang
+Edward F. Moore
+Edward Feigenbaum
+Edward Fredkin
+Edward G. Jones
+Edward G. Seidensticker
+Edward Gibson
+Edward Giovannucci
+Edward H. Adelson
+Edward J. Larson
+Edward L. Glaeser
+Edward L. Thorndike
+Edward M. Gramlich
+Edward M. Miller
+Edward M. Scolnick
+Edward Miguel
+Edward Neville da Costa Andrade
+Edward O. Thorp
+Edward P. Lazear
+Edward Rosen
+Edward S. Boyden
+Edward S. Buckler
+Edward Scolnick
+Edward Slingerland
+Edward T. Bullmore
+Edward Teller
+Edward Tufte
+Edward W. Felten
+Edward Wong
+Edwin G. Boring
+Edythe London
+Edzard Ernst
+Eero P. Simoncelli
+Efim Zelmanov
+Efraim Benmelech
+Eivind Ystrøm
+Elad Hazan
+Elaine Wyllie
+Elchanan Mossel
+Eldar Shafir
+Eleanor A. Maguire
+Eleanor Feingold
+Eleazar Eskin
+Eleftheria Zeggini
+Eli Somer
+Eli Y. Adashi
+Elias G. Carayannis
+Eliezer Yudkowsky
+Eliot A. Cohen
+Elisabeth West FitzHugh
+Elizabeth A. Fenn
+Elizabeth A. Phelps
+Elizabeth A. Stuart
+Elizabeth A. Thompson
+Elizabeth Barnes
+Elizabeth Bates
+Elizabeth F. Loftus
+Elizabeth Gibney
+Elizabeth J. Perry
+Elizabeth K. Cahoon
+Elizabeth L. Bjork
+Elizabeth Pennisi
+Elizabeth S. Spelke
+Elizabeth Selvin
+Elizabeth Spelke
+Elizabeth Weil
+Elizabeth Williamson
+Ellen Byron
+Ellen J. Langer
+Ellen Leibenluft
+Elliot S. Gershon
+Elliot S. Vesell
+Elliot M. Tucker-Drob
+Elon Musk
+Elsdon Storey
+Emad Mostaque
+Emanuel Miller
+Emanuele Felice
+Emelia J. Benjamin
+Emi Nakamura
+Emil O. W. Kirkegaard
+Emilie Kaufmann
+Emily Chew
+Emily Gerard
+Emily Gould
+Emily Jane Fox
+Emily M. Bender
+Emily Oster
+Emily Parker
+Emily Pronin
+Emily Short
+Emma C. Teeling
+Emma Copley Eisenberg
+Emma Frans
+Emmanouil T. Dermitzakis
+Emmanuel Carrère
+Emmanuel Le Roy Ladurie
+Emmeline Edwards
+Emmett Shear
+Emory S. Bogardus
+English Wikipedia
+Enoch Callaway
+Equestria Daily
+Eran Elinav
+Eran Segal
+Eran Shor
+Erez Ben-Yosef
+Eric A. Hanushek
+Eric A. Posner
+Eric B. Rimm
+Eric Brill
+Eric Drexler
+Eric Fombonne
+Eric Goles
+Eric Horvitz
+Eric J. Johnson
+Eric J. Topol
+Eric Kaufmann
+Eric N. Olson
+Eric Newcomer
+Eric Nyberg
+Eric R. Gamazon
+Eric Ravussin
+Eric Rimm
+Eric Rubin
+Eric S. Lander
+Eric S. Raymond
+Eric Schadt
+Eric Schmidt
+Eric Schwitzgebel
+Eric Sunderland
+Eric Turkheimer
+Eric Verdin
+Eric Vilain
+Eric Xing
+Eric von Hippel
+Eric-Jan Wagenmakers
+Erich D. Jarvis
+Erich Friedman
+Erik Brynjolfsson
+Erik D. Demaine
+Erik Demaine
+Erik Hoel
+Erik Zimen
+Erika Jensen-Jarolim
+Erin D. Michos
+Erin M. Gibson
+Ernest Beaglehole
+Ernest Hartmann
+Ernest R. Hilgard
+Ernst Caspari
+Ernst Fehr
+Eshel Ben-Jacob
+Eske Willerslev
+Essi Viding
+Esther Duflo
+Esther Thelen
+Ethan Kaplan
+Ethan Kross
+Ethel M. Elderton
+Ethel Person
+Etzel Cardeña
+Eudald Carbonell
+Eugene Galanter
+Eugene V. Koonin
+Eugene W. Myers
+Eva Baker
+Eva Miranda
+Eva Vivalt
+Evan E. Eichler
+Evangelos Eleftheriou
+Evdokia Anagnostou
+Evelina Fedorenko
+Evelynn Hammonds
+Everett Mendelsohn
+Ewa Deelman
+Ewald Ammende
+Ewan Birney
+Ewout W. Steyerberg
+Ezra Klein
+Eörs Szathmáry
+Fahu Chen
+Fan Hui
+Farah Naz Talpur
+Farinaz Koushanfar
+Fatih Porikli
+Felix A. Gers
+Felix Creutzig
+Felix Heide
+Felix Oberholzer-Gee
+Feng Zhang
+Fergus Henderson
+Fernand Gobet
+Fernando Reinares
+Fiery Cushman
+Filip Kovacevic
+Finale Doshi-Velez
+Florence L. Goodenough
+Florent Krzakala
+Foster Provost
+Foutse Khomh
+Frances H. Arnold
+Francesca Dominici
+Francesca Gino
+Francesca Happé
+Francis Collins
+Francis Fukuyama
+Francis Galton
+Francis J. McMahon
+Francis S. Collins
+Francis T. McAndrew
+Francis Yates
+Franco Moretti
+Francois Balloux
+Frank A. Chervenak
+Frank B. Hu
+Frank C. J. McGurk
+Frank C. Worrell
+Frank Drake
+Frank Dudbridge
+Frank E. Speizer
+Frank Falkner
+Frank Hu
+Frank Keller
+Frank Key
+Frank L. Schmidt
+Frank M. Spinath
+Frank McSherry
+Frank N. Freeman
+Frank Rosenblatt
+Frank Ruskey
+Frank Wang
+Frantisek Svantner
+François Balloux
+François Chollet
+Fred Brooks
+Fred H. Gage
+Frederick Mosteller
+Frederico Finan
+Fredrik Ullén
+Freeman Dyson
+Freeman J. Dyson
+Fritz Heider
+Fruhling Rijsdijk
+Frühling Rijsdijk
+Fujiwara no Teika
+G. A. Barnard
+G. Davey Smith
+G. E. Moore
+G. Warren Nutter
+Gabor Tardos
+Gabriella Morreale de Escobar
+Gad Saad
+Gail C. Murphy
+Gail P. Jarvik
+Ganesh Sittampalam
+Gang Hua
+Gardner Murphy
+Garett Jones
+Garry Newman
+Garry Tan
+Garth Saloner
+Gary Alan Fine
+Gary Drescher
+Gary LaFree
+Gary Marcus
+Gary S. Becker
+Gary Saul Morson
+Gavin A. Schmidt
+Gavin Andresen
+Gavin E. Crooks
+Gemma Modinos
+Gene E. Robinson
+Gene Tsudik
+Gene V. Glass
+Gene Wolfe
+Generation Scotland
+Geoffrey F. Miller
+Geoffrey Hinton
+Geoffrey Hodgson
+Geoffrey J. Gordon
+Geoffrey Ling
+Geoffrey M. Hodgson
+Georg Simmel
+George B. Dantzig
+George Boolos
+George D. Stoddard
+George D. Yancopoulos
+George Danezis
+George Davey Smith
+George Davey-Smith
+George E. Murphy
+George E. P. Box
+George Hotz
+George J. Borjas
+George L. Trager
+George Loewenstein
+George M. Church
+George Musser
+George Packer
+George Preti
+George Q. Daley
+George R. Price
+George Schlager Welsh
+George Stamatoyannopoulos
+George Washington
+George Yancey
+George Yancopoulos
+George van Driem
+Georges El Fakhri
+Georgia Chenevix-Trench
+Georgia M. Dunston
+Georgios N. Yannakakis
+Geraint Rees
+Gerald E. McClearn
+Gerald Feinberg
+Gerald Holton
+Gerald M. Rubin
+Gerald R. Ferris
+Geraldine Dawson
+Gerard D. Schellenberg
+Gerard J. Tellis
+Gerard Manley Hopkins
+Gerard Sanacora
+Gerard Saucier
+Gerhard Andersson
+Gerome Breen
+Gian-Carlo Rota
+Gianpiero D. Palermo
+Gideon J. Mellenbergh
+Gil McVean
+Gilbert S. Omenn
+Gilbert Strang
+Gilles E. Gignac
+Gilles Saint-Paul
+Gillian Bennett
+Gillian Hadfield
+Gillian Tett
+Gina Kolata
+Girardin Jean-Louis
+Girishwar Misra
+Gitte Moos Knudsen
+Giulio Tononi
+Giuseppe Gabrielli
+Giuseppe Soda
+Glen Owen
+Glenn C. Loury
+Glenn Loury
+Glenn MacDonald
+Gloria Mark
+Glyn Lewis
+Godfrey Thomson
+Goldine C. Gleser
+Goldine Gleser
+Gonçalo Abecasis
+Gonçalo R. Abecasis
+Google Sheets
+Gordon Pennycook
+Gordon W. Schuett
+Grace Chu
+Graham Coop
+Grant Goldman
+Grant Thornton
+Greg Brockman
+Greg Hampikian
+Greg J. Duncan
+Greg Kumparak
+Greger Larson
+Gregor Hasler
+Gregory Andrews
+Gregory B. Northcraft
+Gregory Bateson
+Gregory Benford
+Gregory Burke
+Gregory D. Hager
+Gregory Dudek
+Gregory M. Fahy
+Gregory S. Berns
+Gretchen Chapman
+Guido Barbujani
+Guido Kroemer
+Guillermo Sapiro
+Gunther Eysenbach
+Guoyao Wu
+Gustavo Turecki
+Guy Montrose Whipple
+Gábor Scheiring
+Gábor Vajta
+Gérard Ben Arous
+H. B. Barlow
+H. Pétard
+H. V. Jagadish
+H. W. B. Joseph
+Hagop S. Akiskal
+Haidar Khan
+Haim Sompolinsky
+Haitao Zheng
+Haiyan Zhang
+Haizhou Li
+Hal R. Varian
+Hamilton O. Smith
+Hana El-Samad
+Hannah Devlin
+Hannele Ruohola-Baker
+Hannu Rajaniemi
+Hans Clevers
+Hans Eiberg
+Hans Eriksson
+Hans Eysenck
+Hans M. Kristensen
+Hans Moravec
+Hans Robert Schöler
+Hans-Peter Kohler
+Hans-Ulrich Wittchen
+Hanspeter Pfister
+Hany Farid
+Hao Ying
+Harold Hotelling
+Harold Morowitz
+Harold Pashler
+Harold S. Stone
+Harold Snieder
+Harris A. Lewin
+Harrison Hong
+Harry Bouwman
+Harry H. Harman
+Harry Ostrer
+Hartmut Neven
+Haruko Obokata
+Harvey A. Carr
+Harvey Carr
+Heather Zar
+Heiner Rindermann
+Heinz Feldmann
+Helen H. Hobbs
+Helen M. Blau
+Helen Toner
+Helen Y. Chu
+Helge Kragh
+Hendrik Poinar
+Heng Ji
+Heng Li
+Henk Barendregt
+Henkjan Honing
+Henri Leridon
+Henrich R. Greve
+Henrik Anckarsäter
+Henrik Kleven
+Henry E. Garrett
+Henry H. Goddard
+Henry J. Heimlich
+Henry J. Kelley
+Henry K. Beecher
+Henry Kranzler
+Henry L. Paulson
+Henry L. Roediger
+Henry L. Roediger III
+Henry Mayhew
+Henry W. Lin
+Herbert A. Simon
+Herbert Maschner
+Herbert Spencer Jennings
+Herman Aguinis
+Herman H. Spitz
+Herman Pleij
+Herman Pontzer
+Hermann Wagner
+Hermine Maes
+Herwig Baier
+Hessel Oosterbeek
+Hideyuki Okano
+Hilary Hoynes
+Hilary W. Hoynes
+Himabindu Lakkaraju
+Hiram Stevens Maxim
+Hiroshi Kaneda
+Hirotaka Sugawara
+Hiroyuki Sasaki
+Hod Lipson
+Holden Karnofsky
+Holger Rootzén
+Hollis Robbins
+Holly A. Taylor
+Hongkui Deng
+Hopi E. Hoekstra
+Horace Barlow
+Horatio H. Newman
+Horst D. Simon
+Hovav Shacham
+Howard Gardner
+Howard Raiffa
+Howard S. Liddell
+Howard Wainer
+Howard Y. Chang
+Hoyt Bleakley
+Hsiao-Wuen Hon
+Hsinchun Chen
+Huan Liu
+Huanming Yang
+Hubert L. Dreyfus
+Huda Akil
+Hugh Gurling
+Hugh Gusterson
+Hugh McColl
+Hugo Critchley
+Hui Liu
+Hui Shi
+Hui Wu
+Hui Xiong
+Hyun Jin Kim
+Hàn Thế Thành
+I-Chen Wu
+I. Glenn Cohen
+I. J. Deary
+I. J. Good
+Ian Goodfellow
+Ian H. Gotlib
+Ian J. Deary
+Ian Meinertzhagen
+Ibrahim Oweiss
+Ido Bachelet
+Igor Douven
+Igor Larrosa
+Igor Rudan
+Ila Fiete
+Ilina Singh
+Ilya A. Strebulaev
+Ilya Segal
+Ilya Sutskever
+Immaculata De Vivo
+Inflection AI
+Ingo Potrykus
+Ingo Rechenberg
+Ingvild Almås
+Insoo Hyun
+Ioanna Tzoulaki
+Ion Stoica
+Ionica Smeets
+Irenäus Eibl-Eibesfeldt
+Irfan Essa
+Iroise Dumontheil
+Irving I. Gottesman
+Irving Kirsch
+Irving L. Janis
+Irving Lorge
+Irwin D. Waldman
+Irwin Silverman
+Irwin Waldman
+Iryna Gurevych
+Isaac Asimov
+Isabelle Augenstein
+Isabelle Boutron
+Isabelle Gallagher
+Isabelle Guyon
+Itai Yanai
+Italo Calvino
+Itamar Simonson
+Itsik Pe’er
+Itzhak Brook
+Ivan Krasko
+Ivan Sutherland
+Iyad Rahwan
+J. Allan Hobson
+J. B. MacKinnon
+J. B. Rhine
+J. B. S. Haldane
+J. Bradford DeLong
+J. C. Barnes
+J. C. DeFries
+J. Craig Venter
+J. Doyne Farmer
+J. H. Saltzer
+J. K. Rowling
+J. Keith Joung
+J. Kevin O’Regan
+J. L. Austin
+J. M. Clark
+J. M. Hammersley
+J. Mark G. Williams
+J. Michael Bailey
+J. P. Guilford
+J. Patrick Gray
+J. Philippe Rushton
+J. R. R. Tolkien
+J. Richard Gott III
+J. Scott Armstrong
+Jaakko Kaprio
+Jaap Murre
+Jack A. Naglieri
+Jack Block
+Jack D. Dunitz
+Jack Devine
+Jack Hitt
+Jack London
+Jack Lynch
+Jacob Hooker
+Jacob Marschak
+Jacob Plange-Rhule
+Jacques Fellay
+Jacques Hadamard
+Jacques Rossouw
+Jad Abumrad
+Jaime Carbonell
+James A. Robinson
+James Andreoni
+James B. Jordan
+James B. Stewart
+James Bessen
+James D. Weinrich
+James Demmel
+James Donald Weinrich
+James E. Miller
+James E. Mitchell
+James E. Morgan
+James E. Rothman
+James F. Crow
+James F. Fries
+James F. Gusella
+James Feyrer
+James Griesemer
+James H. Leuba
+James H. Wyckoff
+James Hansen
+James Heckman
+James J. Bull
+James J. Cimino
+James J. Heckman
+James K. Galbraith
+James Koppel
+James L. McClelland
+James L. McGaugh
+James Landay
+James Manyika
+James Marston Fitch
+James P. Crutchfield
+James Randi
+James Surowiecki
+James Tiptree Junior
+James V. Haxby
+James W. Vaupel
+Jan Born
+Jan C. van Ours
+Jan K. Buitelaar
+Jan M. Rabaey
+Jan O. Korbel
+Jan Vijg
+Jan te Nijenhuis
+Jan-Emmanuel De Neve
+Jan-Eric Gustafsson
+Jan-Åke Gustafsson
+Jane A. Cauley
+Jane C. Charlton
+Jane Cauley
+Jane Greaves
+Jane Hurst
+Jane Hutton
+Jane Loevinger
+Jane Wardle
+Jane-Ling Wang
+Janet D. Elashoff
+Janet Kelso
+Janet M. Thornton
+Janet Pierrehumbert
+Janet Shibley Hyde
+Janet Treasure
+Janey L. Wiggs
+Janice K. Kiecolt-Glaser
+Janina Jeff
+Janina M. Jeff
+Janos Galambos
+Janusz Jankowski
+Jared Diamond
+Jaroslav Flegr
+Jaroslava Blazkova
+Jarrod Tanny
+Jasjeet S. Sekhon
+Jason Boardman
+Jason D. Boardman
+Jason H. Moore
+Jason H. Steffen
+Jason Huang
+Jason Mars
+Jay Adams
+Jay Bhattacharya
+Jay Joseph
+Jay L. Lush
+Jay McClelland
+Jay S. Kaufman
+Jay Shendure
+Jay Tischfield
+Jayanta Debnath
+Jazmine Hughes
+Jean Bousquet
+Jean Decety
+Jean Dussault
+Jean Harrington
+Jean M. Twenge
+Jean Wactawski-Wende
+Jean-Claude Tardif
+Jean-Jacques Hublin
+Jean-Michel Gaillard
+Jean-Paul Delahaye
+Jean-Pierre Boissel
+Jeanne Brooks-Gunn
+Jed McCaleb
+Jef Caers
+Jef D. Boeke
+Jeff Atwood
+Jeff Bezos
+Jeff Binder
+Jeff Dean
+Jeff Sachs
+Jeff W. Lichtman
+Jeffrey A. Lieberman
+Jeffrey Dean
+Jeffrey L. Bennetzen
+Jeffrey Lieberman
+Jeffrey R. Kling
+Jeffrey T. Hancock
+Jeffrey T. Leek
+Jehannine Austin
+Jelte M. Wicherts
+Jenae M. Neiderhiser
+Jennifer A. Doudna
+Jennifer Doudna
+Jennifer Eccles
+Jennifer Wilcox
+Jennifer Wortman Vaughan
+Jenny Morton
+Jenny Tung
+Jens Alber
+Jens-Christian Svenning
+Jeremy Atack
+Jeremy Avigad
+Jeremy Bernstein
+Jeremy Elson
+Jeremy Freese
+Jeremy Gibbons
+Jeremy J. Stone
+Jeremy Kahn
+Jeremy P. E. Spencer
+Jeremy Tankard
+Jeremy Thomas
+Jerome E. Singer
+Jerome Sarris
+Jerrold E. Marsden
+Jesper Lützen
+Jesse M. Shapiro
+Jesse Prinz
+Jesse Rothstein
+Jesse Walker
+Jessica Cohen
+Jessica F. Cantlon
+Jessica Gurevitch
+Jessica Hullman
+Jessica Mathews
+Jessica Pan
+Jessica Silver-Greenberg
+Jia Li
+Jian Tang
+Jianhua Lu
+Jianjun Cheng
+Jianqing Fan
+Jiaya Jia
+Jie Tang
+Jie Wu
+Jiebo Luo
+Jill M. Hooley
+Jillian F. Banfield
+Jim van Os
+Jin Li
+Jinchao Xu
+Jing Sun
+Jitendra Malik
+JoAnn E. Manson
+Joan M. Redwing
+Joan McCord
+Joanna M. Wardlaw
+Joanna Masel
+Joanna Wysocka
+Joao Pedro de Magalhaes
+Joaquim Radua
+Jodi White
+Jodie Ingles
+Joe Z. Tsien
+Joel Best
+Joel David Hamkins
+Joel Gelernter
+Joel Mokyr
+Joel N. Hirschhorn
+Joel S. Demski
+Joel S. Schuman
+Joel Schwartz
+Joel Spolsky
+Joel Waldfogel
+Joelle Pineau
+Joeri Rogelj
+Jofish Kaye
+Johan Bollen
+Johan Paulsson
+Johan Wagemans
+Johannes Fischer
+Johannes Haushofer
+Johannes Kornhuber
+Johannes Krause
+Johannes Michalak
+John A. Bargh
+John A. Carpenter
+John A. Clausen
+John A. Hartigan
+John A. Jane
+John A. List
+John A. Pickett
+John A. Rogers
+John B. Calhoun
+John B. Carroll
+John B. Harley
+John B. Hogenesch
+John B. Watson
+John Barnard
+John Blangero
+John Bohannon
+John Bound
+John C. Baez
+John C. Crabbe
+John C. DeFries
+John C. Loehlin
+John C. Whittaker
+John Canny
+John Carmack
+John Christodoulou
+John D. Mayer
+John D. Storey
+John Danesh
+John Downing
+John Draper
+John E. Hayes
+John E. Hopcroft
+John E. Hunter
+John E. J. Rasko
+John E. Warnock
+John Etchemendy
+John G. Gager
+John Geanakoplos
+John H. Conway
+John H. Dessauer
+John H. R. Maunsell
+John Haltiwanger
+John Hopcroft
+John Hopfield
+John Ioannidis
+John J. McArdle
+John Jonides
+John K. Hewitt
+John K. Kruschke
+John Kruschke
+John L. Fuller
+John L. Gustafson
+John L. Hennessy
+John M. Barry
+John Markoff
+John Maynard Keynes
+John Maynard Smith
+John McPhee
+John Money
+John Mueller
+John Novembre
+John Nuckolls
+John Obert Voll
+John P. Perdew
+John Paul Scott
+John Paul Wright
+John Preskill
+John Q. Trojanowski
+John R. Alford
+John R. Hibbing
+John R. Lott
+John R. Platt
+John R. Pringle
+John Rader Platt
+John Resig
+John Rettie
+John Rust
+John S. Werner
+John Seabrook
+John Shawe-Taylor
+John Sievenpiper
+John Sudworth
+John T. Cacioppo
+John Tooby
+John V. Guttag
+John W. Campbell
+John W. Tukey
+John Wawrzynek
+John Zaller
+John von Neumann
+John-Dylan Haynes
+Jon Crowcroft
+Jon H. Kaas
+Jon Kleinberg
+Jon Seger
+Jon Steinberg
+Jonah Berger
+Jonah Lehrer
+Jonah Rockoff
+Jonas F. Ludvigsson
+Jonathan A. Coddington
+Jonathan A. Eisen
+Jonathan Balcombe
+Jonathan D. Cohen
+Jonathan Friedman
+Jonathan Gottschall
+Jonathan Haidt
+Jonathan Hoefler
+Jonathan K. Pritchard
+Jonathan Koomey
+Jonathan L. Zittrain
+Jonathan M. Borwein
+Jonathan Marchini
+Jonathan Mayer
+Jonathan O’Callaghan
+Jonathan Rees
+Jonathan Rosand
+Jonathan Schooler
+Jonathan Stevens
+Jonathan Zinman
+Joop Hartog
+Jordan Bimm
+Jordan Ellenberg
+Jordan Pollack
+Jordan Smoller
+Jordan Todorov
+Jordan W. Smoller
+Jordi Burés
+Jordi Camí
+Jorge L. Contreras
+Jorge Leite
+Jorge Luis Borges
+Jorge Nocedal
+Josef Coresh
+Josef Parnas
+Josep Call
+Joseph A. Konstan
+Joseph Agassi
+Joseph Alsop
+Joseph B. Kadane
+Joseph Biederman
+Joseph Felsenstein
+Joseph Hellerstein
+Joseph Henrich
+Joseph L. DeRisi
+Joseph L. Fleiss
+Joseph Lee Rodgers
+Joseph M. Horn
+Joseph R. Ecker
+Joseph Rotblat
+Joseph Uscinski
+Joseph W. Kable
+Joseph Wang
+Joseph Wong
+Joseph Zubin
+Joseph de la Vega
+Josephine Ball
+Josh Bongard
+Joshua Angrist
+Joshua Aronson
+Joshua C. Denny
+Joshua D. Greene
+Joshua D. Rauh
+Joshua M. Pearce
+Joshua M. Tybur
+Joshua Rauh
+Joshua T. Vogelstein
+Joshua Tybur
+José María Bermúdez de Castro
+José Onuchic
+José Scheinkman
+José-Alain Sahel
+Josée Dupuis
+Joy Milne
+Joyce Carol Oates
+Jozef Gecz
+João Pedro de Magalhães
+Ju Li
+Juan Carlos Izpisua Belmonte
+Judah Folkman
+Judith Campisi
+Judith Dunn
+Judith N. Shklar
+Jugal Kalita
+Julia Hippisley-Cox
+Julian Assange
+Julian Borger
+Julian C. Stanley
+Julian Parkhill
+Julian Peto
+Julian Savulescu
+Julian Stanley
+Julian Togelius
+Juliana Schroeder
+Julie E. Buring
+Julie Hecht
+Julio J. Rotemberg
+Jun S. Liu
+Jun Yu
+June Gruber
+Junyi Li
+Jure Leskovec
+Jurgen Del-Favero
+Justin Kruger
+Justin Yifu Lin
+Justine Musk
+János Kertész
+János Kollár
+János Kramár
+Jón Steinsson
+Jørn Rattsø
+Jürgen Schmidhuber
+Jüri Allik
+K. Anders Ericsson
+K. C. Paul
+K. Christopher Garcia
+K. Paige Harden
+K. Patricia Cross
+K. V. Mardia
+Kaare Christensen
+Kah Kay Sung
+Kai-Fu Lee
+Kai-Uwe Hinrichs
+Kaiming He
+Kameshwar Prasad
+Kang Zhang
+Kara Swisher
+Karen A. Cerulo
+Karen C. Johnson
+Karen Carr
+Karen F. Berman
+Karen Hao
+Karen Horney
+Karen L. Mohlke
+Karen Oegema
+Karestan C. Koenen
+Karestan Koenen
+Kari Stefansson
+Karim R. Lakhani
+Karin Broberg
+Karin Strauss
+Karl Friston
+Karl J. Friston
+Karl J. Holzinger
+Karl Pearson
+Karl Popper
+Karl Zilles
+Karla Miller
+Karthik Muralidharan
+Katalin Karikó
+Katalin Susztak
+Kate Devlin
+Kate Tchanturia
+Kate Tilling
+Katerina Douka
+Katherine A. Rawson
+Katherine Baicker
+Katherine Belov
+Katherine L. Milkman
+Katherine S. Brehme
+Katherine S. Pollard
+Kathleen D. Vohs
+Kathleen McGarry
+Kathleen Merikangas
+Kathleen Mullan Harris
+Kathryn Fox
+Kathryn Graddy
+Kathryn North
+Kathryn Paige Harden
+Kathryn Roeder
+Kathryn S. McKinley
+Kathryn T. Hall
+Kathy Niakan
+Kathy Yelick
+Katia Bertoldi
+Katia Sycara
+Katie A. McLaughlin
+Katja Grace
+Katrin Amunts
+Katrina A. B. Goddard
+Kavita Bala
+Kay Amert
+Kay Redfield Jamison
+Kay Tee Khaw
+Kay-Tee Khaw
+Kay-Yut Chen
+Kazuya Tsurumaki
+Keith Baverstock
+Keith Bradsher
+Keith Dobney
+Keith E. Whitfield
+Keith F. Otterbein
+Keith Humphreys
+Keith J. Holyoak
+Keith Maddox
+Ken A. Paller
+Ken Nakayama
+Ken Silverstein
+Kenneth A. Dodge
+Kenneth B. Clark
+Kenneth E. Boulding
+Kenneth E. Stager
+Kenneth G. Libbrecht
+Kenneth J. Arrow
+Kenneth J. Gergen
+Kenneth L. Davis
+Kenneth Offit
+Kenneth S. Kendler
+Kenneth Silverman
+Kent C. Berridge
+Kerstin Lindblad-Toh
+Kevin Buzzard
+Kevin Fu
+Kevin G. Lynch
+Kevin Leyton-Brown
+Kevin M. Beaver
+Kevin M. Esvelt
+Kevin M. Murphy
+Kevin N. Laland
+Kevin Roose
+Kieran Healy
+Kingsley Davis
+Kiran Musunuru
+Kirby Deater-Deckard
+Kirsten Grind
+Kiyoharu Aizawa
+Klaus M. Schmidt
+Klaus-Peter Lesch
+Klaus-Robert Müller
+Knut Schmidt-Nielsen
+Konrad Kording
+Konrad Körding
+Kostas Daniilidis
+Krishna Chatterjee
+Krishna Shenoy
+Krishna V. Shenoy
+Krishnamachari Srinivasan
+Krishnendu Chatterjee
+Krista Fischer
+Kristen Grauman
+Kristen Olson
+Kristian Kersting
+Kristian Tambs
+Kristine Beate Walhovd
+Kristine Yaffe
+Kristofer S. J. Pister
+Krste Asanovic
+Kun Zhou
+Kunle Olukotun
+Kuo-En Chang
+Kurt Goldstein
+Kurt Gödel
+Kurt Keutzer
+Kurt Lewin
+Kyle Bagwell
+Kyle Cranmer
+Kåre Berg
+L. A. Levin
+L. Adrienne Cupples
+L. C. Knights
+L. L. Larmore
+Ladan Shams
+Ladislav Mnacko
+Lalji Singh
+Lan Zhang
+Lant Pritchett
+Larissa MacFarquhar
+Larry F. Abbott
+Larry J. Seidman
+Larry Page
+Larry S. Davis
+Larry Shepp
+Larry Shiner
+Lars Arge
+Lars Chittka
+Lars Klareskog
+Lars Penke
+Lars Vatten
+Lars Wallentin
+Laura Arrillaga-Andreessen
+Laura D. Kubzansky
+Laura Kubzansky
+Laura L. Carstensen
+Laura Spinney
+Laura Starks
+Lauren B. Alloy
+Lauren Meyers
+Lauren Scott
+Laurence Henry Tribe
+Laurence R. Iannaccone
+Laurence Steinberg
+Laurent Itti
+Laurent Keller
+Laurent Mottron
+Lawrence B. Schook
+Lawrence Badash
+Lawrence H. Keeley
+Lawrence H. White
+Lawrence K. Altman
+Lawrence M. Lidsky
+Lawrence Page
+Lawrence Paulson
+Lawrence Person
+Lawrence Weschler
+Lawrence Wright
+Leah Boustan
+Leah Stokes
+Leanne M. Williams
+Leda Cosmides
+Lee A. Thompson
+Lee Altenberg
+Lee Ehrman
+Lee J. Cronbach
+Lee Jussim
+Lee Kuan Yew
+Lee Rainwater
+Leela Chess Zero
+Leena Peltonen
+Lei Han
+Leif Edward Ottesen Kennair
+Len Shustek
+Lenore Jacobson
+Leo Breiman
+Leon Bottou
+Leon J. Kamin
+Leon O. Chua
+Leona E. Tyler
+Leonard Carmichael
+Leonard J. Savage
+Leonard Neidorf
+Leonard Uhr
+Leonid A. Gavrilov
+Leonid A. Levin
+Leonid Kruglyak
+Leonidas Guibas
+Leroy Cronin
+Lesley Hoyles
+Leslie A. Lyons
+Leslie Ann Goldberg
+Leslie Bernstein
+Leslie C. Aiello
+Leslie D. Leve
+Leslie Jamison
+Leslie Lamport
+Leslie Pack Kaelbling
+Lester Luborsky
+Lester Mackey
+Lev B. Levitin
+Lev Vaidman
+Lewis E. Braverman
+Lewis Hyde
+Lewis M. Terman
+Lewis R. Goldberg
+Lexing Ying
+Leysia Palen
+Li Cai
+Li Ding
+Li Fei-Fei
+Li Lian
+Lianne de Vries
+Lifan Yuan
+Lila Gleitman
+Lin Miao
+Lin Tian
+Linda Partridge
+Linda S. Gottfredson
+Linda Wolfe
+Lindon Eaves
+Lindsey A. Criswell
+Lior Pachter
+Liqun Luo
+Liran Carmel
+Lisa Bero
+Lisa Feldman Barrett
+Lisa Mirabello
+Lisa Schut
+Lisa Tauxe
+Lise Eliot
+Liu Binyan
+Livia Puljak
+Lloyd G. Humphreys
+Lluis Quintana-Murci
+Lluís Quintana-Murci
+Lon Cardon
+Lon R. Cardon
+Long Now Foundation
+Lora Aroyo
+Lord Bowden
+Loren Eiseley
+Lori Shapiro
+Lorin Crawford
+Lorne L. Dawson
+Lorrie Cranor
+Lotte Hedeager
+Louis D. Matzel
+Louis Guttman
+Louis J. Muglia
+Louis J. Ptacek
+Louis L. Thurstone
+Louis Leon Thurstone
+Louis-Philippe Morency
+Louise Arseneault
+Louise Ryan
+Louise Slade
+Louise Wilson
+Lowell Wood
+Lu Cheng
+Lu Xie
+Lubomir Feldek
+Luca Cardelli
+Luca Maria Gambardella
+Lucas Chancel
+Luciano Floridi
+Lucy Blake
+Lucy van Dorp
+Ludger Woessmann
+Luis Ceze
+Luis Villa
+Luis W. Alvarez
+Lutz Jäncke
+Lyle F. Schoenfeldt
+Lyle H. Ungar
+Lyle Ungar
+Lyn R. Griffiths
+Lynn B. Jorde
+Lynn DeLisi
+Lynn E. DeLisi
+Lynn Etheridge Davis
+Lynn Hasher
+Lynn M. LoPucki
+Lynn R. Goldman
+Lynn Vavreck
+Léon Bottou
+M. Brent Donnellan
+M. Brewster Smith
+M. C. Bradbrook
+M. Frans Kaashoek
+M. Maria Glymour
+M. Thomas P. Gilbert
+M. Todd Henderson
+Mac King
+Maciej Ceglowski
+Maciej Henneberg
+Madhu Khanna
+Madison Bentley
+Mads Melbye
+Mae Jemison
+Magdalena Zernicka-Goetz
+Magnus Johannesson
+Magnus Nordborg
+Mahzarin R. Banaji
+Maiken Nedergaard
+Mamoru Oshii
+Maneesh Agrawala
+Manfred K. Warmuth
+Manfred Milinski
+Manlio Vinciguerra
+Manolis Kellis
+Manuel Blum
+Manuela Veloso
+Mara Mather
+Marc A. Suchard
+Marc H. Bornstein
+Marc Hauser
+Marc Lipsitch
+Marc N. Potenza
+Marc Sageman
+Marc Sangnier
+Marc Tischkowitz
+Marcelo O. Magnasco
+Marcia K. Johnson
+Marcia Ory
+Marcus Hutter
+Margaret A. Meyer
+Margaret A. Pericak-Vance
+Margaret A. Tucker
+Margaret Burchinal
+Margaret Gatz
+Margaret J. Snowling
+Margaret Rosario
+Margaret S. Livingstone
+Margarita Guerrero
+Margie E. Lachman
+Margit Osterloh
+Mari Ostendorf
+Maria Grazia Roncarolo
+Maria Lucia Yanguas
+Maria M. Klawe
+Maria-Florina Balcan
+Marian Croak
+Marian Knight
+Marian Neuhouser
+Marianne Bertrand
+Marianne Schmid Mast
+Marianne Simmel
+Marie-Laure Ryan
+Marilyn Jager Adams
+Marilyn Strathern
+Marilynn B. Brewer
+Marina Butovskaya
+Mario Maj
+Mario Szegedy
+Marion Leboyer
+Marios Papaefthymiou
+Marius Lindauer
+Mariza de Andrade
+Marjolein Kriek
+Mark A. McDaniel
+Mark D. McDonnell
+Mark D. Shriver
+Mark D. West
+Mark Gerstein
+Mark Girolami
+Mark Granovetter
+Mark Alan Horowitz
+Mark I. McCarthy
+Mark J. Daly
+Mark Kirkpatrick
+Mark Lathrop
+Mark Mazzetti
+Mark Miodownik
+Mark Moss
+Mark P. Mattson
+Mark P. Taylor
+Mark Phillips
+Mark Rowland
+Mark Russinovich
+Mark S. Blumberg
+Mark Schaller
+Mark Seal
+Mark Skidmore
+Mark Stoneking
+Mark T. Greenberg
+Mark Tester
+Mark Tushnet
+Mark Twain
+Mark Warschauer
+Markku Laakso
+Markus Grompe
+Markus Gross
+Markus Reitzig
+Marlene Behrmann
+Marta Kwiatkowska
+Marta Zlatic
+Marten Scheffer
+Martha Clare Morris
+Martha Mendoza
+Martha White
+Martie G. Haselton
+Martin A. Nowak
+Martin E. P. Seligman
+Martin Elliott
+Martin Ellison
+Martin Feldstein
+Martin Gardner
+Martin Hautzinger
+Martin Hrabě de Angelis
+Martin J. Klein
+Martin L. West
+Martin L. Yarmush
+Martin McKee
+Martin Picard
+Martin Samuels
+Martin Scherer
+Martin Shkreli
+Martin Vechev
+Martin Waldseemüller
+Marvin D. Dunnette
+Mary Ann Glynn
+Mary Cannon
+Mary Cushman
+Mary Czerwinski
+Mary D’Alton
+Mary Evelyn Tucker
+Mary G. Dietz
+Mary Isaacson
+Mary K. Rothbart
+Mary L. Marazita
+Mary Lee Smith
+Mary Oliver
+Mary Whitton
+Marylyn D. Ritchie
+Marylyn Ritchie
+Masaru Tomita
+Masashi Yanagisawa
+Masayo Takahashi
+Massimo Polidoro
+Matei Zaharia
+Matias D. Cattaneo
+Matjaž Perc
+Matt Blaze
+Matt Kaeberlein
+Matt McGue
+Matteo Carandini
+Matthew Butterick
+Matthew C. Keller
+Matthew Cobb
+Matthew Connelly
+Matthew Cook
+Matthew E. Kahn
+Matthew Gentzkow
+Matthew Hurles
+Matthew J. Salganik
+Matthew K. Nock
+Matthew McGue
+Matthew O. Jackson
+Matthew P. Walker
+Matthew S. Johnson
+Matthew Weinzierl
+Matthias Doepke
+Matthias Egger
+Matthias Grossglauser
+Matthias H. Tschöp
+Matthias Meyer
+Matthias Niessner
+Matthias Schonlau
+Maureen Dowd
+Maureen E. Raymo
+Maurice Ptito
+Mauricio R. Delgado
+Mauricio Tohen
+Max Abrahms
+Max Bazerman
+Max Norman
+Max Tegmark
+Max Welling
+Maya Shankar
+Megan Smith
+Megan Twohey
+Mehryar Mohri
+Mei Li
+Meike Bartels
+Melanie Davies
+Melanie Mitchell
+Melinda Mills
+Melissa A. Wilson
+Melissa Dell
+Melvyn B. Nathanson
+Menachem Kaiser
+Menelas N. Pangalos
+Meredith Ringel Morris
+Meredith Yeager
+Met Opera
+Mi Zhang
+Michael A. Sutton
+Michael Allaby
+Michael B. Bracken
+Michael B. Elowitz
+Michael B. Fossel
+Michael Bang Petersen
+Michael Boehnke
+Michael Bond
+Michael Bronstein
+Michael C. Frank
+Michael C. Neale
+Michael C. O’Donovan
+Michael C. Seto
+Michael D. Fox
+Michael D. Rugg
+Michael Daniels
+Michael E. Goddard
+Michael E. Greenberg
+Michael E. Hochberg
+Michael Elad
+Michael Elowitz
+Michael Erard
+Michael Ettlinger
+Michael Goddard
+Michael Greenstone
+Michael Gschwind
+Michael Hauser
+Michael Hornberger
+Michael Hout
+Michael Huemer
+Michael Häusser
+Michael I. Jordan
+Michael I. Norton
+Michael I. Posner
+Michael J. Black
+Michael J. Joyner
+Michael J. Mina
+Michael J. Spivey
+Michael J. Tarr
+Michael J. Thun
+Michael Kandel
+Michael Kearney
+Michael Kremer
+Michael Kumhof
+Michael L. Littman
+Michael L. Tushman
+Michael Lewis
+Michael Li
+Michael Littman
+Michael Lounsbury
+Michael Lynskey
+Michael Macy
+Michael Maschler
+Michael Mitzenmacher
+Michael Muthukrishna
+Michael Neale
+Michael O’Boyle
+Michael P. Snyder
+Michael Ristow
+Michael Roden
+Michael Rutter
+Michael S. Weisbach
+Michael Sheetz
+Michael Specter
+Michael Stokes Paulsen
+Michael Swanwick
+Michael T. Gabbett
+Michael T. Hannan
+Michael Tomasello
+Michael Travisano
+Michael W. Clune
+Michael Wertheimer
+Michael Wigler
+Michael Zhang
+Michael von Grünau
+Michal Irani
+Michal Kosinski
+Michel Boivin
+Michel Georges
+Michel Poulain
+Michele K. Evans
+Michele Knobel
+Michele Ramsay
+Michelle LaRue
+Michelle Luciano
+Michèle Ramsay
+Microsoft Research
+Miguel A. L. Nicolelis
+Mihaela van der Schaar
+Mihaly Csikszentmihalyi
+Miia Kivipelto
+Mike Darwin
+Mike Markkula
+Mike Paterson
+Mike Stoolmiller
+Mike Tomkies
+Mikkel Thorup
+Mila Haugova
+Milan M. Ćirković
+Milan Rufus
+Milan Vojnovic
+Miles A. Tinker
+Miles Hewstone
+Milo Urban
+Milos R. Popovic
+Milton Diamond
+Min Gu
+Min Sun
+Min Xu
+Min Zhuo
+Ming C. Lin
+Ming T. Tsuang
+Ming Tsuang
+Mingyan Liu
+Mira Murati
+Mirella Lapata
+Miron Zuckerman
+Miroslav Válek
+Mitchell J. Nathan
+Molly Crockett
+Molly Przeworski
+Mona Diab
+Mona Lynch
+Moni Naor
+Monica Driscoll
+Monica Morell
+Monica S. Lam
+Monique M. B. Breteler
+Montgomery Slatkin
+Montserrat García-Closas
+Mor Naaman
+Morgan Stanley
+Morris H. DeGroot
+Morris Moscovitch
+Morton H. Halperin
+Moses Charikar
+Mosharaf Chowdhury
+Moshe Szyf
+Moxie Marlinspike
+Muin J. Khoury
+Munir Pirmohamed
+Murielle Bochud
+Murray Shanahan
+Mustafa Suleyman
+Myrna M. Weissman
+N. Asokan
+N. Gregory Mankiw
+Nachoem Wijnberg
+Naftali Tishby
+Nambury S. Raju
+Nan Laird
+Nan Lin
+Nancy A. Moran
+Nancy Adler
+Nancy Bayley
+Nancy C. Andreasen
+Nancy Fulda
+Nancy J. Cox
+Nancy Kanwisher
+Nancy L. Pedersen
+Nancy L. Segal
+Nancy Pedersen
+Nancy Qian
+Nancy Wang
+Nando de Freitas
+Naomi Habib
+Naomi R. Wray
+Naomi Wray
+Nat Friedman
+Nathan A. Fox
+Nathan Brody
+Nathan W. Pyle
+Nathaniel David
+Nathaniel Weyl
+National Academies of Sciences
+Naveed Sattar
+Neal L. Benowitz
+Neal Stephenson
+Neale Mahoney
+Neil Malhotra
+Neil Perry
+Neil Risch
+Neil Sloane
+Neil Small
+Neil Weste
+Nell Greenfieldboyce
+Nelson Cowan
+Nelson Goodman
+Nenad Sestan
+New York Times
+Nicholas A. Christakis
+Nicholas Bloom
+Nicholas Christakis
+Nicholas G. Martin
+Nicholas H. Barton
+Nicholas Humphrey
+Nicholas J. Wareham
+Nicholas J. White
+Nicholas Johnson
+Nicholas Nicastro
+Nicholas Polson
+Nicholas Wareham
+Nick Barton
+Nick Black
+Nick Chater
+Nick Craddock
+Nick Montfort
+Nick Walton
+Nicky Best
+Nicola Clayton
+Nicola Persico
+Nicolai Rubinstein
+Nicole Boivin
+Nicole Lazar
+Nicole Schupf
+Nicole Soranzo
+Nigel Paneth
+Nigel R. Franks
+Nigel Stocks
+Nikhil Tandon
+Niklaus Wirth
+Nikolai Fyodorovich Fyodorov
+Nikolaus Rajewsky
+Nilanjan Chatterjee
+Nilay Patel
+Nils Lid Hjort
+Nina G. Jablonski
+Nina Wedell
+Ning Lu
+Nir Barzilai
+Nir Friedman
+Nir Shavit
+Niren Murthy
+Nita G. Forouhi
+Noah A. Rosenberg
+Noah Carl
+Noah Fierer
+Nora D. Volkow
+Nora S. Newcombe
+Norbert Benecke
+Norbert Schwarz
+Norbert Wiener
+Norman F. Maier
+Norman Hammond
+Norman Jouppi
+Norman McQuown
+Norman P. Jouppi
+Norman R. F. Maier
+Norman Sartorius
+Norman Thomas di Giovanni
+Norwood Russell Hanson
+Novo Nordisk
+Noémie Elhadad
+Nupur Lala
+Nuria Oliver
+Nutrition Reviews
+Oh You Pretty Things
+Olaf Blanke
+Olaf Sporns
+Olav Sorenson
+Ole Henrik Magga
+Oleg Sushkov
+Olga Russakovsky
+Oliver Heaviside
+Olle Häggström
+Olufunmilayo I. Olopade
+Omar Wasow
+Onur Güntürkün
+Open Science Collaboration
+Ophelia Deroy
+Ophir Klein
+Oren Etzioni
+Oriol Vinyals
+Orrin Devinsky
+Oscar Kempthorne
+Oskar van Deventer
+P. A. P. Moran
+P. C. Mahalanobis
+P. Eline Slagboom
+P. N. Suganthan
+P22 Type Foundry
+Pablo Kuri-Morales
+Pak Chung Sham
+Pak Sham
+Pallab Ghosh
+Pamela A. Silver
+Pamela B. Davis
+Pamela Herd
+Pamela McCorduck
+Pamela Sklar
+Panayiota Poirazi
+Pankaj Patel
+Pankaj Sharma
+Panos Deloukas
+Paola Giuliano
+Paola Sebastiani
+Paolo Boffetta
+Paolo Fusar-Poli
+Parag Pathak
+Pardis C. Sabeti
+Paresh Dandona
+Paris Buttfield-Addison
+Parker Hill
+Partha Ghosh
+Parthasarathy Ranganathan
+Pascal Boyer
+Pascale Fung
+Pascaline Dupas
+Patricia A. Reuter-Lorenz
+Patricia Coogan
+Patricia Devine
+Patricia H. Miller
+Patricia J. Bauer
+Patricia L. Dudley
+Patricia Michie
+Patricia Moore
+Patricia T. Michie
+Patrick Baud
+Patrick Bolton
+Patrick Collison
+Patrick D. Wall
+Patrick F. Sullivan
+Patrick J. Curran
+Patrick J. Stover
+Patrick Kline
+Patrick Maynard Stuart Blackett
+Patrick McClure
+Patrick McDaniel
+Patrick McGorry
+Patrick Phillips
+Patrick Thiran
+Patrick Wyatt
+Pattie Maes
+Paul A. David
+Paul A. Samuelson
+Paul B. Baltes
+Paul Christiano
+Paul E. Meehl
+Paul E. Peterson
+Paul F. Lazarsfeld
+Paul Fussell
+Paul G. Kwiat
+Paul Glasziou
+Paul Grieco
+Paul H. Nitze
+Paul Irwing
+Paul J. Heald
+Paul Krugman
+Paul L. Harris
+Paul M. Ridker
+Paul M. Romer
+Paul Milgrom
+Paul Nyquist
+Paul P. Glasziou
+Paul Resnick
+Paul Rozin
+Paul S. Appelbaum
+Paul S. Freemont
+Paul Samuelson
+Paul Smolensky
+Paul Stamets
+Paul Syverson
+Paul Thagard
+Paul Thomas Young
+Paul Tough
+Paul Veyne
+Paul Vitanyi
+Paul W. Brand
+Paul W. Ewald
+Paul W. Franks
+Paul Webley
+Paul Weindling
+Paul van Geert
+Paul van Oorschot
+Paula R. Pietromonaco
+Paulien Hogeweg
+Paulo Shakarian
+Pavel A. Pevzner
+Peder Mortensen
+Pedro Domingos
+Peer Bork
+Peggy J. Kleinplatz
+Peng Shi
+Peng Tee Khaw
+Penn State University
+Penny Gordon-Larsen
+Perdita Barran
+Perminder Sachdev
+Persi Diaconis
+Pete Hatemi
+Peter Arcidiacono
+Peter B. Medawar
+Peter C. B. Phillips
+Peter C. Fishburn
+Peter C. Gøtzsche
+Peter D. Eimas
+Peter Dayan
+Peter Donnelly
+Peter E. Hart
+Peter Eisenman
+Peter F. Buckley
+Peter Gacs
+Peter Godfrey-Smith
+Peter Goodhand
+Peter Grassberger
+Peter H. Rossi
+Peter H. Schonemann
+Peter Hagoort
+Peter Hajek
+Peter J. Bentley
+Peter J. Boettke
+Peter J. Denning
+Peter J. Rentfrow
+Peter J. Richerson
+Peter J. Wagner
+Peter Jaros
+Peter K. Gregersen
+Peter K. Hatemi
+Peter Klatsky
+Peter M. Kogge
+Peter M. Lansdorp
+Peter M. Neumann
+Peter M. Visscher
+Peter McGuffin
+Peter N. Devreotes
+Peter Naur
+Peter Norvig
+Peter Palese
+Peter Pistanek
+Peter Propping
+Peter Richtarik
+Peter Riederer
+Peter S. Bearman
+Peter Sheridan Dodds
+Peter Shor
+Peter St George-Hyslop
+Peter Stansky
+Peter Szatmari
+Peter T. Fox
+Peter T. Leeson
+Peter Thiel
+Peter Todd
+Peter Wade
+Peter Winkler
+Peter Wonka
+Peter Zajac
+Petr Beckmann
+Petra Moser
+Pew Research Center
+Peyman Milanfar
+Philip  L. De Jager
+Philip A. Vernon
+Philip Asherson
+Philip Awadalla
+Philip Ball
+Philip De Jager
+Philip E. Tetlock
+Philip E. Vernon
+Philip J. Davis
+Philip K. Maini
+Philip Kraft
+Philip L. De Jager
+Philip Sabin
+Philip Scheltens
+Philip Yancey
+Philipp Kanske
+Philipp Koehn
+Philippe Autier
+Philippe Charlier
+Philippe Ciais
+Philippe Flajolet
+Philippe Froguel
+Philippe Kruchten
+Phillip A. Sharp
+Phyllis Chesler
+Pierre Baldi
+Pierre Pinson
+Pierre-Simon Laplace
+Pierre-Yves Oudeyer
+Pieter Abbeel
+Pietro De Camilli
+Pietro Perona
+Pinchas Cohen
+Planet Money
+Polina Anikeeva
+Pontiano Kaleebu
+Pontus Skoglund
+Pony Preservation Project
+Poul-Henning Kamp
+Pradeep Dubey
+Pranab Bardhan
+Preslav Nakov
+Price V. Fishback
+Przemyslaw Prusinkiewicz
+Psychiatric Genomics Consortium
+Pushmeet Kohli
+Pushpak Bhattacharyya
+Qi Dong
+Qi Tian
+Qian Tang
+Qian Zhang
+Qiang Du
+Qiang Yang
+Quinn McNemar
+Quoc V. Le
+R. A. Fisher
+R. A. Lafferty
+R. A. McConnell
+R. A. Radford
+R. B. Braithwaite
+R. G. Collingwood
+R. J. Mical
+R. Kent Dybvig
+R. L. Glass
+R. L. Gregory
+R. L. Mills
+R. L. Plackett
+R. M. May
+R. N. Bracewell
+R. Preston McAfee
+R. S. Woodworth
+R. Scott Bakker
+R. Stanley Williams
+R. Travis Osborne
+R. W. Brockett
+R. Watts
+Rachel Barney
+Rachel Batterham
+Rachel Bernstein
+Rachel Laudan
+Rachelle S. Doody
+Rachid Guerraoui
+Radha Poovendran
+Rae Silver
+Rafael de Cabo
+Raffi Khatchadourian
+Raghu Rajan
+Raheem Beyah
+Rahul Desikan
+Rahul Sarpeshkar
+Rajeev Motwani
+Rajesh P. N. Rao
+Ralph A. Bagnold
+Ralph C. Merkle
+Ralph Hertwig
+Ralph L. Sacco
+Ralph Rugoff
+Ralph V. L. Hartley
+Ralph W. Hull
+Ramesh Karri
+Ramesh Menon
+Ramesh Raskar
+Ramesh Sitaraman
+Ranajit Chakraborty
+Randal Burns
+Randall Collins
+Randall Munroe
+Randall W. Engle
+Randi Hutter Epstein
+Randy L. Buckner
+Ranveer Chandra
+Raphaël Liégeois
+Raquel E. Gur
+Raquel Fernández
+Raquel Gur
+Raquel Urtasun
+Rasmus Kleis Nielsen
+Ravi Gupta
+Ravi Kalhan
+Ray Bradbury
+Ray Bull
+Ray Kurzweil
+Ray L. Birdwhistell
+Ray Monk
+Rayhan Asat
+Raymond B. Cattell
+Raymond E. Fancher
+Raymond J. Dolan
+Raymond J. Mooney
+Raymond Mooney
+Raymond S. Nickerson
+Razib Khan
+Rebecca A. Hubbard
+Rebecca Andridge
+Rebecca D. Jackson
+Rebecca Goldstein
+Rebecca Landa
+Rebecca Saxe
+Rebecca Struthers
+Rebecca Surman
+Rebecca W. Rimel
+Rebecca Willett
+Regina Barzilay
+Regina G. Ziegler
+Reid Hoffman
+Reiko Tomii
+Reinhard Wilhelm
+Reinhardt Møbjerg Kristensen
+Remi Gribonval
+Ren Ng
+Rene Hurlemann
+Rene J. Dubos
+Renee Johnson
+René J. Dubos
+René S. Kahn
+René Veenstra
+Reuben Hersh
+Reuven Gal
+Rex Jung
+Reza Malekzadeh
+Rich Sutton
+Richard A. Friedman
+Richard A. Gardner
+Richard A. Harshman
+Richard A. Posner
+Richard A. Weinberg
+Richard Baraniuk
+Richard Bonneau
+Richard D. Arvey
+Richard Danzig
+Richard Delgado
+Richard Doll
+Richard E. Boyatzis
+Richard E. Lenski
+Richard E. Mayer
+Richard E. Nisbett
+Richard E. Snow
+Richard E. Tremblay
+Richard Feynman
+Richard G. Baraniuk
+Richard G. Frank
+Richard H. Thaler
+Richard Hamming
+Richard Hanania
+Richard J. Davidson
+Richard J. Haier
+Richard J. Hatchett
+Richard J. Lipton
+Richard J. Murnane
+Richard J. Rose
+Richard J. Samuels
+Richard Jozsa
+Richard K. Wilson
+Richard Kronick
+Richard L. Solomon
+Richard Landes
+Richard Lathe
+Richard Lynn
+Richard M. Karp
+Richard M. Myers
+Richard Maudsley
+Richard N. Aslin
+Richard N. Holdaway
+Richard O. Duda
+Richard P. Bentall
+Richard P. Ebstein
+Richard P. Lifton
+Richard Peto
+Richard S. Bird
+Richard S. Cooper
+Richard S. Sutton
+Richard Schmalensee
+Richard Villems
+Richard W. Hamming
+Richard W. Murray
+Richard W. Wrangham
+Richard Wiseman
+Richard Zeckhauser
+Richard Zemel
+Richie Poulton
+Rick A. Kittles
+Rick Kittles
+Risto Miikkulainen
+Roald Dahl
+Rob M. van Dam
+Rob Reich
+Rob Stein
+Robb Willer
+Robert A. Baker
+Robert A. Baron
+Robert A. Bjork
+Robert A. Brightman
+Robert A. Gordon
+Robert A. Millikan
+Robert A. Scott
+Robert A. Wild
+Robert B. Cialdini
+Robert B. Darnell
+Robert Bjork
+Robert Brandon
+Robert Bringhurst
+Robert Brustein
+Robert C. Allen
+Robert C. Elston
+Robert C. Green
+Robert C. Nichols
+Robert Cialdini
+Robert D. Gibbons
+Robert Desimone
+Robert E. Bixby
+Robert E. Emery
+Robert F. Krueger
+Robert Gaskins
+Robert Gerber
+Robert Gerlai
+Robert Greenfield
+Robert H. Brower
+Robert Harry Socolow
+Robert Hobbs
+Robert Irvine
+Robert J. Aumann
+Robert J. Gordon
+Robert J. LaLonde
+Robert J. MacCoun
+Robert J. Nemiroff
+Robert J. Shiller
+Robert J. Sternberg
+Robert Kanigel
+Robert Kleinberg
+Robert Kolker
+Robert Krulwich
+Robert Kurzban
+Robert L. Forward
+Robert L. Linn
+Robert L. Paarlberg
+Robert L. Sack
+Robert L. Spitzer
+Robert L. Thorndike
+Robert Langer
+Robert M. Hauser
+Robert M. May
+Robert M. Solow
+Robert M. Thorndike
+Robert M. Yerkes
+Robert Mankoff
+Robert Martinson
+Robert Metcalfe
+Robert P. Abelson
+Robert Plomin
+Robert R. Sears
+Robert Root-Bernstein
+Robert S. Kaplan
+Robert S. Rosenson
+Robert S. Woodworth
+Robert Schlaifer
+Robert Scoble
+Robert Slimbach
+Robert Stickgold
+Robert T. Knight
+Robert T. Pennock
+Robert Tibshirani
+Robert Tryon
+Robert W. Cox
+Robert W. McCarley
+Robert Östling
+Roberta Sinatra
+Roberto Car
+Roberto Cipolla
+Roberto Colom
+Roberto Esposito
+Roberto Toro
+Robin Carhart-Harris
+Robin Goldstein
+Robin Hanson
+Robin Haring
+Robin Lovell-Badge
+Robin M. Murray
+Robin Saikia
+Rochelle Buffenstein
+Rodney L. Lowman
+Roger B. Myerson
+Roger C. Schank
+Roger Carpenter
+Roger D. Cone
+Roger G. Barker
+Roger Lewin
+Roger N. Shepard
+Roger R. Schell
+Roger T. Hanlon
+Roger Wattenhofer
+Rohan Gunaratna
+Rohit Varma
+Roland G. Fryer
+Roland R. Griffiths
+Rolf Dobelli
+Roman Kotov
+Ron Milo
+Ron Rosenbaum
+Ronald A. Fisher
+Ronald A. Howard
+Ronald C. Kessler
+Ronald Duncan
+Ronald J. Williams
+Ronald K. Siegel
+Ronald L. Simons
+Ronald Rogowski
+Ronald S. Burt
+Ronald S. Wilson
+Ronald W. Davis
+Ronen Eldan
+Rong Zhang
+Ronin Network
+Ronke Olabisi
+Rory Collins
+Rosalind Picard
+Rosalind Raine
+Roshan Cools
+Ross Goodwin
+Ross J. Baldessarini
+Ross L. Prentice
+Ross Levine
+Roula Khalaf
+Roy Baumeister
+Roy F. Baumeister
+Roy H. Campbell
+Roy M. Anderson
+Roy Pea
+Rudolf Arnheim
+Rudolf Uher
+Rudolph E. Tanzi
+Rudyard Kipling
+Ruixiang Zhang
+Ruma Falk
+Rumena Bužarovska
+Ruslan Salakhutdinov
+Russ Altman
+Russel J. Reiter
+Russell A. Poldrack
+Russell Lande
+Russell Roberts
+Russell Spears
+Ruth E. Ley
+Ruth Faden
+Ruth M. J. Byrne
+Ruth Mace
+Ruth Nussinov
+Ruth O’Hara
+Ruth Shonle Cavan
+Ruut Veenhoven
+Ryan Dancey
+Ryan Espiritu
+Ryan Holiday
+Ryan Julian
+Ryan Sullivan
+Ryusuke Hikawa
+Ryuta Kawashima
+Ryuzo Yanagimachi
+Rüdiger Fahlenbrach
+S. Alexandra Burt
+Sabine Fuss
+Sadek Wahba
+Salil Vadhan
+Salim Yusuf
+Sally Satel
+Salman Avestimehr
+Sam Altman
+Sam Gross
+Sam Kean
+Sam Kwong
+Sam Mercer
+Sam Peltzman
+Sami Haddadin
+Samuel A. Stouffer
+Samuel D. Gosling
+Samuel Ginn
+Samuel Gosling
+Samuel J. Holmes
+Samuel L. Braunstein
+Samuel R. Buss
+Samuel S. Kortum
+Samuel S. Wineburg
+Samuel T. Cohen
+Samy Bengio
+Sander Greenland
+Sander van der Linden
+Sandra Scarr
+Sandu Popescu
+Sanja Fidler
+Sanjay Asthana
+Sanjay Ghemawat
+Sanjay Jain
+Sanjay Srivastava
+Santosh Vempala
+Sapna Maheshwari
+Sara A. Solla
+Sara M. Lewis
+Sara Seager
+Sarah A. Tishkoff
+Sarah Byford
+Sarah Ennis
+Sarah Haider
+Sarah Jeong
+Sarah Kreps
+Sarah Otto
+Sarah Wild
+Sarah York
+Sarah-Jayne Blakemore
+Sarit Kraus
+Sarnoff A. Mednick
+Satoshi Matsuoka
+Satoshi Nakamoto
+Satya Nadella
+Saul Perlmutter
+Saul Rosenzweig
+Saurabh Sinha
+Scale AI
+Scott Aaronson
+Scott E. Fahlman
+Scott Mahlke
+Scott O. Lilienfeld
+Scott Pelley
+Scott Shannon
+Scott Small
+Seamus Heaney
+Sean F. Reardon
+Sean M. Carroll
+Sebastian Brather
+Sebastian Deffner
+Sebastian Deterding
+Sebastian Thrun
+Sebastien Bubeck
+Sekar Kathiresan
+Sendhil Mullainathan
+Sepp Hochreiter
+Serena Chen
+Serge Belongie
+Sergei Guriev
+Sergey Brin
+Sergey Gavrilets
+Sergey Koren
+Sergey Titov
+Sergio Boixo
+Sergio Della Sala
+Seth Godin
+Seth Lloyd
+Seth Roberts
+Sewall Wright
+Seymour Papert
+Shadi Sadr
+Shafi Goldwasser
+Sham Kakade
+Shamsul Huda
+Shane Legg
+Shang-Hua Teng
+Shaomeng Wang
+Sharon Begley
+Sharon N. DeWitte
+Shaun Purcell
+Shawn Bayern
+Sheila McIlraith
+Sheldon C. Reed
+Shelley L. Berger
+Shelly Flagel
+Sheng Liu
+Sheri Fink
+Sherry Glied
+Sherwin Rosen
+Shih-Chii Liu
+Shih-Fu Chang
+Shih-Jen Hwang
+Shinji Higuchi
+Shinya Hasegawa
+Shirley Ho
+Shirley Wu
+Shirly Pinto
+Shlomo Benartzi
+Shlomo Moran
+Sholto Douglas
+Shoukhrat Mitalipov
+Shuchi Chawla
+Shwetak Patel
+Siddhartha Mukherjee
+Sidney Hemming
+Siegfried Bernfeld
+Silvia Paracchini
+Simin Liu
+Simine Vazire
+Simon Akam
+Simon Baron-Cohen
+Simon Campbell
+Simon Colton
+Simon E. Fisher
+Simon Fishel
+Simon Gächter
+Simon Kelner
+Simon Lovestone
+Simone Pika
+Sing Bing Kang
+Siobhan Roberts
+Sohini Ramachandran
+Solomon E. Asch
+Song-Chun Zhu
+Sopan Deb
+Sophia Ananiadou
+Sophia Frangou
+Sophie von Stumm
+Soumen Chakrabarti
+Soumya Raychaudhuri
+Soung Chang Liew
+Sourav Chatterjee
+Spectrum 10K
+Spencer Heath
+Spyros Makridakis
+St. Clair McKelway
+Stacey B. Gabriel
+Stacey Gabriel
+Staffan Burenstam Linder
+Stan Boutin
+Stanislas Dehaene
+Stanislav Andreski
+Stanislaw Lem
+Stanisław Lem
+Stanley A. Mulaik
+Stanley Coren
+Stanley L. Engerman
+Stanley M. Garn
+Stanley Reiter
+Stanley Schachter
+Stanton A. Glantz
+Stefan Bucher
+Stefan R. Bornstein
+Stefan Schaal
+Stefan Szeider
+Stefan Thurner
+Stefan Wurster
+Stefan Zary
+Stefania Serafin
+Stefanie Stantcheva
+Stefano DellaVigna
+Steffen Schmidt
+Stephan Collishaw
+Stephan Lewandowsky
+Stephan Ripke
+Stephan Zipfel
+Stephanie Forrest
+Stephanie J. London
+Stephanie Lin
+Stephen Ansolabehere
+Stephen C. Stearns
+Stephen Ceci
+Stephen E. Epstein
+Stephen E. Fienberg
+Stephen G. Waxman
+Stephen Hsu
+Stephen J. Ceci
+Stephen J. Elledge
+Stephen J. O’Brien
+Stephen J. Simpson
+Stephen L. Carter
+Stephen L. Macknik
+Stephen LaBerge
+Stephen Laurence
+Stephen M. Omohundro
+Stephen M. Stigler
+Stephen Machin
+Stephen Marche
+Stephen O’Rahilly
+Stephen Pacala
+Stephen R. Palumbi
+Stephen Stearns
+Stephen T. Ziliak
+Stephen V. Faraone
+Stephen W. Raudenbush
+Stephen W. Scherer
+Stephen Wolfram
+Stevan J. Arnold
+Steve Blank
+Steve Hoffmann
+Steve Horvath
+Steve Jurvetson
+Steve Ramirez
+Steve Rayner
+Steve Yegge
+Steven A. Frank
+Steven D. Hollon
+Steven D. Levitt
+Steven D’Hondt
+Steven E. Hyman
+Steven E. Nissen
+Steven Farber
+Steven G. Krantz
+Steven G. Vandenberg
+Steven Gangestad
+Steven H. Strogatz
+Steven Hsu
+Steven Hyman
+Steven J. Knapp
+Steven L. Salzberg
+Steven Laureys
+Steven Levy
+Steven M. Paul
+Steven N. Blair
+Steven N. Goodman
+Steven N. S. Cheung
+Steven Pinker
+Steven W. Gangestad
+Stewart Payne
+Stijn Van Nieuwerburgh
+Stuart Carlson
+Stuart Cheshire
+Stuart E. Dreyfus
+Stuart J. Ritchie
+Studio Khara
+Stylianos E. Antonarakis
+Sue Biggins
+Sue Gardner
+Sue Pedersen
+Suhas Diggavi
+Sujit Dey
+Sumio Watanabe
+Sumit Jain
+Sunil K. Ahuja
+Suresh Naidu
+Surya Ganguli
+Susan Athey
+Susan C. Alberts
+Susan C. Baker
+Susan E. Gathercole
+Susan E. Jackson
+Susan E. Mayer
+Susan Golombok
+Susan M. Wolf
+Susan Martin
+Susan Nolen-Hoeksema
+Susan Redline
+Susan Smalley
+Susan Stepney
+Susan T. Fiske
+Susan Whitfield-Gabrieli
+Susan Y. Bookheimer
+Susana Martinez-Conde
+Susannah Cahalan
+Suzana Herculano-Houzel
+Suzanne Bakken
+Svante Pääbo
+Sven Pettersson
+Svenn Torgersen
+Sy Montgomery
+Sylvia Wassertheil-Smoller
+Sébastien Bubeck
+Søren Brunak
+T. C. Schneirla
+T. Douglas Price
+T. Hayashi
+T. J. Hamblin
+T. Rado
+T. W. Chaundy
+T. W. Robbins
+Tad Friend
+Tadayoshi Kohno
+Taha Yasseri
+Taissa S. Hauser
+Takashi Gojobori
+Takayuki Ito
+Tali Sharot
+Tamara Berg
+Tamer Başar
+Tamsin Ford
+Tanja Schultz
+Tanya Khovanova
+Tao Yang
+Tara Javidi
+Tatiana Foroud
+Tatjana Rundek
+Teck-Hua Ho
+Ted Kaehler
+Ted Nettelbeck
+Teddy Seidenfeld
+Teng Li
+Terah Lyons
+Terence Tao
+Teresa Amabile
+Terrence J. Sejnowski
+Terrie E. Moffitt
+Terrie Moffitt
+Terry Allen Winograd
+Terry Castle
+Terry Gaasterland
+Terry Winograd
+Tetsuo Najita
+Thad Starner
+Thalia C. Eley
+The Associated Press
+The British Psychological Society
+The Express Tribune
+The Harris Poll
+The Metropolitan Opera
+The Modern House
+The New York Times
+The Onion
+The Public Domain Review
+The Royal Swedish Academy of Sciences
+Theodore C. Schneirla
+Theodore P. Hill
+Theodore X. Barber
+Theodore von Kármán
+Theodosius Dobzhansky
+Thom Holwerda
+Thomas A. DiPrete
+Thomas A. Guglielmo
+Thomas A. Rando
+Thomas Bourgeron
+Thomas Dietterich
+Thomas E. Nichols
+Thomas Eisner
+Thomas Erdbrink
+Thomas Espeseth
+Thomas G. Dietterich
+Thomas Gilovich
+Thomas Hofmann
+Thomas Huang
+Thomas I. Miller
+Thomas J. Bouchard
+Thomas J. Carew
+Thomas Jefferson
+Thomas K. Landauer
+Thomas L. Griffiths
+Thomas Leopold
+Thomas M. Cover
+Thomas M. Klapötke
+Thomas Nagel
+Thomas Neumann
+Thomas R. Gingeras
+Thomas S. Dee
+Thomas S. Huang
+Thomas S. Ray
+Tie-Yan Liu
+Tiffany Stewart
+Tim D. Spector
+Tim Ferriss
+Tim Finin
+Tim H. Clutton-Brock
+Tim Hesterberg
+Tim Kraska
+Tim O’Reilly
+Tim Roughgarden
+Tim Spector
+Tim Tully
+Timo Ewalds
+Timothy A. Salthouse
+Timothy C. Bates
+Timothy C. Beers
+Timothy C. May
+Timothy D. Wilson
+Timothy F. Bresnahan
+Timothy Gowers
+Timothy J. Bartik
+Timothy Lillicrap
+Timothy M. Lenton
+Timothy R. Levine
+Timothy Z. Keith
+Timur Kuran
+Tina Eliassi-Rad
+Tinglong Dai
+Tobias Frere-Jones
+Toby Ord
+Todd D. Gould
+Todd K. Shackelford
+Todd Lencz
+Todd Shackelford
+Tom DeMarco
+Tom Jensen
+Tom Junod
+Tom Nicholas
+Tomas Chamorro-Premuzic
+Tomas Mikolov
+Tomaso Poggio
+Tomi Rantamäki
+Tommaso Toffoli
+Tomáš Čermák
+Tong Sun
+Toomas Kivisild
+Tor D. Wager
+Torkel Klingberg
+Torsten Hoefler
+Torsten Persson
+Tourette Syndrome
+Tracy Packiam Alloway
+Travis Hirschi
+Trevor Darrell
+Trevor Hastie
+Trevor W. Robbins
+Trisha Suppes
+Truman Lee Kelley
+Trygve J. B. Hoff
+Tuomas Sandholm
+Tyler Anbinder
+Tyler Cowen
+Tyler Jacks
+Tyrone D. Cannon
+Ufuk Akcigit
+Ulrich Kutschera
+Ulrich Müller
+Ulrich Trautwein
+Ulrike Schmidt
+Uma Ramakrishnan
+Umberto Eco
+United States Commission on Civil Rights
+United States District Court Southern District of New York
+United States District Court for the Eastern District of Pennsylvania
+Unity Biotechnology
+Urho Kujala
+Uri Alon
+Uri Gneezy
+Uri Simonsohn
+Uri Zwick
+Urie Bronfenbrenner
+Urs Fischbacher
+Ursula K. Le Guin
+Ursula M. Staudinger
+Ursula Rothlisberger
+Uwe Sunde
+Vadim N. Gladyshev
+Valerie M. Weaver
+Valery N. Soyfer
+Valsamma Eapen
+Valter D. Longo
+Vaneet Aggarwal
+Vaughan R. Pratt
+Veena Kumari
+Vegard Skirbekk
+Vera Demberg
+Vera Gorbunova
+Vera John-Steiner
+Vernon L. Smith
+Vernor Vinge
+Veronica Galvan
+Victor Chan
+Victor Goertzel
+Victor Haghani
+Victor Shapiro
+Victor W. Turner
+Victoria Leong
+Victoria Stodden
+Vijay Pereira
+Vinay Prasad
+Vince Calhoun
+Vincent Egan
+Vincent P. Crawford
+Vincent Savolainen
+Vinod Khosla
+Vinod Vaikuntanathan
+Virginia Heffernan
+Virginia Kidd
+Virginia Postrel
+Virpi Lummaa
+Vitalik Buterin
+Vitaly Shmatikov
+Viviane Slon
+Vladimir Kim
+Vladimir Kramnik
+Vladimir Vapnik
+Vladlen Koltun
+W. Bentley MacLeod
+W. Bruce Croft
+W. Grant Dahlstrom
+W. Keith Campbell
+W. Patrick McCray
+W. R. Ashby
+W. Ross Ashby
+W. Tecumseh Fitch
+W. Timothy Garvey
+Wallace E. Oates
+Walter Bodmer
+Walter C. Willett
+Walter Isaacson
+Walter J. Ong
+Walter Mischel
+Walter R. Dornberger
+Walter Scheidel
+Walter Sinnott-Armstrong
+Walter Y. Oi
+Warner R. Schilling
+Warren Weaver
+Wei Dai
+Wei Gao
+Wei Ji Ma
+Wei Xiong
+Wei Yu
+Weinan E
+Wellcome Trust Case Control Consortium
+Wells Tower
+Wen Gao
+Wen Shen
+Wendy B. Mendes
+Wendy Chung
+Wendy Johnson
+Wendy M. Williams
+Wendy Post
+Wendy S. Post
+Wendy Slutske
+Wenjun Zeng
+Wenyuan Xu
+Wesley R. Elsberry
+Wiebke Arlt
+Wiebke Bleidorn
+Wilfred Reilly
+Wilfrid Hodges
+Wilhelm Ketteler
+Will Martin
+Will Storr
+Willard Van Orman Quine
+Willem H. Ouwehand
+Willem Hendrik Ouwehand
+Willem Kuyken
+Willem M. de Vos
+William B. Lawson
+William B. Provine
+William Bennett Bean
+William Bracken
+William Bunney
+William C. Roberts
+William Dickens
+William Durden
+William E. Bunney
+William Easterly
+William G. Durden
+William G. Hill
+William Gibson
+William H. McClain
+William H. McRaven
+William H. Press
+William H. Warren
+William Iacono
+William Ickes
+William J. Broad
+William J. Dally
+William J. McGuire
+William James
+William Langewiesche
+William Lowe Bryan
+William Maurice Ewing
+William O’Donohue
+William R. Johnson
+William Revelle
+William Sealy Gosset
+William Shockley
+William T. Cefalu
+William T. Dickens
+William T. Freeman
+William W. Seeley
+Wim E. Crusio
+Wim van den Brink
+Winfried Denk
+Winfried Rief
+Wing Suen
+Wisława Szymborska
+Wojciech Rytter
+Wojciech Zaremba
+Wolf Reik
+Wolfgang Maier
+Wolfgang Pesendorfer
+Wolfgang Stroebe
+Wolfgang Viechtbauer
+Wolfram Burgard
+Woo Suk Hwang
+Woo-Suk Hwang
+Wulfram Gerstner
+Xavier Gabaix
+Xi Yin
+Xiang Chen
+Xiang Zhang
+Xiao Xiao
+Xiao-Li Meng
+Xiaoou Tang
+Xie Chen
+Xifeng Wu
+Xihong Lin
+Xin Meng
+Xin Zhou
+Xinwen Zhu
+Xinyi Xu
+Xuedong Huang
+Yaacov Trope
+Yang Shi
+Yaniv Altshuler
+Yaniv Erlich
+Yann LeCun
+Yannic Kilcher
+Yasheng Huang
+Yasuhiro Takeda
+Yee Whye Teh
+Yejin Choi
+Yi Ma
+Yi Rao
+Yi Yu
+Yi Zuo
+Yiling Chen
+Ying Guo
+Ying Lu
+Ying Xu
+Ying Zhu
+Ying-Hui Fu
+Yingying Chen
+Yinsheng Wang
+Yishan Wong
+Yoav Benjamini
+Yoav Shoham
+Yoh Iwasa
+Yoji Enokido
+Yolanda Gil
+Yolanda Moses
+Yong Liu
+Yong Rui
+Yong Tan
+Yong Zhao
+Yonggang Huang
+Yonhap News Agency
+Yoshihiro Kawaoka
+Yoshiyuki Tomino
+Yoshua Bengio
+Yossi Matias
+Young-Tae Chang
+Yu (Jeffrey) Hu
+Yu Shi
+Yu Xie
+Yuan Cao
+Yuan Hao
+Yuan He
+Yuan-Tsong Chen
+Yudhanjaya Wijeratne
+Yue Li
+Yuhua Wang
+Yuichi Shoda
+Yuji Ijiri
+Yukiyasu Kamitani
+Yulia Kovas
+Yuri Matiyasevich
+Yurii Nesterov
+Yutian Chen
+Yuval Elovici
+Yuval Peres
+Yuwen Zhang
+Yves Moreau
+Yōji Enokido
+Zaida Luthey-Schulten
+Zellig S. Harris
+Zenobia Jacobs
+Zenon Kulpa
+Zhengyou Zhang
+Zhi-Li Zhang
+Zhihong Chen
+Zhiping Weng
+Zicheng Liu
+Zoe Kourtzi
+Zoe R. Donaldson
+Zoubin Ghahramani
+Zvi Galil
+Zvi Griliches
+Zvika Brakerski
+Ádám Miklósi
+OpenAI
+Alexey Chervonenkis
+Ronald Coase
+Michael C. Jensen
+William H. Meckling
+John Langdon Down
+Darold A. Treffert
+Andy Hertzfeld
+Ryan North
+Robert Crumb
+Aline Kominsky-Crumb
+Ralph Bakshi
+Marvin Minsky
+Helen Keller
+Frederick Jelinek
+James P. Gordon
+Simon Rich
+Alexander Grothendieck
+Oskar Pfungst
+Kary B. Mullis
+Dana Gioia
+Patrik K. E. Magnusson
+This American Life
+Mervyn O’Gorman
+Matthew Meselson
+Jeffrey Snover
+Bennett Foddy
+Geoffrey Brock
+Dennis Sciama
+Hank Greely
+Claudia Langenberg
+Patricia Briggs
+Julia Galef
+Guy Wetmore Carryl
+Woody Allen
+Central Committee of the Communist Party of China
+William Vickrey
+23andMe
+Ted Chiang
+Bernard Greenberg
+Robert E. Peary
+Richard P. Gabriel
+Mary Lamb
+Bulletin of the Atomic Scientists
+Taylor Swift
+Nick Land
+Garry Kasparov
+Robert Penn Warren
+Jim Steinman
+Cristen Jennifer Willer
+Kenneth O. Stanley
+Zoe Laughlin
+Viktor Pelevin
+John Ousterhout
+Noam Shazeer
+Hans Uszkoreit
+Joe Biden
+Bill Watterson
+Leroy Lowe
+Fischer Black
+Jason Shiga
+Philip Larkin
+Frederik Pohl
+Jayme Odgers
+Saul Bass
+Dominic Cummings
+J. D. Trout
+Hideaki Anno
+Raymond Smullyan
+Clarence Zener
+Edward Luttwak
+Anthony Powell
+Carlos Fuentes
+Kenneth Koch
+Takashi Murakami
+Fabrice Bellard
+WikiWikiWeb
+Andreas Reif
+Elizabeth Bear
+Winston Churchill
+Nicholas Carlini
+Bob Mercer
+Peter Fitzhugh Brown
+Kimberly Kagan
+Georges Rey
+L. Peter Deutsch
+Philip Kapleau
+Gerard Nolst Trenité
+Jerry Fodor
+Kai Li
+Douglas McIlroy
+Kennedy Space Center
+Bill Gosper
+William K. Clifford
+Scott Sumner
+Donald Hall
+Corridor Digital
+Bruce Schneier
+Marjo-Riitta Järvelin
+Chris Argyris
+Andrew C. Yao
+Greg Egan
+Paul D. MacLean
+John Archibald Wheeler
+Carter Scholz
+Hiroshi Nagai
+David Corfield
+Stan Kelly-Bootle
+N. David Mermin
+Simon Tatham
+Roel André Ophoff
+Paul M. B. Vitányi
+Oliver Herford
+Erik Satie
+E. T. Jaynes
+Ronan Farrow
+Karl T. Compton
+Björn Kurtén
+Robert R. McCrae
+Milton Rokeach
+Robert Heinlein
+Lauren Faust
+Walter Savage Landor
+Robert Laurence Binyon
+David A. Freedman
+Larry V. Hedges
+Hugh Christian Watkins
+Frank Herbert
+Norman Spinrad
+Willis E. McNelly
+Stephen Cole Kleene
+Warren S. McCulloch
+Walter Pitts
+Paul Werbos
+Neal Koblitz
+Frank Duckworth
+Ralph P. Boas Junior
+Albert W. Tucker
+Paul Debevec
+Lyman Spitzer
+Ethan Zuckerman
+Scott Adams
+Justin Wolfers
+Richard Palais
+Ken White
+Reginald Bretnor
+Poul Anderson
+Hal Clement
+Alan E. Nourse
+Theodore Sturgeon
+Jerry Pournelle
+Katherine MacLean
+James E. Gunn
+Larry Niven
+Jack Williamson
+Harlan Ellison
+A. E. Stallings
+Richard Sharpe Shaver
+Karl Sims
+C. S. Lewis
+Reed Albergotti
+Hyman G. Rickover
+Alain de Benoist
+Ken Perlin
+Martin J. Lercher
+Richard Fateman
+World Bank Group
+Adrian Hon
+Aslak Tveito
+A. A. Markov
+Greg Lynn
+Fred Cohen
+Sam Harris
+J. Michael Straczynski
+John Clute
+D. Graham Burnett
+Edward Johnston
+Jacob Glanville
+F. Wesley Schneider
+Aaron Swartz
+Edwin Leuven
+Pliny the Elder
+Mark Wallinger
+Dave Winer
+Don Hopkins
+Charles Baudelaire
+James E. Cutting
+American Veterinary Medical Association
+John Rosengrant
+Christopher Smart
+Rick Gibson
+Christian Bök
+David Hestenes
+Yu-Ao_Chen
+Frank Wilczek
+Pan Jianwei
+Gillian Cookson
+Thomas Hinde
+Jeff Gore
+Ann O'Leary
+Silvana Konermann
+Liang Wenfeng
+Fernanda Viégas
+Wyndham Lewis
+Jef Raskin
+Bruce Sterling
+Pauline Grosjean
+Dilek Hakkani-Tür
+Rick Rubin
+Winthrop Kellogg
+Edwin H. Land
+Daphna Joel
+Yael Niv
+Adam Kilgarriff
+A. Michael Noll
+Richard R. Nelson
+Andy Greenberg
+Kathy Schick
+Nicholas Toth
+Erving Goffman
+Garrett Birkhoff
+Daniel M. Russell
+Andrea Califano
+Abby F. Dernburg
+Emily B. Fox
+Patrick D. Hsu
+Shana O. Kelley
+Anna Kreshuk
+Tim Mitchison
+Stephen R. Quake
+Leila Takayama
+Anthony Atala
+Alfred Hitchcock
+Cary Grant
+Eva Marie Saint
+Wilse B. Webb
+Kawase Hasui
+Charles M. Dollar
+Emil Wolf
+Meghan O'Rourke
+David Seetapun
+Aniruddh D. Patel
+James B. Potash
+Jean-Jacques Laffont
+Robert D. Hare
+Anthony Bourdain
+Ross J. Anderson
+Primo Levi
+Stuart Woolf
+Arnold B. Bakker
+Justine Tunney
+Jens Hoffmann
+Stanislav Drobyshevsky
+Galit Shmueli
+Robert Mitchell Lindner
+The Daily Telegraph
+Max More
+David Roundy
+Chris Callison-Burch
+Wes McKinney
+Zoltán Kodály
+Jacob Koranyi
+Matthew Garrett
+Peter Medawar
+David M. Berry
+CTAN
+James Blish
+Motoo Kimura
+M. John Harrison
+Anne Trefethen
+Tony Hey
+Robert Ghrist
+Michael Bloomberg
+Gloria Origgi
+Diego Gambetta
+Ann Shulgin
+Alexander Shulgin
+Craig Packer
+Charles Allen Moser
+Ruriko Yoshida
+Michael Stillman
+William Empson
+Michael Eisen
+dril
+William Pannapacker
+Gail Hareven
+Alan C. Newell
+Kenneth Tynan
+Alexander Mathis
+Mackenzie Weygandt Mathis
+Andrea Moro
+Stephen Crain
+Jean-Pierre Eckmann
+Katia Obraczka
+SwiftOnSecurity
+Robert D. Putnam
+Ramalingam Chellappa
+Explosions in the Sky
+Omer Reingold
+Frauke Kreuter
+Eduardo D. Rodriguez
+Duane A. Compton
+Gerald Schatten
+Laura Hewitson
+Bjorn Merker
+Ren Xiaoping
+Sergio Canavero
+Charles Krauthammer
+Akinori Yonezawa
+J Strother Moore
+Matt Kaufmann
+Ilka Agricola
+Lisanne Bainbridge
+Daniel H. Janzen
+Rachel Aviv
+Oliver Sacks
+Keiichi Matsuura
+Aleksandra Faust
+Samuel S. Wilks
+Kenneth Lee Pike
+Josh Lerner
+Robert Hayden
+Michael Ondaatje
+Galway Kinnell
+Li-Young Lee
+Douwe Kiela
+Richmond Lattimore
+William T. Vollmann
+Laurence Perrine
+John Milton
+Ted Hughes
+Hunter S. Thompson
+Kevin D. Williamson
+David E. Hoffman
+Paul Ginsparg
+Wojciech Kopczuk
+Robert J. White
+Dines Bjørner
+Hans-Joachim Voth
+Friedrich Nietzsche
+William Bialek
+E. E. Cummings
+Simon Willison
+Karen Greenlee
+Constance Reid
+Julia Robinson
+Ianthi-Maria Tsimpli
+Graeme Mitchison
+Ravi Vakil
+Ross Koppel
+Bruce G. Lindsay
+John A. Hostetler
+Brian Moriarty
+Archibald MacLeish
+Michael Drew
+Herbert H. Clark
+Jean E. Fox Tree
+Mikhail Bulgakov
+David Shor
+Rudolf Sloboda
+Frank Bidart
+Gary McGraw
+Liisa Keltikangas-Järvinen
+fnnch
+Philipp Holliger
+Zbigniew Herbert
+Branko Grünbaum
+Bali Pulendran
+Yascha Mounk
+Peter B. Andrews
+Marty Golubitsky
+Volker Haucke
+Stanisław Ulam
+Edward H. Clarke
+Ghislaine Dehaene-Lambertz
+Greg Turk
+Leonardo de Moura
+Google
+Jacy Reese Anthis
+Ulric Neisser
+Leila Chatti
+Bo Burnham
+Daniele Macuglia
+Richard Creath
+Nadine Dupérré
+Danica Kragic
+Aude Billard
+Thierry Depaulis
+Jorge Nuno Silva
+David Parlett
+Bertram Gawronski
+Fei-Fei Li
+Euan Ashley
+John A. Long
+Elga Mark-Kurik
+Per E. Ahlberg
+Kate Trinajstic
+Hervey M. Cleckley
+May Berenbaum
+Alfred Bester
+Martyn Thomas
+Nina Vasan
+Max H. Bazerman
+William Yang Wang
+Larry Tesler
+Peter J. Huber
+Greg Corrado
+Philip Wheelwright
+Cristian Canton Ferrer
+Ian Kershaw
+David Samuel Margoliouth
+Peter Filkins
+Marta Serra-Garcia
+Martin Fleming
+Barry Mazur
+Weiqi Zhang
+Guy L. Steele
+Carlos M. Herrera
+William Fleeson
+Andrew Sullivan
+Anne Helen Petersen
+Richard A. Howard
+George H. Estabrooks
+Danny Hillis
+David L. Waltz
+Margaret E. Roberts
+Solomon Messing
+Katha Pollitt
+Dai Mahou Touge
+Irina Blok
+Dwarkesh Patel
+Karol Hausman
+Andy Zeng
+William Sims Bainbridge
+Kat Rosenfield
+M. Anthony Lewis
+Giorgio Parisi
+Arthur Machen
+Dan Tawfik
+Benton J. Underwood
+Woodkid
+Frank C. Garland
+Sidney Coleman
+Christopher Sorrentino
+Sol LeWitt
+Nathan Keyfitz
+Adolf Leo Oppenheim
+Elijah Millgram
+Gary Larson
+Colin Furze
+Emmanuel Candès
+Jose Camacho-Collados
+Jakub Pachocki
+Kanaka Rajan
+J. David Bleich
+Caroline S. Wagner
+Helen Margetts
+Matt Thomson
+Kathleen McKeown
+Eric Rasmusen
+Chi Wang
+Jensen Huang
+Cassandra Cybele Raver
+A. Douglas Stone
+Steven Girvin
+Edward Adelson
+Pawan Sinha
+Michelle Monje
+Michael Freedman
+Paul L. McEuen
+Don Norman
+Liang Zhao
+Jane C. Ginsburg
+Martyn Amos
+David Eisenberg
+Michael Kubovy
+Dean W. Ball
+Suchir Balaji
+Margaret Mead
+Lillian Schlissel
+Antonia Lloyd-Jones
+Edward C. Tolman
+Lance Fortnow
+Levent Alpöge
+Aaron Rupar
+Alain de Botton
+Alex Kontorovich
+Alex Zhavoronkov
+Alexandre M. Bayen
+Alexis Battle
+Aman Sanger
+Amjad Masad
+Andrew Ross Sorkin
+Angeliki Pantazi
+Anna Korhonen
+Anton Korinek
+Anton van den Hengel
+Arthur Mensch
+Ashley Whillans
+Associated Press
+Benn Jordan
+Bernard Lerer
+Bram Stoker
+Brian Herbert
+Bruce Walsh
+Bryan Caplan
+Bryan Johnson
+Bureau of Labor Statistics
+Byron Boots
+Carlos Guestrin
+Casey Muratori
+Chad Syverson
+Charles C. Mann
+Chris Olah
+Chris Welty
+Christoph U. Correll
+Clement Farabet
+Colin Percival
+Connor Leahy
+Cory Doctorow
+Craig S. Kaplan
+Creative Commons
+Dan Neidle
+Dan Wang
+Daniel Lakens
+Danyu Lin
+David A. Rosenbaum
+David Brin
+David Kipping
+David M. Greenberg
+David Oks
+David W. Dodick
+Deepak Hegde
+Delmore Schwartz
+Demetri Martin
+Denis Yarats
+Diana Kuh
+Doron Zeilberger
+Dylan Field
+Edwin Chen
+Eimear Kenny
+Elizabeth A. Harris
+Elizabeth Bruenig
+Elizabeth Tipton
+Elle Cordova
+Emigre Fonts
+Emma Brunskill
+Felix Post
+Florian Holsboer
+Franz X. Vollenweider
+Gabriel Kreiman
+Gabriel Peyré
+Garrison Lovely
+George Orwell
+Gideon Lewis-Kraus
+H. P. Lovecraft
+Hacker News
+Hector Geffner
+Helen Pluckrose
+Henne Holstege
+Henry Markram
+Hutter Prize
+I-Min Lee
+Irene Solaiman
+Isabelle Peretz
+Jack Dorsey
+Janelle Shane
+Jeff Geerling
+Jeff Sebo
+Jennifer Dy
+Jens Axboe
+Jens Juul Holst
+Jeph Jacques
+Joe Penna
+Joe Weisenthal
+John R. Pierce
+Joscha Bach
+Joshua Schachter
+Julia Kempe
+Julian Gough
+Jürgen Huber
+Karen Livescu
+Kashmir Hill
+Kate Conger
+Katherine Elkins
+Katsuhiko Hayashi
+Kaushik Bhattacharya
+Ken Goldberg
+Kung-Yee Liang
+Kunihiko Ikuhara
+Kyle McDonald
+Laura J. Balcer
+Lennart Poettering
+Liam Fedus
+Logan Kilpatrick
+Lord Byron
+Lotte Bjerre Knudsen
+Louisa Degenhardt
+Luís M. A. Bettencourt
+Madhumita Murgia
+Mala Murthy
+Marc Andreessen
+Marc Najork
+Mario Klingemann
+Martin Farach-Colton
+Martin L. Lalumière
+Matthieu Wyart
+Mehtaab Sawhney
+Michael A. Bender
+Michael Dirda
+Michael Hemmingson
+Michael Kirchler
+Michal Valko
+Michelle Creber
+Mike Krieger
+Mina Ryten
+Ming-Hsuan Yang
+Nate Soares
+Neil Gaiman
+Orin Kerr
+Paola Dazzan
+Paul R. Ehrlich
+Peter L. Bartlett
+Philip K. Dick
+Philip Torr
+Qiaomei Fu
+Rachel Nuwer
+Refik Anadol
+Richard Carrier
+Richard E. Green
+Rob Fergus
+Robert K. Colwell
+Robert Maribe Branch
+Russ Roberts
+Ryan Mac
+S. Nassir Ghaemi
+Saonli Basu
+Sara Hooker
+Saul Smilansky
+Sequential Tart
+Shai Davidai
+Shlomo Dubnov
+Shriram Krishnamurthi
+Shunyu Yao
+Silvio Savarese
+Stefanie Jegelka
+Stephen Burgess
+Sue Fletcher-Watson
+Sumit Agarwal
+Sundar Pichai
+Susan Dominus
+T. S. Eliot
+Tarleton Gillespie
+Ted Underwood
+Thibault Sottiaux
+Thomas Brox
+Tsvi Tlusty
+Ursula Vernon
+Vincent Conitzer
+Walt Whitman
+Xing Xie
+Xiran Jay Zhao
+Yossi Yovel
+Yutaka Izubuchi
+Yutaka Matsuo
+Zach Weinersmith
+Zoë Schiffer
+EleutherAI
+Gainax
+Animerica
+Claude J. Pelletier
+Susan J. Napier
+Ron Broglio
+Mikhail Batin

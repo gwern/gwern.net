@@ -97,13 +97,13 @@ EXCLUDE_SEARCH_AND_REPLACE = EXCLUDE + [
     'include/inlined-head.html', 'include/inlined-standalone.html', 'static/build/test/', 'static/build/sitewide-rewrites.hs',
     'Metadata/TagEdit.hs',
     # test fixtures, whose URLs are fixed inputs (often deliberately 'bad' ones) & not references to keep current:
-    'Config/LinkLiveTestcases.hs', 'lorem-link.md']  # not: 'static/includes/', 'Utils.hs'
-CODE = re.compile(rb'/(static|haskell)/.*\.hs\Z', re.DOTALL)  # skipped by the prose rules, below ~/wiki
+    'Config/LinkLiveTestcases.', 'lorem-link.md']  # not: 'static/includes/', 'Utils.hs'
+CODE = re.compile(rb'/(static|haskell)/.*\.(hs|tsv)\Z', re.DOTALL)  # skipped by the prose rules, below ~/wiki
 JSON = ['-g', '/metadata/annotation/*.json']  # (`*` does not match the '/' of `id/`)
 NEVER = ['-g', '!/metadata/backlinks.hs', '-g', '!**/metadata/changeMetadata-backup-*/**']
-SOURCES = ['-g', '*.md', '-g', '/{metadata,haskell,static}/**/*.{gtx,hs,html}', '-g', '!/static/build/test/']
+SOURCES = ['-g', '*.md', '-g', '/{metadata,haskell,static}/**/*.{gtx,hs,html}', '-g', '/static/build/Config/**/*.tsv', '-g', '!/static/build/test/']
 VERIFY = ['--ignore-case', '-g', '*.md', '-g', '*.md.txt', '-g', '*.html', '-g', '!**/doc/**/*.html',
-          '-g', '/{metadata,haskell}/**/*.{hs,gtx}', '-g', '/static/**/*.{js,css,hs,conf,gtx}',
+          '-g', '/{metadata,haskell}/**/*.{hs,gtx}', '-g', '/static/**/*.{js,css,hs,conf,gtx}', '-g', '/static/build/Config/**/*.tsv',
           '-g', '!**/metadata/annotation/', '-g', '!**/backlink/']
 RG = ['rg', '--no-config', '--hidden', '--no-ignore', '--threads', '8', '--encoding', 'none', '--text',
       '--files-with-matches', '--null', '--fixed-strings']

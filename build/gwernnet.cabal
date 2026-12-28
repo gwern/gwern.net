@@ -128,6 +128,7 @@ library
       Count
       EssaySource
       Cycle
+      DataFile
       GTX
       GenerateBacklinks
       GenerateBacklinks.Sources
@@ -285,6 +286,7 @@ test-suite tests
       GTXShorthandTest
       HTMLParagraphBoundaryTest
       HTMLStructureTest
+      DataFileTest
       HostAndIdentifierTest
       ImageDimensionsTest
       ImageHTMLTest

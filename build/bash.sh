@@ -512,7 +512,7 @@ _gwern_search_grep () {
                 -o \( \( -path "$HOME/wiki/metadata/*" -o -path "$HOME/wiki/haskell/*" \) \
                       \( -name '*.hs' -o -name '*.gtx' \) \) \
                 -o \( -path "$HOME/wiki/static/*" \
-                      \( -name '*.js' -o -name '*.css' -o -name '*.hs' -o -name '*.conf' \
+                      \( -name '*.js' -o -name '*.css' -o -name '*.hs' -o -name '*.conf' -o -path '*/build/Config/*.tsv' \
                          -o -name '*.gtx' -o -name '*.py' -o -name '*.sh' -o -name '*.el' \) \) \
             \) "${skip[@]}" -print0
     ) |
