@@ -2752,6 +2752,14 @@ With prefix argument ARG which is not boolean value nil, remove urgency
 
 (add-hook 'markdown-mode-hook   'visual-fill-column-mode)
 
+;; Ventilating a line by hitting RET after a sentence's space would leave that space behind as trailing whitespace:
+;; `markdown-enter-key' does not delete it, unlike RET in HTML/GTX/text modes. (The save hook skips Markdown on purpose.)
+(defun gwern-markdown-enter-trim (&rest _)
+  "Delete whitespace before point, except in tables, so RET leaves none behind."
+  (unless (markdown-table-at-point-p)
+    (delete-horizontal-space t)))
+(advice-add 'markdown-enter-key :before #'gwern-markdown-enter-trim)
+
 ;; Markup editing shortcuts for HTML/Markdown/GTX annotation editing.
 ;; Functions to easily add italics, bold, Wikipedia links, smallcaps, & margin-note syntax.
 (defun surround-region-or-word (start-tag end-tag)
