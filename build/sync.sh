@@ -450,6 +450,23 @@ else
         gfv -e '/doc/www/' -e '/doc/rotten.com/' | \
         parallel --jobs "$N" generate_thumbnail &
 
+    # Convert document & source-code previews now, while Hakyll leaves most cores idle (its last few minutes are a handful of long pages),
+    # rather than for 3 minutes afterwards. These runs publish nothing: the `--rendered` runs below do, & they use a result only if the
+    # hash of its input still matches, else redo it. So this list of files need not be exact: it only affects speed.
+    # Omitted: /metadata/, which changes during the build; & /private/, as the canary must be cleaned by `site_access.py prepare` first.
+    # `chrt --idle`: use only otherwise-idle CPU, because Hakyll's parallel GC slows down badly if it has to compete for cores.
+    rm --recursive --force -- ~/.cache/gwernnet/previews.*
+    PREVIEWS="$(mktemp --directory ~/.cache/gwernnet/previews.XXXXXX)"
+    PREVIEWS_PIDS=()
+    chrt --idle 0 python3 ./static/build/doc-preview.py --render-to "$PREVIEWS" --jobs 2 --embed-images "doc" "docx" &
+    PREVIEWS_PIDS+=("$!")
+    chrt --idle 0 python3 ./static/build/doc-preview.py --render-to "$PREVIEWS" --jobs 6 "csv" "ods" "xls" "xlsx" &
+    PREVIEWS_PIDS+=("$!")
+    find . \( -name '.?*' -o -path ./_site -o -path ./_cache -o -path ./metadata -o -path ./private -o -path ./doc/www -o -path ./static/build/test/fixtures \) -prune -o \
+         -type f -not -name "index.md" \( -path "./static/*.html" -or -name "*.R" -or -name "*.c" -or -name "*.css" -or -name "*.hs" -or -name "*.js" -or -name "*.patch" -or -name "*.diff" -or -name "*.py" -or -name "*.sh" -or -name "*.bash" -or -name "*.php" -or -name "*.conf" -or -name "*.opml" -or -name "*.md" -or -name "*.txt" -or -name "*.json" -or -name "*.jsonl" -or -name "*.gtx" -or -name "*.xml" -or -name "*.lean" \) -print | \
+        chrt --idle 0 parallel --jobs 10 --max-args 8 python3 ./static/build/source-code-markdown.py --render-to "$PREVIEWS" -- &
+    PREVIEWS_PIDS+=("$!")
+
     sync_stage hakyll
     time sync_logged hakyll hakyll build +RTS -N"$N" -RTS || (red "Hakyll errored out!"; exit 5)
 
@@ -513,10 +530,14 @@ else
     # For some document types, Pandoc doesn't support them, or syntax-highlighting wouldn't be too useful for preview popups. So we use LibreOffice to convert them to HTML.
     # <https://en.wikipedia.org/wiki/LibreOffice#Supported_file_formats>
     # LibreOffice → `_site/doc/….EXT.html`; see doc-preview.py for the races it guards against.
+    # (Mostly already converted during the Hakyll run; only what is missing or has changed since is converted here.)
+    # Stop any still running, rather than wait: on a busy machine, `chrt --idle` could starve them indefinitely. Each result is written atomically.
+    kill "${PREVIEWS_PIDS[@]}" 2>/dev/null || true
+    wait "${PREVIEWS_PIDS[@]}" || true
     # Documents, with embedded images; routinely takes >30s, so only report if unusually slow:
-    ELAPSED_MIN=300 el python3 ./static/build/doc-preview.py --embed-images "doc" "docx"
+    ELAPSED_MIN=300 el python3 ./static/build/doc-preview.py --rendered "$PREVIEWS" --embed-images "doc" "docx"
     # Spreadsheets, without (LibreOffice fails on 'HTML:EmbedImages' for spreadsheets, while exiting with success):
-    ELAPSED_MIN=300 el python3 ./static/build/doc-preview.py "csv" "ods" "xls" "xlsx" &
+    ELAPSED_MIN=300 el python3 ./static/build/doc-preview.py --rendered "$PREVIEWS" "csv" "ods" "xls" "xlsx" &
     # NOTE: special-case: *very* complex multi-sheet spreadsheet with many images; HACK (<=2024-03-05): LibreOffice also appears to ignore the embed option anyway, so we copy the images manually
     # python3 ./static/build/doc-preview.py "./doc/cs/hardware/2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix.xlsx"
 
@@ -524,7 +545,7 @@ else
     set -e
 
     ## generate standalone syntax-highlighted source-code previews for popup usage:
-    ### We skip full conversion of .json/.jsonl because they are too large & Pandoc will choke; and we truncate at 2000 lines because such
+    ### We skip full conversion of .json/.jsonl because they are too large & Pandoc will choke; and we truncate at 2000 lines or 600KB because such
     ### long source files are not readable as popups and their complexity makes browsers choke while rendering them.
     ### (We include plain text files in this in order to get truncated versions of them.)
     ###
@@ -538,8 +559,8 @@ else
     ## NOTE: run .html first to avoid duplicate files like 'foo.js.html.html'
     find _site/static/ -type f,l -name "*.html" | \
         gfv `# test fixtures are deliberately-malformed inputs (eg. Shift-JIS HTML), not source code to read` \
-            -e 'static/build/test/fixtures/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --
-    find _site/metadata/ -maxdepth 1 -type f,l -name "*.html" | gfv -e 'metadata/annotation/id/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --
+            -e 'static/build/test/fixtures/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --rendered "$PREVIEWS" --
+    find _site/metadata/ -maxdepth 1 -type f,l -name "*.html" | gfv -e 'metadata/annotation/id/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --rendered "$PREVIEWS" --
     find _site/ -type f,l \
          -name "*.R" -or -name "*.c" -or -name "*.css" -or -name "*.hs" -or -name "*.js" -or -name "*.patch" -or -name "*.diff" -or -name "*.py" -or -name "*.sh" -or -name "*.bash" -or -name "*.php" -or -name "*.conf" -or -name "*.opml" -or -name "*.md" -or -name "*.txt" -or -name "*.json" -or -name "*.jsonl" -or -name "*.gtx" -or -name "*.xml" -or -name "*.lean" | \
         gev -e '^_site/metadata/annotation/[^/]+\.json$' `# 1 per annotation, & only read by annotations.js` | \
@@ -547,7 +568,9 @@ else
                  `# Pandoc fails on embedded Unicode/regexps in JQuery` \
                  -e 'mountimprobable.com/assets/app.js' -e 'jquery.min.js' -e 'index.md' \
                  -e 'metadata/backlinks.hs' -e 'metadata/embeddings.bin' -e 'metadata/archive.hs' -e 'doc/www/' -e 'sitemap.xml' \
-                 -e 'static/build/test/fixtures/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --
+                 -e 'static/build/test/fixtures/' | el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --rendered "$PREVIEWS" --
+
+    rm --recursive --force -- "$PREVIEWS"
 
     # essays only:
     ## eg. './2012-election.md \n...\n ./doc/cs/cryptography/1955-nash.md \n...\n ./newsletter/2022/09.md \n...\n ./review/mcnamara.md \n...\n ./wikipedia-and-knol.md \n...\n ./zeo/zma.md'

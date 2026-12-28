@@ -223,6 +223,47 @@ def check(root):
             assert all((here / (name + '.html')).exists() == ('missing' not in name) for name in names)
             checks += 1
 
+        # Files are also cut at `LIMIT_BYTES`, between characters, with the notice.
+        cap = module.LIMIT_BYTES
+        big = here / 'big.txt'
+        for contents, kept in ((b'a' * cap, cap), (b'a' * (cap + 1), cap), (b'a' * (cap - 1) + 'é'.encode(), cap - 1),
+                               (b'x\n' + b'b' * (3 * cap), cap)):
+            big.write_bytes(contents)
+            output = module.source_preview(str(big), 'default', 2000, '/big.txt')
+            assert contents[:kept] + b'\n~~~' in output, (len(contents), kept)
+            assert (b'File truncated' in output) == (len(contents) > cap), len(contents)
+            output.decode()
+        checks += 1
+
+        # `--render-to` publishes nothing; `--publish --rendered` uses its page, byte for byte, but only if nothing changed.
+        ahead = here / 'ahead'
+        ahead.mkdir()
+        for name in ('doc/ahead.py', '_site/doc/ahead.py', 'doc/ahead-bad.py'):
+            (here / name).parent.mkdir(exist_ok=True)
+            (here / name).write_bytes(b'\xff' if 'bad' in name else b'ahead = 1\n')
+        call = [sys.executable, '-I', str(script)]
+        page = here / '_site/doc/ahead.py.html'
+        result = subprocess.run([*call, '--render-to', 'ahead', '--', './doc/ahead.py', 'doc/ahead-bad.py', 'doc/none.py'],
+                                cwd=here, env=base, capture_output=True, text=True, check=False)
+        assert result.returncode == 0 and not result.stdout and not result.stderr, result
+        assert len(list(ahead.iterdir())) == 1 and not page.exists() and not (here / 'doc/ahead.py.html').exists()
+        assert run('_site/doc/ahead.py').returncode == 0
+        direct = page.read_bytes()
+        nothing = here / 'no-pandoc'
+        nothing.mkdir()
+        reuse = [*call, '--publish', '--rendered', 'ahead', '--', '_site/doc/ahead.py']
+        page.unlink()
+        result = subprocess.run(reuse, cwd=here, env=dict(base, PATH=str(nothing)), capture_output=True, text=True, check=False)
+        assert result.returncode == 0 and not result.stderr and page.read_bytes() == direct, result
+        assert stat.S_IMODE(page.stat().st_mode) == 0o644
+        (here / '_site/doc/ahead.py').write_text('edited = 2\n')
+        result = subprocess.run(reuse, cwd=here, env=base, capture_output=True, text=True, check=False)
+        assert result.returncode == 0 and 'edited' in page.read_text() and 'ahead = 1' not in page.read_text(), result
+        for arguments in (['--render-to'], ['--render-to', 'missing', 'x'], ['--publish', '--rendered', 'ahead']):
+            assert subprocess.run([*call, *arguments], cwd=here, env=base, capture_output=True, check=False).returncode == 2
+        assert not leftovers(), leftovers()
+        checks += 1
+
         # Failure must leave an existing preview unchanged and no temporary file; warnings are prefixed.
         name = '_site/doc/keep.py'
         (here / name).write_text('value = 1\n')

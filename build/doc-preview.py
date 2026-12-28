@@ -3,6 +3,8 @@
 
     doc-preview.py [--embed-images] [--jobs N] [--timeout SECONDS] [--grace SECONDS] EXTENSION...
     doc-preview.py [--embed-images] [--jobs N] [--timeout SECONDS] [--grace SECONDS] FILE...
+    doc-preview.py --render-to DIR …    convert ahead of time into DIR, publishing nothing
+    doc-preview.py --rendered DIR …     publish, using any still-valid conversion from `--render-to`
 
 For some document types, Pandoc doesn't support them, or syntax-highlighting wouldn't be too useful for preview
 popups. So we use LibreOffice to convert them to HTML: `doc/foo.docx` → `_site/doc/foo.docx.html`.
@@ -55,6 +57,12 @@ normal exit, whatever is left of the group is then sent SIGKILL, so that nothing
 directory which is being removed. After a signal no further conversions are started, and the work directories are
 removed before exiting.
 
+sync.sh converts ahead of time, while Hakyll compiles: `--render-to DIR` leaves the output of each conversion (HTML &
+sidecars) in `DIR/HASH/`, where HASH covers the filename, its contents, & `--embed-images`. `--rendered DIR` then takes
+step 2's output from there if the hash of the document as it is *now* matches, else it runs LibreOffice as usual; steps
+1 & 3--5 do not change. Failures of `--render-to` are not printed, as the publishing run will repeat & report them. DIR
+is for 1 sync: the hash does not cover the LibreOffice version.
+
 Messages go to stderr, 1 block per failed file; nothing is printed on success. A failure does not stop the other
 files. Exit status: 0 if every file was converted or already had a preview; 1 if any failed (or on a usage error:
 2); 129/130/143 after SIGHUP/SIGINT/SIGTERM. (sync.sh, under `set -e`, stops on a failed document run in the
@@ -66,6 +74,7 @@ Requires: libreoffice.
 import argparse
 import contextlib
 import filecmp
+import hashlib
 import os
 import shutil
 import signal
@@ -144,7 +153,39 @@ def publish(source, destination):
         os.unlink(source)
 
 
-def convert(file, embed, limit=300, grace=10):
+def key(file, embed):
+    name = f'{os.path.normpath(file)}\0{embed}\0'
+    return hashlib.sha256(os.fsencode(name) + Path(file).read_bytes()).hexdigest()
+
+
+def generate(file, embed, work, limit, grace):
+    """Run LibreOffice in the directory `work`; its output directory & the HTML in it."""
+    output, log = work / 'output', work / 'conversion.log'
+    output.mkdir()
+    generated = output / (os.path.splitext(os.path.basename(file))[0] + '.html')
+    command = ['libreoffice', '--headless', '--norestore', '--nologo', '--nofirststartwizard',
+               '--convert-to', 'html:HTML:EmbedImages' if embed else 'html',
+               f'-env:UserInstallation={(work / "profile").as_uri()}', '--outdir', str(output),
+               './' + file if file.startswith('-') else file]  # not an option
+    status = office(command, log, limit, grace)
+    if status != 0 or generated.is_symlink() or not generated.is_file() or not generated.stat().st_size:
+        raise Failure(f'LibreOffice conversion failed or produced no HTML: {file}\n'
+                      + log.read_text(errors='replace')
+                      + (f'(stopped after the time limit of {limit:g}s)\n' if status is None else ''))
+    return output, generated
+
+
+def convert_ahead(file, embed, directory, limit=300, grace=10):
+    name = key(file, embed)  # before LibreOffice reads it: if it is edited meanwhile, the hash will not match later
+    work = Path(tempfile.mkdtemp(prefix='.libreoffice.', dir=os.path.realpath(directory)))
+    try:
+        output, _ = generate(file, embed, work, limit, grace)
+        output.rename(work.parent / name)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def convert(file, embed, limit=300, grace=10, rendered=None):
     target = f'_site/{file}.html'
     if os.path.isfile(target):
         return
@@ -153,18 +194,13 @@ def convert(file, embed, limit=300, grace=10):
     target = os.path.join(outdir, os.path.basename(target))
     work = Path(tempfile.mkdtemp(prefix='.libreoffice.', dir=outdir))
     try:
-        output, log = work / 'output', work / 'conversion.log'
-        output.mkdir()
-        generated = output / (os.path.splitext(os.path.basename(file))[0] + '.html')
-        command = ['libreoffice', '--headless', '--norestore', '--nologo', '--nofirststartwizard',
-                   '--convert-to', 'html:HTML:EmbedImages' if embed else 'html',
-                   f'-env:UserInstallation={(work / "profile").as_uri()}', '--outdir', str(output),
-                   './' + file if file.startswith('-') else file]  # not an option
-        status = office(command, log, limit, grace)
-        if status != 0 or generated.is_symlink() or not generated.is_file() or not generated.stat().st_size:
-            raise Failure(f'LibreOffice conversion failed or produced no HTML: {file}\n'
-                          + log.read_text(errors='replace')
-                          + (f'(stopped after the time limit of {limit:g}s)\n' if status is None else ''))
+        ahead = Path(rendered, key(file, embed)) if rendered else None
+        if ahead and ahead.is_dir():
+            output = work / 'output'
+            shutil.copytree(ahead, output)
+            generated = output / (os.path.splitext(os.path.basename(file))[0] + '.html')
+        else:
+            output, generated = generate(file, embed, work, limit, grace)
         sidecars = [(artifact, os.path.join(outdir, artifact.name))
                     for artifact in sorted(output.iterdir()) if artifact != generated]
         for artifact, destination in sidecars:
@@ -191,11 +227,16 @@ def job(file, options):
     if STOP.is_set():
         return None
     try:
-        convert(file, options.embed_images, options.timeout, options.grace)
+        if options.render_to:
+            convert_ahead(file, options.embed_images, options.render_to, options.timeout, options.grace)
+        else:
+            convert(file, options.embed_images, options.timeout, options.grace, options.rendered)
         return True
     except Interrupted:
         return None
     except (Failure, OSError) as failure:
+        if options.render_to:  # the publishing run will report it
+            return False
         with PRINTING:  # 1 write per file, so that concurrent reports do not interleave
             sys.stderr.write(f'{failure}'.rstrip('\n') + '\n')
             sys.stderr.flush()
@@ -203,16 +244,21 @@ def job(file, options):
 
 
 def main():
-    parser = argparse.ArgumentParser(usage='%(prog)s [--embed-images] [--jobs N] [--timeout SECONDS] [--grace SECONDS] EXTENSION... | FILE...',
+    parser = argparse.ArgumentParser(usage='%(prog)s [--embed-images] [--render-to DIR | --rendered DIR] [--jobs N] [--timeout SECONDS] [--grace SECONDS] EXTENSION... | FILE...',
                                      description='Convert documents under ./doc/ to HTML previews in _site/ with LibreOffice.')
     parser.add_argument('--embed-images', action='store_true')
     parser.add_argument('--jobs', type=int, default=len(os.sched_getaffinity(0)))
     parser.add_argument('--timeout', type=float, default=300)
     parser.add_argument('--grace', type=float, default=10)
+    ahead = parser.add_mutually_exclusive_group()
+    ahead.add_argument('--render-to', metavar='DIR')
+    ahead.add_argument('--rendered', metavar='DIR')
     parser.add_argument('targets', nargs='+')
     options = parser.parse_args()
     if options.jobs < 1 or options.timeout <= 0 or options.grace < 0:
         parser.error('--jobs and --timeout must be positive, --grace not negative')
+    if options.render_to and not os.path.isdir(options.render_to):
+        parser.error(f'not a directory: {options.render_to}')
     if not shutil.which('libreoffice'):
         sys.exit('required command not found: libreoffice')
     if os.path.isfile(options.targets[0]):

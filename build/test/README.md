@@ -820,7 +820,8 @@ tildes are preserved, unmapped extensions such as Lean/GTX still produce code
 blocks, native paths are escaped, and failed conversions preserve the previous
 preview. Tests cover tabs, line endings, line-limit boundaries, repeated runs,
 output permissions, several files per run, the `parallel` call used by sync.sh,
-and Pandoc/replacement failures.
+the 600KB cap, reuse of pages rendered during the Hakyll run (`--render-to`,
+`--rendered`) only while their input is unchanged, and Pandoc/replacement failures.
 
 `test_blog_title.py` compiles `BlogTitleFixture.hs` against the real `Blog`
 module and checks `generateBlogLink`, including the Markdown-to-HTML roundtrip.

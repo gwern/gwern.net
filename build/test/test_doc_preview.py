@@ -368,6 +368,30 @@ class DocPreviewTest(unittest.TestCase):
                 self.assertEqual(list(self.site("doc").rglob("*.html")), [])
                 self.clean()
 
+    def test_rendered_ahead(self):
+        # `--render-to` publishes nothing & is silent; `--rendered` runs LibreOffice only for what changed or failed.
+        ahead = self.home / "ahead"
+        ahead.mkdir()
+        self.doc("doc/same.xlsx", html="same", sidecars={"same_html_1.png": "image"})
+        self.doc("doc/edited.xlsx", html="old")
+        self.doc("doc/bad.xlsx", html=None, exit=3)
+        self.assertEqual(self.run_preview("--render-to", str(ahead), "xlsx", status=1), "")
+        self.assertFalse((self.root / "_site").exists())
+        self.assertEqual(len(list(ahead.iterdir())), 2)
+        self.doc("doc/edited.xlsx", html="new")
+        before = len(self.calls())
+        self.assertIn("no HTML: ./doc/bad.xlsx", self.run_preview("--rendered", str(ahead), "xlsx", status=1))
+        self.assertEqual(sorted(Path(c["input"]).name for c in self.calls()[before:]), ["bad.xlsx", "edited.xlsx"])
+        self.assertEqual(self.site("doc/same.xlsx.html").read_text(), "same")
+        self.assertEqual(self.site("doc/same_html_1.png").read_text(), "image")
+        self.assertEqual(self.site("doc/edited.xlsx.html").read_text(), "new")
+        # The other output format is another conversion.
+        self.site("doc/same.xlsx.html").unlink()
+        before = len(self.calls())
+        self.run_preview("--rendered", str(ahead), "--embed-images", "doc/same.xlsx")
+        self.assertEqual(len(self.calls()), before + 1)
+        self.clean()
+
     def test_sync_sh_calls(self):
         # The lines proposed for sync.sh, with its `el` & `set -e`: a failed document run stops the build; a failed
         # spreadsheet run (background, reaped by a bare `wait`) only prints.
