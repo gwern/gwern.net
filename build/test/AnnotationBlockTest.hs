@@ -5,13 +5,13 @@ import System.Directory (createDirectoryIfMissing, doesFileExist, withCurrentDir
 import System.Environment (setEnv)
 import System.FilePath (takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
-import qualified Data.Map.Strict as M (empty, fromList)
+import qualified Data.Map.Strict as M (empty)
 import Data.Aeson (Value(..), decodeStrict, object, (.=))
 import Data.String (fromString)
 import qualified Data.Text.Encoding as TE (encodeUtf8)
-import qualified Data.Text as T (count, isInfixOf, pack, unpack, Text)
+import qualified Data.Text as T (count, isInfixOf, pack, replace, unpack, Text)
 import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(..), Format(Format), Pandoc(Pandoc))
-import AnnotationJSON (AnnotationFacts(..), annotationJSON)
+import AnnotationJSON (AnnotationFacts(..), annotationJSON, fileSizeHTML)
 import LinkBacklink (FragmentKind(..), fragmentFor, fragmentHref, fragmentFile, fragmentJSONFile)
 import LinkMetadata (writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
 import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
@@ -41,6 +41,7 @@ main = do
           startsWithSeparator (Str semi:Space:_) = semi == T.pack ";"
           startsWithSeparator _ = False
       assert "control slots and destination order" (length slots == 3 && actual == present)
+      assert "auxiliary links are not pages" $ and [T.pack "link-page" `notElem` classes | xs <- slots, Span _ [Link (_,classes,_) _ _] <- xs]
       assert "only visible predecessors require separators" $
         map startsWithSeparator (filter (not . null) slots) == zipWith (\i _ -> hasTags || i > (0::Int)) [0..] present
   -- An untitled link displays its URL through a raw HTML inline, so it must be escaped by us:
@@ -100,7 +101,9 @@ json = do
   let t = T.pack
       link classes = Link (t "annotation-a-2014", map t classes, [(t "doi", t "10.1/x"), (t "link-icon", t "pdf")]) [Str (t "“A & B”")] (t "/doc/a.pdf", t "")
       span' cls = Span (t "", map t cls, [])
-      none = AnnotationFacts (t "") Nothing Nothing Nothing Nothing
+      none = AnnotationFacts (t "") Nothing
+      aux cls = span' [cls] [Link (t "", map t ["aux-links","id-not",cls], []) [Str (t "x")] (t ("/" ++ cls), t "")]
+      auxHTML cls = t ("<a href=\"/" ++ cls ++ "\" class=\"aux-links id-not " ++ cls ++ "\">x</a>")
       check label facts blocks expected = do
         result <- annotationJSON pure facts blocks
         assert (label ++ ": " ++ T.unpack result) (decodeStrict (TE.encodeUtf8 result) == Just (object expected))
@@ -110,16 +113,23 @@ json = do
   forM_ [["link-annotated"], ["link-live","link-annotated"]] $ \classes -> do
     result <- annotationJSON pure none [Para [Link (t "", map t classes, [(t "url-iframe", t "/i")]) [Str (t "A")] (t "/a", t "")]]
     assert ("iframe URL implies link-live, once: " ++ T.unpack result) (T.isInfixOf (t "\"class\":\"title-link link-live\"") result)
-  check "full" (AnnotationFacts (t "2014-03-29") (Just (2938017,70)) (Just (t "/b")) (Just (t "/s")) (Just (t "/l")))
+  check "full" (AnnotationFacts (t "2014-03-29") (Just 11528469))
     [ Para [link ["link-live","link-annotated"]], Para [Space, span' ["author","cite-author"] [Str (t "Q")]]
     , Para [span' ["date","cite-date"] [Str (t "2014")]], Para [span' ["link-tags"] [Str (t "x")]], Para [span' ["filesize"] []]
-    , Para [span' ["backlinks"] [Str (t "backlinks")]], Para [Str (t ";"), Space, span' ["similars"] []]
+    , Para [aux "backlinks"], Para [Str (t ";"), Space, aux "similars"], Para [Str (t ";"), Space, aux "link-bibliography"]
     , BlockQuote [Para [Str (t "p")], BlockQuote [Para [Str (t "nested")]]]
     , Div (t "",[t "aux-links-transclude-file"],[]) [Para [Str (t "f")]] ]
     (titled "title-link link-live" ++
      [ fromString "author" .= t "Q", fromString "authorClass" .= t "cite-author", fromString "date" .= t "2014-03-29", fromString "tags" .= t "x"
-     , fromString "fileSize" .= M.fromList [(t "bytes", 2938017::Int), (t "percentage",70)], fromString "backlinks" .= t "/b", fromString "similars" .= t "/s", fromString "linkBibliography" .= t "/l"
+     , fromString "fileSize" .= t "12 <span class=\"file-size-units\">mb</span>"
+     , fromString "backlinks" .= auxHTML "backlinks", fromString "similars" .= auxHTML "similars", fromString "linkBibliography" .= auxHTML "link-bibliography"
      , fromString "abstract" .= t "<p>p</p>\n<blockquote>\n<p>nested</p>\n</blockquote>", fromString "fileIncludes" .= t "<p>f</p>" ])
+
+  -- As annotations.js did it: a threshold of 10MB, & rounding at each step (so 10,499,500 → 10,500 → 11).
+  forM_ [ (0,Nothing), (9999999,Nothing), (10000000,Just "10 mb"), (10499499,Just "10 mb"), (10499500,Just "11 mb"), (999999999,Just "1000 mb")
+        , (1000500000,Just "1 gb"), (183000000000,Just "183 gb") ] $ \(bytes,expected) ->
+    assert ("file size: " ++ show bytes) $
+      fmap (T.replace (t "</span>") (t "") . T.replace (t "<span class=\"file-size-units\">") (t "")) (fileSizeHTML bytes) == fmap t expected
 
 retirement :: IO ()
 retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentDirectory home $ do

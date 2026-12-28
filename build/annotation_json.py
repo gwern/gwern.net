@@ -25,7 +25,7 @@ import tempfile
 
 import html_text_typography
 
-HTML_FIELDS = ("title", "author", "tags", "abstract", "fileIncludes")
+HTML_FIELDS = ("title", "author", "tags", "backlinks", "similars", "linkBibliography", "abstract", "fileIncludes")
 SELF_LINK = re.compile(r'<a href="#cb[0-9]+-[0-9]+" aria-hidden="true" tabindex="-1"(?:></a>| />)')
 MATH = ('<span class="math inline"', '<span class="math display"')
 COMPILED = '<span class="mjpage'

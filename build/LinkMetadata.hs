@@ -671,10 +671,7 @@ writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
       -- try to add image height=/width= attributes to `<img>` elements for faster rendering for annotations
       finish = addImgDimensions . applyImageInversionHTML md
       facts = AnnotationFacts { factDate = if isDate c then dateTruncateBad c else ""
-                              , factFileSize = (\(bytes, percentile) -> (bytes, percentileValue percentile)) <$> M.lookup key sdb
-                              , factBacklinks = fragmentHref <$> backlinksFragment aux
-                              , factSimilars = fragmentHref <$> similarFragment aux
-                              , factBibliography = fragmentHref <$> bibliographyFragment aux }
+                              , factFileSize = fst <$> M.lookup key sdb }
 
   let uEncoded = urlEncodeT u'
   when (fromIntegral (T.length uEncoded) > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
@@ -1046,7 +1043,7 @@ auxiliaryControls hasTags aux = go hasTags
    control "link-bibliography" "bibliography" "Link-bibliography for this annotation (list of references/sources/links it cites)." <$> bibliographyFragment aux]
   where
     control cls label tip frag = Span ("",[cls],[])
-      [Link ("",["aux-links","link-page","id-not",cls],[]) [Str label] (fragmentHref frag,tip)]
+      [Link ("",["aux-links","id-not",cls],[]) [Str label] (fragmentHref frag,tip)]
     go _ [] = []
     go seen (Nothing:rest) = [] : go seen rest
     go seen (Just x:rest) = (if seen then [Str ";",Space,x] else [x]) : go True rest

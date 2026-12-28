@@ -9,15 +9,15 @@ the same contents, already apart (<https://github.com/gwern/gwern.net/issues/56>
 - `author`: HTML; `authorClass`: any class besides 'author' (ie. 'cite-author', for 1--2 authors)
 - `date`: as precise as is known, 'YYYY[-MM[-DD]]'; the frontend chooses how much to display (eg. the year, with the rest in a tooltip)
 - `tags`: HTML
-- `fileSize`: `bytes` & `percentage`
-- `backlinks`, `similars`, `linkBibliography`: URLs
+- `fileSize`: HTML, formatted for display (see `fileSizeHTML`); absent if the file is too small for its size to be worth displaying
+- `backlinks`, `similars`, `linkBibliography`: HTML, the whole link
 - `abstract`, `fileIncludes`: HTML
 
 The HTML fields come from the *finished* blocks, after every rewrite pass, so they are identical to what the HTML snippet has (eg. IDs
 made unique over the whole annotation). Any block which no field accounts for is an error, rather than being silently lost. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module AnnotationJSON (AnnotationFacts(..), annotationJSON) where
+module AnnotationJSON (AnnotationFacts(..), annotationJSON, fileSizeHTML) where
 
 import Data.Aeson (Series, pairs, (.=))
 import Data.Aeson.Encoding (encodingToLazyByteString)
@@ -35,11 +35,11 @@ import Utils (safeHtmlWriterOptions)
 -- | The fields which are plain data, & so need not be read back out of the blocks.
 data AnnotationFacts = AnnotationFacts
   { factDate :: T.Text
-  , factFileSize :: Maybe (Natural, Int)
-  , factBacklinks, factSimilars, factBibliography :: Maybe T.Text
+  , factFileSize :: Maybe Natural -- ^ bytes
   }
 
 data Field = Title T.Text T.Text T.Text (M.Map T.Text T.Text) | Author T.Text T.Text | Tags T.Text | Abstract T.Text | FileIncludes T.Text
+           | Auxiliary T.Text T.Text -- ^ JSON key, link
 
 -- | `finish` is the last pass over rendered HTML (eg. image dimensions).
 annotationJSON :: (T.Text -> IO T.Text) -> AnnotationFacts -> [Block] -> IO T.Text
@@ -57,15 +57,15 @@ annotationJSON finish facts blocks = do
       authorField = case one "author" [(a,c) | Author a c <- fields] of
         Nothing -> mempty
         Just (a,c) -> text "author" (Just a) <> text "authorClass" (Just c)
-      size (bytes,percentage) = M.fromList [("bytes" :: T.Text, toInteger bytes), ("percentage", toInteger percentage)]
+      auxiliary name = one (T.unpack name) [t | Auxiliary name' t <- fields, name' == name]
       series :: Series
       series = titleField <> authorField
         <> text "date" (Just (factDate facts))
         <> text "tags" (one "tags" [t | Tags t <- fields])
-        <> maybe mempty (("fileSize" .=) . size) (factFileSize facts)
-        <> text "backlinks" (factBacklinks facts)
-        <> text "similars" (factSimilars facts)
-        <> text "linkBibliography" (factBibliography facts)
+        <> text "fileSize" (fileSizeHTML =<< factFileSize facts)
+        <> text "backlinks" (auxiliary "backlinks")
+        <> text "similars" (auxiliary "similars")
+        <> text "linkBibliography" (auxiliary "linkBibliography")
         <> text "abstract" (one "abstract" [t | Abstract t <- fields])
         <> text "fileIncludes" (one "fileIncludes" [t | FileIncludes t <- fields])
   pure $ TE.decodeUtf8 (LBS.toStrict (encodingToLazyByteString (pairs series))) <> "\n"
@@ -76,6 +76,7 @@ annotationJSON finish facts blocks = do
       Tags t         -> Tags <$> finish t
       Abstract t     -> Abstract <$> finish t
       FileIncludes t -> FileIncludes <$> finish t
+      Auxiliary k t  -> Auxiliary k <$> finish t
 
 field :: Block -> Maybe Field
 field block = case block of
@@ -89,7 +90,10 @@ field block = case block of
       | "author" `elem` classes       -> Just (Author (htmlInlines body) (T.unwords (filter (/="author") classes)))
       | "link-tags" `elem` classes    -> Just (Tags (htmlInlines body))
       | any (`elem` classes) ["date", "filesize"] -> Nothing -- in `AnnotationFacts`
-    spans | any control spans         -> Nothing             -- ditto
+    -- (separated by a ';' from any tags or auxiliary link before it)
+    controls | [Span (_,classes,_) body] <- dropWhile (== Str ";") controls
+             , [key] <- mapMaybe (`lookup` auxiliaryKeys) classes
+                                      -> Just (Auxiliary key (htmlInlines body))
     _                                 -> unaccounted
   _ -> unaccounted
   where
@@ -97,8 +101,17 @@ field block = case block of
     blank x = x `elem` [Space, SoftBreak]
     linkClasses (Link (_,classes,_) _ _) = classes
     linkClasses _ = []
-    control (Span (_,classes,_) _) = any (`elem` classes) ["backlinks", "similars", "link-bibliography"]
-    control _ = False
+    auxiliaryKeys = [("backlinks","backlinks"), ("similars","similars"), ("link-bibliography","linkBibliography")]
+
+-- | A file size as displayed: '12 <span class="file-size-units">mb</span>'. Nothing below 10MB: readers do not care. This does exactly
+-- what annotations.js did: decimal units, rounded to an integer (half up) at each step, & a step only if >1,000.
+fileSizeHTML :: Natural -> Maybe T.Text
+fileSizeHTML bytes
+  | bytes < 10000000 = Nothing
+  | otherwise        = Just (go bytes ["b", "kb", "mb", "gb", "tb", "pb", "eb"])
+  where
+    go n (_:units@(_:_)) | n > 1000 = go ((n + 500) `div` 1000) units
+    go n units = T.pack (show n) <> " <span class=\"file-size-units\">" <> T.concat (take 1 units) <> "</span>"
 
 -- | These mark the title link among the blocks.
 annotatedClasses :: [T.Text]

@@ -38,7 +38,8 @@ class AnnotationJSON(unittest.TestCase):
 
     def test_fields(self):
         minimal = {"title": "“A”", "href": "/a", "class": "link-annotated-partial"}
-        full = dict(minimal, **{"class": "id-not link-live link-annotated", "date": "2014", "fileSize": {"bytes": 1, "percentage": 70},
+        full = dict(minimal, **{"class": "id-not link-live link-annotated", "date": "2014", "fileSize": '12 <span class="file-size-units">mb</span>',
+                                "similars": '<a href="/s" class="aux-links id-not similars">similar</a>',
                                 "tags": '<a class="link-tag id-not" href="/x">x</a>',
                                 "abstract": '<p class="id-not">In 1⁄2 “q” \\ </p><hr /><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>'})
         paths = self.run_on(minimal, full)
@@ -46,7 +47,8 @@ class AnnotationJSON(unittest.TestCase):
         self.assertEqual(first, minimal)
         self.assertEqual(second["class"], "link-live link-annotated")
         self.assertEqual(second["tags"], '<a class="link-tag" href="/x">x</a>')
-        self.assertEqual((second["date"], second["fileSize"]), ("2014", {"bytes": 1, "percentage": 70}))
+        self.assertEqual((second["date"], second["fileSize"]), ("2014", '12 <span class="file-size-units">mb</span>'))
+        self.assertEqual(second["similars"], '<a href="/s" class="aux-links similars">similar</a>')
         self.assertTrue(second["abstract"].startswith("<p>In ") and second["abstract"].endswith("“q” \\ </p><hr>"), second)
         self.assertIn('class="fraction"', second["abstract"])
         self.assertIn('<hr>', paths[1].read_text(encoding="utf-8"), "< is literal")
