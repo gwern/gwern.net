@@ -70,10 +70,6 @@ main = do C.cd
 
           let directoryParallelism = positiveSetting "directoryParallelism" 10
 
-          -- TODO (2026-12-28): find out why this is so slow when it is nominally parallel. In the full sync of 2026-12-28, ~05:55--06:50 was
-          -- apparently spent here (inferred from file timestamps, not profiled), while `sar` showed the 14-CPU machine ~87% idle, ie. <2 cores
-          -- busy, despite 10 slots & `+RTS -N8`. First log each directory's start/end times, then check `+RTS -s` & an eventlog: is it a few huge
-          -- directories at the end, a lock or shared thunk which serializes the workers, or waiting on a subprocess/network?
           -- A bounded pool: at most 'directoryParallelism' directories at once, a new one starting as soon as any finishes.
           -- (Fixed batches waited on each batch's slowest directory, like doc/ai/, leaving the other slots idle.)
           unless (null jobs) $ do

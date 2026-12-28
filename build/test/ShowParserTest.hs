@@ -15,7 +15,7 @@ import System.Environment (lookupEnv)
 import Text.Read (readMaybe)
 import Text.Show.Pretty (ppShow)
 
-import GenerateSimilar (listNameText)
+import GenerateSimilar (decodeListName)
 import LinkArchive (archiveMetadataText, parseArchiveMetadataText)
 import LinkBacklink (backlinksText, mergeBacklinkRows, parseBacklinksText)
 import LinkArchive.Ref (knownArchiveRef)
@@ -52,10 +52,14 @@ main = do
       bl = M.fromList [("/a", [("/a#b", ["/d", "/c", "é", "Z"]), ("/a", [])]), (wide, [(wide, [wide, "x \"q\" \\ \n"])]), ("", [])]
       ar = M.fromList [("https://a.example/", Left 61381), ("b", Left (-5)), ("c", Right Nothing), ("d", Right (Just "doc/www/a/b.html")), (wide, Right (Just ("doc/www/" <> wide <> "\"#page=1")))] :: M.Map T.Text (Either Integer (Maybe T.Text))
       typed = M.mapKeys toKey . fmap (fmap (fmap knownArchiveRef))
-      ln = M.fromList [(["/z", "/a"], "nick"), ([wide, wide], "x \"q\""), ([], "")] :: M.Map [T.Text] T.Text
   check "backlinks writer == ppShow" (backlinksText bl == T.pack (ppShow [(T.unpack b, [(T.unpack t, sort (map T.unpack cs)) | (t, cs) <- gs]) | (b, gs) <- M.toAscList bl]))
   check "archive writer == ppShow"   (archiveMetadataText (typed ar) == T.pack (ppShow (M.toAscList ar)))
-  check "list-name writer == ppShow" (listNameText ln == T.pack (ppShow [(sort fs, n) | (fs, n) <- M.toList ln, n /= ""]))
+  let names1 = [(["/a", "/z"], "nick"), (["/é", wide], "x \"q\" \\ \n")] :: [([T.Text], T.Text)]
+      names2 = "ListNameV2\n" <> T.unlines (map (T.pack . show) names1)
+  check "list names: old format" (decodeListName (T.pack (ppShow names1)) == M.fromList names1)
+  check "list names: a key left unsorted by a rename is still found" (decodeListName "ListNameV2\n([\"/b\",\"/a\"],\"x\")\n" == M.fromList [(["/a","/b"],"x")])
+  check "list names: rows, of which the first for a key wins & a torn last one is skipped"
+    (decodeListName (names2 <> "([\"/a\",\"/z\"],\"late\")\n([\"/b\"],\"to") == M.fromList names1)
   check "backlinks writer round-trips" (parseBacklinksText (backlinksText bl) == Just [(b, [(t, sort cs) | (t, cs) <- gs]) | (b, gs) <- M.toAscList bl])
 
   live <- lookupEnv "GWERNNET_SHOWPARSER_LIVE"
@@ -64,12 +68,11 @@ main = do
     check "live backlinks.hs: fast parser == Read" (let fast = parseBacklinksText b in isJust fast && fast == readMaybe (T.unpack b))
     a <- TIO.readFile "../metadata/archive.hs"
     check "live archive.hs: fast parser == Read"   (let fast = parseArchiveMetadataText a in isJust fast && fast == readMaybe (T.unpack a))
-    l <- TIO.readFile "../metadata/listname.hs" -- (as `GenerateSimilar.readListName` parses it)
-    let names = parseAll (list (pair (list string) string)) l
-    check "live listname.hs: fast parser == Read"  (isJust names && names == readMaybe (T.unpack l))
+    l <- TIO.readFile "../metadata/listname.hs"
+    let names = decodeListName l -- (throws on an invalid row)
+    check "live listname.hs: every row is read" (not ("ListNameV2\n" `T.isPrefixOf` l) || M.size names == length (T.lines l) - 1)
     -- (against the rows the old `writeBacklinksDB` built from the database; the file itself may predate the merge of repeated targets)
     let oldRows db = [(T.unpack base, [(T.unpack t, sort (map T.unpack cs)) | (t, cs) <- gs]) | (base, gs) <- M.toAscList db]
     check "live backlinks.hs: writer == ppShow" (fmap (backlinksText . mergeBacklinkRows) (parseBacklinksText b) == fmap (T.pack . ppShow . oldRows . mergeBacklinkRows) (parseBacklinksText b))
     check "live archive.hs: writer == ppShow"   (fmap (archiveMetadataText . typed . M.fromList) (parseArchiveMetadataText a) == fmap (T.pack . ppShow . M.toAscList . M.fromList) (parseArchiveMetadataText a))
-    check "live listname.hs: writer == ppShow"  (fmap (listNameText . M.fromList) names == fmap (\ns -> T.pack (ppShow [(sort fs, n) | (fs, n) <- M.toList (M.fromList ns), n /= ""])) names)
-    putStrLn ("live databases agree: " ++ show (fmap length (parseBacklinksText b), fmap length (parseArchiveMetadataText a), fmap length names))
+    putStrLn ("live databases agree: " ++ show (fmap length (parseBacklinksText b), fmap length (parseArchiveMetadataText a), M.size names))

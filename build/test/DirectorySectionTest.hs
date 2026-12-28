@@ -108,6 +108,17 @@ clusterNames = withSystemTempDirectory "cluster-names" $ \dir -> withCurrentDire
     (first == [("",groups !! 3),("",groups !! 2),("Two words",concat (take 2 groups))])
   db <- Similar.readListName
   assert "only successful names persisted" (db == M.fromList [(["/a"],"Two words"),(["/b"],"Two words")])
+  -- a new name is 1 appended row; the old format is converted, keeping its names, by the first addition
+  before <- readFile cache
+  _ <- length before `seq` Similar.nameClustersWith (\_ ts -> pure $ if ts == ["/c"] then Similar.clusterName "New" else Nothing) db groups
+  after <- readFile cache
+  assert "append names" (length after > length before && take (length before) after == before)
+  writeFile cache "[ ( [ \"/a\" ] , \"Two words\" )\n, ( [ \"/b\" ] , \"Two words\" )\n]"
+  Similar.readListName >>= assert "read the old format" . (== db)
+  _ <- Similar.nameClustersWith (\_ ts -> pure $ if ts == ["/d"] then Similar.clusterName "Newer" else Nothing) db groups
+  converted <- readFile cache
+  assert "convert the old format" (take 11 converted == "ListNameV2\n" && length (lines converted) == 4)
+  Similar.readListName >>= assert "no name lost in conversion" . (== M.insert ["/d"] "Newer" db)
   again <- Similar.nameClustersWith (\_ ts -> if ts == ["/a"] || ts == ["/b"] then fail "renamed" else pure Nothing) db groups
   assert "stable cached names" (first == again)
   result <- Similar.nameClustersWith noCall (M.insert ["/c"] "Other" db) (take 3 groups)

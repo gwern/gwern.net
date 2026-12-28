@@ -384,7 +384,7 @@ import qualified Data.ByteString.Lazy as BL (ByteString, isPrefixOf, stripPrefix
 import Data.List (foldl', sort, sortBy, sortOn)
 import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, Map, filterWithKey, withoutKeys)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
-import Data.Maybe (listToMaybe, catMaybes, fromMaybe, isJust, isNothing, mapMaybe)
+import Data.Maybe (listToMaybe, catMaybes, fromMaybe, isJust, isNothing, mapMaybe, maybeToList)
 import Data.Time.Clock (UTCTime)
 import Data.Ord (Down(..))
 import qualified Data.Set as S (empty, insert, fromList, member, notMember, Set, union, map)
@@ -392,11 +392,10 @@ import qualified Data.Vector as V (empty, fromList, imap, length, null, toList, 
 import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
 import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
 import Numeric.Natural (Natural)
-import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute, renameFile)
+import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute)
 import System.Exit (ExitCode(ExitFailure))
-import System.FilePath ((</>))
-import System.IO (IOMode(AppendMode), hClose, withFile)
-import System.IO.Temp (withTempFile)
+import System.FilePath ((</>), takeBaseName)
+import System.IO (IOMode(AppendMode), withFile)
 import System.IO.Unsafe (unsafePerformIO)
 
 import System.GlobalLock as GL (lock)
@@ -406,7 +405,7 @@ import GenerateSimilar.Limits (RankingLimits, minimumCount, validDistance, dista
 import qualified GenerateSimilar.Checked as Checked
 import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
 import qualified GenerateSimilar.TopK as TK (scanTopK)
-import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word, ppValue, vText, Value(List, Tuple))
+import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word)
 import LinkBacklink (Backlinks, callersOf, forwardCallerKeys, FragmentKind(Similar), fragmentFile, fragmentFor)
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
@@ -1236,31 +1235,95 @@ generateItem md p2 = case M.lookup (toKey p2) md of
 -- what was the short name suggested for a list of URLs? quick DB letting us look up cached short names:
 type ListName = M.Map [Path] T.Text
 
+-- metadata/listname.hs. Current format (V2): a header line, then 1 `show`n `(paths, name)` per line, append-only. V1 was 1 pretty-printed
+-- list, which had to be re-read & rewritten in full (~70MB, ~15s) for every new name, under the lock: since any change to a tag moves its
+-- clusters, a sync needs many new names, & so spent an hour here with all the other tag-directories waiting for the lock. Still read: V1.
+listNameCache :: RowCache [Path] T.Text
+listNameCache = RowCache { rowCachePath = "metadata/listname.hs", rowCacheLock = "listname.lock", rowCacheHeader = "ListNameV2\n"
+                         , rowCacheDecode = decodeListName, rowCacheSeen = listNameSeen }
+
+listNameSeen :: IORef (Maybe (RowCacheSeen [Path] T.Text))
+listNameSeen = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE listNameSeen #-}
+
 readListName :: IO ListName
-readListName = do
-  let p = "metadata/listname.hs"
-  exists <- doesFileExist p
-  if not exists
-    then return M.empty
-    else do
-      ls <- TIO.readFile p
-      -- (`ShowParser`: `read` took minutes & gigabytes on this ~60MB file; it remains the fallback for any other layout)
-      return $ if T.null ls then M.empty else M.fromList $ validateListName $
-        fromMaybe (readT ls :: [([Path], T.Text)]) (SP.parseAll (SP.list (SP.pair (SP.list SP.string) SP.string)) ls)
+readListName = snd <$> readRowCache listNameCache
+
+decodeListName :: T.Text -> ListName
+decodeListName ls
+  | T.null ls = M.empty
+  | Just rows <- T.stripPrefix (rowCacheHeader listNameCache) ls = decodeRows (map checked . maybeToList . SP.parseAll row) rows
+  -- (`ShowParser`: `read` took minutes & gigabytes on this ~60MB file; it remains the fallback for any other layout)
+  | otherwise = M.fromList $ map checked $ fromMaybe (readT ls) (SP.parseAll (SP.list row) ls)
  where
-  validateListName :: [([Path], T.Text)] -> [([Path], T.Text)]
-  validateListName l =
-    let errors = filter (\(f, g) -> T.null g || null f || any T.null f) l
-    in if null errors then l else error ("validateListName: read file failed sanity check: " ++ show errors)
+  row = SP.pair (SP.list SP.string) SP.string
+  checked :: ([Path], T.Text) -> ([Path], T.Text)
+  checked entry@(paths, name) | T.null name || null paths || any T.null paths = error ("decodeListName: read file failed sanity check: " ++ show entry)
+                              -- lookups are by the sorted paths, but renaming a file in this database can leave a key unsorted:
+                              | otherwise = (sort paths, name)
 
-writeListName :: ListName -> IO ()
-writeListName = writeUpdatedFile "listname" "metadata/listname.hs" . listNameText
+--------------------------------------------------------------------------------
+-- Append-only caches: a header line, then 1 `show`n `(key, value)` per line.
 
--- | The text of metadata/listname.hs: the same bytes as `ppShow` of the `[([String], String)]` rows, without the detour
--- through `show` & a re-parse (see `ShowParser`).
-listNameText :: ListName -> T.Text
-listNameText =
-  SP.ppValue . SP.List . map (\(fs, nick) -> SP.Tuple [SP.List (map SP.vText (sort fs)), SP.vText nick]) . filter (\(_, nick) -> nick /= "") . M.toList
+data RowCache k v = RowCache
+  { rowCachePath   :: FilePath -- relative to the site's root, so independent processes can exercise the real protocol in a fixture
+  , rowCacheLock   :: FilePath -- inside `C.cacheDirectory`
+  , rowCacheHeader :: T.Text
+  , rowCacheDecode :: T.Text -> M.Map k v -- of the current format & any older ones
+  , rowCacheSeen   :: IORef (Maybe (RowCacheSeen k v)) }
+
+-- What this process last saw of the file: (absolute path, size, modification time), whether it can be appended to (ie. is in the current
+-- format & ends in a newline), & its parsed contents. While the file still matches, `storeRow` need not read it again.
+type RowCacheSeen k v = ((FilePath, Integer, UTCTime), Bool, M.Map k v)
+
+-- The first entry for a key wins (as `storeRow` never appends a second one); a torn final line is skipped by the row parser.
+decodeRows :: Ord k => (T.Text -> [(k, v)]) -> T.Text -> M.Map k v
+decodeRows parse = M.fromListWith (\_ old -> old) . concatMap parse . T.lines
+
+rowCacheStamp :: RowCache k v -> IO (Maybe (FilePath, Integer, UTCTime))
+rowCacheStamp cache = do
+  let path = rowCachePath cache
+  exists <- doesFileExist path
+  if not exists then return Nothing else do
+    absolute <- makeAbsolute path
+    size     <- getFileSize path
+    modified <- getModificationTime path
+    return (Just (absolute, size, modified))
+
+readRowCache :: RowCache k v -> IO (Bool, M.Map k v)
+readRowCache cache = do
+  stamp <- rowCacheStamp cache
+  seen  <- readIORef (rowCacheSeen cache)
+  case (stamp, seen) of
+    (Nothing, _) -> return (False, M.empty)
+    (Just now, Just (before, appendable, rows)) | now == before -> return (appendable, rows)
+    (Just now, _) -> do
+      text <- TIO.readFile (rowCachePath cache)
+      let rows       = rowCacheDecode cache text
+          appendable = rowCacheHeader cache `T.isPrefixOf` text && "\n" `T.isSuffixOf` text
+      rows `seq` writeIORef (rowCacheSeen cache) (Just (now, appendable, rows))
+      return (appendable, rows)
+
+-- Another worker or process can win the race between a miss and this lock, so return its value if there now is one. Validate
+-- its row too. Replace corrupt rows atomically instead of appending duplicates.
+storeRow :: (Ord k, Show k, Show v) => RowCache k v -> (v -> Maybe v) -> k -> v -> IO v
+storeRow cache validate key value = withCacheLock $ do
+  createDirectoryIfMissing True C.cacheDirectory
+  withFile (C.cacheDirectory </> rowCacheLock cache) AppendMode $ \lockHandle -> do
+    hLock lockHandle ExclusiveLock
+    (appendable, rows) <- readRowCache cache
+    case M.lookup key rows >>= validate of
+      Just cached -> return cached
+      Nothing -> do
+        let path    = rowCachePath cache
+            row kv  = tshow kv `T.append` "\n"
+            updated = M.insert key value rows
+        if appendable && not (M.member key rows) then TIO.appendFile path (row (key, value))
+          else publishFile (takeBaseName path) path -- absent, an old format, or torn: write it out afresh
+                 (`TIO.hPutStr` T.concat (rowCacheHeader cache : map row (M.toList updated))) (const $ pure ())
+        stamp <- rowCacheStamp cache
+        writeIORef (rowCacheSeen cache) (fmap (\now -> (now, True, updated)) stamp)
+        return value
 
 -- A seriation depends on the seed, the order of unembedded URLs, and the
 -- actual vectors of all embedded candidates. Dates and embedded prose do not
@@ -1302,8 +1365,7 @@ seriationVersionV2 = "SeriationCacheV2\n"
 decodeListSortedMagic :: T.Text -> ListSortedMagic
 decodeListSortedMagic ls
   | T.null ls = M.empty
-  -- 1 entry per line; the first entry for a key wins (as `storeSeriation` never replaces one); a torn final line is skipped:
-  | Just rows <- T.stripPrefix seriationVersion ls   = M.fromListWith (\_ old -> old) $ mapMaybe (SP.parseAll seriationRow) (T.lines rows)
+  | Just rows <- T.stripPrefix seriationVersion ls   = decodeRows (maybeToList . SP.parseAll seriationRow) rows
   | Just rows <- T.stripPrefix seriationVersionV2 ls = M.fromList $ fromMaybe (readT rows) (SP.parseAll (SP.list seriationRow) rows)
   -- V1 begins `[ ( fromList [`: recognize it by that, instead of `read`ing all of a 200MB file to learn that it is of no use:
   | isJust (SP.word "fromList" =<< SP.symbol '(' =<< SP.symbol '[' ls) = M.empty
@@ -1312,70 +1374,22 @@ decodeListSortedMagic ls
       Nothing -> error "GenerateSimilar.readListSortedMagic: unrecognized cache format"
   where seriationRow = SP.pair SP.string (SP.list SP.string)
 
+seriationCache :: RowCache T.Text [Path]
+seriationCache = RowCache { rowCachePath = "metadata/listsortedmagic.hs", rowCacheLock = "seriation.lock", rowCacheHeader = seriationVersion
+                          , rowCacheDecode = decodeListSortedMagic, rowCacheSeen = seriationSeen }
+
+seriationSeen :: IORef (Maybe (RowCacheSeen T.Text [Path]))
+seriationSeen = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE seriationSeen #-}
+
 readListSortedMagic :: IO ListSortedMagic
 readListSortedMagic = CM.cd >> readSeriationCache
 
--- Relative to the site's root. Keep paths relative here so independent
--- processes can exercise the real read/merge/replace protocol in a fixture.
-seriationCachePath :: FilePath
-seriationCachePath = "metadata/listsortedmagic.hs"
-
--- What this process last saw of the cache file: (absolute path, size, modification time), whether it can be appended to
--- (ie. is V3 & ends in a newline), & its parsed contents. While the file still matches, `storeSeriation` need not read it again.
-seriationCacheSeen :: IORef (Maybe ((FilePath, Integer, UTCTime), Bool, ListSortedMagic))
-seriationCacheSeen = unsafePerformIO (newIORef Nothing)
-{-# NOINLINE seriationCacheSeen #-}
-
-seriationCacheStamp :: IO (Maybe (FilePath, Integer, UTCTime))
-seriationCacheStamp = do
-  exists <- doesFileExist seriationCachePath
-  if not exists then return Nothing else do
-    absolute <- makeAbsolute seriationCachePath
-    size     <- getFileSize seriationCachePath
-    modified <- getModificationTime seriationCachePath
-    return (Just (absolute, size, modified))
-
 readSeriationCache :: IO ListSortedMagic
-readSeriationCache = snd <$> readSeriationCacheAppendable
-
-readSeriationCacheAppendable :: IO (Bool, ListSortedMagic)
-readSeriationCacheAppendable = do
-  stamp <- seriationCacheStamp
-  seen  <- readIORef seriationCacheSeen
-  case (stamp, seen) of
-    (Nothing, _) -> return (False, M.empty)
-    (Just now, Just (before, appendable, cache)) | now == before -> return (appendable, cache)
-    (Just now, _) -> do
-      text <- TIO.readFile seriationCachePath
-      let cache      = decodeListSortedMagic text
-          appendable = seriationVersion `T.isPrefixOf` text && "\n" `T.isSuffixOf` text
-      cache `seq` writeIORef seriationCacheSeen (Just (now, appendable, cache))
-      return (appendable, cache)
+readSeriationCache = snd <$> readRowCache seriationCache
 
 storeSeriation :: T.Text -> [Path] -> IO [Path]
-storeSeriation = storeSeriationBy Just
-
--- Another worker can win the race between a miss and this lock. Validate
--- its row too. Replace corrupt rows atomically instead of appending duplicates.
-storeSeriationBy :: ([Path] -> Maybe [Path]) -> T.Text -> [Path] -> IO [Path]
-storeSeriationBy validate key paths = withCacheLock $ do
-  createDirectoryIfMissing True C.cacheDirectory
-  withFile (C.cacheDirectory </> "seriation.lock") AppendMode $ \lockHandle -> do
-    hLock lockHandle ExclusiveLock
-    (appendable, cache) <- readSeriationCacheAppendable
-    case M.lookup key cache >>= validate of
-      Just cached -> return cached
-      Nothing -> do
-        let row (k, ps) = tshow (k, ps) `T.append` "\n"
-            updated     = M.insert key paths cache
-        if appendable && not (M.member key cache) then TIO.appendFile seriationCachePath (row (key, paths))
-          else withTempFile "metadata" "listsortedmagic.tmp" $ \tmp handle -> do -- absent, V1/V2, or torn: write it out afresh as V3
-                 TIO.hPutStr handle (T.concat (seriationVersion : map row (M.toList updated)))
-                 hClose handle
-                 renameFile tmp seriationCachePath
-        stamp <- seriationCacheStamp
-        writeIORef seriationCacheSeen (fmap (\now -> (now, True, updated)) stamp)
-        return paths
+storeSeriation = storeRow seriationCache Just
 
 sortWithTagPrepared :: SeriationIndex -> ListName -> ListSortedMagic -> Metadata -> T.Text
                     -> [(Path, MetadataItem)] -> IO [(T.Text, [(Path, MetadataItem)])]
@@ -1409,11 +1423,7 @@ nameClustersWith suggest initial groups
         proposed <- suggest blacklist [title | (_, (title,_,_,_,_,_,_)) <- group]
         case proposed of
           Nothing -> pure Nothing
-          Just (ClusterName text) -> withCacheLock $ do
-            current <- readListName
-            case cached current of
-              Just name -> pure (Just name)
-              Nothing -> writeListName (M.insert key text current) >> pure proposed
+          Just (ClusterName text) -> Just . ClusterName <$> storeRow listNameCache (\name -> name <$ clusterName name) key text
     case result of
       -- Failed guesses get separate anonymous headings. Equal real
       -- labels still merge, whether read from disk or newly generated.
@@ -1482,7 +1492,7 @@ sortPreparedWith enter index sortDB requested paths = case filter (`M.member` in
         Nothing -> do
           -- Force the expensive sort before taking the process-wide lock.
           ordered <- evaluate $ force $ seriateGreedy (embeddings2Index local) others seed
-          enter >> storeSeriationBy validate key ordered
+          enter >> storeRow seriationCache validate key ordered
       _ -> pure unique -- no comparable metric for a mixed-model request
  where
   unique = nubOrd ([requested | not (T.null requested)] ++ paths)
