@@ -30,6 +30,7 @@ import Numeric.Natural (Natural)
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 import Text.Pandoc (Block(..), Inline(..), Pandoc(..), nullMeta, runPure, writeHtml5String)
 
+import Boundary (errorT, tshow)
 import Utils (safeHtmlWriterOptions)
 
 -- | The fields which are plain data, & so need not be read back out of the blocks.
@@ -48,7 +49,7 @@ annotationJSON finish facts blocks = do
   let one name xs = case xs of
         []  -> Nothing
         [x] -> Just x
-        _   -> error ("AnnotationJSON.annotationJSON: more than 1 " ++ name ++ " in: " ++ show blocks)
+        _   -> errorT ("AnnotationJSON.annotationJSON: more than 1 " <> name <> " in: " <> tshow blocks)
       text key = maybe mempty (key .=) . (>>= nonEmpty)
       nonEmpty t = if T.null (T.strip t) then Nothing else Just t
       titleField = case one "title" [(t,h,c,d) | Title t h c d <- fields] of
@@ -57,7 +58,7 @@ annotationJSON finish facts blocks = do
       authorField = case one "author" [(a,c) | Author a c <- fields] of
         Nothing -> mempty
         Just (a,c) -> text "author" (Just a) <> text "authorClass" (Just c)
-      auxiliary name = one (T.unpack name) [t | Auxiliary name' t <- fields, name' == name]
+      auxiliary name = one name [t | Auxiliary name' t <- fields, name' == name]
       series :: Series
       series = titleField <> authorField
         <> text "date" (Just (factDate facts))
@@ -111,7 +112,7 @@ fileSizeHTML bytes
   | otherwise        = Just (go bytes ["b", "kb", "mb", "gb", "tb", "pb", "eb"])
   where
     go n (_:units@(_:_)) | n > 1000 = go ((n + 500) `div` 1000) units
-    go n units = T.pack (show n) <> " <span class=\"file-size-units\">" <> T.concat (take 1 units) <> "</span>"
+    go n units = tshow n <> " <span class=\"file-size-units\">" <> T.concat (take 1 units) <> "</span>"
 
 -- | These mark the title link among the blocks.
 annotatedClasses :: [T.Text]

@@ -59,7 +59,7 @@ resolveProbe tooltip (ProbedLink l' mi) = do
            title' <- checkTitleForCache l'' =<< reformatTitle l'' author date title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
            let guess@(path, (t,a,d,created,k,ts,abst)) = guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
            -- log the author as `GTX` will store it, with aliases resolved ('stevenkaas' → 'Steven Kaas'), so a raw handle here is a real gap:
-           print $ "New annotation : " ++ show (path, (t,authorsCanonicalize manualAuthorDB (cleanAuthors a),d,created,k,ts,abst))
+           putStrLn $ "New annotation : " ++ show (path, (t,authorsCanonicalize manualAuthorDB (cleanAuthors a),d,created,k,ts,abst))
            authorsUnknownPrint path author
            return $ Right guess
       ProbeFailed ServiceUnavailable -> return (Left Temporary)
