@@ -544,7 +544,12 @@ duplicateAbstracts mdl = do
                                 T.unlines (map ("  - " <>) offendingPaths)
                  errorT errorMsg
 
--- Title/author/date fit in a tooltip; tags and other displayed content need an annotation fragment.
+-- Title/author/date alone fit in a tooltip; tags and other displayed content need an annotation fragment.
+-- `hasFilesize` means that the size is known, not that it is large enough to display (>=10MB), and that is deliberate:
+-- many fragments are written only because of it, and most of those have a title/author/date or a few backlinks/similars,
+-- which readers see in the footer of content popups (`Extracts.injectPartialAnnotationMetadata`), in mobile popovers of
+-- files which cannot be embedded (mostly PDFs), and at `/ref/ID`. Requiring a displayable size would drop ~6,000
+-- fragments, of which only ~1,000 are bare URLs (checked 2026-12-28).
 annotationWorthWriting :: MetadataItem -> Bool -> Natural -> Natural -> Bool
 annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars =
   not (null (drop (naturalLimit C.partialAnnotationIgnoredTagCount) tags)) || hasAbstract abstract || hasFilesize ||
