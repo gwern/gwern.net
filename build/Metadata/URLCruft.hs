@@ -12,8 +12,8 @@ appearances: 'context=' selects the PDF on Digital Commons sites, & '*_access_to
 module Metadata.URLCruft (canonicalURL, deduplicateURL, stripTracking, videoFirst, stripTrackingTestCases, canonicalURLTestCases) where
 
 import URLParts (URLParts(..), splitURL)
-import Data.Char (isDigit, isHexDigit)
-import qualified Data.Text as T (Text, all, elem, breakOn, concat, drop, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
+import Data.Char (isAsciiLower, isDigit, isHexDigit)
+import qualified Data.Text as T (Text, all, elem, breakOn, concat, drop, dropWhile, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
 
 import Metadata.URLEscape (canonicalEscapes)
 import WikipediaURL (canonicalWikipediaURL)
@@ -54,8 +54,8 @@ trackingNames    = [ "pk_campaign", "pk_kwd", "pk_source", "pk_medium", "pk_cont
                    , "_ga", "_gl", "int_campaign", "WT.mc_id", "WT.ec_id", "CMP", "cmpid", "hpid", "postshare", "nlid", "spref", "mabReward"
                    , "fb_comment_id", "fb_action_ids", "redirectedFrom", "rfr_dat", "_returnURL", "cookieSet", "papetoc" ]
 
-isTracking :: T.Text -> T.Text -> T.Text -> Bool
-isTracking host name value =
+isTracking :: T.Text -> T.Text -> T.Text -> T.Text -> Bool
+isTracking host path name value =
   any (`T.isPrefixOf` name) trackingPrefixes || name `elem` trackingNames ||
   (name == "nk" && T.length (T.takeWhile isHexDigit value) == 32) || -- News Corp Australia
   (name == "sid" && T.length value == 32 && T.all isHexDigit value) || -- phpBB session (but Slashdot's 'sid=2950461' is a story)
@@ -69,6 +69,11 @@ isTracking host name value =
   (name == "src" && ((value == "typd" && on ["x.com", "twitter.com"]) || (value == "usn_tw" && on ["usnews.com"]))) ||
   (name == "si" && on ["youtube.com", "youtu.be", "spotify.com"]) ||
   (name `elem` ["smid", "smtyp", "_r", "campaign_id"] && on ["nytimes.com"]) || -- not 'unlocked_article_code': gift links need it
+  -- Substack: the referrer's ID ('r=17hw9h'), newsletter-email IDs, & a JWT which logs in as the email's recipient. Blogs on custom
+  -- domains cannot be known by their host, but posts are always at '/p/$SLUG'. ('r' is a real argument elsewhere: 'dmitry.gr/?r=…'.)
+  ((on ["substack.com"] || "/p/" `T.isPrefixOf` path) &&
+    ((name == "r" && T.length value <= 8 && T.all (\c -> isDigit c || isAsciiLower c) value) || (name == "token" && "eyJ" `T.isPrefixOf` value) ||
+     name `elem` ["publication_id", "post_id", "isFreemail", "showWelcomeOnShare", "hide_intro_popup"])) ||
   (on ["x.com", "twitter.com"] && ((name == "s" && T.all isDigit value) || (name == "t" && T.length value == 22)))
   where on = any (\domain -> host == domain || ("." <> domain) `T.isSuffixOf` host)
 
@@ -83,14 +88,14 @@ stripTracking url
   | T.null query || host `elem` archiveHosts || length kept == length parameters = url
   | otherwise = base <> joinQuery kept <> fragment
   where URLParts base query fragment = splitURL url
-        host              = case (T.stripPrefix "https://" base, T.stripPrefix "http://" base) of
-                              (Just rest, _) -> hostname rest
-                              (_, Just rest) -> hostname rest
-                              _              -> "web.archive.org" -- not an external URL: leave it alone
-        hostname          = T.takeWhile (not . (`T.elem` "/:"))
+        (host, path)      = case (T.stripPrefix "https://" base, T.stripPrefix "http://" base) of
+                              (Just rest, _) -> hostPath rest
+                              (_, Just rest) -> hostPath rest
+                              _              -> ("web.archive.org", "") -- not an external URL: leave it alone
+        hostPath rest     = (T.takeWhile (not . (`T.elem` "/:")) rest, T.dropWhile (/= '/') rest)
         parameters        = splitQuery (T.drop 1 query)
         kept              = filter (not . tracking . snd) parameters
-        tracking p        = let (name, value) = T.breakOn "=" p in not (T.null value) && isTracking host name (T.drop 1 value)
+        tracking p        = let (name, value) = T.breakOn "=" p in not (T.null value) && isTracking host path name (T.drop 1 value)
 
 -- | 'watch?t=60&v=ID' is the page 'watch?v=ID&t=60': as 2 keys, it would be 2 records with 1 link ID. Idempotent.
 videoFirst :: T.Text -> T.Text
@@ -131,6 +136,9 @@ stripTrackingTestCases =
   , ("https://www.nytimes.com/2012/a.html?_r=1&pagewanted=all", "https://www.nytimes.com/2012/a.html?pagewanted=all")
   , ("https://forum.com/viewtopic.php?t=5&sid=901932e26762e96a3047c2cb3e69ef7e", "https://forum.com/viewtopic.php?t=5")
   , ("https://a.blogspot.com/2010/01/b.html?m=1",        "https://a.blogspot.com/2010/01/b.html")
+  , ("https://a.substack.com/p/b?r=17hw9h",              "https://a.substack.com/p/b")
+  , ("https://www.a.com/p/b?publication_id=1&post_id=2&isFreemail=true&r=17hw9h&token=eyJ1c2VyX2lkIjo#c", "https://www.a.com/p/b#c") -- Substack on a custom domain
+  , ("https://substack.com/@a/note/c-1?r=17hw9h",        "https://substack.com/@a/note/c-1")
   ] ++ map (\u -> (u, u))
   [ "https://web.archive.org/web/2020/https://a.com/b?utm_source=x"
   , "https://a.com/search?q=utm_source&nk=5&si=3&s=20"
@@ -140,6 +148,8 @@ stripTrackingTestCases =
   , "https://science.slashdot.org/comments.pl?sid=2950461&cid=40516087"
   , "https://docs.google.com/forms/d/e/x/viewform?usp=pp_url&entry.1=a"
   , "https://apenwarr.ca/log/?m=1"
+  , "https://dmitry.gr/?r=05.Projects&proj=35.%20Linux4004"
+  , "https://c.tieba.baidu.com/p/6042175968?pid=124199740844"
   , "https://www.nytimes.com/a.html?unlocked_article_code=1.x"
   , "https://a.com/b?"
   , "https://a.com/b?c&&d"
