@@ -105,3 +105,19 @@ main = withSystemTempDirectory "snapshot" $ \home -> withCurrentDirectory home $
     upgraded <- upgradeNegative receipt ("",short,"2020","2021-01-01",[],[],"")
     unless upgraded (fail "failed to upgrade negative")
     TIO.readFile "metadata/auto.gtx" >>= checkRows ambiguous . parseGTX
+
+    -- A DOI evident from the URL is stored with every new entry, even that of a failed scrape, whose receipt must still match it.
+    write "half" ""
+    write "auto" ""
+    let paper = "https://dl.acm.org/doi/pdf/10.1145/1822258.1822279"
+        doi   = ("doi","10.1145/1822258.1822279")
+        dois  = map (\(_,(t,_,_,_,kvs,_,_)) -> (t,kvs)) . parseGTX
+        expectAuto label expected = TIO.readFile "metadata/auto.gtx" >>= \text -> unless (dois text == expected) (fail (label ++ ": " ++ show (dois text)))
+    failed <- appendNegative paper
+    expectAuto "DOI of a failed scrape" [("",[doi])]
+    retried <- upgradeNegative failed ("Measuring","Adler","2008","2026-12-28",[],[],"")
+    unless retried (fail "failed to upgrade a negative with a DOI")
+    expectAuto "DOI of an upgraded entry" [("Measuring",[doi])]
+    write "auto" ""
+    appendLinkMetadata paper ("Measuring","Adler","2008","2026-12-28",[("doi","10.1000/journal")],[],"")
+    expectAuto "a scraped DOI wins" [("Measuring",[("doi","10.1000/journal")])]

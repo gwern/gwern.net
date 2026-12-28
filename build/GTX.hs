@@ -138,6 +138,7 @@ import LinkMetadataTypes (MetadataFields(..), MetadataList, MetadataItem, Path, 
 import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
 import qualified Metadata.Misc as Misc
 import Metadata.Arxiv (checkArxivDOI)
+import Metadata.DOI (addURLDOI)
 import Metadata.URLKey (invalidGTXKey)
 import Metadata.Author (AuthorDB, authorDB, manualAuthorDB, needsBylines, authorsCanonicalize, cleanAuthors)
 import Metadata.Title (normalizeTitle)
@@ -486,7 +487,7 @@ doiOrIDorKV mi s = case Misc.parseMisc s of
   Right misc -> Misc.pairs misc
   Left problem -> errorT $ "GTX.doiOrIDorKV: " <> problem <> " : " <> tshow mi
 
--- Clean the auto.gtx cache by sorting/deduplicating & re-normalizing titles (so that new title rules reach old entries); not a merger for curated GTX records (see format documentation above).
+-- Clean the auto.gtx cache by sorting/deduplicating & re-normalizing titles & filling in DOIs (so that new title & DOI rules reach old entries); not a merger for curated GTX records (see format documentation above).
 rewriteLinkMetadata :: MetadataList -> MetadataList -> FilePath -> IO ()
 rewriteLinkMetadata half full gtx =
   runGTXTransaction (takeDirectory gtx) $ rewriteLinkMetadataIn half full gtx
@@ -502,14 +503,16 @@ rewriteLinkMetadataIn half full gtx
        let betterURLs = S.fromList (halfURLs ++ fullURLs)
        let old' = filter (\(p,_) -> p `S.notMember` betterURLs) old
        let new = metadataMap old' -- NOTE: constructing a Map data structure automatically sorts/dedupes
-       let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a,(normalizeTitle b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
+       let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a, addURLDOI a (normalizeTitle b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
                      metadataRows new
        writeGTXIn gtx newGTX
 
 -- append (rather than rewrite entirely) a new automatic annotation if its Path is not already in the auto-annotation database:
+-- (Every new entry passes through here, even the blank one of a failed scrape, so this is where a DOI is read off the URL. Curated entries are never changed.)
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
-appendLinkMetadata k i = do
+appendLinkMetadata k item = do
   let l = canonicalURL k
+      i = addURLDOI l item
   validateGTXPaths "metadata/auto.gtx" [(l, i)]
   printGreen (l <> " : " <> tshowPretty i)
   overnight <- C.lateNight
@@ -542,7 +545,7 @@ appendNegative key = do
 upgradeNegative :: RecordedNegative -> MetadataItem -> IO Bool
 upgradeNegative (RecordedNegative key today) item = runGTXTransaction "metadata" $ inDirectory path $ do
   content <- TIO.readFile path
-  old <- either error pure $ encodeRecord path today (key, ("","","",today,[],[],""))
+  old <- either error pure $ encodeRecord path today (key, addURLDOI key ("","","",today,[],[],"")) -- as `appendLinkMetadata` stored it
   let ending = if "---\r\n" `T.isPrefixOf` content then CRLF else LF
       nl = TE.decodeUtf8 (newline ending)
       start = "---" <> nl <> key <> nl
@@ -552,8 +555,9 @@ upgradeNegative (RecordedNegative key today) item = runGTXTransaction "metadata"
     Just after | T.null before || "\n" `T.isSuffixOf` before,
                  T.null after || ("---" <> nl) `T.isPrefixOf` after,
                  not (start `T.isInfixOf` after) -> do
-      db <- aliasesIn "metadata" Nothing (bylines [(key,item)])
-      record <- either error pure $ encodeRecord path today (canonicalAuthors db (key,item))
+      let item' = addURLDOI key item
+      db <- aliasesIn "metadata" Nothing (bylines [(key,item')])
+      record <- either error pure $ encodeRecord path today (canonicalAuthors db (key,item'))
       GL.lock $ writeUpdatedFile "gtx" path (before <> renderRecords ending [record] <> after)
       pure True
     _ -> pure False

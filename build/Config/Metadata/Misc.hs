@@ -56,7 +56,8 @@ badDOISubstrings = ["–", "—", " ", ",", "{", "}", "!", "@", "#", "$", "\"", 
 -- DOI prefixes which are never registered DOIs, but which turn up in scraped metadata & citation-manager exports:
 -- '10.5555/': the ACM Digital Library's placeholder prefix for items without a real DOI (doi.org returns 404 for all of them);
 -- '10.0000/': a nonexistent registrant, used by ProQuest for pseudo-DOIs like '10.0000/proquest/…'.
+-- '10.1126/blog-post.': the URLs of _Science_'s blogs (eg. Derek Lowe's 'In the Pipeline') look like DOIs, but were never registered.
 -- The remainder are whole DOIs: the placeholders in the ACM LaTeX templates, which authors leave in their preprints
 -- (eg. '10.1145/0000000.0000000' in a TOIT preprint, whose real DOI is '10.1145/3155808').
 badDOIPrefixes :: [T.Text]
-badDOIPrefixes = ["10.5555/", "10.0000/", "10.1145/0000000.0000000", "10.1145/nnnnnnn.nnnnnnn", "10.475/123_4"]
+badDOIPrefixes = ["10.5555/", "10.0000/", "10.1126/blog-post.", "10.1145/0000000.0000000", "10.1145/nnnnnnn.nnnnnnn", "10.475/123_4"]

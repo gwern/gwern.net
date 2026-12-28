@@ -61,6 +61,7 @@ import Tags (listTagsAll, tagsToLinksSpan)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, preferredSource, balanced)
 import Metadata.Date (dateTruncateBad, isDate)
+import Metadata.DOI (addURLDOI)
 import qualified Data.Text.IO as TIO (putStrLn, readFile)
 import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 import URLParts (URLParts(..), dropFragment, dropSuffix, hasFragment, splitURL)
@@ -631,7 +632,7 @@ planAnnotation sizes pass u i = do
                   ("#section" `T.isInfixOf` u || "-section" `T.isSuffixOf` u)) ||
                  anyInfixT u ["/index#see-also", "/index#links", "/index#miscellaneous"]
       emptyItem = case i of
-        ("","","",_,[],[],"") -> not (M.member key sizes)
+        ("","","",_,kvs,[],"") -> all ((=="doi") . fst) kvs && not (M.member key sizes) -- a DOI read off the URL is not worth a popup by itself
         _ -> False
       -- A truncated basename could also belong to a former owner.
       stale | pass == MissingOnly = KeepAnnotation
@@ -757,10 +758,11 @@ publish key probe tooltip state = do
     (_, Left Permanent) -> do
       receipt <- appendNegative key
       pure (Negative receipt, NegativeRecorded key)
-    (Negative receipt, Right (_,item)) -> do
+    (Negative receipt, Right (_,scraped)) -> do
+      let item = addURLDOI key scraped -- the item as it is stored
       replaced <- upgradeNegative receipt item
       if replaced then success item else pure (state, RetryLater)
-    (_, Right (_,item)) -> appendLinkMetadata key item >> success item
+    (_, Right (_,scraped)) -> let item = addURLDOI key scraped in appendLinkMetadata key item >> success item
   where success item = pure (Published item, Available key item)
 
 probedThisRun :: OncePerRun Path ProbedLink

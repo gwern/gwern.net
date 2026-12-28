@@ -167,8 +167,8 @@ def save_html(url, stem, patient, work):
     container = f"linkArchive-{uuid.uuid4().hex}"
     try:
         with open(target, "wb") as snapshot:
-            run(["timeout", "--kill-after=30s", "200s", "nice", "--adjustment=19",
-                 "docker", "run", "--rm", "--name", container, "--cpus", "0.5", "--network=host", "--stop-timeout=15",
+            run(["timeout", "--kill-after=30s", "400s", "nice", "--adjustment=19",
+                 "docker", "run", "--rm", "--name", container, "--cpus", "2", "--network=host", "--stop-timeout=15",
                  "--volume", f"{BUILD}/linkArchive-killsticky.js:/linkArchive-killsticky.js:ro",
                  "singlefile", url, "--compress-CSS",
                  "--block-scripts", "true" if substack else "false", "--block-videos", "false", "--block-audios", "false",
@@ -303,11 +303,6 @@ def preview(path, anchor, url):
     # text-encoding overhead, bloating it further). This is good for archiving and ensuring all the assets are there, and
     # so it's good to use the monolith as an intermediate, but then maybe parsing it back out to a normal HTML is the
     # version readers ought to actually see…
-    #
-    # TODO (2026-12-27): until Obormot fixes `deconstruct_singlefile.php`, splitting can silently delete page content: the
-    # greedy regexp which strips the CSP `<meta>` (since `37c287b85`, 2026-01-25) deletes everything up to the last '>' on
-    # that line. `--save-original=0` here means no '.bak' to recover from, so such a page must be re-archived. After the
-    # fix: make `--save-original=0` the script's default too, & delete this note.
     try:
         if os.path.getsize(path) >= 5000000:
             run(["php", str(BUILD / "deconstruct_singlefile.php"), "--save-original=0", f"./{path}"], stdout=sys.stderr)

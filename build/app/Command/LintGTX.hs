@@ -6,7 +6,7 @@ external script (eg. an explicit `id` key containing a '/', which `isValidID` re
 died. This only parses the 4 databases with the real `GTX` reader, forcing every record (which runs the format checks:
 record structure, checked misc entries including IDs and DOIs), plus a few cheap per-record checks (a `created` which is not a date,
 the sign of a record whose lines were shifted by a line break inside a field), so it
-takes seconds. Errors exit non-zero; suspicious-but-legal fields (authors which look mangled, or are a date or PDF software) are printed as warnings.
+takes seconds. Errors exit non-zero; suspicious-but-legal fields (authors which look mangled, or are a date or PDF software; a missing DOI) are printed as warnings.
 
 Usage (from the wiki root): `lintGTX` -}
 module Command.LintGTX where
@@ -22,6 +22,7 @@ import LinkMetadata (authorLooksDated, authorLooksMangled, authorLooksScraped, a
 import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
+import Metadata.DOI (doiFromURL)
 import Utils (printGreen, printRed)
 import Boundary (fileT)
 
@@ -41,6 +42,7 @@ main = do
             dated   = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksDated a ]
             scraped = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksScraped (name == "metadata/auto.gtx") u a ]
             single  = [ (u, T.intercalate ", " as) | (u, (_,a,_,_,_,_,_)) <- ml, let as = authorsSingleWord u a, not (null as) ]
+            noDOI   = [ (u, doi) | (u, (_,_,_,_,kvs,_,_)) <- ml, Nothing <- [lookup "doi" kvs], Just doi <- [doiFromURL u] ] -- new entries get it automatically, so this was added by hand
             -- `created` is machine-filled ISO; anything else means the record's lines have shifted (eg. a line break in a title
             -- written by some external tool), so every field after it is wrong too:
             shifted = [ (u, "title: " <> t <> " / author: " <> a <> " / date: " <> d <> " / created: " <> dc)
@@ -53,6 +55,7 @@ main = do
         unless (null dated) $ printRed (name <> ": warning: dates in the author field: ") >> printGreen (showPairs dated)
         unless (null scraped) $ printRed (name <> ": warning: PDF author is the software or account which made the file: ") >> printGreen (showPairs scraped)
         unless (null single) $ printRed (name <> ": warning: single-word author (truncated byline or PDF account name? else link or blacklist it): ") >> printGreen (showPairs single)
+        unless (null noDOI) $ printRed (name <> ": warning: missing DOI, which is evident from the URL: ") >> printGreen (showPairs noDOI)
         return (null shifted)
   unless (and results) exitFailure
   where showPairs :: [(T.Text, T.Text)] -> T.Text
