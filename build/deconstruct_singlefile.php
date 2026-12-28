@@ -389,7 +389,7 @@ if (preg_last_error() != PREG_NO_ERROR)
     die;
 
 ## Remove content security policy.
-$output_file = preg_replace('/<meta http-equiv=content-security-policy content=".+?".*>/', '', $output_file);
+$output_file = preg_replace('/<meta http-equiv=content-security-policy content=".+?".*?>/', '', $output_file);
 if (preg_last_error() != PREG_NO_ERROR)
     die;
 
