@@ -6,7 +6,7 @@ import Cycle (cycleExists, findCycles, testCycleDetection, testInfixRewriteLoops
 import Control.Monad (forM_, replicateM, unless)
 import Data.List (isInfixOf, permutations)
 import Data.Maybe (isJust)
-import qualified Data.Text as T (all, takeEnd, any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
+import qualified Data.Text as T (all, strip, takeEnd, any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
 import Text.HTML.TagSoup (Tag(..), parseTags)
 import Metadata.Date (isDate, isValidDate, isYear, readYear)
 import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, testInflation)
@@ -191,6 +191,7 @@ main = do
     (cleanAbstractsHTML "<ul><li>first</li><li>second</li></ul>")
   equal "inline-rich item is not greedily wrapped" "<ul><li>first <em>rich</em> text</li><li><p>second</p></li></ul>"
     (cleanAbstractsHTML "<ul><li>first <em>rich</em> text</li><li>second</li></ul>")
+  equal "Keywords are deleted" "<p>Abstract.</p>" (T.strip (cleanAbstractsHTML "<p>Abstract.</p>\n<p>[<strong>Keywords</strong>: alpha, beta]</p>"))
   equal "Keywords rewrite cannot nest comments" "<p>[<strong>Keywords</strong>: alpha <!-- note --> beta]</p>"
     (cleanAbstractsHTML "<p>[<strong>Keywords</strong>: alpha <!-- note --> beta]</p>")
   let nativeAttributeCases =

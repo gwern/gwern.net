@@ -1,18 +1,18 @@
-{-# LANGUAGE DeriveGeneric, OverloadedStrings #-}
+{-# LANGUAGE OverloadedStrings #-}
 module Annotation.PDF where
 
 import Data.Maybe (fromMaybe)
 import Data.Char (isDigit)
-import Data.Aeson (eitherDecode, FromJSON)
+import Data.Aeson (eitherDecode, withObject, FromJSON(parseJSON), Object, (.:), (.:?), (.!=))
+import Data.Aeson.Types (Parser)
 import Annotation.Probe (ProbeResult(..), runProbe, asScraper, combine)
-import GHC.Generics (Generic)
 import qualified Data.ByteString.Lazy as BL (empty, ByteString)
-import qualified Data.Text as T (elem, pack, length, null, Text, replace, isInfixOf, toLower, words, map, any, all)
+import qualified Data.Text as T (elem, pack, length, null, Text, replace, isInfixOf, toLower, unwords, words, map, any, all, intercalate, splitOn, strip)
 
 import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure)
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
 import Metadata.Title (normalizeTitle)
-import Metadata.Author (cleanAuthors)
+import Metadata.Author (cleanAuthors, isAuthor)
 import Paragraph (processParagraphizer)
 import Utils (runShell, errorT, outputText, printGreen, printRed, trim)
 import qualified Config.Misc as C (cd)
@@ -52,19 +52,26 @@ pdfProbe md p = do
               let ecreator = filterMeta $ outputText mbCreator
               let eauthor' = filterMeta $ outputText mbAuthor
               let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator || isPDFSoftware ecreator then eauthor' else ecreator
-              let author' = if isPDFSoftwareAuthor author then "" else author -- (the 'Author' field can be software too: "Xerox WorkCentre 5645")
+              let author' = if isPDFSoftwareAuthor author || isPDFAccount author then "" else author -- (the 'Author' field can be software too: "Xerox WorkCentre 5645")
               let ts = [] -- TODO (<=2023-02-12): replace with ML call to infer tags
               printGreen $ "PDF: " <> p <> " DOI: " <> edoi'
-              at <- fmap (fromMaybe "") $ doi2Abstract md edoi'
+              (people, abstrct) <- doi2Crossref md edoi'
+              let at = fromMaybe "" abstrct
+              let author'' = crossrefByline author' people
               let date = outputText mbDate
               return $ combine results $
-                if T.null (title <> author' <> date <> edoi') then Nothing
-                else Just (p, (title, author', trim $ T.replace ":" "-" date, "", edoi'', ts, at))
+                if T.null (title <> author'' <> date <> edoi') then Nothing
+                else Just (p, (title, author'', trim $ T.replace ":" "-" date, "", edoi'', ts, at))
 
 -- | Is a PDF 'Creator' field the software which made the file ("PubLink Inc. Version 15.50", "Microsoft® Word 2016",
 -- "LaTeX with hyperref"), rather than reversed author metadata? Then it must never displace a shorter real 'Author'.
 isPDFSoftware :: T.Text -> Bool
 isPDFSoftware c = isPDFSoftwareAuthor c || any (`elem` ["inc", "inc."]) (T.words $ T.toLower c)
+
+-- | Is the author of a PDF only 1 word ("TMeyer", "Mike", "polar")? Then it is the account which made the file, or at best a truncated
+-- byline, unless it is a name we already know ("FDA"). (So `filterMeta` need not blacklist every such account name one by one.)
+isPDFAccount :: T.Text -> Bool
+isPDFAccount a = length (T.words a) == 1 && not (isAuthor a)
 
 -- | The same for an 'Author' field, where "Inc" is no sign of software: a company may well be the author ("American Governance Foundation Inc").
 isPDFSoftwareAuthor :: T.Text -> Bool
@@ -80,24 +87,39 @@ pdfSoftwareWords = ["word", "pdf", "tex", "scan", "scanner", "xerox", "canon", "
 
 ---
 
--- nested JSON object: eg. 'jq .message.abstract'
-newtype Crossref = Crossref { message :: Message } deriving (Show,Generic)
-instance FromJSON Crossref
-newtype Message = Message { abstract :: Maybe T.Text } deriving (Show,Generic)
-instance FromJSON Message
+-- The authors (people only, not institutions) & abstract of a Crossref record: 'jq .message.abstract'
+data Crossref = Crossref [T.Text] (Maybe T.Text) deriving (Show, Eq)
+instance FromJSON Crossref where
+  parseJSON = withObject "response" $ \o -> do
+    m <- o .: "message"
+    Crossref <$> (concat <$> (m .:? "author" .!= [] >>= mapM person)) <*> m .:? "abstract"
+    where person :: Object -> Parser [T.Text]
+          person a = do given <- a .:? "given" .!= ""
+                        family <- a .:? "family" .!= ""
+                        suffix <- a .:? "suffix" .!= ""
+                        return [ T.unwords $ T.words $ T.unwords [given, family, suffix] | not (T.null (T.strip given) || T.null (T.strip family)) ]
+
+-- | Many PDFs name only their first author (or none), which looks like a valid byline, so nothing downstream would catch it: take
+-- Crossref's authors if there are more of them & they include the PDF's first author. (>50 is usually the members of a consortium.)
+-- Existing annotations are checked by `crossref-checker.py bylines`.
+crossrefByline :: T.Text -> [T.Text] -> T.Text
+crossrefByline byline people
+  | length people > length ours && length people <= 50 && (T.null byline || firstListed) = cleanAuthors $ T.intercalate ", " people
+  | otherwise = byline
+  where ours = filter (not . T.null) $ T.splitOn ", " byline
+        firstListed = case map (reverse . T.words . T.toLower) ours of
+          ((surname:_):_) -> any ((surname `elem`) . T.words . T.toLower) people
+          _               -> False
+
 -- The raw JSON for a DOI, or else an error message (eg. "Resource not found."). Also used by `Annotation.Biorxiv`.
 crossrefDownload :: T.Text -> IO BL.ByteString
 crossrefDownload doi = do (_,_,bs) <- runShell "curl" ["--location", "--silent", "https://api.crossref.org/works/" <> doi, "--user-agent", "gwern+crossrefscraping@gwern.net"]
                           return bs
-doi2Abstract :: Metadata -> T.Text -> IO (Maybe T.Text)
-doi2Abstract md doi = if T.length doi < 7 then return Nothing
+doi2Crossref :: Metadata -> T.Text -> IO ([T.Text], Maybe T.Text)
+doi2Crossref md doi = if T.length doi < 7 then return ([], Nothing)
                    else do bs <- crossrefDownload doi
-                           if bs=="Resource not found." then return Nothing
-                           else let j = eitherDecode bs :: Either String Crossref
-                                in case j of -- start unwrapping...
-                                    Left e -> printRed ("Error: Crossref request failed: " <> doi <> " " <> T.pack e) >> return Nothing -- OK: Aeson's error message
-                                    Right j' -> let j'' = abstract $ message j' in
-                                      case j'' of
-                                       Nothing -> return Nothing
-                                       Just a -> do trimmedAbstract <- fmap cleanAbstractsHTML $ processParagraphizer md doi $ cleanAbstractsHTML a
-                                                    return $ Just trimmedAbstract
+                           if bs=="Resource not found." then return ([], Nothing)
+                           else case eitherDecode bs of
+                                    Left e -> printRed ("Error: Crossref request failed: " <> doi <> " " <> T.pack e) >> return ([], Nothing) -- OK: Aeson's error message
+                                    Right (Crossref people abstrct) -> do trimmedAbstract <- mapM (fmap cleanAbstractsHTML . processParagraphizer md doi . cleanAbstractsHTML) abstrct
+                                                                          return (people, trimmedAbstract)

@@ -28,10 +28,11 @@ import RepoFile (repoFilePath, sitePathToFile)
 import Config.FileExtension (fileExtensions)
 import Control.Exception (ErrorCall, evaluate, try)
 import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, fragmentFor, getBackLinkCheck, countSimilarLinks, getBackLinkCount, getSimilarLinkCount)
-import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, localSizeFile, titleHasTeX)
+import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, authorsSingleWord, localSizeFile, titleHasTeX)
 import Percentile (mkPercentile, percentileValue)
-import Utils (calculateSizeToPercentileMap, calculatePercentilesFromWholeNumbers, isHostOrArchive, isLocal)
-import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, isPagePath, metadataMap)
+import Utils (calculateSizeToPercentileMap, visibleText, calculatePercentilesFromWholeNumbers, isHostOrArchive, isLocal)
+import Metadata.Author (authorProfile)
+import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, isPagePath, metadataMap, visibleAbstract)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)
@@ -221,6 +222,11 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
         TIO.writeFile file contents
       publish = annotationWorthWriting item False
       beyondInt = fromIntegral (maxBound :: Int) + 1 :: Natural
+  forM_ [("",""),("<!-- a -->",""),("<p>a</p>\n<!-- b -->\n","<p>a</p>"),("<!-- a --><p>b</p><!-- c -->","<p>b</p>"),("a <!-- b","a"),("<!-->a-->","")] $ \(before,after) ->
+    equal ("visible part of " <> show before) after (visibleAbstract before)
+  let commented a = annotationWorthWriting ("Title","Author","2020","",[],[],a) False 0 0
+  equal "a comment is not an abstract" [False,True] (map commented ["<!-- TODO -->","<p>Text.</p><!-- TODO -->"])
+  equal "visible length ignores markup, but not captions" "Text & caption." (visibleText "<p>Text &amp; <figure><img src=\"/a.png\" alt=\"A long description.\"><figcaption>caption.</figcaption></figure></p><!-- b -->")
   equal "missing backlink file" 0 =<< getBackLinkCount target
   equal "missing recommendation file" 0 =<< getSimilarLinkCount target
   writeFragment getBackLink "<a class='backlink-not'>[backlink context]</a><a class='backlink-not'>other</a>"
@@ -302,6 +308,28 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   mapM_ (\aut -> equal ("software as PDF author: " <> show aut) True (authorLooksScraped False "/doc/a.pdf#page=2" aut)) software
   equal "software name, but not a PDF" False (authorLooksScraped True "https://blogs.microsoft.com/blog/" "Microsoft")
   equal "a company may write a PDF" False (authorLooksScraped True "/doc/a.pdf" "American Governance Foundation Inc")
+  equal "single-word authors" ["Zzkonopka", "zzmeyer"] (authorsSingleWord "/doc/a.pdf" "Zzkonopka, Jane Doe, zzmeyer")
+  equal "blacklisted or linked single-word authors" [] (authorsSingleWord "/doc/a.pdf" "Anonymous, Gwern, FDA")
+  equal "handles have profiles" [] (concatMap (`authorsSingleWord` "zzmeyer") ["https://www.reddit.com/r/a/", "https://news.ycombinator.com/item?id=1"])
+  mapM_ (\(url, sole, aut, profile) -> equal ("author profile: " <> show (url, aut)) profile (authorProfile url sole aut))
+    [ ("https://www.reddit.com/r/a/comments/1/b/", True, "Zz_a-1", Just "https://www.reddit.com/user/Zz_a-1")
+    , ("https://news.ycombinator.com/item?id=1", False, "zza", Just "https://news.ycombinator.com/user?id=zza")
+    , ("https://web.archive.org/web/20260610155422/https://zza.ai/blog/1", True, "Zza", Just "https://web.archive.org/web/20260610155422/https://zza.ai/")
+    , ("https://web.archive.org/web/20260610155422/https://github.com/zza/b", True, "Z", Just "https://github.com/zza")
+    , ("https://web.archive.org/", True, "Zza", Nothing)
+    , ("https://www.lesswrong.com/posts/x/y", True, "Zz_A", Just "https://www.lesswrong.com/users/zz_a")
+    , ("https://www.lesswrong.com/posts/x/y", False, "p.b.", Just "https://www.lesswrong.com/users/p-b-1")
+    , ("https://news.ycombinator.com/item?id=1", True, "josh", Just "https://news.ycombinator.com/user?id=josh") -- another 'josh'
+    , ("https://x.com/zz_official/status/1", True, "Zz", Just "https://x.com/zz_official")
+    , ("https://github.com/zza/repo", True, "艾", Just "https://github.com/zza")
+    , ("https://github.com/zza/repo/issues/1", True, "zzb", Just "https://github.com/zzb") -- not the repository's owner
+    , ("https://github.com/zza/repo", False, "zzb", Just "https://github.com/zzb")
+    , ("https://zza.tumblr.com/post/1", True, "Zz", Just "https://zza.tumblr.com/")
+    , ("https://www.reddit.com/r/a/", True, "Anonymous", Nothing)
+    , ("https://www.reddit.com/r/a/", True, "Jane Doe", Nothing)
+    , ("https://example.com/zza", True, "zza", Nothing), ("https://example.com/a", True, "Com", Nothing)
+    , ("https://blog.zzexample.com/a", True, "ZZExample", Just "https://blog.zzexample.com/"), ("https://zz.example/a", False, "zz.example", Just "https://zz.example/")
+    , ("/doc/a.pdf", True, "zza", Nothing), ("", True, "zza", Nothing) ]
   equal "ordinary PDF authors" False (authorLooksScraped True "/doc/a.pdf" "Jane Doe, John Smith")
   equal "blacklisted account name left in the cache" True (authorLooksScraped True "/doc/a.pdf" "pilc2501")
   equal "the blacklist is not applied to curated entries" False (authorLooksScraped False "/doc/a.pdf" "Lukas Wallrich, Sayeh Yousefi")

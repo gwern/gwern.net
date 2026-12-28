@@ -15,14 +15,16 @@ class NestedClassCheckerTest(unittest.TestCase):
     def test_nested(self):
         for html in ['<div class="editorial">\n<div class="editorial"><p>[x]</p></div></div>', '<div class="editorial"><p>a <span class="editorial">[b]</span></p></div>',
                      '<div class="interview"><ul><li><div class="collapse interview">x</div></li></ul></div>', '<span class="date-range" title="2012–2013"><span class="date-range">2012–2013</span></span>',
-                     '<div class="editorial"><img src="/a.jpg"><br><p>unclosed<div class=\'float-left editorial\'>x</div></div>']:
+                     '<div class="editorial"><img src="/a.jpg"><br><p>unclosed<div class=\'float-left editorial\'>x</div></div>',
+                     '<section class="editorial"><h1>X</h1><section><h2 class="editorial">Y</h2></section></section>']:
             with self.subTest(html): self.assertEqual(len(checker.nested(html)), 1)
 
     def test_valid(self):
         for html in ['<div class="editorial">a</div><div class="editorial">b</div>', '<div class="collapse"><div class="collapse">x</div></div>',
                      '<div class="editorial"><div class="interview">x</div></div>', '<figure class="width-full"><video class="width-full"></video></figure>',
                      '<div class="editorial"><a title="<span class=editorial>[x]</span>" href="/x">y</a></div>', '<!-- <div class="editorial"> --><div class="editorial">x</div>',
-                     '<span class="backlinks"><a class="backlinks" href="/x">b</a></span>']:
+                     '<span class="backlinks"><a class="backlinks" href="/x">b</a></span>',
+                     '<section class="level1 mobile-not"><h1 class="mobile-not"><a href="#x">X</a></h1></section>']:
             with self.subTest(html): self.assertEqual(checker.nested(html), [])
 
     def test_gtx_line_numbers(self):

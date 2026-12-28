@@ -989,7 +989,7 @@ cleanClasses () {
                   `### papers:` \
                   -e "A Fine is a Price" -e 'Artificial Intelligence, Scientific Discovery, and Product Innovation' | \
              ## whitelist of papers to not warn about, because not dangerous or have appropriate warnings/caveats:
-             gfv -e '/doc/economics/experience-curve/2020-kc.pdf' -e '/doc/food/2002-wansink.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2244801/' -e 'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0069258' -e '/doc/statistics/bias/2012-levelt.pdf' -e 'https://en.wikipedia.org/wiki/' -e 'https://guzey.com/books/why-we-sleep/' -e 'https://statmodeling.stat.columbia.edu/2019/11/' -e '/doc/psychiatry/schizophrenia/rosenhan/2020-01-25-andrewscull-howafraudulentexperimentsetpsychiatrybackdecades.html' -e 'https://osf.io/preprints/psyarxiv/m6s28/' -e '/doc/statistics/bias/1968-rosenthal-pygmalionintheclassroom.pdf' -e '/doc/iq/animal/1963-rosenthal.pdf' -e 'https://wiki.ubc.ca/images/3/3c/Rosnow_%26_Rosenthal._1998._Statistical_Procedures_(aspirin_example).pdf' -e '/doc/statistics/bias/1976-rosenthal-experimenterexpectancyeffects.pdf' -e '/doc/statistics/bias/2023-amabile.pdf' -e 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7615113/' -e 'https://www.nytimes.com/2013/04/28/magazine/diederik-stapels-audacious-academic-fraud.html' -e '/doc/psychology/novelty/2017-huang.pdf' -e '/doc/psychology/cognitive-bias/2020-ruggeri.pdf' -e 'https://www.buzzfeednews.com/article/stephaniemlee/brian-wansink-cornell-p-hacking' -e 'https://economics.mit.edu/news/assuring-accurate-research-record' -e '/doc/economics/2024-giorcelli.pdf';
+             gfv -e '/doc/economics/experience-curve/2020-kc.pdf' -e '/doc/food/2002-wansink.pdf' -e 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2244801/' -e 'https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0069258' -e '/doc/statistics/bias/2012-levelt.pdf' -e 'https://en.wikipedia.org/wiki/' -e 'https://guzey.com/books/why-we-sleep/' -e 'https://statmodeling.stat.columbia.edu/2019/11/' -e '/doc/psychiatry/schizophrenia/rosenhan/2020-01-25-andrewscull-howafraudulentexperimentsetpsychiatrybackdecades.html' -e 'https://osf.io/preprints/psyarxiv/m6s28/' -e '/doc/statistics/bias/1968-rosenthal-pygmalionintheclassroom.pdf' -e '/doc/iq/animal/1963-rosenthal.pdf' -e 'https://wiki.ubc.ca/images/3/3c/Rosnow_%26_Rosenthal._1998._Statistical_Procedures_(aspirin_example).pdf' -e '/doc/statistics/bias/1976-rosenthal-experimenterexpectancyeffects.pdf' -e '/doc/statistics/bias/2023-amabile.pdf' -e 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7615113/' -e 'https://www.nytimes.com/2013/04/28/magazine/diederik-stapels-audacious-academic-fraud.html' -e '/doc/psychology/novelty/2017-huang.pdf' -e '/doc/psychology/cognitive-bias/2020-ruggeri.pdf' -e 'https://www.buzzfeednews.com/article/stephaniemlee/brian-wansink-cornell-p-hacking' -e 'https://economics.mit.edu/news/assuring-accurate-research-record' -e '/doc/economics/2024-giorcelli.pdf';
        }
     wrap λ "Dishonest or serial fabricators detected as authors? (If a fraudulent publication should be annotated anyway, add a warning to the annotation & whitelist it.)" &
 
@@ -1293,8 +1293,8 @@ cleanClasses () {
     λ(){ ge -e 'class="?editorial"?>[^[<[:space:]]' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Literature review by ChatGPT'; }
     wrap λ "Annotations: span/div.editorial content must begin with a square bracket." &
 
-    λ(){ gf -e '<strong>Keywords</strong>' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '<!--'; }
-    wrap λ "Annotations: [Keywords: …] lines should be commented out (<!-- <p>[<strong>Keywords</strong>: …]</p> -->)." &
+    λ(){ gf -e '<strong>Keywords</strong>' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
+    wrap λ "Annotations: [Keywords: …] lines should be deleted (even if commented out)." &
 
     λ(){ python3 ./static/build/gtx-tag-checker.py ./metadata/*.gtx; }
     wrap λ "Malformed HTML in GTX metadata databases: unknown, unclosed, or misnested elements." &
@@ -1344,6 +1344,10 @@ cleanClasses () {
          # NOTE: we do not need to ban bad domains which are handled by link rewrites like www.reddit.com or medium.com.
        ge 'https://arxiv.org/abs/[0-9]{4}\.[0-9]+v[0-9]' -- ./metadata/backlinks.hs | sort --unique; }
     wrap λ "Bad or banned blacklisted domains found? They should be removed or rehosted." &
+
+    # Our own search-and-replaces have corrupted URLs: 'x' → '×' (as in '5x5'), & a dropped slash after '/posts'. (Wikipedia has real '×' titles.)
+    λ(){ ge -o -e 'https?://[^ "<>)]*×[^ "<>)]*' -e 'https://www\.lesswrong\.com/posts[^/ "<>)][^ "<>)]*' -- ./metadata/full.gtx ./metadata/half.gtx ./metadata/me.gtx | gfv -e 'wikipedia.org/'; }
+    wrap λ "Corrupted URLs: a '×' or a missing slash from a search-and-replace?" &
 
     λ(){ gf -e '""' -- ./metadata/*.gtx | gfv -e ' alt=""' -e 'controls=""' -e 'loop=""' -e '[("doi","")]'; }
     wrap λ "Doubled double-quotes in GTX, usually an error." &
@@ -1587,7 +1591,12 @@ cleanClasses () {
     SPEED=(--size-only)
     if [ "$SLOW" ] && everyNDays 14; then SPEED=(--delete --checksum); fi
     ## note we use `--copy-links` here, which pulls in all the symlinked static documents:
-    sync_logged rsync-other el rsync --perms --exclude=".*" --chmod='a+rX' --recursive "${SPEED[@]}" --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
+    ## `/doc/www/misc/` is skipped: `upload` has already sent each file, or is still sending it, and a 2nd copy of a huge one blocks the sync for hours. (`report_misc_drift` below warns of any which are missing.)
+    sync_logged rsync-other el rsync --perms --exclude=".*" --exclude='/doc/www/misc/' --chmod='a+rX' --recursive "${SPEED[@]}" --copy-links --verbose --itemize-changes --stats ./_site/ "$REMOTE"
+    ## `--exclude` also protects from `--delete`, so expire old temporary uploads separately; `--existing --ignore-existing` transfers nothing:
+    if [ "${SPEED[0]}" == "--delete" ]; then
+        sync_logged misc-expire rsync --recursive --delete --existing --ignore-existing --exclude=".*" ./doc/www/misc/ "${REMOTE}doc/www/misc/"
+    fi
     wait "$STATIC_RSYNC_PID"
     sync_stage cache_expiry uploaded
     wait
@@ -1607,13 +1616,15 @@ cleanClasses () {
     sync_stage live_access
     sync_logged check-live python3 ./static/build/site_access.py check-live || exit 1
 
-    # Direct uploads can outlive local cleanup. Report drift without logging
-    # filenames or performing any additional deletion on the server.
+    # Direct uploads can outlive local cleanup, or have failed (or still be running). Report drift
+    # without logging filenames, uploading, or performing any additional deletion on the server.
     report_misc_drift() (
         set -o pipefail
         rsync --dry-run --recursive --delete --exclude='.*' --out-format='%i' \
             ./doc/www/misc/ "${REMOTE}doc/www/misc/" |
-            awk '/^[*]deleting/ {n++} END {if (n) print "Warning: server-only entries in /doc/www/misc/ = " n}'
+            awk '/^[*]deleting/ {n++} /^[<>]f([+]|.s)/ {m++}
+                 END {if (n) print "Warning: server-only entries in /doc/www/misc/ = " n
+                      if (m) print "Warning: files missing or incomplete on the server in /doc/www/misc/ (rerun their `rsync`, unless still uploading) = " m}'
     )
     if [ -d ./doc/www/misc/ ]; then
         sync_stage misc_drift
@@ -2002,11 +2013,11 @@ cleanClasses () {
     # wrap λ "Too-wide images (downscale)" # run this before 'png2JPGQualityCheck' to avoid that deleting images
 
     λ() { tail --pid="$COMPRESS_PNG_PID" --follow /dev/null # `gwmv` must not convert & move a PNG which the background `compressPNG` above is still rewriting
-          TARGETS=$(find doc/ -type f -mtime -31 -name "*.png" | gfv -e 'static/' -e 'doc/www/' -e 'doc/rotten.com/' -e 'www.mountimprobable.com' | parallel png2JPGQualityCheck);
-          if [[ -n "$TARGETS" ]]; then
-              echo "Converting $TARGETS…"
+          PNGS=$(find doc/ -type f -mtime -31 -name "*.png" | gfv -e 'static/' -e 'doc/www/' -e 'doc/rotten.com/' -e 'www.mountimprobable.com' | parallel png2JPGQualityCheck);
+          if [[ -n "$PNGS" ]]; then
+              echo "Converting $PNGS…"
               # `gwmv` handles PNG → JPG as a special-case, so we don't need to munge the filename:
-              for PNG in $TARGETS; do gwmv "$PNG"; done
+              for PNG in $PNGS; do gwmv "$PNG"; done
           fi; }
     wrap λ "png2JPGQualityCheck: Converting PNGs that should have been JPGs" &
 
@@ -2030,6 +2041,12 @@ cleanClasses () {
     ## Look for domains that may benefit from link icons or link live status now:
     λ() { everyNDays 7 && site-lint link-icons; }
     wrap λ "Need link icons?" &
+    # Only the network can tell these. (~5 minutes; prints each finding once, see `crossref-checker.py`)
+    λ() { everyNDays 30 && python3 ./static/build/crossref-checker.py bylines; }
+    wrap λ "Bylines which omit authors listed by Crossref? (Add them, unless they are only members of a consortium, or it is a review etc.)" &
+    λ() { everyNDays 30 && python3 ./static/build/crossref-checker.py published; }
+    wrap λ "Preprints which have since been published (or whose paywalled version is now free)? Upgrade the link." &
+
     λ() { gf '>{.archive-not .link-annotated-not .link-live}' ./lorem-link.md; }
     wrap λ "Sites needing link live whitelist/blacklisting? (see <https://gwern.net/lorem-link#live-link-testcases>)"
 

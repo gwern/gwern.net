@@ -37,10 +37,10 @@ import Metadata.Date (isYear)
 import Count (lengthRange, mkCount, naturalLimit, queryLimit)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
-import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, MetadataFields(..), checkedMetadataFields, Path, metadataRows)
+import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, MetadataFields(..), checkedMetadataFields, Path, metadataRows, visibleAbstract)
 import Typography (titlecase')
 import Unique (getDuplicates)
-import Utils (errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment, escapeBareAmpersands)
+import Utils (visibleText, errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment, escapeBareAmpersands)
 import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
 
 prefix :: String
@@ -105,19 +105,13 @@ blogPostPaths raw = do
     [] -> Right (map path ids)
     duplicates -> Left ("Duplicate blog destinations " <> tshow (map path duplicates))
 
--- | The text a reader actually sees: tags, attributes (image URLs, alt text, classes) and entity
--- spellings are dropped, so a post with many figures is not counted as 'long' for its markup alone.
--- Captions are kept, being displayed text.
-visibleText :: T.Text -> T.Text
-visibleText = innerText . parseTags
-
 filterForAuthoredAnnotations :: Metadata -> MetadataList
 filterForAuthoredAnnotations md =
   filter (\(url, (_,aut,_,_,_,_,abst)) ->
                                  (T.head url /= '/' || "/blog/" `T.isPrefixOf` url) &&
                                  not ("/index" `T.isSuffixOf` url) &&
                                   authorU `T.isPrefixOf` aut &&
-                                  T.compareLength abst (naturalLimit lengthMin) == GT) $
+                                  T.compareLength (visibleAbstract abst) (naturalLimit lengthMin) == GT) $
   metadataRows md
 
 writeOutBlogEntry :: (T.Text, Path, MetadataItem) -> IO ()

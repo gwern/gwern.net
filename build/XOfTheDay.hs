@@ -35,7 +35,7 @@ import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract, me
 import Typography (typesetHtmlField)
 import LinkBacklink (Backlinks, callerPage, readBacklinksDB)
 import Boundary (readT, tshowPretty)
-import Utils (host, anyInfixT, safeHtmlWriterOptions)
+import Utils (visibleText, host, anyInfixT, safeHtmlWriterOptions)
 import LinkArchive (readArchiveMetadata, localizeLink, ArchiveMetadata)
 import LinkIcon (linkIcon)
 import qualified Config.XOfTheDay as C (siteLinkMin, siteBlackList, minAnnotationAbstractLength, quoteDBPath, quotePath, siteDBPath, sitePath, annotDayDB, annotPath)
@@ -137,7 +137,7 @@ selectAnnotation md = selectNext (map snd $ reverse $ sort eligible)
   where
     eligible = [(n,url) | (url,item) <- metadataRows md,
                 let fields = metadataFields item,
-                let n = T.length (itemAbstract fields),
+                let n = T.length (visibleText (itemAbstract fields)),
                 fromIntegral n > C.minAnnotationAbstractLength,
                 itemAuthor fields `notElem` ["Gwern Branwen","gwern","Gwern"],
                 not ("/blog/" `T.isPrefixOf` url || "/index" `T.isSuffixOf` url)]

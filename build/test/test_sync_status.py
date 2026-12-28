@@ -23,9 +23,9 @@ def section(start, end):
 # updates. Replace the transfer commands entirely, including the destination.
 UPLOAD = section("    sync_stage upload uploading", '    bold "Expiring')
 UPLOAD = re.sub(r"(?m)^    REMOTE=.*$", "", UPLOAD)
-UPLOAD = re.sub(r"(?m)^(    sync_logged rsync-(\w+)) el rsync .*?(&?)$",
+UPLOAD = re.sub(r"(?m)^( +sync_logged (?:rsync-)?([\w-]+)) (?:el )?rsync .*?(&?)$",
                 r"\1 fake_transfer \2 \3", UPLOAD)
-assert UPLOAD.count("fake_transfer") == 3 and "REMOTE" not in UPLOAD
+assert UPLOAD.count("fake_transfer") == 4 and "REMOTE" not in UPLOAD
 START = section(". ./static/build/sync-status.sh", "DEPENDENCIES=(")
 CHECKS = section("    sync_stage regression_tests", "    sync_stage final_lints")
 FINISH = SOURCE[SOURCE.index("    sync_stage complete"):].split("    echo -n")[0]

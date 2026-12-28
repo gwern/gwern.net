@@ -60,7 +60,7 @@ resolveProbe tooltip (ProbedLink l' mi) = do
            let guess@(path, (t,a,d,created,k,ts,abst)) = guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
            -- log the author as `GTX` will store it, with aliases resolved ('stevenkaas' → 'Steven Kaas'), so a raw handle here is a real gap:
            print $ "New annotation : " ++ show (path, (t,authorsCanonicalize manualAuthorDB (cleanAuthors a),d,created,k,ts,abst))
-           authorsUnknownPrint author
+           authorsUnknownPrint path author
            return $ Right guess
       ProbeFailed ServiceUnavailable -> return (Left Temporary)
       ProbeFailed reason -> do
@@ -77,7 +77,7 @@ resolveProbe tooltip (ProbedLink l' mi) = do
     title' <- reformatTitle target author date title
     today <- C.todayDayString
     let guess@(_, (t,a,d,_,_,_,_)) = guessAuthorDateFromPath (target,(title',author,date,today,[],[],""))
-    authorsUnknownPrint author
+    authorsUnknownPrint target author
     pure $ if T.null (t <> a <> d) then Left failure else Right guess
 
 -- NOTE: we cannot simply put this in `typesetHtmlField`/`MF.cleanTitleHTML` because while a space-separated hyphen in a *title* is almost always an em-dash, in an *abstract*, it often is meant to be an en-dash or a minus sign instead. So if we want to clean those up across all titles, we have to confine it to title fields only.

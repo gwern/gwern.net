@@ -66,7 +66,8 @@ def check():
     extra.touch()
     result = subprocess.run(["bash", "-ec", "REMOTE=target/\n" + drift + "\nreport_misc_drift"],
                             capture_output=True, text=True, check=True)
-    assert "misc/ = 1" in result.stdout and "never-log" not in result.stdout
+    assert "server-only entries in /doc/www/misc/ = 1\n" in result.stdout and "never-log" not in result.stdout
+    assert "still uploading) = 1\n" in result.stdout  # `local`, but not `common`
     assert extra.is_file() and not extra.with_name("local").exists()
 
     source = access.CANARY

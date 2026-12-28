@@ -99,7 +99,7 @@ Each file is handled in 3 phases:
    don't want to boot up a fresh FF session just to look at an upload (FF was presumably killed or shut down for
    a reason, like OOMing!), so otherwise a 'temporary' browser like Chromium. At the end all transfers are
    waited for, each failed one is reported, and the exit status is nonzero. A failed transfer leaves the file in
-   the wiki (the next site sync uploads it).
+   the wiki: the next site sync uploads a permanent file, but skips `doc/www/misc/` & only warns that it is missing.
 
 `cloudflare-expire` exists only as a shell function in bash.sh (with the API token in the environment), so it
 is run through `bash -c`; `png2JPGQualityCheck` is `gwmv.py png-check`.

@@ -18,5 +18,5 @@ main = do
             either (fail . T.unpack) (\ref -> LinkArchive.insertLinkIntoDB (LinkArchive.Imported ref) (T.pack url)) $ -- OK: `getArgs` yields `String`
                 parseArchiveRef (T.pack path) -- OK: `getArgs` yields `String`
         ["authors"] ->
-            TIO.getContents >>= Metadata.Author.authorsUnknownPrint . T.strip
+            TIO.getContents >>= Metadata.Author.authorsUnknownPrint "" . T.strip
         _ -> fail "Expected archive PATH URL, check-archive-url URL or authors"

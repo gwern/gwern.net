@@ -41,13 +41,14 @@ module Metadata.Author where
 
 import Control.Concurrent (forkIO)
 import Control.Monad (filterM, void, unless, when)
-import Data.Char (isLetter, toUpper)
+import Control.Applicative ((<|>))
+import Data.Char (isAlphaNum, isAscii, isLetter, toUpper)
 import Data.List (intersperse, sort, sortOn)
 import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M (lookup, fromListWith, fromList, toList, keys, member, notMember, mapMaybe, unionWith, unionWithKey, Map)
 import qualified Data.Set as S (Set, difference, fromList, member, singleton, toList, union)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Data.Text as T (breakOnEnd, elem, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, unlines, words, Text, append)
+import qualified Data.Text as T (all, any, breakOnEnd, elem, filter, isPrefixOf, isSuffixOf, toLower, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, unlines, words, Text, append)
 import Data.Maybe (isJust, isNothing, fromMaybe)
 import Numeric.Natural (Natural)
 import System.Exit (ExitCode(ExitFailure))
@@ -56,14 +57,14 @@ import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pando
 import Count (Count, mkMachineCount, queryLimit)
 import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
 import LinkMetadataTypes (Metadata, metadataRows)
-import Utils (urlEncodeT, runShellEnv, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
+import Utils (host, urlEncodeT, runShellEnv, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
 import qualified LinkBacklink as BL
 import Query (extractURLs)
 import Cycle (testInfixRewriteLoops)
 import Metadata.Format (filterMeta)
 
 import qualified Config.Metadata.Author as CA
-import qualified Config.Metadata.AuthorLink as CL (authorLinkDB, authorWpMismatches)
+import qualified Config.Metadata.AuthorLink as CL (authorLinkDB, authorWpMismatches, lessWrongSlugs)
 import Metadata.LinkKey (toKey)
 
 -- Convenience function for defining author aliases to map various ways of spelling or abbreviating an author's name, as papers & databases can be very inconsistent about how they handle first names & middle names. This avoids the manual toil of trying to catch every variant by hand.
@@ -159,17 +160,16 @@ authorCollapseTest :: [(T.Text, [Inline], [Inline])]
 authorCollapseTest =
   [ (i, expected, actual)
   | (i, expected) <- CA.authorCollapseTestCases
-  , let actual = authorCollapse i
+  , let actual = authorCollapse "" i
   , actual /= expected
   ]
 
 -- NOTE: we deliberately keep the displayed authors outside the span collapse abstract to avoid triggering the ordinal size indicator; this is because, unlike 'normal' span collapses, the length of an author list has little to do with the 'quality' or 'interest' of the author list and so it is not useful to know what percentage of the author list has been collapsed. (In fact, the longer the author list, the less interesting any name in it is, and the less you want to look at it. In a physics or GWAS paper with 1,000+ authors, any name but the first few, possibly is near-meaningless for anyone except a tenure committee.) All the reader needs to know is that the rest of the author list exists, and where to find it in the rare event they need it, but not its size.
-authorCollapse :: T.Text -> [Inline]
-authorCollapse aut
+authorCollapse :: T.Text -> T.Text -> [Inline]
+authorCollapse url aut
   | aut `elem` ["", "N/A", "N/\8203A"] = []
   | otherwise =
-  let authors = intersperse (Str ", ") $ map linkify $ -- removes '#' disambiguation as well
-                                               T.splitOn ", " aut
+  let authors = authorsLinkify url aut -- removes '#' disambiguation as well
 
       authorSpan | length authors <= 2 = Span ("", ["author", "cite-author"], []) authors
                  | length authors < 8 =
@@ -206,16 +206,18 @@ isAuthor a = let a' = cleanAuthors a in
                  Just _ -> True
 
 -- convenience function for working with metadata to quickly see which authors are currently unknown; some of the authors might obviously have a Wikipedia or other easy URL to define.
-authorsUnknown :: [T.Text] -> [T.Text]
-authorsUnknown [] = error "Author.authorsUnknown: called with an empty list, but this should only ever be called on some specific author or authors, and so that should be impossible!"
-authorsUnknown [""] = []
-authorsUnknown auts = [trim a | a <- auts, let name = cleanAuthors a,
-                                not (isAuthor a || filterMeta name == "" || authorLinkExcluded name)]
+authorsUnknown :: T.Text -> [T.Text] -> [T.Text]
+authorsUnknown _ [] = error "Author.authorsUnknown: called with an empty list, but this should only ever be called on some specific author or authors, and so that should be impossible!"
+authorsUnknown _ [""] = []
+authorsUnknown url auts = [trim a | a <- auts, let name = cleanAuthors a,
+                                not (isAuthor a || filterMeta name == "" || authorLinkExcluded name || isJust (authorProfile url (length auts == 1) name))]
 
-authorsUnknownPrint :: T.Text -> IO ()
-authorsUnknownPrint "" = return ()
-authorsUnknownPrint auts = do let missing = authorsUnknown $ T.splitOn ", " auts
-                              let candidates = filter (`notElem` CL.authorWpMismatches) missing
+authorsUnknownPrint :: T.Text -> T.Text -> IO ()
+authorsUnknownPrint _ "" = return ()
+authorsUnknownPrint url auts = do
+                              let missing = authorsUnknown url $ T.splitOn ", " auts
+                              -- skip single-word names: they are mostly bare surnames from citation tooltips ('Foo et al 2020' → "Foo") or Twitter handles, whose WP article is a disambiguation page or a namesake.
+                              let candidates = [a | a <- missing, length (T.words a) > 1, a `notElem` CL.authorWpMismatches]
                               missingInWikipedia <- filterM (isWPArticle True . toWikipediaEnURL) candidates
                               unless (null missing) $ do printRed (if length missing == 1 then "Author unknown: " else "Authors unknown: ")
                                                          printGreen (T.intercalate ", " missing)
@@ -317,25 +319,64 @@ authorDB :: [T.Text] -> AuthorDB
 authorDB bylines = M.unionWithKey e manualAuthorDB (uniqueAbbreviations (authorAbbreviations bylines))
   where e alias manual generated = errorT $ "Author.authorDB: conflicting targets '" <> manual <> "' and '" <> generated <> "' for alias '" <> alias <> "'"
 
--- we allow empty strings for convenience in processing annotations
-authorsLinkify :: T.Text -> [Inline]
-authorsLinkify "" = []
-authorsLinkify a = intersperse (Str ", ") $ map linkify $ T.splitOn ", " a
+-- we allow empty strings for convenience in processing annotations.
+-- (The URL is that of the annotation, for `authorProfile`; "" if there is none.)
+authorsLinkify :: T.Text -> T.Text -> [Inline]
+authorsLinkify _ "" = []
+authorsLinkify url a = intersperse (Str ", ") $ map (linkify url (length authors == 1)) authors
+  where authors = T.splitOn ", " a
+
+-- | The profile page of a pseudonymous author, derived from the URL of what they wrote: an author of 'https://www.reddit.com/r/…' is a
+-- Reddit account. So handles need no entries in `CL.authorLinkDB`, which would be a line per commenter & confuse namesakes, as one site's
+-- 'badger' is not another's; but an entry there overrides this.
+-- Similarly, an author with the same name as the site is linked to its homepage.
+-- An Internet Archive copy counts as the site it is a copy of; as that is probably dead, its homepage is then linked in the archive too.
+-- Where the URL itself names the account (X, GitHub repositories, Tumblr), the author can be a display name, if there is only 1 ("Xintao" of github.com/xinntao).
+authorProfile :: T.Text -> Bool -> T.Text -> Maybe T.Text
+authorProfile target sole aut
+  | length (T.words aut) /= 1 || aut == "Anonymous" = Nothing -- (but not `authorLinkExcluded`: "George" is unlinkable in general, yet a Reddit account is that account)
+  | site `elem` ["www.reddit.com", "old.reddit.com"] = named "https://www.reddit.com/user/"
+  | site == "news.ycombinator.com" = named "https://news.ycombinator.com/user?id="
+  | site `elem` ["www.lesswrong.com", "www.greaterwrong.com", "www.alignmentforum.org"] = ("https://www.lesswrong.com/users/" <>) <$> M.lookup aut CL.lessWrongSlugs <|> T.toLower <$> named "https://www.lesswrong.com/users/"
+  | site == "x.com" = if sole then account "https://x.com/" else named "https://x.com/"
+  | site `elem` ["github.com", "gist.github.com"] = if sole && not discussion then account "https://github.com/" else named "https://github.com/"
+  | site == "www.tumblr.com" = if sole then account "https://www.tumblr.com/" else named "https://www.tumblr.com/"
+  | ".tumblr.com" `T.isSuffixOf` site && sole = home
+  | squash aut `elem` siteNames = home
+  | otherwise = Nothing
+  where home = Just (archive <> "https://" <> site <> "/")
+        (archive, url) = case splitAt 5 (T.splitOn "/" target) of
+                           (prefix@["https:", "", "web.archive.org", "web", _], original@(scheme:_)) | "http" `T.isPrefixOf` scheme -> (T.intercalate "/" prefix <> "/", T.intercalate "/" original)
+                           _ -> ("", target)
+        squash = T.toLower . T.filter isAlphaNum
+        -- a site can be the author, or be named for them: "Waymo" of waymo.com, "ezyang" of blog.ezyang.com, "15.ai" of 15.ai (but not the "com"):
+        siteNames = let labels = T.splitOn "." site in filter (not . T.null) $
+                      map squash (drop 1 (reverse labels)) ++ [squash (T.intercalate "." (drop (length labels - 2) labels))]
+        site = if "http" `T.isPrefixOf` url then host url else ""
+        path = drop 3 (T.splitOn "/" url)
+        -- opened by anyone, not the owner of the repository; & 'github.com/search?q=…' has no owner:
+        discussion = any (`elem` ["issues", "pull", "discussions"]) path || any (T.any (== '?')) (take 1 path)
+        isHandle x = not (T.null x) && T.all (\c -> isAscii c && (isAlphaNum c || c == '_' || c == '-')) x
+        named prefix = if isHandle aut then Just (prefix <> aut) else Nothing
+        account prefix = case path of
+                           (x:_) | isHandle x -> Just (prefix <> x)
+                           _ -> Nothing
 
 -- process an author text field and just extract the generated URLs:
-authorsLinkifyAndExtractURLs :: T.Text -> [T.Text]
-authorsLinkifyAndExtractURLs "" = []
-authorsLinkifyAndExtractURLs aut =  extractURLs $ Pandoc nullMeta [Para $ authorsLinkify aut]
+authorsLinkifyAndExtractURLs :: T.Text -> T.Text -> [T.Text]
+authorsLinkifyAndExtractURLs _ "" = []
+authorsLinkifyAndExtractURLs url aut = extractURLs $ Pandoc nullMeta [Para $ authorsLinkify url aut]
 
-linkify :: T.Text -> Inline
-linkify ""  = Space
-linkify " " = Space
-linkify aut -- skip anything which might be HTML:
+linkify :: T.Text -> Bool -> T.Text -> Inline
+linkify _ _ ""  = Space
+linkify _ _ " " = Space
+linkify url sole aut -- skip anything which might be HTML:
   | T.elem '<' aut || T.elem '>' aut = RawInline (Format "html") aut'
-  | otherwise = case M.lookup aut CL.authorLinkDB of
+  | otherwise = case link ["id-not"] <$> M.lookup aut CL.authorLinkDB <|> link ["id-not", "archive-not"] <$> authorProfile url sole aut of -- (profiles are ever-changing indexes)
                   Nothing -> Str aut'
-                  Just u ->  Link ("",["id-not"],[]) [Str aut'] (u, "")
-  where aut' :: T.Text
+                  Just l  -> l
+  where link classes u = Link ("",classes,[]) [Str aut'] (u, "")
+        aut' :: T.Text
         aut' = T.takeWhile (/= '#') aut -- author disambiguation is done by appending an anchor-style disambig like '#foo'; once we have done the lookup, we no longer need it and delete it for display
 
 authorPrioritize :: [T.Text] -> [(Natural,T.Text)]

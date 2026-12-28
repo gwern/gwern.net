@@ -167,11 +167,10 @@ getTotalSizeArchive file = do
 
 localizeLink :: ArchiveMetadata -> Inline -> IO Inline
 localizeLink adb (Link (identifier, classes, pairs) b (targetURL, targetDescription)) = do
-  archive <- fmap archiveHref <$> rewriteLink adb (toKey targetURL)
+  -- `rewriteLink` queues an unknown URL to be archived, so do not even look up an `.archive-not` link:
+  archived <- if "archive-not" `elem` classes then return Nothing else fmap archiveHref <$> rewriteLink adb (toKey targetURL)
   let mobileURL = C.transformURLsForMobile targetURL
       liveURL   = C.transformURLsForLiveLinking targetURL
-       -- NOTE: because the archive database is checked before the whitelist or `.archive-not` class, the archive database now overrides the whitelist or transforms
-      archived = if "archive-not" `elem` classes then Nothing else archive
       archiveAttributes = case archived of
                             Nothing   -> []
                             Just path -> [("data-url-archive", path), ("data-url-original", targetURL)]

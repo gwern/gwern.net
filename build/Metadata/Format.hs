@@ -129,14 +129,15 @@ openAdverbs :: T.Text -> T.Text
 openAdverbs = T.replace "tatistically signif" "tatistically-signif" . fixedPoint (sed ("(^|[^-/.a-zA-Z0-9])(" <> adverbs <> ")-([a-z]+)($|[^-a-zA-Z])") "\\1\\2 \\4\\5")
   where adverbs = "[a-zA-Z]{2,}(ally|[aiu]bly|ntly|ngly|edly|ously|ively|tely|arily|ctly)|[Ff]ully|[Hh]ighly|[Ww]idely|[Nn]ewly|[Pp]oorly|[Pp]urely|[Bb]roadly|[Rr]oughly|[Ww]eakly|[Cc]losely|[Hh]eavily|[Ee]asily|[Oo]verly|[Nn]early|[Mm]ostly|[Rr]andomly|[Cc]ommonly|[Uu]niformly|[Ss]imilarly|[Ff]reshly|[Tt]ightly|[Ff]inely|[Bb]adly|[Pp]roperly|[Cc]learly"
 
--- Inline list markers → house style: `(i) foo, (ii) bar`, `i) foo, ii) bar`, or `a) foo, b) bar` → `(1) foo, (2) bar`.
+-- Inline list markers → house style: `(i) foo, (ii) bar`, `i) foo, ii) bar`, `a) foo, b) bar`, or `1) foo, 2) bar` → `(1) foo, (2) bar`.
 -- As fixed-string rules, these also rewrote function arguments & variables: 'F(x)' → 'F(10)', 'f(f(i))' → 'f(f(1))'.
 -- So a marker is converted only as part of a run starting at the first marker & with at least 2 markers (an 'x' is a 10 only
 -- after i–ix), & only where it stands alone: not attached to a preceding symbol, inline markup included ('<em>f</em>(x)').
 numberListMarkers :: T.Text -> T.Text
 numberListMarkers t0 = foldl number t0 [ (attachable, [ "(" <> r <> ")" | r <- romans ])
                                        , (halfOpen,   [ r <> ")" | r <- romans ])
-                                       , (halfOpen,   [ T.pack [c, ')'] | c <- ['a'..'k'] ]) ] -- OK: built from code points
+                                       , (halfOpen,   [ T.pack [c, ')'] | c <- ['a'..'k'] ]) -- OK: built from code points
+                                       , (halfOpen,   [ tshow n <> ")" | n <- [(1::Int)..20] ]) ]
   where
     romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]
     number t (valid, markers)

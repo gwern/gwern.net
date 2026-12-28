@@ -99,6 +99,7 @@ cleanAuthorsTestCases =
   , ("Ann Lee, Et al.", "Ann Lee"), ("Ann Lee, et. al.", "Ann Lee"), ("Ann Lee, Et Al.", "Ann Lee"), ("Ann Lee et alii", "Ann Lee"), ("et al.", ""), ("Ann Lee, Al Smith", "Ann Lee, Al Smith"), ("Ann Lee, Al Etal", "Ann Lee, Al Etal"), ("Ann Lee, IN, Bob Roe", "Ann Lee, Bob Roe"), ("Ann Lee, IN", "Ann Lee"), ("IN", ""), ("INGRID Lee, Bob INMAN", "INGRID Lee, Bob INMAN"), ("Dio K. Turner, II, Jason Kelsey", "Dio K. Turner II, Jason Kelsey"), ("Dio K. Turner, III", "Dio K. Turner III"), ("John Smith, JR, Ann Lee", "John Smith Junior, Ann Lee"), ("John Smith, Jr", "John Smith Junior"), ("John Smith, Jr.", "John Smith Junior"), ("JR Lee, Ann Roe", "JR Lee, Ann Roe"), ("Acme, Inc., Ann Lee", "Acme Inc., Ann Lee"), ("Acme, Inc", "Acme Inc"), ("Ann Lee, Inception Labs", "Ann Lee, Inception Labs"), ("Darrel C. Ince, Ann Lee", "Darrel C. Ince, Ann Lee")
   , ("Paolo Ghirri *, Sara Lunardi, Antonio Boldrini", "Paolo Ghirri, Sara Lunardi, Antonio Boldrini"), ("Ann Lee*†, Bob Roe§", "Ann Lee, Bob Roe")
   , ("Bochan_bird (translator)", "Bochan_bird")
+  , ("Eli Lilly and Company", "Eli Lilly"), ("Eli Lilly and Company, Ann Lee", "Eli Lilly, Ann Lee")
   , ("Jane Doe (editor), John Smith (illustrator)", "Jane Doe, John Smith")
   , ("Bryan Denson | The Oregonian/OregonLive", "Bryan Denson")
   , ("Jane Doe | Reuters, John Smith", "Jane Doe, John Smith")
@@ -122,6 +123,7 @@ cleanAuthorsRegexps, cleanAuthorsFixedRewrites :: [(T.Text,T.Text)]
 cleanAuthorsRegexps = [
   ("([a-zA-Z]+),([A-Z][a-z]+)", "\\1, \\2") -- "Foo Bar,Quuz Baz" → "Foo Bar, Quuz Baz"
   , (",$", "")
+  , (", Company(,|$)", "\\1") -- the 2nd half of a company name, split at its "and": "Eli Lilly and Company" → "Eli Lilly"
   , ("(^|,? +)[Ee]t(\\. ?| )[Aa]l(ii|ia|\\.)?\\.?$", "") -- a trailing "et al" in any spelling ("Et al.", "et. al.", "Et Al.", "et alii"), or a lone one: it is no author (& WP's "Et al." redirect made it look like a linkable one)
   , ("(^|, )IN(, |$)", "\\1") -- a US state from an affiliation ("Indianapolis, IN"), split off as an author
   , (" *[*†‡§¶]+(,|$)", "\\1") -- a footnote mark for the corresponding author etc.: "Paolo Ghirri *, Sara Lunardi" → "Paolo Ghirri, Sara Lunardi" (as a surname, "*" made an invalid ID, "*-et-al-2014", which is a fatal error in `annotation-dump`)
@@ -220,6 +222,29 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "Amanda J. Bennett", "Angelika Dienel", "Asif Rasheed", "B. H. Yoo", "Dominique Arveiler", "Elodie Eury"
                     , "Janina S. Ried", "Katja E. Petrovic", "Richard E. Straub", "Sayan Ghosh", "Stéphane Lobbens", "Tuan Anh Nguyen-Viet"
                     , "William C. George"
+                    -- Single-word names reviewed 2026-12-27: genuine pseudonyms, stage names, or consortia with no page worth linking (`LinkMetadata.authorsSingleWord`):
+                    , "AC-bu", "adrafül", "Anonymous#Finalist-5", "Anthony", "argumzio", "ARIA", "Axiom", "Baasik"
+                    , "Balla", "Bochan_bird", "bormgans", "bpdohwhatajoy", "BUPGEN", "Butterscotch", "Camais03", "Carmen"
+                    , "catgofire", "CHARGE", "Charlotte_Stant", "chessdata", "Chester", "Chlopodo", "Claude-4.63-Opus", "cloudscratcher"
+                    , "Cravat", "CROW’SCLAW", "Danielle", "DataPacRat", "DefenderOfBasic", "DEGESCO", "Demgene", "dhieno"
+                    , "dogberry", "Draaglom", "DREAM", "dredmorbius", "dschwarz", "Dwiz", "dylandank", "EADB"
+                    , "EADI", "EAGLE", "Ending_Credits", "EPIC-CVD", "EPIC-InterAct", "EU-AIMS-LEAP", "EvaWiki", "Evelyn"
+                    , "evolvingstuff", "Fifteen-kun", "Frieze", "Gameto", "gamook19", "George", "GERAD", "Gheed"
+                    , "Giants", "GLM-5", "GPT-o3", "GR@ACE", "Gracie", "gubsheep", "Gurkenglas", "haaaaven"
+                    , "Hero", "Hikawa", "holeepot", "Iamnotamod", "Jaibot", "jaseg", "jemmybutton", "JenniferP"
+                    , "Jeremy", "Josikinz", "Jukebox", "KDY0523", "Khoth", "Kiyokon", "kommu", "Kshitiz"
+                    , "kudzueye", "Laskos", "letterhanna", "luc", "Lucent", "Luna", "mace", "maja"
+                    , "Makin", "Malmesbury", "Mandrak", "Mangazine", "Masha", "Matrix", "MCADI", "mellonbread"
+                    , "Merzmensch", "mhinsch", "midi_man", "mikagegarden", "murmelwelt", "muskie", "N/A", "Nanoskript"
+                    , "NAO", "Nicky", "NobodyNada", "Numbers-kun", "nydwracu", "OwlKitty", "PageFair", "patience_limited"
+                    , "PegasYs", "philoxenic", "PolarSys", "Poonam", "probabilityislogic", "Rachel", "rendo1", "Rignak"
+                    , "Robert", "sacredpumpk1n", "Sasha", "saturn2", "Selentelechia", "shako", "shipblazer420", "Simfish"
+                    , "Sniq", "SpeechMap.ai", "Spencer", "Steerpike", "sudoscript", "Syler", "SyncedReview", "synkpix"
+                    , "Systema", "T", "TANIHATA", "Tanveer-us-Salam", "Tanya", "taylor.town", "Telonius", "templatetypedef", "Thaliarchus"
+                    , "THEFANDOME", "Trailheads", "translucentaudiosynthesis319", "Trucking", "Typogram", "Tyronestash", "ViralHog", "Vishal"
+                    , "Votuko", "Wask", "wim", "YY", "zunba", "Ānandajoti", "にせもの", "ぴぼ"
+                    , "暗涌Waves", "猫吃播ASMR"
+                    , "davinci-001", "davinci-003" -- GPT-3 variants, for which "GPT-3" has the link
                     , "Division Two" -- court subdivision (eg. "California Court of Appeal, First Appellate District, Division Two"): no page of its own, & ambiguous across districts
                     ]
 
@@ -235,6 +260,16 @@ authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatme
 canonicals :: [(T.Text, T.Text)]
 canonicals = setLike
   [ ("ESYudkowsky", "Eliezer Yudkowsky")
+  , ("tom7", "Tom Murphy VII"), ("Tom7", "Tom Murphy VII"), ("Finngen", "FinnGen"), ("PGC", "Psychiatric Genomics Consortium")
+  -- handles whose owners state their name on that profile (LessWrong, EA Forum, GitHub), checked 2026-12-27:
+  , ("Vika", "Victoria Krakovna"), ("moridinamael", "Matt Freeman"), ("TurnTrout", "Alex Turner"), ("Turntrout", "Alex Turner")
+  , ("Richard_Ngo", "Richard Ngo"), ("Vladimir_Nesov", "Vladimir Nesov"), ("Jozdien", "Arun Jose"), ("ryan_greenblatt", "Ryan Greenblatt")
+  , ("draganover", "Andrew Draganov"), ("jefftk", "Jeff Kaufman"), ("GeneSmith", "Gene Smith"), ("vgel", "Theia Vogel")
+  , ("evhub", "Evan Hubinger"), ("Eli_Nathan", "Eli Nathan"), ("zymk9", "Benran Hu"), ("sirupsen", "Simon Eskildsen")
+  , ("gorhill", "Raymond Hill"), ("zegl", "Gustav Westling"), ("benthamite", "Pablo Stafforini"), ("Octachron", "Florian Angeletti")
+  , ("v4nn4", "Romain Florentz"), ("ridiculousfish", "Peter Ammon"), ("jenissimo", "Eugeniy Smirnov"), ("munificent", "Bob Nystrom")
+  , ("Aviously", "Avichal Goel"), ("atgreen", "Anthony Green#atgreen"), ("ctrlcctrlv", "Fredrick Brennan"), ("etinaude", "Etienne Naude")
+  , ("gizmo64k", "Christoph Muetze"), ("lyallcooper", "Lyall Cooper"), ("marcelroed", "Marcel Rød"), ("Th0rgal", "Thomas Marchand")
   -- computer account names embedded as the 'Author' of PDFs, each checked against the PDF's byline. (An alias takes effect only if the
   -- account is not also blacklisted in `Config.Metadata.Format.filterMetaBad*`, as the blacklist runs first. Coauthors must still be added by hand.)
   , ("arsalan", "Arsalan Mosenia"), ("gottfredson", "Linda S. Gottfredson"), ("jason.richwine", "Jason Richwine"), ("mkc43", "M. Keith Chen")
@@ -1736,7 +1771,9 @@ canonicals = setLike
   , ("StoreyDexter", "Dexter Storey")
   , ("backus", "John Backus#Cognito")
   , ("shinboson", "Shin Megami Boson")
-  , ("tessera_antra", "antra")
+  , ("tessera_antra", "Antra Tessera")
+  , ("antra", "Antra Tessera")
+  , ("dynomight", "Dynomight")
   , ("EErratica", "Encyclopedia Erratica")
   , ("Somnai_dreams", "Somnai")
   , ("dribnet", "Tom White#artist")

@@ -5,15 +5,15 @@ import Count (naturalLimit)
 import Control.Concurrent (forkIO)
 import Control.Monad (unless, void)
 import qualified Data.Map as M (member)
-import qualified Data.Text as T (intercalate, breakOnAll, compareLength, isInfixOf, Text, replace)
+import qualified Data.Text as T (append, breakOn, breakOnAll, compareLength, drop, intercalate, isInfixOf, Text, replace)
 import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc, Block(OrderedList, Para, Plain), Inline(Space, Str), ListNumberDelim(OneParen, TwoParens))
 import Text.Pandoc.Walk (query, walk)
 import System.Exit (ExitCode(ExitFailure))
 
 import GTX (readGTXFast)
 import Metadata.Format (cleanAbstractsHTML)
-import LinkMetadataTypes (Metadata, Path)
-import Utils (runShellEnv, runShell, errorT, tshow, tshowPretty, outputText, markdownExtensions, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
+import LinkMetadataTypes (Metadata, Path, hasAbstract, visibleAbstract)
+import Utils (visibleText, runShellEnv, runShell, errorT, tshow, tshowPretty, outputText, markdownExtensions, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
 import qualified Config.Paragraph as C
 import qualified Config.Misc as CD (cd)
 
@@ -25,8 +25,8 @@ import Metadata.LinkKey (toKey)
 processParagraphizer :: Metadata -> Path -> T.Text -> IO T.Text
 processParagraphizer _ _ "" = return ""
 processParagraphizer md p a = -- the path is necessary to check against the whitelist
-      if T.compareLength a (naturalLimit C.minLength) == LT || paragraphized p a then return a
-      else do let a' = delete "<p>" $ delete "</p>" a
+      if T.compareLength (visibleText a) (naturalLimit C.minLength) == LT || paragraphized p a then return a
+      else do let a' = delete "<p>" $ delete "</p>" $ visibleAbstract a -- the LLM & Pandoc would drop or garble comments
               let a'' = trim $ T.replace "\160" " " $ toMarkdownFromHTML a'
               CD.cd
               (status,_,mb) <- runShell "python3" ["static/build/paragraphizer.py", a'']
@@ -41,7 +41,13 @@ processParagraphizer md p a = -- the path is necessary to check against the whit
                             case clean of
                               Left e -> errorT $ tshowPretty e <> " : " <> a <> " : " <> a'' <> " : " <> a'''
                               Right (output,document) -> do checkURLs md document
-                                                            return (cleanAbstractsHTML output)
+                                                            return (T.intercalate "\n" (cleanAbstractsHTML output : htmlComments a))
+
+-- All the HTML comments in an abstract (eg. TODOs), to restore after a rewrite which drops them.
+htmlComments :: T.Text -> [T.Text]
+htmlComments t = case T.breakOn "<!--" t of
+  (_, "")   -> []
+  (_, rest) -> let (comment, after) = T.breakOn "-->" rest in (comment `T.append` "-->") : htmlComments (T.drop 3 after)
 
 -- A paragraph which happens to begin with an inline enumeration, "(1) foo, (2) bar, and (3) baz", is parsed by Pandoc
 -- (`fancy_lists`) as an ordered list of 1 item, "foo, (2) bar, and (3) baz". The paragraphizer creates such paragraphs by
@@ -75,11 +81,12 @@ checkURLs md p = let urls = filter (\u -> not (isLocal u || M.member (toKey u) m
                    mapM_ (\u -> forkIO $ void $ runShellEnv (Just [("DISPLAY", ":0")]) "chromium" [u]) urls
 
 -- Is an annotation (HTML or Markdown) already If the input has more than one <p>, or if there is one or more double-newlines, that means this input is already multiple-paragraphs
--- and we will skip trying to break it up further.
+-- and we will skip trying to break it up further. Comments do not count: a hidden '<p>' is not a paragraph.
 paragraphized :: Path -> T.Text -> Bool
-paragraphized f a = f `elem` C.whitelist ||
+paragraphized f abstract = f `elem` C.whitelist ||
                   paragraphsMarkdown a || blockElements a || length (paragraphsHtml a) > 1
  where
+   a = visibleAbstract abstract
    -- double newlines are only in Markdown strings, and split paragraphs:
    paragraphsMarkdown :: T.Text -> Bool
    paragraphsMarkdown b = "\n\n" `T.isInfixOf` b
@@ -95,5 +102,5 @@ paragraphized f a = f `elem` C.whitelist ||
 warnParagraphizeGTX :: FilePath -> IO ()
 warnParagraphizeGTX path = do CD.cd
                               gtx <- readGTXFast path
-                              let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> abst /= "" && not (paragraphized f abst)) gtx
+                              let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> hasAbstract abst && not (paragraphized f abst)) gtx
                               unless (null unparagraphized) $ printGreen $ tshowPretty (map fst unparagraphized)

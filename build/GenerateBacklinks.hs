@@ -305,12 +305,12 @@ filterIfAuthored :: Metadata -> LinkKey -> [(T.Text,T.Text,T.Text)] -> [(T.Text,
 filterIfAuthored md target = filter (\(_,_,url) -> f url)
    where f u = case M.lookup (callerPage (toKey u)) md of
                  Nothing -> False
-                 Just (_,authors,_,_,_,_,_) -> target `elem` map (\(a,_,_) -> toKey a) (concatMap Query.extractURL $ Metadata.Author.authorsLinkify authors)
+                 Just (_,authors,_,_,_,_,_) -> target `elem` map (\(a,_,_) -> toKey a) (concatMap Query.extractURL $ Metadata.Author.authorsLinkify u authors)
 
 parseAnnotationForLinks :: T.Text -> MetadataItem -> [(LinkKey,LinkKey)]
 parseAnnotationForLinks caller (_,aut,_,_,_,_,abstract) =
   let source = sourcePath caller
-      authorURLs = authorsLinkifyAndExtractURLs aut
+      authorURLs = authorsLinkifyAndExtractURLs caller aut
       targets = map fst $ extractLinkIDsWith backLinksNot source (parseMarkdownOrHTML False abstract)
   in mapMaybe (backlinkEdge source) (authorURLs ++ targets)
 

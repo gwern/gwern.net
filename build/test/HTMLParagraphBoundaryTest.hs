@@ -2,7 +2,7 @@ module HTMLParagraphBoundaryTest (main) where
 
 import Control.Monad (forM_, unless)
 import Metadata.Format (cleanAbstractsHTML)
-import Paragraph (unwrapInlineLists)
+import Paragraph (htmlComments, paragraphized, unwrapInlineLists)
 import qualified Data.Text as T (Text, pack, unpack)
 import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String)
 import Utils (markdownExtensions, safeHtmlWriterOptions)
@@ -52,6 +52,13 @@ main = do
   forM_ lists $ \(label, input, expected) -> do
     let actual = render (T.pack input)
     assert (label ++ ": expected " ++ show expected ++ ", got " ++ show actual) (actual == expected)
+
+  -- A hidden comment is neither a paragraph nor lost.
+  let split = paragraphized (T.pack "/doc/a.pdf") . T.pack
+      comment = "<!-- <p>[<strong>Keywords</strong>: a, b]</p> -->"
+  assert "a hidden paragraph does not count" (not (split ("<p>one</p>\n" ++ comment)))
+  assert "2 real paragraphs count" (split ("<p>one</p>\n<p>two</p>\n" ++ comment))
+  assert "comments are kept" (map T.unpack (htmlComments (T.pack ("a" ++ comment ++ "b<!-- c -->d"))) == [comment, "<!-- c -->"])
 
 render :: T.Text -> String
 render markdown = either show T.unpack $ runPure $

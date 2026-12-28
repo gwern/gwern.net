@@ -34,7 +34,7 @@ import LinkAttributes (canonicalDirectoryLink)
 import LinkID (authorsToCite)
 import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
 import LinkMetadata as LM (readLinkMetadataSlow, generateAnnotationTransclusionBlock, hasAnnotation, annotateLink, lookupFallback, sortItemPathDateCreated, sortItemDateModified, sortByDateModified, sortByDatePublished)
-import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows, metadataMap)
+import LinkMetadataTypes (Metadata, MetadataItem, Path, hasAbstract, metadataRows, metadataMap)
 import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
 import LinkBacklink (Fragment, fragmentHref, getLinkBibLinkCheck)
 import Query (AnnotationLink(..), extractImages)
@@ -287,13 +287,13 @@ filterDbNewest :: NewestLimits -> Metadata -> Metadata
 filterDbNewest limits md =
   let
       mdEligible = M.filterWithKey (\key _ -> let p = keyText key in not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
-      mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> abst /= "") mdEligible
+      mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> hasAbstract abst) mdEligible
       selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ filter (\(p,(t,aut,_,_,_,_,_)) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (hasFragment p)) $ metadataRows mdEligible
 
       annotations = take (naturalLimit $ newestAnnotations limits) $ sortItemPathDateCreated $ metadataRows $
                     M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfixT` ["Gwern", "gwern"])) mdAnnotated
       links       = take (naturalLimit $ newestLinks limits) $ sortItemPathDateCreated $ metadataRows $
-                    M.filter (\(_,aut,_,_,_,_,abst) -> abst == "" && not (aut `anyInfixT` ["Gwern", "gwern"])) md
+                    M.filter (\(_,aut,_,_,_,_,abst) -> not (hasAbstract abst) && not (aut `anyInfixT` ["Gwern", "gwern"])) md
   in metadataMap $ selfs ++ annotations ++ links
 
 generateLinkBibliographyItems :: [(Path,MetadataItem,Fragment)] -> [Block]
@@ -305,7 +305,7 @@ generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
         | "http" `T.isPrefixOf` f = f
         | "index" `T.isSuffixOf` f = pathDirectory f
         | otherwise = pathFileName f
-      authorSpan  = authorCollapse aut
+      authorSpan  = authorCollapse f aut
       author = if aut=="" || aut=="N/A" then []
                else
                  [Str ",", Space] ++ authorSpan -- NOTE: no ':' as usual after the author in an annotation transclusion, because the link-bibliography will be its own section header with a ':' in it so would be redundant here.

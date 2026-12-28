@@ -211,6 +211,12 @@ simplifiedHTMLString arg = trim $ simplified $ parseRawBlock nullAttr (RawBlock 
 plainHTMLMetadata :: T.Text -> T.Text
 plainHTMLMetadata = preserveHTMLMetadata simplifiedHTMLString
 
+-- The text a reader sees: tags, attributes (URLs, tooltips, `alt` text) & comments are dropped, and entities decoded. Captions
+-- are kept, being displayed text. For measuring how long an annotation is to *read*; for whether there is anything to *show*
+-- (an image or a table of contents has little or no text, but is worth a popup), see `LinkMetadataTypes.visibleAbstract`.
+visibleText :: T.Text -> T.Text
+visibleText = innerText . parseTags
+
 -- Apply the same preservation rule to other native metadata renderers (eg.
 -- Unicode-styled Markdown) without changing their handling of complete markup.
 preserveHTMLMetadata :: (T.Text -> T.Text) -> T.Text -> T.Text

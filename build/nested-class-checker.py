@@ -11,6 +11,7 @@
 # The element does not matter: `div.editorial span.editorial` is as redundant as `div.editorial div.editorial`.
 #
 # `NOT_NESTED` is drawn from `html_classes_whitelist` in `sync.sh`: when adding a class there, add it here too unless it can nest.
+# A heading may repeat the classes of its own `<section>`: Pandoc copies `# Foo {.mobile-not}` onto both.
 # Deliberately omitted: `.backlinks`/`.similars`/`.link-bibliography` (the annotation template puts the class on both the wrapper & its link), `.collapse` (nested collapses are routine), `.include*`, `.heading`/`.level*`, `.sourceCode` & the syntax highlighting & MathJax classes.
 import re, sys
 from collections import Counter
@@ -36,7 +37,8 @@ class Nesting(HTMLParser):
         self.open, self.found = [], []
     def handle_starttag(self, tag, attrs):
         classes = NOT_NESTED.intersection((dict(attrs).get('class') or '').split())
-        for c in sorted(classes):
+        section = self.open[-1] if re.fullmatch('h[1-6]', tag) and self.open and self.open[-1][0] == 'section' else None
+        for c in sorted(classes - (section[1] if section else set())):
             outer = next((name for name, cs in reversed(self.open) if c in cs), None)
             if outer: self.found.append((self.getpos()[0], f'{tag}.{c} inside {outer}.{c}'))
         if tag not in VOID: self.open.append((tag, classes))

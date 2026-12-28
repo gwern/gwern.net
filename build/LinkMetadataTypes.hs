@@ -2,7 +2,7 @@
 module LinkMetadataTypes where
 
 import qualified Data.Map.Strict as M (Map, toList, fromList)
-import qualified Data.Text as T (isPrefixOf, Text, null, stripPrefix)
+import qualified Data.Text as T (append, breakOn, drop, isPrefixOf, Text, null, strip, stripPrefix)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
@@ -43,6 +43,18 @@ data MetadataFields misc date = MetadataFields
 
 metadataFields :: MetadataItem -> MetadataFields [(T.Text,T.Text)] T.Text
 metadataFields (t,a,p,d,kvs,tags,body) = MetadataFields t a p d kvs tags body
+
+-- What a browser shows of an abstract, images included: all but its HTML comments (hidden keywords, TODOs). Every check of whether there is an
+-- abstract, or if it is long enough, must use this (or, for reading length, `Utils.visibleText`), so that a record with only a comment is still a partial annotation.
+-- (Not for anything written back to the GTX databases, which must keep the comments.) As in HTML, an unclosed comment runs to the end.
+visibleAbstract :: T.Text -> T.Text
+visibleAbstract = T.strip . go
+  where go t = case T.breakOn "<!--" t of
+                 (_, "")        -> t
+                 (before, rest) -> before `T.append` go (T.drop 3 (snd (T.breakOn "-->" (T.drop 4 rest))))
+
+hasAbstract :: T.Text -> Bool
+hasAbstract = not . T.null . visibleAbstract
 
 -- The tuple remains the wire/repair view. Writers and typed consumers can
 -- require checked entries independently of the precision of either date.

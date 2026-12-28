@@ -27,6 +27,7 @@ titleRewrites :: [(T.Text,T.Text)]
 titleRewrites = isUniqueKeys [
                   ("([0-9]|[0-9] BC|[0-9] AD) +[–-] +([0-9])", "\\1–\\2") -- ranges: "(1923 – 2012)"; must precede the next rule
                 , ("([ \160]+[–-][ \160]+|[ \160]*—[ \160]*)Asterisk( Magazine)?$", "") -- site suffix (asteriskmag.com): here rather than in `stringDelete`, so that it is also removed from cached titles, where the dash is already '—'
+                , ("</?(font|FONT)( [^>]*)?>", "") -- obsolete presentational markup (after `Metadata.Title.fontToSmallcaps` has converted fake smallcaps)
                 -- ordinals: abstracts & newly-typeset titles get this from `Config.Metadata.Format`, but already-cached titles do not:
                 , ("([0-9])(st|nd|rd|th)([^[:alnum:]]|$)", "\\1<sup>\\2</sup>\\3")
                 , (" +\\(([A-Z][A-Za-z&.]* )*Working Paper( Series)?,?( No\\.?| #)? *[0-9][0-9.–-]*\\)$", "") -- series suffix: "The Economics of Scale-Up (NBER Working Paper 23925)"
@@ -50,6 +51,8 @@ titleRewrites = isUniqueKeys [
 titleRewriteTestCases :: [(T.Text,T.Text)]
 titleRewriteTestCases = setLike [
     ("Ancient And Modern Imperialism : The Earl Of Cromer", "Ancient And Modern Imperialism: The Earl Of Cromer")
+  , ("Europe: T<font size=\"-1\">ORCH</font> to POINTBLANK", "Europe: <span class=\"smallcaps\">Torch</span> to POINTBLANK")
+  , ("<font size=-1>NATO</font> and <font color=\"red\">Red</font> <font size=\"-1\">text</font>", "<span class=\"smallcaps\">nato</span> and Red text")
   , ("EC2 High Memory Update – New 18 TB and 24 TB Instances", "EC2 High Memory Update—New 18 TB and 24 TB Instances")
   , ("Artificial Intelligence - Part II", "Artificial Intelligence—Part II")
   , ("Foo - Bar – Baz : Quux", "Foo—Bar—Baz: Quux")

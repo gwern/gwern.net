@@ -146,7 +146,7 @@ testAuthorAbbreviations =
                    excluded ["A. Young", "A. Patel", "E. C. Johnson", "S. E. Harris", "Stephen Ross", "Xi Chen"
                             , "P. Li", "P. H. Lee", "P.H. Lee", "Phil Lee", "Robert Kaplan"]) +
     length (ensure "Test.qualifiedAuthor" "qualified names still link independently"
-                   ((== 1) . length . authorsLinkifyAndExtractURLs)
+                   ((== 1) . length . authorsLinkifyAndExtractURLs "")
                    ["Stephen Ross#psychiatry", "Xiao Wang#MIT", "Stephen E. Harris#biology"
                    , "P. H. Lee#fiction", "Phil Lee#Kansas", "Robert S. Kaplan"])
   where
@@ -174,8 +174,8 @@ testAuthorAbbreviations =
     selected (alias, names) = case S.toList names of
         [name] -> M.lookup alias db == Just name
         _      -> M.lookup alias db == lookup alias Config.Metadata.Author.canonicals
-    excluded name = not (authorNeedsLink name) && null (authorsUnknown [name]) &&
-                    null (authorsLinkifyAndExtractURLs (authorCanonicalize db name))
+    excluded name = not (authorNeedsLink name) && null (authorsUnknown "" [name]) &&
+                    null (authorsLinkifyAndExtractURLs "" (authorCanonicalize db name))
 
 -- Cover both handwritten aliases and generated abbreviations, including chains between them.
 testAuthorCanonicalization :: Int

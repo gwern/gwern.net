@@ -42,7 +42,7 @@ import Boundary (readMaybeT)
 import LinkBacklink (readBacklinksDB)
 import LinkMetadata (readLinkMetadata)
 import LinkMetadataTypes (Metadata)
-import Utils (tshow)
+import Utils (tshow, visibleText)
 import qualified Data.Text.IO as TIO (putStrLn)
 import qualified Config.Metadata.AuthorLink as CA (authorLinkDB)
 import Metadata.LinkKey (toKey, keyText)
@@ -79,5 +79,5 @@ isAnnotated md target =
   let annotated = M.lookup (toKey target) md in
       case annotated of
        -- the link has a valid annotation already defined (>100 chars, no meaningful abstract can be written in <100), so build & return;
-       Just (_,_,_,_,_,_,abstrct)  -> T.length abstrct > 100
+       Just (_,_,_,_,_,_,abstrct)  -> T.length (visibleText abstrct) > 100
        Nothing -> False

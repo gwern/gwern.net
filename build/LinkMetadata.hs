@@ -10,7 +10,7 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (readMetadataURLs, addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, checkReferenceIDs, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
+module LinkMetadata (readMetadataURLs, addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, authorsSingleWord, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, checkReferenceIDs, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
 
 import Control.Monad (unless, void, when, foldM_, (<=<))
 import Control.Monad.IO.Class (liftIO)
@@ -28,7 +28,7 @@ import Network.URI (isURIReference)
 import Count (naturalLimit)
 import Data.Ratio ((%))
 import Numeric.Natural (Natural)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, isNothing)
 import System.Directory (doesFileExist, doesDirectoryExist, getFileSize, removeFile)
 import System.FilePath (takeDirectory, takeFileName)
 import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
@@ -54,7 +54,7 @@ import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated,
 import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs, referenceIndex, describeReferenceProblems)
 import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
 import LinkLive (linkLive, alreadyLive, linkLiveString)
-import LinkMetadataTypes (metadataDatesValid, metadataFields, publishedOn, addedOrModifiedOn, Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB, metadataRows, metadataMap)
+import LinkMetadataTypes (metadataDatesValid, metadataFields, publishedOn, addedOrModifiedOn, Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB, hasAbstract, metadataRows, metadataMap, visibleAbstract)
 import Percentile (percentileValue)
 import Query (AnnotationLink(..), extractAnnotationLinks)
 import Tags (listTagsAll, tagsToLinksSpan)
@@ -74,7 +74,7 @@ import Annotation.Video (media, isMediaPath)
 import LinkIcon (linkIcon)
 import Metadata.Stores (Stores, enumerate, filename, at)
 import GTX (readSnapshot, readSnapshotWithLines, snapshotRows, snapshotAuthorDB, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, refreshGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
-import Metadata.Author (AuthorDB, authorCollapse)
+import Metadata.Author (AuthorDB, authorCollapse, authorNeedsLink, authorProfile)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
 import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear)
@@ -359,7 +359,7 @@ readLinkMetadataAndCheck = do
              let tagsAllC = Set.fromList $ concatMap (\(_,(_,_,_,_,_,ts,_)) -> ts) full
 
              -- mandatory field check (includes checking for empty annotation string):
-             let emptyCheck = filter (\(u,(t,a,_,_,_,_,s)) ->  "" `elem` [u,t,a,s]) full
+             let emptyCheck = filter (\(u,(t,a,_,_,_,_,s)) ->  "" `elem` [u,t,a,visibleAbstract s]) full
              unless (null emptyCheck) $ error $ "me/full.gtx: Link Annotation Error: empty mandatory fields! [URL/title/author/abstract] This should never happen: " ++ show emptyCheck
 
              duplicateAbstracts full
@@ -481,12 +481,15 @@ readLinkMetadataAndCheck = do
              let authorsScraped = [ (u, a) | (cached, db) <- [(False, full ++ half), (True, auto)], (u,(_,a,_,_,_,_,_)) <- db, authorLooksScraped cached u a ]
              unless (null authorsScraped) (printRed "PDF author is the software or account which made the file?" >> printGreen (tshowPretty authorsScraped))
 
+             let authorsSingle = [ (u, as) | (u,(_,a,_,_,_,_,_)) <- finalL, let as = authorsSingleWord u a, not (null as) ]
+             unless (null authorsSingle) (printRed "Single-word author: a truncated byline, or the account which made a PDF? (If it is right, link or blacklist it.)" >> printGreen (tshowPretty authorsSingle))
+
              let yearLimit = toInteger CM.currentYear + toInteger C.futureYearSlack
                  datesBad = filter (not . metadataDatesValid yearLimit . snd) finalL
              unless (null datesBad) (printRed "Malformed date (not 'YYYY[-MM[-DD]]'): " >> printGreen (tshow datesBad))
 
              -- 'filterMeta' may delete some titles which are good; if any annotation has a long abstract, all data sources *should* have provided a valid title. Enforce that.
-             let titlesEmpty = M.filter (\(t,_,_,_,_,_,abst) -> t=="" && T.compareLength abst (naturalLimit C.missingTitleAbstractMinLength) == GT) final
+             let titlesEmpty = M.filter (\(t,_,_,_,_,_,abst) -> t=="" && T.compareLength (visibleAbstract abst) (naturalLimit C.missingTitleAbstractMinLength) == GT) final
              unless (null titlesEmpty) $ error ("Link Annotation Error: missing title despite abstract!" ++ show titlesEmpty)
 
              let tagIsNarrowerThanFilename = M.map (\(title,_,_,_,_,tags,_) -> (title,tags)) $ M.filterWithKey (\f (_,_,_,_,_,tags,_) -> if not ("/doc/" `T.isPrefixOf` f) then False else
@@ -544,7 +547,7 @@ duplicateAbstracts mdl = do
 -- Title/author/date fit in a tooltip; tags and other displayed content need an annotation fragment.
 annotationWorthWriting :: MetadataItem -> Bool -> Natural -> Natural -> Bool
 annotationWorthWriting (_,_,_,_,_,tags,abstract) hasFilesize backlinks similars =
-  not (null (drop (naturalLimit C.partialAnnotationIgnoredTagCount) tags)) || not (T.null abstract) || hasFilesize ||
+  not (null (drop (naturalLimit C.partialAnnotationIgnoredTagCount) tags)) || hasAbstract abstract || hasFilesize ||
   backlinks > C.partialAnnotationBacklinkThreshold || similars > C.partialAnnotationSimilarThreshold
 
 -- The first annotation pass precedes bibliography generation. The final
@@ -607,7 +610,7 @@ writeAnnotations pass am md sizes = do
         `onException` hPutStrLn stderr ("LinkMetadata.writeAnnotationFragment: while writing annotation for " ++ show u)
   -- Clear stale partials before deciding which links have popups.
   mapM_ retire [f | RetireAnnotation paths <- actions, path <- paths, f <- [path, "./_site/" ++ path]]
-  mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength abst (naturalLimit CM.minimumAnnotationLength) /= GT) writes
+  mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength (visibleAbstract abst) (naturalLimit CM.minimumAnnotationLength) /= GT) writes
   mapM_ writeFragment writes
   where
     retire path = doesFileExist path >>= \exists -> when exists (removeFile path)
@@ -654,7 +657,7 @@ writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
   let abstractHtml = typesetHtmlField abst
   -- TODO (2021-02-02): this is fairly redundant with 'pandocTransform' in hakyll.hs; but how to fix without circular dependencies…
   let pandoc = Pandoc nullMeta $ generateAnnotationBlock md am sdb (u', Just (titleHtml,authorHtml,c,dc,kvs,ts,abstractHtml)) aux
-  unless (T.null abst) $ void $ createAnnotations md pandoc
+  when (hasAbstract abst) $ void $ createAnnotations md pandoc
   pandoc' <- do let p = walk (hasAnnotation md) $
                         walk (linkIcon . linkLive . nominalToRealInflationAdjuster) $
                               convertInterwikiLinks $
@@ -928,7 +931,7 @@ addHasAnnotationLinkLike :: MetadataItem
                          -> Inline
 addHasAnnotationLinkLike (title,aut,dt,_,miscMetadata,_,abstrct) prefix mkInline (a,b,c) e (f,g) x
   | wasAnnotated x = x'
-  | T.compareLength abstrct (naturalLimit CM.minimumAnnotationLength) == GT = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated") x'
+  | T.compareLength (visibleAbstract abstrct) (naturalLimit CM.minimumAnnotationLength) == GT = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated") x'
   | not $ unsafePerformIO $ doesFileExist $ fragmentFile $ fragmentFor Annotation (toKey f) = x'
   | otherwise = addClassPopupNot miscMetadata $ addClass (prefix`T.append`"-annotated-partial") x'
   where
@@ -998,6 +1001,15 @@ authorLooksScraped :: Bool -> Path -> T.Text -> Bool
 authorLooksScraped cached p a = not (T.null a) && "/" `T.isPrefixOf` p && ".pdf" `T.isSuffixOf` dropSuffix p && a `notElem` CA.authorWhitelist &&
                                 (isPDFSoftwareAuthor a || (cached && T.null (filterMeta a)))
 
+-- | Which authors are an unreviewed single word? Aside from the handles which `authorProfile` recognizes, that is usually an error: a paper's
+-- byline cut down to a surname ("Konopka" of 'Konopka et al 2018'), or the account which made a PDF ("TMeyer"). The full byline should be
+-- looked up, or if it really is the name (organizations, pseudonyms, classical authors), it should be given a link in
+-- `Config.Metadata.AuthorLink`, or failing that, be added to `Config.Metadata.Author.authorLinkBlacklist`: any of these silences it.
+-- (An account name should also be blacklisted in `Config.Metadata.Format.filterMetaBadWholes`.)
+authorsSingleWord :: Path -> T.Text -> [T.Text]
+authorsSingleWord p a = [x | x <- authors, x `notElem` CA.authorWhitelist, authorNeedsLink x, isNothing (authorProfile p (length authors == 1) x), [_] <- [T.words x]]
+  where authors = T.splitOn ", " a
+
 addRecentlyChanged :: MetadataItem -> Inline -> Inline
 addRecentlyChanged (_,_,_,"",       _,_,_) x                     = x
 addRecentlyChanged (_,_,_,dtChanged,_,_,_) x@(Link _ _ (url,_))  = -- (the Wikipedia test is on the link's target: the item's 1st field is its title)
@@ -1054,7 +1066,7 @@ generateAnnotationBlock md am sdb (f, ann) aux =
            lidBacklinkFragmentID    = if lid=="" then "" else "backlink-transclusion-"    `T.append` lid
            lidSimilarLinkFragmentID = if lid=="" then "" else "similarlink-transclusion-" `T.append` lid
            lidLinkBibLinkFragmentID = if lid=="" then "" else "link-bibliography-transclusion-" `T.append` lid
-           author = authorCollapse aut
+           author = authorCollapse f aut
 
            dt' = dateTruncateBad dt
            date = if dt'=="" || not (isDate dt) then [] else [Span ("", ["date", "cite-date"],
@@ -1072,7 +1084,7 @@ generateAnnotationBlock md am sdb (f, ann) aux =
            values = if doi=="" then [] else [("doi",processDOI doi)]
            link = addRecentlyChanged x $ linkLive $ unsafePerformIO $ localizeLink am $ -- HACK (2024-04-13): force archiving & link-living because it is not firing reliably (particularly on Twitter partials); another Raw HTML issue? it's suspicious that we have that RawInline right there… which might disable walks?
              -- NOTE: 'data-id-ref' is no longer used to provide '/ref/$ID' URLs in popup title-bars due to confusion and bad mobile UX, and currently has no function. I do still want to expose the /ref/ functionality to the reader *somehow*, just don't yet know how...
-             Link (lid', [if T.null abst then "link-annotated-partial" else "link-annotated"], ("id-ref",lid):values) [RawInline (Format "html") (escapeBareAmpersands tle')] (f,"")
+             Link (lid', [if hasAbstract abst then "link-annotated" else "link-annotated-partial"], ("id-ref",lid):values) [RawInline (Format "html") (escapeBareAmpersands tle')] (f,"")
            -- Wrap inline abstracts without nesting block HTML inside a paragraph.
            abst' = wrapInlineHTMLInParagraph abst
        in
@@ -1083,7 +1095,7 @@ generateAnnotationBlock md am sdb (f, ann) aux =
          , tags] ++
          filesizeLines ++
           auxiliaryControls (not (null tags)) aux) ++
-         (if T.null abst then [] else [BlockQuote [RawBlock (Format "html") (rewriteAnchors f abst' <> appended)]]) ++
+         (if not (hasAbstract abst) then [] else [BlockQuote [RawBlock (Format "html") (rewriteAnchors f abst' <> appended)]]) ++
          generateFileTransclusionBlock am f (if T.null tle then Nothing else Just tle)
     where
       filesize = filesizeSpan sdb f

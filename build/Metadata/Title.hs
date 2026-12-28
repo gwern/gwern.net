@@ -1,14 +1,15 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Metadata.Title where
 
-import Data.Char (isAlphaNum, isControl, ord, toUpper)
+import Control.Monad (msum)
+import Data.Char (isAlphaNum, isControl, isLower, isUpper, ord, toUpper)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (fromRight)
 import Data.Maybe (fromMaybe)
 import Data.List (foldl')
 import qualified Data.ByteString as B (pack)
 import Data.Text.Encoding (decodeUtf8')
-import qualified Data.Text as T (elem, all, any, isSuffixOf, stripPrefix, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
+import qualified Data.Text as T (elem, all, any, breakOn, drop, dropEnd, isSuffixOf, stripPrefix, take, takeWhileEnd, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import System.Exit (ExitCode(ExitFailure))
 
@@ -100,7 +101,20 @@ prepareTitle title = if title' `elem` C.badStrings || anyInfixT title' C.badStri
 -- cache which is never re-scraped, so without it a new rule fixed only future titles & left all the old ones wrong forever.
 -- So this is kept pure, cheap (it runs on every cached title at every check), & idempotent.
 normalizeTitle :: T.Text -> T.Text
-normalizeTitle = fixedPoint (\t -> trimNbsp $ foldl' (\t' (before,after) -> sed before after t') (fixMojibake t) C.titleRewrites)
+normalizeTitle = fixedPoint (\t -> trimNbsp $ foldl' (\t' (before,after) -> sed before after t') (fontToSmallcaps $ fixMojibake t) C.titleRewrites)
+
+-- Old websites faked smallcaps by shrinking capitals: 'T<font size="-1">ORCH</font>' → '<span class="smallcaps">Torch</span>'.
+-- (Real smallcaps must be lowercase, which a `sed` rule cannot do. Any other `<font>` is stripped by `C.titleRewrites`.)
+fontToSmallcaps :: T.Text -> T.Text
+fontToSmallcaps t = case T.breakOn "<font size=" t of
+  (_, "") -> t
+  (before, rest)
+    | Just body <- msum [T.stripPrefix tag rest | tag <- ["<font size=\"-1\">", "<font size=-1>"]]
+    , (small, end) <- T.breakOn "</font>" body, Just after <- T.stripPrefix "</font>" end
+    , T.any isUpper small, not (T.any (\c -> isLower c || c == '<') small) ->
+        let initial = T.takeWhileEnd isUpper before in
+          T.dropEnd (T.length initial) before <> "<span class=\"smallcaps\">" <> initial <> T.toLower small <> "</span>" <> fontToSmallcaps after
+    | otherwise -> before <> T.take 1 rest <> fontToSmallcaps (T.drop 1 rest)
 
 -- Repair a title which is UTF-8 misdecoded as Latin-1 or Windows-1252: "childrenâ€™s" → "children’s". Our own downloader no
 -- longer does that (`download_title.py`), but some PDFs embed such a title in their metadata.

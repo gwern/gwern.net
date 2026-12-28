@@ -16,6 +16,7 @@ import Text.Pandoc (Block(Para), Inline(Emph, Image, Link, Str), Meta(..), MetaV
 import Query (AnnotationLink(..), extractAnnotationLinks)
 
 import qualified Annotation.Gwernnet as Essay
+import Annotation.PDF (crossrefByline)
 import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
 import LinkMetadataTypes (Failure(..), MetadataFields(itemAbstract), metadataMap)
 import System.Exit (ExitCode(ExitSuccess))
@@ -42,8 +43,9 @@ main = do
     ["openreview", url] -> do
       result <- probe (T.pack url) ""
       case result of
-        Available _ (_,_, "2020-01-01",_,_,_,body) ->
-          assert "lost OpenReview fields" (all (`T.isInfixOf` body) ["Short","First","Second","Third","Keywords: A, B"])
+        Available _ (_,_, "2020-01-01",_,_,_,body) -> do
+          assert "lost OpenReview fields" (all (`T.isInfixOf` body) ["Short","First","Second","Third"])
+          assert "kept OpenReview keywords" (not ("Keywords" `T.isInfixOf` body))
         _ -> fail ("failed OpenReview retry " ++ show result)
     ["retry",wiki] -> do
       assert "wrong subprocess wiki" (C.root == wiki)
@@ -113,6 +115,12 @@ main = do
         forM_ [("https://x.com/stevenkaas/status/148884531917766656","2011-12-19"), ("https://x.com/kleptid/status/1284098635689611264","2020-07-17")
               ,("https://x.com/amanrsanger/status/1554218254805225472","2022-08-01"), ("https://x.com/a/status/1234567890",""), ("https://x.com/a","")] $ \(url,date) ->
           assert ("tweet date: " ++ T.unpack url) (tweetDate url == date)
+        let people = ["Khalil B. Ramadi", "James C. McRae", "Giovanni Traverso"]
+            everyone = "Khalil B. Ramadi, James C. McRae, Giovanni Traverso"
+        forM_ [("", people, everyone), ("Khalil Ramadi", people, everyone), ("Khalil B. Ramadi, James C. McRae", people, everyone) -- truncated
+              ,("Jane Doe", people, "Jane Doe"), ("Khalil Ramadi", [], "Khalil Ramadi"), ("Khalil Ramadi", concat (replicate 20 people), "Khalil Ramadi")
+              ,("K. Ramadi, J. McRae, G. Traverso, Jane Doe", people, "K. Ramadi, J. McRae, G. Traverso, Jane Doe")] $ \(byline, listed, expected) ->
+          assert ("Crossref byline: " ++ T.unpack byline) (crossrefByline byline listed == expected)
         -- every whitelisted file type but PDF (which has its own scraper) must be skipped, not fetched as an essay
         forM_ (filter (/= ".pdf") fileExtensions) $ \ext -> do
           result <- Essay.gwernWith (\_ -> fail ("fetched a file as an essay: " ++ T.unpack ext)) M.empty ("/doc/test" <> ext)

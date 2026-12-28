@@ -196,6 +196,8 @@ htmlRewriteTestCases = setLike [("a highly-cited, randomly-selected statisticall
                        , ("<p>We show (i) foo, (ii) bar, and (iii) baz.</p>", "<p>We show (1) foo, (2) bar, and (3) baz.</p>")
                        , ("<p>We show i) foo and ii) bar.</p>", "<p>We show (1) foo and (2) bar.</p>")
                        , ("<p>a) foo; b) bar; c) baz</p>", "<p>(1) foo; (2) bar; (3) baz</p>")
+                       , ("<p>4 types: 1) foo 2) bar, and 3) baz</p>", "<p>4 types: (1) foo (2) bar, and (3) baz</p>")
+                       , ("<p>We show (1) foo and (2) bar (see Figure 1) in 2) cases.</p>", "<p>We show (1) foo and (2) bar (see Figure 1) in 2) cases.</p>")
                        , ("<p>Let F(x) be f<sub>N</sub>(x) or <em>g</em>(x), at (x).</p>", "<p>Let F(x) be f<sub>N</sub>(x) or <em>g</em>(x), at (x).</p>")
                        , ("<p>(i) solve f(f(i)) = 16; (ii) plot (t, i) and K(y, x).</p>", "<p>(1) solve f(f(i)) = 16; (2) plot (t, i) and K(y, x).</p>")
                        , ("<p>a lone (v) or (ii) is not a list</p>", "<p>a lone (v) or (ii) is not a list</p>")
@@ -505,7 +507,7 @@ htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteFixed, htmlRewriteFi
 htmlRewriteRegexpAfter = [
          ("from ([0-9\\.]+) to ([0-9\\.]+)", "\\1 → \\2") -- "when moving from 8 to 256 GPUs" → "when moving 8 → 256 GPUs"
          , ("\\(-([0-9])", "(−\\1") -- "5.5 (-10 to +10)" → "5.5 (−10 to +10)"
-         , ("^(<p>\\[<strong>Keywords</strong>: [^<>]+\\]</p>)$", "<!--  \\1  -->\n")
+         , ("^(<p>\\[<strong>Keywords</strong>: [^<>]+\\]</p>)$", "") -- useless: inconsistent between publishers, and redundant with tags
          -- NOTE: we do *not* do `("<span>(.*)</span.","\\1")` to strip attribute-less Spans (which are useless) because they often denote some sort of missing formatting or error, and suppressing them would mask problems & make debugging much harder. We leave them in for manual examination.
          , ("<li>([a-zA-Z0-9][^<>]*)</li>", "<li><p>\\1</p></li>") -- wrap plain-text items only; never span inline markup or sibling list items
          , ("([0-9.]+)E10[-−–—]([0-9]+)", "\\1 × 10<sup>−\\2</sup>")

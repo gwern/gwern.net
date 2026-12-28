@@ -411,7 +411,7 @@ import LinkBacklink (Backlinks, callersOf, forwardCallerKeys, FragmentKind(Simil
 import qualified Columns as CL (listLength)
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata
-import LinkMetadataTypes (Metadata, MetadataItem, Path, Recency(..), metadataRecency, metadataRows)
+import LinkMetadataTypes (Metadata, MetadataItem, Path, Recency(..), hasAbstract, metadataRecency, metadataRows)
 import qualified Metadata.Calendar as Calendar (renderDate, parseDate, startOfPeriod)
 import Metadata.Author (authorsTruncateString)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
@@ -531,7 +531,7 @@ pruneEmbeddings md edb = M.elems (M.filterWithKey (\p _ -> toKey p `M.member` md
 
 missingEmbeddings :: Metadata -> Embeddings -> [(Path, MetadataItem)]
 missingEmbeddings md edb =
-  metadataRows $ M.withoutKeys (M.filter (\(_, _, _, _, _, _, abst) -> abst /= "") md) embedded
+  metadataRows $ M.withoutKeys (M.filter (\(_, _, _, _, _, _, abst) -> hasAbstract abst) md) embedded
   where embedded = S.map toKey $ M.keysSet $ Checked.usableByPath edb
 
 --------------------------------------------------------------------------------
@@ -1137,7 +1137,7 @@ similarFragmentWorthWriting = similarFragmentWorthWritingWith C.minimumSuggestio
 
 similarFragmentWorthWritingWith :: Count -> Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
 similarFragmentWorthWritingWith minimumSuggestions md linked p matches = case M.lookup (toKey p) md of
-  Just (title, _, _, _, _, _, abst) | not (T.null title || T.null abst) ->
+  Just (title, _, _, _, _, _, abst) | not (T.null title) && hasAbstract abst ->
     fromIntegral (length (displayedMatches md linked p abst matches)) >= countValue minimumSuggestions
   _ -> False
 

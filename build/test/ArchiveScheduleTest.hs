@@ -8,7 +8,7 @@ import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
 import qualified Data.Text as T
 import Config.LinkArchive (archiveDelay, isCheapArchive, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, whiteList)
-import LinkArchive (Addition(..), archiveItemDue, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck, insertLinkIntoDB, localizeLinkURL)
+import LinkArchive (Addition(..), archiveItemDue, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck, insertLinkIntoDB, localizeLink, localizeLinkURL)
 import qualified Data.Map.Strict as M
 import qualified Config.Misc as CM (root)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
@@ -22,6 +22,7 @@ import Metadata.LinkKey (LinkKey, toKey)
 import LinkMetadataTypes (ArchiveMetadataItem, Path)
 import LinkArchive.Schedule (Attempt(Captured), classifyFailure, restore, persist, schedule, finish)
 import Data.Time.Calendar (Day(..), addDays)
+import Text.Pandoc (Inline(Link))
 import Text.Read (readMaybe)
 
 main :: IO ()
@@ -128,6 +129,11 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     unless (isLeft rejected) $ fail "tracking import would have a mismatched filename"
     stored <- readArchiveMetadata
     unless (M.keys stored == [toKey url]) $ fail "tracking variants created archive rows"
+
+    -- `.archive-not` must prevent archiving, not merely hide the archive.
+    _ <- localizeLink M.empty (Link ("", ["archive-not"], []) [] ("https://example.org/audit/profile", ""))
+    unqueued <- readArchiveMetadata
+    unless (M.keys unqueued == [toKey url]) $ fail "an .archive-not link was queued for archiving"
 
     -- Simulate another writer between scheduling and publication. Include
     -- both a replacement and a new row, while a third row is unchanged.

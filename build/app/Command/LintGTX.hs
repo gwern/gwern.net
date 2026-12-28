@@ -14,11 +14,11 @@ module Command.LintGTX where
 import Control.DeepSeq (force)
 import Control.Exception (ErrorCall (..), evaluate, try)
 import Control.Monad (forM, unless)
-import qualified Data.Text as T (Text, null, pack)
+import qualified Data.Text as T (Text, intercalate, null, pack)
 import System.Exit (exitFailure)
 
 import GTX (readGTX)
-import LinkMetadata (authorLooksDated, authorLooksMangled, authorLooksScraped)
+import LinkMetadata (authorLooksDated, authorLooksMangled, authorLooksScraped, authorsSingleWord)
 import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
@@ -40,6 +40,7 @@ main = do
         let mangled = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksMangled (cleanAuthors a) ]
             dated   = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksDated a ]
             scraped = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksScraped (name == "metadata/auto.gtx") u a ]
+            single  = [ (u, T.intercalate ", " as) | (u, (_,a,_,_,_,_,_)) <- ml, let as = authorsSingleWord u a, not (null as) ]
             -- `created` is machine-filled ISO; anything else means the record's lines have shifted (eg. a line break in a title
             -- written by some external tool), so every field after it is wrong too:
             shifted = [ (u, "title: " <> t <> " / author: " <> a <> " / date: " <> d <> " / created: " <> dc)
@@ -51,6 +52,7 @@ main = do
         unless (null mangled) $ printRed (name <> ": warning: mangled-looking authors: ") >> printGreen (showPairs mangled)
         unless (null dated) $ printRed (name <> ": warning: dates in the author field: ") >> printGreen (showPairs dated)
         unless (null scraped) $ printRed (name <> ": warning: PDF author is the software or account which made the file: ") >> printGreen (showPairs scraped)
+        unless (null single) $ printRed (name <> ": warning: single-word author (truncated byline or PDF account name? else link or blacklist it): ") >> printGreen (showPairs single)
         return (null shifted)
   unless (and results) exitFailure
   where showPairs :: [(T.Text, T.Text)] -> T.Text

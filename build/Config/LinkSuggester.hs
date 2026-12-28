@@ -1200,9 +1200,9 @@ whiteList = setLike [ ( "/crop#hands"
     , [ "Genomic analysis of family data reveals additional genetic effects on intelligence and personality"
       ]
     )
-  , ( "https://www.biorxiv.org/content/10.1101/190124.full"
+  , ( "https://pmc.ncbi.nlm.nih.gov/articles/PMC6216598/"
     , [ "Accurate Genomic Prediction Of Human Height"
-      , "Lello et al 2017"
+      , "Lello et al 2018"
       ]
     )
   , ( "https://deepmind.google/blog/agent57-outperforming-the-human-atari-benchmark/"

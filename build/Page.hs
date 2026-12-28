@@ -93,7 +93,7 @@ authorHTMLField :: Author.AuthorDB -> Metadata -> ArchiveMetadata -> PageMode ->
 authorHTMLField db md am mode d = textField d $ \item -> do
  author <- lookupAuthorCanonical db item
  unsafeCompiler $ do
-  let authorPandoc = Pandoc nullMeta [Plain $ Author.authorsLinkify author]
+  let authorPandoc = Pandoc nullMeta [Plain $ Author.authorsLinkify "" author]
   authorPandoc' <- pandocTransform md am mode authorPandoc
   case runPure $ writeHtml5String safeHtmlWriterOptions authorPandoc' of
    Left e -> error ("Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
