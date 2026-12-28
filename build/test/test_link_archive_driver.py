@@ -35,6 +35,7 @@ for arg in "$@"; do case "$arg" in http*) echo "$arg" >> "$STUB_LOG" ;; --output
 
 DOCKER = r"""#!/bin/bash
 # `docker run … singlefile URL …`: log the URL & the arguments, and emit a snapshot unless told this source captures as nothing
+if [ "$1" = rm ]; then echo "${@: -1}" >> "$STUB_LOG.removed"; exit 1; fi   # as if `--rm` had already removed it
 echo "$*" >> "$STUB_LOG.args"
 while [ $# -gt 0 ]; do if [ "$1" = singlefile ]; then url="$2"; break; fi; shift; done
 echo "$url" >> "$STUB_LOG"
@@ -129,6 +130,10 @@ def main():
                     failures.append(f"{name}: left a domain directory behind")
             if list((box / "tmp").iterdir()): failures.append(f"{name}: left scratch files behind: {list((box / 'tmp').iterdir())}")
             if sleeps is not None and logged(".sleeps") != sleeps: failures.append(f"{name}: slept {logged('.sleeps')}, want {sleeps}")
+            # killing the Docker client does not stop its container, so every container must be named & then force-removed:
+            containers = [(line.split("--name ", 1) + [""])[1].split(" ")[0] for line in logged(".args")]
+            if "" in containers or len(set(containers)) != len(containers) or logged(".removed") != containers:
+                failures.append(f"{name}: containers {containers}, but force-removed {logged('.removed')}")
             for index, wanted in enumerate(docker):
                 given = (logged(".args") + [""] * len(docker))[index]
                 if not all(option in given for option in wanted): failures.append(f"{name}: capture {index} lacks {wanted}: {given}")

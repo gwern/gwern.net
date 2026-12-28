@@ -68,6 +68,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 BUILD = Path(__file__).resolve().parent
@@ -160,22 +161,28 @@ def save_html(url, stem, patient, work):
     # NOTE: '--network=host' lets SingleFile inside Docker 'see' servers on localhost. It was for our local Nitter; tweets
     # are archived by `save_tweet` instead since 2026-12-22, so it could be dropped if nothing else needs it.
     # NOTE: `timeout` (not a Python-side timeout, which could only SIGKILL the client) so that Docker gets a SIGTERM
-    # to pass on to the container.
-    with open(target, "wb") as snapshot:
-        run(["timeout", "--kill-after=30s", "200s", "nice", "--adjustment=19",
-             "docker", "run", "--rm", "--cpus", "0.5", "--network=host", "--stop-timeout=15",
-             "--volume", f"{BUILD}/linkArchive-killsticky.js:/linkArchive-killsticky.js:ro",
-             "singlefile", url, "--compress-CSS",
-             "--block-scripts", "true" if substack else "false", "--block-videos", "false", "--block-audios", "false",
-             "--browser-script", "/linkArchive-killsticky.js",
-             "--user-agent", USER_AGENT,
-             # a second, more patient attempt waits longer for the page to load & settle before capturing:
-             "--browser-load-max-time", "60000" if patient else "30000",
-             "--browser-wait-delay", "8000" if patient else "0",
-             "--load-deferred-images-max-idle-time", "3000",
-             "--max-resource-size", "100",
-             "--browser-wait-until", "networkIdle",
-             "--browser-height", "10000"], stdout=snapshot)
+    # to pass on to the container. But that is not enough: `npx` (the container's PID 1) ignores the SIGTERM, even under
+    # `--init`, and the SIGKILL 30s later kills only the Docker *client*, orphaning the container, which then runs forever
+    # (2026-12-27: one had been burning CPU for 5 days). So we name the container and always force-remove it afterwards.
+    container = f"linkArchive-{uuid.uuid4().hex}"
+    try:
+        with open(target, "wb") as snapshot:
+            run(["timeout", "--kill-after=30s", "200s", "nice", "--adjustment=19",
+                 "docker", "run", "--rm", "--name", container, "--cpus", "0.5", "--network=host", "--stop-timeout=15",
+                 "--volume", f"{BUILD}/linkArchive-killsticky.js:/linkArchive-killsticky.js:ro",
+                 "singlefile", url, "--compress-CSS",
+                 "--block-scripts", "true" if substack else "false", "--block-videos", "false", "--block-audios", "false",
+                 "--browser-script", "/linkArchive-killsticky.js",
+                 "--user-agent", USER_AGENT,
+                 # a second, more patient attempt waits longer for the page to load & settle before capturing:
+                 "--browser-load-max-time", "60000" if patient else "30000",
+                 "--browser-wait-delay", "8000" if patient else "0",
+                 "--load-deferred-images-max-idle-time", "3000",
+                 "--max-resource-size", "100",
+                 "--browser-wait-until", "networkIdle",
+                 "--browser-height", "10000"], stdout=snapshot)
+    finally:  # (normally `--rm` has already removed it, and this harmlessly fails)
+        run(["timeout", "--kill-after=5s", "60s", "docker", "rm", "--force", container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if os.path.getsize(target) < MINIMUM:
         raise Failure(6, "snapshot empty or under 1kB")
     # Check for bad snapshots which nevertheless returned validly (error pages, walls, wrong pages, overlays, blank
