@@ -2069,6 +2069,9 @@ cleanClasses () {
     wrap λ "Bylines which omit authors listed by Crossref? (Add them, unless they are only members of a consortium, or it is a review etc.)" &
     λ() { everyNDays 30 && python3 ./static/build/crossref-checker.py published; }
     wrap λ "Preprints which have since been published (or whose paywalled version is now free)? Upgrade the link." &
+    # Each run checks 1/12th of the external links, slowly (≤1 request a second per site), so it can take several minutes:
+    λ() { everyNDays 30 && python3 ./static/build/redirect-checker.py; }
+    wrap λ "Dead links hidden by a redirect to a homepage or other generic page (find the page's new address, or an archived copy; do not just use the destination)" &
 
     λ() { gf '>{.archive-not .link-annotated-not .link-live}' ./lorem-link.md; }
     wrap λ "Sites needing link live whitelist/blacklisting? (see <https://gwern.net/lorem-link#live-link-testcases>)"
