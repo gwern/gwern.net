@@ -1,14 +1,15 @@
 {-# OPTIONS_GHC -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.LinkSuggester where
+module Config.LinkSuggester (anchorDominanceMinimum, badAnchorStrings, filterAnchors, filterURLs, hitsMinimum, whiteList, whiteListDB) where
 
-import Numeric.Natural (Natural)
 import Data.List (intercalate)
-import qualified Data.Text as T (head, length, isPrefixOf, isSuffixOf, Text)
 import qualified Data.Map.Strict as M (fromList, Map)
+import qualified Data.Text as T (head, isPrefixOf, isSuffixOf, length, Text)
+import Numeric.Natural (Natural)
+
 import Text.Regex.TDFA ((=~))
 
-import Utils (isURIT, anyInfixT, anyPrefixT, setLike)
+import Utils (anyInfixT, anyPrefixT, isURIT, setLike)
 
 -- an anchor used for several URLs is kept for the one URL with at least this share of its uses:
 anchorDominanceMinimum :: Double

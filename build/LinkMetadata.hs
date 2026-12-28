@@ -10,83 +10,105 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkMetadata (readMetadataURLs, addPageLinkWalk, authorLooksDated, authorLooksMangled, authorLooksScraped, authorsSingleWord, titleHasTeX, localSizeFile, isPagePath, readLinkMetadata, readLinkMetadataSlow, readLinkMetadataWithAuthors, checkReferenceIDs, readLinkMetadataAndCheck, walkAndUpdateLinkMetadata, walkAndUpdateLinkMetadataGTX, updateGwernEntries, rescrapeGTX, rescrapeMediaGTX, writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, annotationWorthWriting, Metadata, MetadataItem, MetadataList, readGTXFast, writeGTX, annotateLink, overlongURLs, createAnnotations, createAnnotationLinks, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, hasAnnotationOrIDInline, generateAnnotationTransclusionBlock, authorsToCite, cleanAbstractsHTML, sortItemDate, sortItemPathDate, sortItemPathDateModified, sortItemDateModified, sortByDateModified, sortByDatePublished, DirectoryMatch(..), directoryMatch, lookupFallback, sortItemPathDateCreated, addCanPrefetch, annotationSizeDB, filesizeSpan, addRecentlyChanged, generateFileTransclusionBlock, AuxLinks(..), auxiliaryControls) where
+module LinkMetadata (addCanPrefetch, addPageLinkWalk, addRecentlyChanged, annotateLink, annotationSizeDB, annotationWorthWriting, authorLooksDated,
+                     authorLooksMangled, authorLooksScraped, authorsSingleWord, auxiliaryControls, checkReferenceIDs, cleanAbstractsHTML,
+                     createAnnotationLinks, directoryMatch, filesizeSpan, generateAnnotationTransclusionBlock, generateFileTransclusionBlock,
+                     hasAnnotation, hasAnnotationOrIDInline, hasAnnotationPage, hasAnnotationPageWith, isPagePath, localSizeFile, lookupFallback,
+                     overlongURLs, readGTXFast, readLinkMetadata, readLinkMetadataAndCheck, readLinkMetadataSlow, readLinkMetadataWithAuthors,
+                     readMetadataURLs, rescrapeGTX, rescrapeMediaGTX, sortByDateModified, sortByDatePublished, sortItemDateModified, sortItemPathDate,
+                     sortItemPathDateCreated, sortItemPathDateModified, staleAnnotationControls, titleHasTeX, updateGwernEntries,
+                     walkAndUpdateLinkMetadata, writeAnnotationFragments, writeWithControlChecks, AuxLinks(AuxLinks),
+                     DirectoryMatch(AmbiguousFragments, ExactItem, MissingItem, UniqueFragment), Metadata) where
 
-import Control.Monad (unless, void, when, foldM_, (<=<))
-import Control.Monad.IO.Class (liftIO)
+import Control.Concurrent.MVar (modifyMVar, newMVar, MVar)
 import Control.Exception (onException)
-import Control.Concurrent.MVar (MVar, modifyMVar, newMVar)
-
-import Data.Char (isAlpha, isDigit, isPunctuation, isNumber)
-import qualified Data.Map.Strict as M (elems, empty, filter, filterWithKey, fromList, fromListWith, keys, toList, lookup, map, union, findWithDefault, member, keysSet, Map, (!), dropWhileAntitone) -- traverseWithKey, union, Map
-import qualified Data.Set as Set (fromList, member, null)
-import qualified Data.Text as T
+import Control.Monad (foldM_, unless, void, when, (<=<))
+import Control.Monad.IO.Class (liftIO)
+import Data.Bifunctor (first)
+import Data.Char (isAlpha, isDigit, isNumber, isPunctuation)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
 import Data.List (groupBy, sort, sortBy, (\\))
-import Network.URI (isURIReference)
-import Count (naturalLimit)
-import Data.Ratio ((%))
-import Numeric.Natural (Natural)
+import qualified Data.Map.Strict as M (dropWhileAntitone, elems, empty, filter, filterWithKey, findWithDefault, fromList, fromListWith, keys, keysSet, lookup,
+                                       map, member, toList, union, Map, (!))
 import Data.Maybe (isJust, isNothing)
-import System.Directory (doesFileExist, doesDirectoryExist, getFileSize, removeFile)
+import Data.Ratio ((%))
+import qualified Data.Set as Set (fromList, member, null)
+import qualified Data.Text as T (any, append, breakOnEnd, compareLength, count, drop, dropEnd, dropWhileEnd, elem, head, isInfixOf, isPrefixOf, isSuffixOf,
+                                 last, length, map, null, replace, singleton, span, splitOn, stripPrefix, tail, take, takeEnd, toLower, uncons, unlines,
+                                 unpack, unwords, words, Text)
+import qualified Data.Text.IO as TIO (putStrLn, readFile)
+import Numeric.Natural (Natural)
+import System.Directory (doesDirectoryExist, doesFileExist, getFileSize, removeFile)
 import System.FilePath (takeDirectory, takeFileName)
-import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
 import System.IO (hPutStrLn, stderr)
 import System.IO.Error (isDoesNotExistError, tryIOError)
-import Text.Pandoc (Inline(Link, Span),
-                    writeHtml5String, runPure,
-                    nullAttr, nullMeta, Attr, Target,
-                    Inline(Code, Image, Str, RawInline, Space, Strong), Pandoc(..), Format(..), Block(RawBlock, Para, BlockQuote, Div))
-import Text.Pandoc.Walk (walk, walkM)
+import System.IO.Unsafe (unsafePerformIO)
+import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
+
+import qualified Control.Monad.Parallel as Par (mapM, mapM_) -- monad-parallel
+
 import Text.Show.Pretty (ppShow)
 
-import qualified Control.Monad.Parallel as Par (mapM_, mapM) -- monad-parallel
+import Network.URI (isURIReference)
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
 
-import System.IO.Unsafe (unsafePerformIO)
+import Text.Pandoc (nullAttr, nullMeta, runPure, writeHtml5String, Attr, Block(BlockQuote, Div, Para, RawBlock), Format(Format),
+                    Inline(Code, Image, Link, RawInline, Space, Span, Str, Strong), Pandoc(..), Target)
+import Text.Pandoc.Walk (walk, walkM)
 
-import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, isInflationURL)
-import Interwiki (convertInterwikiLinks, isWPAPI)
-import Typography (titlecase', typesetHtmlField, titleWrap, identUniquefy)
-import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
-import LinkArchive (localizeLink, ArchiveMetadata, localizeLinkURL, calculateArchiveSizePercentiles)
-import LinkBacklink (Fragment, FragmentKind(Annotation), fragmentMayBeTruncated, fragmentFile, fragmentJSONFile, fragmentFor, fragmentHref, getSimilarLinkCheck, getSimilarLinkCount, getBackLinkCount, getBackLinkCheck, getLinkBibLinkCheck)
-import LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), getDisambiguatedPairs, referenceIndex, describeReferenceProblems)
-import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
-import LinkLive (linkLive, alreadyLive, linkLiveString)
-import LinkMetadataTypes (metadataDatesValid, metadataFields, publishedOn, addedOrModifiedOn, Metadata, MetadataItem, Path, MetadataList, Failure(Temporary, Permanent), isPagePath, hasHTMLSubstitute, SizeDB, hasAbstract, metadataRows, metadataMap, visibleAbstract)
-import Percentile (percentileValue)
-import Query (AnnotationLink(..), extractAnnotationLinks)
-import Tags (listTagsAll, tagsToLinksSpan)
-import Metadata.HTMLStructure (invalidURLAttributes)
-import Metadata.Format (processDOI, cleanAbstractsHTML, filterMeta, preferredSource, balanced)
-import Metadata.Date (dateTruncateBad, isDate)
-import Metadata.DOI (addURLDOI)
-import qualified Data.Text.IO as TIO (putStrLn, readFile)
-import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
-import URLParts (URLParts(..), dropFragment, dropSuffix, hasFragment, splitURL)
-import Utils (escapeBareAmpersands, OncePerRun, newOncePerRun, oncePerRun, urlEncodeT, errorT, tshowPretty, tshow, pathDirectory, pathExtension, wrapInlineHTMLInParagraph, writeUpdatedFile, printGreen, printRed, anyInfixT, anySuffixT, anyPrefixT, hasAny, intersectOrd, differenceOrd, safeHtmlWriterOptions, addClass, hasClass, parseRawAllClean, hasExtension, isLocal, kvDOI, delete, safeGetFileSize, calculateSizeToPercentileMap, kvLookup)
-import AnnotationJSON (AnnotationFacts(..), annotationJSON)
-import Annotation (ProbedLink, probeLink, storedTarget, resolveProbe)
-import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
+import Annotation (probeLink, resolveProbe, storedTarget, ProbedLink)
 import Annotation.Gwernnet (mergeRefresh, refreshEssay)
 import Annotation.PDF (isPDFSoftwareAuthor)
-import Annotation.Video (media, isMediaPath)
+import Annotation.Probe (AnnotationOutcome(..), ProbeResult(Found))
+import Annotation.Video (isMediaPath, media)
+import AnnotationJSON (annotationJSON, AnnotationFacts(factDate, factFileSize, AnnotationFacts))
+import Boundary (doesFileExistT, escapedNonASCII, fileT, unEscapeT)
+import Count (naturalLimit)
+import GTX (appendLinkMetadata, appendNegative, metadataChunkSize, parChunksDeep, readGTXFast, readGTXIn, readGTXSlow, readSnapshot, readSnapshotWithLines,
+            refreshGTXIn, rewriteLinkMetadataIn, runGTXTransaction, snapshotAuthorDB, snapshotRows, snapshotSlow, untupleize, upgradeNegative, writeGTXIn,
+            GTXTransaction, RecordedNegative)
+import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath, isVideoPath)
+import Inflation (isInflationURL, nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML)
+import Interwiki (convertInterwikiLinks, isWPAPI)
+import LinkArchive (calculateArchiveSizePercentiles, localizeLink, localizeLinkURL, ArchiveMetadata)
+import LinkBacklink (fragmentFile, fragmentFor, fragmentHref, fragmentJSONFile, fragmentMayBeTruncated, getBackLinkCheck, getBackLinkCount,
+                     getLinkBibLinkCheck, getSimilarLinkCheck, getSimilarLinkCount, Fragment, FragmentKind(Annotation))
 import LinkIcon (linkIcon)
-import Metadata.Stores (Stores, enumerate, filename, at)
-import GTX (readSnapshot, readSnapshotWithLines, snapshotRows, snapshotAuthorDB, snapshotSlow, GTXTransaction, runGTXTransaction, readGTXIn, refreshGTXIn, RecordedNegative, appendNegative, upgradeNegative, appendLinkMetadata, metadataChunkSize, parChunksDeep, readGTXFast, readGTXSlow, rewriteLinkMetadataIn, writeGTX, writeGTXIn, untupleize)
-import Metadata.Author (AuthorDB, authorCollapse, authorNeedsLink, authorProfile)
+import LinkID (authorsToCite, describeReferenceProblems, generateID, generateIDWithOrigin, getDisambiguatedPairs, referenceIndex, IDOrigin(..))
+import LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith)
+import LinkLive (alreadyLive, linkLive, linkLiveString)
+import LinkMetadataTypes (addedOrModifiedOn, hasAbstract, hasHTMLSubstitute, isPagePath, metadataDatesValid, metadataFields, metadataMap, metadataRows,
+                          publishedOn, visibleAbstract, Failure(Permanent, Temporary), Metadata, MetadataItem, MetadataList, Path, SizeDB)
+import Metadata.Author (authorCollapse, authorNeedsLink, authorProfile, AuthorDB)
+import Metadata.Date (dateTruncateBad, isDate)
+import Metadata.DOI (addURLDOI)
+import Metadata.Format (balanced, cleanAbstractsHTML, filterMeta, preferredSource, processDOI)
+import Metadata.HTMLStructure (invalidURLAttributes)
+import Metadata.LinkKey (keyText, toKey, LinkKey)
+import Metadata.Stores (at, enumerate, filename, Stores)
+import Metadata.URLCruft (canonicalURL)
+import Percentile (percentileValue)
+import Query (extractAnnotationLinks, AnnotationLink(AnnotationLink))
+import RepoFile (appendToFile, existingFile, repoFilePath, sitePathToFile, RepoFile)
+import Tags (listTagsAll, tagsToLinksSpan)
+import Typography (identUniquefy, titlecase', titleWrap, typesetHtmlField)
+import URLParts (dropFragment, dropSuffix, hasFragment, splitURL, URLParts(URLParts))
+import Utils (addClass, anyInfixT, anyPrefixT, anySuffixT, calculateSizeToPercentileMap, delete, differenceOrd, errorT, escapeBareAmpersands, hasAny, hasClass,
+              hasExtension, intersectOrd, isLocal, kvDOI, kvLookup, newOncePerRun, oncePerRun, parseRawAllClean, pathDirectory, pathExtension, printGreen,
+              printRed, safeGetFileSize, safeHtmlWriterOptions, tshow, tshowPretty, urlEncodeT, wrapInlineHTMLInParagraph, writeUpdatedFile, OncePerRun)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
-import qualified Config.Misc as CM (cd, root, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, currentMonthAgo, currentYear)
+import qualified Config.LinkMetadata as C (allowedNonHttpURLPrefixes, annotationClasses, annotationURLLengthWhitelist, annotationURLPreviewLength,
+                                           annotationURLWarningLength, badAuthorSubstrings, badTitleLeadingChars, badTitleTrailingChars,
+                                           codePreviewableExtensions, documentPreviewableExtensions, duplicateAffiliationWhitelist, fileViewableExtensions,
+                                           futureYearSlack, ignoredMalformedURLPrefixes, maxPrefetchBytes, missingTitleAbstractMinLength,
+                                           partialAnnotationBacklinkThreshold, partialAnnotationIgnoredTagCount, partialAnnotationSimilarThreshold,
+                                           positiveAnnotationClasses, twitterHostPrefix, twitterStatusInfix, uriValidationExemptInfixes, wikipediaArticleInfix,
+                                           youtubeWatchPrefix)
 import qualified Config.Metadata.Author as CA (authorWhitelist)
 import qualified Config.Metadata.AuthorLink as CL (authorLinkDB)
-import qualified Config.LinkMetadata as C (badTitleLeadingChars, badTitleTrailingChars, badAuthorSubstrings, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, duplicateAffiliationWhitelist, youtubeWatchPrefix, twitterHostPrefix, twitterStatusInfix, wikipediaArticleInfix, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, futureYearSlack, partialAnnotationIgnoredTagCount, partialAnnotationBacklinkThreshold, partialAnnotationSimilarThreshold, annotationURLWarningLength, annotationURLPreviewLength, annotationURLLengthWhitelist, missingTitleAbstractMinLength, maxPrefetchBytes, annotationClasses, positiveAnnotationClasses)
-import Boundary (escapedNonASCII, fileT, doesFileExistT, unEscapeT)
-import RepoFile (RepoFile, appendToFile, existingFile, repoFilePath, sitePathToFile)
-import Metadata.URLCruft (canonicalURL)
-import Metadata.LinkKey (LinkKey, keyText, toKey)
-import Data.Bifunctor (first)
+import qualified Config.Misc as CM (cd, currentMonthAgo, currentYear, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, root)
 
 -- we have 3 kinds of URLs we can look up sizes for: (1) external URLs which have been locally-archived and have a known fixed on-disk size we can easily obtain; due to the subtleties of splitting HTML files, we outsource that to LinkArchive.calculateArchiveSizePercentiles; (2) local files with extensions like PDFs, which we can simply call `safeGetFileSize`; (3) local *essays* with no extensions, but also no ID/anchor fragment, where we append ".md"; (4) local essays with anchors/IDs, which logically we would parse the Markdown to infer what the 'actual' size is of the specified ID but we will punt and just treat it as if the anchor were not there, by deleting it.
 -- TODO (2026-05-08): we don't seem to use the percentile information anymore. Should we remove it (and simplify the code/data considerably, and let us remove the span.filesize wrapper too)?
@@ -208,6 +230,8 @@ walkAndUpdateLinkMetadataGTX f file = do
     printGreen $ "Updated " <> fileT file
 
 -- This can be run every few months to update abstracts (they generally don't change much).
+-- No Haskell caller: it is run monthly by the user crontab, through `ghci -e`.
+-- TODO (2026-12-28): replace: read essay metadata & abstracts directly from the Markdown sources instead of scraping the live pages <https://github.com/gwern/gwern.net/issues/52>; then delete this & its crontab entry.
 updateGwernEntries :: IO ()
 updateGwernEntries = do -- rescrapeGTX gwernEntries "metadata/me.gtx"
                         -- rescrapeGTX gwernEntries "metadata/full.gtx" -- TODO (2025-12-29): why would we try to rescrape me/full.gtx? is there anything we really want to clobber (even assuming we are excluding /blog/?); temporarily commented out to see if anything breaks
@@ -232,6 +256,7 @@ rescrapeGTXWith update filterF gtxpath = do
     ("Duplicate refresh targets in " ++ gtxpath ++ ": " ++ show conflicts)
   foldM_ (rescrapeItem update gtxpath) targets paths
 
+-- No Haskell caller: run by hand (see </style-guide>).
 -- Refresh the title/author/date of locally-hosted audio & video files from their embedded metadata (see `Annotation.Video`), eg. after retagging them with </static/build/media-metadata.py>:
 -- `cd ~/wiki/ && ghci -istatic/build/ ./static/build/LinkMetadata.hs -e 'rescrapeMediaGTX "metadata/half.gtx"' -e 'rescrapeMediaGTX "metadata/auto.gtx"'`
 rescrapeMediaGTX :: FilePath -> IO ()
@@ -1237,9 +1262,6 @@ lookupFallback m u = case directoryMatch m u of
   MissingItem -> original
   AmbiguousFragments -> original
   where original = (u, M.findWithDefault ("","","","",[],[],"") (toKey u) m)
-
-sortItemDate :: [MetadataItem] -> [MetadataItem]
-sortItemDate = reverse . sortBy (flip compare `on` publicationDate)
 
 sortItemPathDate :: [(Path,(MetadataItem,a))] -> [(Path,(MetadataItem,a))]
 sortItemPathDate = reverse . sortBy (flip compare `on` (publicationDate . fst . snd))

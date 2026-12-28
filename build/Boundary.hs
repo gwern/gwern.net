@@ -9,24 +9,26 @@ boundary recurs. (`Utils` re-exports the general-purpose ones, so most modules g
 
 Only pure adapters belong here: a conversion inside real logic (eg. compiling a regex in `Utils.sed`) stays where it is,
 marked. -}
-module Boundary (getArgsT, fileT, doesFileExistT, doesDirectoryExistT
-                , tshow, tshowPretty, errorT, readMaybeT, readT, parseDayT, formatDayT, runShell, runShellEnv
-                , urlEncodeT, percentDecode, unEscapeT
-                , parseURIT, parseURIReferenceT, uriOriginT, uriPathT, uriQueryT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString, escapeNonASCII, escapedNonASCII) where
+module Boundary (doesDirectoryExistT, doesFileExistT, errorT, escapedNonASCII, escapedURIString, escapeNonASCII, escapeUnicode, fileT, formatDayT,
+                 getArgsT, isURIT, parseDayT, parseURIReferenceT, parseURIT, percentDecode, readMaybeT, readT, runShell, runShellEnv, tshow, tshowPretty,
+                 unEscapeT, uriFragmentT, uriHostT, uriOriginT, uriPathT, uriQueryT, urlEncodeT) where
 
 import qualified Data.ByteString.Lazy as BL (ByteString)
-import Data.FileStore.Utils (runShellCommand)
-import qualified Data.Text as T (Text, any, pack, unpack)
-import GHC.Stack (HasCallStack)
-import Network.HTTP (urlDecode, urlEncode)
 import Data.Char (isAscii)
-import Data.Time (Day, FormatTime, defaultTimeLocale, formatTime, parseTimeM)
-import Network.URI (URI, isURI, isURIReference, isUnescapedInURI, escapeURIString, parseURI, parseURIReference, uriAuthority, uriFragment, uriPath, uriQuery, uriRegName, uriToString, unEscapeString)
+import qualified Data.Text as T (any, pack, unpack, Text)
+import Data.Time (defaultTimeLocale, formatTime, parseTimeM, Day, FormatTime)
+import GHC.Stack (HasCallStack)
 import System.Directory (doesDirectoryExist, doesFileExist)
 import System.Environment (getArgs)
 import System.Exit (ExitCode)
 import Text.Read (readMaybe)
+
+import Data.FileStore.Utils (runShellCommand)
 import Text.Show.Pretty (ppShow)
+
+import Network.HTTP (urlDecode, urlEncode)
+import Network.URI (escapeURIString, isUnescapedInURI, isURI, parseURI, parseURIReference, unEscapeString, uriAuthority, uriFragment, uriPath, uriQuery,
+                    uriRegName, uriToString, URI)
 
 -- | The command-line arguments.
 getArgsT :: IO [T.Text]
@@ -126,9 +128,6 @@ uriHostT = fmap (T.pack . uriRegName) . uriAuthority
 uriOriginT :: T.Text -> URI -> T.Text
 uriOriginT host uri = T.pack $ uriToString id uri{ uriAuthority = fmap (\auth -> auth{ uriRegName = T.unpack host }) (uriAuthority uri)
                                                  , uriPath = "", uriQuery = "", uriFragment = "" } ""
-
-isURIReferenceT :: T.Text -> Bool
-isURIReferenceT = isURIReference . escapedURIString
 
 escapeUnicode :: T.Text -> T.Text
 escapeUnicode = T.pack . escapedURIString

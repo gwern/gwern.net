@@ -5,7 +5,7 @@
 -- This is offline & runs on every new annotation (`GTX.appendLinkMetadata`), even one whose scrape failed, so a wrong guess would not be noticed:
 -- anything uncertain must be `Nothing`. So there are no rules for sites whose IDs need a lookup (PMC, PubMed, ScienceDirect, Cell, JAMA, IEEE),
 -- nor for SSRN, which registers only some of its papers, nor for supplements, which are not the paper. Before adding a rule, compare it with the DOIs already in the GTX databases.
-module Metadata.DOI (doiFromURL, addURLDOI) where
+module Metadata.DOI (addURLDOI, doiFromURL) where
 
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
@@ -20,7 +20,7 @@ import Boundary (unEscapeT)
 import LinkMetadataTypes (MetadataItem, Path)
 import Metadata.Arxiv (arxivDOI, parseArxiv)
 import qualified Metadata.Misc as Misc (entry)
-import URLParts (URLParts(URLParts), splitURL)
+import URLParts (splitURL, URLParts(URLParts))
 
 -- | Fill in the DOI of an entry which has none. An existing DOI always wins: it may be that of the journal version of a preprint.
 addURLDOI :: Path -> MetadataItem -> MetadataItem
@@ -109,4 +109,4 @@ queryDOI :: T.Text -> [(T.Text,T.Text)] -> Maybe T.Text
 queryDOI host query = listToMaybe $ mapMaybe (\k -> lookup k query >>= literalDOI host . T.splitOn "/") ["id","persistentId","doi"]
 
 digits :: T.Text -> Bool
-digits t = not (T.null t) && T.all (\c -> c >= '0' && c <= '9') t
+digits t = not (T.null t) && T.all isDigit t

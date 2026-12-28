@@ -1,12 +1,13 @@
 module OncePerRunTest (main) where
 
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar, threadDelay, yield)
-import Control.Concurrent.Async (Async, asyncThreadId, cancel, mapConcurrently, wait, withAsync)
-import Control.Exception (ErrorCall(ErrorCall), MaskingState(Unmasked), getMaskingState, throwIO, try)
+import Control.Exception (getMaskingState, throwIO, try, ErrorCall(ErrorCall), MaskingState(Unmasked))
 import Control.Monad (unless)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
-import GHC.Conc (ThreadStatus(..), threadStatus)
+import GHC.Conc (threadStatus, ThreadStatus(ThreadBlocked, ThreadRunning))
 import System.Timeout (timeout)
+
+import Control.Concurrent.Async (asyncThreadId, cancel, mapConcurrently, wait, withAsync, Async)
 
 import Utils (newOncePerRun, oncePerRun)
 

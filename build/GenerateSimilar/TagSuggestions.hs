@@ -1,21 +1,22 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Interactive review only. The saved input text, not just today's GTX
 -- tags, determines whether a vector can serve as an unlabelled query.
-module GenerateSimilar.TagSuggestions
-  ( Pool, Query, Evidence(..), preparePool, queries, queryPath, suggest ) where
+module GenerateSimilar.TagSuggestions (preparePool, queries, suggest, Evidence(Evidence)) where
 
-import Data.List (foldl', sortOn)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map.Strict as M
-import qualified Data.Set as S
-import qualified Data.Text as T
+import Data.List (foldl', sortOn)
+import qualified Data.Map.Strict as M (empty, findWithDefault, fromList, fromListWith, insert, lookup, toAscList, toList, Map)
+import qualified Data.Set as S (disjoint, empty, fromList, union, Set)
+import qualified Data.Text as T (isInfixOf, null, strip, toCaseFold, Text)
 
-import qualified Config.GenerateSimilar as C
-import qualified GenerateSimilar as G
-import qualified GenerateSimilar.Checked as Checked
+import qualified GenerateSimilar as G (embeddings2Index, embeddingToRow, nearestRowKWith, sha256, validateEmbeddings, EmbeddingIndex, EmbeddingRow, Embeddings,
+                                       Neighbors)
+import qualified GenerateSimilar.Checked as Checked (embedding, usableByPath)
 import LinkMetadataTypes (Metadata, Path)
-import Metadata.LinkKey (LinkKey, toKey)
+import Metadata.LinkKey (toKey, LinkKey)
 import Utils (kvDOI)
+
+import qualified Config.GenerateSimilar as C (bestNEmbeddings, blackList, maxDistance)
 
 -- A repeated URL, identical saved document, or DOI mirror gets one vote.
 data Identity = URL LinkKey | DOI T.Text | Document T.Text deriving (Eq, Ord)
@@ -23,9 +24,6 @@ data Query = Query G.EmbeddingRow (S.Set Identity)
 data Labelled = Labelled (S.Set Identity) [T.Text]
 data Pool = Pool (M.Map Path Query) (M.Map Path Labelled) (Maybe G.EmbeddingIndex)
 data Evidence = Evidence T.Text G.Neighbors deriving (Eq, Show)
-
-queryPath :: Query -> Path
-queryPath (Query row _) = G.erPath row
 
 queries :: Pool -> M.Map Path Query
 queries (Pool qs _ _) = qs

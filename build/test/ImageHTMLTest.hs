@@ -3,19 +3,21 @@
 -- No image files, ImageMagick processes, or network requests are needed.
 module ImageHTMLTest (main) where
 
-import Control.Monad (forM_, unless)
 import Control.Exception (evaluate, try, SomeException)
+import Control.Monad (forM_, unless)
+import qualified Data.Map.Strict as M (insert, singleton)
 import Data.Maybe (isNothing)
+import qualified Data.Text as T (isInfixOf, toUpper, Text)
+import qualified Data.Text.IO as TIO (putStrLn)
 import System.Exit (exitFailure)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
-import Text.Pandoc (Inline(..))
-import Text.HTML.TagSoup (Tag(..), parseTags)
+
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
+
+import Text.Pandoc (Inline(Image, Link, Str))
 
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, invertGlobalOverride, invertImageInline)
-import Metadata.LinkKey (toKey)
 import LinkMetadataTypes (metadataMap)
+import Metadata.LinkKey (toKey)
 
 assert :: T.Text -> Bool -> IO ()
 assert label ok = unless ok $ TIO.putStrLn ("FAIL: " <> label) >> exitFailure

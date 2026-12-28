@@ -1,13 +1,13 @@
 -- The serialized tuples remain compatible with old embedding and directory
 -- caches. Only checked rows participate in seed selection and cache reuse.
-module GenerateSimilar.Checked
-  ( Embedding, UsableEmbedding, usableByPath, mergedByPath, embedding, validEmbedding, validSquaredNorm
-  , SeriationOrder, checkOrder, orderPaths ) where
+module GenerateSimilar.Checked (checkOrder, embedding, mergedByPath, orderPaths, usableByPath, validEmbedding, validSquaredNorm, Embedding,
+                                UsableEmbedding) where
 
 import Data.List (foldl')
-import qualified Data.Map.Strict as M (Map, fromListWith, map, mapMaybe)
+import qualified Data.Map.Strict as M (fromListWith, map, mapMaybe, Map)
 import qualified Data.Set as S (fromList, size)
-import qualified Data.Text as T (Text, null)
+import qualified Data.Text as T (null, Text)
+
 import LinkMetadataTypes (Path)
 import Utils (isFinite)
 

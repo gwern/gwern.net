@@ -1,19 +1,22 @@
 {-# LANGUAGE OverloadedStrings #-}
 module LinkIDBoundaryTest (main) where
 
-import Control.Exception (ErrorCall, evaluate, try)
+import Control.Exception (evaluate, try, ErrorCall)
 import Control.Monad (forM_, unless, (>=>))
 import Data.Either (isLeft)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
+import qualified Data.Map.Strict as M (empty, fromList, insert, lookup)
+import qualified Data.Text as T (pack, replicate, singleton, unpack, Text)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
+
 import System.IO.Temp (withSystemTempDirectory)
+
 import Blog (blogPostPaths)
-import qualified Config.Misc as Site (currentYear)
-import LinkID (authorsToCite, referenceIndex, referenceIndexWithMirrors, referenceShards, writeOutID2URLdb, generateID, generateURL, id2URLdb, isValidID)
+import LinkID (authorsToCite, generateID, generateURL, id2URLdb, isValidID, referenceIndex, referenceIndexWithMirrors, referenceShards, writeOutID2URLdb)
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey)
+
+import qualified Config.Misc as Site (currentYear)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error $ "LinkIDBoundaryTest: " ++ label

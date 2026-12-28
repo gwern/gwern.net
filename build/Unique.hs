@@ -3,7 +3,7 @@
 -- (Since the config lists are static, they can in theory be checked at compile-time, but my attempt to do that with Template Haskell
 -- for XMonad keymap configs many years ago ran into a lot of pain, so I won't bother even trying again.)
 
-module Unique where
+module Unique (getDuplicates, isUnique, isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList) where
 
 import Data.List (foldl')
 import qualified Data.Set as Set (empty, insert, member)
@@ -50,12 +50,6 @@ isUniqueKeys4 xs
   | null duplicates = xs
   | otherwise = throwError "Unique.isUniqueKeys4: Association List contains duplicate keys (ie. 'a' of '(a,b,c,d)'):" duplicates
   where duplicates = getDuplicates (map (\(a,_,_,_) -> a) xs)
-
-isUniqueMiddle3 :: (Eq a, Ord a, Ord b, Show b, Show a) => [(a,b,c)] -> [(a,b,c)]
-isUniqueMiddle3 xs
-  | null duplicates = xs
-  | otherwise = throwError "Unique.isUniqueMiddle3: Association List contains duplicate middle-keys (ie. 'b' of '(a,b,c)'):" duplicates
-  where duplicates = getDuplicates (map (\(_,b,_) -> b) xs)
 
 -- 3. isUniqueValues: all values are unique and there are no duplicates
 isUniqueValues :: (Show a, Ord a, Eq b, Ord b, Show b) => [(a,b)] -> [(a,b)]

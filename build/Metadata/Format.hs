@@ -1,25 +1,30 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Various string-munging utilities aimed at metadata; authors are handled in Metadata.Author, titles in Metadata.Title, dates in Metadata.Date
 
-module Metadata.Format where
+module Metadata.Format (badUrlRegex, balanced, checkURL, cleanAbstractsHTML, cleanAbstractsHTMLTest, cleanAbstractsHTMLWith, cleanTitleHTML,
+                        cleanTitleHTMLTest, filterMeta, footnoteRegex, htmlFixedRewrites, htmlRegexRewrites, pageNumberParse, preferredSource,
+                        printDouble, printDoubleTestSuite, processDOI, processDOIArxiv, sectionAnonymousRegex, trimTitle) where
 
+import Data.Char (isAlpha, isAlphaNum, isMark, isSpace)
 import Data.List (intercalate, partition, sortOn)
 import Data.Maybe (fromMaybe)
-import Data.Char (isAlpha, isAlphaNum, isMark, isSpace)
-import qualified Data.Text as T (elem, breakOnAll, breakOnEnd, splitAt, takeWhile, takeWhileEnd, unsnoc, span, length, uncons, isInfixOf, isPrefixOf, null, pack, stripPrefix, stripSuffix, Text, replace, isSuffixOf, strip, head, last, drop, dropEnd)
-import Numeric.Natural (Natural)
+import qualified Data.Text as T (breakOnAll, breakOnEnd, drop, dropEnd, elem, head, isInfixOf, isPrefixOf, isSuffixOf, last, length, null, pack, replace, span,
+                                 splitAt, strip, stripPrefix, stripSuffix, takeWhile, takeWhileEnd, uncons, unsnoc, Text)
 import Numeric (showFFloat)
+import Numeric.Natural (Natural)
 
 import Text.Regex.TDFA ((=~))
 
 import Count (chunksOfCount, positiveSetting)
 import Cycle (testInfixRewriteLoops)
 import Metadata.Arxiv (arxivDOI, parseArxiv)
-import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
-import Utils (isFinite, errorT, anyInfixT, fixedPoint, replaceMany, sed, sedMany, trim, trimNbsp, tshow, delete)
+import Metadata.HTML (balancedInlineHTMLReplacement, containsHTMLTag, mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes)
 import Metadata.URLCruft (deduplicateURL)
 import Unique (isUniqueList)
-import qualified Config.Metadata.Format as C
+import Utils (anyInfixT, delete, errorT, fixedPoint, isFinite, replaceMany, sed, sedMany, trim, trimNbsp, tshow)
+
+import qualified Config.Metadata.Format as C (filterMetaBadSubstrings, filterMetaBadWholes, htmlAutolinkRegexps, htmlRewriteFixed, htmlRewriteFixedTitle,
+                                              htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, printDoubleTests, titleHTMLTestCases)
 
 -- | Check if brackets & quotes in a string are balanced.
 --

@@ -2,16 +2,17 @@
 module BacklinkTargetIDTest (main) where
 
 import Control.Monad (forM_, unless)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
+import qualified Data.Map.Strict as M (empty, singleton)
+import qualified Data.Text as T (Text)
+
 import Text.Pandoc (Block, Inline(Link, Str))
 import Text.Pandoc.Walk (query)
 
 import GenerateBacklinks (generateCaller)
 import LinkID (url2ID)
-import LinkMetadata (Metadata, hasAnnotationOrIDInline)
+import LinkMetadata (hasAnnotationOrIDInline, Metadata)
 import LinkMetadataTypes (metadataMap)
-import Metadata.LinkKey (LinkKey, toKey)
+import Metadata.LinkKey (toKey, LinkKey)
 
 -- Tests the actual `GenerateBacklinks.generateCaller`; no copy of the renderer or its ID-selection logic is tested.
 -- Run by `run-tests.sh` as `backlink-target-id-tests`, or interpreted via test_backlink_target_id.py.

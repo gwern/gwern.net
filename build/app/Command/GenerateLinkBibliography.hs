@@ -1,6 +1,7 @@
 module Command.GenerateLinkBibliography (main) where
 
 import System.Environment (getArgs)
+
 import LinkArchive (readArchiveMetadata)
 import LinkBibliography (writeBibliographies)
 import LinkMetadata (readLinkMetadata)

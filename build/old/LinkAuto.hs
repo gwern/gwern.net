@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module LinkAuto (linkAuto, linkAutoHtml5String, linkAutoFiltered, linkAutoTest) where
+module LinkAuto (linkAuto, linkAutoFiltered, linkAutoHtml5String, linkAutoTest) where
 
 {- LinkAuto.hs: search a Pandoc document for pre-defined regexp patterns, and turn matching text into a hyperlink.
 Author: Gwern Branwen
@@ -44,22 +44,22 @@ be detected for the purposes of rewrite-short-circuiting or possibly rewriting a
 Dependencies: Pandoc, text, regex-tdfa, /static/build/Utils.hs, /static/build/Query.hs
 -}
 
+import Control.Monad.State (evalState, get, put, State)
 import Data.Char (isPunctuation, isSpace)
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (sortBy)
 import qualified Data.Set as S (empty, fromList, insert, member, Set)
-import qualified Data.Text as T (append, head, intercalate, length, last, replace, singleton, tail, init, pack, unpack, Text)
-import Control.Monad.State (evalState, get, put, State)
+import qualified Data.Text as T (append, head, init, intercalate, last, length, pack, replace, singleton, tail, unpack, Text)
 
-import Text.Pandoc (topDown, nullAttr, readerExtensions, def, writeHtml5String, pandocExtensions, runPure, readHtml, Pandoc(..), Inline(Link,Image,Code,Span,Str,Quoted,Space), nullMeta, Block(Para), QuoteType(DoubleQuote), Pandoc(..))
-import Text.Pandoc.Walk (walk, walkM)
 import Text.Regex.TDFA as R (makeRegex, match, matchTest, Regex) -- regex-tdfa supports `(T.Text,T.Text,T.Text)` instance, to avoid packing/unpacking String matches; it is maybe 4x slower than pcre-heavy, but should have fewer Unicode & correctness/segfault/strange-closure issues (native Text, and useful splitting), so to save my sanity... BUG: TDFA seems to have slow Text instances: https://github.com/haskell-hvr/regex-tdfa/issues/9
 
-import Data.List (sortBy)
+import Text.Pandoc (def, nullAttr, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, topDown, writeHtml5String, Block(Para),
+                    Inline(Code, Image, Link, Quoted, Space, Span, Str), Pandoc(..), QuoteType(DoubleQuote))
+import Text.Pandoc.Walk (walk, walkM)
 
-import Utils (setLike, addClass,frequency, simplifiedDoc, safeHtmlWriterOptions, cleanUpDivsEmpty, cleanUpSpans, inlinesToText)
 import Query (extractURLs)
 import Typography (mergeSpaces)
--- import qualified Config.LinkAuto as C (customSorted, linkAutoTests)
+import Utils (addClass, cleanUpDivsEmpty, cleanUpSpans, frequency, inlinesToText, safeHtmlWriterOptions, setLike, simplifiedDoc)
 
 -----------
 
@@ -264,15 +264,6 @@ customDefinitions subsetter = if length customSorted > 1007 then error ("LinkAut
                               else customDefinitionsR $ definitionsValidate $ subsetter customSorted -- delimit & compile
 
 ---
-
--- {-# LANGUAGE OverloadedStrings #-}
--- module Config.LinkAuto where
-
--- import Data.List (sortBy)
--- import qualified Data.Text as T (length, Text)
--- import Text.Pandoc (nullAttr, Pandoc(..), QuoteType(DoubleQuote), Inline(Link,Quoted,Space,Str), nullMeta, Block(Para))
-
--- import Utils (setLike)
 
 linkAutoTests :: [([Inline], Pandoc)]
 linkAutoTests = setLike

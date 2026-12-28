@@ -31,8 +31,7 @@
 --
 -- Known lossy behavior:
 --
--- * Pure mode leaves Math as raw LaTeX with a trace warning; IO mode shells out
---   to @latex2unicode.py@ first.
+-- * Math is left as raw LaTeX, with a trace warning.
 -- * Footnotes are dropped.
 -- * Tables are dropped (TODO (<=2026-04-08): flatten simple tables to plain text).
 -- * Definition lists are flattened to @term: definition@ lines.
@@ -48,25 +47,6 @@
 -- other mathematical italic letters. Utext uses sans-serif italic @𝘩@ instead
 -- for more consistent prose output.
 --
--- Pure API (Math falls back to raw LaTeX with a trace warning):
---   pandocToUtext :: Pandoc -> T.Text
---   inlinesToUtext :: [Inline] -> T.Text
---   inlineToUtext :: Inline -> T.Text
---   rawText2Utext :: T.Text -> T.Text
---   rawHtml2Utext :: T.Text -> T.Text
---   rawMarkdown2Utext :: T.Text -> T.Text
---
--- IO API (Math via latex2unicode.py):
---   pandocToUtextIO :: Pandoc -> IO T.Text
---   rawText2UtextIO :: T.Text -> IO T.Text
---   rawHtml2UtextIO :: T.Text -> IO T.Text
---   rawMarkdown2UtextIO :: T.Text -> IO T.Text
---
--- Non-ASCII letters (accented, CJK, etc.) pass through unchanged when no
--- mathematical-alphabet mapping exists. Unmapped super/subscript characters
--- generally pass through unchanged; unmapped ASCII uppercase letters fall
--- back to the lowercase super/sub form when available, otherwise to ^X / _X
--- notation.
 {- Claude-4.6-opus suggestions on extensions:
 
 - **Footnote markers instead of dropping**: currently `Note` is silently dropped. Could render the footnote reference as a superscript circled number (➀➁➂ or ❶❷❸, as the page specifically suggests for footnotes versus hyperlink numbering).
@@ -101,122 +81,40 @@
 
     Research project, not a compiler TODO.
 -}
-module Utext
-  ( -- * Pure API (Math falls back to raw LaTeX)
-    pandocToUtext
-  , inlinesToUtext
-  , inlineToUtext
-  , rawText2Utext
-  , rawHtml2Utext
-  , rawMarkdown2Utext
-    -- * IO API (Math via latex2unicode.py)
-  , pandocToUtextIO
-  , rawText2UtextIO
-  , rawHtml2UtextIO
-  , rawMarkdown2UtextIO
-  , pandocToUtextStyled
-  , rawMarkdown2UtextStyled
-  ) where
+module Utext (rawMarkdown2Utext, rawMarkdown2UtextStyled) where
 
-import Count (naturalLimit)
 import Data.Char (chr, isAlphaNum, isAsciiLower, isAsciiUpper, isDigit, ord, toLower)
 import Data.List (foldl') -- NOTE: re-exported from Prelude since base 4.16 / GHC 9.2; drop this import if it causes a redundant-import warning
-import Debug.Trace (trace)
-import qualified Data.Map.Strict as M (Map, findWithDefault, fromList, lookup)
+import qualified Data.Map.Strict as M (findWithDefault, fromList, lookup, Map)
 import Data.Text (Text)
-import qualified Data.Text as T
-  ( concat
-  , concatMap
-  , drop
-  , dropEnd
-  , intercalate
-  , isInfixOf
-  , isPrefixOf
-  , isSuffixOf
-  , lines
-  , map
-  , null
-  , pack
-  , replace
-  , singleton
-  , span
-  , strip
-  , stripEnd
-  , stripStart
-  , take
-  , toLower
-  , unpack
-  )
-import System.Exit (ExitCode(..))
-import System.Process (readProcessWithExitCode)
+import qualified Data.Text as T (concat, concatMap, drop, dropEnd, intercalate, isInfixOf, isPrefixOf, isSuffixOf, lines, map, null, pack, replace, singleton,
+                                 span, strip, stripEnd, stripStart, take, toLower)
+import Debug.Trace (trace)
+
 import Text.Pandoc.Class (runPure)
-import Text.Pandoc.Definition
+import Text.Pandoc.Definition (nullAttr, Attr, Block(..), Caption(..), Format(Format), Inline(..), Pandoc(..), QuoteType(DoubleQuote, SingleQuote))
 import Text.Pandoc.Extensions (pandocExtensions)
-import Text.Pandoc.Options (ReaderOptions, def, readerExtensions)
+import Text.Pandoc.Options (def, readerExtensions, ReaderOptions)
 import Text.Pandoc.Readers (readHtml, readMarkdown)
-import Text.Pandoc.Walk (walkM)
 
 import Boundary (tshow)
-import qualified Config.Utext as C (defaultStyle, Style(..), traceLimit)
+import Count (naturalLimit)
+
+import qualified Config.Utext as C (defaultStyle, traceLimit, Style(..))
 
 -----------------------------------------------------------------------
 -- Public API
 -----------------------------------------------------------------------
 
-renderPandoc :: Pandoc -> Text
-renderPandoc (Pandoc _meta blocks) = renderBlocks C.defaultStyle blocks
-
--- | Render a Pandoc document to Utext.
-pandocToUtext :: Pandoc -> Text
-pandocToUtext = renderPandoc
-
--- | Render a list of inlines (eg. from a metadata field like 'title' or
--- 'description') to Utext. This is the main entry point for social media cards.
-inlinesToUtext :: [Inline] -> Text
-inlinesToUtext = renderInlines C.defaultStyle
-
--- | Render a single inline to Utext.
-inlineToUtext :: Inline -> Text
-inlineToUtext = renderInline C.defaultStyle
-
 renderParsed :: (Pandoc -> Text) -> Text -> Either Text Pandoc -> Text
 renderParsed render fallback = either (const fallback) (T.strip . render)
 
-renderParsedIO :: (Pandoc -> IO Text) -> Text -> Either Text Pandoc -> IO Text
-renderParsedIO render fallback = either (const (return fallback)) (fmap T.strip . render)
-
-parseTextFallback :: Text -> Either Text Pandoc
-parseTextFallback t = case parseMarkdown t of
-  Right doc -> Right doc
-  Left _    -> parseHtml t
-
--- | Parse a raw text string as Pandoc Markdown (which handles inline HTML like
--- @\<em\>foo\<\/em\>@, @\<strong\>@, @\<code\>@, @\<sub\>@, @\<sup\>@, @\<del\>@,
--- @\<span class=\"smallcaps\"\>@, etc.) and emit Utext.
---
--- If Markdown parsing fails, falls back to HTML-only parsing.
--- If both fail, returns the input unchanged (never crashes).
---
--- This is the main convenience function for converting metadata strings:
---
--- @
--- -- eg. title: "Statistical <em>Literacy</em> is <strong>Hard</strong>"
--- ogTitle = rawText2Utext (lookupMetaString "title" meta)
--- -- => "Statistical 𝐿𝑖𝑡𝑒𝑟𝑎𝑐𝑦 is 𝐇𝐚𝐫𝐝"
--- @
-rawText2Utext :: Text -> Text
-rawText2Utext t
-  | T.null t  = t
-  | otherwise = renderParsed pandocToUtext t (parseTextFallback t)
-
--- | Parse as HTML only (no Markdown processing). Useful when input is known to
--- be HTML fragments, eg. from annotation databases or API responses.
-rawHtml2Utext :: Text -> Text
-rawHtml2Utext t = renderParsed pandocToUtext t (parseHtml t)
-
--- | Parse as Pandoc Markdown only. Useful when input is known to be Markdown.
+-- | Parse as Pandoc Markdown (including inline HTML) & render as Utext. Returns unparseable input unchanged.
 rawMarkdown2Utext :: Text -> Text
-rawMarkdown2Utext t = renderParsed pandocToUtext t (parseMarkdown t)
+rawMarkdown2Utext = rawMarkdown2UtextStyled C.defaultStyle
+
+rawMarkdown2UtextStyled :: C.Style -> Text -> Text
+rawMarkdown2UtextStyled style t = renderParsed (\(Pandoc _ blocks) -> renderBlocks style blocks) t (parseMarkdown t)
 
 -----------------------------------------------------------------------
 -- Pandoc parsing helpers (pure, no IO)
@@ -245,71 +143,6 @@ parseHtmlBlocks html
 -- strikethrough, superscript, subscript, smallcaps via bracketed spans, etc.)
 markdownOpts :: ReaderOptions
 markdownOpts = def { readerExtensions = pandocExtensions }
-
------------------------------------------------------------------------
--- IO API: latex2unicode.py integration
------------------------------------------------------------------------
-
--- | Like 'pandocToUtext', but preprocesses Math nodes by shelling out to
--- @latex2unicode.py@ to convert LaTeX to HTML. The HTML output is then parsed
--- and rendered to Utext.
---
--- Expects @static/build/latex2unicode.py@ to be callable from the current
--- working directory (ie. the site repo root), matching the existing
--- @Utils.hs@ convention.
-pandocToUtextIO :: Pandoc -> IO Text
-pandocToUtextIO doc = pandocToUtext <$> walkM (inlineMathToUtext latexToUtextViaScript) doc
-
--- | Like 'rawText2Utext', but handles Math via @latex2unicode.py@.
-rawText2UtextIO :: Text -> IO Text
-rawText2UtextIO t
-  | T.null t  = return t
-  | otherwise = renderParsedIO pandocToUtextIO t (parseTextFallback t)
-
--- | Like 'rawHtml2Utext', but handles Math via @latex2unicode.py@.
-rawHtml2UtextIO :: Text -> IO Text
-rawHtml2UtextIO t = renderParsedIO pandocToUtextIO t (parseHtml t)
-
--- | Like 'rawMarkdown2Utext', but handles Math via @latex2unicode.py@.
-rawMarkdown2UtextIO :: Text -> IO Text
-rawMarkdown2UtextIO t = renderParsedIO pandocToUtextIO t (parseMarkdown t)
-
-pandocToUtextStyled :: C.Style -> Pandoc -> Text
-pandocToUtextStyled style (Pandoc _ blocks) = renderBlocks style blocks
-rawMarkdown2UtextStyled :: C.Style -> Text -> Text
-rawMarkdown2UtextStyled style t = renderParsed (pandocToUtextStyled style) t (parseMarkdown t)
-
------------------------------------------------------------------------
--- Math preprocessing (IO)
------------------------------------------------------------------------
-
--- | Replace a Math inline with its Utext rendering. The conversion function
--- is passed in to allow swapping implementations (eg. for testing).
-inlineMathToUtext :: (Text -> IO Text) -> Inline -> IO Inline
-inlineMathToUtext convert (Math _ tex) = Str <$> convert tex
-inlineMathToUtext _ x = return x
-
--- | Shell out to @latex2unicode.py@, get HTML back, parse it, render to Utext.
--- Fatally errors if the script fails, matching the strict philosophy.
-latexToUtextViaScript :: Text -> IO Text
-latexToUtextViaScript tex = do
-  (exitCode, stdout, stderr) <- readProcessWithExitCode
-    "python3" ["static/build/latex2unicode.py", T.unpack tex] "" -- OK: process argument
-  case exitCode of
-    ExitFailure code -> error $
-      "Utext: latex2unicode.py failed (exit " ++ show code ++ ") on input "
-      ++ show (T.take (naturalLimit C.traceLimit) tex) ++ ": " ++ stderr
-    ExitSuccess -> do
-      let html = T.strip (T.pack stdout) -- OK: process output
-      -- latex2unicode.py returns HTML with <em>, <sup>, <sub>, <span>, etc.
-      -- Parse it as HTML, then render the resulting AST to Utext.
-      -- If parsing fails, that's a bug in the script output → fatal error.
-      case parseHtmlBlocks html of
-        Left err -> error $
-          "Utext: failed to parse latex2unicode.py HTML output: " ++ show err
-          ++ "\n  Input:  " ++ show (T.take (naturalLimit C.traceLimit) tex)
-          ++ "\n  Output: " ++ show (T.take (naturalLimit $ C.traceLimit * 2) html)
-        Right blocks -> return $ T.strip (renderBlocks C.defaultStyle blocks)
 
 -----------------------------------------------------------------------
 -- Block rendering

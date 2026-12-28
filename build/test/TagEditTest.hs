@@ -4,27 +4,28 @@
 -- after exactly 1 scrape; and a success which left no record must fail, not scrape again.
 module TagEditTest (main) where
 
-import Control.Exception (ErrorCall(..), evaluate, try)
+import Control.Exception (evaluate, try, ErrorCall(ErrorCall))
 import Control.Monad (unless)
 import Control.Monad.IO.Class (liftIO)
 import Data.Either (isLeft)
-import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
+import Data.IORef (modifyIORef', newIORef, readIORef, IORef)
 import Data.List (isInfixOf)
 import Data.Maybe (isNothing)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Text as T (null, replace, unlines, unpack, unwords, Text)
+import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
 import System.IO.Error (tryIOError)
+
 import System.IO.Temp (withSystemTempDirectory)
 
+import Annotation.Probe (AnnotationOutcome(Available, NegativeRecorded, RetryLater))
 import GTX (appendLinkMetadata, readGTXFast, runGTXTransaction, writeGTXIn)
-import Annotation.Probe (AnnotationOutcome(..))
 import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
-import Metadata.GTXLock (tryGTXLock)
 import Metadata.Edit (parseDocument, renderDocument)
+import Metadata.GTXLock (tryGTXLock)
 import Metadata.Stores (Owner(Me))
-import Metadata.TagEdit (Annotator, hasEdits, editKnown, readDatabases, runTagEdits, TagEdit, parseTagEdit, resolveTagEdit, planTagEdits)
+import Metadata.TagEdit (editKnown, hasEdits, parseTagEdit, planTagEdits, readDatabases, resolveTagEdit, runTagEdits, Annotator, TagEdit)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
 equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)

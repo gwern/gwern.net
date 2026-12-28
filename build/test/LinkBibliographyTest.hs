@@ -1,27 +1,30 @@
 module LinkBibliographyTest (main) where
 
 import Control.Exception (bracket, bracket_)
-import qualified Data.ByteString as BS
-import System.IO.Error (tryIOError)
-import Text.Pandoc (PandocError(PandocAppError))
-import GHC.IO.Handle (hDuplicate, hDuplicateTo)
-import System.IO (SeekMode(AbsoluteSeek), hClose, hFlush, hSeek, stderr)
 import Control.Monad (forM_, unless)
+import qualified Data.ByteString as BS (readFile)
 import Data.List (isInfixOf)
+import qualified Data.Map.Strict as M (empty, insert, singleton, unions)
+import qualified Data.Text as T (empty, isInfixOf, pack, unpack)
+import qualified Data.Text.IO as TIO (hGetContents, readFile)
 import Data.Time.Clock (addUTCTime)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
-import System.Directory (createDirectoryIfMissing, doesFileExist, getModificationTime, setModificationTime, removeFile, withCurrentDirectory)
-import Network.HTTP (urlEncode)
-import System.FilePath ((</>), takeDirectory, takeFileName)
+import GHC.IO.Handle (hDuplicate, hDuplicateTo)
+import System.Directory (createDirectoryIfMissing, doesFileExist, getModificationTime, removeFile, setModificationTime, withCurrentDirectory)
+import System.FilePath (takeDirectory, takeFileName, (</>))
+import System.IO (hClose, hFlush, hSeek, stderr, SeekMode(AbsoluteSeek))
+import System.IO.Error (tryIOError)
+
 import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 
-import LinkBacklink (FragmentKind(Bibliography), fragmentFile, fragmentFor)
-import qualified LinkBibliography as Bib
-import RepoFile (repoFilePath)
+import Network.HTTP (urlEncode)
+
+import Text.Pandoc (PandocError(PandocAppError))
+
+import LinkBacklink (fragmentFile, fragmentFor, FragmentKind(Bibliography))
+import qualified LinkBibliography as Bib (essayReference, essaySourcePath, isEssaySelfLink, writeBibliographies, writeBibliographiesWith)
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey)
+import RepoFile (repoFilePath)
 
 main :: IO ()
 main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir $ do

@@ -1,30 +1,35 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation.Arxiv (arxiv, processArxivAbstract, parseArxivAbstract, ArxivEntry, EntryError(..), arxivDownloadWith, arxivFields, arxivEntry, arxivEntryFromAbstractPage) where
+module Annotation.Arxiv (arxiv, arxivDownloadWith, arxivEntry, arxivEntryFromAbstractPage, arxivFields, parseArxivAbstract,
+                         EntryError(IncompleteEntry, NoEntry, WrongPaper)) where
 
-import Control.Monad (unless)
+import Control.Concurrent (threadDelay)
+import Control.Monad (unless, (>=>))
 import Data.Either (isRight)
 import Data.List.NonEmpty (NonEmpty)
-import qualified Data.List.NonEmpty as NE
-import Data.Time (Day, utctDay)
+import qualified Data.List.NonEmpty as NE (nonEmpty, toList)
+import qualified Data.Text as T (breakOn, drop, filter, intercalate, isPrefixOf, length, null, replace, strip, stripStart, unpack, Text)
+import Data.Time (utctDay, Day)
 import Data.Time.Format.ISO8601 (iso8601ParseM)
-import Control.Concurrent (threadDelay)
-import qualified Data.Text as T
-import Data.FileStore.Utils (runShellCommand)
 import System.Exit (ExitCode(ExitSuccess))
-import Text.Pandoc (readerExtensions, writerWrapText, writerHTMLMathMethod, HTMLMathMethod(MathJax),
-                    defaultMathJaxURL, def, readLaTeX, writeHtml5String, WrapOption(WrapNone), runPure, pandocExtensions)
-import Text.Pandoc.Walk (walk)
-import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, Tag(TagText, TagOpen))
 import System.IO.Unsafe (unsafePerformIO)
 
-import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
-import Metadata.Arxiv (ArxivId, parseArxiv, checkArxivDOI)
-import qualified Metadata.Misc as Misc
-import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML, processDOI, trimTitle, processDOIArxiv)
+import Data.FileStore.Utils (runShellCommand)
+
+import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, Tag(TagOpen, TagText))
+
+import Text.Pandoc (def, defaultMathJaxURL, pandocExtensions, readerExtensions, readLaTeX, runPure, writeHtml5String, writerHTMLMathMethod, writerWrapText,
+                    HTMLMathMethod(MathJax), WrapOption(WrapNone))
+import Text.Pandoc.Walk (walk)
+
+import LinkMetadataTypes (Failure(Temporary), Metadata, MetadataItem, Path)
+import Metadata.Arxiv (checkArxivDOI, parseArxiv, ArxivId)
 import Metadata.Author (cleanAuthors)
-import Utils (tshowPretty, errorT, printRed, printGreen, safeHtmlWriterOptions, replaceMany, sedMany, inlineMath2Text, delete, tshow, outputText)
+import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML, processDOI, processDOIArxiv, trimTitle)
+import qualified Metadata.Misc as Misc (entry)
 import Paragraph (processParagraphizer)
-import qualified Config.Misc as C -- (cd)
+import Utils (delete, errorT, inlineMath2Text, outputText, printGreen, printRed, replaceMany, safeHtmlWriterOptions, sedMany, tshow, tshowPretty)
+
+import qualified Config.Misc as C (arxivAbstractFixedRewrites, arxivAbstractRegexps, cd, cleanArxivAbstracts)
 
 arxiv :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 arxiv md original = do
@@ -130,7 +135,7 @@ arxivEntry raw = do
       plain [TagText x] = Right x
       plain _ = Left IncompleteEntry
       field name = texts name entry
-  authors <- elements "author" entry >>= mapM (\a -> texts "name" a >>= single)
+  authors <- elements "author" entry >>= mapM (texts "name" >=> single)
   titles <- field "title"
   dates <- field "published"
   dois <- field "arxiv:doi"

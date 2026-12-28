@@ -79,25 +79,15 @@ and the implementation is easy to inspect.
 But the module is not merely a naive “scan everything and sort everything”
 implementation.
 
-There are three different lookup problems, with different data structures:
-
-* 'EmbeddingIndex' stores the full corpus vectors once.
-* 'Distances' stores a global top-𝑘 neighbor cache when pre-computation is useful.
-* 'LocalDistances' stores a complete local pairwise cache for one seriation
-  problem.
-
-Those are separate because they have different size and correctness constraints.
+'EmbeddingIndex' stores the full corpus vectors once.
 
 A global all-pairs distance matrix would be too large and mostly wasted.
 
-A global top-𝑘 cache is compact and useful for ordinary recommendation lookup,
-but it is not sufficient for seriation: two URLs in a small tag/list may be far
-apart globally and therefore absent from each other’s global top-𝑘 neighbors.
+A global top-𝑘 cache would be compact, but not sufficient for seriation: two URLs
+in a small tag/list may be far apart globally and therefore absent from each
+other’s global top-𝑘 neighbors.
 
-For seriation, the module builds a complete local graph over only the candidate
-URLs.
-
-That local graph is small, exact, and complete.
+So seriation scans only the candidate URLs, exactly.
 
 == Why top-𝑘 is maintained during scan
 
@@ -183,16 +173,6 @@ embedding that may not be in the index:
 lookupEmbeddingK :: EmbeddingIndex -> Count -> Embedding -> [(Path, Double)]
 @
 
-Use 'distancesK' or 'distancesIndexK' only when a reusable top-𝑘 cache is wanted:
-
-@
-distancesK      :: Count -> Embeddings -> Distances
-distancesIndexK :: Count -> EmbeddingIndex -> Distances
-lookupK         :: Distances -> Count -> Path -> [(Path, Double)]
-@
-
-A 'Distances' value is a top-𝑘 cache, not a full global pairwise matrix.
-
 == Seriation
 
 Seriation sorts a list of URLs into a locally coherent walk.
@@ -220,20 +200,6 @@ embedded candidates, chooses the nearest one, removes it, and repeats.
 This keeps memory roughly linear in the candidate list size while preserving the
 same exact greedy heuristic.
 
-'LocalDistances' remains available for small complete local caches, tests, and
-debugging, but it is not used by the default seriation path.
-
-For @m@ local URLs, each row stores up to @m − 1@ local neighbors.
-
-This is intentionally different from the global top-𝑘 cache.
-
-The global cache answers “what is close to this URL in the whole corpus?”
-
-The local cache answers “among this specific candidate set, what is closest to
-the current item?”
-
-That distinction is necessary for correct greedy seriation.
-
 == Similar-link generation
 
 The batch similar-link path should normally be:
@@ -243,10 +209,10 @@ readEmbeddings
 embeddings2Index
 lookupPathK
 seriateGreedy
-writeOutMatch
+writeOutMatchWithLinksWith
 @
 
-'writeOutMatch' renders and writes the HTML fragment for an item’s similar links.
+'writeOutMatchWithLinksWith' renders and writes the HTML fragment for an item’s similar links.
 
 'generateMatches' performs the final pruning/rendering step:
 
@@ -282,7 +248,6 @@ prepareSeriation
 sortWithTagPrepared
 sortNewestPrepared
 sortPrepared
-sortSimilars
 clusterIntoSublist
 @
 
@@ -362,67 +327,81 @@ retention where sorting all candidates would be wasteful, and complete local
 distance caches where correctness requires all local pairwise distances.
 -}
 
-module GenerateSimilar (module GenerateSimilar, module GenerateSimilar.TopK) where
-
-import Text.Pandoc (Block(BulletList, Para), Format(..), Inline(Link, RawInline, Span, Str, Strong), Pandoc(..), def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String)
-import Text.Pandoc.Walk (walk)
-
-import qualified Data.Text as T (Text, append, concat, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, strip, stripPrefix, take, unlines, unpack, unwords, replace)
-import qualified Data.Text.Encoding as TE (decodeLatin1)
-import qualified Data.Text.IO as TIO (putStrLn, appendFile, hPutStr, readFile)
+module GenerateSimilar (citationIndex, clusterName, corpusStamp, decodeEmbeddings, decodeListName, directlyLinked, embed, embeddingInput,
+                        embeddings2Index, embeddingToRow, embedWith, emptyTopK, encodeEmbeddings, findN, generateMatches, generateSimilarTestFailures,
+                        generateSimilarTestSuite, incrementalLookups, insertTopK, lookupEmbeddingK, lookupPathK, missingEmbeddings, nameClustersWith,
+                        nearestRowKWith, pairwiseDistance, prepareSeriation, processTitles, pruneEmbeddings, readEmbeddings, readEmbeddingsPath,
+                        readListName, readListSortedMagic, readSeriationCache, seriateGreedy, seriationInputs, sha256, similarFragmentWorthWriting,
+                        similarFragmentWorthWritingWith, singleShotRecommendations, sortNewestPrepared, sortPreparedWith, sortWithTagPrepared,
+                        storeSeriation, stripEmbedding, topKBy, toyA, toyB, toyEmbedding, toyIndex, toyModel, validateEmbeddings, validEmbedding,
+                        writeEmbeddings, writeOutMatchWithLinksWith, CorpusStamp, EmbeddingIndex, EmbeddingInput(EmbeddingInput), EmbeddingRow,
+                        Embeddings, ListName, ListSortedMagic, Neighbors, SeriationIndex) where
 
 import Control.DeepSeq (force)
 import Control.Exception (evaluate)
-import Control.Monad (unless, foldM)
-import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
-import qualified Data.ByteString.Base16 as Base16 (encode)
-import GHC.Float (castDoubleToWord64)
+import Control.Monad (foldM, unless)
+import qualified Data.Binary as DB (encode, Binary)
+import qualified Data.ByteString.Lazy as BL (hPut, isPrefixOf, stripPrefix, ByteString)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Binary as DB (Binary, encode)
-import BinaryCache (decodeExact, readUsing)
-import qualified Data.ByteString.Lazy as BL (ByteString, isPrefixOf, stripPrefix, hPut)
+import Data.IORef (newIORef, readIORef, writeIORef, IORef)
 import Data.List (foldl', sort, sortBy, sortOn)
-import qualified Data.Map.Strict as M (null, findWithDefault, fromListWith, keysSet, differenceWith, difference, elems, empty, filter, insert, keys, lookup, fromList, member, restrictKeys, toList, Map, filterWithKey, withoutKeys)
-import Data.IORef (IORef, newIORef, readIORef, writeIORef)
-import Data.Maybe (listToMaybe, catMaybes, fromMaybe, isJust, isNothing, mapMaybe, maybeToList)
+import qualified Data.Map.Strict as M (difference, differenceWith, elems, empty, filter, filterWithKey, findWithDefault, fromList, fromListWith, insert, keys,
+                                       keysSet, lookup, member, null, restrictKeys, toList, withoutKeys, Map)
+import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
+import Data.Ord (Down(Down))
+import qualified Data.Set as S (empty, fromList, insert, map, member, notMember, union, Set)
+import qualified Data.Text as T (append, concat, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, replace, strip, stripPrefix, take, unlines,
+                                 unpack, unwords, Text)
+import qualified Data.Text.Encoding as TE (decodeLatin1)
+import qualified Data.Text.IO as TIO (appendFile, hPutStr, putStrLn, readFile)
 import Data.Time.Clock (UTCTime)
-import Data.Ord (Down(..))
-import qualified Data.Set as S (empty, insert, fromList, member, notMember, Set, union, map)
-import qualified Data.Vector as V (empty, fromList, imap, length, null, toList, (!), Vector)
-import qualified Data.Vector.Unboxed as VU (toList, ifoldl', fromList, length, map, null, unsafeIndex, Vector)
-import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
+import GHC.Float (castDoubleToWord64)
+import GHC.IO.Handle.Lock (hLock, LockMode(ExclusiveLock))
 import Numeric.Natural (Natural)
 import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getModificationTime, makeAbsolute)
 import System.Exit (ExitCode(ExitFailure))
-import System.FilePath ((</>), takeBaseName)
-import System.IO (IOMode(AppendMode), withFile)
+import System.FilePath (takeBaseName, (</>))
+import System.IO (withFile, IOMode(AppendMode))
 import System.IO.Unsafe (unsafePerformIO)
 
 import System.GlobalLock as GL (lock)
 
-import Count (Count, countValue, mkCount, nextCount, one, queryLimit)
-import GenerateSimilar.Limits (RankingLimits, minimumCount, validDistance, distanceCutoff)
-import qualified GenerateSimilar.Checked as Checked
-import GenerateSimilar.TopK (TopK, compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
-import qualified GenerateSimilar.TopK as TK (scanTopK)
-import qualified ShowParser as SP (parseAll, list, pair, string, symbol, word)
-import LinkBacklink (Backlinks, callersOf, forwardCallerKeys, FragmentKind(Similar), fragmentFile, fragmentFor)
+import qualified Crypto.Hash.SHA256 as SHA256 (hashlazy)
+import qualified Data.ByteString.Base16 as Base16 (encode)
+import qualified Data.Vector as V (empty, fromList, length, null, toList, Vector, (!))
+import qualified Data.Vector.Unboxed as VU (fromList, ifoldl', length, map, null, toList, unsafeIndex, Vector)
+
+import Text.Pandoc (def, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String, Block(BulletList, Para), Format(Format),
+                    Inline(Link, RawInline, Span, Str, Strong), Pandoc(Pandoc))
+import Text.Pandoc.Walk (walk)
+
+import Annotation.Probe (runProbe, ProbeResult(Found))
+import BinaryCache (decodeExact, readUsing)
+import Boundary (fileT, readT)
 import qualified Columns as CL (listLength)
+import Count (countValue, mkCount, nextCount, one, queryLimit, Count)
+import qualified GenerateSimilar.Checked as Checked (checkOrder, embedding, mergedByPath, orderPaths, usableByPath, validEmbedding, validSquaredNorm,
+                                                     Embedding, UsableEmbedding)
+import GenerateSimilar.Limits (distanceCutoff, minimumCount, validDistance, RankingLimits)
+import GenerateSimilar.TopK (compareNeighbor, emptyTopK, insertTopK, tkSize, tkWorst, topKBy, topKToList)
+import qualified GenerateSimilar.TopK as TK (scanTopK)
+import LinkBacklink (callersOf, forwardCallerKeys, fragmentFile, fragmentFor, Backlinks, FragmentKind(Similar))
 import LinkMetadata (readLinkMetadata)
-import qualified LinkMetadata
-import LinkMetadataTypes (Metadata, MetadataItem, Path, Recency(..), hasAbstract, metadataRecency, metadataRows)
-import qualified Metadata.Calendar as Calendar (renderDate, parseDate, startOfPeriod)
+import qualified LinkMetadata (sortItemPathDate)
+import LinkMetadataTypes (hasAbstract, metadataRecency, metadataRows, Metadata, MetadataItem, Path, Recency(EssayModified))
 import Metadata.Author (authorsTruncateString)
+import qualified Metadata.Calendar as Calendar (parseDate, renderDate, startOfPeriod)
+import Metadata.LinkKey (pageKey, toKey, LinkKey)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
+import qualified ShowParser as SP (list, pair, parseAll, string, symbol, word)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, splitFragment)
-import Utils (publishFile, escapeBareAmpersands, urlEncodeT, tshowPretty, runShell, readMaybeT, errorT, tshow, outputText, anyPrefixT, deleteMany, kvDOI, printRed, safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, writeUpdatedFile, printGreen)
+import Utils (anyPrefixT, deleteMany, errorT, escapeBareAmpersands, kvDOI, outputText, printGreen, printRed, publishFile, readMaybeT, runShell,
+              safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, tshow, tshowPretty, urlEncodeT, writeUpdatedFile)
 
-import qualified Config.GenerateSimilar as C (minTagAuto, cacheDirectory, bestNEmbeddings, blackList, embeddingsPath, maxDistance, maxTitlesForTagGuessing, maximumLength, minimumSuggestions, rankingLimits)
+import qualified Config.GenerateSimilar as C (bestNEmbeddings, blackList, cacheDirectory, embeddingsPath, maxDistance, maximumLength, maxTitlesForTagGuessing,
+                                              minimumSuggestions, minTagAuto, rankingLimits)
 import qualified Config.Misc as CM (cd, todayDay)
-import Boundary (fileT, readT)
-import Annotation.Probe (ProbeResult(..), runProbe)
-import Metadata.LinkKey (LinkKey, pageKey, toKey)
 
 --------------------------------------------------------------------------------
 -- Public embedding storage type
@@ -808,33 +787,6 @@ cosineDistance a b = 1 - clamp (-1) 1 (dotRaw a b)
 --------------------------------------------------------------------------------
 -- Global top-𝑘 cache and exact lookup
 
--- | Map from query path to sorted nearest neighbors with distances.
--- Values are ascending by distance: smaller is better.
-newtype Distances = Distances
-  { unDistances :: M.Map Path (V.Vector (Path, Double))
-  } deriving (Eq, Show)
-
--- | Build the default global top-𝑘 cache from serialized embeddings.
-distances :: Embeddings -> Distances
-distances = distancesK C.bestNEmbeddings
-
--- | Build a global top-𝑘 cache from serialized embeddings.
-distancesK :: Count -> Embeddings -> Distances
-distancesK k = distancesIndexK k . embeddings2Index
-
--- | Build a reusable global top-𝑘 cache from an in-memory index.
---
--- This stores only the nearest @k@ neighbors per path. It is not a full
--- pairwise distance matrix and should not be used when a complete local graph
--- is required.
-distancesIndexK :: Count -> EmbeddingIndex -> Distances
-distancesIndexK k ix = Distances $ M.fromList $ map oneRow $ V.toList $ eiRows ix
- where
-  oneRow q = (erPath q, V.fromList $ nearestRowKWith (not . C.blackList) ix k q)
-
-lookupK :: Distances -> Count -> Path -> [(Path, Double)]
-lookupK (Distances m) k p = maybe [] (take (queryLimit k) . V.toList) $ M.lookup p m
-
 -- | Exact k-NN lookup for a query embedding, which need not already be in the index.
 -- Look up the nearest embedded corpus items to an arbitrary query embedding.
 --
@@ -926,51 +878,7 @@ findN ix k _iter cutoff e@(p1, _, _, _, _) =
   in (p1, take (queryLimit C.bestNEmbeddings) $ nubOrd hits)
 
 --------------------------------------------------------------------------------
--- Complete local distance cache for greedy seriation
-
-data LocalDistances = LocalDistances
-  { ldPaths  :: !(V.Vector Path)
-  , ldByPath :: !(M.Map Path Int)
-  , ldRows   :: !(V.Vector (V.Vector (Int, Double)))
-  } deriving (Eq, Show)
-
--- | Build a complete pairwise distance cache for a specific candidate set
--- (the embedded subset of the supplied paths). All included embeddings must have the same model ID.
---
--- Missing paths are dropped. Mixed embedding model IDs are rejected.
--- This is intended for seriation, where global top-𝑘 neighbors are not enough.
-distancesLocal :: EmbeddingIndex -> [Path] -> LocalDistances
-distancesLocal ix paths =
-  let uniquePaths = nubOrd paths
-      indexed = mapMaybe (\p -> (p,) <$> M.lookup p (eiByPath ix)) uniquePaths
-      rows0 = map (\(p, i) -> (p, eiRows ix V.! i)) indexed
-  in case rows0 of
-       [] -> LocalDistances V.empty M.empty V.empty
-       _  ->
-         let models = nubOrd $ map (erModel . snd) rows0
-             modelCheck = if length models > 1
-                   then error $ "GenerateSimilar.distancesLocal: mixed embedding models in local seriation set: " ++ show models
-                   else ()
-             pathsV = V.fromList $ map fst rows0
-             rowsV = V.fromList $ map snd rows0
-             byPath = M.fromList $ zip (V.toList pathsV) [0..]
-             localRows = V.imap (oneRow rowsV) rowsV
-         in modelCheck `seq` LocalDistances pathsV byPath localRows
- where
-  oneRow rowsV i q =
-    V.fromList $ sortBy compareNeighbor
-      [ (j, d)
-      | j <- [0 .. V.length rowsV - 1]
-      , j /= i
-      , Just d <- [rowDistance q (rowsV V.! j)]
-      ]
-
-lookupLocalK :: LocalDistances -> Count -> Path -> [(Path, Double)]
-lookupLocalK ld k p = case M.lookup p (ldByPath ld) of
-  Nothing -> []
-  Just i  -> map resolve $ take (queryLimit k) $ V.toList $ ldRows ld V.! i
- where
-  resolve (j, d) = (ldPaths ld V.! j, d)
+-- Greedy seriation
 
 -- | Greedily seriate a candidate list by nearest local neighbor.
 --
@@ -1093,14 +1001,6 @@ singleShotRecommendations html = C.rankingLimits `seq` do
 -- | Render and write the on-disk similar-link fragment for one annotated item.
 --
 -- The input paths should already be selected and, if desired, seriated.
--- NOTE: for one item at a time: `linkedCandidate` indexes the whole backlinks database. The bulk path
--- (`GenerateSimilar.Rankings`) builds an index once and calls `writeOutMatchWithLinksWith` directly.
-writeOutMatch :: Metadata -> Backlinks -> (Path, [Path]) -> IO ()
-writeOutMatch md bdb row@(p, _) = writeOutMatchWithLinks md (linkedCandidate bdb p) row
-
-writeOutMatchWithLinks :: Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
-writeOutMatchWithLinks = writeOutMatchWithLinksWith C.rankingLimits
-
 -- Carry the caller's validated configuration all the way to the writer.
 -- A custom minimum may exceed the default capacity.
 writeOutMatchWithLinksWith :: RankingLimits -> Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
@@ -1110,7 +1010,7 @@ writeOutMatchWithLinksWith limits md linked (p, matches) = limits `seq`
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst)
-        | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> printGreen ("GS.writeOutMatch: skipping " <> p)
+        | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> printGreen ("GS.writeOutMatchWithLinksWith: skipping " <> p)
         | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
             f = fragmentFile (fragmentFor Similar (toKey p))
@@ -1128,7 +1028,7 @@ prunedMatches linked p abst matches = let inAbstract = S.fromList $ extractLinks
                                       in [h | h <- matches, h /= p, not (linked h), S.notMember h inAbstract]
 
 -- Is a 'Similar Links' fragment worth publishing for `p`? The 1 decision shared by the cached writer (`GenerateSimilar.Rankings`)
--- & the direct one (`writeOutMatch`): `p` is a full annotation, and at least `C.minimumSuggestions` suggestions *survive* the
+-- & the direct one (`writeOutMatchWithLinksWith`): `p` is a full annotation, and at least `C.minimumSuggestions` suggestions *survive* the
 -- exclusions above. (The minimum used to be checked on the candidates before the exclusions, so a fragment could be written
 -- with 2, 1 or 0 suggestions: just the heading & the search links.)
 similarFragmentWorthWriting :: Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
@@ -1469,9 +1369,6 @@ processTitles parentTag blacklistTags titles = do
 withCacheLock :: IO a -> IO a
 withCacheLock = GL.lock
 
-sortSimilars :: Embeddings -> ListSortedMagic -> Path -> [Path] -> IO [Path]
-sortSimilars = sortPrepared . prepareSeriation
-
 sortPrepared :: SeriationIndex -> ListSortedMagic -> Path -> [Path] -> IO [Path]
 sortPrepared = sortPreparedWith CM.cd
 
@@ -1605,7 +1502,7 @@ generateSimilarTest =
 
   , ("an empty vector index has no distances",
       let ix = EmbeddingIndex V.empty M.empty
-      in indexSize ix == 0 && distancesIndexK one ix == Distances M.empty)
+      in indexSize ix == 0 && null (lookupPathK ix one toyA))
 
   , ("'lookupPathK' missing query path returns no results",
       null (lookupPathK toyIndex ten toyMissing))
@@ -1628,15 +1525,10 @@ generateSimilarTest =
       let query mx = findN toyIndex ten one mx (toyEmbedding toyA toyModel [1,0])
       in query (Just 1) == (toyA, [toyB]) && query Nothing == (toyA, [toyB]))
 
-  , ("'distancesIndexK' and 'lookupK' agree with 'lookupPathK'",
+  , ("'lookupPathK' works from serialized embeddings, skipping invalid ones",
       neighborsNear
-        (lookupK (distancesIndexK two toyIndex) ten toyA)
-        [(toyB, 0.2), (toyC, 1.0)])
-
-  , ("'distancesK' works from serialized embeddings",
-      neighborsNear
-        (lookupK (distancesK two toyEmbeddingsWithInvalid) ten toyA)
-        [(toyB, 0.2), (toyC, 1.0)])
+        (lookupPathK (embeddings2Index toyEmbeddingsWithInvalid) ten toyA)
+        [(toyB, 0.2), (toyC, 1.0), (toyD, 2.0)])
 
   , ("TopK agrees with sorting after every insertion, including ties, shrinking and growing",
       let check tk kept [] = topKToList tk == kept
@@ -1657,19 +1549,6 @@ generateSimilarTest =
 
   , ("'lookupPathK' excludes candidates from other embedding models",
       toyOtherModel `notElem` map fst (lookupPathK toyMixedModelIndex ten toyA))
-
-  , ("'distancesLocal' drops missing paths and is complete over local embedded paths",
-      neighborsNear
-        (lookupLocalK toyLocalDistances ten toyA)
-        [(toyB, 0.2), (toyC, 1.0), (toyD, 2.0)])
-
-  , ("'lookupLocalK' respects 𝑘",
-      neighborsNear
-        (lookupLocalK toyLocalDistances one toyA)
-        [(toyB, 0.2)])
-
-  , ("'lookupLocalK' missing local path returns no results",
-      null (lookupLocalK toyLocalDistances ten toyMissing))
 
   , ("seriation key distinguishes seeds and unembedded input order",
       let key seed ps = fst $ seriationInputs (prepareSeriation toyEmbeddings) seed ps
@@ -1776,10 +1655,6 @@ toyMixedModelIndex =
   embeddings2Index $
     toyEmbeddings ++
     [ toyEmbedding toyOtherModel toyOtherModelName [1.0, 0.0] ]
-
-toyLocalDistances :: LocalDistances
-toyLocalDistances =
-  distancesLocal toyIndex [toyA, toyC, toyMissing, toyB, toyD]
 
 neighborsNear :: [(Path, Double)] -> [(Path, Double)] -> Bool
 neighborsNear observed expected =

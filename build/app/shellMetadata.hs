@@ -1,12 +1,13 @@
 -- Small command-line entry points used by mvuri and crossref.
-module Main where
+module Main (main) where
 
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
-import qualified LinkArchive
-import LinkArchive.Ref (parseArchiveRef)
-import qualified Metadata.Author
+import qualified Data.Text as T (pack, strip, unpack)
+import qualified Data.Text.IO as TIO (getContents)
 import System.Environment (getArgs)
+
+import qualified LinkArchive (checkArchiveImport, insertLinkIntoDB, Addition(Imported))
+import LinkArchive.Ref (parseArchiveRef)
+import qualified Metadata.Author (authorsUnknownPrint)
 
 main :: IO ()
 main = do

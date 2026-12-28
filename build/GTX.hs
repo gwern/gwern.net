@@ -100,53 +100,51 @@ One alternative I didn’t explore too thoroughly was the idea of writing each a
 
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
-module GTX
-  ( GTXSnapshot, readSnapshot, readSnapshotWithLines, snapshotIn, snapshotRows, snapshotAuthorDB, snapshotSlow
-  , readGTX, readGTXFast, readGTXSlow, metadataChunkSize, parChunksDeep
-  , validateGTXPaths, fixDate, parseGTX, parseGTXWith, parseGTXWithSource, parseGTXForReview, tupleize, untupleize
-  , gtxOneLine, gtxAbstract, doiOrIDorKV
-  , writeGTX, rewriteLinkMetadata, appendLinkMetadata
-  , RecordedNegative, appendNegative, upgradeNegative
-  , GTXTransaction, runGTXTransaction, readGTXIn, writeGTXIn, refreshGTXIn, rewriteLinkMetadataIn
-  ) where
+module GTX (appendLinkMetadata, appendNegative, metadataChunkSize, parChunksDeep, parseGTX, parseGTXForReview, readGTX, readGTXFast, readGTXIn,
+            readGTXSlow, readSnapshot, readSnapshotWithLines, refreshGTXIn, rewriteLinkMetadata, rewriteLinkMetadataIn, runGTXTransaction,
+            snapshotAuthorDB, snapshotIn, snapshotRows, snapshotSlow, untupleize, upgradeNegative, validateGTXPaths, writeGTX, writeGTXIn,
+            GTXTransaction, RecordedNegative) where
 
-import qualified Data.ByteString as B
-import qualified Data.Text.Encoding as TE
-import System.IO (IOMode(ReadMode), SeekMode(SeekFromEnd), hSeek, withBinaryFile)
-import Metadata.GTXFormat (LineEnding(..), Slice(..), detectEnding, newline, startDocument, nextRecord)
-import Data.Foldable (toList)
-import Data.Containers.ListUtils (nubOrd)
-import Control.DeepSeq (NFData, force)
-import GHC.Conc (par, pseq)
-import qualified Data.Set as S (fromList, member, notMember, Set)
-import Data.List (mapAccumL, sort)
+import Control.DeepSeq (force, NFData)
 import Control.Monad (unless, void)
-import Control.Monad.IO.Class (MonadIO, liftIO)
-import Control.Monad.Reader (ReaderT, ask, runReaderT)
+import Control.Monad.IO.Class (liftIO, MonadIO)
+import Control.Monad.Reader (ask, runReaderT, ReaderT)
+import qualified Data.ByteString as B (hGet, null, readFile, ByteString)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Foldable (toList)
+import Data.List (mapAccumL, sort)
+import qualified Data.Set as S (fromList, member, notMember, Set)
+import qualified Data.Text as T (any, breakOn, count, elem, intercalate, isInfixOf, isPrefixOf, isSuffixOf, lines, null, replace, split, splitOn, strip,
+                                 stripPrefix, unlines, unpack, unwords, words, Text)
+import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
 import qualified Data.Text.IO as TIO (appendFile, readFile)
-import qualified Data.Text    as T (elem, any, count, breakOn, stripPrefix, isSuffixOf, intercalate, isInfixOf, isPrefixOf, replace, lines, null, split, splitOn, strip, unlines, unpack, unwords, words, Text)
+import GHC.Conc (par, pseq)
 import System.Directory (doesFileExist)
 import System.FilePath (equalFilePath, takeDirectory, takeFileName, (</>))
-import Metadata.GTXLock (withGTXLock, withGTXReadLock)
-import Metadata.Stores (Stores, owners, filename, enumerate)
+import System.IO (hSeek, withBinaryFile, IOMode(ReadMode), SeekMode(SeekFromEnd))
 
-import Text.Show.Pretty (ppShow)
 import System.GlobalLock as GL (lock) -- global-lock
 
-import qualified Config.Misc as C (cd, root, todayDayString, yesterdayDayString, lateNight)
-import LinkMetadataTypes (MetadataFields(..), MetadataList, MetadataItem, Path, checkedMetadataFields, metadataRows, metadataMap)
-import Tags (listTagsAll, guessTagFromShort, uniqTags, pages2Tags, tag2TagsWithDefault, tag2Default)
-import qualified Metadata.Misc as Misc
-import Metadata.Arxiv (checkArxivDOI)
-import Metadata.DOI (addURLDOI)
-import Metadata.URLKey (invalidGTXKey)
-import Metadata.Author (AuthorDB, authorDB, manualAuthorDB, needsBylines, authorsCanonicalize, cleanAuthors)
-import Metadata.Title (normalizeTitle)
-import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
-import Utils (errorT, tshowPretty, tshow, sed, trimNbsp, printGreen, printRed, writeUpdatedFile, writeUpdatedFileOrEmpty)
-import Count (Count, chunksOfCount, positiveSetting)
+import Text.Show.Pretty (ppShow)
+
 import Boundary (fileT)
+import Count (chunksOfCount, positiveSetting, Count)
+import LinkMetadataTypes (checkedMetadataFields, metadataMap, metadataRows, MetadataFields(MetadataFields), MetadataItem, MetadataList, Path)
+import Metadata.Arxiv (checkArxivDOI)
+import Metadata.Author (authorDB, authorsCanonicalize, cleanAuthors, manualAuthorDB, needsBylines, AuthorDB)
+import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
+import Metadata.DOI (addURLDOI)
+import Metadata.GTXFormat (detectEnding, newline, nextRecord, startDocument, LineEnding(..), Slice(..))
+import Metadata.GTXLock (withGTXLock, withGTXReadLock)
+import qualified Metadata.Misc as Misc (doiValue, entry, pairs, parseMisc, parseRaw, render)
+import Metadata.Stores (enumerate, filename, owners, Stores)
+import Metadata.Title (normalizeTitle)
 import Metadata.URLCruft (canonicalURL)
+import Metadata.URLKey (invalidGTXKey)
+import Tags (guessTagFromShort, listTagsAll, pages2Tags, tag2Default, tag2TagsWithDefault, uniqTags)
+import Utils (errorT, printGreen, printRed, sed, trimNbsp, tshow, tshowPretty, writeUpdatedFile, writeUpdatedFileOrEmpty)
+
+import qualified Config.Misc as C (cd, lateNight, root, todayDayString, yesterdayDayString)
 
 -- Resolve author aliases for both fast and slow readers without rewriting the file.
 -- Keep parseGTX as the raw format parser.

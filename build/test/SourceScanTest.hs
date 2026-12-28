@@ -4,9 +4,11 @@ module SourceScanTest (main) where
 import Control.Monad (forM_, unless)
 import qualified Data.Text.IO as TIO (readFile)
 import System.Directory (createDirectoryIfMissing, createDirectoryLink, doesFileExist)
-import System.FilePath ((</>), takeDirectory)
+import System.FilePath (takeDirectory, (</>))
+
 import System.IO.Temp (withSystemTempDirectory)
-import SourceScan (originGrowth, originUses, backendSources, stringConversions, stringConversionsTest, stringGrowth, stringUses)
+
+import SourceScan (backendSources, originGrowth, originUses, stringConversions, stringConversionsTest, stringGrowth, stringUses)
 
 main :: IO ()
 main = do

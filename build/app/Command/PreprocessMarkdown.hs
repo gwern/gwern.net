@@ -1,19 +1,20 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Command.PreprocessMarkdown where
+module Command.PreprocessMarkdown (main) where
 
 import Control.Monad (unless, void)
-import qualified Data.Text as T (replace, isInfixOf)
+import qualified Data.Text as T (isInfixOf, replace)
 import qualified Data.Text.IO as TIO (getContents, putStrLn)
 
-import Text.Pandoc (def, runPure, readerExtensions, readMarkdown, writeHtml5String, Pandoc)
+import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc)
 
+import qualified GenerateSimilar as GS (singleShotRecommendations)
+import Interwiki (convertInterwikiLinks, isWPArticle, isWPDisambig)
 import LinkMetadata (cleanAbstractsHTML)
 import Paragraph (unwrapInlineLists)
-import Interwiki (convertInterwikiLinks, isWPArticle, isWPDisambig)
-import qualified GenerateSimilar as GS (singleShotRecommendations)
-import Utils (markdownExtensions, safeHtmlWriterOptions, sed)
-import qualified Config.Misc as C (cd)
 import Query (extractURLs)
+import Utils (markdownExtensions, safeHtmlWriterOptions, sed)
+
+import qualified Config.Misc as C (cd)
 
 main :: IO ()
 main = do originalMarkdown <- TIO.getContents

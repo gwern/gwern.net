@@ -1,29 +1,34 @@
 {-# LANGUAGE OverloadedStrings #-}
 module ArchiveScheduleTest (main) where
 
+import Control.Exception (try, ErrorCall)
 import Control.Monad (forM_, join, unless)
-import Control.Exception (ErrorCall, try)
 import Data.Bifunctor (bimap)
+import Data.Either (isLeft)
 import Data.List (isInfixOf)
+import qualified Data.Map.Strict as M (empty, fromList, keys, lookup, size)
 import Data.Maybe (isNothing)
-import qualified Data.Text as T
-import Config.LinkArchive (archiveDelay, isCheapArchive, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, whiteList)
-import LinkArchive (Addition(..), archiveItemDue, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck, insertLinkIntoDB, localizeLink, localizeLinkURL)
-import qualified Data.Map.Strict as M
-import qualified Config.Misc as CM (root)
+import qualified Data.Text as T (pack, unpack)
+import Data.Time.Calendar (addDays, Day(ModifiedJulianDay))
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
 import System.IO.Error (tryIOError)
-import Data.Either (isLeft)
-import System.IO.Temp (withSystemTempDirectory)
 import System.Posix.Files (setFileMode)
-import LinkArchive.Ref (knownArchiveRef)
-import Metadata.LinkKey (LinkKey, toKey)
-import LinkMetadataTypes (ArchiveMetadataItem, Path)
-import LinkArchive.Schedule (Attempt(Captured), classifyFailure, restore, persist, schedule, finish)
-import Data.Time.Calendar (Day(..), addDays)
-import Text.Pandoc (Inline(Link))
 import Text.Read (readMaybe)
+
+import System.IO.Temp (withSystemTempDirectory)
+
+import Text.Pandoc (Inline(Link))
+
+import LinkArchive (archiveItemDue, insertLinkIntoDB, localizeLink, localizeLinkURL, manualArchive, readArchiveMetadata, readArchiveMetadataAndCheck,
+                    Addition(Discovered, Imported))
+import LinkArchive.Ref (knownArchiveRef)
+import LinkArchive.Schedule (classifyFailure, finish, persist, restore, schedule, Attempt(Captured))
+import LinkMetadataTypes (ArchiveMetadataItem, Path)
+import Metadata.LinkKey (toKey, LinkKey)
+
+import Config.LinkArchive (archiveDelay, isCheapArchive, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, whiteList)
+import qualified Config.Misc as CM (root)
 
 main :: IO ()
 main = do

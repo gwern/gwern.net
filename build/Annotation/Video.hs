@@ -13,26 +13,28 @@
 --
 -- 2 tools are queried because neither reads everything: `exiftool` reads XMP (the only place an MP4 can hold what the style guide
 -- asks of a PDF, `XMP-dc:Date`) but not Matroska tags; `ffprobe` reads every container's native tags but not XMP.
-module Annotation.Video (video, audio, media, mediaProbe, isMediaPath, mediaExtensions, videoMetadataParse, videoDateClean, videoTest) where
+module Annotation.Video (isMediaPath, media, mediaProbe, videoTest) where
 
 import Data.Char (isDigit)
-import Data.Maybe (mapMaybe)
-import Data.Aeson (eitherDecode, encode, Value(Array, Number, String))
 import Data.Foldable (toList)
-import Annotation.Probe (ProbeResult(..), ProbeError(Malformed), runProbe, asScraper, combine)
-import qualified Data.Map.Strict as M (Map, empty, findWithDefault, fromList, lookup, mapKeys, union)
+import qualified Data.Map.Strict as M (empty, findWithDefault, fromList, lookup, mapKeys, union, Map)
+import Data.Maybe (mapMaybe)
 import qualified Data.Text as T (all, any, drop, intercalate, isPrefixOf, length, null, split, strip, take, takeWhile, toLower, Text)
 
-import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure)
+import Data.Aeson (eitherDecode, encode, Value(Array, Number, String))
+
+import Annotation.Probe (asScraper, combine, runProbe, ProbeError(Malformed), ProbeResult(..))
+import Boundary (fileT)
+import LinkMetadataTypes (Failure, Metadata, MetadataItem, Path)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
-import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta)
-import URLParts (dropSuffix)
-import Utils (errorT, tshow, outputText, printGreen, anySuffixT, trim)
-import qualified Config.Misc as C (cd, tomorrowDayStringUnsafe)
-import qualified Config.FileExtension as FE (mediaExtensions)
-import Boundary (fileT)
+import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, filterMeta, trimTitle)
 import RepoFile (existingFile, repoFilePath, sitePathToFile)
+import URLParts (dropSuffix)
+import Utils (anySuffixT, errorT, outputText, printGreen, trim, tshow)
+
+import qualified Config.FileExtension as FE (mediaExtensions)
+import qualified Config.Misc as C (cd, tomorrowDayStringUnsafe)
 
 -- The audio/video containers we can read tags from: `Config.FileExtension.mediaExtensions` (a superset of its
 -- `videoExtensions`, which lists only the formats which can be *displayed*).
@@ -42,9 +44,7 @@ mediaExtensions = FE.mediaExtensions
 isMediaPath :: Path -> Bool
 isMediaPath p = "/" `T.isPrefixOf` p && anySuffixT (T.toLower $ dropSuffix p) mediaExtensions
 
-video, audio, media :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
-video = media
-audio = media
+media :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 media md p = asScraper <$> mediaProbe md p
 
 mediaProbe :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))

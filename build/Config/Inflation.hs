@@ -1,11 +1,13 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.Inflation where
+module Config.Inflation (annualLevels, bitcoinUSDExchangeRateHistory, cpiLevels, inflationDollarLinkTestCases, minRelativeChange, pceLevels, validPrice) where
+
+import Data.Array (listArray, Array)
+import qualified Data.Text as T (Text)
+
+import Text.Pandoc (nullAttr, Inline(Span, Str, Subscript, Superscript))
 
 import Utils (isFinite)
-import Data.Array (Array, listArray)
-import qualified Data.Text as T (Text)
-import Text.Pandoc (nullAttr, Inline(Span, Str, Superscript, Subscript))
 
 -- we avoid the overhead of inflation-adjusting until we hit 20% slippage, which feels roughly where the error is serious enough to matter, and also happens faster than you intuitively expect because of compounding.
 minRelativeChange :: Double

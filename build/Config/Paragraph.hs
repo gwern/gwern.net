@@ -1,8 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Config.Paragraph where
+module Config.Paragraph (minLength, whitelist) where
 
-import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
+import Numeric.Natural (Natural)
+
 import Utils (setLike)
 
 minLength :: Natural

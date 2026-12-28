@@ -17,31 +17,38 @@
 -- For multi-user websites, the obvious extension is to split by author-ID (cf. <https://gwern.net/blog/2024/multiuser-wiki>).
 
 {-# LANGUAGE OverloadedStrings #-}
-module Blog (writeOutBlogEntries, generateBlogLink, annotation2Markdown, blogPostPaths) where
+module Blog (annotation2Markdown, blogPostPaths, generateBlogLink, writeOutBlogEntries) where
 
-import Numeric.Natural (Natural)
+import Control.Monad (unless, when)
 import Data.Char (isAlphaNum, toLower)
-import Metadata.YAML (quoted, singleQuoted, plainAfter, dateScalar)
-import qualified Metadata.Misc as Misc
-import Control.Monad (when, unless)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T
-import Text.Pandoc (writerExtensions, writeMarkdown, def, nullMeta, runPure, Block(BulletList, Header, Para, Div), Inline(Link, Str, Strong, RawInline), Format(Format), Pandoc(Pandoc))
-import Text.HTML.TagSoup (Tag(TagOpen, TagClose, TagText), parseTags, innerText, renderTagsOptions, renderOptions, optMinimize)
-import Text.HTML.TagSoup.Tree (TagTree(TagBranch, TagLeaf), tagTree, flattenTree)
+import qualified Data.Text as T (all, any, append, compareLength, drop, head, isPrefixOf, isSuffixOf, length, lines, map, null, splitAt, stripPrefix, take,
+                                 uncons, unlines, unpack, Text)
+import Numeric.Natural (Natural)
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 
-import Metadata.Date (isYear)
+import Text.HTML.TagSoup (innerText, optMinimize, parseTags, renderOptions, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
+import Text.HTML.TagSoup.Tree (flattenTree, tagTree, TagTree(TagBranch, TagLeaf))
+
+import Text.Pandoc (def, nullMeta, runPure, writeMarkdown, writerExtensions, Block(BulletList, Div, Header, Para), Format(Format),
+                    Inline(Link, RawInline, Str, Strong), Pandoc(Pandoc))
+
 import Count (lengthRange, mkCount, naturalLimit, queryLimit)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
-import LinkMetadataTypes (Metadata, MetadataList, MetadataItem, MetadataFields(..), checkedMetadataFields, Path, metadataRows, visibleAbstract)
+import LinkMetadataTypes (checkedMetadataFields, metadataRows, visibleAbstract, Metadata,
+                          MetadataFields(addedOrModifiedOn, itemAbstract, itemAuthor, itemKVs, itemTitle, publishedOn), MetadataItem, MetadataList, Path)
+import Metadata.Date (isYear)
+import qualified Metadata.Misc as Misc (pairs, Misc)
+import Metadata.YAML (dateScalar, plainAfter, quoted, singleQuoted)
 import Typography (titlecase')
 import Unique (getDuplicates)
-import Utils (visibleText, errorT, tshow, markdownExtensions, writeUpdatedFile, printRed, delete, printGreen, truncateString, toMarkdownFromHTML, isHTMLVoidTag, balancedHTMLFragment, escapeBareAmpersands)
-import qualified Config.Misc as C (cd, currentYear, author, authorL, currentYearS, lastYearS)
+import Utils (balancedHTMLFragment, delete, errorT, escapeBareAmpersands, isHTMLVoidTag, markdownExtensions, printGreen, printRed, toMarkdownFromHTML,
+              truncateString, tshow, visibleText, writeUpdatedFile)
+
+import qualified Config.Misc as C (author, authorL, cd, currentYear, currentYearS, lastYearS)
 
 prefix :: String
 prefix   = "blog"

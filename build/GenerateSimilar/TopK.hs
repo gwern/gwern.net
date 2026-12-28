@@ -1,13 +1,13 @@
 {-# LANGUAGE BangPatterns #-}
 -- | A bounded list of nearest neighbors, best first. Only the scan needs
 -- the machine-sized length and cached worst hit.
-module GenerateSimilar.TopK
-  ( TopK, emptyTopK, insertTopK, topKBy, scanTopK, topKToList, tkSize, tkWorst, compareNeighbor ) where
+module GenerateSimilar.TopK (compareNeighbor, emptyTopK, insertTopK, scanTopK, tkSize, tkWorst, topKBy, topKToList) where
 
-import qualified Data.Vector as V (Vector, foldl')
 import Numeric.Natural (Natural)
 
-import Count (Count, queryLimit)
+import qualified Data.Vector as V (foldl', Vector)
+
+import Count (queryLimit, Count)
 import LinkMetadataTypes (Path)
 import Utils (isFinite)
 

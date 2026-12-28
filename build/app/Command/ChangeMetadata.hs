@@ -3,33 +3,31 @@
 --             changeMetadata --batch inversion.tsv
 -- TSV rows are URL<TAB>KEY<TAB>VALUE (no header). See changeMetadata.md.
 {-# LANGUAGE OverloadedStrings #-}
-module Command.ChangeMetadata where
+module Command.ChangeMetadata (main) where
 
 import Control.Exception (bracket, bracketOnError, finally)
 import Control.Monad (filterM, forM_, unless, when)
+import qualified Data.ByteString as B (hPut, readFile, ByteString)
+import Data.Foldable (toList)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
-import qualified Data.Set as S
-import qualified Data.ByteString as B
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Set as S (fromList, toList)
+import qualified Data.Text as T (intercalate, pack, unpack, Text)
+import qualified Data.Text.IO as TIO (getContents, putStrLn, readFile)
 import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
-import System.Directory (copyPermissions, createDirectory, doesDirectoryExist, doesFileExist,
-                         getCurrentDirectory, getHomeDirectory, getPermissions, makeAbsolute,
-                         removeFile, renameFile, writable)
+import System.Directory (copyPermissions, createDirectory, doesDirectoryExist, doesFileExist, getCurrentDirectory, getHomeDirectory, getPermissions,
+                         makeAbsolute, removeFile, renameFile, writable)
 import System.Environment (getArgs)
 import System.Exit (die)
-import System.FilePath ((</>), dropTrailingPathSeparator, takeFileName)
+import System.FilePath (dropTrailingPathSeparator, takeFileName, (</>))
 import System.IO (hClose, hFlush, openBinaryTempFile)
 import System.Posix.IO (closeFd, handleToFd)
 import System.Posix.Unistd (fileSynchronise)
 
 import Boundary (formatDayT)
+import Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, planEditsBytes, validateEdit, Edit(Edit))
 import Metadata.GTXLock (syncDirectory, tryGTXLock)
-
 import Metadata.Stores (at, enumerate, filename, owners)
-import Data.Foldable (toList)
-import Metadata.Edit
 
 data Options = Options { optRoot :: Maybe FilePath, optDryRun :: Bool,
                          optBatch :: Maybe FilePath, optDelete :: Maybe String,

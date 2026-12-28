@@ -1,29 +1,33 @@
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE LambdaCase, OverloadedStrings #-}
 module AnnotationProbeTest (main) where
 
 import Control.Exception (try, IOException)
-import Control.Monad (forM_, unless)
-import Control.Concurrent.Async (mapConcurrently)
+import Control.Monad (forM_, unless, (>=>))
 import qualified Data.Map.Strict as M (empty, singleton)
-import qualified Data.Text as T (Text, isInfixOf, null, pack, replace, unpack)
+import qualified Data.Text as T (isInfixOf, null, pack, replace, unpack, Text)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (getArgs, getExecutablePath, setEnv)
-import System.IO.Temp (withSystemTempDirectory)
+import System.Exit (ExitCode(ExitSuccess))
 import System.Posix.Files (setFileMode)
 import System.Process (callProcess)
-import Text.Pandoc (Block(Para), Inline(Emph, Image, Link, Str), Meta(..), MetaValue(MetaInlines), Pandoc(..), nullAttr)
-import Query (AnnotationLink(..), extractAnnotationLinks)
 
-import qualified Annotation.Gwernnet as Essay
+import Control.Concurrent.Async (mapConcurrently)
+
+import System.IO.Temp (withSystemTempDirectory)
+
+import Text.Pandoc (nullAttr, Block(Para), Inline(Emph, Image, Link, Str), Meta(Meta), MetaValue(MetaInlines), Pandoc(Pandoc))
+
+import qualified Annotation.Gwernnet as Essay (gwernWith, scrapeWith, EssayUpdate(Scraped, SuppressAbstract))
 import Annotation.PDF (crossrefByline)
-import Annotation.Probe (AnnotationOutcome(..), ProbeResult(..))
-import LinkMetadataTypes (Failure(..), MetadataFields(itemAbstract), metadataMap)
-import System.Exit (ExitCode(ExitSuccess))
-import Config.FileExtension (fileExtensions)
-import Metadata.Date (tweetDate)
-import qualified Config.Misc as C (root)
+import Annotation.Probe (AnnotationOutcome(..), ProbeResult(Found, NoMetadata, ProbeFailed))
 import LinkMetadata (annotateLink, readGTXFast, rescrapeGTX)
+import LinkMetadataTypes (metadataMap, Failure(Permanent, Temporary), MetadataFields(itemAbstract))
+import Metadata.Date (tweetDate)
+import Query (extractAnnotationLinks, AnnotationLink(AnnotationLink))
+
+import Config.FileExtension (fileExtensions)
+import qualified Config.Misc as C (root)
 
 script :: FilePath -> String -> IO ()
 script name body = do
@@ -102,8 +106,8 @@ main = do
         probe paper "" >>= assert "retry incomplete Atom and HTML responses" . (== RetryLater)
         TIO.readFile db >>= assert "failed arXiv scrape modified existing GTX" . (== savedPaper)
         TIO.writeFile db ""
-        let saved tags path = Essay.gwernWith (\_ -> pure (ExitSuccess,
-              "<head>" <> tags <> "</head><body><meta name='title' content='Ignore me'><div class='abstract'><p>Text.</p></div></body>")) M.empty path
+        let saved tags = Essay.gwernWith (\_ -> pure (ExitSuccess,
+              "<head>" <> tags <> "</head><body><meta name='title' content='Ignore me'><div class='abstract'><p>Text.</p></div></body>")) M.empty
             titleTag = "<meta content='Essay' id='x' name='title'>"
             other = "<meta content='a, b' name='keywords'><meta content='2020' name='dc.date.issued'><meta property='og:image:alt' content='Alt'>"
         forM_ [titleTag, titleTag <> titleTag, "<meta name='title' content='Essay'>"] $ \tags -> do
@@ -141,8 +145,8 @@ main = do
         TIO.readFile store >>= assert "malformed metadata replaced good record" . (== original)
         let private = "<div class=\"abstract-collapse scrape-abstract-not\">Hidden</div>"
             child = "<section id=\"child\">" <> private <> "</section>"
-            savedBody content path = Essay.scrapeWith (\_ -> pure $ Found
-               ("<head>" <> titleTag <> "</head><body>" <> content <> "</body>")) M.empty path
+            savedBody content = Essay.scrapeWith (\_ -> pure $ Found
+               ("<head>" <> titleTag <> "</head><body>" <> content <> "</body>")) M.empty
         forM_ ["<section id=\"child\"><div class=\"abstract-collapse scrape-abstract-not\">Hidden</div></section>",
                "<div class=\"abstract scrape-abstract-not\">unclosed",
                "<div class=\"abstract scrape-abstract-not\"><i>bad</div>",
@@ -151,37 +155,37 @@ main = do
           refresh
           TIO.readFile store >>= assert "unrelated or malformed abstract cleared parent" . (== original)
         let flat = "<h2 id='one'>One</h2><h2 id='two'>Two</h2>" <> private
-        forM_ ["/demo","/demo#one"] $ \path -> savedBody flat path >>= \result -> case result of
+        forM_ ["/demo","/demo#one"] $ savedBody flat >=> \case
           NoMetadata -> pure ()
           _ -> fail "a later heading suppressed another scope"
-        savedBody flat "/demo#two" >>= \result -> case result of
+        savedBody flat "/demo#two" >>= \case
           Found Essay.SuppressAbstract -> pure ()
           _ -> fail "heading-local suppression was ignored"
-        savedBody child "/demo#child" >>= \result -> case result of
+        savedBody child "/demo#child" >>= \case
           Found Essay.SuppressAbstract -> pure ()
           _ -> fail "explicit suppression on requested child was ignored"
-        savedBody ("<section id='parent'>" <> child <> "</section>") "/demo#parent" >>= \result -> case result of
+        savedBody ("<section id='parent'>" <> child <> "</section>") "/demo#parent" >>= \case
           NoMetadata -> pure ()
           _ -> fail "child suppression leaked into enclosing section"
-        savedBody (private <> "<section id='child'><div class='abstract'><p>Visible</p></div></section>") "/demo#child" >>= \result -> case result of
+        savedBody (private <> "<section id='child'><div class='abstract'><p>Visible</p></div></section>") "/demo#child" >>= \case
           Found (Essay.Scraped _ fields) | body <- itemAbstract fields -> assert "parent blocked child" ("Visible" `T.isInfixOf` body)
           _ -> fail "parent suppression leaked into child"
         let nested = "<div class='abstract'><blockquote><p>first</p><div class='warning'><div class='title'>warning</div><p>alternatives</p></div><p>last</p></blockquote></div>"
             toc = "<div class='columns TOC' role='navigation' id='TOC'><div class='inner'>item</div>tail</div>"
-        savedBody (toc <> nested) "/demo" >>= \result -> case result of
+        savedBody (toc <> nested) "/demo" >>= \case
           Found (Essay.Scraped _ fields) | body <- itemAbstract fields -> do
             forM_ ["<p>first</p>", "<div class=\"warning\">", "alternatives", "<p>last</p>", ">item</div>tail"] $ \piece ->
               assert ("lost nested content " ++ show piece) (piece `T.isInfixOf` body)
             assert "outer blockquote" (not ("<blockquote>" `T.isInfixOf` body))
           _ -> fail "missing nested essay"
         forM_ ["<div class='TOC' id='TOC'>unfinished","<div class='TOC' id='TOC'><div class='inner'>item</div>"] $ \bad ->
-          savedBody (nested <> bad) "/demo" >>= \result -> case result of
+          savedBody (nested <> bad) "/demo" >>= \case
             ProbeFailed _ -> pure ()
             _ -> fail "unbalanced TOC was accepted"
         let plain = "<meta name='description' content='&lt;b&gt; &amp; text'>"
             legacy = "<meta name='description-raw' content='&lt;em&gt;Rich&lt;/em&gt;'>"
         forM_ [(plain <> "<!--" <> legacy <> "-->", "&lt;b&gt; &amp; text"),(plain <> legacy,"<em>Rich</em>")] $ \(desc,want) ->
-          saved (titleTag <> desc) "/demo" >>= \result -> case result of
+          saved (titleTag <> desc) "/demo" >>= \case
             Right (_,(_,_,_,_,_,_,body)) -> assert "plain vs legacy description" (want `T.isInfixOf` body)
             _ -> fail "missing description"
         let old = "---\n/demo\nTitle\nGwern\n2020\n2025-04-01\n[(\"note\",\"mine\")]\ncs\nExisting.\n"

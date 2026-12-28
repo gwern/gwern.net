@@ -10,16 +10,19 @@ hand-edited databases.)
 
 Kept free of the other site modules (but `Boundary`, which imports only libraries), so that the lean `Metadata.*` modules
 can use it. -}
-module WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL, canonicalWikipediaURLTestCases) where
+module WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases, escapeWikiArticleTitle) where
 
-import URLParts (splitFragment)
 import Data.Char (isSpace)
-import qualified Data.Text as T (Text, any, breakOn, drop, elem, filter, map, isInfixOf, isSuffixOf, length, null, replace, stripPrefix, take, takeWhile, toUpper)
-import Data.Text.Normalize (NormalizationMode(NFC), normalize)
+import qualified Data.Text as T (any, breakOn, drop, elem, filter, isInfixOf, isSuffixOf, length, map, null, replace, stripPrefix, take, takeWhile, toUpper,
+                                 Text)
+
+import Data.Text.Normalize (normalize, NormalizationMode(NFC))
+
 import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
 
 import Boundary (unEscapeT)
 import Metadata.URLEscape (canonicalEscapes, isInvisible, isReadable)
+import URLParts (splitFragment)
 
 -- | Escape an article title (as written in an `!W` link, or decoded from a URL) for a Wikipedia URL: spaces become
 -- underscores; ASCII letters, digits, '-_.~', & ';@$!*(),/:' are literal (as in MediaWiki's own URLs, `wfUrlencode`), with '#'

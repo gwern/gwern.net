@@ -2,13 +2,15 @@
 -- Which URLs may be a URL at all, and which may be the key of a GTX record: one rule for every writer of GTX
 -- (the normalizing writer in `GTX` & the exact editor in `Metadata.Edit`), so that neither can store a key
 -- which the other, or the next metadata check, rejects. Kept free of Pandoc & of the other site modules (but `Boundary`, which imports only libraries).
-module Metadata.URLKey (invalidURL, invalidGTXKey, reservedGTXKeys) where
+module Metadata.URLKey (invalidGTXKey, invalidURL) where
 
 import Data.Char (isControl, isSpace)
 import qualified Data.Text as T (any, isInfixOf, isPrefixOf, Text)
+
+import Text.HTML.TagSoup (parseTags, Tag(TagClose, TagOpen))
+
 import Boundary (unEscapeT)
 import Metadata.URLEscape (invisibleCharacters, undecodable)
-import Text.HTML.TagSoup (Tag(..), parseTags)
 
 -- Check the original URL for forbidden characters. Decode once only to look
 -- for HTML tags: escaped whitespace, quotes and comparison operators are valid.

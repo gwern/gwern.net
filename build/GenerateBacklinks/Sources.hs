@@ -1,13 +1,12 @@
 -- A change list may include deletions. A full manifest must account for all
 -- Markdown pages and surviving previously indexed files, including HTML.
-module GenerateBacklinks.Sources
-  ( Sources, Mode(..), checkedSources, paths, fullSnapshot, uniqueRoutes ) where
+module GenerateBacklinks.Sources (checkedSources, fullSnapshot, paths, uniqueRoutes, Mode(..), Sources) where
 
 import Control.Monad (filterM, forM, unless, when)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (isPrefixOf, isSuffixOf)
-import qualified Data.Map.Strict as M
-import qualified Data.Set as S
+import qualified Data.Map.Strict as M (filter, fromList, fromListWith, null, toList, Map)
+import qualified Data.Set as S (fromList, null, toList, (\\))
 import Data.Text (Text)
 import System.Directory (doesFileExist, listDirectory)
 import System.Exit (die)

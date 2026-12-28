@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, inflationDollarTestSuite, testInflation, isInflationURL, isInflationLink) where
+module Inflation (isInflationURL, nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, testInflation) where
 
 -- InflationAdjuster
 -- Author: gwern
@@ -46,20 +46,22 @@ module Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjuster
 -- '[$100]{inflation=$2024}' inside an existing link.
 
 import Control.Monad (guard, unless)
-import Data.Array ((!), bounds)
-import Data.Maybe (isNothing)
-import Data.Time (Day, diffDays, toGregorian)
-import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
-import Text.Regex (Regex, matchTestT, mkRegexWithOpts)
+import Data.Array (bounds, (!))
 import qualified Data.Map.Strict as M (fromList, lookupGE, lookupLE, Map)
-import qualified Data.Text as T (any, concat, filter, head, isInfixOf, length, stripPrefix, take, takeWhile, unsnoc, tail, Text, replace)
+import Data.Maybe (isNothing)
+import qualified Data.Text as T (any, concat, filter, head, isInfixOf, length, replace, stripPrefix, tail, take, takeWhile, unsnoc, Text)
+import Data.Time (diffDays, toGregorian, Day)
 
-import qualified Config.Misc as CM (currentYear)
-import Metadata.Format (printDouble)
-import Metadata.Date (isDate, isYear, readYear)
+import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
+
 import Boundary (parseDayT)
-import Utils (isFinite, readMaybeT, errorT, inlinesToText, replaceCheckedT, sed, toHTML, delete, isInflationURL, isInflationLink, tshow)
-import qualified Config.Inflation as C (validPrice, cpiLevels, pceLevels, bitcoinUSDExchangeRateHistory, minRelativeChange, inflationDollarLinkTestCases)
+import Metadata.Date (isDate, isYear, readYear)
+import Metadata.Format (printDouble)
+import Text.Regex (matchTestT, mkRegexWithOpts, Regex)
+import Utils (delete, errorT, inlinesToText, isFinite, isInflationURL, readMaybeT, replaceCheckedT, sed, toHTML, tshow)
+
+import qualified Config.Inflation as C (bitcoinUSDExchangeRateHistory, cpiLevels, inflationDollarLinkTestCases, minRelativeChange, pceLevels, validPrice)
+import qualified Config.Misc as CM (currentYear)
 
 -- ad hoc dollar-only string-munging version of `nominalToRealInflationAdjuster`, which attempts to parse out an amount and adjust it to a specified date.
 -- Intended for use with titles of annotations where dates are available.

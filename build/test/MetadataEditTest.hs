@@ -3,10 +3,11 @@ module MetadataEditTest (main) where
 
 import Control.Monad (unless)
 import Data.Either (isLeft)
-import qualified Data.Text as T
+import qualified Data.Text as T (intercalate, isPrefixOf, isSuffixOf, length, null, replace, take, unpack, Text)
 import System.Exit (exitFailure)
 
-import Metadata.Edit
+import Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, parseDocument, parseKV, planEdits, renderDocument, setKV, validateEdit, Document,
+                      Edit(Edit))
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ putStrLn ("FAIL: " ++ label) >> exitFailure

@@ -1,15 +1,17 @@
 {-# LANGUAGE OverloadedStrings #-}
-module PageHeader (checkSourceHeader, checkFields) where
+module PageHeader (checkFields, checkSourceHeader) where
 
 import Control.Monad (unless, when)
-import Data.Aeson (Value(..), Object)
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KM
-import qualified Data.ByteString.Lazy.Char8 as L
-import qualified Data.Text as T
-import Data.Yaml.Internal (decodeHelper)
-import System.IO (IOMode(ReadMode), withBinaryFile)
+import qualified Data.ByteString.Lazy.Char8 as L (all, hGetContents, length, lines, null, takeWhile, toStrict, unlines)
+import qualified Data.Text as T (length, null, strip)
+import System.IO (withBinaryFile, IOMode(ReadMode))
+
 import Text.EditDistance (defaultEditCosts, levenshteinDistance)
+
+import Data.Aeson (Object, Value(..))
+import qualified Data.Aeson.Key as Key (toString, toText, Key)
+import qualified Data.Aeson.KeyMap as KM (toList)
+import Data.Yaml.Internal (decodeHelper)
 import Text.Libyaml (decode)
 
 -- Inspect the original header while duplicate keys are still observable.

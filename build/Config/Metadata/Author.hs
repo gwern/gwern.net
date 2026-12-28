@@ -1,10 +1,12 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module Config.Metadata.Author where
+module Config.Metadata.Author (authorCollapseTestCases, authorLinkBlacklist, authorWhitelist, canonicals, canonicalsWithInitials,
+                               cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite) where
 
-import Text.Pandoc (Inline(Link, Span, Space, Str))
 import qualified Data.Text as T (Text)
+
+import Text.Pandoc (Inline(Link, Space, Span, Str))
 
 import Utils (setLike)
 

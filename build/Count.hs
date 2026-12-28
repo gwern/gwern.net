@@ -1,6 +1,7 @@
 -- | Positive, unbounded counts. The constructor and arithmetic which could
 -- produce zero are deliberately unavailable to callers.
-module Count (Count, mkCount, mkMachineCount, countValue, one, nextCount, countToInt, queryLimit, naturalLimit, positiveSetting, chunksOfCount, lengthRange) where
+module Count (chunksOfCount, countToInt, countValue, lengthRange, mkCount, mkMachineCount, naturalLimit, nextCount, one, positiveSetting, queryLimit,
+              Count) where
 
 import Numeric.Natural (Natural)
 

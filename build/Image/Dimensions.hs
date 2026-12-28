@@ -1,7 +1,7 @@
 -- Intrinsic pixel dimensions, or exact proportional units for an SVG.
 -- Expose read-only projections. Exporting record fields would allow an
 -- unchecked record update even with the constructor hidden.
-module Image.Dimensions (Dimensions, mkDimensions, pixelWidth, pixelHeight) where
+module Image.Dimensions (mkDimensions, pixelHeight, pixelWidth, Dimensions) where
 
 data Dimensions = Dimensions !Int !Int deriving (Eq, Show)
 

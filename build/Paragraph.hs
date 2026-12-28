@@ -1,24 +1,27 @@
-{-# LANGUAGE OverloadedStrings #-}
-module Paragraph where
+{-# LANGUAGE LambdaCase, OverloadedStrings #-}
+module Paragraph (htmlComments, paragraphized, processParagraphizer, unwrapInlineLists, warnParagraphizeGTX) where
 
-import Count (naturalLimit)
 import Control.Concurrent (forkIO)
 import Control.Monad (unless, void)
 import qualified Data.Map as M (member)
-import qualified Data.Text as T (append, breakOn, breakOnAll, compareLength, drop, intercalate, isInfixOf, Text, replace)
-import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String, Pandoc, Block(OrderedList, Para, Plain), Inline(Space, Str), ListNumberDelim(OneParen, TwoParens))
-import Text.Pandoc.Walk (query, walk)
+import qualified Data.Text as T (append, breakOn, breakOnAll, compareLength, drop, intercalate, isInfixOf, replace, Text)
 import System.Exit (ExitCode(ExitFailure))
 
-import GTX (readGTXFast)
-import Metadata.Format (cleanAbstractsHTML)
-import LinkMetadataTypes (Metadata, Path, hasAbstract, visibleAbstract)
-import Utils (visibleText, runShellEnv, runShell, errorT, tshow, tshowPretty, outputText, markdownExtensions, printGreen, trim, toMarkdownFromHTML, printRed, safeHtmlWriterOptions, anyInfixT, isLocal, delete)
-import qualified Config.Paragraph as C
-import qualified Config.Misc as CD (cd)
+import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String, Block(OrderedList, Para, Plain), Inline(Space, Str),
+                    ListNumberDelim(OneParen, TwoParens), Pandoc)
+import Text.Pandoc.Walk (query, walk)
 
-import Query (extractURLs)
+import Count (naturalLimit)
+import GTX (readGTXFast)
+import LinkMetadataTypes (hasAbstract, visibleAbstract, Metadata, Path)
+import Metadata.Format (cleanAbstractsHTML)
 import Metadata.LinkKey (toKey)
+import Query (extractURLs)
+import Utils (anyInfixT, delete, errorT, isLocal, markdownExtensions, outputText, printGreen, printRed, runShell, runShellEnv, safeHtmlWriterOptions,
+              toMarkdownFromHTML, trim, tshow, tshowPretty, visibleText)
+
+import qualified Config.Misc as CD (cd)
+import qualified Config.Paragraph as C (minLength, whitelist)
 
 -- For a single long paragraph, call paragraphizer.py using its configured LLM.
 -- Convert HTML to Markdown before the call, then parse the returned Markdown.
@@ -68,7 +71,7 @@ unwrapInlineLists = walk (concatMap unwrap)
     number _ []           = []
     number n (item:items) = (n, item) : number (1 + lastMarker n item) items
     lastMarker :: Int -> [Block] -> Int
-    lastMarker n item | or (query (\i -> case i of { Str t -> [marker (n+1) `T.isInfixOf` t]; _ -> [] }) item) = lastMarker (n+1) item
+    lastMarker n item | or (query (\case { Str t -> [marker (n+1) `T.isInfixOf` t]; _ -> [] }) item) = lastMarker (n+1) item
                       | otherwise = n
     paragraph :: (Int, [Block]) -> [Block]
     paragraph (n, Para  inlines : rest) = Para (Str (marker n) : Space : inlines) : rest

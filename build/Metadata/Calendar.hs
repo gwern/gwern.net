@@ -1,13 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Shared by the standalone GTX editor and the build.
-module Metadata.Calendar
-  ( PartialDate, DateError(..), parseDate, optionalDate, renderDate, dateYear, startOfPeriod
-  , isDate, isYear, isValidDate ) where
+module Metadata.Calendar (dateYear, isDate, isValidDate, isYear, optionalDate, parseDate, renderDate, startOfPeriod, DateError(InvalidDate), PartialDate) where
 
 import Data.Char (isDigit)
 import Data.Maybe (isJust)
-import qualified Data.Text as T
-import Data.Time (Day, fromGregorian, fromGregorianValid, toGregorian)
+import qualified Data.Text as T (all, foldl', length, splitOn, Text)
+import Data.Time (fromGregorian, fromGregorianValid, toGregorian, Day)
 
 import Boundary (parseDayT)
 

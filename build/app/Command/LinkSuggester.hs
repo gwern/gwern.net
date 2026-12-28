@@ -13,18 +13,18 @@
 -- own `metadata/`. The full input (~760 essays & ~60k annotation fragments) takes over an hour & a lot of RAM: test on a
 -- `shuf -n` sample first, check that 'Parsed all files for links: N' is nonzero, & keep outputs out of `/tmp`.
 
-module Command.LinkSuggester where
+module Command.LinkSuggester (main) where
 
+import Data.Char (generalCategory, isPunctuation, isSpace, isUpper, toLower, GeneralCategory(Format))
 import Data.List (isSuffixOf, maximumBy, sortOn)
-import Numeric.Natural (Natural)
-import Data.Ord (comparing, Down(..))
-import qualified Data.Map.Strict as M (difference, differenceWith, elems, filter, filterWithKey, fromListWith, lookup, mapWithKey, toList, map, union, unionWith, singleton, Map)
-import qualified Data.Set as S (fromList, map, member, Set, singleton, toList, union)
-import qualified Data.Text as T (count, dropWhile, dropWhileEnd, filter, head, length, lines, map, toLower, uncons, Text, replace)
-import Data.Char (generalCategory, isSpace, isUpper, toLower, isPunctuation, GeneralCategory(Format))
+import qualified Data.Map.Strict as M (difference, differenceWith, elems, filter, filterWithKey, fromListWith, lookup, map, mapWithKey, singleton, toList,
+                                       union, unionWith, Map)
+import Data.Ord (comparing, Down(Down))
+import qualified Data.Set as S (fromList, map, member, singleton, toList, union, Set)
+import qualified Data.Text as T (count, dropWhile, dropWhileEnd, filter, head, length, lines, map, replace, toLower, uncons, Text)
 import qualified Data.Text.IO as TIO (readFile)
+import Numeric.Natural (Natural)
 import System.Environment (getArgs)
-
 
 import Control.Monad.Parallel as Par (mapM) -- 'monad-parallel' package
 
@@ -33,8 +33,9 @@ import Text.Pandoc.Walk (walk)
 
 import LinkSuggestions (haskellListToElispList)
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (differenceOrd, isURIT, tshowPretty, tshow, writeUpdatedFile, printGreen)
-import qualified Config.LinkSuggester as C (anchorDominanceMinimum, filterURLs, whiteListDB, hitsMinimum, filterAnchors)
+import Utils (differenceOrd, isURIT, printGreen, tshow, tshowPretty, writeUpdatedFile)
+
+import qualified Config.LinkSuggester as C (anchorDominanceMinimum, filterAnchors, filterURLs, hitsMinimum, whiteListDB)
 
 -- | Map over the filenames
 main :: IO ()
@@ -57,7 +58,7 @@ main = do
         [(anchorKey t,S.singleton url) | (url,ts) <- M.toList C.whiteListDB, t <- ts]
       decisions = M.union (M.map chooseManual manual) (M.map chooseObserved votes)
       accepted url t = M.lookup (anchorKey t) decisions == Just (Destination url)
-      selected = M.mapWithKey (\url -> filter (accepted url))
+      selected = M.mapWithKey (filter . accepted)
       -- Retain the manual list's precedence for a URL, including an
       -- empty list after competing manual rules have been suppressed.
       curated = selected C.whiteListDB

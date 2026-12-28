@@ -17,18 +17,20 @@ The HTML fields come from the *finished* blocks, after every rewrite pass, so th
 made unique over the whole annotation). Any block which no field accounts for is an error, rather than being silently lost. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module AnnotationJSON (AnnotationFacts(..), annotationJSON, fileSizeHTML) where
+module AnnotationJSON (annotationJSON, fileSizeHTML, AnnotationFacts(..)) where
 
-import Data.Aeson (Series, pairs, (.=))
-import Data.Aeson.Encoding (encodingToLazyByteString)
 import qualified Data.ByteString.Lazy as LBS (toStrict)
-import qualified Data.Map.Strict as M (Map, fromList, null)
+import qualified Data.Map.Strict as M (fromList, null, Map)
 import Data.Maybe (fromMaybe, mapMaybe)
-import qualified Data.Text as T
+import qualified Data.Text as T (concat, null, strip, stripPrefix, unwords, words, Text)
 import qualified Data.Text.Encoding as TE (decodeUtf8)
 import Numeric.Natural (Natural)
-import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
-import Text.Pandoc (Block(..), Inline(..), Pandoc(..), nullMeta, runPure, writeHtml5String)
+
+import Data.Aeson (pairs, Series, (.=))
+import Data.Aeson.Encoding (encodingToLazyByteString)
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
+
+import Text.Pandoc (nullMeta, runPure, writeHtml5String, Block(BlockQuote, Div, Para, Plain), Inline(Link, SoftBreak, Space, Span, Str), Pandoc(Pandoc))
 
 import Boundary (errorT, tshow)
 import Utils (safeHtmlWriterOptions)

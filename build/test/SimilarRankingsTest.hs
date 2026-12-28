@@ -1,39 +1,45 @@
 module SimilarRankingsTest (main) where
 
-import Control.Exception (ErrorCall, bracket, bracket_, evaluate, try)
+import Control.Exception (bracket, bracket_, evaluate, try, ErrorCall)
 import Control.Monad (forM, forM_, unless, void, when)
-import qualified Data.Binary as DB
+import qualified Data.Binary as DB (decodeFile, encode, encodeFile)
 import Data.Bits (finiteBitSize)
+import qualified Data.ByteString as BS (appendFile, hGetContents, isInfixOf, readFile, writeFile, ByteString)
+import qualified Data.ByteString.Char8 as BSC (pack, unpack)
+import qualified Data.ByteString.Lazy as BL (init, readFile, writeFile)
+import qualified Data.ByteString.Lazy.Char8 as BLC (pack)
 import Data.Either (isLeft)
+import Data.List (sort)
+import qualified Data.Map.Strict as M (adjust, empty, fromList, insert, keys, lookup, member, notMember, null, singleton, Map, (!))
+import Data.Maybe (isJust, isNothing)
+import qualified Data.Set as S (fromList, singleton)
+import qualified Data.Text as T (dropEnd, empty, isInfixOf, isSuffixOf, last, length, null, pack, snoc, unpack, Text)
 import qualified Data.Text.Encoding as TE (decodeUtf8)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Lazy as BL
-import qualified Data.ByteString.Lazy.Char8 as BLC
-import qualified Data.ByteString.Char8 as BSC
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import Data.List (sort)
-import qualified Data.Vector as V (fromList, singleton)
-import Data.Maybe (isJust, isNothing)
-import qualified Data.Set as S
-import Text.Show.Pretty (ppShow)
-import System.Directory (createDirectory, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getModificationTime, listDirectory, removeFile, setModificationTime, withCurrentDirectory)
-import System.Exit (ExitCode(ExitSuccess))
-import System.Posix.Process (ProcessStatus(Exited), forkProcess, getProcessStatus)
-import System.FilePath ((</>))
-import System.IO (SeekMode(AbsoluteSeek), hClose, hFlush, hSeek, stderr, stdout)
-import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
+import System.Directory (createDirectory, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getModificationTime, listDirectory, removeFile,
+                         setModificationTime, withCurrentDirectory)
+import System.Exit (ExitCode(ExitSuccess))
+import System.FilePath ((</>))
+import System.IO (hClose, hFlush, hSeek, stderr, stdout, SeekMode(AbsoluteSeek))
+import System.Posix.Process (forkProcess, getProcessStatus, ProcessStatus(Exited))
+
+import qualified Data.Vector as V (fromList, singleton)
+import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
+import Text.Show.Pretty (ppShow)
 
 import Count (countToInt, countValue, mkCount, one, queryLimit)
-import qualified GenerateSimilar as GS (EmbeddingInput(..), embeddingInput, pruneEmbeddings, missingEmbeddings, embedWith, decodeEmbeddings, encodeEmbeddings, prepareSeriation, seriationInputs, sortPreparedWith, sortNewestPrepared, validEmbedding, validateEmbeddings, writeEmbeddings, readEmbeddingsPath, topKBy, emptyTopK, insertTopK, pairwiseDistance, corpusStamp, embeddings2Index, findN, incrementalLookups, lookupEmbeddingK, lookupPathK, toyA, toyB, toyIndex)
-import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt)
-import GenerateSimilar (CorpusStamp, Neighbors, generateMatches, similarFragmentWorthWriting, toyEmbedding, toyModel, generateSimilarTestFailures, readSeriationCache, storeSeriation)
+import GenerateSimilar (generateMatches, generateSimilarTestFailures, readSeriationCache, similarFragmentWorthWriting, storeSeriation, toyEmbedding, toyModel,
+                        CorpusStamp, Neighbors)
+import qualified GenerateSimilar as GS (corpusStamp, decodeEmbeddings, embeddingInput, embeddings2Index, embedWith, emptyTopK, encodeEmbeddings, findN,
+                                        incrementalLookups, insertTopK, lookupEmbeddingK, lookupPathK, missingEmbeddings, pairwiseDistance, prepareSeriation,
+                                        pruneEmbeddings, readEmbeddingsPath, seriationInputs, sortNewestPrepared, sortPreparedWith, topKBy, toyA, toyB,
+                                        toyIndex, validateEmbeddings, validEmbedding, writeEmbeddings, EmbeddingInput(EmbeddingInput))
+import GenerateSimilar.Limits (minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt, RankingLimits)
 import GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith)
-import qualified GenerateSimilar.TagSuggestions as Tags
-import LinkBacklink (countSimilarLinks, keyBacklinks, FragmentKind(Similar), fragmentFile, fragmentFor)
-import LinkMetadataTypes (Metadata, metadataMap, metadataRows)
+import qualified GenerateSimilar.TagSuggestions as Tags (preparePool, queries, suggest, Evidence(Evidence))
+import LinkBacklink (countSimilarLinks, fragmentFile, fragmentFor, keyBacklinks, FragmentKind(Similar))
+import LinkMetadataTypes (metadataMap, metadataRows, Metadata)
 import Metadata.LinkKey (toKey)
 
 -- An annotated fixture item: a path, its title, and a fixed abstract.

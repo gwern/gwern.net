@@ -3,29 +3,32 @@
 -- of several GTX rows silently. The caller supplies same-build HTML.
 module Command.EssayDates (main) where
 
-import URLParts (hasFragment, splitFragment)
-import Control.Monad (forM_, when)
-import Data.Aeson (Value, encode, object, (.=))
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KM
-import qualified Data.ByteString.Lazy.Char8 as BL
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
-import qualified Hakyll.Core.Metadata as H
-import Hakyll.Core.Provider.Metadata (parsePage)
+import Control.Monad (forM_, unless, when)
+import qualified Data.ByteString.Lazy.Char8 as BL (putStrLn)
+import qualified Data.Map.Strict as M (findWithDefault, fromListWith, lookup, toAscList)
+import qualified Data.Text as T (null, pack, strip, unpack, Text)
+import qualified Data.Text.IO as TIO (readFile)
 import System.Directory (doesFileExist)
 import System.Environment (getArgs)
-import System.FilePath ((</>), isRelative, normalise, splitDirectories, takeExtension)
-import Text.HTML.TagSoup (Tag(..), parseTags)
+import System.FilePath (isRelative, normalise, splitDirectories, takeExtension, (</>))
 
-import qualified Annotation.Gwernnet as Essay
+import Data.Aeson (encode, object, Value, (.=))
+import qualified Data.Aeson.Key as Key (fromString)
+import qualified Data.Aeson.KeyMap as KM (member)
+import Text.HTML.TagSoup (parseTags, Tag(TagClose, TagOpen))
+
+import qualified Hakyll.Core.Metadata as H (lookupString, Metadata)
+import Hakyll.Core.Provider.Metadata (parsePage)
+
+import Annotation.Gwernnet (dateField, DateField(..))
+import qualified Annotation.Gwernnet as Essay (dropToBody, parseEssayMetadata, scopedAbstract, scopeOf, Abstract(Absent, OptOut),
+                                               EssayMetadata(essayIssued, essayModified), Scope(NamedSection, WholePage))
 import Boundary (fileT)
-import GTXRecords (item, key, records, location, readDirectory, review, usageError)
+import EssaySource (anchorIndex, parseBody, Anchor(..))
+import GTXRecords (item, key, location, readDirectory, records, review, usageError)
 import LinkMetadataTypes (markdownRoute)
 import Metadata.Calendar (renderDate)
-import Annotation.Gwernnet (DateField(..), dateField)
-import EssaySource (Anchor(..), anchorIndex, parseBody)
+import URLParts (hasFragment, splitFragment)
 
 data Dates = Dates DateField DateField
 
@@ -119,7 +122,7 @@ main = review $ do
     let urls | sections && not (hasFragment requested) =
                  reverse (M.findWithDefault [] requested children)
              | otherwise = [requested]
-    when (not (null urls)) $ do
+    unless (null urls) $ do
       raw <- TIO.readFile src
       let page = parsePage (T.unpack raw) -- OK: Hakyll.parsePage takes String
           anchors = case page of

@@ -2,22 +2,23 @@
 -- lintMarkdown PAGE.md ...  (also run by sync.sh and newsletter-lint)
 -- One site-dialect parse per file. Keep YAML policy in Page, domain policy in
 -- sync's backlink check, and HTML/highlighting checks on the actual site output.
-module Command.LintMarkdown where
+module Command.LintMarkdown (main) where
 
 import Control.Monad (unless, when)
 import Data.Char (isAlphaNum, isDigit)
 import Data.Either (lefts)
 import Data.List (nub)
 import Data.Maybe (mapMaybe)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Text as T (all, any, drop, isInfixOf, isPrefixOf, isSuffixOf, length, lines, null, splitOn, stripPrefix, take, takeWhile, toLower, Text)
+import qualified Data.Text.IO as TIO (putStrLn, readFile)
 import Numeric.Natural (Natural)
 import System.Environment (getArgs)
 import System.Exit (die, exitFailure)
 import System.IO (hPrint, stderr)
 import System.IO.Error (tryIOError)
-import Text.Pandoc (Block(CodeBlock), Inline(Link, Image, Note, Quoted, Str), QuoteType(DoubleQuote), Pandoc(..), Extension(Ext_smart),
-                    def, enableExtension, getLog, nullMeta, readMarkdown, readerExtensions, runPure, writePlain)
+
+import Text.Pandoc (def, enableExtension, getLog, nullMeta, readerExtensions, readMarkdown, runPure, writePlain, Block(CodeBlock), Extension(Ext_smart),
+                    Inline(Image, Link, Note, Quoted, Str), Pandoc(..), QuoteType(DoubleQuote))
 import Text.Pandoc.Logging (LogMessage(DuplicateNoteReference, NoteDefinedButNotUsed))
 import Text.Pandoc.Walk (query)
 

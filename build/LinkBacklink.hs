@@ -16,33 +16,37 @@ Because every used link necessarily has a backlink (the document in which it is 
 is also a convenient way to get a list of all URLs. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkBacklink (backlinksText, parseBacklinksText, getBackLinkCount, getSimilarLinkCount, countSimilarLinks, Backlinks, BacklinkRows, mergeBacklinkRows, keyBacklinks, readBacklinksDB, readBacklinkRows, writeBacklinksDB, getForwardLinks, forwardCallerKeys, callerPage,
-                    BacklinkGraph, graphRows, fromBacklinkEdges, callersOf, backlinkProblem, invalidBase,
-                    FragmentKind(..), Fragment, fragmentMayBeTruncated, fragmentFile, fragmentJSONFile, fragmentHref, fragmentFiles, fragmentFor,
-                    getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, suggestAnchorsToSplitOut) where
+module LinkBacklink (backlinkProblem, backlinksText, callerPage, callersOf, countSimilarLinks, forwardCallerKeys, fragmentFile, fragmentFiles,
+                     fragmentFor, fragmentHref, fragmentJSONFile, fragmentMayBeTruncated, fromBacklinkEdges, getBackLinkCheck, getBackLinkCount,
+                     getForwardLinks, getLinkBibLinkCheck, getSimilarLinkCheck, getSimilarLinkCount, graphRows, invalidBase, keyBacklinks,
+                     mergeBacklinkRows, parseBacklinksText, readBacklinkRows, readBacklinksDB, suggestAnchorsToSplitOut, writeBacklinksDB, BacklinkRows,
+                     Backlinks, Fragment, FragmentKind(Annotation, Backlink, Bibliography, Similar)) where
 
-import Data.List (find, sort)
-import Data.Maybe (listToMaybe, fromMaybe)
-import qualified Data.Map.Strict as M (empty, filter, findWithDefault, fromDistinctAscList, fromListWith, toAscList, unionWith, keys, map, toList, Map) -- fromListWith,
-import Data.Char (isSpace)
-import qualified Data.Text as T (null, pack, all, count, drop, splitOn, take, toLower, unpack, words, Text)
-import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
-import ShowParser (parseAll, list, pair, string, ppValue, vText, vString, Value(List, Tuple))
-import Data.Text.IO as TIO (readFile, hPutStr)
 import Control.Monad (unless)
+import Data.Char (isSpace)
+import Data.List (find, sort)
+import qualified Data.Map.Strict as M (empty, filter, findWithDefault, fromDistinctAscList, fromListWith, keys, map, toAscList, toList, unionWith, Map)
+import Data.Maybe (fromMaybe, listToMaybe)
+import qualified Data.Set as S (fromList, toAscList, union)
+import qualified Data.Text as T (all, count, drop, null, pack, splitOn, take, toLower, unpack, words, Text)
+import Data.Text.IO as TIO (hPutStr, readFile)
+import Numeric.Natural (Natural)
+import System.Directory (copyPermissions, doesFileExist, renameFile)
 import System.IO (hClose)
 import System.Posix.Files (setFileMode)
-import System.IO.Temp (withTempFile)
-import qualified Data.Set as S
-import Network.HTTP (urlEncode)
-import Numeric.Natural (Natural)
-import System.Directory (doesFileExist, renameFile, copyPermissions)
 
+import System.IO.Temp (withTempFile)
+
+import Network.HTTP (urlEncode)
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
+
+import LinkMetadataTypes (isPagePath, Path)
+import Metadata.LinkKey (keyText, pageKey, pageOf, pageText, toKey, LinkKey, PageKey)
+import ShowParser (list, pair, parseAll, ppValue, string, vString, vText, Value(List, Tuple))
 import URLParts (hasFragment, pagePart)
 import Utils (readMaybeT, tshow)
-import LinkMetadataTypes (isPagePath, Path)
-import Metadata.LinkKey (LinkKey, PageKey, keyText, pageKey, pageOf, pageText, toKey)
-import qualified Config.Misc as C (sectionizeWhiteList, sectionizeMinN, cd)
+
+import qualified Config.Misc as C (cd, sectionizeMinN, sectionizeWhiteList)
 
 -- base URL, then fragment+links. eg. "/improvement" has links from "/note/note" etc., but those links may target anchors like "#microsoft", and those are conceptually distinct from the page as a whole - they are sub-pages. So to preserve that, we nest.
 -- eg. ("/Improvements",
@@ -213,8 +217,7 @@ getXLinkExists kind target = do
       exists <- doesFileExist (fragmentFile f)
       if exists then pure (Just f) else firstExisting fs
 
-getAnnotationLinkCheck, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: LinkKey -> IO (Maybe Fragment)
-getAnnotationLinkCheck = getXLinkExists Annotation
+getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck :: LinkKey -> IO (Maybe Fragment)
 getBackLinkCheck       = getXLinkExists Backlink
 getLinkBibLinkCheck    = getXLinkExists Bibliography
 getSimilarLinkCheck    = getXLinkExists Similar

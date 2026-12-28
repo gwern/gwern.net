@@ -2,16 +2,17 @@
 module Annotation.OpenReview (openreview) where
 
 import Control.Monad (guard)
-import Data.Aeson (FromJSON(..), eitherDecode, withObject, (.:), (.:?), (.!=))
-import qualified Data.Text as T
+import qualified Data.Text as T (intercalate, null, replace, strip, unwords, words, Text)
 import Data.Time (Day)
 
+import Data.Aeson (eitherDecode, withObject, FromJSON(parseJSON), (.!=), (.:), (.:?))
+
 import Annotation.Arxiv (parseArxivAbstract)
-import Annotation.Probe (ProbeError(..), ProbeResult(..), runProbe)
+import Annotation.Probe (runProbe, ProbeError(Malformed), ProbeResult(..))
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import Metadata.Format (trimTitle, checkURL)
 import Metadata.Author (cleanAuthors)
-import Utils (tshow, sed)
+import Metadata.Format (checkURL, trimTitle)
+import Utils (sed, tshow)
 
 data Note = Note T.Text T.Text Day T.Text T.Text
 

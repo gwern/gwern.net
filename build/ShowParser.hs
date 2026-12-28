@@ -4,14 +4,14 @@
 -- ~2s on the archive database, on every run of every tool which uses them; these parsers take ~0.3s & ~0.1s.
 -- They accept exactly the layout we write (any whitespace between tokens); on anything else they return `Nothing`, & callers
 -- fall back to `readMaybe`, so nothing which `Read` accepted is ever rejected.
-module ShowParser (Parser, parseAll, symbol, word, string, natural, pair, list,
-                   ppValue, vText, vString, Value(List, Tuple, Con, Integer, Neg)) where
+module ShowParser (list, natural, pair, parseAll, ppValue, string, symbol, vString, vText, word, Value(Con, Integer, List, Neg, Tuple)) where
 
 import Data.Char (isAlphaNum)
-import qualified Data.Text as T (Text, break, drop, null, pack, stripPrefix, stripStart, take, uncons, unpack)
+import qualified Data.Text as T (break, drop, null, pack, stripPrefix, stripStart, take, uncons, unpack, Text)
 import qualified Data.Text.Read as TR (decimal)
 import Text.Read (readMaybe)
-import Text.Show.Pretty (Value(Con, Integer, List, Neg, String, Tuple), valToStr)
+
+import Text.Show.Pretty (valToStr, Value(Con, Integer, List, Neg, String, Tuple))
 
 -- * Writing
 --

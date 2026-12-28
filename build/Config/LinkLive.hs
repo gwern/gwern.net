@@ -1,9 +1,10 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.LinkLive where
+module Config.LinkLive (badDomainsSimple, badDomainsSub, byVerdict, goodDomainsSimple, goodDomainsSub, linkLivePrioritizeBlacklist,
+                        linkLivePrioritizeMinimum, miscUrlRules, overrideLinkLive, overrideLinkLiveNot, testPage, wikipediaURLs) where
 
+import qualified Data.Text as T (isInfixOf, isPrefixOf, Text)
 import Numeric.Natural (Natural)
-import qualified Data.Text as T (isPrefixOf, isInfixOf, Text)
 
 import DataFile (loadTSV)
 import Utils (setLike)

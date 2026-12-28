@@ -12,17 +12,16 @@
 --
 -- For greater speed, compile & parallelize.
 
-module Main where
+module Main (main) where
 
+import Control.Concurrent (getNumCapabilities, setNumCapabilities)
 import Control.Monad (when)
+import Data.Containers.ListUtils (nubOrd)
+import qualified Data.Text as T (pack, replace, Text)
+import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (doesDirectoryExist, doesFileExist)
 import System.Environment (getArgs)
 
-import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Text.IO as TIO (readFile, writeFile)
-import qualified Data.Text as T (pack, replace, Text)
-
-import Control.Concurrent (getNumCapabilities, setNumCapabilities)
 import Control.Monad.Parallel as Par (mapM_)
 
 main :: IO ()

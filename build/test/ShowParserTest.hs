@@ -7,21 +7,21 @@ module ShowParserTest (main) where
 
 import Control.Monad (forM_, unless, when)
 import Data.List (sort)
-import qualified Data.Map.Strict as M
+import qualified Data.Map.Strict as M (fromList, mapKeys, size, toAscList, Map)
 import Data.Maybe (isJust, isNothing)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Text as T (isPrefixOf, lines, pack, replicate, unlines, unpack, Text)
+import qualified Data.Text.IO as TIO (readFile)
 import System.Environment (lookupEnv)
 import Text.Read (readMaybe)
+
 import Text.Show.Pretty (ppShow)
 
 import GenerateSimilar (decodeListName)
 import LinkArchive (archiveMetadataText, parseArchiveMetadataText)
-import LinkBacklink (backlinksText, mergeBacklinkRows, parseBacklinksText)
 import LinkArchive.Ref (knownArchiveRef)
-import Metadata.LinkKey (toKey)
+import LinkBacklink (backlinksText, mergeBacklinkRows, parseBacklinksText)
 import LinkMetadataTypes (ArchiveMetadataList)
-import ShowParser (parseAll, list, pair, string)
+import Metadata.LinkKey (toKey)
 
 type BacklinkRows = [(T.Text,[(T.Text,[T.Text])])]
 

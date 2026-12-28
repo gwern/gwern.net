@@ -1,6 +1,6 @@
 {-# LANGUAGE DeriveTraversable #-}
 -- Traversal order is both lookup precedence and safe installation order.
-module Metadata.Stores (Owner(..), Stores(..), owners, filename, at, update, enumerate) where
+module Metadata.Stores (at, enumerate, filename, owners, update, Owner(..), Stores(auto, full, half, Stores)) where
 
 data Owner = Me | Full | Half | Auto deriving (Eq, Show)
 data Stores a = Stores { me, full, half, auto :: a }

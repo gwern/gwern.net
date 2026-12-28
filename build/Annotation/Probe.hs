@@ -1,13 +1,12 @@
 -- A clean, empty result can be cached. A broken tool cannot establish
 -- that the file lacks metadata. Keep the distinction through fallbacks.
-module Annotation.Probe
-  ( ProbeResult(..), ProbeError(..), AnnotationOutcome(..)
-  , runProbe, combine, fromScraper, asScraper ) where
+module Annotation.Probe (asScraper, combine, fromScraper, runProbe, AnnotationOutcome(..), ProbeError(Malformed, ServiceUnavailable), ProbeResult(..)) where
 
-import Control.Exception (IOException, try)
+import Control.Exception (try, IOException)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.Text as T (Text)
-import System.Exit (ExitCode(..))
+import System.Exit (ExitCode(ExitSuccess))
+
 import Boundary (runShell)
 import LinkMetadataTypes (Failure(..), MetadataItem, Path)
 

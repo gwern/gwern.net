@@ -1,11 +1,8 @@
 -- | Validate the publication threshold and the search capacity together.
 -- The exact Int projections preserve the version 2 snapshot and decision hash.
-module GenerateSimilar.Limits
-  ( RankingLimits, LimitsError(..), mkRankingLimits, validDistance, distanceCutoff
-  , minimumCount, neighborCount, minimumInt, neighborInt
-  ) where
+module GenerateSimilar.Limits (distanceCutoff, minimumCount, minimumInt, mkRankingLimits, neighborCount, neighborInt, validDistance, RankingLimits) where
 
-import Count (Count, countToInt, mkCount)
+import Count (countToInt, mkCount, Count)
 
 -- Both comparisons are necessary. NaN fails the positive range test.
 validDistance :: Double -> Bool

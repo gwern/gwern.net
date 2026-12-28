@@ -3,42 +3,53 @@
 -- (`postCtx`), and validation of a page's YAML metadata (`validateYAMLMetadata`).
 -- This used to be part of app/hakyll.hs; it is a library module so that tests can call the real functions from compiled code,
 -- instead of loading the whole site compiler into the interpreter (or copying pieces of its source text).
-module Page where
+module Page (headerSelflinkAndSanitize, imageDimensionWidth, imgUrls, pandocTransform, pandocTransformTail, pandocTransformWith, postCtx,
+             validatePageMetadata, validateYAMLMetadata, woptions) where
 
-import Control.Monad (void, when, unless, (<=<))
+import Control.Monad (unless, void, when, (<=<))
 import Data.Char (toLower)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, group, sort)
+import Data.List (group, isInfixOf, isPrefixOf, isSuffixOf, sort)
 import qualified Data.Map.Strict as M (lookup, notMember)
-import Data.Maybe (isJust, isNothing, fromMaybe)
-import qualified Data.Text as T (append, filter, isInfixOf, isPrefixOf, pack, unpack, length, strip, Text, words)
-import Network.HTTP (urlEncode)
+import Data.Maybe (fromMaybe, isJust, isNothing)
+import qualified Data.Text as T (append, filter, isInfixOf, isPrefixOf, length, pack, strip, unpack, words, Text)
 import System.IO.Unsafe (unsafePerformIO)
-import Hakyll (getRoute, noResult, unsafeCompiler, toFilePath, getMetadataField, lookupString, defaultHakyllWriterOptions, boolField, constField, dateField, defaultContext, field, mapContext, modificationTimeField, pathField, Compiler, Item(itemIdentifier), Context(..))
-import qualified Hakyll (Metadata)
-import Text.Pandoc (Inline(Str, Link, Note), nullAttr, compileTemplate, runPure, defaultMathJaxURL, readMarkdown, writeHtml5String, nullMeta, def, HTMLMathMethod(MathJax), ObfuscationMethod(NoObfuscation), ReaderOptions(readerExtensions), WriterOptions(writerEmailObfuscation, writerSectionDivs, writerTableOfContents, writerColumns, writerTemplate, writerTOCDepth, writerHTMLMathMethod), WithDefaultPartials(runWithDefaultPartials), Block(Plain, Para, Header), Pandoc(..))
-import Text.Pandoc.Shared (stringify)
-import Text.Pandoc.Walk (walk, walkM, query)
 
--- local custom modules:
-import qualified Config.Misc as C (pageMetadataFieldsMandatory, pageTitleMaxWords, pageDescriptionMaxLength, pageDescriptionMinLength, yamlValidStatuses, yamlValidConfidences, yamlValidCssExtensions, currentYear, todayDayStringUnsafe, isOlderThan, isNewWithinNDays)
-import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, isImagePath)
-import RepoFile (existingFile, siteImageFile)
+import Network.HTTP (urlEncode)
+
+import Hakyll (boolField, constField, dateField, defaultContext, defaultHakyllWriterOptions, field, getMetadataField, getRoute, lookupString, mapContext,
+               modificationTimeField, noResult, pathField, toFilePath, unsafeCompiler, Compiler, Context(..), Item(itemIdentifier))
+import qualified Hakyll (Metadata)
+import Text.Pandoc (compileTemplate, def, defaultMathJaxURL, nullAttr, nullMeta, readMarkdown, runPure, writeHtml5String, Block(Header, Para, Plain),
+                    HTMLMathMethod(MathJax), Inline(Link, Note, Str), ObfuscationMethod(NoObfuscation), Pandoc(..), ReaderOptions(readerExtensions),
+                    WithDefaultPartials(runWithDefaultPartials),
+                    WriterOptions(writerColumns, writerEmailObfuscation, writerHTMLMathMethod, writerSectionDivs, writerTableOfContents, writerTemplate, writerTOCDepth))
+import Text.Pandoc.Shared (stringify)
+import Text.Pandoc.Walk (query, walk, walkM)
+
+import Boundary (errorT, fileT)
+import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, imageLinkHeightWidthSet, imageMagickDimensionsInt, isImagePath, pixelHeight,
+              pixelWidth)
 import Inflation (nominalToRealInflationAdjuster)
 import Interwiki (convertInterwikiLinks)
-import LinkArchive (ArchiveMetadata, localizeLink)
-import LinkBacklink (Fragment, getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck)
-import Query (AnnotationLink(annotationTarget), extractAnnotationLinks)
-import LinkMetadata (addPageLinkWalk, createAnnotationLinks, hasAnnotationPageWith, addCanPrefetch)
+import LinkArchive (localizeLink, ArchiveMetadata)
+import LinkBacklink (getBackLinkCheck, getLinkBibLinkCheck, getSimilarLinkCheck, Fragment)
+import LinkMetadata (addCanPrefetch, addPageLinkWalk, createAnnotationLinks, hasAnnotationPageWith)
 import LinkMetadataTypes (Metadata)
-import qualified Metadata.Author as Author (AuthorDB, authorsCanonicalize, authorsLinkify, cleanAuthors)
+import qualified Metadata.Author as Author (authorsCanonicalize, authorsLinkify, cleanAuthors, AuthorDB)
 import Metadata.Date (dateRangeDuration, isDatePossibleGwernnet)
-import Tags (tagsToLinksDiv)
-import Typography (linebreakingTransform, typographyTransformTemporary, titlecaseInline, completionProgressHTML)
+import Metadata.LinkKey (toKey, LinkKey)
 import PageHeader (checkFields)
-import PageMetadata (PageFlags(..), PageMode(..), parsePageFlags, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, importanceValid)
-import Boundary (errorT, fileT)
-import Utils (tshow, plainHTMLMetadata, safeHtmlWriterOptions, toHTML, markdownExtensions, wrapInParagraphs, flattenLinksInInlines, inlinesToText, printRed, replace, deleteMany, replaceChecked)
-import Metadata.LinkKey (LinkKey, toKey)
+import PageMetadata (importanceValid, literalEscaped, parsePageFlags, plainEscaped, tagsPlainEscaped, unicodeEscaped,
+                     PageFlags(pageError404, pageMode, pagePlaceholder), PageMode(IndexPage))
+import Query (extractAnnotationLinks, AnnotationLink(annotationTarget))
+import RepoFile (existingFile, siteImageFile)
+import Tags (tagsToLinksDiv)
+import Typography (completionProgressHTML, linebreakingTransform, titlecaseInline, typographyTransformTemporary)
+import Utils (deleteMany, flattenLinksInInlines, inlinesToText, markdownExtensions, plainHTMLMetadata, printRed, replace, replaceChecked,
+              safeHtmlWriterOptions, toHTML, tshow, wrapInParagraphs)
+
+import qualified Config.Misc as C (currentYear, isNewWithinNDays, isOlderThan, pageDescriptionMaxLength, pageDescriptionMinLength, pageMetadataFieldsMandatory,
+                                   pageTitleMaxWords, todayDayStringUnsafe, yamlValidConfidences, yamlValidCssExtensions, yamlValidStatuses)
 
 
 woptions :: Text.Pandoc.WriterOptions

@@ -1,9 +1,9 @@
 -- | Whole-number percentile ranks in the inclusive range 0–100.
-module Percentile (Percentile, mkPercentile, percentileValue, percentileRanks) where
+module Percentile (mkPercentile, percentileRanks, percentileValue, Percentile) where
 
-import Data.Ratio ((%))
 import Data.List (sort)
-import qualified Data.Map.Strict as M (Map, empty, fromList, map, singleton)
+import qualified Data.Map.Strict as M (empty, fromList, map, singleton, Map)
+import Data.Ratio ((%))
 
 newtype Percentile = Percentile Int deriving (Eq, Ord)
 

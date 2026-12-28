@@ -1,12 +1,12 @@
 
 module Command.GuessTag (main) where
 
-import System.Exit (die)
-import System.Environment (getArgs)
 import qualified Data.Text as T (pack, unpack)
 import qualified Data.Text.IO as TIO (putStr)
+import System.Environment (getArgs)
+import System.Exit (die)
 
-import Tags (listTagsAll, resolveTag, resolvedTag)
+import Tags (listTagsAll, resolvedTag, resolveTag)
 
 main :: IO ()
 main = do tags    <- listTagsAll

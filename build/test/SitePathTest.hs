@@ -6,10 +6,10 @@
 -- > cabal run tests -- site-path-tests --print > test/fixtures/site-paths.tsv
 module SitePathTest (main) where
 
-import Control.Exception (SomeException, evaluate, try)
+import Control.Exception (evaluate, try, SomeException)
 import Control.Monad (unless)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Text as T (intercalate, length, lines, pack, unlines, Text)
+import qualified Data.Text.IO as TIO (putStr, readFile)
 import System.Directory (doesFileExist)
 import System.Environment (getArgs)
 
@@ -21,8 +21,8 @@ import Metadata.Format (preferredSource)
 import Metadata.LinkKey (pageOf, pageText, toKey)
 import Metadata.URLCruft (canonicalURL)
 import Metadata.URLKey (invalidURL)
+import RepoFile (repoFilePath, siteImageFile, sitePathToFile, RepoFile)
 import URLParts (joinURL, splitURL, urlPartsTestCases)
-import RepoFile (RepoFile, repoFilePath, siteImageFile, sitePathToFile)
 import Utils (isLocal, tshow)
 
 columns :: [(T.Text, T.Text -> T.Text)]

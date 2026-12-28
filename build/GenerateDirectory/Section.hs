@@ -1,15 +1,15 @@
 {-# LANGUAGE OverloadedStrings #-}
-module GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor,
-                                  uniqueDirectoryEntries) where
+module GenerateDirectory.Section (allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries, SectionIDs) where
 
 import Control.Applicative ((<|>))
 import Data.Containers.ListUtils (nubOrdOn)
-import qualified Data.Map.Strict as M
-import qualified Data.Set as S
-import qualified Data.Text as T
-import Utils (errorT, tshow)
+import qualified Data.Map.Strict as M (empty, findWithDefault, fromListWith, insert, lookup, Map)
+import qualified Data.Set as S (fromList, insert, member, singleton, union)
+import qualified Data.Text as T (null, Text)
+
 import LinkID (generateID)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import Utils (errorT, tshow)
 
 type SectionIDs = M.Map Path T.Text
 

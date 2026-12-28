@@ -2,7 +2,8 @@
 module BacklinkGraphTest (main) where
 
 import Control.Monad (unless)
-import qualified Data.Map.Strict as M
+import qualified Data.Map.Strict as M (lookup, singleton)
+
 import LinkBacklink (callersOf, getForwardLinks, keyBacklinks, mergeBacklinkRows)
 import Metadata.LinkKey (keyText, pageOf, pageText, toKey)
 

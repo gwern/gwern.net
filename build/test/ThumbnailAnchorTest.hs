@@ -1,25 +1,28 @@
 {-# LANGUAGE OverloadedStrings #-}
 module ThumbnailAnchorTest (main) where
 
-import Control.Exception (SomeException, try)
+import Control.Exception (try, SomeException)
 import Control.Monad (forM_, unless)
-import Data.Aeson (Value(Object), encode, object, (.=))
-import qualified Data.ByteString.Lazy.Char8 as B
+import qualified Data.ByteString.Lazy.Char8 as B (unpack)
 import Data.List (isInfixOf)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import Hakyll
+import qualified Data.Map.Strict as M (singleton)
+import qualified Data.Text as T (pack, unpack)
 import System.Directory (createDirectoryIfMissing)
 import System.Environment (withArgs)
 import System.Exit (ExitCode(ExitSuccess))
-import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
 
-import qualified Annotation.Gwernnet as Gwernnet
-import Image (imageMagickDimensionsInt, pixelHeight, pixelWidth, isImageFilename, staticImg)
+import Data.Aeson (encode, object, Value(Object), (.=))
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
+
+import Hakyll (applyAsTemplate, compile, defaultConfiguration, defaultContext, getUnderlying, hakyllWithExitCode, makeItem, match, route, setExtension,
+               unsafeCompiler, Context, Metadata, MonadMetadata(getMetadata))
+
+import qualified Annotation.Gwernnet as Gwernnet (gwern)
+import Image (imageMagickDimensionsInt, isImageFilename, pixelHeight, pixelWidth, staticImg)
 import LinkMetadata (lookupFallback)
-import RepoFile (repoFile)
-import Page (validateYAMLMetadata, imageDimensionWidth)
 import Metadata.LinkKey (toKey)
+import Page (imageDimensionWidth, validateYAMLMetadata)
+import RepoFile (repoFile)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error $ "ThumbnailAnchorTest: " ++ label

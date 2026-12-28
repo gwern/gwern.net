@@ -29,15 +29,19 @@ exception is an *escaped* space (a no-break or ideographic space, like '%20'), w
 Likewise a URL whose escapes are not UTF-8 text ('Jau%9Aovec', from Windows-1250) or not escapes at all ('100%'): RFC 3986 allows
 the former, so `Network.URI` accepts it, but JavaScript's `decodeURIComponent` throws an exception, which breaks the page. So
 `undecodable` finds them, `invalidURL` rejects them, & `lintMarkdown` reports them. -}
-module Metadata.URLEscape (canonicalEscapes, isReadable, isInvisible, invisibleCharacters, undecodable, canonicalEscapesTestCases, invisibleCharactersTestCases, undecodableTestCases) where
+module Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases, isInvisible, isReadable,
+                           undecodable, undecodableTestCases) where
 
 import qualified Data.ByteString as B (pack, unpack)
-import Data.Char (GeneralCategory(..), chr, digitToInt, generalCategory, intToDigit, isAscii, isAsciiLower, isAsciiUpper, isDigit, isHexDigit, toUpper)
+import Data.Char (chr, digitToInt, generalCategory, intToDigit, isAscii, isAsciiLower, isAsciiUpper, isDigit, isHexDigit, toUpper,
+                  GeneralCategory(Control, Format, LineSeparator, NotAssigned, ParagraphSeparator, PrivateUse, Space, Surrogate))
 import Data.Either (isLeft)
-import qualified Data.Text as T (Text, all, any, break, breakOn, concat, drop, elem, filter, null, singleton, span, stripPrefix, take, takeEnd, toLower, toUpper, uncons, unpack)
+import qualified Data.Text as T (all, any, break, breakOn, concat, drop, elem, filter, null, singleton, span, stripPrefix, take, takeEnd, toLower, toUpper,
+                                 uncons, unpack, Text)
 import qualified Data.Text.Encoding as TE (decodeUtf8', encodeUtf8)
-import Data.Text.Normalize (NormalizationMode(NFC), normalize)
 import Data.Word (Word8)
+
+import Data.Text.Normalize (normalize, NormalizationMode(NFC))
 
 canonicalEscapes :: T.Text -> T.Text
 canonicalEscapes = lowerCaseHost . canonicalEscapes'

@@ -14,20 +14,21 @@
 -- manually checked & all skinny lists correctly annotated, and skipped to avoid unnecessary
 -- reporting of false-positives.
 
-module Columns where -- (listsTooLong, listLength, main) where
+module Columns (listLength, main, printLists) where
 
-import Count (naturalLimit)
-import Numeric.Natural (Natural)
-import Text.Pandoc (def, queryWith, readerExtensions, readHtml, readMarkdown, runPure,
-                    pandocExtensions, Block(BulletList, OrderedList), Pandoc(Pandoc))
+import Control.Monad (unless, when)
 import Data.List (isSuffixOf)
 import qualified Data.Text as T (isInfixOf, length, unlines, Text)
-import qualified Data.Text.IO as TIO (readFile, putStrLn)
+import qualified Data.Text.IO as TIO (putStrLn, readFile)
+import Numeric.Natural (Natural)
 import System.Environment (getArgs)
-import Control.Monad (when, unless)
+
+import Text.Pandoc (def, pandocExtensions, queryWith, readerExtensions, readHtml, readMarkdown, runPure, Block(BulletList, OrderedList), Pandoc(Pandoc))
+
+import Count (naturalLimit)
+import Utils (markdownExtensions, simplified)
 
 import qualified Config.Misc as C (listLengthMaxN)
-import Utils (markdownExtensions, simplified)
 
 -- | Map over the filenames
 main :: IO ()

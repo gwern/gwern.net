@@ -2,25 +2,27 @@
 -- BioRxiv & medRxiv preprints, through the Crossref API, where both deposit full metadata for every preprint. Their own pages
 -- can't be scraped: Cloudflare answers `curl` with HTTP 429 ("error code: 1015"). (They also have an API, `https://api.biorxiv.org/details/`,
 -- but it abbreviates authors to initials, sometimes in the wrong order, & strips all formatting from the abstract.)
-module Annotation.Biorxiv (biorxiv, biorxivDOI, biorxivFields, checkedFields, PreprintFields, jatsAbstract) where
+module Annotation.Biorxiv (biorxiv, biorxivDOI, biorxivFields, checkedFields, jatsAbstract) where
 
 import Control.Monad (when)
-import qualified Metadata.Calendar as Calendar
-import Text.HTML.TagSoup (Tag(..), parseTags, renderTags)
-import Data.Aeson (eitherDecode, withObject, (.:), (.:?), (.!=), Object)
-import Data.Aeson.Types (parseEither, Parser)
-import Data.Char (isAlpha, isDigit)
-import Data.Maybe (catMaybes)
 import qualified Data.ByteString.Lazy as BL (ByteString)
-import qualified Data.Text as T
+import Data.Char (isAlpha, isDigit)
+import Data.Maybe (catMaybes, fromMaybe)
+import qualified Data.Text as T (all, breakOn, concat, drop, dropWhile, dropWhileEnd, elem, filter, intercalate, isInfixOf, isSuffixOf, justifyRight, length,
+                                 null, pack, replace, splitOn, strip, stripPrefix, stripStart, stripSuffix, takeWhile, toLower, unwords, words, Text)
+
+import Data.Aeson (eitherDecode, withObject, Object, (.!=), (.:), (.:?))
+import Data.Aeson.Types (parseEither, Parser)
+import Text.HTML.TagSoup (parseTags, renderTags, Tag(TagClose, TagOpen, TagText))
 
 import Annotation.PDF (crossrefDownload)
-import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
-import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML)
+import LinkMetadataTypes (Failure(Temporary), Metadata, MetadataItem, Path)
 import Metadata.Author (cleanAuthors)
-import URLParts (dropSuffix)
-import Utils (tshow, printRed)
+import qualified Metadata.Calendar as Calendar (parseDate, renderDate, PartialDate)
+import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML)
 import Paragraph (processParagraphizer)
+import URLParts (dropSuffix)
+import Utils (printRed, tshow)
 
 -- handles medRxiv too (same DOI prefixes & URL scheme)
 biorxiv  :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
@@ -48,7 +50,7 @@ preprintTarget url
   | ["early",y,m,d,serial] <- T.splitOn "/" path, validSuffix [y,m,d,serial] =
       Preprint ("10.1101/" <> serial)
   | [prefix,file] <- T.splitOn "/" path, prefix `elem` ["10.1101","10.64898"]
-  , let base = maybe file id (T.stripSuffix ".full" file)
+  , let base = fromMaybe file (T.stripSuffix ".full" file)
         (suffix,version) = T.breakOn "v" base
   , T.null version || digits (T.drop 1 version)
   , validSuffix (T.splitOn "." suffix) = Preprint (prefix <> "/" <> suffix)

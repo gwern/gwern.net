@@ -24,21 +24,22 @@
 -- Tags can be tagged by tagging their directory-index file (`/doc/$TAG1/index`); to do a one-way tag (to make $TAG1 'see also' $TAG2),
 -- one does `changeTag.hs $TAG1 /doc/$TAG2/index`. Since it's common to want tags to be reciprocal or bidirectional, this is a shortcut,
 -- just `changeTag.hs $TAG1 $TAG2`.
-module Command.ChangeTag where
+module Command.ChangeTag (main) where
 
 import Control.Monad (unless, when)
-import System.Directory (doesDirectoryExist)
-import Query (AnnotationLink(..))
 import qualified Data.Text as T (cons, drop, filter, isPrefixOf, pack, replace, splitOn, unpack, Text)
+import System.Directory (doesDirectoryExist)
+
+import Boundary (doesFileExistT, getArgsT)
+import LinkMetadata (annotateLink, readLinkMetadata)
+import Metadata.Format (preferredSource)
+import Metadata.TagEdit (planTagEdits, resolveTagEdit, runTagEdits, tagName, Annotator)
+import Query (AnnotationLink(AnnotationLink))
+import Tags (listTagsAll, validateTagSyntax)
+import Utils (anyInfixT, errorT, printRed, sed)
 
 import qualified Config.Misc as C (cd, root)
 import qualified Config.Tags as CT (tagListBlacklist, tagsShort2Long)
-import LinkMetadata (annotateLink, readLinkMetadata)
-import Metadata.Format (preferredSource)
-import Metadata.TagEdit (Annotator, runTagEdits, resolveTagEdit, tagName, planTagEdits)
-import Tags (listTagsAll, validateTagSyntax)
-import Utils (anyInfixT, errorT, printRed, sed)
-import Boundary (doesFileExistT, getArgsT)
 
 main :: IO ()
 main = do

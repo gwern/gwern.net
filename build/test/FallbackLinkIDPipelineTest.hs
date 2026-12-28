@@ -4,19 +4,21 @@
 -- of the passes. The archive database is supplied explicitly; no network or DB writes. Quiet on success.
 -- Run by `run-tests.sh` as `fallback-link-id-pipeline-tests`, or interpreted via test_fallback_link_id_pipeline.py.
 module FallbackLinkIDPipelineTest (main) where
-import Control.Monad ((<=<), forM_, unless, when)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import Text.Pandoc
+import Control.Monad (forM_, unless, when, (<=<))
+import qualified Data.Map.Strict as M (empty, singleton)
+import qualified Data.Text as T (isInfixOf, pack, Text)
+
+import Text.Pandoc (nullAttr, nullMeta, Block(Header, Para), Inline(Emph, Link, Space, Span, Str), Pandoc(..))
 import Text.Pandoc.Walk (query, walk, walkM)
+
 import Image (applyImageInversion, imageLinkHeightWidthSet)
 import Inflation (nominalToRealInflationAdjuster)
-import LinkArchive (ArchiveMetadata, localizeLink)
-import LinkID (url2ID)
+import LinkArchive (localizeLink, ArchiveMetadata)
 import LinkArchive.Ref (knownArchiveRef)
+import LinkID (url2ID)
+import LinkMetadata (addCanPrefetch, addPageLinkWalk, hasAnnotation, Metadata)
 import Metadata.LinkKey (toKey)
-import LinkMetadata (Metadata, addPageLinkWalk, addCanPrefetch, hasAnnotation)
-import Page (pandocTransformTail, headerSelflinkAndSanitize)
+import Page (headerSelflinkAndSanitize, pandocTransformTail)
 import Typography (typographyTransformTemporary)
 import Utils (wrapInParagraphs)
 

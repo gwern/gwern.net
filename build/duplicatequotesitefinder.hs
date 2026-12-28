@@ -1,12 +1,14 @@
 #!/usr/bin/env runghc
 
 -- Parse the website & quote databases for the X-of-the-day, and use edit-distance to check for duplicates.
-import Count (naturalLimit)
-import Numeric.Natural (Natural)
 import Data.List (sortOn)
+import Numeric.Natural (Natural)
 import System.Exit (die)
 import Text.Read (readMaybe)
-import Text.EditDistance (levenshteinDistance, defaultEditCosts)
+
+import Text.EditDistance (defaultEditCosts, levenshteinDistance)
+
+import Count (naturalLimit)
 
 import qualified Config.XOfTheDay as C (quoteDBPath, siteDBPath)
 

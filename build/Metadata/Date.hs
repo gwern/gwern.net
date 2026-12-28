@@ -1,19 +1,24 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Metadata.Date where
+module Metadata.Date (dateRangeDuration, dateRangeDurationTestCasesTestsuite, dateTruncateBad, guessDateFromLocalSchema, guessDateFromString, isDate,
+                      isDatePossibleGwernnet, isValidDate, isYear, readYear, tweetDate) where
 
-import qualified Metadata.Calendar as Calendar (isDate, isYear, isValidDate, parseDate, dateYear)
-import qualified Data.Text as T (any, append, breakOn, drop, replace, intercalate, concat, isPrefixOf, isSuffixOf, null, take, uncons, length, Text, elem)
-import Text.Pandoc (Inline(..), nullAttr)
-import System.Exit (ExitCode(ExitFailure))
-import Text.Regex.TDFA (Regex, makeRegex, match)
-
-import Utils (runShell, errorT, outputText, pathBaseName, sed, trim, printRed, delete, formatIntWithCommas, formatIntegerWithCommas, calculateDateSpan, formatDaysInLargestUnit, tshow)
+import qualified Data.Text as T (any, append, breakOn, concat, drop, elem, intercalate, isPrefixOf, isSuffixOf, length, null, replace, take, uncons, Text)
 import qualified Data.Text.Read as TR (decimal)
-import Data.Time (DayOfWeek(Sunday), UTCTime(..), addDays, addUTCTime, firstDayOfWeekOnAfter, fromGregorian, toGregorian)
+import Data.Time (addDays, addUTCTime, firstDayOfWeekOnAfter, fromGregorian, toGregorian, DayOfWeek(Sunday), UTCTime(utctDay, UTCTime))
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
+import System.Exit (ExitCode(ExitFailure))
+
+import Text.Regex.TDFA (makeRegex, match, Regex)
+
+import Text.Pandoc (nullAttr, Inline(Span, Str, Subscript, Superscript))
+
+import qualified Metadata.Calendar as Calendar (dateYear, isDate, isValidDate, isYear, parseDate)
+import Utils (calculateDateSpan, delete, errorT, formatDaysInLargestUnit, formatIntegerWithCommas, formatIntWithCommas, outputText, pathBaseName, printRed,
+              runShell, sed, trim, tshow)
+
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
-import qualified Config.Typography as C (dateRangeDurationTestCases, minRange, minDuration, maxDateSecond, minDateFirst)
+import qualified Config.Typography as C (dateRangeDurationTestCases, maxDateSecond, minDateFirst, minDuration, minRange)
 
 dateTruncateBad :: T.Text -> T.Text
  -- we assume that dates are guaranteed to be 'YYYY[-MM[-DD]]' format because of the validation in readLinkMetadataAndCheck enforcing this

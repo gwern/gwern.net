@@ -2,16 +2,20 @@
 
 module LinkID.UniqueFallback (annotateUniqueFallbackLinks, annotateUniqueFallbackLinksWith) where
 
-import Control.Monad.State.Strict (State, evalState, get, put, runState)
+import Control.Monad.State.Strict (evalState, get, put, runState, State)
 import Data.Char (toLower)
 import Data.Functor.Identity (runIdentity)
-import qualified Data.Map.Strict as M
-import qualified Data.Set as Set
-import qualified Data.Text as T
-import Utils (tshow)
-import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
-import Text.Pandoc
+import qualified Data.Map.Strict as M (empty, findWithDefault, insert, lookup, member, notMember, Map)
+import qualified Data.Set as Set (fromList, insert, member, notMember, union, Set)
+import qualified Data.Text as T (isPrefixOf, map, null, replicate, toLower, Text)
+
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
+
+import Text.Pandoc (Attr, Block(CodeBlock, Div, Figure, Header, RawBlock, Table), Cell(Cell), Format(Format), Inline(Code, Image, Link, RawInline, Span),
+                    Pandoc, Row(Row), TableBody(TableBody), TableFoot(TableFoot), TableHead(TableHead))
 import Text.Pandoc.Walk (query, walkM)
+
+import Utils (tshow)
 
 -- The annotator changes attributes/targets only, preserving the number and order
 -- of Link nodes. Its Bool records a newly assigned fallback ID, not an ID pattern.

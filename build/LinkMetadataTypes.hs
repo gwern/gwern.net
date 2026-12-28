@@ -1,21 +1,26 @@
 {-# LANGUAGE DeriveTraversable, OverloadedStrings #-}
-module LinkMetadataTypes where
+module LinkMetadataTypes (checkedMetadataFields, hasAbstract, hasHTMLSubstitute, htmlSubstitute, isPagePath, markdownRoute, metadataDatesValid,
+                          metadataFields, metadataItem, metadataMap, metadataRecency, metadataRows, visibleAbstract, ArchiveMetadata,
+                          ArchiveMetadataItem, ArchiveMetadataList, Failure(..), Metadata,
+                          MetadataFields(addedOrModifiedOn, itemAbstract, itemAuthor, itemKVs, itemTitle, publishedOn, MetadataFields), MetadataItem,
+                          MetadataList, Path, Recency(EssayModified), SizeDB) where
 
-import qualified Data.Map.Strict as M (Map, toList, fromList)
-import qualified Data.Text as T (append, breakOn, drop, isPrefixOf, Text, null, strip, stripPrefix)
+import Data.Bifunctor (first)
+import qualified Data.Map.Strict as M (fromList, toList, Map)
+import Data.Maybe (fromMaybe, isJust)
+import qualified Data.Text as T (append, breakOn, drop, isPrefixOf, null, strip, stripPrefix, Text)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
-import qualified Metadata.Calendar as Calendar (PartialDate, dateYear, optionalDate)
-import qualified Metadata.Misc as Misc (Misc, fromPairs)
-import Percentile (Percentile)
-import Data.Maybe (fromMaybe, isJust)
-import Config.FileExtension (fileExtensions, htmlSubstituteExtensions)
 import LinkArchive.Ref (ArchiveRef)
-import Metadata.LinkKey (LinkKey, keyText, toKey)
+import qualified Metadata.Calendar as Calendar (dateYear, optionalDate, PartialDate)
+import Metadata.LinkKey (keyText, toKey, LinkKey)
+import qualified Metadata.Misc as Misc (fromPairs, Misc)
+import Percentile (Percentile)
 import URLParts (dropSuffix, splitSuffix)
 import Utils (isLocal, pathExtension)
-import Data.Bifunctor (first)
+
+import Config.FileExtension (fileExtensions, htmlSubstituteExtensions)
 
 type ArchiveMetadataItem = Either
   Integer -- Age: first seen date -- ModifiedJulianDay, eg. 2019-11-22 = 58810

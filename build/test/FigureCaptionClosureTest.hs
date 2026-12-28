@@ -3,8 +3,9 @@ module FigureCaptionClosureTest (main) where
 import Control.Monad (forM_, unless)
 import Data.List (isInfixOf)
 import qualified Data.Text as T (pack, unpack)
-import qualified Metadata.HTMLStructure as H (closeFigureCaptions)
 import System.Directory (doesFileExist)
+
+import qualified Metadata.HTMLStructure as H (closeFigureCaptions)
 import Typography (typesetHtmlFieldPermanent)
 
 -- the fixtures are `String`s (read with `readFile`); the function under test is `Text`:

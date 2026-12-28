@@ -1,10 +1,12 @@
 module HTMLParagraphBoundaryTest (main) where
 
 import Control.Monad (forM_, unless)
+import qualified Data.Text as T (pack, unpack, Text)
+
+import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String)
+
 import Metadata.Format (cleanAbstractsHTML)
 import Paragraph (htmlComments, paragraphized, unwrapInlineLists)
-import qualified Data.Text as T (Text, pack, unpack)
-import Text.Pandoc (def, readerExtensions, readMarkdown, runPure, writeHtml5String)
 import Utils (markdownExtensions, safeHtmlWriterOptions)
 
 assert :: String -> Bool -> IO ()

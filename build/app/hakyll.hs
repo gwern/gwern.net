@@ -13,22 +13,26 @@ $ sudo apt-get install libghc-hakyll-dev libghc-pandoc-dev libghc-filestore-dev 
 (GHC is needed for Haskell; Hakyll & Pandoc do the heavy lifting of compiling Markdown files to HTML; tag soup & ImageMagick are runtime dependencies used to help optimize images, and rsync for the server/git upload to hosting/Github respectively.)
 Demo command (for the full script, with all static checks & generation & optimizations, see `sync.sh`). -}
 
-import Control.Monad (when, unless)
-import qualified Control.Monad.Parallel as Par (mapM_)
-import Data.Binary (Binary(..))
+import Control.Monad (unless, when)
+import Data.Binary (Binary)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (fromMaybe)
 import qualified Data.Text.IO as TIO (putStrLn)
 import Data.Typeable (Typeable)
 import System.Directory (copyFileWithMetadata, createDirectoryIfMissing, createFileLink, removeFile)
-import System.Environment (getArgs, withArgs, lookupEnv)
-import System.Exit (ExitCode(ExitSuccess), exitSuccess, exitWith)
-import System.FilePath ((</>), takeDirectory)
-import System.IO (BufferMode(LineBuffering), hSetBuffering, stdout)
+import System.Environment (getArgs, lookupEnv, withArgs)
+import System.Exit (exitSuccess, exitWith, ExitCode(ExitSuccess))
+import System.FilePath (takeDirectory, (</>))
+import System.IO (hSetBuffering, stdout, BufferMode(LineBuffering))
 import System.IO.Error (catchIOError)
-import Hakyll (getResourceFilePath, getUnderlying, unsafeCompiler, defaultConfiguration, copyFileCompiler, toFilePath, (.&&.), (.||.), complement, fromGlob, customRoute, idRoute, compile, match, preprocess, route, version, hakyllWithExitCode, defaultHakyllReaderOptions, pandocCompilerWithTransformM, loadAndApplyTemplate, templateCompiler, Compiler, Configuration(destinationDirectory, ignoreFile), Item, MonadMetadata(getMetadata))
+
+import qualified Control.Monad.Parallel as Par (mapM_)
+
+import Hakyll (compile, complement, copyFileCompiler, customRoute, defaultConfiguration, defaultHakyllReaderOptions, fromGlob, getResourceFilePath,
+               getUnderlying, hakyllWithExitCode, idRoute, loadAndApplyTemplate, match, pandocCompilerWithTransformM, preprocess, route, templateCompiler,
+               toFilePath, unsafeCompiler, version, Compiler, Configuration(destinationDirectory, ignoreFile), Item, MonadMetadata(getMetadata), (.&&.), (.||.))
 import Hakyll.Core.Compiler (makeItem)
-import Hakyll.Core.Compiler.Internal (compilerProvider, compilerAsk)
+import Hakyll.Core.Compiler.Internal (compilerAsk, compilerProvider)
 import Hakyll.Core.Configuration (shouldIgnoreFile)
 import Hakyll.Core.Item (Item(Item))
 import Hakyll.Core.Provider (resourceFilePath)
@@ -36,19 +40,19 @@ import Hakyll.Core.Util.File (getRecursiveContents)
 import Hakyll.Core.Writable (Writable(write))
 import Text.Pandoc (enableExtension, Extension(Ext_smart), ReaderOptions(readerExtensions))
 
--- local custom modules:
 import Blog (writeOutBlogEntries)
-import qualified Config.Misc as C (root, cd)
+import Count (chunksOfCount, positiveSetting)
 import LinkArchive (readArchiveMetadataAndCheck)
 import LinkID (writeOutID2URLdb)
-import LinkMetadata (annotationSizeDB, readLinkMetadataWithAuthors, readLinkMetadata, writeAnnotationFragments, staleAnnotationControls, writeWithControlChecks)
-import LinkMetadataTypes (SizeDB, markdownRoute)
+import LinkMetadata (annotationSizeDB, readLinkMetadata, readLinkMetadataWithAuthors, staleAnnotationControls, writeAnnotationFragments, writeWithControlChecks)
+import LinkMetadataTypes (markdownRoute, SizeDB)
+import Page (imgUrls, pandocTransform, postCtx, validatePageMetadata, woptions)
 import PageHeader (checkSourceHeader)
 import PageMetadata (pageMode)
-import Page (postCtx, pandocTransform, validatePageMetadata, imgUrls, woptions)
 import Test (testAll)
-import Count (chunksOfCount, positiveSetting)
-import Utils (markdownExtensions, printGreen, getMostRecentlyModifiedDir)
+import Utils (getMostRecentlyModifiedDir, markdownExtensions, printGreen)
+
+import qualified Config.Misc as C (cd, root)
 
 
 main :: IO ()

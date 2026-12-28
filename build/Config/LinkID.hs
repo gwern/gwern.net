@@ -1,6 +1,6 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.LinkID where
+module Config.LinkID (affiliationAnchors, authorCiteNames, legacyReferences, linkIDOverrides, referenceMirrors) where
 
 import qualified Data.Text as T (Text)
 

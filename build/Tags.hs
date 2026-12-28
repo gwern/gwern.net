@@ -1,30 +1,35 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Tags where
+module Tags (abbreviateTag, guessTagFromShort, listTagDirectories, listTagDirectoriesAll, listTagsAll, pages2Tags, resolvedTag, resolveTag, tag2Default,
+             tag2TagsWithDefault, tagsToLinksDiv, tagsToLinksSpan, testTags, uniqTags, validateTagsSyntax, validateTagSyntax) where
 
-import Numeric.Natural (Natural)
-import Count (naturalLimit)
-import Data.Char (toLower, isLower, isAlpha, isAlphaNum)
 import Control.Monad (filterM, unless)
+import Data.Char (isAlpha, isAlphaNum, isLower, toLower)
 import Data.Containers.ListUtils (nubOrd)
+import Data.Foldable (fold)
+import Data.List (intersperse, sort, tails)
 import Data.List.NonEmpty (NonEmpty(..))
-import Data.List (sort, intersperse, tails)
 import Data.Maybe (fromMaybe)
-import System.Directory (doesFileExist, doesDirectoryExist, listDirectory)
+import qualified Data.Text as T (all, append, intercalate, isInfixOf, isPrefixOf, isSuffixOf, length, map, null, pack, replace, splitOn, unpack, Text)
+import Numeric.Natural (Natural)
+import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath ((</>))
-import Text.Pandoc (Inline(Str, RawInline, Link, Span), Format(..), Block(Para, Div), nullAttr)
-import qualified Data.Text as T (all, append, intercalate, isInfixOf, length, isPrefixOf, isSuffixOf, map, null, pack, splitOn, unpack, Text, replace)
-import Text.EditDistance (restrictedDamerauLevenshteinDistance, defaultEditCosts)
 
+import Text.EditDistance (defaultEditCosts, restrictedDamerauLevenshteinDistance)
+
+import Text.Pandoc (nullAttr, Block(Div, Para), Format(Format), Inline(Link, RawInline, Span, Str))
+
+import Boundary (doesFileExistT)
+import Count (naturalLimit)
 import Cycle (assertCycleLess)
-import Utils (replaceCheckedT, tshow, errorT, anyInfixT, pathDirectory, sed, sedMany, trim, replaceMany, delete, rewriteOrderDependence)
-import qualified Config.Tags as C
+import Utils (anyInfixT, delete, errorT, pathDirectory, replaceCheckedT, replaceMany, rewriteOrderDependence, sed, sedMany, trim, tshow)
+
 import qualified Config.Misc (cd)
+import qualified Config.Tags as C (abbreviateTagTestCases, shortTagBlacklist, shortTagTestSuite, tagGuessBlacklist, tagListBlacklist, tagsLong2Short,
+                                   tagsShort2Long, tagsShort2LongRewrites, tagTypoMaxDistance, urlTagDB, wholeTagRewritesRegexes)
 
 -- inline `dir-traverse` package to remove dependency since it's so small, & hasn't changed since release:
 -- original code: `import System.Directory.Recursive (getDirFiltered, getSubdirsRecursive) -- dir-traverse`
 -- NOTE: removed `unsafeInterleaveIO` <https://hackage.haskell.org/package/base-4.19.1.0/docs/src/GHC.IO.Unsafe.html#unsafeInterleaveIO> because we read tags strictly, for immediate use, and there's no benefit to deferring it.
-import Data.Foldable (fold)
-import Boundary (doesFileExistT)
 
 -- | Recursively get all subdirectories in the given directory.
 getSubdirsRecursive :: FilePath -> IO [FilePath]

@@ -1,25 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module Command.GenerateSimilarLinks where
+module Command.GenerateSimilarLinks (main) where
 
 import Control.Exception (evaluate)
 import Control.Monad (void, when)
-import qualified Data.Map.Strict as M
-import qualified Data.Set as S
-import GHC.IO.Handle.Lock (LockMode(ExclusiveLock), hLock)
+import qualified Data.Map.Strict as M (filter, fromList, lookup)
+import qualified Data.Set as S (fromList, member)
+import qualified Data.Text as T (isPrefixOf, isSuffixOf, unlines)
+import GHC.IO.Handle.Lock (hLock, LockMode(ExclusiveLock))
 import System.Directory (createDirectoryIfMissing)
-import System.FilePath ((</>))
 import System.Environment (getArgs)
-import System.IO (IOMode(AppendMode), withFile)
+import System.FilePath ((</>))
+import System.IO (withFile, IOMode(AppendMode))
 
-import LinkBacklink (Backlinks, readBacklinksDB)
-import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
-import LinkMetadataTypes (Metadata, MetadataItem, Path, hasAbstract, metadataRows)
-import qualified Data.Text as T (unlines, isPrefixOf, isSuffixOf)
-import Utils (tshow, printGreen)
-
+import qualified GenerateSimilar as GS (embed, missingEmbeddings, pruneEmbeddings, readEmbeddings, stripEmbedding, writeEmbeddings, Embeddings)
 import GenerateSimilar.Rankings (refreshRankings)
-import qualified GenerateSimilar as GS
+import LinkBacklink (readBacklinksDB, Backlinks)
+import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
+import LinkMetadataTypes (hasAbstract, metadataRows, Metadata, MetadataItem, Path)
+import Utils (printGreen, tshow)
+
 import qualified Config.GenerateSimilar as C (cacheDirectory, maxDistance, maxEmbedAtOnce, rankingLimits)
 import qualified Config.Misc as CM (cd)
 

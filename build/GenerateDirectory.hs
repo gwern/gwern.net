@@ -1,5 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
-module GenerateDirectory where
+module GenerateDirectory (directoryArgument, directoryMarkdown, directoryPlan, enoughForAutoTags, filterDbNewest, generateReferenceToPreviousSection,
+                          generateSections, generateSections', generateYAMLHeader, listTagged, main, DirectoryCounts(DirectoryCounts),
+                          DirectoryHeader(directoryCounts, directoryName, directoryTag, directoryThumbnail, nextPage, DirectoryHeader),
+                          DirectoryJob(DirectoryJob), DirectoryThumbnail(DirectoryThumbnail), NewestLimits(NewestLimits)) where
 
 -- Read directories like "doc/iodine/" for its files, as well as any files/links with annotations &
 -- the tag 'iodine'; generate a list item with the abstract in a blockquote where available; the
@@ -10,46 +13,52 @@ module GenerateDirectory where
 -- Very nifty. Much nicer than simply browsing a list of filenames or even the Google search of a
 -- directory (mostly showing random snippets).
 
-import Numeric.Natural (Natural)
-import Control.Monad (filterM, void, unless, when)
-import Control.Concurrent.Async (mapConcurrently_)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
-import Data.List (dropWhileEnd, find, isPrefixOf, partition, sort)
+import Control.Monad (filterM, unless, void, when)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map as M (empty, keys, lookup, filter, filterWithKey)
+import Data.List (dropWhileEnd, find, isPrefixOf, partition, sort)
+import qualified Data.Map as M (empty, filter, filterWithKey, keys, lookup)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (intercalate, tail, init, elem, drop, stripSuffix, dropWhileEnd, dropWhile, any, append, replace, unlines, isInfixOf, isPrefixOf, isSuffixOf, null, pack, unpack, Text)
+import qualified Data.Text as T (any, append, drop, dropWhile, dropWhileEnd, elem, init, intercalate, isInfixOf, isPrefixOf, isSuffixOf, null, pack, replace,
+                                 stripSuffix, tail, unlines, unpack, Text)
+import Numeric.Natural (Natural)
 import System.Directory (listDirectory)
 import System.Environment (getArgs)
 import System.FilePath (normalise, takeFileName)
 
-import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExtensions,
-                    Block(BulletList, Div, Header, Para, OrderedList), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Format(Format), Inline(Code, Emph, Image, Link, Space, Span, Str, RawInline), Pandoc(Pandoc), PandocError)
+import Control.Concurrent.Async (mapConcurrently_)
+
+import Text.Pandoc (def, nullAttr, nullMeta, runPure, writeMarkdown, writerExtensions, Block(BulletList, Div, Header, OrderedList, Para), Format(Format),
+                    Inline(Code, Emph, Image, Link, RawInline, Space, Span, Str), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Pandoc(Pandoc),
+                    PandocError)
 import Text.Pandoc.Walk (walk)
 
+import Boundary (doesFileExistT)
 import Count (countValue, naturalLimit, positiveSetting, queryLimit)
+import GenerateDirectory.Section (allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries, SectionIDs)
+import qualified GenerateSimilar as GS (prepareSeriation, readEmbeddings, readListName, readListSortedMagic, sortWithTagPrepared, Embeddings, ListName,
+                                        ListSortedMagic, SeriationIndex)
+import Image (isImagePath)
 import LinkArchive (readArchiveMetadata, ArchiveMetadata)
 import LinkAttributes (canonicalDirectoryLink)
+import LinkBacklink (fragmentHref, getLinkBibLinkCheck, Fragment)
 import LinkID (authorsToCite)
-import GenerateDirectory.Section (SectionIDs, allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
-import LinkMetadata as LM (readLinkMetadataSlow, generateAnnotationTransclusionBlock, hasAnnotation, annotateLink, lookupFallback, sortItemPathDateCreated, sortItemDateModified, sortByDateModified, sortByDatePublished)
-import LinkMetadataTypes (Metadata, MetadataItem, Path, hasAbstract, metadataRows, metadataMap)
-import Tags (listTagDirectories, listTagDirectoriesAll, abbreviateTag)
-import LinkBacklink (Fragment, fragmentHref, getLinkBibLinkCheck)
-import Query (AnnotationLink(..), extractImages)
-import Typography (identUniquefy, titleWrap)
-import Metadata.YAML (quoted, singleQuoted, plainAfter, dateScalar)
+import LinkMetadata as LM (annotateLink, generateAnnotationTransclusionBlock, hasAnnotation, lookupFallback, readLinkMetadataSlow, sortByDateModified,
+                           sortByDatePublished, sortItemDateModified, sortItemPathDateCreated)
+import LinkMetadataTypes (hasAbstract, metadataMap, metadataRows, Metadata, MetadataItem, Path)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
+import Metadata.LinkKey (keyText, toKey, LinkKey)
+import Metadata.YAML (dateScalar, plainAfter, quoted, singleQuoted)
+import Query (extractImages, AnnotationLink(AnnotationLink))
+import Tags (abbreviateTag, listTagDirectories, listTagDirectoriesAll)
+import Typography (identUniquefy, titleWrap)
 import URLParts (dropFragment, hasFragment)
-import Utils (escapeBareAmpersands, delete, anySuffixT, markdownExtensions, pathDirectory, pathFileName, inlinesToText, replace, writeUpdatedFile, printRed, toPandoc, anyInfixT, tshow)
-import qualified Config.Misc as C (cd)
-import qualified GenerateSimilar as GS (sortWithTagPrepared, prepareSeriation, SeriationIndex, readEmbeddings, readListName, readListSortedMagic, Embeddings, ListName, ListSortedMagic)
+import Utils (anyInfixT, anySuffixT, delete, escapeBareAmpersands, inlinesToText, markdownExtensions, pathDirectory, pathFileName, printRed, replace, toPandoc,
+              tshow, writeUpdatedFile)
+
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
-import Image (isImagePath)
-import Boundary (doesFileExistT)
-import Metadata.LinkKey (LinkKey, keyText, toKey)
--- import Text.Show.Pretty (ppShow)
+import qualified Config.Misc as C (cd)
 
 main :: IO ()
 main = do C.cd

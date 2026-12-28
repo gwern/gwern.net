@@ -2,16 +2,18 @@
 -- Exercise the real blog-link producer and its Markdown publication path.
 module BlogTitleFixture (main) where
 
-import Blog (generateBlogLink)
+import qualified Data.ByteString.Lazy.Char8 as B (putStrLn)
+import qualified Data.Text as T (pack, unpack)
+
 import Data.Aeson (encode)
-import qualified Data.ByteString.Lazy.Char8 as B
-import qualified Data.Text as T
-import Utils (markdownExtensions)
-import Text.Pandoc (Pandoc(..), Inline(..), Format(..), def, nullMeta,
-                    readerExtensions, writerExtensions, runPure, readMarkdown,
-                    writeMarkdown, writeHtml5String)
+
+import Text.Pandoc (def, nullMeta, readerExtensions, readMarkdown, runPure, writeHtml5String, writeMarkdown, writerExtensions, Format(Format),
+                    Inline(RawInline), Pandoc(Pandoc))
 import Text.Pandoc.Walk (query)
+
+import Blog (generateBlogLink)
 import Typography (titlecase')
+import Utils (markdownExtensions)
 
 fixtures :: [(String, String)]
 fixtures =

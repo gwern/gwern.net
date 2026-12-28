@@ -7,15 +7,16 @@
 --
 -- A call is /justified/ by a line comment `-- OK: reason` on its line; a marker without a reason does not count as one.
 -- The marker covers its whole line, so 2 calls on a marked line are both justified: put a call which is not on its own line.
-module SourceScan (backendSources, stringConversions, stringUses, stringCeilings, stringGrowth, originUses, originGrowth, suffixUses, suffixGrowth, stringConversionsTestCases, stringConversionsTest) where
+module SourceScan (backendSources, originGrowth, originUses, stringConversions, stringConversionsTest, stringGrowth, stringUses, suffixGrowth) where
 
 import Control.Monad (forM)
 import Data.Char (isAlphaNum, isSpace)
 import Data.List (isPrefixOf, sort)
-import qualified Data.Map.Strict as M (Map, findWithDefault, fromList, keys)
-import qualified Data.Text as T (Text, any, break, breakOnAll, concat, count, drop, dropWhile, elem, isInfixOf, isPrefixOf, last, length, lines, null, replace, singleton, strip, stripPrefix, take, takeEnd, uncons)
+import qualified Data.Map.Strict as M (findWithDefault, fromList, keys, Map)
+import qualified Data.Text as T (any, break, breakOnAll, concat, count, drop, dropWhile, elem, isInfixOf, isPrefixOf, last, length, lines, null, replace,
+                                 singleton, strip, stripPrefix, take, takeEnd, uncons, Text)
 import System.Directory (doesDirectoryExist, listDirectory, pathIsSymbolicLink)
-import System.FilePath ((</>), takeExtension)
+import System.FilePath (takeExtension, (</>))
 
 -- Return relative names so a temporary fixture and the real tree use the same
 -- discovery logic. Skip generated files, retired scripts and test fixtures.
@@ -194,7 +195,7 @@ originCeilings = M.fromList
 -- | The `suffixUses` which remain: lower a number when its file improves, & delete it at 0.
 suffixCeilings :: M.Map FilePath Int
 suffixCeilings = M.fromList
-  [ ("Image.hs",1), ("LinkID.hs",1), ("Metadata/Author.hs",3), ("RedirectGuesser.hs",3), ("app/Command/EssayDates.hs",1) ]
+  [ ("LinkID.hs",1), ("Metadata/Author.hs",3), ("RedirectGuesser.hs",3), ("app/Command/EssayDates.hs",1) ]
 
 -- | The `String` uses which remain (`stringUses`): a file may drop below its number but not exceed it, & a new file gets none.
 -- Lower a number when its file improves & delete it at 0; raise one only for a library which demands `String`.

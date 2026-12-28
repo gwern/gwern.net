@@ -1,14 +1,14 @@
 {-# LANGUAGE CApiFFI, CPP #-}
 -- All GTX writers lock the directory, not a file that a rename replaces.
 -- This is the same advisory lock as the shell's 'flock -x' on metadata/.
-module Metadata.GTXLock (withGTXLock, withGTXReadLock, tryGTXLock, syncDirectory) where
+module Metadata.GTXLock (syncDirectory, tryGTXLock, withGTXLock, withGTXReadLock) where
 
 import Control.Exception (bracket)
 import Control.Monad (void)
 import Data.Bits ((.|.))
 import Foreign.C.Error (throwErrnoIfMinus1Retry)
 import Foreign.C.Types (CInt(..))
-import System.Posix.IO (FdOption(CloseOnExec), OpenMode(ReadOnly), closeFd, defaultFileFlags, openFd, setFdOption)
+import System.Posix.IO (closeFd, defaultFileFlags, openFd, setFdOption, FdOption(CloseOnExec), OpenMode(ReadOnly))
 import System.Posix.Types (Fd(..))
 import System.Posix.Unistd (fileSynchronise)
 

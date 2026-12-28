@@ -4,11 +4,14 @@
 module LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings) where
 
 import Data.Char (isAsciiUpper, toLower)
-import Data.List (sort, sortOn)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Text as T
-import Text.Pandoc (Inline(Link), Pandoc(..), Block(Plain), nullMeta, runPure, writeHtml5String)
-import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
+import Data.List (sort, sortOn)
+import qualified Data.Text as T (map, Text)
+
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
+
+import Text.Pandoc (nullMeta, runPure, writeHtml5String, Block(Plain), Inline(Link), Pandoc(Pandoc))
+
 import Utils (safeHtmlWriterOptions)
 
 data OrderingCheck = Ordered | Repeated | Review | Reorder Inline

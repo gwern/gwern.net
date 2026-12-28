@@ -12,9 +12,9 @@ import qualified Command.LinkTitler (main)
 import qualified Command.RedirectGuesser (main)
 import qualified Command.SiteLint (main)
 import qualified Command.SuggestTags (main)
+import Dispatch (dispatch)
 import qualified GenerateBacklinks (main)
 import qualified GenerateDirectory (main)
-import Dispatch (dispatch)
 
 main :: IO ()
 main = dispatch

@@ -1,15 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Structural parsing for both the exact editor and the normalizing reader.
 -- Return byte slices so an edit can preserve untouched records verbatim.
-module Metadata.GTXFormat
-  ( LineEnding(..), Slice(..), newline, detectEnding, startDocument, nextRecord ) where
+module Metadata.GTXFormat (detectEnding, newline, nextRecord, startDocument, LineEnding(..), Slice(..)) where
 
 import Control.Monad (when)
+import qualified Data.ByteString as B (drop, isPrefixOf, isSuffixOf, isValidUtf8, length, null, stripPrefix, take, ByteString)
+import qualified Data.ByteString.Char8 as C (count, elemIndex)
 import Data.Maybe (isNothing)
-import qualified Data.ByteString as B
-import qualified Data.ByteString.Char8 as C
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
+import qualified Data.Text as T (count, Text)
+import qualified Data.Text.Encoding as TE (decodeUtf8)
 
 import Boundary (tshow)
 

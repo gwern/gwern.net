@@ -1,15 +1,15 @@
 {-# LANGUAGE RoleAnnotations #-}
 -- Pin the payload type to its file. This changes no on-disk bytes.
-module BinaryCache
-  ( CacheFile, cacheFile, cachePath, decodeExact, readUsing, readCache, requireCache, saveCache ) where
+module BinaryCache (cacheFile, cachePath, decodeExact, readCache, readUsing, requireCache, saveCache, CacheFile) where
 
 import Control.Exception (evaluate)
 import Control.Monad ((>=>))
-import Data.Binary (Binary, decodeOrFail, encode)
-import qualified Data.ByteString.Lazy as BL
+import Data.Binary (decodeOrFail, encode, Binary)
+import qualified Data.ByteString.Lazy as BL (hGetContents, hPut, null, ByteString)
 import System.Directory (renameFile)
 import System.FilePath (takeDirectory)
-import System.IO (IOMode(ReadMode), hClose, withBinaryFile)
+import System.IO (hClose, withBinaryFile, IOMode(ReadMode))
+
 import System.IO.Temp (withTempFile)
 
 type role CacheFile nominal

@@ -1,22 +1,27 @@
 module AnnotationBlockTest (main) where
 
 import Control.Monad (forM_, unless, (<=<))
-import System.Directory (createDirectoryIfMissing, doesFileExist, withCurrentDirectory, getModificationTime, removeFile)
+import qualified Data.Map.Strict as M (empty)
+import Data.String (fromString)
+import qualified Data.Text as T (count, isInfixOf, pack, replace, unpack, Text)
+import qualified Data.Text.Encoding as TE (encodeUtf8)
+import System.Directory (createDirectoryIfMissing, doesFileExist, getModificationTime, removeFile, withCurrentDirectory)
 import System.Environment (setEnv)
 import System.FilePath (takeDirectory)
+
 import System.IO.Temp (withSystemTempDirectory)
-import qualified Data.Map.Strict as M (empty)
-import Data.Aeson (Value(..), decodeStrict, object, (.=))
-import Data.String (fromString)
-import qualified Data.Text.Encoding as TE (encodeUtf8)
-import qualified Data.Text as T (count, isInfixOf, pack, replace, unpack, Text)
-import Text.Pandoc (Inline(..), nullMeta, runPure, writeHtml5String, Block(..), Format(Format), Pandoc(Pandoc))
-import AnnotationJSON (AnnotationFacts(..), annotationJSON, fileSizeHTML)
-import LinkBacklink (FragmentKind(..), fragmentFor, fragmentHref, fragmentFile, fragmentJSONFile)
-import LinkMetadata (writeAnnotationFragments, writeWithControlChecks, staleAnnotationControls, generateAnnotationTransclusionBlock, auxiliaryControls, AuxLinks(..))
-import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
+
+import Data.Aeson (decodeStrict, object, Value(String), (.=))
+
+import Text.Pandoc (nullMeta, runPure, writeHtml5String, Block(BlockQuote, Div, Para, RawBlock), Format(Format), Inline(Link, Space, Span, Str), Pandoc(Pandoc))
+
+import AnnotationJSON (annotationJSON, fileSizeHTML, AnnotationFacts(..))
+import LinkBacklink (fragmentFile, fragmentFor, fragmentHref, fragmentJSONFile, FragmentKind(Annotation, Backlink, Bibliography, Similar))
+import LinkMetadata (auxiliaryControls, generateAnnotationTransclusionBlock, staleAnnotationControls, writeAnnotationFragments, writeWithControlChecks,
+                     AuxLinks(AuxLinks))
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey)
+import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error ("AnnotationBlockTest: " ++ label)

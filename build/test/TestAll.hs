@@ -4,7 +4,7 @@
 -- Run from the wiki root (the tests read metadata/ & the page sources): `cd ~/wiki && $(cd static/build && cabal list-bin test:tests-threaded) test-all`
 module TestAll (main) where
 
-import Test (testAll, exitIfRed)
+import Test (exitIfRed, testAll)
 
 main :: IO ()
 main = exitIfRed testAll

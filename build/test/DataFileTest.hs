@@ -11,7 +11,7 @@ import DataFile (parseTSV)
 main :: IO ()
 main = do
   let failures = [ name | (name, False) <-
-        [ ("rows, comments, blank lines", parseTSV 2 "# head\na\tb\n\nc d\te\n" == Right [["a","b"], ["c d","e"]])
+        [ ("rows, comments, blank lines" :: String, parseTSV 2 "# head\na\tb\n\nc d\te\n" == Right [["a","b"], ["c d","e"]])
         , ("trailing comment",            parseTSV 2 "a\tb\t# why, \"quoted\"" == Right [["a","b"]])
         , ("'#' in a URL is not a comment", parseTSV 2 "a#b\thttps://x.com/#c" == Right [["a#b","https://x.com/#c"]])
         , ("1 column",                    parseTSV 1 "A. A. Brill\n" == Right [["A. A. Brill"]])

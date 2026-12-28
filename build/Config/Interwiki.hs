@@ -1,9 +1,11 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.Interwiki where
+module Config.Interwiki (quoteOverrides, redirectDB, testCases) where
 
-import Text.Pandoc (Inline(..), nullAttr)
-import qualified Data.Text as T (Text, append, isPrefixOf)
+import qualified Data.Text as T (append, isPrefixOf, Text)
+
+import Text.Pandoc (nullAttr, Inline(Emph, Link, Str, Strong))
+
 import DataFile (loadTSV)
 import Utils (setLike)
 

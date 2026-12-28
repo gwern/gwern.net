@@ -2,34 +2,33 @@
 -- Exact, batched edits of the GTX miscellaneous key-value field. This module is
 -- deliberately independent of the scraper and GTX's normalizing writer: changing
 -- inversion must not rewrite authors, dates, tags, abstracts, or other records.
-module Metadata.Edit
-  ( Edit(..), CheckedEdit, asEdit, Document, parseDocument, renderDocument, planEdits, planEditsBytes
-  , canonicalizeURL, parseBatch, validateEdit, localInvertFiles, setKV, parseKV, parseNakedKV
-  ) where
+module Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, parseDocument, parseKV, planEdits, planEditsBytes, renderDocument, setKV,
+                      validateEdit, Document, Edit(Edit)) where
 
-import URLParts (dropFragment, dropSuffix)
 import Control.Monad (foldM, unless, when)
-import qualified Data.ByteString as B
-import qualified Data.ByteString.Char8 as C
+import qualified Data.ByteString as B (breakSubstring, concat, length, null, pack, take, unpack, ByteString)
+import qualified Data.ByteString.Char8 as C (any)
 import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
 import Data.Containers.ListUtils (nubOrd)
-import Config.FileExtension (imageURLExtensions)
-import Data.List (intersperse)
-import qualified Data.Map.Strict as M
 import Data.Foldable (toList)
+import Data.List (intersperse)
+import qualified Data.Map.Strict as M (elems, empty, fromListWith, insert, lookup, member, toList, traverseWithKey)
 import Data.Maybe (isJust, mapMaybe)
-import Metadata.Stores (Owner(..), Stores(..), at, enumerate, filename)
-import qualified Data.Set as S
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
-import System.FilePath ((</>), isAbsolute, splitDirectories, takeExtension)
+import qualified Data.Set as S (fromList, member, toList)
+import qualified Data.Text as T (any, cons, drop, dropWhileEnd, intercalate, isPrefixOf, lines, null, pack, splitOn, strip, stripPrefix, unpack, Text)
+import qualified Data.Text.Encoding as TE (decodeUtf8, decodeUtf8', encodeUtf8)
+import System.FilePath (isAbsolute, splitDirectories, takeExtension, (</>))
+
 import Boundary (tshow) -- (not `Utils`: this module & the `changeMetadata` tool built on it stay free of it & its package dependencies)
-import Metadata.GTXFormat (LineEnding, Slice(..), newline, startDocument, nextRecord)
-import Metadata.Misc (parseNakedKV)
-import qualified Metadata.Misc as Misc
 import Metadata.Arxiv (checkArxivDOI)
-import Metadata.URLKey (invalidGTXKey)
+import Metadata.GTXFormat (newline, nextRecord, startDocument, LineEnding, Slice(Slice))
+import qualified Metadata.Misc as Misc (doiValue, entry, fromPairs, pair, pairs, parseMisc, parseRaw, render, Entry)
+import Metadata.Stores (at, enumerate, filename, Owner(Auto), Stores(auto, half, Stores))
 import Metadata.URLCruft (canonicalURL, deduplicateURL)
+import Metadata.URLKey (invalidGTXKey)
+import URLParts (dropFragment, dropSuffix)
+
+import Config.FileExtension (imageURLExtensions)
 
 data Edit = Edit { editURL :: T.Text, editKey :: T.Text, editValue :: Maybe T.Text }
   deriving (Eq, Show)

@@ -1,9 +1,10 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Shared by YAML, GTX and the standalone editor. Keep this module independent
 -- of the site compiler and its Pandoc dependencies.
-module Config.Metadata.Misc where
+module Config.Metadata.Misc (badDOIPrefixes, badDOISubstrings, confidenceDisplay, parseLabel, statusDisplay, yamlValidConfidences,
+                             yamlValidCssExtensions, yamlValidStatuses, Confidence(Impossible), Status) where
 
-import qualified Data.Text as T
+import qualified Data.Text as T (Text)
 
 -- One exhaustive definition supplies the wire spelling and the progress
 -- indicator. Keep the ordinal essay scale distinct from confidence labels.

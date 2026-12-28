@@ -1,14 +1,16 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- The archive is part of an old-style paper's identity. A version belongs
 -- to the API request, while query parameters and fragments belong to neither.
-module Metadata.Arxiv (ArxivId, parseArxiv, arxivDOI, checkArxivDOI) where
+module Metadata.Arxiv (arxivDOI, checkArxivDOI, parseArxiv, ArxivId) where
 
-import URLParts (dropSuffix)
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
 import Data.Char (isAsciiLower, isDigit)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T
+import qualified Data.Text as T (all, breakOn, breakOnEnd, drop, dropEnd, isPrefixOf, isSuffixOf, length, null, splitOn, stripPrefix, stripSuffix, take,
+                                 toLower, uncons, Text)
+
+import URLParts (dropSuffix)
 
 data ArxivId = Legacy T.Text T.Text | Modern T.Text deriving (Eq, Show)
 

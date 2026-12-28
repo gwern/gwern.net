@@ -4,14 +4,14 @@
 -- `metadata/archive.hs` stores the two as 1 string, 'doc/www/arxiv.org/HASH.pdf#page=6', which is neither the name of a file nor a
 -- link: the reader is sent to '/doc/www/arxiv.org/HASH.pdf#page=6', & the file is 'doc/www/arxiv.org/HASH.pdf'.
 -- The suffix is kept exactly (with its '#', as a bare '#' does occur), & belongs to the copy: it can differ from that of the URL.
-module LinkArchive.Ref (ArchiveRef, parseArchiveRef, knownArchiveRef, archiveFile, archiveHref, archiveText) where
+module LinkArchive.Ref (archiveFile, archiveHref, archiveText, knownArchiveRef, parseArchiveRef, ArchiveRef) where
 
-import URLParts (splitFragment)
-import qualified Data.Text as T (Text, any, isPrefixOf, unpack)
+import qualified Data.Text as T (any, isPrefixOf, unpack, Text)
 import GHC.Stack (HasCallStack)
 
 import Boundary (errorT, fileT, tshow)
-import RepoFile (RepoFile, repoFile, repoFilePath)
+import RepoFile (repoFile, repoFilePath, RepoFile)
+import URLParts (splitFragment)
 
 data ArchiveRef = ArchiveRef RepoFile T.Text deriving (Eq, Ord, Show)
 

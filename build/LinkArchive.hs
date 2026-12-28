@@ -82,53 +82,64 @@ thousands of dying links, regular reader frustration, and a considerable waste o
 dealing with the latest broken links. -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module LinkArchive (Addition(..), checkArchiveImport, insertLinkIntoDB, archiveMetadataText, parseArchiveMetadataText, localizeLink, manualArchive, archiveSelections, archiveItemDue, readArchiveMetadata, readArchiveRows, checkArchiveMetadata, readArchiveMetadataAndCheck, testLinkRewrites, testLinkRewritesHTML, localizeLinkURL, ArchiveSize(..), getTotalSizeArchive, getTotalSizeArchiveURL, calculateArchiveSizePercentiles, ArchiveMetadata) where
+module LinkArchive (archiveItemDue, archiveMetadataText, archiveSelections, calculateArchiveSizePercentiles, checkArchiveImport, checkArchiveMetadata,
+                    getTotalSizeArchive, getTotalSizeArchiveURL, insertLinkIntoDB, localizeLink, localizeLinkURL, manualArchive,
+                    parseArchiveMetadataText, readArchiveMetadata, readArchiveMetadataAndCheck, readArchiveRows, testLinkRewrites, testLinkRewritesHTML,
+                    Addition(Discovered, Imported), ArchiveMetadata, ArchiveSize(Measured, MissingArchive, Unarchived)) where
 
 import Control.Applicative ((<|>))
-import Control.Monad (filterM, unless, void, when)
-import Data.Time.Calendar (Day(..))
-import LinkArchive.Schedule (Addition(..), Attempt(..), Retry, RetryReason(NoOutput), additionItem, classifyFailure, restore, persist, schedule, finish)
-import Metadata.LinkKey (LinkKey, keyText, toKey)
-import Metadata.GTXLock (withGTXLock, withGTXReadLock)
-import qualified Data.Set as S (filter, union)
-import qualified Data.Map.Strict as M (Map, delete, keysSet, restrictKeys, withoutKeys, toList, fromList, fromListWith, insert, lookup, toAscList, union, empty, mapWithKey, mapMaybe, keys, (!))
-import Data.List (sortOn, sort)
-import Data.Containers.ListUtils (nubOrd)
-import Data.Either (fromRight)
-import Data.Maybe (fromMaybe, isNothing)
-import Numeric.Natural (Natural)
-import Text.Read (readMaybe)
-import qualified Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (pack, unpack, append, isInfixOf, isPrefixOf, null, take, Text)
-import qualified Data.Text.Encoding as TE (encodeUtf8)
-import System.Exit (ExitCode(ExitFailure, ExitSuccess))
-import System.Posix.Files (getFileStatus, fileSize)
-import Data.FileStore.Utils (runShellCommand)
-import Network.URI.TLD (parseTLD) -- tld
-import Text.Pandoc (Inline(Link, Str), Block(Para), Pandoc(Pandoc), nullAttr, nullMeta, runPure, writeHtml5String)
-import Text.Pandoc.Walk (walkM)
-import Data.ByteString.Base16 (encode) -- base16-bytestring
-import Crypto.Hash.SHA1 (hash) -- cryptohash
-import System.FilePath (takeFileName, takeExtension, dropExtension)
-import System.Directory (doesFileExist, makeAbsolute, getXdgDirectory, XdgDirectory(XdgCache))
-import Control.Concurrent.Async (mapConcurrently)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
+import Control.Monad (filterM, unless, void, when)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Either (fromRight)
+import Data.IORef (newIORef, readIORef, writeIORef, IORef)
+import Data.List (sort, sortOn)
+import qualified Data.Map.Strict as M (delete, empty, fromList, fromListWith, insert, keys, keysSet, lookup, mapMaybe, mapWithKey, restrictKeys, toAscList,
+                                       toList, union, withoutKeys, Map, (!))
+import Data.Maybe (fromMaybe, isNothing)
+import qualified Data.Set as S (filter, union)
+import qualified Data.Text as T (append, isInfixOf, isPrefixOf, null, pack, take, unpack, Text)
+import qualified Data.Text.Encoding as TE (encodeUtf8)
+import qualified Data.Text.IO as TIO (readFile)
+import Data.Time.Calendar (Day(toModifiedJulianDay, ModifiedJulianDay))
+import Numeric.Natural (Natural)
+import System.Directory (doesFileExist, getXdgDirectory, makeAbsolute, XdgDirectory(XdgCache))
+import System.Exit (ExitCode(ExitFailure, ExitSuccess))
+import System.FilePath (dropExtension, takeExtension, takeFileName)
+import System.IO.Unsafe (unsafePerformIO)
+import System.Posix.Files (fileSize, getFileStatus)
+import Text.Read (readMaybe)
+
+import Control.Concurrent.Async (mapConcurrently)
 import qualified Control.Monad.Parallel as Par (mapM)
 
-import Count (Count, mkMachineCount, queryLimit)
-import LinkMetadataTypes (ArchiveMetadataItem, ArchiveMetadataList, ArchiveMetadata, Path, SizeDB)
-import ShowParser (parseAll, list, pair, string, natural, word, symbol, ppValue, vText, Value(List, Tuple, Con, Integer, Neg))
+import Crypto.Hash.SHA1 (hash) -- cryptohash
+import Data.ByteString.Base16 (encode) -- base16-bytestring
+import Data.FileStore.Utils (runShellCommand)
 
-import qualified Config.Misc as CM (cd, todayDay)
+import Network.URI.TLD (parseTLD) -- tld
+
+import Text.Pandoc (nullAttr, nullMeta, runPure, writeHtml5String, Block(Para), Inline(Link, Str), Pandoc(Pandoc))
+import Text.Pandoc.Walk (walkM)
+
 import Boundary (escapedNonASCII, fileT, readMaybeT)
-import RepoFile (RepoFile, existingFile, repoFilePath)
-import LinkArchive.Ref (ArchiveRef, archiveFile, archiveHref, archiveText, knownArchiveRef, parseArchiveRef)
+import Count (mkMachineCount, queryLimit, Count)
+import LinkArchive.Ref (archiveFile, archiveHref, archiveText, knownArchiveRef, parseArchiveRef, ArchiveRef)
+import LinkArchive.Schedule (additionItem, classifyFailure, finish, persist, restore, schedule, Addition(..), Attempt(Captured, Retryable), Retry,
+                             RetryReason(NoOutput))
+import LinkMetadataTypes (ArchiveMetadata, ArchiveMetadataItem, ArchiveMetadataList, Path, SizeDB)
+import Metadata.GTXLock (withGTXLock, withGTXReadLock)
+import Metadata.LinkKey (keyText, toKey, LinkKey)
+import RepoFile (existingFile, repoFilePath, RepoFile)
+import ShowParser (list, natural, pair, parseAll, ppValue, string, symbol, vText, word, Value(Con, Integer, List, Neg, Tuple))
 import URLParts (dropFragment)
-import Utils (errorT, outputText, tshow, writeUpdatedFile, putStrStdErr, green, printRed', printGreen, safeGetFileSize, getDirectoryContentsSizeRecursive, calculateSizeToPercentileMap, toPandoc, safeHtmlWriterOptions)
-import qualified Config.LinkArchive as C (whiteList, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, isCheapArchive, localizeLinkTestDB, localizeLinktestCases)
-import Data.IORef (IORef, newIORef, readIORef, writeIORef)
-import System.IO.Unsafe (unsafePerformIO)
+import Utils (calculateSizeToPercentileMap, errorT, getDirectoryContentsSizeRecursive, green, outputText, printGreen, printRed', putStrStdErr, safeGetFileSize,
+              safeHtmlWriterOptions, toPandoc, tshow, writeUpdatedFile)
+
+import qualified Config.LinkArchive as C (isCheapArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving, transformURLsForLiveLinking,
+                                          transformURLsForMobile, whiteList)
+import qualified Config.Misc as CM (cd, todayDay)
 
 -- | Calculate file size and percentile rank for each entry in the archive database.
 --   Percentiles are calculated relative to all entries with positive file sizes.

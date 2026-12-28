@@ -7,16 +7,25 @@ License: CC-0
 -}
 
 {-# LANGUAGE OverloadedStrings #-}
-module Config.LinkMetadata where
+module Config.LinkMetadata (allowedNonHttpURLPrefixes, annotationClasses, annotationURLLengthWhitelist, annotationURLPreviewLength,
+                            annotationURLWarningLength, badAuthorSubstrings, badDOIPrefixes, badDOISubstrings, badTitleLeadingChars,
+                            badTitleTrailingChars, codePreviewableExtensions, documentPreviewableExtensions, duplicateAffiliationWhitelist,
+                            fileTranscludesTest, fileViewableExtensions, futureYearSlack, ignoredMalformedURLPrefixes, maxPrefetchBytes,
+                            missingTitleAbstractMinLength, partialAnnotationBacklinkThreshold, partialAnnotationIgnoredTagCount,
+                            partialAnnotationSimilarThreshold, positiveAnnotationClasses, twitterHostPrefix, twitterStatusInfix,
+                            uriValidationExemptInfixes, wikipediaArticleInfix, youtubeWatchPrefix) where
 
-import qualified Config.Metadata.Misc as Fields
-import Data.Maybe (fromMaybe)
-import Numeric.Natural (Natural)
-import qualified Data.Text as T (Text)
 import qualified Data.Map.Strict as M (lookup, singleton)
-import Text.Pandoc (Format(..), Block(Div, Para), Inline(Link, Str, Code, Strong, RawInline))
-import Metadata.LinkKey (toKey)
+import Data.Maybe (fromMaybe)
+import qualified Data.Text as T (Text)
+import Numeric.Natural (Natural)
+
+import Text.Pandoc (Block(Div, Para), Format(Format), Inline(Code, Link, RawInline, Str, Strong))
+
 import LinkMetadataTypes (ArchiveMetadata, Metadata, Path)
+import Metadata.LinkKey (toKey)
+
+import qualified Config.Metadata.Misc as Fields (badDOIPrefixes, badDOISubstrings)
 
 annotationClasses, positiveAnnotationClasses :: [T.Text]
 annotationClasses = ["link-annotated-not", "link-annotated", "link-annotated-partial", "image-annotated", "image-annotated-not", "image-annotated-partial"]

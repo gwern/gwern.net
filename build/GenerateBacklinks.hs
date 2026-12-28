@@ -3,48 +3,50 @@
 -- Create bidirectional links ie. backlinks for reverse-citation use.
 -- See <https://gwern.net/design#backlink> for background, benefits, use, and implementation discussion.
 
-module GenerateBacklinks where
+module GenerateBacklinks (generateCaller, main) where
 
-import Text.Pandoc (nullMeta, unMeta, MetaValue(MetaBool, MetaString, MetaInlines),
-                    runPure, writeHtml5String,
-                    Pandoc(Pandoc), Block(BlockQuote, BulletList, Para), Inline(Link, RawInline, Strong, Str), Format(..))
-import Text.Pandoc.Walk (walk)
-import qualified Data.Text as T (stripPrefix, isPrefixOf, append, isInfixOf, head, pack, tail, dropWhileEnd, intercalate, splitOn, null, stripSuffix, Text)
-import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
-import Data.Bifunctor (bimap)
-import Data.List (find, isSuffixOf, sort)
-import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe)
-import qualified Data.Map.Strict as M
-import qualified Data.Set as S
-import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
-import System.FilePath ((</>))
-import System.Environment (getArgs)
-import System.Exit (die, exitFailure)
-import System.IO (IOMode(AppendMode), SeekMode(AbsoluteSeek), openFile, stderr)
-import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
 import Control.Exception (bracket)
 import Control.Monad (forM_, unless, when)
-import PageMetadata (parseFlag)
-import BinaryCache (CacheFile, cacheFile, cachePath, readCache, requireCache, saveCache)
-import qualified GenerateBacklinks.Sources as Sources
+import Data.Bifunctor (bimap)
 import Data.Containers.ListUtils (nubOrd)
+import Data.Either (fromRight)
+import Data.List (find, isSuffixOf, sort)
+import qualified Data.Map.Strict as M (elems, empty, filter, findWithDefault, fromList, fromListWith, keys, keysSet, lookup, map, mapMaybeWithKey, null,
+                                       toList, union, withoutKeys, Map)
+import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe)
+import qualified Data.Set as S (difference, empty, filter, fromList, map, notMember, null, singleton, size, toList, union, unions, Set)
+import qualified Data.Text as T (append, dropWhileEnd, head, intercalate, isInfixOf, isPrefixOf, null, pack, splitOn, stripPrefix, stripSuffix, tail, Text)
+import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
+import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
+import System.Environment (getArgs)
+import System.Exit (die, exitFailure)
+import System.FilePath ((</>))
+import System.IO (openFile, stderr, IOMode(AppendMode), SeekMode(AbsoluteSeek))
+import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
 
 import qualified Control.Monad.Parallel as Par (mapM)
 
--- import Columns as C (listLength)
+import Text.Pandoc (nullMeta, runPure, unMeta, writeHtml5String, Block(BlockQuote, BulletList, Para), Format(Format), Inline(Link, RawInline, Str, Strong),
+                    MetaValue(MetaBool, MetaInlines, MetaString), Pandoc(Pandoc))
+import Text.Pandoc.Walk (walk)
+
+import BinaryCache (cacheFile, cachePath, readCache, requireCache, saveCache, CacheFile)
+import Boundary (fileT)
+import qualified GenerateBacklinks.Sources as Sources (checkedSources, fullSnapshot, paths, uniqueRoutes, Mode(..), Sources)
+import LinkBacklink (backlinkProblem, callerPage, fragmentFile, fragmentFiles, fragmentFor, fromBacklinkEdges, graphRows, invalidBase, readBacklinkRows,
+                     writeBacklinksDB, BacklinkRows, FragmentKind(Backlink))
 import LinkMetadata (hasAnnotation, hasAnnotationOrIDInline, isPagePath, readLinkMetadata)
-import LinkMetadataTypes (Metadata, MetadataItem, markdownRoute, metadataRows)
-import LinkBacklink (BacklinkRows, FragmentKind(Backlink), fragmentFiles, fromBacklinkEdges, graphRows, invalidBase, backlinkProblem, callerPage, fragmentFile, fragmentFor, readBacklinkRows, writeBacklinksDB)
-import Query (extractLinkIDsWith, parseMarkdownOrHTML, extractURL)
+import LinkMetadataTypes (markdownRoute, metadataRows, Metadata, MetadataItem)
+import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
+import Metadata.LinkKey (keyText, pageKey, pageOf, pageText, toKey, LinkKey, PageKey)
+import PageMetadata (parseFlag)
+import Query (extractLinkIDsWith, extractURL, parseMarkdownOrHTML)
+import RepoFile (repoFilePath, sitePathToFile)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment, splitSuffix, withFragment)
-import Utils (escapeBareAmpersands, tshow, differenceOrd, writeUpdatedFile, anyPrefixT, anyInfix, printRed, safeHtmlWriterOptions)
-import qualified Config.Misc as C (backlinkBlackList, cd)
+import Utils (anyInfix, anyPrefixT, differenceOrd, escapeBareAmpersands, printRed, safeHtmlWriterOptions, tshow, writeUpdatedFile)
 
-import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
-import Boundary (fileT)
-import RepoFile (repoFilePath, sitePathToFile)
-import Metadata.LinkKey (LinkKey, PageKey, keyText, pageKey, pageOf, pageText, toKey)
+import qualified Config.Misc as C (backlinkBlackList, cd)
 
 -- stdin lists site-root-relative Markdown/HTML source filenames. The default
 -- replaces the listed files; a missing listed file is a deletion. --full takes
@@ -122,7 +124,7 @@ generate mode = do
       cached <- doesFileExist (cachePath fileCache)
       -- A damaged cache can still be replaced by a complete rebuild.
       previous <- fmap loadEdges $ if not cached then pure M.empty else
-        if full then either (const M.empty) id <$> readCache fileCache else requireCache fileCache
+        if full then fromRight M.empty <$> readCache fileCache else requireCache fileCache
       sources <- Sources.checkedSources requested (M.keys previous) raw
       rebuild sources (if cached && not full then Just previous else Nothing)
         old pending interrupted untrusted

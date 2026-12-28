@@ -1,56 +1,75 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- (The `String`↔`Text` library adapters live in `Boundary`, & are re-exported here for the many modules importing them from `Utils`.)
-module Utils (module Utils, module OncePerRun, tshow, tshowPretty, errorT, readMaybeT, runShell, runShellEnv, urlEncodeT, parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString) where
+module Utils (addClass, anyInfix, anyInfixOfList, anyInfixT, anyPrefixT, anySuffix, anySuffixT, balancedHTMLFragment, calculateDateSpan, calculateDays,
+              calculatePercentilesFromWholeNumbers, calculateSizeToPercentileMap, cleanUpDivsEmpty, cleanUpSpans, delete, deleteMany, deleteMixedMany,
+              differenceOrd, ensure, errorT, escapeBareAmpersands, escapeUnicode, extension, fixedPoint, flattenLinksInInlines, formatDaysInLargestUnit,
+              formatIntegerWithCommas, formatIntWithCommas, frequency, getDirectoryContentsSizeRecursive, getMostRecentlyModifiedDir, green, hasAny,
+              hasClass, hasExtension, hasKeyAL, host, inlineMath2Text, inlinesToText, intersectOrd, isDomain, isFinite, isHostOrArchive, isHTMLVoidTag,
+              isInflationURL, isLocal, isURIT, isURL, isURLAny, kvDOI, kvLookup, markdownExtensions, newOncePerRun, oncePerRun, outputText,
+              parseRawAllClean, parseRawAllCleanAndInline, parseURIReferenceT, pathBaseName, pathDirectory, pathExtension, pathFileName,
+              plainHTMLMetadata, preserveHTMLMetadata, printGreen, printGreenIO, printRed, printRed', publishFile, putStrStdErr, readMaybeT,
+              redMessageCount, redMessages, removeKey, replace, replaceChecked, replaceCheckedT, replaceMany, rewriteOrderDependence, rulesLongestFirst,
+              runShell, runShellEnv, safeGetFileSize, safeHtmlWriterOptions, sed, sedMany, sedManyUngrouped, setLike, simplified, simplifiedDoc,
+              simplifiedHtmlToString, simplifiedString, toHTML, toMarkdownFromHTML, toPandoc, topDownBlocks, trim, trimNbsp, truncateString, tshow,
+              tshowPretty, uriHostT, uriPathT, urlEncodeT, visibleText, wrapInlineHTMLInParagraph, wrapInParagraphs, writeUpdatedFile,
+              writeUpdatedFileOrEmpty, OncePerRun) where
 
-import Control.Monad (unless, when, forM, foldM)
-import qualified Metadata.HTMLStructure as HTML (balancedHTMLFragment, isHTMLVoidTag)
-import Data.Char (isAlpha, isAlphaNum, isDigit, isHexDigit, isSpace, toLower)
-import Data.List (foldl', group, intercalate, sort, sortOn, isInfixOf, isPrefixOf, isSuffixOf, tails)
-import Data.Data (Data, gmapT, cast)
-import Data.Maybe (fromMaybe, isJust)
-import qualified Data.Map as M (keys, lookup, filter, fromListWith, empty, insert, Map)
-import qualified Data.Set as S (empty, fromList, member, notMember, insert, Set)
-import Data.Text.IO as TIO (readFile, hPutStr)
-import Network.URI (parseURIReference, uriAuthority, uriPath, uriRegName, parseURI, uriScheme, uriAuthority, uriPath, uriRegName, isURIReference, isRelativeReference, uriToString, escapeURIString, isUnescapedInURI)
-import System.Directory (copyPermissions, removeFile, createDirectoryIfMissing, doesFileExist, renameFile, listDirectory, getModificationTime, doesDirectoryExist, getFileSize)
-import System.FilePath (takeDirectory, (</>))
-import Numeric.Natural (Natural)
-import System.IO (Handle, hClose, stderr, openTempFileWithDefaultPermissions)
-import Text.Show.Pretty (ppShow)
-import qualified Data.Text as T (chunksOf, compareLength, intercalate, uncons, all, map, Text, concat, pack, unpack, isInfixOf, isPrefixOf, isSuffixOf, replace, head, reverse, strip, elem, dropAround, dropWhileEnd, init, last, length, null, stripPrefix, stripSuffix, tail, take, span, takeWhileEnd, breakOnEnd, dropEnd, cons, splitOn)
-import System.Exit (ExitCode(ExitFailure))
+import Control.DeepSeq (deepseq, NFData)
+import Control.Exception (bracketOnError, catch, evaluate, finally, throwIO, try, ErrorCall(ErrorCall), SomeException)
+import Control.Monad (foldM, forM, unless, when)
 import qualified Data.ByteString as B (hPut)
-import qualified Data.ByteString.Lazy as BL (ByteString, toStrict)
+import qualified Data.ByteString.Lazy as BL (toStrict, ByteString)
+import Data.Char (isAlpha, isAlphaNum, isDigit, isHexDigit, isSpace, toLower)
+import Data.Data (cast, gmapT, Data)
+import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef, IORef)
+import Data.List (foldl', group, intercalate, isInfixOf, isPrefixOf, isSuffixOf, sort, sortOn)
+import qualified Data.Map as M (empty, insert, lookup, Map)
+import qualified Data.Map.Strict as Map (empty, insert, lookup, size, Map, (!))
+import Data.Maybe (fromMaybe, isJust)
+import qualified Data.Set as S (empty, fromList, insert, member, notMember, Set)
+import qualified Data.Text as T (all, breakOnEnd, chunksOf, compareLength, concat, cons, dropAround, dropEnd, dropWhileEnd, elem, head, init, intercalate,
+                                 isInfixOf, isPrefixOf, isSuffixOf, last, length, map, null, pack, replace, reverse, span, splitOn, strip, stripPrefix,
+                                 stripSuffix, tail, take, takeWhileEnd, uncons, unpack, Text)
 import qualified Data.Text.Encoding as TE (decodeUtf8With, encodeUtf8)
 import Data.Text.Encoding.Error (lenientDecode)
-import Control.DeepSeq (deepseq, NFData)
-
-import qualified Metadata.Calendar as Calendar (PartialDate, startOfPeriod)
-import Data.Time.Calendar (Day, diffDays)
+import Data.Text.IO as TIO (hPutStr, readFile)
+import Data.Time.Calendar (diffDays, Day)
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
-
-import Text.Regex (mkRegex, Regex, compileTemplate, subRegexTemplate, matchTestT) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
-import OncePerRun (OncePerRun, newOncePerRun, oncePerRun)
-import Control.Exception (bracketOnError, finally, catch, evaluate, throwIO, try, ErrorCall(ErrorCall), SomeException)
-import Data.IORef (IORef, newIORef, readIORef, writeIORef, atomicModifyIORef')
+import qualified Debug.Trace as DT (trace)
+import Numeric.Natural (Natural)
+import System.Directory (copyPermissions, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getFileSize, getModificationTime, listDirectory,
+                         removeFile, renameFile)
+import System.Exit (ExitCode(ExitFailure))
+import System.FilePath (takeDirectory, (</>))
+import System.IO (hClose, openTempFileWithDefaultPermissions, stderr, Handle)
 import System.IO.Unsafe (unsafePerformIO)
 
-import Text.Pandoc (def, nullAttr, nullMeta, runPure, Extensions, disableExtension, Extension(Ext_grid_tables, Ext_line_blocks, Ext_example_lists, Ext_latex_macros, Ext_definition_lists, Ext_citations),
-                    writerColumns, writerWrapText, WrapOption(WrapNone), writePlain, Block(CodeBlock, Div, Plain, RawBlock), Pandoc(Pandoc), Inline(..), MathType(InlineMath), Block(Para), readerExtensions, writerExtensions, readHtml, writeMarkdown, pandocExtensions, WriterOptions, Extension(Ext_shortcut_reference_links), enableExtension, Attr, Format(..), writeHtml5String)
-import Text.Pandoc.Walk (walk)
-import Text.HTML.TagSoup (Tag(..), parseTags, innerText)
-import Count (Count, chunksOfCount, countValue, positiveSetting, queryLimit)
-import Percentile (Percentile, percentileRanks, percentileValue)
-import Unique (isUniqueList)
-import Boundary (tshow, tshowPretty, errorT, readMaybeT, runShell, runShellEnv, urlEncodeT, parseURIReferenceT, uriPathT, uriFragmentT, isURIT, uriHostT, isURIReferenceT, escapeUnicode, escapedURIString)
-
-import System.Random (randomRIO)
-import qualified Data.Vector.Mutable as MV (length, swap)
 import qualified Data.Vector as V (freeze, fromList, thaw, toList)
+import qualified Data.Vector.Mutable as MV (length, swap)
+import System.Random (randomRIO)
+import Text.Show.Pretty (ppShow)
 
-import qualified Debug.Trace as DT (trace)
+import Network.URI (escapeURIString, isRelativeReference, isUnescapedInURI, isURIReference, parseURI, parseURIReference, uriAuthority, uriPath, uriRegName,
+                    uriScheme, uriToString)
+import Text.HTML.TagSoup (innerText, parseTags, Tag(TagClose, TagOpen))
 
-import qualified Data.Map.Strict as Map (Map, empty, insert, lookup, size, (!))
+import Text.Pandoc (def, disableExtension, enableExtension, nullAttr, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String,
+                    writeMarkdown, writePlain, writerColumns, writerExtensions, writerWrapText, Attr, Block(CodeBlock, Div, Para, Plain, RawBlock),
+                    Extension(Ext_citations, Ext_definition_lists, Ext_example_lists, Ext_grid_tables, Ext_latex_macros, Ext_line_blocks, Ext_shortcut_reference_links),
+                    Extensions, Format(Format),
+                    Inline(Cite, Code, Emph, Image, LineBreak, Link, Math, Quoted, RawInline, SmallCaps, SoftBreak, Space, Span, Str, Strikeout, Strong, Subscript, Superscript, Underline),
+                    MathType(InlineMath), Pandoc(Pandoc), WrapOption(WrapNone), WriterOptions)
+import Text.Pandoc.Walk (walk)
+
+import Boundary (errorT, escapedURIString, escapeUnicode, isURIT, parseURIReferenceT, readMaybeT, runShell, runShellEnv, tshow, tshowPretty, uriHostT,
+                 uriPathT, urlEncodeT)
+import Count (chunksOfCount, countValue, positiveSetting, queryLimit, Count)
+import qualified Metadata.Calendar as Calendar (startOfPeriod, PartialDate)
+import qualified Metadata.HTMLStructure as HTML (balancedHTMLFragment, isHTMLVoidTag)
+import OncePerRun (newOncePerRun, oncePerRun, OncePerRun)
+import Percentile (percentileRanks, percentileValue, Percentile)
+import Text.Regex (compileTemplate, matchTestT, mkRegex, subRegexTemplate, Regex) -- WARNING: for Unicode support, this needs to be 'regex-compat-tdfa' package, otherwise, the search-and-replaces will go badly awry!
+import Unique (isUniqueList)
 
 -- | Comparisons alone cannot reject NaN and both infinities.
 isFinite :: RealFloat a => a -> Bool
@@ -563,7 +582,7 @@ isDomain domain = case parseURI (T.unpack ("http://" <> domain)) of -- OK: `Netw
         Nothing -> False
     Nothing -> False
 
--- Check if a string is a valid remote/external HTTP or HTTPS URL only. To check local paths, use `isURIReference`/`isURIReferenceT`. To check both, use `isURLAny`
+-- Check if a string is a valid remote/external HTTP or HTTPS URL only. To check local paths, use `isURIReference`. To check both, use `isURLAny`
 isURL :: T.Text -> Bool
 isURL "" = error "Utils.isURL: passed an empty string as a URL. This should never happen!"
 isURL url = case parseURI (escapedURIString url) of
@@ -580,10 +599,10 @@ isURLAny url
   | otherwise         = isURL url
 
 -- check that a local URL like `/doc/foo.pdf` or `/essay` is a valid URI;
--- this is equivalent to checking for the mandatory root slash, and then `isURIReferenceT`.
+-- this is equivalent to checking for the mandatory root slash, and then `isURIReference`.
 isURILocal :: T.Text -> Bool
 isURILocal "" = error "Utils.isURILocal: passed an empty string as a URL. This should never happen!"
-isURILocal url = T.head url == '/' && isURIReference (escapeURIString isUnescapedInURI (escapedURIString url)) -- (escaped twice, as it always has been: `isURIReferenceT . escapeUnicode`)
+isURILocal url = T.head url == '/' && isURIReference (escapeURIString isUnescapedInURI (escapedURIString url)) -- (escaped twice, as it always has been)
 
 
 isHostOrArchive :: T.Text -> T.Text -> Bool
@@ -834,9 +853,6 @@ replaceCheckedT before after str
 frequency :: Ord a => [a] -> [(Natural,a)]
 frequency list = sort $ map (\l -> (fromIntegral (length l), head l)) (group (sort list))
 
-pairs :: [b] -> [(b, b)]
-pairs l = [(x,y) | (x:ys) <- tails l, y <- ys]
-
 -- Network.URI-based function to extract the 'host' domain of a URL. Return empty string if not sensible.
 -- This additionally warns when an absolute HTTP(S) root URL lacks the trailing slash required by the Gwern.net style guide (ie. "https://example.com" must be written "https://example.com/"; this does not require a trailing slash on non-root paths, where it can change the URL's meaning). The warning still returns the hostname; it is not a failing test. Test.testConfigs checks this convention separately for author links.
 -- URIs may have a whitelist of known schemes (mailto:, irc:) or may be an anchor fragment ('#foo') but then those are skipped. (Others are assumed to be malformed and fatally error.)
@@ -889,9 +905,8 @@ outputText = TE.decodeUtf8With lenientDecode . BL.toStrict
 -- no caller can observe the list order through the Bool result.
 -- Config lists passed in should already be wrapped in `setLike` at their definition site.
 -- (The `String` versions are for `FilePath`s; text uses the `T` ones.)
-anyInfix, anyPrefix, anySuffix :: String -> [String] -> Bool
+anyInfix, anySuffix :: String -> [String] -> Bool
 anyInfix  p = any (`isInfixOf`  p)
-anyPrefix p = any (`isPrefixOf` p)
 anySuffix p = any (`isSuffixOf` p)
 
 -- | `flip anyInfixT` for a long fixed list of needles (hundreds): equivalent, but 1 pass over the haystack instead of 1
@@ -942,13 +957,6 @@ intersectOrd xs ys = let ys' = S.fromList ys in filter (`S.member` ys') xs
 differenceOrd :: Ord a => [a] -> [a] -> [a]
 differenceOrd xs ys = let ys' = S.fromList ys in filter (`S.notMember` ys') xs
 
--- | 'repeated' finds only the elements that are present more than once in the list.
--- Example:
---
--- > repeated  "foo bar" == "o"
-repeated :: Ord a => [a] -> [a]
-repeated xs = M.keys $ M.filter (> (1::Int)) $ M.fromListWith (+) [(x,1) | x <- xs]
-
 -- Inclusive span, interpreting a partial endpoint as the start of its period.
 calculateDateSpan :: Calendar.PartialDate -> Calendar.PartialDate -> Integer
 calculateDateSpan start end = calculateDays (Calendar.startOfPeriod start) (Calendar.startOfPeriod end)
@@ -994,11 +1002,6 @@ formatDaysInLargestUnit days
 isInflationURL :: T.Text -> Bool
 isInflationURL "" = False
 isInflationURL u  = T.head u == '$' || T.head u == '₿'
-
-isInflationLink :: Inline -> Bool
-isInflationLink (Link _ _ (y, _))         = isInflationURL y
-isInflationLink (Span (_, _, [(k, _)]) _) = k == "inflation"
-isInflationLink _                         = False
 
 -- | Truncates a string to a maximum length, breaking at the last space
 --   before or at the limit and appending "…". Returns the original string

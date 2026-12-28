@@ -1,19 +1,19 @@
 -- Indexed matching for app/Command/RedirectGuesser.hs. Distances count Haskell Chars,
 -- preserving the original edit-distance package's Unicode semantics.
 {-# LANGUAGE DeriveGeneric, NoOverloadedStrings #-} -- `NoOverloadedStrings`: `~/.ghci` turns it on globally, which makes ``c `elem` "abc"`` here ambiguous in GHCi (but not in Cabal)
-module RedirectGuesser (parseRuleLine, RuleLine(..), Rule, destination, Origin(..), Source(..),
-                        RedirectIndex, Proposal, Checked, proposals, checkBatch, rejections, reviewChecked, bestChecked, RequestPattern(..), emittedPattern,
-                        buildIndex, buildRuleIndex, bestMatch, RedirectMatch(..), Evidence(..), reviewMatch, redirectGuesserTest) where
+module RedirectGuesser (bestChecked, buildRuleIndex, checkBatch, destination, emittedPattern, parseRuleLine, proposals, redirectGuesserTest, rejections,
+                        reviewChecked, Checked, Evidence(..), Origin(ruleFile, ruleLine, ruleSource, spelling),
+                        RedirectMatch(Ambiguous, Missing, Unique), RequestPattern(ExactRequest, PdfPrefix), RuleLine(Active), Source(Pattern)) where
 
 import Control.DeepSeq (NFData(rnf))
 import Control.Monad (guard, replicateM)
-import Data.Char (isAscii, isAlphaNum, isSpace)
+import Data.Char (isAlphaNum, isAscii, isSpace)
+import qualified Data.IntMap.Strict as IM (findWithDefault, fromListWith, IntMap)
+import Data.List (foldl', isPrefixOf, isSuffixOf, stripPrefix, tails)
+import qualified Data.List.NonEmpty as NE (fromList, NonEmpty)
+import qualified Data.Map.Strict as M (findWithDefault, fromListWith, toList, unionWith, Map)
+import qualified Data.Set as S (empty, fromList, insert, member, singleton, toAscList, union)
 import GHC.Generics (Generic)
-import qualified Data.IntMap.Strict as IM (IntMap, findWithDefault, fromListWith)
-import Data.List (foldl', stripPrefix, isPrefixOf, isSuffixOf, tails)
-import qualified Data.Set as S
-import qualified Data.List.NonEmpty as NE
-import qualified Data.Map.Strict as M (Map, fromListWith, findWithDefault, unionWith, toList)
 import System.FilePath (takeFileName)
 
 import Text.EditDistance (defaultEditCosts, levenshteinDistance)
@@ -200,9 +200,6 @@ checkOne :: RedirectIndex -> String -> Checked
 checkOne index err = case checkBatch index [(err,proposals index err)] of
   [(_,result)] -> result
   _ -> error "checkBatch: expected one result"
-
-reviewMatch :: RedirectIndex -> String -> RedirectMatch
-reviewMatch index = reviewChecked . checkOne index
 
 bestMatch :: RedirectIndex -> String -> Maybe (Int,String,String)
 bestMatch index = bestChecked . checkOne index

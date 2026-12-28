@@ -1,6 +1,7 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.Metadata.Title where
+module Config.Metadata.Title (badStringPatterns, badStrings, stringDelete, stringReplace, titleRewrites, titleRewriteTestCases, titleSkipExtensions,
+                              titleSkipHosts, titleSkipTestCases) where
 
 import qualified Data.Text as T (Text)
 

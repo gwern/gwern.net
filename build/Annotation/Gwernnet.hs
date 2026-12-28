@@ -1,33 +1,36 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation.Gwernnet where
+module Annotation.Gwernnet (dateField, dropToBody, dropToID, gwern, gwernWith, mergeRefresh, parseEssayMetadata, refreshEssay, scopedAbstract, scopeOf,
+                            scrapeWith, sectionTitle, stripDateAnnotations, unwrapFigures, Abstract(Absent, OptOut), DateField(..),
+                            Description(PlainDescription), EssayMetadata(essayDescription, essayIssued, essayModified),
+                            EssayUpdate(Scraped, SuppressAbstract), Scope(NamedSection, WholePage)) where
 
 import Control.Monad (when)
-import Data.Maybe (fromMaybe)
-import Data.Char (isSpace, toLower)
 import qualified Data.ByteString.Lazy as BL (ByteString)
 import qualified Data.ByteString.Lazy.Char8 as Char8 (length, splitAt)
--- import Text.HTML.TagSoup (isTagOpenName, parseTags, renderOptions, renderTags, renderTagsOptions, Tag(TagClose, TagOpen, TagText))
-import qualified Data.Text as T (all, unlines, toCaseFold, cons, any, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, toLower, unwords, words, Text)
+import Data.Char (isSpace, toLower)
+import Data.Maybe (fromMaybe, isJust)
+import qualified Data.Text as T (all, any, cons, isInfixOf, isPrefixOf, isSuffixOf, map, null, replace, splitOn, toCaseFold, toLower, unlines, unwords, words,
+                                 Text)
 import System.Exit (ExitCode(ExitFailure))
--- import Text.Pandoc (runPure, nullMeta, writeHtml5String, Pandoc(..))
+
 import Text.Regex.TDFA ((=~))
 
-import Annotation.Probe (ProbeResult(..), ProbeError(..), runProbe, fromScraper)
+import Text.HTML.TagSoup (isTagOpenName, parseTags, renderTags, Tag(TagClose, TagOpen, TagText))
+
 import Annotation.PDF (pdf)
-import Config.FileExtension (fileExtensions)
-import Image (imageMagickDimensionsInt, pixelWidth, pixelHeight, imageInversionClasses)
-import LinkMetadataTypes (Metadata, MetadataItem, Failure(..), Path, MetadataFields(..), metadataItem)
-import Metadata.Format (checkURL, cleanTitleHTML, sectionAnonymousRegex, footnoteRegex)
+import Annotation.Probe (fromScraper, runProbe, ProbeError(Malformed, ServiceUnavailable), ProbeResult(..))
+import Image (imageInversionClasses, imageMagickDimensionsInt, pixelHeight, pixelWidth)
+import LinkMetadataTypes (metadataItem, Failure(..), Metadata, MetadataFields(addedOrModifiedOn, publishedOn, MetadataFields), MetadataItem, Path)
 import Metadata.Author (cleanAuthors)
-import Metadata.Calendar (PartialDate, parseDate, renderDate)
+import Metadata.Calendar (parseDate, renderDate, PartialDate)
+import Metadata.Format (checkURL, cleanTitleHTML, footnoteRegex, sectionAnonymousRegex)
 import Metadata.HTMLStructure (balancedHTMLFragment)
 import RepoFile (siteImageFile)
+import Tags (abbreviateTag, listTagDirectoriesAll)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment)
-import Utils (pathDirectory, tshow, errorT, outputText, pathExtension, anyInfixT, anySuffixT, anyPrefixT, printGreen, printRed, sed, trim, delete) -- safeHtmlWriterOptions, sedMany
-import Tags (listTagDirectoriesAll, abbreviateTag)
--- import Query (truncateTOCHTML)
+import Utils (anyInfixT, anyPrefixT, anySuffixT, delete, errorT, outputText, pathDirectory, pathExtension, printGreen, printRed, sed, trim, tshow)
 
-import Text.HTML.TagSoup (renderTags, parseTags, isTagOpenName, Tag(TagClose, TagOpen, TagText))
+import Config.FileExtension (fileExtensions)
 
 -- Read the same parsed body as the abstract. Attributes and class tokens
 -- have no required order, and a malformed TOC must not replace good data.
@@ -290,7 +293,7 @@ scopedAbstract scope tags = do
       matches (TagOpen "div" attrs) = any (`elem` classes attrs) ["abstract","abstract-collapse","abstract-collapse-only"]
       -- Older pages can put IDs directly on headings without a section
       -- wrapper. Stop the search there, but keep headings inside a found div.
-      matches (TagOpen tag attrs) = heading tag && lookup "id" attrs /= Nothing
+      matches (TagOpen tag attrs) = heading tag && isJust (lookup "id" attrs)
       matches _ = False
   result <- case dropWhile (not . matches) within of
     TagOpen "div" attrs : rest -> do
@@ -407,43 +410,3 @@ dropToBody _ = True
 dropToSectionEnd (TagClose "section") = False
 dropToSectionEnd (TagOpen "section" _) = False -- sections are recursively nested, and we want just the *current* section, not all the nested subsections as well!
 dropToSectionEnd _ = True
-
--- gwernTOC :: Bool -> Bool -> String -> [Tag String] -> String
--- gwernTOC footnotesP indexP p' f =
---    -- Pandoc declines to add an ID to footnotes section; on Gwern.net, we override this by at compile-time rewriting the <section> to have `#footnotes`:
---   (\tc'' -> if not footnotesP then tc'' else sed "</ul>\n? *</div>$" "<li><a href=\"#footnotes\">Footnotes</a></li></ul></div>" tc'') $
---  -- for tags, condense the ToC by removing the See Also & Miscellaneous <h1>s, and the Links wrapper around the individual entries:
---  (\tc' -> if not indexP then tc'
---    else sedMany [("</li>\n          \n        </ul>",""),
---                  ("<li>\n            <a class=\"id-not\" href=\"#miscellaneous\"><span>Miscellaneous</span></a>\n          </li>", ""),
---                  ("<li>\n            <a class=\"id-not\" href=\"#miscellaneous\">Miscellaneous</a>\n          </li>", ""),
---                  ("<li>\n            <a class=\"id-not\" href=\"#links\"><span>Links</span></a>\n            <ul>", ""),
---                  ("<li>\n            <a class=\"id-not\" href=\"#links\">Links</a>\n            <ul>", ""),
---                  ("<li>\n            <a class=\"id-not\" href=\"#see-also\"><span>See Also</span></a>\n          </li>", ""),
---                  ("<li>\n            <a class=\"id-not\" href=\"#see-also\">See Also</a>\n          </li>", ""),
---                  ("<li>\n            <a class=\"id-not\" href=\"#link-bibliography\"><span>Bibliography</span></a>\n          </li>", ""),
---                  ("<li>\n            <a class=\"id-not\" href=\"#link-bibliography\">Bibliography</a>\n          </li>", ""),
---                  ("class=\"footnote-ref\" role=\"doc-noteref\"", "")
---                 ] tc') $
---  (\tc -> -- add columns class to condense it in popups/tags
---         (if indexP then id else replace "<div class=\"columns\"><div class=\"TOC\">" "<div class=\"columns TOC\">") $
---         -- WARNING: Pandoc generates redundant <span></span> wrappers by abusing the span wrapper trick while removing header self-links <https://github.com/jgm/pandoc/issues/8020>; so since those are the only <span>s which should be in ToCs (...right? [EDIT: no, the subscript citations are]), we'll remove them. TODO (<=2024-04-07): should be fixed in Pandoc HEAD, so remove this after a full upgrade.
---         sed "<span>(.*)</span>" "\\1" $
---         (if '#'`elem`p' then (\t -> let toc = truncateTOC p' t in if toc /= "" then "<div class=\"columns TOC\">" ++ toc ++ "</div>" else "") else replace "<a href=" "<a class=\"id-not\" href=") $
---         -- NOTE: we strip the `id="TOC"`, and all other link IDs on TOC subentries, deliberately because the ID will cause HTML validation problems when abstracts get transcluded into tags/link-bibliographies/backlinks.
---         sed " id=\"[a-z0-9-]+\">" ">" $ delete " id=\"markdownBody\"" $ delete " id=\"TOC\"" "") index
---         where
---           index = if length indexType1 > length indexType2 then indexType1 else indexType2
---           indexType1 = delete "markdownBody" $ delete "directory-indexes" $ replace "columns" "columns TOC" $ renderTagsOptions renderOptions $
---             takeWhile (\e' -> e' /= TagClose "div") $ dropWhile (\e -> e /=  TagOpen "div" [("id","markdownBody"),("class","markdownBody directory-indexes columns")]) f
---           indexType2 = renderTagsOptions renderOptions $
---                        [TagOpen "div" [("class","columns")]] ++
---                        (takeWhile (\e' -> e' /= TagClose "div")  $ dropWhile (\e -> e /= TagOpen "div" [("id","TOC"), ("class","TOC")]) f) ++
---                        [TagClose "div"]
-
--- truncateTOC :: String -> String -> String
--- truncateTOC p' toc = let pndc = truncateTOCHTML (T.pack (sed ".*#" "" p')) (T.pack toc) in
---                        if null pndc then "" else
---                            case runPure $ writeHtml5String safeHtmlWriterOptions (Pandoc nullMeta (init pndc)) of
---                              Left e -> error ("Failed to compile truncated ToC: " ++ show p' ++ show toc ++ show e)
---                              Right text -> T.unpack text

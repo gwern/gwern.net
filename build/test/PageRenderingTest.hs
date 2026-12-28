@@ -1,29 +1,34 @@
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE LambdaCase, OverloadedStrings #-}
 -- Exercise actual Hakyll metadata decoding, context fallbacks and HTML conditionals together.
 module PageRenderingTest (main) where
 
-import Control.Exception (SomeException, try, ErrorCall)
-import Data.Aeson (Value(..), object)
-import qualified Data.Aeson.KeyMap as KM
-import Data.List (isInfixOf)
-import PageHeader (checkSourceHeader)
+import Control.Exception (try, ErrorCall, SomeException)
 import Control.Monad (forM_, unless)
-import qualified Data.Map.Strict as M
 import Data.IORef (newIORef, readIORef, writeIORef)
-import Query (AnnotationLink(annotationTarget))
-import PageMetadata (pageMode)
-import qualified Text.Pandoc as P
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
-import Hakyll
+import Data.List (isInfixOf)
+import qualified Data.Map.Strict as M (empty, fromList, singleton)
+import qualified Data.Text as T (isInfixOf)
+import qualified Data.Text.IO as TIO (readFile)
 import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, withCurrentDirectory)
 import System.Environment (setEnv, withArgs)
 import System.Exit (ExitCode(ExitSuccess))
+
 import System.IO.Temp (withSystemTempDirectory)
-import qualified Annotation.Gwernnet as Essay
+
+import Data.Aeson (object, Value(Array, Null, Number, String))
+import qualified Data.Aeson.KeyMap as KM (fromList)
 import Text.HTML.TagSoup (parseTags)
-import qualified Page
+
+import Hakyll (compile, defaultConfiguration, getResourceBody, getResourceFilePath, getUnderlying, hakyllWithExitCode, loadAndApplyTemplate, match, route,
+               setExtension, templateCompiler, toFilePath, unsafeCompiler, MonadMetadata(getMetadata))
+import qualified Text.Pandoc as P (nullAttr, nullMeta, queryWith, Block(Para), Inline(Link, Note, Str), Pandoc(Pandoc))
+
+import qualified Annotation.Gwernnet as Essay (dropToBody, parseEssayMetadata, Description(PlainDescription), EssayMetadata(essayDescription))
 import Metadata.LinkKey (toKey)
+import qualified Page (pandocTransformWith, postCtx, validatePageMetadata, validateYAMLMetadata)
+import PageHeader (checkSourceHeader)
+import PageMetadata (pageMode)
+import Query (AnnotationLink(annotationTarget))
 
 main :: IO ()
 main = withSystemTempDirectory "page-rendering" $ \home -> do
@@ -81,7 +86,7 @@ main = withSystemTempDirectory "page-rendering" $ \home -> do
                   doc = P.Pandoc P.nullMeta [P.Para [link known,link fresh,P.Link P.nullAttr [P.Str "$100"] ("$1990","")]]
               output <- Page.pandocTransformWith (writeIORef called . map annotationTarget) db (M.fromList [(toKey u, Right Nothing) | u <- [known,fresh]]) (pageMode flags) doc
               requested <- readIORef called
-              let unchanged = "$1990" `elem` P.queryWith (\i -> case i of
+              let unchanged = "$1990" `elem` P.queryWith (\case
                     P.Link _ _ (url,_) -> [url]
                     _ -> []) output
               unless (expected == [known `notElem` requested] && fresh `elem` requested && not unchanged) $

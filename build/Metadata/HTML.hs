@@ -2,14 +2,14 @@
 -- Apply prose rewrites without treating HTML attributes or code as prose.
 -- Preserve the original tag/comment bytes: parsing and reserializing arbitrary
 -- annotation fragments can change entities, whitespace, and partial wrappers.
-module Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes,
-                      containsHTMLTag, balancedInlineHTMLReplacement) where
+module Metadata.HTML (balancedInlineHTMLReplacement, containsHTMLTag, mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes) where
 
 import Data.Char (isAlpha, isAlphaNum, isSpace, toLower)
 import Data.List (foldl', mapAccumL)
-import qualified Data.Map.Strict as M
-import qualified Data.Set as S
-import qualified Data.Text as T
+import qualified Data.Map.Strict as M (findWithDefault, fromList)
+import qualified Data.Set as S (empty, insert, notMember)
+import qualified Data.Text as T (break, breakOn, concat, concatMap, drop, elem, foldl', isPrefixOf, isSuffixOf, length, map, null, singleton, snoc, span,
+                                 splitAt, take, uncons, Text)
 
 -- Preserve native tooltip/alternative-text values across the entire legacy
 -- rewrite pipeline, including its fixed-point iterations. One distinct private

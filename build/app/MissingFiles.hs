@@ -5,21 +5,24 @@
 module MissingFiles (missingFiles) where
 
 import Control.Monad (filterM)
-import qualified Data.Map.Strict as M (fromListWith, toList)
-import qualified Data.Text as T (Text, intercalate, isPrefixOf, stripPrefix, stripSuffix)
-import qualified Data.Text.IO as TIO (putStrLn, readFile)
-import Control.Parallel.Strategies (parList, rdeepseq, withStrategy)
 import Data.Containers.ListUtils (nubOrd)
+import qualified Data.Map.Strict as M (fromListWith, toList)
 import Data.Maybe (fromMaybe)
-import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
+import qualified Data.Text as T (intercalate, isPrefixOf, stripPrefix, stripSuffix, Text)
+import qualified Data.Text.IO as TIO (putStrLn, readFile)
+
+import Control.Parallel.Strategies (parList, rdeepseq, withStrategy)
+
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
+
 import Text.Pandoc (Inline(Image))
 
 import Boundary (doesDirectoryExistT, doesFileExistT, fileT, unEscapeT)
 import LinkMetadata (readLinkMetadata)
+import LinkMetadataTypes (metadataRows)
 import Query (extractImages, extractURLs, parseMarkdownOrHTML)
 import URLParts (dropSuffix)
 import Utils (anyPrefixT)
-import LinkMetadataTypes (metadataRows)
 
 -- | Print each missing path & everything which uses it, given the Markdown pages to read. All annotations are always checked.
 -- (All ~800 pages take ~5 minutes on 1 thread, so run it with `+RTS -N8 -A64m`.)

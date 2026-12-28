@@ -36,31 +36,37 @@ For an independent JS NPM library implementation, see <https://github.com/Stvad/
 -}
 
 {-# LANGUAGE LambdaCase, OverloadedStrings #-}
-module LinkLive (linkLive, linkLiveP, wikipediaLiveP, linkLiveString, alreadyLive, linkLiveTest, linkLiveTestHeaders, linkLiveTestHeadersBad, linkLiveHeadersTest, urlLive, linkLivePrioritize) where
+module LinkLive (alreadyLive, linkLive, linkLiveHeadersTest, linkLiveP, linkLivePrioritize, linkLiveString, linkLiveTest, linkLiveTestHeaders,
+                 linkLiveTestHeadersBad, wikipediaLiveP) where
 
-import Numeric.Natural (Natural)
-import Control.Concurrent.Async (mapConcurrently)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
 import Control.Monad (forM_, unless)
 import Data.Char (isDigit)
 import Data.List (sortOn)
 import Data.List.NonEmpty (NonEmpty(..))
-import Data.Maybe (isNothing)
 import qualified Data.Map.Strict as M (fromListWith, toDescList, toList)
-import qualified Data.Text as T (all, length, breakOn, breakOnEnd, drop, dropWhile, intercalate, isInfixOf, isPrefixOf, isSuffixOf, lines, replace, splitOn, strip, take, takeWhile, toLower, words, Text)
+import Data.Maybe (isNothing)
+import qualified Data.Text as T (all, breakOn, breakOnEnd, drop, dropWhile, intercalate, isInfixOf, isPrefixOf, isSuffixOf, length, lines, replace, splitOn,
+                                 strip, take, takeWhile, toLower, words, Text)
 import Data.Text.IO as TIO (appendFile, readFile)
-import Text.Pandoc (Inline(Link), nullAttr)
+import Numeric.Natural (Natural)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
+
+import Control.Concurrent.Async (mapConcurrently)
+
+import Text.Pandoc (nullAttr, Inline(Link))
 
 import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
-import URLParts (dropSuffix)
-import Utils (tshow, runShell, addClass, hasClass, host, intersectOrd, anySuffixT, outputText, printGreen, printRed, printRed', anyInfixT, ensure, isURL)
-import qualified Config.LinkLive as C
-import qualified Config.LinkLiveTestcases as CT (goodLinks, badLinks)
-import qualified Config.Misc as CM (userAgent)
 import Metadata.LinkKey (pageText)
+import URLParts (dropSuffix)
+import Utils (addClass, anyInfixT, anySuffixT, ensure, hasClass, host, intersectOrd, isURL, outputText, printGreen, printRed, printRed', runShell, tshow)
+
+import qualified Config.LinkLive as C (badDomainsSimple, badDomainsSub, goodDomainsSimple, goodDomainsSub, linkLivePrioritizeBlacklist,
+                                       linkLivePrioritizeMinimum, miscUrlRules, overrideLinkLive, overrideLinkLiveNot, testPage, wikipediaURLs)
+import qualified Config.LinkLiveTestcases as CT (badLinks, goodLinks)
+import qualified Config.Misc as CM (userAgent)
 
 linkLiveP :: T.Text -> Bool
 linkLiveP u

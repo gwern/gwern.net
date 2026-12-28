@@ -2,15 +2,17 @@
 module LinkLiveTest (main) where
 
 import Control.Monad (forM_, unless)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Text as T (unpack)
+import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
 import System.Environment (setEnv)
+
 import System.IO.Temp (withSystemTempDirectory)
 
-import qualified Config.Misc as CM (root)
 import LinkBacklink (backlinksText, mergeBacklinkRows)
 import LinkLive (linkLiveHeadersTest, linkLivePrioritize)
+
+import qualified Config.Misc as CM (root)
 
 main :: IO ()
 main = withSystemTempDirectory "link-live" $ \home -> do

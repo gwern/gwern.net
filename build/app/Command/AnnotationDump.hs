@@ -5,22 +5,24 @@
 
 module Command.AnnotationDump (main) where
 
+import Data.Bifunctor (first)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
+import qualified Data.Map.Strict as M (empty, fromList, lookup, map, toList, union)
+import qualified Data.Text as T (concat, drop, dropWhile, head, intercalate, isInfixOf, isPrefixOf, isSuffixOf, length, lines, map, null, splitOn, take,
+                                 unlines, Text)
 import Data.Text.IO as TIO (getContents, putStrLn)
 
-import qualified Config.Misc as C (root)
+import GTX (metadataChunkSize, parChunksDeep, readSnapshot, snapshotRows)
 import LinkID (authorsToCite, generateURL)
 import LinkMetadata (sortItemPathDate)
-import GTX (metadataChunkSize, parChunksDeep, readSnapshot, snapshotRows)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import Metadata.Stores (Owner(..), enumerate)
-import Utils (anyInfixT, tshow)
 import Metadata.Author (authorsTruncateString)
-import Tags (validateTagsSyntax)
 import Metadata.LinkKey (keyText, toKey)
-import Data.Bifunctor (first)
+import Metadata.Stores (enumerate, Owner(..))
+import Tags (validateTagsSyntax)
+import Utils (anyInfixT, tshow)
+
+import qualified Config.Misc as C (root)
 
 ownerLabel :: Owner -> T.Text
 ownerLabel Me = "m"

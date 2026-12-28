@@ -3,13 +3,16 @@
 module FallbackLinkIDTest (main) where
 
 import Control.Monad (forM_, unless)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import Text.Pandoc
+import qualified Data.Map.Strict as M (empty, singleton)
+import qualified Data.Text as T (filter, pack, Text)
+
+import Text.Pandoc (nullAttr, nullMeta, Alignment(AlignDefault), Block(CodeBlock, Div, Figure, Header, Para, RawBlock, Table), Caption(Caption), Cell(Cell),
+                    ColWidth(ColWidthDefault), Format(Format), Inline(Code, Emph, Image, Link, Note, RawInline, Span, Str), Pandoc(..), Row(Row),
+                    TableBody(TableBody), TableFoot(TableFoot), TableHead(TableHead))
 import Text.Pandoc.Walk (query, walk)
 
-import LinkID (generateID, generateIDWithOrigin, IDOrigin(..), url2ID)
-import LinkMetadata (Metadata, hasAnnotation, hasAnnotationPage, hasAnnotationPageWith)
+import LinkID (generateID, generateIDWithOrigin, url2ID, IDOrigin(FallbackID, NonFallbackID))
+import LinkMetadata (hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, Metadata)
 import Metadata.LinkKey (toKey)
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()

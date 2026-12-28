@@ -1,36 +1,43 @@
 {-# LANGUAGE OverloadedStrings #-}
 module MetadataFormatTest (main) where
 
-import Control.Exception (ErrorCall, displayException, evaluate, try)
-import Cycle (cycleExists, findCycles, testCycleDetection, testInfixRewriteLoops)
+import Control.Exception (displayException, evaluate, try, ErrorCall)
 import Control.Monad (forM_, replicateM, unless)
+import Data.Bits (finiteBitSize)
+import Data.Char (isAlphaNum, isDigit)
 import Data.List (isInfixOf, permutations)
 import Data.Maybe (isJust)
-import qualified Data.Text as T (all, strip, takeEnd, any, chunksOf, concat, filter, reverse, drop, index, intercalate, isInfixOf, justifyRight, length, null, pack, replicate, singleton, splitOn, take, unpack, Text, replace)
-import Text.HTML.TagSoup (Tag(..), parseTags)
-import Metadata.Date (isDate, isValidDate, isYear, readYear)
-import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, testInflation)
-import qualified Config.Inflation as Prices
-import Metadata.Format (printDouble, printDoubleTestSuite, balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites)
-import Metadata.HTML (mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes, containsHTMLTag, balancedInlineHTMLReplacement)
-import qualified Config.Metadata.Format as C
-import Utils (formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, trimNbsp, tshow, escapeBareAmpersands)
+import qualified Data.Text as T (all, any, chunksOf, concat, drop, filter, index, intercalate, isInfixOf, justifyRight, length, null, pack, replace, replicate,
+                                 reverse, singleton, splitOn, strip, take, takeEnd, unpack, Text)
 import System.FilePath (takeBaseName, takeDirectory, takeExtension, takeFileName)
-import Data.Char (isAlphaNum, isDigit)
-import Data.Bits (finiteBitSize)
-import PageMetadata (importanceValid)
-import Page (validateYAMLMetadata)
+
 import Data.Aeson (Value(String))
-import qualified Data.Aeson.Key as Key
-import qualified Data.Aeson.KeyMap as KeyMap
-import qualified Config.Metadata.Misc as Fields
-import qualified Metadata.Misc as Misc
+import qualified Data.Aeson.Key as Key (fromText)
+import qualified Data.Aeson.KeyMap as KeyMap (singleton)
+import Text.HTML.TagSoup (parseTags, Tag(TagClose, TagOpen))
+
+import Text.Pandoc (nullAttr, Inline(Link, Span, Str))
+
+import Cycle (cycleExists, findCycles, testCycleDetection, testInfixRewriteLoops)
 import Image (isImageFilename, isImagePath, isVideoFilename, isVideoPath)
-import Config.Misc (fileExtensionToEnglish)
-import Text.Pandoc (Inline(Link, Span, Str), nullAttr)
-import Typography (completionProgressInline)
+import Inflation (nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, testInflation)
+import Metadata.Date (isDate, isValidDate, isYear, readYear)
+import Metadata.Format (balanced, cleanAbstractsHTML, htmlFixedRewrites, htmlRegexRewrites, printDouble, printDoubleTestSuite)
+import Metadata.HTML (balancedInlineHTMLReplacement, containsHTMLTag, mapHTMLText, mapHTMLTextEdges, mapHTMLTextOutsideLinks, protectNativeHTMLAttributes)
+import qualified Metadata.Misc as Misc (entry, fromPairs, pairs, render)
+import Page (validateYAMLMetadata)
+import PageMetadata (importanceValid)
 import Text.Regex (compileTemplate)
+import Typography (completionProgressInline)
+import Utils (escapeBareAmpersands, formatIntWithCommas, pathBaseName, pathDirectory, pathExtension, pathFileName, sed, sedMany, sedManyUngrouped, trimNbsp,
+              tshow)
+
+import qualified Config.Inflation as Prices (annualLevels, validPrice)
 import qualified Config.Metadata.Author as CA (cleanAuthorsRegexps)
+import qualified Config.Metadata.Format as C (htmlAutolinkRegexps, htmlRewriteFixed, htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteTestCases)
+import qualified Config.Metadata.Misc as Fields (confidenceDisplay, parseLabel, statusDisplay, yamlValidConfidences, yamlValidCssExtensions, yamlValidStatuses,
+                                                 Confidence(Impossible))
+import Config.Misc (fileExtensionToEnglish)
 
 main :: IO ()
 main = do

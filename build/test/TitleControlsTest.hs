@@ -2,12 +2,15 @@
 module TitleControlsTest (main) where
 
 import Control.Monad (unless)
-import Data.IORef (newIORef, modifyIORef', readIORef)
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import qualified Data.Text as T (elem, isInfixOf, null, Text)
+
 import Text.HTML.TagSoup (parseTags, renderTags, Tag)
+
 import Annotation.Gwernnet (dropToID, sectionTitle, stripDateAnnotations, unwrapFigures)
 import Metadata.Format (cleanTitleHTMLTest)
-import Metadata.Title (checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, invalidTitleControls, normalizeTitleTest, prepareTitle, transientDownloadFailure, wikipediaURLToTitle)
+import Metadata.Title (checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, invalidTitleControls, normalizeTitleTest, prepareTitle,
+                       transientDownloadFailure, wikipediaURLToTitle)
 
 main :: IO ()
 main = do

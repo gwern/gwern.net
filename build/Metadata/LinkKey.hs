@@ -7,7 +7,7 @@
 --
 -- A `LinkKey` may name a place in a page ('/gpt-3#prompts'), which can have a record of its own. The page itself is a `PageKey`,
 -- a separate type since a map by page which is asked for a place finds nothing: only `pageOf` makes one, which cuts the link.
-module Metadata.LinkKey (LinkKey, toKey, keyText, PageKey, pageOf, pageKey, pageText) where
+module Metadata.LinkKey (keyText, pageKey, pageOf, pageText, toKey, LinkKey, PageKey) where
 
 import qualified Data.Text as T (Text)
 

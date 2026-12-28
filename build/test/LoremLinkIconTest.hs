@@ -7,13 +7,14 @@
 module LoremLinkIconTest (main) where
 
 import Control.Monad (unless)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
+import qualified Data.Map.Strict as M (difference, fromList, fromListWith, toList)
+import qualified Data.Text as T (head, isPrefixOf, null, replace, unpack, Text)
 import qualified Data.Text.IO as TIO (readFile)
+
+import Query (extractLinks)
 
 import Config.LinkIcon (linkIconRules, linkIconTestUnitsText)
 import qualified Config.Misc as C (root)
-import Query (extractLinks)
 
 main :: IO ()
 main = do

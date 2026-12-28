@@ -12,9 +12,10 @@
 --
 -- Everything is lossless: the parts keep their '?' & '#', so that 'a', 'a#' & 'a?' stay distinct, & `joinURL . splitURL` is `id`.
 -- `SourceScan.suffixCeilings` keeps new code from doing without this module.
-module URLParts (URLParts(..), splitURL, joinURL, splitFragment, splitSuffix, dropFragment, dropSuffix, pagePart, fragmentOf, hasFragment, withFragment, urlPartsTestCases) where
+module URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment, joinURL, pagePart, splitFragment, splitSuffix, splitURL, urlPartsTestCases,
+                 withFragment, URLParts(URLParts)) where
 
-import qualified Data.Text as T (Text, any, break, breakOn, drop, elem, isPrefixOf, null)
+import qualified Data.Text as T (any, break, breakOn, drop, elem, isPrefixOf, null, Text)
 
 data URLParts = URLParts { urlBase     :: T.Text   -- ^ scheme, host & path
                          , urlQuery    :: T.Text   -- ^ with its '?', or empty

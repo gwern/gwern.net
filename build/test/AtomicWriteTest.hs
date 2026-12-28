@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module AtomicWriteTest (main) where
 
-import Control.Exception (ErrorCall, try)
+import Control.Exception (try, ErrorCall)
 import Control.Monad (unless)
 import Data.Bits ((.&.))
 import Data.Either (isLeft)
@@ -10,8 +10,10 @@ import System.Environment (setEnv)
 import System.FilePath (takeDirectory)
 import System.IO (hPutStr)
 import System.IO.Error (tryIOError)
-import System.IO.Temp (withSystemTempDirectory)
 import System.Posix.Files (fileID, fileMode, getFileStatus, setFileMode)
+
+import System.IO.Temp (withSystemTempDirectory)
+
 import Utils (publishFile, writeUpdatedFile, writeUpdatedFileOrEmpty)
 
 main :: IO ()

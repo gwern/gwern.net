@@ -33,19 +33,20 @@ This is part of `site-lint.hs`, compiled by Cabal, because `runghc` took 59s ver
 module LinkPrioritize (linkPrioritize) where
 
 import Control.Monad (when)
-import qualified Data.Map.Strict as M (elems, fromListWith, lookup, size, toList, elems)
 import Data.List (sort)
+import qualified Data.Map.Strict as M (elems, fromListWith, lookup, size, toList)
 import qualified Data.Set as S (fromList, notMember)
-import qualified Data.Text as T (unlines, isInfixOf, length, Text)
+import qualified Data.Text as T (isInfixOf, length, unlines, Text)
+import qualified Data.Text.IO as TIO (putStrLn)
 
 import Boundary (readMaybeT)
 import LinkBacklink (readBacklinksDB)
 import LinkMetadata (readLinkMetadata)
 import LinkMetadataTypes (Metadata)
+import Metadata.LinkKey (keyText, toKey)
 import Utils (tshow, visibleText)
-import qualified Data.Text.IO as TIO (putStrLn)
+
 import qualified Config.Metadata.AuthorLink as CA (authorLinkDB)
-import Metadata.LinkKey (toKey, keyText)
 
 -- | The optional argument is how many to print: none or an empty one means all of them (which is not the same as 0).
 -- It is read as an `Integer`, so an oversized one is a large limit & not a wrapped-around `Int`. `Nothing` if it is invalid.

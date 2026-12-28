@@ -1,32 +1,34 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation (linkDispatcher, ProbedLink, probeLink, storedTarget, resolveProbe, tooltipToMetadata, htmlDownloadAndParseTitleClean, processItalicizer, testGuessAuthorDate) where
+module Annotation (linkDispatcher, probeLink, resolveProbe, storedTarget, testGuessAuthorDate, tooltipToMetadata, ProbedLink) where
 
+import Data.Char (digitToInt, isDigit)
 import Data.List (findIndex, isPrefixOf, tails)
 import Data.Maybe (fromMaybe)
-import Data.Char (digitToInt, isDigit)
-import qualified Data.Text as T (intercalate, all, breakOnEnd, dropEnd, foldl', head, isInfixOf, isPrefixOf, length, null, splitOn, take, takeWhileEnd, Text, replace)
+import qualified Data.Text as T (all, breakOnEnd, dropEnd, foldl', head, intercalate, isInfixOf, isPrefixOf, length, null, replace, splitOn, take,
+                                 takeWhileEnd, Text)
 import System.Exit (ExitCode(ExitFailure))
 
-import Query (AnnotationLink(..))
-
+import Annotation.Arxiv (arxiv)
 import Annotation.Biorxiv (biorxiv)
 import Annotation.Gwernnet (gwern)
-import Annotation.PDF (pdfProbe)
-import Annotation.Probe (ProbeResult(..), ProbeError(ServiceUnavailable), fromScraper)
-import Annotation.Video (mediaProbe, isMediaPath)
 import Annotation.OpenReview (openreview)
-import Annotation.Arxiv (arxiv)
-import LinkMetadataTypes (Failure(..), MetadataItem, Path, Metadata)
-import Metadata.Format as MF (preferredSource, cleanTitleHTML)
+import Annotation.PDF (pdfProbe)
+import Annotation.Probe (fromScraper, ProbeError(ServiceUnavailable), ProbeResult(..))
+import Annotation.Video (isMediaPath, mediaProbe)
+import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
+import Metadata.Author (authorsCanonicalize, authorsUnknownPrint, cleanAuthors, extractTwitterUsername, isAuthor, manualAuthorDB)
 import Metadata.Date (guessDateFromString, isDate, tweetDate)
-import Metadata.Author (extractTwitterUsername, isAuthor, authorsUnknownPrint, authorsCanonicalize, cleanAuthors, manualAuthorDB)
-import Metadata.Title (tooltipToMetadata, wikipediaURLToTitle, htmlDownloadAndParseTitleClean, normalizeTitle, checkTitleForCache, fixMojibake)
+import Metadata.Format as MF (cleanTitleHTML, preferredSource)
+import Metadata.Title (checkTitleForCache, fixMojibake, htmlDownloadAndParseTitleClean, normalizeTitle, tooltipToMetadata, wikipediaURLToTitle)
+import Query (AnnotationLink(AnnotationLink))
 import Typography (typesetHtmlFieldPermanent)
-import Utils (runShell, tshow, tshowPretty, anyPrefixT, outputText, printGreen, printRed, trim, delete, setLike)
-import qualified Config.Misc as C (todayDayString, cd, todayDayStringUnsafe)
+import Utils (anyPrefixT, delete, outputText, printGreen, printRed, runShell, setLike, trim, tshow, tshowPretty)
+
+import qualified Config.Misc as C (cd, todayDayString, todayDayStringUnsafe)
 
 -- 'new link' handler: if we have never seen a URL before (because it's not in the metadata database), we attempt to parse it or call out to external sources to get metadata on it, and hopefully a complete annotation.
 --
+-- No Haskell caller (the build calls `probeLink` & `resolveProbe` separately, to share probes): for scraping 1 URL by hand.
 -- Example ghci invocation:
 -- > md <- LinkMetadata.readLinkMetadata
 -- > Annotation.linkDispatcher md (AnnotationLink "https://arxiv.org/abs/2512.03750" "") →

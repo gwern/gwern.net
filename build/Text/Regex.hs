@@ -25,23 +25,15 @@
 -- package, and moved into a regex-compat package.
 -- Gwern.net: on `Data.Text` only; the `String` functions (`matchRegex`, `subRegex`, `splitRegex`) are deleted.
 --
-module Text.Regex (
-    -- * Regular expressions
-    Regex,
-    mkRegex,
-    mkRegexWithOpts,
-    Template,
-    compileTemplate,
-    subRegexTemplate,
-    matchTestT
-  ) where
+module Text.Regex (compileTemplate, matchTestT, mkRegex, mkRegexWithOpts, subRegexTemplate, Regex) where
 
-import Data.Array (Array, bounds, inRange, (!))
-import Text.Regex.Base(RegexMaker(makeRegexOpts),defaultCompOpt,defaultExecOpt,RegexLike(matchAll,matchTest))
-import Text.Regex.TDFA(Regex,caseSensitive,multiline,newSyntax)
-import Text.Regex.TDFA.Text () -- instances: compiling a `Regex` from, & matching it against, `Data.Text`
+import Data.Array (bounds, inRange, Array, (!))
 import Data.Char (digitToInt, isDigit)
-import qualified Data.Text as T (Text, breakOn, concat, drop, empty, foldl', null, span, stripPrefix, take)
+import qualified Data.Text as T (breakOn, concat, drop, empty, foldl', null, span, stripPrefix, take, Text)
+
+import Text.Regex.Base (defaultCompOpt, defaultExecOpt, RegexLike(matchAll, matchTest), RegexMaker(makeRegexOpts))
+import Text.Regex.TDFA (caseSensitive, multiline, newSyntax, Regex)
+import Text.Regex.TDFA.Text () -- instances: compiling a `Regex` from, & matching it against, `Data.Text`
 
 -- | Makes a regular expression with the default options (multi-line,
 -- case-sensitive).  The syntax of regular expressions is

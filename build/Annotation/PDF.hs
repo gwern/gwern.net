@@ -1,22 +1,24 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation.PDF where
+module Annotation.PDF (crossrefByline, crossrefDownload, isPDFSoftwareAuthor, pdf, pdfProbe) where
 
-import Data.Maybe (fromMaybe)
-import Data.Char (isDigit)
-import Data.Aeson (eitherDecode, withObject, FromJSON(parseJSON), Object, (.:), (.:?), (.!=))
-import Data.Aeson.Types (Parser)
-import Annotation.Probe (ProbeResult(..), runProbe, asScraper, combine)
 import qualified Data.ByteString.Lazy as BL (empty, ByteString)
-import qualified Data.Text as T (elem, pack, length, null, Text, replace, isInfixOf, toLower, unwords, words, map, any, all, intercalate, splitOn, strip)
+import Data.Char (isDigit)
+import Data.Maybe (fromMaybe)
+import qualified Data.Text as T (all, any, elem, intercalate, isInfixOf, length, map, null, pack, replace, splitOn, strip, toLower, unwords, words, Text)
 
-import LinkMetadataTypes (Metadata, MetadataItem, Path, Failure)
-import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, trimTitle, filterMeta, processDOI, pageNumberParse)
-import Metadata.Title (normalizeTitle)
+import Data.Aeson (eitherDecode, withObject, FromJSON(parseJSON), Object, (.!=), (.:), (.:?))
+import Data.Aeson.Types (Parser)
+
+import Annotation.Probe (asScraper, combine, runProbe, ProbeResult(Found))
+import LinkMetadataTypes (Failure, Metadata, MetadataItem, Path)
 import Metadata.Author (cleanAuthors, isAuthor)
+import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, filterMeta, pageNumberParse, processDOI, trimTitle)
+import Metadata.Title (normalizeTitle)
 import Paragraph (processParagraphizer)
-import Utils (runShell, errorT, outputText, printGreen, printRed, trim)
-import qualified Config.Misc as C (cd)
 import RepoFile (existingFile, repoFilePath, sitePathToFile)
+import Utils (errorT, outputText, printGreen, printRed, runShell, trim)
+
+import qualified Config.Misc as C (cd)
 
 pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 pdf md p = asScraper <$> pdfProbe md p

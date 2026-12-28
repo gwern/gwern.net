@@ -1,13 +1,13 @@
 -- Detect cycles in graphs (such as lists of rewrite rules)
-module Cycle (testInfixRewriteLoops, assertCycleLess, isCycleLess, cycleExists,
-              findCycles, testCycleExists, testCycleDetection) where
+module Cycle (assertCycleLess, cycleExists, findCycles, isCycleLess, testCycleDetection, testInfixRewriteLoops) where
 
-import Data.Graph (SCC(CyclicSCC), stronglyConnComp)
-import qualified Data.Map.Strict as M
-import qualified Data.Set as S
+import Data.Graph (stronglyConnComp, SCC(CyclicSCC))
+import qualified Data.Map.Strict as M (fromList, fromListWith, lookup, toList, Map)
+import qualified Data.Set as S (fromList, intersection, singleton, toList, union, Set)
+
+import Utils (fixedPoint)
 
 import qualified Config.Misc as C (cycleTestCases)
-import Utils (fixedPoint)
 
 -- simple test for infinite loops in infix string rewrites: we take the list of before → after rewrites, and we try to rewrite the 'before'
 -- using some given function. If it infinite-loops...

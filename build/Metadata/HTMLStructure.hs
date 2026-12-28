@@ -1,10 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Check and repair annotation HTML before Pandoc consumes it.
-module Metadata.HTMLStructure (closeFigureCaptions, invalidURL, invalidURLAttributes, isHTMLVoidTag, balancedHTMLFragment) where
+module Metadata.HTMLStructure (balancedHTMLFragment, closeFigureCaptions, invalidURL, invalidURLAttributes, isHTMLVoidTag) where
 
 import Data.Char (toLower)
 import qualified Data.Text as T (concat, isInfixOf, map, take, toLower, uncons, Text)
-import Text.HTML.TagSoup (Tag(..), ParseOptions(..), parseOptions, parseTags, parseTagsOptions)
+
+import Text.HTML.TagSoup (parseOptions, parseTags, parseTagsOptions, ParseOptions(optTagPosition), Tag(TagClose, TagOpen, TagPosition))
+
 import Metadata.URLKey (invalidURL)
 
 -- HTML void elements have no closing tag (including when TagSoup sees XHTML syntax).

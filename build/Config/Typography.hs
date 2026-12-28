@@ -1,16 +1,19 @@
 {-# OPTIONS_GHC -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module Config.Typography where
+module Config.Typography (completionMap, confidenceMap, cycleCount, dateRangeDurationTestCases, dateSuffix, essayCompletionMap, lowercaseUnicode,
+                          maxDateSecond, minDateFirst, minDuration, minRange, surnameFalsePositivesWhiteList, titlecaseCommonErrors, titleCaseTestCases) where
 
-import Numeric.Natural (Natural)
 import Data.Maybe (fromMaybe)
-import Text.Pandoc (Inline(Str, Subscript, Superscript, Span))
 import qualified Data.Text as T (Text)
+import Numeric.Natural (Natural)
 
-import qualified Config.Metadata.Misc as Fields
-import Count (Count, mkCount)
+import Text.Pandoc (Inline(Span, Str, Subscript, Superscript))
+
+import Count (mkCount, Count)
 import Utils (setLike)
+
+import qualified Config.Metadata.Misc as Fields (confidenceDisplay, statusDisplay)
 
 -- handle cases like 'Foo 1956/1999', 'Foo in press', 'Foo 1999a':
 -- Testing: none (can't think of any nontrivial properties which can be tested outside of the unit-tests)

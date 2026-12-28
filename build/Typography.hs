@@ -11,35 +11,42 @@
 --    like with blockquotes/lists).
 -- 4. promoting unquoted blocks inside `div.abstract` to blockquotes, so Markdown authors do not
 --    have to manually quote every abstract paragraph.
-module Typography (linebreakingTransform, rulersCycle, typographyTransformTemporary, typesetHtmlFieldPermanent, titlecase', titlecaseInline, identUniquefy, mergeSpaces, titleCaseTest, abstractBlockquotesTest, typesetHtmlField, titleWrap, completionProgressHTML, completionProgressInline) where
+module Typography (abstractBlockquotesTest, completionProgressHTML, completionProgressInline, identUniquefy, linebreakingTransform, mergeSpaces,
+                   rulersCycle, titlecase', titlecaseInline, titleCaseTest, titleWrap, typesetHtmlField, typesetHtmlFieldPermanent,
+                   typographyTransformTemporary) where
 
 import Control.Monad.State.Lazy (evalState, get, put, State)
 import Data.Char (isAsciiLower, isAsciiUpper, isPunctuation, isSpace, toLower, toUpper)
-import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (elem, all, break, breakOn, drop, zipWith, length, uncons, dropWhile, dropWhileEnd, map, span, unsnoc, append, concat, isPrefixOf, isSuffixOf, last, pack, unpack, replace, splitOn, strip, stripPrefix, span, Text, head, null, take, takeEnd)
-import Data.Text.Read (decimal)
-import Text.Regex.TDFA (Regex, makeRegex, match)
 import qualified Data.Map.Strict as M (empty, insert, lookup, Map)
+import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set (fromList, insert, member, union, Set)
+import qualified Data.Text as T (all, append, break, breakOn, concat, drop, dropWhile, dropWhileEnd, elem, head, isPrefixOf, isSuffixOf, last, length, map,
+                                 null, pack, replace, span, splitOn, strip, stripPrefix, take, takeEnd, uncons, unpack, unsnoc, zipWith, Text)
+import Data.Text.Read (decimal)
+import Debug.Trace (trace)
 
 import Data.Text.Titlecase (titlecase)
+import Text.Regex.TDFA (makeRegex, match, Regex)
 
-import Text.HTML.TagSoup (Tag(TagOpen), parseTags)
-import Text.Pandoc (Format(Format), Inline(..), Block(..), Attr, Caption(Caption), TableHead(..), TableBody(..), TableFoot(..), Row(..), Cell(..), Pandoc(Pandoc), nullAttr, readerExtensions, runPure, readHtml, def, runPure, writeHtml5String, pandocExtensions, nullMeta)
-import Text.Pandoc.Walk (walk, walkM, query)
+import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
 
-import Debug.Trace (trace)
+import Text.Pandoc (def, nullAttr, nullMeta, pandocExtensions, readerExtensions, readHtml, runPure, writeHtml5String, Attr,
+                    Block(BlockQuote, CodeBlock, Div, Figure, Header, HorizontalRule, Para, Plain, RawBlock, Table), Caption(Caption), Cell(Cell),
+                    Format(Format), Inline(Code, Emph, Image, LineBreak, Link, RawInline, SoftBreak, Space, Span, Str, Strong, Subscript), Pandoc(Pandoc),
+                    Row(Row), TableBody(TableBody), TableFoot(TableFoot), TableHead(TableHead))
 import Text.Pandoc.Shared (stringify)
+import Text.Pandoc.Walk (query, walk, walkM)
 
-import Count (Count, countValue, nextCount, one)
-import Metadata.Date (dateRangeDuration)
-import Metadata.HTMLStructure (closeFigureCaptions)
+import Count (countValue, nextCount, one, Count)
 import LinkIcon (linkIcon)
 import LinkLive (linkLive)
-import Utils (errorT, sed, replaceMany, parseRawAllClean, safeHtmlWriterOptions, toHTML, tshow)
+import Metadata.Date (dateRangeDuration)
+import Metadata.HTMLStructure (closeFigureCaptions)
+import Utils (errorT, parseRawAllClean, replaceMany, safeHtmlWriterOptions, sed, toHTML, tshow)
 
 import qualified Config.Misc as CM (currentYear)
-import qualified Config.Typography as C (titleCaseTestCases, cycleCount, surnameFalsePositivesWhiteList, dateSuffix, lowercaseUnicode, titlecaseCommonErrors, completionMap)
+import qualified Config.Typography as C (completionMap, cycleCount, dateSuffix, lowercaseUnicode, surnameFalsePositivesWhiteList, titlecaseCommonErrors,
+                                         titleCaseTestCases)
 
 -- if typesetting an 'ephemeral' string which will be used now but not forever, use this. Otherwise, if reformatting a permanent string for long-term use & storage, use 'typesetHtmlFieldPermanent'. The latter will avoid doing things like hardwiring the current year.
 typesetHtmlField :: T.Text -> T.Text

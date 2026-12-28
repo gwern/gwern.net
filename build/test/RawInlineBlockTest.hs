@@ -2,10 +2,11 @@
 module RawInlineBlockTest (main) where
 
 import Control.Monad (forM_, unless)
-import qualified Data.Text as T
-import Text.Pandoc
-  ( Block(..), Inline(..), Format(..), Pandoc(..), def, nullAttr, nullMeta
-  , readMarkdown, readerExtensions, runPure, writeHtml5String )
+import qualified Data.Text as T (isInfixOf, Text)
+
+import Text.Pandoc (def, nullAttr, nullMeta, readerExtensions, readMarkdown, runPure, writeHtml5String, Block(BulletList, Para, Plain, RawBlock),
+                    Format(Format), Inline(Code, Emph, RawInline, SoftBreak, Space, Str), Pandoc(..))
+
 import Typography (typographyTransformTemporary)
 import Utils (markdownExtensions, safeHtmlWriterOptions, wrapInParagraphs)
 

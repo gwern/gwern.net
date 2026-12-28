@@ -1,11 +1,11 @@
 {-# OPTIONS_GHC -fno-liberate-case -fno-spec-constr -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.LinkIcon (prioritizeLinkIconMin, prioritizeLinkIconBlackList, overrideLinkIcons, linkIconTestUnitsText, linkIconRules, linkIconTypes) where
+module Config.LinkIcon (linkIconRules, linkIconTestUnitsText, linkIconTypes, overrideLinkIcons, prioritizeLinkIconBlackList, prioritizeLinkIconMin) where
 
-import Numeric.Natural (Natural)
 import qualified Data.Text as T (drop, isInfixOf, isPrefixOf, Text)
+import Numeric.Natural (Natural)
 
-import Utils (errorT, extension, isLocal, hasExtension, isHostOrArchive, setLike)
+import Utils (errorT, extension, hasExtension, isHostOrArchive, isLocal, setLike)
 
 -- hardwire globally icons for exact-matches of specific URLs (`[(URL, (Link icon, Link icon type))]`).
 -- Useful in cases where we can't or won't edit the link directly to set link-icons

@@ -9,14 +9,15 @@ the sign of a record whose lines were shifted by a line break inside a field), s
 takes seconds. Errors exit non-zero; suspicious-but-legal fields (authors which look mangled, or are a date or PDF software; a missing DOI) are printed as warnings.
 
 Usage (from the wiki root): `lintGTX` -}
-module Command.LintGTX where
+module Command.LintGTX (main) where
 
 import Control.DeepSeq (force)
-import Control.Exception (ErrorCall (..), evaluate, try)
+import Control.Exception (evaluate, try, ErrorCall(ErrorCall))
 import Control.Monad (forM, unless)
-import qualified Data.Text as T (Text, intercalate, null, pack)
+import qualified Data.Text as T (intercalate, null, pack, Text)
 import System.Exit (exitFailure)
 
+import Boundary (fileT)
 import GTX (readGTX)
 import LinkMetadata (authorLooksDated, authorLooksMangled, authorLooksScraped, authorsSingleWord)
 import LinkMetadataTypes (MetadataList)
@@ -24,7 +25,6 @@ import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
 import Metadata.DOI (doiFromURL)
 import Utils (printGreen, printRed)
-import Boundary (fileT)
 
 databases :: [FilePath]
 databases = ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]

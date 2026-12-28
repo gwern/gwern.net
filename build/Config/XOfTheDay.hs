@@ -1,9 +1,9 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.XOfTheDay where
+module Config.XOfTheDay (annotDayDB, annotPath, minAnnotationAbstractLength, quoteDBPath, quotePath, siteBlackList, siteDBPath, siteLinkMin, sitePath) where
 
-import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
+import Numeric.Natural (Natural)
 
 import Utils (setLike)
 

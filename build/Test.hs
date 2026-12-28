@@ -1,92 +1,97 @@
 -- see </style-guide#gwernnet-testing>
 
 {-# LANGUAGE OverloadedStrings #-}
-module Test where
+module Test (exitIfRed, testAll) where
 
-import Control.Concurrent.Async (concurrently_, mapConcurrently_)
+import Control.Exception (try, SomeException)
 import Control.Monad (unless, when)
-import System.Exit (exitFailure)
-import System.IO (hPutStrLn, stderr)
+import Data.Char (isAlpha, isAlphaNum, isAsciiLower, isDigit, isLower)
 import Data.Either (lefts)
 import Data.List (isPrefixOf, partition)
-import qualified Data.Map.Strict as M (keys, elems, lookup, toList)
+import qualified Data.Map.Strict as M (elems, keys, lookup, toList)
 import qualified Data.Set as S (toList)
-import Data.Char (isAlpha, isAlphaNum, isAsciiLower, isDigit, isLower)
-import qualified Data.Text as T (unlines, unpack, drop, dropEnd, intersperse, all, filter, isInfixOf, isPrefixOf, null, elem, head, length, tail, toLower, Text, replace, replicate, any, dropWhileEnd, lines, map, takeWhileEnd, words)
+import qualified Data.Text as T (all, any, drop, dropEnd, dropWhileEnd, elem, filter, head, intersperse, isInfixOf, isPrefixOf, length, lines, map, null,
+                                 replace, replicate, tail, takeWhileEnd, toLower, unlines, unpack, words, Text)
 import qualified Data.Text.IO as TIO (readFile)
+import System.Exit (exitFailure)
+import System.IO (hPutStrLn, stderr)
+
+import Control.Concurrent.Async (concurrently_, mapConcurrently_)
 
 import Text.Regex.Base.RegexLike (makeRegexM)
-import Text.Regex (Regex)
-import Control.Exception (try, SomeException)
 
-import Text.Pandoc (Inline(Link, Span, Str, Note), Block(Div, Para, BlockQuote, BulletList), Pandoc(Pandoc), nullMeta, nullAttr, topDown)
 import Network.URI (uriPath, uriScheme)
 
-import Cycle (isCycleLess)
-import Metadata.Format (printDoubleTestSuite, cleanAbstractsHTMLTest, balanced, cleanAbstractsHTML, cleanAbstractsHTMLWith, htmlFixedRewrites,
-                      footnoteRegex, sectionAnonymousRegex, badUrlRegex)
-import Metadata.Date (isDate, dateRangeDurationTestCasesTestsuite)
-import URLParts (dropFragment)
-import Utils (parseURIReferenceT, readMaybeT, tshow, redMessageCount, anyInfixOfList, anyInfixT, topDownBlocks, cleanUpDivsEmpty, intersectOrd, printGreen, printRed, isDomain, isURL, isURLAny, ensure, escapeUnicode, rewriteOrderDependence, replaceMany, sed, sedMany, deleteMixedMany, rulesLongestFirst)
-import LinkID (url2ID, isValidID, referenceIndex)
-import Metadata.ID (asciiID, asciiIDTestCases, isValidIDTestCases)
-import Unique (isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList, isUnique)
+import Text.Pandoc (nullAttr, nullMeta, topDown, Block(BlockQuote, BulletList, Div, Para), Inline(Link, Note, Span, Str), Pandoc(Pandoc))
 
--- module self-tests:
 import Annotation (testGuessAuthorDate)
 import Annotation.Video (videoTest)
-import Metadata.Title (tooltipToMetadata, titleUnfetchable)
+import Cycle (isCycleLess)
 import qualified Cycle (testCycleDetection)
-import Inflation (testInflation)
-import Interwiki (interwikiTestSuite, interwikiCycleTestSuite, isWPArticle, isWPDisambig)
-import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, stripTrackingTestCases)
-import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
-import Metadata.Corrupt (corruptCharacters, corruptCharactersTestCases)
-import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases, undecodable, undecodableTestCases)
-import LinkArchive (readArchiveMetadata, readArchiveRows, checkArchiveMetadata, testLinkRewrites, testLinkRewritesHTML)
-import LinkIcon (linkIconTest)
-import LinkLive (linkLiveTest, linkLiveHeadersTest, linkLivePrioritize)
-import Tags (testTags)
-import Typography (titleCaseTest, abstractBlockquotesTest, completionProgressInline)
-import Metadata.Author (authorCollapseTest, cleanAuthorsTest, cleanAuthorsUnitTest, cleanAuthorsWith, extractTwitterUsername, authorDB, authorCanonicalize, authorsCanonicalize,
-                       abbreviationCandidates, authorAbbreviations, uniqueAbbreviations, authorsUnknown, authorNeedsLink, authorsLinkifyAndExtractURLs)
 import GenerateSimilar (generateSimilarTestSuite)
+import Inflation (testInflation)
+import Interwiki (interwikiCycleTestSuite, interwikiTestSuite, isWPArticle, isWPDisambig)
+import LinkArchive (checkArchiveMetadata, readArchiveMetadata, readArchiveRows, testLinkRewrites, testLinkRewritesHTML)
+import LinkIcon (linkIconTest)
+import LinkID (isValidID, referenceIndex, url2ID)
+import LinkLive (linkLiveHeadersTest, linkLivePrioritize, linkLiveTest)
+import LinkMetadata (annotationWorthWriting, generateFileTransclusionBlock, isPagePath, overlongURLs, readLinkMetadata, readMetadataURLs)
+import LinkMetadataTypes (metadataRows)
+import Metadata.Author (abbreviationCandidates, authorAbbreviations, authorCanonicalize, authorCollapseTest, authorDB, authorNeedsLink, authorsCanonicalize,
+                        authorsLinkifyAndExtractURLs, authorsUnknown, cleanAuthorsTest, cleanAuthorsUnitTest, cleanAuthorsWith, extractTwitterUsername,
+                        uniqueAbbreviations)
+import Metadata.Corrupt (corruptCharacters, corruptCharactersTestCases)
+import Metadata.Date (dateRangeDurationTestCasesTestsuite, isDate)
+import Metadata.Format (badUrlRegex, balanced, cleanAbstractsHTML, cleanAbstractsHTMLTest, cleanAbstractsHTMLWith, footnoteRegex, htmlFixedRewrites,
+                        printDoubleTestSuite, sectionAnonymousRegex)
+import Metadata.ID (asciiID, asciiIDTestCases, isValidIDTestCases)
+import Metadata.LinkKey (keyText)
+import Metadata.Title (titleUnfetchable, tooltipToMetadata)
+import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, stripTrackingTestCases)
+import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases, undecodable, undecodableTestCases)
 import RedirectGuesser (redirectGuesserTest)
-import SourceScan (originGrowth, suffixGrowth, backendSources, stringConversions, stringConversionsTest, stringGrowth)
+import SourceScan (backendSources, originGrowth, stringConversions, stringConversionsTest, stringGrowth, suffixGrowth)
+import Tags (testTags)
 import TestHost (testHost)
 import TestIdentUniquefy (testIdentUniquefy)
-
--- test the tests as configuration files for duplicates etc.:
-import qualified Config.GenerateSimilar (blackListURLs, maxDistance, maxEmbedAtOnce, maxTitlesForTagGuessing, maximumLength, minTagAuto, rankingLimits)
-import qualified Config.Interwiki (testCases, quoteOverrides, redirectDB)
-import qualified Config.LinkArchive (whiteListMatchesFixed, localizeLinktestCases)
-import qualified Config.LinkIcon (prioritizeLinkIconBlackList, linkIconTestUnitsText, linkIconRules)
-import qualified Config.FileExtension as FE (fileExtensions)
-import qualified Config.LinkLive (goodDomainsSub, goodDomainsSimple, badDomainsSub, badDomainsSimple)
-import qualified Config.LinkLiveTestcases (goodLinks, badLinks)
-import qualified Config.LinkSuggester (badAnchorStrings, whiteList)
-import qualified Config.Tags (shortTagBlacklist, tagsLong2Short, wholeTagRewritesRegexes, tagsShort2LongRewrites, shortTagTestSuite, abbreviateTagTestCases)
-import qualified Config.Typography (surnameFalsePositivesWhiteList, titleCaseTestCases, dateRangeDurationTestCases,
-                                    lowercaseUnicode, completionMap, essayCompletionMap, confidenceMap,
-                                    titlecaseCommonErrors)
-import qualified Config.XOfTheDay (siteBlackList, quoteDBPath, siteDBPath)
-import qualified XOfTheDay as XOTD (readTTDB)
-import qualified Config.Inflation (bitcoinUSDExchangeRateHistory, inflationDollarLinkTestCases)
-import qualified Config.LinkID (linkIDOverrides, affiliationAnchors, authorCiteNames)
-import qualified Config.Metadata.Sitewide (sitewideRewrites)
-import qualified Config.Metadata.Format (htmlRewriteRegexpBefore, htmlRewriteRegexpAfter, htmlRewriteFixed, htmlAutolinkRegexps, htmlRewriteOrderSamples, filterMetaBadSubstrings, filterMetaBadWholes, balancedBracketTestCases, htmlRewriteTestCases)
-import qualified Config.Misc (cd, tooltipToMetadataTestcases, cycleTestCases, cleanArxivAbstracts, arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases)
-import qualified Config.Paragraph (whitelist)
-import qualified Config.Metadata.Author (authorCollapseTestCases, canonicals, canonicalsWithInitials, authorLinkBlacklist, cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite, authorWhitelist)
-import qualified Config.Metadata.AuthorLink (authorLink, authorWpLinkDB, authorWpMismatches)
-import qualified Config.Metadata.Title (badStrings, stringReplace, stringDelete, titleSkipHosts, titleSkipExtensions, titleSkipTestCases)
-import LinkMetadata (overlongURLs, readLinkMetadata, generateFileTransclusionBlock, annotationWorthWriting, isPagePath, readMetadataURLs)
-import Config.LinkMetadata (fileTranscludesTest, badDOISubstrings, badDOIPrefixes, allowedNonHttpURLPrefixes, uriValidationExemptInfixes, ignoredMalformedURLPrefixes, badAuthorSubstrings, duplicateAffiliationWhitelist, allowedNonHttpURLPrefixes, documentPreviewableExtensions, codePreviewableExtensions, fileViewableExtensions, documentPreviewableExtensions, codePreviewableExtensions, annotationClasses, positiveAnnotationClasses)
-
+import Text.Regex (Regex)
+import Typography (abstractBlockquotesTest, completionProgressInline, titleCaseTest)
+import Unique (isUnique, isUniqueAll, isUniqueKeys, isUniqueKeys3, isUniqueKeys4, isUniqueList)
+import URLParts (dropFragment)
 import Utext (rawMarkdown2Utext, rawMarkdown2UtextStyled)
-import Config.Utext (utextTestSuite, defaultStyle, Style(sLigature))
-import LinkMetadataTypes (metadataRows)
-import Metadata.LinkKey (keyText)
+import Utils (anyInfixOfList, anyInfixT, cleanUpDivsEmpty, deleteMixedMany, ensure, escapeUnicode, intersectOrd, isDomain, isURL, isURLAny, parseURIReferenceT,
+              printGreen, printRed, readMaybeT, redMessageCount, replaceMany, rewriteOrderDependence, rulesLongestFirst, sed, sedMany, topDownBlocks, tshow)
+import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
+import qualified XOfTheDay as XOTD (readTTDB)
+
+import qualified Config.FileExtension as FE (fileExtensions)
+import qualified Config.GenerateSimilar (blackListURLs, maxDistance, maxEmbedAtOnce, maximumLength, maxTitlesForTagGuessing, minTagAuto, rankingLimits)
+import qualified Config.Inflation (bitcoinUSDExchangeRateHistory, inflationDollarLinkTestCases)
+import qualified Config.Interwiki (quoteOverrides, redirectDB, testCases)
+import qualified Config.LinkArchive (localizeLinktestCases, whiteListMatchesFixed)
+import qualified Config.LinkIcon (linkIconRules, linkIconTestUnitsText, prioritizeLinkIconBlackList)
+import qualified Config.LinkID (affiliationAnchors, authorCiteNames, linkIDOverrides)
+import qualified Config.LinkLive (badDomainsSimple, badDomainsSub, goodDomainsSimple, goodDomainsSub)
+import qualified Config.LinkLiveTestcases (badLinks, goodLinks)
+import Config.LinkMetadata (allowedNonHttpURLPrefixes, annotationClasses, badAuthorSubstrings, badDOIPrefixes, badDOISubstrings, codePreviewableExtensions,
+                            documentPreviewableExtensions, duplicateAffiliationWhitelist, fileTranscludesTest, fileViewableExtensions,
+                            ignoredMalformedURLPrefixes, positiveAnnotationClasses, uriValidationExemptInfixes)
+import qualified Config.LinkSuggester (badAnchorStrings, whiteList)
+import qualified Config.Metadata.Author (authorCollapseTestCases, authorLinkBlacklist, authorWhitelist, canonicals, canonicalsWithInitials,
+                                         cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite)
+import qualified Config.Metadata.AuthorLink (authorLink, authorWpLinkDB, authorWpMismatches)
+import qualified Config.Metadata.Format (balancedBracketTestCases, filterMetaBadSubstrings, filterMetaBadWholes, htmlAutolinkRegexps, htmlRewriteFixed,
+                                         htmlRewriteOrderSamples, htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteTestCases)
+import qualified Config.Metadata.Sitewide (sitewideRewrites)
+import qualified Config.Metadata.Title (badStrings, stringDelete, stringReplace, titleSkipExtensions, titleSkipHosts, titleSkipTestCases)
+import qualified Config.Misc (arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases, cd, cleanArxivAbstracts, cycleTestCases,
+                              tooltipToMetadataTestcases)
+import qualified Config.Paragraph (whitelist)
+import qualified Config.Tags (abbreviateTagTestCases, shortTagBlacklist, shortTagTestSuite, tagsLong2Short, tagsShort2LongRewrites, wholeTagRewritesRegexes)
+import qualified Config.Typography (completionMap, confidenceMap, dateRangeDurationTestCases, essayCompletionMap, lowercaseUnicode,
+                                    surnameFalsePositivesWhiteList, titlecaseCommonErrors, titleCaseTestCases)
+import Config.Utext (defaultStyle, utextTestSuite, Style(sLigature))
+import qualified Config.XOfTheDay (quoteDBPath, siteBlackList, siteDBPath)
 
 -- test function to validate lists of regex patterns
 testRegexPatterns :: [String] -> IO ()

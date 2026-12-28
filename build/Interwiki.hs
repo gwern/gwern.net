@@ -1,29 +1,33 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Interwiki (convertInterwikiLinks, convertInterwikiLinksInline, wpPopupClasses, isWPLive, isWPAPI, interwikiTestSuite, interwikiCycleTestSuite, isWPDisambig, isWPArticle, escapeWikiArticleTitle, toWikipediaEnURL, toWikipediaEnURLSearch) where
+module Interwiki (convertInterwikiLinks, interwikiCycleTestSuite, interwikiTestSuite, isWPAPI, isWPArticle, isWPDisambig, toWikipediaEnURL,
+                  toWikipediaEnURLSearch, wpPopupClasses) where
 
+import Control.Exception (catch, SomeException)
 import Control.Monad (when)
-import Data.List (isInfixOf)
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (isInfixOf)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
+import qualified Data.Text as T (append, concat, head, init, intercalate, isInfixOf, isPrefixOf, isSuffixOf, null, replace, tail, take, takeWhile, toUpper,
+                                 uncons, unpack, Text)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Data.Text as T (uncons, intercalate, append, head, isInfixOf, null, tail, take, toUpper, unpack, Text, isPrefixOf, isSuffixOf, takeWhile, init, replace, concat)
 
-import Text.Pandoc (Inline(..), Pandoc)
+import qualified Data.ByteString.Lazy.UTF8 as U (toString, ByteString)
+
+import Network.HTTP.Simple (addRequestHeader, getResponseBody, getResponseStatusCode, httpLBS, parseRequest, Response) -- http-conduit
+import Network.HTTP.Types.Header (hAccept, hUserAgent)
+
+import Text.Pandoc (Inline(Cite, Emph, LineBreak, Link, Quoted, SmallCaps, SoftBreak, Space, Str, Strikeout, Strong, Underline), Pandoc)
 import Text.Pandoc.Walk (walk)
 
-import Cycle (isCycleLess, findCycles)
+import Cycle (findCycles, isCycleLess)
 import Inflation (isInflationURL)
-import URLParts (dropFragment, splitFragment)
-import Utils (uriPathT, uriHostT, parseURIReferenceT, tshow, intersectOrd, anyPrefixT, anySuffixT, fixedPoint, inlinesToText, delete, printGreenIO)
-import qualified Config.Interwiki as C (redirectDB, quoteOverrides, testCases)
 import Metadata.URLCruft (deduplicateURL, stripTracking, videoFirst)
 import Metadata.URLEscape (canonicalEscapes, invisibleCharacters)
-import WikipediaURL (escapeWikiArticleTitle, canonicalWikipediaURL)
+import URLParts (dropFragment, splitFragment)
+import Utils (anyPrefixT, anySuffixT, delete, fixedPoint, inlinesToText, intersectOrd, parseURIReferenceT, printGreenIO, tshow, uriHostT, uriPathT)
+import WikipediaURL (canonicalWikipediaURL, escapeWikiArticleTitle)
 
-import Network.HTTP.Simple (parseRequest, httpLBS, getResponseBody, Response, getResponseStatusCode, addRequestHeader) -- http-conduit
-import Network.HTTP.Types.Header (hUserAgent, hAccept)
-import qualified Data.ByteString.Lazy.UTF8 as U (toString, ByteString)
-import Control.Exception (catch, SomeException)
+import qualified Config.Interwiki as C (quoteOverrides, redirectDB, testCases)
 
 -- if there is an English WP article, is it a disambiguation page? (we generally want to avoid linking to those)
 -- use curl to call the WP API and (to avoid complicated JSON processing overhead) simply look for the fixed string '"type":"disambiguation"', and return Just True/False.
@@ -239,9 +243,6 @@ wpPopupClasses u = case parseURIReferenceT u of
                                                           (if u' `elem` apiNamespacesNo || "Signpost" `T.isInfixOf` article -- specialcase: Signpost articles apparently break popups with very strange HTML
                                                             then ["content-transform-not"] else []) ++
                                                            (if u' `elem` linkliveNamespacesNo then ["link-live-not"] else ["link-live"])
-
-isWPLive :: T.Text -> Bool
-isWPLive url = "link-live" `elem` wpPopupClasses url
 
 isWPAPI :: T.Text -> Bool
 isWPAPI url = "content-transform-not" `notElem` wpPopupClasses url

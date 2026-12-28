@@ -1,21 +1,24 @@
 {-# LANGUAGE OverloadedStrings #-}
 module GTXShorthandTest (main) where
 
-import Control.Exception (ErrorCall, displayException, evaluate, try)
+import Control.Exception (displayException, evaluate, try, ErrorCall)
 import Control.Monad (forM_, unless)
 import Data.Either (isLeft)
 import Data.List (isInfixOf, sort)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
-import qualified Metadata.Misc as Misc
-import Metadata.Arxiv (parseArxiv, checkArxivDOI)
-import Metadata.Format (processDOIArxiv)
-import LinkMetadataTypes (checkedMetadataFields, itemKVs)
-import Utils (errorT)
+import Data.Maybe (isNothing)
+import qualified Data.Text as T (intercalate, isInfixOf, isPrefixOf, null, pack, replace, toLower, unlines, unpack, Text)
+import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (createDirectory, doesFileExist, withCurrentDirectory)
+
 import System.IO.Temp (withSystemTempDirectory)
-import GTX (appendLinkMetadata, appendNegative, upgradeNegative, parseGTX, readGTXFast, rewriteLinkMetadata, validateGTXPaths, writeGTX)
-import Metadata.Edit (Edit(..), parseDocument, planEdits, renderDocument, validateEdit)
+
+import GTX (appendLinkMetadata, appendNegative, parseGTX, readGTXFast, rewriteLinkMetadata, upgradeNegative, validateGTXPaths, writeGTX)
+import LinkMetadataTypes (checkedMetadataFields, itemKVs)
+import Metadata.Arxiv (checkArxivDOI, parseArxiv)
+import Metadata.Edit (parseDocument, planEdits, renderDocument, validateEdit, Edit(Edit))
+import Metadata.Format (processDOIArxiv)
+import qualified Metadata.Misc as Misc (doiValue, fromPairs, invertValue, keys, pairs, parseMisc, render)
+import Utils (errorT)
 
 -- Demand the dictionary from an actual record. Forcing only the outer tuple would
 -- miss the original unevaluated validation bindings.
@@ -53,7 +56,7 @@ main = do
   unless (fmap snd (parseArxiv (legacy <> "v2#x")) == Just "cs/0610091v2"
           && all ((==Nothing) . parseArxiv . ("https://arxiv.org/abs/" <>))
              ["0610091","cs/0610091junk","2106.00977v0","2106.00977/extra","2113.1234","2106.1"]
-          && parseArxiv "https://arxiv.org/pdf/2005.14165.pdf&unknown=1" == Nothing
+          && isNothing (parseArxiv "https://arxiv.org/pdf/2005.14165.pdf&unknown=1")
           && checkArxivDOI legacy (Just "10.1000/published") == Right ()
           && isLeft (checkArxivDOI modern (Just "10.48550/arXiv.2106.09776"))
           && isLeft (planEdits "2026-12-13" [Edit legacy "doi" (Just wrong)] emptyDocs)) $

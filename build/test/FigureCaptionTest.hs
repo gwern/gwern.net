@@ -3,10 +3,13 @@ module FigureCaptionTest (main) where
 
 import Control.Monad (forM_, unless)
 import Data.Char (isSpace)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Text as T (map, null, unwords, words, Text)
+import qualified Data.Text.IO as TIO (readFile)
 import System.Directory (doesFileExist)
-import Text.Pandoc
+
+import Text.Pandoc (def, nullAttr, nullMeta, pandocExtensions, readHtml, readMarkdown, runPure, writeHtml5String, Attr,
+                    Block(BlockQuote, Div, Figure, Para, Plain), Caption(Caption), Format(Format),
+                    Inline(Emph, Image, LineBreak, Link, RawInline, Space, Str, Strong), Pandoc(..), ReaderOptions(readerExtensions), Target)
 import Text.Pandoc.Shared (stringify)
 import Text.Pandoc.Walk (query)
 

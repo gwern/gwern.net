@@ -2,15 +2,18 @@
 module DateRangeBoundaryTest (main) where
 
 import Control.Monad (forM_, unless)
-import qualified Data.Text as T
-import Text.Pandoc (Inline(..))
+import qualified Data.Text as T (isInfixOf, unpack)
+import Data.Time (fromGregorian, Day(ModifiedJulianDay))
+
+import Text.Pandoc (Inline(Span, Str))
 import Text.Pandoc.Walk (query)
-import Data.Time (Day(..), fromGregorian)
-import qualified Metadata.Calendar as Calendar
+
 import LinkMetadataTypes (metadataDatesValid, metadataFields, metadataItem)
-import qualified Config.Misc as Misc (toDay)
-import Utils (calculateDateSpan, calculateDays, formatDaysInLargestUnit)
+import qualified Metadata.Calendar as Calendar (optionalDate, parseDate, renderDate, startOfPeriod, DateError(InvalidDate))
 import Metadata.Date (dateRangeDuration, dateRangeDurationTestCasesTestsuite)
+import Utils (calculateDateSpan, calculateDays, formatDaysInLargestUnit)
+
+import qualified Config.Misc as Misc (toDay)
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ error $ "DateRangeBoundaryTest: " ++ label

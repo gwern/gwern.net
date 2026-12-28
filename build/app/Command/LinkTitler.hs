@@ -31,20 +31,20 @@
 
 module Command.LinkTitler (main) where
 
+import Data.Char (isPunctuation, isSpace, toLower)
+import qualified Data.Map.Strict as M (fromListWith, lookup, toList)
+import qualified Data.Text as T (append, filter, map, replace, Text)
+import qualified Data.Text.IO as TIO (readFile)
+import System.Environment (getArgs)
+
 import Control.Monad.Parallel as Par (mapM_)
 
-import Data.Char (isPunctuation, isSpace, toLower)
-import qualified Data.Map.Strict as M (lookup, fromListWith, toList)
-import System.Environment (getArgs)
-import qualified Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (append, replace, Text, map, filter)
-
 import LinkID (authorsToCite)
-import LinkMetadata (walkAndUpdateLinkMetadata, readLinkMetadataSlow)
+import LinkMetadata (readLinkMetadataSlow, walkAndUpdateLinkMetadata)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
-import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (printGreen, writeUpdatedFile, deleteMany)
 import Metadata.LinkKey (toKey)
+import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
+import Utils (deleteMany, printGreen, writeUpdatedFile)
 
 main :: IO ()
 main = do md <- readLinkMetadataSlow

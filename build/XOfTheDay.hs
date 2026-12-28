@@ -1,5 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
-module XOfTheDay where
+module XOfTheDay (aotd, generateAnnotationOfTheDay, generateSnippetAndWriteTTDB, qotd, rankSites, readAnnotDayDB, readTTDB, selectSnippet, siteCounts,
+                  sitePreview, sitePrioritize, sotd, CallerCount(CallerCount), Selection(NoEligible, Selected), SiteCounts(SiteCounts),
+                  SiteMeasure(CitingPages, TargetGroups), TargetCount(TargetCount)) where
 
 -- A simple 3-tuple database for storing text snippets which can be transcluded (with usage variable). The initial use of this was for 'quote of the day' snippet generation.
 --
@@ -21,25 +23,28 @@ module XOfTheDay where
 -- This module supports 2 more 'X of the day' features, with analogous functionality: 'annotation of the day', which goes through the annotated links by length; and 'site of the day', which is similar to a 'quote' but just is a single hyperlink to a website.
 
 import Control.Monad (when)
-import Numeric.Natural (Natural)
-import Count (naturalLimit)
+import Data.List (sort, sortOn)
+import qualified Data.Map.Strict as M (fromListWith, map, toList, Map)
 import qualified Data.Set as S (fromList, member, notMember, size, union)
-import System.Directory (doesFileExist)
 import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, Text)
-import qualified Data.Map.Strict as M (Map, toList, map, fromListWith)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
-import Data.List (sortOn, sort)
-import Text.Pandoc (Inline(Link,Str), runPure, writeHtml5String, Pandoc(..), nullMeta, Block(Div,Para))
+import Numeric.Natural (Natural)
+import System.Directory (doesFileExist)
 
-import LinkMetadataTypes (Metadata, metadataFields, itemAuthor, itemAbstract, metadataRows)
-import Typography (typesetHtmlField)
-import LinkBacklink (Backlinks, callerPage, readBacklinksDB)
+import Text.Pandoc (nullMeta, runPure, writeHtml5String, Block(Div, Para), Inline(Link, Str), Pandoc(Pandoc))
+
 import Boundary (readT, tshowPretty)
-import Utils (visibleText, host, anyInfixT, safeHtmlWriterOptions)
-import LinkArchive (readArchiveMetadata, localizeLink, ArchiveMetadata)
+import Count (naturalLimit)
+import LinkArchive (localizeLink, readArchiveMetadata, ArchiveMetadata)
+import LinkBacklink (callerPage, readBacklinksDB, Backlinks)
 import LinkIcon (linkIcon)
-import qualified Config.XOfTheDay as C (siteLinkMin, siteBlackList, minAnnotationAbstractLength, quoteDBPath, quotePath, siteDBPath, sitePath, annotDayDB, annotPath)
+import LinkMetadataTypes (itemAbstract, itemAuthor, metadataFields, metadataRows, Metadata)
 import Metadata.LinkKey (pageText)
+import Typography (typesetHtmlField)
+import Utils (anyInfixT, host, safeHtmlWriterOptions, visibleText)
+
+import qualified Config.XOfTheDay as C (annotDayDB, annotPath, minAnnotationAbstractLength, quoteDBPath, quotePath, siteBlackList, siteDBPath, siteLinkMin,
+                                        sitePath)
 
 type TTDB = [Snippet]
 type Snippet = (T.Text, T.Text, Bool)
@@ -179,7 +184,7 @@ rankSites measure counts = reverse $ sort
                   , let score = case measure of TargetGroups -> targets; CitingPages -> callers
                   , score >= C.siteLinkMin]
 
--- GHCi preview of both rankings on one snapshot, without changing the
+-- No Haskell caller: GHCi preview of both rankings on one snapshot, without changing the
 -- recommendations in sync.sh or updating the site history.
 sitePreview :: Natural -> IO ([(Natural,T.Text)], [(Natural,T.Text)])
 sitePreview n = do

@@ -1,10 +1,11 @@
 {-# OPTIONS_GHC -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.Tags where
+module Config.Tags (abbreviateTagTestCases, shortTagBlacklist, shortTagTestSuite, tagGuessBlacklist, tagListBlacklist, tagsLong2Short, tagsShort2Long,
+                    tagsShort2LongRewrites, tagTypoMaxDistance, urlTagDB, wholeTagRewritesRegexes) where
 
-import Numeric.Natural (Natural)
 import Data.Char (toLower)
 import qualified Data.Text as T (isInfixOf, isPrefixOf, map, Text)
+import Numeric.Natural (Natural)
 
 import Utils (anyInfixT, anyPrefixT, setLike)
 

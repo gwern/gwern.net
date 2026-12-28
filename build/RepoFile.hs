@@ -12,15 +12,15 @@ There are 2 conversions from a URL, because the site has 2 kinds of file name:
   ('metadata/thumbnail/530px/%2Fdoc%2Fa.png', whose URL is '…/%252Fdoc%252Fa.png').
 
 A `RepoFile` need not exist, now or later: check when opening it. -}
-module RepoFile (RepoFile, repoFile, repoFilePath, appendToFile, sitePathToFile, siteImageFile, existingFile) where
+module RepoFile (appendToFile, existingFile, repoFile, repoFilePath, siteImageFile, sitePathToFile, RepoFile) where
 
-import URLParts (dropSuffix)
-import qualified Data.Text as T (Text, isPrefixOf, stripPrefix, unpack)
+import qualified Data.Text as T (isPrefixOf, stripPrefix, unpack, Text)
 import GHC.Stack (HasCallStack)
 import System.Directory (doesFileExist)
 import System.FilePath (isAbsolute, splitDirectories)
 
 import Boundary (errorT, unEscapeT)
+import URLParts (dropSuffix)
 
 newtype RepoFile = RepoFile FilePath deriving (Eq, Ord, Show)
 

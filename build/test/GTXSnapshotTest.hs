@@ -2,23 +2,26 @@
 module GTXSnapshotTest (main) where
 
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar, threadDelay)
-import Control.Concurrent.Async (async, poll, wait)
 import Control.Monad (forM_, unless)
+import qualified Data.Map.Strict as M (lookup, member)
 import Data.Maybe (isNothing)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
-import GTX (appendLinkMetadata, appendNegative, upgradeNegative, parseGTX, readGTXFast, readGTXSlow,
-            readSnapshot, runGTXTransaction, snapshotIn, snapshotRows, writeGTX)
-import LinkMetadata (readLinkMetadata, readLinkMetadataSlow)
-import Metadata.GTXLock (withGTXLock)
-import Metadata.Stores (Stores(..))
+import qualified Data.Text as T (unlines)
+import qualified Data.Text.IO as TIO (readFile, writeFile)
 import System.Directory (createDirectory, withCurrentDirectory)
 import System.Environment (setEnv)
-import System.IO.Temp (withSystemTempDirectory)
 import System.Timeout (timeout)
+
+import Control.Concurrent.Async (async, poll, wait)
+
+import System.IO.Temp (withSystemTempDirectory)
+
+import GTX (appendLinkMetadata, appendNegative, parseGTX, readGTXFast, readGTXSlow, readSnapshot, runGTXTransaction, snapshotIn, snapshotRows, upgradeNegative,
+            writeGTX)
+import LinkMetadata (readLinkMetadata, readLinkMetadataSlow)
 import LinkMetadataTypes (metadataRows)
+import Metadata.GTXLock (withGTXLock)
 import Metadata.LinkKey (toKey)
+import Metadata.Stores (Stores(full, Stores))
 
 main :: IO ()
 main = withSystemTempDirectory "snapshot" $ \home -> withCurrentDirectory home $ do

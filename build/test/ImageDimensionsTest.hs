@@ -4,30 +4,33 @@
 -- or network requests. Fully render the results: the old ratio failure was lazy.
 module ImageDimensionsTest (main) where
 
-import Control.Exception (SomeException, bracket, bracket_, evaluate, try)
+import Control.Exception (bracket, bracket_, evaluate, try, SomeException)
 import Control.Monad (filterM, forM_, unless, void)
 import Data.List (isInfixOf)
+import qualified Data.Map.Strict as M (empty, singleton)
 import Data.Maybe (fromMaybe, isNothing)
-import qualified Data.Text as T
-import qualified Data.Map.Strict as M
+import qualified Data.Text as T (isInfixOf, pack, replace, unpack, words, Text)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import qualified Data.Text.Read as TR (decimal)
-import Utils (tshow)
-import System.Directory (createDirectory, doesFileExist, getCurrentDirectory, getPermissions, setPermissions,
-                         executable, withCurrentDirectory)
+import GHC.IO.Handle (hDuplicate, hDuplicateTo)
+import System.Directory (createDirectory, doesFileExist, executable, getCurrentDirectory, getPermissions, setPermissions, withCurrentDirectory)
 import System.Environment (getEnv, setEnv)
 import System.FilePath ((</>))
-import System.IO (SeekMode(AbsoluteSeek), hClose, hFlush, hGetContents, hSeek, stderr)
-import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
-import GHC.IO.Handle (hDuplicate, hDuplicateTo)
-import Text.HTML.TagSoup (Tag(..))
-import Text.Pandoc (Inline(..))
+import System.IO (hClose, hFlush, hGetContents, hSeek, stderr, SeekMode(AbsoluteSeek))
 
+import System.IO.Temp (withSystemTempDirectory, withSystemTempFile)
+
+import Text.HTML.TagSoup (Tag(TagOpen))
+
+import Text.Pandoc (Inline(Image, Link, Str))
+
+import Image (addImgDimensions, imageLinkHeightWidthSet, imageMagickColor, imageMagickDimensionsInt, invertImage, invertImageInline, mkDimensions, pixelHeight,
+              pixelWidth, shouldInvert, sizeAspectRatioKV, staticImg, svgViewBoxDimensions, Dimensions, InversionDecision(Invert, Keep, Unavailable),
+              InversionFailure(DownloadFailed, InvalidSaturation, MissingImage, UnsupportedImage))
 import LinkIcon (isValidCssHexColor)
 import Metadata.LinkKey (toKey)
-import RepoFile (RepoFile, siteImageFile)
-import Image (InversionDecision(..), InversionFailure(..), invertImage, invertImageInline, imageMagickColor, shouldInvert, addImgDimensions, imageLinkHeightWidthSet,
-              Dimensions, mkDimensions, pixelWidth, pixelHeight, imageMagickDimensionsInt, sizeAspectRatioKV, staticImg, svgViewBoxDimensions)
+import RepoFile (siteImageFile, RepoFile)
+import Utils (tshow)
 
 assert :: String -> Bool -> IO ()
 assert label ok = unless ok $ error ("FAIL: " ++ label)

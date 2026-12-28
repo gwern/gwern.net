@@ -1,23 +1,24 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Read-only views. Parse with GTX and also retain the exact source lines:
 -- tupleize deduplicates tags and normalizes abstract line endings.
-module GTXRecords (Record(..), Snapshot(..), readFiles, readDirectory, location, review, usageError) where
+module GTXRecords (location, readDirectory, readFiles, review, usageError, Record(item, key, raw), Snapshot(ending, filename, finalLF, records)) where
 
 import Control.DeepSeq (force)
-import Control.Exception (ErrorCall, IOException, Handler(..), catches, displayException, evaluate)
+import Control.Exception (catches, displayException, evaluate, ErrorCall, Handler(Handler), IOException)
 import Control.Monad (zipWithM)
-import Data.Aeson (Value, object, (.=))
-import qualified Data.ByteString as B
+import qualified Data.ByteString as B (isSuffixOf, readFile, ByteString)
 import Data.List (mapAccumL)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import System.Exit (ExitCode(..), exitWith)
+import qualified Data.Map.Strict as M (empty, findWithDefault, insert)
+import qualified Data.Text as T (count, dropEnd, Text)
+import System.Exit (exitWith, ExitCode(ExitFailure))
 import System.FilePath ((</>))
 import System.IO (hPutStrLn, stderr)
 
+import Data.Aeson (object, Value, (.=))
+
 import GTX (parseGTXForReview, validateGTXPaths)
-import Metadata.GTXFormat (LineEnding, detectEnding)
 import LinkMetadataTypes (MetadataItem)
+import Metadata.GTXFormat (detectEnding, LineEnding)
 import Metadata.GTXLock (withGTXReadLock)
 
 data Record = Record { source :: FilePath, number, firstLine, lastLine :: !Int

@@ -1,9 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Metadata.ID (isValidID, asciiID, isValidIDTestCases, asciiIDTestCases) where
+module Metadata.ID (asciiID, asciiIDTestCases, isValidID, isValidIDTestCases) where
 
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit, isMark, toLower)
-import qualified Data.Text as T
+import qualified Data.Text as T (all, concatMap, filter, head, intercalate, isPrefixOf, isSuffixOf, length, map, null, singleton, splitOn, Text)
+
 import qualified Data.Text.Normalize as N (normalize, NormalizationMode(NFC, NFD))
+
 import Metadata.Calendar (isDate)
 
 -- | Is this a valid link ID? A valid ID is either:

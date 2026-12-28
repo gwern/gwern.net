@@ -4,18 +4,21 @@
 module Command.SuggestTags (main) where
 
 import Control.Monad (forM_, unless)
-import Data.Aeson (encode, object, (.=))
-import qualified Data.ByteString.Lazy.Char8 as BL
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
+import qualified Data.ByteString.Lazy.Char8 as BL (putStrLn)
+import qualified Data.Map.Strict as M (keys, lookup)
+import qualified Data.Text as T (isPrefixOf)
 import System.Directory (doesFileExist)
 import System.Environment (getArgs)
 import System.Exit (die)
+
+import Data.Aeson (encode, object, (.=))
+
 import Boundary (fileT)
-import Config.GenerateSimilar (embeddingsPath)
 import GenerateSimilar (readEmbeddingsPath)
-import GenerateSimilar.TagSuggestions (Evidence(..), preparePool, queries, suggest)
+import GenerateSimilar.TagSuggestions (preparePool, queries, suggest, Evidence(Evidence))
 import LinkMetadata (readLinkMetadata)
+
+import Config.GenerateSimilar (embeddingsPath)
 
 main :: IO ()
 main = do

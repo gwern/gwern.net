@@ -14,10 +14,10 @@ may be in a URL: `Metadata.URLEscape.invisibleCharacters`). What is left is dama
 
 Checked by `lintMarkdown` (each essay's source, in every sync) & `Test.testAll` (every field of every GTX record).
 Imports only libraries. -}
-module Metadata.Corrupt (corruptCharacters, corruptLines, isCorrupt, corruptCharactersTestCases) where
+module Metadata.Corrupt (corruptCharacters, corruptCharactersTestCases, corruptLines) where
 
 import Data.Char (isControl, ord)
-import qualified Data.Text as T (Text, any, filter, lines, unpack)
+import qualified Data.Text as T (any, filter, lines, unpack, Text)
 
 isCorrupt :: Char -> Bool
 isCorrupt c = (isControl c && c /= '\n' && c /= '\t') -- C0, DEL, C1

@@ -1,12 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Scalar styles shared by generated blog and directory front matter.
-module Metadata.YAML (quoted, singleQuoted, plainAfter, dateScalar) where
+module Metadata.YAML (dateScalar, plainAfter, quoted, singleQuoted) where
 
-import Data.Aeson (encode)
 import qualified Data.ByteString.Lazy as BL (toStrict)
 import Data.Char (isControl)
-import qualified Data.Text as T
+import qualified Data.Text as T (any, isInfixOf, isPrefixOf, replace, strip, Text)
 import Data.Text.Encoding (decodeUtf8)
+
+import Data.Aeson (encode)
+
 import Metadata.Calendar (isDate)
 
 -- JSON strings are also double-quoted YAML scalars. Escape YAML's additional

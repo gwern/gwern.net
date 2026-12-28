@@ -2,22 +2,24 @@
 module GenerateSimilar.Rankings (refreshRankings, refreshRankingsWith) where
 
 import Control.Monad (forM, unless, when)
-import BinaryCache (CacheFile, cacheFile, cachePath, readCache, requireCache, saveCache)
-import qualified Data.Map.Strict as M
+import qualified Data.Map.Strict as M (elems, empty, filter, fromList, fromListWith, keys, keysSet, lookup, map, null, toList, Map)
 import Data.Maybe (fromMaybe)
-import qualified Data.Set as S
-import qualified Data.Text as T
+import qualified Data.Set as S (difference, empty, fromList, notMember, singleton, size, toList, union, unions, Set)
+import qualified Data.Text as T (empty, null, snoc, unsnoc, Text)
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.FilePath ((</>))
 
-import qualified Config.Misc as CM (currentYear)
-import qualified Config.GenerateSimilar as C
-import qualified GenerateSimilar as GS
-import GenerateSimilar.Limits (RankingLimits, minimumCount, minimumInt, neighborCount, neighborInt)
-import LinkBacklink (FragmentKind(Similar), fragmentFile, fragmentFiles, fragmentFor, Backlinks)
+import BinaryCache (cacheFile, cachePath, readCache, requireCache, saveCache, CacheFile)
+import qualified GenerateSimilar as GS (citationIndex, corpusStamp, directlyLinked, embeddings2Index, incrementalLookups, lookupPathK, seriateGreedy, sha256,
+                                        similarFragmentWorthWritingWith, writeOutMatchWithLinksWith, CorpusStamp, Embeddings, Neighbors)
+import GenerateSimilar.Limits (minimumCount, minimumInt, neighborCount, neighborInt, RankingLimits)
+import LinkBacklink (fragmentFile, fragmentFiles, fragmentFor, Backlinks, FragmentKind(Similar))
 import LinkMetadataTypes (Metadata, Path)
-import Utils (tshow, printGreen, printRed)
 import Metadata.LinkKey (toKey)
+import Utils (printGreen, printRed, tshow)
+
+import qualified Config.GenerateSimilar as C (cacheDirectory, maxDistance, rankingLimits)
+import qualified Config.Misc as CM (currentYear)
 
 -- A snapshot describes both the corpus used to rank and the last successful
 -- rendering of each target. Bump the format on changes to ranking/rendering

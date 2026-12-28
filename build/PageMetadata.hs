@@ -6,16 +6,19 @@
 --
 -- The metadata are `Text` throughout (`Page.textField` hands them to Hakyll, whose fields hold a `String`), and every
 -- result is HTML-escaped because every template use is an HTML text/attribute context.
-module PageMetadata (PageMode(..), PageFlags(..), parsePageFlags, parseFlag, plainEscaped, unicodeEscaped, literalEscaped, tagsPlainEscaped, unicodeHTMLMetadata, importanceValid) where
+module PageMetadata (importanceValid, literalEscaped, parseFlag, parsePageFlags, plainEscaped, tagsPlainEscaped, unicodeEscaped, unicodeHTMLMetadata,
+                     PageFlags(pageError404, pageMode, pagePlaceholder), PageMode(IndexPage)) where
+
+import qualified Data.Text as T (intercalate, pack, unpack, Text)
+import qualified Data.Text as Text (toCaseFold)
 
 import Data.Aeson (Value(..))
-import qualified Data.Aeson.KeyMap as KM
-import qualified Data.Text as Text
-import qualified Hakyll
-import Metadata.Misc (importanceValid)
-import qualified Data.Text as T (intercalate, pack, unpack, Text)
-import Hakyll (escapeHtml)
+import qualified Data.Aeson.KeyMap as KM (lookup)
 
+import Hakyll (escapeHtml)
+import qualified Hakyll (Metadata)
+
+import Metadata.Misc (importanceValid)
 import Utext (rawMarkdown2Utext)
 import Utils (plainHTMLMetadata, preserveHTMLMetadata)
 

@@ -1,34 +1,34 @@
 {-# LANGUAGE OverloadedStrings, ScopedTypeVariables #-}
 
-module LinkID (authorsToCite, generateID, generateIDWithOrigin, IDOrigin(..), generateURL, getDisambiguatedPairs, metadataItem2ID, url2ID, id2URLdb, ReferenceIndex, ReferenceProblem(..), referenceIndex, referenceIndexWithMirrors, describeReferenceProblems, referenceShards, writeOutID2URLdb, isValidID) where
-
-import Data.Char (chr, ord, isAlpha, isAlphaNum, isPunctuation, toLower, isDigit, isAsciiLower)
-import Data.Either (partitionEithers)
-import Data.List (sortOn, elemIndex, sort)
-import Data.Maybe (fromMaybe, isNothing, mapMaybe)
-import qualified Data.Text as T
-import qualified Data.Map.Strict as M (toList, fromList, fromListWith, (!), lookup, Map)
+module LinkID (authorsToCite, describeReferenceProblems, generateID, generateIDWithOrigin, generateURL, getDisambiguatedPairs, id2URLdb, isValidID,
+               metadataItem2ID, referenceIndex, referenceIndexWithMirrors, referenceShards, url2ID, writeOutID2URLdb, IDOrigin(..)) where
 
 import Data.Array (accumArray, assocs, Array)
-
--- hash IDs:
-import qualified Crypto.Hash.SHA1 as SHA1 (hash)
-import qualified Data.ByteString.Base64.URL as B64URL (encode)
 import qualified Data.ByteString.Char8 as BS (take)
-import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
 import qualified Data.ByteString.Lazy.Char8 as LBS (toStrict)
+import Data.Char (chr, isAlpha, isAlphaNum, isAsciiLower, isDigit, isPunctuation, ord, toLower)
+import Data.Either (partitionEithers)
+import Data.List (elemIndex, sort, sortOn)
+import qualified Data.Map.Strict as M (fromList, fromListWith, lookup, toList, Map, (!))
+import Data.Maybe (fromMaybe, isNothing, mapMaybe)
+import qualified Data.Text as T (all, any, append, dropEnd, dropWhileEnd, filter, head, isInfixOf, isPrefixOf, justifyRight, last, length, map, null, replace,
+                                 snoc, splitOn, stripPrefix, stripSuffix, tail, take, takeWhile, takeWhileEnd, toCaseFold, toLower, uncons, unlines, Text)
+import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
 
--- serializing the JSON maps for client-side JS browser use:
-import Data.Aeson (object, (.=), encode)
+import qualified Crypto.Hash.SHA1 as SHA1 (hash) -- hash IDs
+import qualified Data.ByteString.Base64.URL as B64URL (encode)
+
+import Data.Aeson (encode, object, (.=)) -- serializing the JSON maps for client-side JS browser use
 import qualified Data.Aeson.Key as Key (fromText)
 
-import Metadata.ID (isValidID, asciiID)
-import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows)
-import URLParts (URLParts(..), hasFragment, splitURL)
-import Utils (kvDOI, pathExtension, readMaybeT, replaceMany, deleteMany, sedMany, trim, delete, simplifiedHtmlToString, tshow, writeUpdatedFile)
-import qualified Config.Misc as CM (currentYear, cd, authorL)
-import qualified Config.LinkID as C (linkIDOverrides, authorCiteNames, referenceMirrors, legacyReferences)
+import LinkMetadataTypes (metadataRows, Metadata, MetadataItem, Path)
+import Metadata.ID (asciiID, isValidID)
 import Metadata.LinkKey (toKey)
+import URLParts (hasFragment, splitURL, URLParts(URLParts))
+import Utils (delete, deleteMany, kvDOI, pathExtension, readMaybeT, replaceMany, sedMany, simplifiedHtmlToString, trim, tshow, writeUpdatedFile)
+
+import qualified Config.LinkID as C (authorCiteNames, legacyReferences, linkIDOverrides, referenceMirrors)
+import qualified Config.Misc as CM (authorL, cd, currentYear)
 
 -- Convert a URL/path to a 9-character URL-safe Base64 (the 64-character range [a-zA-Z0-9_-] or "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") ID, using SHA-1.
 -- This ID must start with an underscore, to uniquely identify hash-IDs from manually-written or citation-inferred cites (which themselves must not start with an underscore).

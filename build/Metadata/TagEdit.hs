@@ -3,35 +3,34 @@
 --
 -- The scraper is passed in (as an `Annotator`), so that this module does not depend on the annotation pipeline
 -- and the handling of new links can be tested without a network.
-module Metadata.TagEdit
-  ( Databases, hasEdits, Annotator, readDatabases, runTagEdits, editKnown
-  , TagEdit, parseTagEdit, resolveTagEdit, tagName, planTagEdits ) where
+module Metadata.TagEdit (editKnown, hasEdits, parseTagEdit, planTagEdits, readDatabases, resolveTagEdit, runTagEdits, tagName, Annotator, TagEdit) where
 
 import Control.Monad (forM_, unless, void, when)
 import Control.Monad.IO.Class (liftIO)
-import Data.Foldable (toList)
+import qualified Data.ByteString as B (hPut, readFile, ByteString)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.ByteString as B
-import qualified Data.Text.Encoding as TE
-import System.Directory (XdgDirectory(XdgCache), createDirectoryIfMissing, getXdgDirectory, renameFile)
+import Data.Foldable (toList)
+import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
+import qualified Data.Set as S (fromList, notMember)
+import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, replace, splitOn, take, uncons, unwords, words, Text)
+import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
+import System.Directory (createDirectoryIfMissing, getXdgDirectory, renameFile, XdgDirectory(XdgCache))
 import System.Environment (getExecutablePath)
-import System.FilePath ((</>), takeDirectory, takeFileName)
+import System.FilePath (takeDirectory, takeFileName, (</>))
 import System.IO (hClose)
 import System.IO.Error (tryIOError)
-import System.IO.Temp (withTempFile)
-import System.Posix.Files (FileStatus, deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
-import qualified Data.Map.Strict as M (empty, findWithDefault, insert, Map)
-import qualified Data.Text as T (breakOn, breakOnAll, cons, intercalate, isPrefixOf, isSuffixOf, null, replace, splitOn, take, uncons, unwords, words, Text)
+import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes, FileStatus)
 
-import GTX (GTXTransaction, runGTXTransaction, parseGTX, snapshotIn, snapshotRows, writeGTXIn)
-import Metadata.Stores (Owner(..), Stores, at, update, enumerate, filename)
-import qualified Data.Set as S (fromList, notMember)
-import Metadata.URLCruft (deduplicateURL)
-import Tags (validateTagSyntax, resolveTag, resolvedTag)
-import LinkMetadataTypes (MetadataList, Path)
+import System.IO.Temp (withTempFile)
+
 import Annotation.Probe (AnnotationOutcome(..))
-import Utils (errorT, printGreen)
 import Boundary (doesFileExistT, tshow)
+import GTX (parseGTX, runGTXTransaction, snapshotIn, snapshotRows, writeGTXIn, GTXTransaction)
+import LinkMetadataTypes (MetadataList, Path)
+import Metadata.Stores (at, enumerate, filename, update, Owner(..), Stores)
+import Metadata.URLCruft (deduplicateURL)
+import Tags (resolvedTag, resolveTag, validateTagSyntax)
+import Utils (errorT, printGreen)
 
 -- Create an annotation for a link which is in none of the 4 files (appending it to auto.gtx), returning the key
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).

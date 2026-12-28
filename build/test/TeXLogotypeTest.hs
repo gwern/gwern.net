@@ -5,10 +5,12 @@ module TeXLogotypeTest (main) where
 
 import Control.Monad (unless)
 import Data.List (isInfixOf)
-import Metadata.Format (cleanAbstractsHTML)
-import Text.HTML.TagSoup (Tag(TagOpen), innerText, parseTags)
-import Typography (typesetHtmlFieldPermanent)
 import qualified Data.Text as T (pack, unpack)
+
+import Text.HTML.TagSoup (innerText, parseTags, Tag(TagOpen))
+
+import Metadata.Format (cleanAbstractsHTML)
+import Typography (typesetHtmlFieldPermanent)
 
 main :: IO ()
 main = do

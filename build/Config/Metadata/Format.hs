@@ -1,12 +1,15 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module Config.Metadata.Format where
+module Config.Metadata.Format (balancedBracketTestCases, filterMetaBadSubstrings, filterMetaBadWholes, htmlAutolinkRegexps, htmlRewriteFixed,
+                               htmlRewriteFixedTitle, htmlRewriteOrderSamples, htmlRewriteRegexpAfter, htmlRewriteRegexpBefore, htmlRewriteTestCases,
+                               printDoubleTests, titleHTMLTestCases) where
 
-import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
+import Numeric.Natural (Natural)
 
 import Utils (setLike)
+
 import Config.Metadata.Sitewide (sitewideRewrites)
 
 -- Titles, for `Metadata.Format.cleanTitleHTML`:

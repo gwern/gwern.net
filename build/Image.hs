@@ -1,42 +1,49 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- Optimize or stylize images
 -- TODO (2026-06-05): warn on image filenames with whitespace in them!
-module Image (module Image, module Image.Dimensions) where
+module Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, canonicalImagePath, imageInversionClasses, imageLinkHeightWidthSet,
+              imageMagickColor, imageMagickDimensionsInt, invertGlobalOverride, invertImage, invertImageInline, isImageFilename, isImagePath,
+              isVideoFilename, isVideoPath, mkDimensions, pixelHeight, pixelWidth, shouldInvert, sizeAspectRatioKV, staticImg, svgViewBoxDimensions,
+              Dimensions, InversionDecision(Invert, Keep, Unavailable),
+              InversionFailure(DownloadFailed, InvalidSaturation, MissingImage, UnsupportedImage)) where
 
-import Control.Monad (void, when, unless, guard)
+import Control.Monad (guard, unless, void, when)
 import qualified Data.ByteString.Lazy as BL (readFile)
 import Data.Char (isDigit, toLower)
-import Data.List (nubBy, sort)
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (nubBy, sort)
+import qualified Data.Map as M (lookup)
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
-import qualified Data.Map as M
 import Data.Ratio as R (denominator, numerator, (%))
+import qualified Data.Text as T (all, any, break, cons, drop, dropEnd, elem, isInfixOf, isPrefixOf, isSuffixOf, length, map, null, replace, stripPrefix,
+                                 takeEnd, takeWhile, toLower, uncons, unpack, unwords, words, Text)
+import qualified Data.Text.IO as TIO (putStrLn)
 import Data.Time.Clock (diffUTCTime, getCurrentTime, nominalDay)
 import Numeric (readFloat)
 import System.Directory (doesFileExist, getModificationTime)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
-import System.FilePath ((</>), takeExtension)
+import System.FilePath (takeExtension, (</>))
 import System.IO (hPutStrLn, stderr)
-import System.IO.Temp (withSystemTempDirectory)
 import System.IO.Error (catchIOError)
 import System.IO.Unsafe (unsafePerformIO)
-import Text.HTML.TagSoup (renderTagsOptions, parseTags, renderOptions, optMinimize, optRawTag, Tag(TagOpen))
-import qualified Data.Text as T (take, all, any, break, elem, length, uncons, cons, drop, dropEnd, isInfixOf, isPrefixOf, isSuffixOf, map, null, stripPrefix, takeEnd, takeWhile, toLower, unpack, unwords, words, Text, replace)
-import qualified Data.Text.IO as TIO (putStrLn)
 
 import Data.FileStore.Utils (runShellCommand)
+import System.IO.Temp (withSystemTempDirectory)
+
+import Text.HTML.TagSoup (optMinimize, optRawTag, parseTags, renderOptions, renderTagsOptions, Tag(TagOpen))
 
 import Text.Pandoc (Inline(Image, Link))
 
-import Image.Dimensions (Dimensions, mkDimensions, pixelHeight, pixelWidth)
-import LinkMetadataTypes (Metadata, checkedMetadataFields, itemKVs)
-import qualified Metadata.Misc as Misc (invertValue)
-import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtensions)
-import URLParts (dropFragment, dropSuffix)
-import Utils (OncePerRun, newOncePerRun, oncePerRun, isFinite, outputText, addClass, printRed, anySuffix, anySuffixT, trim, isHTMLVoidTag, tshow)
 import Boundary (fileT, percentDecode, readMaybeT)
-import RepoFile (RepoFile, existingFile, repoFilePath, siteImageFile, sitePathToFile)
+import Image.Dimensions (mkDimensions, pixelHeight, pixelWidth, Dimensions)
+import LinkMetadataTypes (checkedMetadataFields, itemKVs, Metadata)
 import Metadata.LinkKey (toKey)
+import qualified Metadata.Misc as Misc (invertValue)
+import RepoFile (existingFile, repoFilePath, siteImageFile, sitePathToFile, RepoFile)
+import URLParts (dropFragment, dropSuffix)
+import Utils (addClass, anySuffix, anySuffixT, isFinite, isHTMLVoidTag, newOncePerRun, oncePerRun, outputText, printRed, tshow, OncePerRun)
+
+import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtensions)
 
 -- does the filename claim to be an image-type we support? (ignores hash-anchors, so `/doc/rl/2024-foo.jpg#deepmind` → True)
 -- excludes ".psd"
@@ -273,20 +280,6 @@ imageMagickColor f f' = do
     ExitSuccess -> case readMaybeT first of
       Just c | isFinite c && c >= 0 && c <= 1 -> return (Just c)
       _ -> failed ("Invalid saturation: " <> tshow first)
-
-outlineImage :: FilePath -> IO Bool
-outlineImage "" = error "Image.outlineImage called with an empty filename, that should never happen!"
-outlineImage f  = do let f' = (if head f /= '/' then id else tail) $ takeWhile (/='#') f
-                     unless (isImageFilename f) $ error $ "Image.outlineImage called on a non-image filename? " ++ f
-                     does <- doesFileExist f'
-                     unless does $ error $ "Image.outlineImage called on a file which doesn't exist? File was: " ++ f ++ "; converted to: " ++ f'
-                     x@(status,_,bs) <- runShellCommand "./" Nothing "php" ["static/build/should_image_have_outline.php", f']
-                     case status of
-                              ExitFailure _ ->  error $ "Image.outlineImage PHP command returned failure!" ++ show x ++ "; " ++ f
-                              _ -> do
-                                let outline = T.take 1 $ trim $ outputText bs
-                                when (outline == "") $ error $ "Image.outlineImage called on a file but 'should_image_have_outline.php' returned nothing? File was: " ++ f ++ "; converted to: " ++ f'
-                                return $ outline == "1"
 
 -- | Measure each image only once per run: 'identify' is a new process each time, & an annotation needs the same image several times
 -- (as the title link, as the file transclude, & in both the HTML & JSON versions).

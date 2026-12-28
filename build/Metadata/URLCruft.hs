@@ -9,13 +9,14 @@ leftovers in the hand-edited databases, & </static/build/strip-tracking.hs> clea
 Only parameters which never select content are listed: 's', 't', 'source', 'ref' etc. are real arguments on many sites, so they
 are deleted only on a specific host or with a specific value, or not at all. (Not cruft, despite
 appearances: 'context=' selects the PDF on Digital Commons sites, & '*_access_token=' is a gift link.) -}
-module Metadata.URLCruft (canonicalURL, deduplicateURL, stripTracking, videoFirst, stripTrackingTestCases, canonicalURLTestCases) where
+module Metadata.URLCruft (canonicalURL, canonicalURLTestCases, deduplicateURL, stripTracking, stripTrackingTestCases, videoFirst) where
 
-import URLParts (URLParts(..), splitURL)
 import Data.Char (isAsciiLower, isDigit, isHexDigit)
-import qualified Data.Text as T (Text, all, elem, breakOn, concat, drop, dropWhile, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower)
+import qualified Data.Text as T (all, breakOn, concat, drop, dropWhile, elem, isPrefixOf, isSuffixOf, length, null, splitAt, stripPrefix, takeWhile, toLower,
+                                 Text)
 
 import Metadata.URLEscape (canonicalEscapes)
+import URLParts (splitURL, URLParts(URLParts))
 import WikipediaURL (canonicalWikipediaURL)
 
 -- | The one spelling of any URL used as a key.

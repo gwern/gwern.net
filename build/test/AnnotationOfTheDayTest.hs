@@ -2,16 +2,20 @@
 module AnnotationOfTheDayTest (main) where
 
 import Control.Monad (unless)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Map.Strict as M (empty, fromList)
+import qualified Data.Text as T (pack, replicate)
+import qualified Data.Text.IO as TIO (readFile)
 import System.FilePath ((</>))
+
 import System.IO.Temp (withSystemTempDirectory)
 
-import Config.XOfTheDay (minAnnotationAbstractLength)
-import XOfTheDay (siteCounts, rankSites, SiteCounts(..), SiteMeasure(..), TargetCount(..), CallerCount(..), selectSnippet, Selection(..), readTTDB, generateSnippetAndWriteTTDB, generateAnnotationOfTheDay, readAnnotDayDB)
 import LinkBacklink (keyBacklinks)
 import LinkMetadataTypes (metadataMap)
+import XOfTheDay (generateAnnotationOfTheDay, generateSnippetAndWriteTTDB, rankSites, readAnnotDayDB, readTTDB, selectSnippet, siteCounts,
+                  CallerCount(CallerCount), Selection(NoEligible, Selected), SiteCounts(SiteCounts), SiteMeasure(CitingPages, TargetGroups),
+                  TargetCount(TargetCount))
+
+import Config.XOfTheDay (minAnnotationAbstractLength)
 
 main :: IO ()
 main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do

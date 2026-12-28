@@ -30,24 +30,29 @@ module Command.RedirectGuesser (main) where
 import Control.DeepSeq (force)
 import Control.Exception (evaluate)
 import Control.Monad (forM)
-import Data.Aeson (Value, encode, object, (.=))
-import qualified Data.ByteString.Lazy.Char8 as BL
-import Data.List.NonEmpty (NonEmpty)
-import System.Environment (getArgs)
-import System.Exit (die)
+import qualified Data.ByteString.Lazy.Char8 as BL (putStrLn)
 import Data.Char (isSpace)
-import Data.List (dropWhileEnd, sortOn)
 import Data.Containers.ListUtils (nubOrd)
+import Data.List (dropWhileEnd, sortOn)
+import Data.List.NonEmpty (NonEmpty)
+import Data.Maybe (isJust)
 import qualified Data.Set as S (fromList, notMember, toAscList)
 import GHC.Conc (getNumCapabilities)
 import System.Directory (doesDirectoryExist, getDirectoryContents)
-import System.FilePath ((</>), takeFileName)
+import System.Environment (getArgs)
+import System.Exit (die)
+import System.FilePath (takeFileName, (</>))
 
 import Control.Parallel.Strategies (parBuffer, rdeepseq, using)
 
-import RedirectGuesser (parseRuleLine, RuleLine(..), destination, Origin(..), Source(..), Checked, proposals, checkBatch, rejections, reviewChecked, bestChecked, RequestPattern(..), emittedPattern, buildRuleIndex, RedirectMatch(..), Evidence(..))
-import qualified Config.Misc as C (root)
+import Data.Aeson (encode, object, Value, (.=))
+
+import RedirectGuesser (bestChecked, buildRuleIndex, checkBatch, destination, emittedPattern, parseRuleLine, proposals, rejections, reviewChecked, Checked,
+                        Evidence(..), Origin(ruleFile, ruleLine, ruleSource, spelling), RedirectMatch(Ambiguous, Missing, Unique),
+                        RequestPattern(ExactRequest, PdfPrefix), RuleLine(Active), Source(Pattern))
 import Utils (replaceChecked)
+
+import qualified Config.Misc as C (root)
 
 -- Trim leading/trailing whitespace (kills CRLF issues too).
 strip :: String -> String
@@ -117,7 +122,7 @@ main =
          -- Keep placeholders for genuinely missing requests. Suppress a
          -- request entirely when the only suggestions would cause a loop.
          let results = [(err,m) | (err,outcome) <- checked, let m = bestChecked outcome,
-                                  m /= Nothing || null (rejections outcome)]
+                                  isJust m || null (rejections outcome)]
 
          -- failures first; then closer matches; then lexicographic by err
          let resultsSorted =

@@ -1,13 +1,15 @@
-{-# LANGUAGE OverloadedStrings #-}
 -- The source body has already passed through Hakyll's parsePage. Use the
 -- same Markdown dialect as the page compiler, including generated IDs.
-module EssaySource (parseBody, Anchor(..), anchorIndex) where
+module EssaySource (anchorIndex, parseBody, Anchor(..)) where
 
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
+import qualified Data.Map.Strict as M (fromListWith, Map)
+import qualified Data.Text as T (null, Text)
+
 import Hakyll (defaultHakyllReaderOptions)
-import Text.Pandoc (Block(..), Inline(..), Extension(Ext_smart), Pandoc, ReaderOptions(..), enableExtension, readMarkdown, runPure)
+import Text.Pandoc (enableExtension, readMarkdown, runPure, Block(CodeBlock, Div, Figure, Header, Table), Extension(Ext_smart),
+                    Inline(Code, Image, Link, Span), Pandoc, ReaderOptions(readerExtensions))
 import Text.Pandoc.Walk (query)
+
 import Utils (markdownExtensions)
 
 parseBody :: T.Text -> Either String Pandoc

@@ -6,14 +6,16 @@
 module ArxivParseTest (main) where
 
 import Control.Monad (forM_, unless)
-import qualified Data.ByteString.Lazy as BL
-import qualified Data.ByteString.Lazy.UTF8 as U (toString)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as TE
-import Text.HTML.TagSoup (Tag(..), isTagCloseName, isTagOpenName, parseTags, renderTags)
+import qualified Data.ByteString.Lazy as BL (fromStrict, pack, ByteString)
+import qualified Data.Text as T (all, any, breakOn, isSuffixOf, null, pack, replace, take, unlines, unpack, Text)
+import qualified Data.Text.Encoding as TE (encodeUtf8)
+import System.Exit (ExitCode(ExitSuccess))
 
-import System.Exit (ExitCode(..))
-import Annotation.Arxiv (EntryError(..), arxivDownloadWith, arxivEntry, arxivEntryFromAbstractPage, arxivFields)
+import qualified Data.ByteString.Lazy.UTF8 as U (toString)
+
+import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, renderTags, Tag(TagClose, TagOpen, TagText))
+
+import Annotation.Arxiv (arxivDownloadWith, arxivEntry, arxivEntryFromAbstractPage, arxivFields, EntryError(IncompleteEntry, NoEntry, WrongPaper))
 import Annotation.Biorxiv (biorxivDOI, biorxivFields, checkedFields, jatsAbstract)
 import Utils (outputText)
 

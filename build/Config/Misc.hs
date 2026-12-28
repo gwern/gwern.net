@@ -1,25 +1,28 @@
 {-# OPTIONS_GHC -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.Misc where
-
-import qualified Config.Metadata.Misc as Fields
-import qualified Metadata.Misc as Misc (keys)
-import Count (lengthRange)
-import Numeric.Natural (Natural)
+module Config.Misc (arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases, author, authorL, backlinkBlackList, cd, cleanArxivAbstracts,
+                    currentMonthAgo, currentYear, currentYearS, cycleTestCases, fileExtensionToEnglish, isNewWithinNDays, isOlderThan, lastYearS,
+                    lateNight, listLengthMaxN, minFileSizeWarning, minimumAnnotationLength, mininumLinkBibliographyFragment, pageDescriptionMaxLength,
+                    pageDescriptionMinLength, pageMetadataFieldsMandatory, pageTitleMaxWords, root, sectionizeMinN, sectionizeWhiteList, toDay, todayDay,
+                    todayDayString, todayDayStringUnsafe, tomorrowDayStringUnsafe, tooltipToMetadataTestcases, userAgent, yamlValidConfidences,
+                    yamlValidCssExtensions, yamlValidStatuses, yesterdayDayString) where
 
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (toLower, head, Text)
-import System.Directory (setCurrentDirectory, getHomeDirectory)
+import qualified Data.Text as T (head, toLower, Text)
+import Data.Time (getCurrentTimeZone, localDay, localTimeOfDay, todHour, utcToLocalTime)
+import Data.Time.Calendar (addDays, diffDays, toGregorian, toModifiedJulianDay, Day)
+import Data.Time.Clock (getCurrentTime)
+import Numeric.Natural (Natural)
+import System.Directory (getHomeDirectory, setCurrentDirectory)
 import System.IO.Unsafe (unsafePerformIO)
 
-import Data.Time.Calendar (addDays, diffDays, toModifiedJulianDay, toGregorian, Day)
-import Data.Time.Clock (getCurrentTime)
-import Data.Time (utcToLocalTime, localDay, localTimeOfDay, getCurrentTimeZone, todHour)
-import qualified Metadata.Calendar as Calendar (parseDate, startOfPeriod)
-
 import Boundary (formatDayT, tshow)
+import Count (lengthRange)
+import qualified Metadata.Calendar as Calendar (parseDate, startOfPeriod)
 import URLParts (dropFragment)
 import Utils (anyInfixT, anyPrefixT, setLike)
+
+import qualified Config.Metadata.Misc as Fields (yamlValidConfidences, yamlValidCssExtensions, yamlValidStatuses)
 
 author, authorL :: T.Text
 author = "Gwern"
@@ -295,7 +298,3 @@ arxivRewriteTestCases = [ (False, "50% of runs, 10\\% of cost, and $\\%$ signs",
                         , (True, "the significance metric of significance", "the statistical-significance metric of")
                         , (True, "without significant overhead or significant cost", "without much overhead or large cost")
                         ]
-
--- what keys are permitted in the key-value fields of GTX files?
-gtxKeyValueKeyNames :: [T.Text]
-gtxKeyValueKeyNames = setLike Misc.keys

@@ -9,7 +9,7 @@ which `Test` checks) before it can be linked.
 Each kind is 1 list, used by the code which cares about that kind (`Image`, `Annotation.Video`, `LinkMetadataTypes`…) instead
 of a private copy. All are spelled with their dot, in the case used on disk (lower-case, but for R's '.R'), and are
 polymorphic so that 1 list serves both links (`Text`) & file names (`FilePath`). No imports: any module may use this one. -}
-module Config.FileExtension where
+module Config.FileExtension (fileExtensions, htmlSubstituteExtensions, imageExtensions, imageURLExtensions, mediaExtensions, videoExtensions) where
 
 import Data.String (IsString)
 

@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module LinkBibliography (writeBibliographies, writeBibliographiesWith, isEssaySelfLink, essayReference, essaySourcePath) where
+module LinkBibliography (essayReference, essaySourcePath, isEssaySelfLink, writeBibliographies, writeBibliographiesWith) where
 
 -- Generate "link bibliographies" for Gwern.net pages: automatically-generated bibliographies of references (links).
 -- To avoid confusing readers, they are just called 'bibliographies' in the UI.
@@ -17,47 +17,52 @@ module LinkBibliography (writeBibliographies, writeBibliographiesWith, isEssaySe
 -- They are compiled like normal pages by Hakyll, and they are exposed to readers as an additional
 -- link in the page metadata block, paired with the backlinks.
 
-import Control.Monad (guard, when, unless, forM_)
-import Hakyll.Core.Provider.Metadata (parsePage)
-import EssaySource (Anchor(..), anchorIndex, parseBody)
-import qualified Crypto.Hash.SHA256 as SHA256 (hash, hashlazy)
-import qualified Data.Aeson as JSON (encode)
-import qualified Data.ByteString as BS (ByteString, hPut, readFile)
-import qualified Data.Text.Encoding as TE (encodeUtf8)
-import System.FilePath ((</>), takeFileName)
-import System.IO.Error (tryIOError)
-import Data.Either (partitionEithers)
-import Data.Maybe (isNothing)
-import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map as M (fromListWith, toList, lookup, Map)
+import Control.Monad (forM_, guard, unless, when)
+import qualified Data.ByteString as BS (hPut, readFile, ByteString)
 import Data.Char (toLower)
-import Network.URI (URI(..), URIAuth(..), escapeURIString, isUnescapedInURI, parseURIReference, relativeTo)
-
-import Data.Text.IO as TIO (readFile)
-import qualified Data.Text as T (toLower, take, stripPrefix, dropWhile, drop, isPrefixOf, isSuffixOf, null, pack, unpack, Text)
-import System.Directory (doesFileExist, removeFile)
-import Control.Concurrent.Async (mapConcurrently_)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Either (partitionEithers)
 import Data.List (transpose)
+import qualified Data.Map as M (fromListWith, lookup, toList, Map)
+import Data.Maybe (isNothing)
+import qualified Data.Text as T (drop, dropWhile, isPrefixOf, isSuffixOf, null, pack, stripPrefix, take, toLower, unpack, Text)
+import qualified Data.Text.Encoding as TE (encodeUtf8)
+import Data.Text.IO as TIO (readFile)
+import System.Directory (doesFileExist, removeFile)
+import System.FilePath (takeFileName, (</>))
+import System.IO.Error (tryIOError)
+
+import Control.Concurrent.Async (mapConcurrently_)
+
+import qualified Crypto.Hash.SHA256 as SHA256 (hash, hashlazy)
+
+import qualified Data.Aeson as JSON (encode)
+import Network.URI (escapeURIString, isUnescapedInURI, parseURIReference, relativeTo, URI(..), URIAuth(uriPort, uriRegName, uriUserInfo, URIAuth))
+
+import Hakyll.Core.Provider.Metadata (parsePage)
+import Text.Pandoc (def, nullAttr, nullMeta, pandocExtensions, runPure, writeHtml5String, writerExtensions, Block(BlockQuote, Div, Header, OrderedList, Para),
+                    Format(Format), Inline(Code, Link, RawInline, Space, Span, Str, Strong), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle),
+                    Pandoc(..), PandocError)
+import Text.Pandoc.Walk (query, walk)
+
+import Boundary (fileT, unEscapeT)
 import Count (chunksOfCount, positiveSetting)
-
-import Text.Pandoc (Inline(Code, Link, RawInline, Span, Str, Strong, Space), Format(Format), def, nullAttr, nullMeta, writerExtensions, runPure, pandocExtensions, ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle), Block(BlockQuote, Div, Header, OrderedList, Para), Pandoc(..), PandocError, writeHtml5String)
-import Text.Pandoc.Walk (walk, query)
-
+import EssaySource (anchorIndex, parseBody, Anchor(..))
+import Inflation (isInflationURL)
+import Interwiki (convertInterwikiLinks)
 import LinkArchive (ArchiveMetadata)
-import LinkBacklink (FragmentKind(Bibliography), fragmentFile, fragmentFor)
+import LinkBacklink (fragmentFile, fragmentFor, FragmentKind(Bibliography))
 import LinkID (metadataItem2ID)
 import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPagePath)
-import LinkMetadataTypes (Metadata, MetadataItem, Path, metadataRows)
-import Query (extractLinkIDsWith)
-import Typography (typographyTransformTemporary, titlecase')
-import URLParts (hasFragment, splitFragment, withFragment)
-import Utils (uriPathT, errorT, tshow, differenceOrd, pathDirectory, pathFileName, publishFile, writeUpdatedFile, printRed, toPandoc, escapeBareAmpersands)
-import Interwiki (convertInterwikiLinks)
-import qualified Config.Misc as C (mininumLinkBibliographyFragment)
-import Inflation (isInflationURL)
-import Boundary (fileT, unEscapeT)
-import RepoFile (RepoFile, appendToFile, existingFile, repoFilePath, sitePathToFile)
+import LinkMetadataTypes (metadataRows, Metadata, MetadataItem, Path)
 import Metadata.LinkKey (toKey)
+import Query (extractLinkIDsWith)
+import RepoFile (appendToFile, existingFile, repoFilePath, sitePathToFile, RepoFile)
+import Typography (titlecase', typographyTransformTemporary)
+import URLParts (hasFragment, splitFragment, withFragment)
+import Utils (differenceOrd, errorT, escapeBareAmpersands, pathDirectory, pathFileName, printRed, publishFile, toPandoc, tshow, uriPathT, writeUpdatedFile)
+
+import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 
 -- Only update or remove current filenames with one owner. Old truncated
 -- files can have several possible owners; never guess from their prefixes.

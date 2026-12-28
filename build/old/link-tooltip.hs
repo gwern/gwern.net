@@ -2,14 +2,15 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 import Data.List (sort)
-import System.Environment (getArgs)
-import Text.Pandoc (queryWith, Pandoc, Inline(Link))
-import qualified Data.Map.Strict as M (lookup, fromList, Map)
+import qualified Data.Map.Strict as M (fromList, lookup, Map)
 import qualified Data.Text as T (length, pack, Text)
 import qualified Data.Text.IO as TIO (readFile)
+import System.Environment (getArgs)
 
-import LinkMetadata (walkAndUpdateLinkMetadata)
+import Text.Pandoc (queryWith, Inline(Link), Pandoc)
+
 import Annotation (tooltipToMetadata)
+import LinkMetadata (walkAndUpdateLinkMetadata)
 import LinkMetadataTypes (MetadataItem, Path)
 import Query (parseMarkdownOrHTML)
 

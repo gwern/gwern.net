@@ -1,19 +1,22 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-module LinkIcon (isValidCssHexColor, addIcon, linkIcon, linkIconTest, linkIconPrioritize) where
+module LinkIcon (isValidCssHexColor, linkIcon, linkIconPrioritize, linkIconTest) where
 
-import Numeric.Natural (Natural)
 import Data.Char (isDigit, isHexDigit)
 import Data.List (sort)
-import qualified Data.Map.Strict as M (toList, fromListWith)
+import qualified Data.Map.Strict as M (fromListWith, toList)
 import Data.Maybe (fromJust, fromMaybe)
-import qualified Data.Text as T (uncons, all, isInfixOf, isPrefixOf, Text, splitOn, unpack, null, toLower, head, length)
-import Text.Pandoc (Inline(Link), nullAttr)
+import qualified Data.Text as T (all, head, isInfixOf, isPrefixOf, length, null, splitOn, toLower, uncons, unpack, Text)
+import Numeric.Natural (Natural)
+
+import Text.Pandoc (nullAttr, Inline(Link))
 
 import LinkBacklink (readBacklinksDB)
-import Utils (host, hasKeyAL, anyPrefixT, inlinesToText, removeKey, addClass, isURLAny)
-import qualified Config.LinkIcon as C (prioritizeLinkIconMin, prioritizeLinkIconBlackList, overrideLinkIcons, linkIconTestUnitsText, linkIconRules, linkIconTypes)
 import Metadata.LinkKey (pageText)
+import Utils (addClass, anyPrefixT, hasKeyAL, host, inlinesToText, isURLAny, removeKey)
+
+import qualified Config.LinkIcon as C (linkIconRules, linkIconTestUnitsText, linkIconTypes, overrideLinkIcons, prioritizeLinkIconBlackList,
+                                       prioritizeLinkIconMin)
 
 -- Statically, at site 'compile-time', define the link-icons for links. Doing this at runtime with CSS is
 -- entirely possible and originally done by links.css, but the logic becomes increasingly convoluted

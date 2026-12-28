@@ -12,20 +12,21 @@
 -- '/local/file.pdf' or '!W').
 -- This reads multiple files and processes them one by one, so is not parallelized, but you can parallelize it at the process level with eg. `parallel --max-args=500 --jobs 30` to use 30 cores, more or less.
 
-module Command.LinkExtractor where
+module Command.LinkExtractor (main) where
 
 import Control.Monad (unless)
 import Data.List (isSuffixOf)
 import Data.List.NonEmpty (NonEmpty(..))
 import qualified Data.Text as T (isPrefixOf, pack, unlines)
-import qualified Data.Text.IO as TIO (getContents, readFile, putStr, putStrLn)
+import qualified Data.Text.IO as TIO (getContents, putStr, putStrLn, readFile)
 import System.Directory (canonicalizePath, doesFileExist, makeAbsolute)
 import System.Environment (getArgs)
 import System.FilePath (isRelative, makeRelative, normalise, splitDirectories, takeBaseName)
 
-import qualified Config.Misc as C (root)
 import LinkMetadataTypes (markdownRoute)
 import Query (extractLinks)
+
+import qualified Config.Misc as C (root)
 
 data Labels = Plain | WithFilename
 data Input = Stdin | Files Labels (NonEmpty FilePath)

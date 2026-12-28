@@ -6,7 +6,7 @@
 -- so that `sync.sh` can filter them by line.
 module Command.SiteLint (main) where
 
-import qualified Data.Text as T (Text, intercalate, justifyLeft, unpack)
+import qualified Data.Text as T (intercalate, justifyLeft, unpack, Text)
 import qualified Data.Text.IO as TIO (hPutStrLn, putStrLn)
 import Numeric.Natural (Natural)
 import System.Exit (exitFailure)
@@ -18,13 +18,13 @@ import LinkBacklink (suggestAnchorsToSplitOut)
 import LinkIcon (linkIconPrioritize)
 import LinkLive (linkLivePrioritize, linkLiveTestHeaders, linkLiveTestHeadersBad)
 import LinkMetadata (readLinkMetadata)
+import LinkMetadataTypes (metadataRows)
 import LinkPrioritize (linkPrioritize)
 import Metadata.Author (authorBrowseTopN)
 import MissingFiles (missingFiles)
 import Paragraph (warnParagraphizeGTX)
 import Utils (tshow)
 import XOfTheDay (aotd, qotd, sitePrioritize, sotd)
-import LinkMetadataTypes (metadataRows)
 
 -- name, description, action (`Nothing` if it was given the wrong arguments)
 type Command = (T.Text, T.Text, [T.Text] -> Maybe (IO ()))

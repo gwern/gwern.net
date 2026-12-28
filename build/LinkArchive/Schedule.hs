@@ -1,12 +1,13 @@
 -- The wire format has no retry fields. Keep the original first-seen day
 -- intact for old readers. A cache entry applies only to that pending row.
-module LinkArchive.Schedule
-  ( Attempt(..), RetryReason(..), TerminalReason(..), ArchiveState, Job, Retry, Addition(..)
-  , classifyFailure, restore, persist, schedule, finish, additionItem ) where
+module LinkArchive.Schedule (additionItem, classifyFailure, finish, persist, restore, schedule, Addition(..), Attempt(Captured, Retryable), Retry,
+                             RetryReason(NoOutput)) where
 
-import Data.Time.Calendar (Day(..), addDays)
+import Data.Time.Calendar (addDays, Day(..))
+
 import LinkArchive.Ref (ArchiveRef)
 import LinkMetadataTypes (ArchiveMetadataItem)
+
 import Config.LinkArchive (archiveDelay)
 
 data Addition = Discovered Day | Imported ArchiveRef

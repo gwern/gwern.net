@@ -1,19 +1,20 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Command.GTXInspect where
+module Command.GTXInspect (main) where
 
 import Control.Monad (unless)
-import Data.Aeson (Value, encode, object, (.=))
-import qualified Data.ByteString.Lazy.Char8 as BL
-import qualified Data.Set as S
-import Data.Maybe (listToMaybe, fromMaybe)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
-import System.Console.GetOpt
+import qualified Data.ByteString.Lazy.Char8 as BL (putStrLn)
+import qualified Data.Map.Strict as M (findWithDefault, fromListWith, member)
+import Data.Maybe (fromMaybe, listToMaybe)
+import qualified Data.Set as S (fromList, member)
+import qualified Data.Text as T (length)
+import System.Console.GetOpt (getOpt, usageInfo, ArgDescr(NoArg, ReqArg), ArgOrder(Permute), OptDescr(..))
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 
+import Data.Aeson (encode, object, Value, (.=))
+
 import Boundary (fileT)
-import GTXRecords
+import GTXRecords (location, readDirectory, review, usageError, Record(item, key), Snapshot(records))
 
 data Option = Help | Full | Directory FilePath deriving Eq
 

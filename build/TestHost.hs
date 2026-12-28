@@ -10,13 +10,14 @@ import Control.DeepSeq (force)
 import Control.Exception (bracket, evaluate, finally)
 import Control.Monad (forM_, unless)
 import Data.IORef (newIORef, readIORef, writeIORef)
-import qualified Data.Text as T
-import qualified Data.Text.IO as TIO
+import qualified Data.Text as T (isInfixOf, null, Text)
+import qualified Data.Text.IO as TIO (readFile)
 import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import System.IO (hClose, hFlush, stderr)
+
 import System.IO.Temp (withSystemTempFile)
 
-import Utils (tshow, host, redMessages)
+import Utils (host, redMessages, tshow)
 
 testHost :: IO ()
 testHost = forM_ cases $ \(input, expected, warning) -> do

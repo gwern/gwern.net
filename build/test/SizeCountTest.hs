@@ -4,35 +4,40 @@
 -- Also which links are marked as recently changed.
 module SizeCountTest (main) where
 
+import Control.Exception (evaluate, try, ErrorCall)
 import Control.Monad (forM_, unless)
-import qualified Data.Map.Strict as M
 import Data.Bifunctor (bimap, first)
+import qualified Data.Map.Strict as M (empty, fromList, insert, keys, lookup, map, toList, (!))
 import Data.Maybe (isJust, isNothing)
-import qualified Data.Text as T
+import qualified Data.Text as T (concat, isInfixOf, isPrefixOf, null, pack, replicate, unpack, Text)
 import qualified Data.Text.IO as TIO (writeFile)
 import Numeric.Natural (Natural)
 import System.Directory (createDirectoryIfMissing, setCurrentDirectory)
 import System.Environment (setEnv)
-import System.FilePath ((</>), takeDirectory)
-import System.IO (IOMode(WriteMode), hSetFileSize, withBinaryFile)
+import System.FilePath (takeDirectory, (</>))
+import System.IO (hSetFileSize, withBinaryFile, IOMode(WriteMode))
+
 import System.IO.Temp (withSystemTempDirectory)
-import Text.Pandoc (Inline(Link, Space, Span, Str), nullAttr)
+
+import Text.Pandoc (nullAttr, Inline(Link, Space, Span, Str))
 import Text.Pandoc.Shared (stringify)
 
-import Config.LinkMetadata (maxPrefetchBytes)
-import LinkArchive (ArchiveSize(..), getTotalSizeArchive, calculateArchiveSizePercentiles, getTotalSizeArchiveURL)
 import Boundary (unEscapeT)
+import LinkArchive (calculateArchiveSizePercentiles, getTotalSizeArchive, getTotalSizeArchiveURL, ArchiveSize(Measured, MissingArchive, Unarchived))
 import LinkArchive.Ref (archiveFile, knownArchiveRef)
-import Metadata.LinkKey (keyText, toKey)
-import RepoFile (repoFilePath, sitePathToFile)
-import Config.FileExtension (fileExtensions)
-import Control.Exception (ErrorCall, evaluate, try)
-import LinkBacklink (FragmentKind(..), fragmentFile, fragmentHref, fragmentFiles, fragmentFor, getBackLinkCheck, countSimilarLinks, getBackLinkCount, getSimilarLinkCount)
-import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, filesizeSpan, generateFileTransclusionBlock, authorLooksDated, authorLooksMangled, authorLooksScraped, authorsSingleWord, localSizeFile, titleHasTeX)
-import Percentile (mkPercentile, percentileValue)
-import Utils (calculateSizeToPercentileMap, visibleText, calculatePercentilesFromWholeNumbers, isHostOrArchive, isLocal)
+import LinkBacklink (countSimilarLinks, fragmentFile, fragmentFiles, fragmentFor, fragmentHref, getBackLinkCheck, getBackLinkCount, getSimilarLinkCount,
+                     FragmentKind(Backlink, Similar))
+import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annotationWorthWriting, authorLooksDated, authorLooksMangled, authorLooksScraped,
+                     authorsSingleWord, filesizeSpan, generateFileTransclusionBlock, localSizeFile, titleHasTeX)
+import LinkMetadataTypes (isPagePath, metadataMap, visibleAbstract, ArchiveMetadata, Metadata, MetadataItem)
 import Metadata.Author (authorProfile)
-import LinkMetadataTypes (ArchiveMetadata, Metadata, MetadataItem, isPagePath, metadataMap, visibleAbstract)
+import Metadata.LinkKey (keyText, toKey)
+import Percentile (mkPercentile, percentileValue)
+import RepoFile (repoFilePath, sitePathToFile)
+import Utils (calculatePercentilesFromWholeNumbers, calculateSizeToPercentileMap, isHostOrArchive, isLocal, visibleText)
+
+import Config.FileExtension (fileExtensions)
+import Config.LinkMetadata (maxPrefetchBytes)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)
@@ -224,7 +229,7 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
       beyondInt = fromIntegral (maxBound :: Int) + 1 :: Natural
   forM_ [("",""),("<!-- a -->",""),("<p>a</p>\n<!-- b -->\n","<p>a</p>"),("<!-- a --><p>b</p><!-- c -->","<p>b</p>"),("a <!-- b","a"),("<!-->a-->","")] $ \(before,after) ->
     equal ("visible part of " <> show before) after (visibleAbstract before)
-  let commented a = annotationWorthWriting ("Title","Author","2020","",[],[],a) False 0 0
+  let commented abstract = annotationWorthWriting ("Title","Author","2020","",[],[],abstract) False 0 0
   equal "a comment is not an abstract" [False,True] (map commented ["<!-- TODO -->","<p>Text.</p><!-- TODO -->"])
   equal "visible length ignores markup, but not captions" "Text & caption." (visibleText "<p>Text &amp; <figure><img src=\"/a.png\" alt=\"A long description.\"><figcaption>caption.</figcaption></figure></p><!-- b -->")
   equal "missing backlink file" 0 =<< getBackLinkCount target

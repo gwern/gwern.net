@@ -1,14 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Config.GenerateSimilar
-  ( rankingLimits, minimumSuggestions, bestNEmbeddings, maxEmbedAtOnce, maximumLength
-  , maxTitlesForTagGuessing, minTagAuto, cacheDirectory, embeddingsPath, blackList, blackListURLs, maxDistance
-  ) where
+module Config.GenerateSimilar (bestNEmbeddings, blackList, blackListURLs, cacheDirectory, embeddingsPath, maxDistance, maxEmbedAtOnce, maximumLength,
+                               maxTitlesForTagGuessing, minimumSuggestions, minTagAuto, rankingLimits) where
 
-import qualified Data.Text as T (Text, isPrefixOf, isSuffixOf)
+import qualified Data.Text as T (isPrefixOf, isSuffixOf, Text)
 import Numeric.Natural (Natural)
 
-import Count (Count, positiveSetting)
-import GenerateSimilar.Limits (RankingLimits, distanceCutoff, minimumCount, mkRankingLimits, neighborCount)
+import Count (positiveSetting, Count)
+import GenerateSimilar.Limits (distanceCutoff, minimumCount, mkRankingLimits, neighborCount, RankingLimits)
 
 -- testing: Test.testConfigs forces all checked settings. Zero pauses embedding
 -- while still permitting the current corpus to be ranked.

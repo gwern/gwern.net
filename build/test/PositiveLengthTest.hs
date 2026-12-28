@@ -1,25 +1,27 @@
 {-# LANGUAGE OverloadedStrings #-}
 module PositiveLengthTest (main) where
 
-import Numeric.Natural (Natural)
-import Control.Exception (ErrorCall, evaluate, try)
+import Control.Exception (evaluate, try, ErrorCall)
 import Control.Monad (forM_, unless)
 import Data.Either (isLeft)
-import qualified Data.Map.Strict as M
+import qualified Data.Map.Strict as M (empty, singleton)
 import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Text as T (Text)
-import Text.Pandoc (Block(BlockQuote, Div, HorizontalRule), Pandoc(Pandoc), nullMeta)
+import Numeric.Natural (Natural)
+
+import Text.Pandoc (nullMeta, Block(BlockQuote, Div, HorizontalRule), Pandoc(Pandoc))
+
+import Count (chunksOfCount, countValue, lengthRange, mkCount, mkMachineCount, one, Count)
+import GTX (metadataChunkSize, parChunksDeep)
+import LinkArchive (archiveSelections)
+import LinkBacklink (keyBacklinks)
+import LinkMetadataTypes (metadataMap)
+import Metadata.Author (authorsToBrowse)
+import Metadata.LinkKey (toKey)
+import Typography (rulersCycle)
+import Utils (truncateString)
 
 import Config.Typography (cycleCount)
-import Count (Count, lengthRange, chunksOfCount, countValue, mkCount, mkMachineCount, one)
-import GTX (metadataChunkSize, parChunksDeep)
-import Typography (rulersCycle)
-import LinkArchive (archiveSelections)
-import Metadata.LinkKey (toKey)
-import LinkBacklink (keyBacklinks)
-import Metadata.Author (authorsToBrowse)
-import Utils (truncateString)
-import LinkMetadataTypes (metadataMap)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)

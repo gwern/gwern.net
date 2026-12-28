@@ -1,25 +1,27 @@
 {-# OPTIONS_GHC -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.LinkArchive where
+module Config.LinkArchive (archiveDelay, isCheapArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving,
+                           transformURLsForLiveLinking, transformURLsForMobile, whiteList, whiteListMatchesFixed) where
 
+import Control.Monad (guard)
 import Data.Bifunctor (first)
 import Data.Char (isAlphaNum)
-import Control.Monad (guard)
-import Data.Maybe (fromMaybe)
-import Data.List (find, delete)
-import Numeric.Natural (Natural)
-import Utils (sed, anyInfixT, anyInfixOfList, anyPrefixT, anySuffixT)
-import Boundary (escapeNonASCII, parseURIReferenceT, parseURIT, uriFragmentT, uriHostT, uriOriginT, uriPathT, uriQueryT)
-import Metadata.URLEscape (canonicalEscapes)
-import Network.HTTP.Types.URI (parseQueryText, queryTextToQuery, renderQuery)
-import qualified Data.Text as T (all, concat, elem, head, isInfixOf, isPrefixOf, isSuffixOf, length, null, stripPrefix, stripSuffix, Text, replace)
-import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
+import Data.List (delete, find)
 import qualified Data.Map.Strict as M (fromList)
+import Data.Maybe (fromMaybe)
+import qualified Data.Text as T (all, concat, elem, head, isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, stripPrefix, stripSuffix, Text)
+import qualified Data.Text.Encoding as TE (decodeUtf8, encodeUtf8)
+import Numeric.Natural (Natural)
 
+import Network.HTTP.Types.URI (parseQueryText, queryTextToQuery, renderQuery)
+
+import Boundary (escapeNonASCII, parseURIReferenceT, parseURIT, uriFragmentT, uriHostT, uriOriginT, uriPathT, uriQueryT)
 import LinkArchive.Ref (knownArchiveRef)
-import Metadata.LinkKey (toKey)
-import LinkMetadataTypes (ArchiveMetadata, htmlSubstitute)
 import LinkLive (linkLiveP, wikipediaLiveP)
+import LinkMetadataTypes (htmlSubstitute, ArchiveMetadata)
+import Metadata.LinkKey (toKey)
+import Metadata.URLEscape (canonicalEscapes)
+import Utils (anyInfixOfList, anyInfixT, anyPrefixT, anySuffixT, sed)
 
 archiveDelay :: Natural
 archiveDelay = 60

@@ -2,25 +2,26 @@
 -- The on-disk representation is still an ordered association list. Only
 -- checked fields can be serialized. Raw parsing is separate so the exact
 -- editor can replace or remove a bad entry without losing its neighbours.
-module Metadata.Misc
-  ( Misc, Entry, entry, pair, fromPairs, pairs, render, keys, parseRaw, parseNakedKV
-  , parseMisc, importanceValid, invertValue, doiValue ) where
+module Metadata.Misc (doiValue, entry, fromPairs, importanceValid, invertValue, keys, pair, pairs, parseMisc, parseRaw, render, Entry, Misc) where
 
-import URLParts (dropFragment)
 import Control.Monad (unless, when)
 import Data.Char (isAlphaNum, isControl, isDigit, isSpace)
 import Data.List (partition)
 import Data.Maybe (isJust, listToMaybe)
-import qualified Data.Text as T
+import qualified Data.Text as T (all, any, breakOn, drop, isInfixOf, isPrefixOf, isSuffixOf, length, null, pack, splitOn, strip, stripPrefix, toLower, unpack,
+                                 unwords, words, Text)
 import Text.Read (readEither)
 
-import qualified Config.Metadata.Misc as C
-import Config.FileExtension (imageURLExtensions)
-import Metadata.Calendar (PartialDate, parseDate, renderDate)
+import Boundary (isURIT, readMaybeT, tshow, unEscapeT)
+import Metadata.Calendar (parseDate, renderDate, PartialDate)
 import Metadata.HTMLStructure (balancedHTMLFragment, invalidURL, invalidURLAttributes)
 import Metadata.ID (isValidID)
-import qualified ShowParser as P
-import Boundary (isURIT, readMaybeT, tshow, unEscapeT)
+import qualified ShowParser as P (list, pair, parseAll, string)
+import URLParts (dropFragment)
+
+import Config.FileExtension (imageURLExtensions)
+import qualified Config.Metadata.Misc as C (badDOIPrefixes, badDOISubstrings, confidenceDisplay, parseLabel, statusDisplay, yamlValidCssExtensions, Confidence,
+                                            Status)
 
 type Pair = (T.Text,T.Text)
 newtype Misc = Misc [Entry] deriving (Eq, Show)

@@ -3,30 +3,40 @@
 -- (`generateSections'`, `generateReferenceToPreviousSection`, `listTagged`). Quiet on success.
 -- Run by `run-tests.sh` as `directory-section-tests`, or interpreted via test_directory_sections.py.
 module DirectorySectionTest (main) where
-import qualified GenerateDirectory as Directory
-import qualified GenerateSimilar as Similar
 import Control.Exception (bracket_)
-import System.Environment (getEnv, setEnv)
-import System.Posix.Files (setFileMode)
-import System.Directory (doesFileExist)
 import Control.Monad (forM_, unless)
-import System.Directory (createDirectoryIfMissing, withCurrentDirectory)
-import System.FilePath (takeDirectory, (</>))
-import System.IO.Temp (withSystemTempDirectory)
-import qualified Data.Map.Strict as M
-import qualified Data.Text as T
 import Data.List (sort)
-import Text.Pandoc
-import Text.Pandoc.Walk (query)
-import Text.HTML.TagSoup (Tag(..), parseTags)
-import GenerateDirectory.Section
-import LinkMetadata (DirectoryMatch(..), directoryMatch, lookupFallback)
-import LinkID (generateID)
-import LinkMetadataTypes (MetadataItem, Path, metadataMap)
-import Metadata.LinkKey (toKey, keyText)
-import LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings)
-import Utils (frequency, markdownExtensions, safeHtmlWriterOptions)
+import qualified Data.Map.Strict as M (empty, fromList, insert, keys, singleton, union)
+import Data.Maybe (isJust)
+import qualified Data.Text as T (count, isInfixOf, isPrefixOf, toLower, unpack, unwords, words, Text)
 import Numeric.Natural (Natural)
+import System.Directory (createDirectoryIfMissing, doesFileExist, withCurrentDirectory)
+import System.Environment (getEnv, setEnv)
+import System.FilePath (takeDirectory, (</>))
+import System.Posix.Files (setFileMode)
+
+import System.IO.Temp (withSystemTempDirectory)
+
+import Text.HTML.TagSoup (parseTags, Tag(TagClose, TagOpen))
+
+import Text.Pandoc (compileTemplate, def, lookupMeta, nullMeta, pandocExtensions, readMarkdown, runPure, writeHtml5String, writeMarkdown,
+                    Block(CodeBlock, Header, Para), Format(Format), Inline(Code, Image, Link, RawInline, Str), Pandoc(Pandoc), ReaderOptions(readerExtensions),
+                    WriterOptions(writerExtensions, writerSectionDivs, writerTableOfContents, writerTemplate))
+import Text.Pandoc.Walk (query)
+
+import qualified GenerateDirectory as Directory (directoryArgument, directoryMarkdown, directoryPlan, enoughForAutoTags, filterDbNewest,
+                                                 generateReferenceToPreviousSection, generateSections, generateSections', generateYAMLHeader, listTagged,
+                                                 DirectoryCounts(DirectoryCounts),
+                                                 DirectoryHeader(directoryCounts, directoryName, directoryTag, directoryThumbnail, nextPage, DirectoryHeader),
+                                                 DirectoryJob(DirectoryJob), DirectoryThumbnail(DirectoryThumbnail), NewestLimits(NewestLimits))
+import GenerateDirectory.Section (allocateSectionIDs, sectionIDFor, uniqueDirectoryEntries)
+import qualified GenerateSimilar as Similar (clusterName, nameClustersWith, processTitles, readListName)
+import LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings)
+import LinkID (generateID)
+import LinkMetadata (directoryMatch, lookupFallback, DirectoryMatch(AmbiguousFragments, ExactItem, MissingItem, UniqueFragment))
+import LinkMetadataTypes (metadataMap, MetadataItem, Path)
+import Metadata.LinkKey (keyText, toKey)
+import Utils (frequency, markdownExtensions, safeHtmlWriterOptions)
 
 assert :: String -> Bool -> IO ()
 assert label condition = unless condition $ error ("DirectorySectionFixture: " ++ label)
@@ -159,7 +169,7 @@ main = withSystemTempDirectory "directory-sections" $ \directory -> do
     assert "nonzero counts only" (T.count "class='icon-not'" raw == length (filter (/=0) [a,b,c]))
     assert "no dangling delimiter" (not $ any (`T.isInfixOf` raw) ["first:  &", "first: &", "first: ,", "first:  ("])
     assert "valid generated YAML" $ case runPure $ readMarkdown def{readerExtensions=pandocExtensions} raw of
-      Right (Pandoc meta []) -> lookupMeta "title" meta /= Nothing
+      Right (Pandoc meta []) -> isJust (lookupMeta "title" meta)
       _ -> False
   forM_ [("fiction/","fiction"), ("newsletter/","newsletter"), ("haskell/","haskell"),
          ("doc/",""), ("doc/ai/nn/","ai/nn")] $ \(dir,tag) -> do

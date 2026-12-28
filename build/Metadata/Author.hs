@@ -37,35 +37,41 @@ Subsequent author links can be prioritized by the usual approach of setting up a
 This could further come with some browser automation like searching Wikipedia + Google + Google Scholar profile.
 -}
 
-module Metadata.Author where
+module Metadata.Author (abbreviationCandidates, authorAbbreviations, authorBrowseTopN, authorCanonicalize, authorCollapse, authorCollapseTest, authorDB,
+                        authorNeedsLink, authorProfile, authorsCanonicalize, authorsLinkify, authorsLinkifyAndExtractURLs, authorsToBrowse,
+                        authorsTruncateString, authorsUnknown, authorsUnknownPrint, cleanAuthors, cleanAuthorsTest, cleanAuthorsUnitTest,
+                        cleanAuthorsWith, extractTwitterUsername, isAuthor, manualAuthorDB, needsBylines, uniqueAbbreviations, AuthorDB) where
 
-import Control.Concurrent (forkIO)
-import Control.Monad (filterM, void, unless, when)
 import Control.Applicative ((<|>))
+import Control.Concurrent (forkIO)
+import Control.Monad (filterM, unless, void, when)
 import Data.Char (isAlphaNum, isAscii, isLetter, toUpper)
-import Data.List (intersperse, sort, sortOn)
 import Data.Containers.ListUtils (nubOrd)
-import qualified Data.Map.Strict as M (lookup, fromListWith, fromList, toList, keys, member, notMember, mapMaybe, unionWith, unionWithKey, Map)
-import qualified Data.Set as S (Set, difference, fromList, member, singleton, toList, union)
+import Data.List (intersperse, sort, sortOn)
+import qualified Data.Map.Strict as M (fromList, fromListWith, keys, lookup, mapMaybe, member, notMember, toList, unionWith, unionWithKey, Map)
+import Data.Maybe (fromMaybe, isJust, isNothing)
+import qualified Data.Set as S (difference, fromList, member, singleton, toList, union, Set)
+import qualified Data.Text as T (all, any, append, breakOnEnd, elem, filter, head, init, intercalate, isPrefixOf, isSuffixOf, last, length, null, replace,
+                                 singleton, splitAt, splitOn, takeWhile, toLower, unlines, words, Text)
 import qualified Data.Text.IO as TIO (putStrLn)
-import qualified Data.Text as T (all, any, breakOnEnd, elem, filter, isPrefixOf, isSuffixOf, toLower, head, replace, init, intercalate, last, length, null, singleton, splitAt, splitOn, takeWhile, unlines, words, Text, append)
-import Data.Maybe (isJust, isNothing, fromMaybe)
 import Numeric.Natural (Natural)
 import System.Exit (ExitCode(ExitFailure))
-import Text.Pandoc (Inline(Link, Span, Space, Str, RawInline), Format(..), Pandoc(Pandoc), Block(Para), nullMeta)
 
-import Count (Count, mkMachineCount, queryLimit)
-import Interwiki (toWikipediaEnURLSearch, toWikipediaEnURL, isWPArticle)
-import LinkMetadataTypes (Metadata, metadataRows)
-import Utils (host, urlEncodeT, runShellEnv, errorT, frequency, trim, replaceMany, sedMany, sed, printRed, printGreen, fixedPoint)
-import qualified LinkBacklink as BL
-import Query (extractURLs)
+import Text.Pandoc (nullMeta, Block(Para), Format(Format), Inline(Link, RawInline, Space, Span, Str), Pandoc(Pandoc))
+
+import Count (mkMachineCount, queryLimit, Count)
 import Cycle (testInfixRewriteLoops)
+import Interwiki (isWPArticle, toWikipediaEnURL, toWikipediaEnURLSearch)
+import qualified LinkBacklink as BL (callersOf, readBacklinksDB, Backlinks)
+import LinkMetadataTypes (metadataRows, Metadata)
 import Metadata.Format (filterMeta)
-
-import qualified Config.Metadata.Author as CA
-import qualified Config.Metadata.AuthorLink as CL (authorLinkDB, authorWpMismatches, lessWrongSlugs)
 import Metadata.LinkKey (toKey)
+import Query (extractURLs)
+import Utils (errorT, fixedPoint, host, printGreen, printRed, replaceMany, runShellEnv, sed, sedMany, trim, urlEncodeT)
+
+import qualified Config.Metadata.Author as CA (authorCollapseTestCases, authorLinkBlacklist, canonicals, canonicalsWithInitials, cleanAuthorsFixedRewrites,
+                                               cleanAuthorsRegexps, cleanAuthorsTestCases)
+import qualified Config.Metadata.AuthorLink as CL (authorLinkDB, authorWpMismatches, lessWrongSlugs)
 
 -- Convenience function for defining author aliases to map various ways of spelling or abbreviating an author's name, as papers & databases can be very inconsistent about how they handle first names & middle names. This avoids the manual toil of trying to catch every variant by hand.
 --
@@ -378,9 +384,6 @@ linkify url sole aut -- skip anything which might be HTML:
   where link classes u = Link ("",classes,[]) [Str aut'] (u, "")
         aut' :: T.Text
         aut' = T.takeWhile (/= '#') aut -- author disambiguation is done by appending an anchor-style disambig like '#foo'; once we have done the lookup, we no longer need it and delete it for display
-
-authorPrioritize :: [T.Text] -> [(Natural,T.Text)]
-authorPrioritize = reverse . frequency . filter authorNeedsLink
 
 authorNeedsLink :: T.Text -> Bool
 authorNeedsLink a = not (T.null a) && not (authorLinkExcluded a) && isNothing (M.lookup a CL.authorLinkDB)

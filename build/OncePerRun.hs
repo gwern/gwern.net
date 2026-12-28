@@ -1,10 +1,10 @@
 -- Share one successful action per key. Link annotation uses this to avoid
 -- scraping and appending the same missing link once for every referring page.
-module OncePerRun (OncePerRun, newOncePerRun, oncePerRun) where
+module OncePerRun (newOncePerRun, oncePerRun, OncePerRun) where
 
-import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newEmptyMVar, newMVar, putMVar, readMVar)
+import Control.Concurrent.MVar (modifyMVar, modifyMVar_, newEmptyMVar, newMVar, putMVar, readMVar, MVar)
 import Control.Exception (mask, onException)
-import qualified Data.Map.Strict as Map (Map, empty, insert, lookup, update)
+import qualified Data.Map.Strict as Map (empty, insert, lookup, update, Map)
 
 newtype OncePerRun k v = OncePerRun (MVar (Map.Map k (MVar (Maybe v))))
 

@@ -2,20 +2,26 @@
 module HTMLStructureTest (main) where
 
 import Control.Monad (forM_, unless)
-import Blog (annotation2Markdown)
-import Data.Aeson (Value(..))
-import qualified Data.Map.Strict as M
+import qualified Data.Map.Strict as M (lookup)
+import Data.Maybe (isJust)
+import qualified Data.Text as T (breakOn, concat, count, isInfixOf, isPrefixOf, unlines, unpack, Text)
 import Data.Text.Encoding (encodeUtf8)
+
+import Data.Aeson (Value(Bool, String))
 import Data.Yaml (decodeEither')
+import Text.HTML.TagSoup (parseTags, Tag(TagClose, TagOpen))
+
 import Hakyll (defaultHakyllReaderOptions)
-import qualified Data.Text as T
-import Text.HTML.TagSoup (Tag(..), parseTags)
-import Text.Pandoc
+import Text.Pandoc (def, enableExtension, lookupMeta, nullMeta, pandocExtensions, readMarkdown, runPure, writeHtml5String,
+                    Block(BulletList, CodeBlock, DefinitionList, Para, Plain, RawBlock), Extension(Ext_smart), Format(Format), Inline(Code, RawInline, Str),
+                    Pandoc(..), ReaderOptions(readerExtensions))
 import Text.Pandoc.Walk (query)
+
+import Blog (annotation2Markdown)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Page (woptions)
-import Utils (markdownExtensions, balancedHTMLFragment, isHTMLVoidTag, parseRawAllClean,
-              parseRawAllCleanAndInline, safeHtmlWriterOptions, toMarkdownFromHTML, wrapInParagraphs)
+import Utils (balancedHTMLFragment, isHTMLVoidTag, markdownExtensions, parseRawAllClean, parseRawAllCleanAndInline, safeHtmlWriterOptions, toMarkdownFromHTML,
+              wrapInParagraphs)
 
 assert :: String -> Bool -> IO ()
 assert label ok = unless ok $ error label
@@ -51,7 +57,7 @@ checkFrontMatter = do
         \(key,v) -> assert "YAML changed blog metadata" (M.lookup (key :: T.Text) fields == Just (String v))
       assert "backlink remains boolean" (M.lookup "backlink" fields == Just (Bool True))
   case runPure (readMarkdown def{readerExtensions=pandocExtensions} output) of
-    Right (Pandoc meta _) -> assert "Pandoc lost blog front matter" (lookupMeta "description" meta /= Nothing)
+    Right (Pandoc meta _) -> assert "Pandoc lost blog front matter" (isJust (lookupMeta "description" meta))
     Left e -> fail (show e)
 
 main :: IO ()

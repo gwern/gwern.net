@@ -2,10 +2,14 @@
 module TestIdentUniquefy (testIdentUniquefy) where
 
 import Control.Monad (replicateM, unless)
-import qualified Data.Set as Set
-import qualified Data.Text as T
-import Text.Pandoc
+import qualified Data.Set as Set (fromList, size)
+import qualified Data.Text as T (null, Text)
+
+import Text.Pandoc (nullMeta, Alignment(AlignDefault), Block(CodeBlock, Div, Figure, Header, Para, RawBlock, Table), Caption(Caption), Cell(Cell),
+                    ColWidth(ColWidthDefault), Format(Format), Inline(Code, Image, Link, Note, RawInline, Span, Str), Pandoc(Pandoc), Row(Row),
+                    TableBody(TableBody), TableFoot(TableFoot), TableHead(TableHead))
 import Text.Pandoc.Walk (query, walk)
+
 import Typography (identUniquefy)
 
 -- Run through Test.testAll, or directly with:

@@ -4,7 +4,7 @@
 -- Split from `Config.Metadata.Author` (whose alias & cleanup tables `gwsed` must not touch) so that `gwsed` & `gwmv` keep these
 -- references current: a renamed local file or a replaced dead homepage is rewritten here like any other link.
 -- The 2 large tables are data files: `AuthorLink.tsv` (author, URL) & `AuthorLinkWikipedia.tsv` (authors with a Wikipedia article).
-module Config.Metadata.AuthorLink where
+module Config.Metadata.AuthorLink (authorLink, authorLinkDB, authorWpLinkDB, authorWpMismatches, lessWrongSlugs) where
 
 import Data.Map.Strict as M (fromList, Map)
 import qualified Data.Text as T (Text)

@@ -4,10 +4,10 @@
 -- `--list` prints them all, which is how `build-tools.sh` knows what to install.
 module Dispatch (dispatch) where
 
-import qualified Data.Text as T (Text, pack, unlines, unpack)
+import qualified Data.Text as T (pack, unlines, unpack, Text)
 import qualified Data.Text.IO as TIO (hPutStr, putStr)
 import System.Environment (getProgName, withArgs, withProgName)
-import System.Exit (ExitCode(ExitFailure), exitWith)
+import System.Exit (exitWith, ExitCode(ExitFailure))
 import System.IO (stderr)
 
 import Boundary (getArgsT)

@@ -1,13 +1,14 @@
-module Command.CheckMetadata where
+module Command.CheckMetadata (main) where
 
 import Control.Monad (void)
-
+import qualified Data.Text as T (unpack)
 import System.Environment (getArgs)
 import System.Exit (exitWith)
 import System.Process (rawSystem)
-import qualified Data.Text as T
-import Config.LinkID (affiliationAnchors)
+
 import LinkMetadata (checkReferenceIDs, readLinkMetadataAndCheck)
+
+import Config.LinkID (affiliationAnchors)
 
 main :: IO ()
 main = do

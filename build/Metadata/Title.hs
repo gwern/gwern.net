@@ -1,23 +1,29 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Metadata.Title where
+module Metadata.Title (checkTitleForCache, checkTitleForCacheWith, cleanerInput, cleanerOutputToTitle, fixMojibake, htmlDownloadAndParseTitleClean,
+                       invalidTitleControls, normalizeTitle, normalizeTitleTest, prepareTitle, titleUnfetchable, tooltipToMetadata,
+                       transientDownloadFailure, wikipediaURLToTitle) where
 
 import Control.Monad (msum)
+import qualified Data.ByteString as B (pack)
 import Data.Char (isAlphaNum, isControl, isLower, isUpper, ord, toUpper)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (fromRight)
-import Data.Maybe (fromMaybe)
 import Data.List (foldl')
-import qualified Data.ByteString as B (pack)
+import Data.Maybe (fromMaybe)
+import qualified Data.Text as T (all, any, breakOn, drop, dropEnd, elem, intercalate, isSuffixOf, length, lines, null, pack, replace, stripPrefix, take,
+                                 takeWhileEnd, toLower, uncons, unlines, unpack, Text)
 import Data.Text.Encoding (decodeUtf8')
-import qualified Data.Text as T (elem, all, any, breakOn, drop, dropEnd, isSuffixOf, stripPrefix, take, takeWhileEnd, toLower, intercalate, length, lines, null, pack, uncons, unlines, unpack, Text, replace)
 import Numeric (showHex)
 import System.Exit (ExitCode(ExitFailure))
 
 import Boundary (unEscapeT)
-import Metadata.Format (filterMeta, pageNumberParse, trimTitle, cleanTitleHTML)
-import Utils (runShell, tshow, outputText, delete, sed, anyInfixT, trim, trimNbsp, fixedPoint, printRed, isURL, replaceMany, deleteMixedMany, rulesLongestFirst, host, extension)
+import Metadata.Format (cleanTitleHTML, filterMeta, pageNumberParse, trimTitle)
+import Utils (anyInfixT, delete, deleteMixedMany, extension, fixedPoint, host, isURL, outputText, printRed, replaceMany, rulesLongestFirst, runShell, sed,
+              trim, trimNbsp, tshow)
+
+import qualified Config.Metadata.Title as C (badStringPatterns, badStrings, stringDelete, stringReplace, titleRewrites, titleRewriteTestCases,
+                                             titleSkipExtensions, titleSkipHosts)
 import qualified Config.Misc as CM (cd)
-import qualified Config.Metadata.Title as C (titleSkipHosts, titleSkipExtensions, badStrings, badStringPatterns, stringReplace, stringDelete, titleRewrites, titleRewriteTestCases)
 
 -- Attempt to parse tooltips back into citation metadata:
 tooltipToMetadata :: T.Text -> T.Text -> (T.Text,T.Text,T.Text)

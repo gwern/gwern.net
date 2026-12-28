@@ -1,20 +1,21 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Command.GTXDiff where
+module Command.GTXDiff (main) where
 
 import Control.Monad (unless, when)
-import Data.Aeson (Value, encode, object, (.=))
-import qualified Data.ByteString.Lazy.Char8 as BL
-import qualified Data.Map.Strict as M
-import qualified Data.Set as S
-import qualified Data.Text as T
-import System.Console.GetOpt
+import qualified Data.ByteString.Lazy.Char8 as BL (putStrLn)
+import qualified Data.Map.Strict as M (fromList, lookup, member, notMember, null)
+import qualified Data.Set as S (fromList, notMember, null)
+import qualified Data.Text as T (splitOn, Text)
+import System.Console.GetOpt (getOpt, usageInfo, ArgDescr(NoArg, ReqArg), ArgOrder(Permute), OptDescr(..))
 import System.Directory (doesDirectoryExist)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import System.FilePath (takeDirectory, takeFileName)
 
+import Data.Aeson (encode, object, Value, (.=))
+
 import Boundary (fileT)
-import GTXRecords
+import GTXRecords (location, readDirectory, readFiles, review, usageError, Record(key, raw), Snapshot(ending, filename, finalLF, records))
 
 data Option = Help | URL T.Text | Field T.Text deriving Eq
 

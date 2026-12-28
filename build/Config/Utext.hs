@@ -5,10 +5,10 @@
 -- When: Time-stamp: "2026-05-11 14:58:01 gwern"
 -- License: CC-0
 
-module Config.Utext where
+module Config.Utext (defaultStyle, traceLimit, utextTestSuite, Style(..)) where
 
-import Numeric.Natural (Natural)
 import qualified Data.Text as T (Text)
+import Numeric.Natural (Natural)
 
 -- | Truncation limit for trace/error messages showing input excerpts.
 traceLimit :: Natural
