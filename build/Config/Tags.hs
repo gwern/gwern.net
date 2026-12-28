@@ -222,6 +222,8 @@ tagsShort2LongRewrites =
    -- shorthands & misspellings too far from the tag to be guessed as typos (see `Tags.typoMaxDistance`):
    , ("japanese", "japan"), ("quaker", "sociology/small-groups/quakers"), ("seriate", "cs/algorithm/sorting/seriation")
    , ("jlborges", "borges"), ("ai/clip", "ai/nn/transformer/clip"), ("extravert", "psychology/personality/extraversion")
+   -- Theory of mind: attributing mental states to others (humans, animals, or AIs), including over-attribution (Heider-Simmel, anthropomorphism), modeling or inferring other agents’ goals & learning (eg. LOLA, CIRL), & social-deception/strategy benchmarks of LLMs. Merely having many agents is `reinforcement-learning/multi-agent`. Consciousness, introspection, & personal identity are `philosophy/mind`.
+   , ("tom", "psychology/theory-of-mind"), ("t-o-m", "psychology/theory-of-mind"), ("theory-mind", "psychology/theory-of-mind"), ("theoryofmind", "psychology/theory-of-mind"), ("mentalizing", "psychology/theory-of-mind"), ("false-belief", "psychology/theory-of-mind")
    , ("queuetheory", "statistics/probability/queueing"), ("queue-theory", "statistics/probability/queueing"), ("chemical", "science/chemistry")
    , ("rl/chess", "reinforcement-learning/chess"), ("rl/scale", "reinforcement-learning/scaling")
    , ("mlpfim", "anime/my-little-pony"), ("mlp-fim", "anime/my-little-pony"), ("o-4", "ai/nn/transformer/gpt/dall-e/4o")
@@ -288,6 +290,7 @@ tagsLong2Short = reverse [ -- priority: first one wins. so sub-directories shoul
   , ("psychology/neuroscience/pain/anesthesia", "anesthesia")
   , ("psychology/neuroscience/pain",            "pain")
   , ("psychology/inner-voice", "inner voice (psych)")
+  , ("psychology/theory-of-mind", "theory of mind (psych)")
   , ("psychology/writing", "writing psychology")
   , ("psychology/willpower", "willpower")
   , ("psychology/vision/dream", "dreams")
@@ -1023,6 +1026,10 @@ shortTagTestSuite = setLike
  , ("tabular" , "ai/tabular")
  , ("tbi" , "psychiatry/traumatic-brain-injury")
  , ("tcs" , "psychology/neuroscience/tcs")
+ , ("tom" , "psychology/theory-of-mind")
+ , ("t-o-m" , "psychology/theory-of-mind")
+ , ("theory-mind" , "psychology/theory-of-mind")
+ , ("theory-of-mind" , "psychology/theory-of-mind")
  , ("teika" , "japan/poetry/teika")
  , ("terrorism" , "crime/terrorism")
  , ("text" , "fiction/text-game")
