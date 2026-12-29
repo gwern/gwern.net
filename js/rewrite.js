@@ -604,7 +604,8 @@ function getBacklinksBlockForSectionOrFootnote(targetBlock, containingDocument) 
 								  : targetBlock;
 		let targetNextSiblingElement = null;
 		if (targetBlock.tagName == "SECTION")
-			targetNextSiblingElement = targetBlock.querySelector("section");
+			//	The first subsection may be inside a wrapper (eg. of a transclude being injected), so find the child which contains it.
+			targetNextSiblingElement = Array.from(targetParentElement.children).find(child => child.matches("section") || child.querySelector("section")) ?? null;
 		targetParentElement.insertBefore(backlinksBlockIncludeWrapper, targetNextSiblingElement);
 	}
 
