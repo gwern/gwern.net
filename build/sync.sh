@@ -507,7 +507,7 @@ else
          urlencodeLines '/' | \
          sed -e 's/_site\/\(.*\)/\<url\>\<loc\>https:\/\/gwern\.net\/\1<\/loc><changefreq>never<\/changefreq><\/url>/';
      ## Everything else changes once in a while:
-     find -L _site/ -not -name "*.md" -type f | gfv -e 'static/' -e 'doc/' -e 'fulltext' -e 'lorem' -e 'metadata/' -e '.md.html' -e 'private/' | \
+     find -L _site/ -not -name "*.md" -type f | gfv -e 'static/' -e 'doc/' -e 'lorem' -e 'metadata/' -e '.md.html' -e 'private/' | \
          gev -e '/.*/index' -e '.md$' | \
          urlencodeLines '/' | \
          sed -e 's/_site\/\(.*\)/\<url\>\<loc\>https:\/\/gwern\.net\/\1<\/loc><changefreq>monthly<\/changefreq><\/url>/';
@@ -1672,7 +1672,7 @@ cleanClasses () {
    # test a random page modified in the past month for W3 validation & dead-link/anchor errors (HTML tidy misses some, it seems, and the W3 validator is difficult to install locally):
    CHECKED_URLS_FILE="./metadata/urls-linkchecker-checked.txt"
    # Filter URLs: Exclude URLs present in the checked list:
-   FILTERED_PAGES=$(echo "$PAGES" | gfv -e '/fulltext' -e '/lorem' -e '/secret/' -e '/confidential/' -e '/private/' | sed -e 's/\.md$//' -e 's/^\.\/\(.*\)$/https:\/\/gwern\.net\/\1/' \
+   FILTERED_PAGES=$(echo "$PAGES" | gfv -e '/lorem' -e '/secret/' -e '/confidential/' -e '/private/' | sed -e 's/\.md$//' -e 's/^\.\/\(.*\)$/https:\/\/gwern\.net\/\1/' \
                         | while IFS= read -r URL; do
                         if ! grep --fixed-strings --line-regexp --quiet "$URL" "$CHECKED_URLS_FILE"; then
                             echo "$URL"

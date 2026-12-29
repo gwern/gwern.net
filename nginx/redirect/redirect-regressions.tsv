@@ -375,3 +375,9 @@ request_uri	status	location	reason
 /doc/psychology/novelty/2023-stuppy-appendix.pdf	204		canonical appendix
 /fmp-parody	204		page removed on purpose
 /doc/www/pijul.org/getting_started.html	301	https://pijul.org/manual/getting_started.html	relative link inside a snapshot
+/fulltext	301	https://www.reddit.com/r/Scholar/	retired bounty page
+/fulltext.md	301	https://www.reddit.com/r/Scholar/	retired bounty page
+/fulltext?utm_source=chatgpt.com	301	https://www.reddit.com/r/Scholar/	retired bounty page
+/Fulltext	301	https://www.reddit.com/r/Scholar/	retired bounty page
+/bounties	301	https://www.reddit.com/r/Scholar/	retired bounty page
+/doc/personal/2018-12-31-gwern-fulltextbounties.md.txt	204		archived bounty page
