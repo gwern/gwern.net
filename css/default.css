@@ -4038,21 +4038,6 @@ ol.link-bibliography-list-compact blockquote.data-field.annotation-abstract.in-l
     text-indent: -1.5em;
 }
 
-/*=--------------=*/
-/*= /review/mead =*/
-/*=--------------=*/
-
-/*  This is for the pictures of mead bottles next to the reviews.
-    */
-body.page-review-mead p > img {
-    float: right;
-    max-height: 8em;
-    width: auto;
-    position: relative;
-    z-index: 1;
-    margin: 1em 1em 1em 2em;
-}
-
 /*=-------=*/
 /*= /hafu =*/
 /*=-------=*/

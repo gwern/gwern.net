@@ -381,7 +381,6 @@ tagsLong2Short = reverse [ -- priority: first one wins. so sub-directories shoul
   , ("genetics/heritable/adoption", "adoption studies")
   , ("genetics/genome-synthesis/virus-proof", "virus-proof cells")
   , ("genetics/genome-synthesis", "genome synthesis")
-  , ("food/mead", "mead")
   , ("fiction/science-fiction/star-wars", "<em>Star Wars</em>")
   , ("fiction/science-fiction/r-a-lafferty", "R. A. Lafferty")
   , ("fiction/science-fiction/batman", "<em>Batman</em> (story)")

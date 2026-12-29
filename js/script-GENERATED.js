@@ -8822,6 +8822,13 @@ Content = {
         breakage when the contents of the transclusion are depended upon by the
         rest of the page, and collapses are added/removed by editors).
 
+        Note also that a lazy include-link’s content can not be found by the
+        browser’s find-in-page (C-f) until it has loaded. This is a deliberate
+        performance tradeoff: we do not expand all transclusions on C-f,
+        because that would thrash badly on pages with many annotations.
+        (Printing does expand everything; see the ‘beforeprint’ listener in
+        rewrite.js.)
+
 	include-lazy
 		By default, include-links are loaded when they are within some scroll
 		distance away from the view rect of their scroll container (i.e., the
@@ -10371,7 +10378,9 @@ Transclude = {
 
     transcludeAnnotationsByDefault: true,
 
-    defaultLoadViewportMargin: "110%",
+    //  Automatic annual bump of 5% (2026: 110%, 2027: 115%...), as devices &
+    //  networks get faster, to reduce how often readers see unloaded transcludes.
+    defaultLoadViewportMargin: `${110 + (5 * Math.max(0, (new Date()).getFullYear() - 2026))}%`,
 
     /******************************/
     /*  Detection of include-links.
@@ -15595,7 +15604,8 @@ function getBacklinksBlockForSectionOrFootnote(targetBlock, containingDocument) 
 								  : targetBlock;
 		let targetNextSiblingElement = null;
 		if (targetBlock.tagName == "SECTION")
-			targetNextSiblingElement = targetBlock.querySelector("section");
+			//	The first subsection may be inside a wrapper (eg. of a transclude being injected), so find the child which contains it.
+			targetNextSiblingElement = Array.from(targetParentElement.children).find(child => child.matches("section") || child.querySelector("section")) ?? null;
 		targetParentElement.insertBefore(backlinksBlockIncludeWrapper, targetNextSiblingElement);
 	}
 
