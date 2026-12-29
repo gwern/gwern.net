@@ -170,8 +170,8 @@ cleanAuthorsFixedRewrites = [(". . ", ". "), ("?",""), (",,", ","), (", ,", ", "
 -- Config tests: unique list
 authorLinkBlacklist :: [T.Text]
 authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z"] ++
-                    ["1890\8211\&1974", "1902","1906","1916","1922","1928",":", "English Wikipedia", "Word", "Rau", "Qi"
-                    , "Pontifex", "Postma", "Poinar", "Pier", "Pika", "van Buuren","van Os","van den Hurk", "van der Ploeg"
+                    ["1890\8211\&1974", "1902","1906","1916","1922","1928",":", "Word", "Rau", "Qi"
+                    , "Pontifex", "Postma", "Poinar", "Pier", "van Buuren","van Os","van den Hurk", "van der Ploeg"
                     , "Anonymous", "Et al", "et al", "Et alii"
                     , "United States District Court" -- which district is the author: WP's match is the generic article on the court system
                     , "United States Attorney" -- which district's office is the author (split off '…, Southern District of New York'): WP's match is the generic article on the office
@@ -200,7 +200,6 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "James Elwell" -- US-government labor economist; WP is a disambiguation page, & no ORCID/homepage
                     , "Martin Schneider" -- Bern epidemiologist (Egger et al meta-analysis bias papers), not WP's Stanford economist
                     , "Michael Scholz" -- Munich complementary-medicine researcher (Linde et al 2002), not WP's historian 'Michael F. Scholz'
-                    , "NVIDIA ADLR"
                     , "Hayden Bogar", "Gloria Wang", "Aditya Gupta", "Akshat Agarwal", "Andrew Dai", "Andrew Wong"
                     , "Ashish Kumar", "Bing Xu", "Chunyu Liu", "Fan Yang", "Gang Wang", "Han Wang"
                     , "Han Zhang", "Hang Zhou", "Hao Cheng", "Hao Zhang", "Hui Li", "Jian Zhang"
@@ -214,37 +213,37 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "Jörg Frohberg", "Xinyi Wu"
                     , "Ameet Rahane", "Andrew La", "Andrey Gromov", "Angela Jiang", "Anh Vuong", "B. Ryan Roberts"
                     , "Cameron Dour", "Christina Willenborg", "Christine Fraser", "Christine Søholm Hansen", "Cindy Ramirez", "Courtney Ashcraft"
-                    , "Elaine K. Green", "Emma Lam", "Eunice Engefu Manyasi", "Fanyue Xia", "Hana Galijasevic", "Hannah Young"
-                    , "Helena Medeiros", "Ian Ng", "Jarema Radom", "Jelle Bosscher", "Jeroen Taal", "K. Semir Tatlidil"
-                    , "Ksenia Shkaruta", "Lucas Lam", "Lucy Noble", "Maheen Farooqi", "Maija Hassinen", "Mats Nagel"
+                    , "Elaine K. Green", "Emma Lam", "Eunice Engefu Manyasi", "Fanyue Xia", "Hana Galijasevic"
+                    , "Helena Medeiros", "Ian Ng", "Jarema Radom", "Jelle Bosscher", "Jeroen Taal"
+                    , "Ksenia Shkaruta", "Lucas Lam", "Lucy Noble", "Maheen Farooqi", "Maija Hassinen"
                     , "Melody Arnaud", "Melvin McElrath", "Michael A. Yee", "Mike Cain", "Nicholas Cameron", "Pinyu Hwang"
                     , "Qinlang Chen", "Robbe Raymaekers", "Roman Wennauer", "Rylan Yang", "Sandra Schläfke", "Sanjeev Kwatra"
                     , "Sebastian Bischoff", "Shubh Pachchigar", "Stephen Prasad", "Theodore Rothschild", "Tian Liu", "Tiberius Nkinyili"
                     , "Tyler Shultz", "Yifu Chen", "Yoon Shin Cho"
-                    , "Amanda J. Bennett", "Angelika Dienel", "Asif Rasheed", "B. H. Yoo", "Dominique Arveiler", "Elodie Eury"
+                    , "Angelika Dienel", "Asif Rasheed", "B. H. Yoo", "Dominique Arveiler", "Elodie Eury"
                     , "Janina S. Ried", "Katja E. Petrovic", "Richard E. Straub", "Sayan Ghosh", "Stéphane Lobbens", "Tuan Anh Nguyen-Viet"
                     , "William C. George"
                     -- Single-word names reviewed 2026-12-27: genuine pseudonyms, stage names, or consortia with no page worth linking (`LinkMetadata.authorsSingleWord`):
-                    , "AC-bu", "adrafül", "Anonymous#Finalist-5", "Anthony", "argumzio", "ARIA", "Axiom", "Baasik"
-                    , "Balla", "Bochan_bird", "bormgans", "bpdohwhatajoy", "BUPGEN", "Butterscotch", "Camais03", "Carmen"
-                    , "catgofire", "CHARGE", "Charlotte_Stant", "chessdata", "Chester", "Chlopodo", "Claude-4.63-Opus", "cloudscratcher"
+                    , "AC-bu", "adrafül", "Anonymous#Finalist-5", "Anthony", "argumzio", "ARIA", "Baasik"
+                    , "Balla", "Bochan_bird", "bpdohwhatajoy", "BUPGEN", "Butterscotch", "Carmen"
+                    , "catgofire", "Charlotte_Stant", "chessdata", "Chester", "Claude-4.63-Opus", "cloudscratcher"
                     , "Cravat", "CROW’SCLAW", "Danielle", "DataPacRat", "DefenderOfBasic", "DEGESCO", "Demgene", "dhieno"
-                    , "dogberry", "Draaglom", "DREAM", "dredmorbius", "dschwarz", "Dwiz", "dylandank", "EADB"
-                    , "EADI", "EAGLE", "Ending_Credits", "EPIC-CVD", "EPIC-InterAct", "EU-AIMS-LEAP", "EvaWiki", "Evelyn"
-                    , "evolvingstuff", "Fifteen-kun", "Frieze", "Gameto", "gamook19", "George", "GERAD", "Gheed"
-                    , "Giants", "GLM-5", "GPT-o3", "GR@ACE", "Gracie", "gubsheep", "Gurkenglas", "haaaaven"
-                    , "Hero", "Hikawa", "holeepot", "Iamnotamod", "Jaibot", "jaseg", "jemmybutton", "JenniferP"
-                    , "Jeremy", "Josikinz", "Jukebox", "KDY0523", "Khoth", "Kiyokon", "kommu", "Kshitiz"
-                    , "kudzueye", "Laskos", "letterhanna", "luc", "Lucent", "Luna", "mace", "maja"
-                    , "Makin", "Malmesbury", "Mandrak", "Mangazine", "Masha", "Matrix", "MCADI", "mellonbread"
-                    , "Merzmensch", "mhinsch", "midi_man", "mikagegarden", "murmelwelt", "muskie", "N/A", "Nanoskript"
-                    , "NAO", "Nicky", "NobodyNada", "Numbers-kun", "nydwracu", "OwlKitty", "PageFair", "patience_limited"
-                    , "PegasYs", "philoxenic", "PolarSys", "Poonam", "probabilityislogic", "Rachel", "rendo1", "Rignak"
-                    , "Robert", "sacredpumpk1n", "Sasha", "saturn2", "Selentelechia", "shako", "shipblazer420", "Simfish"
-                    , "Sniq", "SpeechMap.ai", "Spencer", "Steerpike", "sudoscript", "Syler", "SyncedReview", "synkpix"
-                    , "Systema", "T", "TANIHATA", "Tanveer-us-Salam", "Tanya", "taylor.town", "Telonius", "templatetypedef", "Thaliarchus"
-                    , "THEFANDOME", "Trailheads", "translucentaudiosynthesis319", "Trucking", "Typogram", "Tyronestash", "ViralHog", "Vishal"
-                    , "Votuko", "Wask", "wim", "YY", "zunba", "Ānandajoti", "にせもの", "ぴぼ"
+                    , "dogberry", "Draaglom", "dredmorbius", "dschwarz", "dylandank"
+                    , "EADI", "EAGLE", "Ending_Credits", "Evelyn"
+                    , "evolvingstuff", "Fifteen-kun", "Frieze", "gamook19", "George", "GERAD", "Gheed"
+                    , "Giants", "Gracie", "gubsheep", "haaaaven"
+                    , "Hero", "Hikawa", "holeepot", "Iamnotamod", "jemmybutton", "JenniferP"
+                    , "Jeremy", "Josikinz", "KDY0523", "Khoth", "Kiyokon", "kommu", "Kshitiz"
+                    , "Laskos", "letterhanna", "luc", "Lucent", "Luna", "mace", "maja"
+                    , "Malmesbury", "Mandrak", "Mangazine", "Masha", "Matrix", "MCADI", "mellonbread"
+                    , "Merzmensch", "mhinsch", "midi_man", "mikagegarden", "murmelwelt", "muskie", "N/A"
+                    , "Nicky", "NobodyNada", "Numbers-kun", "OwlKitty", "PageFair", "patience_limited"
+                    , "PegasYs", "philoxenic", "PolarSys", "Poonam", "probabilityislogic", "Rachel", "rendo1"
+                    , "Robert", "sacredpumpk1n", "Sasha", "saturn2", "Selentelechia", "shipblazer420", "Simfish"
+                    , "Sniq", "Spencer", "Steerpike", "sudoscript", "synkpix"
+                    , "Systema", "T", "TANIHATA", "Tanveer-us-Salam", "Tanya", "Telonius", "templatetypedef"
+                    , "THEFANDOME", "translucentaudiosynthesis319", "Trucking", "Tyronestash", "Vishal"
+                    , "Votuko", "wim", "YY", "zunba", "にせもの", "ぴぼ"
                     , "暗涌Waves", "猫吃播ASMR"
                     , "Division Two" -- court subdivision (eg. "California Court of Appeal, First Appellate District, Division Two"): no page of its own, & ambiguous across districts
                     ]
@@ -261,6 +260,7 @@ authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatme
 canonicals :: [(T.Text, T.Text)]
 canonicals = setLike
   [ ("ESYudkowsky", "Eliezer Yudkowsky")
+  , ("SyncedReview", "Synced")
   , ("tom7", "Tom Murphy VII"), ("Tom7", "Tom Murphy VII"), ("Finngen", "FinnGen"), ("PGC", "Psychiatric Genomics Consortium")
   -- handles whose owners state their name on that profile (LessWrong, EA Forum, GitHub), checked 2026-12-27:
   , ("Vika", "Victoria Krakovna"), ("moridinamael", "Matt Freeman"), ("TurnTrout", "Alex Turner"), ("Turntrout", "Alex Turner")
