@@ -41,7 +41,7 @@ import qualified Data.Map.Strict as M (keysSet, member)
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe)
 import Data.Monoid (First(First, getFirst))
 import qualified Data.Set as S (insert, member, Set)
-import qualified Data.Text as T (all, drop, intercalate, isInfixOf, isPrefixOf, isSuffixOf, length, lines, null, replace, span, splitOn, strip,
+import qualified Data.Text as T (all, concat, drop, intercalate, isInfixOf, isPrefixOf, isSuffixOf, length, lines, null, replace, span, splitOn, strip,
                                  stripPrefix, take, toLower, uncons, unwords, words, Text)
 import Data.Text.Encoding (encodeUtf8)
 
@@ -86,7 +86,7 @@ data Site m = Site { pageOf       :: T.Text -> m (Maybe Pandoc)
 -- include to its repetition. (Only among the includes which the options allow to be expanded.)
 transclude :: Monad m => Options -> Site m -> T.Text -> Pandoc -> m (Either [[T.Text]] (Pandoc, [T.Text]))
 transclude options site host doc@(Pandoc meta blocks) = do
-    let start = mark [host] host blocks
+    let start = mark [host] "" blocks
     (blocks', progress) <- runStateT (passes 1 start) $ Progress (M.keysSet $ anchorIndex doc) [] [] (bytesOf blocks) False
     return $ if failOnCycle options && not (null $ cycles progress) then Left (reverse $ cycles progress)
              else Right (Pandoc meta (closeSections blocks'), reverse $ messages progress)
@@ -98,7 +98,7 @@ transclude options site host doc@(Pandoc meta blocks) = do
           next <- expand options site 0 Open $ walk (renameKey nextKey nowKey) current
           again <- gets changed
           if again then passes (n + 1 :: Int) next else return next
-    stop reason x@(Link (i,c,ks) t target) | isJust (lookup nextKey ks) = do unless (extent options == StrictOnly) $ leave (fst target) reason
+    stop reason x@(Link (i,c,ks) t target) | isJust (lookup nextKey ks) = do unless (extent options == StrictOnly) $ leave (absolute (chainOf nextKey ks) $ fst target) reason
                                                                              return $ Link (i, c, filter ((/= nextKey) . fst) ks) t target
                                            | otherwise = return x
     stop _ x = return x
@@ -133,6 +133,14 @@ renameKey _ _ x = x
 unmark :: Inline -> Inline
 unmark (Link (i,c,ks) t target) = Link (i, c, [kv | kv@(k,_) <- ks, k `notElem` [nowKey, nextKey]]) t target
 unmark x = x
+
+chainOf :: T.Text -> [(T.Text,T.Text)] -> [T.Text]
+chainOf key' = maybe [] (T.splitOn "\n") . lookup key'
+
+-- | The host's own self-links stay as written, in case they are not expanded; in included content, `mark` has qualified them.
+absolute :: [T.Text] -> T.Text -> T.Text
+absolute chain url | "#" `T.isPrefixOf` url = T.concat (take 1 chain) <> url
+                   | otherwise              = url
 
 -- Also qualify a self-link, which would otherwise come to refer to whatever page it is included into.
 mark :: [T.Text] -> T.Text -> [Block] -> [Block]
@@ -396,9 +404,10 @@ audios = [".mp3"]
 
 -- | What to replace a pending link with, if anything. If only inline content will do, the reason is supplied.
 resolve :: Monad m => Options -> Site m -> Int -> Container -> Maybe T.Text -> Inline -> Expand m (Maybe Content)
-resolve options site level container onlyInline (Link attr@(ident,classes,ks) _ (url,_)) = either (\reason -> leave url reason >> return Nothing) (return . Just) =<< attempt
+resolve options site level container onlyInline (Link attr@(ident,classes,ks) _ (target,_)) = either (\reason -> leave url reason >> return Nothing) (return . Just) =<< attempt
   where
-    chain = maybe [] (T.splitOn "\n") $ lookup nowKey ks
+    chain = chainOf nowKey ks
+    url = absolute chain target
     allowed c = extent options /= StrictOnly || "include-strict" `elem` c
     attempt
       | not (allowed classes) = return $ Left "lazy"

@@ -40,7 +40,7 @@ pages =
   , ("/loop",  ["# Loop", "", "[x](/loop2#loop2){.include-strict}"])
   , ("/loop2", ["# Loop2", "", "[x](/loop#loop){.include-strict}"])
   , ("/aux",   ["text", "", "# Link Bibliography {#link-bibliography-section}", "", "- x"])
-  , ("/host",  ["# Self {#self}", "", "own", "", "[x](#self){.include}"]) ]
+  , ("/host",  ["# Self {#self}", "", "own", "", "[x](#self){.include}", "", "::: {#poem}", "a", "", "[x](#poem){.include .include-unwrap}", ":::"]) ]
 
 type Result = Either [[T.Text]] (Pandoc, [T.Text])
 
@@ -124,6 +124,9 @@ main = do
   equal "cycle is cut" ((,) (Pandoc nullMeta []) . snd <$> run defaultOptions [include "/loop#loop"]) $
     Right (Pandoc nullMeta [], ["expanded /loop#loop", "expanded /loop2#loop2", "left /loop#loop: cycle: /loop#loop → /loop2#loop2 → /loop#loop"])
   equal "immediate cycle" (run defaultOptions { extent = Everything, failOnCycle = True } ["# Self {#self}", "", "own", "", "[x](#self){.include}"]) $ Left [["/host#self", "/host#self"]]
+  -- The page's own link is left exactly as it was:
+  let selfLoop = ["::: {#poem}", "a", "", "[x](#poem){.include .include-unwrap}", ":::"]
+  check defaultOptions { extent = Everything } "self-include" selfLoop selfLoop ["left /host#poem: cycle: /host#poem → /host#poem"]
   equal "no cycle" (Right (Pandoc nullMeta [], [])) (run defaultOptions { failOnCycle = True } [])
 
   left (include "/none#a") "left /none#a: no such page"
