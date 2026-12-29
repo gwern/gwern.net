@@ -17,6 +17,8 @@ tagTypoMaxDistance = 4
 tagGuessBlacklist :: T.Text -> Bool
 tagGuessBlacklist path = anyPrefixT path $ setLike ["/doc/biology/2000-iapac-norvir", "/doc/personal/2011-gwern-yourmorals.org", "/doc/rotten.com/",
                                           "/doc/statistics/order/beanmachine-multistage", "/doc/www/"]
+                         -- Nano Banana images live in the Imagen directory, but are tagged `gemini/nano-banana`, not `imagen`:
+                         || ("/doc/ai/nn/diffusion/imagen/" `T.isPrefixOf` path && ("nanobanan" `T.isInfixOf` path || "nanoabanan" `T.isInfixOf` path))
 tagListBlacklist :: [T.Text]
 tagListBlacklist = setLike ["2000-iapac-norvir", "rotten.com", "personal/2011-gwern-yourmorals.org", "beanmachine-multistage", "/www/", "biology/2000-iapac-norvir"]
 
@@ -206,6 +208,13 @@ tagsShort2LongRewrites =
    , ("40", "4o"), ("04", "4o"), ("hertaible", "heritable")
    , ("c4", "claude/4"), ("claude4", "claude/4"), ("claude/4", "ai/nn/transformer/gpt/claude/4") -- explicit, so that typos of it do not tie with 'claude/5'
    , ("c5", "claude/mythos"), ("claude5", "claude/mythos"), ("claude-5", "claude/mythos"), ("claude/5", "claude/mythos") -- Mythos/Fable are the Claude-5 family
+   -- Claude generations: `claude/1` includes Instant, `claude/2` 2.1, & `claude/3-5` includes 3.6 & 3.7; bare `claude` is for whatever is about no specific model.
+   , ("c1", "ai/nn/transformer/gpt/claude/1"), ("claude1", "ai/nn/transformer/gpt/claude/1"), ("claude-1", "ai/nn/transformer/gpt/claude/1"), ("claude/1", "ai/nn/transformer/gpt/claude/1"), ("claude-instant", "ai/nn/transformer/gpt/claude/1"), ("claude-1.2", "ai/nn/transformer/gpt/claude/1"), ("claude-1.3", "ai/nn/transformer/gpt/claude/1")
+   , ("c2", "ai/nn/transformer/gpt/claude/2"), ("claude2", "ai/nn/transformer/gpt/claude/2"), ("claude-2", "ai/nn/transformer/gpt/claude/2"), ("claude/2", "ai/nn/transformer/gpt/claude/2"), ("claude-2.0", "ai/nn/transformer/gpt/claude/2"), ("claude-2.1", "ai/nn/transformer/gpt/claude/2"), ("claude-2-1", "ai/nn/transformer/gpt/claude/2"), ("claude21", "ai/nn/transformer/gpt/claude/2")
+   , ("c3", "ai/nn/transformer/gpt/claude/3"), ("claude3", "ai/nn/transformer/gpt/claude/3"), ("claude-3", "ai/nn/transformer/gpt/claude/3"), ("claude/3", "ai/nn/transformer/gpt/claude/3"), ("claude-3-opus", "ai/nn/transformer/gpt/claude/3"), ("claude-3.0", "ai/nn/transformer/gpt/claude/3")
+   , ("c35", "ai/nn/transformer/gpt/claude/3-5"), ("c37", "ai/nn/transformer/gpt/claude/3-5"), ("claude35", "ai/nn/transformer/gpt/claude/3-5"), ("claude36", "ai/nn/transformer/gpt/claude/3-5"), ("claude37", "ai/nn/transformer/gpt/claude/3-5"), ("claude3.5", "ai/nn/transformer/gpt/claude/3-5"), ("claude3.6", "ai/nn/transformer/gpt/claude/3-5"), ("claude3.7", "ai/nn/transformer/gpt/claude/3-5")
+   , ("claude-3.5", "ai/nn/transformer/gpt/claude/3-5"), ("claude-3.6", "ai/nn/transformer/gpt/claude/3-5"), ("claude-3.7", "ai/nn/transformer/gpt/claude/3-5"), ("claude-3-5", "ai/nn/transformer/gpt/claude/3-5"), ("claude-3-6", "ai/nn/transformer/gpt/claude/3-5"), ("claude-3-7", "ai/nn/transformer/gpt/claude/3-5"), ("claude/3.5", "ai/nn/transformer/gpt/claude/3-5"), ("claude/3.6", "ai/nn/transformer/gpt/claude/3-5"), ("claude/3.7", "ai/nn/transformer/gpt/claude/3-5"), ("claude/3-5", "ai/nn/transformer/gpt/claude/3-5"), ("claude/3-7", "ai/nn/transformer/gpt/claude/3-5")
+   , ("nano-banana", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nanobanana", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nanobananna", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nano-bananna", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nanobannana", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nano-bannana", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nanobananapro", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nano-banana-pro", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nanobanana2", "ai/nn/transformer/gpt/gemini/nano-banana"), ("nano-banana-2", "ai/nn/transformer/gpt/gemini/nano-banana"), ("banana", "ai/nn/transformer/gpt/gemini/nano-banana")
    , ("animal-bias", "statistics/bias/animal")
    , ("wm", "dual-n-back"), ("synthetic", "synthesis"), ("psychology/cat", "cat/psychology"), ("modecollapse", "mode-collapse"), ("shortsleep", "zeo/short-sleeper"), ("human-smell", "psychology/smell/human"), ("manhands", "man-hands"), ("spider", "biology/portia"), ("humor/math", "math/humor"), ("palm2", "palm/2"), ("dnd", "text-game"), ("cty", "smpy")
    , ("queing-theory", "queueing")
@@ -706,6 +715,10 @@ tagsLong2Short = reverse [ -- priority: first one wins. so sub-directories shoul
   , ("ai/nn/transformer/bi/bert", "BERT")
   , ("ai/nn/transformer/bi", "bidirectional Transformer")
   , ("ai/nn/transformer/alphafold", "AlphaFold")
+  , ("ai/nn/transformer/gpt/claude/1",           "Claude-1 AI")
+  , ("ai/nn/transformer/gpt/claude/2",           "Claude-2 AI")
+  , ("ai/nn/transformer/gpt/claude/3-5",         "Claude-3.5 AI")
+  , ("ai/nn/transformer/gpt/claude/3",           "Claude-3 AI")
   , ("ai/nn/transformer/gpt/claude/4",           "Claude-4 AI")
   , ("ai/nn/transformer/gpt/claude/mythos",      "Claude Mythos AI")
   , ("ai/nn/transformer/gpt/claude",             "Claude AI")
@@ -739,6 +752,7 @@ tagsLong2Short = reverse [ -- priority: first one wins. so sub-directories shoul
   , ("ai/nn/transformer/gpt/dall-e/2",           "DALL·E 2")
   , ("ai/nn/transformer/gpt/dall-e/1",           "DALL·E 1")
   , ("ai/nn/transformer/gpt/dall-e",             "DALL·E")
+  , ("ai/nn/transformer/gpt/gemini/nano-banana", "Nano Banana")
   , ("ai/nn/transformer/gpt/gemini/gemma",      "Gemma")
   , ("ai/nn/transformer/gpt/gemini/1",          "Gemini 1")
   , ("ai/nn/transformer/gpt/gemini/2",          "Gemini 2")
@@ -1266,6 +1280,21 @@ shortTagTestSuite = setLike
  , ("bpe", "ai/nn/tokenization")
  , ("bpes", "ai/nn/tokenization")
  , ("brain/bird", "psychology/animal/bird/neuroscience")
+ , ("c1", "ai/nn/transformer/gpt/claude/1")
+ , ("c2", "ai/nn/transformer/gpt/claude/2")
+ , ("c3", "ai/nn/transformer/gpt/claude/3")
+ , ("claude-instant", "ai/nn/transformer/gpt/claude/1")
+ , ("claude-2.1", "ai/nn/transformer/gpt/claude/2")
+ , ("claude2", "ai/nn/transformer/gpt/claude/2")
+ , ("claude-3", "ai/nn/transformer/gpt/claude/3")
+ , ("claude3", "ai/nn/transformer/gpt/claude/3")
+ , ("claude-3.5", "ai/nn/transformer/gpt/claude/3-5")
+ , ("claude-3.7", "ai/nn/transformer/gpt/claude/3-5")
+ , ("claude/3-5", "ai/nn/transformer/gpt/claude/3-5")
+ , ("claude", "ai/nn/transformer/gpt/claude")
+ , ("nano-banana", "ai/nn/transformer/gpt/gemini/nano-banana")
+ , ("nanobanana", "ai/nn/transformer/gpt/gemini/nano-banana")
+ , ("nanobananapro", "ai/nn/transformer/gpt/gemini/nano-banana")
  , ("c4", "ai/nn/transformer/gpt/claude/4")
  , ("c5", "ai/nn/transformer/gpt/claude/mythos")
  , ("cab", "statistics/bayes/abc")
