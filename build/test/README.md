@@ -189,7 +189,7 @@ positions and final text.
 Time first use in a fresh Emacs and repeat use in the same process.
 Use the same generated rules for both versions. Script `q` for each
 anchor, then cycle through `q`, `y`, `n` on a fresh copy of the text.
-Include a large file such as `style-guide.md` both cold and warm.
+Include a large file such as `style-guide-design.md` both cold and warm.
 
 ### Check the generated link suggestions
 

@@ -1,4 +1,4 @@
--- see </style-guide#gwernnet-testing>
+-- see </style-guide-code#gwernnet-testing>
 
 {-# LANGUAGE OverloadedStrings #-}
 module Test (exitIfRed, testAll) where

@@ -18,7 +18,7 @@ import Metadata.Calendar (isDate)
 -- which cannot be typed (or told apart: precomposed versus combining \'é\') is a silently broken anchor; it is also
 -- percent-escaped whenever the URL is copied, & backslash-escaped in the GTX. Surnames are transliterated instead by
 -- `asciiID` (\'Latané 1957\' → @latane-1957@); a name it cannot transliterate (eg. CJK) must be given a romanized `id`
--- by hand in the annotation (\'鴨嘴 2019\' → @kamohashi-2019-…@): see <https://gwern.net/style-guide#link-ids>.
+-- by hand in the annotation (\'鴨嘴 2019\' → @kamohashi-2019-…@): see <https://gwern.net/style-guide-gwerndown#link-ids>.
 isValidID :: T.Text -> Bool
 isValidID s
     | T.null s        = False

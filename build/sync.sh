@@ -513,6 +513,15 @@ else
          sed -e 's/_site\/\(.*\)/\<url\>\<loc\>https:\/\/gwern\.net\/\1<\/loc><changefreq>monthly<\/changefreq><\/url>/';
      echo "</urlset>";) >> ./_site/sitemap.xml
 
+    bold "Concatenating the Manual of Style for LLMs…"
+    ## A mirror in 1 file, for LLMs to download or attach. (Written after the sitemap, so as to be omitted from it.) List the core page first, then the sub-pages in the order it transcludes them.
+    STYLE_GUIDE=(style-guide.md style-guide-writing.md style-guide-gwerndown.md style-guide-poetry.md style-guide-annotations.md
+                 style-guide-code.md style-guide-files.md style-guide-design.md style-guide-llm.md)
+    # shellcheck disable=SC2016 # `$G` is a sed command
+    sed --separate '$G' -- "${STYLE_GUIDE[@]}" > ./_site/style-guide-llms-full.md.txt # `cat`, plus a blank line after each file, lest '---' turn the last line into a header
+    λ(){ comm -3 <(printf '%s\n' "${STYLE_GUIDE[@]}" | sort) <(find . -maxdepth 1 -name 'style-guide*.md' -printf '%f\n' | sort); }
+    wrap λ "Manual of Style sub-pages missing from the list for 'style-guide-llms-full.md.txt'? (Add to 'STYLE_GUIDE' in sync.sh.)"
+
     bold "Documenting all Unicode points used for font subsetting purposes…"
     rm --force -- ./metadata/unicode-all.txt &>/dev/null || true
     ## NOTE: we only look at literals; we do not attempt to decode HTML, so any escaped-only will be skipped. This is OK because nothing bad happens if we have false negatives on very rare characters (which exist only encoded), since probably it would have to use the fallback Unicode font and look ugly regardless.
@@ -1048,7 +1057,7 @@ cleanClasses () {
     wrap λ "Check for duplicate footnote IDs in Markdown."
 
     λ(){ echo "$PAGES" | xargs --delimiter='\n' --max-args=200 ./static/build/duplicate-id-checker.py; }
-    wrap λ "Explicit ID ('{#id}' or 'id=\"…\"') written more than once on a page: renumber or rename it (see /style-guide#link-ids)."
+    wrap λ "Explicit ID ('{#id}' or 'id=\"…\"') written more than once on a page: renumber or rename it (see /style-guide-gwerndown#link-ids)."
 
     λ(){ ge -e '<div class="admonition .*\?">[^$]' -e 'class="admonition"' -e '"admonition warn"' -e '<div class="epigrah">' -e 'class="epigraph>' -e '<span><div>' -e '<span class="admonition' -- "${PAGE_FILES[@]}"; }
     wrap λ "Broken admonition paragraph or epigraph in Markdown."
@@ -1086,7 +1095,7 @@ cleanClasses () {
     wrap λ "Spelling: use 'archaeology', not 'archeology'/'archaelogy' (except in proper names)."
 
     λ(){ (echo "$PAGES"; printf './metadata/%s.gtx\n' me full half) | xargs --delimiter='\n' --max-procs=8 --max-args=60 python3 ./static/build/dash-checker.py lint | \
-             gfv -e './style-guide.md' -e './culture-is-not-about-aesthetics.md' -e '/summer-of-code.md' -e '/1997-utena.md' -e '/2014-mccaleb.md' -e './sand.md' -e './silk-road.md' -e '{id=' -e 'yellow⟦–⟧brown' -e 'random⟦–⟧perfect' -e 'small⟦–⟧medium' -e 'title="sodium'; }
+             gfv -e './style-guide' -e './culture-is-not-about-aesthetics.md' -e '/summer-of-code.md' -e '/1997-utena.md' -e '/2014-mccaleb.md' -e './sand.md' -e './silk-road.md' -e '{id=' -e 'yellow⟦–⟧brown' -e 'random⟦–⟧perfect' -e 'small⟦–⟧medium' -e 'title="sodium'; }
     wrap λ "Misused hyphen/en-dash/em-dash? (For a thorough LLM check, see 'dash-checker.py'.)" &
 
      λ(){ gec -e '[A-Za-z]\.\. ' -e '^> <div class="abstract">$' -e '^> <div class="abstract-small">$' -e ' is is ' \
@@ -1108,10 +1117,10 @@ cleanClasses () {
      λ(){ gfc -e 'ϭ' -e 'ϩ' -e 'Ϫ' -e 'Ϯ' -e 'Ͻ' -e 'Ͼ' -e '␣' -e '␤' -e '␹' -- "${PAGE_FILES[@]}" ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx; }
      wrap λ "Math symbols garbled by PDF copy-paste: 'ϭ' is '=', 'ϩ' '+', 'Ϫ' '−', 'Ϯ' '±', 'Ͻ' '<', 'Ͼ' '>', '␣' 'α', '␤' 'β', '␹' 'χ'?"
 
-     λ(){ ge -e '(^|[^\\])\[\[[^]\\]*\]\]\{\.editorial\}' -- "${PAGE_FILES[@]}" | gfv -e 'style-guide.md:' -e 'poetry-html.md:';
+     λ(){ ge -e '(^|[^\\])\[\[[^]\\]*\]\]\{\.editorial\}' -- "${PAGE_FILES[@]}" | gfv -e './style-guide' -e 'poetry-html.md:';
           grep --perl-regexp '(?<!\\\])\]\{\.editorial\}' -- "${PAGE_FILES[@]}" | \
-              gfv -e 'style-guide.md:' -e 'newsletter/2025/12.md:' -e 'poetry-html.md:' -e 'screwfly.md:' -e 'this-last-pain-graveyard.md:'; }
-     wrap λ "Markdown: malformed span.editorial; write [\[commentary\]]{.editorial} (escaped brackets inside the span; see /style-guide#editorial)."
+              gfv -e './style-guide' -e 'newsletter/2025/12.md:' -e 'poetry-html.md:' -e 'screwfly.md:' -e 'this-last-pain-graveyard.md:'; }
+     wrap λ "Markdown: malformed span.editorial; write [\[commentary\]]{.editorial} (escaped brackets inside the span; see /style-guide-writing#editorial)."
 
      λ(){ gec -e '[a-zA-Z]→[a-zA-Z]' -e '[a-zA-Z]←[a-zA-Z]' -e '[a-zA-Z]↔[a-zA-Z]' -- "${PAGE_FILES[@]}"; }
      wrap λ "Markdown Unicode: Add spaces to arrows: more legible"
@@ -1382,8 +1391,8 @@ cleanClasses () {
     λ(){ perl -0777 -CSD -ne 's{<!--.*?-->|<pre\b.*?</pre>|<code\b.*?</code>|^(```+|~~~+).*?^\1}{}gsm;
              foreach (split /\n/) { next unless /ly-/; next if $ARGV =~ /\.gtx$/ && !/^\s*</;
                  s{`[^`\n]*`|\]\([^)\s]*(\s+"[^"]*")?|https?://\S+|[\w-]+\s*=\s*"[^"]*"|<a [^>]*>[^<]*</a>|\["[^\]\n]*"\]}{}g;
-                 while (/(?<![-\w\/.])(?!statistically-(?:in)?signif)((?:[a-zA-Z]{2,}(?:ally|[aiu]bly|ntly|ngly|edly|ously|ively|tely|arily|ctly)|[Ff]ully|[Hh]ighly|[Ww]idely|[Nn]ewly|[Pp]oorly|[Pp]urely|[Bb]roadly|[Rr]oughly|[Ww]eakly|[Cc]losely|[Hh]eavily|[Ee]asily|[Oo]verly|[Nn]early|[Mm]ostly|[Rr]andomly|[Cc]ommonly|[Uu]niformly|[Ss]imilarly|[Ff]reshly|[Tt]ightly|[Ff]inely|[Bb]adly|[Pp]roperly|[Cc]learly)-(?-i:[a-z]+))(?![-\w])/gi) { print "$ARGV: $1\n"; } }' -- "${PAGE_FILES[@]}" ./metadata/{me,full,half}.gtx | gfv -e './blog/' -e './style-guide.md: highly-cited' -e 'definitely-maybe' -e 'Congressionally-authorized'; }
-    wrap λ "Hyphenated '-ly' adverb? ('highly cited', not 'highly-cited': see /style-guide#adverb-hyphens)" &
+                 while (/(?<![-\w\/.])(?!statistically-(?:in)?signif)((?:[a-zA-Z]{2,}(?:ally|[aiu]bly|ntly|ngly|edly|ously|ively|tely|arily|ctly)|[Ff]ully|[Hh]ighly|[Ww]idely|[Nn]ewly|[Pp]oorly|[Pp]urely|[Bb]roadly|[Rr]oughly|[Ww]eakly|[Cc]losely|[Hh]eavily|[Ee]asily|[Oo]verly|[Nn]early|[Mm]ostly|[Rr]andomly|[Cc]ommonly|[Uu]niformly|[Ss]imilarly|[Ff]reshly|[Tt]ightly|[Ff]inely|[Bb]adly|[Pp]roperly|[Cc]learly)-(?-i:[a-z]+))(?![-\w])/gi) { print "$ARGV: $1\n"; } }' -- "${PAGE_FILES[@]}" ./metadata/{me,full,half}.gtx | gfv -e './blog/' -e './style-guide-gwerndown.md: highly-cited' -e 'definitely-maybe' -e 'Congressionally-authorized'; }
+    wrap λ "Hyphenated '-ly' adverb? ('highly cited', not 'highly-cited': see /style-guide-gwerndown#adverb-hyphens)" &
 
     λ(){ gev '^- - ' -- ./metadata/*.gtx | gf -e ' -- '; }
     wrap λ "Markdown hyphen problems in GTX metadata database" &
@@ -1470,7 +1479,7 @@ cleanClasses () {
     λ(){ find ./ -type f \( -name '*gwner*' -or -name '*\.htm' -or -iname '*.yml' \) -not -path '*/metadata/annotation/*'; }
     wrap λ "Malformed filenames: dangerous strings in them, or a forbidden variant extension ('.htm' → '.html', '.yml' → '.yaml')?" &
 
-    # Foreign-script filenames are OK if a Latin transliteration/description precedes or follows the original script (see /style-guide#files);
+    # Foreign-script filenames are OK if a Latin transliteration/description precedes or follows the original script (see /style-guide-files#files);
     # directories must still be ASCII. Scratch uploads in /doc/www/misc/ are sanitized by `upload`; older ones keep their names because their URLs have been shared.
     foreignFilenamesOK () { grep --invert-match --perl-regexp -e '^[!-~]*/(?=[^/.]*[a-z]{3})[-\p{L}\p{M}\p{N}_.~%#]+$' | gfv -e '/doc/www/misc/'; }
     λ(){ find ./ -type f -wholename '*[^-a-zA-Z0-9_./~%#]*' | foreignFilenamesOK | gfv -e '.par2'; }

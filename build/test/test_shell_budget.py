@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep shell small: fail when a shell script or function outgrows the size at which it should be Python/Haskell.
 
-The rule is in the style guide (</style-guide#when-not-to-use-bash>): Bash is for straight-line orchestration,
+The rule is in the style guide (</style-guide-code#when-not-to-use-bash>): Bash is for straight-line orchestration,
 filter pipelines & interactive wrappers. Size is the one promotion trigger which can be checked mechanically: a script
 over SCRIPT lines of code, or a function over FUNCTION, is program logic & gets rewritten, not extended.
 

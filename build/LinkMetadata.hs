@@ -845,7 +845,7 @@ hasAnnotationOrIDInlineWithOrigin md inline = case inline of
 -- Problem 1 (duplicate IDs): Pandoc turns a standalone captioned image `![caption](/foo.jpg){#foo-2 .bar}` into
 -- `Figure ("foo-2",[],[]) … [Plain [Image ("",["bar"],[]) …]]`: the ID moves to the <figure>, the classes stay on the <img>, and so
 -- `addID` gives the ID-less <img> its usual automatic ID. If the image (or a link to it) is already on the page, that is a duplicate ID
--- which the author's explicit ID was meant to prevent; hence the current rule to also write `.id-not` (</style-guide#link-ids>).
+-- which the author's explicit ID was meant to prevent; hence the current rule to also write `.id-not` (</style-guide-gwerndown#link-ids>).
 -- Problem 2 (image backlinks): backlinks extract only Links (`Query.extractLinkIDsWith`), so an annotated image file cannot show where it
 -- is used (eg. `/doc/2022-foo-figure1.jpg`, annotated for its long caption & embedded in the annotation of `/doc/2022-foo.pdf`, should
 -- point back to the PDF without hardwiring a self-referential link into the caption).
@@ -871,7 +871,7 @@ hasAnnotationOrIDInlineWithOrigin md inline = case inline of
 --   into one page do not then collide.
 -- - Unverified: whether `GenerateBacklinks` filters out image-file targets, & whether the context-transclusion JS handles an anchor on a
 --   <figure> as well as on an inline element.
--- Afterwards: drop the `.id-not` sentence from /style-guide#link-ids & the 7 manual `.id-not`s (lorem-multimedia, lorem-block, silk-road, otaku).
+-- Afterwards: drop the `.id-not` sentence from /style-guide-gwerndown#link-ids & the 7 manual `.id-not`s (lorem-multimedia, lorem-block, silk-road, otaku).
 addID :: Metadata -> Maybe MetadataItem -> Inline -> (Inline, Bool)
 addID md maybeMetadataItem inline = case inline of
     (Link x@(anchor, classes, _) e (url, title)) ->

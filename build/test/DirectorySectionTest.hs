@@ -160,6 +160,9 @@ main = withSystemTempDirectory "directory-sections" $ \directory -> do
       huge = fromIntegral (maxBound :: Int) + 1
   unless (null (chosen 0 0 0) && chosen 1 0 0 == ["/self"] && chosen 0 1 0 == ["/other"] &&
           chosen 0 0 huge == ["/link"]) $ error "newest quotas are independent"
+  let subPages = metadataMap [("/style-guide",entry "Gwern" "text"), ("/style-guide-code",entry "Gwern" "text"), ("/lorem-code",entry "Gwern" "text")]
+  unless (map keyText (M.keys $ Directory.filterDbNewest (Directory.NewestLimits 9 9 0) subPages) == ["/style-guide"]) $
+    error "transcluded sub-pages are not new essays"
   unless (frequency "abb" == ([(1,'a'),(2,'b')] :: [(Natural,Char)])) $ error "frequency counts"
   let fixture = Directory.DirectoryHeader "doc/ai/" "/doc/index" "ai" Nothing Nothing "2020" "2020-01-01"
                   (Directory.DirectoryCounts 0 0 0) Nothing

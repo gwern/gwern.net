@@ -10,7 +10,7 @@
 #
 # Helper functions include: website cache invalidation; PDF metadata query & editing; tab-completion for tag/directory names; querying the newsletters, filenames, annotation database, website, and IRC (in increasing generality); site-wide string search-and-replace (including a HTTP→HTTPS special-case which comes up a lot fixing redirects); functions to rename files & directories; and a `gwtag` CLIcommand which create new annotations (if there is a usable annotation source, such as being an Arxiv link) or add/remove tags from specified files/URLs.
 #
-# For a detailed style guide & documentation of our Bash code, see <https://gwern.net/style-guide#bash>.
+# For a detailed style guide & documentation of our Bash code, see <https://gwern.net/style-guide-code#bash>.
 #
 # See also: </static/build/{upload, gwa, crossref, compressJpg2}>
 
@@ -410,7 +410,7 @@ export -f _gwmv png2JPGQualityCheck
 cr () { crossref "$@" & }
 
 # Is this PDF digitally signed (eg. Docusign/Adobe Sign)? Any rewrite (decryption, pdftk, exiftool, ocrmypdf) invalidates
-# the signature, so signed PDFs must be left exactly as received (see /style-guide#pdfs). Same test as `compressPDF`:
+# the signature, so signed PDFs must be left exactly as received (see /style-guide-files#pdfs). Same test as `compressPDF`:
 # a real signature always has an uncompressed `/ByteRange` entry; `pdfsig` (Poppler) is a second opinion. Empty, unsigned signature fields do not count,
 # nor does an Adobe 'usage rights' signature (`/Perms /UR3`, 'Reader-enabled' PDFs), which signs nothing a reader cares about &
 # which `compressPDF`/`e` delete: a `/ByteRange` is only that if `pdfsig` positively reports that there are no signatures.

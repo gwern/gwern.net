@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # gtx-metadata-checker.py: check the metadata fields of GTX annotation databases for impossible or needlessly missing dates.
 # Usage: gtx-metadata-checker.py metadata/*.gtx
-# Checks (see /style-guide#metadata-fields):
+# Checks (see /style-guide-annotations#metadata-fields):
 # - 'created' earlier than the publication date (an annotation cannot predate the work: set it to the date)
 # - publication date in the future
 # - no publication date, although the URL contains one ('/2017/07/28/'), except in web archives (where it may be the snapshot's)

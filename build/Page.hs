@@ -360,7 +360,7 @@ pandocTransformTail md adb pw = do
 
 -- | Validate YAML metadata for Gwern.net essays.
 -- Checks: mandatory fields present, field value constraints, no unknown fields.
--- See <https://gwern.net/style-guide#page-metadata>
+-- See <https://gwern.net/style-guide-gwerndown#essay-metadata>
 --
 -- NOTE: We use Hakyll's Metadata (not Pandoc's Meta) because Hakyll strips YAML
 -- before passing documents to Pandoc.

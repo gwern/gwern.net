@@ -9,7 +9,7 @@
 # Usage: $ media-metadata.py [--title TITLE] [--author AUTHORS] [--date YYYY[-MM[-DD]]] [--dry-run] FILE...
 #        $ media-metadata.py --batch edits.tsv    # headerless TSV: FILE<TAB>TITLE<TAB>AUTHOR<TAB>DATE
 #
-# The audio/video equivalent of `exiftool -Title=… -Author=… -XMP-dc:Date=…` on a PDF (</style-guide#pdfs>): the embedded
+# The audio/video equivalent of `exiftool -Title=… -Author=… -XMP-dc:Date=…` on a PDF (</style-guide-files#pdfs>): the embedded
 # metadata is what `Annotation.Video` (</static/build/Annotation/Video.hs>) reads to create the file's annotation, so it should
 # be kept in sync with the annotation & follow the same rules (HTML titles, canonical author names, publication date at the
 # precision known).

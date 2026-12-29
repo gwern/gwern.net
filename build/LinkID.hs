@@ -38,7 +38,7 @@ import qualified Config.Misc as CM (authorL, cd, currentYear)
 -- It ensures we can always define backlinks for URLs (eg. in link-bibliographies) as the targets of `<a>` links, as the IDs will always be safe to use as a hash like '#ID'.
 --
 -- Implementation: We use a Web Crypto browser-available hash (SHA-1, like LinkArchive), encoded into URL-safe Base64 (eg. 'https://example.com' → '_Mnw_2ofO'), which we truncate to a short length (9 characters) which is readable & will not bloat the HTML *too* much, but which is long enough that it should have near-zero collision probability over the expected scale of Gwern.net for the foreseeable future (<1m metadata-less URL paths).
--- Resolve collisions by adding an `id` K-V to the GTX annotation, or using `Config.LinkID` if no suitable annotation exists. See <https://gwern.net/style-guide#link-ids>.
+-- Resolve collisions by adding an `id` K-V to the GTX annotation, or using `Config.LinkID` if no suitable annotation exists. See <https://gwern.net/style-guide-gwerndown#link-ids>.
 url2ID :: T.Text -> T.Text
 url2ID "" = error "LinkID.url2ID: passed empty string as a URL/path to hash into an ID, which should never happen."
 url2ID url = T.append "_" $ T.take 8 $ TE.decodeUtf8 $ B64URL.encode $ BS.take 6 hash -- 6 bytes / 48 bits

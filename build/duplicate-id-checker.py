@@ -10,7 +10,7 @@
 #
 # An ID assigned by hand, as a Pandoc attribute (`[Foo](/bar){#foo-2}`) or raw HTML (`<span id="foo">`), must be unique
 # on its page, or else the page is invalid HTML & anchor links to it are ambiguous. The usual cause is copy-paste,
-# or numbering a repeated link by hand (see <https://gwern.net/style-guide#link-ids>) and reusing a number.
+# or numbering a repeated link by hand (see <https://gwern.net/style-guide-gwerndown#link-ids>) and reusing a number.
 # The full check is the HTML validation pass late in `sync.sh` ("anchor already defined"), which also sees
 # auto-generated IDs but needs the whole site compiled; this lint catches the hand-written subset from the source in seconds.
 #

@@ -295,7 +295,7 @@ data NewestLimits = NewestLimits
 filterDbNewest :: NewestLimits -> Metadata -> Metadata
 filterDbNewest limits md =
   let
-      mdEligible = M.filterWithKey (\key _ -> let p = keyText key in not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
+      mdEligible = M.filterWithKey (\key _ -> let p = keyText key in not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/style-guide-" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
       mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> hasAbstract abst) mdEligible
       selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ filter (\(p,(t,aut,_,_,_,_,_)) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (hasFragment p)) $ metadataRows mdEligible
 

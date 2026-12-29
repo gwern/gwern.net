@@ -127,7 +127,7 @@ cleanAbstractsHTML :: T.Text -> T.Text
 cleanAbstractsHTML = cleanAbstractsHTMLWith C.htmlRewriteRegexpBefore C.htmlRewriteFixed C.htmlRewriteRegexpAfter C.htmlAutolinkRegexps . mapHTMLTextOutsideLinks openAdverbs . numberListMarkers
 
 -- An '-ly' adverb is not hyphenated to the word it modifies ("highly cited", not "highly-cited"), except in "statistically-significant":
--- see `/style-guide#adverb-hyphens`. Skipped: links & titles (`cleanTitleHTML`), which may quote a published title, and longer
+-- see `/style-guide-gwerndown#adverb-hyphens`. Skipped: links & titles (`cleanTitleHTML`), which may quote a published title, and longer
 -- compounds ("infinitely-many-sites model"). Adverbs are listed by ending, to avoid nouns & adjectives ("family-", "early-").
 -- `sync.sh` lints for the same endings.
 openAdverbs :: T.Text -> T.Text

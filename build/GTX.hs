@@ -38,7 +38,7 @@ A GTX is a newline-delimited format of records delimited by '---\n' separators. 
     For old files, the reader accepts a bare DOI, a bare ID, or one of each separated by whitespace in either order. Normalizing writes and changed misc lines always expand these spellings to key-value lists. The exact editor leaves untouched records byte-for-byte intact.
 
     On Gwern.net, prefer storing a link ID here, preserving other K-Vs, rather than in `Config.LinkID.linkIDOverrides` (which takes precedence if both are set).
-    IDs must be unique across metadata URL keys. Prefer stable, lowercase hyphen-separated title/topic/model shorthands, such as `smith-2020-replication`, over arbitrary numbered disambiguations; distinguish separately annotated papers, code, project pages, mirrors, and sections. Reserve a leading underscore for generated hash IDs. See <https://gwern.net/style-guide#link-ids>.
+    IDs must be unique across metadata URL keys. Prefer stable, lowercase hyphen-separated title/topic/model shorthands, such as `smith-2020-replication`, over arbitrary numbered disambiguations; distinguish separately annotated papers, code, project pages, mirrors, and sections. Reserve a leading underscore for generated hash IDs. See <https://gwern.net/style-guide-gwerndown#link-ids>.
 7. tags (space-separated tag paths, which *must* correspond to on-disk directories in `doc/*`); parses into a list of strings. (Tags are semi-mandatory on Gwern.net: ideally every URL would have at least one tag.)
 8. an 'abstract': an 'abstract' is all HTML (TODO: permit Markdown as well, as defined by whether the abstract begins with '<' or not) text after the tags and until the next '---\n' separator; it, and no other field, may contain arbitrarily many lines.
 
