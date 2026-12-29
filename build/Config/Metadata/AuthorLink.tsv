@@ -292,6 +292,8 @@ CAIF	https://www.cooperativeai.com/
 TRC	https://sites.research.google/trc/
 SEC	https://en.wikipedia.org/wiki/United_States_Securities_and_Exchange_Commission
 GPT-3	https://en.wikipedia.org/wiki/GPT-3
+davinci-001	https://openai.com/index/instruction-following/
+davinci-003	https://techcrunch.com/2022/12/01/while-anticipation-builds-for-gpt-4-openai-quietly-releases-gpt-3-5/
 GPT-4	https://en.wikipedia.org/wiki/GPT-4
 code-davinci-002	https://en.wikipedia.org/wiki/OpenAI_Codex
 Claude-3	https://en.wikipedia.org/wiki/Claude_(AI)

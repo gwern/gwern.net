@@ -246,7 +246,6 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "THEFANDOME", "Trailheads", "translucentaudiosynthesis319", "Trucking", "Typogram", "Tyronestash", "ViralHog", "Vishal"
                     , "Votuko", "Wask", "wim", "YY", "zunba", "Ānandajoti", "にせもの", "ぴぼ"
                     , "暗涌Waves", "猫吃播ASMR"
-                    , "davinci-001", "davinci-003" -- GPT-3 variants, for which "GPT-3" has the link
                     , "Division Two" -- court subdivision (eg. "California Court of Appeal, First Appellate District, Division Two"): no page of its own, & ambiguous across districts
                     ]
 
