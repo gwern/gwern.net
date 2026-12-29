@@ -192,6 +192,7 @@ library
       TestHost
       TestIdentUniquefy
       Text.Regex
+      Transclude
       Typography
       Unique
       Utext
@@ -226,6 +227,7 @@ executable gw-tools
       Command.LintGTX
       Command.LintMarkdown
       Command.PreprocessMarkdown
+      Command.Transclude
 
 -- `-O2` is for `redirectGuesser`; `site-lint` is threaded because `link-live-good` & `link-live-bad` wait on 20 `curl`s at once.
 executable gw-threaded
@@ -309,6 +311,7 @@ test-suite tests
       TagEditTest
       TeXLogotypeTest
       TitleControlsTest
+      TranscludeTest
   build-depends: gwernnet, async, pretty-show, yaml
 
 test-suite tests-threaded

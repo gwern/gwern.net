@@ -44,6 +44,7 @@ import qualified SourceScanTest (main)
 import qualified TagEditTest (main)
 import qualified TeXLogotypeTest (main)
 import qualified TitleControlsTest (main)
+import qualified TranscludeTest (main)
 
 main :: IO ()
 main = dispatch
@@ -87,4 +88,5 @@ main = dispatch
   , ("tag-edit-tests",                  TagEditTest.main)
   , ("tex-logotype-tests",              TeXLogotypeTest.main)
   , ("title-controls-tests",            TitleControlsTest.main)
+  , ("transclude-tests",                TranscludeTest.main)
   ]
