@@ -702,10 +702,11 @@ parseSelector text = go [] $ T.words $ T.replace ">" " > " text
     go done [] = if null done then Nothing else Just done
     simple x = let (tag, rest) = T.span name x in if tag == "" && rest == "" then Nothing else attributes (Simple tag "" []) $ if tag == "" && rest == "*" then "" else rest
     attributes s x = case T.uncons x of
-      Nothing -> Just s
-      Just (c, rest) | (value, rest') <- T.span name rest, not (T.null value) && (c == '.' || c == '#') ->
-        attributes (if c == '.' then s { classesS = value : classesS s } else s { idS = value }) rest'
-      _ -> Nothing
+      Nothing          -> Just s
+      Just ('.', rest) -> named rest $ \value -> s { classesS = value : classesS s }
+      Just ('#', rest) -> named rest $ \value -> s { idS = value }
+      _                -> Nothing
+    named x set = let (value, rest) = T.span name x in if T.null value then Nothing else attributes (set value) rest
     name c = isAlphaNum c || c == '-' || c == '_'
 
 -- | Does any of these match the first element, given what contains it (innermost first)?
