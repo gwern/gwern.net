@@ -919,7 +919,6 @@ shortTagTestSuite = setLike
  , ("google" , "technology/google")
  , ("gen" , "genetics")
  , ("gem" , "ai/nn/transformer/gpt/gemini")
- , ("masked" , "ai/nn/vae/mae")
  , ("neon" , "ai/nn/transformer/gpt/gemini/4")
  , ("argon" , "ai/nn/transformer/gpt/gemini/4")
  , ("carbon" , "ai/nn/transformer/gpt/gemini/4")
