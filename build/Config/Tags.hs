@@ -15,10 +15,8 @@ tagTypoMaxDistance = 4
 
 -- sub-directories where directory ≠ tag; this is usually the case in projects or archives/mirrors/dumps. We don't consider them to be tags.
 tagGuessBlacklist :: T.Text -> Bool
-tagGuessBlacklist path = anyPrefixT path (setLike ["/doc/biology/2000-iapac-norvir", "/doc/personal/2011-gwern-yourmorals.org", "/doc/rotten.com/",
-                                          "/doc/statistics/order/beanmachine-multistage", "/doc/www/"])
-                         -- Nano Banana images live in the Imagen directory, but are tagged `gemini/nano-banana`, not `imagen`:
-                         || ("/doc/ai/nn/diffusion/imagen/" `T.isPrefixOf` path && ("nanobanan" `T.isInfixOf` path || "nanoabanan" `T.isInfixOf` path))
+tagGuessBlacklist path = anyPrefixT path $ setLike ["/doc/biology/2000-iapac-norvir", "/doc/personal/2011-gwern-yourmorals.org", "/doc/rotten.com/",
+                                          "/doc/statistics/order/beanmachine-multistage", "/doc/www/"]
 tagListBlacklist :: [T.Text]
 tagListBlacklist = setLike ["2000-iapac-norvir", "rotten.com", "personal/2011-gwern-yourmorals.org", "beanmachine-multistage", "/www/", "biology/2000-iapac-norvir"]
 
