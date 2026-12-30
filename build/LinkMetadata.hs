@@ -174,7 +174,7 @@ addPageLink x = x
 -- To do IO (eg. calling an API):
 --
 -- > walkAndUpdateLinkMetadata True (\(path,(title,author,date,dateModified,kvs,tags,abst)) ->
--- >  do { abst' <- Paragraph.processParagraphizer md path abst;
+-- >  do { abst' <- Paragraph.processParagraphizer md abst;
 -- >       return (path,(title,author,date,dateModified,kvs,tags, abst')) } )
 --
 -- To add 'Gwern' as an author to all local files which have no author & have "-gwern-" in the filename:

@@ -13,7 +13,7 @@ import Text.Pandoc.Walk (query, walk)
 
 import Count (naturalLimit)
 import GTX (readGTXFast)
-import LinkMetadataTypes (hasAbstract, visibleAbstract, Metadata, Path)
+import LinkMetadataTypes (hasAbstract, lintOverridden, visibleAbstract, Metadata)
 import Metadata.Format (cleanAbstractsHTML)
 import Metadata.LinkKey (toKey)
 import Query (extractURLs)
@@ -21,14 +21,14 @@ import Utils (anyInfixT, delete, errorT, isLocal, logError, logWarning, markdown
               toMarkdownFromHTML, trim, tshow, tshowPretty, visibleText)
 
 import qualified Config.Misc as CD (cd)
-import qualified Config.Paragraph as C (minLength, whitelist)
+import qualified Config.Paragraph as C (minLength)
 
 -- For a single long paragraph, call paragraphizer.py using its configured LLM.
 -- Convert HTML to Markdown before the call, then parse the returned Markdown.
-processParagraphizer :: Metadata -> Path -> T.Text -> IO T.Text
-processParagraphizer _ _ "" = return ""
-processParagraphizer md p a = -- the path is necessary to check against the whitelist
-      if tooShort a || paragraphized p a then return a
+processParagraphizer :: Metadata -> T.Text -> IO T.Text
+processParagraphizer _ "" = return ""
+processParagraphizer md a =
+      if tooShort a || paragraphized a then return a
       else do let a' = delete "<p>" $ delete "</p>" $ visibleAbstract a -- the LLM & Pandoc would drop or garble comments
               let a'' = trim $ T.replace "\160" " " $ toMarkdownFromHTML a'
               CD.cd
@@ -89,8 +89,8 @@ checkURLs md p = let urls = filter (\u -> not (isLocal u || M.member (toKey u) m
 
 -- Is an annotation (HTML or Markdown) already If the input has more than one <p>, or if there is one or more double-newlines, that means this input is already multiple-paragraphs
 -- and we will skip trying to break it up further. Comments do not count: a hidden '<p>' is not a paragraph.
-paragraphized :: Path -> T.Text -> Bool
-paragraphized f abstract = f `elem` C.whitelist ||
+paragraphized :: T.Text -> Bool
+paragraphized abstract = lintOverridden "paragraphs" abstract ||
                   paragraphsMarkdown a || blockElements a || length (paragraphsHtml a) > 1
  where
    a = visibleAbstract abstract
@@ -99,7 +99,7 @@ paragraphized f abstract = f `elem` C.whitelist ||
    paragraphsMarkdown b = "\n\n" `T.isInfixOf` b
    blockElements :: T.Text -> Bool
    -- full-blown lists or blockquotes also imply it's fully-formatted
-   blockElements b = anyInfixT b ["<ul>", "<ol>", "<ul type=", "<ol type=", "<blockquote>", "<pre>", "<pre class=", "<figure>", "<table>", "<div class=", "<br>"]
+   blockElements b = anyInfixT b ["<ul>", "<ul ", "<ol>", "<ol ", "<blockquote>", "<pre>", "<pre ", "<figure>", "<table>", "<div class=", "<br>"]
    -- annotations are wrapped in a '<p>...</p>' pair, unless they start with another block element; if there are two or more '<p>', then, there are at least two paragraphs (because it must be '<p>...</p> ... <p>...</p>') and it counts as being paragraphized.
    paragraphsHtml :: T.Text -> [(T.Text,T.Text)]
    paragraphsHtml = T.breakOnAll "<p>"
@@ -109,5 +109,5 @@ paragraphized f abstract = f `elem` C.whitelist ||
 warnParagraphizeGTX :: FilePath -> IO ()
 warnParagraphizeGTX path = do CD.cd
                               gtx <- readGTXFast path
-                              let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> hasAbstract abst && not (tooShort abst || paragraphized f abst)) gtx
-                              unless (null unparagraphized) $ logWarning "warnParagraphizeGTX" "annotations which need paragraph breaks" (map (showT . fst) unparagraphized)
+                              let unparagraphized = filter (\(_,(_,_,_,_,_,_,abst)) -> hasAbstract abst && not (tooShort abst || paragraphized abst)) gtx
+                              unless (null unparagraphized) $ logWarning "warnParagraphizeGTX" "annotations which need paragraph breaks (or, if there is no good place for one, a comment `<!-- NOTE: lint override: paragraphs, REASON -->`)" (map (showT . fst) unparagraphized)

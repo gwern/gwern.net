@@ -123,5 +123,5 @@ doi2Crossref md doi = if T.length doi < 7 then return ([], Nothing)
                            if bs=="Resource not found." then return ([], Nothing)
                            else case eitherDecode bs of
                                     Left e -> logError "doi2Crossref" "Crossref request failed" [showT doi, T.pack e] >> return ([], Nothing) -- OK: Aeson's error message
-                                    Right (Crossref people abstrct) -> do trimmedAbstract <- mapM (fmap cleanAbstractsHTML . processParagraphizer md doi . cleanAbstractsHTML) abstrct
+                                    Right (Crossref people abstrct) -> do trimmedAbstract <- mapM (fmap cleanAbstractsHTML . processParagraphizer md . cleanAbstractsHTML) abstrct
                                                                           return (people, trimmedAbstract)

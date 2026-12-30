@@ -47,7 +47,7 @@ arxiv md original = do
           title = delete "<p>" $ delete "</p>" $ cleanTitleHTML $ processArxivAbstract $ trimTitle raw
           authors = cleanAuthors $ T.intercalate ", " names
           doi = if T.null journal then processDOIArxiv url else processDOI journal
-      abst <- processParagraphizer md url $ cleanAbstractsHTML $ cleanAbstractsHTML $ processArxivAbstract summary
+      abst <- processParagraphizer md $ cleanAbstractsHTML $ cleanAbstractsHTML $ processArxivAbstract summary
       if any (T.null . T.strip) [title,authors,abst] || authors == "arXiv api core" || title == "Error"
         then pure (Left Temporary)
         else pure $ Right (url,(title,authors,published,"",[("doi",doi)],[],abst))

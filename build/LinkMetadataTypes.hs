@@ -1,5 +1,5 @@
 {-# LANGUAGE DeriveTraversable, OverloadedStrings #-}
-module LinkMetadataTypes (checkedMetadataFields, hasAbstract, hasHTMLSubstitute, htmlSubstitute, isPagePath, markdownRoute, metadataDatesValid,
+module LinkMetadataTypes (checkedMetadataFields, hasAbstract, hasHTMLSubstitute, htmlSubstitute, isPagePath, lintOverridden, markdownRoute, metadataDatesValid,
                           metadataFields, metadataItem, metadataMap, metadataRecency, metadataRows, visibleAbstract, ArchiveMetadata,
                           ArchiveMetadataItem, ArchiveMetadataList, Failure(..), Metadata,
                           MetadataFields(addedOrModifiedOn, itemAbstract, itemAuthor, itemKVs, itemTitle, publishedOn, MetadataFields), MetadataItem,
@@ -8,7 +8,7 @@ module LinkMetadataTypes (checkedMetadataFields, hasAbstract, hasHTMLSubstitute,
 import Data.Bifunctor (first)
 import qualified Data.Map.Strict as M (fromList, toList, Map)
 import Data.Maybe (fromMaybe, isJust)
-import qualified Data.Text as T (append, breakOn, drop, isPrefixOf, null, strip, stripPrefix, Text)
+import qualified Data.Text as T (append, breakOn, drop, isInfixOf, isPrefixOf, null, strip, stripPrefix, Text)
 import Numeric.Natural (Natural)
 import System.FilePath (dropExtension)
 
@@ -57,6 +57,11 @@ visibleAbstract = T.strip . go
   where go t = case T.breakOn "<!--" t of
                  (_, "")        -> t
                  (before, rest) -> before `T.append` go (T.drop 3 (snd (T.breakOn "-->" (T.drop 4 rest))))
+
+-- Has an annotation opted out of a lint, with a comment like '<!-- NOTE: lint override: paragraphs, 1 tight unit -->'? (/style-guide-gwerndown: "Lint/Rewrite overrides")
+-- The lint is named by its `site-lint` command. The comma is required, so that no override lacks a reason.
+lintOverridden :: T.Text -> T.Text -> Bool
+lintOverridden lint = T.isInfixOf ("<!-- NOTE: lint override: " <> lint <> ", ")
 
 hasAbstract :: T.Text -> Bool
 hasAbstract = not . T.null . visibleAbstract

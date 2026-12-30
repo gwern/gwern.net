@@ -87,7 +87,6 @@ import qualified Config.Metadata.Sitewide (sitewideRewrites)
 import qualified Config.Metadata.Title (badStrings, stringDelete, stringReplace, titleSkipExtensions, titleSkipHosts, titleSkipTestCases)
 import qualified Config.Misc (arxivAbstractFixedRewrites, arxivAbstractRegexps, arxivRewriteTestCases, cd, cleanArxivAbstracts, cycleTestCases,
                               tooltipToMetadataTestcases)
-import qualified Config.Paragraph (whitelist)
 import qualified Config.Tags (abbreviateTagTestCases, shortTagBlacklist, shortTagTestSuite, tagsLong2Short, tagsShort2LongRewrites, wholeTagRewritesRegexes)
 import qualified Config.Typography (completionMap, confidenceMap, dateRangeDurationTestCases, essayCompletionMap, lowercaseUnicode,
                                     surnameFalsePositivesWhiteList, titlecaseCommonErrors, titleCaseTestCases)
@@ -312,7 +311,6 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
               , length $ ensure "Test.titleSkipExtensions" "lowercase '.ext'"
                   (\e -> T.length e > 1 && T.head e == '.' && T.all (\c -> isAsciiLower c || isDigit c) (T.tail e)) Config.Metadata.Title.titleSkipExtensions
               , length $ ensure "Test.titleSkipTestCases" "isURL" (isURL . fst) Config.Metadata.Title.titleSkipTestCases
-              , length $ isUniqueList Config.Paragraph.whitelist, length $ ensure "Test.Paragraph.whitelist" "isURLAny" isURLAny Config.Paragraph.whitelist
               , length $ isUniqueList Config.LinkMetadata.badDOISubstrings
               , length $ isUniqueList Config.LinkMetadata.badDOIPrefixes
               , length $ isUniqueList Config.LinkMetadata.allowedNonHttpURLPrefixes

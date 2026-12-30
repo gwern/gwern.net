@@ -37,7 +37,7 @@ biorxiv md p =
            -- Always `Temporary`: rate-limiting, or a new preprint not deposited yet. `Permanent` would write a blank annotation, never to be retried.
            Left err -> logError "biorxiv" "Crossref lookup failed" [showT p, T.pack err, tshow bs] >> return (Left Temporary) -- OK: Aeson's error message
            Right (PreprintFields title posted authors abstract) -> do
-             abstrct <- processParagraphizer md p $ cleanAbstractsHTML abstract
+             abstrct <- processParagraphizer md $ cleanAbstractsHTML abstract
              if T.null abstrct then logError "biorxiv" "no abstract" [showT p] >> return (Left Temporary)
                else return $ Right (p, (cleanTitleHTML title, cleanAuthors authors, Calendar.renderDate posted, "", [("doi",doi)], [], abstrct))
 

@@ -325,7 +325,7 @@ else
     (cd ../../ && sync_logged lintGTX lintGTX) || (logError "lintGTX: a GTX metadata database is broken; fix it before building"; exit 4)
     ## likewise, bad PDF anchors: the final check of the built pages is fatal, but comes only after everything has been built.
     (cd ../../ && python3 -B ./static/build/prune-annotations.py &&
-        find ./ -name '_site' -prune -o -path './static' -prune -o -type f \( -name '*.md' -o -path './metadata/*.gtx' \) -not -name '.*' -print0 |
+        find ./ -name '_site' -prune -o -path './static' -prune -o -type f \( -name '*.md' -o -path './metadata/*.gtx' \) -not -name '.*' -not -path './doc/*/index.md' -print0 | # not the generated tag pages, still stale here
             sync_logged pdf-sources xargs --null --max-args=5000 python3 -B ./static/build/pdf_fragments.py --sources) || (logError "bad PDF anchors; fix them before building"; exit 6)
     ## NOTE: the generateSimilarLinks & linkSuggester runs are done at midnight by a cron job because
     ## they are too slow to run during a regular site build & don't need to be super-up-to-date

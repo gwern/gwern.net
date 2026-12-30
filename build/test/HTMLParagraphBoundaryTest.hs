@@ -56,10 +56,14 @@ main = do
     assert (label ++ ": expected " ++ show expected ++ ", got " ++ show actual) (actual == expected)
 
   -- A hidden comment is neither a paragraph nor lost.
-  let split = paragraphized (T.pack "/doc/a.pdf") . T.pack
+  let split = paragraphized . T.pack
       comment = "<!-- <p>[<strong>Keywords</strong>: a, b]</p> -->"
   assert "a hidden paragraph does not count" (not (split ("<p>one</p>\n" ++ comment)))
   assert "2 real paragraphs count" (split ("<p>one</p>\n<p>two</p>\n" ++ comment))
+  assert "a list with attributes counts" (split "<ol start=\"2\">\n<li>one</li>\n</ol>")
+  -- An annotation can opt out, but only of the lint it names, & with a reason.
+  forM_ [("paragraphs, 1 tight unit", True), ("paragraphs", False), ("urls, paragraphs, x", False)] $ \(override, expected) ->
+    assert ("lint override: " ++ override) (split ("<p>one</p>\n<!-- NOTE: lint override: " ++ override ++ " -->") == expected)
   assert "comments are kept" (map T.unpack (htmlComments (T.pack ("a" ++ comment ++ "b<!-- c -->d"))) == [comment, "<!-- c -->"])
 
 render :: T.Text -> String
