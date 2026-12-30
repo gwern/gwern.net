@@ -200,6 +200,11 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
                     , "James Elwell" -- US-government labor economist; WP is a disambiguation page, & no ORCID/homepage
                     , "Martin Schneider" -- Bern epidemiologist (Egger et al meta-analysis bias papers), not WP's Stanford economist
                     , "Michael Scholz" -- Munich complementary-medicine researcher (Linde et al 2002), not WP's historian 'Michael F. Scholz'
+                    , "Yang Gao" -- shared by the Tsinghua roboticist (EfficientZero; use 'Yang Gao#Tsinghua'), a Royal Holloway NLP researcher, & a Gemini author; WP's is a Surrey space roboticist
+                    -- Gemini 1/1.5 contributors, known only from those bylines (checked 2026-12-30):
+                    , "Gary Wang" -- WP is a disambiguation page (FTX & Tudou executives)
+                    , "Helen Miller", "John Zhang", "Michael Quinn" -- WP are disambiguation pages, with no Google researcher listed
+                    , "Mark Epstein" -- WP is a Buddhist psychotherapist
                     , "Hayden Bogar", "Gloria Wang", "Aditya Gupta", "Akshat Agarwal", "Andrew Dai", "Andrew Wong"
                     , "Ashish Kumar", "Bing Xu", "Chunyu Liu", "Fan Yang", "Gang Wang", "Han Wang"
                     , "Han Zhang", "Hang Zhou", "Hao Cheng", "Hao Zhang", "Hui Li", "Jian Zhang"
@@ -2226,6 +2231,8 @@ canonicals = setLike
   , ("A. Taji", "Acram Taji")
   , ("Sven van der Lee", "Sven J. van der Lee")
   , ("S. J. van der Lee", "Sven J. van der Lee")
+  , ("Inderjit Dhillon", "Inderjit S. Dhillon")
+  , ("Tara Sainath", "Tara N. Sainath")
   , ("R. L. Williams", "Robert L. Williams") -- deliberately not in `canonicalsWithInitials`: "R. Williams"/"Robert Williams" are too broad
   ]
 
