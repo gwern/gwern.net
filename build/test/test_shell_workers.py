@@ -71,9 +71,9 @@ class ShellWorkers(unittest.TestCase):
 
     def test_wrap_dispatch(self):
         helpers = (BUILD / "bash.sh").read_text()
-        wrap = re.search(r"^wrap \(\) \{.*?^\}", helpers, re.M | re.S)[0]
+        wrap = re.search(r"^yellow \(\) \{.*?^wrap \(\) \{.*?^\}", helpers, re.M | re.S)[0]
         result = self.shell(wrap + r"""
-            red() { echo "$*"; }
+            yellow() { echo "$*"; }
             report() { printf 'report %s <%s>\n' "$1" "$2"; }
             λ() { echo first >> calls; echo message >&2; return 5; }
             named() { echo named >> calls; return 3; }
@@ -85,8 +85,8 @@ class ShellWorkers(unittest.TestCase):
         """)
         self.assertEqual(result.returncode, 0, result)
         self.assertEqual(result.stderr, "")
-        self.assertEqual(result.stdout.splitlines(), ["report 5 <message>", "Begin: label", "message",
-                                                    "End: label", "report 3 <>"])
+        self.assertEqual(re.sub(r"(?m)^\S+ (Begin|End): Warning \(bash:\d+\)", r"\1", result.stdout).splitlines(),
+                         ["report 5 <message>", "Begin: label", "message", "End: label", "report 3 <>"])
         self.assertEqual((self.root / "calls").read_text().splitlines(), ["first", "named", "second"])
 
     def test_pdf_headers(self):
@@ -151,7 +151,7 @@ class ShellWorkers(unittest.TestCase):
         css = self.root / "static/css"
         css.mkdir(parents=True)
         (css / "example.css").write_text("a\\b\nc\\\\d\n")
-        result = self.shell("gf() { grep -F \"$@\"; }\n" + self.sync_check("Warning: stray backslashes"))
+        result = self.shell("gf() { grep -F \"$@\"; }\n" + self.sync_check("stray backslashes"))
         self.assertEqual(result.stdout, "c\\\\d\n")
 
     def test_openreview_shapes(self):

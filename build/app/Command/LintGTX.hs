@@ -24,7 +24,7 @@ import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
 import Metadata.DOI (doiFromURL)
-import Utils (printGreen, printRed)
+import Utils (logError, logWarning, showT)
 
 databases :: [FilePath]
 databases = ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]
@@ -35,7 +35,7 @@ main = do
     let name = fileT f
     parsed <- try (readGTX f >>= evaluate . force) :: IO (Either ErrorCall MetadataList)
     case parsed of
-      Left (ErrorCall msg) -> printRed (name <> ": unparseable: ") >> printGreen (T.pack msg) >> return False -- OK: an exception message
+      Left (ErrorCall msg) -> logError "main" (name <> ": unparseable") [T.pack msg] >> return False -- OK: an exception message
       Right ml -> do
         -- Forcing readGTX also checks every misc field, including DOIs.
         let mangled = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksMangled (cleanAuthors a) ]
@@ -49,14 +49,14 @@ main = do
                       | (u, (t,a,d,dc,_,_,_)) <- ml, not (T.null dc || isDate dc) ]
             -- non-ISO publication dates are legal (`readGTXSlow` parses them), but usually also a sign of shifting:
             oddDates = [ (u, d) | (u, (_,_,d,_,_,_,_)) <- ml, not (T.null d || isDate d) ]
-        unless (null shifted) $ printRed (name <> ": shifted records (`created` is not a date): ") >> printGreen (showPairs shifted)
-        unless (null oddDates) $ printRed (name <> ": warning: non-ISO dates: ") >> printGreen (showPairs oddDates)
-        unless (null mangled) $ printRed (name <> ": warning: mangled-looking authors: ") >> printGreen (showPairs mangled)
-        unless (null dated) $ printRed (name <> ": warning: dates in the author field: ") >> printGreen (showPairs dated)
-        unless (null scraped) $ printRed (name <> ": warning: PDF author is the software or account which made the file: ") >> printGreen (showPairs scraped)
-        unless (null single) $ printRed (name <> ": warning: single-word author (truncated byline or PDF account name? else link or blacklist it): ") >> printGreen (showPairs single)
-        unless (null noDOI) $ printRed (name <> ": warning: missing DOI, which is evident from the URL: ") >> printGreen (showPairs noDOI)
+        unless (null shifted) $ logError "main" (name <> ": shifted records (`created` is not a date)") (showPairs shifted)
+        unless (null oddDates) $ logWarning "main" (name <> ": non-ISO dates") (showPairs oddDates)
+        unless (null mangled) $ logWarning "main" (name <> ": mangled-looking authors") (showPairs mangled)
+        unless (null dated) $ logWarning "main" (name <> ": dates in the author field") (showPairs dated)
+        unless (null scraped) $ logWarning "main" (name <> ": PDF author is the software or account which made the file") (showPairs scraped)
+        unless (null single) $ logWarning "main" (name <> ": single-word author (truncated byline or PDF account name? else link or blacklist it)") (showPairs single)
+        unless (null noDOI) $ logWarning "main" (name <> ": missing DOI, which is evident from the URL") (showPairs noDOI)
         return (null shifted)
   unless (and results) exitFailure
-  where showPairs :: [(T.Text, T.Text)] -> T.Text
-        showPairs = mconcat . map (\(u, x) -> u <> " : " <> x <> "\n")
+  where showPairs :: [(T.Text, T.Text)] -> [T.Text]
+        showPairs = map (\(u, x) -> showT u <> " : " <> x)

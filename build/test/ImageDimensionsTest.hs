@@ -99,7 +99,7 @@ main = do
     (_,warnings) <- captureStderr $
       bracket_ (setEnv "PATH" (bin ++ ":" ++ oldPath)) (setEnv "PATH" oldPath) $
         withCurrentDirectory directory (ioDimensions >> ioSVGDimensions >> ioColors >> ioInversion bin)
-    forM_ ["doc/wide.png", "2800x1", "doc/wider.png", "3000x1"] $ \piece ->
+    forM_ ["doc/wide.png", "2800×1", "doc/wider.png", "3000×1"] $ \piece ->
       assert ("thin-image warning identifies " ++ piece) $ piece `isInfixOf` warnings
 
 ioInversion :: FilePath -> IO ()

@@ -189,14 +189,14 @@ class VideoPosterTest(unittest.TestCase):
         output = self.run_tool("3", status=1)
         self.assertEqual(sorted(self.images()), ["a/good.mp4-poster-large.jpg", "a/good.mp4-poster.jpg"])
         for name in ("./bad.mp4", "./empty.webm"):
-            self.assertEqual(output.count(f"Could not generate filmstrip posters for {name}: ffprobe failed"), 1)
-        self.assertEqual(output.count("poster for ./broken.mp4: ffmpeg failed"), 2)  # the 2nd poster is still attempted
-        self.assertNotIn("Could not", "".join(line for line in output.splitlines() if "good.mp4" in line))
+            self.assertEqual(output.count(f'could not generate filmstrip posters:\033[0m\n  "{name}"\n  ffprobe failed'), 1)
+        self.assertEqual(output.count('poster:\033[0m\n  "./broken.mp4"\n  ffmpeg failed'), 2)  # the 2nd poster is still attempted
+        self.assertNotIn('"./a/good.mp4"', output)
 
         # `convert` fails: the small poster is unaffected, and no large one is left
         self.clip("c.mp4", 2, "64x48", 10)
         output = self.run_tool(status=1, FAIL_CONVERT="1")
-        self.assertIn("Could not generate large filmstrip poster for ./c.mp4: convert failed", output)
+        self.assertIn('could not generate large filmstrip poster:\033[0m\n  "./c.mp4"\n  convert failed', output)
         self.assertEqual([name for name in self.images() if name.startswith("c.")], ["c.mp4-poster.jpg"])
 
     def test_compression_failure(self):
@@ -205,7 +205,7 @@ class VideoPosterTest(unittest.TestCase):
         (self.tools / "jpegtran").chmod(0o700)
         self.clip("a.mp4", 2, "64x48", 10)
         output = self.run_tool(status=1)
-        self.assertEqual(output.count("Could not compress"), 2)
+        self.assertEqual(output.count("could not compress"), 2)
         self.assertEqual(sorted(self.images()), ["a.mp4-poster-large.jpg", "a.mp4-poster.jpg"])
         (self.tools / "jpegtran").unlink()
         self.assertEqual(self.run_tool(), "")

@@ -36,8 +36,12 @@
 # html_content = "<p>Foo <span class="collapse">foo</span> bar.</p><p>bar</p></div>"
 
 from bs4 import BeautifulSoup, Tag
+import os
 import sys
 from urllib.parse import unquote
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error
 
 def print_filename(filename):
     decoded_filename = unquote(filename)
@@ -60,7 +64,7 @@ def read_and_parse_html(filename):
             html_content = file.read()
         return BeautifulSoup(html_content, "html.parser")
     except IOError as e:
-        print_red(f"Error reading file {filename}: {e}")
+        log_error('could not read file', filename, e)
         return None
 
 def has_excluded_class(element, exclude_classes):

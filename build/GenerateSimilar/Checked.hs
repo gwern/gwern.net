@@ -29,7 +29,7 @@ indexRows es = M.fromListWith prefer [(p,classify p e xs) | e@(p,_,_,_,xs) <- es
     classify _ e [] = Placeholder e
     classify p e xs
       | validEmbedding xs = Ready (Usable e)
-      | otherwise = error ("invalid squared norm for " ++ show p)
+      | otherwise = error ("GenerateSimilar.Checked.indexRows: invalid squared norm for " ++ show p)
 
 usableByPath :: [Embedding] -> M.Map Path UsableEmbedding
 usableByPath = M.mapMaybe ready . indexRows

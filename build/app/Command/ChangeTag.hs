@@ -36,7 +36,7 @@ import Metadata.Format (preferredSource)
 import Metadata.TagEdit (planTagEdits, resolveTagEdit, runTagEdits, tagName, Annotator)
 import Query (AnnotationLink(AnnotationLink))
 import Tags (listTagsAll, validateTagSyntax)
-import Utils (anyInfixT, errorT, printRed, sed)
+import Utils (anyInfixT, errorT, sed)
 
 import qualified Config.Misc as C (cd, root)
 import qualified Config.Tags as CT (tagListBlacklist, tagsShort2Long)
@@ -46,9 +46,9 @@ main = do
           -- read the regular CLI arguments (which become `Text` here, once)
           args <- map normalizeArgument <$> getArgsT
 
-          when (null args) $ printRed "Error: 0 arguments (need 2)." >> error ""
-          when (length args == 1) $ printRed "Error: only 1 argument (need ≥2): " >> error (show (head args))
-          when ("gwt" `elem` args || "gwtag" `elem` args || "t" `elem` args) $ error "Invalid tag/URL 'gwt'/'gwtag'/'t' detected! Is this entire command malformed? Exiting immediately."
+          when (null args) $ error "Command.ChangeTag.main: 0 arguments (need ≥2)"
+          when (length args == 1) $ error ("Command.ChangeTag.main: only 1 argument (need ≥2): " ++ show (head args))
+          when ("gwt" `elem` args || "gwtag" `elem` args || "t" `elem` args) $ error "Command.ChangeTag.main: Invalid tag/URL 'gwt'/'gwtag'/'t' detected! Is this entire command malformed? Exiting immediately."
 
           let links = filter (\arg -> " " /= arg && "/" `T.isPrefixOf` arg || "http" `T.isPrefixOf` arg) args
               raw = filter (\t -> t `notElem` links && T.cons '-' t `notElem` links) args -- O(n) OK: a few CLI arguments
@@ -59,7 +59,7 @@ main = do
           tags <- either errorT pure $ traverse (resolveTagEdit allTags . clean) raw
           edits <- either errorT pure $ planTagEdits links tags
           mapM_ (\tag -> do filep <- doesDirectoryExist ("doc/" ++ T.unpack (tagName tag)) -- OK: a directory
-                            unless filep $ errorT ("Error: Specified tag not defined? '" <> tagName tag <> "'")) tags
+                            unless filep $ errorT ("Command.ChangeTag.main: Specified tag not defined? '" <> tagName tag <> "'")) tags
           runTagEdits annotate edits
   where untagged tag = if "-" `T.isPrefixOf` tag then T.drop 1 tag else tag
 

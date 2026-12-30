@@ -16,7 +16,7 @@ import GenerateSimilar.Limits (minimumCount, minimumInt, neighborCount, neighbor
 import LinkBacklink (fragmentFile, fragmentFiles, fragmentFor, Backlinks, FragmentKind(Similar))
 import LinkMetadataTypes (Metadata, Path)
 import Metadata.LinkKey (toKey)
-import Utils (printGreen, printRed, tshow)
+import Utils (logError, logInfo, tshow)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, maxDistance, rankingLimits)
 import qualified Config.Misc as CM (currentYear)
@@ -60,8 +60,8 @@ readSnapshot bestN = do
     case parsed of
       Right snapshot@(v,k,_,rows) | v == snapshotFormat ->
         if k == bestN then return (Reusable snapshot)
-        else printGreen "Rebuilding similarity snapshot for a new number of neighbors." >> return (Rebuild (M.keys rows))
-      _ -> printGreen "Rebuilding incompatible similarity snapshot." >> return (Rebuild [])
+        else logInfo "readSnapshot" "rebuilding similarity snapshot for a new number of neighbors" [] >> return (Rebuild (M.keys rows))
+      _ -> logInfo "readSnapshot" "rebuilding incompatible similarity snapshot" [] >> return (Rebuild [])
 
 -- 2: paths, stamps & the hashed metadata item are `Text` (#24); a format-1 snapshot is rebuilt from scratch.
 snapshotFormat :: Int
@@ -107,8 +107,8 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
         Just (t,_,_,_,_,_,a) | not (T.null a) -> t
         _ -> T.empty
   unless (M.null collisions) $
-    printRed $ "Ambiguous similarity files; preserving files and skipping owners: " <>
-      tshow (M.toList $ M.map S.toList collisions)
+    logError "refreshRankingsWith" "ambiguous similarity files; preserving files and skipping owners"
+      (map tshow (M.toList $ M.map S.toList collisions))
   createDirectoryIfMissing True C.cacheDirectory
   -- Skipped owners leave no ranking rows. Remember their files separately so
   -- later cleanup cannot infer sole ownership after a collision disappears.

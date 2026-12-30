@@ -90,7 +90,8 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             box = Path(tmp)
             for directory in ("static/build", "bin", "home", "tmp") + (("doc/www",) if root else ()): (box / directory).mkdir(parents=True)
-            shutil.copy(BUILD / "linkArchive.py", box / "static/build/linkArchive.py")
+            for name in ("linkArchive.py", "messages.py"):
+                shutil.copy(BUILD / name, box / "static/build" / name)
             (box / "static/build/linkArchive-killsticky.js").write_text("")
             executable(box / "static/build/linkArchiveCheck.py", CHECKER)
             for tool, text in (("curl", CURL), ("wget", WGET), ("docker", DOCKER), ("x-www-browser", BROWSER),

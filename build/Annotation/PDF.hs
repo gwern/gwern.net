@@ -16,7 +16,7 @@ import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, filterMeta, pageNumb
 import Metadata.Title (normalizeTitle)
 import Paragraph (processParagraphizer)
 import RepoFile (existingFile, repoFilePath, sitePathToFile)
-import Utils (errorT, outputText, printGreen, printRed, runShell, trim)
+import Utils (errorT, logError, logInfo, outputText, runShell, showT, trim)
 
 import qualified Config.Misc as C (cd)
 
@@ -24,10 +24,10 @@ pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 pdf md p = asScraper <$> pdfProbe md p
 
 pdfProbe :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
-pdfProbe _ "" = error "Fatal error: `Annotation.PDF.pdf` called on empty string argument; this should never happen."
+pdfProbe _ "" = error "Annotation.PDF.pdfProbe: called on empty string argument; this should never happen."
 pdfProbe md p = do
               C.cd
-              p' <- maybe (errorT $ "PDF file doesn't exist? Tried to query " <> p) (pure . repoFilePath) =<< existingFile (sitePathToFile p)
+              p' <- maybe (errorT $ "Annotation.PDF.pdfProbe: PDF file doesn't exist? Tried to query " <> p) (pure . repoFilePath) =<< existingFile (sitePathToFile p)
               let pageNumber = pageNumberParse p
               let pageNumber' = if pageNumber == p then "" else pageNumber
 
@@ -56,7 +56,7 @@ pdfProbe md p = do
               let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator || isPDFSoftware ecreator then eauthor' else ecreator
               let author' = if isPDFSoftwareAuthor author || isPDFAccount author then "" else author -- (the 'Author' field can be software too: "Xerox WorkCentre 5645")
               let ts = [] -- TODO (<=2023-02-12): replace with ML call to infer tags
-              printGreen $ "PDF: " <> p <> " DOI: " <> edoi'
+              logInfo "pdfProbe" "PDF & DOI" [showT p <> " " <> showT edoi']
               (people, abstrct) <- doi2Crossref md edoi'
               let at = fromMaybe "" abstrct
               let author'' = crossrefByline author' people
@@ -122,6 +122,6 @@ doi2Crossref md doi = if T.length doi < 7 then return ([], Nothing)
                    else do bs <- crossrefDownload doi
                            if bs=="Resource not found." then return ([], Nothing)
                            else case eitherDecode bs of
-                                    Left e -> printRed ("Error: Crossref request failed: " <> doi <> " " <> T.pack e) >> return ([], Nothing) -- OK: Aeson's error message
+                                    Left e -> logError "doi2Crossref" "Crossref request failed" [showT doi, T.pack e] >> return ([], Nothing) -- OK: Aeson's error message
                                     Right (Crossref people abstrct) -> do trimmedAbstract <- mapM (fmap cleanAbstractsHTML . processParagraphizer md doi . cleanAbstractsHTML) abstrct
                                                                           return (people, trimmedAbstract)

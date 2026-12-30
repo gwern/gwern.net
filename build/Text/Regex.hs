@@ -65,13 +65,13 @@ mkRegexWithOpts s single_line case_sensitive
 groupNumber :: T.Text -> Int
 groupNumber digits
   | n <= toInteger (maxBound :: Int) = fromInteger n
-  | otherwise = error $ "Regex group number too large: " ++ show digits
+  | otherwise = error $ "Text.Regex.groupNumber: Regex group number too large: " ++ show digits
  where n = T.foldl' (\acc c -> acc * 10 + toInteger (digitToInt c)) 0 digits :: Integer
 
 capture :: Array Int a -> Int -> a
 capture groups i
   | inRange (bounds groups) i = groups ! i
-  | otherwise = error $ "Unknown regex group " ++ show i ++ " in match with bounds " ++ show (bounds groups)
+  | otherwise = error $ "Text.Regex.capture: Unknown regex group " ++ show i ++ " in match with bounds " ++ show (bounds groups)
 
 -- Match offsets on `Text` are in characters (not bytes).
 

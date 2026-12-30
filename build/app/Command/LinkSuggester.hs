@@ -33,7 +33,7 @@ import Text.Pandoc.Walk (walk)
 
 import LinkSuggestions (haskellListToElispList)
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (differenceOrd, isURIT, printGreen, tshow, tshowPretty, writeUpdatedFile)
+import Utils (differenceOrd, isURIT, logInfo, tshow, tshowPretty, writeUpdatedFile)
 
 import qualified Config.LinkSuggester as C (anchorDominanceMinimum, filterAnchors, filterURLs, hitsMinimum, whiteListDB)
 
@@ -42,9 +42,9 @@ main :: IO ()
 main = do
   (outputTarget:_) <- getArgs
   fs         <- fmap lines getContents
-  printGreen $ "Parsing all files for links… File count: " <> tshow (length fs)
+  logInfo "main" "parsing all files for links… File count" [tshow (length fs)]
   pairs <- fmap concat $ Par.mapM parseURLs fs
-  printGreen $ "Parsed all files for links: " <> tshow (length pairs)
+  logInfo "main" "parsed all files for links" [tshow (length pairs)]
 
   -- One link is one occurrence, even when both its label and title
   -- supply candidates. Keep the full vote distribution for ambiguity.
@@ -91,7 +91,7 @@ main = do
 
   writeUpdatedFile "linkSuggestions.el.tmp" outputTarget elispDB
   writeUpdatedFile "linkSuggestions-deleted.hs.tmp" "metadata/linkSuggestions-deleted.hs" $ tshowPretty [dbFailedAnchor, dbFailedDupe, dbFailedDict, dbFailedMinimum]
-  printGreen "Wrote out link suggestion database."
+  logInfo "main" "wrote out link suggestion database" []
 
 newtype AnchorKey = AnchorKey T.Text deriving (Eq, Ord)
 data Decision = Destination T.Text | Ambiguous deriving Eq

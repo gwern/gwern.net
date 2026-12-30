@@ -29,7 +29,7 @@ protectNativeHTMLAttributes rules rewrite = protect
          else T.concatMap (\c -> M.findWithDefault (T.singleton c) c originals) (rewrite $ T.concat chunks)
     mask state (Left literal) = (state, literal)
     mask (c : available, saved) (Right value) = ((available, (c, value) : saved), T.singleton c)
-    mask ([], _) (Right _) = error "Metadata.HTML: exhausted native-attribute placeholders"
+    mask ([], _) (Right _) = error "Metadata.HTML.protectNativeHTMLAttributes: exhausted native-attribute placeholders"
 
 attributeSegments :: T.Text -> [Either T.Text T.Text]
 attributeSegments input

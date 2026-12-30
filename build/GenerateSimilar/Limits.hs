@@ -11,7 +11,7 @@ validDistance d = 0 <= d && d <= 2
 distanceCutoff :: Double -> Double
 distanceCutoff d
   | validDistance d = d
-  | otherwise = error $ "Cosine distance cutoff must be finite and in [0,2], got " ++ show d
+  | otherwise = error $ "GenerateSimilar.Limits.distanceCutoff: Cosine distance cutoff must be finite and in [0,2], got " ++ show d
 
 data RankingLimits = RankingLimits !Count !Count !Int !Int
 

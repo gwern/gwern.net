@@ -353,7 +353,7 @@ import qualified Data.Set as S (empty, fromList, insert, map, member, notMember,
 import qualified Data.Text as T (append, concat, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, replace, strip, stripPrefix, take, unlines,
                                  unpack, unwords, Text)
 import qualified Data.Text.Encoding as TE (decodeLatin1)
-import qualified Data.Text.IO as TIO (appendFile, hPutStr, putStrLn, readFile)
+import qualified Data.Text.IO as TIO (appendFile, hPutStr, readFile)
 import Data.Time.Clock (UTCTime)
 import GHC.Float (castDoubleToWord64)
 import GHC.IO.Handle.Lock (hLock, LockMode(ExclusiveLock))
@@ -396,8 +396,8 @@ import Query (extractLinks, extractURLsAndAnchorTooltips)
 import qualified ShowParser as SP (list, pair, parseAll, string, symbol, word)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, splitFragment)
-import Utils (anyPrefixT, deleteMany, errorT, escapeBareAmpersands, kvDOI, outputText, printGreen, printRed, publishFile, readMaybeT, runShell,
-              safeHtmlWriterOptions, sed, simplifiedDoc, simplifiedString, trim, tshow, tshowPretty, urlEncodeT, writeUpdatedFile)
+import Utils (anyPrefixT, deleteMany, errorT, escapeBareAmpersands, kvDOI, logError, logInfo, outputText, publishFile, readMaybeT, runShell,
+              safeHtmlWriterOptions, sed, showT, simplifiedDoc, simplifiedString, trim, tshow, tshowPretty, urlEncodeT, writeUpdatedFile)
 
 import qualified Config.GenerateSimilar as C (bestNEmbeddings, blackList, cacheDirectory, embeddingsPath, maxDistance, maximumLength, maxTitlesForTagGuessing,
                                               minimumSuggestions, minTagAuto, rankingLimits)
@@ -499,7 +499,7 @@ writeEmbeddings es = do
    publishFile "hakyll-embeddings" C.embeddingsPath
      (\h -> BL.hPut h (encodeEmbeddings es'checked)) $ \tmp -> do
        rows <- readEmbeddingsPath tmp
-       unless (rows == es'checked) $ error "Embeddings corrupted! Not writing out."
+       unless (rows == es'checked) $ error "GenerateSimilar.writeEmbeddings: Embeddings corrupted! Not writing out."
 
 -- | Remove embeddings without a corresponding metadata entry.
 -- This generally means that it is a 'stale' embedding, corresponding to an outdated
@@ -608,7 +608,7 @@ formatSubject subject mi@(t, aut, dt, _, _, tags, abst) =
       parsedEither =
         let parsed = runPure $ readHtml def{readerExtensions = pandocExtensions} document
         in case parsed of
-             Left e -> errorT $ "Failed to parse HTML document into Pandoc AST: error: " <> tshow e <>
+             Left e -> errorT $ "GenerateSimilar.formatSubject: Failed to parse HTML document into Pandoc AST: error: " <> tshow e <>
                                " : " <> tshow mi <> " : " <> document
              Right p -> p
       documentURLs = filter
@@ -657,7 +657,7 @@ embedWith fetch edb mdb bdb i@(path, _) =
     [] -> do
       (actual, vector) <- fetch path doc
       if actual /= model || not (usable vector)
-        then errorT $ "embed: unexpected model or vector for " <> path
+        then errorT $ "GenerateSimilar.embedWith: unexpected model or vector for " <> path
         else do
           today <- CM.todayDay
           pure (path, today, doc, model, vector)
@@ -671,7 +671,7 @@ oaAPIEmbed p doc = do
   (status, stderr, mb) <- runShell "static/build/embed.py" [doc] -- plain text: embed.py does the JSON serialization
   case status of
     ExitFailure err ->
-      errorT $ "Exit Failure: " <> T.intercalate " ::: "
+      errorT $ "GenerateSimilar.oaAPIEmbed: Exit Failure: " <> T.intercalate " ::: "
         [ tshow (T.length doc)
         , doc
         , tshowPretty status
@@ -682,12 +682,12 @@ oaAPIEmbed p doc = do
     _ -> do
       let results = T.lines $ outputText mb
       case results of
-        [] -> errorT $ "Failed to read any embed.py output at all for the path: " <> p <>
+        [] -> errorT $ "GenerateSimilar.oaAPIEmbed: Failed to read any embed.py output at all for the path: " <> p <>
                       "\n" <> tshow (T.length doc) <> "\n" <> doc <>
                       "\n" <> outputText mb <> "\n" <> tshow stderr
         (modelType:latents) ->
           case readMaybeT (T.unlines latents) :: Maybe [Double] of
-            Nothing -> errorT $ "Failed to read embed.py's generated embeddings? " <>
+            Nothing -> errorT $ "GenerateSimilar.oaAPIEmbed: Failed to read embed.py's generated embeddings? " <>
                                "\n" <> tshow (T.length doc) <> "\n" <> doc <>
                                "\n" <> outputText mb <> "\n" <> tshow stderr
             Just embedding
@@ -1010,12 +1010,12 @@ writeOutMatchWithLinksWith limits md linked (p, matches) = limits `seq`
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst)
-        | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> printGreen ("GS.writeOutMatchWithLinksWith: skipping " <> p)
+        | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> logInfo "writeOutMatchWithLinksWith" "skipping" [showT p]
         | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
             f = fragmentFile (fragmentFor Similar (toKey p))
         writeUpdatedFile "similar" f similarLinksHtmlFragment
-        TIO.putStrLn $ "Wrote: " <> p <> " (" <> fileT f <> ")"
+        logInfo "writeOutMatchWithLinksWith" "wrote" [showT p <> " (" <> fileT f <> ")"]
 
 -- The candidates which will actually be listed for `p`: not itself, not something it links or is linked by, not something its
 -- abstract already links, and only annotations with a title & an abstract (the others render as nothing; cf. `generateItem`).
@@ -1158,7 +1158,7 @@ decodeListName ls
  where
   row = SP.pair (SP.list SP.string) SP.string
   checked :: ([Path], T.Text) -> ([Path], T.Text)
-  checked entry@(paths, name) | T.null name || null paths || any T.null paths = error ("decodeListName: read file failed sanity check: " ++ show entry)
+  checked entry@(paths, name) | T.null name || null paths || any T.null paths = error ("GenerateSimilar.decodeListName: read file failed sanity check: " ++ show entry)
                               -- lookups are by the sorted paths, but renaming a file in this database can leave a key unsorted:
                               | otherwise = (sort paths, name)
 
@@ -1364,7 +1364,7 @@ processTitles parentTag blacklistTags titles = do
   case result of
     Found bytes | [label] <- T.lines (trim (outputText bytes))
                 , Just name <- clusterName (clean label) -> pure (Just name)
-    _ -> printRed "tagguesser.py failed or returned an invalid cluster name" >> pure Nothing
+    _ -> logError "processTitles" "tagguesser.py failed or returned an invalid cluster name" [showT parentTag] >> pure Nothing
 
 withCacheLock :: IO a -> IO a
 withCacheLock = GL.lock
@@ -1398,8 +1398,8 @@ sortPreparedWith enter index sortDB requested paths = case filter (`M.member` in
 -- Adjacent-distance clustering of already-seriated lists
 
 pairwiseDistance :: [Double] -> [Double] -> Double
-pairwiseDistance [] _ = error "Empty list passed to pairwiseDistance"
-pairwiseDistance _ [] = error "Empty list passed to pairwiseDistance"
+pairwiseDistance [] _ = error "GenerateSimilar.pairwiseDistance: passed an empty list"
+pairwiseDistance _ [] = error "GenerateSimilar.pairwiseDistance: passed an empty list"
 pairwiseDistance a b = cosineDistance (normalizeVector "pairwiseDistance/a" $ VU.fromList a)
                                       (normalizeVector "pairwiseDistance/b" $ VU.fromList b)
 
@@ -1429,7 +1429,7 @@ mergeSingletons (x:y:xs)
   | otherwise    = x : mergeSingletons (y : xs)
 
 clusterIntoSublist :: Embeddings -> [Path] -> [[Path]]
-clusterIntoSublist [] x  = error $ "clusterIntoSubList: passed empty embedding database for arguments " ++ show x
+clusterIntoSublist [] x  = error $ "GenerateSimilar.clusterIntoSublist: passed empty embedding database for arguments " ++ show x
 clusterIntoSublist _ []  = [[]]
 clusterIntoSublist _ [a] = [[a]]
 clusterIntoSublist es list =
@@ -1459,7 +1459,7 @@ generateSimilarTestSuite :: IO ()
 generateSimilarTestSuite = do
   let failures = generateSimilarTestFailures
   if null failures
-    then printGreen "GenerateSimilar: all tests passed."
+    then logInfo "generateSimilarTestSuite" "all tests passed" []
     else error  $ "GenerateSimilar tests failed:\n" ++ unlines (map ("- " ++) failures)
 
 generateSimilarTestFailures :: [String]

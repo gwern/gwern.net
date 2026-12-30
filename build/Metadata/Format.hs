@@ -66,14 +66,14 @@ balanced str = go str [] str
     matchingBracket ')' = '('
     matchingBracket ']' = '['
     matchingBracket '}' = '{'
-    matchingBracket _ = error "Invalid bracket"
+    matchingBracket _ = error "Metadata.Format.balanced: Invalid bracket"
 
 -- print out Doubles long-form, not in scientific notation. By default, Haskell will print values like '10e8', which is bad for downstream users like the inflation-adjuster JavaScript. But it turns out to be surprisingly hard to print out the literal of a Double/Float without rounding, scientific notation, fractions, precision limitations, or other issues. This tries to do so using Numeric.showFFloat, and includes a test-suite of examples to ensure the String is as expected. For very small amounts like '1.0000000000000002', they will be rounded (to '1').
 -- Precision '0' means nothing after the decimal point, like '0'; '1' means 1 digit after the decimal like '0.1', etc.
 printDouble :: Natural -> Double -> T.Text
 printDouble precision x
-    | not (isFinite x) = error $ "printDouble: non-finite input " ++ show x
-    | precision > fromIntegral (maxBound :: Int) = error "printDouble: precision exceeds Int"
+    | not (isFinite x) = error $ "Metadata.Format.printDouble: non-finite input " ++ show x
+    | precision > fromIntegral (maxBound :: Int) = error "Metadata.Format.printDouble: precision exceeds Int"
     | otherwise = T.pack $ addCommas $ trimFraction $ showFFloat (Just places) x "" -- OK: showFFloat produces a String
   where
     -- A binary64 value needs at most 1074 fractional decimal places.
@@ -115,7 +115,7 @@ processDOI "" = error "Metadata.Format.processDOI: passed an empty DOI string to
 processDOI d = replaceMany [("–", "-"), ("—", "-"), ("https://doi.org/", "")] $ sed "^doi:" "" d
 processDOIArxiv url = case parseArxiv url of
   Just (paper,_) -> arxivDOI paper
-  Nothing -> errorT ("Invalid arXiv paper URL: " <> url)
+  Nothing -> errorT ("Metadata.Format.processDOIArxiv: Invalid arXiv paper URL: " <> url)
 
 -- test for possible infinite-loops in the rewrite suite; our initial source of cases is just the fixed-string rewrites.
 -- The cycle detector is not enough because the rewrites operate infix, not by replacing the *whole* string, so it's possible to have expansion/contraction which produces loops.

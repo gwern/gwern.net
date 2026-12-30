@@ -47,7 +47,32 @@ yellow () {
   local IFS=' '
   echo -e "\e[33m$*\e[0m"
 }
-## function to wrap checks and print red-highlighted warning if non-zero output (self-documenting); if there is output and it takes >30s, the total elapsed time will be printed as well to help locate sub-optimal codes or hotspots in scripts:
+# Messages, in the same format as `logError` & co. in build/Utils.hs: `ICON LEVEL (FILE:LINE): DESCRIPTION: "VALUE"`, on stderr.
+# Usage: logWarning "cannot read the file" "$FILE"
+# Error: something failed or was skipped. Warning: it was done, but needs a look. Log: progress.
+_logMessage () {
+    local -r _color="$1" _level="$2" _description="$3"; shift 3
+    local _icon
+    local _where="${BASH_SOURCE[2]:-bash}" _value _values=''
+    [[ $_where != environment ]] || _where=bash # a function exported to, or typed in, another shell
+    for _value in "$@"; do _values+=" \"$_value\""; done
+    _logIcon "${_where##*/}: $_description"
+    printf '%s \e[%sm%s (%s:%s): %s%s\e[0m%s\n' "$_icon" "$_color" "$_level" "${_where##*/}" "${BASH_LINENO[1]:-0}" \
+        "$_description" "${_values:+:}" "$_values" >&2
+}
+# Set `_icon` (declared by the caller) to the animal & food hashed from a message without its digits: see `messageIcon` in build/Utils.hs.
+# Written as UTF-8 bytes, because `\U` escapes depend on the locale.
+_logIcon () {
+    local _hash _
+    read -r _hash _ < <(cksum <<< "${1//[0-9]/}")
+    # shellcheck disable=SC2059 # the format is the 2 computed bytes
+    printf -v _icon "\\xF0\\x9F\\x90\\x$(printf '%x' $((0x80 + _hash % 63)))\\xF0\\x9F\\x8D\\x$(printf '%x' $((0x85 + _hash / 63 % 56)))"
+}
+logError   () { _logMessage 41 Error   "$@"; }
+logWarning () { _logMessage 33 Warning "$@"; }
+logInfo    () { _logMessage 32 Log     "$@"; }
+
+## function to wrap checks and print a highlighted `Warning (FILE:LINE): MESSAGE` if non-zero output (self-documenting); if there is output and it takes >30s, the total elapsed time will be printed as well to help locate sub-optimal codes or hotspots in scripts:
 wrap () {
     local -ir _wrap_start=$SECONDS
     local _wrap_output _wrap_status=0
@@ -67,12 +92,15 @@ wrap () {
     # advisory and pass the captured output without re-running the command.
     if [[ ${3:-} == --report ]]; then "${@:4}" "$_wrap_status" "$_wrap_output"; fi
 
-    local -r _wrap_warn="$2"
+    local -r _wrap_where="${BASH_SOURCE[1]:-bash}"
+    local -r _wrap_warn="Warning (${_wrap_where##*/}:${BASH_LINENO[0]}): $2"
+    local _icon
 
     if [[ -n "$_wrap_output" ]]; then
-        echo -n "Begin: "; red "$_wrap_warn"
+        _logIcon "$2"
+        echo -n "$_icon Begin: "; yellow "$_wrap_warn"
         printf '%s\n' "$_wrap_output"
-        echo -n "End: "; red "$_wrap_warn"
+        echo -n "$_icon End: "; yellow "$_wrap_warn"
 
         local -ir _wrap_seconds=$((SECONDS - _wrap_start))
         if (( _wrap_seconds >= ${ELAPSED_MIN:-30} )); then
@@ -115,7 +143,7 @@ ga () {
         parallel --null --max-args=50 -m \
             'grep --ignore-case --color=always --with-filename --line-number --fixed-strings -- "$_ga_pattern" {}'
 }
-export -f bold red wrap ge gec gev gf gfc gfv gr ga
+export -f bold red yellow wrap _logIcon _logMessage logError logWarning logInfo ge gec gev gf gfc gfv gr ga
 
 file2Path () { echo "$1" | sed -e 's/~\/wiki//' -e 's/\/home\/gwern\/wiki\//\//' -e 's/\.\//\//' -e 's/https:\/\/gwern\.net//g' -e 's/^/\//' -e 's/^\/\//\//'; }
 path2File () {

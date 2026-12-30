@@ -117,13 +117,13 @@ class BacklinksTest(unittest.TestCase):
         second.write_text('No links.')
         (self.root / name).write_text('[a](/target){#custom} [paper](/paper-v2)')
         def check_diagnostics(output):
-            self.assertNotIn('local file does not exist: Alices-Day-Two', output)
-            self.assertNotIn('local file does not exist: paper-v2', output)
-            self.assertIn('local file does not exist: target.md', output)
+            self.assertNotIn('local file does not exist:\x1b[0m "Alices-Day-Two', output)
+            self.assertNotIn('local file does not exist:\x1b[0m "paper-v2', output)
+            self.assertIn('local file does not exist:\x1b[0m "target.md"', output)
         check_diagnostics(self.run_build([name, second.name], full=True))
         check_diagnostics(self.run_build())
         second.unlink()
-        self.assertIn('local file does not exist: paper-v2', self.run_build([second.name]))
+        self.assertIn('local file does not exist:\x1b[0m "paper-v2.md"', self.run_build([second.name]))
         self.assertEqual(self.callers()['/target'], {'/target': ['/Alices-Day-Two#custom']})
         self.assertIn('href="/Alices-Day-Two#custom"', self.html('/target').read_text())
 
@@ -218,14 +218,14 @@ class BacklinksTest(unittest.TestCase):
         (self.root / 'a.md').write_text('[local](#intro) [valid](/t#part)')
         self.assert_rejected_without_writes(['a.md'], 'metadata/backlinks.hs')
         output = self.run_build(['a.md'], full=True)
-        self.assertIn('warning: metadata/backlinks.hs', output)
+        self.assertIn('preserving files during --full:\x1b[0m metadata/backlinks.hs', output)
         self.assertIn('key=""', output)
         self.assertIn('key="/wrong"', output)
         self.assertEqual(self.callers(), {'/t': {'/t#part': ['/a']}})
         self.assertEqual(self.html('').read_text(), 'original')
         self.assertEqual(self.html('/wrong').read_text(), 'original')
         self.assertFalse(self.html('/old').exists())
-        self.assertNotIn('warning: metadata/backlinks.hs', self.run_build())
+        self.assertNotIn('preserving files during --full:\x1b[0m metadata/backlinks.hs', self.run_build())
 
     def test_cache_requires_exactly_one_binary_value(self):
         source = self.root / 'a.md'
@@ -273,7 +273,7 @@ class BacklinksTest(unittest.TestCase):
         self.html('#zz').write_text('unowned')
         self.assert_rejected_without_writes(['a.md'], 'pending-targets', 'key="#zz"')
         output = self.run_build(['a.md'], full=True)
-        self.assertIn('warning:', output)
+        self.assertIn('Warning (GenerateBacklinks.generate:', output)
         self.assertIn('pending-targets', output)
         self.assertFalse(pending.exists())
         self.assertEqual(self.html('#zz').read_text(), 'unowned')
@@ -299,7 +299,7 @@ class BacklinksTest(unittest.TestCase):
         saved = {path: path.read_bytes() for path in protected}
         source.write_text('[first](' + first + ') [second](' + second + ') [new](/new)')
         output = self.run_build(['a.md'])
-        self.assertIn('Ambiguous backlink fragment paths', output)
+        self.assertIn('ambiguous backlink fragment paths', output)
         self.assertEqual({path: path.read_bytes() for path in protected}, saved)
         self.assertEqual(set(self.callers()), {first, second, '/new'})
         self.assertTrue(self.html('/new').is_file())
@@ -308,7 +308,7 @@ class BacklinksTest(unittest.TestCase):
         # The remaining sole owner can regenerate; its filename is still
         # protected from retirement because its earlier ownership was ambiguous.
         source.write_text('[first](' + first + ') [new](/new)')
-        self.assertNotIn('Ambiguous backlink fragment paths', self.run_build(['a.md']))
+        self.assertNotIn('ambiguous backlink fragment paths', self.run_build(['a.md']))
         self.assertIn('href="/a', writer.read_text())
         self.assertNotEqual(writer.read_bytes(), saved[writer])
         remaining = {path: path.read_bytes() for path in protected}

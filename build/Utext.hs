@@ -89,7 +89,6 @@ import qualified Data.Map.Strict as M (findWithDefault, fromList, lookup, Map)
 import Data.Text (Text)
 import qualified Data.Text as T (concat, concatMap, drop, dropEnd, intercalate, isInfixOf, isPrefixOf, isSuffixOf, lines, map, null, pack, replace, singleton,
                                  span, strip, stripEnd, stripStart, take, toLower)
-import Debug.Trace (trace)
 
 import Text.Pandoc.Class (runPure)
 import Text.Pandoc.Definition (nullAttr, Attr, Block(..), Caption(..), Format(Format), Inline(..), Pandoc(..), QuoteType(DoubleQuote, SingleQuote))
@@ -99,6 +98,7 @@ import Text.Pandoc.Readers (readHtml, readMarkdown)
 
 import Boundary (tshow)
 import Count (naturalLimit)
+import Utils (showT, traceWarning)
 
 import qualified Config.Utext as C (defaultStyle, traceLimit, Style(..))
 
@@ -175,14 +175,14 @@ renderBlock s (Div _ blocks)         = [renderBlocks s blocks]
 renderBlock s (RawBlock (Format "html") html) =
   case parseHtmlBlocks html of
     Right blocks -> concatMap (renderBlock s) blocks
-    Left _       -> traceWarnT "unparseable RawBlock html" html []
-renderBlock _ (RawBlock fmt t)       = traceWarnT ("unsupported RawBlock (" ++ show fmt ++ ")") t []
-renderBlock _ (Table {})             = traceWarn   "unsupported Table (dropped)" []
+    Left _       -> traceWarning "renderBlock" "unparseable RawBlock html" [excerpt html] []
+renderBlock _ (RawBlock fmt t)       = traceWarning "renderBlock" ("unsupported RawBlock (" <> tshow fmt <> ")") [excerpt t] []
+renderBlock _ (Table {})             = traceWarning "renderBlock" "unsupported Table (dropped)" [] []
 renderBlock s (Figure _ caption blocks) =
   case T.strip (renderFigure s caption blocks) of
     "" -> []
     t  -> [t]
-renderBlock s (DefinitionList defs)  = traceWarn   "lossy DefinitionList fallback" $
+renderBlock s (DefinitionList defs)  = traceWarning "renderBlock" "lossy DefinitionList fallback" [] $
   concatMap (\(term, defBlocks) -> [renderInlines s term <> ": " <>
       T.intercalate "; " (map (renderBlocks s) defBlocks)]) defs
 
@@ -194,7 +194,7 @@ renderFigure s caption blocks =
                              (T.strip (renderInlines s alt))
       in renderParenthesizedTarget s label url title
     Nothing ->
-      traceWarn "complex Figure (best-effort fallback)" $
+      traceWarning "renderFigure" "complex Figure (best-effort fallback)" [] $
       joinFigureParts (T.strip (renderBlocks s blocks))
                       (T.strip (renderCaption s caption))
 
@@ -389,14 +389,14 @@ renderInline s (Span attr inlines)
 renderInline s (RawInline (Format "html") html) =
   case parseHtmlInlines html of
     Right inlines -> renderInlines s inlines
-    Left _        -> traceWarnT "unparseable RawInline html" html ""
+    Left _        -> traceWarning "renderInline" "unparseable RawInline html" [excerpt html] ""
 -- Unsupported inline constructs: warn via trace and degrade gracefully.
-renderInline _ (RawInline fmt t)     = traceWarnT ("unsupported RawInline (" ++ show fmt ++ ")") t ""
-renderInline _ (Note _)              = traceWarn   "unsupported Note (footnote, dropped)" ""
-renderInline _ (Math _fmt t)         = traceWarnT  "unsupported Math (raw LaTeX fallback)" t t
+renderInline _ (RawInline fmt t)     = traceWarning "renderInline" ("unsupported RawInline (" <> tshow fmt <> ")") [excerpt t] ""
+renderInline _ (Note _)              = traceWarning "renderInline" "unsupported Note (footnote, dropped)" [] ""
+renderInline _ (Math _fmt t)         = traceWarning "renderInline" "unsupported Math (raw LaTeX fallback)" [excerpt t] t
 renderInline s (Image _ inlines (url, title)) =
   renderParenthesizedTarget s (renderInlines s inlines) url title
-renderInline s (Cite _ inlines)      = traceWarn   "lossy Cite fallback (visible text only)" (renderInlines s inlines)
+renderInline s (Cite _ inlines)      = traceWarning "renderInline" "lossy Cite fallback (visible text only)" [] (renderInlines s inlines)
 
 renderStyledText :: C.Style -> Text -> Text
 renderStyledText s t =
@@ -582,14 +582,9 @@ charToSmallCap c
 -- Utilities
 -----------------------------------------------------------------------
 
--- | Emit a trace warning prefixed with "Utext: " and return a fallback value.
--- Used for unsupported or unparseable constructs that degrade gracefully.
-traceWarn :: String -> a -> a
-traceWarn msg = trace ("Utext: " ++ msg)
-
--- | 'traceWarn' with a truncated 'Text' excerpt appended.
-traceWarnT :: String -> Text -> a -> a
-traceWarnT msg t = traceWarn (msg ++ ": " ++ show (T.take (naturalLimit C.traceLimit) t))
+-- | An excerpt of an unsupported or unparseable construct (which degrade gracefully), for a warning.
+excerpt :: Text -> Text
+excerpt = showT . T.take (naturalLimit C.traceLimit)
 
 -- | Apply Unicode ligature substitutions to plain-text segments only.
 -- The replacement table is ordered longest-first so "ffl"/"ffi" win before

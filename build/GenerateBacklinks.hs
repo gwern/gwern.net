@@ -16,12 +16,12 @@ import qualified Data.Map.Strict as M (elems, empty, filter, findWithDefault, fr
 import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe)
 import qualified Data.Set as S (difference, empty, filter, fromList, map, notMember, null, singleton, size, toList, union, unions, Set)
 import qualified Data.Text as T (append, dropWhileEnd, head, intercalate, isInfixOf, isPrefixOf, null, pack, splitOn, stripPrefix, stripSuffix, tail, Text)
-import qualified Data.Text.IO as TIO (hPutStrLn, readFile)
+import qualified Data.Text.IO as TIO (readFile)
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
 import System.Environment (getArgs)
 import System.Exit (die, exitFailure)
 import System.FilePath ((</>))
-import System.IO (openFile, stderr, IOMode(AppendMode), SeekMode(AbsoluteSeek))
+import System.IO (openFile, IOMode(AppendMode), SeekMode(AbsoluteSeek))
 import System.Posix.IO (closeFd, handleToFd, waitToSetLock, LockRequest(WriteLock))
 
 import qualified Control.Monad.Parallel as Par (mapM)
@@ -44,7 +44,7 @@ import Query (extractLinkIDsWith, extractURL, parseMarkdownOrHTML)
 import RepoFile (repoFilePath, sitePathToFile)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment, splitSuffix, withFragment)
-import Utils (anyInfix, anyPrefixT, differenceOrd, escapeBareAmpersands, printRed, safeHtmlWriterOptions, tshow, writeUpdatedFile)
+import Utils (anyInfix, anyPrefixT, differenceOrd, escapeBareAmpersands, logError, logWarning, safeHtmlWriterOptions, showT, tshow, writeUpdatedFile)
 
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
@@ -113,9 +113,8 @@ generate mode = do
       untrusted = S.union (M.keysSet badOld) badPending
       problems = map ("metadata/backlinks.hs: " <>) (M.elems badOld) ++
                  [tshow (cachePath pendingTargets) <> ": invalid base key=" <> tshow k | k <- S.toList badPending]
-  forM_ problems $ \problem -> TIO.hPutStrLn stderr $
-    if full then "generateBacklinks: warning: " <> problem <> " (preserving files during --full)"
-            else "generateBacklinks: " <> problem
+  forM_ problems $ \problem -> if full then logWarning "generate" "bad backlink row; preserving files during --full" [problem]
+            else logError "generate" "bad backlink row" [problem]
   unless (full || null problems) $ die "Rebuild with --full and the complete source list."
   case mode of
     Check -> pure ()
@@ -160,7 +159,7 @@ rebuild sources cache old pending interrupted untrusted = do
         Nothing -> ""
   sourcesByRoute <- Sources.uniqueRoutes fileSourcePath (M.keys files)
   checked <- case fromBacklinkEdges sourceOf edges of
-    Left msg -> TIO.hPutStrLn stderr ("generateBacklinks: generated graph: " <> msg) >> exitFailure
+    Left msg -> logError "rebuild" "generated graph" [msg] >> exitFailure
     Right result -> pure result
   let graph = graphRows checked
       targets = S.map pageText $ M.keysSet graph
@@ -169,11 +168,11 @@ rebuild sources cache old pending interrupted untrusted = do
       collisions = M.filter ((> 1) . S.size) owners
       colliding = S.unions $ M.elems collisions
       protected = S.union previouslyProtected $ S.fromList [path | key <- S.toList colliding, path <- backlinkNames key]
-  unless (M.null collisions) $ printRed ("Ambiguous backlink fragment paths; preserving existing files and skipping owners: " <> tshow (M.toList collisions))
+  unless (M.null collisions) $ logError "rebuild" "ambiguous backlink fragment paths; preserving existing files and skipping owners" (map tshow (M.toList collisions))
   -- Save protection before writing fragments or advancing their input cache.
   -- A later run may no longer contain either owner of an ambiguous old file.
   unless (protected == previouslyProtected) $ saveCache protectedFragments protected
-  unless exact $ printRed "Legacy backlinks: run generateBacklinks --full with the complete file list once to track file and GTX contributions independently."
+  unless exact $ logWarning "rebuild" "legacy backlinks: run generateBacklinks --full with the complete file list once to track file and GTX contributions independently" []
   -- Persist inputs before emitting derived artifacts. A retry can replay a
   -- committed input change even if a renderer failed halfway through. Keep the
   -- old public DB until cleanup succeeds, so obsolete paths are discoverable.
@@ -186,7 +185,7 @@ rebuild sources cache old pending interrupted untrusted = do
                           , not (anyInfix file ["/index","/link-bibliography/"])]
   forM_ localFiles $ \file -> do
     exists <- doesFileExist file
-    unless exists $ printRed ("Backlinks: local file does not exist: " <> fileT file)
+    unless exists $ logError "rebuild" "local file does not exist" [showT (fileT file)]
   let oldKeys = M.keysSet old
       newKeys = targets
       prior = S.difference (S.union oldKeys interrupted) untrusted
@@ -215,7 +214,7 @@ backlinkNames = fragmentFiles Backlink
 
 writeOutCallers :: Metadata -> PageKey -> [(LinkKey, [LinkKey])] -> IO ()
 writeOutCallers _      _               [] = return ()
-writeOutCallers _ target callerPairs | T.null (pageText target) = error $ "generateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
+writeOutCallers _ target callerPairs | T.null (pageText target) = error $ "GenerateBacklinks.writeOutCallers: empty target! This should never happen? 'callerPairs' was: " ++ show callerPairs
 writeOutCallers md target callerPairs
                                   = do let f = fragmentFile (fragmentFor Backlink (pageKey target))
                                        -- guess at the anchor ID in the calling page, so the cross-page popup will pop up at the calling site,
@@ -247,7 +246,7 @@ generateCaller md (target, callers) =
  -- the ordinary URL-hash fallback; targets skipped by the annotator get no ID.
  let selfIdent = case hasAnnotationOrIDInline md $ Link ("", [], []) [] (keyText target, "") of
                        Link (ident, _, _) _ _ -> ident
-                       other -> error $ "generateBacklinks: link annotator returned a non-Link: " ++ show other
+                       other -> error $ "GenerateBacklinks.generateCaller: link annotator returned a non-Link: " ++ show other
      callerDatesTitles = map (\key -> let url = keyText key
                                           u = keyText (callerPage key)
                                           filepathTitle = if T.head u == '/' then "<code>" `T.append` T.tail u `T.append`  "</code>" else u

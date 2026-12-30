@@ -27,7 +27,7 @@ import Metadata.Author (cleanAuthors)
 import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML, processDOI, processDOIArxiv, trimTitle)
 import qualified Metadata.Misc as Misc (entry)
 import Paragraph (processParagraphizer)
-import Utils (delete, errorT, inlineMath2Text, outputText, printGreen, printRed, replaceMany, safeHtmlWriterOptions, sedMany, tshow, tshowPretty)
+import Utils (delete, errorT, inlineMath2Text, logError, logInfo, outputText, replaceMany, safeHtmlWriterOptions, sedMany, showT, tshow, tshowPretty)
 
 import qualified Config.Misc as C (arxivAbstractFixedRewrites, arxivAbstractRegexps, cd, cleanArxivAbstracts)
 
@@ -38,10 +38,10 @@ arxiv md original = do
   response <- arxivDownloadWith fetch (threadDelay 3000000) url
   case response of
     Left problem -> do
-      printRed ("ArXiv scrape failed for " <> url <> ": " <> tshow problem)
+      logError "arxiv" "scrape failed" [showT url <> ": " <> tshow problem]
       pure (Left Temporary)
     Right entry -> do
-      printGreen "Processing Arxiv metadata…"
+      logInfo "arxiv" "processing metadata" [showT url]
       C.cd -- inline math uses latex2unicode.py
       let (raw,names,published,journal,summary) = arxivFields entry
           title = delete "<p>" $ delete "</p>" $ cleanTitleHTML $ processArxivAbstract $ trimTitle raw

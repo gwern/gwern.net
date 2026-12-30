@@ -13,7 +13,7 @@ import Utils (isFinite)
 minRelativeChange :: Double
 minRelativeChange = checked 0.20
   where checked x | isFinite x && x >= 0 = x
-                  | otherwise = error "minRelativeChange must be finite and nonnegative"
+                  | otherwise = error "Config.Inflation.minRelativeChange: minRelativeChange must be finite and nonnegative"
 
 validPrice :: Double -> Bool
 validPrice x = isFinite x && x > 0
@@ -48,7 +48,7 @@ pceLevels = annualLevels 1958
 annualLevels :: Int -> [Double] -> Array Int Double
 annualLevels first levels
   | all validPrice levels = listArray (first, first + length levels - 1) levels
-  | otherwise = error $ "Invalid price level in series starting in " ++ show first
+  | otherwise = error $ "Config.Inflation.annualLevels: Invalid price level in series starting in " ++ show first
 
 inflationDollarLinkTestCases :: [((T.Text,T.Text), Inline)]
 inflationDollarLinkTestCases =

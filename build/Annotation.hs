@@ -22,7 +22,7 @@ import Metadata.Format as MF (cleanTitleHTML, preferredSource)
 import Metadata.Title (checkTitleForCache, fixMojibake, htmlDownloadAndParseTitleClean, normalizeTitle, tooltipToMetadata, wikipediaURLToTitle)
 import Query (AnnotationLink(AnnotationLink))
 import Typography (typesetHtmlFieldPermanent)
-import Utils (anyPrefixT, delete, outputText, printGreen, printRed, runShell, setLike, trim, tshow, tshowPretty)
+import Utils (anyPrefixT, delete, logError, logInfo, outputText, runShell, setLike, showT, trim, tshow)
 
 import qualified Config.Misc as C (cd, todayDayString, todayDayStringUnsafe)
 
@@ -61,12 +61,12 @@ resolveProbe tooltip (ProbedLink l' mi) = do
            title' <- checkTitleForCache l'' =<< reformatTitle l'' author date title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
            let guess@(path, (t,a,d,created,k,ts,abst)) = guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
            -- log the author as `GTX` will store it, with aliases resolved ('stevenkaas' → 'Steven Kaas'), so a raw handle here is a real gap:
-           putStrLn $ "New annotation : " ++ show (path, (t,authorsCanonicalize manualAuthorDB (cleanAuthors a),d,created,k,ts,abst))
+           logInfo "resolveProbe" "new annotation" [tshow (path, (t,authorsCanonicalize manualAuthorDB (cleanAuthors a),d,created,k,ts,abst))]
            authorsUnknownPrint path author
            return $ Right guess
       ProbeFailed ServiceUnavailable -> return (Left Temporary)
       ProbeFailed reason -> do
-        printRed ("Metadata probe failed for " <> l' <> " " <> tshow reason)
+        logError "resolveProbe" "metadata probe failed" [showT l' <> ": " <> tshow reason]
         -- A real tooltip can rescue a failed tool. Filename guesses alone
         -- must not suppress a retry on the next build.
         case tooltipToMetadata l' tooltip of
@@ -127,7 +127,7 @@ processItalicizer path author date t =
               C.cd
               (status,_,mb) <- runShell "python3" (["static/build/italicizer.py"] ++ (if T.null metadata then [] else ["--metadata", metadata]) ++ [t])
               case status of
-                ExitFailure err -> printGreen (T.intercalate " : " [t, tshowPretty status, tshowPretty err, tshowPretty mb]) >> printRed "Italicizer failed!" >> return t
+                ExitFailure err -> logError "processItalicizer" "italicizer.py failed" [showT t, "exit " <> tshow err, showT (outputText mb)] >> return t
                 _ -> let t' = trim $ outputText mb in
                   -- verify that no change happened other than adding italics:
                   if t' == "\"\"" || t' == ""

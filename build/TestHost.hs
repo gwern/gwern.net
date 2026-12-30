@@ -17,7 +17,7 @@ import System.IO (hClose, hFlush, stderr)
 
 import System.IO.Temp (withSystemTempFile)
 
-import Utils (host, redMessages, tshow)
+import Utils (host, redMessages, showT)
 
 testHost :: IO ()
 testHost = forM_ cases $ \(input, expected, warning) -> do
@@ -27,14 +27,14 @@ testHost = forM_ cases $ \(input, expected, warning) -> do
     (actual, diagnostic) <- captureStderr $ evaluate $ force $ host freshInput
     let correctDiagnostic = case warning of
           Nothing -> T.null diagnostic
-          Just prefix -> (prefix <> tshow input) `T.isInfixOf` diagnostic
+          Just description -> "Warning (Utils.host:" `T.isInfixOf` diagnostic && (description <> ":\x1b[0m " <> showT input) `T.isInfixOf` diagnostic
     unless (actual == expected && correctDiagnostic) $
         ioError $ userError $ "Utils.host regression for " ++ show input ++
           ": expected " ++ show (expected, warning) ++
           "; got " ++ show (actual, diagnostic)
   where
     cases =
-      [(base <> fragment, "", Just "Utils.host: Invalid URL; input was: ")
+      [(base <> fragment, "", Just "invalid URL")
        | base <- ["/lorem-link", "https://example.com/page"],
          fragment <- ["#start#end", "#start#", "##end", "##"]] ++
       [(base <> fragment, expected, Nothing)
@@ -47,9 +47,9 @@ testHost = forM_ cases $ \(input, expected, warning) -> do
       ,("!W", "", Nothing)
       ,("mailto:gwern@example.com", "", Nothing)
       ,("irc://example.com/channel", "", Nothing)
-      ,("https://rauno.me", "rauno.me", Just "Utils.host: Root domain lacks trailing slash; original input was: ")]
+      ,("https://rauno.me", "rauno.me", Just "root domain lacks trailing slash")]
 
--- Both Debug.Trace.trace and printRed write to stderr. Force host inside the
+-- Both `traceWarning` & `logWarning` write to stderr. Force host inside the
 -- capture, flush before redirecting/restoring, and restore even on exceptions.
 captureStderr :: IO a -> IO (a, T.Text)
 captureStderr action = withSystemTempFile "utils-host-stderr" $ \path temporary -> do

@@ -3,23 +3,24 @@
 module Utils (addClass, anyInfix, anyInfixOfList, anyInfixT, anyPrefixT, anySuffix, anySuffixT, balancedHTMLFragment, calculateDateSpan, calculateDays,
               calculatePercentilesFromWholeNumbers, calculateSizeToPercentileMap, cleanUpDivsEmpty, cleanUpSpans, delete, deleteMany, deleteMixedMany,
               differenceOrd, ensure, errorT, escapeBareAmpersands, escapeUnicode, extension, fixedPoint, flattenLinksInInlines, formatDaysInLargestUnit,
-              formatIntegerWithCommas, formatIntWithCommas, frequency, getDirectoryContentsSizeRecursive, getMostRecentlyModifiedDir, green, hasAny,
-              hasClass, hasExtension, hasKeyAL, host, inlineMath2Text, inlinesToText, intersectOrd, isDomain, isFinite, isHostOrArchive, isHTMLVoidTag,
-              isInflationURL, isLocal, isURIT, isURL, isURLAny, kvDOI, kvLookup, markdownExtensions, newOncePerRun, oncePerRun, outputText,
-              parseRawAllClean, parseRawAllCleanAndInline, parseURIReferenceT, pathBaseName, pathDirectory, pathExtension, pathFileName,
-              plainHTMLMetadata, preserveHTMLMetadata, printGreen, printGreenIO, printRed, printRed', publishFile, putStrStdErr, readMaybeT,
-              redMessageCount, redMessages, removeKey, replace, replaceChecked, replaceCheckedT, replaceMany, rewriteOrderDependence, rulesLongestFirst,
-              runShell, runShellEnv, safeGetFileSize, safeHtmlWriterOptions, sed, sedMany, sedManyUngrouped, setLike, simplified, simplifiedDoc,
-              simplifiedHtmlToString, simplifiedString, toHTML, toMarkdownFromHTML, toPandoc, topDownBlocks, trim, trimNbsp, truncateString, tshow,
-              tshowPretty, uriHostT, uriPathT, urlEncodeT, visibleText, wrapInlineHTMLInParagraph, wrapInParagraphs, writeUpdatedFile,
-              writeUpdatedFileOrEmpty, OncePerRun) where
+              formatIntegerWithCommas, formatIntWithCommas, frequency, getDirectoryContentsSizeRecursive, getMostRecentlyModifiedDir, hasAny, hasClass,
+              hasExtension, hasKeyAL, host, inlineMath2Text, inlinesToText, intersectOrd, isDomain, isFinite, isHostOrArchive, isHTMLVoidTag,
+              isInflationURL, isLocal, isURIT, isURL, isURLAny, kvDOI, kvLookup, logError, logInfo, logWarning, markdownExtensions, newOncePerRun,
+              oncePerRun, outputText, parseRawAllClean, parseRawAllCleanAndInline, parseURIReferenceT, pathBaseName, pathDirectory, pathExtension,
+              pathFileName, plainHTMLMetadata, preserveHTMLMetadata, publishFile, readMaybeT, redMessageCount, redMessages, removeKey, replace,
+              replaceChecked, replaceCheckedT, replaceMany, rewriteOrderDependence, rulesLongestFirst, runShell, runShellEnv, safeGetFileSize,
+              safeHtmlWriterOptions, sed, sedMany, sedManyUngrouped, setLike, showT, simplified, simplifiedDoc, simplifiedHtmlToString,
+              simplifiedString, toHTML, toMarkdownFromHTML, toPandoc, topDownBlocks, traceWarning, trim, trimNbsp, truncateString, tshow, tshowPretty,
+              uriHostT, uriPathT, urlEncodeT, visibleText, wrapInlineHTMLInParagraph, wrapInParagraphs, writeUpdatedFile, writeUpdatedFileOrEmpty,
+              OncePerRun) where
 
 import Control.DeepSeq (deepseq, NFData)
 import Control.Exception (bracketOnError, catch, evaluate, finally, throwIO, try, ErrorCall(ErrorCall), SomeException)
 import Control.Monad (foldM, forM, unless, when)
 import qualified Data.ByteString as B (hPut)
 import qualified Data.ByteString.Lazy as BL (toStrict, ByteString)
-import Data.Char (isAlpha, isAlphaNum, isDigit, isHexDigit, isSpace, toLower)
+import Data.Char (chr, generalCategory, isAlpha, isAlphaNum, isControl, isDigit, isHexDigit, isSpace, ord, toLower)
+import qualified Data.Char as Char (GeneralCategory(Format))
 import Data.Data (cast, gmapT, Data)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef, IORef)
 import Data.List (foldl', group, intercalate, isInfixOf, isPrefixOf, isSuffixOf, sort, sortOn)
@@ -27,15 +28,15 @@ import qualified Data.Map as M (empty, insert, lookup, Map)
 import qualified Data.Map.Strict as Map (empty, insert, lookup, size, Map, (!))
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Set as S (empty, fromList, insert, member, notMember, Set)
-import qualified Data.Text as T (all, breakOnEnd, chunksOf, compareLength, concat, cons, dropAround, dropEnd, dropWhileEnd, elem, head, init, intercalate,
-                                 isInfixOf, isPrefixOf, isSuffixOf, last, length, map, null, pack, replace, reverse, span, splitOn, strip, stripPrefix,
-                                 stripSuffix, tail, take, takeWhileEnd, uncons, unpack, Text)
+import qualified Data.Text as T (all, any, breakOnEnd, chunksOf, compareLength, concat, concatMap, cons, drop, dropAround, dropEnd, dropWhileEnd, elem, filter, foldl', head, init,
+                                 intercalate, isInfixOf, isPrefixOf, isSuffixOf, last, length, map, null, pack, replace, reverse, singleton, span, splitOn,
+                                 strip, stripPrefix, stripSuffix, tail, take, takeWhileEnd, uncons, unpack, Text)
 import qualified Data.Text.Encoding as TE (decodeUtf8With, encodeUtf8)
 import Data.Text.Encoding.Error (lenientDecode)
 import Data.Text.IO as TIO (hPutStr, readFile)
 import Data.Time.Calendar (diffDays, Day)
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
-import qualified Debug.Trace as DT (trace)
+import GHC.Stack (callStack, getCallStack, srcLocFile, srcLocModule, srcLocStartLine, CallStack, HasCallStack)
 import Numeric.Natural (Natural)
 import System.Directory (copyPermissions, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getFileSize, getModificationTime, listDirectory,
                          removeFile, renameFile)
@@ -208,7 +209,7 @@ simplifiedDoc :: Pandoc -> T.Text
 -- 100,001 characters). With 'WrapNone' & the default columns, tables just grow to fit their content.
 simplifiedDoc p = let md = runPure $ writePlain def{writerWrapText=WrapNone} p in
                          case md of
-                           Left _ -> error $ "Failed to render: " ++ show md
+                           Left _ -> error $ "Utils.simplifiedDoc: Failed to render: " ++ show md
                            Right md' -> md'
 
 toMarkdownFromHTML :: T.Text -> T.Text
@@ -423,7 +424,7 @@ parseRawInline attr x@(RawInline (Format "html") h)
 parseRawInline _ x = x
 extractAndFlattenInlines :: [Block] -> [Inline]
 extractAndFlattenInlines [RawBlock (Format "html") x]  = [RawInline (Format "html") x]
-extractAndFlattenInlines x = error ("extractAndFlattenInlines: hit a RawBlock which couldn't be parsed? : " ++ show x)
+extractAndFlattenInlines x = error ("Utils.extractAndFlattenInlines: hit a RawBlock which couldn't be parsed? : " ++ show x)
 
 -- we probably want to remove the link-auto-skipped Spans if we are not actively debugging, because they inflate the markup & browser DOM.
 -- We can't just remove the Span using a 'Inline -> Inline' walk, because a Span is an Inline with an [Inline] payload, so if we just remove the Span wrapper, it is a type error: we've actually done 'Inline -> [Inline]'.
@@ -460,7 +461,7 @@ inlineMath2Text x@(Math InlineMath a) =
   do (status,_,mb) <- runShell "python3" ["static/build/latex2unicode.py", a]
      let mb' = outputText mb -- NOTE: not trimmed: the script preserves the expression's own leading/trailing whitespace, which separates it from the surrounding text
      case status of
-       ExitFailure err -> printGreen (T.intercalate " : " [a, mb', tshowPretty status, tshowPretty err, tshowPretty mb']) >> printRed "latex2unicode.py failed!" >> return x
+       ExitFailure err -> logError "inlineMath2Text" "latex2unicode.py failed" [showT a, "exit " <> tshow err, showT mb'] >> return x
        _ -> return $ if mb' == a then x else RawInline (Format "html") mb'
 inlineMath2Text x = return x
 
@@ -609,39 +610,72 @@ isHostOrArchive :: T.Text -> T.Text -> Bool
 isHostOrArchive domain url = let h = host url in
                                 h == domain || ("/doc/www/" <> domain <> "/") `T.isPrefixOf` url -- (with the '/': 'example.com' is not the archive of 'example.community')
 
--- enable printing of normal vs dangerous log messages to terminal stderr:
--- (Messages are `Text`, like what they report: build them with `<>` & `tshow`.)
-green, red :: T.Text -> T.Text
-green s = "\x1b[32m" <> s <> "\x1b[0m"
-red   s = "\x1b[41m" <> s <> "\x1b[0m"
+-- * Messages
+--
+-- Every message to the terminal has the format `ICON LEVEL (Module.function:line): description: value`, on stderr:
+--
+-- > logWarning "writeOutBlogEntries" "entry title awkwardly long" [quoted title]
+-- 🐙🍕 Warning (Blog.writeOutBlogEntries:77): entry title awkwardly long: "…"
+--
+-- - Error (red): something failed or was skipped. Warning (yellow): it was done, but needs a look. Log (green): progress.
+-- - The 1st argument is the calling top-level function (`SourceScan.messageFunctionsUnknown` checks that it exists); the module & line are filled in.
+--   (The line tells apart the messages of 1 function. It is that of the source as compiled, so it may lag behind an edited file.)
+-- - The last is the offending values: 1 is printed on the same line, several on a line each. Show them with `showT` (or `tshow`,
+--   if not `Text`), so an empty string or stray whitespace is visible.
+-- - The icon is computed from the function & description (`messageIcon`), so that a message can be recognized from sync to sync.
+-- - Fatal `error`s are formatted by GHC, so begin those with "Module.function: " by hand.
+logError, logWarning, logInfo :: HasCallStack => T.Text -> T.Text -> [T.Text] -> IO ()
+logError   function description values = countProblem >> putStrStdErr (formatMessage callStack "Error"   "41" function description values)
+logWarning function description values = countProblem >> putStrStdErr (formatMessage callStack "Warning" "33" function description values)
+logInfo    function description values =                 putStrStdErr (formatMessage callStack "Log"     "32" function description values)
 
--- print normal progress messages to stderr in bold green:
-putStrGreen, printGreen :: T.Text -> IO ()
-putStrGreen s = putStrStdErr $ green s
-printGreen  s = putStrGreen (s <> "\n")
+-- | `logWarning` from pure code: print when the last argument is evaluated, & return it. (Not counted in `redMessages`.)
+traceWarning :: HasCallStack => T.Text -> T.Text -> [T.Text] -> a -> a
+traceWarning function description values x = unsafePerformIO (putStrStdErr (formatMessage callStack "Warning" "33" function description values) >> return x)
+{-# NOINLINE traceWarning #-}
 
--- print danger or error messages to stderr in red background:
-putStrRed, printRed :: T.Text -> IO ()
-putStrRed s = do atomicModifyIORef' redMessages (\n -> (n+1, ()))
-                 when (T.compareLength s 2048 == GT) $ printRed "Warning: following error message was extremely long & truncated at 2048 characters!"
-                 putStrStdErr $ red $ T.take 2048 s
-printRed s = putStrRed (s <> "\n")
--- How many red messages this process has printed so far. The test suites report problems by printing them in red & carrying
+-- Only the description is truncated, never the values: they are what must be fixed.
+formatMessage :: CallStack -> T.Text -> T.Text -> T.Text -> T.Text -> [T.Text] -> T.Text
+formatMessage stack level color function description values =
+  messageIcon (caller <> "." <> function <> ": " <> description) <> " \x1b[" <> color <> "m" <> level <> " (" <> caller <> "." <> function <> line <> "): " <> description' <> (if null values then "" else ":") <> "\x1b[0m" <> value <> "\n"
+  where
+    caller = case getCallStack stack of
+      (_, location):_ | srcLocModule location /= "Main" -> T.pack (srcLocModule location) -- OK: GHC's name of the calling module
+                      | otherwise                       -> pathBaseName (T.pack (srcLocFile location)) -- OK: GHC's name of its file
+      []                                                -> "?"
+    line = case getCallStack stack of
+      (_, location):_ -> ":" <> tshow (srcLocStartLine location)
+      []              -> ""
+    description' = if T.compareLength description 2048 == GT then T.take 2048 description <> "… [truncated]" else description
+    value = case map (T.dropWhileEnd (=='\n')) values of
+      []                              -> ""
+      [v] | not (T.any (=='\n') v)    -> " " <> v
+      vs                              -> T.concat [ "\n  " <> T.replace "\n" "\n  " v | v <- vs ]
+
+-- | An animal & a food (U+1F400–1F43E, U+1F345–1F37C), hashed from a message without its digits (which are usually counts).
+-- There are 3,528 pairs, so 2 different messages in 1 sync rarely share one, but it is not guaranteed. `_logIcon` in bash.sh & `icon` in
+-- messages.py use the same pairs.
+messageIcon :: T.Text -> T.Text
+messageIcon message = T.pack [chr (0x1F400 + hash `mod` 63), chr (0x1F345 + hash `div` 63 `mod` 56)] -- OK: 2 characters
+  where hash = T.foldl' (\h c -> (h * 31 + ord c) `mod` 1000003) 7 (T.filter (not . isDigit) message)
+
+-- | Quote a value for a message, escaping what would be invisible or ambiguous but (unlike `show`) leaving Unicode readable.
+showT :: T.Text -> T.Text
+showT t = "\"" <> T.concatMap escape t <> "\""
+  where escape c | c == '"'                                                      = "\\\""
+                 | c == '\\'                                                     = "\\\\"
+                 | isControl c || generalCategory c == Char.Format || c == '\160'    = T.dropEnd 1 (T.drop 1 (tshow c))
+                 | otherwise                                                     = T.singleton c
+
+-- How many errors & warnings this process has printed so far. The test suites report problems by printing them & carrying
 -- on, so a test runner compares this before & after to turn that into an exit status (`Test.exitIfRed`).
 redMessages :: IORef Int
 redMessages = unsafePerformIO (newIORef 0)
 {-# NOINLINE redMessages #-}
 redMessageCount :: IO Int
 redMessageCount = readIORef redMessages
--- special-case: the error message, then useful values:
-printRed' :: T.Text -> T.Text -> IO ()
-printRed' e l = putStrRed e >> printGreen l
-
--- Print a green warning from pure code, then return the supplied value unchanged.
--- This is intended for trace-like authoring diagnostics/messages.
-printGreenIO :: T.Text -> a -> a
-printGreenIO msg x = unsafePerformIO (printGreen msg >> return x)
-{-# NOINLINE printGreenIO #-}
+countProblem :: IO ()
+countProblem = atomicModifyIORef' redMessages (\n -> (n+1, ()))
 
 putStrStdErr :: T.Text -> IO ()
 -- In 1 write: `stderr` is unbuffered, so `TIO.hPutStr` would write each character separately, & scramble simultaneous messages.
@@ -655,9 +689,9 @@ fixedPoint :: (Show a, Eq a, Ord a) => (a -> a) -> a -> a
 fixedPoint = fixedPoint' 5000 S.empty
  where
   fixedPoint' :: (Show a, Eq a, Ord a) => Int -> S.Set a -> (a -> a) -> a -> a
-  fixedPoint' 0 _ _ i = error $ "Hit recursion limit: still changing after 5,000 iterations! Infinite loop? Last result: " ++ show i
+  fixedPoint' 0 _ _ i = error $ "Utils.fixedPoint: Hit recursion limit: still changing after 5,000 iterations! Infinite loop? Last result: " ++ show i
   fixedPoint' n seen f i
-    | i `S.member` seen = error $ "Cycle detected! Last result: " ++ show i ++ " with iterations left = " ++ show n ++ "; full history: " ++ show seen
+    | i `S.member` seen = error $ "Utils.fixedPoint: Cycle detected! Last result: " ++ show i ++ " with iterations left = " ++ show n ++ "; full history: " ++ show seen
     | otherwise =
         let i' = f i
         in if i' == i
@@ -753,7 +787,7 @@ rewriteOrderDependence apply rules inputs =
 -- 'replace' requires that the 2 replacements be different, but otherwise does not impose any requirements like non-nullness or that any replacement happened. So it can be used to delete strings without replacement (`replace "foo" ""`), or 'just in case'. This is the list-generic version, for `FilePath`s & real lists; for `Text`, use `T.replace` (& `delete "foo"` as the shortcut for deletion).
 -- For search-and-replace where you *know* you meant to change the input, use `replaceChecked`.
 replace :: (Eq a, Show a) => [a] -> [a] -> [a] -> [a]
-replace before after = if before == after then error ("Fatal error in `replace`: identical args (before == after): " ++ show before) else intercalate after . split before
+replace before after = if before == after then error ("Utils.replace: identical args (before == after): " ++ show before) else intercalate after . split before
 -- NOTE: a `splitT` is unnecessary: `Data.Text.splitOn` is the `Text` equivalent (same results, including on an empty input).
 -- NOTE: an empty input yields `[[]]` (1 empty field), exactly like `Data.Text.splitOn`, and *not* `[]` as the MissingH original did:
 -- so a caller for whom 'no input' must mean 'no fields' has to check for the empty input itself.
@@ -789,7 +823,7 @@ hasKeyAL key list = key `elem` map fst list
 -- they must be unique, and none may rewrite a string to itself (as the generic `replace` also requires).
 replaceMany :: [(T.Text,T.Text)] -> (T.Text -> T.Text)
 replaceMany rewrites = let rules = map check (isUniqueList rewrites) in \s -> foldr (uncurry T.replace) s rules
-  where check rule@(before,after) = if before == after then error ("Fatal error in `replaceMany`: identical args (before == after): " ++ show before) else rule
+  where check rule@(before,after) = if before == after then error ("Utils.replaceMany: identical args (before == after): " ++ show before) else rule
 
 -- specialize the `replace` family to deletion, as is the most common usecase:
 -- Delete a substring from a Text
@@ -831,18 +865,18 @@ kvDOI = kvLookup "doi"
 -- `replaceChecked` will error out if any of these are violated: all arguments & outputs are non-null, unique, and the replacement happened.
 replaceChecked :: (Eq a, Show a) => [a] -> [a] -> [a] -> [a]
 replaceChecked before after str
-  | any null variables                               = error $ "replaceChecked: some argument or output was null/empty: " ++ variablesS
-  | before == after || after == str || str == before = error $ "replaceChecked: arguments were not unique: " ++ variablesS
-  | not (after `isInfixOf` result)                   = error $ "replaceChecked: replacement did not happen! " ++ variablesS
+  | any null variables                               = error $ "Utils.replaceChecked: some argument or output was null/empty: " ++ variablesS
+  | before == after || after == str || str == before = error $ "Utils.replaceChecked: arguments were not unique: " ++ variablesS
+  | not (after `isInfixOf` result)                   = error $ "Utils.replaceChecked: replacement did not happen! " ++ variablesS
   | otherwise                                        = result
   where result = replace before after str
         variables = [before, after, str, result]
         variablesS = show variables
 replaceCheckedT :: T.Text -> T.Text -> T.Text -> T.Text
 replaceCheckedT before after str
-  | any T.null variables                             = error $ "replaceCheckedT: some argument or output was null/empty: " ++ variablesS
-  | before == after || after == str || str == before = error $ "replaceCheckedT: arguments were not unique: " ++ variablesS
-  | not (after `T.isInfixOf` result)                 = error $ "replaceCheckedT: replacement did not happen! " ++ variablesS
+  | any T.null variables                             = error $ "Utils.replaceCheckedT: some argument or output was null/empty: " ++ variablesS
+  | before == after || after == str || str == before = error $ "Utils.replaceCheckedT: arguments were not unique: " ++ variablesS
+  | not (after `T.isInfixOf` result)                 = error $ "Utils.replaceCheckedT: replacement did not happen! " ++ variablesS
   | otherwise                                        = result
   where result = T.replace before after str
         variables = [before, after, str, result]
@@ -878,7 +912,7 @@ hostLast = unsafePerformIO (newIORef Nothing)
 hostParse :: T.Text -> T.Text
 hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
   case parseURIReference (escapedURIString p) of
-    Nothing -> DT.trace ("Utils.host: Invalid URL; input was: " ++ show p) ""
+    Nothing -> traceWarning "host" "invalid URL" [showT p] ""
     Just uri' ->
         let scheme = uriScheme uri'
         in if null scheme || scheme == "mailto:" || scheme == "irc:" then "" -- skip anchor fragments, emails, IRC
@@ -890,7 +924,7 @@ hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
                 Nothing -> error $ "Utils.host: No authority in URL; input was: " ++ show p ++ "; parsed URI was: " ++ show uri'
                 Just auth ->
                        if null (uriPath uri')  -- If the path is empty, it means the trailing slash is missing
-                       then unsafePerformIO (printRed ("Utils.host: Root domain lacks trailing slash; original input was: " <> tshow p <> "; parsed URI was: " <> tshow uri') >>
+                       then unsafePerformIO (logWarning "host" "root domain lacks trailing slash" [showT p] >>
                                               return (T.pack $ uriRegName auth)) -- OK: a `Network.URI` component
                        else T.pack $ uriRegName auth -- OK: a `Network.URI` component
 

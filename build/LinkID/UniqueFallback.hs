@@ -54,7 +54,7 @@ annotateUniqueFallbackLinksWith annotate finish doc = do
     tag x@(Link (ident, classes, kvs) label target) = do
         (flags, provenance, n) <- get
         case flags of
-            [] -> error "LinkID.UniqueFallback: annotator changed the number of links"
+            [] -> error "LinkID.UniqueFallback.annotateUniqueFallbackLinksWith: annotator changed the number of links"
             fresh : rest
                 | not fresh -> put (rest, provenance, n) >> return x
                 | otherwise -> let marker = prefix <> tshow n in do
@@ -89,7 +89,7 @@ annotateUniqueFallbackLinksWith annotate finish doc = do
             allocate x = return x
             result = evalState (walkM allocate finished) (protected, M.empty)
         in if any (`M.member` origins) (query linkIDs result ++ query nonLinkIDs result ++ query blockIDs result)
-             then error "LinkID.UniqueFallback: a temporary link ID escaped into a non-Link node"
+             then error "LinkID.UniqueFallback.annotateUniqueFallbackLinksWith: a temporary link ID escaped into a non-Link node"
              else result
 
     attrIDs :: Attr -> [T.Text]

@@ -54,8 +54,7 @@ import Query (extractImages, AnnotationLink(AnnotationLink))
 import Tags (abbreviateTag, listTagDirectories, listTagDirectoriesAll)
 import Typography (identUniquefy, titleWrap)
 import URLParts (dropFragment, hasFragment)
-import Utils (anyInfixT, anySuffixT, delete, escapeBareAmpersands, inlinesToText, markdownExtensions, pathDirectory, pathFileName, printRed, replace, toPandoc,
-              tshow, writeUpdatedFile)
+import Utils (anyInfixT, anySuffixT, delete, escapeBareAmpersands, inlinesToText, logError, markdownExtensions, pathDirectory, pathFileName, replace, toPandoc, tshow, writeUpdatedFile)
 
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
 import qualified Config.Misc as C (cd)
@@ -176,7 +175,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
   -- split into WP vs non-WP:
   let (linksWP,links) = partition (\(f,_,_) -> "wikipedia.org/wiki/" `T.isInfixOf` f) linksAll
 
-  when (not newestp && 0 == sum [length dirsChildren, length dirsSeeAlsos, length triplets, length linksAll, length linksSelf]) $ error $ "generateDirectory.listings: non-'newest' tag contained no directory children, see-also tags, files, annotations, or links? This would appear to be a meaningless tag; remove or populate it! : " ++ " : " ++ show dir''
+  when (not newestp && 0 == sum [length dirsChildren, length dirsSeeAlsos, length triplets, length linksAll, length linksSelf]) $ error $ "GenerateDirectory.generateDirectoryIndexed: non-'newest' tag contained no directory children, see-also tags, files, annotations, or links? This would appear to be a meaningless tag; remove or populate it! : " ++ " : " ++ show dir''
 
   -- walk the list of observed links and if they do not have an entry in the annotation database, try to create one now before doing any more work:
   Prelude.mapM_ (\(l,_,_) -> case M.lookup (toKey l) md' of
@@ -268,22 +267,22 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
            walk identUniquefy $ walk (hasAnnotation md') document  -- global rewrite to de-duplicate all of the inserted URLs
 
   case p of
-    Left e   -> printRed (tshow e)
+    Left e   -> logError "generateDirectoryIndexed" "could not render the directory index as Markdown" [dir'', tshow e]
     -- compare with the old version, and update if there are any differences:
     Right p' -> do let contentsNew = header `T.append` p'
                    writeUpdatedFile "directory" (T.unpack (dir'' <> "index.md")) contentsNew -- OK: a file
   -- putStrLn $ "dir'' done: " ++ dir''
   where safeSVGNot :: Inline -> Bool
         safeSVGNot (Image _ _ (f,_)) = not (".svg" `T.isInfixOf` f)
-        safeSVGNot x = error $ "generateDirectory.hs:generateDirectory: safeSVGNot: passed an Inline which was not an Image, which should be impossble. Original: " ++ show x
+        safeSVGNot x = error $ "GenerateDirectory.generateDirectory: safeSVGNot: passed an Inline which was not an Image, which should be impossble. Original: " ++ show x
 
         safeImageExtractURL :: Inline -> T.Text
         safeImageExtractURL (Image _ _ (imagelink,_)) = imagelink
-        safeImageExtractURL x = error $ "generateDirectory.hs:generateDirectory: safeImageExtractURL: passed an Inline which was not an Image, which should be impossble. Original: " ++ show x
+        safeImageExtractURL x = error $ "GenerateDirectory.generateDirectory: safeImageExtractURL: passed an Inline which was not an Image, which should be impossble. Original: " ++ show x
 
         safeImageExtractCaption :: Inline -> T.Text
         safeImageExtractCaption (Image _ caption (_,altText)) = let captionText = inlinesToText caption in if captionText /= "" then captionText else if altText /= "" then altText else ""
-        safeImageExtractCaption x = error $ "generateDirectory.hs:generateDirectory: safeImageExtractCaption: passed an Inline which was not an Image, which should be impossble. Original: " ++ show x
+        safeImageExtractCaption x = error $ "GenerateDirectory.generateDirectory: safeImageExtractCaption: passed an Inline which was not an Image, which should be impossble. Original: " ++ show x
 
 -- we have 3 kinds of entries for a tag-directory: entries written by me, annotations, and partials/links; for /doc/newest, we want to take the 'newest' but set different limits: I don't write new essays nearly as often as I add new annotations or links, so we can't just take _n_ of each.
 -- And for new essays, but not annotations/links, we want to use a broader definition of 'new' to include *modified*: as modified >= created, we just use modification time instead

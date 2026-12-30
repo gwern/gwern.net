@@ -17,13 +17,11 @@ import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToL
 import Data.Ratio as R (denominator, numerator, (%))
 import qualified Data.Text as T (all, any, break, cons, drop, dropEnd, elem, isInfixOf, isPrefixOf, isSuffixOf, length, map, null, replace, stripPrefix,
                                  takeEnd, takeWhile, toLower, uncons, unpack, unwords, words, Text)
-import qualified Data.Text.IO as TIO (putStrLn)
 import Data.Time.Clock (diffUTCTime, getCurrentTime, nominalDay)
 import Numeric (readFloat)
 import System.Directory (doesFileExist, getModificationTime)
 import System.Exit (ExitCode(ExitFailure, ExitSuccess))
 import System.FilePath (takeExtension, (</>))
-import System.IO (hPutStrLn, stderr)
 import System.IO.Error (catchIOError)
 import System.IO.Unsafe (unsafePerformIO)
 
@@ -41,7 +39,7 @@ import Metadata.LinkKey (toKey)
 import qualified Metadata.Misc as Misc (invertValue)
 import RepoFile (existingFile, repoFilePath, siteImageFile, sitePathToFile, RepoFile)
 import URLParts (dropFragment, dropSuffix)
-import Utils (addClass, anySuffix, anySuffixT, isFinite, isHTMLVoidTag, newOncePerRun, oncePerRun, outputText, printRed, tshow, OncePerRun)
+import Utils (addClass, anySuffix, anySuffixT, isFinite, isHTMLVoidTag, logError, logWarning, newOncePerRun, oncePerRun, outputText, showT, tshow, OncePerRun)
 
 import Config.FileExtension (imageExtensions, imageURLExtensions, videoExtensions)
 
@@ -208,7 +206,7 @@ data InversionFailure = MissingImage | UnsupportedImage | DownloadFailed Int | I
 
 invertImage :: T.Text -> IO InversionDecision
 invertImage f = catchIOError probe $ \err -> do
-  printRed ("Image inversion failed: " <> f <> " " <> tshow err)
+  logError "invertImage" "image inversion failed" [showT f <> ": " <> tshow err]
   pure (Unavailable ProbeIOError)
   where
     probe
@@ -271,7 +269,7 @@ invertImagePreview f = do utcFile <- getModificationTime f
 imageMagickColor :: FilePath -> FilePath -> IO (Maybe Double)
 imageMagickColor f f' = do
   let temp = if null f' then f else f'
-      failed msg = printRed ("imageMagickColor: " <> fileT f <> " : " <> msg) >> return Nothing
+      failed msg = logError "imageMagickColor" msg [showT (fileT f)] >> return Nothing
   (status,_,bs) <- runShellCommand "./" Nothing "convert"
     [temp, "-colorspace", "HSL", "-channel", "g", "-separate", "+channel", "-format", "%[fx:mean]\n", "info:"]
   let first = T.takeWhile (/= '\n') (outputText bs)
@@ -321,8 +319,8 @@ imageMagickDimensionsInt file =
           _ -> case mapM readMaybeT (T.words $ T.takeWhile (/='\n') raw) :: Maybe [Integer] of
             Just [height,width] | Just dims <- mkDimensions width height -> do
               when (width >= 2800 * height) $
-                hPutStrLn stderr $ context ++ "; dimensions " ++ show width ++ "x" ++ show height ++
-                  "; resizing to 1400px would round height to zero; keeping at least one display pixel"
+                logWarning "imageMagickDimensionsInt" "resizing to 1400px would round height to zero; keeping at least one display pixel"
+                  [showT (fileT f'') <> ": " <> tshow width <> "×" <> tshow height]
               return dims
             _ -> failDimensions $ "expected two positive Int-sized dimensions (height width)" ++ details
 
@@ -411,7 +409,7 @@ staticImg x@(TagOpen "img" xs) = do
            -- the file is the URL without its fragment or query (cut before decoding: an encoded '%23' is part of the filename)
            found <- existingFile (siteImageFile p)
            case found of
-            Nothing -> printRed "staticImg: File does not exist: " >> TIO.putStrLn p >> return x
+            Nothing -> logError "staticImg" "file does not exist" [showT p] >> return x
             Just file -> do
                intrinsic <- dimensionsOnce file
                -- body max-width is 1600 px, sidebar is 150px, so any image wider than ~1400px
@@ -456,7 +454,7 @@ imageLinkHeightWidthSet x@(Link (htmlid, classes, kvs) xs (p,t)) =
         if "/" `T.isPrefixOf` target && not ("//" `T.isPrefixOf` target) && (isImagePath target || isVideoPath target) then
         do found <- existingFile (sitePathToFile target)
            case found of
-             Nothing -> printRed "imageLinkHeightWidthSet: " >> putStr (show x) >> printRed " does not exist?" >> return x
+             Nothing -> logError "imageLinkHeightWidthSet" "file does not exist?" [tshow x] >> return x
              Just file -> do
                 intrinsic <- dimensionsOnce file -- (for a video, those of its poster)
                 let aspectratio = take 1 $ sizeAspectRatioKV intrinsic

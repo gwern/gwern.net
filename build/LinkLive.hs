@@ -41,7 +41,7 @@ module LinkLive (alreadyLive, linkLive, linkLiveHeadersTest, linkLiveP, linkLive
 
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
-import Control.Monad (forM_, unless)
+import Control.Monad (unless)
 import Data.Char (isDigit)
 import Data.List (sortOn)
 import Data.List.NonEmpty (NonEmpty(..))
@@ -61,7 +61,7 @@ import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
 import Metadata.LinkKey (pageText)
 import URLParts (dropSuffix)
-import Utils (addClass, anyInfixT, anySuffixT, ensure, hasClass, host, intersectOrd, isURL, outputText, printGreen, printRed, printRed', runShell, tshow)
+import Utils (addClass, anyInfixT, anySuffixT, ensure, hasClass, host, intersectOrd, isURL, logError, logInfo, outputText, runShell, showT, tshow)
 
 import qualified Config.LinkLive as C (badDomainsSimple, badDomainsSub, goodDomainsSimple, goodDomainsSub, linkLivePrioritizeBlacklist,
                                        linkLivePrioritizeMinimum, miscUrlRules, overrideLinkLive, overrideLinkLiveNot, testPage, wikipediaURLs)
@@ -181,20 +181,18 @@ linkLiveTestHeaders = do
   let report describe select = do
         let hits = [ (u, reason) | (u, status) <- results, Just reason <- [select status] ]
         unless (null hits) $ do
-          printRed (tshow (length hits) <> " " <> describe)
-          forM_ hits $ \(u, reason) -> printRed' (u <> " ") reason
-  report "link(s) could not be checked automatically; check by hand in a browser:" (\case { Unknown r -> Just r; _ -> Nothing })
-  report "link(s) are broken; replace the test-case, or blacklist the domain if it is dead:" (\case { Broken r -> Just r; _ -> Nothing })
-  report "link(s) now forbid framing; move the domain to `badDomainsSimple` & the link to `badLinks`:" (\case { Blocked r -> Just r; _ -> Nothing })
-  printGreen (tshow (length (filter ((== Live) . snd) results)) <> " of " <> tshow (length results) <> " live links verified.")
+          logError "linkLiveTestHeaders" (tshow (length hits) <> " " <> describe) [ showT u <> ": " <> reason | (u, reason) <- hits ]
+  report "link(s) could not be checked automatically; check by hand in a browser" (\case { Unknown r -> Just r; _ -> Nothing })
+  report "link(s) are broken; replace the test-case, or blacklist the domain if it is dead" (\case { Broken r -> Just r; _ -> Nothing })
+  report "link(s) now forbid framing; move the domain to `badDomainsSimple` & the link to `badLinks`" (\case { Blocked r -> Just r; _ -> Nothing })
+  logInfo "linkLiveTestHeaders" (tshow (length (filter ((== Live) . snd) results)) <> " of " <> tshow (length results) <> " live links verified") []
 
 -- The reverse check: which blacklisted links have since become frameable (over HTTPS, even if blacklisted as HTTP)?
 -- WARNING: these are only candidates, to be looked at in a popup before moving any to the good lists: headers cannot show that a page is blank without JS, is covered by a cookie dialog, or that a dead domain has come back as a casino.
 linkLiveTestHeadersBad :: IO ()
 linkLiveTestHeadersBad = do
   results <- linkLiveFetchAll (map (T.replace "http://" "https://") CT.badLinks)
-  printGreen "Blacklisted links whose headers now allow framing; review by hand:"
-  forM_ [ u | (u, Live) <- results ] printGreen
+  logInfo "linkLiveTestHeadersBad" "blacklisted links whose headers now allow framing; review by hand" [ showT u | (u, Live) <- results ]
 
 linkLiveFetchAll :: [T.Text] -> IO [(T.Text, LiveStatus)]
 linkLiveFetchAll urls = do

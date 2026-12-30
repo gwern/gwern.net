@@ -62,10 +62,15 @@ else:
     sys.exit('Bad cabal invocation: ' + repr(args))
 '''
 
+def unformatted(output):
+    """Remove the icon, color & location of the messages of `wrap`."""
+    return re.sub(r'^\S+ (Begin|End): \033\[33mWarning \([^()\n]*:\d+\): (.*)\033\[0m$', r'\1: \2', output, flags=re.MULTILINE)
+
+
 def check(root):
     source = (root / 'build/sync.sh').read_text()
     helpers = (root / 'build/bash.sh').read_text()
-    matches = re.findall(r'^wrap \(\) \{\n[\s\S]*?^\}', helpers, re.MULTILINE)
+    matches = re.findall(r'^yellow \(\) \{\n[\s\S]*?^wrap \(\) \{\n[\s\S]*?^\}', helpers, re.MULTILINE) # `wrap` & the helpers it prints with
     require(len(matches) == 1, 'Expected exactly one production wrap definition')
     wrap = matches[0]
     # Bind each real wrap call to its immediately preceding lambda definition.
@@ -150,7 +155,7 @@ if [ "$QUIET_SYNC_MODE" = haskell ] && [ "${{0##*/}}" = beta-tests ]; then echo 
             result, calls = shell(number, command, label, mode, True)
             diagnostic = ('' if mode == 'success' else 'diagnostic-' + mode + '\n') * len(fixtures)
             stdout = f'Begin: {label}\n{diagnostic}End: {label}\n' if diagnostic else ''
-            require((result.returncode, result.stdout, result.stderr) == (0, stdout, ''),
+            require((result.returncode, unformatted(result.stdout), result.stderr) == (0, stdout, ''),
                     f'{label} ({mode}): exit={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}')
             found = [str(Path('static/build') / next(arg for arg in call if arg.endswith('.hs'))) for call in calls]
             require(sorted(found) == sorted(fixtures), f'Typecheck discovery mismatch: {found!r}')
@@ -172,8 +177,8 @@ if [ "$QUIET_SYNC_MODE" = haskell ] && [ "${{0##*/}}" = beta-tests ]; then echo 
                         'Failure not reported: ' + where)
                 require('alpha-tests' not in output, 'A passing test was reported: ' + where)
                 if wrapped:
-                    require(result.stdout.startswith(f'Begin: {runner_label}\n') and
-                            result.stdout.endswith(f'End: {runner_label}\n'), 'Not wrapped: ' + where)
+                    require(unformatted(result.stdout).startswith(f'Begin: {runner_label}\n') and
+                            unformatted(result.stdout).endswith(f'End: {runner_label}\n'), 'Not wrapped: ' + where)
 
         typecheck_cases = [(command, label, mode) for command, label in typechecks
                            for mode in ['success', 'warning', 'assertion', 'compiler']]

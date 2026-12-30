@@ -29,6 +29,7 @@ import requests, urllib3
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wikipedia_redirects
+from messages import log_error
 
 WIKI = os.path.expanduser('~/wiki/')
 CHECKED = WIKI + 'metadata/redirects-checked.txt'
@@ -126,7 +127,7 @@ def check_host(urls):
     for i, url in enumerate(urls):
         if i: time.sleep(DELAY)
         try: yield url, check(url)
-        except Exception as e: print(f'redirect-checker.py: {url}: {e!r}', file=sys.stderr) # 1 strange URL must not lose the rest
+        except Exception as e: log_error('check failed', url, repr(e)) # 1 strange URL must not lose the rest
 
 def check_wikipedia(urls, known=frozenset(), today=0):
     """(links to Wikipedia articles, in any language, which do not exist; the 'HOST<TAB>TITLE's which do)."""
@@ -137,7 +138,7 @@ def check_wikipedia(urls, known=frozenset(), today=0):
     for host, titles in sorted(hosts.items()):
         ask = [t for t in titles if (key := f'{host}\t{t}') not in exist or int(hashlib.sha1(key.encode()).hexdigest(), 16) % 90 == today % 90]
         try: gone = wikipedia_redirects.missing(ask, host)
-        except OSError as e: print(f'redirect-checker.py: {e}', file=sys.stderr); continue
+        except OSError as e: log_error('could not check Wikipedia links', host, e); continue
         exist = (exist | {f'{host}\t{t}' for t in ask}) - {f'{host}\t{t}' for t in gone}
         dead += [url for t in sorted(gone) for url in titles[t]]
     return dead, exist

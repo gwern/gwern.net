@@ -73,7 +73,7 @@ nominalToRealInflationAdjusterHTML date s
   | not ("$" `T.isInfixOf` s) = s -- no possible amount to adjust
   | "<span data-inflation=\"" `T.isInfixOf` s || "<span class=\"inflation-adjusted\"" `T.isInfixOf` s = s -- already adjusted
   -- invalid date to adjust to; NOTE: in theory, this is only called in LinkMetadata.hs & every date read from GTX should have passed `isDate` validation already, and the date is always valid; but we double-check anyway (might be interactive input or something)
-  | not (isDate date) = errorT ("nominalToRealInflationAdjusterHTML: passed a malformed date? " <> date <> "; s: " <> s)
+  | not (isDate date) = errorT ("Inflation.nominalToRealInflationAdjusterHTML: passed a malformed date? " <> date <> "; s: " <> s)
   -- All OK; start adjusting:
   | otherwise =
                let year = "$" <> T.take 4 date
@@ -88,7 +88,7 @@ nominalToRealInflationAdjusterHTML date s
 nominalToRealInflationAdjuster :: Inline -> Inline
 nominalToRealInflationAdjuster x@(Span (a, b, [(k, v)]) inlines) = if  k /= "inflation" then x
                                                                      else nominalToRealInflationAdjuster (Link (a,b,[]) inlines (v,""))
-nominalToRealInflationAdjuster x@(Link _ _ ("", _)) = error $ "Inflation adjustment (Inflation.hs: nominalToRealInflationAdjuster) failed on malformed link: " ++ show x
+nominalToRealInflationAdjuster x@(Link _ _ ("", _)) = error $ "Inflation.nominalToRealInflationAdjuster: failed on malformed link: " ++ show x
 nominalToRealInflationAdjuster x@(Link _ _ (ts, _))
   | t == '$'     = dollarAdjuster CM.currentYear x
   | t == '\8383' = bitcoinAdjuster CM.currentYear x --- official Bitcoin Unicode: '₿'/'\8383'; obsoletes THAI BAHT SIGN
@@ -148,13 +148,13 @@ testInflation = do
 finiteAmount :: String -> Double -> Double
 finiteAmount context x
   | isFinite x = x
-  | otherwise = error $ "Inflation: non-finite " ++ context ++ " " ++ show x
+  | otherwise = error $ "Inflation.finiteAmount: non-finite " ++ context ++ " " ++ show x
 
 dollarAdjuster :: Int -> Inline -> Inline
-dollarAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation.hs: dollarAdjuster: Inflation adjustment failed on malformed link (no old-date specified): " ++ show l
+dollarAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation.dollarAdjuster: Inflation adjustment failed on malformed link (no old-date specified): " ++ show l
 dollarAdjuster currentyear l@(Link _ text (oldYears, _))
   | T.length oldYears /= 5 || T.head oldYears /= '$' || not (isYear oldYear) =
-      error $ "Inflation: expected $YYYY, got " ++ show oldYears
+      error $ "Inflation.dollarAdjuster: expected $YYYY, got " ++ show oldYears
   -- if the adjustment is <X%, don't bother, it's not misleading enough yet to need adjusting:
   | oldDollar == 0 || abs (adjustedDollar - oldDollar) < C.minRelativeChange * abs oldDollar
   = Span nullAttr text -- just strip out the inflation annotation & do nothing
@@ -170,7 +170,7 @@ dollarAdjuster currentyear l@(Link _ text (oldYears, _))
     where oldYear = T.tail oldYears
           (oldDollarString,oldDollar) = case dollarAmount (inlinesToText text) of
             Just pair -> pair
-            Nothing -> error $ "Inflation: malformed dollar amount in " ++ show l
+            Nothing -> error $ "Inflation.dollarAdjuster: malformed dollar amount in " ++ show l
           oldDollarString' = printDouble 2 oldDollar
           adjustedDollar = inflationAdjustUSD oldDollar (readYear oldYear) currentyear
           adjustedDollarString = printDouble 2 adjustedDollar
@@ -222,7 +222,7 @@ inflationAdjustUSD amount fromYear toYear
   | otherwise = finiteAmount "adjusted dollars" $ amount * (priceLevel toYear / priceLevel fromYear)
 
 bitcoinAdjuster :: Int -> Inline -> Inline
-bitcoinAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation adjustment (bitcoinAdjuster) failed on malformed link: " ++ show l
+bitcoinAdjuster _ l@(Link _ _ ("", _)) = error $ "Inflation.bitcoinAdjuster: failed on malformed link: " ++ show l
 bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
    Span ("",
             ["inflation-adjusted"],
@@ -233,7 +233,7 @@ bitcoinAdjuster currentyear l@(Link _ text (oldDates, _)) =
   where oldDate = if T.length oldDates /= 11 || T.head oldDates /= '\8383' then error (show l) else T.tail oldDates
         (oldBitcoinString,oldBitcoin) = case T.stripPrefix "₿" (inlinesToText text) of
           Just amount | Just value <- decimalAmount amount -> (amount,value)
-          _ -> error $ "Inflation: malformed bitcoin amount in " ++ show l
+          _ -> error $ "Inflation.bitcoinAdjuster: malformed bitcoin amount in " ++ show l
         oldYear = T.take 4 oldDate -- it takes up too much space to display full dates like '2017-01-01'; readers only really need the year; the exact date is provided in the tooltip
         date = bitcoinDay oldDate
         (year, _, _) = toGregorian date
@@ -247,12 +247,12 @@ bitcoinQuotes :: M.Map Day Double
 bitcoinQuotes = M.fromList [(bitcoinDay date, checked date quote) | (date, quote) <- C.bitcoinUSDExchangeRateHistory]
  where
   checked date x | C.validPrice x = x
-                 | otherwise = error $ "Invalid bitcoin quote for " ++ show date
+                 | otherwise = error $ "Inflation.bitcoinQuotes: Invalid bitcoin quote for " ++ show date
 
 bitcoinDay :: T.Text -> Day
 bitcoinDay date = case parseDayT "%F" date of
   Just day | tshow day == date -> day
-  _ -> error $ "Inflation: expected a valid YYYY-MM-DD bitcoin date, got " ++ show date
+  _ -> error $ "Inflation.bitcoinDay: expected a valid YYYY-MM-DD bitcoin date, got " ++ show date
 
 nominalBitcoinQuote :: M.Map Day Double -> Day -> Double
 nominalBitcoinQuote quotes date = case (M.lookupLE date quotes, M.lookupGE date quotes) of
@@ -261,4 +261,4 @@ nominalBitcoinQuote quotes date = case (M.lookupLE date quotes, M.lookupGE date 
     | otherwise -> lo + (hi - lo) * fromInteger (diffDays date before) / fromInteger (diffDays after before)
   (Just (_, lo), Nothing) -> lo
   (Nothing, Just (_, hi)) -> hi
-  (Nothing, Nothing) -> error "Inflation: empty bitcoin quote table"
+  (Nothing, Nothing) -> error "Inflation.nominalBitcoinQuote: empty bitcoin quote table"

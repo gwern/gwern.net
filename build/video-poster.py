@@ -80,6 +80,9 @@ import threading
 from fractions import Fraction
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error
+
 BUILD = Path(__file__).resolve().parent
 SQUARE = "scale=iw*sar:ih,setsar=1"  # non-square pixels (anamorphic video) → the shape it is displayed at
 CELL_WIDTH = 350                     # 5×5 grid ≈ 1,750px wide
@@ -88,10 +91,6 @@ CODECS = {"h264": "H.264", "avc1": "H.264", "hevc": "H.265", "h265": "H.265", "v
 
 class Failure(Exception):
     """The poster could not be made; nothing was written."""
-
-
-def red(message):
-    print(f"\033[41m{message}\033[0m", flush=True)
 
 
 def green(message):
@@ -237,7 +236,7 @@ def posters(video):
     try:
         info = probe(video)
     except Failure as failure:
-        red(f"Could not generate filmstrip posters for {video}: {failure}")
+        log_error("could not generate filmstrip posters", str(video), failure)
         return 1
     status = 0
     for poster, make, name in missing:
@@ -249,7 +248,7 @@ def posters(video):
                 publish(image, poster)
             compress(poster)
         except Exception as error:  # whatever went wrong with this poster, the others are still to be done
-            red(f"Could not {'compress' if poster.is_file() else 'generate'} {name} for {video}: {error}")
+            log_error(f"could not {'compress' if poster.is_file() else 'generate'} {name}", str(video), error)
             status = 1
     return status
 

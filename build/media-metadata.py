@@ -34,6 +34,9 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error
+
 DATE = re.compile(r'^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$')
 
 def run(args, **kwargs):
@@ -183,7 +186,7 @@ def main():
         except (ValueError, RuntimeError, subprocess.CalledProcessError) as error:
             failures += 1
             detail = error.stderr.decode(errors='replace').strip() if isinstance(error, subprocess.CalledProcessError) and error.stderr else ''
-            print(f'FAILED: {path}: {error} {detail}', file=sys.stderr)
+            log_error('could not tag', path, f'{error} {detail}')
     sys.exit(1 if failures else 0)
 
 if __name__ == '__main__':

@@ -23,7 +23,6 @@ import qualified Data.Set as Set (fromList, insert, member, union, Set)
 import qualified Data.Text as T (all, append, break, breakOn, concat, drop, dropWhile, dropWhileEnd, elem, head, isPrefixOf, isSuffixOf, last, length, map,
                                  null, pack, replace, span, splitOn, strip, stripPrefix, take, takeEnd, uncons, unpack, unsnoc, zipWith, Text)
 import Data.Text.Read (decimal)
-import Debug.Trace (trace)
 
 import Data.Text.Titlecase (titlecase)
 import Text.Regex.TDFA (makeRegex, match, Regex)
@@ -42,7 +41,7 @@ import LinkIcon (linkIcon)
 import LinkLive (linkLive)
 import Metadata.Date (dateRangeDuration)
 import Metadata.HTMLStructure (closeFigureCaptions)
-import Utils (errorT, parseRawAllClean, replaceMany, safeHtmlWriterOptions, sed, toHTML, tshow)
+import Utils (errorT, parseRawAllClean, replaceMany, safeHtmlWriterOptions, sed, showT, toHTML, traceWarning, tshow)
 
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.Typography as C (completionMap, cycleCount, dateSuffix, lowercaseUnicode, surnameFalsePositivesWhiteList, titlecaseCommonErrors,
@@ -98,7 +97,7 @@ mergeBlockquotes []                                   = []
 mergeBlockquotes (BlockQuote a : BlockQuote b : rest) =
     let endA   = T.takeEnd 80 $ T.replace "\n" " " $ stringify a
         startB = T.take    80 $ T.replace "\n" " " $ stringify b
-    in  trace (T.unpack ("mergeBlockquotes: merging adjacent blockquotes at: …" <> endA <> "  ⇒  " <> startB <> "…")) -- OK: `Debug.Trace` takes a `String`
+    in  traceWarning "mergeBlockquotes" "merging adjacent blockquotes" [showT ("…" <> endA) <> " ⇒ " <> showT (startB <> "…")]
               (mergeBlockquotes (BlockQuote (a ++ b) : rest))
 mergeBlockquotes (x : rest)                           = x : mergeBlockquotes rest
 

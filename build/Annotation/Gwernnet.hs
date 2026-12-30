@@ -28,7 +28,8 @@ import Metadata.HTMLStructure (balancedHTMLFragment)
 import RepoFile (siteImageFile)
 import Tags (abbreviateTag, listTagDirectoriesAll)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment)
-import Utils (anyInfixT, anyPrefixT, anySuffixT, delete, errorT, outputText, pathDirectory, pathExtension, printGreen, printRed, sed, trim, tshow)
+import Utils (anyInfixT, anyPrefixT, anySuffixT, delete, errorT, logError, logInfo, logWarning, outputText, pathDirectory, pathExtension, sed, showT, trim,
+              tshow)
 
 import Config.FileExtension (fileExtensions)
 
@@ -71,7 +72,7 @@ mergeRefresh old@(p,(t,a,d,m,kv,tags,_)) update = case update of
     | not (T.null body) -> pure (p,(title,author,issued,modified,kv,tags,body))
   Scraped _ (MetadataFields title author issued modified _ _ body)
     | not (T.null body) -> do
-      let warn field raw = printRed ("Keeping stored " <> field <> " for " <> p <> " (received " <> raw <> ")")
+      let warn field raw = logWarning "mergeRefresh" ("keeping stored " <> field <> "; received an invalid one") [showT p <> ": " <> showT raw]
           observed field previous value = case value of
             Invalid raw -> warn field raw >> pure previous
             _ -> pure (dateOr previous value)
@@ -138,15 +139,15 @@ scrapeWith fetch md p
         | "/newsletter/" `T.isPrefixOf` p && hasFragment p = return NoMetadata -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
         | p =~ sectionAnonymousRegex = return NoMetadata -- unnamed sections are unstable, and also will never have abstracts because they would've gotten a name as part of writing it.
         | p =~ footnoteRegex= return NoMetadata -- shortcut optimization: footnotes will never have abstracts (right? that would just be crazy hahaha ・・；)
-        | T.any (== '.') p = errorT $ "Annotation.Gwernnet: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " <> p
+        | T.any (== '.') p = errorT $ "Annotation.Gwernnet.scrapeWith: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " <> p
         | otherwise =
             do let p' = sed "^/" "" $ delete "https://gwern.net/" p
                let indexP = "doc/" `T.isPrefixOf` p' && "/index" `T.isInfixOf` p'
-               printGreen p'
+               logInfo "scrapeWith" "scraping" [showT p']
                checkURL p
                result <- fetch p'
                case result of
-                 ProbeFailed err -> printRed ("Gwern.net download failed: " <> p) >> pure (ProbeFailed err)
+                 ProbeFailed err -> logError "scrapeWith" "download failed" [showT p] >> pure (ProbeFailed err)
                  NoMetadata -> pure NoMetadata
                  Found bs
                    | Char8.length bs > 100000000 -> pure (ProbeFailed (Malformed "oversized essay"))
@@ -170,7 +171,7 @@ scrapeWith fetch md p
                     thumbnailText = fromMaybe "" (essayThumbnailAlt essay)
                     thumbnailCSS = essayThumbnailClasses essay
                 when (not (T.null thumbnail') && T.null thumbnailText) $
-                  print ("Minor Warning: no thumbnail-text alt text defined for URL " <> p)
+                  logWarning "scrapeWith" "no thumbnail-text alt text defined for URL" [showT p]
 
                 dimensions <- if T.null thumbnail' then return Nothing else traverse imageMagickDimensionsInt (siteImageFile (T.cons '/' thumbnail'))
                 -- Do not turn an unreviewed color heuristic into a manual

@@ -6,7 +6,7 @@ import Control.Exception (evaluate)
 import Control.Monad (void, when)
 import qualified Data.Map.Strict as M (filter, fromList, lookup)
 import qualified Data.Set as S (fromList, member)
-import qualified Data.Text as T (isPrefixOf, isSuffixOf, unlines)
+import qualified Data.Text as T (isPrefixOf, isSuffixOf)
 import GHC.IO.Handle.Lock (hLock, LockMode(ExclusiveLock))
 import System.Directory (createDirectoryIfMissing)
 import System.Environment (getArgs)
@@ -18,7 +18,7 @@ import GenerateSimilar.Rankings (refreshRankings)
 import LinkBacklink (readBacklinksDB, Backlinks)
 import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
 import LinkMetadataTypes (hasAbstract, metadataRows, Metadata, MetadataItem, Path)
-import Utils (printGreen, tshow)
+import Utils (logInfo, tshow)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, maxDistance, maxEmbedAtOnce, rankingLimits)
 import qualified Config.Misc as CM (cd)
@@ -32,7 +32,7 @@ parseMode ["--only-embed"] = EmbedOnly
 parseMode ["--all"] = RewriteAll
 parseMode ["--rewrite-all"] = RewriteAll
 parseMode args =
-  error $ "generateSimilarLinks: unrecognized arguments: " ++ show args ++
+  error $ "Command.GenerateSimilarLinks.parseMode: unrecognized arguments: " ++ show args ++
           "; supported modes are [], --update-only-missing-embeddings, --only-embed, --all, --rewrite-all"
 
 main :: IO ()
@@ -57,13 +57,13 @@ run mode = do
 
   bdb <- readBacklinksDB
   edb <- GS.readEmbeddings
-  printGreen $ "Read databases. Mode: " <> tshow mode
+  logInfo "run" "read databases; mode" [tshow mode]
 
   let todo = take (fromIntegral C.maxEmbedAtOnce) $ missingEmbeddingsByRecency md edb annotatedPaths
 
   edbUpdated <- updateEmbeddings md bdb edb todo
   case mode of
-    EmbedOnly -> printGreen "Updated embeddings only."
+    EmbedOnly -> logInfo "run" "updated embeddings only" []
     _ -> do
       let corpus = map GS.stripEmbedding $ GS.pruneEmbeddings md edbUpdated
           embedded = S.fromList [p | (p,_,_,_,xs) <- corpus, p /= "", not (null xs)]
@@ -92,15 +92,15 @@ missingEmbeddingsByRecency md edb annotatedPaths =
 
 updateEmbeddings :: Metadata -> Backlinks -> GS.Embeddings -> [(Path, MetadataItem)] -> IO GS.Embeddings
 updateEmbeddings _ _ edb [] = do
-  printGreen "All embeddings up to date."
+  logInfo "updateEmbeddings" "all embeddings up to date" []
   return edb
 updateEmbeddings md bdb edb todo = do
-  printGreen $ "Embedding…\n" <> T.unlines (map tshow todo)
+  logInfo "updateEmbeddings" "embedding…" (map tshow todo)
   newEmbeddings <- mapM (GS.embed edb md bdb) todo
-  printGreen "Generated embeddings."
+  logInfo "updateEmbeddings" "generated embeddings" []
 
   let edbPruned = GS.pruneEmbeddings md (edb ++ newEmbeddings)
 
   GS.writeEmbeddings edbPruned
-  printGreen "Wrote embeddings."
+  logInfo "updateEmbeddings" "wrote embeddings" []
   return edbPruned

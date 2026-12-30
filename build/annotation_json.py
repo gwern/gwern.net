@@ -25,6 +25,9 @@ import tempfile
 
 import html_text_typography
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error
+
 HTML_FIELDS = ("title", "author", "tags", "backlinks", "similars", "linkBibliography", "abstract", "fileIncludes")
 SELF_LINK = re.compile(r'<a href="#cb[0-9]+-[0-9]+" aria-hidden="true" tabindex="-1"(?:></a>| />)')
 MATH = ('<span class="math inline"', '<span class="math display"')
@@ -109,7 +112,7 @@ def main():
         try:
             process(Path(name))
         except (OSError, ValueError, AttributeError, TypeError, subprocess.CalledProcessError) as error:
-            print(f"annotation_json.py: {name}: {error}", file=sys.stderr)
+            log_error('could not process', f"{name}: {error}")
             failed = True
     sys.exit(failed)
 

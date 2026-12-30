@@ -15,6 +15,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error, log_warning
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import media_safe  # noqa: E402
 
@@ -30,12 +33,12 @@ def cwd_mp4s():
 def main(files):
     files = files or cwd_mp4s()
     if not files:
-        print('\033[41mError: No .mp4 files found in current directory\033[0m', file=sys.stderr)
+        log_error('no .mp4 files found in current directory')
         return 1
     slow = fast = 0
     for file in files:
         if not os.path.isfile(file):
-            print(f'\033[41mError: File not found: {file}\033[0m', file=sys.stderr)
+            log_error('file not found', file)
             continue
         try:
             if media_safe.fast(Path(file)):
@@ -44,7 +47,7 @@ def main(files):
                 slow += 1
                 print(file, flush=True)
         except media_safe.ERRORS:
-            print(f'\033[33mWarning: Could not determine atom order for: {file}\033[0m', file=sys.stderr)
+            log_warning('could not determine atom order', file)
     print(f'---\n{len(files)} checked: {slow} slow (moov after mdat), {fast} already fast', file=sys.stderr)
     return 0
 

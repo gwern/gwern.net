@@ -30,7 +30,7 @@ import LinkMetadataTypes (MetadataList, Path)
 import Metadata.Stores (at, enumerate, filename, update, Owner(..), Stores)
 import Metadata.URLCruft (deduplicateURL)
 import Tags (resolvedTag, resolveTag, validateTagSyntax)
-import Utils (errorT, printGreen)
+import Utils (errorT, logInfo, showT)
 
 -- Create an annotation for a link which is in none of the 4 files (appending it to auto.gtx), returning the key
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
@@ -188,7 +188,7 @@ singleLink link tags (path:rest) = do
                 let orig = nubOrd (T.words old)
                     new = foldl editTags orig tags
                     changed = before <> T.intercalate "\n" (sep:key:title:author:date:added:kv:T.unwords new:more) <> after
-                liftIO $ mapM_ (\tag -> printGreen ("Executing: " <> displayEdit tag <> " tag on link: " <> link)) tags
+                liftIO $ mapM_ (\tag -> logInfo "singleLink" "executing tag on link" [showT (displayEdit tag) <> " " <> showT link]) tags
                 when (orig /= new) $ do
                     let updated = TE.encodeUtf8 changed
                     cached <- liftIO $ normalized path initial
@@ -198,7 +198,7 @@ singleLink link tags (path:rest) = do
                             B.hPut handle updated
                             hClose handle
                             latest <- getFileStatus path
-                            unless (identity latest == identity initial) $ error ("changeTag: file changed during edit: " ++ path)
+                            unless (identity latest == identity initial) $ error ("Metadata.TagEdit.singleLink: file changed during edit: " ++ path)
                             renameFile tmp path
                       else do
                         let ml = parseGTX text -- writeGTXIn resolves initials across all stores
@@ -254,15 +254,15 @@ remember path expected = void $ tryIOError $ do
             renameFile tmp file
 
 resolveKey :: Databases -> Path -> TagEdit -> IO Path
-resolveKey _ "" tag  = errorT $ "changeTag.changeOneTag: empty string; other was: " <> displayEdit tag
+resolveKey _ "" tag  = errorT $ "Metadata.TagEdit.resolveKey: empty string; other was: " <> displayEdit tag
 resolveKey db link tag = do
     let link' = T.replace "https://gwern.net/" "/" link
     -- allow shortcut additions like 'changeTag.hs doc/foo.pdf psychology'
     link'' <- if "/" `T.isPrefixOf` link' || T.take 4 link' == "http" then return link' else
                do existP <- doesFileExistT link'
                   if existP then return $ T.cons '/' link' else
-                    errorT $ "File does not exist? : '" <> link' <> "'"
-    printGreen ("Executing: " <> displayEdit tag <> " tag on link: " <> link'')
+                    errorT $ "Metadata.TagEdit.resolveKey: File does not exist? : '" <> link' <> "'"
+    logInfo "resolveKey" "executing tag on link" [showT (displayEdit tag) <> " " <> showT link'']
     -- a link annotated earlier in this run is edited under the key it was stored as, not scraped a second time:
     pure (M.findWithDefault link'' link'' (storedKeys db))
 
@@ -277,7 +277,7 @@ editKnown db t i = case [owner | (owner,file) <- toList (enumerate (stores db)),
   owner:_ | not (changesTag i (rows owner) t) -> Just db
   Auto:_ -> case filter ((== i) . fst) (rows Auto) of
               [_] -> edited Auto (UniqueAuto i : promotions db)
-              _ -> error $ "changeTag: ambiguous auto.gtx promotion for " ++ show i ++
+              _ -> error $ "Metadata.TagEdit.editKnown: ambiguous auto.gtx promotion for " ++ show i ++
                            ". Resolve duplicate records before editing."
   owner:_ -> edited owner (promotions db)
   where
@@ -289,8 +289,8 @@ editKnown db t i = case [owner | (owner,file) <- toList (enumerate (stores db)),
 -- taggable row. A missing row is an error, as retrying could duplicate it.
 tagAnnotation :: Databases -> TagEdit -> Path -> AnnotationOutcome -> GTXTransaction Databases
 tagAnnotation db tag p result = case result of
-    Skipped -> error ("changeTag.addNewLink: link excluded from annotation: " ++ show p)
-    RetryLater -> error ("changeTag.addNewLink: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
+    Skipped -> error ("Metadata.TagEdit.tagAnnotation: link excluded from annotation: " ++ show p)
+    RetryLater -> error ("Metadata.TagEdit.tagAnnotation: LM.annotateLink returned a Temporary error! " ++ show tag ++ " : " ++ show p)
     NegativeRecorded stored -> editStored db "recorded a permanent failure" stored
     Available stored _ ->
       let known = if stored == p then db else db { storedKeys = M.insert p stored (storedKeys db) }
@@ -298,7 +298,7 @@ tagAnnotation db tag p result = case result of
   where editStored fresh outcome stored =
           case editKnown fresh tag stored of
             Just edited -> return edited
-            Nothing     -> error $ "changeTag.addNewLink: annotating " ++ show p ++ " " ++ outcome ++ " under the key " ++ show stored ++
+            Nothing     -> error $ "Metadata.TagEdit.tagAnnotation: annotating " ++ show p ++ " " ++ outcome ++ " under the key " ++ show stored ++
                                    ", but no such record is in metadata/{me,full,half,auto}.gtx as re-read; not annotating it again. (Tag: " ++ show tag ++ ")"
 
 editTags :: [T.Text] -> TagEdit -> [T.Text]

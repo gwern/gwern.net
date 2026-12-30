@@ -142,7 +142,7 @@ import Metadata.Title (normalizeTitle)
 import Metadata.URLCruft (canonicalURL)
 import Metadata.URLKey (invalidGTXKey)
 import Tags (guessTagFromShort, listTagsAll, pages2Tags, tag2Default, tag2TagsWithDefault, uniqTags)
-import Utils (errorT, printGreen, printRed, sed, trimNbsp, tshow, tshowPretty, writeUpdatedFile, writeUpdatedFileOrEmpty)
+import Utils (errorT, logError, logInfo, sed, showT, trimNbsp, tshow, tshowPretty, writeUpdatedFile, writeUpdatedFileOrEmpty)
 
 import qualified Config.Misc as C (cd, lateNight, root, todayDayString, yesterdayDayString)
 
@@ -153,7 +153,7 @@ readGTX f = do
   local <- doesFileExist f
   let path = if local then f else C.root ++ f
   exists <- doesFileExist path
-  unless exists $ printRed ("GTX path does not exist: " <> fileT f <> "; refusing to continue. Create an empty or otherwise initialize the file to retry.")
+  unless exists $ logError "readGTX" "GTX path does not exist; refusing to continue. Create an empty or otherwise initialize the file to retry" [showT (fileT f)]
   withGTXReadLock (takeDirectory path) (readUnlocked path)
 
 -- Callers in a transaction already own the directory lock.
@@ -333,7 +333,7 @@ parseGTXForReview = parseRecords (tupleizeWith id review)
       Right kvs -> case [err | ("id",v) <- kvs, Left err <- [Misc.entry "id" v]] of
         [] -> kvs
         err:_ -> invalid err
-      where invalid err = errorT ("GTX review: " <> err <> " : " <> tshow fields)
+      where invalid err = errorT ("GTX.parseGTXForReview: GTX review: " <> err <> " : " <> tshow fields)
 
 parseRecords :: ([T.Text] -> (Path, MetadataItem)) -> B.ByteString -> [(T.Text, (Path, MetadataItem))]
 parseRecords decode bytes = case startDocument bytes of
@@ -365,8 +365,8 @@ tupleizeWith cleanAuthor parseField x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
                                          parseField x kvs,
                                          nubOrd $ T.words tags,
                                          if abstract==[""] then "" else T.unlines abstract))
-tupleizeWith _ _ [] = error   "GTX.tuplize: empty record (a '---' separator followed by nothing: truncated file, or doubled separator?)"
-tupleizeWith _ _ x  = error $ "GTX.tuplize: missing mandatory list entries: " ++ show x
+tupleizeWith _ _ [] = error   "GTX.tupleizeWith: empty record (a '---' separator followed by nothing: truncated file, or doubled separator?)"
+tupleizeWith _ _ x  = error $ "GTX.tupleizeWith: missing mandatory list entries: " ++ show x
 
 -- Only the runner can turn a transaction into IO. The directory stays
 -- locked throughout, including across reads, checks and multiple writes.
@@ -512,7 +512,7 @@ appendLinkMetadata k item = do
   let l = canonicalURL k
       i = addURLDOI l item
   validateGTXPaths "metadata/auto.gtx" [(l, i)]
-  printGreen (l <> " : " <> tshowPretty i)
+  logInfo "appendLinkMetadata" "new metadata item" [showT l <> " : " <> tshowPretty i]
   overnight <- C.lateNight
   -- in comparison to `writeGTX`, entries generated using `appendLinkMetadata` have usually been found by compiling the site, which means, given slowness of compilation, they may well have been added the previous day, or day before that;
   -- if we are running after midnight, assume all new links are from the *previous* day:

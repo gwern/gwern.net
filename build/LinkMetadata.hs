@@ -34,14 +34,13 @@ import qualified Data.Map.Strict as M (dropWhileAntitone, elems, empty, filter, 
 import Data.Maybe (isJust, isNothing)
 import Data.Ratio ((%))
 import qualified Data.Set as Set (fromList, member, null)
-import qualified Data.Text as T (any, append, breakOnEnd, compareLength, count, drop, dropEnd, dropWhileEnd, elem, head, isInfixOf, isPrefixOf, isSuffixOf,
+import qualified Data.Text as T (any, append, breakOnEnd, compareLength, count, drop, dropEnd, dropWhileEnd, elem, head, intercalate, isInfixOf, isPrefixOf, isSuffixOf,
                                  last, length, map, null, replace, singleton, span, splitOn, stripPrefix, tail, take, takeEnd, toLower, uncons, unlines,
                                  unpack, unwords, words, Text)
-import qualified Data.Text.IO as TIO (putStrLn, readFile)
+import qualified Data.Text.IO as TIO (readFile)
 import Numeric.Natural (Natural)
 import System.Directory (doesDirectoryExist, doesFileExist, getFileSize, removeFile)
 import System.FilePath (takeDirectory, takeFileName)
-import System.IO (hPutStrLn, stderr)
 import System.IO.Error (isDoesNotExistError, tryIOError)
 import System.IO.Unsafe (unsafePerformIO)
 import System.Posix.Files (deviceID, fileID, fileSize, getFileStatus, modificationTimeHiRes, statusChangeTimeHiRes)
@@ -95,8 +94,8 @@ import Tags (listTagsAll, tagsToLinksSpan)
 import Typography (identUniquefy, titlecase', titleWrap, typesetHtmlField)
 import URLParts (dropFragment, dropSuffix, hasFragment, splitURL, URLParts(URLParts))
 import Utils (addClass, anyInfixT, anyPrefixT, anySuffixT, calculateSizeToPercentileMap, delete, differenceOrd, errorT, escapeBareAmpersands, hasAny, hasClass,
-              hasExtension, intersectOrd, isLocal, kvDOI, kvLookup, newOncePerRun, oncePerRun, parseRawAllClean, pathDirectory, pathExtension, printGreen,
-              printRed, safeGetFileSize, safeHtmlWriterOptions, tshow, tshowPretty, urlEncodeT, wrapInlineHTMLInParagraph, writeUpdatedFile, OncePerRun)
+              hasExtension, intersectOrd, isLocal, kvDOI, kvLookup, logError, logInfo, logWarning, newOncePerRun, oncePerRun, parseRawAllClean, pathDirectory,
+              pathExtension, safeGetFileSize, safeHtmlWriterOptions, showT, tshow, urlEncodeT, wrapInlineHTMLInParagraph, writeUpdatedFile, OncePerRun)
 
 import qualified Config.LinkID as CLID (affiliationAnchors)
 import qualified Config.LinkMetadata as C (allowedNonHttpURLPrefixes, annotationClasses, annotationURLLengthWhitelist, annotationURLPreviewLength,
@@ -205,7 +204,7 @@ walkAndUpdateLinkMetadata check f = do walkAndUpdateLinkMetadataGTX f "metadata/
                                        walkAndUpdateLinkMetadataGTX f "metadata/full.gtx"
                                        walkAndUpdateLinkMetadataGTX f "metadata/half.gtx"
                                        walkAndUpdateLinkMetadataGTX f "metadata/auto.gtx"
-                                       when check (printGreen "Checking…" >> readLinkMetadataAndCheck >> printGreen "Validated all GTX post-update; exiting.")
+                                       when check (logInfo "walkAndUpdateLinkMetadata" "checking…" [] >> readLinkMetadataAndCheck >> logInfo "walkAndUpdateLinkMetadata" "validated all GTX post-update; exiting" [])
 
 -- Do not hold up interactive edits during a long check or title scrape.
 -- Take a version snapshot before the slow read and verify it under the
@@ -227,7 +226,7 @@ walkAndUpdateLinkMetadataGTX f file = do
     db <- readGTXSlow file
     db' <- mapM f db
     runGTXTransaction (takeDirectory file) $ verify >> writeGTXIn file db'
-    printGreen $ "Updated " <> fileT file
+    logInfo "walkAndUpdateLinkMetadataGTX" "updated" [showT (fileT file)]
 
 -- This can be run every few months to update abstracts (they generally don't change much).
 -- No Haskell caller: it is run monthly by the user crontab, through `ghci -e`.
@@ -237,7 +236,7 @@ updateGwernEntries = do -- rescrapeGTX gwernEntries "metadata/me.gtx"
                         -- rescrapeGTX gwernEntries "metadata/full.gtx" -- TODO (2025-12-29): why would we try to rescrape me/full.gtx? is there anything we really want to clobber (even assuming we are excluding /blog/?); temporarily commented out to see if anything breaks
                         rescrapeGTX gwernEntries "metadata/half.gtx"
                         rescrapeGTX gwernEntries "metadata/auto.gtx"
-                        readLinkMetadataAndCheck >> printGreen "Validated all GTX post-update; exiting…"
+                        readLinkMetadataAndCheck >> logInfo "updateGwernEntries" "validated all GTX post-update; exiting" []
   where gwernEntries path = ("/" `T.isPrefixOf` path || "https://gwern.net" `T.isPrefixOf` path) && not ("." `T.isInfixOf` path)
 
 -- eg. to rescrape a specific page from the CLI:
@@ -293,7 +292,7 @@ rescrapeItem update gtx index path =
     Just target@(UniqueRow old) -> do
       -- One bad page (eg. its live thumbnail has since been moved or deleted locally) must not abort the whole run: report it & keep the old entry.
       result <- tryIOError $ update (path,old)
-      new <- either (\e -> printRed ("Refresh failed; kept old entry for " <> path <> ": " <> tshow e) >> pure (path,old)) pure result
+      new <- either (\e -> logError "rescrapeItem" "refresh failed; kept old entry" [showT path <> ": " <> tshow e] >> pure (path,old)) pure result
       if untupleize "" (path,old) == untupleize "" new then pure index
       else runGTXTransaction (takeDirectory gtx) $ do
         fresh <- readGTXIn gtx
@@ -382,13 +381,13 @@ readLinkMetadataAndCheck = do
              -- CHECK FULL-ONLY
              let urlsC = map fst full
              let normalizedUrlsC = map (delete "https://" . delete "http://") urlsC
-             when (length (nubOrd (sort normalizedUrlsC)) /=  length normalizedUrlsC) $ errorT $ "me/full.gtx: Duplicate URLs! " <> T.unlines (normalizedUrlsC \\ nubOrd normalizedUrlsC) -- O(n) OK: error path only
+             when (length (nubOrd (sort normalizedUrlsC)) /=  length normalizedUrlsC) $ errorT $ "LinkMetadata.readLinkMetadataAndCheck: me/full.gtx: Duplicate URLs! " <> T.unlines (normalizedUrlsC \\ nubOrd normalizedUrlsC) -- O(n) OK: error path only
 
              let tagsAllC = Set.fromList $ concatMap (\(_,(_,_,_,_,_,ts,_)) -> ts) full
 
              -- mandatory field check (includes checking for empty annotation string):
              let emptyCheck = filter (\(u,(t,a,_,_,_,_,s)) ->  "" `elem` [u,t,a,visibleAbstract s]) full
-             unless (null emptyCheck) $ error $ "me/full.gtx: Link Annotation Error: empty mandatory fields! [URL/title/author/abstract] This should never happen: " ++ show emptyCheck
+             unless (null emptyCheck) $ error $ "LinkMetadata.readLinkMetadataAndCheck: me/full.gtx: empty mandatory fields! [URL/title/author/abstract] This should never happen: " ++ show emptyCheck
 
              duplicateAbstracts full
 
@@ -398,16 +397,16 @@ readLinkMetadataAndCheck = do
              half <- readGTXSlow "metadata/half.gtx"
              let (fullPaths,halfPaths) = (map fst full, map fst half)
              let redundantHalfs = fullPaths `intersectOrd` halfPaths
-             unless (null redundantHalfs) (printRed "Redundant entries in half.gtx & me/full.gtx: " >> printGreen (tshow redundantHalfs))
-             when (length (nubOrd halfPaths) /= length halfPaths) $ printRed "Duplicate URLs in half.gtx: " >> printGreen (tshow (halfPaths \\ nubOrd halfPaths)) -- O(n) OK: error path only
+             unless (null redundantHalfs) (logWarning "readLinkMetadataAndCheck" "redundant entries in half.gtx & me/full.gtx" (map tshow redundantHalfs))
+             when (length (nubOrd halfPaths) /= length halfPaths) $ logError "readLinkMetadataAndCheck" "duplicate URLs in half.gtx" (map tshow (halfPaths \\ nubOrd halfPaths)) -- O(n) OK: error path only
              -- 1 page under 2 keys differing only in percent-encoding ('Foo_%28bar%29' & 'Foo_(bar)'): its tags & annotation are split
              -- between them, & a tag directory lists it twice. (Merge onto the form which pages link: for Wikipedia, `Interwiki`'s.)
              let encodingDuplicates = filter ((> 1) . length) $ map nubOrd $ M.elems $
                                         M.fromListWith (++) [(unEscapeT u, [u]) | u <- fullPaths ++ halfPaths]
-             unless (null encodingDuplicates) $ printRed "URLs in me/full/half.gtx differing only by percent-encoding: " >> printGreen (tshow encodingDuplicates)
+             unless (null encodingDuplicates) $ logWarning "readLinkMetadataAndCheck" "URLs in me/full/half.gtx differing only by percent-encoding" (map tshow encodingDuplicates)
              -- (the writers & editor canonicalize Wikipedia keys, but a hand edit in a text editor does not:)
              let nonCanonical = [(u, c) | u <- fullPaths ++ halfPaths, let c = canonicalURL u, c /= u]
-             unless (null nonCanonical) $ printRed "URLs in me/full/half.gtx with tracking parameters, or Wikipedia URLs not in the canonical (`!W`) spelling; replace with: " >> printGreen (tshow nonCanonical)
+             unless (null nonCanonical) $ logWarning "readLinkMetadataAndCheck" "URLs in me/full/half.gtx with tracking parameters, or Wikipedia URLs not in the canonical (`!W`) spelling; replace with" (map tshow nonCanonical)
              duplicateAbstracts (filter (\(p,_) -> not (isLocal p)) half) -- filter out local paths, because there are annoying reasons (for now) why annotations of essays/essay sections may be redundant. TODO (2025-04-01): fix that.
 
              let urlsCP = map fst (full ++ half)
@@ -417,7 +416,7 @@ readLinkMetadataAndCheck = do
              let checkFile f = fmap not $ doesFileExistT $ ensureExtension f
              fileChecks <- Par.mapM checkFile files
              let missingFiles = map fst $ filter snd $ zip files fileChecks
-             let printError f = printRed ("Full+half annotation error: file does not exist? " <> f <> " (checked file name: " <> ensureExtension f <> ")")
+             let printError f = logError "readLinkMetadataAndCheck" "annotated file does not exist?" [showT f <> " (checked file name: " <> showT (ensureExtension f) <> ")"]
              mapM_ printError missingFiles
 
              -- auto-generated cached definitions; can be deleted if gone stale
@@ -437,14 +436,14 @@ readLinkMetadataAndCheck = do
              -- record, even shadowed ones. Only tag collisions need the corpus.
              let tagDOIs = [(u,d) | (u,(_,_,_,_,kvs,_,_)) <- finalL,
                               let d = kvDOI kvs, d /= "", d `Set.member` tagsAllC]
-             unless (null tagDOIs) $ error $ "GTXes: tag used as DOI: " ++ show tagDOIs
+             unless (null tagDOIs) $ error $ "LinkMetadata.readLinkMetadataAndCheck: tag used as DOI: " ++ show tagDOIs
 
              -- NOTE: titles can validly begin/end with a forward-slash if they are, say, a subreddit. Titles also often end in colons for Twitter, where it is about an implied attached screenshot or image or retweet. And '+' ends a number of technology-related titles ('Google+', 'DC++', 'C++').
              let badTitles = filter (\(_,(t,_,_,_,_,_,_)) -> t /= "" && (T.last t `elem` C.badTitleTrailingChars || T.head t `elem` C.badTitleLeadingChars)) finalL
-             unless (null badTitles) $ error $ "GTXes: Link Annotation Error: mangled title? Begins/ends in a strange character that should probably never happen a well-formed title: " ++ show badTitles
+             unless (null badTitles) $ error $ "LinkMetadata.readLinkMetadataAndCheck: mangled title? Begins/ends in a strange character that should probably never happen a well-formed title: " ++ show badTitles
              -- Titles are plain text/HTML, never TeX: math must already have been converted to Unicode/HTML (as `latex2unicode.py` does for Arxiv titles).
              let texTitles = filter (\(_,(t,_,_,_,_,_,_)) -> titleHasTeX t) finalL
-             unless (null texTitles) $ error $ "GTXes: Link Annotation Error: TeX math in a title; convert it to Unicode/HTML (cf. `latex2unicode.py`): " ++ show texTitles
+             unless (null texTitles) $ error $ "LinkMetadata.readLinkMetadataAndCheck: TeX math in a title; convert it to Unicode/HTML (cf. `latex2unicode.py`): " ++ show texTitles
 
              let urlsFinal = map fst finalL
              let brokenUrlsFinal = filter (\u -> T.null u ||
@@ -457,7 +456,7 @@ readLinkMetadataAndCheck = do
                                             T.last u `elem` ['?', '&']
                                           )
                                    urlsFinal
-             unless (null brokenUrlsFinal) $ error $ "GTX: Broken URLs: " ++ show brokenUrlsFinal
+             unless (null brokenUrlsFinal) $ error $ "LinkMetadata.readLinkMetadataAndCheck: Broken URLs: " ++ show brokenUrlsFinal
 
              -- (an HTML parse of every title, author & abstract: ~1/4 of the whole check when serial; each entry is independent, so check them in parallel chunks)
              let badAttributes = concat $ parChunksDeep metadataChunkSize
@@ -469,28 +468,27 @@ readLinkMetadataAndCheck = do
 
              let balancedQuotes = filter (\(_,(_,_,_,_,_,_,abst)) -> let count = T.count "\"" abst in
                                              count > 0 && (count `mod` 2 == 1) ) finalL
-             unless (null balancedQuotes) $ error $ "GTX: Link Annotation Error: unbalanced double quotes! " ++ show balancedQuotes
+             unless (null balancedQuotes) $ error $ "LinkMetadata.readLinkMetadataAndCheck: unbalanced double quotes! " ++ show balancedQuotes
 
              let balancedBrackets = filter (\(_, badTitle, badAbstract) -> not (T.null badTitle && T.null badAbstract)) $
                                      map (\(p,(title',_,_,_,_,_,abst) ) -> (p, balanced title', balanced abst)) finalL
-             unless (null balancedBrackets) $ do printRed "GTX: Link Annotation Error: unbalanced brackets!"
-                                                 printGreen $ tshowPretty balancedBrackets
+             unless (null balancedBrackets) $ logError "readLinkMetadataAndCheck" "unbalanced brackets in annotation" (map tshow balancedBrackets)
 
              -- check validity of all external links:
-             let urlsAll = filter (\(x,_) -> if x == "" then error "LinkMetadata.urlsAll: empty URL!" else
+             let urlsAll = filter (\(x,_) -> if x == "" then error "LinkMetadata.readLinkMetadataAndCheck: empty URL!" else
                                                let u = T.head x in
                                                if u `elem` ['/', '!'] || isInflationURL (T.singleton u) ||
                                                       anyInfixT x C.uriValidationExemptInfixes || not (anyPrefixT x C.ignoredMalformedURLPrefixes) then False
                                                  else not (isURIReference (escapedNonASCII x))) finalL -- (`Network.URI` parses a `String`; only non-ASCII text is escaped for it, unlike `isURIReferenceT`)
-             unless (null urlsAll) $ printRed "Invalid URIs?" >> printGreen (tshowPretty urlsAll)
+             unless (null urlsAll) $ logError "readLinkMetadataAndCheck" "invalid URIs?" (map tshow urlsAll)
 
              let urlsOverlong = overlongURLs urlsFinal
-             unless (null urlsOverlong) $ printRed ("URLs/paths too long to be an annotation filename (>" <> tshow C.annotationURLWarningLength <> " characters once URL-encoded), which breaks their popups & backlinks. Shorten the URL, rename the file, or localize it (eg. as a PDF): ") >>
-               printGreen (tshowPretty urlsOverlong)
+             unless (null urlsOverlong) $ logError "readLinkMetadataAndCheck" ("URLs/paths too long to be an annotation filename (>" <> tshow C.annotationURLWarningLength <> " characters once URL-encoded), which breaks their popups & backlinks. Shorten the URL, rename the file, or localize it (eg. as a PDF)")
+               (map tshow urlsOverlong)
 
              -- look for duplicates due to missing affiliation:
              let urlsDuplicateAffiliation = findDuplicatesURLsByAffiliation final
-             unless (null urlsDuplicateAffiliation) $ printRed "Duplicated URLs by affiliation:" >> printGreen (tshow urlsDuplicateAffiliation)
+             unless (null urlsDuplicateAffiliation) $ logWarning "readLinkMetadataAndCheck" "duplicated URLs by affiliation" (map tshow urlsDuplicateAffiliation)
 
              -- TODO (2025-03-05): there are way too many duplicate titles to deal with right now:
              -- let titlesSimilar = sort $ map (\(u,(t,_,_,_,_,_,_)) -> (u, map toLower t)) $ filter (\(u,_) -> '.' `elem` u && not ("wikipedia.org" `isInfixOf` u)) $ M.toList final
@@ -500,56 +498,56 @@ readLinkMetadataAndCheck = do
              let authors = map (\(_,(_,aut,_,_,_,_,_)) -> aut) finalL
              -- A date in the author field, or a stray leading punctuation mark. (Handles may begin with a digit or an underscore: '17th-angel', '_delirium'.)
              let authorsDates = nubOrd $ filter (\a -> not (T.null a) && (authorLooksDated a || (isPunctuation (T.head a) && T.head a /= '_' && not (M.member a CL.authorLinkDB || a `elem` CA.authorWhitelist)))) authors
-             unless (null authorsDates) (printRed "Mixed up author & date?: " >> printGreen (tshowPretty authorsDates))
+             unless (null authorsDates) (logError "readLinkMetadataAndCheck" "mixed up author & date?" (map tshow authorsDates))
              let authorsURLs = nubOrd $ filter authorLooksLikeURL authors
-             unless (null authorsURLs) (printRed "Author is a URL? (For an unsigned piece, the author is the name of the publication or organization.)" >> printGreen (tshowPretty authorsURLs))
+             unless (null authorsURLs) (logWarning "readLinkMetadataAndCheck" "author is a URL? (For an unsigned piece, the author is the name of the publication or organization.)" (map tshow authorsURLs))
              let authorsBadChars = nubOrd $ filter authorLooksMangled authors
-             unless (null authorsBadChars) (printRed "Mangled author list?" >> printGreen (tshowPretty authorsBadChars))
+             unless (null authorsBadChars) (logWarning "readLinkMetadataAndCheck" "mangled author list?" (map tshow authorsBadChars))
 
              let authorsScraped = [ (u, a) | (cached, db) <- [(False, full ++ half), (True, auto)], (u,(_,a,_,_,_,_,_)) <- db, authorLooksScraped cached u a ]
-             unless (null authorsScraped) (printRed "PDF author is the software or account which made the file?" >> printGreen (tshowPretty authorsScraped))
+             unless (null authorsScraped) (logWarning "readLinkMetadataAndCheck" "PDF author is the software or account which made the file?" (map tshow authorsScraped))
 
              let authorsSingle = [ (u, as) | (u,(_,a,_,_,_,_,_)) <- finalL, let as = authorsSingleWord u a, not (null as) ]
-             unless (null authorsSingle) (printRed "Single-word author: a truncated byline, or the account which made a PDF? (If it is right, link or blacklist it.)" >> printGreen (tshowPretty authorsSingle))
+             unless (null authorsSingle) (logWarning "readLinkMetadataAndCheck" "single-word author: a truncated byline, or the account which made a PDF? (If it is right, link or blacklist it.)" (map tshow authorsSingle))
 
              let yearLimit = toInteger CM.currentYear + toInteger C.futureYearSlack
                  datesBad = filter (not . metadataDatesValid yearLimit . snd) finalL
-             unless (null datesBad) (printRed "Malformed date (not 'YYYY[-MM[-DD]]'): " >> printGreen (tshow datesBad))
+             unless (null datesBad) (logWarning "readLinkMetadataAndCheck" "malformed date (not 'YYYY[-MM[-DD]]')" (map tshow datesBad))
 
              -- 'filterMeta' may delete some titles which are good; if any annotation has a long abstract, all data sources *should* have provided a valid title. Enforce that.
              let titlesEmpty = M.filter (\(t,_,_,_,_,_,abst) -> t=="" && T.compareLength (visibleAbstract abst) (naturalLimit C.missingTitleAbstractMinLength) == GT) final
-             unless (null titlesEmpty) $ error ("Link Annotation Error: missing title despite abstract!" ++ show titlesEmpty)
+             unless (null titlesEmpty) $ error ("LinkMetadata.readLinkMetadataAndCheck: missing title despite abstract!" ++ show titlesEmpty)
 
              let tagIsNarrowerThanFilename = M.map (\(title,_,_,_,_,tags,_) -> (title,tags)) $ M.filterWithKey (\f (_,_,_,_,_,tags,_) -> if not ("/doc/" `T.isPrefixOf` f) then False else
                                                         let fileTag = delete "/doc/" $ pathDirectory f
                                                          in any ((fileTag <> "/") `T.isPrefixOf`) tags) finalByURL
-             unless (null tagIsNarrowerThanFilename) (printRed "Files whose tags are more specific than their path: " >> printGreen (T.unlines $ map (\(f',(t',tag')) -> t' <> " : " <> f' <> " " <> T.unwords tag') $ M.toList tagIsNarrowerThanFilename))
+             unless (null tagIsNarrowerThanFilename) (logWarning "readLinkMetadataAndCheck" "files whose tags are more specific than their path" [ showT t' <> " : " <> f' <> " " <> T.unwords tag' | (f',(t',tag')) <- M.toList tagIsNarrowerThanFilename ])
 
              -- check tags (not just full but all of them, including half.gtx)
              let tagsSet = sort $ nubOrd $ concat $ M.elems $ M.map (\(_,_,_,_,_,tags,_) -> tags) $ M.filter (\(t,_,_,_,_,_,_) -> t /= "") final
              tagsAll <- listTagsAll
              let tagsBad = tagsSet `differenceOrd` tagsAll
              let annotationsWithBadTags = M.filter (\(_,_,_,_,_,ts,_) -> hasAny ts tagsBad) final
-             unless (null annotationsWithBadTags) $ error ("Link Annotation Error: tag does not match a directory! Bad annotations: " ++ show annotationsWithBadTags)
+             unless (null annotationsWithBadTags) $ error ("LinkMetadata.readLinkMetadataAndCheck: tag does not match a directory! Bad annotations: " ++ show annotationsWithBadTags)
 
              -- 'See Also' links in annotations get put in multi-columns due to their typical length, but if I cut them down to 1–2 items, the default columns will look bad. `preprocessMarkdown.hs` can't do a length check because it has no idea how I will edit the list of similar-links down, so I can't remove the .columns class *there*; only way to do it is check finished annotations for having .columns set but also too few similar-links:
              let badSeeAlsoColumnsUse = M.keys $ M.filterWithKey (\_ (_,_,_,_,_,_,abst) -> let count = T.count "data-embeddingdistance" abst in (count == 1 || count == 2) && "<div class=\"columns\">" `T.isInfixOf` abst ) final
-             unless (null badSeeAlsoColumnsUse) (printRed "Remove columns from skimpy See-Also annotations: " >> printGreen (tshow badSeeAlsoColumnsUse))
+             unless (null badSeeAlsoColumnsUse) (logWarning "readLinkMetadataAndCheck" "remove columns from skimpy See-Also annotations" (map tshow badSeeAlsoColumnsUse))
 
              let manualIDs = M.keys $ M.filterWithKey (\_ (_,_,_,_,misc,_,_) -> let i = kvLookup "id" misc in i/="" && T.head i == '_') final
-             unless (null manualIDs) (printRed $ "Manual IDs start with an underscore, which is forbidden. Only hash-IDs are allowed to start with an underscore! Bad entries: " <> tshow manualIDs)
+             unless (null manualIDs) (logError "readLinkMetadataAndCheck" "manual IDs start with an underscore, which is forbidden: only hash-IDs are allowed to start with an underscore" (map tshow manualIDs))
 
              -- ensure that link IDs are unique, and report ambiguous ones for fixing:
              let disambigs = LinkID.getDisambiguatedPairs final
              unless (null disambigs) $ do
-               printRed $ "Ambiguous link IDs: " <> tshow (length disambigs) <> " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful ID on the key-value line of its GTX entry (field 6: either a naked ID, or `[(\"id\",\"smith-2020-replication\")]`; see <https://gwern.net/static/build/GTX.hs>); the `-n` IDs below are only provisional suggestions, not applied anywhere:"
                let baseID = T.dropEnd 1 . T.dropWhileEnd isNumber -- 'smith-2013-2' → 'smith-2013'
-                   describe (u,i) = "    " <> i <> "  " <> u <> case M.lookup (toKey u) final of
-                                                                  Just (t,_,d,_,_,_,_) -> "  (" <> (if T.length t > 70 then T.take 70 t <> "…" else t) <> (if T.null d then "" else "; " <> d) <> ")"
-                                                                  Nothing              -> ""
-               -- `getDisambiguatedPairs` sorts by suggested ID, so colliding annotations are already adjacent:
-               mapM_ (\collision -> printGreen (baseID (snd (head collision)) <> ":") >> mapM_ (TIO.putStrLn . describe) collision) $
-                 groupBy ((==) `on` (baseID . snd)) disambigs
+                   describe (u,i) = "  " <> i <> "  " <> u <> case M.lookup (toKey u) final of
+                                                                Just (t,_,d,_,_,_,_) -> "  (" <> (if T.length t > 70 then T.take 70 t <> "…" else t) <> (if T.null d then "" else "; " <> d) <> ")"
+                                                                Nothing              -> ""
+               logWarning "readLinkMetadataAndCheck" ("ambiguous link IDs: " <> tshow (length disambigs) <> " annotations share their auto-generated ID with another annotation. Give each a unique, meaningful ID on the key-value line of its GTX entry (field 6: either a naked ID, or `[(\"id\",\"smith-2020-replication\")]`; see <https://gwern.net/static/build/GTX.hs>); the `-n` IDs below are only provisional suggestions, not applied anywhere")
+                 -- `getDisambiguatedPairs` sorts by suggested ID, so colliding annotations are already adjacent:
+                 [ T.intercalate "\n" (baseID (snd (head collision)) <> ":" : map describe collision)
+                 | collision <- groupBy ((==) `on` (baseID . snd)) disambigs ]
 
              return final
 
@@ -640,7 +638,7 @@ writeAnnotations pass am md sizes = do
   actions <- mapM (uncurry (planAnnotation sizes pass)) (uniqueOwners md)
   let writes = [(u,i) | WriteAnnotation u i <- actions]
       writeFragment (u,i) = writeAnnotationFragment am md sizes u i
-        `onException` hPutStrLn stderr ("LinkMetadata.writeAnnotationFragment: while writing annotation for " ++ show u)
+        `onException` logError "writeAnnotations" "failed while writing annotation" [showT u]
   -- Clear stale partials before deciding which links have popups.
   mapM_ retire [f | RetireAnnotation paths <- actions, path <- paths, f <- [path, "./_site/" ++ path]]
   mapM_ writeFragment $ filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength (visibleAbstract abst) (naturalLimit CM.minimumAnnotationLength) /= GT) writes
@@ -707,11 +705,12 @@ writeAnnotationFragment am md sdb u i@(a,b,c,dc,kvs,ts,abst) = do
                               , factFileSize = fst <$> M.lookup key sdb }
 
   let uEncoded = urlEncodeT u'
-  when (fromIntegral (T.length uEncoded) > C.annotationURLWarningLength) (printRed "Warning, annotation fragment path → URL truncated!" >>
-                                      TIO.putStrLn ("Was: " <> uEncoded <> " but truncated to: " <> T.take (naturalLimit C.annotationURLPreviewLength) u' <> "; (check that the truncated file name is still unique, otherwise some popups will be wrong)"))
+  when (fromIntegral (T.length uEncoded) > C.annotationURLWarningLength) $
+    logWarning "writeAnnotationFragment" "annotation fragment path → URL truncated; check that the truncated file name is still unique, otherwise some popups will be wrong"
+      [showT uEncoded <> " → " <> showT (T.take (naturalLimit C.annotationURLPreviewLength) u')]
 
   case finalHTMLEither of
-    Left er -> error ("Writing annotation fragment failed! " ++ show u ++ " : " ++ show i ++ " : " ++ show er)
+    Left er -> error ("LinkMetadata.writeAnnotationFragment: Writing annotation fragment failed! " ++ show u ++ " : " ++ show i ++ " : " ++ show er)
     Right finalHTML -> do finalHTML' <- finish finalHTML
                           writeUpdatedFile "annotation" filepath' finalHTML'
                           -- Hakyll may already have taken its file listing.
@@ -734,7 +733,7 @@ annotateLink md x@(AnnotationLink targetT tooltip)
   | otherwise =
   do let target = targetT
      when (T.null target) $ error (show x)
-     when (T.takeEnd 3 target == "%20" || T.last target == ' ') $ errorT $ "URL ends in space? " <> target <> " (" <> tshow x <> ")"
+     when (T.takeEnd 3 target == "%20" || T.last target == ' ') $ errorT $ "LinkMetadata.annotateLink: URL ends in space? " <> target <> " (" <> tshow x <> ")"
      -- normalize: convert 'https://gwern.net/doc/foo.pdf' to '/doc/foo.pdf' and './doc/foo.pdf' to '/doc/foo.pdf'
      -- the leading '/' indicates this is a local Gwern.net file
      let target' = T.replace "https://gwern.net/" "/" target
@@ -744,12 +743,12 @@ annotateLink md x@(AnnotationLink targetT tooltip)
      missing <- if T.head target'' /= '/' || "/metadata/annotation/" `T.isPrefixOf` target'' then pure False else
        do let localPath = maybe "" repoFilePath (sitePathToFile target'') -- ("": the root, which is no file)
           isDirectory <- doesDirectoryExist localPath
-          when isDirectory $ errorT ("Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
+          when isDirectory $ errorT ("LinkMetadata.annotateLink: Attempted to annotate a directory, which is not allowed (links must be to files or $DIRECTORY/index): " <> target' <> " : " <> target <> " (" <> tshow x <> ")")
           let target''' = maybe "" (repoFilePath . either id id) (localSizeFile target'')
 
           if takeFileName target''' == "index" || takeFileName target''' == "index.md" then pure False else
              do exist <- (||) <$> doesFileExist target''' <*> doesFileExist localPath -- an extensionless path can be a script (`/static/build/newsletter-lint`), not an essay
-                unless exist $ printRed ("Link error in 'LM.annotateLink': file does not exist? " <> fileT target''' <> " (" <> target <> ")" <> " (" <> tshow x <> ")")
+                unless exist $ logError "annotateLink" "linked file does not exist?" [showT (fileT target''') <> " (" <> target <> ") (" <> tshow x <> ")"]
                 pure (not exist)
 
      -- (An Arxiv PDF or a mirror can have a record of its own, before that of the page which `preferredSource` chooses.)
@@ -977,7 +976,7 @@ addHasAnnotationLinkLike (title,aut,dt,_,miscMetadata,_,abstrct) prefix mkInline
 -- sometimes we want to disable a popup on a link where the popup view would be bad for whatever reason (eg. spoilers hidden by reader-mode on the main page). The property to disable a popup is '.extract-not'. So we check if the page has .extract-not set in its metadata; specifically, its 'css-extension' key.
 addClassPopupNot :: [(T.Text,T.Text)] -> Inline -> Inline
 addClassPopupNot []           x = x
-addClassPopupNot [("","")]    x = error $ "LM.addClassPopupNot: invalid metadata key-value dict passed in Only empty strings? Other input was: " ++ show x
+addClassPopupNot [("","")]    x = error $ "LinkMetadata.addClassPopupNot: invalid metadata key-value dict passed in Only empty strings? Other input was: " ++ show x
 addClassPopupNot miscMetadata x = case lookup "css-extension" miscMetadata of
                                     Just cssExtensions -> if not ("extract-not" `T.isInfixOf` cssExtensions) then x else addClass "extract-not" x
                                     Nothing        -> x
@@ -1159,7 +1158,7 @@ generateAnnotationTransclusionBlock am (f, x@(tle,_,_,_,_,_,_)) =
 -- Supported: documents/code (most, see `isDocumentPreviewable`/`isCodePreviewable`); images (all except PSD); audio (MP3); video (avi, MP4, WebM, YouTube, except SWF); archive/binary (none).
 -- Views: for the purposes of popups & prefetches, we distinguish between a document being 'viewable' and 'previewable'. A 'viewable' document is itself, the raw original literal file, 'viewable' in-browser, like a PDF; a 'previewable' document may not be viewable (because that doesn't work at all, or it looks bad, or it is too large etc.), but there is some version of it which can be 'viewable' (eg. a HTML-rendered export of a spreadsheet). A key performance difference here is that a 'viewable' file, like a PDF, can be worth prefetching, because if the reader wants to read it, that saves time; however, for a 'previewable' file, that is *not* the case---prefetching the file doesn't prefetch the preview-version and so the reader still has to wait on that.
 generateFileTransclusionBlock :: ArchiveMetadata -> Path -> Maybe T.Text -> [Block]
-generateFileTransclusionBlock _ "" _ = error "generateFileTransclusionBlock: empty target"
+generateFileTransclusionBlock _ "" _ = error "LinkMetadata.generateFileTransclusionBlock: empty target"
 generateFileTransclusionBlock am f suppliedTitle = if null generateFileTransclusionBlock' then [] else [Div ("", ["aux-links-transclude-file"], []) generateFileTransclusionBlock']
  where
    f'     = unsafePerformIO $ localizeLinkURL am f
@@ -1183,7 +1182,7 @@ generateFileTransclusionBlock am f suppliedTitle = if null generateFileTransclus
    titleCaption = [Strong [Str "View ", fileDescription], Str ":"]
    dataArguments = if C.wikipediaArticleInfix `T.isInfixOf` f' && isWPAPI f' then [("include-template", "$annotationFileIncludeTemplate")] else [] -- use special template to exclude the duplicate title when we render WP articles via the API (which is irrelevant when it's just an iframe live-link); doesn't apply to Twitter transcludes yet, but if necessary, they can get a custom one too
    generateFileTransclusionBlock'
-    | f' == "" = error $ "Empty localized transclusion target for " ++ show f
+    | f' == "" = error $ "LinkMetadata.generateFileTransclusionBlock: Empty localized transclusion target for " ++ show f
     | isPagePath f' = [] -- for essays, we skip the transclude block: transcluding an entire essay is a bad idea!
     | C.wikipediaArticleInfix `T.isInfixOf` f' || (C.twitterHostPrefix `T.isPrefixOf` f && C.twitterStatusInfix `T.isInfixOf` f) =
       [Para [Link ("",["id-not", "include-content"],dataArguments) [title] (f, "")]] -- NOTE: Twitter/Wikipedia special-case: we link the *original* Twitter URL, to get the JS transform of the local-archive (instead of displaying the local Nitter snapshot in an iframe as a regular web page)

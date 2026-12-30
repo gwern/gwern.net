@@ -128,7 +128,7 @@ annotated a url = do
   let htmlE = runPure $ writeHtml5String safeHtmlWriterOptions $
         Pandoc nullMeta [Div ("", ["annotation-of-the-day"], []) [Para [lnk]]]
   case htmlE of
-    Left err   -> error ("XOfTheDay.hs: annotated: failed to properly Pandoc-parse today's annotation-of-the-day? error:" ++ show err ++ " : " ++ show url)
+    Left err   -> error ("XOfTheDay.annotated: failed to properly Pandoc-parse today's annotation-of-the-day? error:" ++ show err ++ " : " ++ show url)
     Right html -> return html
 
 readAnnotDayDB :: FilePath -> IO AotD

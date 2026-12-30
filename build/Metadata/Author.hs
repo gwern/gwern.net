@@ -53,7 +53,6 @@ import Data.Maybe (fromMaybe, isJust, isNothing)
 import qualified Data.Set as S (difference, fromList, member, singleton, toList, union, Set)
 import qualified Data.Text as T (all, any, append, breakOnEnd, elem, filter, head, init, intercalate, isPrefixOf, isSuffixOf, last, length, null, replace,
                                  singleton, splitAt, splitOn, takeWhile, toLower, unlines, words, Text)
-import qualified Data.Text.IO as TIO (putStrLn)
 import Numeric.Natural (Natural)
 import System.Exit (ExitCode(ExitFailure))
 
@@ -67,7 +66,7 @@ import LinkMetadataTypes (metadataRows, Metadata)
 import Metadata.Format (filterMeta)
 import Metadata.LinkKey (toKey)
 import Query (extractURLs)
-import Utils (errorT, fixedPoint, host, printGreen, printRed, replaceMany, runShellEnv, sed, sedMany, trim, urlEncodeT)
+import Utils (errorT, fixedPoint, host, logError, logInfo, logWarning, replaceMany, runShellEnv, sed, sedMany, showT, trim, urlEncodeT)
 
 import qualified Config.Metadata.Author as CA (authorCollapseTestCases, authorLinkBlacklist, canonicals, canonicalsWithInitials, cleanAuthorsFixedRewrites,
                                                cleanAuthorsRegexps, cleanAuthorsTestCases)
@@ -85,11 +84,11 @@ import qualified Config.Metadata.AuthorLink as CL (authorLinkDB, authorWpMismatc
 -- → [("I S Melle","Ingrid Sigfrid Melle"),("I Sigfrid Melle","Ingrid Sigfrid Melle"),("I. Melle","Ingrid Sigfrid Melle"),("I. S. Melle","Ingrid Sigfrid Melle"),("I. Sigfrid Melle","Ingrid Sigfrid Melle"),("I.S. Melle","Ingrid Sigfrid Melle"),("IS Melle","Ingrid Sigfrid Melle"),("Ingrid Melle","Ingrid Sigfrid Melle"),("Ingrid S Melle","Ingrid Sigfrid Melle"),("Ingrid S. Melle","Ingrid Sigfrid Melle")]
 name2Abbreviations :: T.Text -> [(T.Text, T.Text)]
 name2Abbreviations fullName
-  | T.null fullName                              = errorT $ "Author.name2Abbreviations: Name cannot be empty; input was: '" <> fullName <> "'"
-  | length nameParts < 2 || length nameParts > 3 = errorT $ "Author.name2Abbreviations: Name must have 2 or 3 parts; input was: '" <> fullName <> "'"
-  | any T.null nameParts                         = errorT $ "Author.name2Abbreviations: Name parts cannot be empty; input was: '" <> fullName <> "'"
-  | (not . all (isLetter . T.head)) nameParts    = errorT $ "Author.name2Abbreviations: Each name part must start with a letter; input was: '" <> fullName <> "'"
-  | any ((> 50) . T.length) nameParts            = errorT $ "Author.name2Abbreviations: Each name part must be 50 characters or less; input was: '" <> fullName <> "'"
+  | T.null fullName                              = errorT $ "Metadata.Author.name2Abbreviations: Name cannot be empty; input was: '" <> fullName <> "'"
+  | length nameParts < 2 || length nameParts > 3 = errorT $ "Metadata.Author.name2Abbreviations: Name must have 2 or 3 parts; input was: '" <> fullName <> "'"
+  | any T.null nameParts                         = errorT $ "Metadata.Author.name2Abbreviations: Name parts cannot be empty; input was: '" <> fullName <> "'"
+  | (not . all (isLetter . T.head)) nameParts    = errorT $ "Metadata.Author.name2Abbreviations: Each name part must start with a letter; input was: '" <> fullName <> "'"
+  | any ((> 50) . T.length) nameParts            = errorT $ "Metadata.Author.name2Abbreviations: Each name part must be 50 characters or less; input was: '" <> fullName <> "'"
   | otherwise = abbreviationPairs False fullName
   where nameParts = T.words fullName
 
@@ -150,7 +149,7 @@ cleanAuthorsUnitTest = [ (i, o, r) | (i, o) <- CA.cleanAuthorsTestCases, let r =
 -- must handle both "https://x.com/grantslatton/status/1703913578036904431" and "https://x.com/grantslatton":
 -- Unit-tests in `Config.Metadata.Format.extractTwitterUsernameTestSuite`.
 extractTwitterUsername :: T.Text -> T.Text
-extractTwitterUsername url = (\u -> if T.length u > 15 then errorT ("Metadata.Format.extractTwitterUsername: extracted username >15 characters in length, which is illegal; extracted: " <> u <> "; URL:" <> url) else u) $
+extractTwitterUsername url = (\u -> if T.length u > 15 then errorT ("Metadata.Author.extractTwitterUsername: extracted username >15 characters in length, which is illegal; extracted: " <> u <> "; URL:" <> url) else u) $
    sedMany [("^https:\\/\\/x\\.com\\/([a-zA-Z0-9_]+)(/.*)?(\\?lang=[a-z]+)?$", "\\1")] url
 
 -- For link bibliographies / tag pages, better truncate author lists at a reasonable length.
@@ -213,7 +212,7 @@ isAuthor a = let a' = cleanAuthors a in
 
 -- convenience function for working with metadata to quickly see which authors are currently unknown; some of the authors might obviously have a Wikipedia or other easy URL to define.
 authorsUnknown :: T.Text -> [T.Text] -> [T.Text]
-authorsUnknown _ [] = error "Author.authorsUnknown: called with an empty list, but this should only ever be called on some specific author or authors, and so that should be impossible!"
+authorsUnknown _ [] = error "Metadata.Author.authorsUnknown: called with an empty list, but this should only ever be called on some specific author or authors, and so that should be impossible!"
 authorsUnknown _ [""] = []
 authorsUnknown url auts = [trim a | a <- auts, let name = cleanAuthors a,
                                 not (isAuthor a || filterMeta name == "" || authorLinkExcluded name || isJust (authorProfile url (length auts == 1) name))]
@@ -225,11 +224,9 @@ authorsUnknownPrint url auts = do
                               -- skip single-word names: they are mostly bare surnames from citation tooltips ('Foo et al 2020' → "Foo") or Twitter handles, whose WP article is a disambiguation page or a namesake.
                               let candidates = [a | a <- missing, length (T.words a) > 1, a `notElem` CL.authorWpMismatches]
                               missingInWikipedia <- filterM (isWPArticle False . toWikipediaEnURL) candidates -- `False`: most authors have no article, so do not warn about each 404
-                              unless (null missing) $ do printRed (if length missing == 1 then "Author unknown: " else "Authors unknown: ")
-                                                         printGreen (T.intercalate ", " missing)
-                              unless (null missingInWikipedia) $ do printGreen "Unknown authors possibly in Wikipedia:"
-                                                                    let urls = map toWikipediaEnURL missingInWikipedia
-                                                                    mapM_ TIO.putStrLn urls
+                              unless (null missing) $ logWarning "authorsUnknownPrint" "authors unknown" [T.intercalate ", " (map showT missing)]
+                              unless (null missingInWikipedia) $ do let urls = map toWikipediaEnURL missingInWikipedia
+                                                                    logInfo "authorsUnknownPrint" "unknown authors possibly in Wikipedia" (map showT urls)
 
                  -- and open in web browser, using forkIO to ensure we don't block the main Hakyll process:
                                                                     void $ forkIO $ openInBrowser urls
@@ -241,7 +238,7 @@ authorsUnknownPrint url auts = do
 openInBrowser :: [T.Text] -> IO ()
 openInBrowser urls = do
   (status, _, _) <- runShellEnv (Just [("DISPLAY", ":0")]) "bash" (["-c", script, "openInBrowser"] ++ urls)
-  when (status == ExitFailure 75) $ printRed "Not opened: Chromium is running without its `SingletonLock`; quit every Chromium & start 1 to fix this."
+  when (status == ExitFailure 75) $ logError "openInBrowser" "not opened: Chromium is running without its `SingletonLock`; quit every Chromium & start 1 to fix this" []
  where script = T.unlines
          [ "owner=$(readlink ~/snap/chromium/common/chromium/SingletonLock)"
          , "if ! kill -0 \"${owner##*-}\" 2>/dev/null &&"
@@ -323,7 +320,7 @@ needsBylines = any needs . T.splitOn ", "
 -- of an ambiguous (and therefore omitted) spelling is still allowed.
 authorDB :: [T.Text] -> AuthorDB
 authorDB bylines = M.unionWithKey e manualAuthorDB (uniqueAbbreviations (authorAbbreviations bylines))
-  where e alias manual generated = errorT $ "Author.authorDB: conflicting targets '" <> manual <> "' and '" <> generated <> "' for alias '" <> alias <> "'"
+  where e alias manual generated = errorT $ "Metadata.Author.authorDB: conflicting targets '" <> manual <> "' and '" <> generated <> "' for alias '" <> alias <> "'"
 
 -- we allow empty strings for convenience in processing annotations.
 -- (The URL is that of the annotation, for `authorProfile`; "" if there is none.)
@@ -399,11 +396,11 @@ authorNeedsLink a = not (T.null a) && not (authorLinkExcluded a) && isNothing (M
 -- the bio link of the ones without bio links.
 authorBrowseTopN :: Metadata -> Integer -> IO ()
 authorBrowseTopN md n = case mkMachineCount n of
-  Nothing -> error $ "authorBrowseTopN: expected a positive Int, got " ++ show n
+  Nothing -> error $ "Metadata.Author.authorBrowseTopN: expected a positive Int, got " ++ show n
   Just quota -> do
     backlinks <- BL.readBacklinksDB
     case authorsToBrowse quota md backlinks of
-      [] -> printGreen "No eligible authors to browse."
+      [] -> logInfo "authorBrowseTopN" "no eligible authors to browse" []
       authors -> authorBrowseSearchEngines authors
 
 -- Sum weights directly, preserving the old descending (frequency, name) order.
@@ -428,7 +425,7 @@ authorBrowseSearchEngines authors =
     -- not `forkIO`: `site-lint` would exit, killing the thread, before Chromium starts. (`sync.sh` runs this in the background.)
     openInBrowser urls
  where authorURLs :: T.Text -> [T.Text]
-       authorURLs "" = error "Metadata.Author.authorURLs: passed an empty string for an author; this should never happen!"
+       authorURLs "" = error "Metadata.Author.authorBrowseSearchEngines: passed an empty string for an author; this should never happen!"
        authorURLs author = let escapedAuthor = urlEncodeT author
                                wpSearchURL = toWikipediaEnURLSearch author
                                gsURL = "https://scholar.google.com/scholar?q=" `T.append` escapedAuthor

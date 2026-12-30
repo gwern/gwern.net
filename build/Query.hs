@@ -22,7 +22,7 @@ parseMarkdownOrHTML :: Bool -> T.Text -> Pandoc
 parseMarkdownOrHTML mdp txt = let parsedEither = if mdp then runPure $ readMarkdown def{readerExtensions=markdownExtensions} txt
                                          else runPure $ readHtml def{readerExtensions = pandocExtensions } txt
                    in case parsedEither of
-                              Left e    -> error $ "Failed to parse document: " ++ show mdp ++ show txt ++ show e
+                              Left e    -> error $ "Query.parseMarkdownOrHTML: Failed to parse document: " ++ show mdp ++ show txt ++ show e
                               Right doc -> doc
 
 -- | Parse one Text string as a Pandoc Markdown (True) or HTML (False) document and return its URLs (as Strings). Note: this can return duplicates.
@@ -41,7 +41,7 @@ extractURLs :: Pandoc -> [T.Text]
 extractURLs = extractURLsWith (const True)
 
 extractURLWith :: (Inline -> Bool) -> Inline -> [(T.Text,T.Text,T.Text)]
-extractURLWith _ x@(Link _ _ ("", _)) = error $ "Invalid link used in extractURLWith: " ++ show x
+extractURLWith _ x@(Link _ _ ("", _)) = error $ "Query.extractURLWith: invalid link: " ++ show x
 extractURLWith rule x@(Link _ anchorText (url, tooltip))
     | url == "" || isInflationURL url = []
     | rule x = [(url, inlinesToText anchorText, tooltip)]

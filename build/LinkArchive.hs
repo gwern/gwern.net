@@ -99,7 +99,7 @@ import qualified Data.Map.Strict as M (delete, empty, fromList, fromListWith, in
                                        toList, union, withoutKeys, Map, (!))
 import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Set as S (filter, union)
-import qualified Data.Text as T (append, isInfixOf, isPrefixOf, null, pack, take, unpack, Text)
+import qualified Data.Text as T (append, isInfixOf, isPrefixOf, null, take, unpack, Text)
 import qualified Data.Text.Encoding as TE (encodeUtf8)
 import qualified Data.Text.IO as TIO (readFile)
 import Data.Time.Calendar (Day(toModifiedJulianDay, ModifiedJulianDay))
@@ -134,8 +134,8 @@ import Metadata.LinkKey (keyText, toKey, LinkKey)
 import RepoFile (existingFile, repoFilePath, RepoFile)
 import ShowParser (list, natural, pair, parseAll, ppValue, string, symbol, vText, word, Value(Con, Integer, List, Neg, Tuple))
 import URLParts (dropFragment)
-import Utils (calculateSizeToPercentileMap, errorT, getDirectoryContentsSizeRecursive, green, outputText, printGreen, printRed', putStrStdErr, safeGetFileSize,
-              safeHtmlWriterOptions, toPandoc, tshow, writeUpdatedFile)
+import Utils (calculateSizeToPercentileMap, errorT, getDirectoryContentsSizeRecursive, logError, logInfo, logWarning, outputText, safeGetFileSize,
+              safeHtmlWriterOptions, showT, toPandoc, tshow, writeUpdatedFile)
 
 import qualified Config.LinkArchive as C (isCheapArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving, transformURLsForLiveLinking,
                                           transformURLsForMobile, whiteList)
@@ -282,7 +282,7 @@ testLinkRewritesHTML = do
 -- Can be scripted like `$ cd ~/wiki/ && ghci -istatic/build/ ./static/build/LinkArchive.hs -e 'manualArchive 10'`
 manualArchive :: Integer -> IO ()
 manualArchive n = case mkMachineCount n of
-  Nothing -> error $ "manualArchive: expected a positive Int, got " ++ show n
+  Nothing -> error $ "LinkArchive.manualArchive: expected a positive Int, got " ++ show n
   Just quota -> archiveDue quota
 
 -- Include both files in the comparison. A retry can change while the
@@ -297,7 +297,7 @@ readSnapshot cache = do
       raw <- readFile cache
       case readMaybe raw of
         Just entries -> pure (M.fromList [(toKey url, retry) | (url, retry) <- entries])
-        Nothing -> printRed' "Ignoring unreadable archive retry cache: " (T.pack cache) >> pure M.empty -- OK: cache is a FilePath from the filesystem
+        Nothing -> logWarning "readSnapshot" "ignoring unreadable archive retry cache" [showT (fileT cache)] >> pure M.empty
     else pure M.empty
   pure (Snapshot rows retries)
 
@@ -326,8 +326,8 @@ archiveDue quota = do
       jobs = M.mapMaybe (schedule today) states
       itemsWithDates = [(url, toModifiedJulianDay day) | (url,(day,_)) <- M.toList jobs]
   let (cheapItems, sortedItems) = archiveSelections quota itemsWithDates
-  unless (null cheapItems) $ putStrLn ("Cheap: " ++ show cheapItems)
-  unless (null sortedItems) $ putStrLn ("n due: " ++ show sortedItems)
+  unless (null cheapItems) $ logInfo "archiveDue" "cheap" (map tshow cheapItems)
+  unless (null sortedItems) $ logInfo "archiveDue" "due" (map tshow sortedItems)
 
   let urlsToArchive = nubOrd $ map fst $ cheapItems ++ sortedItems
   -- WARNING: bound the concurrency: the quota does not limit cheap items, and hundreds of simultaneous downloads/Dockers/OCRs
@@ -417,7 +417,7 @@ readArchiveText :: IO T.Text
 readArchiveText = CM.cd >> TIO.readFile "metadata/archive.hs"
 
 archiveRows :: T.Text -> ArchiveMetadataList
-archiveRows pdlText = fromMaybe (errorT $ "Failed to read metadata/archive.hs. First 10k characters of read string: " <> T.take 10000 pdlText) $
+archiveRows pdlText = fromMaybe (errorT $ "LinkArchive.archiveRows: Failed to read metadata/archive.hs. First 10k characters of read string: " <> T.take 10000 pdlText) $
   parseArchiveMetadataText pdlText <|> (readMaybeT pdlText :: Maybe ArchiveMetadataList) -- (if not in the layout we expected, let `Read` decide)
 
 -- fast path:
@@ -459,16 +459,16 @@ checkArchiveMetadata pdl = do
     -- check for failed archives:
     pdl' <- filterM (\(key,ami) -> let p = keyText key in case ami of
              Right (Just u)  -> if not ("http" `T.isPrefixOf` p || "\n" `T.isInfixOf` p) then
-                                  printGreen "Warning: Did a local link slip in somehow? (this will be removed automatically): " >> print (show p ++ show u ++ show ami) >> return False
+                                  logWarning "checkArchiveMetadata" "did a local link slip in somehow? (this will be removed automatically)" [tshow (p, u, ami)] >> return False
                                 else
                                   if isNothing (parseTLD (escapedNonASCII p)) then -- (`parseTLD` (`Network.URI.TLD`) takes a `String`, & rejects raw non-ASCII)
-                                   printRed' "Error! Invalid URI link in archive? " (tshow p <> tshow u <> tshow ami) >> return False
+                                   logError "checkArchiveMetadata" "invalid URI link in archive?" [tshow (p, u, ami)] >> return False
                                   else do let filepath = repoFilePath (archiveFile u)
                                           exists <- doesFileExist filepath
-                                          unless exists $ error ("Archive file not found: " ++ filepath ++ " (original path in archive.hs: " ++ show (archiveText u) ++ "; original tuple: " ++ show (p,ami) ++ ")")
+                                          unless exists $ error ("LinkArchive.checkArchiveMetadata: Archive file not found: " ++ filepath ++ " (original path in archive.hs: " ++ show (archiveText u) ++ "; original tuple: " ++ show (p,ami) ++ ")")
                                           size <- getFileStatus filepath >>= \s -> return $ fileSize s
                                           if size == 0 then
-                                            printRed' "Error! Empty archive file. Not using: " (tshow p <> tshow u <> tshow ami) >> return False
+                                            logError "checkArchiveMetadata" "empty archive file; not using" [tshow (p, u, ami)] >> return False
                                             else if size > 1024 then return True else return False
              Right Nothing   -> return True
              Left  _         -> return True)
@@ -513,13 +513,13 @@ archiveURL url = do
                   (exit,stderr',stdout) <- runShellCommand "./" Nothing "linkArchive.py" args
                   case exit of
                      ExitSuccess -> do let result = outputText stdout
-                                       putStrStdErr (green "Archiving (LinkArchive.hs): " <> url <> green  " returned: "  <> outputText stdout <> "\n")
+                                       logInfo "archiveURL" "archived" [showT url <> " → " <> showT (outputText stdout)]
                                        if result == "" then return (Retryable NoOutput) else
-                                         do ref <- either (\message -> errorT ("LinkArchive.hs:archiveURL: linkArchive.py returned " <> message <> " for URL: " <> url)) pure (parseArchiveRef result)
+                                         do ref <- either (\message -> errorT ("LinkArchive.archiveURL: linkArchive.py returned " <> message <> " for URL: " <> url)) pure (parseArchiveRef result)
                                             found <- existingFile (Just (archiveFile ref))
-                                            when (isNothing found) $ errorT ("LinkArchive.hs:archiveURL: Archived file not found: " <> tshow ref <> " (for URL: " <> url <> "); this should never happen.")
+                                            when (isNothing found) $ errorT ("LinkArchive.archiveURL: Archived file not found: " <> tshow ref <> " (for URL: " <> url <> "); this should never happen.")
                                             return $ Captured ref
                      ExitFailure status -> do
                        let failure = classifyFailure status
-                       printRed' "LA: archive attempt failed: " (url <> " " <> tshow failure <> " " <> outputText stderr')
+                       logError "archiveURL" "archive attempt failed" [showT url <> ": " <> tshow failure, outputText stderr']
                        return failure

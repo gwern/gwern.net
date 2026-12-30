@@ -34,6 +34,9 @@ import re
 import shutil
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error
+
 FIRST = os.environ.get("DASH_MODEL", "gpt-6-luna")
 SECOND = os.environ.get("DASH_MODEL_VERIFY", "gpt-6.1-terra")
 WINDOW, BATCH = 120, 40
@@ -326,7 +329,7 @@ def ask(client, model, batch, effort, usage):
             err = "missing/invalid labels"
         except (json.JSONDecodeError, KeyError, AttributeError, TypeError) as e:
             err = repr(e)
-    print(f"dash-checker: batch failed ({model}): {err}", file=sys.stderr)
+    log_error(f"batch failed ({model})", err)
     return [None] * len(batch)
 
 
@@ -380,7 +383,7 @@ def apply(rows, dry):
     for path, rs in byfile.items():
         text = open(path, encoding="utf-8", newline="").read()
         if hashlib.sha256(text.encode()).hexdigest() != rs[0]["sha"]:
-            print(f"dash-checker: {path} changed since extraction; skipped", file=sys.stderr)
+            log_error("changed since extraction; skipped", path)
             continue
         edits, wikis = [], {}
         for r in rs:

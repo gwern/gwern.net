@@ -44,18 +44,18 @@ import LinkMetadata (readLinkMetadataSlow, walkAndUpdateLinkMetadata)
 import LinkMetadataTypes (Metadata, MetadataItem, Path)
 import Metadata.LinkKey (toKey)
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
-import Utils (deleteMany, printGreen, writeUpdatedFile)
+import Utils (deleteMany, logInfo, writeUpdatedFile)
 
 main :: IO ()
 main = do md <- readLinkMetadataSlow
 
           -- update specified Markdown files:
           args <- getArgs
-          printGreen "Updating Markdown arguments…"
+          logInfo "main" "updating Markdown arguments…" []
           Par.mapM_ (addTitlesToFile md) args
 
           -- update annotations; type signature reminder: `walkAndUpdateLinkMetadata :: Bool -> ((Path, MetadataItem) -> IO (Path, MetadataItem)) -> IO ()`
-          printGreen "Updating all HTML annotations as well…"
+          logInfo "main" "updating all HTML annotations as well…" []
           walkAndUpdateLinkMetadata False (addTitlesToHTML md)
 
 addTitlesToFile :: Metadata -> String -> IO ()

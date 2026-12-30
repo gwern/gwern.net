@@ -50,7 +50,7 @@ import Page (imgUrls, pandocTransform, postCtx, validatePageMetadata, woptions)
 import PageHeader (checkSourceHeader)
 import PageMetadata (pageMode)
 import Test (testAll)
-import Utils (getMostRecentlyModifiedDir, markdownExtensions, printGreen)
+import Utils (getMostRecentlyModifiedDir, logInfo, markdownExtensions, tshow)
 
 import qualified Config.Misc as C (cd, root)
 
@@ -71,31 +71,31 @@ main =
       readLinkMetadata >>= staleAnnotationControls >>= mapM_ TIO.putStrLn
       exitSuccess
 
-    printGreen "Local archives parsing…"
+    logInfo "main" "local archives parsing…" []
     am           <- readArchiveMetadataAndCheck
 
-    printGreen "Popup annotations parsing…"
+    logInfo "main" "popup annotations parsing…" []
     (meta, authors) <- readLinkMetadataWithAuthors
 
     sizes <- annotationSizeDB meta am :: IO SizeDB
 
-    printGreen "Writing blog entries…"
+    logInfo "main" "writing blog entries…" []
     writeOutBlogEntries meta
 
     -- The 2 annotation-only modes compile no pages, so they do not need Hakyll at all (its startup alone, listing & stat-ing
     -- every file of the wiki, takes minutes):
-    unless (null annotationBuildAllForce) $ do printGreen "Rewriting all annotations…"
+    unless (null annotationBuildAllForce) $ do logInfo "main" "rewriting all annotations…" []
                                                writeAnnotationFragments am meta sizes False
                                                exitSuccess
-    unless (null annotationOneShot) $ do printGreen "Writing missing annotations…"
+    unless (null annotationOneShot) $ do logInfo "main" "writing missing annotations…" []
                                          writeAnnotationFragments am meta sizes True
-                                         printGreen "Finished writing missing annotations, and one-shot mode specified, so exiting now."
+                                         logInfo "main" "finished writing missing annotations, and one-shot mode specified, so exiting now" []
                                          exitSuccess
 
     -- NOTE: reset the `getArgs` to pass through just the first argument (ie. "build", converting it back to `hakyll build`), as `hakyll` internally calls `getArgs` and will fatally error out if we don't delete our own arguments:
     exitCode <- withArgs [head args] $ hakyllWithExitCode siteConfiguration $ do
 
-               preprocess $ do printGreen "Writing missing annotations and refreshing changed controls…"
+               preprocess $ do logInfo "main" "writing missing annotations and refreshing changed controls…" []
                                writeWithControlChecks am meta sizes
 
                when slow $ preprocess testAll
@@ -104,10 +104,10 @@ main =
                preprocess $ writeOutID2URLdb meta
                timestamp <- preprocess $ getMostRecentlyModifiedDir "metadata/annotation/id/"
 
-               preprocess $ printGreen "Begin site compilation…"
+               preprocess $ logInfo "main" "begin site compilation…" []
                let targets = if null args' then fromGlob "**.md" .&&. complement "doc/www/**.md" .&&. complement "static/**.md" -- exclude any temporary Markdown files in /doc/www/misc/ or mirrored somehow, or meant for Github, but compile ones anywhere else
                               else fromGlob $ head args'
-               unless (null args') $ preprocess (printGreen "Essay targets specified, so compiling just: " >> print targets)
+               unless (null args') $ preprocess (logInfo "main" "essay targets specified, so compiling just" [tshow targets])
                match targets $ do
                    -- strip extension since users shouldn't care if HTML3-5/XHTML/etc (cool URLs); delete apostrophes/commas & replace spaces with hyphens
                    -- as people keep screwing them up endlessly: (and in nginx, we auto-replace all EN DASH & EM DASH in URLs with hyphens)
@@ -210,7 +210,7 @@ siteConfiguration :: Configuration
 siteConfiguration = defaultConfiguration { ignoreFile = \name -> ignoreFile defaultConfiguration name || name `elem` ["www", "annotation"] }
 
 staticBulk :: IO ()
-staticBulk = do printGreen "Linking /doc/www/ & copying /metadata/annotation/ into the site…"
+staticBulk = do logInfo "staticBulk" "linking /doc/www/ & copying /metadata/annotation/ into the site…" []
                 let ignore = shouldIgnoreFile defaultConfiguration -- what Hakyll itself would have skipped (dotfiles, editor backups)
                     place :: (FilePath -> FilePath -> IO ()) -> FilePath -> IO ()
                     place install dir = do

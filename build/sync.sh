@@ -44,7 +44,7 @@ cd ~/wiki/ || exit 1
 . ./static/build/sync-status.sh
 if ! sync_start "$@"; then
     SYNC_DIR=''
-    printf 'Warning: cannot create the sync record. Continuing without it.\n' >&2
+    logWarning "cannot create the sync record. Continuing without it"
 fi
 
 DEPENDENCIES=(
@@ -90,7 +90,7 @@ checkDependency "$HOME/src/mathjax-node-page/bin/mjpage" test -x ~/src/mathjax-n
 checkDependency "Docker image 'singlefile' (or the Docker daemon is unavailable)" docker image inspect --format '{{.Id}}' singlefile
 
 if [ ${#DEPENDENCIES_MISSING[@]} -ne 0 ]; then
-    red "Error: missing dependencies!"
+    logError "missing dependencies!"
     for dep in "${DEPENDENCIES_MISSING[@]}"; do
          echo "Missing: $dep"
          # Print whatever error output was produced when attempting to run the command.
@@ -113,27 +113,27 @@ exec 9<. || exit 1
 flock --exclusive --nonblock --conflict-exit-code 75 9 || {
     rc=$?
     if (( rc != 75 )); then
-        red "Cannot lock the wiki for sync (flock exited $rc)."
+        logError "cannot lock the wiki for sync (flock exited $rc)"
         exit "$rc"
     fi
     sync_stage skipped
-    red "Another sync is already running in this wiki."
+    logError "another sync is already running in this wiki"
     exit 0
 }
 
 # A standalone Hakyll invocation does not take the sync lock.
 if pgrep hakyll >/dev/null; then
     sync_stage skipped
-    red "Hakyll is already running."
+    logError "Hakyll is already running"
 else
     rc=$?
     if (( rc != 1 )); then
-        red "Cannot check for a running Hakyll (pgrep exited $rc)."
+        logError "cannot check for a running Hakyll (pgrep exited $rc)"
         exit "$rc"
     fi
     MIN_GB="6"
     if [ "$(df --block-size=G ~/ | awk 'NR==2 {print $4}' | sed 's/G//')" -lt "$MIN_GB" ]; then
-        red "Error: Less than $MIN_GB gigabytes of free space in home directory; one cannot reliably compile Gwern.net with so little space, so exiting." >&2
+        logError "less than $MIN_GB gigabytes of free space in home directory; one cannot reliably compile Gwern.net with so little space, so exiting"
         exit 2
     fi
     set -e
@@ -199,13 +199,13 @@ else
     }
 
     if [ "$SLOW" ]; then (cd ~/wiki/ && git status) || true; fi # quickly summarize pending changes
-    bold "Pulling infrastructure updates…"
+    logInfo "pulling infrastructure updates…"
     # pull from Said Achmiz's repo, with his edits overriding mine in any conflict (`-Xtheirs`) & auto-merging with the default patch text (`--no-edit`), to make sure we have the latest JS/CSS. (This is a bit tricky because the use of versioning in the includes means we get a lot of merge conflicts, for some reason.)
     (cd ./static/ && git status && timeout 5m git pull --strategy-option=theirs --no-edit --verbose 'https://gwern.obormot.net/static/.git/' master) || true
 
 
     if [ "$SLOW" ]; then
-        bold "Executing string rewrite cleanups…" # automatically clean up some Gwern.net bad URL patterns, typos, inconsistencies, house-styles:
+        logInfo "executing string rewrite cleanups…" # automatically clean up some Gwern.net bad URL patterns, typos, inconsistencies, house-styles:
         ( set +e
           ## domain/URL rewrites:
           # gwsed previously expanded the /web/ HTTP upgrade to this entire host via gwhttp.
@@ -214,20 +214,20 @@ else
 
           ## link cruft rewrites:
           s '&hl=en&oi=ao' ''; s '&hl=en' ''; s '?hl=en&' '?'; s '?hl=en' ''; s '?usp=sharing' ''; s '?via%3Dihub' ''; s '.html?pagewanted=all' '.html'; s '&feature=youtu.be' ''; s '?app=desktop&' '?'; s ':443/' '/'; s ':80/' '/'; s '?s=r' ''; s '?s=61' ''; s '?sd=pf' ''; s '?ref=The+Browser-newsletter' ''; s '?ref=thebrowser.com' ''; s '?ignored=irrelevant' ''; s '](/docs/' '](/doc/'; s 'href="/docs/' 'href="/doc/'; s '.pdf#pdf' '.pdf'; s '#fromrss' ''; s '&amp;hl=en' ''; s '?rss=1' ''; s '/doc/statistics/decision-theory' '/doc/statistics/decision'; s '?ref=quillette.com' ''; s '?login=false' ''; s '?open=false#' '#'; s 'https://amp.theguardian.com/' 'https://theguardian.com/'; s '?wprov=sfti1' '';
-          flush_rewrites 2>&3 || echo 'gwsed: literal cleanup failed.' >&3
+          flush_rewrites 2>&3 || logError "gwsed: literal cleanup failed" 2>&3
           # tracking parameters with unique values ('?gclid=…', '?utm_source=…'), which no literal rule can match:
           # (`Metadata.URLCruft` also does this to compiled links & GTX keys; here, clean the sources.)
           mapfile -t rewrites < <(rg --no-config --no-ignore --only-matching --no-filename --no-line-number -g '*.{md,gtx}' \
                                      -g '!/doc/www/' -g '!/_site/' -g '!/_cache/' -g '!**/changeMetadata-backup-*/**' \
                                      -e 'https?://[^\s"'"'"'<>()\[\]{}\\|`?]+\?[^\s"'"'"'<>()\[\]{}\\|`]+' . 2>&3 |
                                   sort --unique | runghc -i./static/build ./static/build/strip-tracking.hs 2>&3)
-          (( ${#rewrites[@]} == 0 )) || flush_rewrites 2>&3 || echo 'gwsed: tracking-parameter cleanup failed.' >&3
+          (( ${#rewrites[@]} == 0 )) || flush_rewrites 2>&3 || logError "gwsed: tracking-parameter cleanup failed" 2>&3
           stringReplace '&oi=ao' '' ./static/build/Config/Metadata/AuthorLink.tsv; stringReplace '&hl=en' '' ./static/build/Config/Metadata/AuthorLink.tsv; stringReplace '&oi=sra' '' ./static/build/Config/Metadata/AuthorLink.tsv; stringReplace '?hl=en&' '?' ./static/build/Config/Metadata/AuthorLink.tsv
 
           ## names, abbreviations, spelling errors & Americanization: the rules live in `Config.Metadata.Sitewide.sitewideRewrites`,
           ## which the annotation cleaner (`Config.Metadata.Format.htmlRewriteFixed`) shares, so they are defined exactly once.
           # Apply this contiguous block in order, searching the corpus only once.
-          gwsed --sitewide 2>&3 || echo "gwsed: site-wide cleanup failed. Check the shared rewrite rules and inputs." >&3
+          gwsed --sitewide 2>&3 || logError "gwsed: site-wide cleanup failed. Check the shared rewrite rules and inputs" 2>&3
 
           ## abbreviation consistency: (ie./eg./cf. are in the shared list above)
           s ' etc ' ' etc. '; s ' etc)' ' etc.)'; s ' etc,' ' etc.,'; s ' etc]' ' etc.]'; s " etc’" " etc.’"; s ' etc---' ' etc.---'; s ' etc|' ' etc.|'; s ' etc?' ' etc.?'; s ' etc;' ' etc.;'; s ' etc:' ' etc.:'; s ' etc"' ' etc."'; s ' etc[' ' etc.['; s " etc'" " etc.'"; s ' etc!' ' etc.!'; s 'etc</p>' 'etc.</p>'; s 'etc</td>' 'etc.</td>'; s ' etc—' ' etc.—'; s ' etc”' ' etc.”'; s 'etc</a>' 'etc.</a>'
@@ -235,7 +235,7 @@ else
           s '<sup>Th</sup>' '<sup>th</sup>';
           s '(vs. ' '(versus '; s ' vs. ' ' versus '; s ' Vs. ' ' Versus '; s 'best-of-<em>N</em>' 'best-of-<em>n</em>';
           s ' yrs' ' years';
-          flush_rewrites --batch-prose 2>&3 || echo 'gwsed: literal cleanup failed.' >&3
+          flush_rewrites --batch-prose 2>&3 || logError "gwsed: literal cleanup failed" 2>&3
 
           # Markup-producing prose rules run on rendered text below; raw GTX edits
           # would also insert tags into native title/alt values and code examples.
@@ -245,13 +245,13 @@ else
             stringReplace '<sup>St</sup>' '<sup>st</sup>' ./metadata/*.gtx &&
             stringReplace '<sup>Nd</sup>' '<sup>nd</sup>' ./metadata/*.gtx &&
             stringReplace '<sup>Rd</sup>' '<sup>rd</sup>' ./metadata/*.gtx
-          ) 7< ./metadata 2>&3 || echo 'GTX ordinal cleanup failed.' >&3
+          ) 7< ./metadata 2>&3 || logError "GTX ordinal cleanup failed" 2>&3
 
 
           ## citation consistency:
           s ']^[' '] ^['; s 'et. al.' 'et al'; s 'et al. (' 'et al ('; s ' et al. 1'  ' et al 1'; s ' et al. 2'  ' et al 2'; s 'et al., ' 'et al '; s ' et. al ' ' et al ';
           s 'pg 1' 'pg1'; s 'pg 2' 'pg2'; s 'pg 3' 'pg3'; s 'pg 4' 'pg4'; s 'pg 5' 'pg5'; s 'pg 6' 'pg6'; s 'pg 7' 'pg7'; s 'pg 8' 'pg8'; s 'pg 9' 'pg9';
-          flush_rewrites --batch-prose 2>&3 || echo 'gwsed: literal cleanup failed.' >&3
+          flush_rewrites --batch-prose 2>&3 || logError "gwsed: literal cleanup failed" 2>&3
           # Match both patterns in one pass per file. Keep GNU grep's locale-sensitive
           # ranges for accented names. Only sed actual hits, preserving clean mtimes.
           ( set -o pipefail
@@ -266,11 +266,11 @@ else
                 xargs -0r sed -i \
                     -e 's/\([A-Z][a-z]\+\) et al (\([1-2][0-9][0-9][0-9][a-z]\?\))/\1 et al \2/g' \
                     -e 's/\([A-Z][a-z]\+\) and \([A-Z][a-z]\+\) (\([1-2][0-9][0-9][0-9][a-z]\?\))/\1 \& \2 \3/g' --
-          ) 7< ./metadata 2>&3 || echo 'Citation cleanup failed.' >&3
+          ) 7< ./metadata 2>&3 || logError "Citation cleanup failed" 2>&3
 
           ## anchor errors:
           s '#allen#allen' '#allen'; s '#deepmind#deepmind' '#deepmind'; s '&org=deepmind&org=deepmind' '&org=deepmind'; s '#nvidia#nvidia' '#nvidia'; s '#openai#openai' '#openai'; s '#google#google' '#google'; s '#uber#uber' '#uber'; s 'pdf#pg=' 'pdf#page='; s 'PDF#pg=' 'PDF#page=';
-          flush_rewrites 2>&3 || echo 'gwsed: literal cleanup failed.' >&3
+          flush_rewrites 2>&3 || logError "gwsed: literal cleanup failed" 2>&3
 
           ## HTML/Markdown formatting:
           s 'backlinks-not' 'backlink-not'; s ',</a>' '</a>,'; s ':</a> ' '</a>: '; s ';</a>' '</a>;'; s ' <<a href' ' <a href'; s '<em ' '<em>'; s '# External links' '# External Links'; s '# See also' '# See Also'; s '"abstract-collapse abstract"' '"abstract abstract-collapse"'; s 'class="link-auto"' ''; s '𝑂(' '𝒪('; s '</strong> and <strong>' '</strong> & <strong>'; s '<Sub>' '<sub>'; s '<Sup>' '<sup>';
@@ -295,7 +295,7 @@ else
           s 'class="Editorial"' 'class="editorial"'; s '<a herf=' '<a href='; s '<a ref=' '<a href='; s '<a hrfe=' '<a href='; s '<a rhef=' '<a href='; s '<a href"$' '<a href="$'; s '<a hrref=' '<a href='; s '<a hre=' '<a href='; s '<a hef=' '<a href='; s '1-5 stars' '1–5 stars'; s '_p_<.' '_p_ < 0.'; s '<div clss=' '<div class='; s '<a hre=f"' '<a href="';
 
           s '  ' ' '; s '​ ' ' ';
-          flush_rewrites --batch-prose 2>&3 || echo 'gwsed: literal cleanup failed.' >&3
+          flush_rewrites --batch-prose 2>&3 || logError "gwsed: literal cleanup failed" 2>&3
 
           # update all LW comment links from comment ID anchors to explicit '?commentId=' queries, for more reliable linking
           gf 'https://www.lesswrong.com/' ./metadata/backlinks.hs \
@@ -312,7 +312,7 @@ else
     fi
 
     sync_stage tools
-    bold "Compiling…"
+    logInfo "compiling…"
     cd ./static/build
     everyNDays 7 && cabal update &
 
@@ -322,7 +322,7 @@ else
     cabal clean # also keep any in-tree dist-newstyle out of the static upload
     ## fail early on a broken GTX database (unparseable record, invalid ID or DOI) instead of ~20 minutes into the build:
     sync_stage metadata
-    (cd ../../ && sync_logged lintGTX lintGTX) || (red "lintGTX: a GTX metadata database is broken; fix it before building."; exit 4)
+    (cd ../../ && sync_logged lintGTX lintGTX) || (logError "lintGTX: a GTX metadata database is broken; fix it before building"; exit 4)
     ## NOTE: the generateSimilarLinks & linkSuggester runs are done at midnight by a cron job because
     ## they are too slow to run during a regular site build & don't need to be super-up-to-date
     ## anyway
@@ -330,7 +330,7 @@ else
 
     # Run *after* recompiling 'checkMetadata' to ensure that we have the latest config (ie. blacklists, overrides, new rules etc.) for the lints.
     # Takes <30s, so every sync runs it (even `--fast`), & waits for it: it also cleans auto.gtx, which the steps below read.
-    bold "Checking metadata…"
+    logInfo "checking metadata…"
     λ(){ checkMetadata; }
     wrap λ "GTX metadata errors (checkMetadata)" --report sync_test_result metadata
     # The ordinary lint is advisory and can rewrite auto.gtx. Recheck
@@ -355,10 +355,10 @@ else
           path="$(dirname "$file")/$(basename "$file" ".md")"
           if [ -e "$path" ] && [ ! -L "$path" ]; then
             if [ -d "$path" ]; then
-              printf "Fatal error: Directory exists with the same name as file %s\n" "$file" >&2
+              printf "Error (sync.sh): directory exists with the same name as file: \"%s\"\n" "$file" >&2
               exit 3
             else
-              printf "Fatal error: File exists with the same name as file %s\n" "$file" >&2
+              printf "Error (sync.sh): file exists with the same name as file: \"%s\"\n" "$file" >&2
               exit 4
             fi
           fi
@@ -379,20 +379,20 @@ else
                                          sort_by_lastmodified)
 
     if [ -z "$SKIP_DIRECTORIES" ]; then
-        bold "Updating similar-links…"
+        logInfo "updating similar-links…"
         sync_logged similar el generateSimilarLinks +RTS -N"$N" -RTS
 
-        bold "Writing missing annotations to support link-bibliography/tag-directory updates…"
+        logInfo "writing missing annotations to support link-bibliography/tag-directory updates…"
         # We add new annotations daily, but all the code in link-bib/tag-directory deal with only the current annotations which have been written out to disk as HTML snippets; thus, since that is done in the main compilation phase, the default would be that annotations would be omitted the first day and only appear the next time. This is annoying and manually working around it is even more tedious, so we provide a 'one-shot' missing-annotation mode and call that phase immediately before the lb/tag phase:
         sync_logged annotations el hakyll build +RTS -N"$N" -RTS --annotation-missing-one-shot
         # rm --recursive --force -- ./_cache/ ./_site/ & # faster than 'hakyll build clean'
-        bold "Updating link bibliographies…"
+        logInfo "updating link bibliographies…"
         sync_stage bibliographies
         sync_logged bibliographies el generateLinkBibliography +RTS -N"$N" -RTS
         sync_stage generation
 
         # we want to generate all directories first before running Hakyll in case a new tag was created
-        bold "Building directory indexes…"
+        logInfo "building directory indexes…"
         # NOTE: at most 'directoryParallelism' (10) directories are in flight whatever -N is; -N only sets how many run at once.
         # (Was -N2 since 2026-04 OOMs, from a 20GB startup since cut to ~1GB, & a global lock which serialized all seriation.)
         sync_logged directories el generateDirectory +RTS -N8 -A64m -RTS "${DIRECTORY_TAGS[@]}"
@@ -407,13 +407,13 @@ else
     fi
   fi
 
-    bold "Check & update VCS…"
+    logInfo "check & update VCS…"
     # all-or-nothing: if we are offline or the `cd` fails, do not run the pull/push at all (& never in the wrong repo)
     (ping -q -c 5 google.com &> /dev/null && cd ./static/ && { git status; git pull; git push --verbose; } &) || true
 
     # Cleanup pre:
     cd ~/wiki/ # go to site root
-    bold "Building site…"
+    logInfo "building site…"
 
     # Make sure all videos have their filmstrip 'poster' preview images (3×3 '$VIDEO-poster.jpg' shown in place of the video,
     # 5×5 '$VIDEO-poster-large.jpg' with metadata shown on hover); at most $N videos at once. Failures are reported, not fatal.
@@ -435,7 +435,7 @@ else
         encoded_path="$(urlencodeLines <<< "/$relative_path")"
         # filesystems cap filenames at 255 bytes, and each CJK character costs 9 once escaped. (Video posters are not popup thumbnails, so skip those quietly.)
         if [ "${#encoded_path}" -gt 255 ]; then
-            [[ "$relative_path" == *-poster?(-large).jpg ]] || red "Cannot thumbnail (escaped filename is ${#encoded_path} > 255 bytes; rename it?): $relative_path"
+            [[ "$relative_path" == *-poster?(-large).jpg ]] || logError "cannot thumbnail (escaped filename is ${#encoded_path} > 255 bytes; rename it?)" "$relative_path"
             return 0
         fi
         local thumbnail_path="metadata/thumbnail/256px/${encoded_path}"
@@ -468,21 +468,21 @@ else
     PREVIEWS_PIDS+=("$!")
 
     sync_stage hakyll
-    time sync_logged hakyll hakyll build +RTS -N"$N" -RTS || (red "Hakyll errored out!"; exit 5)
+    time sync_logged hakyll hakyll build +RTS -N"$N" -RTS || (logError "Hakyll errored out!"; exit 5)
 
     if [ "$SLOW" ]; then
 
-        bold "Updating annotation-of-the-day…"
+        logInfo "updating annotation-of-the-day…"
         site-lint annotation-of-the-day &
 
-        bold "Updating quote-of-the-day…"
+        logInfo "updating quote-of-the-day…"
         site-lint quote-of-the-day &
 
-        bold "Updating site-of-the-day…"
+        logInfo "updating site-of-the-day…"
         site-lint site-of-the-day &
     fi
 
-    bold "Results size:"
+    logInfo "results size"
     du -chs ./_cache/ ./_site/
     echo "Raw file count: $(find ./_site/ -type f | wc --lines)"
     echo "Total (including hardlinks) file count: $(find ./_site/ -type f -or -type l | wc --lines)"
@@ -498,7 +498,7 @@ else
     sed -i -e 's/section id=\"newest-blog\"/hr class="horizontal-rule-nth-1"> <section id="newest-blog"/' ./_site/index
     sed -i -e 's/section id=\"statistics\"/hr class="horizontal-rule-nth-1"> <section id="statistics"/' ./_site/index
 
-    bold "Building sitemap.xml…"
+    logInfo "building sitemap.xml…"
     ## generate a sitemap file for search engines:
     ## NOTE: we generate the sitemap *before* generating syntax-highlighted .html files of everything to avoid having to exclude those (which would be tricky because how do we know if any given 'foo.html' a standalone HTML file or merely a syntax-highlighted snippet?)
     (echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
@@ -513,7 +513,7 @@ else
          sed -e 's/_site\/\(.*\)/\<url\>\<loc\>https:\/\/gwern\.net\/\1<\/loc><changefreq>monthly<\/changefreq><\/url>/';
      echo "</urlset>";) >> ./_site/sitemap.xml
 
-    bold "Concatenating the Manual of Style for LLMs…"
+    logInfo "concatenating the Manual of Style for LLMs…"
     ## A mirror in 1 file, for LLMs to download or attach. (Written after the sitemap, so as to be omitted from it.) List the core page first, then the sub-pages in the order it transcludes them.
     STYLE_GUIDE=(style-guide.md style-guide-writing.md style-guide-gwerndown.md style-guide-poetry.md style-guide-annotations.md
                  style-guide-code.md style-guide-files.md style-guide-design.md style-guide-llm.md)
@@ -522,7 +522,7 @@ else
     λ(){ comm -3 <(printf '%s\n' "${STYLE_GUIDE[@]}" | sort) <(find . -maxdepth 1 -name 'style-guide*.md' -printf '%f\n' | sort); }
     wrap λ "Manual of Style sub-pages missing from the list for 'style-guide-llms-full.md.txt'? (Add to 'STYLE_GUIDE' in sync.sh.)"
 
-    bold "Documenting all Unicode points used for font subsetting purposes…"
+    logInfo "documenting all Unicode points used for font subsetting purposes…"
     rm --force -- ./metadata/unicode-all.txt &>/dev/null || true
     ## NOTE: we only look at literals; we do not attempt to decode HTML, so any escaped-only will be skipped. This is OK because nothing bad happens if we have false negatives on very rare characters (which exist only encoded), since probably it would have to use the fallback Unicode font and look ugly regardless.
     { find . -mindepth 1 \( -name '.*' -o -name '_*' \) -prune -o -type f -name '*.md' -exec cat {} +
@@ -535,7 +535,7 @@ else
          [ "$UNICODE_N" -le 2100 ] && echo "$UNICODE_N"; }
     wrap λ "Many Unicode characters stopped being used?"
 
-    bold "Generating HTML previews of document types (like MS Word)…"
+    logInfo "generating HTML previews of document types (like MS Word)…"
     # For some document types, Pandoc doesn't support them, or syntax-highlighting wouldn't be too useful for preview popups. So we use LibreOffice to convert them to HTML.
     # <https://en.wikipedia.org/wiki/LibreOffice#Supported_file_formats>
     # LibreOffice → `_site/doc/….EXT.html`; see doc-preview.py for the races it guards against.
@@ -562,7 +562,7 @@ else
     # Clean the generated copies before producing the public source preview.
     sync_stage rendering
     sync_logged prepare python3 ./static/build/site_access.py prepare
-    bold "Generating syntax-highlighted versions of source code files…"
+    logInfo "generating syntax-highlighted versions of source code files…"
     # (Extension → language table & the publishing logic: static/build/source-code-markdown.py.)
     set +e
     ## NOTE: run .html first to avoid duplicate files like 'foo.js.html.html'
@@ -591,7 +591,7 @@ else
     PAGES_ALL="$(find ./ -type f -name "*.md" | gfv -e '_site' -e '#' -e 'static/' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/'; find _site/metadata/annotation/ -type f -name '*.html' | gfv '/metadata/annotation/id/')"
 
     ## Pandoc/Skylighting by default adds empty self-links to line-numbered code blocks to make them clickable (as opposed to just setting a span ID, which it also does). These links *would* be hidden except that self links get marked up with up/down arrows, so arrows decorate the code-blocks. We have no use for them and Pandoc/skylighting has no option or way to disable them, so we strip them.
-    bold "Stripping self-links from syntax-highlighted HTML…"
+    logInfo "stripping self-links from syntax-highlighted HTML…"
     cleanCodeblockSelflinks () {
         if [[ $(gf -e 'class="sourceCode' "$@") ]]; then
             sed -i -e 's/<a href="\#cb[0-9]\+-[0-9]\+" aria-hidden="true" tabindex="-1"><\/a>//g' -e 's/<a href="\#cb[0-9]\+-[0-9]\+" aria-hidden="true" tabindex="-1" \/>//g' -- "$@";
@@ -608,12 +608,12 @@ else
 
     ## use https://github.com/pkra/mathjax-node-page/ to statically compile the MathJax rendering of the MathML to display math instantly on page load
     ## background: https://joashc.github.io/posts/2015-09-14-prerender-mathjax.html installation: `git clone https://github.com/pkra/mathjax-node-page/ ~/src/mathjax-node-page && cd ~/src/mathjax-node-page && npm install`
-    bold "Compiling LaTeX JS+HTML into static CSS+HTML…"
+    logInfo "compiling LaTeX JS+HTML into static CSS+HTML…"
     staticCompileMathJax () {
       (
         set -o pipefail
         if (( $# != 1 )); then
-            printf 'MathJax compilation requires exactly one file.\n' >&2
+            logError "MathJax compilation requires exactly one file"
             exit 1
         fi
         local FILE="$1" TARGET
@@ -625,15 +625,15 @@ else
             sed -e 's/^\@font-face {/\@font-face {font-display: swap; /' \
                 -e 's/<style type="text\/css">\.mjx-chtml/<style id="mathjax-styles" type="text\/css">.mjx-chtml/' | \
             sed --null-data -e 's/<span class="mjx-math" aria-label="\([^"]*\)">/<span class="mjx-math" role="math" aria-label="\1">/g' > "$TARGET"; then
-            printf 'MathJax compilation failed: %s\n' "$FILE" >&2
+            logError "MathJax compilation failed" "$FILE"
             exit 1
         fi
         if [[ ! -s "$TARGET" ]]; then
-            printf 'MathJax compilation produced empty output: %s\n' "$FILE" >&2
+            logError "MathJax compilation produced empty output" "$FILE"
             exit 1
         fi
         if ! chmod --reference="$FILE" -- "$TARGET" || ! mv --force --no-target-directory -- "$TARGET" "$FILE"; then
-            printf 'MathJax output publication failed: %s\n' "$FILE" >&2
+            logError "MathJax output publication failed" "$FILE"
             exit 1
         fi
       )
@@ -646,7 +646,7 @@ else
     # Normalize Pandoc void tags, apply prose typography, wrap fractions (1⁄2) and inline bullets (•),
     # then space links/citations and lint the result. Parse each rendered file once,
     # including indexes and annotation fragments even on --fast.
-    bold "Formatting and checking rendered typography…"
+    logInfo "formatting and checking rendered typography…"
     typography () { python3 ./static/build/html_text_typography.py all --lint "$@"; }
     export -f typography
     printf '%s\n' "$PAGES_ALL" | el parallel --jobs "$N" --max-args=500 typography
@@ -683,7 +683,7 @@ else
     # find ./ -path ./_site -prune -type f -o -name "*.md" | gfv -e '#' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | el parallel --jobs "$N" --max-args=500 nonbreakSpace || true
     # find ./_site/metadata/annotation/ -type f -name "*.html" | el parallel --jobs "$N" --max-args=500 nonbreakSpace || true
 
-    bold "Stripping compile-time-only classes unnecessary at runtime…"
+    logInfo "stripping compile-time-only classes unnecessary at runtime…"
 cleanClasses () {
         # Strip compile-time-only HTML class names that have no runtime effect
         # (used by Hakyll/the link-rewriter as build-system scaffolding, but
@@ -757,7 +757,7 @@ cleanClasses () {
     find ./_site/metadata/ -type f -name "*.html" | el parallel --jobs "$N" --max-args=500 cleanClasses || true
 
     # The steps above rewrite HTML files; do the same to the HTML inside the JSON annotations: <https://github.com/gwern/gwern.net/issues/56>
-    bold "Finishing JSON annotations…"
+    logInfo "finishing JSON annotations…"
     find ./_site/metadata/annotation/ -maxdepth 1 -type f -name "*.json" | el parallel --jobs "$N" --max-args=500 python3 ./static/build/annotation_json.py
 
     # HACK: clean up classes mangled by title-casing in the sources. (The cause was `Typography.titlecase'` capitalizing inside HTML tags; it now preserves tags, so this should only matter for old text.)
@@ -773,12 +773,12 @@ cleanClasses () {
                                      gfv -e '/coin-flip' -e '_site/conscientiousness' -e '/lorem' -e '/order-statistic' -e 'conference-size' \
                                 -e 'doc%2Fmath%2Fhumor%2F2001-borwein.pdf' -e 'performance-pay-nobel.html' -e 'doc%2Feconomics%2F2023-jones-2.pdf';
        }
-    wrap λ "Warning: unauthorized LaTeX users somewhere"
+    wrap λ "unauthorized LaTeX users somewhere"
 
     # Fatal sanity gates: a truncated build must never reach the upload (which periodically runs with `--delete`).
     # These are plain `if … exit`, not `wrap λ`: `wrap` runs its check in a subshell & always returns 0, so an `exit` inside one is a no-op.
     VISIBLE_N=$(wc --lines < ./_site/sitemap.xml)
-    if (( VISIBLE_N <= 20000 )); then red "Sanity-check number-of-public-site-files in sitemap.xml failed: $VISIBLE_N"; exit 6; fi
+    if (( VISIBLE_N <= 20000 )); then logError "sanity-check number-of-public-site-files in sitemap.xml failed" "$VISIBLE_N"; exit 6; fi
 
     λ(){ gf '%FF' ./_site/sitemap.xml | head; }
     wrap λ "Mangled non-ASCII URLs in sitemap.xml (byte-unsafe URL-encoder?)"
@@ -790,9 +790,9 @@ cleanClasses () {
     wrap λ "Images without a 256px thumbnail at the name the frontend requests"
 
     COMPILED_N="$(find -L ./_site/ -type f | wc --lines)"
-    if (( COMPILED_N <= 115000 )); then red "Sanity-check: number of files too small? File count: $COMPILED_N"; exit 7; fi
+    if (( COMPILED_N <= 115000 )); then logError "sanity-check: number of files too small? File count" "$COMPILED_N"; exit 7; fi
     COMPILED_BYTES="$(du --summarize --total --dereference --bytes ./_site/ | tail --lines=1 | cut --field=1)"
-    if (( COMPILED_BYTES <= 100000000000 )); then red "Sanity-check: file-size too small? Total filesize: $COMPILED_BYTES"; exit 8; fi
+    if (( COMPILED_BYTES <= 100000000000 )); then logError "sanity-check: file-size too small? Total filesize" "$COMPILED_BYTES"; exit 8; fi
 
     λ(){ SUGGESTIONS_N=$(wc --lines < ./metadata/linkSuggestions.el); [ "$SUGGESTIONS_N" -le 6000 ] && echo "$SUGGESTIONS_N"; }
     wrap λ "Link-suggestion database broken?"
@@ -835,7 +835,7 @@ cleanClasses () {
     wrap λ "Double-escaped Wikipedia URLs in metadata?"
 
     λ(){ gf -e "\\\\" ./static/css/*.css; }
-    wrap λ "Warning: stray backslashes in CSS‽ (Dangerous interaction with minification!)"
+    wrap λ "stray backslashes in CSS‽ (Dangerous interaction with minification!)"
 
     # shellcheck disable=SC2016 # `$ARGV` & `$_` are Perl variables
     λ(){ echo "$PAGES_ALL" | find ./ -type f -name "*.md" | grep --fixed-strings -v -e '_site/' -e 'static/' -e '/lorem' | sed -e 's/\.md$//' -e 's/\.\/\(.*\)/_site\/\1/' | \
@@ -1198,10 +1198,10 @@ cleanClasses () {
     wrap λ "Miscellaneous regexp errors in compiled HTML."
 
     λ(){ ge -e '^"~/' -e '\$";$' -e '$" "doc' -e '\.\*\.\*' -e '\.\*";' -e '"";$' -e '.\*\$ doc' -e '\$" "";' -e '""' -e '^;$' ./static/nginx/redirect/*.conf | gfv -e 'default "";'; }
-    wrap λ "Warning: empty result or caret/tilde-less Nginx redirect rule (dangerous because it matches anywhere in URL)."
+    wrap λ "empty result or caret/tilde-less Nginx redirect rule (dangerous because it matches anywhere in URL)."
 
     λ(){ python3 ./static/nginx/redirect/remove-duplicates.py ./static/nginx/redirect/move.conf ./static/nginx/redirect/broken.conf; }
-    wrap λ "Warning: duplicate/overlapping/dead nginx redirect rules?"
+    wrap λ "duplicate/overlapping/dead nginx redirect rules?"
 
     λ(){ site-lint paragraphs metadata/full.gtx; }
     wrap λ "Annotations that need to be rewritten into paragraphs." &
@@ -1574,7 +1574,7 @@ cleanClasses () {
     λ(){ find . -not -name "*#*" -xtype l -printf 'Broken symbolic link: %p\n'; }
     wrap λ "Broken symbolic links" &
 
-    bold "Waiting on tests…"
+    logInfo "waiting on tests…"
     wait;
 
     # Testing complete.
@@ -1602,26 +1602,26 @@ cleanClasses () {
     ## silent on success (test tallies & `nginx -t` chatter are noise); on failure, print the full log & abort the sync:
     if ! NGINX_CHECK_LOG="$(sync_logged nginx bash ./static/build/nginx-check.sh 2>&1)"; then
         printf '%s\n' "$NGINX_CHECK_LOG"
-        red "Nginx redirect/configuration checks failed; not syncing."
+        logError "Nginx redirect/configuration checks failed; not syncing"
         exit 1
     fi
     ## make sure nginx user can list all directories (x) and read all files (r). Must finish before any rsync scans the tree:
-    find ./ -type d -exec chmod a+x -- {} + || red "Warning: could not make all directories traversable."
-    chmod --recursive a+r ./* || red "Warning: could not make all files readable."
+    find ./ -type d -exec chmod a+x -- {} + || logWarning "could not make all directories traversable"
+    chmod --recursive a+r ./* || logWarning "could not make all files readable"
     ## `--chmod='a+rX'`: `a+r` alone uploads a 0700 directory as 0744, which nginx cannot enter (403s, including every SSI include).
     ## sync to Hetzner server: (`--size-only` because Hakyll rebuilds mean that timestamps will always be different, forcing a slower rsync)
     ## If any links are symbolic links (such as to make the build smaller/faster), we make rsync follow the symbolic link (as if it were a hard link) and copy the file using `--copy-links`.
     ## NOTE: we skip time/size syncs because sometimes the infrastructure changes values but not file size, and it's confusing when JS/CSS doesn't get updated; since the infrastructure is so small (compared to eg. doc/*), just force a hash-based sync every time to reduce risk:
     sync_stage upload uploading
-    bold "Syncing static/…"
+    logInfo "syncing static/…"
     REMOTE="gwern@176.9.41.242:/home/gwern/gwern.net/"
     sync_logged rsync-static el rsync --perms --exclude=".*" --exclude "*.elc" --exclude '#*' --chmod='a+rX' --recursive --checksum --copy-links --verbose --itemize-changes --stats ./static/ "$REMOTE"/static &
     STATIC_RSYNC_PID=$!
     ## Likewise, force checks of the Markdown pages but skip symlinks (ie. non-generated files):
-    bold "Syncing pages…"
+    logInfo "syncing pages…"
     sync_logged rsync-pages el rsync --perms --exclude=".*" --chmod='a+rX' --recursive --checksum --quiet --info=skip0 ./_site/ "$REMOTE"
     ## Randomize sync type—usually, fast, but occasionally do a regular slow hash-based rsync which deletes old files:
-    bold "Syncing everything else…"
+    logInfo "syncing everything else…"
     SPEED=(--size-only)
     if [ "$SLOW" ] && everyNDays 14; then SPEED=(--delete --checksum); fi
     ## note we use `--copy-links` here, which pulls in all the symlinked static documents:
@@ -1636,7 +1636,7 @@ cleanClasses () {
     wait
     set +e
 
-    bold "Expiring ≤100 updated files…"
+    logInfo "expiring ≤100 updated files…"
     # expire CloudFlare cache to avoid hassle of manual expiration: (if more than 100, we've probably done some major systemic change & better to flush whole cache or otherwise investigate manually)
     # NOTE: 'bot-fighting' CloudFlare settings must be largely disabled, otherwise CF will simply CAPTCHA or block outright the various curl/linkchecker tests as 'bots'.
     EXPIRE="$(find . -type f -mtime -1 -not -wholename "*/\.*/*" -not -wholename "*/_*/*" | gfv -e '/doc/www' -e '/static/build/' -e '/static/template/' -e '/static/include/' -e '/metadata/annotation/backlink/' -e '/metadata/annotation/similar/' -e '.gtx' -e 'static/nginx/redirect/' -e 'static/nginx' -e '.hs' | xargs ls -t 2>/dev/null | sed -e 's/\.md$//' -e 's/^\.\/\(.*\)$/https:\/\/gwern\.net\/\1/' | head -50) https://gwern.net/sitemap.xml https://gwern.net/lorem https://gwern.net/ https://gwern.net/index https://gwern.net/metadata/today-quote.html https://gwern.net/metadata/today-annotation.html https://gwern.net/metadata/today-site.html"
@@ -1662,7 +1662,7 @@ cleanClasses () {
     )
     if [ -d ./doc/www/misc/ ]; then
         sync_stage misc_drift
-        sync_logged misc-drift report_misc_drift || { red "Failed to check server-only misc uploads"; exit 1; }
+        sync_logged misc-drift report_misc_drift || { logError "failed to check server-only misc uploads"; exit 1; }
     fi
 
  if [ "$SLOW" ]; then
@@ -1706,7 +1706,7 @@ cleanClasses () {
         if everyNDays 100; then
             # check Google PageSpeed report for any regressions:
             chromium "https://pagespeed.web.dev/report?url=$CHECK_RANDOM_PAGE_ENCODED&form_factor=desktop" &
-            bold "Checking print-mode CSS as well…"
+            logInfo "checking print-mode CSS as well…"
             ## WARNING: we cannot simply use `--headless` & `--print-to-pdf` because Chrome does not, in fact, save the same PDF
             ## as it would if you print-to-PDF in-browser! It *mostly* does use the print CSS, but it skips things like transcludes
             ## that would correctly fire when you print in-browser, so is not useful for the purpose of checking Gwern.net for regressions.
@@ -1733,7 +1733,7 @@ cleanClasses () {
     everyNDays 180 && chromium "https://gwern.net/lorem-halloween" "https://gwern.net/lorem-christmas"
 
     # Testing post-sync:
-    bold "Checking MIME types, redirects, content…"
+    logInfo "checking MIME types, redirects, content…"
     ## The expected redirects & MIME types are rows of `site_live.tsv`; each finding is prefixed by its check (see `site_live.py`).
     λ(){ python3 ./static/build/site_live.py; }
     wrap λ "Live site is wrong: redirects, MIME types, known content, tag thumbnails, X-Clacks-Overhead/robots headers, or Range requests"
@@ -1751,7 +1751,7 @@ cleanClasses () {
 
   if [ "$SLOW" ]; then
     # Testing files, post-sync
-    bold "Checking for file anomalies…"
+    logInfo "checking for file anomalies…"
     λ(){
         # Use one invocation so duplicates across directories are compared.
         local -a dirs
@@ -1804,7 +1804,7 @@ cleanClasses () {
     λ(){ find ./* -type d -empty -not -name '.aws' -not -name '.git' -not -name '.codex' -not -name '.agents'; } # mount points left by Codex's sandbox
     wrap λ "Unused or empty directories?"
 
-    bold "Checking for HTML anomalies…"
+    logInfo "checking for HTML anomalies…"
     λ(){ BROKEN_HTMLS="$(find ./ -type f -mtime -31 -name "*.html" | gfv 'static/' | \
                          parallel --jobs "$N" --max-args=500 "gf --ignore-case --files-with-matches \
                          -e '404 Not Found' -e '<title>Sign in - Google Accounts</title' -e 'Download Limit Exceeded' -e 'Access Denied' -e '403 Forbidden'")"
@@ -1857,7 +1857,7 @@ cleanClasses () {
     λ(){ find . -type f -name "*.txt" -or -type f -name "*.md" | parallel file | awk '/ CRLF/ || !/:.*text/'; }
     wrap λ "Corrupted text file (either CRLF or not a text file at all eg. a misnamed PDF)? use 'file' or 'dos2unix' on it."
 
-    bold "Checking for PDF anomalies…"
+    logInfo "checking for PDF anomalies…"
     λ(){ BROKEN_PDFS="$(find ./ -type f -mtime -31 -name "*.pdf" -not -size 0 | parallel --jobs "$N" --max-args=500 file | \
                                 grep --invert-match 'PDF document' | cut -d ':' -f 1)"
          for BROKEN_PDF in $BROKEN_PDFS; do
@@ -1916,7 +1916,7 @@ cleanClasses () {
     λ(){ find ./ -type f -name "*.djvu"; }
     wrap λ "Legacy DjVu detected (convert to JBIG2 PDF; see <https://gwern.net/design-graveyard#djvu-files>)."
 
-    bold "Checking for image anomalies…"
+    logInfo "checking for image anomalies…"
     ## Privacy: no image should embed GPS coordinates (phone cameras add them; `compressJPG` preserves EXIF, and refuses such files without `--force`).
     ## We check *all* images every time, not just recent ones, because a leaked location is not something to discover a month late (~40s for ~53k images).
     λ(){ find ./doc/ ./static/ -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.gif" -o -iname "*.webp" -o -iname "*.avif" -o -iname "*.heic" -o -iname "*.tif" -o -iname "*.tiff" \) | \
@@ -2021,7 +2021,7 @@ cleanClasses () {
          compressJPG --skip-invalid "${images[@]}"; }
     wrap λ "Compressing high-quality JPGs to ≤65% quality…" &
 
-    bold "Compressing new PNGs…"
+    logInfo "compressing new PNGs…"
     find ./doc/ -type f -name "*.png" -mtime -3 ! -path './doc/www/misc/*' ! -path './doc/www/localhost/*' \
         ! -name '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png' \
         -exec compressPNG --skip-invalid {} + &> /dev/null &
@@ -2053,7 +2053,7 @@ cleanClasses () {
     wrap λ "png2JPGQualityCheck: Converting PNGs that should have been JPGs" &
 
     sync_stage regression_tests
-    bold "Running site functionality checks…"
+    logInfo "running site functionality checks…"
     # All the backend regression tests, compiled & in parallel: every suite in static/build/test/tests.hs (which includes the
     # standalone `TestHost` & `TestIdentUniquefy` checks) & every Python test in static/build/test/. Interpreted 1-by-1
     # (`ghc -e main` × 22, plus the Python tests which loaded Haskell into the interpreter), they took ~8 minutes here; this
@@ -2205,7 +2205,7 @@ cleanClasses () {
     # if the first of the month, download all pages and check that they have the right MIME type and are not suspiciously small or redirects.
     if [ "$(date +"%d")" == "1" ]; then
 
-        bold "Checking all MIME types…"
+        logInfo "checking all MIME types…"
         λ(){ printf '%s\n' "${PAGE_FILES[@]}" | python3 ./static/build/site_live.py pages; }
         wrap λ "Live pages which are not HTML, are redirects, or are suspiciously small (<7.5kb)"
 
@@ -2221,7 +2221,7 @@ cleanClasses () {
 
     # once a year, check all on-site local links to make sure they point to the true current URL; this avoids excess redirects and various possible bugs (such as an annotation not being applied because it's defined for the true current URL but not the various old ones, or going through HTTP nginx redirects first)
     if [ "$(date +"%j")" == "002" ]; then
-        bold "Checking all URLs for redirects…"
+        logInfo "checking all URLs for redirects…"
         λ(){ find . -type f -name "*.md" | parallel --jobs "$N" --max-args=500 linkExtractor | ge -e '^/' -e '^https://gwern\.net' | \
                  cut --delimiter=' ' --field=1 | sort --unique | python3 ./static/build/site_live.py links; }
         wrap λ "Local links which are redirects (update them with gwsed)"
@@ -2232,9 +2232,9 @@ cleanClasses () {
 
     sync_stage complete
     if [[ -n $SYNC_FAILURES ]]; then
-        red "Site uploaded. Failed checks:$SYNC_FAILURES"
+        logError "site uploaded. Failed checks" "${SYNC_FAILURES# }"
     else
-        bold "Sync successful: $(date)"
+        logInfo "sync successful" "$(date)"
     fi
     echo -n -e '\a'; # ring bell because done
 fi 9<&-

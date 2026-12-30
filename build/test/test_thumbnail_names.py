@@ -22,7 +22,7 @@ def functions():
     source = (STATIC / "build/sync.sh").read_text()
     found = re.findall(r"^    urlencodeLines\(\) \{.*?^    export -f generate_thumbnail$", source, re.M | re.S)
     assert len(found) == 1, "cannot find the thumbnail functions in sync.sh"
-    return 'red() { echo "RED: $*"; }\n' + found[0] + "\n"
+    return 'logError() { echo "ERROR: $*"; }\n' + found[0] + "\n"
 
 
 def thumbnail(names, convert):
@@ -46,7 +46,7 @@ class ThumbnailNames(unittest.TestCase):
     def test_too_long(self):
         made, out, err = thumbnail([LONG, LONG_POSTER], 'touch "$4"')
         self.assertEqual((made, err), (set(), ""))
-        self.assertEqual(out.count("RED: "), 1)  # video posters are skipped quietly
+        self.assertEqual(out.count("ERROR: "), 1)  # video posters are skipped quietly
         self.assertNotIn("poster", out)
 
     def test_failed_convert_is_not_reported_as_success(self):

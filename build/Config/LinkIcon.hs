@@ -112,7 +112,7 @@ aU'' url = any (u'' url)
 linkIconRules, linkIconRulesOverrides, linkIconRulesSingle, linkIconRulesDouble, linkIconRulesTriple, linkIconRulesQuad,
   linkIconRulesSVG, linkIconRulesFiletypes, linkIconRulesColors :: T.Text -> (T.Text, T.Text, T.Text)
 -- run all the rules in order, and take the first one that returns a non-empty tuple (because it matched):
-linkIconRules "" = error "Config.LinkIcon: linkIconRules: passed an empty URL; this should be impossible!"
+linkIconRules "" = error "Config.LinkIcon.linkIconRules: passed an empty URL; this should be impossible!"
 linkIconRules u = let result = filter (/=("","","")) $ map (\f -> f u) [linkIconRulesOverrides, linkIconRulesSingle, linkIconRulesDouble,
                                                                 linkIconRulesTriple, linkIconRulesQuad, linkIconRulesSVG, linkIconRulesFiletypes, linkIconRulesColors]
                                in if null result then ("","","") else head result

@@ -19,6 +19,9 @@
 import datetime, difflib, html, json, os, re, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from messages import log_error
+
 WIKI = os.path.expanduser('~/wiki/')
 CHECKED = WIKI + 'metadata/crossref-checked.txt'
 RECENT, ROLL, BATCH = 100, 50, 50
@@ -82,7 +85,7 @@ def get(url):
             with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'metadata-checker/1.0'}), timeout=60) as r: return json.load(r)
         except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as e: error = e
         time.sleep(4 * (attempt + 1))
-    print(f'crossref-checker.py: {url[:120]}: {error}', file=sys.stderr)
+    log_error('request failed', url[:120], error)
     return None
 
 def crossref(dois):

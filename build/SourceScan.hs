@@ -7,14 +7,15 @@
 --
 -- A call is /justified/ by a line comment `-- OK: reason` on its line; a marker without a reason does not count as one.
 -- The marker covers its whole line, so 2 calls on a marked line are both justified: put a call which is not on its own line.
-module SourceScan (backendSources, originGrowth, originUses, stringConversions, stringConversionsTest, stringGrowth, stringUses, suffixGrowth) where
+module SourceScan (backendSources, messageFunctionsTest, messageFunctionsUnknown, originGrowth, originUses, stringConversions, stringConversionsTest,
+                   stringGrowth, stringUses, suffixGrowth) where
 
 import Control.Monad (forM)
 import Data.Char (isAlphaNum, isSpace)
 import Data.List (isPrefixOf, sort)
 import qualified Data.Map.Strict as M (findWithDefault, fromList, keys, Map)
 import qualified Data.Text as T (any, break, breakOnAll, concat, count, drop, dropWhile, elem, isInfixOf, isPrefixOf, last, length, lines, null, replace,
-                                 singleton, strip, stripPrefix, take, takeEnd, uncons, Text)
+                                 singleton, strip, stripPrefix, stripStart, take, takeEnd, takeWhile, uncons, Text)
 import System.Directory (doesDirectoryExist, listDirectory, pathIsSymbolicLink)
 import System.FilePath (takeExtension, (</>))
 
@@ -76,6 +77,29 @@ suffixUses source = length [ () | (line, (code, _)) <- zip (T.lines source) (cod
 -- | As `stringGrowth`, for `suffixUses`.
 suffixGrowth :: [(FilePath, T.Text)] -> ([(FilePath, Int, Int)], [FilePath])
 suffixGrowth sources = growth suffixCeilings [ (file, suffixUses source) | (file, source) <- sources, file `notElem` ["URLParts.hs", "SourceScan.hs"] ]
+
+-- | The calls of `Utils.logError` & co. which name a function that their file does not define at top level (eg. since renamed):
+-- `(line number, function)`. A name which is not a literal on the same line as the call is not checked.
+messageFunctionsUnknown :: T.Text -> [(Int, T.Text)]
+messageFunctionsUnknown source = [ (n, name) | (n, line, (code, _)) <- zip3 [1..] sourceLines (codeAndComments source)
+                                             , call <- ["logError", "logWarning", "logInfo", "traceWarning"], occurrences call code > 0
+                                             , (_, rest) <- T.breakOnAll call line
+                                             , Just literal <- [T.stripPrefix "\"" (T.stripStart (T.drop (T.length call) rest))]
+                                             , let name = T.takeWhile (/= '"') literal, not (any (defines name) sourceLines) ]
+  where sourceLines = T.lines source
+        defines name line = case T.stripPrefix name line of
+          Just rest -> not (T.null name) && not (T.any identifier (T.take 1 rest))
+          Nothing   -> False
+
+-- | The failing test-cases, as `(source, expected, actual)`; empty is a pass.
+messageFunctionsTest :: [(T.Text, [(Int, T.Text)], [(Int, T.Text)])]
+messageFunctionsTest = [ (source, expected, actual) | (source, expected) <- cases, let actual = messageFunctionsUnknown source, actual /= expected ]
+  where cases = [ ("foo :: IO ()\nfoo = logError \"foo\" \"x\" []", [])
+                , ("foo = when b (logWarning \"bar\" \"x\" [])", [(1,"bar")])
+                , ("foo' = logInfo \"foo\" \"x\" []", [(1,"foo")])                       -- a prefix of another name
+                , ("foo = a\n  where bar = traceWarning \"bar\" \"x\" []", [(2,"bar")])   -- top-level names only
+                , ("foo = f (logError \"foo\" \"x\" []) (logError \"bar\" \"x\" [])", [(1,"bar")])
+                , ("-- logError \"bar\" \"x\" []\nfoo = logError name \"x\" []", []) ]
 
 -- A `-- OK: reason` anywhere in the line comment (which begins with its own dashes).
 justified :: T.Text -> Bool
@@ -208,7 +232,7 @@ stringCeilings = M.fromList
   , ("Metadata/Date.hs",1), ("Metadata/Edit.hs",1), ("Metadata/Format.hs",8), ("Metadata/URLEscape.hs",2)
   , ("Page.hs",47), ("PageHeader.hs",1), ("PageMetadata.hs",1), ("RedirectGuesser.hs",46)
   , ("ShowParser.hs",4), ("Test.hs",4), ("Typography.hs",6), ("Unique.hs",2)
-  , ("Utext.hs",2), ("Utils.hs",9), ("app/GTXRecords.hs",1), ("app/Command/ChangeMetadata.hs",5)
+  , ("Utils.hs",9), ("app/GTXRecords.hs",1), ("app/Command/ChangeMetadata.hs",5)
   , ("app/Command/EssayDates.hs",1), ("app/Command/GenerateSimilarLinks.hs",1), ("app/Command/LinkExtractor.hs",1), ("app/Command/LinkTitler.hs",1)
   , ("app/Command/RedirectGuesser.hs",14), ("duplicatequotesitefinder.hs",2), ("rename.hs",2)
   ]

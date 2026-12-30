@@ -45,8 +45,8 @@ import Query (extractAnnotationLinks, AnnotationLink(annotationTarget))
 import RepoFile (existingFile, siteImageFile)
 import Tags (tagsToLinksDiv)
 import Typography (completionProgressHTML, linebreakingTransform, titlecaseInline, typographyTransformTemporary)
-import Utils (deleteMany, flattenLinksInInlines, inlinesToText, markdownExtensions, plainHTMLMetadata, printRed, replace, replaceChecked,
-              safeHtmlWriterOptions, toHTML, tshow, wrapInParagraphs)
+import Utils (deleteMany, flattenLinksInInlines, inlinesToText, logError, markdownExtensions, plainHTMLMetadata, replace, replaceChecked, safeHtmlWriterOptions,
+              toHTML, tshow, wrapInParagraphs)
 
 import qualified Config.Misc as C (currentYear, isNewWithinNDays, isOlderThan, pageDescriptionMaxLength, pageDescriptionMinLength, pageMetadataFieldsMandatory,
                                    pageTitleMaxWords, todayDayStringUnsafe, yamlValidConfidences, yamlValidCssExtensions, yamlValidStatuses)
@@ -107,7 +107,7 @@ authorHTMLField db md am mode d = textField d $ \item -> do
   let authorPandoc = Pandoc nullMeta [Plain $ Author.authorsLinkify "" author]
   authorPandoc' <- pandocTransform md am mode authorPandoc
   case runPure $ writeHtml5String safeHtmlWriterOptions authorPandoc' of
-   Left e -> error ("Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
+   Left e -> error ("Page.authorHTMLField: Failed to compile author metadata to HTML fragment: " ++ show item ++ show author ++ show e)
    Right html -> return $ deleteMany ["<p>", "</p>", "&lt;p&gt;", "&lt;/p&gt;"] $ T.strip html
 
 -- Intercept the reserved switches at the fallback itself. A false boolField
@@ -205,7 +205,7 @@ fieldsTagHTML m = textField "tagsHTML" $ \item -> do
     Just []   -> return ""
     Just [""] -> return ""
     Just tags -> case runPure $ writeHtml5String safeHtmlWriterOptions (Pandoc nullMeta [tagsToLinksDiv tags]) of
-                   Left e -> error ("Failed to compile tags to HTML fragment: " ++ show item ++ show tags ++ show e)
+                   Left e -> error ("Page.fieldsTagHTML: Failed to compile tags to HTML fragment: " ++ show item ++ show tags ++ show e)
                    Right html -> return html
 
 fieldsTagPlain :: Metadata -> Context String
@@ -237,7 +237,7 @@ imageDimensionWidth d = field d $ \item ->
      Just path | Just file <- siteImageFile (T.pack path) -> do -- OK: Hakyll metadata fields are `String`
        dims <- unsafeCompiler $ imageMagickDimensionsInt file
        return $ show $ if width then pixelWidth dims else pixelHeight dims
-               | otherwise -> error ("hakyll.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show path)
+               | otherwise -> error ("Page.imageDimensionWidth: thumbnailPath is invalid. Was: " ++ show path)
 
 escapedTitleField :: String -> Context String
 escapedTitleField = mapContext (map toLower . replace "." "" . replace "/" "-" . replace ".md" "") . pathField
@@ -334,7 +334,7 @@ pandocTransformWith create md adb mode p =
   do
      let duplicateHeaders = duplicateTopHeaders p in
        unless (null duplicateHeaders) $
-       error "Warning: Duplicate top-level headers found: " >> print duplicateHeaders
+       error $ "Page.pandocTransformWith: duplicate top-level headers found: " ++ show duplicateHeaders
      let indexp = mode == IndexPage
      let pw
            = if indexp then convertInterwikiLinks p else
@@ -376,7 +376,7 @@ validatePageMetadata hakyllMeta filepath = do
       invalid :: T.Text -> IO ()
       invalid = invalidIn ""
       invalidIn :: T.Text -> T.Text -> IO () -- (naming the list of valid values)
-      invalidIn source msg = errorT ("hakyll.validateYAMLMetadata" <> source <> " (" <> fileT filepath <> "): " <> msg)
+      invalidIn source msg = errorT ("Page.validatePageMetadata: " <> source <> " (" <> fileT filepath <> "): " <> msg)
 
       missingMandatory = filter (isNothing . getText) C.pageMetadataFieldsMandatory
 
@@ -474,20 +474,20 @@ validatePageMetadata hakyllMeta filepath = do
 -- NOTE: We could instead require the author to manually assign an ID like `# Foo.bar {#foobar}`, which would be reliable & compatible with other Markdown systems, but this would not solve the problem on *generated* pages, like the tag-directories which put paper titles in headers & will routinely incur this problem. So we have to automate it as a Pandoc rewrite.
 headerSelflinkAndSanitize :: Block -> Block
 headerSelflinkAndSanitize x@(Header _ _ [Link{}]) = x
-headerSelflinkAndSanitize x@(Header _ _ []) = error $ "hakyll.hs: headerSelflinkAndSanitize: Invalid header with no visible text‽ This should be impossible: " ++ show x
-headerSelflinkAndSanitize x@(Header _ ("",_,_) _) = error $ "hakyll.hs: headerSelflinkAndSanitize: Invalid header with no specified ID‽ This should be impossible: " ++ show x
+headerSelflinkAndSanitize x@(Header _ _ []) = error $ "Page.headerSelflinkAndSanitize: Invalid header with no visible text‽ This should be impossible: " ++ show x
+headerSelflinkAndSanitize x@(Header _ ("",_,_) _) = error $ "Page.headerSelflinkAndSanitize: Invalid header with no specified ID‽ This should be impossible: " ++ show x
 headerSelflinkAndSanitize x@(Header a (href,b,c) d) =
   let href' = T.filter (`notElem` ['.', '#', ':']) href in
     unsafePerformIO $ do
-      when (href' /= href) $ printRed $ "hakyll.hs: headerSelflinkAndSanitize: Invalid ID for header after filtering! The header text must be changed or a valid ID manually set: " <> tshow x
-      if href' == "" then error $ "hakyll.hs: headerSelflinkAndSanitize: Invalid ID for header after filtering! The header text must be changed or a valid ID manually set: " ++ show x else
+      when (href' /= href) $ logError "headerSelflinkAndSanitize" "invalid ID for header after filtering; the header text must be changed or a valid ID manually set" [tshow x]
+      if href' == "" then error $ "Page.headerSelflinkAndSanitize: Invalid ID for header after filtering! The header text must be changed or a valid ID manually set: " ++ show x else
         return $ Header a (href',b,c) [Link nullAttr (walk titlecaseInline $ flattenLinksInInlines d)
                                        ("#"`T.append`href', "Link to section: § '" `T.append` inlinesToText d `T.append` "'")]
 headerSelflinkAndSanitize x = x
 
 -- Check for footnotes which may be broken and rendering wrong, with the content inside the body rather than as a footnote. (An example was present for an embarrassingly long time in /gpt-3…)
 footnoteAnchorChecker :: Inline -> Inline
-footnoteAnchorChecker n@(Note [Para [Str s]]) = if " " `T.isInfixOf` s || T.length s > 10 then n else error ("Warning: a short spaceless footnote! May be a broken anchor (ie. swapping the intended '[^abc]:' for '^[abc]:'): " ++ show n)
+footnoteAnchorChecker n@(Note [Para [Str s]]) = if " " `T.isInfixOf` s || T.length s > 10 then n else error ("Page.footnoteAnchorChecker: a short spaceless footnote! May be a broken anchor (ie. swapping the intended '[^abc]:' for '^[abc]:'): " ++ show n)
 footnoteAnchorChecker n = n
 
 -- Look for duplicated top-level headers, which are almost always an error.

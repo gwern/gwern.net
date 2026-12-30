@@ -62,7 +62,7 @@ linkPrioritize args = case args of
 printLinks :: ([(Int, T.Text)] -> [(Int, T.Text)]) -> IO ()
 printLinks limit = do
           db <- readLinkMetadata
-          when (M.size db < 1000) $ error $ "LinkPrioritize: GTX databases are suspiciously small? final database was: " ++ show db
+          when (M.size db < 1000) $ error $ "LinkPrioritize.printLinks: GTX databases are suspiciously small? final database was: " ++ show db
           bdb <- readBacklinksDB
           -- filter out all URLs used as author bio links: these will often rack up many backlinks, but we generally do not intend to write biographies or summaries of an author's entire career & bibliography, as that is way too hard compared to a more normal annotation requirement. So we extract all URLs from the author database, and filter those out:
           let authorURLs = S.fromList $ M.elems CA.authorLinkDB

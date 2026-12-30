@@ -22,7 +22,7 @@ import qualified Metadata.Calendar as Calendar (parseDate, renderDate, PartialDa
 import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML)
 import Paragraph (processParagraphizer)
 import URLParts (dropSuffix)
-import Utils (printRed, tshow)
+import Utils (logError, showT, tshow)
 
 -- handles medRxiv too (same DOI prefixes & URL scheme)
 biorxiv  :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
@@ -35,10 +35,10 @@ biorxiv md p =
          bs <- crossrefDownload doi
          case checkedFields (Just doi) bs of
            -- Always `Temporary`: rate-limiting, or a new preprint not deposited yet. `Permanent` would write a blank annotation, never to be retried.
-           Left err -> printRed ("BioRxiv: Crossref lookup failed: " <> p <> " : " <> T.pack err <> " : " <> tshow bs) >> return (Left Temporary) -- OK: Aeson's error message
+           Left err -> logError "biorxiv" "Crossref lookup failed" [showT p, T.pack err, tshow bs] >> return (Left Temporary) -- OK: Aeson's error message
            Right (PreprintFields title posted authors abstract) -> do
              abstrct <- processParagraphizer md p $ cleanAbstractsHTML abstract
-             if T.null abstrct then printRed ("BioRxiv: no abstract: " <> p) >> return (Left Temporary)
+             if T.null abstrct then logError "biorxiv" "no abstract" [showT p] >> return (Left Temporary)
                else return $ Right (p, (cleanTitleHTML title, cleanAuthors authors, Calendar.renderDate posted, "", [("doi",doi)], [], abstrct))
 
 -- "https://www.biorxiv.org/content/10.64898/2026.11.30.770408.full" → "10.64898/2026.11.30.770408": the DOI has no version.

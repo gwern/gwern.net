@@ -33,7 +33,7 @@ topKBy limit score = scanTopK limit (fmap checkedHit . score)
 checkedHit :: Hit -> Hit
 checkedHit hit@(_,d)
   | isFinite d = hit
-  | otherwise = error "TopK: non-finite score"
+  | otherwise = error "GenerateSimilar.TopK.checkedHit: non-finite score"
 
 -- | Internal scan for already finite scores. GenerateSimilar uses this only
 -- for clamped cosine distances and re-exports the checked interface.

@@ -151,8 +151,8 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
       both = metadataMap [(T.pack keyA, bibliography markerA), (T.pack keyB, bibliography markerB)]
   writeFile legacy "ambiguous historical fragment"
   assert (fileA == legacy && fileB == legacy) "Expected the unchanged shared filename protocol"
-  warns "Ambiguous bibliography file" (run both)
-  warns "Ambiguous bibliography file" (run (M.insert (toKey (T.pack keyA)) (item "") both))
+  warns "ambiguous bibliography file" (run both)
+  warns "ambiguous bibliography file" (run (M.insert (toKey (T.pack keyA)) (item "") both))
   saved <- readFile legacy
   assert (saved == "ambiguous historical fragment") "Modified an unowned, truncated output"
 

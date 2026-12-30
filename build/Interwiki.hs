@@ -7,9 +7,8 @@ import Control.Monad (when)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (isInfixOf)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
-import qualified Data.Text as T (append, concat, head, init, intercalate, isInfixOf, isPrefixOf, isSuffixOf, null, replace, tail, take, takeWhile, toUpper,
+import qualified Data.Text as T (append, concat, head, init, isInfixOf, isPrefixOf, isSuffixOf, null, pack, replace, tail, take, takeWhile, toUpper,
                                  uncons, unpack, Text)
-import qualified Data.Text.IO as TIO (putStrLn)
 
 import qualified Data.ByteString.Lazy.UTF8 as U (toString, ByteString)
 
@@ -24,7 +23,8 @@ import Inflation (isInflationURL)
 import Metadata.URLCruft (deduplicateURL, stripTracking, videoFirst)
 import Metadata.URLEscape (canonicalEscapes, invisibleCharacters)
 import URLParts (dropFragment, splitFragment)
-import Utils (anyPrefixT, anySuffixT, delete, fixedPoint, inlinesToText, intersectOrd, parseURIReferenceT, printGreenIO, tshow, uriHostT, uriPathT)
+import Utils (anyPrefixT, anySuffixT, delete, fixedPoint, inlinesToText, intersectOrd, logError, logWarning, parseURIReferenceT, showT, traceWarning, tshow,
+              uriHostT, uriPathT)
 import WikipediaURL (canonicalWikipediaURL, escapeWikiArticleTitle)
 
 import qualified Config.Interwiki as C (quoteOverrides, redirectDB, testCases)
@@ -86,11 +86,11 @@ isWPArticle verbosep url = do
     let request = addRequestHeader hUserAgent "gwern.net interwiki checker (+https://gwern.net/; mailto:gwern@gwern.net)" request0
     result  <- catch (Right <$> httpLBS request) handleExceptionIO :: IO (Either String (Response U.ByteString))
     case result of
-        Left err       -> putStrLn ("Warning (Interwiki.isWPArticle): HTTP error when checking Wikipedia article URL: " ++ err) >> return False
+        Left err       -> logError "isWPArticle" "HTTP error when checking Wikipedia article URL" [showT url, T.pack err] >> return False -- OK: an exception message
         Right response -> case getResponseStatusCode response of
               code | code >= 200 && code < 300 -> return True
-              404 -> when verbosep (TIO.putStrLn ("Warning (Interwiki.isWPArticle): Wikipedia article does not exist (404 error): " <> url)) >> return False
-              code -> TIO.putStrLn ("Warning (Interwiki.isWPArticle): unexpected HTTP status " <> tshow code <> " for " <> url) >> return False
+              404 -> when verbosep (logWarning "isWPArticle" "Wikipedia article does not exist (404 error)" [showT url]) >> return False
+              code -> logError "isWPArticle" "unexpected HTTP status when checking Wikipedia article URL" [showT url, tshow code] >> return False
   where
     handleExceptionIO :: SomeException -> IO (Either String a)
     handleExceptionIO e = return $ Left $ show e
@@ -116,10 +116,10 @@ convertInterwikiLinks :: Pandoc -> Pandoc
 convertInterwikiLinks doc = walk (convertInterwikiLinksInline doc) doc
 
 convertInterwikiLinksInline :: Pandoc -> Inline -> Inline
-convertInterwikiLinksInline doc x@(Link _ []           _) = error $ "Link error (Interwiki.convertInterwikiLinksInline): no anchor text‽ " ++ show x ++ " :\n" ++ show doc
+convertInterwikiLinksInline doc x@(Link _ []           _) = error $ "Interwiki.convertInterwikiLinksInline: no anchor text‽ " ++ show x ++ " :\n" ++ show doc
 convertInterwikiLinksInline _ x@(Link _ _ ("", _))        = x
 convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (pasted, article))
-  | not (T.null article) && T.head article == ' ' = error $ "Link error (convertInterwikiLinksInline): tooltip malformed with excess whitespace? " ++ show x
+  | not (T.null article) && T.head article == ' ' = error $ "Interwiki.convertInterwikiLinksInline: tooltip malformed with excess whitespace? " ++ show x
   | T.head interwiki == '!' = if article/="" && isInflationURL article then error $ "Interwiki.convertInterwikiLinksInline called with accidental inflation-adjustment amount instead? " ++ show x else
         case M.lookup (T.tail interwiki) interwikiMap of
                 Just url  ->
@@ -141,25 +141,25 @@ convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (pasted, article
                                (article == refText || targetURLRaw == inferredURLRaw)
                           Nothing -> False
                       warnings =
-                        [ "Warning (Interwiki.convertInterwikiLinksInline): mismatched parentheses in interwiki article title? " <> tshow x
+                        [ "mismatched parentheses in interwiki article title?"
                         | not (balancedParentheses targetArticle)
                         ] ++ -- (a list of messages)
-                        [ "Warning (Interwiki.convertInterwikiLinksInline): redundant interwiki title duplicates simple link text or pre-redirect inferred target; delete the explicit title? " <> tshow x
+                        [ "redundant interwiki title duplicates simple link text or pre-redirect inferred target; delete the explicit title?"
                         | redundantTitle                        ]
                         -- TODO (2026-05-30): someday, when the entire Gwern.net corpus is clean, we can convert this to a fatal error
-                  in if null warnings then converted else printGreenIO (T.intercalate "\n" warnings) converted
-                Nothing -> error $ "Attempted to use an interwiki link with no defined interwiki: " ++ show x
+                  in foldr (\warning -> traceWarning "convertInterwikiLinksInline" warning [tshow x]) converted warnings
+                Nothing -> error $ "Interwiki.convertInterwikiLinksInline: Attempted to use an interwiki link with no defined interwiki: " ++ show x
   | otherwise = let classes' = nubOrd (wpPopupClasses interwiki ++ classes) in
          if ".wikipedia.org/wiki/" `T.isInfixOf` interwiki || ".wikipedia.org/w/index.php" `T.isInfixOf` interwiki then
            Link (ident, classes', kvs) ref (wpURLRedirectRewrites (canonicalWikipediaURL interwiki), article) -- a pasted URL: into the `!W` spelling
-              else if not (null (invisibleCharacters interwiki)) then error $ "Link error (Interwiki.convertInterwikiLinksInline): invisible characters " ++ show (invisibleCharacters interwiki) ++ " in the URL (a zero-width space, word joiner, soft hyphen… which leaked in from the text?): " ++ show x
+              else if not (null (invisibleCharacters interwiki)) then error $ "Interwiki.convertInterwikiLinksInline: invisible characters " ++ show (invisibleCharacters interwiki) ++ " in the URL (a zero-width space, word joiner, soft hyphen… which leaked in from the text?): " ++ show x
               else Link (ident, classes, kvs) ref (videoFirst (stripTracking (canonicalEscapes interwiki)), article) -- unchanged, but for the spelling of its escapes, any tracking parameters, & the order of a YouTube URL's (so that it matches its GTX key)
   where
     interwiki = deduplicateURL pasted
     interwikiurlRaw, interwikiurl :: T.Text -> T.Text -> T.Text
     -- normalize links; MediaWiki requires first letter to be capitalized, and prefers '_' to ' '/'%20' for whitespace
-    interwikiurlRaw "" _ = error $ "Interwiki.interwikiurlRaw called with an empty URL; original argument to parent function was: " ++ show x
-    interwikiurlRaw _ "" = error $ "Interwiki.interwikiurlRaw called with an empty argument; original argument to parent function was: " ++ show x
+    interwikiurlRaw "" _ = error $ "Interwiki.convertInterwikiLinksInline: interwikiurlRaw called with an empty URL; original argument to parent function was: " ++ show x
+    interwikiurlRaw _ "" = error $ "Interwiki.convertInterwikiLinksInline: interwikiurlRaw called with an empty argument; original argument to parent function was: " ++ show x
     interwikiurlRaw u a = let a' = if ".wikipedia.org/wiki/" `T.isInfixOf` u then T.toUpper (T.take 1 a) `T.append` T.tail a else a
                           in u `T.append` escapeWikiArticleTitle a'
     interwikiurl u a = fixedPoint wpURLRedirectRewrites $ interwikiurlRaw u a
@@ -229,8 +229,8 @@ wpURLRedirectRewrites url =
 interwikiTestSuite :: [(Inline, Inline, Inline)]
 interwikiTestSuite = let redirectsCircular = map fst C.redirectDB `intersectOrd` map snd C.redirectDB
                          redirectsDuplicate = nubOrd (map fst C.redirectDB) /= map fst C.redirectDB
-  in if not (null redirectsCircular) then error ("Interwiki.hs: circular redirects detected: " ++ show redirectsCircular)
-     else if redirectsDuplicate then error "Interwiki.hs: duplicate redirects detected (in either original or destination)"
+  in if not (null redirectsCircular) then error ("Interwiki.interwikiTestSuite: circular redirects detected: " ++ show redirectsCircular)
+     else if redirectsDuplicate then error "Interwiki.interwikiTestSuite: duplicate redirects detected (in either original or destination)"
   else
             map (\(a,b) -> (a, convertInterwikiLinksInline undefined a, b)) (filter (\(link1, link2) -> convertInterwikiLinksInline undefined link1 /= link2) C.testCases)
 

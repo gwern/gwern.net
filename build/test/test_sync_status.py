@@ -21,7 +21,7 @@ def section(start, end):
 
 # Retain the order of the foreground transfers, background wait and status
 # updates. Replace the transfer commands entirely, including the destination.
-UPLOAD = section("    sync_stage upload uploading", '    bold "Expiring')
+UPLOAD = section("    sync_stage upload uploading", '    logInfo "expiring')
 UPLOAD = re.sub(r"(?m)^    REMOTE=.*$", "", UPLOAD)
 UPLOAD = re.sub(r"(?m)^( +sync_logged (?:rsync-)?([\w-]+)) (?:el )?rsync .*?(&?)$",
                 r"\1 fake_transfer \2 \3", UPLOAD)
@@ -29,11 +29,9 @@ assert UPLOAD.count("fake_transfer") == 4 and "REMOTE" not in UPLOAD
 START = section(". ./static/build/sync-status.sh", "DEPENDENCIES=(")
 CHECKS = section("    sync_stage regression_tests", "    sync_stage final_lints")
 FINISH = SOURCE[SOURCE.index("    sync_stage complete"):].split("    echo -n")[0]
-WRAP = re.search(r"^wrap \(\) \{\n.*?^\}", (BUILD / "bash.sh").read_text(), re.M | re.S)[0]
+WRAP = re.search(r"^yellow \(\) \{\n.*?^wrap \(\) \{\n.*?^\}", (BUILD / "bash.sh").read_text(), re.M | re.S)[0]
 PRELUDE = """
 set -e
-bold() { echo "$*"; }
-red() { echo "$*"; }
 everyNDays() { return 1; }
 fake_transfer() { if [[ $FAIL == "$1" ]]; then echo "transfer $1" >&2; return 23; fi; }
 """ + WRAP + "\n" + START
@@ -98,7 +96,7 @@ if [[ $1 == list-bin ]]; then echo "$HOME/${*: -1}"; else mkdir -p "$XDG_CACHE_H
         result = subprocess.run(["bash", "-c", code, "fixture", *flags], cwd=self.wiki,
                                 env=dict(self.env, FAIL=fail), capture_output=True, text=True, timeout=40)
         self.assertEqual(result.returncode, rc, result)
-        self.assertNotIn("cannot", result.stderr)
+        self.assertNotRegex(result.stderr, "cannot (create|update|finalize|save)")
         status = json.loads((self.latest / "status.json").read_text())
         self.assertEqual(status["exit_code"], rc)
         self.assertEqual(status["run"], self.latest.resolve().name)
@@ -106,7 +104,7 @@ if [[ $1 == list-bin ]]; then echo "$HOME/${*: -1}"; else mkdir -p "$XDG_CACHE_H
         self.assertGreaterEqual(status["duration_seconds"], 0)
         self.assertTrue(status["finished_at"])
         self.assertFalse((self.latest / ".status.tmp").exists())
-        self.assertEqual("Sync successful" in result.stdout, status["result"] == "success")
+        self.assertEqual("sync successful" in result.stderr, status["result"] == "success")
         return status
 
     def test_sync_lock_spans_generation_and_upload(self):
@@ -142,7 +140,7 @@ if [[ $1 == list-bin ]]; then echo "$HOME/${*: -1}"; else mkdir -p "$XDG_CACHE_H
             finally:
                 if child.poll() is None:
                     child.kill()
-        status = self.execute(code=guarded('sync_stage complete; echo "Sync successful"'))
+        status = self.execute(code=guarded('sync_stage complete; logInfo "sync successful"'))
         self.assertEqual(status['result'], 'success')
         self.assertFalse(any(f.exists() for f in paths))
 
@@ -192,7 +190,7 @@ if [[ $1 == list-bin ]]; then echo "$HOME/${*: -1}"; else mkdir -p "$XDG_CACHE_H
                 return 23
             fi
         }
-        """ + section('        bold "Updating link bibliographies', '        # we want to generate') + UPLOAD + FINISH
+        """ + section('        logInfo "updating link bibliographies', '        # we want to generate') + UPLOAD + FINISH
         status = self.execute(code=run, fail='render', rc=23)
         self.assertEqual((status['phase'], status['result'], status['deployment']),
                          ('bibliographies', 'failed', 'not_started'))

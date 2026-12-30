@@ -55,9 +55,9 @@ def main():
             capture_output=True, text=True)
         if result.returncode or 'Warning' in result.stdout or 'does not exist' in result.stdout:
             raise SystemExit(result.stdout + result.stderr or 'Thumbnail regression failed')
-        # The scraper logs each requested page through printGreen on stderr.
+        # The scraper logs each requested page on stderr.
         stderr = re.sub(r'\x1b\[[0-9;]*m', '', result.stderr)
-        if stderr != 'thumbnail-regression\n' * 6:
+        if not re.fullmatch(r'(\S+ Log \(Annotation\.Gwernnet\.scrapeWith:\d+\): scraping: "thumbnail-regression"\n){6}', stderr):
             raise SystemExit(result.stderr)
 
 

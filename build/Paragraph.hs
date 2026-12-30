@@ -17,7 +17,7 @@ import LinkMetadataTypes (hasAbstract, visibleAbstract, Metadata, Path)
 import Metadata.Format (cleanAbstractsHTML)
 import Metadata.LinkKey (toKey)
 import Query (extractURLs)
-import Utils (anyInfixT, delete, errorT, isLocal, markdownExtensions, outputText, printGreen, printRed, runShell, runShellEnv, safeHtmlWriterOptions,
+import Utils (anyInfixT, delete, errorT, isLocal, logError, logWarning, markdownExtensions, outputText, runShell, runShellEnv, safeHtmlWriterOptions, showT,
               toMarkdownFromHTML, trim, tshow, tshowPretty, visibleText)
 
 import qualified Config.Misc as CD (cd)
@@ -34,7 +34,7 @@ processParagraphizer md p a = -- the path is necessary to check against the whit
               CD.cd
               (status,_,mb) <- runShell "python3" ["static/build/paragraphizer.py", a'']
               case status of
-                ExitFailure err -> printGreen (T.intercalate " : " [a, a', tshowPretty status, tshowPretty err, tshowPretty mb]) >> printRed "Paragraphizer failed!" >> return a
+                ExitFailure err -> logError "processParagraphizer" "paragraphizer.py failed" [showT a, "exit " <> tshow err, showT (outputText mb)] >> return a
                 _ -> do let a''' = trim $ outputText mb
                         if a''' == "" then return a else
                          do let clean = runPure $ do
@@ -106,4 +106,4 @@ warnParagraphizeGTX :: FilePath -> IO ()
 warnParagraphizeGTX path = do CD.cd
                               gtx <- readGTXFast path
                               let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> hasAbstract abst && not (paragraphized f abst)) gtx
-                              unless (null unparagraphized) $ printGreen $ tshowPretty (map fst unparagraphized)
+                              unless (null unparagraphized) $ logWarning "warnParagraphizeGTX" "annotations which need paragraph breaks" (map (showT . fst) unparagraphized)

@@ -28,7 +28,7 @@ assertCycleLess label xs =
 
 isCycleLess :: (Eq a, Ord a, Show a) => [(a,a)] -> [(a,a)]
 isCycleLess xs = if not (cycleExists xs) then xs else
-  error ("Error: Association list of rewrite-rules has cycles! Errors related to:" ++ show (findCycles xs))
+  error ("Cycle.isCycleLess: Association list of rewrite-rules has cycles! Errors related to:" ++ show (findCycles xs))
 
 -- stronglyConnComp requires one vertex per key. Collect all outgoing
 -- rewrites before building vertices, including duplicate source keys.

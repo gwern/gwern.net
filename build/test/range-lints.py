@@ -55,7 +55,7 @@ def check(root):
     metadata_check = exactly_one(source, r'^\s*(λ\(\)\{[^\n]*\$LEGACY_RANGE_RE[^\n]*metadata/[^\n]*)$')
     html_check = exactly_one(source, r'^\s*(λ\(\)\{[^\n]*\$PAGES_ALL[^\n]*\$LEGACY_RANGE_RE[^\n]*)$')
     ge = exactly_one(helpers, r'^(ge\s+\(\)[^\n]*)$')
-    wrap = exactly_one(helpers, r'^(wrap \(\) \{\n[\s\S]*?^\})$')
+    wrap = exactly_one(helpers, r'^(yellow \(\) \{\n[\s\S]*?^wrap \(\) \{\n[\s\S]*?^\})$')
     positive, negative = fixtures()
     failures = []
     for expected, cases in [(True, positive), (False, negative)]:
@@ -82,7 +82,6 @@ def check(root):
             for name, command, copies in [('metadata', metadata_check, 2), ('html', html_check, 1)]:
                 program = '\n'.join([
                     'set -e', assignment, ge, wrap,
-                    'red () { printf "%s\\n" "$*"; }',
                     'PAGES_ALL=page.html', command, 'wrap λ "legacy range test"'])
                 run = subprocess.run(['bash', '-c', program], cwd=tmp,
                                      text=True, capture_output=True, check=False)
@@ -90,7 +89,7 @@ def check(root):
                 if (run.returncode != 0 or run.stderr or
                         sorted(matched) != sorted(expected * copies) or
                         bool(run.stdout) != warning or
-                        (warning and 'Begin: legacy range test' not in run.stdout)):
+                        (warning and not re.search(r'Begin: \033\[33mWarning \(.*\): legacy range test', run.stdout))):
                     failures.append(f"{name}: warning={warning}, exit={run.returncode}, "
                                     f"missing={sorted(set(expected) - set(matched))!r}, "
                                     f"unexpected={sorted(set(matched) - set(expected))!r}, "

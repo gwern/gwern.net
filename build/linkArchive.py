@@ -71,6 +71,9 @@ import time
 import uuid
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error, log_warning
+
 BUILD = Path(__file__).resolve().parent
 CHECKER = str(BUILD / "linkArchiveCheck.py")
 USER_AGENT = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/124.0"
@@ -269,18 +272,18 @@ def archive(url, stem):
         try:
             return capture(source, stem, patient, url), source
         except Failure as failure:
-            print(f"Unsuccessful: {source} {os.path.basename(stem)}" + (f" ({failure.why})" if failure.why else ""), file=sys.stderr)
+            log_warning(f"attempt failed ({failure.why})" if failure.why else "attempt failed", source, os.path.basename(stem))
             statuses.append(failure.status)
             return None, None
 
     saved, source = attempt(url, False)
     if not saved and statuses[0] in (1, 3, 5, 6, 7):
-        print(f"linkArchive.py: retrying {url} (attempt exited {statuses[0]})", file=sys.stderr)
+        log_warning(f"retrying (attempt exited {statuses[0]})", url)
         time.sleep(20)
         saved, source = attempt(url, True)
     if not saved:
         for copy in run([CHECKER, "--wayback", url], stdout=subprocess.PIPE, text=True)[1].split():
-            print(f"linkArchive.py: trying Internet Archive copy {copy} for {url}", file=sys.stderr)
+            log_warning("trying Internet Archive copy", copy, url)
             time.sleep(15)  # the IA throttles bursts of requests, answering with empty pages
             saved, source = attempt(copy, True)
             if saved:
@@ -310,7 +313,7 @@ def preview(path, anchor, url):
         subprocess.Popen(["x-www-browser", f"./{path}{anchor}", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as error:
-        print(f"linkArchive.py: no preview: {error}", file=sys.stderr)
+        log_warning("no preview", error)
 
 
 def main(argv):
@@ -346,7 +349,7 @@ def main(argv):
             print(found + mark + fragment, end="")
         return 0
     if not os.path.isdir("doc/www"):
-        print("linkArchive.py: no ./doc/www/ here: must be run from the wiki root", file=sys.stderr)
+        log_error("no ./doc/www/ here: must be run from the wiki root")
         return 97
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that a kill also cleans up the scratch & staged files

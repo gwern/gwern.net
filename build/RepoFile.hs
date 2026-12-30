@@ -61,4 +61,4 @@ siteImageFile = repoFile . T.unpack . unEscapeT . siteFileName -- OK: a file nam
 siteFileName :: HasCallStack => T.Text -> T.Text
 siteFileName url = case T.stripPrefix "/" url of
   Just rest | not ("/" `T.isPrefixOf` rest) -> dropSuffix rest
-  _ -> errorT ("RepoFile: not a site path: " <> url)
+  _ -> errorT ("RepoFile.siteFileName: not a site path: " <> url)

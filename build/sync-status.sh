@@ -35,7 +35,7 @@ sync_write_status() (
 sync_stage() {
     SYNC_PHASE=$1
     SYNC_DEPLOYMENT=${2:-$SYNC_DEPLOYMENT}
-    sync_write_status || printf 'Warning: cannot update %s/status.json\n' "$SYNC_DIR" >&2
+    sync_write_status || logWarning "cannot update $SYNC_DIR/status.json"
 }
 
 sync_finish() {
@@ -49,7 +49,7 @@ sync_finish() {
     elif (( rc == 129 || rc == 130 || rc == 143 )); then
         result=interrupted
     fi
-    sync_write_status "$result" "$rc" || printf 'Warning: cannot finalize %s/status.json\n' "$SYNC_DIR" >&2
+    sync_write_status "$result" "$rc" || logWarning "cannot finalize $SYNC_DIR/status.json"
 }
 
 sync_start() {
@@ -75,9 +75,9 @@ sync_start() {
     trap 'exit 130' INT
     trap 'exit 143' TERM
     # Each run always updates its own directory, even if a later sync starts.
-    ln -s -- "${SYNC_DIR##*/}" "$SYNC_DIR/.latest" &&
-        mv -fT -- "$SYNC_DIR/.latest" "$root/latest" ||
-        printf 'Warning: cannot update %s/latest\n' "$root" >&2
+    if ! { ln -s -- "${SYNC_DIR##*/}" "$SYNC_DIR/.latest" && mv -fT -- "$SYNC_DIR/.latest" "$root/latest"; }; then
+        logWarning "cannot update $root/latest"
+    fi
     printf 'Sync record: %s/status.json\n' "$SYNC_DIR" >&2
 }
 
@@ -92,7 +92,7 @@ sync_logged() {
     # Suppress errexit just for this pipeline so we can read both statuses.
     ! "$@" 2>&1 | (umask 077; exec tee --output-error=warn -- "$log")
     codes=("${PIPESTATUS[@]}")
-    if (( codes[1] != 0 )); then printf 'Warning: incomplete log %s\n' "$log" >&2; fi
+    if (( codes[1] != 0 )); then logWarning "incomplete log $log"; fi
     if (( codes[0] == 0 )); then rm -f -- "$log" || true; fi
     return "${codes[0]}"
 }
@@ -108,10 +108,10 @@ sync_test_result() {
     esac
     if (( rc != 0 )); then
         SYNC_FAILURES+=" $name"
-        [[ -n $output ]] || red "$name check exited with status $rc"
+        [[ -n $output ]] || logError "$name check exited with status $rc"
         if [[ -n $SYNC_DIR ]]; then
             (umask 077; printf '%s (exit %s)\n%s\n' "$name" "$rc" "$output" > "$SYNC_DIR/$name.log") ||
-                printf 'Warning: cannot save %s check output\n' "$name" >&2
+                logWarning "cannot save $name check output"
         fi
     fi
     sync_stage "$SYNC_PHASE"

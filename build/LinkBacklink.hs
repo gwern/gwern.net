@@ -88,7 +88,7 @@ readBacklinkRows = do
                  Nothing -> readMaybeT bll :: Maybe [(T.Text,[(T.Text,[T.Text])])] -- not the layout we expected: let `Read` decide
                  parsed  -> parsed
     in case bllM of
-      Nothing   -> error ("Failed to parse backlinks.hs; read string: " ++ show bll)
+      Nothing   -> error ("LinkBacklink.readBacklinkRows: Failed to parse backlinks.hs; read string: " ++ show bll)
       Just bldb -> return $ mergeBacklinkRows bldb
 
 -- | Parse the text of metadata/backlinks.hs: a `show`n `[(String,[(String,[String])])]` (as pretty-printed by `writeBacklinksDB`).
@@ -188,7 +188,7 @@ fragmentFor kind = fst . destinations kind . keyText
 -- Pre-migration writers truncated the whole path, sometimes losing .html.
 -- Keep the alias for reads, ownership checks and retirement.
 destinations :: FragmentKind -> Path -> (Fragment, [Fragment])
-destinations _ "" = error "Empty fragment target"
+destinations _ "" = error "LinkBacklink.destinations: Empty fragment target"
 destinations kind target = (current, [old | kind == Backlink || kind == Similar, old /= current])
   where
     dir = "metadata/annotation/" ++ case kind of

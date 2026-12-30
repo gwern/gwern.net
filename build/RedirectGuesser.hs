@@ -199,7 +199,7 @@ bestChecked (Checked accepted _) = Just $ snd $ minimum
 checkOne :: RedirectIndex -> String -> Checked
 checkOne index err = case checkBatch index [(err,proposals index err)] of
   [(_,result)] -> result
-  _ -> error "checkBatch: expected one result"
+  _ -> error "RedirectGuesser.checkBatch: expected one result"
 
 bestMatch :: RedirectIndex -> String -> Maybe (Int,String,String)
 bestMatch index = bestChecked . checkOne index

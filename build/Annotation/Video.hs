@@ -31,7 +31,7 @@ import Metadata.Date (isDate)
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, filterMeta, trimTitle)
 import RepoFile (existingFile, repoFilePath, sitePathToFile)
 import URLParts (dropSuffix)
-import Utils (anySuffixT, errorT, outputText, printGreen, trim, tshow)
+import Utils (anySuffixT, errorT, logInfo, outputText, showT, trim, tshow)
 
 import qualified Config.FileExtension as FE (mediaExtensions)
 import qualified Config.Misc as C (cd, tomorrowDayStringUnsafe)
@@ -48,10 +48,10 @@ media :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 media md p = asScraper <$> mediaProbe md p
 
 mediaProbe :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
-mediaProbe _ "" = error "Fatal error: `Annotation.Video.media` called on empty string argument; this should never happen."
+mediaProbe _ "" = error "Annotation.Video.mediaProbe: called on empty string argument; this should never happen."
 mediaProbe _ p = do
                C.cd
-               file <- maybe (errorT $ "Media file doesn't exist? Tried to query " <> p) (pure . fileT . repoFilePath) =<< existingFile (sitePathToFile p)
+               file <- maybe (errorT $ "Annotation.Video.mediaProbe: Media file doesn't exist? Tried to query " <> p) (pure . fileT . repoFilePath) =<< existingFile (sitePathToFile p)
                -- `-json` yields `[{"SourceFile": …, "Title": …}]`, simply omitting absent tags. (RIFF/AVI text is UTF-8 as `ffmpeg` writes it, not exiftool's default of Latin-1.)
                -- NOTE: we do *not* ask for `CreateDate`/`ModifyDate`/`DateTimeOriginal`/`creation_time`: those record when the *file* was muxed, not when the work was published.
                exif <- runProbe "exiftool" (["-json", "-quiet", "-charset", "riff=utf8"] ++ map ("-" <>) exiftoolTags ++ ["--", file])
@@ -74,7 +74,7 @@ mediaProbe _ p = do
                -- tag names are case-insensitive (Matroska's are conventionally upper-case, MP4's lower-case); exiftool wins a conflict
                let tags = M.union (fields exifTags) (fields probeTags)
                let (title, author, date) = videoMetadataParse tags
-               printGreen $ "Media: " <> p <> " : " <> tshow (title, author, date)
+               logInfo "mediaProbe" "media metadata" [showT p <> ": " <> tshow (title, author, date)]
                return $ combine [exifTags,probeTags] $
                  if T.null (title <> author <> date) then Nothing else Just (p, (title, author, date, "", [], [], ""))
 

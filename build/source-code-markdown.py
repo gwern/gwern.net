@@ -57,6 +57,9 @@ import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error
+
 LIMIT = 2000
 LIMIT_BYTES = 600_000  # more than any essay; some data files put megabytes on 1 line
 TEMPLATE = Path(__file__).resolve().parents[1] / "template/pandoc/sourcecode.html5"
@@ -236,7 +239,7 @@ def main(arguments) -> int:
         try:
             publish(filename, directory)
         except Failure as failure:
-            print(f"\033[41m{failure}\033[0m", file=sys.stderr)  # `red` in bash.sh
+            log_error('no preview published', failure)
             status = 1
     return status
 

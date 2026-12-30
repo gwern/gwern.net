@@ -30,7 +30,7 @@ class Mp4CheckFaststart(unittest.TestCase):
         self.root = Path(temp.name)
         (self.root / "wiki/static").mkdir(parents=True)
         (self.root / "wiki/static/build").symlink_to(BUILD)
-        self.assertIn("No .mp4 files found", self.check(status=1)[1])
+        self.assertIn("no .mp4 files found", self.check(status=1)[1])
         (self.root / "fast 1.mp4").write_bytes(atoms("ftyp", "moov", "mdat"))
         (self.root / "moov only.MP4").write_bytes(atoms("ftyp", "moov"))
         (self.root / "slow 10.mp4").write_bytes(atoms("ftyp", "free", "mdat", "moov"))
@@ -40,11 +40,11 @@ class Mp4CheckFaststart(unittest.TestCase):
         (self.root / "other.txt").touch()
         stdout, stderr = self.check()
         self.assertEqual(stdout, "./slow 9.mp4\n./slow 10.mp4\n")  # version-sorted
-        self.assertEqual(stderr.count("Warning: Could not determine atom order for: "), 2)
+        self.assertEqual(stderr.count("could not determine atom order:"), 2)
         self.assertTrue(stderr.endswith("---\n6 checked: 2 slow (moov after mdat), 2 already fast\n"), stderr)
         stdout, stderr = self.check("slow 9.mp4", "missing.mp4", "fast 1.mp4")
         self.assertEqual(stdout, "slow 9.mp4\n")
-        self.assertIn("Error: File not found: missing.mp4", stderr)
+        self.assertIn('file not found:\033[0m "missing.mp4"', stderr)
         self.assertTrue(stderr.endswith("---\n3 checked: 1 slow (moov after mdat), 1 already fast\n"), stderr)
 
 

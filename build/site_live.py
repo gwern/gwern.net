@@ -43,6 +43,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error
+
 SITE = 'https://gwern.net'
 HERE = os.path.dirname(os.path.realpath(__file__))
 TABLE = os.path.join(HERE, 'site_live.tsv')
@@ -100,7 +103,7 @@ def table(kind):
                 continue
             fields = line.split('\t')
             if len(fields) != 3 or fields[0] not in ('redirect', 'mime') or not all(fields):
-                print(f'site_live.py: {TABLE}:{number}: expected `redirect|mime<TAB>URL<TAB>VALUE`', file=sys.stderr)
+                log_error('expected `redirect|mime<TAB>URL<TAB>VALUE`', f'{TABLE}:{number}')
                 sys.exit(2)
             if fields[0] == kind:
                 rows.append(fields[1:])

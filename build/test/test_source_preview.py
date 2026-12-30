@@ -19,6 +19,12 @@ import tempfile
 from urllib.parse import unquote, urlsplit
 
 
+def plain(stderr):
+    """Drop the icon & location from the script's error messages, leaving the red failure."""
+    return re.sub(r'^\S+ \033\[41mError \(source-code-markdown\.main:\d+\): no preview published:\033\[0m (.*)$', '\033[41m\\1\033[0m',
+                  stderr, flags=re.MULTILINE)
+
+
 class PreviewHTML(HTMLParser):
     def __init__(self, source):
         super().__init__(convert_charrefs=True)
@@ -218,8 +224,8 @@ def check(root):
                                      'el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --',
                                      'sync', *names], cwd=here, env=base, capture_output=True, text=True, check=False)
             assert result.returncode == 1 and not result.stdout, result  # (parallel: the number of failed runs)
-            assert result.stderr.startswith('\033[41mNon-UTF-8 or unreadable input: _site/doc/missing.py (') and \
-                result.stderr.count('\n') == 1, result
+            assert plain(result.stderr).startswith('\033[41mNon-UTF-8 or unreadable input: _site/doc/missing.py (') and \
+                plain(result.stderr).count('\n') == 1, result
             assert all((here / (name + '.html')).exists() == ('missing' not in name) for name in names)
             checks += 1
 
@@ -289,7 +295,7 @@ def check(root):
         output.chmod(0o600)
         result = run('_site/doc/fence.py', name, '_site/doc/fence.js', env=environment)
         assert result.returncode == 1 and not result.stdout, result
-        assert result.stderr == f'[{name}] deliberate failure\n' + red(f'Source-code preview failed: {name}'), result
+        assert plain(result.stderr) == f'[{name}] deliberate failure\n' + red(f'Source-code preview failed: {name}'), result
         assert output.read_text() == 'previous complete preview' and stat.S_IMODE(output.stat().st_mode) == 0o600
         # (the stand-in printed its arguments: exactly the old pipeline's)
         assert (here / '_site/doc/fence.js.html').read_text().splitlines() == [
@@ -306,7 +312,7 @@ def check(root):
         empty.mkdir()
         result = run(name, env=dict(base, PATH=str(empty)))
         assert result.returncode == 1 and result.stderr.startswith(f'[{name}] ') and \
-            result.stderr.endswith(red(f'Source-code preview failed: {name}')), result
+            plain(result.stderr).endswith(red(f'Source-code preview failed: {name}')), result
         assert output.read_text() == 'previous complete preview' and not leftovers()
         checks += 1
 
@@ -315,7 +321,7 @@ def check(root):
         blocked.write_text('value = 1\n')
         (fixtures / 'blocked.py.html').mkdir()
         result = run('_site/doc/blocked.py')
-        assert result.returncode == 1 and result.stderr.endswith(red('Source-code preview failed: _site/doc/blocked.py'))
+        assert result.returncode == 1 and plain(result.stderr).endswith(red('Source-code preview failed: _site/doc/blocked.py'))
         assert (fixtures / 'blocked.py.html').is_dir() and not leftovers(), result
         if os.geteuid() != 0:
             locked = here / '_site/locked'
@@ -351,8 +357,8 @@ def check(root):
                 (here / name).write_bytes(contents)
             result = run(name)
             assert result.returncode == 1 and not result.stdout, result
-            assert result.stderr.startswith(f'\033[41mNon-UTF-8 or unreadable input: {name} (') and \
-                kind in result.stderr and result.stderr.count('\n') == 1, result
+            assert plain(result.stderr).startswith(f'\033[41mNon-UTF-8 or unreadable input: {name} (') and \
+                kind in plain(result.stderr) and plain(result.stderr).count('\n') == 1, result
             assert output.read_text() == 'previous complete preview'
             assert not leftovers()
             checks += 1

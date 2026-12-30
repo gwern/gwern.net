@@ -415,7 +415,7 @@ testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> wi
         check "legacy alias collision file changed" (actualAlias == aliasSentinel)
       withCollision ps = do
         (_, diagnostics) <- captureStderr $ build " changed" ps
-        check "collisions were not reported" (BSC.pack "Ambiguous similarity files" `BS.isInfixOf` diagnostics)
+        check "collisions were not reported" (BSC.pack "ambiguous similarity files" `BS.isInfixOf` diagnostics)
         forM_ colliders $ \p ->
           check "collision report omitted an owner" (BSC.pack p `BS.isInfixOf` diagnostics)
   check "fixture has canonical collision" (shared == file second)

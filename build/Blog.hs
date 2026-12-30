@@ -45,8 +45,7 @@ import qualified Metadata.Misc as Misc (pairs, Misc)
 import Metadata.YAML (dateScalar, plainAfter, quoted, singleQuoted)
 import Typography (titlecase')
 import Unique (getDuplicates)
-import Utils (balancedHTMLFragment, delete, errorT, escapeBareAmpersands, isHTMLVoidTag, markdownExtensions, printGreen, printRed, toMarkdownFromHTML,
-              truncateString, tshow, visibleText, writeUpdatedFile)
+import Utils (balancedHTMLFragment, delete, errorT, escapeBareAmpersands, isHTMLVoidTag, logError, logInfo, logWarning, markdownExtensions, toMarkdownFromHTML, truncateString, tshow, visibleText, writeUpdatedFile)
 
 import qualified Config.Misc as C (author, authorL, cd, currentYear, currentYearS, lastYearS)
 
@@ -66,27 +65,27 @@ writeOutBlogEntries md =
      when (null writings) $ error "Blog.writeOutBlogEntries: no blog posts found‽"
 
      let writingsTooLong = filter (\(_,(_,_,_,_,_,_,abst)) -> T.compareLength (visibleText abst) (naturalLimit lengthMax) == GT) writings
-     unless (null writingsTooLong) $ do printRed ("Blog.writeOutBlogEntries.writingsTooLong: these " <> tshow (length writingsTooLong) <> " blog posts are getting rather long. Consider turning them into regular top-level pages?")
-                                        print $ map (\(path,(title,_,_,_,_,_,abst)) -> (path, title, T.length (visibleText abst))) writingsTooLong
+     unless (null writingsTooLong) $ logWarning "writeOutBlogEntries" (tshow (length writingsTooLong) <> " blog posts are getting rather long; turn them into regular top-level pages?")
+                                        [ tshow (path, title, T.length (visibleText abst)) | (path,(title,_,_,_,_,_,abst)) <- writingsTooLong ]
 
      let dates = map (\(_,(_,_,dc,_,_,_,_)) -> dc) writings
      let badDates = filter (\x -> T.length x /= 10) dates
      let badEntries = filter (\(_,(_,_,dc,_,_,_,_)) -> dc `elem` badDates) writings -- O(n) OK: malformed dates only; normally empty
      unless (null badDates) $ error $ "Blog.writeOutBlogEntries: invalid dates of blog posts detected; bad dates were: " ++ show badDates ++ "; entries: " ++ show badEntries
      let badTitles =  filter (\(_,(t,_,_,_,_,_,_)) -> fromIntegral (T.length t) > titleMax ) writings
-     unless (null badTitles) $ printRed $ "Blog.writeOutBlogEntries: warning, entry title awkwardly long, please prune down: " <> tshow badTitles
+     unless (null badTitles) $ logWarning "writeOutBlogEntries" "entry title awkwardly long, please prune down" (map tshow badTitles)
 
      paths <- either errorT pure (blogPostPaths (map (uncurry (metadataItem2ID md)) writings))
      let targets = zipWith (\a (b,c) -> (a, b, c)) paths writings :: [(T.Text, Path, MetadataItem)]
      C.cd
      mapM_ writeOutBlogEntry targets
-     printGreen "Wrote out individual /blog/YYYY/slug.md entries."
+     logInfo "writeOutBlogEntries" "wrote out individual /blog/YYYY/slug.md entries" []
 
      generateDirectoryBlog targets
-     printGreen "Wrote /blog/index.md."
+     logInfo "writeOutBlogEntries" "wrote /blog/index.md" []
 
      generateDirectoryBlogSimplified targets
-     printGreen "Wrote /blog/newest.md."
+     logInfo "writeOutBlogEntries" "wrote /blog/newest.md" []
 
 -- Accept both historic separators after the year. They name the same page.
 data BlogPostID = BlogPostID T.Text T.Text deriving (Eq, Ord)
@@ -173,9 +172,9 @@ annotation2Markdown url item =
 
 generateDirectoryBlog :: [(T.Text, Path, MetadataItem)] -> IO ()
 generateDirectoryBlog targets = do
-  when (null targets) $ error "generateDirectory.generateDirectoryBlog: no blog entries found! This should be impossible."
+  when (null targets) $ error "Blog.generateDirectoryBlog: no blog entries found! This should be impossible."
   let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> ("/" <> delete ".md" fp, mi, origPath)) targets
-  when (null sortedPosts) $ error "generateDirectory.generateDirectoryBlog: sortedPosts is empty, processing failed."
+  when (null sortedPosts) $ error "Blog.generateDirectoryBlog: sortedPosts is empty, processing failed."
 
   let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head sortedPosts
   let sectionLinksByYear = generateBlogLinksByYears sortedPosts
@@ -200,7 +199,7 @@ generateDirectoryBlog targets = do
   let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} document
 
   case p of
-    Left e   -> printRed (tshow e)
+    Left e   -> logError "generateDirectoryBlog" "could not render the blog index as Markdown" [tshow e]
     Right p' -> do let contentsNew = header `T.append` p'
                    writeUpdatedFile "directory" "blog/index.md" contentsNew
 
@@ -251,7 +250,7 @@ truncateBlogTitle title
     ambiguousName (TagOpen name _) = T.any (== ':') name
     ambiguousName _ = False
     visible = innerText $ flattenTree original
-    titleLimit = fromMaybe (error "Blog title limit must be positive") (mkCount 70)
+    titleLimit = fromMaybe (error "Blog.truncateBlogTitle: Blog title limit must be positive") (mkCount 70)
     fits text = T.compareLength text (queryLimit titleLimit) /= GT
     visibleShort = fits visible
     shortened = truncateString titleLimit visible
@@ -321,7 +320,7 @@ generateDirectoryBlogSimplified items =
      let document = Pandoc nullMeta [body]
      let p = runPure $ writeMarkdown def{writerExtensions = markdownExtensions} document
      case p of
-       Left e   -> printRed (tshow e)
+       Left e   -> logError "generateDirectoryBlogSimplified" "could not render the newest-posts page as Markdown" [tshow e]
        Right p' -> do let contentsNew = header `T.append` p'
                       writeUpdatedFile "directory" "blog/newest.md" contentsNew
 

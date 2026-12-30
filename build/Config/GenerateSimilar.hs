@@ -15,7 +15,7 @@ maxEmbedAtOnce = budget 500
  where
   budget n
     | n >= 0 && n <= toInteger (maxBound :: Int) = fromInteger n
-    | otherwise = error $ "maxEmbedAtOnce must be a nonnegative Int, got " ++ show n
+    | otherwise = error $ "Config.GenerateSimilar.maxEmbedAtOnce: maxEmbedAtOnce must be a nonnegative Int, got " ++ show n
 
 -- Minimum displayable suggestions and raw neighbor capacity, respectively.
 -- A minimum above the capacity would retire every published fragment.
