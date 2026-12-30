@@ -1636,7 +1636,9 @@ Transclude = {
 
     transcludeAnnotationsByDefault: true,
 
-    defaultLoadViewportMargin: "110%",
+    //  Automatic annual bump of 5% (2026: 110%, 2027: 115%...), as devices &
+    //  networks get faster, to reduce how often readers see unloaded transcludes.
+    defaultLoadViewportMargin: `${110 + (5 * Math.max(0, (new Date()).getFullYear() - 2026))}%`,
 
     /******************************/
     /*  Detection of include-links.
