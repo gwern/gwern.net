@@ -29,6 +29,17 @@ import WikipediaURL (canonicalWikipediaURL, escapeWikiArticleTitle)
 
 import qualified Config.Interwiki as C (quoteOverrides, redirectDB, testCases)
 
+-- Fixing links to nonexistent articles, in batches:
+--
+-- 1. Find them: `redirect-checker.py` lists every Wikipedia link whose article does not exist (`--wikipedia`, run by every full sync).
+-- 2. If the link itself is wrong, fix it. A possessive or quoted name in a pasted URL ('/wiki/Ryu_Murakami's') should be `!W`, which strips them.
+-- 3. Otherwise, add 'Title<TAB>Target#Section' to `Config/Interwiki.tsv`, preferring the most specific section which discusses the topic; if
+--    Wikipedia has nothing suitable, the target can be any URL. That fixes our links immediately, whatever Wikipedia does.
+-- 4. If other people would plausibly look up that title too, add the redirect to Wikipedia as well. `wikipedia_redirects.py --open` checks each
+--    proposed redirect (title still unused; target & section exist) & opens its edit page in Firefox, prefilled with the redirect & its category
+--    templates. An LLM can do everything up to there; a human reviews & saves each tab. Do not save a redirect which it warns is 'not mentioned
+--    in the target' unless the reader would still understand why they were sent there: editors delete those.
+
 -- if there is an English WP article, is it a disambiguation page? (we generally want to avoid linking to those)
 -- use curl to call the WP API and (to avoid complicated JSON processing overhead) simply look for the fixed string '"type":"disambiguation"', and return Just True/False.
 -- While if there is apparently no article at all, return `Nothing` (as callers may need to treat non-existent WP articles differently from disambig WP articles).
@@ -53,7 +64,9 @@ isWPDisambig articleName = do
            else Just ("\"type\":\"disambiguation\"" `isInfixOf` responseBody)
 
 -- verify that a WP article exists at the argument URL (not name/title), by checking for a 404 error.
--- This print outs a warning message about bad WP articles and the response code.
+-- If the first argument is `True`, a missing article (404) prints a warning: for links, which ought to exist. Use `False` when merely
+-- guessing at an article (eg. from an author's name), where a 404 is the usual answer & not an error.
+-- Any other failure (network error, rate-limiting) is always printed, as it does not mean that there is no article.
 -- (To convert a string to a Wikipedia URL, use `toWikipediaEnURL`.)
 --
 -- WP uses standard 404 errors:
@@ -73,11 +86,11 @@ isWPArticle verbosep url = do
     let request = addRequestHeader hUserAgent "gwern.net interwiki checker (+https://gwern.net/; mailto:gwern@gwern.net)" request0
     result  <- catch (Right <$> httpLBS request) handleExceptionIO :: IO (Either String (Response U.ByteString))
     case result of
-        Left err       -> when verbosep (putStrLn ("Warning (Interwiki.isWPArticle): HTTP error when checking Wikipedia article URL: " ++ err)) >> return False
+        Left err       -> putStrLn ("Warning (Interwiki.isWPArticle): HTTP error when checking Wikipedia article URL: " ++ err) >> return False
         Right response -> case getResponseStatusCode response of
               code | code >= 200 && code < 300 -> return True
               404 -> when verbosep (TIO.putStrLn ("Warning (Interwiki.isWPArticle): Wikipedia article does not exist (404 error): " <> url)) >> return False
-              code -> when verbosep (TIO.putStrLn ("Warning (Interwiki.isWPArticle): unexpected HTTP status " <> tshow code <> " for " <> url)) >> return False
+              code -> TIO.putStrLn ("Warning (Interwiki.isWPArticle): unexpected HTTP status " <> tshow code <> " for " <> url) >> return False
   where
     handleExceptionIO :: SomeException -> IO (Either String a)
     handleExceptionIO e = return $ Left $ show e

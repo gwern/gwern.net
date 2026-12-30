@@ -61,6 +61,16 @@ class RedirectCheckerTest(unittest.TestCase):
         for host in ('en.wikipedia.org', 'x.com', 'web.archive.org', 'localhost', '127.0.0.1', '192.168.1.2'): self.assertTrue(checker.SKIP.search(host), host)
         for host in ('netflix.com', 'a.com', '194.81.189.19'): self.assertFalse(checker.SKIP.search(host), host)
 
+    def test_wikipedia(self):
+        urls, asked = ['https://en.wikipedia.org/wiki/Gone#x', 'https://en.wikipedia.org/wiki/Here', 'https://de.wikipedia.org/wiki/Gone', 'https://en.wikipedia.org/w/index.php?title=Gone', 'https://a.com/wiki/Gone'], []
+        def missing(titles, host): asked.extend(titles); return {'Gone'} & set(titles) if host.startswith('en') else set()
+        with mock.patch.object(checker.wikipedia_redirects, 'missing', missing):
+            dead, known = checker.check_wikipedia(urls)
+            self.assertEqual((dead, known), (urls[:1], {'en.wikipedia.org\tHere', 'de.wikipedia.org\tGone'}))
+            asked.clear(); days = [checker.check_wikipedia(urls[:2], known, day) for day in range(90)]
+            self.assertTrue(all(d == urls[:1] for d, _ in days)) # still reported
+            self.assertEqual(asked.count('Here'), 1) # a known title is checked again once in 90 days
+
     def test_findings_are_printed_once(self):
         def run(*args):
             with contextlib.redirect_stdout(io.StringIO()) as out: checker.main(list(args))

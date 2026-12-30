@@ -2078,6 +2078,8 @@ cleanClasses () {
     λ() { everyNDays 30 && python3 ./static/build/crossref-checker.py published; }
     wrap λ "Preprints which have since been published (or whose paywalled version is now free)? Upgrade the link." &
     # Each run checks 1/12th of the external links, slowly (≤1 request a second per site), so it can take several minutes:
+    λ() { python3 ./static/build/redirect-checker.py --wikipedia; }
+    wrap λ "Links to nonexistent Wikipedia articles (fix the link, or add a redirect to 'Config/Interwiki.tsv'; see 'Interwiki.hs')" &
     λ() { everyNDays 30 && python3 ./static/build/redirect-checker.py; }
     wrap λ "Dead links hidden by a redirect to a homepage or other generic page (find the page's new address, or an archived copy; do not just use the destination)" &
 

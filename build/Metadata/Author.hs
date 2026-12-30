@@ -224,7 +224,7 @@ authorsUnknownPrint url auts = do
                               let missing = authorsUnknown url $ T.splitOn ", " auts
                               -- skip single-word names: they are mostly bare surnames from citation tooltips ('Foo et al 2020' → "Foo") or Twitter handles, whose WP article is a disambiguation page or a namesake.
                               let candidates = [a | a <- missing, length (T.words a) > 1, a `notElem` CL.authorWpMismatches]
-                              missingInWikipedia <- filterM (isWPArticle True . toWikipediaEnURL) candidates
+                              missingInWikipedia <- filterM (isWPArticle False . toWikipediaEnURL) candidates -- `False`: most authors have no article, so do not warn about each 404
                               unless (null missing) $ do printRed (if length missing == 1 then "Author unknown: " else "Authors unknown: ")
                                                          printGreen (T.intercalate ", " missing)
                               unless (null missingInWikipedia) $ do printGreen "Unknown authors possibly in Wikipedia:"

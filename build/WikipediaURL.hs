@@ -12,8 +12,8 @@ Kept free of the other site modules (but `Boundary`, which imports only librarie
 can use it. -}
 module WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases, escapeWikiArticleTitle) where
 
-import Data.Char (isSpace)
-import qualified Data.Text as T (any, breakOn, drop, elem, filter, isInfixOf, isSuffixOf, length, map, null, replace, stripPrefix, take, takeWhile, toUpper,
+import Data.Char (isAsciiLower, isAsciiUpper, isDigit, isSpace)
+import qualified Data.Text as T (any, breakOn, drop, elem, filter, isInfixOf, isPrefixOf, isSuffixOf, length, map, null, replace, span, stripPrefix, take, takeWhile, toUpper,
                                  Text)
 
 import Data.Text.Normalize (normalize, NormalizationMode(NFC))
@@ -43,19 +43,34 @@ escapeWikiArticleTitle title = E.encodeTextWith (\c -> E.isAllowed c || c `T.ele
 -- English Wikipedia, capitalized, as MediaWiki does). The '#fragment', any other URL on a Wikipedia host ('/w/index.php?title=…')
 -- & a title which would not survive the round-trip (an escaped '#', or bytes which are not UTF-8) get only the general
 -- spelling of their escapes (`canonicalEscapes`). Anything else is returned unchanged.
+-- A '?' in an article URL is part of the title ("Where's_Wally?") unless a parameter follows it ('?oldid=1'): then it starts a
+-- query, which is not part of the title & must not be escaped into it (that names a nonexistent article). A script under
+-- '/wiki/' ('/wiki/index.php?title=…', which MediaWiki treats as an article name) gets its real path, '/w/index.php'.
 -- Idempotent: `canonicalWikipediaURL . canonicalWikipediaURL == canonicalWikipediaURL`.
 canonicalWikipediaURL :: T.Text -> T.Text
 canonicalWikipediaURL url
   | not (".wikipedia.org/" `T.isInfixOf` url) = url
   | not (".wikipedia.org/wiki/" `T.isInfixOf` url) = if onWikipedia then canonicalEscapes url else url
+  | "index.php?" `T.isPrefixOf` pageAndQuery && not (T.null query) = canonicalEscapes (host <> "/w/" <> pageAndQuery <> fragment)
   | T.null title || T.any (`T.elem` "#\xFFFD") decoded || T.null decoded = canonicalEscapes url
-  | otherwise = prefix <> escapeWikiArticleTitle capitalized <> canonicalEscapes fragment
+  | otherwise = prefix <> escapeWikiArticleTitle capitalized <> canonicalEscapes (query <> fragment)
   where onWikipedia       = any (\scheme -> maybe False ((".wikipedia.org" `T.isSuffixOf`) . T.takeWhile (/= '/')) (T.stripPrefix scheme url)) ["https://", "http://"]
         (host, rest)      = T.breakOn "/wiki/" url
         prefix            = host <> "/wiki/"
-        (title, fragment) = splitFragment (T.drop (T.length ("/wiki/" :: T.Text)) rest)
+        (pageAndQuery, fragment) = splitFragment (T.drop (T.length ("/wiki/" :: T.Text)) rest)
+        (title, query)    = splitQuery pageAndQuery
         decoded           = unEscapeT title
         capitalized       = if "//en.wikipedia.org" `T.isInfixOf` host then T.toUpper (T.take 1 decoded) <> T.drop 1 decoded else decoded
+
+-- | Split 'Title?key=value' before the first '?' which a parameter follows; the query is empty if there is none.
+splitQuery :: T.Text -> (T.Text, T.Text)
+splitQuery page = case T.breakOn "?" page of
+  (_, "")       -> (page, "")
+  (before, rest)
+    | isParameter (T.drop 1 rest) -> (before, rest)
+    | otherwise                   -> let (title, query) = splitQuery (T.drop 1 rest) in (before <> "?" <> title, query)
+  where isParameter t = let (key, value) = T.span (\c -> isAsciiLower c || isAsciiUpper c || isDigit c || c == '_' || c == '-') t
+                        in not (T.null key) && "=" `T.isPrefixOf` value
 
 -- | `(input, expected)`: run by `Test.testAll`.
 canonicalWikipediaURLTestCases :: [(T.Text, T.Text)]
@@ -87,6 +102,11 @@ canonicalWikipediaURLTestCases =
   , ("https://en.wikipedia.org/w/index.php?title=H%C4%81fu&oldid=689268209#List_of_notable_h%C4%81fus", "https://en.wikipedia.org/w/index.php?title=Hāfu&oldid=689268209#List_of_notable_hāfus")
   , ("https://web.archive.org/web/2020/https://en.wikipedia.org/w/index.php?title=H%C4%81fu", "https://web.archive.org/web/2020/https://en.wikipedia.org/w/index.php?title=H%C4%81fu")
   , ("https://web.archive.org/web/2020/https://en.wikipedia.org/wiki/J%C3%BCrgen_%28x%29", "https://web.archive.org/web/2020/https://en.wikipedia.org/wiki/Jürgen_(x)") -- an article URL nested in an archive URL is respelled too, as it always was
+  , ("https://en.wikipedia.org/wiki/Where's_Wally?",                           "https://en.wikipedia.org/wiki/Where%27s_Wally%3F") -- a '?' in a title
+  , ("https://en.wikipedia.org/wiki/Where%27s_Wally%3F?oldid=1#Books",         "https://en.wikipedia.org/wiki/Where%27s_Wally%3F?oldid=1#Books") -- a query
+  , ("https://en.wikipedia.org/wiki/Who?_What?action=history",                 "https://en.wikipedia.org/wiki/Who%3F_What?action=history")
+  , ("https://en.wikipedia.org/wiki/Special:RecentChanges?hidebots=1&limit=70", "https://en.wikipedia.org/wiki/Special:RecentChanges?hidebots=1&limit=70")
+  , ("https://en.wikipedia.org/wiki/index.php?title=Lightsaber_combat&oldid=220748376#Choreography", "https://en.wikipedia.org/w/index.php?title=Lightsaber_combat&oldid=220748376#Choreography")
   , ("https://en.wikipedia.org/wiki/",                                         "https://en.wikipedia.org/wiki/")
   , ("https://en.wikipedia.org/w/index.php?title=Foo_%28bar%29&oldid=1",       "https://en.wikipedia.org/w/index.php?title=Foo_%28bar%29&oldid=1")
   , ("https://example.com/Foo_%28bar%29",                                      "https://example.com/Foo_%28bar%29")

@@ -3,7 +3,7 @@
 # Author: Claude
 # License: CC-0
 #
-# Usage: redirect-checker.py [--all] [--quiet] [URL…]   (default: reads `~/wiki/metadata/backlinks.hs`, which also says where each link is used)
+# Usage: redirect-checker.py [--all] [--quiet] [URL…] | --wikipedia   (default: reads `~/wiki/metadata/backlinks.hs`, which also says where each link is used)
 #
 # A dead page often does not return a 404: the site redirects it to its homepage, a section index, or a parking page, with a
 # status of 200 (eg. <https://press.asimov.com/resources/tinker> → <https://press.asimov.com/articles>). So follow each redirect, & report a link if:
@@ -12,18 +12,27 @@
 # - `catch-all`: a nonsense URL beside it (`…/resources/x7f3q9zkw`) ends at the same page as it does
 #
 # Redirects which keep the slug or ID of the page (HTTPS, 'www', renamed directories) are fine. Only redirects are examined: 404s,
-# sites which block bots, JavaScript redirects, & squatters who reply at the original URL are not reported.
+# (except on Wikipedia, below), sites which block bots, JavaScript redirects, & squatters who reply at the original URL are not reported.
 #
 # `sync.sh` runs this every 30 days on 1/12th of the links, so each is checked once a year; `--all` checks every one. A finding is printed
 # once: it is then recorded in `metadata/redirects-checked.txt` ("URL<TAB>DESTINATION"), as some are harmless; delete a line to see it again.
 # A link with a local snapshot in `/doc/www/` still works for readers, so it needs no repair unless the snapshot is itself of the wrong page.
+# Wikipedia links are different: a wrong title looks plausible & is easily added, as annotations are full of guessed titles. So
+# `--wikipedia` (every full sync) reports each link to an article which does not exist (`missing`), every time until it is fixed: correct
+# the link, or add the title to `Config/Interwiki.tsv` (& perhaps to Wikipedia itself: `wikipedia_redirects.py`). As the API allows only
+# ~10 requests a minute, titles which do exist are remembered in `KNOWN`: a run asks only about new ones, & 1/90th of the rest (by day).
+#
 # Findings must be reviewed by hand, & repaired as described in the Manual of Style, not just updated to the destination.
 import collections, concurrent.futures, datetime, difflib, hashlib, os, re, ssl, sys, time, urllib.parse
 from pathlib import Path
 import requests, urllib3
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wikipedia_redirects
+
 WIKI = os.path.expanduser('~/wiki/')
 CHECKED = WIKI + 'metadata/redirects-checked.txt'
+KNOWN = os.path.expanduser('~/.cache/gwern.net/wikipedia-titles.txt') # only a cache: safe to delete, but the next `--wikipedia` run then takes an hour
 SLICES, WORKERS, DELAY, TIMEOUT = 12, 40, 1, 25
 NONSENSE = 'x7f3q9zkw'
 USER_AGENT = 'Mozilla/5.0 (compatible; link-checker/1.0)'
@@ -119,16 +128,37 @@ def check_host(urls):
         try: yield url, check(url)
         except Exception as e: print(f'redirect-checker.py: {url}: {e!r}', file=sys.stderr) # 1 strange URL must not lose the rest
 
+def check_wikipedia(urls, known=frozenset(), today=0):
+    """(links to Wikipedia articles, in any language, which do not exist; the 'HOST<TAB>TITLE's which do)."""
+    hosts, dead = collections.defaultdict(lambda: collections.defaultdict(list)), []
+    for url in urls:
+        if m := re.match(r'https?://([a-z-]+\.wikipedia\.org)/wiki/.', url): hosts[m[1]][wikipedia_redirects.title(url)].append(url)
+    exist = {f'{host}\t{t}' for host, titles in hosts.items() for t in titles} & set(known)
+    for host, titles in sorted(hosts.items()):
+        ask = [t for t in titles if (key := f'{host}\t{t}') not in exist or int(hashlib.sha1(key.encode()).hexdigest(), 16) % 90 == today % 90]
+        try: gone = wikipedia_redirects.missing(ask, host)
+        except OSError as e: print(f'redirect-checker.py: {e}', file=sys.stderr); continue
+        exist = (exist | {f'{host}\t{t}' for t in ask}) - {f'{host}\t{t}' for t in gone}
+        dead += [url for t in sorted(gone) for url in titles[t]]
+    return dead, exist
+
 
 def main(args):
     urls = [a for a in args if not a.startswith('--')]
-    if set(args) - set(urls) - {'--all', '--quiet'}: sys.exit('usage: redirect-checker.py [--all] [--quiet] [URL…]')
+    if set(args) - set(urls) - {'--all', '--quiet', '--wikipedia'}: sys.exit('usage: redirect-checker.py [--all] [--quiet] [URL…] | --wikipedia')
     urllib3.disable_warnings()
     local = snapshots(f.read_text(encoding='utf-8')) if (f := Path(WIKI, 'metadata/archive.hs')).exists() else {}
     if urls: callers = {u: set() for u in urls}
     else:
         callers = links(Path(WIKI, 'metadata/backlinks.hs').read_text(encoding='utf-8'))
         if not callers: sys.exit('redirect-checker.py: no links in backlinks.hs: has its format changed?')
+        if '--wikipedia' in args:
+            known = set(Path(KNOWN).read_text(encoding='utf-8').splitlines()) if Path(KNOWN).exists() else set()
+            dead, exist = check_wikipedia(callers, known, datetime.date.today().toordinal())
+            for url in dead: print(f'{url} (missing): used in {", ".join(sorted(callers[url])[:5])}')
+            Path(KNOWN).parent.mkdir(parents=True, exist_ok=True)
+            Path(KNOWN).write_text(''.join(f'{k}\n' for k in sorted(exist)), encoding='utf-8')
+            return
         now = datetime.date.today().timetuple().tm_yday // 30 % SLICES # `everyNDays 30` is true on days 30, 60…360 of the year
         callers = {u: c for u, c in callers.items() if '--all' in args or int(hashlib.sha1(u.encode()).hexdigest(), 16) % SLICES == now}
     seen = set(Path(CHECKED).read_text(encoding='utf-8').splitlines()) if Path(CHECKED).exists() and not urls else set()

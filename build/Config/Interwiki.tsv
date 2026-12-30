@@ -4551,7 +4551,7 @@ Light_microscopy	Microscopy#Optical_microscopy
 Lighthill_Report	Lighthill_report
 Lighthouses	Lighthouse
 Lightning_strikes	Lightning_strike
-Lightsaber_combat	index.php?title=Lightsaber_combat&oldid=220748376
+Lightsaber_combat	https://en.wikipedia.org/w/index.php?title=Lightsaber_combat&oldid=220748376
 Likelihood	Likelihood_function
 Likelihood_functions	Likelihood_function
 Likelihood_ratio	Likelihood_function#Likelihood_ratio
@@ -9425,6 +9425,7 @@ Supernovae	Supernova
 Sympatric	Sympatry
 Teika	Fujiwara_no_Teika
 Values_Scale	Values_scale
+Variational_preferences	https://www.carloalberto.org/wp-content/uploads/2018/11/no.12.pdf
 Visual_illusion	Optical_illusion
 Working_papers	Working_paper
 Adobe_Stock	Adobe_Creative_Cloud#Desktop,_mobile,_and_web_services
@@ -9532,8 +9533,10 @@ Human_cognition	Cognition
 KNN	k-nearest_neighbors_algorithm
 kNN	k-nearest_neighbors_algorithm
 Bagging	Bootstrap_aggregating
+Bayesian_cognition	Bayesian_cognitive_science
 Purina	Nestl%C3%A9_Purina_PetCare
 UCT	Monte_Carlo_tree_search
+Urban_land_use	Urban_economics#Land_use
 DOI	Digital_object_identifier
 Pattern_separation	Place_cell#Pattern_separation
 Stockfish	Stockfish_(chess)
@@ -9607,6 +9610,7 @@ Diffs	diff
 DRY	Don%27t_repeat_yourself
 ABC	Approximate_Bayesian_computation
 R	R_(programming_language)
+Rao%E2%80%93Kupper_model	https://doi.org/10.1080/01621459.1967.10482901
 tar	tar (computing)
 tarball	tar (computing)
 tarballs	tar (computing)
@@ -9628,6 +9632,7 @@ AGPL	GNU_Affero_General_Public_License
 AIME	American_Invitational_Mathematics_Examination
 AVC	Advanced_Video_Coding
 Abbott	Abbott_Laboratories
+ACT_10	2011_Wisconsin_Act_10
 Ainu	Ainu_people
 Alamanda	Allamanda
 Alarm_signal	Alarm_signal_(animal_communication)
@@ -9638,6 +9643,7 @@ Amazon	Amazon_(company)
 Andy_Clark	Andy_Clark_(philosopher)
 Anglo-Norman	Anglo-Norman_language
 Arthur_Anderson	Arthur_Andersen
+Atlantic_gray_whales	Gray_whale#North_Atlantic
 Axiomatic_(book)	Axiomatic_(short_story_collection)
 BCI	Brain%E2%80%93computer_interface
 BMI	Body_mass_index
@@ -9654,6 +9660,8 @@ CR1	Complement_receptor_1
 CTSS	Compatible_Time-Sharing_System
 Chaos	Chaos_theory
 Charles_Platt	Charles_Platt_(author)
+Cherokee_Land_Lottery	1832_Land_Lottery
+Children_of_the_Twins_Early_Development_Study	Twins_Early_Development_Study
 Christopher_Wray	Christopher_A._Wray
 Clean_Air_Act	Clean_Air_Act_(United_States)
 Clone	Cloning
@@ -9672,6 +9680,7 @@ Daniel_Gross	Daniel_Gross_(businessman)
 Darwin	Charles_Darwin
 Deduplication	Data_deduplication
 Derivatives	Derivative
+Design-based_inference	Survey_sampling#Probability_sampling
 Dice_Man	The_Dice_Man
 Dingbats	Dingbat
 Dixie_cups	Paper_cup#Dixie_cups
@@ -9680,12 +9689,14 @@ ELBO	Evidence_lower_bound
 Edge_Foundation,_Inc.	Edge.org
 Engrams	Engram_(neuropsychology)
 Ensemble	Ensemble_learning
+Ensemble_Learning	Ensemble_learning
 Entangled	Quantum_entanglement
 Eromanga	Erromango
 Escher	M._C._Escher
 Evil_Angel	Evil_Angel_(studio)
 Exceptions	Exception_handling
 Exosomal	Exosome_(vesicle)
+Extreme_DNA_survival	Ancient_DNA#Degradation_processes
 Facial_recognition	Facial_recognition_system
 Figure-ground	Figure%E2%80%93ground_(perception)
 Flip-flop	Flip-flop_(electronics)
@@ -9696,15 +9707,19 @@ Free_association	Free_association_(psychology)
 Fritz_the_Cat	Fritz_the_Cat_(comics)
 GIP	Gastric_inhibitory_polypeptide
 Gadsby	Gadsby_(novel)
+Game_of_curling	Curling
+GANs	Generative_adversarial_network
 Gareth_Edwards	Gareth_Edwards_(filmmaker)
 Ghibli	Studio_Ghibli
 Gran_Turismo	Gran_Turismo_(series)
 HDR	High_dynamic_range
 Harry_Harrison	Harry_Harrison_(writer)
+Harry_Potter_and_the_Deathly_Hallows%E2%80%94Part_2	Harry_Potter_and_the_Deathly_Hallows_%E2%80%93_Part_2
 Harvey_Friedman	Harvey_Friedman_(mathematician)
 Her_(film)	Her_(2013_film)
 Her_(movie)	Her_(2013_film)
 Hessian	Hessian_matrix
+How_Children_Learn_the_Meanings_of_Words	Paul_Bloom_(psychologist)#Books
 Hume	David_Hume
 Hyperion_(novel)	Hyperion_(Simmons_novel)
 Hyperparameter	Hyperparameter_(machine_learning)
@@ -9730,7 +9745,10 @@ Kwoma	Kwoma_people
 Linkage	Genetic_linkage
 Little_House_on_the_Prairie_(TV_series)	Little_House_on_the_Prairie_(1974_TV_series)
 Locke	John_Locke
+Long-acting_injectable_antipsychotic	Injection_(medicine)#Long-acting
+Long_peace	Long_Peace
 MAE	Mean_absolute_error
+Mantel%E2%80%93Haenszel_statistic	Cochran%E2%80%93Mantel%E2%80%93Haenszel_statistics
 MLP	Multilayer_perceptron
 MLPs	Multilayer_perceptron
 MPFC	Prefrontal_cortex#Subdivisions
@@ -9739,6 +9757,7 @@ Marginal_Revolution	Tyler_Cowen#Marginal_Revolution
 Mary_McCarthy_(author)	Mary_McCarthy_(American_writer)
 Matrix	Matrix_(mathematics)
 Matt_Levine	Matt_Levine_(columnist)
+Maxmin_expected_utility	Ambiguity_aversion#Maxmin_expected_utility
 Messenger_(software)	Facebook_Messenger
 Miasmas	Miasma_theory
 Michael_Bishop	Michael_Bishop_(author)
@@ -9749,6 +9768,9 @@ Moments	Moment_(mathematics)
 Moneyball	Moneyball:_The_Art_of_Winning_an_Unfair_Game
 Mountain_View	Mountain_View,_California
 Mr_Natural	Mr._Natural_(character)
+Multi-group_analysis	Measurement_invariance
+Multiverse_(statistics)	Multiverse_analysis
+Mx_software	OpenMx
 NUMA	Non-uniform_memory_access
 National_Defense_University	National_Defense_University_(United_States)
 Nearest_neighbors	Nearest_neighbor_search
@@ -9757,7 +9779,9 @@ Nonabelian	Non-abelian_group
 OCR	Optical_character_recognition
 Object-oriented	Object-oriented_programming
 Online_learning	Online_machine_learning
+Open-ended_evolution	Artificial_life#Philosophy
 Orley_Farm	Orley_Farm_(novel)
+Ortega_Hypothesis	Ortega_hypothesis
 Overwatch_(video_game)	Overwatch_(2016_video_game)
 PACER	Public_Access_to_Court_Electronic_Records
 PACs	Political_action_committee
@@ -9777,6 +9801,7 @@ Photo_editing	Image_editing
 Piet_Hein	Piet_Hein_(scientist)
 Pink_Panthers	Pink_Panthers_(organized_crime_group)
 Piotr_Wozniak	Piotr_Wo%C5%BAniak_(researcher)
+Political_engagement	Civic_engagement
 Poop	Feces
 Prospect_Park	Prospect_Park_(Brooklyn)
 Provo	Provo,_Utah
@@ -9800,6 +9825,8 @@ Saint_Francis	Francis_of_Assisi
 San_Jose	San_Jose,_California
 Satoru_Noda	Satoru_Noda_(artist)
 Scott_Alexander	Slate_Star_Codex
+Sea-based_nuclear_deterrent	Ballistic_missile_submarine#Purpose
+Selection_index	Index_selection
 Self-attention	Attention_(machine_learning)
 Seneca	Seneca_the_Younger
 Shazam	Shazam_(music_app)
@@ -9811,15 +9838,22 @@ Spiritualism	Spiritualism_(movement)
 Spoilage	Food_spoilage
 Steam_Machine_(computer)	Steam_Machine
 Stephen_Cole	Stephen_Cole_(sociologist)
+Structuralism_(anthropology)	Structural_anthropology
+Superpopulation	Sampling_(statistics)#Population_definition
 Tagged	Tag_(metadata)
 Tertiary	Tertiary_period
 Tesla	Tesla,_Inc.
+The_Grand_Strategy_of_the_Roman_Empire	Edward_Luttwak#Books
 The_Information	The_Information_(website)
 The_Three_Body_Problem	The_Three-Body_Problem_(novel)
 Thomas_Frank	Thomas_Frank_(political_commentator)
 Tiananmen_protests	1989_Tiananmen_Square_protests_and_massacre
 Tom_Scott	Tom_Scott_(presenter)
+Transbuccal	Buccal_administration
+Trithemius%27s_cipher	Tabula_recta#Trithemius_cipher
 Video_clip	Short-form_content
+Voluntary_medical_male_circumcision	Circumcision_and_HIV#Advocacy_campaigns
 Welfare	Welfare_spending
 Whitman	Walt_Whitman
+Whole_genome_sequences	Whole_genome_sequencing
 XAI	SpaceXAI
