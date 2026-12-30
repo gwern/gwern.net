@@ -961,7 +961,7 @@ cleanClasses () {
             id_collision_pattern=$(IFS='|'; echo "${id_collision_whitelist[*]}")
             suspicious_ids=$(echo "$html_ids" | ge --line-regexp "$id_collision_pattern" || true)
             if [ -n "$suspicious_ids" ]; then
-                red "⚠ HTML IDs matching whitelisted classes/data-attributes (possible typos - should be class/data-attr instead of id?):"
+                logWarning "HTML IDs matching whitelisted classes/data-attributes (possible typos: should be class/data-attr instead of id?)"
                 echo "$suspicious_ids"
             fi
         fi
@@ -1517,7 +1517,7 @@ cleanClasses () {
                     # 5. Check if the corresponding unpadded file ('*-9.*') exists
                     if [ -e "$file_minus_9" ]; then
                         # 6. If it exists, print a message and list all files matching the base pattern '*'
-                        red "→ Potential padding needed for files matching: ${base}-*"
+                        logWarning "potential padding needed for files matching" "${base}-*"
                         # Use ls -d to prevent listing directory contents if a directory matches
                         ls -d "${base}-"*
                     fi

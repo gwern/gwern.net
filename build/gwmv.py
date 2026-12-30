@@ -71,6 +71,9 @@ import tempfile
 import urllib.parse
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from messages import log_error
+
 WIKI = os.path.join(os.path.expanduser('~'), 'wiki')
 ROOT = os.path.realpath(WIKI)
 REDIRECTS = os.path.join(ROOT, 'static/nginx/redirect')
@@ -86,10 +89,6 @@ class Failure(Exception):
     def __init__(self, code, message):
         super().__init__(message)
         self.code = code
-
-
-def red(message):
-    print(f'\033[41m{message}\033[0m', file=sys.stderr, flush=True)
 
 
 def step(text):
@@ -278,9 +277,9 @@ def rollback(undo):
             action()
         except (Failure, OSError) as error:
             complete = False
-            red(f'gwmv: could not undo ({label}): {error}')
+            log_error('could not undo', label, error)
     if undo:
-        red('gwmv: failed; every change was undone.' if complete else 'gwmv: failed, and the undo is INCOMPLETE (see above).')
+        log_error('failed; every change was undone' if complete else 'failed, and the undo is INCOMPLETE (see above)')
 
 
 def git_mv(source, target):
@@ -327,7 +326,7 @@ def move(old, new):
         rewritten = 130
     uploaded = rsync.wait() == 0
     if not uploaded:
-        red(f'gwmv: rsync of {new} failed? (The next sync will upload it.)')
+        log_error('rsync failed? (The next sync will upload it.)', new)
     if rewritten != 0:
         raise Failure(1, f"""gwmv: gwsed failed (exit {rewritten}) & may have rewritten only some files, so nothing was undone.
   Done:     {old} moved to {new} by `git mv`{' & re-encoded as JPG' if jpg is not None else ''}; redirect {old} → {new} added to move.conf, and redirects to {old} retargeted; {new} {'uploaded' if uploaded else 'NOT uploaded'}.
@@ -348,7 +347,7 @@ def move_directory(old, new):
         try:
             move(source, target)
         except BaseException:
-            red(f'gwmvdir: stopped at {source}: {count} of {len(moves)} files were moved to {new} before it.')
+            log_error(f'gwmvdir stopped; {count} of {len(moves)} files were moved before it', source, new)
             raise
     Path(ROOT + old, 'index.md').unlink(missing_ok=True)
     os.rmdir(ROOT + old)
@@ -373,7 +372,7 @@ if __name__ == '__main__':
     try:
         main(sys.argv[1:])
     except (Failure, OSError) as failure:
-        red(str(failure))
+        log_error('failed', failure)
         sys.exit(getattr(failure, 'code', 1))
     except KeyboardInterrupt:
         sys.exit(130)

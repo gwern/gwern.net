@@ -20,6 +20,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 import pikepdf as pdf
 
 from compression_cache import identity
+from messages import log_error, log_warning
 
 
 def decode(field):
@@ -274,10 +275,10 @@ def audit(site, files, affiliations, sources=False):
                 checked += 1
     if not problems:
         write_cache({**cache, **fresh} if sources else fresh)
-    for warning in sorted(() if sources else warnings):  # in sources, bare fragments are mostly affiliations like '#google'
-        print("PDF warning:", warning, file=sys.stderr)
-    for problem in sorted(problems):
-        print("PDF error:", problem, file=sys.stderr)
+    if warnings and not sources:  # in sources, bare fragments are mostly affiliations like '#google'
+        log_warning("doubtful PDF links", *sorted(warnings))
+    if problems:
+        log_error("broken PDF links", *sorted(problems))
     print(f"PDF fragments: {checked} destinations in {len(refs)} local PDFs, "
           f"{len(remote)} remote URLs not opened, {len(warnings)} warnings, {len(problems)} errors")
     return int(bool(problems))

@@ -51,7 +51,7 @@ sync_finish() {
     fi
     sync_write_status "$result" "$rc" || logWarning "cannot finalize $SYNC_DIR/status.json"
     # Last line of the output: an abort is otherwise buried under hours of advisory lints & looks like a finished sync.
-    [[ $result != failed && $result != interrupted ]] || printf '\e[41mSYNC %s in phase "%s" (exit %s); deployment: %s. See %s\e[0m\n' "${result^^}" "$SYNC_PHASE" "$rc" "${SYNC_DEPLOYMENT//_/ }" "$SYNC_DIR" >&2
+    [[ $result != failed && $result != interrupted ]] || logError "sync $result" "phase: $SYNC_PHASE" "exit: $rc" "deployment: ${SYNC_DEPLOYMENT//_/ }" "$SYNC_DIR"
 }
 
 sync_start() {

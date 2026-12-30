@@ -206,7 +206,7 @@ class GwmvTest(unittest.TestCase):
             self.assertIn(text, p.stderr)
 
     def test_upload_failure(self):
-        self.assertIn("rsync of /doc/b.pdf failed", self.gwmv("doc/a.pdf", "doc/b.pdf", RSYNC_STATUS="1").stderr)
+        self.assertIn('rsync failed? (The next sync will upload it.):\033[0m "/doc/b.pdf"', self.gwmv("doc/a.pdf", "doc/b.pdf", RSYNC_STATUS="1").stderr)
 
     def test_directory(self):
         old = self.wiki / "doc/old"
