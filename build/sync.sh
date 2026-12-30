@@ -1597,6 +1597,8 @@ cleanClasses () {
     # A bad local destination must stop the upload. This check never fetches remote PDFs.
     sync_logged pdf-fragments checkMetadata --pdf-fragments <<< "$PAGES_ALL" || exit 6
     sync_logged check-build python3 ./static/build/site_access.py check-build
+    ## Create any missing `/TAG` shortcuts (appended to move.conf). Before the check & upload, so that a new tag's shortcut goes live with it, not 1 sync later:
+    [ "$SLOW" ] && { python3 ./static/build/site_live.py tags || true; }
     ## silent on success (test tallies & `nginx -t` chatter are noise); on failure, print the full log & abort the sync:
     if ! NGINX_CHECK_LOG="$(sync_logged nginx bash ./static/build/nginx-check.sh 2>&1)"; then
         printf '%s\n' "$NGINX_CHECK_LOG"
@@ -1736,9 +1738,6 @@ cleanClasses () {
     λ(){ python3 ./static/build/site_live.py; }
     wrap λ "Live site is wrong: redirects, MIME types, known content, tag thumbnails, X-Clacks-Overhead/robots headers, or Range requests"
     wait;
-
-    ## check that all tag shortcuts are working, and create missing ones (appended to move.conf):
-    python3 ./static/build/site_live.py tags &
 
     ## did any of the key pages mysteriously vanish from the live version?
     linkchecker --ignore-url='https://www.googletagmanager.com' --ignore-url="https://docs.google.com/forms/d/e/1FAIpQLSd7uqL7B_l1HFIfXc8D_nZyumaOv58msK7jhl4XzQjWODWKdA/viewform" --threads=5 --check-extern --recursion-level=1 'https://gwern.net/index' &
