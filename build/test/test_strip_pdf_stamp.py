@@ -47,6 +47,22 @@ class StripStamp(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), before)
             return n, got
 
+    def test_informa(self):
+        old = (b"BT\n/F1 8 Tf\n0 1 -1 0 8 245.92 Tm\n(Expert Opin. Investig. Drugs Downloaded from informahealthcare.com "
+               b"by Example Library on 11/05/12)Tj\n1 0 0 1 0 0 Tm\nET\n")
+        notice = b"BT\n/F1 8 Tf\n0 1 -1 0 16 385.45 Tm\n(For personal use only.)Tj\nET\n"
+        for form, count in [(old, 1), (old.replace(b"Expert Opin. Investig. Drugs ", b""), 1),
+                            (old.replace(b"0 1 -1 0 8", b"1 0 0 1 8"), 0),
+                            (old.replace(b".com ", b".com.example "), 0),
+                            (old.replace(b"11/05/12", b"11/05/12 and more text"), 0), (notice, 0)]:
+            with self.subTest(form=form):
+                n, got = self.run_on(text(b"Article"), form)
+                self.assertEqual(n, count)
+                self.assertEqual(b"informahealthcare" in got, b"informahealthcare" in form and not count)
+                self.assertIn(b"Article", got)
+                if form == notice:
+                    self.assertIn(b"For personal use only.", got)
+
     def test_oxford_overlay(self):
         old = (OXFORD.replace(b"/Artifact << /Type /Watermark /Subtype /Watermark >> BDC\n", b"")
                .replace(b"EMC\n", b"").replace(b"academic.", b"https://academic.")

@@ -77,6 +77,8 @@ ANNUAL = re.compile(rb"(?:Access provided by|by) .{1,180} on \d\d/\d\d/\d\d\. (F
 MIT = re.compile(rb"Downloaded from https?://www\.mitpressjournals\.org/doi/\S+ by (?:guest|.{1,180} user) on " + DMY)
 # Silverchair hosts many publishers (Duke, MIT Press, ASTM...) with the same sidebar.
 SILVERCHAIR = re.compile(rb"Downloaded from (?:https?://)?(?!academic\.oup\.com/)[a-z0-9.-]+/\S{1,500}\.pdf by (?:guest|.{1,180} user) on " + DMY)
+# Informa Healthcare (now Taylor & Francis) prefixes the journal. Its "For personal use only." is a separate form, & is kept.
+INFORMA = re.compile(rb"(?:[^()]{1,120} )?Downloaded from informahealthcare\.com by .{1,180} on \d\d/\d\d/\d\d")
 CMAP = re.compile(rb"beginbf(char|range)(.*?)endbf(?:char|range)", re.DOTALL)
 INVISIBLE = dict.fromkeys(map(ord, "\0\u00ad\u200b\u200c\u200d\u2060\ufeff"))
 Run = namedtuple("Run", "text matrix size spans block original position")
@@ -157,6 +159,8 @@ def stamps(runs, merged, annual=False):
               and all(k.matrix == r.matrix for k in group)
               and SILVERCHAIR.fullmatch(b" ".join([k.text for k in group]))):
             yield "Silverchair", group, b""
+        elif first and last and vertical(r) and INFORMA.fullmatch(text):
+            yield "Informa", [r], b""
         elif vertical(r) and text.startswith(b"Downloaded"):
             if merged and first and last and OUP.fullmatch(text):
                 yield "Oxford", [r], b""
