@@ -28,7 +28,7 @@ import qualified Config.Paragraph as C (minLength, whitelist)
 processParagraphizer :: Metadata -> Path -> T.Text -> IO T.Text
 processParagraphizer _ _ "" = return ""
 processParagraphizer md p a = -- the path is necessary to check against the whitelist
-      if T.compareLength (visibleText a) (naturalLimit C.minLength) == LT || paragraphized p a then return a
+      if tooShort a || paragraphized p a then return a
       else do let a' = delete "<p>" $ delete "</p>" $ visibleAbstract a -- the LLM & Pandoc would drop or garble comments
               let a'' = trim $ T.replace "\160" " " $ toMarkdownFromHTML a'
               CD.cd
@@ -45,6 +45,10 @@ processParagraphizer md p a = -- the path is necessary to check against the whit
                               Left e -> errorT $ tshowPretty e <> " : " <> a <> " : " <> a'' <> " : " <> a'''
                               Right (output,document) -> do checkURLs md document
                                                             return (T.intercalate "\n" (cleanAbstractsHTML output : htmlComments a))
+
+-- Too short to be worth splitting. (Shared with the lint, which must not flag what the paragraphizer would refuse to split, eg. short excerpts.)
+tooShort :: T.Text -> Bool
+tooShort a = T.compareLength (visibleText a) (naturalLimit C.minLength) == LT
 
 -- All the HTML comments in an abstract (eg. TODOs), to restore after a rewrite which drops them.
 htmlComments :: T.Text -> [T.Text]
@@ -105,5 +109,5 @@ paragraphized f abstract = f `elem` C.whitelist ||
 warnParagraphizeGTX :: FilePath -> IO ()
 warnParagraphizeGTX path = do CD.cd
                               gtx <- readGTXFast path
-                              let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> hasAbstract abst && not (paragraphized f abst)) gtx
+                              let unparagraphized = filter (\(f,(_,_,_,_,_,_,abst)) -> hasAbstract abst && not (tooShort abst || paragraphized f abst)) gtx
                               unless (null unparagraphized) $ logWarning "warnParagraphizeGTX" "annotations which need paragraph breaks" (map (showT . fst) unparagraphized)

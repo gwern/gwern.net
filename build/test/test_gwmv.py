@@ -115,6 +115,9 @@ class GwmvTest(unittest.TestCase):
             f"rsync --mkpath --chmod=a+r --quiet -- {self.wiki}{new} gwern@176.9.41.242:/home/gwern/gwern.net{new}"])
 
     def test_move(self):
+        for folder in ["backlink", "similar", "link-bibliography"]:
+            (self.fragments / folder).mkdir()
+            (self.fragments / folder / "%2Fdoc%2Fa.pdf.html").touch()
         for name in ["%2Fdoc%2Fa.pdf.html", "%2Fdoc%2Fa.pdf%23page%3D2.html",  # the file's own fragments
                      "%2Fdoc%2Fsub%2Fa.pdf.html", "%2Fdoc%2Fxa.pdf.html", "%2Fdoc%2Fa.pdfx.html", "%2Fdoc%2Fa.pdf.html%23x.html",
                      "%2Fdoc%2Fa.pdf.json", "%2Fdoc%2Fa.pdf%23page%3D2.json", "%2Fdoc%2Fa.pdfx.json"]:
@@ -129,7 +132,8 @@ class GwmvTest(unittest.TestCase):
         # the redirect which pointed at the old path now points at the new one; its own rule follows
         self.assertEqual((self.conf / "move.conf").read_text(), '"~^/doc/z\\.pdf.*$" "/doc/b.pdf";\n' + rule + "\n")
         self.assertEqual((self.conf / "broken.conf").read_text(), '"~^/x$" "/doc/b.pdf";\n"~^/y$" "/doc/a.pdf.html";\n')
-        self.assertEqual(sorted(f.name for f in self.fragments.iterdir()),
+        self.assertEqual([f for f in self.fragments.glob("*/*")], [])
+        self.assertEqual(sorted(f.name for f in self.fragments.iterdir() if f.is_file()),
                          ["%2Fdoc%2Fa.pdf.html%23x.html", "%2Fdoc%2Fa.pdfx.html", "%2Fdoc%2Fa.pdfx.json", "%2Fdoc%2Fsub%2Fa.pdf.html", "%2Fdoc%2Fxa.pdf.html"])
         # The parent trace records launch order, independently of child scheduling.
         steps = ["+ gwsed --wait", "+ git ", "+ rsync ", "+ gwsed /doc/a.pdf /doc/b.pdf", "+ rm "]

@@ -290,8 +290,8 @@ def git_mv(source, target):
 
 def delete_annotations(old):
     encoded = urllib.parse.quote(old, safe='', errors='surrogateescape')
-    fragment = os.path.join(ROOT, 'metadata/annotation', encoded)
-    for path in [path for suffix in ('.html', '.json')
+    fragments = [os.path.join(ROOT, 'metadata/annotation', folder, encoded) for folder in ('', 'backlink', 'similar', 'link-bibliography')]
+    for path in [path for fragment in fragments for suffix in ('.html', '.json')
                  for path in [fragment + suffix, *sorted(glob.glob(glob.escape(fragment) + '%23*' + suffix))]]:
         if os.path.lexists(path):
             step(f'rm {shlex.quote(path)}')

@@ -218,7 +218,7 @@ class GwsedTest(unittest.TestCase):
                 "static/build/Metadata/URLCruft.hs", "static/js/tablesorter.js", "static/build/Config/LinkArchive.hs",
                 "static/build/Config/Metadata/Author.hs", "static/build/Config/Metadata/Title.hs", "static/build/Typography.hs",
                 "static/include/inlined-head.html", "static/include/inlined-standalone.html", "static/build/sitewide-rewrites.hs",
-                "static/build/Metadata/TagEdit.hs", "static/build/Config/LinkLiveTestcases.hs", "static/build/Config/LinkLiveTestcases.tsv", "static/build/site_live.tsv", "lorem-link.md", "metadata/backlinks.hs", "metadata/changeMetadata-backup-1/half.gtx",
+                "static/build/Metadata/TagEdit.hs", "static/build/Transclude.hs", "static/build/Metadata/DOI.hs", "static/build/Config/LinkLiveTestcases.hs", "static/build/Config/LinkLiveTestcases.tsv", "static/build/site_live.tsv", "lorem-link.md", "metadata/backlinks.hs", "metadata/changeMetadata-backup-1/half.gtx",
                 "static/js/x.js", "static/nginx/x.conf", "doc/a/b.html", "x.md.txt", ".#page.md", "top.html", "metadata/x.txt"]
         for name in rewritten + kept + ["metadata/annotation/backlink/y.html", "metadata/annotation/x.txt"]:
             path = self.wiki / name

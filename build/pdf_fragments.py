@@ -3,6 +3,8 @@
 
 checkMetadata --pdf-fragments supplies the site's affiliation list and inherits a
 newline-delimited list of built HTML files on stdin. No requests to remote hosts.
+`pdf_fragments.py --sources FILE...` (from the wiki root) checks Markdown & GTX files instead;
+sync.sh runs it before the build, and gtx-precommit.py before a commit.
 """
 from collections import defaultdict
 import json
@@ -183,7 +185,27 @@ def candidates(files):
                 yield Path(os.fsdecode(name))
 
 
-def audit(site, files, affiliations):
+# '/doc/foo.pdf#page=2' in Markdown or GTX; a GTX key is a line by itself.
+SOURCE_LINK = re.compile(r"""(?:(?<=[("'<\s])|^)/doc/[^\s"'<>()#`]+\.pdf#[^\s"'<>()`]+""", re.IGNORECASE)
+
+
+def built_links(site, files):
+    for file in candidates(files):
+        base = "https://gwern.net/" + file.relative_to(site).as_posix()
+        for url, original, line in rendered_links(file):
+            yield file, base, url, original, line
+
+
+def source_links(files):
+    for file in files:
+        with open(file, encoding="utf-8") as text:
+            for line, content in enumerate(text, 1):
+                if ".pdf#" in content:
+                    for match in SOURCE_LINK.finditer(content):
+                        yield file, "https://gwern.net/", match[0].replace("&amp;", "&"), "", line
+
+
+def audit(site, files, affiliations, sources=False):
     """Group references by the actual published file. One parse per changed PDF."""
     site = site.resolve()
     root = site.parent
@@ -192,11 +214,8 @@ def audit(site, files, affiliations):
     files = list(files)
     if not files:
         raise ValueError("empty rendered page list")
-    for file in candidates(files):
-        base = "https://gwern.net/" + file.relative_to(site).as_posix()
-        for url, original, line in rendered_links(file):
-            if url.startswith("#"):
-                continue
+    for file, base, url, original, line in (source_links(files) if sources else built_links(site, files)):
+        if not url.startswith("#"):
             try:
                 u = urlsplit(urljoin(base, url))
                 local = u.hostname in ("gwern.net", "www.gwern.net")
@@ -254,8 +273,8 @@ def audit(site, files, affiliations):
             else:
                 checked += 1
     if not problems:
-        write_cache(fresh)
-    for warning in sorted(warnings):
+        write_cache({**cache, **fresh} if sources else fresh)
+    for warning in sorted(() if sources else warnings):  # in sources, bare fragments are mostly affiliations like '#google'
         print("PDF warning:", warning, file=sys.stderr)
     for problem in sorted(problems):
         print("PDF error:", problem, file=sys.stderr)
@@ -265,6 +284,9 @@ def audit(site, files, affiliations):
 
 
 if __name__ == "__main__":
+    # `--sources FILE…`: check the links in Markdown/GTX sources, before spending an hour building the site from them.
+    if sys.argv[1:2] == ["--sources"]:
+        sys.exit(audit(Path.cwd(), sys.argv[2:], set(), sources=True))
     site = Path("_site").resolve()
     files = (Path(line.rstrip("\n")).absolute() for line in sys.stdin if line.strip())
     sys.exit(audit(site, files, set(sys.argv[1:])))

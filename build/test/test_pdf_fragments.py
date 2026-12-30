@@ -56,6 +56,13 @@ class Fragments(unittest.TestCase):
         self.assertEqual(actual, status, log.getvalue())
         return log.getvalue()
 
+    def test_sources(self):
+        source = self.site.parent / "page.md"
+        for link, status in [("[a](/x.pdf#page=1)", 0), ('[a](/x.pdf#page=99 "t")', 0), ("/doc/none.pdf#page=1", 1)]:
+            source.write_text(link + "\n")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(fragments.audit(self.site, [source], set(), sources=True), status, link)  # only /doc/ is checked
+
     def test_physical_pages(self):
         for value in ("0", "-2", "19q", "", "1.5", "20", "1&page=1", "1&nameddest=Old"):
             with self.subTest(value=value):

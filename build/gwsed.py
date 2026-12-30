@@ -96,6 +96,8 @@ EXCLUDE_SEARCH_AND_REPLACE = EXCLUDE + [
     'Config/LinkArchive.hs', 'Config/Metadata/Author.hs', 'Config/Metadata/Title.hs', 'Typography.hs', 'Metadata/Format.hs',
     'include/inlined-head.html', 'include/inlined-standalone.html', 'static/build/test/', 'static/build/sitewide-rewrites.hs',
     'Metadata/TagEdit.hs',
+    # parsers whose string literals are parts of URLs; on 2026-12-30 sync.sh's 'youtu.be' & '.full-text' rules were found to have broken both:
+    'build/Transclude.hs', 'Metadata/DOI.hs',
     # test fixtures, whose URLs are fixed inputs (often deliberately 'bad' ones) & not references to keep current:
     'Config/LinkLiveTestcases.', 'lorem-link.md']  # not: 'static/includes/', 'Utils.hs'
 CODE = re.compile(rb'/(static|haskell)/.*\.(hs|tsv)\Z', re.DOTALL)  # skipped by the prose rules, below ~/wiki

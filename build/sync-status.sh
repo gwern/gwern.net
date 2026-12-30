@@ -50,10 +50,12 @@ sync_finish() {
         result=interrupted
     fi
     sync_write_status "$result" "$rc" || logWarning "cannot finalize $SYNC_DIR/status.json"
+    # Last line of the output: an abort is otherwise buried under hours of advisory lints & looks like a finished sync.
+    [[ $result != failed && $result != interrupted ]] || printf '\e[41mSYNC %s in phase "%s" (exit %s); deployment: %s. See %s\e[0m\n' "${result^^}" "$SYNC_PHASE" "$rc" "${SYNC_DEPLOYMENT//_/ }" "$SYNC_DIR" >&2
 }
 
 sync_start() {
-    local root arg
+    local root arg wiki
     SYNC_DIR='' SYNC_STARTED=$EPOCHSECONDS SYNC_PHASE=preflight SYNC_DEPLOYMENT=not_started
     SYNC_METADATA=null SYNC_BACKEND=null SYNC_CONTENT=null SYNC_FAILURES=''
     SYNC_MODE=full SYNC_SKIP_DIRECTORIES=false
@@ -64,7 +66,6 @@ sync_start() {
         esac
     done
     root=$(realpath -m -- "${XDG_CACHE_HOME:-$HOME/.cache}/gwernnet/sync") || return 1
-    local wiki
     wiki=$(pwd -P) || return 1
     [[ $root != "$wiki" && $root != "$wiki"/* ]] || return 1
     (umask 077 && mkdir -p -- "$root") || return 1

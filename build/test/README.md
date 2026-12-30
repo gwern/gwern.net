@@ -7,6 +7,15 @@ and list it in `test/tests.hs` and gwernnet.cabal. To run 1 compiled suite,
 use `cabal run tests -- title-controls-tests` in `build/`; to run 1 without
 Cabal, use the `ghc … -e main` commands below.
 
+## Before a commit or a build
+
+The wiki's `.git/hooks/pre-commit` (untracked) runs `spellcheck-staged.py`, which only warns, then
+`gtx-precommit.py`, which refuses the commit if a staged GTX file fails `checkMetadata`,
+the quotation-mark check, or the PDF anchor check (`pdf_fragments.py --sources`). `GTX_OK=1` skips it.
+`git commit-tree` runs no hooks, so a script which uses it (as `git commit` with a private index
+rehashes the whole wiki) must run `gtx-precommit.py` itself first, with `GIT_INDEX_FILE` set. sync.sh repeats the anchor check before building,
+after `prune-annotations.py` has deleted the fragments of files which no longer exist.
+
 ## ShellCheck
 
 Run `python3 -B build/test/test_shellcheck.py` from the static checkout.
