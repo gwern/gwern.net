@@ -27,7 +27,7 @@ import qualified Data.Text as T (Text)
 sitewideRewrites :: [(T.Text, T.Text)]
 sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapitalized, markup]
   where
-    -- names of people, organizations, models, datasets & terms of art (99 rules)
+    -- names of people, organizations, models, datasets & terms of art (98 rules)
     names :: [(T.Text, T.Text)]
     names =
       [ ("EMBASE", "Embase")
@@ -63,8 +63,7 @@ sitewideRewrites = concat [names, abbreviations, spelling, british, britishCapit
       , ("NLSY-79", "NLSY79")
       , ("NLSY-97", "NLSY97")
       , ("state of the art", "state-of-the-art")
-      , ("State of the Art", "State-of-the-Art")
-      , ("State of the art", "State-of-the-art")
+      , ("State of the art", "State-of-the-art") -- no rule for "State of the Art", which is the name of a magazine (/fiction/exaflop-riddles)
       , ("State Of The Art", "State-of-the-Art")
       , ("Enwik8", "enwik8")
       , ("enwiki8", "enwik8")
