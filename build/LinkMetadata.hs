@@ -291,7 +291,9 @@ rescrapeItem update gtx index path =
     Nothing -> pure index
     Just DuplicateRows -> ioError $ userError ("Duplicate refresh target in " ++ gtx ++ ": " ++ show path)
     Just target@(UniqueRow old) -> do
-      new <- update (path,old)
+      -- One bad page (eg. its live thumbnail has since been moved or deleted locally) must not abort the whole run: report it & keep the old entry.
+      result <- tryIOError $ update (path,old)
+      new <- either (\e -> printRed ("Refresh failed; kept old entry for " <> path <> ": " <> tshow e) >> pure (path,old)) pure result
       if untupleize "" (path,old) == untupleize "" new then pure index
       else runGTXTransaction (takeDirectory gtx) $ do
         fresh <- readGTXIn gtx
