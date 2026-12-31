@@ -1,6 +1,6 @@
 Transclude.templates = {
 	"annotation-blockquote-inside": `<div class="annotation<{annotationClassSuffix}>">
-	<p class="data-field title <[IF authorDateAux]>author-date-aux<[IFEND]>">
+	<p class="data-field title <[IF authorDateAuxLinks]>author-date-aux-links<[IFEND]>">
 		<a 
 		   class="<{titleLinkClass}>"
 		   title="Open <<{titleLinkHref}>> in <{whichTab}> <{tabOrWindow}>"
@@ -8,8 +8,8 @@ Transclude.templates = {
 		   target="<{linkTarget}>"
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>\\
-		<[IF [ abstract | fileIncludes ] & !authorDateAux ]><span class="data-field-separator">:</span><[IFEND]>\\
-		<[IF authorDateAux]><[IF2 author]>,\\ <[IF2END]><{authorDateAux}><[IF2 [ abstract | fileIncludes ] ]><span class="data-field-separator">:</span><[IF2END]><[IFEND]>
+		<[IF [ abstract | fileIncludes ] & !authorDateAuxLinks ]><span class="data-field-separator">:</span><[IFEND]>\\
+		<[IF authorDateAuxLinks]><[IF2 author]>,\\ <[IF2END]><{authorDateAuxLinks}><[IF2 [ abstract | fileIncludes ] ]><span class="data-field-separator">:</span><[IF2END]><[IFEND]>
 	</p>
 	<[IF abstract]>
 	<blockquote class="data-field annotation-abstract">
@@ -40,8 +40,8 @@ Transclude.templates = {
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>
 	</p>
-	<[IF authorDateAux]>
-	<p class="data-field author-date-aux"><{authorDateAux}></p>
+	<[IF authorDateAuxLinks]>
+	<p class="data-field author-date-aux-links"><{authorDateAuxLinks}></p>
 	<[IFEND]>
 	<[IF abstract]>
 	<div class="data-field annotation-abstract"><{abstract}></div>
@@ -63,8 +63,8 @@ Transclude.templates = {
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>
 	</p>
-	<[IF authorDateAux]>
-	<p class="data-field author-date-aux"><{authorDateAux}></p>
+	<[IF authorDateAuxLinks]>
+	<p class="data-field author-date-aux-links"><{authorDateAuxLinks}></p>
 	<[IFEND]>
 	<[IF abstract]>
 	<div class="data-field annotation-abstract"><{abstract}></div>
@@ -74,7 +74,7 @@ Transclude.templates = {
 	<[IFEND]>
 </blockquote>`,
 	"annotation-partial-inline": `<span class="annotation<{annotationClassSuffix}>">
-	<span class="data-field title <[IF authorDateAux]>author-date-aux<[IFEND]>">
+	<span class="data-field title <[IF authorDateAuxLinks]>author-date-aux-links<[IFEND]>">
 		<a 
 		   class="<{titleLinkClass}>"
 		   title="Open <<{titleLinkHref}>> in <{whichTab}> <{tabOrWindow}>"
@@ -82,7 +82,7 @@ Transclude.templates = {
 		   target="<{linkTarget}>"
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>\\
-		<[IF authorDateAux]><[IF2 author]>,\\ <[IF2END]><{authorDateAux}><[IFEND]>
+		<[IF authorDateAuxLinks]><[IF2 author]>,\\ <[IF2END]><{authorDateAuxLinks}><[IFEND]>
 	</span>
 </span>`,
 	"github-issue-blockquote-not": `<div class="content-transform <{contentTypeClass}>">

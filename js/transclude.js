@@ -1427,7 +1427,7 @@ function documentHasStyleSheet(doc, selector) {
  */
 function importStylesAfterTransclusion(includeLink) {
 	let containingDocument = includeLink.eventInfo.document;
-	let newContentSourceDocument = Transclude.dataProviderForLink(includeLink).cachedDocumentForLink(includeLink);
+	let newContentSourceDocument = Transclude.dataProviderForLink(includeLink).cachedDocumentForLink?.(includeLink);
 
 	if (newContentSourceDocument == null)
 		return;
@@ -1472,7 +1472,7 @@ function updateFootnotesAfterInclusion(includeLink, newContentWrapper) {
 	/*	Get the footnotes section associated with the transcluded content from
 		the cached full document that the new content was sliced from.
 	 */
-	let newContentSourceDocument = Content.cachedDocumentForLink(includeLink);
+	let newContentSourceDocument = Content.cachedDocumentForLink?.(includeLink);
 	let newContentFootnotesSection = newContentSourceDocument?.querySelector("#footnotes");
     let citationsInNewContent = newContentWrapper.querySelectorAll(".footnote-ref");
     if (   citationsInNewContent.length == 0
