@@ -20,7 +20,7 @@ request_uri	status	location	reason
 /doc/genetics/selection/1992-pearson-shockleyoneugenicsandrace.pdf?download=1	301	https://archive.org/download/shockley-on-eugenics-and-race-the-application-of-science-to-the-solution-of-huma/Shockley%20on%20eugenics%20and%20race%20%20the%20application%20of%20science%20to%20the%20solution%20of%20human%20problems%20-%20Roger%20Pearson.pdf	return does not append query parameters
 /me/favicon.ico	301	/static/img/logo/logo-favicon.png	favicon fallback must not feed /404
 /Spaced%20repetition	301	/spaced-repetition	match percent-encoded space
-/doc/economics/2010-schuh.pdf	204		correcting an impossible pattern must not introduce a self-loop
+/doc/economics/finance/banking/2010-schuh.pdf	204		correcting an impossible pattern must not introduce a self-loop
 /images/2019-11-26-gwern-deeplearning-kaibadeafeatmeme-tensorflowupgrading.png-768px.png	301	/doc/ai/2019-11-26-gwern-deeplearning-kaibadeafeatmeme-tensorflowupgrading.png	repair whitespace-corrupted destination
 /doc/iq/1980-lynn-2.pdf	301	https://libgen.li/edition.php?id=30894903	link to the edition record
 /images/gan/2019-aydao-stylegan-transferlearning-westernportraitfaces-1.png-768px.png	301	/doc/ai/nn/gan/stylegan/anime/2019-aydao-stylegan-transferlearning-westernportraitfaces-1.png	repair whitespace-corrupted destination
@@ -51,7 +51,7 @@ request_uri	status	location	reason
 /doc/genetics/selection/natural/human/dysgenics/1996-lynn-dysgenics.pdf	301	https://archive.org/download/1996-lynn-dysgenics/1996-lynn-dysgenics.pdf	direct download at Internet Archive
 /DNM-arrests/docs/sr/2013-07-09-germany.mht	301	/doc/darknet-market/silk-road/1/2013-07-09-germany.mht	specific content repair before broad article/prefix fallback
 /DNM-arrests/docs/sr/caligirl-profile.htm	301	/doc/darknet-market/silk-road/1/caligirl-profile.html	specific content repair before broad article/prefix fallback
-/2012-election-predictions/static/img/ads-triplebyte-banner.png	301	/doc/economics/advertising/gwern-ads-triplebyte-banner.jpg	specific content repair before broad article/prefix fallback
+/2012-election-predictions/static/img/ads-triplebyte-banner.png	301	/doc/economics/advertising/effectiveness/gwern-ads-triplebyte-banner.jpg	specific content repair before broad article/prefix fallback
 /doc/iq/2016-woodley.pdf	301	https://libgen.li/edition.php?id=63652686	link to the edition record
 /economics/automation/metcalfes-law/abstract.md	301	/doc/economics/automation/metcalfes-law/abstract.md	specific content repair before broad article/prefix fallback
 /Complement/tags/insight-porn	301	/doc/insight-porn/index	specific content repair before broad article/prefix fallback
@@ -235,7 +235,7 @@ request_uri	status	location	reason
 /doc/www/atechdad.com/bec38701aaac30625f43d5235a0d324121f3373f.html	301	https://web.archive.org/web/20150913062033/http://atechdad.com/deanonymizing-darknet-data/	base archive path reaches the same dated article
 /doc/www/ajcn.nutrition.org/31736b9becd5c8d44f1cda5e2db833824ca2dcd1.html?from=old	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC3260075/	retired journal URL goes directly to PubMed Central
 /doc/genetics/selection/1937-cattell-thefightforournationalintelligence.pdf?download=1	301	https://iiif.wellcomecollection.org/pdf/b18026254	drop the query on the link to Wellcome
-/doc/economics/2009-friedman-seasteadingpracticalgude.pdf?ref=old	301	/doc/economics/2009-friedman-seasteadingapracticalguide.pdf	title typo reaches the current PDF
+/doc/economics/2009-friedman-seasteadingpracticalgude.pdf?ref=old	301	/doc/economics/mechanism-design/private-order/2009-friedman-seasteadingapracticalguide.pdf	title typo reaches the current PDF
 /doc/technology/2020-roscioli.pdf%E2%80%8B	301	/doc/technology/2020-roscioli.pdf	strip encoded zero-width space from PDF
 /doc/technology/2020-roscioli.pdf	204		clean PDF path stays canonical
 /images/thumbnails/wikipedia/212px-Is_Marriage_for_White_People%3F_(book)_cover.jpg	301	https://upload.wikimedia.org/wikipedia/en/c/c6/Is_Marriage_for_White_People%3F_%28book%29_cover.jpg	literal punctuation in a historical thumbnail
@@ -362,7 +362,7 @@ request_uri	status	location	reason
 /doc/www/gamelab.mit.edu/04bec850e5f87290e6c76816ca461c1a4b5c2c6b-asset-100.png	204		unverified archive asset
 /doc/www/latanyasweeney.org/8ac513dd34bb2d424fb3a6e446d17bb3db230892.html	301	/doc/www/latanyasweeney.org/cef21b6af8a0fc1dcd86c3c17a0df2432166e0d9.html	http: snapshot superseded by its https: twin
 /doc/www/medium.com/d83f54b2fe0ea2ceee5b58d7fb47189c4a6f4919.html	301	https://web.archive.org/web/20250118184011/https://medium.com/@tonyszhou/postmortem-1b338537fabc	most-hit dead snapshot, now in Wayback
-/doc/economics/2020-camuffo.pdf	301	/doc/economics/2019-camuffo.pdf	filed under its online-first year
+/doc/economics/2020-camuffo.pdf	301	/doc/economics/business/entrepreneurship/2019-camuffo.pdf	filed under its online-first year
 /doc/statistics/decision/2021-silver.pdf	301	/doc/statistics/prediction/2021-silver.pdf	the 2021 Silver in statistics
 /doc/psychology/2018-klein.pdf	301	https://osf.io/preprints/psyarxiv/9654g	Many Labs 2
 /doc/reinforcement-learning/2021-silver.pdf	301	https://www.sciencedirect.com/science/article/pii/S0004370221000862	Reward is enough, not the 2021 Silver in statistics
@@ -393,3 +393,9 @@ request_uri	status	location	reason
 /claude-3.5	301	/doc/ai/nn/transformer/gpt/claude/3-5/index	tag shortcut
 /claude-4	301	/doc/ai/nn/transformer/gpt/claude/4/index	tag shortcut
 /gemini-3	301	/doc/ai/nn/transformer/gpt/gemini/3/index	tag shortcut
+/finance	301	/doc/economics/finance/index	tag shortcut, not the bare economics tag
+/pricing	301	/doc/economics/micro/pricing/index	tag shortcut precedes the old 404 rule
+/business	301	/doc/economics/business/index	tag shortcut precedes the /business spam 404 rule
+/perpetuities	301	/doc/economics/finance/perpetuities/index	moved tag, no redirect chain
+/doc/economics/copyright/index	301	/doc/economics/innovation/copyright/index	moved tag page
+/doc/economics/experience-curve/index	301	/doc/economics/innovation/experience-curve/index	moved tag page

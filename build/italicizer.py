@@ -1696,9 +1696,9 @@ Note: The following examples show how metadata resolves titles which would be am
 "" # NOTE: an essay in a collected volume, despite the book-like title
 - <metadata>file: /doc/iq/low/1922-terman-2.pdf; author: Lewis M. Terman; date: 1922-12-27; pages: 8</metadata> <text>The Great Conspiracy, or The Impulse Imperious of Intelligence Testers, Psychoanalyzed and Exposed by Mr. Lippmann</text>
 "" # NOTE: a magazine article, despite the old-fashioned 'X, or Y' book-style title
-- <metadata>file: /doc/economics/1966-boulding-2.pdf; author: Kenneth E. Boulding; date: 1966-03-01; pages: 13</metadata> <text>The Economics of Knowledge and the Knowledge of Economics</text>
+- <metadata>file: /doc/economics/history-of-economics/1966-boulding-2.pdf; author: Kenneth E. Boulding; date: 1966-03-01; pages: 13</metadata> <text>The Economics of Knowledge and the Knowledge of Economics</text>
 "" # NOTE: a published lecture in a journal
-- <metadata>file: /doc/economics/automation/2001-jorgenson.pdf; author: Dale W. Jorgenson; date: 2001-03-01; pages: 34</metadata> <text>Information Technology and the U.S. Economy</text>
+- <metadata>file: /doc/economics/automation/productivity-paradox/2001-jorgenson.pdf; author: Dale W. Jorgenson; date: 2001-03-01; pages: 34</metadata> <text>Information Technology and the U.S. Economy</text>
 "" # NOTE: a journal article (a presidential address)
 - <metadata>file: /doc/psychology/animal/maze/1933-honzik.pdf; author: Charles H. Honzik; date: 1933; pages: 57</metadata> <text>Maze learning in rats in the absence of specific intra-maze and extra-maze stimuli</text>
 "" # NOTE: a numbered paper in a university monograph series, which is a periodical, not a book
