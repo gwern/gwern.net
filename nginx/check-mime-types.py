@@ -34,6 +34,7 @@ def unlisted(root, known):
     for directory, subdirs, files in os.walk(root):
         relative = os.path.relpath(directory, root)
         subdirs[:] = sorted(d for d in subdirs if not d.startswith('.')
+                            and d != 'dist-newstyle'  # Haskell builds: sync.sh runs `cabal clean` before uploading
                             and not (relative == '.' and d in ('metadata', '_site', '_cache'))
                             and not (relative == MIRRORS and d != UPLOADS))
         for name in files:
