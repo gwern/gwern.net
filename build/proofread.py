@@ -97,7 +97,7 @@ EFFORT = 'medium'
 PRICE = {'gpt-6-luna': (0.05, 0.25), 'gpt-6.1-terra': (0.5, 2.5), 'gpt-6.2-sol': (1, 5), 'gpt-6.3-astra': (4, 20)}  # batch $ per million input/output tokens, 2026-12-31
 ESTIMATE = {'find': 0.0145, 'verify': 0.0145}  # $ per 1,000 words, from pilot 2; replaced by the actual average once there is one
 CHUNK = 120_000                                # words per batch
-RUNNING = 6                                    # batches at a time
+RUNNING = 100                                  # batches at a time; the API limits only the input tokens queued per model (15 billion for terra on the top tier, at ~0.55 million per batch)
 UNPUBLISHED = re.compile(r'(^|/)(private|secret|confidential|design-graveyard|doc|_site|static|metadata)/|(^|/)(lorem|index|404)')
 
 PROMPT_FIND = """You are the first-pass proofreader of published essays. Your job is maximum RECALL: a careful editor will review every item you flag, false alarms cost almost nothing, and a missed error stays in print for years. Previous passes were too timid and missed many errors.
@@ -440,10 +440,11 @@ def review(state, todo, budget, wait=60):
                 if not any(j['status'] == 'running' for j in active) or job.get('retry', 0) < time.time():
                     job['retry'] = time.time() + 900
                     api.start(state, job)
-            elif api.poll(state, job) and job['stage'] == 'find' and job['status'] == 'done':
-                keys = [k for ks in json.load(open(f"{state.dir}/{job['name']}.cover.json")).values() for k in ks if state.found.get(k)]
-                if keys:
-                    api.submit(state, 'verify', *verify_requests(state, keys), job['words'])
+            elif api.poll(state, job) and job['status'] == 'done':
+                if job['stage'] == 'find':
+                    keys = [k for ks in json.load(open(f"{state.dir}/{job['name']}.cover.json")).values() for k in ks if state.found.get(k)]
+                    if keys:
+                        api.submit(state, 'verify', *verify_requests(state, keys), job['words'])
                 report(state)
     if chunks:
         rest = [p for c in chunks for p in c]
