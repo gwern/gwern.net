@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module LinkBibliography (essayReference, essaySourcePath, isEssaySelfLink, writeBibliographies, writeBibliographiesWith) where
+module LinkBibliography (checkEssayAnchors, essayReference, essaySourcePath, isEssaySelfLink, writeBibliographies, writeBibliographiesWith) where
 
 -- Generate "link bibliographies" for Gwern.net pages: automatically-generated bibliographies of references (links).
 -- To avoid confusing readers, they are just called 'bibliographies' in the UI.
@@ -17,16 +17,17 @@ module LinkBibliography (essayReference, essaySourcePath, isEssaySelfLink, write
 -- They are compiled like normal pages by Hakyll, and they are exposed to readers as an additional
 -- link in the page metadata block, paired with the backlinks.
 
-import Control.Monad (forM_, guard, unless, when)
-import qualified Data.ByteString as BS (hPut, readFile, ByteString)
+import Control.Monad (forM, forM_, guard, unless, when)
+import qualified Data.ByteString as BS (hPut, intercalate, readFile, ByteString)
 import Data.Char (toLower)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (partitionEithers)
-import Data.List (transpose)
-import qualified Data.Map as M (fromListWith, lookup, toList, Map)
-import Data.Maybe (isNothing)
-import qualified Data.Text as T (drop, dropWhile, isPrefixOf, isSuffixOf, null, pack, stripPrefix, take, toLower, unpack, Text)
-import qualified Data.Text.Encoding as TE (encodeUtf8)
+import Data.List (sort, transpose)
+import qualified Data.Map as M (fromListWith, lookup, member, toList, Map)
+import Data.Maybe (isJust, isNothing)
+import qualified Data.Set as Set (empty, fromList, member)
+import qualified Data.Text as T (drop, dropWhile, isPrefixOf, isSuffixOf, lines, null, pack, stripPrefix, take, toLower, unlines, unpack, Text)
+import qualified Data.Text.Encoding as TE (decodeLatin1, encodeUtf8)
 import Data.Text.IO as TIO (readFile)
 import System.Directory (doesFileExist, removeFile)
 import System.FilePath (takeFileName, (</>))
@@ -34,13 +35,14 @@ import System.IO.Error (tryIOError)
 
 import Control.Concurrent.Async (mapConcurrently_)
 
+import qualified Data.ByteString.Base16 as B16 (encode)
 import qualified Crypto.Hash.SHA256 as SHA256 (hash, hashlazy)
 
 import qualified Data.Aeson as JSON (encode)
 import Network.URI (escapeURIString, isUnescapedInURI, parseURIReference, relativeTo, URI(..), URIAuth(uriPort, uriRegName, uriUserInfo, URIAuth))
 
 import Hakyll.Core.Provider.Metadata (parsePage)
-import Text.Pandoc (def, nullAttr, nullMeta, pandocExtensions, runPure, writeHtml5String, writerExtensions, Block(BlockQuote, Div, Header, OrderedList, Para),
+import Text.Pandoc (def, nullAttr, nullMeta, pandocExtensions, runPure, writeHtml5String, writerExtensions, Block(BlockQuote, BulletList, CodeBlock, DefinitionList, Div, Figure, Header, OrderedList, Para, Plain, Table),
                     Format(Format), Inline(Code, Link, RawInline, Space, Span, Str, Strong), ListNumberDelim(DefaultDelim), ListNumberStyle(DefaultStyle),
                     Pandoc(..), PandocError)
 import Text.Pandoc.Walk (query, walk)
@@ -101,16 +103,10 @@ writeBibliographiesWith render rebuild am md = do
     | otherwise = write Nothing url file (nubOrd $ extractLinkIDsWith (const True) url $ toPandoc body)
   writeGroup (sourceFile,jobs) = do
     let source = repoFilePath sourceFile
-    found <- existingFile (Just sourceFile)
-    if isNothing found then logError "writeBibliographiesWith" "missing essay source" [showT (fileT source)]
-    else do
-      raw <- TIO.readFile source
-      let parsed = case parsePage (T.unpack raw) of -- OK: Hakyll takes String
-            Left err -> Left (show err)
-            Right (_,body) -> parseBody (T.pack body) -- OK: Hakyll returns String
-      case parsed of
-        Left err -> fail ("Cannot parse bibliography source " ++ source ++ ": " ++ err)
-        Right doc -> do
+    parsed <- readEssay sourceFile
+    case parsed of
+        Nothing -> logError "writeBibliographiesWith" "missing essay source" [showT (fileT source)]
+        Just doc -> do
           let anchors = anchorIndex doc
               select WholeEssay = Right doc
               select (EssaySection key) = sectionDocument anchors key doc
@@ -125,17 +121,82 @@ writeBibliographiesWith render rebuild am md = do
 
 data EssayScope = WholeEssay | EssaySection T.Text
 
--- Select within the containing block list. A child heading belongs to
--- its parent, but a sibling, the next parent and the next Div do not.
+readEssay :: RepoFile -> IO (Maybe Pandoc)
+readEssay sourceFile = do
+  let source = repoFilePath sourceFile
+  found <- existingFile (Just sourceFile)
+  if isNothing found then pure Nothing else do
+    raw <- TIO.readFile source
+    let parsed = case parsePage (T.unpack raw) of -- OK: Hakyll takes String
+          Left err -> Left (show err)
+          Right (_,body) -> parseBody (T.pack body) -- OK: Hakyll returns String
+    either (\err -> fail ("Cannot parse bibliography source " ++ source ++ ": " ++ err)) (pure . Just) parsed
+
+-- Fail if an annotation of part of one of our pages ('/page#anchor') names an anchor which the page lacks, or has twice.
+-- `checkMetadata --reference-ids` runs this before a commit & early in a sync, as the bibliographies are written much later.
+-- Parsing every such page takes ~2 minutes, so the private cache file lists a hash of each page (& the anchors wanted of it)
+-- which passed: only edited ones are parsed again. If the parser or the rules change, change the 'v1'.
+checkEssayAnchors :: FilePath -> Metadata -> IO ()
+checkEssayAnchors cache md = do
+  passed <- either (const Set.empty) (Set.fromList . T.lines) <$> tryIOError (TIO.readFile cache)
+  results <- forM (M.toList targets) $ \(sourceFile,wanted) -> do
+    raw <- either (const "") id <$> tryIOError (BS.readFile (repoFilePath sourceFile))
+    let stamp = TE.decodeLatin1 $ B16.encode $ SHA256.hash $ BS.intercalate "\0" ("v1" : raw : sort (map (TE.encodeUtf8 . snd) wanted))
+    if stamp `Set.member` passed then pure ([],stamp) else do
+      essay <- readEssay sourceFile
+      let bad = case essay of
+            Nothing  -> [(url, "missing essay source") | (url,_) <- wanted]
+            Just doc -> let anchors = anchorIndex doc in
+                          [(url, reason) | (url,key) <- wanted, Left reason <- [sectionDocument anchors key doc]]
+      length bad `seq` pure (bad,stamp)
+  let problems = map fst results
+      clean = T.unlines [stamp | ([],stamp) <- results]
+  -- (without a cache, merely slower)
+  _ <- tryIOError $ publishFile "essay-anchors" cache (\h -> BS.hPut h (TE.encodeUtf8 clean)) (const $ pure ())
+  unless (all null problems) $ fail $ T.unpack $ T.unlines $ -- OK: IO diagnostic
+    "Annotations of page sections which cannot be found; fix the URL, or add the ID to the page:" :
+    ["  " <> reason <> ": " <> url | (url,reason) <- concat problems]
+ where
+  targets = M.fromListWith (++)
+    [(essaySourcePath url, [(url, unEscapeT (T.drop 1 suffix))])
+      | (url,(_,_,_,_,_,_,body)) <- metadataRows md, not (T.null body), isJust (essayReference url)
+      , let (_,suffix) = splitFragment url, not (T.null suffix)]
+
+-- What part of a page an anchor denotes:
+-- * a heading: its section. A child heading belongs to its parent, but a sibling, the next parent and the next Div do not.
+-- * a Div: its contents. A figure, table, or code block: itself.
+-- * a span, link, or other inline: from the start of its paragraph to the next heading of any level, wherever either is
+--   nested. (So one can drop `[]{#foo}` into the middle of a section to annotate the rest of it. What the span wraps is
+--   ignored: a few words rarely have any links.)
 sectionDocument :: M.Map T.Text Anchor -> T.Text -> Pandoc -> Either T.Text Pandoc
 sectionDocument anchors key doc = case M.lookup key anchors of
   Nothing -> Left "missing anchor"
   Just Ambiguous -> Left "ambiguous anchor"
-  Just Other -> Left "not a section"
-  Just _ -> case query select doc of
-    [blocks] -> Right (Pandoc nullMeta blocks)
-    _ -> Left "cannot isolate section"
+  Just Other | [block] <- query own doc -> Right (Pandoc nullMeta [block])
+             | start@(_:_) <- dropWhile (not . mentions) (flatten blocks0) ->
+                 Right (Pandoc nullMeta (take 1 start ++ takeWhile (not . isHeader) (drop 1 start)))
+  Just other | other /= Other, [blocks] <- query select doc -> Right (Pandoc nullMeta blocks)
+  _ -> Left "cannot isolate section"
  where
+  Pandoc _ blocks0 = doc
+  own :: Block -> [Block]
+  own b = case b of
+    CodeBlock (ident,_,_) _     | ident == key -> [b]
+    Table (ident,_,_) _ _ _ _ _ | ident == key -> [b]
+    Figure (ident,_,_) _ _      | ident == key -> [b]
+    _ -> []
+  mentions b = key `M.member` anchorIndex (Pandoc nullMeta [b])
+  isHeader Header{} = True
+  isHeader _ = False
+  -- the page as a flat run of paragraphs, headings, tables etc
+  flatten :: [Block] -> [Block]
+  flatten = concatMap $ \b -> case b of
+    Div _ bs          -> flatten bs
+    BlockQuote bs     -> flatten bs
+    BulletList items  -> concatMap flatten items
+    OrderedList _ items   -> concatMap flatten items
+    DefinitionList items  -> concat [Plain term : concatMap flatten definitions | (term,definitions) <- items]
+    _ -> [b]
   select :: [Block] -> [[Block]]
   select [] = []
   select (heading@(Header level (ident,_,_) _):rest)

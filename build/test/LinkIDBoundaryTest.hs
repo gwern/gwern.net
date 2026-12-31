@@ -41,6 +41,10 @@ main = do
          ("/doc/paper-2.pdf#lab","b"),("/doc/paper-100.pdf",""),("/doc/paper-12.pdf","l"),
          ("https://example.org/paper-2.pdf#page=3"," (page 3)")] $ \(path,suffix) ->
     assert ("citation locator " ++ show path) (authorsToCite path "Alice Smith" "2020" == "Smith 2020" <> suffix)
+  -- an unknown date is left out, rather than cited as the current year:
+  forM_ [("https://example.org/a","Alice Smith","Smith"),("https://example.org/a","Alice Smith, Bob Jones","Smith & Jones"),
+         ("https://example.org/a","Alice Smith, Bob Jones, Carol Doe","Smith et al"),("/doc/paper-2.pdf#page=3","Alice Smith","Smith (page 3)")] $
+    \(path,author,cite) -> assert ("undated citation " ++ show path) (authorsToCite path author "" == cite)
   assert "new page IDs include the filename disambiguator" $
     generateID M.empty "/doc/paper-2.pdf#page=2" "Alice Smith" "2020" == "smith-2020b-page-2"
   -- my own files get IDs from their filenames, as a series would otherwise all be 'gwern-YYYY'; but not PDF/HTML documents:

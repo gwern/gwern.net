@@ -338,14 +338,14 @@ mergeStores = foldr (M.union . M.fromList . map (first toKey)) M.empty
 
 -- Use the same author resolution, date inference and owner precedence
 -- as Hakyll. Do not install any JSON during this preflight.
-checkReferenceIDs :: IO ()
+checkReferenceIDs :: IO Metadata
 checkReferenceIDs = do
   CM.cd
   (snapshot, urlLines) <- readSnapshotWithLines "metadata"
   stores <- snapshotSlow snapshot
   let md = mergeStores stores
   case referenceIndex md of
-    Right _ -> pure ()
+    Right _ -> pure md
     Left problems -> do
       let locate (owner,rows) = zipWith (\(u,_) n -> (u,(owner,n))) rows (at owner urlLines)
           locations = mergeStores (fmap locate (enumerate stores))

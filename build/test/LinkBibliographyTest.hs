@@ -21,7 +21,7 @@ import Network.HTTP (urlEncode)
 import Text.Pandoc (PandocError(PandocAppError))
 
 import LinkBacklink (fragmentFile, fragmentFor, FragmentKind(Bibliography))
-import qualified LinkBibliography as Bib (essayReference, essaySourcePath, isEssaySelfLink, writeBibliographies, writeBibliographiesWith)
+import qualified LinkBibliography as Bib (checkEssayAnchors, essayReference, essaySourcePath, isEssaySelfLink, writeBibliographies, writeBibliographiesWith)
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey)
 import RepoFile (repoFilePath)
@@ -130,6 +130,26 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
   writeFile source "# Removed\n"
   warns "missing anchor" (Bib.writeBibliographies False M.empty grouped)
   checkFile (pathFor "other") False
+  -- An inline anchor runs from the start of its paragraph to the next heading, however either is nested; blocks are just themselves.
+  let ranges = sections ["span","listed","quoted","figure"]
+  writeFile source $ unlines ["# One", "", citations "early", "", citations "same" ++ " [some words]{#span}", "", citations "later", "",
+    "## Two", "", citations "two", "", "- " ++ citations "item", "- []{#listed}" ++ citations "listed", "- " ++ citations "next", "",
+    citations "after", "", "# Three", "", "> []{#quoted}" ++ citations "quoted", ">", "> # Inner", ">", "> " ++ citations "inner", "",
+    "![Caption: " ++ citations "figure" ++ "](/x.png){#figure}", "", citations "last"]
+  run ranges
+  verify "span" ["/same1.pdf","/later3.pdf"] ["/early1.pdf","/two1.pdf"]
+  verify "listed" ["/listed1.pdf","/next1.pdf","/after1.pdf"] ["/item1.pdf","/two1.pdf","/quoted1.pdf"]
+  verify "quoted" ["/quoted1.pdf"] ["/inner1.pdf","/figure1.pdf"]
+  -- The preflight accepts those, names every missing or repeated anchor, & ignores other sites, whole pages, & empty annotations.
+  Bib.checkEssayAnchors "anchors" (M.unions [ranges, single "https://example.org/p#nope" "Summary", single (section "empty") "", single page "Summary"])
+  let refused db wanted = tryIOError (Bib.checkEssayAnchors "anchors" db) >>= \result -> case result of
+        Left err -> forM_ wanted $ \w -> assert (w `isInfixOf` show err) ("preflight does not say: " ++ w ++ " in: " ++ show err)
+        Right () -> fail ("preflight accepted: " ++ unwords wanted)
+  refused (sections ["span","gone","lost"]) ["missing anchor: /x/foo#gone", "missing anchor: /x/foo#lost"]
+  refused (single "/x/nowhere#gone" "Summary") ["missing essay source: /x/nowhere#gone"]
+  appendFile source "\n[again]{#span}\n"
+  refused ranges ["ambiguous anchor: /x/foo#span"] -- although the page had passed before
+  refused ranges ["ambiguous anchor: /x/foo#span"] -- & a failure is not remembered as a pass
   let remote = "https://example.org/p#part"
   run (single remote full)
   checkFile (fragmentFile $ fragmentFor Bibliography $ toKey $ T.pack remote) True

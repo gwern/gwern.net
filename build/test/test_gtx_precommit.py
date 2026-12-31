@@ -46,7 +46,7 @@ class PrecommitTest(unittest.TestCase):
         result = self.hook('metadata/half.gtx')
         self.assertEqual(result.returncode, 1)
         self.assertIn('Conflicting reference ID lee-et-al-2026', result.stderr)
-        self.assertIn('failed: reference IDs.', result.stderr)
+        self.assertIn('failed: reference IDs & page anchors.', result.stderr)
 
     def test_not_checked(self):
         (self.root / 'conflict').touch()
