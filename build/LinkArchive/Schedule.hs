@@ -1,6 +1,6 @@
 -- The wire format has no retry fields. Keep the original first-seen day
 -- intact for old readers. A cache entry applies only to that pending row.
-module LinkArchive.Schedule (additionItem, classifyFailure, finish, persist, restore, schedule, Addition(..), Attempt(Captured, Retryable), Retry,
+module LinkArchive.Schedule (additionItem, classifyFailure, finish, persist, restore, schedule, Addition(..), Attempt(Captured, Postponed, Retryable), Retry,
                              RetryReason(NoOutput)) where
 
 import Data.Time.Calendar (addDays, Day(..))
@@ -13,7 +13,7 @@ data Addition = Discovered Day | Imported ArchiveRef
 data RetryReason = Network | RateOrServer | NoOutput | RejectedSnapshot | ToolError Int
   deriving (Eq, Show)
 data TerminalReason = BadPDF | Dead deriving (Eq, Show)
-data Attempt = Captured ArchiveRef | Retryable RetryReason | Rejected TerminalReason deriving (Eq, Show)
+data Attempt = Captured ArchiveRef | Retryable RetryReason | Rejected TerminalReason | Postponed deriving (Eq, Show)
 data Round = FirstRetry | LastRetry deriving (Eq, Read, Show)
 data Retry = Retry Day Day Round deriving (Eq, Read, Show)
 data ArchiveState = Pending Day | RecheckNow | RetryAfter Retry | Archived ArchiveRef | GaveUp
@@ -32,6 +32,7 @@ classifyFailure 4 = Rejected BadPDF
 classifyFailure 5 = Retryable RejectedSnapshot
 classifyFailure 6 = Retryable NoOutput
 classifyFailure 7 = Retryable RateOrServer
+classifyFailure 8 = Postponed -- never attempted, so it must not use up a retry
 classifyFailure n = Retryable (ToolError n)
 
 restore :: ArchiveMetadataItem -> Maybe Retry -> ArchiveState
@@ -66,6 +67,9 @@ schedule _ _ _ = Nothing
 finish :: Job -> Attempt -> ArchiveState
 finish _ (Captured file) = Archived file
 finish _ (Rejected _) = GaveUp
+finish (Job today day (Just roundNo)) Postponed = RetryAfter (Retry day today roundNo)
+finish (Job _ (ModifiedJulianDay 0) Nothing) Postponed = RecheckNow
+finish (Job _ day Nothing) Postponed = Pending day
 finish (Job today day Nothing) (Retryable _) = RetryAfter (Retry day (addDays 1 today) FirstRetry)
 finish (Job today day (Just FirstRetry)) (Retryable _) = RetryAfter (Retry day (addDays 7 today) LastRetry)
 finish (Job _ _ (Just LastRetry)) (Retryable _) = GaveUp

@@ -58,6 +58,10 @@ main = do
     $ fail "a successful retry clears the cache"
   unless (persist (complete now initial (classifyFailure 2)) == (Right Nothing,Nothing))
     $ fail "dead after fallbacks must be terminal"
+  unless (complete now initial (classifyFailure 8) == initial && complete now (restore (Left 0) Nothing) (classifyFailure 8) == restore (Left 0) Nothing &&
+          fmap fst (due tomorrow (complete tomorrow reload (classifyFailure 8))) == Just tomorrow &&
+          persist (complete lastTry (complete lastTry second (classifyFailure 8)) (classifyFailure 7)) == (Right Nothing,Nothing))
+    $ fail "an attempt which was postponed must not count"
   forM_ [Left 0, Left today, Right Nothing, Right (Just (ref "done"))] $ \row ->
     unless (persist (restore row cache) == (row,Nothing)) $ fail "stale retry overrode another state"
  where

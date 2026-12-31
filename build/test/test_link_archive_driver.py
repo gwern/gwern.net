@@ -24,6 +24,7 @@ CURL = r"""#!/bin/bash
 # status for `--write-out %{http_code}`, a MIME type for `--write-out %{content_type}`, a page body for a plain fetch
 url="${@: -1}"; args="$*"
 if [ -n "$STUB_CURL_FAIL" ] && [[ "$args" == *"$STUB_CURL_FAIL"* ]]; then exit 7; fi
+if [ -n "$STUB_IA_REFUSES" ] && [[ "$url" == *web.archive.org* ]]; then echo "$url" >> "$STUB_LOG.refused"; exit 7; fi
 case "$url" in *web.archive.org*) status=200 ;; *) status="${STUB_LIVE_STATUS:-200}" ;; esac
 case "$args" in *http_code*) printf '%s' "$status" ;; *content_type*) printf '%s' "${STUB_MIME:-text/html}" ;; *) printf '%s' "$STUB_BODY" ;; esac
 """
@@ -46,7 +47,7 @@ printf '<html><title>Stub</title><body>'; head -c 2000 /dev/zero | tr '\0' 'x'; 
 
 CHECKER = r"""#!/bin/bash
 # `--wayback URL` lists the configured candidates; otherwise reject the snapshot if its `--url` matches the reject pattern
-if [ "$1" = --wayback ]; then [ -n "$STUB_WAYBACK" ] && printf '%s\n' $STUB_WAYBACK; exit 0; fi
+if [ "$1" = --wayback ]; then [ -n "$STUB_INDEX_DOWN" ] && exit 3; [ -n "$STUB_WAYBACK" ] && printf '%s\n' $STUB_WAYBACK; exit 0; fi
 url=""; while [ $# -gt 0 ]; do if [ "$1" = --url ]; then url="$2"; fi; shift; done
 if [ -n "$STUB_REJECT_REGEX" ] && [[ "$url" =~ $STUB_REJECT_REGEX ]]; then echo "stub: rejected" >&2; exit 1; fi
 exit 0
@@ -84,7 +85,7 @@ def main():
     expected_path = archive_path(URL)
 
     def run(name, want_status, want_captures, want_file, args=("--no-preview", URL), seed=None, root=True, sleeps=None, docker=(),
-            browser=None, kill=False, **env):
+            browser=None, kill=False, refused=None, **env):
         """Run the program in a fresh sandbox. `want_file`: False, or the path it must print (minus fragment) & leave as the only archive file."""
         want_file = expected_path if want_file is True else want_file
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,6 +132,7 @@ def main():
                     failures.append(f"{name}: left a domain directory behind")
             if list((box / "tmp").iterdir()): failures.append(f"{name}: left scratch files behind: {list((box / 'tmp').iterdir())}")
             if sleeps is not None and logged(".sleeps") != sleeps: failures.append(f"{name}: slept {logged('.sleeps')}, want {sleeps}")
+            if refused is not None and len(logged(".refused")) != refused: failures.append(f"{name}: contacted IA {logged('.refused')}, want {refused}×")
             # killing the Docker client does not stop its container, so every container must be named & then force-removed:
             containers = [(line.split("--name ", 1) + [""])[1].split(" ")[0] for line in logged(".args")]
             if "" in containers or len(set(containers)) != len(containers) or logged(".removed") != containers:
@@ -149,16 +151,19 @@ def main():
     run("curl is refused (403) but the browser capture is fine", 0, [URL], True, live_status="403")
     run("dead (404), no IA copy: no capture at all", 2, [], False, live_status="404", sleeps=[])
     run("dead (404): newest IA copy is saved under the original URL's path", 0, [IA1], True, live_status="404", wayback=f"{IA1} {IA2}",
-        sleeps=["15"], docker=[patient])
+        sleeps=["30"], docker=[patient])
     run("dead (404): newest IA copy rejected, the older one is used", 0, [IA1, IA2], True,
         live_status="404", wayback=f"{IA1} {IA2}", reject_regex="/2020if_/")
     run("dead live page, empty IA fallback remains retryable", 6, [IA1], False,
         live_status="404", wayback=IA1, empty_regex="web.archive.org")
     run("rate-limited (429): retried, then reported", 7, [], False, live_status="429", sleeps=["20"])
     run("live snapshot rejected: one patient retry, then the IA copy", 0, [URL, URL, IA1], True,
-        wayback=IA1, reject_regex="^http://example", sleeps=["20", "15"], docker=[impatient, patient, patient])
+        wayback=IA1, reject_regex="^http://example", sleeps=["20", "30"], docker=[impatient, patient, patient])
     run("live capture comes back empty: retry, then the IA copy", 0, [URL, URL, IA1], True, wayback=IA1, empty_regex="^http://example")
     run("everything rejected: nothing is kept", 5, [URL, URL, IA1, IA2], False, wayback=f"{IA1} {IA2}", reject_regex=".")
+    run("dead, but the IA index is unreachable: retryable, not dead", 7, [], False, live_status="404", index_down="1")
+    run("IA refuses: exit 8 at once, with no retry", 8, [], False, args=("--no-preview", IA1), ia_refuses="1", sleeps=[], refused=1)
+    run("IA refuses the 1st copy: the 2nd is not even tried", 8, [], False, live_status="404", wayback=f"{IA1} {IA2}", ia_refuses="1", refused=1)
     run("--check never archives", 0, [], False, args=("--check", URL))
 
     # curl failing is a failure of the attempt (the Bash `$(… || exit 1)` only left its subshell & went on to capture):

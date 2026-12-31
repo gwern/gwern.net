@@ -47,7 +47,11 @@ An archiving run is up to 4 attempts:
 Exit status: 0 = success (also a `--check` miss, which prints nothing); else that of the failed attempts: the last
 transient one if any source failed transiently, otherwise the live URL's.
 1/3 = curl failed; 2 = dead (404/410/other 4xx); 7 = rate-limited or server error; 4 = bad PDF; 5 = snapshot rejected;
-6 = snapshot empty. 97 = not run from the wiki root; 98/99 = bad arguments.
+6 = snapshot empty; 8 = not attempted, because the Internet Archive is refusing us, so try another day. 97 = not run from the wiki root; 98/99 = bad arguments.
+
+The Internet Archive is overburdened, & blocks clients which hurry it (2026-12-31: 8 captures at once got us blocked within minutes, failing
+29 links). So all processes together make 1 capture (or index lookup) from it at a time, `IA_PAUSE` seconds apart; and once it refuses a
+connection or answers 429, none contacts it again for `IA_BLOCKED` seconds: see `internet_archive`.
 
 Snapshot quality control: a snapshot which 'succeeded' can still be worthless (bot-check interstitials, soft-404s,
 login walls, homepage redirects, parked domains, cookie banners frozen over the text, pages blanked by their own saved
@@ -59,7 +63,10 @@ Requires: Python 3 standard library; coreutils (`timeout`, `nice`), curl, wget, 
 `singlefile`; beside this file, `linkArchiveCheck.py` (which see for its own requirements) & `linkArchive-killsticky.js`;
 optionally `compressPDF`, and for previews `x-www-browser` & `php` (`deconstruct_singlefile.php`).
 """
+import contextlib
+import fcntl
 import hashlib
+import math
 import os
 import re
 import shutil
@@ -79,6 +86,8 @@ CHECKER = str(BUILD / "linkArchiveCheck.py")
 USER_AGENT = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/124.0"
 CURL = ["timeout", "80s", "curl", "--max-filesize", "200000000", "--silent"]
 MINIMUM = 1024  # bytes; anything smaller is never a real page (a bare 'Access Denied', an empty capture), so stays eligible for recapture
+IA_PAUSE = 30  # seconds between the end of one use of the Internet Archive & the start of the next
+IA_BLOCKED = 3600  # seconds to leave it alone after it refuses us
 OPTIONS = {"--check", "--no-preview", "--dry-run"}
 
 
@@ -104,7 +113,38 @@ def probe(url, variable, *options):
     """Ask curl for one `--write-out` variable of URL (following redirects); None if the request failed."""
     status, output = run([*CURL, "--user-agent", USER_AGENT, "-H", "Accept: */*", *options, "--write-out", f"%{{{variable}}}",
                  "-L", "-o", "/dev/null", url], stdout=subprocess.PIPE, text=True)
+    if status == 7 and is_ia(url):  # could not connect
+        raise Failure(8, "the Internet Archive refused the connection")
     return output if status == 0 else None
+
+
+def is_ia(url):
+    return re.match(r"https?://web\.archive\.org/", url) is not None
+
+
+@contextlib.contextmanager
+def internet_archive():
+    """Wait for our turn to use the Internet Archive; `Failure` 8, without contacting it, if it has recently refused us."""
+    path = Path.home() / ".cache/gwernnet/internet-archive.lock"  # holds the time of the next permitted use
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+", encoding="ascii") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock.seek(0)
+        wait = math.ceil(float(lock.read() or 0) - time.time())
+        if wait > IA_PAUSE:
+            raise Failure(8, f"the Internet Archive refused us recently; not trying again for {wait}s")
+        if wait > 0:
+            time.sleep(wait)
+        pause = IA_PAUSE
+        try:
+            yield
+        except Failure as failure:
+            if failure.status == 8:
+                pause = IA_BLOCKED
+            raise
+        finally:
+            lock.truncate(0)
+            lock.write(str(time.time() + pause))
 
 
 def existing(stem):
@@ -246,6 +286,8 @@ def capture(url, stem, patient, requested):
     # Exception: 401/403 are what bot-blockers (Reddit, Cloudflare, Akamai…) answer to `curl` for pages which a real
     # browser gets fine, so they prove nothing; we go on to the browser capture, and leave it to `linkArchiveCheck.py`
     # to reject the snapshot if it really is a wall.
+    if status == "429" and is_ia(url):
+        raise Failure(8, "the Internet Archive is rate-limiting us")
     if re.fullmatch("429|5[0-9][0-9]", status):
         raise Failure(7, f"HTTP status: {status}")
     if re.fullmatch("4[0-9][0-9]", status) and status not in ("401", "403"):
@@ -270,7 +312,8 @@ def archive(url, stem):
         if source.startswith("https://arxiv.org/"):
             source = source.replace("arxiv.org", "export.arxiv.org", 1)
         try:
-            return capture(source, stem, patient, url), source
+            with internet_archive() if is_ia(source) else contextlib.nullcontext():
+                return capture(source, stem, patient, url), source
         except Failure as failure:
             log_warning(f"attempt failed ({failure.why})" if failure.why else "attempt failed", source, os.path.basename(stem))
             statuses.append(failure.status)
@@ -281,10 +324,18 @@ def archive(url, stem):
         log_warning(f"retrying (attempt exited {statuses[0]})", url)
         time.sleep(20)
         saved, source = attempt(url, True)
-    if not saved:
-        for copy in run([CHECKER, "--wayback", url], stdout=subprocess.PIPE, text=True)[1].split():
+    if not saved and not is_ia(url) and not url.startswith("http://localhost:"):
+        copies = ""
+        try:
+            with internet_archive():
+                status, copies = run([CHECKER, "--wayback", url], stdout=subprocess.PIPE, text=True)
+            if status != 0:  # not the same as having no copies: else, a dead page would be given up on for good
+                raise Failure(7, "the Internet Archive's index is unreachable")
+        except Failure as failure:
+            log_warning(f"no Internet Archive lookup ({failure.why})", url)
+            statuses.append(failure.status)
+        for copy in copies.split():
             log_warning("trying Internet Archive copy", copy, url)
-            time.sleep(15)  # the IA throttles bursts of requests, answering with empty pages
             saved, source = attempt(copy, True)
             if saved:
                 break

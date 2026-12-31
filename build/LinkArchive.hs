@@ -67,6 +67,8 @@ eligible new URLs for later capture. The scheduler runs separately from page ren
       without
     - a failed attempt is retried once more patiently, and then falls back to Internet Archive
       copies of the URL (saved under the original URL's path, and subject to the same checks)
+    - the Internet Archive is overburdened, so it is asked for 1 page at a time, with pauses, & at most `internetArchiveMax` a run;
+      if it refuses us, its other links stay as they were, for another day
     - the scheduler retries transient failures after one day and then seven days.
       Permanent failures go directly to `Right Nothing`.
 - Saved files live under `doc/www/HOST/`. In compiled HTML the archive link has a
@@ -94,7 +96,7 @@ import Control.Monad (filterM, unless, void, when)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (fromRight)
 import Data.IORef (newIORef, readIORef, writeIORef, IORef)
-import Data.List (sort, sortOn)
+import Data.List (partition, sort, sortOn)
 import qualified Data.Map.Strict as M (delete, empty, fromList, fromListWith, insert, keys, keysSet, lookup, mapMaybe, mapMaybeWithKey, mapWithKey, restrictKeys, toAscList,
                                        toList, union, withoutKeys, Map, (!))
 import Data.Maybe (fromMaybe, isNothing)
@@ -137,7 +139,7 @@ import URLParts (dropFragment)
 import Utils (calculateSizeToPercentileMap, errorT, getDirectoryContentsSizeRecursive, logError, logInfo, logWarning, outputText, safeGetFileSize,
               safeHtmlWriterOptions, showT, toPandoc, tshow, writeUpdatedFile)
 
-import qualified Config.LinkArchive as C (archiveDelay, isCheapArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving, transformURLsForLiveLinking,
+import qualified Config.LinkArchive as C (archiveDelay, internetArchiveMax, isCheapArchive, isInternetArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving, transformURLsForLiveLinking,
                                           transformURLsForMobile, whiteList)
 import qualified Config.Misc as CM (cd, todayDay)
 
@@ -333,16 +335,19 @@ archiveDue quota = do
   -- WARNING: bound the concurrency: the quota does not limit cheap items, and hundreds of simultaneous downloads/Dockers/OCRs
   -- exhaust the RAM and cause timeouts.
   slots <- newQSem 8
-  let attempt url = finish (snd (jobs M.! url)) <$> archiveURL (C.transformURLsForArchiving (keyText url))
-  results <- mapConcurrently (bracket_ (waitQSem slots) (signalQSem slots) . attempt) urlsToArchive
+  internetArchive <- newQSem 1 -- its own queue, so that waiting for it does not hold up everything else
+  let slot url = if C.isInternetArchive (keyText url) then internetArchive else slots
+      attempt url = finish (snd (jobs M.! url)) <$> archiveURL (C.transformURLsForArchiving (keyText url))
+  results <- mapConcurrently (\url -> bracket_ (waitQSem (slot url)) (signalQSem (slot url)) (attempt url)) urlsToArchive
   let updated = fmap persist (M.union (M.fromList $ zip urlsToArchive results) states)
       saved = M.mapMaybe snd updated
   commitSnapshot cache original (Snapshot (fmap fst updated) saved)
 
--- Include all cheap items and the oldest N due items. They can overlap.
+-- Include all cheap items (but only the oldest few from the Internet Archive) and the oldest N due items. They can overlap.
 archiveSelections :: Count -> [(LinkKey, Integer)] -> ([(LinkKey, Integer)], [(LinkKey, Integer)])
 archiveSelections quota items =
-  (filter (C.isCheapArchive . keyText . fst) items, take (queryLimit quota) $ sortOn snd items)
+  (filter (C.isCheapArchive . keyText . fst) others ++ take C.internetArchiveMax (sortOn snd slow), take (queryLimit quota) $ sortOn snd others)
+  where (slow, others) = partition (C.isInternetArchive . keyText . fst) items
 
 archiveItemDue :: T.Text -> Integer -> ArchiveMetadataItem -> Bool
 archiveItemDue url today item = case schedule (C.archiveDelay url) (ModifiedJulianDay today) (restore item Nothing) of

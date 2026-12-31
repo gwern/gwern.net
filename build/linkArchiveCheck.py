@@ -46,7 +46,7 @@ Usage:
 
     linkArchiveCheck.py --wayback URL
         print up to 2 Internet Archive copies of URL to try instead of the live page (newest first), one per line, in the toolbar-less
-        `https://web.archive.org/web/TIMESTAMPif_/URL` form; nothing if the IA has no successful capture. Used by `linkArchive.py` as its last resort.
+        `https://web.archive.org/web/TIMESTAMPif_/URL` form; nothing if the IA has no successful capture; exit status 3 if its index cannot be reached. Used by `linkArchive.py` as its last resort.
 
 Requires: Python 3; for the render check, a `chromium-browser`/`chromium`/`google-chrome` binary & the `websockets` + `Pillow` modules
 (if unavailable, the render check is skipped with a warning & only the static checks apply); for PDFs, `pdfinfo` (poppler-utils) and pikepdf for fragments;
@@ -227,7 +227,7 @@ def check_soft404(url: str, body: str) -> list:
     Catches what no phrase list can, eg. `dnstats.net/market/*` all silently serving the homepage.
     (Compares raw served HTML against the snapshot, so a JS-rendered 'app shell' site has too little raw text to compare & is skipped.)"""
     parts = urllib.parse.urlsplit(url.split('#')[0])
-    if parts.scheme not in ('http', 'https') or not parts.netloc or 'localhost' in parts.netloc: return []
+    if parts.scheme not in ('http', 'https') or not parts.netloc or 'localhost' in parts.netloc or parts.netloc == 'web.archive.org': return []
     if not parts.path.strip('/') and not parts.query: return []  # the front page itself was requested
     # NOTE: the impossible URL is at the site root, not beside the requested page: many sites ignore trailing path segments
     # (`/post/$ID/any-slug-at-all` on Tumblr, Stack Overflow, Amazon…), so a mangled sibling URL legitimately serves the same page.
@@ -501,14 +501,13 @@ def wayback_candidates(url: str) -> list:
     if re.match(r'https?://(web\.archive\.org|archive\.org|localhost|127\.)', url): return []
     query = 'https://web.archive.org/cdx/search/cdx?' + urllib.parse.urlencode(
         {'url': url.split('#')[0], 'output': 'json', 'filter': 'statuscode:200', 'collapse': 'timestamp:6', 'fl': 'timestamp,original'})
-    rows = []
     for attempt in (1, 2):  # the CDX server is slow & flaky
         try:
             out = subprocess.run(['curl', '--silent', '--max-time', '60', '--user-agent', USER_AGENT, query], capture_output=True, timeout=70).stdout
             rows = json.loads(out.decode('utf-8', 'replace') or '[]')[1:]
             break
-        except Exception:
-            rows = []
+        except Exception: pass
+    else: raise ConnectionError('the Internet Archive index is unreachable')
     if not rows: return []
     picks = [rows[-1]] + ([rows[len(rows) // 2]] if len(rows) >= 3 else [])
     return [f'https://web.archive.org/web/{timestamp}if_/{original}' for timestamp, original in picks]
@@ -567,7 +566,9 @@ def main(argv):
         i = argv.index('--url'); url = argv[i + 1]; args.remove(url)
     if '--wayback' in flags:
         if len(args) != 1: print(__doc__, file=sys.stderr); return 2
-        for candidate in wayback_candidates(args[0]): print(candidate)
+        try: candidates = wayback_candidates(args[0])
+        except ConnectionError as e: print(f'linkArchiveCheck.py: {e}', file=sys.stderr); return 3
+        for candidate in candidates: print(candidate)
         return 0
     unknown = flags - {'--url', '--repair', '--kill-fixed', '--no-render', '--batch', '--probe', '--vision'}
     if unknown or ('--batch' in flags) == bool(args) or len(args) > 1:

@@ -6,7 +6,7 @@ import Control.Monad (forM_, unless)
 import Data.Either (isLeft)
 import qualified Data.Map.Strict as M (empty, singleton)
 import Data.Maybe (fromMaybe, isNothing)
-import qualified Data.Text as T (Text)
+import qualified Data.Text as T (pack, Text)
 import Numeric.Natural (Natural)
 
 import Text.Pandoc (nullMeta, Block(BlockQuote, Div, HorizontalRule), Pandoc(Pandoc))
@@ -21,6 +21,7 @@ import Metadata.LinkKey (toKey)
 import Typography (rulersCycle)
 import Utils (truncateString)
 
+import Config.LinkArchive (internetArchiveMax)
 import Config.Typography (cycleCount)
 
 check :: String -> Bool -> IO ()
@@ -40,6 +41,9 @@ main = do
       second = (toKey "https://example.org/second", 2)
   check "all cheap items plus the oldest due items, including overlap" $
     archiveSelections (positive 2) [extra, second, cheap] == ([extra, cheap], [cheap, second])
+  let ia = [(toKey ("https://web.archive.org/web/" <> T.pack (show n) <> "/http://example.org/"), n) | n <- [2000..2100]]
+  check "the Internet Archive gets only its oldest few, outside the quota" $
+    archiveSelections (positive 2) (reverse ia ++ [second]) == (take internetArchiveMax ia, [second])
   let entry names = ("", names, "", "", [], [], "")
       md = metadataMap [("/a", entry "Fixture A, Fixture B"), ("/b", entry "Fixture A"), ("/c", entry "Fixture C")]
       links = keyBacklinks $ M.singleton "/c" [("/c", ["/x", "/y"])]

@@ -1,6 +1,6 @@
 {-# OPTIONS_GHC -fomit-interface-pragmas #-}
 {-# LANGUAGE OverloadedStrings #-}
-module Config.LinkArchive (archiveDelay, isCheapArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving,
+module Config.LinkArchive (archiveDelay, internetArchiveMax, isCheapArchive, isInternetArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving,
                            transformURLsForLiveLinking, transformURLsForMobile, whiteList, whiteListMatchesFixed) where
 
 import Control.Monad (guard)
@@ -33,6 +33,14 @@ onDomain :: T.Text -> T.Text -> Bool
 onDomain domain u = domain `T.isInfixOf` u && case parseURIReferenceT u >>= uriHostT of
   Just h -> h == domain || ("." <> domain) `T.isSuffixOf` h
   Nothing -> False
+
+-- | The Internet Archive is overburdened & blocks clients which hurry it, so its pages are captured 1 at a time, & at most this many a run.
+-- (`linkArchive.py` pauses between them: so this many take about an hour.)
+internetArchiveMax :: Int
+internetArchiveMax = 50
+
+isInternetArchive :: T.Text -> Bool
+isInternetArchive = onDomain "web.archive.org"
 
 -- some URLs are so cheap & easy & reliable to archive that we don't need to count them
 -- against our manual-review limit, because we won't meaningfully manually review them.

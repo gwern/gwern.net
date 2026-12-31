@@ -149,7 +149,10 @@ def main():
     L.subprocess.run = fake_cdx([])
     expect("wayback: no captures", L.wayback_candidates("http://example.org/a"), [])
     L.subprocess.run = fake_cdx(None)
-    expect("wayback: index unreachable", L.wayback_candidates("http://example.org/a"), [])
+    stderr, sys.stderr = sys.stderr, open(os.devnull, "w")
+    try: rc = L.main(["--wayback", "http://example.org/a"])
+    finally: sys.stderr.close(); sys.stderr = stderr
+    expect("wayback: an unreachable index is not 'no captures'", rc, 3)
     L.subprocess.run = real_run
 
     if failures:
