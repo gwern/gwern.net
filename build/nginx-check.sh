@@ -12,6 +12,8 @@ python3 -B redirect/test-flatten-redirects.py
 target_args=()
 if [[ -f ../../index.md || ( -d ../../doc && -d ../../metadata ) ]]; then
     target_args=(--site-root ../.. --known-missing redirect/known-missing.tsv)
+    # An extension without a MIME type would be served as `text/html`:
+    python3 -B check-mime-types.py ../..
 else
     echo "No wiki checkout detected. Skipping local redirect target checks." >&2
 fi
