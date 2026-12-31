@@ -1622,7 +1622,7 @@ cleanClasses () {
     ## Likewise, force checks of the Markdown pages but skip symlinks (ie. non-generated files):
     logInfo "syncing pages…"
     sync_logged rsync-pages el rsync --perms --exclude=".*" --chmod='a+rX' --recursive --checksum --quiet --info=skip0 ./_site/ "$REMOTE"
-    ## Randomize sync type—usually, fast, but occasionally do a regular slow hash-based rsync which deletes old files:
+    ## Randomize sync type—usually, fast, but occasionally do a regular slow hash-based rsync which deletes old files (every 14 days, by the date on which this sync started):
     logInfo "syncing everything else…"
     SPEED=(--size-only)
     if [ "$SLOW" ] && everyNDays 14; then SPEED=(--delete --checksum); fi
@@ -1738,7 +1738,7 @@ cleanClasses () {
     logInfo "checking MIME types, redirects, content…"
     ## The expected redirects & MIME types are rows of `site_live.tsv`; each finding is prefixed by its check (see `site_live.py`).
     λ(){ python3 ./static/build/site_live.py; }
-    wrap λ "Live site is wrong: redirects, MIME types, known content, tag thumbnails, X-Clacks-Overhead/robots headers, or Range requests"
+    wrap λ "Live site is wrong: redirects, nginx reload, MIME types, known content, tag thumbnails, X-Clacks-Overhead/robots headers, or Range requests"
     wait;
 
     ## did any of the key pages mysteriously vanish from the live version?

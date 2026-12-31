@@ -29,7 +29,10 @@ sync_write_status() (
                  backend: (check($backend; true) +
                    {total: ($suites | length), failed: [$suites[] | select(.[1] != "0") | .[0]]}),
                  content: check($content; true)}}' > "$SYNC_DIR/.status.tmp" &&
-        mv -fT -- "$SYNC_DIR/.status.tmp" "$SYNC_DIR/status.json"
+        mv -fT -- "$SYNC_DIR/.status.tmp" "$SYNC_DIR/status.json" || return 1
+    # `latest` is the last run which was not skipped, ie. which got past the preflight (or failed in it).
+    [[ $SYNC_PHASE == skipped || $SYNC_PHASE == preflight && -z ${1:-} ]] ||
+        { ln -sfn -- "${SYNC_DIR##*/}" "$SYNC_DIR/.latest" && mv -fT -- "$SYNC_DIR/.latest" "${SYNC_DIR%/*}/latest"; }
 )
 
 sync_stage() {
@@ -58,6 +61,8 @@ sync_start() {
     local root arg wiki
     SYNC_DIR='' SYNC_STARTED=$EPOCHSECONDS SYNC_PHASE=preflight SYNC_DEPLOYMENT=not_started
     SYNC_METADATA=null SYNC_BACKEND=null SYNC_CONTENT=null SYNC_FAILURES=''
+    # shellcheck disable=SC2034 # used by `everyNDays` in bash.sh
+    printf -v SYNC_DAY '%(%-j)T' "$SYNC_STARTED" # `everyNDays` goes by when the sync started, as most run past midnight
     SYNC_MODE=full SYNC_SKIP_DIRECTORIES=false
     for arg in "$@"; do
         case $arg in
@@ -75,10 +80,6 @@ sync_start() {
     trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    # Each run always updates its own directory, even if a later sync starts.
-    if ! { ln -s -- "${SYNC_DIR##*/}" "$SYNC_DIR/.latest" && mv -fT -- "$SYNC_DIR/.latest" "$root/latest"; }; then
-        logWarning "cannot update $root/latest"
-    fi
     printf 'Sync record: %s/status.json\n' "$SYNC_DIR" >&2
 }
 

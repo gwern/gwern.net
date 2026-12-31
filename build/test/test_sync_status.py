@@ -97,13 +97,16 @@ if [[ $1 == list-bin ]]; then echo "$HOME/${*: -1}"; else mkdir -p "$XDG_CACHE_H
                                 env=dict(self.env, FAIL=fail), capture_output=True, text=True, timeout=40)
         self.assertEqual(result.returncode, rc, result)
         self.assertNotRegex(result.stderr, "cannot (create|update|finalize|save)")
-        status = json.loads((self.latest / "status.json").read_text())
+        run = Path(re.search(r"^Sync record: (.*)/status\.json$", result.stderr, re.M)[1])
+        status = json.loads((run / "status.json").read_text())
         self.assertEqual(status["exit_code"], rc)
-        self.assertEqual(status["run"], self.latest.resolve().name)
-        self.assertEqual(self.latest.stat().st_mode & 0o077, 0)
+        self.assertEqual(status["run"], run.name)
+        if status["result"] != "skipped":
+            self.assertEqual(run.name, self.latest.resolve().name)
+        self.assertEqual(run.stat().st_mode & 0o077, 0)
         self.assertGreaterEqual(status["duration_seconds"], 0)
         self.assertTrue(status["finished_at"])
-        self.assertFalse((self.latest / ".status.tmp").exists())
+        self.assertFalse((run / ".status.tmp").exists())
         self.assertEqual("sync successful" in result.stderr, status["result"] == "success")
         return status
 
@@ -171,6 +174,25 @@ if [[ $1 == list-bin ]]; then echo "$HOME/${*: -1}"; else mkdir -p "$XDG_CACHE_H
         self.assertEqual(fast["tests"]["backend"]["status"], "skipped")
         self.assertEqual(fast["tests"]["content"]["status"], "skipped")
         self.assertFalse((self.latest / "results.tsv").exists())
+
+    def test_skipped_run_does_not_become_latest(self):
+        self.execute()
+        ran = self.latest.resolve()
+        skipped = self.execute(code='HAKYLL_STATUS=0\n' + guarded('exit 19'))
+        self.assertEqual(skipped["result"], "skipped")
+        self.assertNotEqual(skipped["run"], ran.name)
+        self.assertEqual(self.latest.resolve(), ran)
+
+    def test_every_n_days_goes_by_the_start_of_the_sync(self):
+        function = re.search(r"^everyNDays \(\) \{\n.*?^\}", (BUILD / "bash.sh").read_text(), re.M | re.S)[0]
+        code = function + """
+date() { echo 15; }
+! everyNDays 14 && everyNDays 14 -1 || exit 3
+SYNC_DAY=14
+everyNDays 14 && ! everyNDays 14 1 || exit 4
+"""
+        subprocess.run(["bash", "-c", code], check=True)
+        self.execute(code=PRELUDE + '[[ $SYNC_DAY == "$(date -d "@$SYNC_STARTED" +%-j)" ]] || exit 5\n', rc=0)
 
     def test_reference_failure_stops_before_generation_and_upload(self):
         for flags in [(), ('--fast',), ('--skip-directories',)]:

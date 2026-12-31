@@ -850,9 +850,10 @@ alias gwtar="php ~/wiki/static/build/deconstruct_singlefile.php --create-gwtar"
 
 # everyNDays: returns a boolean true every _N_ whole-number days in a systematic way based on date modulus; can be used in place of `$RANDOM` calls to do an operation 'randomly' every once in a while, by calling `everyNDays N && ...` or `if everyNDays N; then ...; else; ... fi`.
 # (Better than actual randomness because it avoids clumping/starvation, or potentially doing all of the operations on the same run by chance; and far simpler than any explicit tracking of state/date.)
+# In `sync.sh`, the date is that of the start of the sync (`$SYNC_DAY`): else one which runs past midnight skips whatever was due.
 # The optional second whole-number argument is an 'offset' to avoid clumping of multiple calls with the same _N_; they can be offset by relatively-prime numbers or just plain incremented.
 everyNDays () {
-    (( (($(date +%-j) + ${2:-0}) % $1) == 0 )) # optional offset second argument to stagger or space out multiple calls of _N_ relative to each other
+    (( ((${SYNC_DAY:-$(date +%-j)} + ${2:-0}) % $1) == 0 )) # optional offset second argument to stagger or space out multiple calls of _N_ relative to each other
 }
 
 # sort a list of directories from stdin by their most recently modified file.

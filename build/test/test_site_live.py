@@ -15,6 +15,16 @@ MIRROR = '/doc/www/www.usagi.org/'
 GWTAR = '/doc/philosophy/religion/1999-03-17-brianmoriarty-whoburiedpaul.gwtar.html'
 TABLE = 'redirect\thttps://gwern.net/Old\thttps://gwern.net/new\n# comment\n\nmime\thttps://gwern.net/a.pdf\tapplication/pdf\n'
 
+# Tested: the last 3 literal rules, ie. not '/older', nor those with a regexp or a variable.
+MOVE = r'''"~^/older$" "/x";
+"~^/moved\.pdf.*$" "/a.pdf";
+"~^/doc/(a|b)$" "/x";
+"~^/v(.*)$" "/x$1";
+# comment
+"~^/4\.5$" "/new";
+"~^/unescaped.pdf.*$" "/a.pdf"; # comment
+'''
+
 
 def good():
     """Routes (path → status, headers, body) of a site which passes every per-sync check."""
@@ -23,6 +33,8 @@ def good():
               '/index': page('<p>This is the\nwebsite <span>of</span> &amp;c</p>'),
               '/zeo/zeo': page('<b>lithium</b> orotate'), '/doc/index': page(''),
               GWTAR: (206, {'Content-Type': HTML, 'Content-Range': 'bytes 0-99/1000'}, '')}
+    routes.update({old: (301, {'Location': new}, '') for old, new in (
+        ('/moved.pdf', '/a.pdf'), ('/4.5', '/new'), ('/unescaped.pdf', '/a.pdf'), ('/ext', 'https://example.org/a%20b'))})
     for tag in ('sociology', 'psychology', 'economics'):
         routes[f'/doc/{tag}/index'] = page('<img src="https://gwern.net/doc/x.jpg">')
     for name in ('4b4194c682efeeab1f37fd9956dff3fc3807e3c8', 'df4966e6908602944e3f0f22e9a818ffbfe09086'):
@@ -59,6 +71,12 @@ class SiteLive(unittest.TestCase):
         cls.table = os.path.join(cls.directory.name, 'table.tsv')
         with open(cls.table, 'w', encoding='utf-8') as file:
             file.write(TABLE)
+        conf = os.path.join(cls.directory.name, 'static/nginx/redirect')
+        os.makedirs(conf)
+        with open(os.path.join(conf, 'move.conf'), 'w', encoding='utf-8') as file:
+            file.write(MOVE)
+        with open(os.path.join(conf, 'broken.conf'), 'w', encoding='utf-8') as file:
+            file.write('"~^/ext$" "https://example.org/a b";\n')
 
     @classmethod
     def tearDownClass(cls):
@@ -69,6 +87,7 @@ class SiteLive(unittest.TestCase):
     def run_checks(self, routes, *arguments, stdin='', base=None, table=None):
         Handler.routes = routes
         done = subprocess.run([sys.executable, '-I', '-B', SCRIPT, '--base', base or self.base, '--table', table or self.table,
+                               '--root', self.directory.name, '--wait', '0',
                                *arguments], input=stdin, capture_output=True, text=True, check=False)
         return done.returncode, done.stdout.splitlines(), done.stderr
 
@@ -87,6 +106,8 @@ class SiteLive(unittest.TestCase):
     def test_each_check_reports_its_own_failure(self):
         ok = {'Content-Type': HTML, 'X-Clacks-Overhead': 'x'}
         self.broken('redirect', '/Old', (301, {'Location': '/elsewhere'}, ''), 'https://gwern.net/Old → https://gwern.net/elsewhere (expected https://gwern.net/new)')
+        self.broken('reload', '/4.5', (404, {}, ''), 'https://gwern.net/4.5 gives 404 (no redirect) (expected https://gwern.net/new)')
+        self.broken('reload', '/moved.pdf', (301, {'Location': '/new'}, ''), 'gives 301 https://gwern.net/new (expected https://gwern.net/a.pdf)')
         self.broken('mime', '/a.pdf', (200, {'Content-Type': 'text/html'}, ''), 'is text/html (expected application/pdf)')
         self.broken('content', '/zeo/zeo', (200, ok, 'lithium'), "lacks 'lithium orotate'")
         self.broken('thumbnail', '/doc/psychology/index', (200, ok, 'https://gwern.net/static/img/logo/logo-whitebg-large-border.png'), '/doc/psychology/index uses')

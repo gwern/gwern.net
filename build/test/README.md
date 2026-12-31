@@ -509,7 +509,7 @@ remain diagnostics and never authorize overwriting another owner's file.
 
 Read the last run locally. This works from any directory and never starts
 a build or contacts the server. The link points to the most recently
-started run. Resolve it once to keep reading the same run.
+started run which was not skipped. Resolve it once to keep reading the same run.
 
 ```bash
 runs="${XDG_CACHE_HOME:-$HOME/.cache}/gwernnet/sync"

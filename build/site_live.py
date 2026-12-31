@@ -6,10 +6,11 @@ Date: 2026-12-21
 License: CC-0
 
 Usage:
-    site_live.py [--base URL] [--root DIR] [--table TSV] [CHECK…]
+    site_live.py [--base URL] [--root DIR] [--table TSV] [--wait SECONDS] [CHECK…]
 
 With no CHECK, runs the per-sync checks:
     redirect    `site_live.tsv` `redirect` rows: URL ends up at FINAL-URL after following redirects.
+    reload      the newest rules (the last few of `move.conf` & `broken.conf`) are in effect: ie. nginx has reloaded them.
     mime        `site_live.tsv` `mime` rows: URL is served with exactly that Content-Type.
     content     known text is present on 2 key pages.
     thumbnail   tag-directories have their own thumbnail, not the site-wide fallback.
@@ -28,7 +29,8 @@ Exit status: 0 no findings; 1 findings; 2 usage error or a check that could not 
 A request which fails (DNS, timeout, TLS…) is reported as such with curl's exit status, never as a mismatch.
 
 `--base` replaces `https://gwern.net` in every URL (for testing against a local server); `--root` is the wiki
-checkout (default: the one this script is in); `--table` an alternative to `site_live.tsv`.
+checkout (default: the one this script is in); `--table` an alternative to `site_live.tsv`;
+`--wait` how long `reload` lets nginx take.
 
 NOTE: 'bot-fighting' CloudFlare settings must be largely disabled, otherwise CF will CAPTCHA or block curl.
 Traffic alerts are done in Google Analytics, & latency/downtime checks in updown.io; neither is checked here.
@@ -42,6 +44,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from messages import log_error
@@ -51,7 +55,9 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 TABLE = os.path.join(HERE, 'site_live.tsv')
 MEMORIAM = os.path.join(HERE, '..', 'nginx', 'memoriam.py')
 JOBS = 8
-PER_SYNC = ('redirect', 'mime', 'content', 'thumbnail', 'clacks', 'robots', 'range')
+NEWEST = 3          # rules to test per file
+RELOAD_WAIT = 60    # seconds for the server's `inotifywait` loop to test & reload the configuration
+PER_SYNC = ('redirect', 'reload', 'mime', 'content', 'thumbnail', 'clacks', 'robots', 'range')
 ON_REQUEST = ('pages', 'links', 'tags')
 FALLBACK_THUMBNAIL = 'https://gwern.net/static/img/logo/logo-whitebg-large-border.png'
 PAGE_MIME = 'text/html; charset=utf-8'
@@ -117,6 +123,42 @@ def redirect():
         rebased = SITE + final[len(base):] if final.startswith(base) else final
         return None if rebased == expected else f'{url} → {rebased} (expected {expected})'
     return each(check, table('redirect'))
+
+
+def newest_rules(path):
+    """(old path, destination) of the last `NEWEST` rules which name 1 literal path & a fixed destination."""
+    rules = []
+    with open(path, encoding='utf-8') as file:
+        for line in reversed(file.read().splitlines()):
+            rule = re.match(r'"~\^(/[^"]*?)(?:\.\*)?\$?" "([^"$]+)";', line)
+            if not rule:
+                continue
+            literal = re.sub(r'\\(\W)|\.', lambda m: m[1] or '.', rule[1]) # an unescaped '.' matches a '.' too
+            if re.search(r'[][*^$+?(){}|\\\s]', re.sub(r'\\\W', '', rule[1])) or re.search(r'[^!-~]', literal):
+                continue
+            rules.append((literal, rule[2]))
+            if len(rules) == NEWEST:
+                break
+    return rules
+
+
+def reload(root, wait=RELOAD_WAIT):
+    """A failed or missing reload is otherwise silent: the old rules stay in effect (as happened until 2026-12-31)."""
+    deadline = time.monotonic() + wait
+
+    def check(rule):
+        old, new = rule
+        expected = SITE + new if new.startswith('/') else new
+        while True:
+            status, target = curl(SITE + old, '--output', '/dev/null', '--write-out', '%{http_code}\t%{redirect_url}').split('\t')
+            target = SITE + target[len(base):] if target.startswith(base) else target
+            if urllib.parse.unquote(target) == urllib.parse.unquote(expected):
+                return None
+            if time.monotonic() >= deadline:
+                return f'{SITE + old} gives {status} {target or "(no redirect)"} (expected {expected}): has nginx reloaded its configuration?'
+            time.sleep(5)
+    directory = os.path.join(root, 'static', 'nginx', 'redirect')
+    return each(check, [rule for name in ('move.conf', 'broken.conf') for rule in newest_rules(os.path.join(directory, name))])
 
 
 def mime():
@@ -234,8 +276,9 @@ def tags(root):
 
 def main(arguments):
     global base, TABLE
+    wait = RELOAD_WAIT
     root = os.path.dirname(os.path.dirname(HERE))
-    while arguments and arguments[0] in ('--base', '--root', '--table'):
+    while arguments and arguments[0] in ('--base', '--root', '--table', '--wait'):
         if len(arguments) < 2:
             print(__doc__.strip(), file=sys.stderr)
             return 2
@@ -243,6 +286,8 @@ def main(arguments):
             base = arguments[1].rstrip('/')
         elif arguments[0] == '--root':
             root = arguments[1]
+        elif arguments[0] == '--wait':
+            wait = float(arguments[1])
         else:
             TABLE = arguments[1]
         arguments = arguments[2:]
@@ -250,7 +295,7 @@ def main(arguments):
     if any(check not in PER_SYNC + ON_REQUEST for check in checks) or len(set(checks) & {'pages', 'links'}) > 1:
         print(__doc__.strip(), file=sys.stderr)
         return 2
-    run = {'redirect': redirect, 'mime': mime, 'content': content, 'thumbnail': thumbnail, 'clacks': clacks,
+    run = {'redirect': redirect, 'reload': lambda: reload(root, wait), 'mime': mime, 'content': content, 'thumbnail': thumbnail, 'clacks': clacks,
            'robots': robots, 'range': range_requests, 'pages': pages, 'links': links, 'tags': lambda: tags(root)}
     found = False
     for check in checks:
