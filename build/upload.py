@@ -72,7 +72,8 @@ Each file is handled in 3 phases:
 
    - new PNGs & high-quality JPGs get the image pass normally scheduled by sync.sh (`COMPRESS_NEW=1 compressPNG`
      or `compressJPG`) before the first `git add`, so even an unsuccessful trial needs only one Git blob.
-   - PDFs: `pdf-metadata-checker.py --fix` (before anything reads the metadata); `crossref` prints the annotation
+   - PDFs: `pdf-metadata-checker.py --fix --missing` (before anything reads the metadata) also warns if there is no
+     Title, Author, or publication date; `crossref` prints the annotation
      metadata, in the background for speed but in one piece so that it can be copy-pasted; and `compressPDF`
      runs ocrmypdf to try to shrink the PDF w/JBIG2, convert it to PDF/A for archival longevity, and generally
      ensure its validity. Its failure is only a warning: sometimes valid PDFs error out in `ocrmypdf`.
@@ -444,8 +445,9 @@ def process(job, background):
             red(f"Warning: compressJPG failed on '{target}'.")
     readable()
     if target.endswith('.pdf'):
-        if run(os.path.join(BUILD, 'pdf-metadata-checker.py'), '--fix', target, cwd=WIKI) != 0:
-            red(f"Warning: '{target}' has misencoded metadata, which must be fixed by hand (eg. `e -Title='…' '{target}'`).")
+        if run(os.path.join(BUILD, 'pdf-metadata-checker.py'), '--fix', '--missing', target, cwd=WIKI) != 0:
+            red(f"Warning: '{target}' has missing or misencoded metadata (above), which must be fixed by hand "
+                f"(eg. `e -Title='…' -Author='…' -XMP-dc:Date='YYYY-MM-DD' '{target}'`) & the file uploaded again.")
         background(lambda: crossref(target))
         if (status := run('compressPDF', target, cwd=WIKI)) != 0:
             red(f"Warning: `compressPDF` failed on '{target}' (exit {status}); uploading it uncompressed.")

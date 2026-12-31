@@ -134,4 +134,5 @@ if __name__ == "__main__":
 
     for filename in sys.argv[1:]:
         soup = read_and_parse_html(filename)
-        check_for_incorrect_collapse_usage(soup, filename)
+        if soup is not None: # already reported
+            check_for_incorrect_collapse_usage(soup, filename)

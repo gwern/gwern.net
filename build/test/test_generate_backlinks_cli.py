@@ -11,7 +11,9 @@ import unittest
 from urllib.parse import quote
 
 EXEC = str(Path(sys.argv.pop(1)).resolve())
+PAGES = ['t', 'u', 'v', 'a', 'b', 'one', 'two', 'three', 'four', 'target', 'paper', 'new', 'old', 'ordinary', 'aa', 'zz']
 UNLINKED_RECORD = '---\n/unlinked\nA record\n\n2020\n2020\n\n\nNo links.\n'
+MISSING = 'links to or from local files which do not exist (not recorded)'
 
 
 class BacklinksTest(unittest.TestCase):
@@ -26,6 +28,9 @@ class BacklinksTest(unittest.TestCase):
         self.db = self.meta / 'backlinks.hs'
         for name in ['me', 'full', 'half', 'auto']:
             (self.meta / (name + '.gtx')).write_text(UNLINKED_RECORD)
+        # Pages which the tests link to: a link to a nonexistent page is not recorded. (Without '.md', so they are not sources.)
+        for name in PAGES:
+            (self.root / name).touch()
 
     def run_build(self, files=(), full=False, success=True, empty=False):
         result = subprocess.run([EXEC] + (['--full'] if full else []) + (['--empty'] if empty else []),
@@ -117,19 +122,51 @@ class BacklinksTest(unittest.TestCase):
         second.write_text('No links.')
         (self.root / name).write_text('[a](/target){#custom} [paper](/paper-v2)')
         def check_diagnostics(output):
-            self.assertNotIn('local file does not exist:\x1b[0m "Alices-Day-Two', output)
-            self.assertNotIn('local file does not exist:\x1b[0m "paper-v2', output)
-            self.assertIn('local file does not exist:\x1b[0m "target.md"', output)
+            self.assertNotIn(MISSING, output)
         check_diagnostics(self.run_build([name, second.name], full=True))
         check_diagnostics(self.run_build())
         second.unlink()
-        self.assertIn('local file does not exist:\x1b[0m "paper-v2.md"', self.run_build([second.name]))
+        self.assertIn(MISSING + ':\x1b[0m "/paper-v2" ← /Alices-Day-Two', self.run_build([second.name]))
+        self.assertNotIn('/paper-v2', self.callers())
         self.assertEqual(self.callers()['/target'], {'/target': ['/Alices-Day-Two#custom']})
         self.assertIn('href="/Alices-Day-Two#custom"', self.html('/target').read_text())
+
+    def test_deleted_source_is_forgotten_without_being_listed(self):
+        # The nightly job lists only the files which exist, so a deleted essay is never named.
+        (self.root / 'keep.md').write_text('[t](/t)')
+        (self.root / 'gone.md').write_text('[t](/t) [u](/u)')
+        self.run_build(['keep.md', 'gone.md'])
+        self.assertEqual(self.callers(), {'/t': {'/t': ['/gone', '/keep']}, '/u': {'/u': ['/gone']}})
+        (self.root / 'gone.md').unlink()
+        output = self.run_build(['keep.md'])
+        self.assertIn('dropping the links of deleted files', output)
+        self.assertNotIn(MISSING, output)
+        self.assertEqual(self.callers(), {'/t': {'/t': ['/keep']}})
+        self.assertFalse(self.html('/u').exists())
+        self.assertNotIn('deleted files', self.run_build(['keep.md']))
+
+    def test_missing_pages_are_reported_but_not_recorded(self):
+        (self.root / 'script').touch()  # no extension
+        (self.root / '_site').mkdir()
+        (self.root / '_site/all.md.txt').touch()  # generated
+        page = self.root / 'a.md'
+        page.write_text('[1](/t) [2](/typo#x) [3](/doc/typo.pdf#page=2) [4](/script) [5](/all.md.txt) [6](https://example.org/typo)')
+        # an annotation of a nonexistent file is not a caller, either:
+        (self.meta / 'me.gtx').write_text('---\n/doc/lost.pdf\nLost\n\n2020\n2020\n\n\n<a href="/u">u</a>\n')
+        output = self.run_build(['a.md'])
+        for missing, caller in [('/typo', '/a'), ('/doc/typo.pdf', '/a'), ('/doc/lost.pdf', '/doc/lost.pdf')]:
+            self.assertIn(f'"{missing}" ← {caller}', output)
+        self.assertEqual((output.count(MISSING), output.count(' ← ')), (1, 3))
+        self.assertEqual(set(self.callers()), {'/t', '/script', '/all.md.txt', 'https://example.org/typo'})
+        self.assertFalse(self.html('/typo').exists())
+        (self.root / 'typo.md').touch()  # once it exists, it is recorded
+        self.run_build(['a.md', 'typo.md'])
+        self.assertEqual(self.callers()['/typo'], {'/typo#x': ['/a']})
 
     def test_dotted_essay_name_is_rejected(self):
         # An essay's name has no dot: an extension outside Config.FileExtension is an error, not a guess between essay & file.
         (self.root / 'a.md').write_text('[paper](/paper.v2)')
+        (self.root / 'paper.v2').touch()
         self.assertIn('unknown file extension', self.run_build(['a.md'], success=False))
 
     def test_external_markdown_and_nested_site_urls(self):

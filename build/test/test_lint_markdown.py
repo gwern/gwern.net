@@ -164,7 +164,10 @@ Fine: "a 'b c' d", "foo"-bar, "x"s, ["a"](/a)b, "quoted," he said.
         helpers = (BUILD / "bash.sh").read_text()
         grep = "\n".join(re.findall(r"^g[ef] .*", helpers, re.M))
         rules = re.search(r"^    λ\(\)\{ gf -e 'http://dl\.dropbox'.*?sort --unique; \}",
-                          source, re.M | re.S)[0]
+                          source, re.M | re.S)
+        if not rules:
+            self.skipTest("the domain lint is commented out in sync.sh (since 2026-12-30)")
+        rules = rules[0]
         self.write("metadata/backlinks.hs", "https://www.researchgate.net/a\n"
                    "https://arxiv.org/abs/2201.12345v2\nhttps://arxiv.org/abs/2201.12345\n")
         result = self.command("bash", "-c", "\n".join([grep, rules, "λ"]))

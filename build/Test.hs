@@ -78,7 +78,7 @@ import Config.LinkMetadata (allowedNonHttpURLPrefixes, annotationClasses, badAut
                             documentPreviewableExtensions, duplicateAffiliationWhitelist, fileTranscludesTest, fileViewableExtensions,
                             ignoredMalformedURLPrefixes, positiveAnnotationClasses, uriValidationExemptInfixes)
 import qualified Config.LinkSuggester (badAnchorStrings, whiteList)
-import qualified Config.Metadata.Author (authorCollapseTestCases, authorLinkBlacklist, authorWhitelist, canonicals, canonicalsWithInitials,
+import qualified Config.Metadata.Author (authorCollapseTestCases, authorHandleSites, authorLinkBlacklist, authorWhitelist, canonicals, canonicalsWithInitials,
                                          cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite)
 import qualified Config.Metadata.AuthorLink (authorLink, authorWpLinkDB, authorWpMismatches)
 import qualified Config.Metadata.Format (balancedBracketTestCases, filterMetaBadSubstrings, filterMetaBadWholes, htmlAutolinkRegexps, htmlRewriteFixed,
@@ -288,7 +288,7 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
                          authorNeedsLink Config.Metadata.AuthorLink.authorWpMismatches
               , length $ ensure "Test.authorWpMismatches" "excluded Wikipedia title in authorWpLinkDB"
                          (`notElem` Config.Metadata.AuthorLink.authorWpLinkDB) (isUniqueList Config.Metadata.AuthorLink.authorWpMismatches)
-              , length $ isUniqueKeys Config.Metadata.Author.canonicals, length $ isUniqueList Config.Metadata.Author.canonicalsWithInitials, length $ isUniqueList Config.Metadata.Author.authorLinkBlacklist, length $ isUniqueList Config.Metadata.Author.authorWhitelist
+              , length $ isUniqueKeys Config.Metadata.Author.canonicals, length $ isUniqueList Config.Metadata.Author.canonicalsWithInitials, length $ isUniqueList Config.Metadata.Author.authorLinkBlacklist, length $ isUniqueList Config.Metadata.Author.authorHandleSites, length $ isUniqueList Config.Metadata.Author.authorWhitelist
               , length $ ensure "Test.canonicals" "no URLs in author names (neither alias nor canonical)" (\(a,b) -> not (isURLAny a || isURLAny b)) Config.Metadata.Author.canonicals
               , length $ ensure "Test.canonicalsWithInitials" "no URLs" (not . isURLAny) Config.Metadata.Author.canonicalsWithInitials
               , length $ isUniqueAll Config.Metadata.Format.htmlRewriteTestCases

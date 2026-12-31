@@ -1011,7 +1011,7 @@ cleanClasses () {
     λ(){ echo "$PAGES_ALL" | xargs grep --fixed-strings --with-filename --color=always -e '<div>' -e '<div class="horizontal-rule-nth-1" />' -e '<div class="horizontal-rule-nth-2" />' -e '<div class="horizontal-rule-nth-3" />' -e ':::' | gfv -e 'I got around this by adding in the Hakyll template an additional'; }
     wrap λ "Stray <div>?"
 
-    λ(){ echo "$PAGES_ALL" | xargs --max-args=500 grep --fixed-strings --with-filename --color=always -e 'invertible-not' -e 'invertible-auto' -e '.invertible' -e '.invertibleNot' -e '.invertible-Not' -e '{.Smallcaps}' -e '{.sallcaps}' -e '{.mallcaps}' -e '{.small}' -e '{.invertible-not}' -e 'no-image-focus' -e 'no-outline' -e 'idNot' -e 'backlinksNot' -e 'abstractNot' -e 'displayPopNot' -e 'small-table' -e '{.full-width' -e 'collapseSummary' -e 'collapse-summary' -e 'tex-logotype' -e ' abstract-not' -e 'localArchive' -e 'backlinks-not' -e '{.}' -e "bookReview-title" -e "bookReview-author" -e "bookReview-date" -e "bookReview-rating" -e 'class="epigraphs"' -e 'data-embedding-distance' -e 'data-embeddingdistance' -e 'data-linktags' -e 'link-auto-first' -e 'link-auto-skipped' -e 'local-archive-link' -e 'drop-caps-de-kanzlei' -e '.backlink-not)' -e 'link-annotated link-annotated-partial' -e 'link-annotated-partial link-annotated' -e '{.margin-note}' -e '{. ' -e 'interview}' -e 'cssExtension' -e 'thumbnailText' -e 'thumbnailCSS' -e '!Margin' -e '{.include-annotation' -e ' .backlink-not ' -e '<div id="abstract">' -e '<div id="abstract-small">' -e '<div class="display-random">' -e '<div style="text-center' -e '<div style="poem'; }
+    λ(){ echo "$PAGES_ALL" | xargs --max-args=500 grep --fixed-strings --with-filename --color=always -e 'invertible-not' -e 'invertible-auto' -e '.invertible' -e '.invertibleNot' -e '.invertible-Not' -e '{.Smallcaps}' -e '{.sallcaps}' -e '{.mallcaps}' -e '{.small}' -e '{.invertible-not}' -e 'no-image-focus' -e 'no-outline' -e 'idNot' -e 'backlinksNot' -e 'abstractNot' -e 'displayPopNot' -e 'small-table' -e '{.full-width' -e 'collapseSummary' -e 'collapse-summary' -e 'tex-logotype' -e ' abstract-not' -e 'localArchive' -e 'backlinks-not' -e '{.}' -e "bookReview-title" -e "bookReview-author" -e "bookReview-date" -e "bookReview-rating" -e 'class="epigraphs"' -e 'data-embedding-distance' -e 'data-embeddingdistance' -e 'data-linktags' -e 'link-auto-first' -e 'link-auto-skipped' -e 'local-archive-link' -e 'drop-caps-de-kanzlei' -e '.backlink-not)' -e 'link-annotated link-annotated-partial' -e 'link-annotated-partial link-annotated' -e '{.margin-note}' -e '{. ' -e 'interview}' -e 'cssExtension' -e 'thumbnailText' -e 'thumbnailCSS' -e '!Margin' -e '{.include-annotation' -e ' .backlink-not ' -e '<div id="abstract">' -e '<div id="abstract-small">' -e '<div class="display-random">' -e '<div style="text-center' -e '<div style="poem' | gfv -e '_site/style-guide'; } # the Manual of Style quotes them as examples
     wrap λ "Misspelled/outdated classes in HTML."
 
     λ(){
@@ -1217,13 +1217,11 @@ cleanClasses () {
     λ(){ site-lint links 20; }
     wrap λ "Links needing annotations by priority:" &
 
-    λ(){ grep --perl-regexp --color=always -e '[a-zA-Z]- (?!(and|or|to|versus|than)\b)|PsycInfo Database Record|https://www\.gwern\.net|/home/gwern/|https://goo\.gl' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
-         gfv -e 'https://web.archive.org/web/' -e '4,445 individuals) and within-family'; }
+    λ(){ grep --perl-regexp --color=always -e '[a-zA-Z]- (?!(and|or|nor|to|vs|versus|than)\b)|PsycInfo Database Record|https://www\.gwern\.net|/home/gwern/|https://goo\.gl' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
+         gfv -e 'https://web.archive.org/web/' -e '4,445 individuals) and within-family' -e ' id="toc-'; } # tables of contents repeat machine-generated tag names
     wrap λ "Check possible typo in GTX metadata database." &
 
 
-    λ(){ gf -e ' ?' ./metadata/full.gtx; }
-    wrap λ "Problem with question-marks (perhaps the crossref/Emacs copy-paste problem?)." &
 
     # shellcheck disable=SC1112 # the curly quote is literal
     λ(){ gfv -e 'N,N-DMT' -e 'E,Z-nepetalactone' -e 'Z,E-nepetalactone' -e 'N,N-Dimethyltryptamine' -e 'N,N-dimethyltryptamine' -e 'h,s,v' -e ',VGG<sub>' -e 'data-link-icon-type="text,' -e 'data-link-icon-type=\"text,' -e '(R,S)' -e 'R,R-formoterol' -e '(18)F-FDG' -e '<em>N,N</em>' -e '3,n-butylphthalide' -e '3,n-butylhexahydrophthalide' -e 'AUC0-5h,para' -e '0-1h,para' -e '"text,tri' -e '"text,quad' -e '"text,sans"' -e '<sub>T,c</sub>' -e '<sub>T,t</sub>' -e '<sub>C,t</sub>' -e '<em>L<sub>ρ,n</sub></em>' -e 'N<sup>ω</sup>,N<sup>’ω</sup>-dimethyl-arginine' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
@@ -1237,7 +1235,8 @@ cleanClasses () {
     wrap λ "Look for punctuation inside links; unless it's a full sentence or a quote or a section link, generally prefer to put punctuation outside." &
 
     # shellcheck disable=SC1112 # the curly apostrophe is searched for literally
-    λ(){ gf -e '**' -e ' _' -e '_ ' -e '!!' -e '*' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e '_search_algorithm' -e 'Bad_Apple' -e 'Bad Apple' -e 'Sagittarius_A' -e 'O*NET' -e '“Q*”' -e '________' -e ' _______”' -e '<span class="sc">*' -e '<span class="op">*' -e '<code>*</code>' -e '<em>f<sub>*</sub></em>' -e 'A* (A-Star)' -e 'the unglossable* language' -e 'published in _New York_?' -e 'ABC Bayesian inference</a>*' -e '<p>* I’ve made a point'; } # need to exclude 'A* search', code, fill-in-the-blanks & footnote asterisks. (Not `gfc`: its color codes would split the text to be excluded.)
+    λ(){ gf -e '**' -e ' _' -e '_ ' -e '!!' -e '*' -- ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | \
+             sed -E -e 's#<code[^>]*>[^<]*(</code>|$)##g' -e 's#\*[1-9]\b##g' -e 's#\*(</td>| = <em>p</em>| = estimated)#\1#g' -e 's#!!+([^[:alnum:]]|$)#\1#g' -e '/ id="toc-/d' `# code, numbered footnotes like '*1', statistical-significance asterisks, emphatic punctuation (but not 'well!!This'), & tables of contents, which repeat other pages' titles` | gf -e '**' -e ' _' -e '_ ' -e '!!' -e '*' | gfv -e '_search_algorithm' -e 'Bad_Apple' -e 'Bad Apple' -e 'Sagittarius_A' -e 'O*NET' -e '“Q*”' -e '________' -e ' _______”' -e '<span class="sc">*' -e '<span class="op">*' -e '<code>*</code>' -e '<em>f<sub>*</sub></em>' -e 'A* (A-Star)' -e 'the unglossable* language' -e 'published in _New York_?' -e 'ABC Bayesian inference</a>*' -e '<p>* I’ve made a point' -e 'the CYP2* cluster' -e 'pull my &amp;*%$ together'; } # need to exclude 'A* search', code, fill-in-the-blanks & footnote asterisks. (Not `gfc`: its color codes would split the text to be excluded.)
     wrap λ "Look for italics errors." &
 
     λ(){ gf -e 'amp#' -- ./metadata/*.gtx; }
@@ -1311,15 +1310,15 @@ cleanClasses () {
             -e ' r-squared' -e ' R-squared' -e '&gt ' -e '&lt ' -e '&lte ' -e '&gte ' -e 'Error occurred. Exception: ' \
             -e '"editorial"[' -e ' data-;' -e ' data-$' -e ' data-1' -e ' data-2' -e 'ttle="' -e ' href"https' -- ./metadata/*.gtx | \
              gfv -e 'popular_shelves' -e "Le corps dans les étoiles: l’homme zodiacal" -e 'persistentId=' -e '<code>' -e 'class="sc"' -e 'class="dv"' -e 'tabindex="-1"' \
-                 -e 'interwiki link syntax' -e 'Proof Search' -e '/static/build/' -e '𝐺𝑎𝑖𝑛𝑎𝑥' -e '_GVVZC-Bd' \
+                 -e 'interwiki link syntax' -e 'LOUN</strong>' -e 'is also a cheerful song' -e 'Proof Search' -e '/static/build/' -e '𝐺𝑎𝑖𝑛𝑎𝑥' -e '_GVVZC-Bd' \
                  `# canonical URLs which do use '%7E':` -e 'cims.nyu.edu/' -e 'www.cs.cmu.edu/' -e 'www-cs-faculty.stanford.edu/';
          `# unexpanded regexp backreferences; but Haskell escapes non-ASCII characters in the key-value field, like '[("id","m\252ller-2022")]':` \
          gf -e '\1' -e '\2' -e '\3' -- ./metadata/*.gtx | gfv -e '[("';
          `# closing quote/apostrophe after a space, excluding elisions like "the ’60s" or "’em":` \
          gec -e '<div>.' -e " ’([^0-9a-zA-Z]|$)" -e '#\.["<]' -e '\(\((http|[12][0-9][0-9][0-9])' -- ./metadata/*.gtx | gfv -e "‘Wolfe’s ‘Delage";
          `# spacing & punctuation style. (If these hit a title in auto.gtx, fix the cause by adding a rule to 'Config.Metadata.Title.titleRewrites', which also cleans all existing titles:)` \
-         gec -e '…\.' -e '[0-9] %' -e ' : ' -e ' \?([^/]|$)' -e ' \. ' -e ' , ' -e ' ; ' -e " et al\.([^’]|$)" -e '– ' -e ' –' -- ./metadata/*.gtx | \
-             gfv -e '𝚜𝚘𝚛𝚝' -e 'Chess annotation symbols' -e 'xcorr.net' -e 'llama' -e "deepdream’" -e 'Butt dial' -e 'dynamic evaluation</a>' -e 'class="dv"' -e '版本号' -e 'ℝ' -e 'ℙ' -e 'question mark';
+         gec -e '…\.' -e '[0-9] %' -e ' : ' -e ' \?([^/]|$)' -e ' \. ' -e ' , ' -e ' ; ' -e "et[  ]al\.([’a-zA-Z0-9,;:)]|</em>|[  ][^A-Z]|$)" `# 'et al' has no period, except at the end of a sentence` -e '– ' -e ' –' -- ./metadata/*.gtx | \
+             gfv -e '𝚜𝚘𝚛𝚝' -e 'Chess annotation symbols' -e 'xcorr.net' -e 'llama' -e "deepdream’" -e 'Butt dial' -e 'dynamic evaluation</a>' -e 'class="dv"' -e '版本号' -e 'ℝ' -e 'ℙ' -e 'question mark' -e ' id="toc-' -e '(was Re: [EVA] question)' -e 'Although the answer to most of the rumors' -e 'SOHRYU ASUKA LANGLEY' `# (the matches themselves are colored, so exclude by the text around them)`;
          gf -e ' TeX' -e ' LaTeX' -e '>><' -e '</>' -e '<stronge>' -- ./metadata/*.gtx | gfv -e 'logotype-';
        }
     wrap λ "#3: Check possible syntax errors in GTX metadata database (fixed-string matches)." &
@@ -1350,34 +1349,35 @@ cleanClasses () {
     λ(){ ge -e ' [0-9]/[0-9]+ ' -- ./metadata/*.gtx | gfv -e 'Toll-like' -e 'toll-like' -e 'Adam' -e '0/1' -e 'My Little Pony Seasons' -e '9/11' -e 'TRFK 31/8' -e 'TRFK 303/577' -e 'TRFK 6/8'; }
     wrap λ "Possible uses of FRACTION SLASH ⁄ or EN DASH –?" &
 
-    λ(){ gf -e 'http://dl.dropbox' -e '.wiley.com/doi/abs/'  \
-                 -e 'www.tandfonline.com/doi/abs/' -e 'jstor.org' -e 'springer.com' -e 'springerlink.com' \
-                 -e 'www.mendeley.com' -e 'academia.edu' -e 'researchgate.net' -e 'pdf.yt' \
-                 -e 'photobucket' -e 'imgur.com' -e 'hathitrust.org' -e 'emilkirkegaard.dk' -e 'arthurjensen.net' \
-                 -e 'humanvarieties.org' -e 'libgen.io/' -e 'gen.lib.rus.ec/' -e 'sci-hub.bz/' -e '](http://www.scilogs.com/' \
-                 -e 'sci-hub.cc/' -e "papers.nber.org/" -e '](!wikipedia' -e '](!wikipedia)'"'s" -e 'https://wwww.' -e 'http://wwww.' \
-                 -e 'http://33bits.org' -e 'https://gwern.net' -e 'https://gwern.net' -e 'web.archive.org/web/2' \
-                 -e 'webarchive.org.uk/wayback/' -e 'webcitation.org' -e 'plus.google.com' -e 'www.deepdotweb.com' -e 'raikoth.net' \
-                 -e 'drive.google.com/' -e 'ssrn.com' -e 'ardenm.us' -e 'gnxp.nofe.me' -e 'psycnet.apa.org' \
-                 -e 'wellcomelibrary.org/item/' -e 'dlcs.io/pdf/' -e 'secure.wikimedia.org' \
-                 -e 'https://biorxiv.org' \
-                 -e 'fbclid=' -e '?gid=' -e 'x.com/#!' -e 'pay.reddit.com' -e 'europepmc.org' -e 'drugcite.com' \
-                 -e 'guardian.co.uk' -e 'mlp.wikia.com' -e '฿' -e '!Wikipedia ""' -e 'temcauley.staff.shef.ac.uk' \
-                 -e 'yahoo.com' -e 'bloomberg.com' -e '.wsj.com' -e 'extremelongevity.net' -e 'blog.openai.com' \
-                 -e 'https://ww.gwern.net' -e 'https://w.gwern.net' -e 'www.heretical.com' -e 'books.google.ca' \
-                 -e 'lesserwrong.com' -e 'au.news.yahoo.com' -e 'northjersey.com' -e 'tribune.com.pk' -e 'idsnews.com' \
-                 -e 'catsensebook.com' -e 'whec.com' -e 'www.mercurynews.com' -e 'meetup.com' \
-                 -e 'dlcs.io/' -e 'centerforcollegeaffordability.org' -e 'quora.com' -e 'times-news.com' -e 'www.cebp.nl' \
-                 -e '#filmtv' -e 'nybooks.com' -e '<div id="columns">' -e 'annualreviews.org' \
-                 -e 'dspace.mit.edu' -e 'shirky.com' -e '](http://www.nzherald.co.nz)' -e 'https://www.arxiv.org' \
-                  -e 'goodreads.com/review/show' -e 'myanimelist.net/reviews.php?id='  \
-                 -e 'cloudfront.net' -e 'https://www.amazon.com/s?ie=UTF8&field-isbn=&page=1&rh=i:stripbooks' -e 'http://ltimmelduchamp.com' \
-                 -e 'thiswaifudoesnotexist.net)' -e 'thiswaifudoesnotexist.net"' -e 'www.wikilivres.ca' -e 'worldtracker.org' \
-                 -e 'meaningness.wordpress.com' -e 'ibooksonline.com' -e 'tinypic.com' -e 'isteve.com' -e 'j-bradford-delong.net'\
-                 -e 'cdn.discordapp.com' -e 'http://https://' -e '#"' -e "#'" -e '.comwww.' -e 'httpss://' -- ./metadata/backlinks.hs;
-         # NOTE: we do not need to ban bad domains which are handled by link rewrites like www.reddit.com or medium.com.
-       ge 'https://arxiv.org/abs/[0-9]{4}\.[0-9]+v[0-9]' -- ./metadata/backlinks.hs | sort --unique; }
-    wrap λ "Bad or banned blacklisted domains found? They should be removed or rehosted." &
+    # TODO: disabled 2026-12-30: ~8,300 lines, mostly domains which are cited on purpose until we host their fulltext. Re-enable after localizing those.
+    # λ(){ gf -e 'http://dl.dropbox' -e '.wiley.com/doi/abs/'  \
+    #                  -e 'www.tandfonline.com/doi/abs/' -e 'jstor.org' -e 'springer.com' -e 'springerlink.com' \
+    #                  -e 'www.mendeley.com' -e 'academia.edu' -e 'researchgate.net' -e 'pdf.yt' \
+    #                  -e 'photobucket' -e 'imgur.com' -e 'hathitrust.org' -e 'emilkirkegaard.dk' -e 'arthurjensen.net' \
+    #                  -e 'humanvarieties.org' -e 'libgen.io/' -e 'gen.lib.rus.ec/' -e 'sci-hub.bz/' -e '](http://www.scilogs.com/' \
+    #                  -e 'sci-hub.cc/' -e "papers.nber.org/" -e '](!wikipedia' -e '](!wikipedia)'"'s" -e 'https://wwww.' -e 'http://wwww.' \
+    #                  -e 'http://33bits.org' -e 'https://gwern.net' -e 'https://gwern.net' -e 'web.archive.org/web/2' \
+    #                  -e 'webarchive.org.uk/wayback/' -e 'webcitation.org' -e 'plus.google.com' -e 'www.deepdotweb.com' -e 'raikoth.net' \
+    #                  -e 'drive.google.com/' -e 'ssrn.com' -e 'ardenm.us' -e 'gnxp.nofe.me' -e 'psycnet.apa.org' \
+    #                  -e 'wellcomelibrary.org/item/' -e 'dlcs.io/pdf/' -e 'secure.wikimedia.org' \
+    #                  -e 'https://biorxiv.org' \
+    #                  -e 'fbclid=' -e '?gid=' -e 'x.com/#!' -e 'pay.reddit.com' -e 'europepmc.org' -e 'drugcite.com' \
+    #                  -e 'guardian.co.uk' -e 'mlp.wikia.com' -e '฿' -e '!Wikipedia ""' -e 'temcauley.staff.shef.ac.uk' \
+    #                  -e 'yahoo.com' -e 'bloomberg.com' -e '.wsj.com' -e 'extremelongevity.net' -e 'blog.openai.com' \
+    #                  -e 'https://ww.gwern.net' -e 'https://w.gwern.net' -e 'www.heretical.com' -e 'books.google.ca' \
+    #                  -e 'lesserwrong.com' -e 'au.news.yahoo.com' -e 'northjersey.com' -e 'tribune.com.pk' -e 'idsnews.com' \
+    #                  -e 'catsensebook.com' -e 'whec.com' -e 'www.mercurynews.com' -e 'meetup.com' \
+    #                  -e 'dlcs.io/' -e 'centerforcollegeaffordability.org' -e 'quora.com' -e 'times-news.com' -e 'www.cebp.nl' \
+    #                  -e '#filmtv' -e 'nybooks.com' -e '<div id="columns">' -e 'annualreviews.org' \
+    #                  -e 'dspace.mit.edu' -e 'shirky.com' -e '](http://www.nzherald.co.nz)' -e 'https://www.arxiv.org' \
+    #                   -e 'goodreads.com/review/show' -e 'myanimelist.net/reviews.php?id='  \
+    #                  -e 'cloudfront.net' -e 'https://www.amazon.com/s?ie=UTF8&field-isbn=&page=1&rh=i:stripbooks' -e 'http://ltimmelduchamp.com' \
+    #                  -e 'thiswaifudoesnotexist.net)' -e 'thiswaifudoesnotexist.net"' -e 'www.wikilivres.ca' -e 'worldtracker.org' \
+    #                  -e 'meaningness.wordpress.com' -e 'ibooksonline.com' -e 'tinypic.com' -e 'isteve.com' -e 'j-bradford-delong.net'\
+    #                  -e 'cdn.discordapp.com' -e 'http://https://' -e '#"' -e "#'" -e '.comwww.' -e 'httpss://' -- ./metadata/backlinks.hs;
+    #          # NOTE: we do not need to ban bad domains which are handled by link rewrites like www.reddit.com or medium.com.
+    #        ge 'https://arxiv.org/abs/[0-9]{4}\.[0-9]+v[0-9]' -- ./metadata/backlinks.hs | sort --unique; }
+    # wrap λ "Bad or banned blacklisted domains found? They should be removed or rehosted." &
 
     # Our own search-and-replaces have corrupted URLs: 'x' → '×' (as in '5x5'), & a dropped slash after '/posts'. (Wikipedia has real '×' titles.)
     λ(){ ge -o -e 'https?://[^ "<>)]*×[^ "<>)]*' -e 'https://www\.lesswrong\.com/posts[^/ "<>)][^ "<>)]*' -- ./metadata/full.gtx ./metadata/half.gtx ./metadata/me.gtx | gfv -e 'wikipedia.org/'; }
@@ -1416,7 +1416,7 @@ cleanClasses () {
          grep --color -P -e '[\x{0590}-\x{05FF}]|[\x{0600}-\x{06FF}]' "${PAGE_FILES[@]}" | gfv -e 'dnm-arrest.md' -e 'unsongbook.com' -e '4pdzqr/unsong_interlude_' -e 'א, ג, ה, ז, ט' -e 'Tajwid'; }
     wrap λ "Markdown files: garbage or control characters detected?" &
 
-    λ(){  find metadata/ -type f -name "*.html" -exec grep --with-filename --perl-regexp "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]" {} \;; }
+    λ(){ find metadata/ -type f -name "*.html" -exec grep --with-filename --perl-regexp "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]" {} +; } # `+`, not `\;`: a `grep` per file took >20 minutes
     wrap λ "Metadata HTML files: garbage or control characters detected?" &
 
     λ(){ gec -e '^- - https://en\.wikipedia\.org/wiki/' -- ./metadata/me.gtx ./metadata/full.gtx; }

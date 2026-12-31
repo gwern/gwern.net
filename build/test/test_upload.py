@@ -201,7 +201,7 @@ class UploadTest(unittest.TestCase):
         self.assertEqual(self.git("status", "--porcelain"), f"A  {target}\n")
         self.assertTrue((self.wiki / target).stat().st_mode & 0o004)
         self.assertEqual(self.log(wait="chromium"), [
-            f"gtx-duplicate-check.py {self.dl}/Mixed Case/Benter1994.PDF /{target}", f"pdf-metadata-checker.py --fix {target}",
+            f"gtx-duplicate-check.py {self.dl}/Mixed Case/Benter1994.PDF /{target}", f"pdf-metadata-checker.py --fix --missing {target}",
             f"compressPDF {target}", f"rsync --chmod=a+r --mkpath --quiet {target} gwern@176.9.41.242:/home/gwern/gwern.net/doc/statistics/decision/",
             f"cloudflare-expire {target}", "curl --head --fail --silent --show-error --retry 3 --retry-delay 5 --retry-all-errors "
             f"https://gwern.net/{target}", f"chromium https://gwern.net/{target}"])

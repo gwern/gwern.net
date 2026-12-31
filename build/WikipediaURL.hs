@@ -22,7 +22,7 @@ import qualified Network.URI.Encode as E (encodeTextWith, isAllowed)
 
 import Boundary (unEscapeT)
 import Metadata.URLEscape (canonicalEscapes, isInvisible, isReadable)
-import URLParts (splitFragment)
+import URLParts (splitFragment, splitSuffix)
 
 -- | Escape an article title (as written in an `!W` link, or decoded from a URL) for a Wikipedia URL: spaces become
 -- underscores; ASCII letters, digits, '-_.~', & ';@$!*(),/:' are literal (as in MediaWiki's own URLs, `wfUrlencode`), with '#'
@@ -64,7 +64,7 @@ canonicalWikipediaURL url
 
 -- | Split 'Title?key=value' before the first '?' which a parameter follows; the query is empty if there is none.
 splitQuery :: T.Text -> (T.Text, T.Text)
-splitQuery page = case T.breakOn "?" page of
+splitQuery page = case splitSuffix page of -- (no fragment left)
   (_, "")       -> (page, "")
   (before, rest)
     | isParameter (T.drop 1 rest) -> (before, rest)

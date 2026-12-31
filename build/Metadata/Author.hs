@@ -350,6 +350,7 @@ authorProfile target sole aut
   where home = Just (archive <> "https://" <> site <> "/")
         (archive, url) = case splitAt 5 (T.splitOn "/" target) of
                            (prefix@["https:", "", "web.archive.org", "web", _], original@(scheme:_)) | "http" `T.isPrefixOf` scheme -> (T.intercalate "/" prefix <> "/", T.intercalate "/" original)
+                           (prefix@["https:", "", "web.archive.org", "web", _], original@(domain:_)) | T.any (== '.') domain -> (T.intercalate "/" prefix <> "/", "https://" <> T.intercalate "/" original) -- old copies may omit the protocol
                            _ -> ("", target)
         squash = T.toLower . T.filter isAlphaNum
         -- a site can be the author, or be named for them: "Waymo" of waymo.com, "ezyang" of blog.ezyang.com, "15.ai" of 15.ai (but not the "com"):

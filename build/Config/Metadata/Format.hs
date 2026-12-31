@@ -2278,6 +2278,7 @@ htmlRewriteRegexpAfter = [
       , ("Prof. ", "Professor ")
       , (" et al ", " et al ") -- et al: try to ensure no linebreaking of citations
       , (" et al. ", " et al ")
+      , (" et al.’s", " et al’s"), ("<em>et al.</em>", "et al"), ("<em>et al</em>", "et al")
       , ("(ie, ", "(ie. ")
       , ("(i.e.,", "(ie.")
       , (" e.g.", " eg.")

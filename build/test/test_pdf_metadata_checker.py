@@ -42,6 +42,24 @@ class PDFMetadataCheckerTest(unittest.TestCase):
         for text in ['Einöther', 'γ-tACS', 'children’s £5–10', 'Plain', '夏への扉', 'Café “Müller” 2×2']:
             self.assertEqual(checker.unmojibake(text), text)
 
+    def test_junk(self):
+        for junk in ['', 'Untitled', 'untitled-3', 'NONE', 'Microsoft Word - Document3', 'doi:10.1016/j.cub.2004.11.039', 'bb14x81s.qxd', 'PII: S0031']:
+            self.assertTrue(checker.JUNK.fullmatch(junk), junk)
+        for title in ['A Marker for the End of Adolescence', 'Nonesuch', 'Unknown Pleasures', 'Attention.', '夏への扉', '1984', 'Microsoft Research at 20']:
+            self.assertFalse(checker.JUNK.fullmatch(title), title)
+
+    @unittest.skipUnless(shutil.which('exiftool'), 'exiftool is not installed')
+    def test_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / 'a.pdf'; pdf.write_bytes(minimal_pdf())
+            tag = lambda *args: subprocess.run(['exiftool', '-q', '-overwrite_original', *args, str(pdf)], check=True)
+            run = lambda *args: subprocess.run([SCRIPT, *args, pdf], capture_output=True, text=True)
+            tag('-Title=Untitled', '-PDF:CreateDate=2004:12:01 00:00:00')
+            self.assertEqual((run().returncode, run('--missing').returncode), (0, 1))
+            self.assertIn('no usable Title, Author, Date', run('--missing').stdout)
+            tag('-Title=A Title', '-Author=A. Einöther', '-XMP-dc:Date=2004-12')
+            again = run('--fix', '--missing'); self.assertEqual((again.returncode, again.stdout), (0, ''))
+
     def test_damage_is_reported_only(self):
         self.assertEqual(checker.check({'Title': 'a\x92b', 'Keywords': 'a\x92b'}), ({}, ['Title']))
 

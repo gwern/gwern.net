@@ -54,7 +54,8 @@ class TargetTests(unittest.TestCase):
         urls = ['/', '/404#002', '/doc/paper.pdf?source=old#page=2', '/doc/notes/',
                 '/doc/notes/index', '/static/build/Check.hs.html',
                 '/metadata/annotation/%252Fabout.html', '/doc/a%20b+c.pdf',
-                '/ref/citation', '/static/css/fonts.css', '/sitemap.xml']
+                '/ref/citation', '/static/css/fonts.css', '/sitemap.xml',
+                '/style-guide-llms-full.md.txt']
         self.move.write_text(' '.join(f'"~^/{i}$" "{url}";' for i, url in enumerate(urls)))
         self.assertEqual(self.check(), (len(urls), [], set()))
 

@@ -6,7 +6,7 @@
 module GenerateBacklinks (generateCaller, main) where
 
 import Control.Exception (bracket)
-import Control.Monad (forM_, unless, when)
+import Control.Monad (filterM, forM_, unless, when)
 import Data.Bifunctor (bimap)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Either (fromRight)
@@ -14,7 +14,7 @@ import Data.List (find, isSuffixOf, sort)
 import qualified Data.Map.Strict as M (elems, empty, filter, findWithDefault, fromList, fromListWith, keys, keysSet, lookup, map, mapMaybeWithKey, null,
                                        toList, union, withoutKeys, Map)
 import Data.Maybe (catMaybes, fromMaybe, isJust, mapMaybe)
-import qualified Data.Set as S (difference, empty, filter, fromList, map, notMember, null, singleton, size, toList, union, unions, Set)
+import qualified Data.Set as S (difference, empty, filter, fromList, map, member, notMember, null, singleton, size, toList, union, unions, Set)
 import qualified Data.Text as T (append, dropWhileEnd, head, intercalate, isInfixOf, isPrefixOf, null, pack, splitOn, stripPrefix, stripSuffix, tail, Text)
 import qualified Data.Text.IO as TIO (readFile)
 import System.Directory (createDirectoryIfMissing, doesFileExist, removeFile)
@@ -44,12 +44,12 @@ import Query (extractLinkIDsWith, extractURL, parseMarkdownOrHTML)
 import RepoFile (repoFilePath, sitePathToFile)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment, splitSuffix, withFragment)
-import Utils (anyInfix, anyPrefixT, differenceOrd, escapeBareAmpersands, logError, logWarning, safeHtmlWriterOptions, showT, tshow, writeUpdatedFile)
+import Utils (anyInfix, anyPrefixT, differenceOrd, escapeBareAmpersands, logError, logInfo, logWarning, safeHtmlWriterOptions, showT, tshow, writeUpdatedFile)
 
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
 -- stdin lists site-root-relative Markdown/HTML source filenames. The default
--- replaces the listed files; a missing listed file is a deletion. --full takes
+-- replaces the listed files, & forgets any earlier source which no longer exists. --full takes
 -- a checked complete list. GTX is always a full snapshot.
 -- A source page and its GTX entry can contribute the same edge. Keep only the
 -- file half in the private cache; deriving it from the combined DB is lossy.
@@ -132,7 +132,11 @@ rebuild :: Sources.Sources -> Maybe FileEdges -> BacklinkRows -> Bool -> S.Set T
 rebuild sources cache old pending interrupted untrusted = do
   let full = Sources.fullSnapshot sources
       fs = Sources.paths sources
-      previous = fromMaybe M.empty cache
+      previous' = fromMaybe M.empty cache
+  -- Callers list only the files which exist, so a deleted source is never named: look for them, or their links would be kept forever.
+  gone <- filterM (fmap not . doesFileExist) (M.keys previous')
+  unless (null gone) $ logInfo "rebuild" "dropping the links of deleted files" (map (showT . fileT) gone)
+  let previous = M.withoutKeys previous' $ S.fromList gone
   md <- readLinkMetadata
   protectedExists <- doesFileExist (cachePath protectedFragments)
   previouslyProtected <- if protectedExists then requireCache protectedFragments else pure S.empty
@@ -141,7 +145,7 @@ rebuild sources cache old pending interrupted untrusted = do
     Nothing -> die ("generateBacklinks: missing listed source " ++ show file)
     Just _ -> pure ()
   -- An existing file with no outgoing links still owns its public route. Only
-  -- a missing listed file should lose its entry in the source manifest.
+  -- a missing file should lose its entry in the source manifest.
   let files = M.union (M.fromList $ catMaybes changes) (M.withoutKeys previous $ S.fromList fs)
       annotations = concat [parseAnnotationForLinks url item | (url,item) <- metadataRows md]
       exact = full || isJust cache || M.null old
@@ -158,9 +162,31 @@ rebuild sources cache old pending interrupted untrusted = do
         Just (file,_) -> " source=" <> tshow file
         Nothing -> ""
   sourcesByRoute <- Sources.uniqueRoutes fileSourcePath (M.keys files)
-  checked <- case fromBacklinkEdges sourceOf edges of
-    Left msg -> logError "rebuild" "generated graph" [msg] >> exitFailure
-    Right result -> pure result
+  let checkGraph es = case fromBacklinkEdges sourceOf es of
+        Left msg -> logError "rebuild" "generated graph" [msg] >> exitFailure
+        Right result -> pure result
+  allChecked <- checkGraph edges
+  -- Warn about links to or from local pages which do not exist, but do not record them: they would be published as broken links.
+  let allRows = graphRows allChecked
+      localFiles = M.fromList [(page, file)
+                              | page <- S.toList $ S.fromList $ M.keys allRows ++ map pageOf (concatMap snd (concat $ M.elems allRows))
+                              , let route = pageText page
+                              , "/" `T.isPrefixOf` route, not ("//" `T.isPrefixOf` route)
+                              , Just file <- [repoFilePath <$> sitePathToFile route]
+                              , not (anyInfix file ["/index","/link-bibliography/"])]
+      missingFile file = do
+        let page = M.findWithDefault (file ++ ".md") (T.pack ('/' : file)) sourcesByRoute -- OK: a file name → its URL
+            -- eg. 'static/build/newsletter-lint' is a script without an extension; 'style-guide-llms-full.md.txt' is written only to _site/
+            candidates = if '.' `elem` file then [file, "_site" </> file] else [page, file]
+        not . or <$> mapM doesFileExist candidates
+  missing <- M.keysSet <$> filterMissing missingFile localFiles
+  let isMissing key = S.member (pageOf key) missing
+      spurious = M.fromListWith S.union $ concat [[(page, S.singleton caller) | page <- nubOrd [pageOf target, pageOf caller], S.member page missing]
+                                                 | (target, caller) <- edges, isMissing target || isMissing caller]
+  unless (M.null spurious) $
+    logWarning "rebuild" "links to or from local files which do not exist (not recorded)"
+      [showT (pageText page) <> " ← " <> T.intercalate ", " (map keyText $ take 10 $ S.toList callers) | (page, callers) <- M.toList spurious]
+  checked <- if S.null missing then pure allChecked else checkGraph [e | e@(target, caller) <- edges, not (isMissing target || isMissing caller)]
   let graph = graphRows checked
       targets = S.map pageText $ M.keysSet graph
   createDirectoryIfMissing True "metadata/annotation/backlink"
@@ -176,16 +202,6 @@ rebuild sources cache old pending interrupted untrusted = do
   -- Persist inputs before emitting derived artifacts. A retry can replay a
   -- committed input change even if a renderer failed halfway through. Keep the
   -- old public DB until cleanup succeeds, so obsolete paths are discoverable.
-  let localFiles = nubOrd [M.findWithDefault (if '.' `elem` file then file else file ++ ".md")
-                                             route sourcesByRoute
-                          | url <- map pageKey (M.keys graph) ++ concatMap snd (concat $ M.elems graph)
-                          , let route = pageText (pageOf url)
-                          , "/" `T.isPrefixOf` route, not ("//" `T.isPrefixOf` route)
-                          , Just file <- [repoFilePath <$> sitePathToFile route]
-                          , not (anyInfix file ["/index","/link-bibliography/"])]
-  forM_ localFiles $ \file -> do
-    exists <- doesFileExist file
-    unless exists $ logError "rebuild" "local file does not exist" [showT (fileT file)]
   let oldKeys = M.keysSet old
       newKeys = targets
       prior = S.difference (S.union oldKeys interrupted) untrusted
@@ -202,6 +218,9 @@ rebuild sources cache old pending interrupted untrusted = do
   writeBacklinksDB checked
   when (pending || not (S.null started)) $ removeFile (cachePath pendingTargets)
   where
+    filterMissing check files = do
+      absent <- filterM (check . snd) (M.toList files)
+      pure (M.fromList absent)
     scan f = do
       exists <- doesFileExist f
       if exists then do

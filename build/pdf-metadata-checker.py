@@ -10,7 +10,9 @@
 # a too-small '/Size 1': `exiftool` trusts it, numbers its new object 1, & so silently replaces the real object 1 (often a page's contents), while exiting 0.
 # `qpdf --check` warns about such files, & they are first rebuilt with `pdftk`.
 #
-# Usage: pdf-metadata-checker.py [--fix] FILE.pdf…
+# With `--missing`, also report PDFs which lack a Title, Author, or publication date (XMP `Date`), or have a junk value there: /style-guide-files#pdfs
+#
+# Usage: pdf-metadata-checker.py [--fix] [--missing] FILE.pdf…
 #        find doc/ -name '*.pdf' -print0 | xargs -0 pdf-metadata-checker.py
 # Prints 1 line per problem; exits 1 if any are left unrepaired.
 import json, os, re, shutil, subprocess, sys, tempfile
@@ -19,6 +21,16 @@ FIELDS = ('Title', 'Author', 'Creator', 'Subject', 'Keywords')
 SCRAPED = ('Title', 'Author', 'Creator')
 WINDOWS_1252 = {ch: 0x80 + i for i, ch in enumerate('€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ') if ch != '\0'}
 DAMAGE = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f�]|â€|ï¿½')
+
+REQUIRED = {'Title': 'Title', 'Author': 'Author', 'XMP-dc:Date': 'Date'} # `exiftool` argument → JSON key
+# Placeholders left by scanners & word processors: 'Untitled', 'NONE', 'Microsoft Word - Document3', 'doi:10.1016/j.cub.2004.11.039', 'bb14x81s.qxd'
+JUNK = re.compile(r'\W*|untitled.*|none|unknown|(microsoft (word|powerpoint)|powerpoint presentation)\b.*|(doi:|pii:).*|\S+\.(docx?|dvi|indd|pdf|pptx?|ps|qxd|qxp|rtf|tex|tif)', re.I)
+
+def missing(path):
+    """The required fields which are empty or junk; XMP `Date` is the publication date, unlike `CreateDate`, which nearly every PDF has."""
+    out = subprocess.run(['exiftool', '-fast', '-json', *('-' + field for field in REQUIRED), '--', path], capture_output=True, text=True).stdout
+    entry = (json.loads(out or '[]') or [{}])[0]
+    return [key for key in REQUIRED.values() if JUNK.fullmatch(str(entry.get(key, '')).strip())]
 
 def unmojibake(text):
     if not re.search('[\x80-\xff]', text): return text
@@ -72,8 +84,9 @@ def write_metadata(path, settings):
 
 def main(args):
     fix = '--fix' in args; unrepaired = False
-    for entry in metadata([a for a in args if a != '--fix']):
+    for entry in metadata([a for a in args if a not in ('--fix', '--missing')]):
         path = entry['SourceFile']; repairs, damaged = check(entry)
+        if '--missing' in args and (fields := missing(path)): print(f'{path}: no usable {", ".join(fields)}'); unrepaired = True
         for field in damaged: print(f'{path}: {field} is damaged: {entry[field]!r}'); unrepaired = True
         if not repairs: continue
         done = False

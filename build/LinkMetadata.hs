@@ -105,7 +105,7 @@ import qualified Config.LinkMetadata as C (allowedNonHttpURLPrefixes, annotation
                                            partialAnnotationBacklinkThreshold, partialAnnotationIgnoredTagCount, partialAnnotationSimilarThreshold,
                                            positiveAnnotationClasses, twitterHostPrefix, twitterStatusInfix, uriValidationExemptInfixes, wikipediaArticleInfix,
                                            youtubeWatchPrefix)
-import qualified Config.Metadata.Author as CA (authorWhitelist)
+import qualified Config.Metadata.Author as CA (authorHandleSites, authorWhitelist)
 import qualified Config.Metadata.AuthorLink as CL (authorLinkDB)
 import qualified Config.Misc as CM (cd, currentMonthAgo, currentYear, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, root)
 
@@ -1037,7 +1037,7 @@ authorLooksScraped cached p a = not (T.null a) && "/" `T.isPrefixOf` p && ".pdf"
 -- `Config.Metadata.AuthorLink`, or failing that, be added to `Config.Metadata.Author.authorLinkBlacklist`: any of these silences it.
 -- (An account name should also be blacklisted in `Config.Metadata.Format.filterMetaBadWholes`.)
 authorsSingleWord :: Path -> T.Text -> [T.Text]
-authorsSingleWord p a = [x | x <- authors, x `notElem` CA.authorWhitelist, authorNeedsLink x, isNothing (authorProfile p (length authors == 1) x), [_] <- [T.words x]]
+authorsSingleWord p a = [x | not (anyInfixT p CA.authorHandleSites), x <- authors, x `notElem` CA.authorWhitelist, authorNeedsLink x, isNothing (authorProfile p (length authors == 1) x), [_] <- [T.words x]]
   where authors = T.splitOn ", " a
 
 addRecentlyChanged :: MetadataItem -> Inline -> Inline

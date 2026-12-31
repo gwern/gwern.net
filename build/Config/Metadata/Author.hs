@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -O0 #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module Config.Metadata.Author (authorCollapseTestCases, authorLinkBlacklist, authorWhitelist, canonicals, canonicalsWithInitials,
+module Config.Metadata.Author (authorCollapseTestCases, authorHandleSites, authorLinkBlacklist, authorWhitelist, canonicals, canonicalsWithInitials,
                                cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite) where
 
 import qualified Data.Text as T (Text)
@@ -257,8 +257,14 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
 -- Config tests: unique list
 authorWhitelist :: [T.Text]
 authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatment Resistance & Therapeutic Advances (STRATA) Consortium", "K. U.", "6510#HN", "N. K.", "0xType", "3D_DLW", "___mlm___", "belcher_", "megamaz_"
-                         , "1owroller", "4xCaliban", "6ixxtar", "_JohnnyJones", "cocoloba_", "hugo_edwards_", "1317"
+                         , "1owroller", "Aristophanes", "copy.ai", "Dalliard", "gurren-lagann.livejournal.com", "MDWigs", "Smitop", "4xCaliban", "6ixxtar", "_JohnnyJones", "cocoloba_", "hugo_edwards_", "1317"
                          , "S. Yu. Shtrygol’"] -- final apostrophe in the printed byline of /doc/nootropic/2014-tovchiga.pdf
+
+-- Forums & mailing lists where people post under a handle, but which have no profile page to link (unlike those in `Metadata.Author.authorProfile`),
+-- so a single-word author there is not a truncated byline. Matched anywhere in the URL, as most are linked in the Internet Archive.
+-- Config tests: unique list
+authorHandleSites :: [T.Text]
+authorHandleSites = setLike ["//eva.onegeek.org/pipermail/", "//forum.evageeks.org/", "//forums.reiliberationparade.com.ar/", "//www.neogaf.com/forum/", "//www.toonzone.net/forums/"]
 
 -- list of rewrites for 'alternative name' → 'canonical name'. This is a simple mapping which doesn't attempt to handle variants like initializations. For that, see `canonicalsWithInitials`.
 -- Config tests: unique keys, no loops; none are URLs
