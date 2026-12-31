@@ -24,7 +24,7 @@ this file; `compressVideo` is separate). All 4 do the same thing with a differen
     compressJPG [--new] [--force] [--skip-invalid] [FILE...]   # jpegtran + `mogrify -quality 60`; replace if >1.2× smaller
     compressPNG [--new] [--skip-invalid] [FILE|DIRECTORY...]   # pngnq (256 colors) + optipng; replace if ≥10% smaller
     compressGIF [--new] [--skip-invalid] [FILE...]             # gifsicle; replace if ≥10% smaller
-    compressPDF [FILE...]                                      # ocrmypdf (JBIG2, OCR); replace if >1.5× or ≥10MB smaller
+    compressPDF [FILE...]                                      # deskew, then ocrmypdf (JBIG2, OCR); replace if >1.5× or ≥10MB smaller
 
 Deliberately left alone, because the encoder would silently destroy something: animated PNGs (pngnq keeps only the
 first frame), JPEGs with data after the image (Motion Photos, stereo pairs: the re-encode keeps only the primary image),
@@ -37,7 +37,7 @@ download stamp could not be safely removed. compressPDF tries every file & retur
 which for a failed `ocrmypdf` is its own exit status.
 
 Requires: Python 3 with Pillow, file, exiftool; jpegtran & ImageMagick; pngnq & optipng; gifsicle; ocrmypdf (with
-JBIG2), Poppler (pdfinfo, pdftotext, pdfsig).
+JBIG2), Poppler (pdfinfo, pdftotext, pdftoppm, pdfsig); pikepdf & NumPy (`deskew-pdf.py`, `strip-pdf-stamp.py`).
 """
 import concurrent.futures
 import contextlib
@@ -461,6 +461,19 @@ def compress_pdf(path):
     token = cache.quietly("check", path)
     if token == "hit":
         return
+    # Straighten tilted scans, as a tilt scrambles the word order of the OCR text. This is lossless (the images are not
+    # re-encoded), so it is kept even if there turn out to be no size savings; & it is before the OCR, which it improves.
+    # Read-only inventory: `deskew-pdf.py --check *.pdf`.
+    deskewer = BUILD / "deskew-pdf.py"
+    if deskewer.is_file():
+        result = subprocess.run([sys.executable, "-I", str(deskewer), "--", str(path)], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        report = result.stdout.decode(errors="replace").strip()
+        if result.returncode:
+            log_warning("could not check for tilted pages", path, report.splitlines()[-1] if report else '')
+        elif report:
+            print(report, flush=True)
+            token = cache.quietly("check", path)  # it is a new file
     with snapshot(path, ".pdf") as (before, source):
         candidate = source.with_name("candidate.pdf")
         info = pdf_info(source)
