@@ -820,7 +820,7 @@ tagsLong2Short = reverse [ -- priority: first one wins. so sub-directories shoul
   , ("sociology/technology/social-media/mental-health", "social media & mental health")
   , ("sociology/anthropology/cross-cultural", "cross-cultural differences")
   , ("sociology/anthropology/cultural-evolution", "cultural evolution")
-  , ("sociology/anthropology/human-evolution", "human evolution")
+  , ("sociology/anthropology/human-evolution", "human prehistory")
   , ("sociology/anthropology/kinship", "kinship")
   , ("sociology/family/fertility", "fertility")
   , ("sociology/norm/folklore", "folklore & hoaxes")
