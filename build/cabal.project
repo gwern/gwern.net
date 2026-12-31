@@ -1,0 +1,12 @@
+-- Defaults for every `cabal` command run here, eg. a plain `cabal build` or `test/run-tests.sh` without `--dev`.
+-- Compile each module once: Cabal would otherwise also make shared, profiled, & GHCi objects of the library, which nothing
+-- uses (`library-profiling` is on in `~/.cabal/config`). `build-tools.sh` passes the same settings as flags; there, skipping
+-- them cut a full build from >10 minutes to ~5 (2026-12-25). Added 2026-12-31.
+-- To profile, override it as in 'Profiling' in test/README.md: `cabal build exe:hakyll --enable-profiling …`
+packages: .
+
+package gwernnet
+  shared: False
+  executable-dynamic: False
+  library-for-ghci: False
+  library-profiling: False
