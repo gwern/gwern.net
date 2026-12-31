@@ -33,8 +33,11 @@ import qualified Config.Misc as CM (root)
 main :: IO ()
 main = do
   forM_ cases $ \(label, item, expected) -> do
-    unless (archiveItemDue today item == expected) $ fail ("archiveItemDue: " ++ label)
+    unless (archiveItemDue page today item == expected) $ fail ("archiveItemDue: " ++ label)
     unless (persist (restore item Nothing) == (item,Nothing)) $ fail ("legacy archive round trip: " ++ label)
+  unless (archiveDelay tweet < archiveDelay page && archiveDelay "https://x.com/user" == archiveDelay page &&
+          archiveItemDue tweet today (pending (toInteger (archiveDelay tweet))) && not (archiveItemDue tweet today (pending (toInteger (archiveDelay tweet) - 1))))
+    $ fail "tweets must have their own, shorter delay"
   checkRewrites
   checkRestart
   let now = ModifiedJulianDay today
@@ -47,9 +50,9 @@ main = do
       reload = restore wire (join (readMaybe (show cache)))
       second = complete tomorrow reload (classifyFailure 1)
       done = complete lastTry second (classifyFailure 3)
-  unless (wire == pendingRow && first == reload && isNothing (schedule now reload) && fmap fst (schedule tomorrow reload) == Just tomorrow)
+  unless (wire == pendingRow && first == reload && isNothing (due now reload) && fmap fst (due tomorrow reload) == Just tomorrow)
     $ fail "rate limit must survive restart, retain first seen and retry tomorrow"
-  unless (isNothing (schedule tomorrow second) && fmap fst (schedule lastTry second) == Just lastTry && persist done == (Right Nothing,Nothing))
+  unless (isNothing (due tomorrow second) && fmap fst (due lastTry second) == Just lastTry && persist done == (Right Nothing,Nothing))
     $ fail "bounded network retry"
   unless (persist (complete tomorrow reload (Captured (ref "a.pdf"))) == (Right (Just (ref "a.pdf")),Nothing))
     $ fail "a successful retry clears the cache"
@@ -58,11 +61,14 @@ main = do
   forM_ [Left 0, Left today, Right Nothing, Right (Just (ref "done"))] $ \row ->
     unless (persist (restore row cache) == (row,Nothing)) $ fail "stale retry overrode another state"
  where
-  complete day state = case schedule day state of
+  due = schedule (archiveDelay page)
+  complete day state = case due day state of
     Just (_, job) -> finish job
     Nothing -> error "expected a due job"
   today = 61000
-  delay = toInteger archiveDelay
+  delay = toInteger (archiveDelay page)
+  page = "https://example.org/a"
+  tweet = "https://x.com/user/status/1"
   pending age = Left (today - age)
   cases = [ ("future first-seen date", pending (-1), False)
           , ("first seen today", pending 0, False)

@@ -23,8 +23,9 @@ import Metadata.LinkKey (toKey)
 import Metadata.URLEscape (canonicalEscapes)
 import Utils (anyInfixOfList, anyInfixT, anyPrefixT, anySuffixT, sed)
 
-archiveDelay :: Natural
-archiveDelay = 60
+-- | Days from first seeing a URL to archiving it, for pages to settle. Tweets change only by gaining replies, but are often deleted, usually soon.
+archiveDelay :: T.Text -> Natural
+archiveDelay u = if onDomain "x.com" u && "/status/" `T.isInfixOf` u then 3 else 60
 
 -- For canonical links, use a cheap substring check before parsing the actual host.
 -- In particular, “x.com” also occurs in “slatestarcodex.com” and in Wayback paths.

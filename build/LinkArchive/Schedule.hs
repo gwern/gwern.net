@@ -4,11 +4,10 @@ module LinkArchive.Schedule (additionItem, classifyFailure, finish, persist, res
                              RetryReason(NoOutput)) where
 
 import Data.Time.Calendar (addDays, Day(..))
+import Numeric.Natural (Natural)
 
 import LinkArchive.Ref (ArchiveRef)
 import LinkMetadataTypes (ArchiveMetadataItem)
-
-import Config.LinkArchive (archiveDelay)
 
 data Addition = Discovered Day | Imported ArchiveRef
 data RetryReason = Network | RateOrServer | NoOutput | RejectedSnapshot | ToolError Int
@@ -55,14 +54,14 @@ persist GaveUp = (Right Nothing, Nothing)
 -- the original discovery date and from the scheduling priority.
 data Job = Job Day Day (Maybe Round)
 
-schedule :: Day -> ArchiveState -> Maybe (Day, Job)
-schedule today (Pending day)
-  | addDays (toInteger archiveDelay) day <= today = Just (day, Job today day Nothing)
-schedule today RecheckNow = Just (zero, Job today zero Nothing)
+schedule :: Natural -> Day -> ArchiveState -> Maybe (Day, Job)
+schedule delay today (Pending day)
+  | addDays (toInteger delay) day <= today = Just (day, Job today day Nothing)
+schedule _ today RecheckNow = Just (zero, Job today zero Nothing)
   where zero = ModifiedJulianDay 0
-schedule today (RetryAfter (Retry day next roundNo))
+schedule _ today (RetryAfter (Retry day next roundNo))
   | next <= today = Just (next, Job today day (Just roundNo))
-schedule _ _ = Nothing
+schedule _ _ _ = Nothing
 
 finish :: Job -> Attempt -> ArchiveState
 finish _ (Captured file) = Archived file

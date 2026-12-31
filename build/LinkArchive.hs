@@ -28,7 +28,7 @@ eligible new URLs for later capture. The scheduler runs separately from page ren
   `Right (Just ref)` (saved). The scheduler combines pending entries with matching
   retries from the cache. See `LinkArchive.Schedule` for the transitions.
 - `Config.LinkArchive.whiteList` excludes links such as local pages. For eligible URLs,
-  `archiveDelay` gives pages time to settle before capture. A quota limits the number
+  `archiveDelay` gives pages time to settle before capture (tweets get less, as they are often deleted). A quota limits the number
   of expensive captures in a run.
 - To name the snapshot, rewrite the complete URL first. A LessWrong comment ID can
   become part of the GreaterWrong request path. Drop any remaining fragment, retain
@@ -95,7 +95,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Either (fromRight)
 import Data.IORef (newIORef, readIORef, writeIORef, IORef)
 import Data.List (sort, sortOn)
-import qualified Data.Map.Strict as M (delete, empty, fromList, fromListWith, insert, keys, keysSet, lookup, mapMaybe, mapWithKey, restrictKeys, toAscList,
+import qualified Data.Map.Strict as M (delete, empty, fromList, fromListWith, insert, keys, keysSet, lookup, mapMaybe, mapMaybeWithKey, mapWithKey, restrictKeys, toAscList,
                                        toList, union, withoutKeys, Map, (!))
 import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Set as S (filter, union)
@@ -137,7 +137,7 @@ import URLParts (dropFragment)
 import Utils (calculateSizeToPercentileMap, errorT, getDirectoryContentsSizeRecursive, logError, logInfo, logWarning, outputText, safeGetFileSize,
               safeHtmlWriterOptions, showT, toPandoc, tshow, writeUpdatedFile)
 
-import qualified Config.LinkArchive as C (isCheapArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving, transformURLsForLiveLinking,
+import qualified Config.LinkArchive as C (archiveDelay, isCheapArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving, transformURLsForLiveLinking,
                                           transformURLsForMobile, whiteList)
 import qualified Config.Misc as CM (cd, todayDay)
 
@@ -323,7 +323,7 @@ archiveDue quota = do
   adb <- checkArchiveMetadata raw
   today <- ModifiedJulianDay <$> CM.todayDay
   let states = M.mapWithKey (\url item -> restore item (M.lookup url retries)) adb
-      jobs = M.mapMaybe (schedule today) states
+      jobs = M.mapMaybeWithKey (\url -> schedule (C.archiveDelay (keyText url)) today) states
       itemsWithDates = [(url, toModifiedJulianDay day) | (url,(day,_)) <- M.toList jobs]
   let (cheapItems, sortedItems) = archiveSelections quota itemsWithDates
   unless (null cheapItems) $ logInfo "archiveDue" "cheap" (map tshow cheapItems)
@@ -344,8 +344,8 @@ archiveSelections :: Count -> [(LinkKey, Integer)] -> ([(LinkKey, Integer)], [(L
 archiveSelections quota items =
   (filter (C.isCheapArchive . keyText . fst) items, take (queryLimit quota) $ sortOn snd items)
 
-archiveItemDue :: Integer -> ArchiveMetadataItem -> Bool
-archiveItemDue today item = case schedule (ModifiedJulianDay today) (restore item Nothing) of
+archiveItemDue :: T.Text -> Integer -> ArchiveMetadataItem -> Bool
+archiveItemDue url today item = case schedule (C.archiveDelay url) (ModifiedJulianDay today) (restore item Nothing) of
   Just _ -> True
   Nothing -> False
 
