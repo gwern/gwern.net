@@ -192,15 +192,26 @@ exit "${OCR_STATUS:-0}"''')
         stub("exiftool", "exit 0")
         stub("ocrmypdf", '''cp -- "${@: -2:1}" "${@: -1}"
 head -c "$GROWTH" /dev/zero >> "${@: -1}"''')
-        for growth, kept in [(2000, False), (1400, True)]:
+        for growth, kept in [(110000, False), (1400, True)]:
             pdf.write_bytes(untouched)
             run(BUILD/"compressPDF", pdf, GROWTH=str(growth), COMPRESS_RETRY="1")
             assert (pdf.stat().st_size == len(untouched) + growth) == kept, growth
 
+        # A PDF which shrinks but still has no text is also redone; if that fails, the smaller one is kept.
+        stub("ocrmypdf", '''head -c 5000 "${@: -2:1}" > "${@: -1}"
+if [[ "$1" == --redo-ocr ]]; then echo redone >> "${@: -1}"; touch redone; exit "$REDO"; fi''')
+        stub("pdftotext", 'if [[ "$1" == *candidate* && -e redone ]]; then printf "%s" "'+'a'*6000+'"; fi')
+        for redo, tail in [("0", b"redone\n"), ("1", b"x")]:
+            pdf.write_bytes(untouched + b"x"*50000)
+            run(BUILD/"compressPDF", pdf, REDO=redo, COMPRESS_RETRY="1")
+            assert (here/"redone").exists() and pdf.stat().st_size < 5100 and pdf.read_bytes().endswith(tail)
+            (here/"redone").unlink()
+
         spec = importlib.util.spec_from_file_location("compress", BUILD/"compress.py")
         compress = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(compress)
-        for case, expected in [((0, 1001, 100000, 130000), True), ((0, 1001, 100000, 130001), False),
+        for case, expected in [((0, 1001, 100000, 130000), True), ((0, 1001, 100000, 200001), False), ((0, 1001, 100000, 200000), True),
+                               ((0, 1001, 10**7, 13 * 10**6), True), ((0, 1001, 10**7, 13 * 10**6 + 1), False),
                                ((0, 1000, 100000, 120000), False), ((0, 1, 100000, 110000), True),
                                ((500, 500, 100000, 90000), False)]:
             assert compress.worth_text(*case) == expected, case
