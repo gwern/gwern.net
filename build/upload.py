@@ -72,7 +72,7 @@ Each file is handled in 3 phases:
 
    - new PNGs & high-quality JPGs get the image pass normally scheduled by sync.sh (`COMPRESS_NEW=1 compressPNG`
      or `compressJPG`) before the first `git add`, so even an unsuccessful trial needs only one Git blob.
-   - PDFs: `pdf-metadata-checker.py --fix --missing` (before anything reads the metadata) also warns if there is no
+   - PDFs: `pdf-proquest.py --fix` deletes ProQuest/UMI cover pages; `pdf-metadata-checker.py --fix --missing` (before anything reads the metadata) also warns if there is no
      Title, Author, or publication date; `crossref` prints the annotation
      metadata, in the background for speed but in one piece so that it can be copy-pasted; and `compressPDF`
      runs ocrmypdf to try to shrink the PDF w/JBIG2, convert it to PDF/A for archival longevity, and generally
@@ -445,6 +445,8 @@ def process(job, background):
             red(f"Warning: compressJPG failed on '{target}'.")
     readable()
     if target.endswith('.pdf'):
+        if run(os.path.join(BUILD, 'pdf-proquest.py'), '--fix', target, cwd=WIKI) != 0:
+            red(f"Warning: '{target}' has ProQuest cover pages or stamps (above), which must be removed by hand.")
         if run(os.path.join(BUILD, 'pdf-metadata-checker.py'), '--fix', '--missing', target, cwd=WIKI) != 0:
             red(f"Warning: '{target}' has missing or misencoded metadata (above), which must be fixed by hand "
                 f"(eg. `e -Title='…' -Author='…' -XMP-dc:Date='YYYY-MM-DD' '{target}'`) & the file uploaded again.")

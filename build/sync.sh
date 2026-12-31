@@ -1870,6 +1870,10 @@ cleanClasses () {
     λ(){ find ./doc/ -path ./doc/www -prune -o -type f -mtime -31 -name "*.pdf" -size +0 -print0 | xargs --null --no-run-if-empty ./static/build/pdf-metadata-checker.py; }
     wrap λ "PDFs with misencoded metadata (which would be scraped into annotations); fix with 'pdf-metadata-checker.py --fix'." &
 
+    # separate from `checkSpamHeader` below, because ProQuest's pages usually come after the title page:
+    λ(){ find ./doc/ -path ./doc/www -prune -o -type f -mtime -31 -name "*.pdf" -size +0 -print0 | xargs --null --no-run-if-empty ./static/build/pdf-proquest.py; }
+    wrap λ "ProQuest/UMI cover pages or stamps in theses; remove with 'pdf-proquest.py --fix' (then fix any '#page=' links)." &
+
     λ(){
         local LL
         LL=$(curl --fail --silent https://ifconfig.me/ip) || LL=""

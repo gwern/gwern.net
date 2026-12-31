@@ -56,6 +56,7 @@ BUILD_STUBS = {  # ~/wiki/static/build/
     "bash.sh": 'cloudflare-expire () { echo "cloudflare-expire $*" >> "$HOME/log"; return "${CLOUDFLARE_STATUS:-0}"; }',
     "gtx-duplicate-check.py": '#!/bin/bash\n' + LOG + 'if grep --quiet DUPLICATE -- "$1"; then echo "/doc/other.pdf (DOI)"; exit 3; fi',
     "pdf-metadata-checker.py": '#!/bin/bash\n' + LOG,
+    "pdf-proquest.py": '#!/bin/bash\n' + LOG,
     "gwmv.py": 'import os, sys\nopen(os.path.expanduser("~/log"), "a").write("gwmv.py " + " ".join(sys.argv[1:]) + "\\n")',
 }
 
@@ -201,7 +202,7 @@ class UploadTest(unittest.TestCase):
         self.assertEqual(self.git("status", "--porcelain"), f"A  {target}\n")
         self.assertTrue((self.wiki / target).stat().st_mode & 0o004)
         self.assertEqual(self.log(wait="chromium"), [
-            f"gtx-duplicate-check.py {self.dl}/Mixed Case/Benter1994.PDF /{target}", f"pdf-metadata-checker.py --fix --missing {target}",
+            f"gtx-duplicate-check.py {self.dl}/Mixed Case/Benter1994.PDF /{target}", f"pdf-proquest.py --fix {target}", f"pdf-metadata-checker.py --fix --missing {target}",
             f"compressPDF {target}", f"rsync --chmod=a+r --mkpath --quiet {target} gwern@176.9.41.242:/home/gwern/gwern.net/doc/statistics/decision/",
             f"cloudflare-expire {target}", "curl --head --fail --silent --show-error --retry 3 --retry-delay 5 --retry-all-errors "
             f"https://gwern.net/{target}", f"chromium https://gwern.net/{target}"])
