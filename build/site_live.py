@@ -15,7 +15,7 @@ With no CHECK, runs the per-sync checks:
     content     known text is present on 2 key pages.
     thumbnail   tag-directories have their own thumbnail, not the site-wide fallback.
     clacks      `X-Clacks-Overhead` is sent on a day when `memoriam.py` has a name for it.
-    robots      `/doc/www/` mirrors carry `X-Robots-Tag`; `/doc/index` does not.
+    robots      `/doc/www/` mirrors carry `X-Robots-Tag`, & other rehosted HTML in `/doc/` `nofollow`; `/doc/index` has neither.
     range       Range requests on a `.gwtar.html` return 206 & `Content-Range`.
 
 Only on request:
@@ -207,12 +207,18 @@ def robots():
     mirrors = [SITE + '/doc/www/www.usagi.org/4b4194c682efeeab1f37fd9956dff3fc3807e3c8.html',  # these mirrors are chosen to trigger SSI errors
                SITE + '/doc/www/www.usagi.org/df4966e6908602944e3f0f22e9a818ffbfe09086.html']
 
+    snapshots = [SITE + '/doc/philosophy/ethics/2015-06-24-jai-thecopenhageninterpretationofethics.html',
+                 SITE + '/doc/philosophy/religion/2010-02-brianmoriarty-thesecretofpsalm46.gwtar.html'] # Gwtars have their own nginx `location`
+
     def check(url):
-        tagged = has_header(curl(url), 'x-robots-tag')
+        headers = curl(url)
+        if url in snapshots:
+            return None if re.search(r'^x-robots-tag:.*\bnofollow\b', headers, re.I | re.M) else f'{url} is missing X-Robots-Tag: nofollow'
+        tagged = has_header(headers, 'x-robots-tag')
         if url in mirrors:
             return None if tagged else f'{url} is missing X-Robots-Tag'
         return f'{url} has X-Robots-Tag' if tagged else None
-    return each(check, mirrors + [SITE + '/doc/index'])
+    return each(check, mirrors + snapshots + [SITE + '/doc/index'])
 
 
 def range_requests():

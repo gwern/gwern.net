@@ -26,6 +26,10 @@ MOVE = r'''"~^/older$" "/x";
 '''
 
 
+SNAPSHOTS = ('/doc/philosophy/ethics/2015-06-24-jai-thecopenhageninterpretationofethics.html',
+             '/doc/philosophy/religion/2010-02-brianmoriarty-thesecretofpsalm46.gwtar.html')
+
+
 def good():
     """Routes (path → status, headers, body) of a site which passes every per-sync check."""
     page = lambda body: (200, {'Content-Type': HTML, 'X-Clacks-Overhead': 'GNU Terry Pratchett'}, body)
@@ -39,6 +43,8 @@ def good():
         routes[f'/doc/{tag}/index'] = page('<img src="https://gwern.net/doc/x.jpg">')
     for name in ('4b4194c682efeeab1f37fd9956dff3fc3807e3c8', 'df4966e6908602944e3f0f22e9a818ffbfe09086'):
         routes[f'{MIRROR}{name}.html'] = (200, {'Content-Type': HTML, 'X-Robots-Tag': 'noindex'}, '')
+    for snapshot in SNAPSHOTS:
+        routes[snapshot] = (200, {'Content-Type': HTML, 'X-Robots-Tag': 'nofollow'}, '')
     return routes
 
 
@@ -113,6 +119,8 @@ class SiteLive(unittest.TestCase):
         self.broken('thumbnail', '/doc/psychology/index', (200, ok, 'https://gwern.net/static/img/logo/logo-whitebg-large-border.png'), '/doc/psychology/index uses')
         self.broken('robots', MIRROR + 'df4966e6908602944e3f0f22e9a818ffbfe09086.html', (200, ok, ''), 'is missing X-Robots-Tag')
         self.broken('robots', '/doc/index', (200, {**ok, 'x-robots-tag': 'noindex'}, ''), '/doc/index has X-Robots-Tag')
+        for snapshot in SNAPSHOTS:
+            self.broken('robots', snapshot, (200, ok, ''), 'is missing X-Robots-Tag: nofollow')
         self.broken('range', GWTAR, (200, ok, ''), 'not 206, no Content-Range')
 
     def test_clacks_header_required_only_on_a_memorial_day(self):

@@ -2088,6 +2088,8 @@ cleanClasses () {
     wrap λ "Links to nonexistent Wikipedia articles (fix the link, or add a redirect to 'Config/Interwiki.tsv'; see 'Interwiki.hs')" &
     λ() { everyNDays 30 && python3 ./static/build/redirect-checker.py; }
     wrap λ "Dead links hidden by a redirect to a homepage or other generic page (find the page's new address, or an archived copy; do not just use the destination)" &
+    λ() { everyNDays 30 && python3 ./static/build/canonical-checker.py; }
+    wrap λ "Rehosted HTML with a 'rel=canonical' to a lapsed or squatted domain (set it to the file's own Gwern.net URL, & remove the links to that domain)" &
 
     λ() { gf '>{.archive-not .link-annotated-not .link-live}' ./lorem-link.md; }
     wrap λ "Sites needing link live whitelist/blacklisting? (see <https://gwern.net/lorem-link#live-link-testcases>)"
