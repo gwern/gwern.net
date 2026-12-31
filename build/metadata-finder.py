@@ -51,7 +51,7 @@ A filename like "1986-bertelsen.pdf" is YEAR-SURNAME of the item which is wanted
 - date: of publication, as YYYY-MM-DD, YYYY-MM, or YYYY: only as precise as a source supports. Not the date of a scan, upload, or reprint.
 - doi: only if a source shows it for this very document; never construct one.
 - abstract: the document's own abstract or summary, copied VERBATIM & complete. Repair only hyphenation at line breaks & obvious OCR errors. Separate paragraphs with a blank line, & break up a long one where the topic shifts (background, methods, results, conclusion). Omit the "Abstract" heading & the keywords. Never write, shorten, paraphrase, or translate one.
-- abstract_kind: "abstract"; or "excerpt" if it has no abstract or summary anywhere, in which case quote as `abstract` the passages, equally verbatim, which would best tell a reader what it asks, does, & finds: usually 2--5 paragraphs (100--400 words), from the introduction and from the conclusions, in their original order; or "none" if there is nothing suitable.
+- abstract_kind: "abstract"; or "excerpt" if it has no abstract or summary anywhere, in which case quote as `abstract` the passages, equally verbatim, which would best tell a reader what it asks, does, & finds: usually 1--4 passages (100--400 words), from the introduction and from the conclusions, in their original order. Prefer 1 or 2 longer continuous passages to many fragments. A reader sees only the excerpt, so each passage must make sense there: never start one with a sentence which refers back to something not quoted ("For this reason…", "Moreover…", "These results…", "the other dimensions"), nor quote discussion of a table, figure, or term which is not explained in the excerpt; choose another sentence instead. Wherever text was skipped between 2 passages, start the later one with "…"; or "none" if there is nothing suitable.
 - highlights: the bullet points of a "Highlights", "Key points", or "Significance" box, verbatim; else [].
 - abstract_source: "document" if copied from the supplied document, else the URL of the page which you copied it from.
 - sources: for each other field, the URL which supports it, or "document".
@@ -90,8 +90,9 @@ def quoted(quote, source, n=15):
     """The fraction of the n-letter sequences of `quote` which are in `source`: 1 if it is verbatim, ~0 if it is a paraphrase.
     Spaces are ignored, as the text of many old PDFs lacks some ("Attemptsto demonstratetrade-offs")."""
     quote, source = ''.join(words(quote)), ''.join(words(source))
-    ours = [quote[i:i + n] for i in range(max(1, len(quote) - n + 1))]
-    return sum(gram in source for gram in ours) / len(ours) if quote else 0
+    if len(quote) < n: return float(bool(quote) and quote in source)
+    theirs = {source[i:i + n] for i in range(len(source) - n + 1)}
+    return sum(quote[i:i + n] in theirs for i in range(len(quote) - n + 1)) / (len(quote) - n + 1)
 
 
 def plain(text):
