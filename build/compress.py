@@ -546,8 +546,15 @@ def compress_pdf(path):
             return
         print(f"Redoing OCR: {path} : {current} words / {pages} pages = {current // pages} per page", flush=True)
         first = candidate.rename(candidate.with_name("first.pdf"))
-        status = ocrmypdf("--redo-ocr")
-        new_words, new = (pdf_words(candidate), candidate.stat().st_size) if not status else (0, 0)
+        def redo():
+            status = ocrmypdf("--redo-ocr")
+            return (status, pdf_words(candidate), candidate.stat().st_size) if not status else (status, 0, 0)
+
+        status, new_words, new = redo()
+        if new_words - current > 1000 and not worth_text(words, new_words, old, new) and not options:
+            # The text cannot be to blame: Ghostscript's PDF/A conversion re-encodes some JBIG2 scans as CCITT, doubling them.
+            options += ["--output-type", "pdf"]
+            status, new_words, new = redo()
         if new_words > current and worth_text(words, new_words, old, new):
             sample = subprocess.run(["pdftotext", str(candidate), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL).stdout.decode(errors="replace").splitlines()[:10]

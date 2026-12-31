@@ -207,6 +207,14 @@ if [[ "$1" == --redo-ocr ]]; then echo redone >> "${@: -1}"; touch redone; exit 
             assert (here/"redone").exists() and pdf.stat().st_size < 5100 and pdf.read_bytes().endswith(tail)
             (here/"redone").unlink()
 
+        # If PDF/A conversion bloats the OCRed PDF, ordinary PDF output is tried.
+        stub("ocrmypdf", '''cp -- "${@: -2:1}" "${@: -1}"
+if [[ "$1" == --redo-ocr ]]; then touch redone; [[ "$*" == *"--output-type pdf"* ]] || head -c 200000 /dev/zero >> "${@: -1}"; fi''')
+        pdf.write_bytes(untouched)
+        assert "Not replacing" not in str(run(BUILD/"compressPDF", pdf, COMPRESS_RETRY="1"))
+        assert (here/"redone").exists() and pdf.stat().st_size == len(untouched)
+        (here/"redone").unlink()
+
         spec = importlib.util.spec_from_file_location("compress", BUILD/"compress.py")
         compress = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(compress)
