@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Interwiki (convertInterwikiLinks, interwikiCycleTestSuite, interwikiTestSuite, isWPAPI, isWPArticle, isWPDisambig, toWikipediaEnURL,
-                  toWikipediaEnURLSearch, wpPopupClasses) where
+                  wpPopupClasses) where
 
 import Control.Exception (catch, SomeException)
 import Control.Monad (when)
@@ -101,9 +101,6 @@ handleException _ = return $ Left "An exception occurred"
 
 toWikipediaEnURL :: T.Text -> T.Text
 toWikipediaEnURL title = "https://en.wikipedia.org/wiki/" `T.append` escapeWikiArticleTitle title
-toWikipediaEnURLSearch :: T.Text -> T.Text
-toWikipediaEnURLSearch ""    = error "Interwiki.toWikipediaEnURLSearch: called with an empty string! This should never happen."
-toWikipediaEnURLSearch title = "https://en.wikipedia.org/w/index.php?fulltext=1&search=" `T.append` escapeWikiArticleTitle title
 
 -- (`escapeWikiArticleTitle` lives in `WikipediaURL`, with `canonicalWikipediaURL` which puts every Wikipedia URL into its spelling.)
 

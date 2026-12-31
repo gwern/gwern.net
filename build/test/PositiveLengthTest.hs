@@ -16,7 +16,7 @@ import GTX (metadataChunkSize, parChunksDeep)
 import LinkArchive (archiveSelections)
 import LinkBacklink (keyBacklinks)
 import LinkMetadataTypes (metadataMap)
-import Metadata.Author (authorsToBrowse)
+import Metadata.Author (authorsUnlinked)
 import Metadata.LinkKey (toKey)
 import Typography (rulersCycle)
 import Utils (truncateString)
@@ -43,10 +43,10 @@ main = do
   let entry names = ("", names, "", "", [], [], "")
       md = metadataMap [("/a", entry "Fixture A, Fixture B"), ("/b", entry "Fixture A"), ("/c", entry "Fixture C")]
       links = keyBacklinks $ M.singleton "/c" [("/c", ["/x", "/y"])]
-  check "empty author pool" (null $ authorsToBrowse one M.empty M.empty)
-  check "weighted authors" (authorsToBrowse one md links == ["Fixture C"])
-  check "short list and descending ties" $
-    authorsToBrowse (positive 5) md M.empty == ["Fixture A","Fixture C","Fixture B"]
+  check "empty author pool" (null $ authorsUnlinked M.empty M.empty)
+  check "weighted authors" (take 1 (authorsUnlinked md links) == [(3,"Fixture C")])
+  check "descending ties" $
+    authorsUnlinked md M.empty == [(2,"Fixture A"),(1,"Fixture C"),(1,"Fixture B")]
 
   check "zero minimum" (lengthRange "test" 0 5 == (0,5))
   forM_ [(6,5),(0,fromIntegral (maxBound :: Int) + 1)] $ \(lo,hi) -> do

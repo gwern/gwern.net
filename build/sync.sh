@@ -1670,9 +1670,6 @@ cleanClasses () {
  if [ "$SLOW" ]; then
 
    sync_stage post_upload
-   # continue building author database
-   (site-lint authors-browse > /dev/null &)
-
    # test a random page modified in the past month for W3 validation & dead-link/anchor errors (HTML tidy misses some, it seems, and the W3 validator is difficult to install locally):
    CHECKED_URLS_FILE="./metadata/urls-linkchecker-checked.txt"
    # Filter URLs: Exclude URLs present in the checked list:

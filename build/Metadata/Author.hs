@@ -37,36 +37,33 @@ Subsequent author links can be prioritized by the usual approach of setting up a
 This could further come with some browser automation like searching Wikipedia + Google + Google Scholar profile.
 -}
 
-module Metadata.Author (abbreviationCandidates, authorAbbreviations, authorBrowseTopN, authorCanonicalize, authorCollapse, authorCollapseTest, authorDB,
-                        authorNeedsLink, authorProfile, authorsCanonicalize, authorsLinkify, authorsLinkifyAndExtractURLs, authorsToBrowse,
+module Metadata.Author (abbreviationCandidates, authorAbbreviations, authorCanonicalize, authorCollapse, authorCollapseTest, authorDB,
+                        authorNeedsLink, authorProfile, authorsCanonicalize, authorsLinkify, authorsLinkifyAndExtractURLs, authorsUnlinked,
                         authorsTruncateString, authorsUnknown, authorsUnknownPrint, cleanAuthors, cleanAuthorsTest, cleanAuthorsUnitTest,
                         cleanAuthorsWith, extractTwitterUsername, isAuthor, manualAuthorDB, needsBylines, uniqueAbbreviations, AuthorDB) where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (forkIO)
-import Control.Monad (filterM, unless, void, when)
+import Control.Monad (filterM, unless)
 import Data.Char (isAlphaNum, isAscii, isLetter, toUpper)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (intersperse, sort, sortOn)
 import qualified Data.Map.Strict as M (fromList, fromListWith, keys, lookup, mapMaybe, member, notMember, toList, unionWith, unionWithKey, Map)
 import Data.Maybe (fromMaybe, isJust, isNothing)
 import qualified Data.Set as S (difference, fromList, member, singleton, toList, union, Set)
-import qualified Data.Text as T (all, any, append, breakOnEnd, elem, filter, head, init, intercalate, isPrefixOf, isSuffixOf, last, length, null, replace,
-                                 singleton, splitAt, splitOn, takeWhile, toLower, unlines, words, Text)
+import qualified Data.Text as T (all, any, breakOnEnd, elem, filter, head, init, intercalate, isPrefixOf, isSuffixOf, last, length, null, replace,
+                                 singleton, splitAt, splitOn, takeWhile, toLower, words, Text)
 import Numeric.Natural (Natural)
-import System.Exit (ExitCode(ExitFailure))
 
 import Text.Pandoc (nullMeta, Block(Para), Format(Format), Inline(Link, RawInline, Space, Span, Str), Pandoc(Pandoc))
 
-import Count (mkMachineCount, queryLimit, Count)
 import Cycle (testInfixRewriteLoops)
-import Interwiki (isWPArticle, toWikipediaEnURL, toWikipediaEnURLSearch)
-import qualified LinkBacklink as BL (callersOf, readBacklinksDB, Backlinks)
+import Interwiki (isWPArticle, toWikipediaEnURL)
+import qualified LinkBacklink as BL (callersOf, Backlinks)
 import LinkMetadataTypes (metadataRows, Metadata)
 import Metadata.Format (filterMeta)
 import Metadata.LinkKey (toKey)
 import Query (extractURLs)
-import Utils (errorT, fixedPoint, host, logError, logInfo, logWarning, replaceMany, runShellEnv, sed, sedMany, showT, trim, urlEncodeT)
+import Utils (errorT, fixedPoint, host, logInfo, logWarning, replaceMany, sed, sedMany, showT, trim)
 
 import qualified Config.Metadata.Author as CA (authorCollapseTestCases, authorLinkBlacklist, canonicals, canonicalsWithInitials, cleanAuthorsFixedRewrites,
                                                cleanAuthorsRegexps, cleanAuthorsTestCases)
@@ -228,23 +225,6 @@ authorsUnknownPrint url auts = do
                               unless (null missingInWikipedia) $ do let urls = map toWikipediaEnURL missingInWikipedia
                                                                     logInfo "authorsUnknownPrint" "unknown authors possibly in Wikipedia" (map showT urls)
 
-                 -- and open in web browser, using forkIO to ensure we don't block the main Hakyll process:
-                                                                    void $ forkIO $ openInBrowser urls
-
--- | Open URLs as tabs of the running Chromium, in 1 launch: a launch per URL can start several browsers on 1 profile.
---
--- A launch finds the running browser by the profile's `SingletonLock` (a symlink to 'HOST-PID'). If that is missing or stale while a
--- browser runs, it would instead start a 2nd browser on the same profile, which can lose the tabs of the 1st; so then, skip it.
-openInBrowser :: [T.Text] -> IO ()
-openInBrowser urls = do
-  (status, _, _) <- runShellEnv (Just [("DISPLAY", ":0")]) "bash" (["-c", script, "openInBrowser"] ++ urls)
-  when (status == ExitFailure 75) $ logError "openInBrowser" "not opened: Chromium is running without its `SingletonLock`; quit every Chromium & start 1 to fix this" []
- where script = T.unlines
-         [ "owner=$(readlink ~/snap/chromium/common/chromium/SingletonLock)"
-         , "if ! kill -0 \"${owner##*-}\" 2>/dev/null &&"
-         , "   pgrep -u \"$UID\" -af '^/snap/chromium/[^ ]*/chrome( |$)' | grep -qvE -e '--(type|user-data-dir)='; then exit 75; fi"
-         , "exec chromium \"$@\"" ]
-
 -- A name with a middle initial can block a compact spelling generated from
 -- a full middle name (P. H. Lee#fiction vs Phil Hyoun Lee → P.H. Lee).
 -- This only supplies competitors, so it never enables new expansions.
@@ -393,42 +373,14 @@ authorNeedsLink a = not (T.null a) && not (authorLinkExcluded a) && isNothing (M
 -- while some highly-influential author writes 2 URLs I link everywhere but
 -- would languish forever at the bottom (despite a bio being highly useful
 -- so it exposes the full set of backlinks).
--- Then open a set of search queries in a web browser to help define
--- the bio link of the ones without bio links.
-authorBrowseTopN :: Metadata -> Integer -> IO ()
-authorBrowseTopN md n = case mkMachineCount n of
-  Nothing -> error $ "Metadata.Author.authorBrowseTopN: expected a positive Int, got " ++ show n
-  Just quota -> do
-    backlinks <- BL.readBacklinksDB
-    case authorsToBrowse quota md backlinks of
-      [] -> logInfo "authorBrowseTopN" "no eligible authors to browse" []
-      authors -> authorBrowseSearchEngines authors
-
--- Sum weights directly, preserving the old descending (frequency, name) order.
-authorsToBrowse :: Count -> Metadata -> BL.Backlinks -> [T.Text]
-authorsToBrowse quota md backlinks =
-  take (queryLimit quota) $ map snd $ reverse $ sort
-    [(weight, author) | (author, weight) <- M.toList totals, authorNeedsLink author]
+-- This is the queue of authors who need a bio link, highest-priority first (printed by `site-lint authors-unlinked`).
+-- TODO: 2026-12-31: have a LLM work through it, looking up & verifying each link per /style-guide-annotations. (Do not open browser tabs for Gwern to look up by hand: he has no time.)
+authorsUnlinked :: Metadata -> BL.Backlinks -> [(Natural, T.Text)]
+authorsUnlinked md backlinks =
+  reverse $ sort [(weight, author) | (author, weight) <- M.toList totals, authorNeedsLink author]
  where
   totals :: M.Map T.Text Natural
   totals = M.fromListWith (+)
     [(author, weight) | (url, (_,names,_,_,_,_,_)) <- metadataRows md
                       , let weight = 1 + fromIntegral (length (BL.callersOf backlinks (toKey url)))
                       , author <- T.splitOn ", " names]
-
--- search for an author in various search engines to conveniently define a URL for an author:
--- generally, we want the WP article first, then a GS profile is often second-best, and if we can't find anything there, something in the wild west of the general Internet may be the only option.
-authorBrowseSearchEngines :: [T.Text] -> IO ()
-authorBrowseSearchEngines []   = error "Metadata.Author.authorBrowseSearchEngines: passed an empty list; this should never happen!"
-authorBrowseSearchEngines [""] = error "Metadata.Author.authorBrowseSearchEngines: passed an empty string; this should never happen!"
-authorBrowseSearchEngines authors =
-  let urls = concatMap authorURLs authors in
-    -- not `forkIO`: `site-lint` would exit, killing the thread, before Chromium starts. (`sync.sh` runs this in the background.)
-    openInBrowser urls
- where authorURLs :: T.Text -> [T.Text]
-       authorURLs "" = error "Metadata.Author.authorBrowseSearchEngines: passed an empty string for an author; this should never happen!"
-       authorURLs author = let escapedAuthor = urlEncodeT author
-                               wpSearchURL = toWikipediaEnURLSearch author
-                               gsURL = "https://scholar.google.com/scholar?q=" `T.append` escapedAuthor
-                               gURL  = "https://www.google.com/search?q="      `T.append` escapedAuthor
-                            in [wpSearchURL, gsURL, gURL]
