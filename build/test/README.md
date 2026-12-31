@@ -10,7 +10,7 @@ Cabal, use the `ghc … -e main` commands below.
 ## Before a commit or a build
 
 The wiki's `.git/hooks/pre-commit` (untracked) runs `spellcheck-staged.py`, which only warns, then
-`gtx-precommit.py`, which refuses the commit if a staged GTX file fails `checkMetadata`,
+`gtx-precommit.py`, which refuses the commit if a staged GTX file fails `checkMetadata`, `checkMetadata --reference-ids`,
 the quotation-mark check, or the PDF anchor check (`pdf_fragments.py --sources`). `GTX_OK=1` skips it.
 `git commit-tree` runs no hooks, so a script which uses it (as `git commit` with a private index
 rehashes the whole wiki) must run `gtx-precommit.py` itself first, with `GIT_INDEX_FILE` set. sync.sh repeats the anchor check before building,
@@ -542,6 +542,9 @@ jq -r '[.started_at,.deployment,.result,.phase,.duration_seconds,.run] | @tsv' "
 if [[ -f $run/results.tsv ]]; then awk -F '\t' '$2 != 0' "$run/results.tsv"; fi
 find "$run" -name '*.log'
 ```
+
+`lints.log` holds everything the lints printed (all `wrap` findings, without
+colors), each under a `## Warning (FILE:LINE): MESSAGE` line.
 
 `results.tsv` lists suite name, exit code and elapsed seconds. A failed
 backend build or test leaves the runner's `gwernnet-tests.*` directory

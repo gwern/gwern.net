@@ -2,8 +2,9 @@
 """Block a wiki commit which would break the metadata databases. Called by the wiki's .git/hooks/pre-commit.
 
 When me/full/half.gtx are staged, run the checks which are fast & have a definite pass/fail, instead of first
-hearing about it from the next sync: `checkMetadata` (blank fields, duplicate abstracts, tags), curly-quote parity,
-and PDF '#page=' anchors, also for staged Markdown. They read the working tree. Skip with GTX_OK=1.
+hearing about it from the next sync: `checkMetadata` (blank fields, duplicate abstracts, tags), reference IDs
+(2 papers by a 'Lee et al' in 1 year get the same ID, until 1 is given an `id`), curly-quote parity, and PDF '#page='
+anchors, also for staged Markdown. They read the working tree. Skip with GTX_OK=1.
 Written after 2026-12-30, when 17 commits of moved excerpts had passed no such check & a sync failed on them.
 """
 import os
@@ -25,6 +26,7 @@ def main():
     checks = []
     if gtx:
         checks += [('checkMetadata', ['checkMetadata'], False),
+                   ('reference IDs', ['checkMetadata', '--reference-ids'], False),
                    ('quotation marks', ['python3', '-B', 'static/build/gtx-quote-checker.py', *gtx], True)]
     if sources:
         checks += [('PDF anchors', ['python3', '-B', 'static/build/pdf_fragments.py', '--sources', *sources], False)]

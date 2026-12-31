@@ -51,7 +51,8 @@ for name in files:
         finally:
             os.close(fd)
     if home / "wiki/metadata/annotation" in path.parents:
-        (home / "pids").write_text(f"{os.getpid()} {os.getppid()}")
+        (home / "pids.new").write_text(f"{os.getpid()} {os.getppid()}")
+        (home / "pids.new").rename(home / "pids")  # the tests wait for it to exist, so it must never be seen empty
         (home / "started").touch()
         pause("pause")
         if (home / "fail").exists():

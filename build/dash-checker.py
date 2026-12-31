@@ -252,7 +252,7 @@ LINT_LINE = [(re.compile(p), why) for p, why in (
 )]
 
 
-THROUGH = re.compile(r"(?<![\w.–-])(?<!Grades )\d[\d.,]*%? through \d[\d.]*(?![\w–-])")   # 'Grades 1 through 12' is in a title
+THROUGH = re.compile(r"(?<![\w.–-])(?<!Grades )(?<!Opus )\d[\d.,]*%? through \d[\d.]*(?![\w–-])")   # 'Grades 1 through 12' is in a title; 'Opus 4.8 through 16 rounds' is a version, not a range
 RANGE = re.compile(r"(?<![\w.,:/⁄–−^-])(\d[\d,]*(?:\.\d+)?)%?(?:–|--)(\d[\d,]*(?:\.\d+)?)(?![\w,:/⁄–^-]|\.\d)")
 DAYS = re.compile(r"^ (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)")
 DESCENDS = re.compile(r"^\W{0,3}(?:(?:thousand|million|billion|[km]?ya)\b|B\.?C|℃|°|percentile|years ago)| BCE?\b.{0,12}$", re.I)

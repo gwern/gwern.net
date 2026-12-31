@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""gtx-precommit.py: a reference-ID conflict refuses a commit of a GTX file, but is not checked for other commits."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+HOOK = Path(__file__).resolve().parents[1] / 'gtx-precommit.py'
+# stands in for the real `checkMetadata`: logs its arguments, & fails like the real one if the file 'conflict' exists
+STUB = '''#!/bin/sh
+echo "checkMetadata $*" >> calls
+if [ "$1" = --reference-ids ] && [ -e conflict ]; then echo "Conflicting reference ID lee-et-al-2026"; exit 1; fi
+'''
+
+
+class PrecommitTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        for path, text in {'bin/checkMetadata': STUB, 'metadata/half.gtx': 'x\n', 'notes.txt': 'x\n',
+                           'static/build/gtx-quote-checker.py': '', 'static/build/pdf_fragments.py': ''}.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text)
+        (self.root / 'bin/checkMetadata').chmod(0o755)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_') and k != 'GTX_OK'}
+        self.env['PATH'] = f"{self.root / 'bin'}:{self.env['PATH']}"
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, env=self.env, check=True)
+
+    def hook(self, staged, **env):
+        subprocess.run(['git', 'add', staged], cwd=self.root, env=self.env, check=True)
+        return subprocess.run(['python3', '-B', str(HOOK)], cwd=self.root, env=self.env | env, capture_output=True, text=True)
+
+    def calls(self):
+        log = self.root / 'calls'
+        return log.read_text().splitlines() if log.exists() else []
+
+    def test_clean(self):
+        result = self.hook('metadata/half.gtx')
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertIn('checkMetadata --reference-ids', self.calls())
+
+    def test_conflict(self):
+        (self.root / 'conflict').touch()
+        result = self.hook('metadata/half.gtx')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Conflicting reference ID lee-et-al-2026', result.stderr)
+        self.assertIn('failed: reference IDs.', result.stderr)
+
+    def test_not_checked(self):
+        (self.root / 'conflict').touch()
+        self.assertEqual(self.hook('notes.txt').returncode, 0)
+        self.assertEqual(self.hook('metadata/half.gtx', GTX_OK='1').returncode, 0)
+        self.assertEqual(self.calls(), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

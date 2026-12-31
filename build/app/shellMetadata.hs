@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 -- Small command-line entry points used by mvuri and crossref.
 module Main (main) where
 

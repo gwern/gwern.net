@@ -7,7 +7,7 @@ module Command.LintMarkdown (main) where
 import Control.Monad (unless, when)
 import Data.Char (isAlphaNum, isDigit)
 import Data.Either (lefts)
-import Data.List (nub)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Maybe (mapMaybe)
 import qualified Data.Text as T (all, any, drop, isInfixOf, isPrefixOf, isSuffixOf, length, lines, null, splitOn, stripPrefix, take, takeWhile, toLower, Text)
 import qualified Data.Text.IO as TIO (putStrLn, readFile)
@@ -63,7 +63,7 @@ lint :: Pandoc -> [T.Text]
 lint (Pandoc _ blocks) =
     concat (zipWith code [1..] (query codeBlocks blocks)) ++
     concat (zipWith note [1..] (query notes blocks)) ++
-    nub (query inline blocks) ++
+    nubOrd (query inline blocks) ++
     query quotes blocks
   where
     codeBlocks (CodeBlock _ body) = [body]

@@ -314,8 +314,6 @@ else
     sync_stage tools
     logInfo "compiling…"
     cd ./static/build
-    everyNDays 7 && cabal update &
-
     # Rebuild local executables in place. A cabal install per edit leaves a new
     # copy of the whole site toolchain in the shared, content-addressed store.
     sync_logged build-tools el bash ./build-tools.sh
@@ -1771,7 +1769,7 @@ cleanClasses () {
     λ() { find . \( -name '.git' -o -path './_site' -o -path './_cache' \) -prune -o -type f ! -perm -u=w -print; }
     wrap λ "Read-only file check" ## check for read-only outside ./.git/ (weird but happened):
 
-    λ() { find . -executable -type f | gfv -e 'static/build/' -e 'nginx/memoriam.py' -e 'haskell/lcp.hs' -e '.git/hooks/post-commit' -e '.git/hooks/pre-commit'; }
+    λ() { find . -executable -type f | gfv -e 'static/build/' -e 'nginx/memoriam.py' -e 'nginx/redirect/flatten-redirects.py' -e 'haskell/lcp.hs' -e '.git/hooks/post-commit' -e '.git/hooks/pre-commit'; }
     wrap λ "Executable bit set on files that shouldn't be executable?"
 
     λ(){ gf -e 'RealObjects' -e '404 Not Found Error: No Page' -e '403 Forbidden' ./metadata/auto.gtx; }
@@ -2107,11 +2105,11 @@ cleanClasses () {
     # Typecheck the source files actually present; -v0 suppresses progress only.
     # -XHaskell2010 matches `default-language` in gwernnet.cabal: bare GHC defaults to GHC2021,
     # which accepts code (eg. inferred FlexibleContexts constraints) that the Cabal build rejects.
-    # -iapp: executables' own helper modules (`GTXRecords`, `LinkSuggestions`) live beside them in app/.
+    # -iapp: executables' own helper modules (`GTXRecords`, `LinkSuggestions`) live beside them in app/; -itest: likewise the tests.
     λ() {
         (cd ./static/build/ &&
          find ./ -type f -name "*.hs" \
-             -exec ghc -v0 -XHaskell2010 -package random -package parallel -O0 -Wall -Werror -fno-code -iapp {} \;)
+             -exec ghc -v0 -XHaskell2010 -package random -package parallel -package yaml -package libyaml -O0 -Wall -Werror -fno-code -iapp -itest {} \;)
     }
     wrap λ "Test-compilation of all Haskell files in static/build: something fail?" &
 

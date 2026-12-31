@@ -182,7 +182,7 @@ main = withSystemTempDirectory "directory-sections" $ \directory -> do
       all (\anchor -> ("href='/" <> dir <> "index#" <> anchor <> "'") `T.isInfixOf` raw)
           ["see-alsos","links","miscellaneous"]
   let special = Directory.generateYAMLHeader fixture
-        { Directory.directoryThumbnail = Just (Directory.DirectoryThumbnail "/foo: bar.png" "B's \\ path\nand \"text\"")
+        { Directory.directoryThumbnail = Just (Directory.DirectoryThumbnail "/foo: bar.png" "B's \\ path\nand \"text\"") -- O(n) OK: a string
         , Directory.nextPage = Just "/a #b" }
   assert "YAML escaping for paths and multiline caption" $
     all (`T.isInfixOf` special) ["thumbnail: \"/foo: bar.png\"","next: \"/a #b\"","B's \\\\ path\\nand \\\"text\\\""]
