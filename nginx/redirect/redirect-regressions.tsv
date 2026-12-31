@@ -406,3 +406,5 @@ request_uri	status	location	reason
 /doc/biology/portia/index	301	/doc/biology/entomology/portia/index	tag split: a moved tag page
 /doc/biology/2002-lazebnik.pdf	301	/doc/biology/cell/2002-lazebnik.pdf	tag split: a moved PDF
 /human	301	/doc/biology/human/index	shortcut for human biology, not `ai/nn/adversarial/human`
+/doc/design/2003-gates.pdf	301	/doc/design/interface/2003-gates.pdf	tag split: a moved PDF
+/interface	301	/doc/design/interface/index	shortcut for a new `design` sub-tag
