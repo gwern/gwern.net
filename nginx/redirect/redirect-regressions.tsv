@@ -1,9 +1,9 @@
 request_uri	status	location	reason
 /doc/cat/psychology/2007-pozza.pdf	204		canonical path must not redirect
-/doc/iq/ses/1980-lynn.pdf	204		canonical path must not redirect
+/doc/iq/group/national/1980-lynn.pdf	204		canonical path must not redirect
 /robots.txt	204		canonical path must not redirect
 /no-such-redirect-regression-path	204		canonical path must not redirect
-/doc/iq/1951-mcgurk.pdf	204		canonical path must not redirect
+/doc/iq/group/race/1951-mcgurk.pdf	204		canonical path must not redirect
 /doc/cat/2007-pozza.pdf	301	/doc/cat/psychology/2007-pozza.pdf	Pozza rename must terminate
 /doc/cat/psychology/2008-pozza.pdf	301	/doc/cat/psychology/2007-pozza.pdf	Pozza rename must terminate
 /doc/genetics/selection/1937-cattell-thefightforournationalintelligence.pdf	301	https://iiif.wellcomecollection.org/pdf/b18026254	Wellcome scan
@@ -230,7 +230,7 @@ request_uri	status	location	reason
 /doc/genetics/heritable/2000-turkheimer.pdf	204		local paper remains canonical
 /doc/www/www.bbc.co.uk/324d68a6e2bb4fa6239732a0dcda142d00b37572.html	301	/doc/www/www.bbc.co.uk/ab778d469fe542379e9eb47562110921349c2a22.html	moved BBC feature has a surviving local copy
 /doc/www/www.bbc.co.uk/324d68a6e2bb4fa6239732a0dcda142d00b37572.html.other	204		similar filename is not the retired BBC copy
-/doc/iq/1972-shockley-2.pdf	204		canonical path must not redirect
+/doc/iq/group/race/1972-shockley-2.pdf	204		canonical path must not redirect
 /doc/www/atechdad.com/bec38701aaac30625f43d5235a0d324121f3373f.html/index.html?ref=link	301	https://web.archive.org/web/20150913062033/http://atechdad.com/deanonymizing-darknet-data/	malformed archive path bypasses expired domain
 /doc/www/atechdad.com/bec38701aaac30625f43d5235a0d324121f3373f.html	301	https://web.archive.org/web/20150913062033/http://atechdad.com/deanonymizing-darknet-data/	base archive path reaches the same dated article
 /doc/www/ajcn.nutrition.org/31736b9becd5c8d44f1cda5e2db833824ca2dcd1.html?from=old	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC3260075/	retired journal URL goes directly to PubMed Central
@@ -245,7 +245,7 @@ request_uri	status	location	reason
 /doc/genetics/heritable/1980-shockley.pdf	301	https://archive.org/download/playboy-1980/Playboy%201980/8%20-%20August%201980_text.pdf#page=71	open the issue at the article
 /metadata/annotations/backlinks//Danbooru2020.html/index.html	301	/metadata/annotation/backlink/%252Fdanbooru2021.html	renamed page uses the encoded backlink fragment
 /metadata/annotation/backlink/%252Fdanbooru2021.html	204		backlink fragment stays canonical
-/doc/iq/1972-jensen-8.pdf	204		canonical path must not redirect
+/doc/iq/group/race/1972-jensen-8.pdf	204		canonical path must not redirect
 /static/font/dropcap/ninit/dark/C-63-scifi.png	301	/static/font/dropcap/ninit/dark/C-scifi-dark-9.png	renumbered drop cap goes directly to the same image
 /static/build/preprocess-markdown.hs.html	301	/static/build/app/Command/PreprocessMarkdown.hs.html	generated preview follows the source rename
 /doc/iq/1986-gottfredson-3.pdf?download=1	301	https://www1.udel.edu/educ/gottfredson/reprints/1986societalconseq.pdf	return does not append query parameters

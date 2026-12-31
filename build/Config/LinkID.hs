@@ -223,7 +223,7 @@ linkIDOverrides :: [(T.Text, T.Text)]
 linkIDOverrides = setLike
   -- Published before page locators retained the filename disambiguator.
   [ ("/doc/cs/programming-language/2019-hsu-3.pdf#page=33", "hsu-2019-page-33")
-  , ("/doc/iq/2000-lubinski-2.pdf#page=24", "lubinski-2000-page-24")
+  , ("/doc/iq/ses/2000-lubinski-2.pdf#page=24", "lubinski-2000-page-24")
   , ("/doc/statistics/bayes/2010-stigler-2.pdf#page=4", "stigler-2010-page-4")
   ]
 

@@ -332,17 +332,17 @@ whiteList = setLike [ ( "/crop#hands"
       , "Use of haplotypes to estimate Mendelian sampling effects and selection limits"
       ]
     )
-  , ( "/doc/iq/2013-rietveld.pdf"
+  , ( "/doc/iq/genetics/gwas/2013-rietveld.pdf"
     , [ "GWAS of 126,559 Individuals Identifies Genetic Variants Associated with Educational Attainment"
       , "Rietveld et al 2013"
       ]
     )
-  , ( "/doc/iq/2014-shulman.pdf"
+  , ( "/doc/iq/genetics/2014-shulman.pdf"
     , [ "Embryo Selection for Cognitive Enhancement: Curiosity or Game-changer"
       , "Shulman & Bostrom 2014"
       ]
     )
-  , ( "/doc/iq/2018-lee.pdf" , [ "Lee et al 2018" ] )
+  , ( "/doc/iq/genetics/gwas/2018-lee.pdf" , [ "Lee et al 2018" ] )
   , ( "/doc/nicotine/2009-lecacheux.pdf"
     , [ "Cognitive modifications associated with tobacco smoking [review]', Lecacheux et al 2009"
       ]

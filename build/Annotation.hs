@@ -156,7 +156,7 @@ guessAuthorDateFromPath x@(l, (title,author,dateRaw,dc,kvs,tags,abstract))
 --
 -- - /doc/ai/scaling/hardware/2020-08-05-hippke-measuringhardwareoverhang-chessscaling19902020.png : ("2020-08-05", "hippke")
 -- - /doc/darknet-market/2012-05-02-tony76postmortem.mht : ("2012-05-02", "")
--- - /doc/dual-n-back/2012-05-30-kundu-dnbrapm.xls : ("2012-05-30", "kundu")
+-- - /doc/iq/environment/dual-n-back/2012-05-30-kundu-dnbrapm.xls : ("2012-05-30", "kundu")
 -- - /doc/traffic/2012-01-2012-07-gwern-traffic-history.png : ("2012-07", "gwern")
 -- - /doc/traffic/2015-07-03-2016-01-03-gwern-gwern.net-analytics.pdf : ("2016-01-03", "gwern")
 -- - /doc/wikipedia/2023-10-01-gwern-tla-lettervsunusedtlaswiththatletterpercentageoverthealphabet.png : ("2023-10-01", "gwern")
@@ -256,7 +256,7 @@ testGuessAuthorDate =
   let examples =
         [ ("/doc/ai/scaling/hardware/2020-08-05-hippke-measuringhardwareoverhang-chessscaling19902020.png", ("hippke", "2020-08-05"))
         , ("/doc/darknet-market/2012-05-02-tony76postmortem.mht", ("", "2012-05-02"))
-        , ("/doc/dual-n-back/2012-05-30-kundu-dnbrapm.xls", ("kundu", "2012-05-30"))
+        , ("/doc/iq/environment/dual-n-back/2012-05-30-kundu-dnbrapm.xls", ("kundu", "2012-05-30"))
         , ("/doc/traffic/2012-01-2012-07-gwern-traffic-history.png", ("gwern", "2012-07"))
         , ("/doc/traffic/2015-07-03-2016-01-03-gwern-gwern.net-analytics.pdf", ("gwern", "2016-01-03"))
         , ("/doc/wikipedia/2023-10-01-gwern-tla-lettervsunusedtlaswiththatletterpercentageoverthealphabet.png", ("gwern", "2023-10-01"))

@@ -821,7 +821,7 @@ custom = setLike [
         , ("([Rr]egistered [Rr]eports?|[Pp]re-?regist(ered|er|ering|ration))", "https://en.wikipedia.org/wiki/Preregistration_(science)#Registered_reports")
         , ("Res[Nn]e[Xx]t", "https://arxiv.org/abs/1907.07640")
         , ("Richard Dawkins", "https://en.wikipedia.org/wiki/Richard_Dawkins")
-        , ("Rietveld et al 2013", "/doc/iq/2013-rietveld.pdf")
+        , ("Rietveld et al 2013", "/doc/iq/genetics/gwas/2013-rietveld.pdf")
         , ("Robert Bakewell", "https://en.wikipedia.org/wiki/Robert_Bakewell_(agriculturalist)")
         , ("Robin Hanson", "https://en.wikipedia.org/wiki/Robin_Hanson")
         , ("Ross (William )?Ulbricht", "https://en.wikipedia.org/wiki/Ross_Ulbricht")
