@@ -55,7 +55,7 @@ main = do
          ("/doc/personal/2012-gwern-foo.pdf","2012","gwern-2012")] $ \(path,date,ident) ->
     assert ("own-file ID " ++ show path) (generateID M.empty path "Gwern" date == ident)
   assert "published page ID remains stable" $
-    generateID M.empty "/doc/cs/algorithm/2019-hsu-3.pdf#page=33" "Hsu" "2019" == "hsu-2019-page-33"
+    generateID M.empty "/doc/cs/programming-language/2019-hsu-3.pdf#page=33" "Hsu" "2019" == "hsu-2019-page-33"
   let metadata = ("Title", "Gwern", "2020", "", [], ["test"], "Abstract")
       roots = ["/", "https://gwern.net", "https://gwern.net/"]
       fragments = [("/blog/2025/example#section", "gwern-2025-example--section"),
@@ -118,7 +118,7 @@ checkIndex = do
   -- a curated paper. The URL-specific override belongs only to the stub.
   let stub = ("", "Hsu", "2019", "", [], [], "")
       paper = ("Paper", "Alice Hsu", "2019", "", [], ["test"], "Full abstract")
-      target = "/doc/cs/algorithm/2019-hsu-3.pdf#page=33"
+      target = "/doc/cs/programming-language/2019-hsu-3.pdf#page=33"
       entries = metadataMap [(target,stub), ("/paper.pdf",paper)]
   resolved <- either (fail . show) pure (referenceIndex entries)
   let byID = M.fromList (concatMap snd (referenceShards resolved))

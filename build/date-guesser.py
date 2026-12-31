@@ -534,7 +534,7 @@ def deterministic_extract(text: str, today: datetime | None = None) -> Candidate
         if candidate:
             return candidate
 
-    # Bare local file paths such as /doc/cs/2014-deoliveira.pdf can safely give the year only.
+    # Bare local file paths such as /doc/design/software/2014-deoliveira.pdf can safely give the year only.
     # Do not hallucinate exact publication days from these file names.
     for m in re.finditer(r"(?<!\d)/(?:doc|docs|pdf|papers)/[^\s]*?/((?:1|2)\d{3})-[A-Za-z][^/\s]*\.pdf\b", text):
         candidate = valid_ymd(int(m.group(1)), today=today)
@@ -723,7 +723,7 @@ EXAMPLES: list[ExampleRow] = [
     ("https://web.archive.org/web/20100915000000*/http://example.com", EMPTY),
     ("https://web.archive.org/web/20191127163535/http://www.aidungeon.io/2019/11/my-orc-band-and-our-quest-for-equal.html", "2019-11"),
     ("/newsletter/2022/index", "2022"),
-    ("/doc/cs/2014-deoliveira.pdf", "2014"),
+    ("/doc/design/software/2014-deoliveira.pdf", "2014"),
     ("/doc/ai/scaling/2020-bell.pdf#facebook", "2020"),
     ("https://thespinoff.co.nz/business/06-07-2026/nz-inc-is-going-all-in-on-ai-data-centres", "2026-07-06"),
 

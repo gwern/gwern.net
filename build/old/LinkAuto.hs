@@ -587,7 +587,7 @@ custom = setLike [
         , ("El Ten Eleven", "https://en.wikipedia.org/wiki/El_Ten_Eleven")
         , ("Elo rating system", "https://en.wikipedia.org/wiki/Elo_rating_system")
         , ("Emacs", "https://en.wikipedia.org/wiki/Emacs")
-        , ("Epigrams in Programming", "/doc/cs/algorithm/1982-perlis.pdf")
+        , ("Epigrams in Programming", "/doc/cs/programming-language/1982-perlis.pdf")
         , ("Equivalence [Pp]rinciple", "https://en.wikipedia.org/wiki/Equivalence_principle")
         , ("Eric S\\. Raymond", "https://en.wikipedia.org/wiki/Eric_S._Raymond")
         , ("Eugene Wigner", "https://en.wikipedia.org/wiki/Eugene_Wigner")

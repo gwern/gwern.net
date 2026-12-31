@@ -266,8 +266,8 @@ request_uri	status	location	reason
 /doc/www/papers.nips.cc/9b26b93fe33525363e3d80ba8794afc755498c69.pdf	301	https://proceedings.neurips.cc/paper_files/paper/2014/file/88bf0c64edabeeb913c378227beef8f9-Paper.pdf	recover archived paper from its exact archive key
 /1923-student.pdf?download=1	301	/doc/statistics/decision/1923-student.pdf	keep prior PDF query behavior
 /doc/www/news.ycombinator.com/724f6a5d7ae1bff71ba345f31268e4c0032ccf2e.html	301	https://news.ycombinator.com/item?id=9332889	preserve the item query on an archived Hacker News target
-/doc/design/cs/1985-lehman-programevolution.pdf?download=1	301	/doc/cs/1985-lehman-programevolution.pdf	drop query on duplicated design prefix
-/doc/cs/1985-lehman-programevolution.pdf	204		canonical PDF
+/doc/design/cs/1985-lehman-programevolution.pdf?download=1	301	/doc/design/software/1985-lehman-programevolution.pdf	drop query on duplicated design prefix
+/doc/design/software/1985-lehman-programevolution.pdf	204		canonical PDF
 /doc/design/cs/1985-lehman-programevolution.pdf.bak	204		do not match arbitrary PDF suffixes
 /1923-studentXpdf	204		literal period in PDF filename
 /static/js/collapse.js	204		canonical JavaScript file
@@ -408,3 +408,5 @@ request_uri	status	location	reason
 /human	301	/doc/biology/human/index	shortcut for human biology, not `ai/nn/adversarial/human`
 /doc/design/2003-gates.pdf	301	/doc/design/interface/2003-gates.pdf	tag split: a moved PDF
 /interface	301	/doc/design/interface/index	shortcut for a new `design` sub-tag
+/programming	301	/doc/cs/software/index	shortcut: mostly humans programming, so not `ai/coding`
+/doc/cs/algorithm/2014-yuan.pdf	301	/doc/cs/software/2014-yuan.pdf	tag split: a moved PDF
