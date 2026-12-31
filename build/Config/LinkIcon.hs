@@ -1137,7 +1137,7 @@ linkIconTestUnitsText = setLike
          , ("https://library.bz/main/upload/", "raven", "svg", "")
          , ("https://libgen.li/", "raven", "svg", "")
          , ("https://www.hoover.org/research/optimistic-thought-experiment", "hoover-institution", "svg", "")
-         , ("/doc/sociology/technology/2017-reddit-dhieno-theplace-timelapseevolution.mp4",  "file-video","svg", "")
+         , ("/doc/sociology/technology/online-community/2017-reddit-dhieno-theplace-timelapseevolution.mp4",  "file-video","svg", "")
          , ("/doc/reinforcement-learning/2004-cook-twoneuronbicycle.avi",  "file-video","svg", "")
          , ("/doc/ai/music/2020-03-06-fifteenai-fluttershy-sithcode.mp3",  "audio","svg", "")
          , ("https://www.newyorker.com/books/page-turner/the-mystery-of-s-the-man-with-an-impossible-memory",  "the-new-yorker","svg", "")

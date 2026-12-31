@@ -378,14 +378,14 @@ whiteList = setLike [ ( "/crop#hands"
       , "Mastering the game of Go without human knowledge', Silver et al 2017"
       ]
     )
-  , ( "/doc/sociology/1987-rossi.pdf"
+  , ( "/doc/sociology/program-evaluation/1987-rossi.pdf"
     , [ "The Iron Law Of Evaluation And Other Metallic Rules', Rossi 1987"
       ]
     )
-  , ( "/doc/sociology/2003-murray-humanaccomplishment.pdf"
+  , ( "/doc/sociology/status/2003-murray-humanaccomplishment.pdf"
     , [ "Human Accomplishment" ]
     )
-  , ( "/doc/sociology/intrasexual-aggression/1993-boehm.pdf"
+  , ( "/doc/sociology/romance/intrasexual-aggression/1993-boehm.pdf"
     , [ "Egalitarian Behavior and Reverse Dominance Hierarchy [and Comments and Reply]', Boehm et al 1993"
       ]
     )

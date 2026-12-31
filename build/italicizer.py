@@ -8,7 +8,7 @@
 # License: CC-0
 #
 # Usage: $ echo [...] | OPENAI_API_KEY="sk-XXX" python italicizer.py
-#        $ python3 italicizer.py --metadata "file: /doc/sociology/2003-murray-humanaccomplishment.pdf; author: Charles Murray; date: 2003" "Human Accomplishment"
+#        $ python3 italicizer.py --metadata "file: /doc/sociology/status/2003-murray-humanaccomplishment.pdf; author: Charles Murray; date: 2003" "Human Accomplishment"
 # Metadata is optional, but resolves otherwise-ambiguous titles (is 'Visual Thinking' a book or an essay?). If `file` is a local PDF, its page count is added automatically.
 #
 # Cost: ~$0.001 per title, so ~$1 per 1,000 titles (gpt-6.1-terra, 2026-12-16: $1/$0.05/$5 per million uncached-input/cached-input/output tokens; the ~20k-token prompt is ~$0.02 for the first call, and then cached for 30 minutes).
@@ -1668,7 +1668,7 @@ Note: This is MIRI research technical report 2013-1 by Eliezer Yudkowsky. Under 
 <em>Tallis, Spem in alium</em> (40-voice motet)
 
 Note: The following examples show how metadata resolves titles which would be ambiguous on their own.
-- <metadata>file: /doc/sociology/2003-murray-humanaccomplishment.pdf; author: Charles Murray; date: 2003-01-01; pages: 692</metadata> <text>Human Accomplishment</text>
+- <metadata>file: /doc/sociology/status/2003-murray-humanaccomplishment.pdf; author: Charles Murray; date: 2003-01-01; pages: 692</metadata> <text>Human Accomplishment</text>
 <em>Human Accomplishment</em>
 - <text>Human Accomplishment</text>
 ""

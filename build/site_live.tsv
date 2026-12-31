@@ -102,5 +102,5 @@ mime	https://gwern.net/doc/technology/google/gwern-googlesearch-tools-daterange.
 mime	https://gwern.net/doc/technology/google/gwern-15-predicted-survivorship-curves.png	image/png
 mime	https://gwern.net/static/js/patterns/en-us.wasm	application/wasm
 # special-case rewrite, handling double-slashed prefixes:
-mime	https://gwern.net//doc/sociology/2022-yuan.pdf	application/pdf
+mime	https://gwern.net//doc/sociology/norm/2022-yuan.pdf	application/pdf
 mime	https://gwern.net//index	text/html; charset=utf-8
