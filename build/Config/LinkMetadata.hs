@@ -140,7 +140,7 @@ fileTranscludesTest f md am =
     , (simpleTest "/doc/anime/2019-05-06-stylegan-malefaces-1ksamples.tar", [])
     , (simpleTest "/doc/ai/anime/danbooru/2018-09-22-progan-holofaces-topdecile.tar.xz", [])
     , (simpleTest "http://dev.kanotype.net:8003/deepdanbooru/", [])
-    , (simpleTest "https://x.com/AaronCharlton/status/1650922234591182848", [Div ("",["aux-links-transclude-file"],[]) [Para [Link ("",["id-not","include-content"],[]) [Code ("",[],[]) "/doc/www/localhost/555aea6547fd7fffdadfb148b50384b9bdce74f6.html"] ("https://x.com/AaronCharlton/status/1650922234591182848","")]]])
+    , (simpleTest "https://x.com/AaronCharlton/status/1650922234591182848", [Div ("",["aux-links-transclude-file"],[]) [Para [Link ("",["id-not","include-content"],[]) [RawInline (Format "HTML") "As a recap, here is marketing\8217s current replication status"] ("https://x.com/AaronCharlton/status/1650922234591182848","")]]])
     , (simpleTest "https://en.wikipedia.org/wiki/Amber_Heard",
        [Div ("",["aux-links-transclude-file"],[]) [Para [Link ("",["id-not","include-content"],[("include-template","$annotationFileIncludeTemplate")]) [RawInline (Format "HTML") "Amber Heard"] ("https://en.wikipedia.org/wiki/Amber_Heard","")]]])
     , (simpleTest "https://en.wikipedia.org/wiki/Category:American_Quakers",
