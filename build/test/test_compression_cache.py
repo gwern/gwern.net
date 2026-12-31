@@ -14,7 +14,7 @@ import sys
 import tarfile
 import tempfile
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 
 BUILD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BUILD))
@@ -225,5 +225,31 @@ if [[ "$1" == --redo-ocr ]]; then touch redone; [[ "$*" == *"--output-type pdf"*
             assert compress.worth_text(*case) == expected, case
 
 
+def test_changed_page():
+    spec = importlib.util.spec_from_file_location("compress", BUILD/"compress.py")
+    compress = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(compress)
+    page = Image.new("L", (612, 792), 255)
+    draw = ImageDraw.Draw(page)
+    for y in range(72, 720, 12):  # lines of 'text'
+        for x in range(72, 540, 30):
+            draw.rectangle((x, y, x + 24, y + 5), fill=0)
+    def damaged(box, color=255):
+        image = page.copy()
+        ImageDraw.Draw(image).rectangle(box, fill=color)
+        return image
+    with tempfile.TemporaryDirectory() as temp:
+        def pdf(name, *images):
+            images[0].save(Path(temp)/name, save_all=True, append_images=images[1:], resolution=72)
+            return Path(temp)/name
+        old = pdf("old.pdf", page, page)
+        for second, expected in [(page, None), (page.convert("1"), None), (ImageChops.offset(page, 4, 4), None),
+                                 (damaged((0, 0, 612, 792)), 2), (damaged((0, 0, 306, 792)), 2), (damaged((0, 594, 612, 792)), 2),
+                                 (damaged((200, 200, 350, 350), 0), 2), (ImageChops.invert(page), 2), (page.resize((792, 612)), 2)]:
+            assert compress.changed_page(old, pdf("new.pdf", page, second)) == expected, expected
+        assert compress.changed_page(old, pdf("new.pdf", page)) == 2
+
+
 if __name__ == "__main__":
     test_compression_cache()
+    test_changed_page()

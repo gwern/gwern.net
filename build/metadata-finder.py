@@ -14,6 +14,9 @@
 4. Checks, because LLMs make up plausible references: a DOI must be registered *with this title*, and an abstract must be a verbatim
    quote from the PDF or from the page which it is said to come from. What fails is omitted from the entry, & reported on stderr.
 
+If the document already has an entry in `full.gtx` or `half.gtx`, that is trusted: only its missing abstract is looked for, & the month or day of a
+date like "1991" or "1991-01-01"; the rest is kept as it is. (To test this script on an annotated PDF, copy it out of the wiki first.)
+
 The result is a draft to be reviewed, never written to `metadata/*.gtx` directly. The entry goes to stdout; the source of each field & all warnings to stderr.
 Exit status: 0 success; 1 no title was found, or an API failed; 2 bad arguments.
 
@@ -105,6 +108,12 @@ def clean(text):
     return '\n\n'.join(' '.join(p.split()) for p in re.split(r'\n\s*\n', text) if p.strip())
 
 
+def real_abstract(text):
+    """A database's abstract, without its boilerplate; or '' if it is only a citation ("(1962). The Meanings of Color. … pp. 89-99.")."""
+    text = re.sub(r'\s*\(PsycINFO Database Record.*', '', text, flags=re.I | re.S)
+    return '' if len(text.split()) < 40 and re.search(r'^\(\d{4}\)|\bpp?\. ?\d', text) else text
+
+
 def escape(text):
     """Escape for HTML, except for the inline tags which are allowed."""
     return re.sub(r'&lt;(/?(?:em|sub|sup))&gt;', r'<\1>', html.escape(html.unescape(text), quote=False))
@@ -119,8 +128,14 @@ def valid_date(date):
 
 def fetch(url, data=None, headers=None, timeout=30):
     request = urllib.request.Request(url, data, {'User-Agent': 'Mozilla/5.0 (compatible; metadata-finder)', **(headers or {})})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read(20_000_000)
+    for wait in (2, 5, 15, 0):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response: return response.read(20_000_000)
+        except urllib.error.HTTPError as error:
+            if error.code != 429 or not wait: raise # PubMed allows 3 requests a second
+        except urllib.error.URLError: # no connection: do not lose the answer of an LLM call which has been paid for
+            if not wait: raise
+        time.sleep(wait)
 
 
 def fetch_json(url, headers=None):
@@ -154,7 +169,7 @@ def crossref(doi):
     if not record: return {}
     parts = ((record.get('published') or record.get('issued') or {}).get('date-parts') or [[]])[0]
     title = ': '.join(filter(None, [*record.get('title', [])[:1], *record.get('subtitle', [])[:1]]))
-    return {'title': plain(title).rstrip('*†'), 'authors': [' '.join(filter(None, (a.get('given'), a.get('family')))) or a.get('name', '') for a in record.get('author', [])],
+    return {'title': re.sub(r'(?<!\.)\.$', '', plain(title).rstrip('*†')), 'authors': [' '.join(filter(None, (a.get('given'), a.get('family')))) or a.get('name', '') for a in record.get('author', [])],
             'date': '-'.join(f'{part:02}' for part in parts if part), 'abstract': plain(record.get('abstract') or '')}
 
 
@@ -210,11 +225,22 @@ def from_databases(doi):
             continue
         for field, value in found.items():
             fuller = field == 'authors' and value and len(value) == len(record.get(field, [])) and any(map(initials, record[field])) and not any(map(initials, value))
+            if field == 'abstract' and value: value = real_abstract(value)
             if value and (not record.get(field) or fuller): record[field], sources[field] = value, database.__name__
     return record, sources
 
 
 # Evidence
+
+def existing(key):
+    """The lines of the document's entry in the annotation database (see `gtx`), or None."""
+    for name in ('full.gtx', 'half.gtx'):
+        found = re.search(rf'^---\n({re.escape(key)}\n.*?)(?=^---$|\Z)', (WIKI / 'metadata' / name).read_text(encoding='utf-8'), re.M | re.S)
+        if found and len(lines := found[1].rstrip('\n').split('\n') + [''] * 7) >= 14 and lines[1]: return lines[:7]
+
+
+def vague(date): return bool(re.fullmatch(r'\d{4}(-01-01)?', date))
+
 
 def local_file(target):
     """The local PDF meant by `/doc/foo.pdf`, `https://gwern.net/doc/foo.pdf`, or a path; or None."""
@@ -291,8 +317,8 @@ def check_abstract(abstract, source, text, scan):
     if source == 'document':
         share = quoted(abstract, text)
         if share >= 0.8: return None
-        if scan: # the OCR which we compare against is itself bad
-            warn(f'proofread the abstract against the scan: only {share:.0%} of it matches the OCR')
+        if scan or share >= 0.4: # the text which we compare against is itself bad: OCR errors, lines cut off, or columns interleaved. (A paraphrase is <0.2.)
+            warn(f"proofread the abstract against the PDF: only {share:.0%} of it matches the PDF's text")
             return None
         return f'only {share:.0%} of it is in the document'
     if not source.startswith(('https://', 'http://')): return f'no source ({source!r})'
@@ -304,13 +330,14 @@ def check_abstract(abstract, source, text, scan):
 
 def find(target, llm=True, pages=PAGES):
     """Returns (key, record, {field: source})."""
-    path, text, pdf, scan, record, sources = local_file(target), '', None, False, {}, {}
+    path, text, pdf, scan, record, sources, entry = local_file(target), '', None, False, {}, {}, None
     doi = '' if path else (DOI.search(urllib.parse.unquote(target)) or [''])[0]
     if path:
         key = '/' + str(path.relative_to(WIKI)) if path.is_relative_to(WIKI) else str(path)
         evidence, text, pdf, scan = read_pdf(path, pages)
         if key.startswith('/doc/'): evidence = f'URL of the whole PDF, if you need more of it: https://gwern.net{urllib.parse.quote(key)}\n{evidence}'
-        doi = pdf_doi(evidence, text)
+        entry = existing(key)
+        doi = dict(re.findall(r'\("(\w+)","([^"]*)"\)', entry[5])).get('doi', '') if entry else pdf_doi(evidence, text)
     elif target.startswith(('https://', 'http://')):
         key, evidence = target, f'URL: {target}'
         try: body = fetch(target)
@@ -333,18 +360,29 @@ def find(target, llm=True, pages=PAGES):
     if doi:
         record, sources = from_databases(doi)
         # The first DOI in a PDF may be that of a *cited* paper, so its title must be in the PDF (or its metadata):
-        if record.get('title') and path and quoted(record['title'], evidence + text[:MAX_TEXT]) < 0.5:
+        if record.get('title') and entry and not same_title(record['title'], html.unescape(entry[1])):
+            warn(f'the DOI of the existing entry, {doi}, has a different title, so its databases were ignored: {record["title"]!r}')
+            record, sources = {}, {}
+        elif record.get('title') and not entry and path and quoted(record['title'], evidence + text[:MAX_TEXT]) < 0.5:
             warn(f'ignored {doi}, which is another paper: {record["title"]!r}')
             record, sources, doi = {}, {}, ''
         elif not record.get('title'):
             warn(f'{doi} is not in Crossref, PubMed, or OpenAlex')
-            doi = ''
-    if doi: record['doi'], sources['doi'] = doi, sources['title']
+            if not entry: doi = ''
+    if doi and not entry: record['doi'], sources['doi'] = doi, sources['title']
+    if entry:
+        date = record.get('date', '')
+        known = {'title': entry[1], 'authors': [name for name in entry[2].split(', ') if name], 'date': entry[3], 'doi': doi}
+        if vague(entry[3]) and date[:4] == entry[3][:4] and len(date) > 4: del known['date']
+        elif date and date[:4] != entry[3][:4]: warn(f'the existing entry has the date {entry[3]}, but Crossref has {date}')
+        known = {field: value for field, value in known.items() if value}
+        record.update(known); sources.update(dict.fromkeys(known, 'existing entry')); record['entry'] = entry
+    if (joined := re.findall(r'\b[a-z]{3,}[A-Z][a-z]+', record.get('abstract', ''))): warn(f'proofread the abstract, which may lack some spaces: {", ".join(joined[:5])}')
 
-    missing = [field for field in FIELDS if not record.get(field)] + (['full names'] if any(map(initials, record.get('authors', []))) else [])
+    missing = [field for field in (('abstract',) if entry else FIELDS) if not record.get(field)] + (['full names'] if not entry and any(map(initials, record.get('authors', []))) else [])
     if llm and missing:
         warn(f'asking {MODEL} for: {", ".join(missing)}')
-        answer = research(evidence + (f'\n\nAlready known from databases (reliable): {json.dumps(record, ensure_ascii=False)}' if record else ''), pdf)
+        answer = research(evidence + (f'\n\nAlready known from databases (reliable): {json.dumps({field: value for field, value in record.items() if field != "entry"}, ensure_ascii=False)}' if record else ''), pdf)
         cited = {item['field']: item['source'] for item in answer['sources']}
         if answer['abstract'] and not record.get('abstract'):
             problem = check_abstract(answer['abstract'], answer['abstract_source'], text, scan)
@@ -354,16 +392,17 @@ def find(target, llm=True, pages=PAGES):
         if answer['highlights']:
             if quoted(' '.join(answer['highlights']), text) >= 0.8: record['highlights'] = [' '.join(point.split()).rstrip('.') for point in answer['highlights']]
             else: warn(f'omitted the highlights, which are not in the document: {answer["highlights"]}')
-        if answer['doi'] and not doi:
+        if answer['doi'] and not doi and not entry:
             candidate = (DOI.search(answer['doi']) or [''])[0]
             registered = registered_title(candidate) if candidate else ''
             if same_title(registered, answer['title']): record['doi'], sources['doi'] = candidate, 'LLM, confirmed by doi.org'
             else: warn(f'omitted the DOI {answer["doi"]!r}: ' + (f'it is for {registered!r}' if registered else 'it does not exist'))
-        if record.get('doi', '10.2307/').startswith('10.2307/') and answer['title'] and answer['authors']:
+        if not entry and record.get('doi', '10.2307/').startswith('10.2307/') and answer['title'] and answer['authors']:
             found = better_doi(answer['title'], answer['authors'])
             if found and record.get('doi') and not found.startswith('10.2307/'): record['doi'], sources['doi'] = found, 'Crossref search, instead of the JSTOR DOI'
             elif found and not record.get('doi'): warn(f'possible DOI, but it may be of a preprint or a spam repost: {found}') # eg. 10.65215/ysbyhc05
         if answer['date'] and not valid_date(answer['date']): warn(f'omitted the invalid date {answer["date"]!r}')
+        elif entry and vague(record.get('date', '')) and answer['date'][:4] == record['date'][:4] and len(answer['date']) > 4: record['date'], sources['date'] = answer['date'], f'LLM: {cited.get("date", "?")}'
         elif answer['date'] and not record.get('date'): record['date'], sources['date'] = answer['date'], f'LLM: {cited.get("date", "?")}'
         for field in ('title', 'authors'):
             surnames = lambda names: [words(name)[-1:] for name in names]
@@ -378,6 +417,7 @@ def gtx(key, record):
     if record.get('highlights'): paragraphs[:0] = [f'<p>{escape(" • ".join(record["highlights"]))}</p>', '<hr> <!-- bullet-point summary end -->']
     fields = [key, escape(record['title']), ', '.join(record.get('authors', [])), record.get('date', ''), datetime.date.today().isoformat(),
               f'[("doi",{json.dumps(record["doi"])})]' if record.get('doi') else '', '']
+    if entry := record.get('entry'): fields = [*entry[:3], record.get('date', ''), *entry[4:]]
     return '\n'.join(['---', *(' '.join(field.split()) for field in fields), *(paragraphs or [''])]) + '\n'
 
 

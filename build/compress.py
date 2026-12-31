@@ -17,7 +17,8 @@ this file; `compressVideo` is separate). All 4 do the same thing with a differen
 3. Skip a file already recorded as compressed (see `compression_cache.py`; `--new` or `COMPRESS_NEW=1` writes such
    records during ingestion, otherwise they are only read; `COMPRESS_RETRY=1` ignores them).
 4. Encode a private *snapshot* of the file into a candidate, in a temporary directory.
-5. *Gate*: the candidate must be a valid file of the same type, dimensions & frame count, and enough smaller.
+5. *Gate*: the candidate must be a valid file of the same type, dimensions & frame count, and enough smaller. (A PDF must
+   have the same number of pages, and each page must look the same: see `changed_page`.)
 6. *Replace* the original atomically, keeping its permissions, and only if it is still the file which was read:
    a file edited meanwhile (eg. an `exiftool` metadata fix during a long OCR run) is left alone, not overwritten.
 
@@ -435,6 +436,34 @@ def worth_text(words, new_words, old, new):
     return new > 4096 and (gained > 0 and new * 10 <= old * 11 or gained > 1000 and (new * 10 <= old * 13 or new - old <= 100_000))
 
 
+def page_grids(path):
+    """Render each page, as it is displayed, at 256px, and yield its darkness averaged over 8×8px cells (~32 to a side)."""
+    from PIL import Image, ImageChops
+    with subprocess.Popen(["nice", "pdftoppm", "-cropbox", "-gray", "-scale-to", "256", str(path)], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as renderer:
+        while renderer.stdout.readline():  # 'P5', '193 256', '255', pixels
+            width, height = map(int, renderer.stdout.readline().split())
+            renderer.stdout.readline()
+            yield ImageChops.invert(Image.frombytes("L", (width, height), renderer.stdout.read(width * height))).reduce(8)
+
+
+def changed_page(old, new):
+    """The number of the first page which looks different in the PDF `new`: part of it was lost, blackened, inverted, or turned; else None.
+    Each cell is compared with the 3×3 cells around it, so small shifts are ignored. In 102 PDFs (629 pages) which were OCRed correctly,
+    only 1 page, with a black scan edge which was straightened (which is done before this check), was >32; blank & half-missing pages all are."""
+    from PIL import ImageChops, ImageFilter
+    news = page_grids(new)
+    for number, before in enumerate(page_grids(old), 1):
+        after = next(news, None)
+        if after is None or abs(after.width - before.width) > 1 or abs(after.height - before.height) > 1:
+            return number
+        after = after.resize(before.size)
+        excess = [ImageChops.subtract(a, b.filter(ImageFilter.MaxFilter(3))) for a, b in ((before, after), (after, before))]
+        if any(cells.getextrema()[1] > 32 for cells in excess) or sum(cell > 12 for cells in excess for cell in cells.getdata()) >= 20:
+            return number
+    return None
+
+
 def compress_pdf(path):
     """Compress 1 PDF. Returns an exit status (0: compressed or deliberately left alone)."""
     if not path.is_file():
@@ -507,6 +536,8 @@ def compress_pdf(path):
         def install():
             if pdf_info(candidate).get("Pages") != str(pages):
                 raise Failure(f"the compressed {path} does not have the original's {pages} pages; leaving it unchanged.")
+            if page := changed_page(source, candidate):
+                raise Failure(f"page {page} of the compressed {path} does not look like the original's; leaving it unchanged.")
             # copy over all the metadata that ocrmypdf/Ghostscript erases by default
             # <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>; without it, do not replace:
             run("exiftool", "-overwrite_original", "-TagsFromFile", source, candidate)

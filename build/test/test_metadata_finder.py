@@ -31,6 +31,10 @@ class Text(unittest.TestCase):
     def test_plain(self):
         self.assertEqual(mf.plain('<jats:title>Abstract</jats:title><jats:p>From <0.5 to <jats:italic>n</jats:italic> > 3</jats:p>'), 'From <0.5 to <em>n</em> > 3')
 
+    def test_real_abstract(self):
+        self.assertEqual(mf.real_abstract('(1962). The Meanings of Color. The Journal of General Psychology: Vol. 67, No. 1, pp. 89-99.'), '')
+        self.assertEqual(mf.real_abstract('Effects are minimal. (PsycINFO Database Record (c) 2017 APA)'), 'Effects are minimal.')
+
     def test_initials(self):
         self.assertEqual([mf.initials(n) for n in ('E. T. Jaynes', 'C. Ghez', 'J.-P. Changeux', 'Till Roenneberg', 'Robert A. J. Matthews')], [True, True, True, False, False])
 
@@ -39,11 +43,11 @@ class Text(unittest.TestCase):
 
 
 class Find(unittest.TestCase):
-    def find(self, databases=({}, {}), registered='', better='', **answer):
+    def find(self, databases=({}, {}), registered='', better='', entry=None, **answer):
         text = ANSWER['title'] + ' ' + ABSTRACT
         with mock.patch.multiple(mf, local_file=lambda _: Path('/x/2022-smith.pdf'), read_pdf=lambda *_: (text + ' doi:10.1000/xyz', text, b'', False), warn=mock.DEFAULT,
                                  from_databases=lambda _: tuple(map(dict, databases)), registered_title=lambda _: registered, better_doi=lambda *_: better,
-                                 research=lambda *_: {**ANSWER, **answer}) as mocks:
+                                 research=lambda *_: {**ANSWER, **answer}, existing=lambda _: entry) as mocks:
             return mf.find('x')[1], str(mocks['warn'].call_args_list)
 
     def test_abstract(self):
@@ -70,6 +74,19 @@ class Find(unittest.TestCase):
     def test_databases_win(self):
         record = self.find(databases=({'title': ANSWER['title'], 'authors': ['B. Jones'], 'date': '2021'}, {'title': 'crossref'}), title='Changed title', authors=['Ann Smith'])[0]
         self.assertEqual((record['title'], record['authors'], record['date']), (ANSWER['title'], ['B. Jones'], '2021'))
+
+
+    def test_existing_entry(self):
+        """An existing entry is kept as it is, except for its missing abstract & a vague date."""
+        entry = ['/doc/a.pdf', ANSWER['title'], 'B. Jones', '2022-01-01', '2020-02-02', '[("doi","10.1000/xyz"),("id","jones-lithium")]', 'biology']
+        wrong = {'title': ANSWER['title'] + ': A review', 'authors': ['Bob Jones'], 'date': '2022-10-05', 'abstract': ABSTRACT}
+        record, _ = self.find(databases=(wrong, dict.fromkeys(wrong, 'crossref')), entry=entry)
+        self.assertEqual(mf.gtx('x', record).splitlines()[1:8], [*entry[:3], '2022-10-05', *entry[4:]])
+        record, warnings = self.find(databases=({**wrong, 'date': '2019'}, dict.fromkeys(wrong, 'crossref')), entry=entry)
+        self.assertEqual(record['date'], '2022-01-01')
+        self.assertIn('2019', warnings)
+        record, _ = self.find(entry=entry, title='Changed', authors=['Ann'], doi='10.1/z', date='2022-10', abstract=ABSTRACT, abstract_source='document')
+        self.assertEqual((record['title'], record['authors'], record['date'], record['doi'], record['abstract']), (ANSWER['title'], ['B. Jones'], '2022-10', '10.1000/xyz', mf.clean(ABSTRACT)))
 
 
 class GTX(unittest.TestCase):
