@@ -1680,7 +1680,7 @@ Note: The following examples show how metadata resolves titles which would be am
 <em>Visual Thinking</em>
 - <metadata>file: /doc/iq/1985-wolman-handbookofintelligencetheoriesmeasurementsapplications.pdf; author: Benjamin B. Wolman; date: 1985-01-01; pages: 1014</metadata> <text>Handbook of Intelligence: Theories, Measurements, And Applications</text>
 <em>Handbook of Intelligence: Theories, Measurements, And Applications</em>
-- <metadata>file: /doc/history/1993-mcraven.pdf; author: William H. McRaven; date: 1993-06; pages: 618</metadata> <text>The Theory of Special Operations</text>
+- <metadata>file: /doc/technology/military/war/1993-mcraven.pdf; author: William H. McRaven; date: 1993-06; pages: 618</metadata> <text>The Theory of Special Operations</text>
 "" # NOTE: a master's thesis, despite its length
 - <metadata>file: /doc/tea/2018-cornwell.pdf; author: Graham Hough Cornwell; date: 2018-06-22; pages: 324</metadata> <text>Sweetening the Pot: A History of Tea and Sugar in Morocco, 1850–1960</text>
 "" # NOTE: a doctoral dissertation
