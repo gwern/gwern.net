@@ -1,5 +1,5 @@
 <div class="annotation<{annotationClassSuffix}>">
-	<p class="data-field title <[IF authorDateAux]>author-date-aux<[IFEND]>">
+	<p class="data-field title <[IF authorDateAuxLinks]>author-date-aux-links<[IFEND]>">
 		<a 
 		   class="<{titleLinkClass}>"
 		   title="Open <<{titleLinkHref}>> in <{whichTab}> <{tabOrWindow}>"
@@ -7,8 +7,8 @@
 		   target="<{linkTarget}>"
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>\
-		<[IF [ abstract | fileIncludes ] & !authorDateAux ]><span class="data-field-separator">:</span><[IFEND]>\
-		<[IF authorDateAux]><[IF2 author]>,\ <[IF2END]><{authorDateAux}><[IF2 [ abstract | fileIncludes ] ]><span class="data-field-separator">:</span><[IF2END]><[IFEND]>
+		<[IF [ abstract | fileIncludes ] & !authorDateAuxLinks ]><span class="data-field-separator">:</span><[IFEND]>\
+		<[IF authorDateAuxLinks]><[IF2 author]>,\ <[IF2END]><{authorDateAuxLinks}><[IF2 [ abstract | fileIncludes ] ]><span class="data-field-separator">:</span><[IF2END]><[IFEND]>
 	</p>
 	<[IF abstract]>
 	<blockquote class="data-field annotation-abstract">

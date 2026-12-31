@@ -3649,8 +3649,8 @@ blockquote .TOC,
     --text-indent: 0em;
 }
 
-.annotation p.data-field.author-date-aux,
-.annotation-partial p.data-field.author-date-aux {
+.annotation p.data-field.author-date-aux-links,
+.annotation-partial p.data-field.author-date-aux-links {
     --text-hyphenation: none;
 }
 

@@ -6316,8 +6316,8 @@ Annotations = { ...Annotations,
 	 */
 
 	//	Convenience method.
-	cachedDocumentForLink: (link) => {
-		return (Annotations.cachedReferenceDataForLink(link)?.document ?? null);
+	cachedResponseForLink: (link) => {
+		return (Annotations.cachedReferenceDataForLink(link)?.response ?? null);
 	},
 
 	loadingFailedString: "LOADING_FAILED",
@@ -6367,7 +6367,7 @@ Annotations = { ...Annotations,
 	sourceURLForLink: (link) => {
 		return URLFromString(  Annotations.basePathname
 							 + fixedEncodeURIComponent(fixedEncodeURIComponent(Annotations.targetIdentifier(link)))
-							 + ".html");
+							 + ".json");
 	},
 
 	waitForDataLoad: (link, loadHandler = null, loadFailHandler = null) => {
@@ -6417,19 +6417,12 @@ Annotations = { ...Annotations,
 		//	Retrieve, parse, process, and cache the annotation data.
 		doAjax({
 			location: sourceURL.href,
+			responseType: "json",
 			onSuccess: (event) => {
-				let responseDocument = newDocument(event.target.responseText);
-
-				//	Request the page image thumbnail, to cache it.
-				let pageImage = responseDocument.querySelector(".page-thumbnail");
-				if (   pageImage != null
-					&& Images.isSVG(pageImage) == false)
-					doAjax({ location: Images.thumbnailURLForImage(pageImage) });
-
 				/*	Construct and cache a reference data object, then fire the
 					appropriate event.
 				 */
-				Annotations.cacheReferenceDataForLink(Annotations.referenceDataFromParsedAPIResponse(responseDocument, link), link);
+				Annotations.cacheReferenceDataForLink(Annotations.referenceDataFromParsedAPIResponse(event.target.response, link), link);
 
 				GW.notificationCenter.fireEvent("Annotations.annotationDidLoad", {
 					link: link
@@ -6451,39 +6444,24 @@ Annotations = { ...Annotations,
     },
 
 	//	Called by: Annotations.load
-	referenceDataFromParsedAPIResponse: (responseDocument, link) => {
-		let titleLink = responseDocument.querySelector([ Annotations.annotatedLinkFullClass,
-														 Annotations.annotatedLinkPartialClass
-														 ].map(className => `a.${className}`).join(", "));
+	referenceDataFromParsedAPIResponse: (response, link) => {
+		//	Title link text content.
+		let title = response["title"];
 
-		//	Strip date ranges (if any).
-		stripDateRangeMetadataInBlock(titleLink);
-
+		//	Title link href.
 		//	On mobile, use mobile-specific link href, if provided.
-		let titleLinkHref = (   titleLink.dataset.hrefMobile
+		let titleLinkHref = (   response["data"]["href-mobile"]
 							 && GW.isMobile())
-							? titleLink.dataset.hrefMobile
-							: titleLink.href;
+							? response["data"]["href-mobile"]
+							: response["href"];
 
-		//	Construct title link class.
-		let titleLinkClasses = [ "title-link" ];
+		//	Title link class.
+		let titleLinkClass = response["class"];
 
-		/*  Import link classes (excluding the ones that designate annotated
-			links, lest we have infinite recursion of annotation popups).
-		 */
-		titleLinkClasses.push(...(Array.from(titleLink.classList).filter(titleLinkClass => [
-			"link-annotated",
-			"link-annotated-partial"
-		].includes(titleLinkClass) == false)));
-
-		//	Special handling for links with separate ‘iframe’ URLs.
-		if (titleLink.dataset.urlIframe)
-			titleLinkClasses.push("link-live");
-
-		//	Data attributes for the title link.
+		//	Title link data attributes.
 		let titleLinkDataAttributes = [ ];
-		for (let [ attrName, attrValue ] of Object.entries(titleLink.dataset))
-			titleLinkDataAttributes.push(`data-${(attrName.camelCaseToKebabCase())}="${attrValue}"`);
+		for (let [ attrName, attrValue ] of Object.entries(response["data"]))
+			titleLinkDataAttributes.push(`data-${attrName}="${attrValue}"`);
 
 		/*	Import link icon data attributes from the annotated link itself
 			(but do not replace ones already specified by the annotation
@@ -6491,85 +6469,41 @@ Annotations = { ...Annotations,
 		 */
 		for (let [ attrName, attrValue ] of Object.entries(link.dataset))
 			if (   attrName.startsWith("linkIcon")
-				&& titleLink.dataset[attrName] == null)
-				titleLinkDataAttributes.push(`data-${(attrName.camelCaseToKebabCase())}="${attrValue}"`);
+				&& response["data"][attrName] == null)
+				titleLinkDataAttributes.push(`data-${attrName}="${attrValue}"`);
 
 		//	Stringify data attributes.
 		titleLinkDataAttributes = (titleLinkDataAttributes.length > 0
 								   ? titleLinkDataAttributes.join(" ")
 								   : null);
 
-		//  Author list.
-		let authorHTML = null;
-		let authorElement = responseDocument.querySelector(".author");
-		if (authorElement) {
-			let authorListClass = [ "data-field", ...(authorElement.classList) ].join(" ");
-			authorHTML = `<span class="${authorListClass}">${authorElement.innerHTML}</span>`
+		//	Helper function to wrap field values in classed data-field <span>s.
+		function wrapDataField(dataFieldHTML, dataFieldClass = "") {
+			return (dataFieldHTML == null
+					? null
+					: `<span class="data-field ${dataFieldClass}">${dataFieldHTML}</span>`);
 		}
+
+		//  Author list.
+		let authorHTML = wrapDataField(response["author"], "author");
 
 		//  Date.
-		let dateHTML = null;
-		let dateElement = responseDocument.querySelector(".date");
-		if (dateElement) {
-			let dateClass = [ "data-field", ...(dateElement.classList) ].join(" ");
-			dateHTML = `<span class="${dateClass}" title="${dateElement.textContent}">`
-					 + dateElement.textContent.replace(/-[0-9][0-9]-[0-9][0-9]$/, "")
-					 + `</span>`;
-		}
+		let dateHTML = wrapDataField(response["date"], "date");
 
 		//	Link tags.
-		let tagsHTML = null;
-		let tagsElement = responseDocument.querySelector(".link-tags");
-		if (tagsElement) {
-			let tagsListClass = [ "data-field", ...(tagsElement.classList) ].join(" ");
-			tagsHTML = `<span class="${tagsListClass}">${tagsElement.innerHTML}</span>`;
-		}
+		let tagsHTML = wrapDataField(response["tags"], "link-tags");
 
 		//	The backlinks link (if exists).
-		let backlinksElement = responseDocument.querySelector(".backlinks");
-		let backlinksHTML = backlinksElement
-							? `<span
-								class="data-field aux-links backlinks"
-								>${backlinksElement.innerHTML}</span>`
-							: null;
+		let backlinksHTML = wrapDataField(response["backlinks"], "aux-links backlinks");
 
 		//	The similar-links link (if exists).
-		let similarsElement = responseDocument.querySelector(".similars");
-		let similarsHTML = similarsElement
-						   ? `<span
-							   class="data-field aux-links similars"
-							   >${similarsElement.innerHTML}</span>`
-						   : null;
+		let similarsHTML = wrapDataField(response["similars"], "aux-links similars");
 
 		//	The link-link-bibliography link (if exists).
-		let linkbibElement = responseDocument.querySelector(".link-bibliography");
-		let linkbibHTML = linkbibElement
-						  ? `<span
-							  class="data-field aux-links link-bibliography"
-							  >${linkbibElement.innerHTML}</span>`
-						  : null;
+		let linkbibHTML = wrapDataField(response["link-bibliography"], "aux-links link-bibliography");
 
 		//	File size.
-		let filesizeHTML = null;
-		let filesizeElement = responseDocument.querySelector(".filesize-bytes");
-		if (filesizeElement) {
-			let filesize = parseInt(filesizeElement.textContent);
-			let filesizeDataFieldDisplayFilesizeThreshold = 1e7; // 10 MB
-			if (filesize >= filesizeDataFieldDisplayFilesizeThreshold) {
-				let units = [ "kb", "mb", "gb", "tb", "pb", "eb" ];
-				let filesizeUnits = "b";
-				while (filesize > 1000) {
-					filesize = Math.round(filesize / 1000);
-					filesizeUnits = units.shift();
-				}
-
-				filesizeHTML = `<span
-								 class="data-field file-size"
-								 >${filesize} <span 
-											   class="file-size-units"
-											   >${filesizeUnits}</span></span>`;
-			}
-		}
+		let filesizeHTML = wrapDataField(response["fileSize"], "file-size");
 
 		//	All the aux-links (file size, tags, backlinks, similars, link link-bib).
 		let auxLinksFieldSeparatorHTML = `<span class="separator">; </span>`;
@@ -6578,14 +6512,19 @@ Annotations = { ...Annotations,
 			auxLinksHTML = `<span class="aux-links-field-container"> (${([ filesizeHTML, tagsHTML, auxLinksHTML ].nonnull().join(auxLinksFieldSeparatorHTML) || null)})</span>`;
 
 		//  Combined author, date, & aux-links.
-		let authorDateAuxHTML = ([ authorHTML, dateHTML, auxLinksHTML ].nonnull().join("") || null);
+		let authorDateAuxLinksHTML = ([ authorHTML, dateHTML, auxLinksHTML ].nonnull().join("") || null);
 
 		//	Abstract (if exists).
-		let abstractElement = responseDocument.querySelector("blockquote");
-		let abstractHTML = null;
+		let abstractHTML = response["abstract"];
 		let thumbnailFigureHTML = null;
-		if (abstractElement) {
-			let abstractDocument = newDocument(abstractElement.childNodes);
+		if (abstractHTML) {
+			let abstractDocument = newDocument(abstractHTML);
+
+			//	Request the page image thumbnail, to cache it.
+			let pageImage = abstractDocument.querySelector(".page-thumbnail");
+			if (   pageImage != null
+				&& Images.isSVG(pageImage) == false)
+				doAjax({ location: Images.thumbnailURLForImage(pageImage) });
 
 			//	Request image inversion judgments from invertOrNot.
 			requestImageInversionJudgmentsForImagesInContainer(abstractDocument);
@@ -6599,25 +6538,27 @@ Annotations = { ...Annotations,
 			//	Retrieve thumbnail HTML (if set).
 			thumbnailFigureHTML = abstractDocument.thumbnailFigureHTML;
 
+			//	Get updated HTML.
 			abstractHTML = abstractDocument.innerHTML;
 		}
 
 		//	File includes (if any).
-		let fileIncludesElement = responseDocument.querySelector(".aux-links-transclude-file");
-		let fileIncludesHTML = null;
-		if (fileIncludesElement) {
+		let fileIncludesHTML = response["fileIncludes"];
+		if (fileIncludesHTML) {
+			let fileIncludesDocument = newDocument(fileIncludesHTML);
+
 			/*	Remove any file embed links that lack a valid content
 				type (e.g., foreign-site links that have not been
 				whitelisted for embedding).
 			 */
-			Transclude.allIncludeLinksInContainer(fileIncludesElement).forEach(includeLink => {
+			Transclude.allIncludeLinksInContainer(fileIncludesDocument).forEach(includeLink => {
 				if (Content.contentTypeForLink(includeLink) == null)
 					includeLink.remove();
 			});
 
 			/*	Set special template for file includes of content transforms.
 			 */
-			Transclude.allIncludeLinksInContainer(fileIncludesElement).forEach(includeLink => {
+			Transclude.allIncludeLinksInContainer(fileIncludesDocument).forEach(includeLink => {
 				if (   Content.isContentTransformLink(includeLink)
 					&& includeLink.dataset.includeTemplate == null)
 					includeLink.dataset.includeTemplate = "$annotationFileIncludeTemplate";
@@ -6626,28 +6567,29 @@ Annotations = { ...Annotations,
 			/*	Do not include the file includes section if no valid
 				include-links remain.
 			 */
-			if (isNodeEmpty(fileIncludesElement) == false)
-				fileIncludesHTML = fileIncludesElement.innerHTML;
+			fileIncludesHTML = isNodeEmpty(fileIncludesDocument)
+							   ? null
+							   : fileIncludesDocument.innerHTML;
 		}
 
 		return {
-			document: responseDocument,
+			response: response,
 			content: {
-				title:                    titleLink.innerHTML,
+				title:                    title,
 				titleLinkHref:            titleLinkHref,
-				titleLinkClass:           titleLinkClasses.join(" "),
+				titleLinkClass:           titleLinkClass,
 				titleLinkDataAttributes:  titleLinkDataAttributes,
 				author:                   authorHTML,
 				date:                     dateHTML,
 				auxLinks:                 auxLinksHTML,
-				authorDateAux:            authorDateAuxHTML,
+				authorDateAuxLinks:       authorDateAuxLinksHTML,
 				abstract:                 abstractHTML,
 				thumbnailFigure:          thumbnailFigureHTML,
 				fileIncludes:             fileIncludesHTML,
 			},
 			template:                     "annotation-blockquote-inside",
 			popFrameTemplate:             "annotation-blockquote-not",
-			popFrameTitle:                titleLink.cloneNode(true).trimQuotes().innerHTML,
+			popFrameTitle:                title.trimQuotes(),
 			popFrameTitleLinkHref:        titleLinkHref
 		};
 	},
@@ -10176,7 +10118,7 @@ function documentHasStyleSheet(doc, selector) {
  */
 function importStylesAfterTransclusion(includeLink) {
 	let containingDocument = includeLink.eventInfo.document;
-	let newContentSourceDocument = Transclude.dataProviderForLink(includeLink).cachedDocumentForLink(includeLink);
+	let newContentSourceDocument = Transclude.dataProviderForLink(includeLink).cachedDocumentForLink?.(includeLink);
 
 	if (newContentSourceDocument == null)
 		return;
@@ -10221,7 +10163,7 @@ function updateFootnotesAfterInclusion(includeLink, newContentWrapper) {
 	/*	Get the footnotes section associated with the transcluded content from
 		the cached full document that the new content was sliced from.
 	 */
-	let newContentSourceDocument = Content.cachedDocumentForLink(includeLink);
+	let newContentSourceDocument = Content.cachedDocumentForLink?.(includeLink);
 	let newContentFootnotesSection = newContentSourceDocument?.querySelector("#footnotes");
     let citationsInNewContent = newContentWrapper.querySelectorAll(".footnote-ref");
     if (   citationsInNewContent.length == 0
@@ -11338,7 +11280,7 @@ function doWhenPageFullyLoaded(f) {
 }
 Transclude.templates = {
 	"annotation-blockquote-inside": `<div class="annotation<{annotationClassSuffix}>">
-	<p class="data-field title <[IF authorDateAux]>author-date-aux<[IFEND]>">
+	<p class="data-field title <[IF authorDateAuxLinks]>author-date-aux-links<[IFEND]>">
 		<a 
 		   class="<{titleLinkClass}>"
 		   title="Open <<{titleLinkHref}>> in <{whichTab}> <{tabOrWindow}>"
@@ -11346,8 +11288,8 @@ Transclude.templates = {
 		   target="<{linkTarget}>"
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>\\
-		<[IF [ abstract | fileIncludes ] & !authorDateAux ]><span class="data-field-separator">:</span><[IFEND]>\\
-		<[IF authorDateAux]><[IF2 author]>,\\ <[IF2END]><{authorDateAux}><[IF2 [ abstract | fileIncludes ] ]><span class="data-field-separator">:</span><[IF2END]><[IFEND]>
+		<[IF [ abstract | fileIncludes ] & !authorDateAuxLinks ]><span class="data-field-separator">:</span><[IFEND]>\\
+		<[IF authorDateAuxLinks]><[IF2 author]>,\\ <[IF2END]><{authorDateAuxLinks}><[IF2 [ abstract | fileIncludes ] ]><span class="data-field-separator">:</span><[IF2END]><[IFEND]>
 	</p>
 	<[IF abstract]>
 	<blockquote class="data-field annotation-abstract">
@@ -11378,8 +11320,8 @@ Transclude.templates = {
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>
 	</p>
-	<[IF authorDateAux]>
-	<p class="data-field author-date-aux"><{authorDateAux}></p>
+	<[IF authorDateAuxLinks]>
+	<p class="data-field author-date-aux-links"><{authorDateAuxLinks}></p>
 	<[IFEND]>
 	<[IF abstract]>
 	<div class="data-field annotation-abstract"><{abstract}></div>
@@ -11401,8 +11343,8 @@ Transclude.templates = {
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>
 	</p>
-	<[IF authorDateAux]>
-	<p class="data-field author-date-aux"><{authorDateAux}></p>
+	<[IF authorDateAuxLinks]>
+	<p class="data-field author-date-aux-links"><{authorDateAuxLinks}></p>
 	<[IFEND]>
 	<[IF abstract]>
 	<div class="data-field annotation-abstract"><{abstract}></div>
@@ -11412,7 +11354,7 @@ Transclude.templates = {
 	<[IFEND]>
 </blockquote>`,
 	"annotation-partial-inline": `<span class="annotation<{annotationClassSuffix}>">
-	<span class="data-field title <[IF authorDateAux]>author-date-aux<[IFEND]>">
+	<span class="data-field title <[IF authorDateAuxLinks]>author-date-aux-links<[IFEND]>">
 		<a 
 		   class="<{titleLinkClass}>"
 		   title="Open <<{titleLinkHref}>> in <{whichTab}> <{tabOrWindow}>"
@@ -11420,7 +11362,7 @@ Transclude.templates = {
 		   target="<{linkTarget}>"
 		   <{titleLinkDataAttributes}>
 			   ><{title}></a>\\
-		<[IF authorDateAux]><[IF2 author]>,\\ <[IF2END]><{authorDateAux}><[IFEND]>
+		<[IF authorDateAuxLinks]><[IF2 author]>,\\ <[IF2END]><{authorDateAuxLinks}><[IFEND]>
 	</span>
 </span>`,
 	"github-issue-blockquote-not": `<div class="content-transform <{contentTypeClass}>">
