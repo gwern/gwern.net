@@ -98,8 +98,8 @@ mime	https://gwern.net/metadata/me.gtx	text/x-gtx; charset=utf-8
 mime	https://gwern.net/doc/genetics/selection/artificial/2019-coop-illinoislongtermselectionexperiment-responsetoselection-animation.mp4	video/mp4
 mime	https://gwern.net/doc/statistics/2017-03-26-gwern-murray-humanaccomplishment-region-proportions-bootstrap.webm	video/webm
 mime	https://gwern.net/doc/cs/security/lobel-frogandtoadtogether-thebox-crop.jpg	image/jpeg
-mime	https://gwern.net/doc/technology/google/gwern-googlesearch-tools-daterange.png	image/png
-mime	https://gwern.net/doc/technology/google/gwern-15-predicted-survivorship-curves.png	image/png
+mime	https://gwern.net/doc/economics/business/google/gwern-googlesearch-tools-daterange.png	image/png
+mime	https://gwern.net/doc/economics/business/google/gwern-15-predicted-survivorship-curves.png	image/png
 mime	https://gwern.net/static/js/patterns/en-us.wasm	application/wasm
 # special-case rewrite, handling double-slashed prefixes:
 mime	https://gwern.net//doc/sociology/norm/2022-yuan.pdf	application/pdf

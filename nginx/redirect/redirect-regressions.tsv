@@ -65,7 +65,7 @@ request_uri	status	location	reason
 /doc/science/1986-hamming/science/2009-kaiser-2.pdfx	301	/doc/science/2009-kaiser-2.pdf	specific content repair before broad article/prefix fallback
 /doc/genetics/selection/natural/human/1971-shockley-2.pdf?download=1	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC389201/?page=6	keep the reader page parameter
 /doc/science/1986-hamming/science/1975-bowden.pdfx	301	/doc/science/physics/1975-bowden.pdf	specific content repair before broad article/prefix fallback
-/doc/science/1986-hamming/technology/1952-morgan.pdfx	301	/doc/technology/1952-morgan.pdf	specific content repair before broad article/prefix fallback
+/doc/science/1986-hamming/technology/1952-morgan.pdfx	301	/doc/technology/audio/1952-morgan.pdf	specific content repair before broad article/prefix fallback
 /AB-testing/images/ab/2013-10-27-ulfontsize.png	301	/doc/traffic/ab-testing/2013-10-27-gwern-ulfontsize.png	specific content repair before broad article/prefix fallback
 /doc/iq/2019-kirkegaard.pdf	301	https://libgen.li/edition.php?id=92760071	link to the edition record
 /AB-testing/images/ab/2013-11-25-blockquotehighlighting.png	301	/doc/traffic/ab-testing/2013-11-25-gwern-blockquotehighlighting.png	specific content repair before broad article/prefix fallback
@@ -236,8 +236,8 @@ request_uri	status	location	reason
 /doc/www/ajcn.nutrition.org/31736b9becd5c8d44f1cda5e2db833824ca2dcd1.html?from=old	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC3260075/	retired journal URL goes directly to PubMed Central
 /doc/genetics/selection/1937-cattell-thefightforournationalintelligence.pdf?download=1	301	https://iiif.wellcomecollection.org/pdf/b18026254	drop the query on the link to Wellcome
 /doc/economics/2009-friedman-seasteadingpracticalgude.pdf?ref=old	301	/doc/economics/mechanism-design/private-order/2009-friedman-seasteadingapracticalguide.pdf	title typo reaches the current PDF
-/doc/technology/2020-roscioli.pdf%E2%80%8B	301	/doc/technology/2020-roscioli.pdf	strip encoded zero-width space from PDF
-/doc/technology/2020-roscioli.pdf	204		clean PDF path stays canonical
+/doc/technology/2020-roscioli.pdf%E2%80%8B	301	/doc/technology/manufacturing/2020-roscioli.pdf	strip encoded zero-width space from PDF
+/doc/technology/manufacturing/2020-roscioli.pdf	204		clean PDF path stays canonical
 /images/thumbnails/wikipedia/212px-Is_Marriage_for_White_People%3F_(book)_cover.jpg	301	https://upload.wikimedia.org/wikipedia/en/c/c6/Is_Marriage_for_White_People%3F_%28book%29_cover.jpg	literal punctuation in a historical thumbnail
 /doc/iq/2015-cofnas.pdf	301	https://www.filosoficas.unam.mx/docs/608/files/Science%20Is%20Not%20Always%20%27Self-Correcting%27%20%28N_%20Cofnas%29.pdf	preserve encoded punctuation in the filename
 /images/thumbnails/wikipedia/320px-Godzilla_%2754_design.jpg	301	https://web.archive.org/web/20190512182016im_/https://upload.wikimedia.org/wikipedia/en/thumb/2/29/Godzilla_%2754_design.jpg/320px-Godzilla_%2754_design.jpg	removed thumbnail has an archived image
@@ -399,3 +399,5 @@ request_uri	status	location	reason
 /perpetuities	301	/doc/economics/finance/perpetuities/index	moved tag, no redirect chain
 /doc/economics/copyright/index	301	/doc/economics/innovation/copyright/index	moved tag page
 /doc/economics/experience-curve/index	301	/doc/economics/innovation/experience-curve/index	moved tag page
+/doc/technology/2020-roscioli.pdf	301	/doc/technology/manufacturing/2020-roscioli.pdf	tag split: a moved PDF redirects to its new sub-tag
+/doc/technology/google/index	301	/doc/economics/business/google/index	tag split: a moved tag page
