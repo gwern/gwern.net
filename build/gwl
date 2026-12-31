@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+
+# gwl: search the #lesswrong IRC logs, ignoring case. Usage: gwl PATTERN...     (extended regular expression)
+# Author: Gwern Branwen
+# Date: 2023-02-11
+# License: CC-0
+#
+# A script since 2026-12-31, not a function in bash.sh, so that it also works in shells which have not loaded all of
+# bash.sh: Claude Code drops functions named `_*`, which silently broke the helpers of the function.
+
+query="$*"
+logs=("$HOME"/doc/irclogs/*/\#lesswrong.log)
+# Keep GNU grep's extended regular expressions for anything beyond plain words.
+plain='^[[:alnum:][:blank:]_/@,:=%-]+$'
+if [[ $query =~ $plain ]]; then
+    command rg --no-config --no-heading --no-line-number --sort path --encoding none \
+        --fixed-strings --ignore-case --text --context 1 -- "$query" "${logs[@]}"
+else
+    grep --extended-regexp --context=1 --text --ignore-case -- "$query" "${logs[@]}"
+fi

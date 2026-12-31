@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+
+# gwf: search filenames in ~/wiki/, & of the top-level files in ~/ (possible duplicates or pending uploads).
+# Usage: gwf [--all] [grep options] PATTERN     (--all includes doc/www/ & metadata/annotation/)
+# Author: Gwern Branwen
+# Date: 2023-02-11
+# License: CC-0
+#
+# A script since 2026-12-31, not a function in bash.sh, so that it also works in shells which have not loaded all of
+# bash.sh: Claude Code drops functions named `_*`, which silently broke the helpers of the function.
+
+exclude=(--fixed-strings -v -e '.#' -e '_cache/' -e '_site/' -e '.git/')
+globs=()
+prune=(-name .git -o -name _cache -o -name _site)
+if [[ ${1-} == --all ]]; then
+    shift
+else
+    # Checking globs on the whole tree slows down --all. Its grep filter
+    # already handles Git, cache and site paths after matching.
+    globs=(-g '!**/.git/' -g '!**/_cache/' -g '!**/_site/'
+           -g '!/doc/www/' -g '!/metadata/annotation/')
+    prune+=(-o -path ./doc/www -o -path ./metadata/annotation)
+fi
+if (( $# == 0 )); then
+    printf 'Usage: gwf [--all] [grep options] PATTERN\n  --all includes doc/www and metadata/annotation.\n' >&2
+    exit 2
+fi
+(
+    cd "$HOME/wiki" || exit 1
+    # For a single pattern, discard nonmatches before filtering paths.
+    # Options such as -m and -A need the original order and context.
+    if (( $# == 1 )) && [[ $1 != -* ]]; then
+        (find "$HOME/" -maxdepth 1 -type f; rg --no-config --files --hidden --no-ignore --threads 8 "${globs[@]}" -- .) |
+            grep --ignore-case -- "$1" | grep "${exclude[@]}"
+    else
+        (find "$HOME/" -maxdepth 1 -type f
+         find . -type d \( "${prune[@]}" \) -prune -o -type f -print) |
+            grep "${exclude[@]}" | grep --ignore-case "$@"
+    fi | sed -e 's/^\.\//\//g'
+) | sort

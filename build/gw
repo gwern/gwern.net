@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+
+# gw: search the Gwern.net sources (Markdown, metadata, code) & `~/*.md` for a fixed string, ignoring case.
+# Usage: gw [--all] [--] QUERY...     (--all also searches archived & generated files; `gw -- --all` for the literal flag)
+# Without any match, search the #lesswrong IRC logs instead (`gwl`). Exit status: 0 match; 1 none; 2 error.
+# Author: Gwern Branwen
+# Date: 2023-02-11
+# License: CC-0
+#
+# A script since 2026-12-31, not a function in bash.sh, so that it also works in shells which have not loaded all of
+# bash.sh: Claude Code drops functions named `_*`, which silently broke the helpers of the function.
+
+scope=default
+if [[ ${1-} == --all ]]; then scope=all; shift; fi
+if [[ ${1-} == -- ]]; then shift; fi
+# Browsers sometimes insert unwanted newlines into a pasted query.
+query="$*"
+query=${query//$'\n'/}
+if [[ -z $query ]]; then
+    echo "Usage: gw [--all] [--] QUERY" >&2
+    exit 2
+fi
+
+cd "$HOME/wiki" || exit 2
+extra=() skip=()
+if [[ $scope != all ]]; then
+    skip=(
+        -g '!/doc/www/' -g '!/doc/rotten.com/' -g '!/.git/'
+        -g '!/metadata/thumbnail/' -g '!/metadata/snapshot/' -g '!/static/build/__pycache__/'
+        -g '!/doc/**/index.md' -g '!/metadata/backlinks.hs' -g '!/metadata/today-*.html'
+        -g '!/static/build/dist-newstyle/' -g '!/static/include/inlined-*.html'
+        -g '!/static/js/*-GENERATED.js' -g '!/static/css/*-GENERATED.css' -g '!/static/css/*-VERSIONED.css'
+    )
+fi
+mapfile -d '' -t extra < <(find "$HOME/" -maxdepth 1 -type f -name '*.md' \
+    ! -name '*.#*' ! -name '*auto.hs*' -print0)
+[[ ! -f $HOME/.emacs ]] || extra+=("$HOME/.emacs")
+# Use grep's highlight codes so long lines are cut at the same point.
+set -o pipefail
+command rg --no-config --hidden --no-ignore --threads 8 \
+    -g '*.md' -g '*.html' -g '!**/doc/**/*.html' \
+    -g '/metadata/**/*.{hs,gtx}' -g '/haskell/**/*.{hs,gtx}' \
+    -g '/static/**/*.{js,css,hs,conf,gtx,py,sh,el}' \
+    -g '!*.#*' -g '!*auto.hs*' -g '!**/*doc/link-bibliography/' \
+    -g '!**/*metadata/annotation/' -g '!**/*metadata/listsortedmagic.hs*' \
+    -g '!**/*metadata/listname.hs*' -g '!**/*_site/' -g '!**/*_cache/' \
+    "${skip[@]}" \
+    --no-heading --no-line-number --with-filename --null \
+    --fixed-strings --ignore-case --encoding none --color=never \
+    --replace $'\e[01;31m\e[K$0\e[m\e[K' \
+    -- "$query" "$HOME/wiki/" "${extra[@]}" |
+    perl -e '
+        use POSIX qw(strcoll);
+        my %hits;
+        # Read path NUL line LF. Sort file groups, preserving line order.
+        while (defined(my $path = do { local $/ = "\0"; <STDIN> })) {
+            chop $path;
+            my $line = <STDIN>;
+            # Bound large matching lines before buffering and sorting.
+            chomp $line;
+            my $hit = "\e[35m\e[K$path\e[m\e[K\e[36m\e[K:\e[m\e[K$line";
+            $hits{$path} .= substr($hit, 0, 2548) . "\n";
+        }
+        print @hits{sort { strcoll($a, $b) } keys %hits};
+    '
+status=$?
+# Only a clean miss should start a second search of the IRC logs.
+(( status == 1 )) || exit "$status"
+exec gwl "$query"

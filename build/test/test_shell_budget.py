@@ -20,10 +20,7 @@ SCRIPT, FUNCTION = 100, 40  # lines of code: not blank, not a comment
 OVERSIZED_SCRIPTS = {
     "build/sync-status.sh": 103,
 }
-OVERSIZED_FUNCTIONS = {
-    "build/bash.sh:_gwern_search_grep": 42,
-    "build/bash.sh:_gwern_search_rg": 41,
-}
+OVERSIZED_FUNCTIONS = {}
 
 # Not limited as scripts: a function library & a list of independent lints grow by small items, which are limited instead.
 COLLECTIONS = {"build/bash.sh", "build/sync.sh"}
