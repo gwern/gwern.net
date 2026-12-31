@@ -285,7 +285,7 @@ tagsShort2LongRewrites =
    -- `history` sub-tags (2026-12-31 split): old names, & synonyms
    , ("history/s-l-a-marshall", "technology/military/war/s-l-a-marshall") , ("china", "politics/authoritarianism/china") , ("history/medici", "history/early-modern/medici")
    , ("history/uighur", "politics/authoritarianism/china/uighur") , ("antiquity", "history/antiquity") , ("ancient-history", "history/antiquity")
-   , ("ancient-greece", "history/antiquity") , ("roman-empire", "history/antiquity/rome") , ("romans", "history/antiquity/rome") , ("middle-ages", "history/medieval")
+   , ("ancient-greece", "history/antiquity/classics") , ("greece", "history/antiquity/classics") , ("history/antiquity/rome", "history/antiquity/classics/rome") , ("roman-empire", "history/antiquity/classics/rome") , ("romans", "history/antiquity/classics/rome") , ("middle-ages", "history/medieval")
    , ("renaissance", "history/early-modern") , ("american-history", "history/america") , ("us-history", "history/america") , ("chinese-history", "history/china")
    , ("historians", "history/historiography") , ("history-of-science", "history/science") , ("cliodynamics", "history/macrohistory")
    , ("big-history", "history/macrohistory") , ("digital-humanities", "history/digital") , ("digital-history", "history/digital") , ("memoir", "history/biography")
@@ -477,7 +477,8 @@ tagsLong2Short = reverse [ -- priority: first one wins. so sub-directories shoul
   , ("history/early-modern/medici", "the Medici")
   , ("politics/authoritarianism/china/uighur", "Uighur genocide")
   , ("technology/military/war/ww2", "WWII")
-  , ("history/antiquity/rome", "ancient Rome")
+  , ("history/antiquity/classics/rome", "ancient Rome")
+  , ("history/antiquity/classics", "classics")
   , ("history/america", "American history")
   , ("history/antiquity", "ancient history")
   , ("history/biography", "biography & memoirs")
