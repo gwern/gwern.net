@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Find the commit which added TEXT to FILE (& the one which removed it, if it is gone), by bisecting the file's history.
+
+Usage: git when TEXT FILE        eg. git when '10.1016/j.intell.2024.101858' metadata/half.gtx
+
+Reads ~log2(versions) versions of FILE, so it takes seconds where `git log -S TEXT -- FILE` diffs every version, & takes many
+minutes on `metadata/*.gtx` (~30MB, >1,000 versions). Keeps no state, unlike `git bisect`, so concurrent sessions can use it.
+Limits: exact, case-sensitive text; does not follow renames; & if TEXT was added, removed & re-added, it finds only 1 of the
+additions. When every change matters, use `git log -S`, limited by `--since` or a commit range. CC0. (2026-12-31)
+
+Tests: test/test_git_when.py"""
+import os, subprocess, sys
+
+def git(*a, text=True):
+    return subprocess.run(['git', *a], capture_output=True, text=text)
+
+if len(sys.argv) != 3 or sys.argv[1] in ('-h', '--help') or not sys.argv[1]: sys.exit(__doc__)
+text, file = sys.argv[1].encode(), sys.argv[2]
+prefix = git('rev-parse', '--show-prefix')
+if prefix.returncode: sys.exit(prefix.stderr.strip())
+path = os.path.normpath(prefix.stdout.strip() + file)
+log = git('log', '--format=%H', '--', ':(top,literal)' + path).stdout.split()  # newest first
+if not log: sys.exit(f'git when: no commits touch {path}')
+seen = {}
+def has(i):
+    if i not in seen: seen[i] = text in git('cat-file', '-p', f'{log[i]}:{path}', text=False).stdout
+    return seen[i]
+def show(what, i):
+    print(what, git('show', '--no-patch', '--date=short', '--format=%h %ad %s', log[i]).stdout.strip())
+def edge(yes, no):
+    """Neighbouring versions (with, without) TEXT, between 1 which has it & 1 which does not."""
+    while abs(yes - no) > 1:
+        mid = (yes + no) // 2
+        yes, no = (mid, no) if has(mid) else (yes, mid)
+    return yes, no
+last = len(log) - 1
+found = 0
+if not has(0):  # gone (or never there): look for any version which had it, ever more finely, up to 64 versions
+    found = next((i for n in (4, 16, 64) for i in range(0, last + 1, max(1, last // n)) if has(i)), None)
+    if found is None: sys.exit(f'git when: not in the current {path}, nor in {len(seen)} of its {len(log)} versions; to check all: git log -S')
+show('added:  ', last if has(last) else edge(found, last)[0])
+if not has(0): show('removed:', edge(found, 0)[1])
