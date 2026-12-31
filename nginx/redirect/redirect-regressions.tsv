@@ -403,3 +403,6 @@ request_uri	status	location	reason
 /doc/technology/google/index	301	/doc/economics/business/google/index	tag split: a moved tag page
 /doc/history/uighur/index	301	/doc/politics/authoritarianism/china/uighur/index	tag split: a moved tag page
 /doc/history/1694-gregory.pdf	301	/doc/history/science/1694-gregory.pdf	tag split: a moved PDF
+/doc/biology/portia/index	301	/doc/biology/entomology/portia/index	tag split: a moved tag page
+/doc/biology/2002-lazebnik.pdf	301	/doc/biology/cell/2002-lazebnik.pdf	tag split: a moved PDF
+/human	301	/doc/biology/human/index	shortcut for human biology, not `ai/nn/adversarial/human`

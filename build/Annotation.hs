@@ -162,7 +162,7 @@ guessAuthorDateFromPath x@(l, (title,author,dateRaw,dc,kvs,tags,abstract))
 -- - /doc/wikipedia/2023-10-01-gwern-tla-lettervsunusedtlaswiththatletterpercentageoverthealphabet.png : ("2023-10-01", "gwern")
 -- - /doc/zeo/2011-01-18-gwern.png : ("2011-01-18", "gwern")
 -- - /doc/ai/music/2019-11-08-gpt2-irish-spaceless-100medley.mp3 : ("2019-11-08", "gpt-2")
--- - /doc/biology/2010-wrangham.pdf : ("2010", "wrangham")
+-- - /doc/genetics/selection/natural/human/2010-wrangham.pdf : ("2010", "wrangham")
 -- - /doc/2012-01-2012-77-gwern-file.ext : ("", "gwern")
 --
 -- The raw date & author are then sanity-checked to drop suspicious guesses and return an empty string instead for that:
@@ -262,7 +262,7 @@ testGuessAuthorDate =
         , ("/doc/wikipedia/2023-10-01-gwern-tla-lettervsunusedtlaswiththatletterpercentageoverthealphabet.png", ("gwern", "2023-10-01"))
         , ("/doc/zeo/2011-01-18-gwern.png", ("gwern", "2011-01-18"))
         , ("/doc/ai/music/2019-11-08-gpt2-irish-spaceless-100medley.mp3", ("gpt2", "2019-11-08"))
-        , ("/doc/biology/2010-wrangham.pdf", ("wrangham", "2010"))
+        , ("/doc/genetics/selection/natural/human/2010-wrangham.pdf", ("wrangham", "2010"))
         --  Single date exactly the lower bound: "1900-01-01" accepted, "john" unknown
         , ("/doc/1900-01-02-john.pdf", ("", "1900-01-02"))
           -- Single year exactly 1900 is valid, recognized author
