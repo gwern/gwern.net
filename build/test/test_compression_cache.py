@@ -3,6 +3,7 @@
 from pathlib import Path
 import base64
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -185,6 +186,24 @@ exit "${OCR_STATUS:-0}"''')
         pdf.write_bytes(untouched + b"/ByteRange")
         run(BUILD/"compressPDF", pdf)
         assert calls("pdf.log") == 6 and cache.XATTR not in os.listxattr(pdf)
+
+        # OCR which adds >1,000 words is kept if the PDF grows by ≤30%, but not beyond. (`pdf_words` = characters / 5.)
+        stub("pdftotext", 'if [[ "$1" == *candidate* ]]; then printf "%s" "'+'a'*6000+'"; fi')
+        stub("exiftool", "exit 0")
+        stub("ocrmypdf", '''cp -- "${@: -2:1}" "${@: -1}"
+head -c "$GROWTH" /dev/zero >> "${@: -1}"''')
+        for growth, kept in [(2000, False), (1400, True)]:
+            pdf.write_bytes(untouched)
+            run(BUILD/"compressPDF", pdf, GROWTH=str(growth), COMPRESS_RETRY="1")
+            assert (pdf.stat().st_size == len(untouched) + growth) == kept, growth
+
+        spec = importlib.util.spec_from_file_location("compress", BUILD/"compress.py")
+        compress = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(compress)
+        for case, expected in [((0, 1001, 100000, 130000), True), ((0, 1001, 100000, 130001), False),
+                               ((0, 1000, 100000, 120000), False), ((0, 1, 100000, 110000), True),
+                               ((500, 500, 100000, 90000), False)]:
+            assert compress.worth_text(*case) == expected, case
 
 
 if __name__ == "__main__":

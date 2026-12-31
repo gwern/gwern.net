@@ -24,7 +24,7 @@ this file; `compressVideo` is separate). All 4 do the same thing with a differen
     compressJPG [--new] [--force] [--skip-invalid] [FILE...]   # jpegtran + `mogrify -quality 60`; replace if >1.2× smaller
     compressPNG [--new] [--skip-invalid] [FILE|DIRECTORY...]   # pngnq (256 colors) + optipng; replace if ≥10% smaller
     compressGIF [--new] [--skip-invalid] [FILE...]             # gifsicle; replace if ≥10% smaller
-    compressPDF [FILE...]                                      # deskew, then ocrmypdf (JBIG2, OCR); replace if >1.5× or ≥10MB smaller
+    compressPDF [FILE...]                                      # deskew, then ocrmypdf (JBIG2, OCR); replace if >1.5× or ≥10MB smaller, or if OCR adds enough text
 
 Deliberately left alone, because the encoder would silently destroy something: animated PNGs (pngnq keeps only the
 first frame), JPEGs with data after the image (Motion Photos, stereo pairs: the re-encode keeps only the primary image),
@@ -428,6 +428,13 @@ def pdf_words(path):
     return len("".join(text.split())) // 5
 
 
+def worth_text(words, new_words, old, new):
+    """Has OCR added enough text to justify the bytes? Any gain justifies ≤10%; >1,000 words (a scan, or a run of scanned
+    pages, which was not searchable before) justify ≤30%."""
+    gained = new_words - words
+    return new > 4096 and (gained > 0 and new * 10 <= old * 11 or gained > 1000 and new * 10 <= old * 13)
+
+
 def compress_pdf(path):
     """Compress 1 PDF. Returns an exit status (0: compressed or deliberately left alone)."""
     if not path.is_file():
@@ -525,12 +532,16 @@ def compress_pdf(path):
         if old > new * 1.5 or old - new >= 10_000_000:
             install()
             return
-        # Perhaps it did not save space, but we may want OCR anyway. Here, we *redo* OCR on PDFs which have no or
-        # suspiciously little text (<50 words per page on average), eg. scans carrying an old garbage OCR layer.
+        # Perhaps it did not save space, but `--skip-text` has also OCRed any pages without text, which may be worth keeping:
+        words, new_words = pdf_words(source), pdf_words(candidate)
+        if new_words - words > 1000 and worth_text(words, new_words, old, new):
+            print(f"Keeping OCR: {path} : {words} → {new_words} words", flush=True)
+            install()
+            return
+        # Otherwise, we *redo* OCR on PDFs which have no or suspiciously little text (<50 words per page on average), eg. scans carrying an old garbage OCR layer.
         # NOTE: not `--force-ocr`: that rasterizes every page, turning born-digital vector text & art into bitmaps.
         # `--redo-ocr` replaces only the invisible OCR layer and leaves visible content (vector text, images) as it was.
-        # And the result must earn its place: more text, and not bloated (≤10% bigger).
-        words = pdf_words(source)
+        # And the result must earn its place: see `worth_text`.
         if words // pages >= 50:
             if token:
                 cache.quietly("record", path, token)
@@ -540,7 +551,7 @@ def compress_pdf(path):
         if status:
             raise Skip(f"Not replacing {path} (redo OCR exited {status})")
         new_words, new = pdf_words(candidate), candidate.stat().st_size
-        if new_words > words and new > 4096 and new * 10 <= old * 11:
+        if worth_text(words, new_words, old, new):
             sample = subprocess.run(["pdftotext", str(candidate), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL).stdout.decode(errors="replace").splitlines()[:10]
             print("\n".join(["----", *sample, "----"]), flush=True)
