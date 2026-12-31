@@ -65,7 +65,10 @@ class FileTests(unittest.TestCase):
 
     def test_cover_after_the_title_page(self):
         pdf(self.path, [['A Thesis'], UMI, BODY])
-        subprocess.run(['exiftool', '-q', '-overwrite_original', '-Title=A Thesis', self.path], check=True)
+        subprocess.run(['exiftool', '-q', '-overwrite_original', '-Title=A Thesis', '-XMP-pdf:Keywords=Berkeley, California', '-PDF:Keywords=Berkeley, California', self.path], check=True)
+        metadata = lambda: subprocess.run(['exiftool', '-G1', '-PDF:Title', '-PDF:Keywords', '-XMP:all', self.path], capture_output=True, text=True).stdout
+        before = metadata()
+        self.assertIn('Berkeley, California', before)
         code, out = self.script()
         self.assertEqual(code, 1)
         self.assertIn('cover page 2', out)
@@ -74,7 +77,7 @@ class FileTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn('removed cover page 2', out)
         self.assertEqual([page.split()[0] for page in proquest.pages(self.path)], ['A', 'Chapter'])
-        self.assertIn('A Thesis', subprocess.run(['pdfinfo', self.path], capture_output=True, text=True).stdout)
+        self.assertEqual(metadata(), before)
         self.assertEqual(self.script(), (0, ''))
 
     def test_clean_file_is_untouched(self):

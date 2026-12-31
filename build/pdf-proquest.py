@@ -64,6 +64,8 @@ def repair(path):
             if not unstamp(path, clean): return done, 'could not find the stamp in the page contents'
             ocr = run('nice', '-n', '19', 'ocrmypdf', '--skip-text', '--output-type', 'pdf', clean, ocred)
             if ocr.returncode: return done, 'ocrmypdf failed: ' + ocr.stderr.decode(errors='replace').strip()[-300:]
+            # `ocrmypdf` drops some metadata. (`qpdf` keeps it all; copying it needlessly would split any keyword with a comma in it.)
+            run('exiftool', '-quiet', '-m', '-overwrite_original', '-TagsFromFile', path, '-all:all', '--', ocred)
             current = ocred; done.append('removed the stamp & OCRed')
         total = len(pages(current)); junk = covers(current); kept = [i for i in range(1, total + 1) if i not in junk]
         if not kept: return [], 'nothing would be left'
@@ -72,7 +74,6 @@ def repair(path):
             if run('qpdf', current, '--pages', '.', ','.join(map(str, kept)), '--', cut).returncode not in (0, 3): return [], 'qpdf failed' # 3: only warnings
             current = cut; done.append(f"removed cover page{'s' if len(junk) > 1 else ''} {', '.join(map(str, junk))}")
         if current == path: return [], None
-        run('exiftool', '-quiet', '-m', '-overwrite_original', '-TagsFromFile', path, '-all:all', '--', current)
         if len(pages(current)) != len(kept): return [], 'the edit lost pages; left unchanged'
         for i, page in enumerate(kept, 1):
             if (before := render(path, page)) is None or before != render(current, i): return [], f'the edit would change page {page}; left unchanged'
