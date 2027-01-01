@@ -1429,6 +1429,11 @@ cleanClasses () {
              gfv -e '%' -e '<figure>' -e 'alt="Figure ' -e http -e '- - /' -e "- - ! '" -e 'src=' -e "- - '#"; }
     wrap λ prose "Missing superscript abbreviations in GTX metadata database" &
 
+    λ(){ gec -e '\b[2-9]0-(one|two|three|four|five|six|seven|eight|nine|first|third|fourth|fifth|sixth|seventh|eighth|ninth)\b' \
+             -e '\b([Tt]wenty|[Tt]hirty|[Ff]orty|[Ff]ifty|[Ss]ixty|[Ss]eventy|[Ee]ighty|[Nn]inety)[- ][1-9]([^-–.0-9]|$)' \
+             -e '\b([Oo]ne|[Tt]wo|[Tt]hree|[Ff]our|[Ff]ive|[Ss]ix|[Ss]even|[Ee]ight|[Nn]ine) hundred (and )?[0-9]+\b' -- ./metadata/*.gtx; }
+    wrap λ prose "Numbers half-converted to digits, like '20-four' or 'two hundred 8'. (The cause is a missing rule in 'Config.Metadata.Format': fix that too.)" &
+
     λ(){ gec -e 'up>T[Hh]<' -e 'up>R[Dd]<' -e 'up>N[Dd]<' -e 'up>S[Tt]<' -- ./metadata/*.gtx; }
     wrap λ prose "Superscript abbreviations are weirdly capitalized?" &
 

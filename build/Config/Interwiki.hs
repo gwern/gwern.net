@@ -106,6 +106,8 @@ testCases = setLike [
       Link ("", ["link-live"], []) [Emph [Str "'The Two Cultures'"]] ("https://en.wikipedia.org/wiki/The_Two_Cultures", ""))
     , (Link nullAttr [Emph [Str "‘The Two Cultures’"]] ("!Wikipedia",""),
       Link ("", ["link-live"], []) [Emph [Str "‘The Two Cultures’"]] ("https://en.wikipedia.org/wiki/The_Two_Cultures", ""))
+    , (Link nullAttr [Str "’Tis Pity She’s a Whore"] ("!Wikipedia",""), -- an apostrophe, not a pair of quotes: the last letter was cut off
+      Link ("", ["link-live"], []) [Str "’Tis Pity She’s a Whore"] ("https://en.wikipedia.org/wiki/Tis_Pity_She%27s_a_Whore", ""))
     , (Link nullAttr [Emph [Str "’The Two Cultures‘"]] ("!Wikipedia",""),
       Link ("", ["link-live"], []) [Emph [Str "’The Two Cultures‘"]] ("https://en.wikipedia.org/wiki/The_Two_Cultures", ""))
     , (Link nullAttr [Emph [Str "Rhadamanthys'"]] ("!Wikipedia",""),

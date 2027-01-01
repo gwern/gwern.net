@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline tests of `metadata-finder.py`: the checks which keep invented references out."""
-import importlib.util, unittest
+import importlib.util, json, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -43,18 +43,33 @@ class Text(unittest.TestCase):
 
 
 class Find(unittest.TestCase):
-    def find(self, databases=({}, {}), registered='', better='', entry=None, **answer):
+    def find(self, databases=({}, {}), registered='', better='', entry=None, strict=False, **answer):
         text = ANSWER['title'] + ' ' + ABSTRACT
         with mock.patch.multiple(mf, local_file=lambda _: Path('/x/2022-smith.pdf'), read_pdf=lambda *_: (text + ' doi:10.1000/xyz', text, b'', False), warn=mock.DEFAULT,
                                  from_databases=lambda _: tuple(map(dict, databases)), registered_title=lambda _: registered, better_doi=lambda *_: better,
                                  research=lambda *_: {**ANSWER, **answer}, existing=lambda _: entry) as mocks:
-            return mf.find('x')[1], str(mocks['warn'].call_args_list)
+            return mf.find('x', strict=strict)[1], str(mocks['warn'].call_args_list)
 
     def test_abstract(self):
         self.assertEqual(self.find(abstract=ABSTRACT, abstract_kind='abstract', abstract_source='document')[0]['abstract'], mf.clean(ABSTRACT))
         record, warnings = self.find(abstract='We found that lithium is common in the water which Americans drink every day.', abstract_source='document')
         self.assertNotIn('abstract', record)
         self.assertIn('omitted the abstract', warnings)
+
+    def test_strict(self):
+        quote = {'abstract': ABSTRACT, 'abstract_source': 'document', 'strict': True}
+        self.assertEqual(self.find(abstract_kind='abstract', **quote)[0]['abstract'], mf.clean(ABSTRACT))
+        record, warnings = self.find(abstract_kind='excerpt', **quote)
+        self.assertNotIn('abstract', record)
+        self.assertIn('only an excerpt', warnings)
+        with mock.patch.object(mf, 'warn'): # a scan, whose text cannot confirm it
+            self.assertIsNone(mf.check_abstract(ABSTRACT, 'document', 'garbage', True))
+            self.assertIsNotNone(mf.check_abstract(ABSTRACT, 'document', 'garbage', True, strict=True))
+
+    def test_json(self):
+        record = {'title': 'A < B', 'authors': ['A. Smith', 'B. Jones'], 'abstract': 'One.\n\nTwo <em>n</em> < 3.'}
+        self.assertEqual(json.loads(mf.as_json('/doc/x.pdf', record)), {'url': '/doc/x.pdf', 'title': 'A &lt; B', 'authors': 'A. Smith, B. Jones', 'date': '', 'doi': '',
+                                                                        'abstract': '<p>One.</p>\n<p>Two <em>n</em> &lt; 3.</p>'})
 
     def test_doi(self):
         self.assertEqual(self.find(doi='10.1000/right', registered=ANSWER['title'])[0]['doi'], '10.1000/right')

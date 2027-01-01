@@ -7,7 +7,7 @@ import Control.Monad (when)
 import Data.Containers.ListUtils (nubOrd)
 import Data.List (isInfixOf)
 import qualified Data.Map as M (fromList, fromListWith, lookup, Map)
-import qualified Data.Text as T (append, concat, head, init, isInfixOf, isPrefixOf, isSuffixOf, null, pack, replace, tail, take, takeWhile, toUpper,
+import qualified Data.Text as T (append, concat, drop, dropEnd, head, init, isInfixOf, isPrefixOf, isSuffixOf, null, pack, replace, tail, take, takeWhile, toUpper,
                                  uncons, unpack, Text)
 
 import qualified Data.ByteString.Lazy.UTF8 as U (toString, ByteString)
@@ -197,10 +197,11 @@ wpURLRewrites ref
   | ref `elem` overrides'                              = ref
   | "'s" `T.isSuffixOf` ref || "’s" `T.isSuffixOf` ref = T.init $ T.init ref
   -- WP seems to not permit double or single quotation marks at the beginning of article titles, so we don't have to worry about whitelisting; any leading quotation mark means to strip the surrounding pair
-  | anyPrefixT ref ["\"", "'", "‘", "’", "“", "”"]     = T.tail $ T.init ref
-  | anySuffixT ref ["\"", "'", "‘", "’", "“", "”"]     = T.init ref
+  | anyPrefixT ref quotes                              = T.drop 1 $ if anySuffixT ref quotes then T.dropEnd 1 ref else ref -- "’Tis Pity" has no closing quote
+  | anySuffixT ref quotes                              = T.init ref
   | otherwise                                          = ref
-    where overrides' = C.quoteOverrides ++ map (T.replace "'" "‘") C.quoteOverrides ++ map (T.replace "'" "’") C.quoteOverrides
+    where quotes = ["\"", "'", "‘", "’", "“", "”"]
+          overrides' = C.quoteOverrides ++ map (T.replace "'" "‘") C.quoteOverrides ++ map (T.replace "'" "’") C.quoteOverrides
 
 -- Redirect rules match the source page, ignoring its fragment. Preserve the
 -- list's first-match precedence if rules share a page, and build the index once.

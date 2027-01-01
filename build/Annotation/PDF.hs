@@ -1,9 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Annotation.PDF (crossrefByline, crossrefDownload, isPDFSoftwareAuthor, pdf, pdfProbe) where
+module Annotation.PDF (crossrefByline, crossrefDownload, isPDFSoftwareAuthor, parseDraft, pdf, pdfProbe, Draft(..)) where
 
 import qualified Data.ByteString.Lazy as BL (empty, ByteString)
 import Data.Char (isDigit)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T (all, any, elem, intercalate, isInfixOf, length, map, null, pack, replace, splitOn, strip, toLower, unwords, words, Text)
 
 import Data.Aeson (eitherDecode, withObject, FromJSON(parseJSON), Object, (.!=), (.:), (.:?))
@@ -58,12 +58,38 @@ pdfProbe md p = do
               let ts = [] -- TODO (<=2023-02-12): replace with ML call to infer tags
               logInfo "pdfProbe" "PDF & DOI" [showT p <> " " <> showT edoi']
               (people, abstrct) <- doi2Crossref md edoi'
-              let at = fromMaybe "" abstrct
-              let author'' = crossrefByline author' people
-              let date = outputText mbDate
+              draft <- if isJust abstrct || "#" `T.isInfixOf` p then return emptyDraft else metadataFinder p'
+              abstractDraft <- cleanAbstractsHTML <$> processParagraphizer md (cleanAbstractsHTML (draftAbstract draft))
+              let at = fromMaybe abstractDraft abstrct
+              let author'' = crossrefByline author' people `orElse` cleanAuthors (draftAuthors draft)
+              let date = trim (T.replace ":" "-" (outputText mbDate)) `orElse` draftDate draft
+              let title' = title `orElse` filterMeta (normalizeTitle $ trimTitle $ cleanTitleHTML $ draftTitle draft)
+              let edoi''' = if null edoi'' then [("doi", processDOI (draftDOI draft)) | not (T.null (draftDOI draft))] else edoi''
               return $ combine results $
-                if T.null (title <> author'' <> date <> edoi') then Nothing
-                else Just (p, (title, author'', trim $ T.replace ":" "-" date, "", edoi'', ts, at))
+                if T.null (title' <> author'' <> date <> at) && null edoi''' then Nothing
+                else Just (p, (title', author'', date, "", edoi''', ts, at))
+  where orElse a b = if T.null a then b else a
+
+-- | What `metadata-finder.py` found out about a PDF; "" is unknown. It only fills in what the PDF's own metadata & Crossref lack.
+data Draft = Draft { draftTitle, draftAuthors, draftDate, draftDOI, draftAbstract :: T.Text } deriving (Show, Eq)
+instance FromJSON Draft where
+  parseJSON = withObject "draft" $ \o -> Draft <$> o .: "title" <*> o .: "authors" <*> o .: "date" <*> o .: "doi" <*> o .: "abstract"
+
+emptyDraft :: Draft
+emptyDraft = Draft "" "" "" "" ""
+
+parseDraft :: BL.ByteString -> Either String Draft
+parseDraft = eitherDecode
+
+-- | Look for the abstract in PubMed & OpenAlex, & then ask an LLM to copy it out of the PDF (~$0.06, & a minute or 2). Only for a *new* PDF: one
+-- which has an entry already is never probed again. `--json` returns only abstracts which were confirmed to be verbatim quotes.
+-- Its failure is no reason to do without the rest of the metadata, so it is logged, & not retried at every build; to retry by hand, run it on the PDF.
+metadataFinder :: FilePath -> IO Draft
+metadataFinder path = do
+  result <- runProbe "python3" ["static/build/metadata-finder.py", "--json", "--", T.pack path] -- OK: a filename
+  case result of
+    Found bytes | Right draft <- parseDraft bytes -> return draft
+    _ -> logError Web "metadataFinder" "metadata-finder.py found nothing" [showT (T.pack path)] >> return emptyDraft -- OK: a filename
 
 -- | Is a PDF 'Creator' field the software which made the file ("PubLink Inc. Version 15.50", "Microsoft® Word 2016",
 -- "LaTeX with hyperref"), rather than reversed author metadata? Then it must never displace a shorter real 'Author'.

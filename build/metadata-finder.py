@@ -7,6 +7,7 @@
     $ metadata-finder.py --no-llm …                         # free databases only
     $ metadata-finder.py --pages 999 …                      # send the whole PDF to the LLM, not just its first 20 pages & its end
     $ metadata-finder.py --output drafts.gtx …              # append the entry to a file, instead of printing it
+    $ metadata-finder.py --json …                           # for programs: strict, & prints JSON instead of GTX
 
 1. Evidence: the PDF's metadata, first 20 pages (OA shows the model their text & images, so scans work), & the text of its end, or the page's `citation_*` tags.
 2. Databases: with a DOI, Crossref, PubMed, & OpenAlex. They are free & reliable, but often lack the abstract (particularly for old papers).
@@ -18,6 +19,8 @@ If the document already has an entry in `full.gtx` or `half.gtx`, that is truste
 date like "1991" or "1991-01-01"; the rest is kept as it is. (To test this script on an annotated PDF, copy it out of the wiki first.)
 
 The result is a draft to be reviewed, never written to `metadata/*.gtx` directly. The entry goes to stdout; the source of each field & all warnings to stderr.
+The exception is `--json`, by which `Annotation.PDF` annotates new PDFs in `auto.gtx`. As nobody reviews that first, it omits excerpts, & abstracts which cannot be
+confirmed because the PDF's text is bad. (2027-01-01, backfilling 841 PDFs: review rejected 6 of 395 confirmed abstracts, but 19 of 413 excerpts, & most other excerpts needed edits.)
 Exit status: 0 success; 1 no title was found, or an API failed; 2 bad arguments.
 
 Requires: $OPENAI_API_KEY (unless `--no-llm`), exiftool, pdftotext, pdftoppm. $OPENAI_MODEL overrides the model.
@@ -313,12 +316,12 @@ def research(evidence, pdf=None):
     return json.loads(''.join(texts))
 
 
-def check_abstract(abstract, source, text, scan):
+def check_abstract(abstract, source, text, scan, strict=False):
     """Is it really a quote? Returns a problem, or None."""
     if source == 'document':
         share = quoted(abstract, text)
         if share >= 0.8: return None
-        if scan or share >= 0.4: # the text which we compare against is itself bad: OCR errors, lines cut off, or columns interleaved. (A paraphrase is <0.2.)
+        if not strict and (scan or share >= 0.4): # the text which we compare against is itself bad: OCR errors, lines cut off, or columns interleaved. (A paraphrase is <0.2.)
             warn(f"proofread the abstract against the PDF: only {share:.0%} of it matches the PDF's text")
             return None
         return f'only {share:.0%} of it is in the document'
@@ -329,8 +332,8 @@ def check_abstract(abstract, source, text, scan):
 
 # Main
 
-def find(target, llm=True, pages=PAGES):
-    """Returns (key, record, {field: source})."""
+def find(target, llm=True, pages=PAGES, strict=False):
+    """Returns (key, record, {field: source}). `strict` omits any abstract which would need a review."""
     path, text, pdf, scan, record, sources, entry = local_file(target), '', None, False, {}, {}, None
     doi = '' if path else (DOI.search(urllib.parse.unquote(target)) or [''])[0]
     if path:
@@ -386,7 +389,8 @@ def find(target, llm=True, pages=PAGES):
         answer = research(evidence + (f'\n\nAlready known from databases (reliable): {json.dumps({field: value for field, value in record.items() if field != "entry"}, ensure_ascii=False)}' if record else ''), pdf)
         cited = {item['field']: item['source'] for item in answer['sources']}
         if answer['abstract'] and not record.get('abstract'):
-            problem = check_abstract(answer['abstract'], answer['abstract_source'], text, scan)
+            problem = ('it is only an excerpt' if strict and answer['abstract_kind'] != 'abstract'
+                       else check_abstract(answer['abstract'], answer['abstract_source'], text, scan, strict))
             if problem: warn(f'omitted the abstract, as {problem}:\n{answer["abstract"]}')
             else: record['abstract'], sources['abstract'] = clean(answer['abstract']), f'LLM: {answer["abstract_source"]}'
             if not problem and answer['abstract_kind'] != 'abstract': sources['abstract'] += ' (an EXCERPT, as it has no abstract)'
@@ -412,10 +416,22 @@ def find(target, llm=True, pages=PAGES):
     return key, record, sources
 
 
-def gtx(key, record):
-    """See /static/build/GTX.hs: URL, title, author, date, date added, key-values, tags, abstract."""
+def abstract_html(record):
+    """The lines of the annotation's abstract."""
     paragraphs = [f'<p>{escape(p)}</p>' for p in record.get('abstract', '').split('\n\n') if p]
     if record.get('highlights'): paragraphs[:0] = [f'<p>{escape(" • ".join(record["highlights"]))}</p>', '<hr> <!-- bullet-point summary end -->']
+    return paragraphs
+
+
+def as_json(key, record):
+    """For `Annotation.PDF`: all fields are strings, "" if unknown."""
+    return json.dumps({'url': key, 'title': escape(record.get('title', '')), 'authors': ', '.join(record.get('authors', [])), 'date': record.get('date', ''),
+                       'doi': record.get('doi', ''), 'abstract': '\n'.join(abstract_html(record)) if record.get('abstract') else ''}, ensure_ascii=False)
+
+
+def gtx(key, record):
+    """See /static/build/GTX.hs: URL, title, author, date, date added, key-values, tags, abstract."""
+    paragraphs = abstract_html(record)
     fields = [key, escape(record['title']), ', '.join(record.get('authors', [])), record.get('date', ''), datetime.date.today().isoformat(),
               f'[("doi",{json.dumps(record["doi"])})]' if record.get('doi') else '', '']
     if entry := record.get('entry'): fields = [*entry[:3], record.get('date', ''), *entry[4:]]
@@ -428,20 +444,22 @@ def main():
     parser.add_argument('--no-llm', action='store_true', help='use only the free databases')
     parser.add_argument('--pages', type=int, default=PAGES, help=f'how many pages of a PDF to send to the LLM (default: {PAGES}; ~2,000 tokens or $0.002 each)')
     parser.add_argument('--output', type=Path, help='append the entries to this file')
+    parser.add_argument('--json', action='store_true', help='print 1 line of JSON per document, omitting any abstract which would need a review')
     args = parser.parse_args()
     if not args.no_llm and not os.environ.get('OPENAI_API_KEY'): parser.error('$OPENAI_API_KEY is not set (or use --no-llm)')
     status = 0
     for target in args.target:
-        try: key, record, sources = find(target, not args.no_llm, args.pages)
+        try: key, record, sources = find(target, not args.no_llm, args.pages, strict=args.json)
         except ValueError as error: parser.error(str(error))
         except (OSError, RuntimeError) as error:
             warn(f'{target}: {error}'); status = 1
             continue
         for field in (*FIELDS, 'doi'): warn(f'{field + ":":9} {sources.get(field, "NOT FOUND")}')
         if not record.get('title'): status = 1; continue
+        entry = as_json(key, record) + '\n' if args.json else gtx(key, record)
         if args.output:
-            with args.output.open('a', encoding='utf-8') as file: file.write(gtx(key, record))
-        else: print(gtx(key, record), end='', flush=True)
+            with args.output.open('a', encoding='utf-8') as file: file.write(entry)
+        else: print(entry, end='', flush=True)
     return status
 
 

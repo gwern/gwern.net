@@ -933,7 +933,7 @@ hostLast = unsafePerformIO (newIORef Nothing)
 {-# NOINLINE hostLast #-}
 
 hostParse :: T.Text -> T.Text
-hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
+hostParse p = if T.null p || T.head p `elem` ['#', '!'] || isInflationURL p then "" else
   case parseURIReference (escapedURIString p) of
     Nothing -> traceWarning Url "host" "invalid URL" [showT p] ""
     Just uri' ->

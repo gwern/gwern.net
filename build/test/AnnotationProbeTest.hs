@@ -299,4 +299,17 @@ main = do
           Just ("User edit",_,_,_,_,_,_) -> True
           _ -> False)
         assert "upgraded titles were not persisted" (all (\(_, (title,_,_,_,_,_,_)) -> not $ T.null title) rows)
+        -- A PDF without an abstract is looked up by `metadata-finder.py`, which must not override the PDF's own title, nor be asked about a mere page of it:
+        mapM_ (`writeFile` "") ["new.pdf","failed.pdf"]
+        script exif "case \"$2\" in '$Title') echo Embedded title;; esac"
+        script (home ++ "/python3") $ "case \"$1$4\" in *metadata-finder.py*failed.pdf) exit 1;; *metadata-finder.py*) echo called >> finder; " ++
+          "echo '{\"title\":\"Other title\",\"authors\":\"Jane Doe, John Roe\",\"date\":\"1994-03\",\"doi\":\"\",\"abstract\":\"<p>Verbatim abstract.</p>\"}';; esac"
+        found <- probe "/new.pdf" ""
+        assert ("PDF draft: " ++ show found) (case found of { Available _ ("Embedded title","Jane Doe, John Roe","1994-03",_,[],[],"<p>Verbatim abstract.</p>") -> True; _ -> False })
+        page <- probe "/new.pdf#page=3" ""
+        assert ("PDF page: " ++ show page) (case page of { Available _ (_,_,_,_,_,_,"") -> True; _ -> False })
+        failed <- probe "/failed.pdf" ""
+        assert ("PDF without a draft: " ++ show failed) (case failed of { Available _ ("Embedded title",_,_,_,_,_,"") -> True; _ -> False })
+        asked <- lines <$> readFile "finder"
+        assert "asked the metadata finder again" (length asked == 1)
     _ -> fail "unexpected arguments"

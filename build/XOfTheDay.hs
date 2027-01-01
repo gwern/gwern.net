@@ -26,7 +26,7 @@ import Control.Monad (when)
 import Data.List (sort, sortOn)
 import qualified Data.Map.Strict as M (fromListWith, map, toList, Map)
 import qualified Data.Set as S (fromList, member, notMember, size, union)
-import qualified Data.Text as T (head, isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, Text)
+import qualified Data.Text as T (isInfixOf, isPrefixOf, isSuffixOf, length, null, replace, Text)
 import qualified Data.Text.IO as TIO (readFile, writeFile)
 import Numeric.Natural (Natural)
 import System.Directory (doesFileExist)
@@ -56,7 +56,7 @@ quoted (quote,attribution,_) =
   in
     "<div class=\"epigraph quote-of-the-day\">\n<blockquote>" <>
     -- allow the quote snippet to override the default <p>-wrapper, eg. to add in a `div.poem` wrapper:
-      (if T.head quote == '<'  then quote' else "<p>" <> quote'          <> "</p>") <>
+      (if "<" `T.isPrefixOf` quote then quote' else "<p>" <> quote'          <> "</p>") <>
       (if T.null attribution   then ""     else "\n<p>—" <> attribution'  <> "</p>") <>
     "</blockquote>\n</div>"
 

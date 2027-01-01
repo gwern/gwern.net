@@ -119,7 +119,6 @@ checkURL u = do let doubleURL = u =~ badUrlRegex -- I keep accidentally concaten
                 if not doubleURL then return () else errorT ("Metadata.Format.checkURL: double URL check failed, was the URL mangled or accidentally duplicated or 2 URLs concatenated? Retry with fixed URL. Input: " <> u)
 
 processDOI, processDOIArxiv :: T.Text -> T.Text
-processDOI "" = error "Metadata.Format.processDOI: passed an empty DOI string to clean up, which should never happen."
 processDOI d = replaceMany [("–", "-"), ("—", "-"), ("https://doi.org/", "")] $ sed "^doi:" "" d
 processDOIArxiv url = case parseArxiv url of
   Just (paper,_) -> arxivDOI paper

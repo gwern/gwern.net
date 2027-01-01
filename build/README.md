@@ -83,7 +83,7 @@ The table is generated from those headers by `script-index.py`; `test/test_scrip
 | `media-metadata.py` | Embed title/author/date metadata in an audio or video file, losslessly |
 | `media_safe.py` | Content validation and guarded media transformations |
 | `messages.py` | Print messages in the format shared with `logError` & co |
-| `metadata-finder.py` | Draft the GTX annotation (title, authors, date, DOI, abstract) of a PDF, DOI, or URL |
+| `metadata-finder.py` | Draft the GTX annotation (title, authors, date, DOI, abstract) of a PDF, DOI, or URL; run on each new PDF without an abstract by `Annotation.PDF` |
 | `mp4_check_faststart.py` | Report which MP4s lack the faststart optimization |
 | `mvuri.py` | Move the web page which the browser has just saved into ~/ into the local archive |
 | `nested-class-checker.py` | Find an element nested in another of the same class, for classes where that is meaningless |
