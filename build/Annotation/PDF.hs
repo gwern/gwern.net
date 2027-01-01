@@ -16,7 +16,7 @@ import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, filterMeta, pageNumb
 import Metadata.Title (normalizeTitle)
 import Paragraph (processParagraphizer)
 import RepoFile (existingFile, repoFilePath, sitePathToFile)
-import Utils (errorT, logError, logInfo, outputText, runShell, showT, trim)
+import Utils (errorT, logError, logInfo, outputText, runShell, showT, trim, Topic(Web))
 
 import qualified Config.Misc as C (cd)
 
@@ -122,6 +122,6 @@ doi2Crossref md doi = if T.length doi < 7 then return ([], Nothing)
                    else do bs <- crossrefDownload doi
                            if bs=="Resource not found." then return ([], Nothing)
                            else case eitherDecode bs of
-                                    Left e -> logError "doi2Crossref" "Crossref request failed" [showT doi, T.pack e] >> return ([], Nothing) -- OK: Aeson's error message
+                                    Left e -> logError Web "doi2Crossref" "Crossref request failed" [showT doi, T.pack e] >> return ([], Nothing) -- OK: Aeson's error message
                                     Right (Crossref people abstrct) -> do trimmedAbstract <- mapM (fmap cleanAbstractsHTML . processParagraphizer md . cleanAbstractsHTML) abstrct
                                                                           return (people, trimmedAbstract)

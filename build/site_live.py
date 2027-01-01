@@ -109,7 +109,7 @@ def table(kind):
                 continue
             fields = line.split('\t')
             if len(fields) != 3 or fields[0] not in ('redirect', 'mime') or not all(fields):
-                log_error('expected `redirect|mime<TAB>URL<TAB>VALUE`', f'{TABLE}:{number}')
+                log_error('test', 'expected `redirect|mime<TAB>URL<TAB>VALUE`', f'{TABLE}:{number}')
                 sys.exit(2)
             if fields[0] == kind:
                 rows.append(fields[1:])

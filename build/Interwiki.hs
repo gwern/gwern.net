@@ -24,7 +24,7 @@ import Metadata.URLCruft (deduplicateURL, stripTracking, videoFirst)
 import Metadata.URLEscape (canonicalEscapes, invisibleCharacters)
 import URLParts (dropFragment, splitFragment)
 import Utils (anyPrefixT, anySuffixT, delete, fixedPoint, inlinesToText, intersectOrd, logError, logWarning, parseURIReferenceT, showT, traceWarning, tshow,
-              uriHostT, uriPathT)
+              uriHostT, uriPathT, Topic(Url, Web))
 import WikipediaURL (canonicalWikipediaURL, escapeWikiArticleTitle)
 
 import qualified Config.Interwiki as C (quoteOverrides, redirectDB, testCases)
@@ -86,11 +86,11 @@ isWPArticle verbosep url = do
     let request = addRequestHeader hUserAgent "gwern.net interwiki checker (+https://gwern.net/; mailto:gwern@gwern.net)" request0
     result  <- catch (Right <$> httpLBS request) handleExceptionIO :: IO (Either String (Response U.ByteString))
     case result of
-        Left err       -> logError "isWPArticle" "HTTP error when checking Wikipedia article URL" [showT url, T.pack err] >> return False -- OK: an exception message
+        Left err       -> logError Web "isWPArticle" "HTTP error when checking Wikipedia article URL" [showT url, T.pack err] >> return False -- OK: an exception message
         Right response -> case getResponseStatusCode response of
               code | code >= 200 && code < 300 -> return True
-              404 -> when verbosep (logWarning "isWPArticle" "Wikipedia article does not exist (404 error)" [showT url]) >> return False
-              code -> logError "isWPArticle" "unexpected HTTP status when checking Wikipedia article URL" [showT url, tshow code] >> return False
+              404 -> when verbosep (logWarning Url "isWPArticle" "Wikipedia article does not exist (404 error)" [showT url]) >> return False
+              code -> logError Web "isWPArticle" "unexpected HTTP status when checking Wikipedia article URL" [showT url, tshow code] >> return False
   where
     handleExceptionIO :: SomeException -> IO (Either String a)
     handleExceptionIO e = return $ Left $ show e
@@ -144,7 +144,7 @@ convertInterwikiLinksInline _ x@(Link (ident, classes, kvs) ref (pasted, article
                         [ "redundant interwiki title duplicates simple link text or pre-redirect inferred target; delete the explicit title?"
                         | redundantTitle                        ]
                         -- TODO (2026-05-30): someday, when the entire Gwern.net corpus is clean, we can convert this to a fatal error
-                  in foldr (\warning -> traceWarning "convertInterwikiLinksInline" warning [tshow x]) converted warnings
+                  in foldr (\warning -> traceWarning Url "convertInterwikiLinksInline" warning [tshow x]) converted warnings
                 Nothing -> error $ "Interwiki.convertInterwikiLinksInline: Attempted to use an interwiki link with no defined interwiki: " ++ show x
   | otherwise = let classes' = nubOrd (wpPopupClasses interwiki ++ classes) in
          if ".wikipedia.org/wiki/" `T.isInfixOf` interwiki || ".wikipedia.org/w/index.php" `T.isInfixOf` interwiki then

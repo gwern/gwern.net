@@ -9,9 +9,9 @@ import unittest
 BASH = Path(__file__).resolve().parents[1] / "bash.sh"
 SCRIPT = r'''set -e
 . "$1"
-λ(){ printf '\e[01;31m\e[Kbad\e[m\e[K line\n'; }; wrap λ "First"
-λ(){ :; }; wrap λ "Silent"
-for i in {1..20}; do λ(){ for j in {1..2000}; do echo "check$i"; done; }; wrap λ "Parallel" & done; wait
+λ(){ printf '\e[01;31m\e[Kbad\e[m\e[K line\n'; }; wrap λ file "First"
+λ(){ :; }; wrap λ file "Silent"
+for i in {1..20}; do λ(){ for j in {1..2000}; do echo "check$i"; done; }; wrap λ file "Parallel" & done; wait
 echo reached
 '''
 

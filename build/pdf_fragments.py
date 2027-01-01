@@ -276,9 +276,9 @@ def audit(site, files, affiliations, sources=False):
     if not problems:
         write_cache({**cache, **fresh} if sources else fresh)
     if warnings and not sources:  # in sources, bare fragments are mostly affiliations like '#google'
-        log_warning("doubtful PDF links", *sorted(warnings))
+        log_warning('url', "doubtful PDF links", *sorted(warnings))
     if problems:
-        log_error("broken PDF links", *sorted(problems))
+        log_error('url', "broken PDF links", *sorted(problems))
     print(f"PDF fragments: {checked} destinations in {len(refs)} local PDFs, "
           f"{len(remote)} remote URLs not opened, {len(warnings)} warnings, {len(problems)} errors")
     return int(bool(problems))

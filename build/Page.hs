@@ -46,7 +46,7 @@ import RepoFile (existingFile, siteImageFile)
 import Tags (tagsToLinksDiv)
 import Typography (completionProgressHTML, linebreakingTransform, titlecaseInline, typographyTransformTemporary)
 import Utils (deleteMany, flattenLinksInInlines, inlinesToText, logError, markdownExtensions, plainHTMLMetadata, replace, replaceChecked, safeHtmlWriterOptions,
-              toHTML, tshow, wrapInParagraphs)
+              toHTML, tshow, wrapInParagraphs, Topic(Url))
 
 import qualified Config.Misc as C (currentYear, isNewWithinNDays, isOlderThan, pageDescriptionMaxLength, pageDescriptionMinLength, pageMetadataFieldsMandatory,
                                    pageTitleMaxWords, todayDayStringUnsafe, yamlValidConfidences, yamlValidCssExtensions, yamlValidStatuses)
@@ -479,7 +479,7 @@ headerSelflinkAndSanitize x@(Header _ ("",_,_) _) = error $ "Page.headerSelflink
 headerSelflinkAndSanitize x@(Header a (href,b,c) d) =
   let href' = T.filter (`notElem` ['.', '#', ':']) href in
     unsafePerformIO $ do
-      when (href' /= href) $ logError "headerSelflinkAndSanitize" "invalid ID for header after filtering; the header text must be changed or a valid ID manually set" [tshow x]
+      when (href' /= href) $ logError Url "headerSelflinkAndSanitize" "invalid ID for header after filtering; the header text must be changed or a valid ID manually set" [tshow x]
       if href' == "" then error $ "Page.headerSelflinkAndSanitize: Invalid ID for header after filtering! The header text must be changed or a valid ID manually set: " ++ show x else
         return $ Header a (href',b,c) [Link nullAttr (walk titlecaseInline $ flattenLinksInInlines d)
                                        ("#"`T.append`href', "Link to section: § '" `T.append` inlinesToText d `T.append` "'")]

@@ -15,7 +15,7 @@ import Text.Pandoc (nullAttr, Inline(Span, Str, Subscript, Superscript))
 
 import qualified Metadata.Calendar as Calendar (dateYear, isDate, isValidDate, isYear, parseDate)
 import Utils (calculateDateSpan, delete, errorT, formatDaysInLargestUnit, formatIntegerWithCommas, formatIntWithCommas, logError, outputText, pathBaseName,
-              runShell, sed, showT, trim, tshow)
+              runShell, sed, showT, trim, tshow, Topic(System))
 
 import qualified Config.Misc as CD (cd, tomorrowDayStringUnsafe)
 import qualified Config.Typography as C (dateRangeDurationTestCases, maxDateSecond, minDateFirst, minDuration, minRange)
@@ -84,7 +84,7 @@ guessDateFromString u  =
         do CD.cd
            (status,stderr,mb) <- runShell "static/build/date-guesser.py" [u]
            case status of
-               ExitFailure err -> logError "guessDateFromString" "date-guesser.py failed" [showT u, "exit " <> tshow err, tshow mb, tshow stderr] >> return ""
+               ExitFailure err -> logError System "guessDateFromString" "date-guesser.py failed" [showT u, "exit " <> tshow err, tshow mb, tshow stderr] >> return ""
                _ -> let dateNew = delete "\"\"" $ trim $ outputText mb in
                       if isDate dateNew then return dateNew else errorT $ "Metadata.Date.guessDateFromString: date-guesser.py returned an invalid date: " <> dateNew <> "; input: " <> u
 

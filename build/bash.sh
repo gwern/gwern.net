@@ -48,31 +48,41 @@ yellow () {
   echo -e "\e[33m$*\e[0m"
 }
 # Messages, in the same format as `logError` & co. in build/Utils.hs: `ICON LEVEL (FILE:LINE): DESCRIPTION: "VALUE"`, on stderr.
-# Usage: logWarning "cannot read the file" "$FILE"
+# Usage: logWarning file "cannot read the file" "$FILE"
 # Error: something failed or was skipped. Warning: it was done, but needs a look. Log: progress.
+# The 1st argument is the topic, which sets the icon: see `_logIcon`. (`logInfo` takes none: it is always `progress`.)
 _logMessage () {
-    local -r _color="$1" _level="$2" _description="$3"; shift 3
+    local -r _color="$1" _level="$2" _topic="$3" _description="$4"; shift 4
     local _icon
     local _where="${BASH_SOURCE[2]:-bash}" _value _values=''
     [[ $_where != environment ]] || _where=bash # a function exported to, or typed in, another shell
     for _value in "$@"; do _values+=" \"$_value\""; done
-    _logIcon "${_where##*/}: $_description"
+    _logIcon "$_topic"
     printf '%s \e[%sm%s (%s:%s): %s%s\e[0m%s\n' "$_icon" "$_color" "$_level" "${_where##*/}" "${BASH_LINENO[1]:-0}" \
         "$_description" "${_values:+:}" "$_values" >&2
 }
-# Set `_icon` (declared by the caller) to the animal & food hashed from a message without its digits: see `messageIcon` in build/Utils.hs.
-# Written as UTF-8 bytes, because `\U` escapes depend on the locale.
+# Set `_icon` (declared by the caller) to the icon of a topic: see `Topic` in build/Utils.hs, which explains the choice of icons.
+# (test_message_icons.py checks that the topics & icons are the same here, there, & in messages.py, and that every message has one.)
 _logIcon () {
-    local _hash _
-    read -r _hash _ < <(cksum <<< "${1//[0-9]/}")
-    # shellcheck disable=SC2059 # the format is the 2 computed bytes
-    printf -v _icon "\\xF0\\x9F\\x90\\x$(printf '%x' $((0x80 + _hash % 63)))\\xF0\\x9F\\x8D\\x$(printf '%x' $((0x85 + _hash / 63 % 56)))"
+    case $1 in
+        file)     _icon=💾 ;; # missing, empty, misnamed, misplaced, unreadable, or duplicate files
+        markup)   _icon=💔 ;; # malformed Markdown, HTML, CSS, LaTeX, GTX
+        media)    _icon=📷 ;; # the contents of images, video, audio, PDFs
+        metadata) _icon=📚 ;; # annotations & their titles, authors, dates, tags
+        progress) _icon=⏩ ;; # what is being done now
+        prose)    _icon=💬 ;; # wording, spelling, punctuation, typography
+        system)   _icon=🔧 ;; # this machine: dependencies, locks, disk space, helper programs
+        test)     _icon=🎯 ;; # test suites, code lints, invariants of the configuration
+        url)      _icon=🔗 ;; # links, anchors & IDs, redirects, backlinks & similar-links
+        web)      _icon=🌍 ;; # requests to other sites & APIs, uploads, the live site
+        *)        _icon=❓ ;;
+    esac
 }
 logError   () { _logMessage 41 Error   "$@"; }
 logWarning () { _logMessage 33 Warning "$@"; }
-logInfo    () { _logMessage 32 Log     "$@"; }
+logInfo    () { _logMessage 32 Log     progress "$@"; }
 
-## function to wrap checks and print a highlighted `Warning (FILE:LINE): MESSAGE` if non-zero output (self-documenting); if there is output and it takes >30s, the total elapsed time will be printed as well to help locate sub-optimal codes or hotspots in scripts:
+## `wrap FUNCTION TOPIC MESSAGE [--report CALLBACK…]`: function to wrap checks and print a highlighted `Warning (FILE:LINE): MESSAGE` if non-zero output (self-documenting); if there is output and it takes >30s, the total elapsed time will be printed as well to help locate sub-optimal codes or hotspots in scripts:
 wrap () {
     local -ir _wrap_start=$SECONDS
     local _wrap_output _wrap_status=0
@@ -90,10 +100,10 @@ wrap () {
     fi
     # Optional Bash callback for checks with meaningful exit codes. Keep wrap
     # advisory and pass the captured output without re-running the command.
-    if [[ ${3:-} == --report ]]; then "${@:4}" "$_wrap_status" "$_wrap_output"; fi
+    if [[ ${4:-} == --report ]]; then "${@:5}" "$_wrap_status" "$_wrap_output"; fi
 
     local -r _wrap_where="${BASH_SOURCE[1]:-bash}"
-    local -r _wrap_warn="Warning (${_wrap_where##*/}:${BASH_LINENO[0]}): $2"
+    local -r _wrap_warn="Warning (${_wrap_where##*/}:${BASH_LINENO[0]}): $3"
     local _icon
 
     if [[ -n "$_wrap_output" ]]; then
@@ -104,7 +114,7 @@ wrap () {
         # During a sync, keep the findings in its record, too, without the colors. (Locked, as many checks run in the background.)
         if [[ -n ${SYNC_DIR:-} ]]; then
             (umask 077; printf '%s\n%s\n\n' "## $_wrap_warn" "$_wrap_output" | sed -e 's/\x1b\[[0-9;]*[mK]//g' |
-                 flock "$SYNC_DIR" tee --append -- "$SYNC_DIR/lints.log" > /dev/null) || logWarning "cannot save lint output" "$SYNC_DIR/lints.log"
+                 flock "$SYNC_DIR" tee --append -- "$SYNC_DIR/lints.log" > /dev/null) || logWarning file "cannot save lint output" "$SYNC_DIR/lints.log"
         fi
 
         local -ir _wrap_seconds=$((SECONDS - _wrap_start))

@@ -41,7 +41,7 @@ import LinkIcon (linkIcon)
 import LinkLive (linkLive)
 import Metadata.Date (dateRangeDuration)
 import Metadata.HTMLStructure (closeFigureCaptions)
-import Utils (errorT, parseRawAllClean, replaceMany, safeHtmlWriterOptions, sed, showT, toHTML, traceWarning, tshow)
+import Utils (errorT, parseRawAllClean, replaceMany, safeHtmlWriterOptions, sed, showT, toHTML, traceWarning, tshow, Topic(Markup))
 
 import qualified Config.Misc as CM (currentYear)
 import qualified Config.Typography as C (completionMap, cycleCount, dateSuffix, lowercaseUnicode, surnameFalsePositivesWhiteList, titlecaseCommonErrors,
@@ -97,7 +97,7 @@ mergeBlockquotes []                                   = []
 mergeBlockquotes (BlockQuote a : BlockQuote b : rest) =
     let endA   = T.takeEnd 80 $ T.replace "\n" " " $ stringify a
         startB = T.take    80 $ T.replace "\n" " " $ stringify b
-    in  traceWarning "mergeBlockquotes" "merging adjacent blockquotes" [showT ("…" <> endA) <> " ⇒ " <> showT (startB <> "…")]
+    in  traceWarning Markup "mergeBlockquotes" "merging adjacent blockquotes" [showT ("…" <> endA) <> " ⇒ " <> showT (startB <> "…")]
               (mergeBlockquotes (BlockQuote (a ++ b) : rest))
 mergeBlockquotes (x : rest)                           = x : mergeBlockquotes rest
 

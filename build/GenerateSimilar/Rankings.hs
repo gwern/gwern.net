@@ -16,7 +16,7 @@ import GenerateSimilar.Limits (minimumCount, minimumInt, neighborCount, neighbor
 import LinkBacklink (fragmentFile, fragmentFiles, fragmentFor, Backlinks, FragmentKind(Similar))
 import LinkMetadataTypes (Metadata, Path)
 import Metadata.LinkKey (toKey)
-import Utils (logError, logInfo, tshow)
+import Utils (logError, logInfo, tshow, Topic(Url))
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, maxDistance, rankingLimits)
 import qualified Config.Misc as CM (currentYear)
@@ -107,7 +107,7 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
         Just (t,_,_,_,_,_,a) | not (T.null a) -> t
         _ -> T.empty
   unless (M.null collisions) $
-    logError "refreshRankingsWith" "ambiguous similarity files; preserving files and skipping owners"
+    logError Url "refreshRankingsWith" "ambiguous similarity files; preserving files and skipping owners"
       (map tshow (M.toList $ M.map S.toList collisions))
   createDirectoryIfMissing True C.cacheDirectory
   -- Skipped owners leave no ranking rows. Remember their files separately so

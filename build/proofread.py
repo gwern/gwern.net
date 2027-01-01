@@ -156,7 +156,7 @@ def priority():
     for link in re.findall(r'\]\(/([^)\s#]+)', top[1] if top else ''):
         listed.setdefault(link + '.md', len(listed))
     if not listed:
-        log_warning('no Popular or Notable pages found in the index')
+        log_warning('file', 'no Popular or Notable pages found in the index')
 
     def rank(f):
         head = open(f'{WIKI}/{f}', encoding='utf-8').read(3000)
@@ -185,7 +185,7 @@ def paragraphs(path, lua):
         return
     r = subprocess.run(['pandoc', '-f', 'markdown-smart', '-t', 'plain', '--wrap=none', f'--lua-filter={lua}', full], capture_output=True, text=True)
     if r.returncode:
-        log_error('Pandoc failed; skipped', path, r.stderr[:300])
+        log_error('system', 'Pandoc failed; skipped', path, r.stderr[:300])
         return
     for l in r.stdout.split('\n'):
         if worth(l):
@@ -358,7 +358,7 @@ class Batches:
         if b['status'] == 'failed':
             job['status'] = 'failed'
             state.save()
-            log_error('batch rejected', job['name'], errors[:3])
+            log_error('web', 'batch rejected', job['name'], errors[:3])
             return True
         cover, model = json.load(open(f"{state.dir}/{job['name']}.cover.json")), FIND if job['stage'] == 'find' else VERIFY
         tokens, bad = [0, 0], 0
@@ -383,7 +383,7 @@ class Batches:
         job.update(status='done', tokens=tokens, bad=bad, cost=round(sum(t / 1e6 * p for t, p in zip(tokens, PRICE[model])), 4))
         state.save()
         if bad:
-            log_warning('some requests failed; rerun to retry them', job['name'], bad)
+            log_warning('web', 'some requests failed; rerun to retry them', job['name'], bad)
         print(f"{time.strftime('%F %T')} finished {job['name']}: ${job['cost']:.2f}; total ${state.spent():.2f}", flush=True)
         return True
 
@@ -448,7 +448,7 @@ def review(state, todo, budget, wait=60):
                 report(state)
     if chunks:
         rest = [p for c in chunks for p in c]
-        log_warning('budget reached; not checked', f'{words(rest):,} words, from {rest[0]["file"]} on')
+        log_warning('system', 'budget reached; not checked', f'{words(rest):,} words, from {rest[0]["file"]} on')
 
 
 def line_number(lines, item):

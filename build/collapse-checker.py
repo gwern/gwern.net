@@ -64,7 +64,7 @@ def read_and_parse_html(filename):
             html_content = file.read()
         return BeautifulSoup(html_content, "html.parser")
     except IOError as e:
-        log_error('could not read file', filename, e)
+        log_error('file', 'could not read file', filename, e)
         return None
 
 def has_excluded_class(element, exclude_classes):

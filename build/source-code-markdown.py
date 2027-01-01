@@ -239,7 +239,7 @@ def main(arguments) -> int:
         try:
             publish(filename, directory)
         except Failure as failure:
-            log_error('no preview published', failure)
+            log_error('markup', 'no preview published', failure)
             status = 1
     return status
 

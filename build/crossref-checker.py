@@ -85,7 +85,7 @@ def get(url):
             with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'metadata-checker/1.0'}), timeout=60) as r: return json.load(r)
         except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as e: error = e
         time.sleep(4 * (attempt + 1))
-    log_error('request failed', url[:120], error)
+    log_error('web', 'request failed', url[:120], error)
     return None
 
 def crossref(dois):

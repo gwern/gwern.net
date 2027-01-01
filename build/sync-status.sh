@@ -38,7 +38,7 @@ sync_write_status() (
 sync_stage() {
     SYNC_PHASE=$1
     SYNC_DEPLOYMENT=${2:-$SYNC_DEPLOYMENT}
-    sync_write_status || logWarning "cannot update $SYNC_DIR/status.json"
+    sync_write_status || logWarning file "cannot update $SYNC_DIR/status.json"
 }
 
 sync_finish() {
@@ -52,9 +52,9 @@ sync_finish() {
     elif (( rc == 129 || rc == 130 || rc == 143 )); then
         result=interrupted
     fi
-    sync_write_status "$result" "$rc" || logWarning "cannot finalize $SYNC_DIR/status.json"
+    sync_write_status "$result" "$rc" || logWarning file "cannot finalize $SYNC_DIR/status.json"
     # Last line of the output: an abort is otherwise buried under hours of advisory lints & looks like a finished sync.
-    [[ $result != failed && $result != interrupted ]] || logError "sync $result" "phase: $SYNC_PHASE" "exit: $rc" "deployment: ${SYNC_DEPLOYMENT//_/ }" "$SYNC_DIR"
+    [[ $result != failed && $result != interrupted ]] || logError system "sync $result" "phase: $SYNC_PHASE" "exit: $rc" "deployment: ${SYNC_DEPLOYMENT//_/ }" "$SYNC_DIR"
 }
 
 sync_start() {
@@ -94,7 +94,7 @@ sync_logged() {
     # Suppress errexit just for this pipeline so we can read both statuses.
     ! "$@" 2>&1 | (umask 077; exec tee --output-error=warn -- "$log")
     codes=("${PIPESTATUS[@]}")
-    if (( codes[1] != 0 )); then logWarning "incomplete log $log"; fi
+    if (( codes[1] != 0 )); then logWarning file "incomplete log $log"; fi
     if (( codes[0] == 0 )); then rm -f -- "$log" || true; fi
     return "${codes[0]}"
 }
@@ -110,10 +110,10 @@ sync_test_result() {
     esac
     if (( rc != 0 )); then
         SYNC_FAILURES+=" $name"
-        [[ -n $output ]] || logError "$name check exited with status $rc"
+        [[ -n $output ]] || logError test "$name check exited with status $rc"
         if [[ -n $SYNC_DIR ]]; then
             (umask 077; printf '%s (exit %s)\n%s\n' "$name" "$rc" "$output" > "$SYNC_DIR/$name.log") ||
-                logWarning "cannot save $name check output"
+                logWarning file "cannot save $name check output"
         fi
     fi
     sync_stage "$SYNC_PHASE"

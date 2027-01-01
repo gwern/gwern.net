@@ -61,7 +61,7 @@ import URLParts (dropFragment)
 import Utext (rawMarkdown2Utext, rawMarkdown2UtextStyled)
 import Utils (anyInfixOfList, anyInfixT, cleanUpDivsEmpty, deleteMixedMany, ensure, escapeUnicode, intersectOrd, isDomain, isURL, isURLAny, logError, logInfo,
               parseURIReferenceT, readMaybeT, redMessageCount, replaceMany, rewriteOrderDependence, rulesLongestFirst, sed, sedMany,
-              topDownBlocks, tshow)
+              topDownBlocks, tshow, Topic(Metadata, Test, Url))
 import WikipediaURL (canonicalWikipediaURL, canonicalWikipediaURLTestCases)
 import qualified XOfTheDay as XOTD (readTTDB)
 
@@ -446,12 +446,12 @@ testRewriteLists :: [T.Text] -> IO ()
 testRewriteLists titles = do
   -- 1. unordered lists must be order-independent:
   mapM_ (\(name, violations) -> unless (null violations) $
-          logError "testRewriteLists" ("Rewrite list `" <> name <> "` is unordered (a `setLike`, applied in a random order each run), but its result depends on the order of its rules: either make the rules independent, or make it an ordered list & move it to `Test.rewriteListsOrdered`. ") violations)
+          logError Test "testRewriteLists" ("Rewrite list `" <> name <> "` is unordered (a `setLike`, applied in a random order each run), but its result depends on the order of its rules: either make the rules independent, or make it an ordered list & move it to `Test.rewriteListsOrdered`. ") violations)
         (rewriteListsUnordered titles)
   -- 2. ordered lists: fixed test-cases
   let arxiv = [ (i, o, r) | (isClean, i, o) <- Config.Misc.arxivRewriteTestCases
                           , let r = replaceMany (if isClean then Config.Misc.cleanArxivAbstracts else Config.Misc.arxivAbstractFixedRewrites) i, r /= o ]
-  unless (null arxiv) $ logError "testRewriteLists" "Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`" (map tshow arxiv)
+  unless (null arxiv) $ logError Test "testRewriteLists" "Arxiv abstract rewrite test-cases failed; `(input, intended output, current output)`" (map tshow arxiv)
   -- 3. source checks (we are in the wiki root: `Config.Misc.cd`)
   let root = "static/build/"
   paths <- backendSources root
@@ -472,9 +472,9 @@ testRewriteLists titles = do
       shuffled     = [ name | name <- rewriteListsOrdered
                             , any (\(l, l') -> (name <> " =") `T.isPrefixOf` l && ("setLike" `T.isInfixOf` l || ("setLike" `T.isInfixOf` l' && (name <> " =") == T.dropWhileEnd (== ' ') l))) (zip configLines (drop 1 configLines)) ]
   unless (null unregistered) $
-    logError "testRewriteLists" "These config rule lists are passed to a `*Many` rewrite function, but are not registered in `Test.rewriteListsUnordered` (if a `setLike`) or `Test.rewriteListsOrdered` (if order matters); `(file, list)`" (map tshow unregistered)
+    logError Test "testRewriteLists" "These config rule lists are passed to a `*Many` rewrite function, but are not registered in `Test.rewriteListsUnordered` (if a `setLike`) or `Test.rewriteListsOrdered` (if order matters); `(file, list)`" (map tshow unregistered)
   unless (null shuffled) $
-    logError "testRewriteLists" "These rule lists are registered as ordered in `Test.rewriteListsOrdered`, but are defined as a `setLike` (ie. shuffled on every run)" (map tshow shuffled)
+    logError Test "testRewriteLists" "These rule lists are registered as ordered in `Test.rewriteListsOrdered`, but are defined as a `setLike` (ie. shuffled on every run)" (map tshow shuffled)
   -- 4. `String`↔`Text` conversions (#24): the backend's text is `Data.Text`; `String` is for library boundaries (file paths,
   -- `Network.URI`, shell & CLI arguments, Hakyll fields). A conversion in the middle of ordinary code usually means a `String`
   -- crept back in. No unmarked calls are allowed outside Boundary.
@@ -482,34 +482,34 @@ testRewriteLists titles = do
   -- Only calls in code are counted, not mentions in comments or strings: see `SourceScan`, whose own test-cases are checked first.
   -- (The test-suites are not covered: their fixtures & labels convert freely.)
   unless (null stringConversionsTest) $
-    logError "testRewriteLists" "The conversion scanner fails its test-cases; `(source, expected (unmarked, justified), actual)`" (map tshow stringConversionsTest)
+    logError Test "testRewriteLists" "The conversion scanner fails its test-cases; `(source, expected (unmarked, justified), actual)`" (map tshow stringConversionsTest)
   unless (null messageFunctionsTest) $
-    logError "testRewriteLists" "The message scanner fails its test-cases; `(source, expected, actual)`" (map tshow messageFunctionsTest)
+    logError Test "testRewriteLists" "The message scanner fails its test-cases; `(source, expected, actual)`" (map tshow messageFunctionsTest)
   let unknownFunctions = [ (file, unknown) | (file, src) <- allSources, let unknown = messageFunctionsUnknown src, not (null unknown) ]
   unless (null unknownFunctions) $
-    logError "testRewriteLists" "These messages name a function which their file does not define at top level: rename it in the message too; `(file, [(line, function)])`" (map tshow unknownFunctions)
+    logError Test "testRewriteLists" "These messages name a function which their file does not define at top level: rename it in the message too; `(file, [(line, function)])`" (map tshow unknownFunctions)
   -- (`Boundary` is the quarantine module of wrapped library boundaries, so its conversions are by design & not counted.)
   let counts = [ (file, unmarked, marked) | (file, src) <- allSources, file /= "Boundary.hs"
                                           , let (unmarked, marked) = stringConversions src ]
       gained = [ (file, n) | (file, n, _) <- counts, n > 0 ]
   unless (null gained) $
-    logError "testRewriteLists" "These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, unmarked)`" (map tshow gained)
+    logError Test "testRewriteLists" "These files have gained `T.pack`/`T.unpack` conversions (#24): keep text as `Text`, converting only at a library boundary (& mark that line `-- OK: reason`); `(file, unmarked)`" (map tshow gained)
   -- Code written on `String` throughout converts nothing, so its uses are counted too, against a ceiling per file.
   let (grown, stale) = stringGrowth allSources
   unless (null grown) $
-    logError "testRewriteLists" "These files use `String` more than `SourceScan.stringCeilings` permits (#24): use `Text`; `(file, ceiling, uses)`" (map tshow grown)
+    logError Test "testRewriteLists" "These files use `String` more than `SourceScan.stringCeilings` permits (#24): use `Text`; `(file, ceiling, uses)`" (map tshow grown)
   unless (null stale) $
-    logError "testRewriteLists" "These files no longer use `String`: delete them from `SourceScan.stringCeilings`" (map tshow stale)
+    logError Test "testRewriteLists" "These files no longer use `String`: delete them from `SourceScan.stringCeilings`" (map tshow stale)
   let (originGrown, originStale) = originGrowth allSources
   unless (null originGrown) $
-    logError "testRewriteLists" "These files cut or compare this site's origin more than `SourceScan.originCeilings` permits (#26): use `Metadata.LinkKey.toKey` or `RepoFile`; `(file, ceiling, uses)`" (map tshow originGrown)
+    logError Test "testRewriteLists" "These files cut or compare this site's origin more than `SourceScan.originCeilings` permits (#26): use `Metadata.LinkKey.toKey` or `RepoFile`; `(file, ceiling, uses)`" (map tshow originGrown)
   unless (null originStale) $
-    logError "testRewriteLists" "These files no longer mention this site's origin: delete them from `SourceScan.originCeilings`" (map tshow originStale)
+    logError Test "testRewriteLists" "These files no longer mention this site's origin: delete them from `SourceScan.originCeilings`" (map tshow originStale)
   let (suffixGrown, suffixStale) = suffixGrowth allSources
   unless (null suffixGrown) $
-    logError "testRewriteLists" "These files look for a URL's '#' or '?' by hand more than `SourceScan.suffixCeilings` permits (#26): use `URLParts`; `(file, ceiling, uses)`" (map tshow suffixGrown)
+    logError Test "testRewriteLists" "These files look for a URL's '#' or '?' by hand more than `SourceScan.suffixCeilings` permits (#26): use `URLParts`; `(file, ceiling, uses)`" (map tshow suffixGrown)
   unless (null suffixStale) $
-    logError "testRewriteLists" "These files no longer mention a '#' or '?': delete them from `SourceScan.suffixCeilings`" (map tshow suffixStale)
+    logError Test "testRewriteLists" "These files no longer mention a '#' or '?': delete them from `SourceScan.suffixCeilings`" (map tshow suffixStale)
   logInfo "testRewriteLists" ("String↔Text conversions: " <> tshow (sum [ n | (_, n, _) <- counts ]) <> " unmarked, " <> tshow (sum [ n | (_, _, n) <- counts ]) <> " justified (`-- OK: reason`)") []
 
 --------------------------------------------------------------------------------------------------------
@@ -540,79 +540,79 @@ testAll = do Config.Misc.cd
                [ do
                    testIdentUniquefy
 
-                   unless (null annotationWorthWritingTest) $ logError "testAll" "Annotation fragment eligibility has errors" (map tshow annotationWorthWritingTest)
+                   unless (null annotationWorthWritingTest) $ logError Test "testAll" "Annotation fragment eligibility has errors" (map tshow annotationWorthWritingTest)
 
                    logInfo "testAll" "Testing link icon matches…" []
-                   unless (null linkIconTest) $ logError "testAll" "Link icon rules have errors" (map tshow linkIconTest)
+                   unless (null linkIconTest) $ logError Test "testAll" "Link icon rules have errors" (map tshow linkIconTest)
 
                    logInfo "testAll" "Testing interwiki rewrite rules…" []
-                   unless (null interwikiTestSuite) $ logError "testAll" "Interwiki rules have errors" (map tshow interwikiTestSuite)
+                   unless (null interwikiTestSuite) $ logError Test "testAll" "Interwiki rules have errors" (map tshow interwikiTestSuite)
                    let wpCanonicalFailures = [(i, o, c) | (i, o) <- canonicalWikipediaURLTestCases, let c = canonicalWikipediaURL i, c /= o]
-                   unless (null wpCanonicalFailures) $ logError "testAll" "Wikipedia URL canonicalization test-cases failed; `(input, intended, actual)`" (map tshow wpCanonicalFailures)
+                   unless (null wpCanonicalFailures) $ logError Test "testAll" "Wikipedia URL canonicalization test-cases failed; `(input, intended, actual)`" (map tshow wpCanonicalFailures)
                    let overlong = ["https://example.com/" <> T.replicate 219 "a", "/doc/" <> T.replicate 30 "新" <> ".jpg"] -- 247 & 283 characters encoded
                    unless (map snd (overlongURLs ("/doc/a.pdf" : ("https://example.com/" <> T.replicate 218 "a") : overlong)) == overlong) $
-                     logError "testAll" "Overlong-URL lint failed" [tshow (overlongURLs overlong)]
+                     logError Test "testAll" "Overlong-URL lint failed" [tshow (overlongURLs overlong)]
                    let urlFailures = [(i, o, c) | (i, o) <- canonicalURLTestCases, let c = canonicalURL i, c /= o || canonicalURL c /= c]
-                   unless (null urlFailures) $ logError "testAll" "URL canonicalization test-cases failed; `(input, intended, actual)`" (map tshow urlFailures)
+                   unless (null urlFailures) $ logError Test "testAll" "URL canonicalization test-cases failed; `(input, intended, actual)`" (map tshow urlFailures)
                    let escapeFailures = [(i, o, c) | (i, o) <- canonicalEscapesTestCases, let c = canonicalEscapes i, c /= o || canonicalEscapes c /= c]
-                   unless (null escapeFailures) $ logError "testAll" "URL escape-spelling test-cases failed; `(input, intended, actual)`" (map tshow escapeFailures)
+                   unless (null escapeFailures) $ logError Test "testAll" "URL escape-spelling test-cases failed; `(input, intended, actual)`" (map tshow escapeFailures)
                    let invisibleFailures = [(i, o, c) | (i, o) <- invisibleCharactersTestCases, let c = invisibleCharacters i, c /= o]
-                   unless (null invisibleFailures) $ logError "testAll" "Invisible-character URL test-cases failed; `(input, intended, actual)`" (map tshow invisibleFailures)
+                   unless (null invisibleFailures) $ logError Test "testAll" "Invisible-character URL test-cases failed; `(input, intended, actual)`" (map tshow invisibleFailures)
                    let undecodableFailures = [(i, o) | (i, o) <- undecodableTestCases, undecodable i /= o]
-                   unless (null undecodableFailures) $ logError "testAll" "Undecodable-URL test-cases failed; `(input, intended)`" (map tshow undecodableFailures)
+                   unless (null undecodableFailures) $ logError Test "testAll" "Undecodable-URL test-cases failed; `(input, intended)`" (map tshow undecodableFailures)
                    let corruptFailures = [(i, o, c) | (i, o) <- corruptCharactersTestCases, let c = corruptCharacters i, c /= o]
-                   unless (null corruptFailures) $ logError "testAll" "Corrupt-character test-cases failed; `(input, intended, actual)`" (map tshow corruptFailures)
+                   unless (null corruptFailures) $ logError Test "testAll" "Corrupt-character test-cases failed; `(input, intended, actual)`" (map tshow corruptFailures)
                    let idFailures = [(i, o) | (i, o) <- isValidIDTestCases, isValidID i /= o]
-                   unless (null idFailures) $ logError "testAll" "`isValidID` test-cases failed; `(input, intended)`" (map tshow idFailures)
+                   unless (null idFailures) $ logError Test "testAll" "`isValidID` test-cases failed; `(input, intended)`" (map tshow idFailures)
                    let asciiIDFailures = [(i, o, c) | (i, o) <- asciiIDTestCases, let c = asciiID i, c /= o || asciiID c /= c]
-                   unless (null asciiIDFailures) $ logError "testAll" "`asciiID` test-cases failed; `(input, intended, actual)`" (map tshow asciiIDFailures)
+                   unless (null asciiIDFailures) $ logError Test "testAll" "`asciiID` test-cases failed; `(input, intended, actual)`" (map tshow asciiIDFailures)
                    let overrideIDs = filter (not . isValidID . snd) Config.LinkID.linkIDOverrides
-                   unless (null overrideIDs) $ logError "testAll" "Config.LinkID.linkIDOverrides: IDs must be ASCII `[a-z0-9-]` (see `Metadata.ID.isValidID`)" (map tshow overrideIDs)
+                   unless (null overrideIDs) $ logError Test "testAll" "Config.LinkID.linkIDOverrides: IDs must be ASCII `[a-z0-9-]` (see `Metadata.ID.isValidID`)" (map tshow overrideIDs)
                    let trackingFailures = [(i, o, c) | (i, o) <- stripTrackingTestCases, let c = stripTracking i, c /= o || stripTracking c /= c]
-                   unless (null trackingFailures) $ logError "testAll" "Tracking-parameter test-cases failed; `(input, intended, actual)`" (map tshow trackingFailures)
+                   unless (null trackingFailures) $ logError Test "testAll" "Tracking-parameter test-cases failed; `(input, intended, actual)`" (map tshow trackingFailures)
                    -- a redirect between 2 spellings of 1 article ('Foo_%28bar%29' → 'Foo_(bar)') does nothing now that every link is canonicalized:
                    let wpRedirectsRedundant = [(a', b) | (a', b) <- Config.Interwiki.redirectDB, canonicalWikipediaURL (dropFragment a') == canonicalWikipediaURL b]
-                   unless (null wpRedirectsRedundant) $ logError "testAll" "Interwiki redirects between spellings of 1 article (delete them)" (map tshow wpRedirectsRedundant)
-                   unless (null interwikiCycleTestSuite) $ logError "testAll" "Interwiki redirect rewrite rules have errors" (map tshow interwikiCycleTestSuite)
+                   unless (null wpRedirectsRedundant) $ logError Test "testAll" "Interwiki redirects between spellings of 1 article (delete them)" (map tshow wpRedirectsRedundant)
+                   unless (null interwikiCycleTestSuite) $ logError Test "testAll" "Interwiki redirect rewrite rules have errors" (map tshow interwikiCycleTestSuite)
 
                    logInfo "testAll" "Tested config rules for uniqueness requirements, verified" [tshow testConfigs]
 
                    archives <- testLinkRewrites
-                   unless (null archives) $ logError "testAll" "Link-archive rewrite test suite has errors" (map tshow archives)
+                   unless (null archives) $ logError Test "testAll" "Link-archive rewrite test suite has errors" (map tshow archives)
                    archiveHTML <- testLinkRewritesHTML
-                   unless (null archiveHTML) $ logError "testAll" "Link-archive HTML roundtrip test suite has errors" (map tshow archiveHTML)
+                   unless (null archiveHTML) $ logError Test "testAll" "Link-archive HTML roundtrip test suite has errors" (map tshow archiveHTML)
                    logInfo "testAll" "Testing regexps for regex validity…" []
                    testRegexPatterns $
                      [footnoteRegex, sectionAnonymousRegex, badUrlRegex] ++
                      map (T.unpack . fst) (Config.Tags.wholeTagRewritesRegexes ++ Config.Metadata.Author.cleanAuthorsRegexps ++ Config.Metadata.Format.htmlRewriteRegexpBefore ++ Config.Metadata.Format.htmlRewriteRegexpAfter) ++ -- OK: the regex compiler under test takes a `String`
                      map (T.unpack . fst) Config.Misc.arxivAbstractRegexps -- OK: the regex compiler under test takes a `String`
                    let regexUnitTests = filter (\(before,after) -> Metadata.Format.cleanAbstractsHTML before /= after) Config.Metadata.Format.htmlRewriteTestCases
-                   unless (null regexUnitTests) $ logError "testAll" "Regex rewrite unit test suite has errors" (map tshow regexUnitTests)
+                   unless (null regexUnitTests) $ logError Test "testAll" "Regex rewrite unit test suite has errors" (map tshow regexUnitTests)
                    let twitterUsernameTests = filter (\(u,username) -> extractTwitterUsername u /= username) Config.Metadata.Author.extractTwitterUsernameTestSuite
-                   unless (null twitterUsernameTests) $ logError "testAll" "Twitter username parsing unit test suite has errors" (map tshow twitterUsernameTests)
+                   unless (null twitterUsernameTests) $ logError Test "testAll" "Twitter username parsing unit test suite has errors" (map tshow twitterUsernameTests)
                , do
                    logInfo "testAll" "Reading in metadata databases…" []
                    md <- readLinkMetadata
                    -- every ID is valid & has 1 owner: the check which `checkMetadata` aborts on, so that a collision made by a
                    -- change to ID generation (eg. 'Kühn' & 'Kuhn' both transliterating to 'kuhn-et-al-2014') fails here first
-                   either (logError "testAll" "Link IDs: invalid or conflicting reference IDs; give each annotation a unique `id`" . map tshow) (const (return ())) (referenceIndex md)
+                   either (logError Url "testAll" "Link IDs: invalid or conflicting reference IDs; give each annotation a unique `id`" . map tshow) (const (return ())) (referenceIndex md)
                    -- every local key is an essay or a file of a whitelisted type: `isPagePath` aborts on any other extension
                    let localKeys = filter ("/" `T.isPrefixOf`) (map keyText (M.keys md))
-                   when (not (null localKeys) && not (any isPagePath localKeys)) $ logError "testAll" "No local metadata key is an essay?" []
+                   when (not (null localKeys) && not (any isPagePath localKeys)) $ logError Test "testAll" "No local metadata key is an essay?" []
                    -- every key, in all 4 databases, has the one spelling of its URL (#26): any other spelling is a second record for 1 page
                    urls <- readMetadataURLs
                    let uncanonical = [(k, canonicalURL k) | k <- urls, canonicalURL k /= k]
-                   unless (null uncanonical) $ logError "testAll" ("Metadata keys not in their canonical spelling (" <> tshow (length uncanonical) <> "); `(key, canonical)`") (map tshow (take 20 uncanonical))
+                   unless (null uncanonical) $ logError Url "testAll" ("Metadata keys not in their canonical spelling (" <> tshow (length uncanonical) <> "); `(key, canonical)`") (map tshow (take 20 uncanonical))
                    let invisible = [(k, invisibleCharacters k) | k <- urls, not (null (invisibleCharacters k))]
-                   unless (null invisible) $ logError "testAll" "Metadata keys with invisible characters; `(key, characters)`" (map tshow invisible)
+                   unless (null invisible) $ logError Url "testAll" "Metadata keys with invisible characters; `(key, characters)`" (map tshow invisible)
                    -- no field holds a control character, bidirectional control, byte-order mark or U+FFFD: damage from a scrape or bad decoding
                    let corrupt = [(k, bad) | (k, (title, author, _, _, _, _, abstract)) <- metadataRows md, let bad = concatMap corruptCharacters [k, title, author, abstract], not (null bad)]
-                   unless (null corrupt) $ logError "testAll" ("Metadata records with corrupt characters (" <> tshow (length corrupt) <> "); `(key, characters)`") (map tshow (take 30 corrupt))
+                   unless (null corrupt) $ logError Metadata "testAll" ("Metadata records with corrupt characters (" <> tshow (length corrupt) <> "); `(key, characters)`") (map tshow (take 30 corrupt))
                    -- Inspect all stored keys before filtering. Compiled links have already lost tracking parameters.
                    rawArchives <- readArchiveMetadata
                    archiveKeys <- map fst <$> readArchiveRows
                    let archiveUncanonical = [(k, clean) | k <- archiveKeys, let clean = canonicalURL k, clean /= k]
-                   unless (null archiveUncanonical) $ logError "testAll" ("Archive keys with tracking parameters or noncanonical escapes (" <> tshow (length archiveUncanonical) <> "); `(key, canonical)`") (map tshow (take 20 archiveUncanonical))
+                   unless (null archiveUncanonical) $ logError Url "testAll" ("Archive keys with tracking parameters or noncanonical escapes (" <> tshow (length archiveUncanonical) <> "); `(key, canonical)`") (map tshow (take 20 archiveUncanonical))
                    am <- checkArchiveMetadata rawArchives
                    concurrently_
                       (do
@@ -625,36 +625,36 @@ testAll = do Config.Misc.cd
                          logInfo "testAll" "Checked URL hash uniqueness for" [tshow linkidLength]
 
                          let invalidIDs = filter (\i -> not (isValidID i || isDate i)) linkids
-                         unless (null invalidIDs) $ logError "testAll" "IDs: Some IDs are valid dates, which should never happen and indicates metadata corruption" (map tshow invalidIDs)
+                         unless (null invalidIDs) $ logError Test "testAll" "IDs: Some IDs are valid dates, which should never happen and indicates metadata corruption" (map tshow invalidIDs)
 
                          logInfo "testAll" "Testing file-transclusions…" []
                          let fileTranscludes = fileTranscludesTest generateFileTransclusionBlock md am
                          let fileTranscludesResults = filter (uncurry (/=)) fileTranscludes
-                         unless (null fileTranscludesResults) $ logError "testAll" "File-transclude unit test suite has errors" (map tshow fileTranscludesResults)
+                         unless (null fileTranscludesResults) $ logError Test "testAll" "File-transclude unit test suite has errors" (map tshow fileTranscludesResults)
 
-                         unless (null authorCollapseTest) $ logError "testAll" "Author-collapse test suite has errors" (map tshow authorCollapseTest)
+                         unless (null authorCollapseTest) $ logError Test "testAll" "Author-collapse test suite has errors" (map tshow authorCollapseTest)
 
                          xn <- testXOTD
                          logInfo "testAll" "Testing X-of-the-day data… verified" [tshow xn]
                       )
                , do
-                   unless (null printDoubleTestSuite) $ logError "testAll" "Double-printing function test suite has errors" (map tshow printDoubleTestSuite)
+                   unless (null printDoubleTestSuite) $ logError Test "testAll" "Double-printing function test suite has errors" (map tshow printDoubleTestSuite)
 
-                   unless (null Cycle.testCycleDetection) $ logError "testAll" "Cycle-detection test suite has errors" (map tshow Cycle.testCycleDetection)
+                   unless (null Cycle.testCycleDetection) $ logError Test "testAll" "Cycle-detection test suite has errors" (map tshow Cycle.testCycleDetection)
 
-                   unless (null titleCaseTest) $ logError "testAll" "Title-case typography test suite has errors" (map tshow titleCaseTest)
-                   unless (null abstractBlockquotesTest) $ logError "testAll" "Abstract-blockquote typography test suite has errors" (map tshow abstractBlockquotesTest)
+                   unless (null titleCaseTest) $ logError Test "testAll" "Title-case typography test suite has errors" (map tshow titleCaseTest)
+                   unless (null abstractBlockquotesTest) $ logError Test "testAll" "Abstract-blockquote typography test suite has errors" (map tshow abstractBlockquotesTest)
 
                    let completionProgressTests =
                          filter (\(status,progress) -> completionProgressInline status /= completionProgressExpected status progress) $
                          Config.Typography.completionMap ++ [("0","0"), ("50","50"), ("100","100")]
-                   unless (null completionProgressTests) $ logError "testAll" "Completion-progress typography test suite has errors" (map tshow completionProgressTests)
+                   unless (null completionProgressTests) $ logError Test "testAll" "Completion-progress typography test suite has errors" (map tshow completionProgressTests)
 
-                   unless (null dateRangeDurationTestCasesTestsuite) $ logError "testAll" "Date-range-duration subscript typography test suite has errors" (map tshow dateRangeDurationTestCasesTestsuite)
+                   unless (null dateRangeDurationTestCasesTestsuite) $ logError Test "testAll" "Date-range-duration subscript typography test suite has errors" (map tshow dateRangeDurationTestCasesTestsuite)
 
                    logInfo "testAll" "Tested HTML/author cleanup rules for infinite loops, verified" [tshow (length (cleanAbstractsHTMLTest <> cleanAuthorsTest))]
-                   unless (null testSitewideRewrites) $ logError "testAll" "Site-wide rewrite rules unsafe for `gwsed` (empty, identical, self-containing, or with tabs/line-breaks)" (map tshow testSitewideRewrites)
-                   unless (null cleanAuthorsUnitTest) $ logError "testAll" "Author cleanup test-cases failed; `(input, intended output, current output)`" (map tshow cleanAuthorsUnitTest)
+                   unless (null testSitewideRewrites) $ logError Test "testAll" "Site-wide rewrite rules unsafe for `gwsed` (empty, identical, self-containing, or with tabs/line-breaks)" (map tshow testSitewideRewrites)
+                   unless (null cleanAuthorsUnitTest) $ logError Test "testAll" "Author cleanup test-cases failed; `(input, intended output, current output)`" (map tshow cleanAuthorsUnitTest)
 
                    -- every listed host & extension must actually be skipped, & the test-cases must come out as intended:
                    let titleSkipFailures = filter (\(u, skip) -> titleUnfetchable u /= skip) $
@@ -662,14 +662,14 @@ testAll = do Config.Misc.cd
                          ++ [("https://" <> h <> "/page", True) | h <- Config.Metadata.Title.titleSkipHosts]
                          ++ [("https://www." <> h <> "/page", True) | h <- Config.Metadata.Title.titleSkipHosts]
                          ++ [("https://example.com/file" <> e, True) | e <- Config.Metadata.Title.titleSkipExtensions]
-                   unless (null titleSkipFailures) $ logError "testAll" "Title-download skip rules (`Metadata.Title.titleUnfetchable`) have errors; `(URL, intended skip)`" (map tshow titleSkipFailures)
+                   unless (null titleSkipFailures) $ logError Test "testAll" "Title-download skip rules (`Metadata.Title.titleUnfetchable`) have errors; `(URL, intended skip)`" (map tshow titleSkipFailures)
 
                    logInfo "testAll" "Testing tag rewrites…" []
                    testTags
 
                    logInfo "testAll" "Testing live-link-popup rules…" []
-                   unless (null linkLiveTest) $ logError "testAll" "Live link popup rules have errors" (map tshow linkLiveTest)
-                   unless (null linkLiveHeadersTest) $ logError "testAll" "Live link popup header-checking rules have errors; `(test, intended, actual)`" (map tshow linkLiveHeadersTest)
+                   unless (null linkLiveTest) $ logError Test "testAll" "Live link popup rules have errors" (map tshow linkLiveTest)
+                   unless (null linkLiveHeadersTest) $ logError Test "testAll" "Live link popup header-checking rules have errors; `(test, intended, actual)`" (map tshow linkLiveHeadersTest)
                , do
                    _ <- linkLivePrioritize -- generate testcases for new live-link targets
                    -- NOTE: we skip `linkLiveTestHeaders` due to requiring too much time & IO & bandwidth, and instead do it once in a while post-sync
@@ -677,11 +677,11 @@ testAll = do Config.Misc.cd
                    testInflation
 
                    let tooltipResults = filter (\((t1, t2), goodResult) -> tooltipToMetadata t1 t2 /= goodResult) Config.Misc.tooltipToMetadataTestcases
-                   unless (null tooltipResults) $ logError "testAll" "Tooltip-parsing rules have errors" (map tshow tooltipResults)
+                   unless (null tooltipResults) $ logError Test "testAll" "Tooltip-parsing rules have errors" (map tshow tooltipResults)
 
                    let fileGuessResults = testGuessAuthorDate
-                   unless (null fileGuessResults) $ logError "testAll" "File metadata-guessing unit-tests have errors" (map tshow fileGuessResults)
-                   unless (null videoTest) $ logError "testAll" "Video metadata-parsing unit-tests have errors" (map tshow videoTest)
+                   unless (null fileGuessResults) $ logError Test "testAll" "File metadata-guessing unit-tests have errors" (map tshow fileGuessResults)
+                   unless (null videoTest) $ logError Test "testAll" "Video metadata-parsing unit-tests have errors" (map tshow videoTest)
 
                    interwikiUnitTests <- do
                      a <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington_XYZ"
@@ -691,15 +691,15 @@ testAll = do Config.Misc.cd
                      pure (not a && b && c == Just True && d == Just False)
 
                    let utext = utextTestSuite rawMarkdown2Utext (rawMarkdown2UtextStyled (defaultStyle { sLigature = True }))
-                   unless (null utext) $ logError "testAll" "Utext test suite has errors" (map tshow utext)
+                   unless (null utext) $ logError Test "testAll" "Utext test suite has errors" (map tshow utext)
 
                    unless interwikiUnitTests $
-                     logError "testAll" "Interwiki disambig or non-existence checks failed?" []
+                     logError Test "testAll" "Interwiki disambig or non-existence checks failed?" []
 
                    generateSimilarTestSuite
 
                    unless (null redirectGuesserTest) $
-                     logError "testAll" "Redirect guesser tests have errors" (map tshow redirectGuesserTest)
+                     logError Test "testAll" "Redirect guesser tests have errors" (map tshow redirectGuesserTest)
                ]
 
              logInfo "testAll" "Testing finished" []

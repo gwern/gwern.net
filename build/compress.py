@@ -490,7 +490,7 @@ def compress_pdf(path):
         if result.returncode == 3:
             raise Failure(f"refusing to compress: {report.splitlines()[-1] if report else path}", 3)
         if result.returncode:
-            log_warning("could not check for download stamps", path, report.splitlines()[-1] if report else '')
+            log_warning('media', "could not check for download stamps", path, report.splitlines()[-1] if report else '')
         elif report:
             print(report, flush=True)
 
@@ -506,7 +506,7 @@ def compress_pdf(path):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         report = result.stdout.decode(errors="replace").strip()
         if result.returncode:
-            log_warning("could not check for tilted pages", path, report.splitlines()[-1] if report else '')
+            log_warning('media', "could not check for tilted pages", path, report.splitlines()[-1] if report else '')
         elif report:
             print(report, flush=True)
             token = cache.quietly("check", path)  # it is a new file
@@ -647,9 +647,9 @@ def preflight(kind, files, lenient):
             keep.append(file)
             continue
         if lenient:
-            log_warning(f"{tool.name}: skipping: {problem}", str(file))
+            log_warning('media', f"{tool.name}: skipping: {problem}", str(file))
         else:
-            log_error(f"{tool.name}: {problem}", str(file))
+            log_error('media', f"{tool.name}: {problem}", str(file))
             bad = True
     if bad:
         red("No files changed.")
@@ -664,7 +664,7 @@ def attempt(function, *arguments):
     except Skip as skip:
         print(skip, file=sys.stderr, flush=True)
     except Failure as failure:
-        log_error("compression failed", failure)
+        log_error('media', "compression failed", failure)
         return failure.status
     return 0
 
@@ -696,7 +696,7 @@ def main(kind, arguments):
         if files or kind in ("jpg", "png"):
             (print if kind == "pdf" else green)(f"Attempting to use implied arguments: {' '.join(files)}")
         if not files and kind == "pdf":
-            log_error("no arguments, and no PDFs in the current directory")
+            log_error('file', "no arguments, and no PDFs in the current directory")
             return 1
 
     if kind == "pdf":  # each PDF stands alone, so that one bad PDF does not stop the rest
@@ -712,10 +712,10 @@ def main(kind, arguments):
         try:
             located = gps_files(files)
         except OSError as error:
-            log_error(f"could not complete GPS check ({error}); install 'exiftool', or pass '--force' to skip the check. No files changed.")
+            log_error('system', f"could not complete GPS check ({error}); install 'exiftool', or pass '--force' to skip the check. No files changed.")
             return 3
         if located:
-            log_error("embedded GPS coordinates found; refusing to compress anything", located)
+            log_error('media', "embedded GPS coordinates found; refusing to compress anything", located)
             red("Strip them with `exiftool -overwrite_original '-gps*=' FILE`, or pass '--force' to keep them.")
             return 3
 

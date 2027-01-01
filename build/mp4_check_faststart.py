@@ -33,12 +33,12 @@ def cwd_mp4s():
 def main(files):
     files = files or cwd_mp4s()
     if not files:
-        log_error('no .mp4 files found in current directory')
+        log_error('file', 'no .mp4 files found in current directory')
         return 1
     slow = fast = 0
     for file in files:
         if not os.path.isfile(file):
-            log_error('file not found', file)
+            log_error('file', 'file not found', file)
             continue
         try:
             if media_safe.fast(Path(file)):
@@ -47,7 +47,7 @@ def main(files):
                 slow += 1
                 print(file, flush=True)
         except media_safe.ERRORS:
-            log_warning('could not determine atom order', file)
+            log_warning('media', 'could not determine atom order', file)
     print(f'---\n{len(files)} checked: {slow} slow (moov after mdat), {fast} already fast', file=sys.stderr)
     return 0
 

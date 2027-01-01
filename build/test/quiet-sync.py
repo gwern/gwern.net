@@ -76,7 +76,7 @@ def check(root):
     # Bind each real wrap call to its immediately preceding lambda definition.
     starts = [m.start() for m in re.finditer(r'^[ \t]*λ\s*\(\)\s*\{', source, re.MULTILINE)]
     checks = [(source[max(p for p in starts if p < m.start()):m.start()].strip(), m[1])
-              for m in re.finditer(r'^[ \t]*wrap λ "([^"\n]+)"', source, re.MULTILINE)]
+              for m in re.finditer(r'^[ \t]*wrap λ \w+ "([^"\n]+)"', source, re.MULTILINE)]
 
     interpreted = [label for command, label in checks
                    if re.search(r'\bghc\s', command) and re.search(r'\s-e\s', command)]
@@ -144,7 +144,7 @@ if [ "$QUIET_SYNC_MODE" = haskell ] && [ "${{0##*/}}" = beta-tests ]; then echo 
         def shell(number, command, label, mode, wrapped):
             log = here / f'compiler-{number}.jsonl'
             log.write_text('')
-            invocation = 'wrap λ ' + shlex.quote(label) if wrapped else 'λ'
+            invocation = 'wrap λ test ' + shlex.quote(label) if wrapped else 'λ'
             result = subprocess.run(['bash', '-c', prelude + command + '\n' + invocation],
                                     cwd=here, env=dict(environment, QUIET_SYNC_MODE=mode, QUIET_SYNC_LOG=str(log)),
                                     text=True, capture_output=True, check=False)

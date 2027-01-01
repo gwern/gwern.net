@@ -3,23 +3,20 @@
     ICON LEVEL (script.function:line): description: "value"
 
     from messages import log_error, log_warning
-    log_error('file does not exist', path)
+    log_error('file', 'file does not exist', path)
 
 Error: something failed or was skipped. Warning: it was done, but needs a look. The caller's name & line are filled in.
-1 value is printed on the same line, several on a line each. The icon is hashed from the description, so put whatever varies (filenames, exceptions) into the values.
+The 1st argument is the topic, a key of `ICONS`. 1 value is printed on the same line, several on a line each.
 Each message is 1 write, so concurrent ones do not interleave.
 """
 import json
 import os
-import re
 import sys
-import zlib
 
 
-def icon(message):
-    """An animal & a food, hashed from a message without its digits: see `messageIcon` in Utils.hs."""
-    number = zlib.crc32(re.sub('[0-9]', '', message).encode('utf-8', 'surrogateescape'))
-    return chr(0x1F400 + number % 63) + chr(0x1F345 + number // 63 % 56)
+# What a message is about: see `Topic` in Utils.hs.
+ICONS = {'file': '💾', 'markup': '💔', 'media': '📷', 'metadata': '📚', 'progress': '⏩',
+         'prose': '💬', 'system': '🔧', 'test': '🎯', 'url': '🔗', 'web': '🌍'}
 
 
 def show(value):
@@ -29,7 +26,7 @@ def show(value):
     return str(value).rstrip('\n')
 
 
-def _log(color, level, description, values):
+def _log(color, level, topic, description, values):
     frame = sys._getframe(2)
     code = frame.f_code
     where = os.path.splitext(os.path.basename(code.co_filename))[0] + '.' + code.co_name.strip('<>')
@@ -38,13 +35,13 @@ def _log(color, level, description, values):
         text = ' ' + shown[0]
     else:
         text = ''.join('\n  ' + value.replace('\n', '\n  ') for value in shown)
-    sys.stderr.write(f'{icon(where + ": " + description)} \033[{color}m{level} ({where}:{frame.f_lineno}): {description}{":" if values else ""}\033[0m{text}\n')
+    sys.stderr.write(f'{ICONS.get(topic, '❓')} \033[{color}m{level} ({where}:{frame.f_lineno}): {description}{":" if values else ""}\033[0m{text}\n')
     sys.stderr.flush()
 
 
-def log_error(description, *values):
-    _log(41, 'Error', description, values)
+def log_error(topic, description, *values):
+    _log(41, 'Error', topic, description, values)
 
 
-def log_warning(description, *values):
-    _log(33, 'Warning', description, values)
+def log_warning(topic, description, *values):
+    _log(33, 'Warning', topic, description, values)

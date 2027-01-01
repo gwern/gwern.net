@@ -18,7 +18,7 @@ import Metadata.Format (cleanAbstractsHTML)
 import Metadata.LinkKey (toKey)
 import Query (extractURLs)
 import Utils (anyInfixT, delete, errorT, isLocal, logError, logWarning, markdownExtensions, outputText, runShell, runShellEnv, safeHtmlWriterOptions, showT,
-              toMarkdownFromHTML, trim, tshow, tshowPretty, visibleText)
+              toMarkdownFromHTML, trim, tshow, tshowPretty, visibleText, Topic(Prose, System))
 
 import qualified Config.Misc as CD (cd)
 import qualified Config.Paragraph as C (minLength)
@@ -34,7 +34,7 @@ processParagraphizer md a =
               CD.cd
               (status,_,mb) <- runShell "python3" ["static/build/paragraphizer.py", a'']
               case status of
-                ExitFailure err -> logError "processParagraphizer" "paragraphizer.py failed" [showT a, "exit " <> tshow err, showT (outputText mb)] >> return a
+                ExitFailure err -> logError System "processParagraphizer" "paragraphizer.py failed" [showT a, "exit " <> tshow err, showT (outputText mb)] >> return a
                 _ -> do let a''' = trim $ outputText mb
                         if a''' == "" then return a else
                          do let clean = runPure $ do
@@ -110,4 +110,4 @@ warnParagraphizeGTX :: FilePath -> IO ()
 warnParagraphizeGTX path = do CD.cd
                               gtx <- readGTXFast path
                               let unparagraphized = filter (\(_,(_,_,_,_,_,_,abst)) -> hasAbstract abst && not (tooShort abst || paragraphized abst)) gtx
-                              unless (null unparagraphized) $ logWarning "warnParagraphizeGTX" "annotations which need paragraph breaks (or, if there is no good place for one, a comment `<!-- NOTE: lint override: paragraphs, REASON -->`)" (map (showT . fst) unparagraphized)
+                              unless (null unparagraphized) $ logWarning Prose "warnParagraphizeGTX" "annotations which need paragraph breaks (or, if there is no good place for one, a comment `<!-- NOTE: lint override: paragraphs, REASON -->`)" (map (showT . fst) unparagraphized)

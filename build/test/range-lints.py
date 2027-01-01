@@ -82,7 +82,7 @@ def check(root):
             for name, command, copies in [('metadata', metadata_check, 2), ('html', html_check, 1)]:
                 program = '\n'.join([
                     'set -e', assignment, ge, wrap,
-                    'PAGES_ALL=page.html', command, 'wrap λ "legacy range test"'])
+                    'PAGES_ALL=page.html', command, 'wrap λ prose "legacy range test"'])
                 run = subprocess.run(['bash', '-c', program], cwd=tmp,
                                      text=True, capture_output=True, check=False)
                 matched = re.findall(r'case\d{4}(?=\t)', run.stdout)

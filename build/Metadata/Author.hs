@@ -63,7 +63,7 @@ import LinkMetadataTypes (metadataRows, Metadata)
 import Metadata.Format (filterMeta)
 import Metadata.LinkKey (toKey)
 import Query (extractURLs)
-import Utils (errorT, fixedPoint, host, logInfo, logWarning, replaceMany, sed, sedMany, showT, trim)
+import Utils (errorT, fixedPoint, host, logInfo, logWarning, replaceMany, sed, sedMany, showT, trim, Topic(Metadata))
 
 import qualified Config.Metadata.Author as CA (authorCollapseTestCases, authorLinkBlacklist, canonicals, canonicalsWithInitials, cleanAuthorsFixedRewrites,
                                                cleanAuthorsRegexps, cleanAuthorsTestCases)
@@ -221,7 +221,7 @@ authorsUnknownPrint url auts = do
                               -- skip single-word names: they are mostly bare surnames from citation tooltips ('Foo et al 2020' → "Foo") or Twitter handles, whose WP article is a disambiguation page or a namesake.
                               let candidates = [a | a <- missing, length (T.words a) > 1, a `notElem` CL.authorWpMismatches]
                               missingInWikipedia <- filterM (isWPArticle False . toWikipediaEnURL) candidates -- `False`: most authors have no article, so do not warn about each 404
-                              unless (null missing) $ logWarning "authorsUnknownPrint" "authors unknown" [T.intercalate ", " (map showT missing)]
+                              unless (null missing) $ logWarning Metadata "authorsUnknownPrint" "authors unknown" [T.intercalate ", " (map showT missing)]
                               unless (null missingInWikipedia) $ do let urls = map toWikipediaEnURL missingInWikipedia
                                                                     logInfo "authorsUnknownPrint" "unknown authors possibly in Wikipedia" (map showT urls)
 

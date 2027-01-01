@@ -19,7 +19,7 @@ import System.Exit (ExitCode(ExitFailure))
 import Boundary (unEscapeT)
 import Metadata.Format (cleanTitleHTML, filterMeta, pageNumberParse, trimTitle)
 import Utils (anyInfixT, delete, deleteMixedMany, extension, fixedPoint, host, isURL, logError, outputText, replaceMany, rulesLongestFirst, runShell, sed,
-              showT, trim, trimNbsp, tshow)
+              showT, trim, trimNbsp, tshow, Topic(Metadata, System, Web))
 
 import qualified Config.Metadata.Title as C (badStringPatterns, badStrings, stringDelete, stringReplace, titleRewrites, titleRewriteTestCases,
                                              titleSkipExtensions, titleSkipHosts)
@@ -61,7 +61,7 @@ htmlDownloadAndParseTitle url
      let args = ["static/build/download-title.sh", url]
      (status,stderr,mb) <- runShell "bash" args
      case status of
-         ExitFailure err -> logError "htmlDownloadAndParseTitle" "download-title.sh failed" [showT url, "exit " <> tshow err, tshow mb, tshow stderr] >>
+         ExitFailure err -> logError Web "htmlDownloadAndParseTitle" "download-title.sh failed" [showT url, "exit " <> tshow err, tshow mb, tshow stderr] >>
                             return (if transientDownloadFailure (tshow stderr) then Nothing else Just "")
          _ -> Just <$> checkTitleForCache url (outputText mb)
 
@@ -149,7 +149,7 @@ invalidTitleControls :: T.Text -> [Char]
 invalidTitleControls = nubOrd . filter (\c -> c == '\xFFFD' || isControl c && not (c `T.elem` "\t\n\r\f")) . T.unpack -- OK: the offending characters, as a list
 
 checkTitleForCache :: T.Text -> T.Text -> IO T.Text
-checkTitleForCache = checkTitleForCacheWith (logError "checkTitleForCache" "title refused" . (:[]))
+checkTitleForCache = checkTitleForCacheWith (logError Metadata "checkTitleForCache" "title refused" . (:[]))
 
 checkTitleForCacheWith :: (T.Text -> IO ()) -> T.Text -> T.Text -> IO T.Text
 checkTitleForCacheWith report source title =
@@ -172,7 +172,7 @@ cleanTitleWithAI url title =
   do CM.cd
      (status,stderr,mb) <- runShell "static/build/title-cleaner.py" [cleanerInput url title]
      case status of
-       ExitFailure err -> logError "cleanTitleWithAI" "title-cleaner.py failed" [showT url, "exit " <> tshow err, tshow mb, tshow stderr] >> return Nothing
+       ExitFailure err -> logError System "cleanTitleWithAI" "title-cleaner.py failed" [showT url, "exit " <> tshow err, tshow mb, tshow stderr] >> return Nothing
        -- Accept the cleaner's punctuation, spelling, and markup normalizations.
        _ -> return $ Just $ cleanerOutputToTitle $ delete url $ outputText mb -- in case the URL context is echoed back
 

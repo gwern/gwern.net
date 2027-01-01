@@ -29,7 +29,7 @@ import RepoFile (siteImageFile)
 import Tags (abbreviateTag, listTagDirectoriesAll)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment)
 import Utils (anyInfixT, anyPrefixT, anySuffixT, delete, errorT, logError, logInfo, logWarning, outputText, pathDirectory, pathExtension, sed, showT, trim,
-              tshow)
+              tshow, Topic(Media, Metadata, Web))
 
 import Config.FileExtension (fileExtensions)
 
@@ -72,7 +72,7 @@ mergeRefresh old@(p,(t,a,d,m,kv,tags,_)) update = case update of
     | not (T.null body) -> pure (p,(title,author,issued,modified,kv,tags,body))
   Scraped _ (MetadataFields title author issued modified _ _ body)
     | not (T.null body) -> do
-      let warn field raw = logWarning "mergeRefresh" ("keeping stored " <> field <> "; received an invalid one") [showT p <> ": " <> showT raw]
+      let warn field raw = logWarning Metadata "mergeRefresh" ("keeping stored " <> field <> "; received an invalid one") [showT p <> ": " <> showT raw]
           observed field previous value = case value of
             Invalid raw -> warn field raw >> pure previous
             _ -> pure (dateOr previous value)
@@ -147,7 +147,7 @@ scrapeWith fetch md p
                checkURL p
                result <- fetch p'
                case result of
-                 ProbeFailed err -> logError "scrapeWith" "download failed" [showT p] >> pure (ProbeFailed err)
+                 ProbeFailed err -> logError Web "scrapeWith" "download failed" [showT p] >> pure (ProbeFailed err)
                  NoMetadata -> pure NoMetadata
                  Found bs
                    | Char8.length bs > 100000000 -> pure (ProbeFailed (Malformed "oversized essay"))
@@ -171,7 +171,7 @@ scrapeWith fetch md p
                     thumbnailText = fromMaybe "" (essayThumbnailAlt essay)
                     thumbnailCSS = essayThumbnailClasses essay
                 when (not (T.null thumbnail') && T.null thumbnailText) $
-                  logWarning "scrapeWith" "no thumbnail-text alt text defined for URL" [showT p]
+                  logWarning Media "scrapeWith" "no thumbnail-text alt text defined for URL" [showT p]
 
                 dimensions <- if T.null thumbnail' then return Nothing else traverse imageMagickDimensionsInt (siteImageFile (T.cons '/' thumbnail'))
                 -- Do not turn an unreviewed color heuristic into a manual

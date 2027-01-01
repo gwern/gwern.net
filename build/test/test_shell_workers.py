@@ -29,7 +29,7 @@ class ShellWorkers(unittest.TestCase):
                               env=dict(self.env, **env), capture_output=True, text=True, timeout=15)
 
     def test_mp4(self):
-        label = SYNC.index('wrap λ "Some MP4 files are invalid?')
+        label = SYNC.index('wrap λ media "Some MP4 files are invalid?')
         worker = SYNC[SYNC.rindex('λ(){', 0, label):label]
         self.stub("ffmpeg", r"""
             while [[ $# -gt 0 && $1 != -i ]]; do shift; done
@@ -77,10 +77,10 @@ class ShellWorkers(unittest.TestCase):
             report() { printf 'report %s <%s>\n' "$1" "$2"; }
             λ() { echo first >> calls; echo message >&2; return 5; }
             named() { echo named >> calls; return 3; }
-            wrap λ label --report report
-            wrap named other --report report
+            wrap λ file label --report report
+            wrap named file other --report report
             λ() { echo second >> calls; }
-            wrap λ quiet &
+            wrap λ file quiet &
             wait "$!"
         """)
         self.assertEqual(result.returncode, 0, result)
@@ -90,7 +90,7 @@ class ShellWorkers(unittest.TestCase):
         self.assertEqual((self.root / "calls").read_text().splitlines(), ["first", "named", "second"])
 
     def test_pdf_headers(self):
-        label = SYNC.index('wrap λ "Remove academic-publisher wrapper')
+        label = SYNC.index('wrap λ media "Remove academic-publisher wrapper')
         worker = SYNC[SYNC.rindex("λ(){", 0, label):label]
         doc = self.root / "doc"
         doc.mkdir()
@@ -125,7 +125,7 @@ class ShellWorkers(unittest.TestCase):
         self.assertCountEqual(result.stdout.splitlines(), ["inline page", "display"])
 
     def sync_check(self, label):
-        end = SYNC.index('wrap λ "' + label)
+        end = re.search(r'wrap λ \w+ "' + re.escape(label), SYNC).start()
         return SYNC[SYNC.rindex('λ(){', 0, end):end] + "\nλ"
 
     def test_stray_files(self):

@@ -63,7 +63,7 @@ import RepoFile (appendToFile, existingFile, repoFilePath, sitePathToFile, RepoF
 import Typography (titlecase', typographyTransformTemporary)
 import URLParts (hasFragment, splitFragment, withFragment)
 import Utils (differenceOrd, errorT, escapeBareAmpersands, logError, pathDirectory, pathFileName, publishFile, showT, toPandoc, tshow, uriPathT,
-              writeUpdatedFile)
+              writeUpdatedFile, Topic(File, Url))
 
 import qualified Config.Misc as C (mininumLinkBibliographyFragment)
 
@@ -77,7 +77,7 @@ type Render = Pandoc -> Either PandocError T.Text
 writeBibliographiesWith :: Render -> Bool -> ArchiveMetadata -> Metadata -> IO ()
 writeBibliographiesWith render rebuild am md = do
   forM_ [(file,urls) | (file,urls) <- M.toList owners, length urls > 1] $ \(file,urls) ->
-    logError "writeBibliographiesWith" "ambiguous bibliography file; its URLs" (showT (fileT file) : map showT urls)
+    logError Url "writeBibliographiesWith" "ambiguous bibliography file; its URLs" (showT (fileT file) : map showT urls)
   parallel writeBody annotations
   -- Parse each physical essay once, including its named sections.
   parallel writeGroup (M.toList $ M.fromListWith (++) essays)
@@ -105,13 +105,13 @@ writeBibliographiesWith render rebuild am md = do
     let source = repoFilePath sourceFile
     parsed <- readEssay sourceFile
     case parsed of
-        Nothing -> logError "writeBibliographiesWith" "missing essay source" [showT (fileT source)]
+        Nothing -> logError File "writeBibliographiesWith" "missing essay source" [showT (fileT source)]
         Just doc -> do
           let anchors = anchorIndex doc
               select WholeEssay = Right doc
               select (EssaySection key) = sectionDocument anchors key doc
           forM_ jobs $ \(url,file,base,scope) -> case select scope of
-            Left reason -> logError "writeBibliographiesWith" reason [showT url] >> retire file
+            Left reason -> logError Url "writeBibliographiesWith" reason [showT url] >> retire file
             Right selected -> write (Just base) url file (extractLinksFromPage base source selected)
   write essay path file linksRaw = do
     let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw

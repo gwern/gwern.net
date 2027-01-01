@@ -27,7 +27,7 @@ import Metadata.Author (cleanAuthors)
 import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML, processDOI, processDOIArxiv, trimTitle)
 import qualified Metadata.Misc as Misc (entry)
 import Paragraph (processParagraphizer)
-import Utils (delete, errorT, inlineMath2Text, logError, logInfo, outputText, replaceMany, safeHtmlWriterOptions, sedMany, showT, tshow, tshowPretty)
+import Utils (delete, errorT, inlineMath2Text, logError, logInfo, outputText, replaceMany, safeHtmlWriterOptions, sedMany, showT, tshow, tshowPretty, Topic(Web))
 
 import qualified Config.Misc as C (arxivAbstractFixedRewrites, arxivAbstractRegexps, cd, cleanArxivAbstracts)
 
@@ -38,7 +38,7 @@ arxiv md original = do
   response <- arxivDownloadWith fetch (threadDelay 3000000) url
   case response of
     Left problem -> do
-      logError "arxiv" "scrape failed" [showT url <> ": " <> tshow problem]
+      logError Web "arxiv" "scrape failed" [showT url <> ": " <> tshow problem]
       pure (Left Temporary)
     Right entry -> do
       logInfo "arxiv" "processing metadata" [showT url]

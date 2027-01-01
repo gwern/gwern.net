@@ -329,7 +329,7 @@ def ask(client, model, batch, effort, usage):
             err = "missing/invalid labels"
         except (json.JSONDecodeError, KeyError, AttributeError, TypeError) as e:
             err = repr(e)
-    log_error(f"batch failed ({model})", err)
+    log_error('web', f"batch failed ({model})", err)
     return [None] * len(batch)
 
 
@@ -383,7 +383,7 @@ def apply(rows, dry):
     for path, rs in byfile.items():
         text = open(path, encoding="utf-8", newline="").read()
         if hashlib.sha256(text.encode()).hexdigest() != rs[0]["sha"]:
-            log_error("changed since extraction; skipped", path)
+            log_error('file', "changed since extraction; skipped", path)
             continue
         edits, wikis = [], {}
         for r in rs:

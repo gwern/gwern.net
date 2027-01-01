@@ -22,7 +22,7 @@ import Metadata.Format as MF (cleanTitleHTML, preferredSource)
 import Metadata.Title (checkTitleForCache, fixMojibake, htmlDownloadAndParseTitleClean, normalizeTitle, tooltipToMetadata, wikipediaURLToTitle)
 import Query (AnnotationLink(AnnotationLink))
 import Typography (typesetHtmlFieldPermanent)
-import Utils (anyPrefixT, delete, logError, logInfo, outputText, runShell, setLike, showT, trim, tshow)
+import Utils (anyPrefixT, delete, logError, logInfo, outputText, runShell, setLike, showT, trim, tshow, Topic(System, Web))
 
 import qualified Config.Misc as C (cd, todayDayString, todayDayStringUnsafe)
 
@@ -66,7 +66,7 @@ resolveProbe tooltip (ProbedLink l' mi) = do
            return $ Right guess
       ProbeFailed ServiceUnavailable -> return (Left Temporary)
       ProbeFailed reason -> do
-        logError "resolveProbe" "metadata probe failed" [showT l' <> ": " <> tshow reason]
+        logError Web "resolveProbe" "metadata probe failed" [showT l' <> ": " <> tshow reason]
         -- A real tooltip can rescue a failed tool. Filename guesses alone
         -- must not suppress a retry on the next build.
         case tooltipToMetadata l' tooltip of
@@ -127,7 +127,7 @@ processItalicizer path author date t =
               C.cd
               (status,_,mb) <- runShell "python3" (["static/build/italicizer.py"] ++ (if T.null metadata then [] else ["--metadata", metadata]) ++ [t])
               case status of
-                ExitFailure err -> logError "processItalicizer" "italicizer.py failed" [showT t, "exit " <> tshow err, showT (outputText mb)] >> return t
+                ExitFailure err -> logError System "processItalicizer" "italicizer.py failed" [showT t, "exit " <> tshow err, showT (outputText mb)] >> return t
                 _ -> let t' = trim $ outputText mb in
                   -- verify that no change happened other than adding italics:
                   if t' == "\"\"" || t' == ""

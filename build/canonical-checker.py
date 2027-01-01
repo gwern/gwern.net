@@ -99,7 +99,7 @@ def main(args):
     files = [Path(a) for a in args] or sorted(p for p in (WIKI / 'doc').rglob('*.html') if p.is_file() and 'www' != p.relative_to(WIKI / 'doc').parts[0])
     def job(path):
         try: return check(path)
-        except Exception as e: log_error('check failed', str(path), repr(e)) # 1 strange file must not lose the rest
+        except Exception as e: log_error('web', 'check failed', str(path), repr(e)) # 1 strange file must not lose the rest
     with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool:
         for finding in pool.map(job, files):
             if finding: print(finding.replace(f'{WIKI}/', ''), flush=True)

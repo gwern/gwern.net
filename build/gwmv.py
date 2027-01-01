@@ -302,9 +302,9 @@ def rollback(undo):
             action()
         except (Failure, OSError) as error:
             complete = False
-            log_error('could not undo', label, error)
+            log_error('file', 'could not undo', label, error)
     if undo:
-        log_error('failed; every change was undone' if complete else 'failed, and the undo is INCOMPLETE (see above)')
+        log_error('file', 'failed; every change was undone' if complete else 'failed, and the undo is INCOMPLETE (see above)')
 
 
 def git_mv(source, target):
@@ -351,7 +351,7 @@ def move(old, new):
         rewritten = 130
     uploaded = rsync.wait() == 0
     if not uploaded:
-        log_error('rsync failed? (The next sync will upload it.)', new)
+        log_error('web', 'rsync failed? (The next sync will upload it.)', new)
     if rewritten != 0:
         raise Failure(1, f"""gwmv: gwsed failed (exit {rewritten}) & may have rewritten only some files, so nothing was undone.
   Done:     {old} moved to {new} by `git mv`{' & re-encoded as JPG' if jpg is not None else ''}; redirect {old} → {new} added to move.conf, and redirects to {old} retargeted; {new} {'uploaded' if uploaded else 'NOT uploaded'}.
@@ -465,7 +465,7 @@ def move_directory(old, new):
         try:
             move(source, target)
         except BaseException:
-            log_error(f'gwmvdir stopped; {count} of {len(moves)} files were moved before it', source, new)
+            log_error('file', f'gwmvdir stopped; {count} of {len(moves)} files were moved before it', source, new)
             raise
     Path(ROOT + old, 'index.md').unlink(missing_ok=True)
     os.rmdir(ROOT + old)
@@ -506,7 +506,7 @@ if __name__ == '__main__':
     try:
         main(sys.argv[1:])
     except (Failure, OSError) as failure:
-        log_error('failed', failure)
+        log_error('file', 'failed', failure)
         sys.exit(getattr(failure, 'code', 1))
     except KeyboardInterrupt:
         sys.exit(130)

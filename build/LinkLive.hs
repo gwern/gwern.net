@@ -61,7 +61,7 @@ import Interwiki (wpPopupClasses)
 import LinkBacklink (readBacklinksDB, Backlinks)
 import Metadata.LinkKey (pageText)
 import URLParts (dropSuffix)
-import Utils (addClass, anyInfixT, anySuffixT, ensure, hasClass, host, intersectOrd, isURL, logError, logInfo, outputText, runShell, showT, tshow)
+import Utils (addClass, anyInfixT, anySuffixT, ensure, hasClass, host, intersectOrd, isURL, logError, logInfo, outputText, runShell, showT, tshow, Topic(Url))
 
 import qualified Config.LinkLive as C (badDomainsSimple, badDomainsSub, goodDomainsSimple, goodDomainsSub, linkLivePrioritizeBlacklist,
                                        linkLivePrioritizeMinimum, miscUrlRules, overrideLinkLive, overrideLinkLiveNot, testPage, wikipediaURLs)
@@ -181,7 +181,7 @@ linkLiveTestHeaders = do
   let report describe select = do
         let hits = [ (u, reason) | (u, status) <- results, Just reason <- [select status] ]
         unless (null hits) $ do
-          logError "linkLiveTestHeaders" (tshow (length hits) <> " " <> describe) [ showT u <> ": " <> reason | (u, reason) <- hits ]
+          logError Url "linkLiveTestHeaders" (tshow (length hits) <> " " <> describe) [ showT u <> ": " <> reason | (u, reason) <- hits ]
   report "link(s) could not be checked automatically; check by hand in a browser" (\case { Unknown r -> Just r; _ -> Nothing })
   report "link(s) are broken; replace the test-case, or blacklist the domain if it is dead" (\case { Broken r -> Just r; _ -> Nothing })
   report "link(s) now forbid framing; move the domain to `badDomainsSimple` & the link to `badLinks`" (\case { Blocked r -> Just r; _ -> Nothing })

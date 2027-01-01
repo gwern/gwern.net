@@ -186,7 +186,7 @@ def main():
         except (ValueError, RuntimeError, subprocess.CalledProcessError) as error:
             failures += 1
             detail = error.stderr.decode(errors='replace').strip() if isinstance(error, subprocess.CalledProcessError) and error.stderr else ''
-            log_error('could not tag', path, f'{error} {detail}')
+            log_error('media', 'could not tag', path, f'{error} {detail}')
     sys.exit(1 if failures else 0)
 
 if __name__ == '__main__':

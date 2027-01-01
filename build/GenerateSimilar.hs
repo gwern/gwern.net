@@ -397,7 +397,7 @@ import qualified ShowParser as SP (list, pair, parseAll, string, symbol, word)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, splitFragment)
 import Utils (anyPrefixT, deleteMany, errorT, escapeBareAmpersands, kvDOI, logError, logInfo, outputText, publishFile, readMaybeT, runShell,
-              safeHtmlWriterOptions, sed, showT, simplifiedDoc, simplifiedString, trim, tshow, tshowPretty, urlEncodeT, writeUpdatedFile)
+              safeHtmlWriterOptions, sed, showT, simplifiedDoc, simplifiedString, trim, tshow, tshowPretty, urlEncodeT, writeUpdatedFile, Topic(System))
 
 import qualified Config.GenerateSimilar as C (bestNEmbeddings, blackList, cacheDirectory, embeddingsPath, maxDistance, maximumLength, maxTitlesForTagGuessing,
                                               minimumSuggestions, minTagAuto, rankingLimits)
@@ -1364,7 +1364,7 @@ processTitles parentTag blacklistTags titles = do
   case result of
     Found bytes | [label] <- T.lines (trim (outputText bytes))
                 , Just name <- clusterName (clean label) -> pure (Just name)
-    _ -> logError "processTitles" "tagguesser.py failed or returned an invalid cluster name" [showT parentTag] >> pure Nothing
+    _ -> logError System "processTitles" "tagguesser.py failed or returned an invalid cluster name" [showT parentTag] >> pure Nothing
 
 withCacheLock :: IO a -> IO a
 withCacheLock = GL.lock

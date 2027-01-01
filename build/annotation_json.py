@@ -112,7 +112,7 @@ def main():
         try:
             process(Path(name))
         except (OSError, ValueError, AttributeError, TypeError, subprocess.CalledProcessError) as error:
-            log_error('could not process', f"{name}: {error}")
+            log_error('metadata', 'could not process', f"{name}: {error}")
             failed = True
     sys.exit(failed)
 

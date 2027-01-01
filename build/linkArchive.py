@@ -315,13 +315,13 @@ def archive(url, stem):
             with internet_archive() if is_ia(source) else contextlib.nullcontext():
                 return capture(source, stem, patient, url), source
         except Failure as failure:
-            log_warning(f"attempt failed ({failure.why})" if failure.why else "attempt failed", source, os.path.basename(stem))
+            log_warning('web', f"attempt failed ({failure.why})" if failure.why else "attempt failed", source, os.path.basename(stem))
             statuses.append(failure.status)
             return None, None
 
     saved, source = attempt(url, False)
     if not saved and statuses[0] in (1, 3, 5, 6, 7):
-        log_warning(f"retrying (attempt exited {statuses[0]})", url)
+        log_warning('web', f"retrying (attempt exited {statuses[0]})", url)
         time.sleep(20)
         saved, source = attempt(url, True)
     if not saved and not is_ia(url) and not url.startswith("http://localhost:"):
@@ -332,10 +332,10 @@ def archive(url, stem):
             if status != 0:  # not the same as having no copies: else, a dead page would be given up on for good
                 raise Failure(7, "the Internet Archive's index is unreachable")
         except Failure as failure:
-            log_warning(f"no Internet Archive lookup ({failure.why})", url)
+            log_warning('web', f"no Internet Archive lookup ({failure.why})", url)
             statuses.append(failure.status)
         for copy in copies.split():
-            log_warning("trying Internet Archive copy", copy, url)
+            log_warning('web', "trying Internet Archive copy", copy, url)
             saved, source = attempt(copy, True)
             if saved:
                 break
@@ -364,7 +364,7 @@ def preview(path, anchor, url):
         subprocess.Popen(["x-www-browser", f"./{path}{anchor}", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as error:
-        log_warning("no preview", error)
+        log_warning('system', "no preview", error)
 
 
 def main(argv):
@@ -400,7 +400,7 @@ def main(argv):
             print(found + mark + fragment, end="")
         return 0
     if not os.path.isdir("doc/www"):
-        log_error("no ./doc/www/ here: must be run from the wiki root")
+        log_error('file', "no ./doc/www/ here: must be run from the wiki root")
         return 97
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that a kill also cleans up the scratch & staged files

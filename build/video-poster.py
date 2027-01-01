@@ -236,7 +236,7 @@ def posters(video):
     try:
         info = probe(video)
     except Failure as failure:
-        log_error("could not generate filmstrip posters", str(video), failure)
+        log_error('media', "could not generate filmstrip posters", str(video), failure)
         return 1
     status = 0
     for poster, make, name in missing:
@@ -248,7 +248,7 @@ def posters(video):
                 publish(image, poster)
             compress(poster)
         except Exception as error:  # whatever went wrong with this poster, the others are still to be done
-            log_error(f"could not {'compress' if poster.is_file() else 'generate'} {name}", str(video), error)
+            log_error('media', f"could not {'compress' if poster.is_file() else 'generate'} {name}", str(video), error)
             status = 1
     return status
 

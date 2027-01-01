@@ -12,14 +12,14 @@ module Utils (addClass, anyInfix, anyInfixOfList, anyInfixT, anyPrefixT, anySuff
               safeHtmlWriterOptions, sed, sedMany, sedManyUngrouped, setLike, showT, simplified, simplifiedDoc, simplifiedHtmlToString,
               simplifiedString, toHTML, toMarkdownFromHTML, toPandoc, topDownBlocks, traceWarning, trim, trimNbsp, truncateString, tshow, tshowPretty,
               uriHostT, uriPathT, urlEncodeT, visibleText, wrapInlineHTMLInParagraph, wrapInParagraphs, writeUpdatedFile, writeUpdatedFileOrEmpty,
-              OncePerRun) where
+              OncePerRun, Topic(..)) where
 
 import Control.DeepSeq (deepseq, NFData)
 import Control.Exception (bracketOnError, catch, evaluate, finally, throwIO, try, ErrorCall(ErrorCall), SomeException)
 import Control.Monad (foldM, forM, unless, when)
 import qualified Data.ByteString as B (hPut)
 import qualified Data.ByteString.Lazy as BL (toStrict, ByteString)
-import Data.Char (chr, generalCategory, isAlpha, isAlphaNum, isControl, isDigit, isHexDigit, isSpace, ord, toLower)
+import Data.Char (generalCategory, isAlpha, isAlphaNum, isControl, isDigit, isHexDigit, isSpace, toLower)
 import qualified Data.Char as Char (GeneralCategory(Format))
 import Data.Data (cast, gmapT, Data)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef, IORef)
@@ -28,7 +28,7 @@ import qualified Data.Map as M (empty, insert, lookup, Map)
 import qualified Data.Map.Strict as Map (empty, insert, lookup, size, Map, (!))
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Set as S (empty, fromList, insert, member, notMember, Set)
-import qualified Data.Text as T (all, any, breakOnEnd, chunksOf, compareLength, concat, concatMap, cons, drop, dropAround, dropEnd, dropWhileEnd, elem, filter, foldl', head, init,
+import qualified Data.Text as T (all, any, breakOnEnd, chunksOf, compareLength, concat, concatMap, cons, drop, dropAround, dropEnd, dropWhileEnd, elem, head, init,
                                  intercalate, isInfixOf, isPrefixOf, isSuffixOf, last, length, map, null, pack, replace, reverse, singleton, span, splitOn,
                                  strip, stripPrefix, stripSuffix, tail, take, takeWhileEnd, uncons, unpack, Text)
 import qualified Data.Text.Encoding as TE (decodeUtf8With, encodeUtf8)
@@ -461,7 +461,7 @@ inlineMath2Text x@(Math InlineMath a) =
   do (status,_,mb) <- runShell "python3" ["static/build/latex2unicode.py", a]
      let mb' = outputText mb -- NOTE: not trimmed: the script preserves the expression's own leading/trailing whitespace, which separates it from the surrounding text
      case status of
-       ExitFailure err -> logError "inlineMath2Text" "latex2unicode.py failed" [showT a, "exit " <> tshow err, showT mb'] >> return x
+       ExitFailure err -> logError System "inlineMath2Text" "latex2unicode.py failed" [showT a, "exit " <> tshow err, showT mb'] >> return x
        _ -> return $ if mb' == a then x else RawInline (Format "html") mb'
 inlineMath2Text x = return x
 
@@ -614,30 +614,31 @@ isHostOrArchive domain url = let h = host url in
 --
 -- Every message to the terminal has the format `ICON LEVEL (Module.function:line): description: value`, on stderr:
 --
--- > logWarning "writeOutBlogEntries" "entry title awkwardly long" [quoted title]
--- 🐙🍕 Warning (Blog.writeOutBlogEntries:77): entry title awkwardly long: "…"
+-- > logWarning Metadata "writeOutBlogEntries" "entry title awkwardly long" [quoted title]
+-- 📚 Warning (Blog.writeOutBlogEntries:77): entry title awkwardly long: "…"
 --
 -- - Error (red): something failed or was skipped. Warning (yellow): it was done, but needs a look. Log (green): progress.
--- - The 1st argument is the calling top-level function (`SourceScan.messageFunctionsUnknown` checks that it exists); the module & line are filled in.
+-- - The 1st argument is the `Topic`, which sets the icon. (`logInfo` takes none: it is always `Progress`.)
+-- - The 2nd is the calling top-level function (`SourceScan.messageFunctionsUnknown` checks that it exists); the module & line are filled in.
 --   (The line tells apart the messages of 1 function. It is that of the source as compiled, so it may lag behind an edited file.)
 -- - The last is the offending values: 1 is printed on the same line, several on a line each. Show them with `showT` (or `tshow`,
 --   if not `Text`), so an empty string or stray whitespace is visible.
--- - The icon is computed from the function & description (`messageIcon`), so that a message can be recognized from sync to sync.
 -- - Fatal `error`s are formatted by GHC, so begin those with "Module.function: " by hand.
-logError, logWarning, logInfo :: HasCallStack => T.Text -> T.Text -> [T.Text] -> IO ()
-logError   function description values = countProblem >> putStrStdErr (formatMessage callStack "Error"   "41" function description values)
-logWarning function description values = countProblem >> putStrStdErr (formatMessage callStack "Warning" "33" function description values)
-logInfo    function description values =                 putStrStdErr (formatMessage callStack "Log"     "32" function description values)
+logError, logWarning :: HasCallStack => Topic -> T.Text -> T.Text -> [T.Text] -> IO ()
+logError   topic function description values = countProblem >> putStrStdErr (formatMessage callStack "Error"   "41" topic function description values)
+logWarning topic function description values = countProblem >> putStrStdErr (formatMessage callStack "Warning" "33" topic function description values)
+logInfo :: HasCallStack => T.Text -> T.Text -> [T.Text] -> IO ()
+logInfo          function description values =                 putStrStdErr (formatMessage callStack "Log"     "32" Progress function description values)
 
 -- | `logWarning` from pure code: print when the last argument is evaluated, & return it. (Not counted in `redMessages`.)
-traceWarning :: HasCallStack => T.Text -> T.Text -> [T.Text] -> a -> a
-traceWarning function description values x = unsafePerformIO (putStrStdErr (formatMessage callStack "Warning" "33" function description values) >> return x)
+traceWarning :: HasCallStack => Topic -> T.Text -> T.Text -> [T.Text] -> a -> a
+traceWarning topic function description values x = unsafePerformIO (putStrStdErr (formatMessage callStack "Warning" "33" topic function description values) >> return x)
 {-# NOINLINE traceWarning #-}
 
 -- Only the description is truncated, never the values: they are what must be fixed.
-formatMessage :: CallStack -> T.Text -> T.Text -> T.Text -> T.Text -> [T.Text] -> T.Text
-formatMessage stack level color function description values =
-  messageIcon (caller <> "." <> function <> ": " <> description) <> " \x1b[" <> color <> "m" <> level <> " (" <> caller <> "." <> function <> line <> "): " <> description' <> (if null values then "" else ":") <> "\x1b[0m" <> value <> "\n"
+formatMessage :: CallStack -> T.Text -> T.Text -> Topic -> T.Text -> T.Text -> [T.Text] -> T.Text
+formatMessage stack level color topic function description values =
+  messageIcon topic <> " \x1b[" <> color <> "m" <> level <> " (" <> caller <> "." <> function <> line <> "): " <> description' <> (if null values then "" else ":") <> "\x1b[0m" <> value <> "\n"
   where
     caller = case getCallStack stack of
       (_, location):_ | srcLocModule location /= "Main" -> T.pack (srcLocModule location) -- OK: GHC's name of the calling module
@@ -652,12 +653,34 @@ formatMessage stack level color function description values =
       [v] | not (T.any (=='\n') v)    -> " " <> v
       vs                              -> T.concat [ "\n  " <> T.replace "\n" "\n  " v | v <- vs ]
 
--- | An animal & a food (U+1F400–1F43E, U+1F345–1F37C), hashed from a message without its digits (which are usually counts).
--- There are 3,528 pairs, so 2 different messages in 1 sync rarely share one, but it is not guaranteed. `_logIcon` in bash.sh & `icon` in
--- messages.py use the same pairs.
-messageIcon :: T.Text -> T.Text
-messageIcon message = T.pack [chr (0x1F400 + hash `mod` 63), chr (0x1F345 + hash `div` 63 `mod` 56)] -- OK: 2 characters
-  where hash = T.foldl' (\h c -> (h * 31 + ord c) `mod` 1000003) 7 (T.filter (not . isDigit) message)
+-- | What a message is about. If it could be 2, pick by what must be fixed: a dead link to a file is a `Url`.
+data Topic = File     -- ^ missing, empty, misnamed, misplaced, unreadable, or duplicate files
+           | Markup   -- ^ malformed Markdown, HTML, CSS, LaTeX, GTX
+           | Media    -- ^ the contents of images, video, audio, PDFs
+           | Metadata -- ^ annotations & their titles, authors, dates, tags
+           | Progress -- ^ what is being done now
+           | Prose    -- ^ wording, spelling, punctuation, typography
+           | System   -- ^ this machine: dependencies, locks, disk space, helper programs
+           | Test     -- ^ test suites, code lints, invariants of the configuration
+           | Url      -- ^ links, anchors & IDs, redirects, backlinks & similar-links
+           | Web      -- ^ requests to other sites & APIs, uploads, the live site
+
+-- | Chosen by how they look in the terminal (2027-01-01: urxvt 9.31, falling back from Plex Mono to Symbola, at 13–32px): solid
+-- monochrome silhouettes, 2 cells wide. Animals, food, & line drawings are illegible there, and emoji which Symbola lacks are
+-- boxes (eg. U+1F9EA test tube, U+1F9E9 puzzle piece, U+1F3F7 label, U+1F5BC picture), so look at a new one there before using it.
+-- bash.sh (`_logIcon`) & messages.py (`ICONS`) have the same table; test_message_icons.py checks that.
+messageIcon :: Topic -> T.Text
+messageIcon topic = case topic of
+  File     -> "💾"
+  Markup   -> "💔"
+  Media    -> "📷"
+  Metadata -> "📚"
+  Progress -> "⏩"
+  Prose    -> "💬"
+  System   -> "🔧"
+  Test     -> "🎯"
+  Url      -> "🔗"
+  Web      -> "🌍"
 
 -- | Quote a value for a message, escaping what would be invisible or ambiguous but (unlike `show`) leaving Unicode readable.
 showT :: T.Text -> T.Text
@@ -912,7 +935,7 @@ hostLast = unsafePerformIO (newIORef Nothing)
 hostParse :: T.Text -> T.Text
 hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
   case parseURIReference (escapedURIString p) of
-    Nothing -> traceWarning "host" "invalid URL" [showT p] ""
+    Nothing -> traceWarning Url "host" "invalid URL" [showT p] ""
     Just uri' ->
         let scheme = uriScheme uri'
         in if null scheme || scheme == "mailto:" || scheme == "irc:" then "" -- skip anchor fragments, emails, IRC
@@ -924,7 +947,7 @@ hostParse p = if T.head p `elem` ['#', '!'] || isInflationURL p then "" else
                 Nothing -> error $ "Utils.host: No authority in URL; input was: " ++ show p ++ "; parsed URI was: " ++ show uri'
                 Just auth ->
                        if null (uriPath uri')  -- If the path is empty, it means the trailing slash is missing
-                       then unsafePerformIO (logWarning "host" "root domain lacks trailing slash" [showT p] >>
+                       then unsafePerformIO (logWarning Url "host" "root domain lacks trailing slash" [showT p] >>
                                               return (T.pack $ uriRegName auth)) -- OK: a `Network.URI` component
                        else T.pack $ uriRegName auth -- OK: a `Network.URI` component
 

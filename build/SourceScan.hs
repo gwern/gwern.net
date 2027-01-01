@@ -11,7 +11,7 @@ module SourceScan (backendSources, messageFunctionsTest, messageFunctionsUnknown
                    stringGrowth, stringUses, suffixGrowth) where
 
 import Control.Monad (forM)
-import Data.Char (isAlphaNum, isSpace)
+import Data.Char (isAlpha, isAlphaNum, isSpace, isUpper)
 import Data.List (isPrefixOf, sort)
 import qualified Data.Map.Strict as M (findWithDefault, fromList, keys, Map)
 import qualified Data.Text as T (any, break, breakOnAll, concat, count, drop, dropWhile, elem, isInfixOf, isPrefixOf, last, length, lines, null, replace,
@@ -84,9 +84,10 @@ messageFunctionsUnknown :: T.Text -> [(Int, T.Text)]
 messageFunctionsUnknown source = [ (n, name) | (n, line, (code, _)) <- zip3 [1..] sourceLines (codeAndComments source)
                                              , call <- ["logError", "logWarning", "logInfo", "traceWarning"], occurrences call code > 0
                                              , (_, rest) <- T.breakOnAll call line
-                                             , Just literal <- [T.stripPrefix "\"" (T.stripStart (T.drop (T.length call) rest))]
+                                             , Just literal <- [T.stripPrefix "\"" (T.stripStart (dropTopic (T.stripStart (T.drop (T.length call) rest))))]
                                              , let name = T.takeWhile (/= '"') literal, not (any (defines name) sourceLines) ]
   where sourceLines = T.lines source
+        dropTopic t = if T.any isUpper (T.take 1 t) then T.dropWhile isAlpha t else t -- (`logInfo` has none)
         defines name line = case T.stripPrefix name line of
           Just rest -> not (T.null name) && not (T.any identifier (T.take 1 rest))
           Nothing   -> False
@@ -94,12 +95,12 @@ messageFunctionsUnknown source = [ (n, name) | (n, line, (code, _)) <- zip3 [1..
 -- | The failing test-cases, as `(source, expected, actual)`; empty is a pass.
 messageFunctionsTest :: [(T.Text, [(Int, T.Text)], [(Int, T.Text)])]
 messageFunctionsTest = [ (source, expected, actual) | (source, expected) <- cases, let actual = messageFunctionsUnknown source, actual /= expected ]
-  where cases = [ ("foo :: IO ()\nfoo = logError \"foo\" \"x\" []", [])
-                , ("foo = when b (logWarning \"bar\" \"x\" [])", [(1,"bar")])
+  where cases = [ ("foo :: IO ()\nfoo = logError File \"foo\" \"x\" []", [])
+                , ("foo = when b (logWarning File \"bar\" \"x\" [])", [(1,"bar")])
                 , ("foo' = logInfo \"foo\" \"x\" []", [(1,"foo")])                       -- a prefix of another name
-                , ("foo = a\n  where bar = traceWarning \"bar\" \"x\" []", [(2,"bar")])   -- top-level names only
-                , ("foo = f (logError \"foo\" \"x\" []) (logError \"bar\" \"x\" [])", [(1,"bar")])
-                , ("-- logError \"bar\" \"x\" []\nfoo = logError name \"x\" []", []) ]
+                , ("foo = a\n  where bar = traceWarning File \"bar\" \"x\" []", [(2,"bar")])   -- top-level names only
+                , ("foo = f (logError File \"foo\" \"x\" []) (logError Url \"bar\" \"x\" [])", [(1,"bar")])
+                , ("-- logError File \"bar\" \"x\" []\nfoo = logError File name \"x\" []", []) ]
 
 -- A `-- OK: reason` anywhere in the line comment (which begins with its own dashes).
 justified :: T.Text -> Bool

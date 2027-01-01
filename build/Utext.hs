@@ -98,7 +98,7 @@ import Text.Pandoc.Readers (readHtml, readMarkdown)
 
 import Boundary (tshow)
 import Count (naturalLimit)
-import Utils (showT, traceWarning)
+import Utils (showT, traceWarning, Topic(Markup))
 
 import qualified Config.Utext as C (defaultStyle, traceLimit, Style(..))
 
@@ -175,14 +175,14 @@ renderBlock s (Div _ blocks)         = [renderBlocks s blocks]
 renderBlock s (RawBlock (Format "html") html) =
   case parseHtmlBlocks html of
     Right blocks -> concatMap (renderBlock s) blocks
-    Left _       -> traceWarning "renderBlock" "unparseable RawBlock html" [excerpt html] []
-renderBlock _ (RawBlock fmt t)       = traceWarning "renderBlock" ("unsupported RawBlock (" <> tshow fmt <> ")") [excerpt t] []
-renderBlock _ (Table {})             = traceWarning "renderBlock" "unsupported Table (dropped)" [] []
+    Left _       -> traceWarning Markup "renderBlock" "unparseable RawBlock html" [excerpt html] []
+renderBlock _ (RawBlock fmt t)       = traceWarning Markup "renderBlock" ("unsupported RawBlock (" <> tshow fmt <> ")") [excerpt t] []
+renderBlock _ (Table {})             = traceWarning Markup "renderBlock" "unsupported Table (dropped)" [] []
 renderBlock s (Figure _ caption blocks) =
   case T.strip (renderFigure s caption blocks) of
     "" -> []
     t  -> [t]
-renderBlock s (DefinitionList defs)  = traceWarning "renderBlock" "lossy DefinitionList fallback" [] $
+renderBlock s (DefinitionList defs)  = traceWarning Markup "renderBlock" "lossy DefinitionList fallback" [] $
   concatMap (\(term, defBlocks) -> [renderInlines s term <> ": " <>
       T.intercalate "; " (map (renderBlocks s) defBlocks)]) defs
 
@@ -194,7 +194,7 @@ renderFigure s caption blocks =
                              (T.strip (renderInlines s alt))
       in renderParenthesizedTarget s label url title
     Nothing ->
-      traceWarning "renderFigure" "complex Figure (best-effort fallback)" [] $
+      traceWarning Markup "renderFigure" "complex Figure (best-effort fallback)" [] $
       joinFigureParts (T.strip (renderBlocks s blocks))
                       (T.strip (renderCaption s caption))
 
@@ -389,14 +389,14 @@ renderInline s (Span attr inlines)
 renderInline s (RawInline (Format "html") html) =
   case parseHtmlInlines html of
     Right inlines -> renderInlines s inlines
-    Left _        -> traceWarning "renderInline" "unparseable RawInline html" [excerpt html] ""
+    Left _        -> traceWarning Markup "renderInline" "unparseable RawInline html" [excerpt html] ""
 -- Unsupported inline constructs: warn via trace and degrade gracefully.
-renderInline _ (RawInline fmt t)     = traceWarning "renderInline" ("unsupported RawInline (" <> tshow fmt <> ")") [excerpt t] ""
-renderInline _ (Note _)              = traceWarning "renderInline" "unsupported Note (footnote, dropped)" [] ""
-renderInline _ (Math _fmt t)         = traceWarning "renderInline" "unsupported Math (raw LaTeX fallback)" [excerpt t] t
+renderInline _ (RawInline fmt t)     = traceWarning Markup "renderInline" ("unsupported RawInline (" <> tshow fmt <> ")") [excerpt t] ""
+renderInline _ (Note _)              = traceWarning Markup "renderInline" "unsupported Note (footnote, dropped)" [] ""
+renderInline _ (Math _fmt t)         = traceWarning Markup "renderInline" "unsupported Math (raw LaTeX fallback)" [excerpt t] t
 renderInline s (Image _ inlines (url, title)) =
   renderParenthesizedTarget s (renderInlines s inlines) url title
-renderInline s (Cite _ inlines)      = traceWarning "renderInline" "lossy Cite fallback (visible text only)" [] (renderInlines s inlines)
+renderInline s (Cite _ inlines)      = traceWarning Markup "renderInline" "lossy Cite fallback (visible text only)" [] (renderInlines s inlines)
 
 renderStyledText :: C.Style -> Text -> Text
 renderStyledText s t =

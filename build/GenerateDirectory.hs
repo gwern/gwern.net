@@ -54,7 +54,7 @@ import Query (extractImages, AnnotationLink(AnnotationLink))
 import Tags (abbreviateTag, listTagDirectories, listTagDirectoriesAll)
 import Typography (identUniquefy, titleWrap)
 import URLParts (dropFragment, hasFragment)
-import Utils (anyInfixT, anySuffixT, delete, escapeBareAmpersands, inlinesToText, logError, markdownExtensions, pathDirectory, pathFileName, replace, toPandoc, tshow, writeUpdatedFile)
+import Utils (anyInfixT, anySuffixT, delete, escapeBareAmpersands, inlinesToText, logError, markdownExtensions, pathDirectory, pathFileName, replace, toPandoc, tshow, writeUpdatedFile, Topic(Markup))
 
 import qualified Config.GenerateSimilar as CGS (minTagAuto)
 import qualified Config.Misc as C (cd)
@@ -267,7 +267,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
            walk identUniquefy $ walk (hasAnnotation md') document  -- global rewrite to de-duplicate all of the inserted URLs
 
   case p of
-    Left e   -> logError "generateDirectoryIndexed" "could not render the directory index as Markdown" [dir'', tshow e]
+    Left e   -> logError Markup "generateDirectoryIndexed" "could not render the directory index as Markdown" [dir'', tshow e]
     -- compare with the old version, and update if there are any differences:
     Right p' -> do let contentsNew = header `T.append` p'
                    writeUpdatedFile "directory" (T.unpack (dir'' <> "index.md")) contentsNew -- OK: a file

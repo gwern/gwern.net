@@ -142,7 +142,7 @@ import Metadata.Title (normalizeTitle)
 import Metadata.URLCruft (canonicalURL)
 import Metadata.URLKey (invalidGTXKey)
 import Tags (guessTagFromShort, listTagsAll, pages2Tags, tag2Default, tag2TagsWithDefault, uniqTags)
-import Utils (errorT, logError, logInfo, sed, showT, trimNbsp, tshow, tshowPretty, writeUpdatedFile, writeUpdatedFileOrEmpty)
+import Utils (errorT, logError, logInfo, sed, showT, trimNbsp, tshow, tshowPretty, writeUpdatedFile, writeUpdatedFileOrEmpty, Topic(File))
 
 import qualified Config.Misc as C (cd, lateNight, root, todayDayString, yesterdayDayString)
 
@@ -153,7 +153,7 @@ readGTX f = do
   local <- doesFileExist f
   let path = if local then f else C.root ++ f
   exists <- doesFileExist path
-  unless exists $ logError "readGTX" "GTX path does not exist; refusing to continue. Create an empty or otherwise initialize the file to retry" [showT (fileT f)]
+  unless exists $ logError File "readGTX" "GTX path does not exist; refusing to continue. Create an empty or otherwise initialize the file to retry" [showT (fileT f)]
   withGTXReadLock (takeDirectory path) (readUnlocked path)
 
 -- Callers in a transaction already own the directory lock.

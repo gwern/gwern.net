@@ -137,7 +137,7 @@ import RepoFile (existingFile, repoFilePath, RepoFile)
 import ShowParser (list, natural, pair, parseAll, ppValue, string, symbol, vText, word, Value(Con, Integer, List, Neg, Tuple))
 import URLParts (dropFragment)
 import Utils (calculateSizeToPercentileMap, errorT, getDirectoryContentsSizeRecursive, logError, logInfo, logWarning, outputText, safeGetFileSize,
-              safeHtmlWriterOptions, showT, toPandoc, tshow, writeUpdatedFile)
+              safeHtmlWriterOptions, showT, toPandoc, tshow, writeUpdatedFile, Topic(File, Url, Web))
 
 import qualified Config.LinkArchive as C (archiveDelay, internetArchiveMax, isCheapArchive, isInternetArchive, localizeLinktestCases, localizeLinkTestDB, transformURLsForArchiving, transformURLsForLiveLinking,
                                           transformURLsForMobile, whiteList)
@@ -299,7 +299,7 @@ readSnapshot cache = do
       raw <- readFile cache
       case readMaybe raw of
         Just entries -> pure (M.fromList [(toKey url, retry) | (url, retry) <- entries])
-        Nothing -> logWarning "readSnapshot" "ignoring unreadable archive retry cache" [showT (fileT cache)] >> pure M.empty
+        Nothing -> logWarning File "readSnapshot" "ignoring unreadable archive retry cache" [showT (fileT cache)] >> pure M.empty
     else pure M.empty
   pure (Snapshot rows retries)
 
@@ -464,16 +464,16 @@ checkArchiveMetadata pdl = do
     -- check for failed archives:
     pdl' <- filterM (\(key,ami) -> let p = keyText key in case ami of
              Right (Just u)  -> if not ("http" `T.isPrefixOf` p || "\n" `T.isInfixOf` p) then
-                                  logWarning "checkArchiveMetadata" "did a local link slip in somehow? (this will be removed automatically)" [tshow (p, u, ami)] >> return False
+                                  logWarning Url "checkArchiveMetadata" "did a local link slip in somehow? (this will be removed automatically)" [tshow (p, u, ami)] >> return False
                                 else
                                   if isNothing (parseTLD (escapedNonASCII p)) then -- (`parseTLD` (`Network.URI.TLD`) takes a `String`, & rejects raw non-ASCII)
-                                   logError "checkArchiveMetadata" "invalid URI link in archive?" [tshow (p, u, ami)] >> return False
+                                   logError Url "checkArchiveMetadata" "invalid URI link in archive?" [tshow (p, u, ami)] >> return False
                                   else do let filepath = repoFilePath (archiveFile u)
                                           exists <- doesFileExist filepath
                                           unless exists $ error ("LinkArchive.checkArchiveMetadata: Archive file not found: " ++ filepath ++ " (original path in archive.hs: " ++ show (archiveText u) ++ "; original tuple: " ++ show (p,ami) ++ ")")
                                           size <- getFileStatus filepath >>= \s -> return $ fileSize s
                                           if size == 0 then
-                                            logError "checkArchiveMetadata" "empty archive file; not using" [tshow (p, u, ami)] >> return False
+                                            logError File "checkArchiveMetadata" "empty archive file; not using" [tshow (p, u, ami)] >> return False
                                             else if size > 1024 then return True else return False
              Right Nothing   -> return True
              Left  _         -> return True)
@@ -526,5 +526,5 @@ archiveURL url = do
                                             return $ Captured ref
                      ExitFailure status -> do
                        let failure = classifyFailure status
-                       logError "archiveURL" "archive attempt failed" [showT url <> ": " <> tshow failure, outputText stderr']
+                       logError Web "archiveURL" "archive attempt failed" [showT url <> ": " <> tshow failure, outputText stderr']
                        return failure

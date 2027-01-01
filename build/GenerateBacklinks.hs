@@ -44,7 +44,7 @@ import Query (extractLinkIDsWith, extractURL, parseMarkdownOrHTML)
 import RepoFile (repoFilePath, sitePathToFile)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment, splitSuffix, withFragment)
-import Utils (anyInfix, anyPrefixT, differenceOrd, escapeBareAmpersands, logError, logInfo, logWarning, safeHtmlWriterOptions, showT, tshow, writeUpdatedFile)
+import Utils (anyInfix, anyPrefixT, differenceOrd, escapeBareAmpersands, logError, logInfo, logWarning, safeHtmlWriterOptions, showT, tshow, writeUpdatedFile, Topic(Url))
 
 import qualified Config.Misc as C (backlinkBlackList, cd)
 
@@ -113,8 +113,8 @@ generate mode = do
       untrusted = S.union (M.keysSet badOld) badPending
       problems = map ("metadata/backlinks.hs: " <>) (M.elems badOld) ++
                  [tshow (cachePath pendingTargets) <> ": invalid base key=" <> tshow k | k <- S.toList badPending]
-  forM_ problems $ \problem -> if full then logWarning "generate" "bad backlink row; preserving files during --full" [problem]
-            else logError "generate" "bad backlink row" [problem]
+  forM_ problems $ \problem -> if full then logWarning Url "generate" "bad backlink row; preserving files during --full" [problem]
+            else logError Url "generate" "bad backlink row" [problem]
   unless (full || null problems) $ die "Rebuild with --full and the complete source list."
   case mode of
     Check -> pure ()
@@ -163,7 +163,7 @@ rebuild sources cache old pending interrupted untrusted = do
         Nothing -> ""
   sourcesByRoute <- Sources.uniqueRoutes fileSourcePath (M.keys files)
   let checkGraph es = case fromBacklinkEdges sourceOf es of
-        Left msg -> logError "rebuild" "generated graph" [msg] >> exitFailure
+        Left msg -> logError Url "rebuild" "generated graph" [msg] >> exitFailure
         Right result -> pure result
   allChecked <- checkGraph edges
   -- Warn about links to or from local pages which do not exist, but do not record them: they would be published as broken links.
@@ -184,7 +184,7 @@ rebuild sources cache old pending interrupted untrusted = do
       spurious = M.fromListWith S.union $ concat [[(page, S.singleton caller) | page <- nubOrd [pageOf target, pageOf caller], S.member page missing]
                                                  | (target, caller) <- edges, isMissing target || isMissing caller]
   unless (M.null spurious) $
-    logWarning "rebuild" "links to or from local files which do not exist (not recorded)"
+    logWarning Url "rebuild" "links to or from local files which do not exist (not recorded)"
       [showT (pageText page) <> " ← " <> T.intercalate ", " (map keyText $ take 10 $ S.toList callers) | (page, callers) <- M.toList spurious]
   checked <- if S.null missing then pure allChecked else checkGraph [e | e@(target, caller) <- edges, not (isMissing target || isMissing caller)]
   let graph = graphRows checked
@@ -194,11 +194,11 @@ rebuild sources cache old pending interrupted untrusted = do
       collisions = M.filter ((> 1) . S.size) owners
       colliding = S.unions $ M.elems collisions
       protected = S.union previouslyProtected $ S.fromList [path | key <- S.toList colliding, path <- backlinkNames key]
-  unless (M.null collisions) $ logError "rebuild" "ambiguous backlink fragment paths; preserving existing files and skipping owners" (map tshow (M.toList collisions))
+  unless (M.null collisions) $ logError Url "rebuild" "ambiguous backlink fragment paths; preserving existing files and skipping owners" (map tshow (M.toList collisions))
   -- Save protection before writing fragments or advancing their input cache.
   -- A later run may no longer contain either owner of an ambiguous old file.
   unless (protected == previouslyProtected) $ saveCache protectedFragments protected
-  unless exact $ logWarning "rebuild" "legacy backlinks: run generateBacklinks --full with the complete file list once to track file and GTX contributions independently" []
+  unless exact $ logWarning Url "rebuild" "legacy backlinks: run generateBacklinks --full with the complete file list once to track file and GTX contributions independently" []
   -- Persist inputs before emitting derived artifacts. A retry can replay a
   -- committed input change even if a renderer failed halfway through. Keep the
   -- old public DB until cleanup succeeds, so obsolete paths are discoverable.
