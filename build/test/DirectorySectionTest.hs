@@ -135,10 +135,15 @@ clusterNames = withSystemTempDirectory "cluster-names" $ \dir -> withCurrentDire
   assert "post-merge threshold" (not (Directory.enoughForAutoTags result))
   path <- getEnv "PATH"
   bracket_ (setEnv "PATH" dir) (setEnv "PATH" path) $
-    forM_ ["exit 1","printf '  \\n'","printf 'A\\nB\\n'","echo ."] $ \cmd -> do
+    forM_ ["exit 1","printf '  \\n'","printf 'A\\nB\\n'","echo .","echo '</final>'","echo " ++ replicate 60 'a'] $ \cmd -> do
       writeFile "python3" ("#!/bin/sh\n" ++ cmd ++ "\n")
       setFileMode "python3" 0o700
       Similar.processTitles "ai" [] ["Example"] >>= assert "bad tagger result" . (== Nothing)
+  bracket_ (setEnv "PATH" dir) (setEnv "PATH" path) $
+    forM_ [("ai-safety</final>","ai-safety"), ("vision research","vision-research"), ("debt-relief-**","debt-relief"), ("tDCS-effect","tDCS-effect")] $ \(raw,name) -> do
+      writeFile "python3" ("#!/bin/sh\necho '" ++ raw ++ "'\n")
+      setFileMode "python3" 0o700
+      Similar.processTitles "ai" [] ["Example"] >>= assert ("cluster name not cleaned: " ++ raw) . (== Similar.clusterName name)
 
 -- The real transclusion producer records sizes for local documents, so run in a scratch directory which has them.
 main :: IO ()

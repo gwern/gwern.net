@@ -146,6 +146,7 @@ authorCiteNames = setLike
   , ("Hacker News", "HN")
   , ("The Harris Poll", "Harris Poll")
   , ("Holara AI", "Holara")
+  , ("HKUST NLP", "HKUST")
   , ("Inception Labs", "Inception")
   , ("Inflection AI", "Inflection")
   , ("Institute for Policy Research", "IPR")

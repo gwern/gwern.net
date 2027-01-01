@@ -342,6 +342,7 @@ import Control.Exception (evaluate)
 import Control.Monad (foldM, unless)
 import qualified Data.Binary as DB (encode, Binary)
 import qualified Data.ByteString.Lazy as BL (hPut, isPrefixOf, stripPrefix, ByteString)
+import Data.Char (isAlphaNum, isAscii)
 import Data.Containers.ListUtils (nubOrd)
 import Data.IORef (newIORef, readIORef, writeIORef, IORef)
 import Data.List (foldl', sort, sortBy, sortOn)
@@ -350,8 +351,8 @@ import qualified Data.Map.Strict as M (difference, differenceWith, elems, empty,
 import Data.Maybe (catMaybes, fromMaybe, isJust, isNothing, listToMaybe, mapMaybe, maybeToList)
 import Data.Ord (Down(Down))
 import qualified Data.Set as S (empty, fromList, insert, map, member, notMember, union, Set)
-import qualified Data.Text as T (append, concat, intercalate, isPrefixOf, isSuffixOf, length, lines, null, pack, replace, strip, stripPrefix, take, unlines,
-                                 unpack, unwords, Text)
+import qualified Data.Text as T (append, concat, intercalate, isPrefixOf, isSuffixOf, length, lines, map, null, pack, replace, strip, stripPrefix, take, unlines,
+                                 unpack, unwords, words, Text)
 import qualified Data.Text.Encoding as TE (decodeLatin1)
 import qualified Data.Text.IO as TIO (appendFile, hPutStr, readFile)
 import Data.Time.Clock (UTCTime)
@@ -1360,10 +1361,14 @@ processTitles parentTag blacklistTags titles = do
   let input = T.take (4096 * 3) $ T.unlines $ [parentTag, T.unwords blacklistTags] ++ take (queryLimit C.maxTitlesForTagGuessing) titles
       clean = trim . deleteMany ["'", ".", "The suggested tag is ", "The best tag suggestion is: ", "Best tag: "] .
               sed "^[a-z0-9]\\) " "" . trim
+      -- LLMs leak markup or foreign scripts ("ai-safety</final>"), or use spaces: keep only the ASCII words, joined as a tag.
+      slug = T.intercalate "-" . T.words . T.map (\c -> if isAscii c && isAlphaNum c then c else ' ') . sed "<[^>]*>" " "
   result <- runProbe "python3" ["static/build/tagguesser.py", input]
   case result of
     Found bytes | [label] <- T.lines (trim (outputText bytes))
-                , Just name <- clusterName (clean label) -> pure (Just name)
+                , let name = slug (clean label)
+                , T.length name <= 50 -- longer is a list or a comment, not a name
+                , Just tag <- clusterName name -> pure (Just tag)
     _ -> logError System "processTitles" "tagguesser.py failed or returned an invalid cluster name" [showT parentTag] >> pure Nothing
 
 withCacheLock :: IO a -> IO a

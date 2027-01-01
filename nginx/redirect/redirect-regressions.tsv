@@ -388,7 +388,7 @@ request_uri	status	location	reason
 /reviews/Mead	204		page & images removed on purpose
 /doc/food/mead/2012-gwern-earle-cherry.jpg	204		page & images removed on purpose
 /image/mead/2012-earle-cherry.jpg	204		page & images removed on purpose
-/ai-psychosis	301	/doc/reinforcement-learning/preference-learning/sycophancy/index	tag shortcut
+/ai-psychosis	301	/doc/reinforcement-learning/safe/psychosis/index	tag shortcut
 /codex	301	/doc/ai/coding/agent/codex/index	tag shortcut
 /claude-3.5	301	/doc/ai/nn/transformer/gpt/claude/3-5/index	tag shortcut
 /claude-4	301	/doc/ai/nn/transformer/gpt/claude/4/index	tag shortcut
