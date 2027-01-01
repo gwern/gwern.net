@@ -313,7 +313,7 @@ whiteList = setLike [ ( "/crop#hands"
       , "Phenome-wide analysis of genome-wide polygenic scores"
       ]
     )
-  , ( "/doc/genetics/heritable/correlation/psychiatric/2015-pettersson.pdf"
+  , ( "/doc/genetics/heritable/correlation/psychiatric/cross-disorder/2015-pettersson.pdf"
     , [ "Common psychiatric disorders [and violent crime] share the same genetic origin: a multivariate sibling study of the Swedish population"
       ]
     )

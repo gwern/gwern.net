@@ -792,7 +792,7 @@ custom = setLike [
         , ("Peter Singer", "https://en.wikipedia.org/wiki/Peter_Singer")
         , ("Peter Watts", "https://en.wikipedia.org/wiki/Peter_Watts_%28author%29")
         , ("Poisson distribution", "https://en.wikipedia.org/wiki/Poisson_distribution")
-        , ("Polderman et al 2015", "/doc/genetics/heritable/twin/2015-polderman.pdf")
+        , ("Polderman et al 2015", "/doc/genetics/heritable/twin/method/2015-polderman.pdf")
         , ("Portia", "https://en.wikipedia.org/wiki/Portia_(spider)")
         , ("PostScript", "https://en.wikipedia.org/wiki/PostScript")
         , ("Prediction[Bb]ook.com", "https://predictionbook.com/")
