@@ -11,9 +11,20 @@ used for the popups. (It replaces earlier solutions using Haskell Read/Show tupl
 It avoids named fields, quoting/escaping, or error-prone indentation/nesting/hierarchy, to make it as easy to hand-write entries as possible,
 and allow easily appending new entries.
 
-A GTX is a newline-delimited format of records delimited by '---\n' separators. A record contains the following lines:
+A GTX is a newline-delimited format of records, each *prefixed* by a mandatory '---\n' line. (It is a prefix of every record, not a
+separator standing between 2 of them: the file therefore begins with '---\n' and ends with no delimiter at all.)
 
-0. initial '---\n' separator (mandatory)
+This is what makes appending unambiguous & purely additive, which is the point: to add an entry, write '---\n' and its lines at the end
+of the file, touching nothing before it. There is deliberately no trailing separator to maintain, which would be another line to
+hand-write and another to forget.
+
+The cost of that choice is that an *omitted* '---' is not a parse error: the orphaned record is silently absorbed into the previous
+record's abstract, leaving it keyless & invisible to the site while its host gains garbage. The file stays well-formed, so no parser can
+object; `gtx-metadata-checker.py` catches it instead, by noticing an abstract line which is nothing but a URL.
+
+A record contains the following lines:
+
+0. initial '---\n' prefix (mandatory)
 1. a naked URL (valid URI, text); this is the only mandatory field, all others can be left blank.
 2. a title (UTF-8 HTML string)
 3. comma-separated list of authors (UTF-8 HTML string)
