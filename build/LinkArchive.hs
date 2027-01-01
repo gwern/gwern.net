@@ -81,7 +81,17 @@ to be mirrored; I estimate this will take up somewhere on the order of ~50GB and
 to S3 hosting costs. (After exclusions, my archive was 5,300 links (excluding optional PDFs) / 20GB
 in February 2020. It has grown to 14,352 / 47G as of 2023-03-09.) But it'll be worth it to forestall
 thousands of dying links, regular reader frustration, and a considerable waste of my time every month
-dealing with the latest broken links. -}
+dealing with the latest broken links.
+
+TODO (2027-01-01), all undecided:
+
+- fail, not warn: without the Python module `websockets`, `linkArchiveCheck.py` only warns & skips the render check, so blank or
+  broken snapshots are accepted unchecked. (`apt autoremove` deleted the module once, on 2026-12-31.)
+- retry old failures: ~1,210 of the `Right Nothing` entries are not Twitter, & when 60 of them were retried on 2026-12-31, 32 gave good snapshots
+  (mostly LessWrong, Internet Archive, PDFs, & ordinary articles). Some were given up on only because the Internet Archive was unreachable
+  (fixed since). Skip Reddit (4 of 4 blank) & known 404s. Estimate: 500--800 recovered, 2--3GB, most of a day.
+  Failed tweets are not worth it: 20 of 20 retried were deleted, private, or suspended.
+- raise the quota: ~13.9k links were due on 2026-12-31, which at 11 a day takes ~3.5 years. At ~4.2MB each they need ~59GB, so free disk space first. -}
 
 {-# LANGUAGE OverloadedStrings #-}
 module LinkArchive (archiveItemDue, archiveMetadataText, archiveSelections, calculateArchiveSizePercentiles, checkArchiveImport, checkArchiveMetadata,
