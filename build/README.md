@@ -83,7 +83,7 @@ The table is generated from those headers by `script-index.py`; `test/test_scrip
 | `media-metadata.py` | Embed title/author/date metadata in an audio or video file, losslessly |
 | `media_safe.py` | Content validation and guarded media transformations |
 | `messages.py` | Print messages in the format shared with `logError` & co |
-| `metadata-finder.py` | Draft the GTX annotation (title, authors, date, DOI, abstract) of a PDF, DOI, or URL; run on each new PDF without an abstract by `Annotation.PDF` |
+| `metadata-finder.py` | Draft the GTX annotation (title, authors, date, DOI, abstract) of a PDF, DOI, or URL |
 | `mp4_check_faststart.py` | Report which MP4s lack the faststart optimization |
 | `mvuri.py` | Move the web page which the browser has just saved into ~/ into the local archive |
 | `nested-class-checker.py` | Find an element nested in another of the same class, for classes where that is meaningless |
@@ -109,6 +109,7 @@ The table is generated from those headers by `script-index.py`; `test/test_scrip
 | `source-code-markdown.py` | Standalone syntax-highlighted source-code previews for popups (`FILE` → `FILE.html`) |
 | `spellcheck-staged.py` | Warn-only spellcheck of *newly added* prose in staged Markdown & GTX changes, and in `auto.gtx` |
 | `strip-pdf-stamp.py` | Remove recognized download stamps from journal PDFs |
+| `strip_login.py` | Blank the login details of whoever saved a web page out of the saved HTML |
 | `svg_squeeze.php` | Reduce the numeric precision of SVG files, to shrink them. |
 | `svg_strip_background.php` | Remove the background of SVG files. |
 | `sync-status.sh` | Sourced by sync.sh from the wiki root |

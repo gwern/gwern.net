@@ -26,6 +26,7 @@ decoding is that of URLs (`%41` → `A`), with backslashes & stray `%` left alon
 3. The file may not yet be fully written, so additionally wait until it is (probably) complete: a non-empty regular
    file which is not a symlink, the same in 2 samples 1s apart (size, mtime, inode), not modified for 3s, and ≥10KB
    (most web pages <10KB are broken or error pages). This wait gives up after `$MEDIA_WAIT_TIMEOUT` seconds (60).
+   Then the login details of our own accounts are blanked out of it by `strip_login.py`; if that fails, nothing is moved.
 4. The page takes the destination's place in a single rename (copied next to it first if ~/ is another filesystem),
    with the permissions of the snapshot it replaces; a new snapshot keeps those the browser gave it.
    If the old snapshot had been split (see #5), its assets, which nothing uses any more, are deleted.
@@ -163,6 +164,16 @@ def remove_assets(target):
         red(f'WARNING: {assets} has files other than the assets of the old snapshot; not deleted.')
 
 
+def strip_login(page):
+    """Blank our own accounts (embedded YouTube players etc) out of a page saved from a logged-in browser, before it can be published."""
+    try:
+        code = subprocess.run([sys.executable, BUILD / 'strip_login.py', page], stdout=subprocess.DEVNULL).returncode
+    except OSError as error:
+        code = error.strerror
+    if code:
+        raise Failure(1, f'strip_login.py failed ({code}): {page} not moved.')
+
+
 def split(target, size, mode):
     """Split a large page into separate files, in place; a failure leaves the whole page at `target`."""
     backup, whole = target.with_name(target.name + '.bak'), sample(target)
@@ -194,6 +205,7 @@ def replace(argument):
             raise Failure(1, 'inotifywait failed.')
     source = Path(saved.path)
     wait_written(source)
+    strip_login(source)
     size = source.stat().st_size
     print(f'\033[1m{source} ({human(size)}) → {target}\033[0m', flush=True)
     mode = publish(source, target)
@@ -216,6 +228,7 @@ def insert(url):
         raise Failure(2, f'Refusing to overwrite existing {asked.stdout} for {url}. Do it manually if intended.')
     if not (saved := oldest()):
         raise Failure(3, f'No freshly-saved HTML file found in $HOME to move to {asked.stdout}.')
+    strip_login(saved.path)
     return subprocess.run(['bash', '-c', '. "$1" && shift && _gwern_metadata archive "$@"', '_', BUILD / 'bash.sh',
                            saved.path, asked.stdout, url]).returncode
 

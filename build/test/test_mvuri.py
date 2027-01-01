@@ -148,6 +148,17 @@ class MvuriTest(unittest.TestCase):
         self.assertEqual((new.read_bytes()[:10], stat.S_IMODE(new.stat().st_mode)), (b"<html>nnnn", 0o600))
         self.assertFalse(newer.exists())
 
+    def test_login_details_are_blanked(self):
+        """A page saved while logged in is cleaned by `strip_login.py` before it is published (or split), in both modes."""
+        page = PAGE + b'{"user_display_name":"Jane Doe"}'
+        self.save(data=page)
+        self.mvuri(f"file://{self.target}")
+        self.assertEqual(self.target.read_bytes(), page.replace(b"Jane Doe", b"xxxx xxx"))
+        self.save(data=page)
+        path = f"doc/www/example.com/{HASH}.html"
+        self.mvuri("https://example.com/", DRY=path)
+        self.assertEqual((self.wiki / path).read_bytes(), page.replace(b"Jane Doe", b"xxxx xxx"))
+
     def test_refusals(self):
         saved = self.save(age=UNFINISHED)  # refused before any waiting, which would never end
         (self.site / "folder.html").mkdir()
