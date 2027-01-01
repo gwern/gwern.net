@@ -724,7 +724,7 @@ EXAMPLES: list[ExampleRow] = [
     ("https://web.archive.org/web/20191127163535/http://www.aidungeon.io/2019/11/my-orc-band-and-our-quest-for-equal.html", "2019-11"),
     ("/newsletter/2022/index", "2022"),
     ("/doc/design/software/2014-deoliveira.pdf", "2014"),
-    ("/doc/ai/scaling/2020-bell.pdf#facebook", "2020"),
+    ("/doc/ai/scaling/model/vision/2020-bell.pdf#facebook", "2020"),
     ("https://thespinoff.co.nz/business/06-07-2026/nz-inc-is-going-all-in-on-ai-data-centres", "2026-07-06"),
 
     # Exact-only verified dates.
@@ -735,7 +735,7 @@ EXAMPLES: list[ExampleRow] = [
     ("https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0134152", "2015-08-12", False),
     ("https://www.nature.com/articles/s41586-021-03819-2#deepmind", "2021-07-15", False),
     ("https://doi.org/10.1038/s41586-021-03819-2", "2021-07-15", False),
-    ("/doc/ai/scaling/2020-bell.pdf#facebook", "2020-08-22", False),
+    ("/doc/ai/scaling/model/vision/2020-bell.pdf#facebook", "2020-08-22", False),
     ("/doc/ai/scaling/hardware/2019-roy.pdf", "2019-11-27", False),
     ("/doc/ai/scaling/hardware/2020-jiang.pdf", "2020-11-04", False),
     ("/doc/darknet-market/2020-zhou-2.pdf", "2020-02-01", False),

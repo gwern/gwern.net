@@ -279,7 +279,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "/doc/ai/nn/diffusion/2018-sharma.pdf#google"
     , [ "Conceptual Captions" ]
     )
-  , ( "/doc/ai/scaling/2013-yudkowsky.pdf#miri"
+  , ( "/doc/ai/scaling/forecast/2013-yudkowsky.pdf#miri"
     , [ "Intelligence Explosion Microeconomics" , "Yudkowsky 2013" ]
     )
   , ( "/doc/ai/scaling/hardware/2008-sandberg-wholebrainemulationroadmap.pdf"

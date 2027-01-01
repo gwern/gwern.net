@@ -794,7 +794,7 @@ linkIconTestUnitsText = setLike
          , ("https://x.com/quasimondo/status/1064230996793614338",  "twitter","svg", "#1da1f2")
          , ("https://engineering.fb.com/2014/11/14/production-engineering/solving-the-mystery-of-link-imbalance-a-metastable-failure-state-at-scale/",  "facebook","svg", blueFB)
          , ("https://arxiv.org/abs/2004.13637#facebook",  "facebook","svg", blueFB)
-         , ("/doc/ai/scaling/2020-bell.pdf#facebook",  "facebook","svg", blueFB)
+         , ("/doc/ai/scaling/model/vision/2020-bell.pdf#facebook",  "facebook","svg", blueFB)
          , ("https://ai.meta.com/blog/a-highly-efficient-real-time-text-to-speech-system-deployed-on-cpus/",  "facebook","svg", blueFB)
          , ("https://openreview.net/forum?id=xTJEN-ggl1b", "OR", "text,sans", "#8c1b13")
          , ("https://www.tinyletter.com/",  "\9993","text", "#e72223")
