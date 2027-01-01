@@ -511,6 +511,7 @@ export -f gwhttp
 
 ## Move a file (or with 'gwmvdir', every file of a directory), sync it, and update all callers: the references site-wide, the nginx redirects & the annotations.
 ## Arguments are paths or Gwern.net URLs; copy-pasted invisible characters (thin space, hair space, word joiner: '  ⁠') are ignored.
+## 'gwmv --batch MOVES.tsv' moves many files at once (lines of 'OLD<TAB>NEW' site paths).
 ## 'gwmv doc/foo.png' converts a PNG to JPG. Implemented as a transaction in 'gwmv.py', whose header documents the steps, exit codes & TODOs (eg. Markdown pages).
 gwmv ()    { _gwmv mv "$@"; }
 gwmvdir () { _gwmv dir "$@"; }

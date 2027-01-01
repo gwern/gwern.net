@@ -2,6 +2,7 @@
 """Move a Gwern.net file & update everything which refers to it; the backend of 3 shell functions in bash.sh.
 
     gwmv.py mv OLD [NEW]       gwmv                  move 1 file (NEW may be a directory to move it into)
+    gwmv.py mv --batch TSV     gwmv --batch          move many files in 1 pass: a file of `OLD<TAB>NEW` lines
     gwmv.py dir OLD NEW        gwmvdir               move every file of a directory (except `index.md`), then remove it
     gwmv.py png-check PNG...   png2JPGQualityCheck   print the PNGs which should be JPGs
 
@@ -31,6 +32,20 @@ redirect in place the half-done state is still a working site (old references re
 gwmv stops there, saying what was done & what remains. A failed upload is only a warning, as the next sync uploads
 the file anyway.
 
+`--batch` (2026-12-31) is for reorganizing tags: `gwmv` in a loop searches & rewrites the whole site once per file, so
+agents moving hundreds of files wrote their own movers instead. It differs from a loop in that:
+- each line has 2 full site paths (`/doc/a/x.pdf<TAB>/doc/b/x.pdf`), so that the list means the same anywhere;
+- every problem in the list is reported, & nothing is moved if there are any. Target directories must already exist;
+- files which git ignores (eg. `foo.mp4-poster.jpg`) are moved too. A file whose name extends that of a moved file
+  must be in the list: its links & redirect would otherwise be changed as if it had moved. For the same reason,
+  longer paths go first, in the rewrite & in `move.conf` (nginx uses the first regex which matches);
+- it does not convert PNGs, & does not upload: the next sync does that.
+
+Only 1 move runs at a time: `mv`, `--batch` & `dir` hold a lock (`flock` on the redirect directory, so there is no lock
+file) from the first check to the end, & later ones wait. Otherwise 2 simultaneous moves could each write back the
+redirects without the other's, or an undo could erase them. The lock does not cover other editors of those files. Agents
+working in parallel should each write a list; then 1 merges them & runs `--batch`.
+
 `png-check` prints each argument which is a single-frame, fully opaque PNG that at JPEG quality 15 (to make any
 artifacts show up clearly) is ≥30% smaller and still has a PSNR >31dB: photographs are surprisingly often saved
 as PNGs, and the JPG is often a third of the size. It converts nothing; sync.sh feeds its output to `gwmv`.
@@ -59,6 +74,7 @@ broken (404) & unrewritten. Doing it naively, `gwsed /doc/a/foo /doc/b/foo` (ie.
  - the page's own relative links & `index.md` tag listings may change meaning in its new directory.
 (Hit when moving the Eva transcripts in 2026-12; fixed by hand with a boundary-anchored Perl regex.)
 """
+import fcntl
 import glob
 import os
 import re
@@ -69,6 +85,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -80,6 +97,7 @@ REDIRECTS = os.path.join(ROOT, 'static/nginx/redirect')
 MOVE_CONF = os.path.join(REDIRECTS, 'move.conf')
 SERVER = 'gwern@176.9.41.242:/home/gwern/gwern.net'
 INVISIBLE = str.maketrans('', '', '\u2009\u200a\u2060')  # thin space, hair space, word joiner: copy-paste debris
+RULES_SIZE = 100_000  # bytes of OLD & NEW per `gwsed --batch`, which passes them on as 1 argument (the kernel's limit: 128KiB)
 UNSAFE = re.compile(r'["\\$\x00-\x1f\x7f]')  # would end the quoted nginx string, start a variable, or break gwsed
 PSNR_THRESHOLD = 31   # decibels
 SIZE_REDUCTION = 30   # %
@@ -206,8 +224,8 @@ def to_jpg(png):
 
 # The move
 
-def plan(old, new):
-    """Check a move of site path `old` to `new` without changing anything; returns the final `new`."""
+def plan(old, new, ignored=False):
+    """Check a move of site path `old` to `new` without changing anything; returns the final `new`. `ignored`: allow files which git ignores."""
     if not os.path.isdir(os.path.dirname(ROOT + new)):
         raise Failure(7, f'Target directory {os.path.dirname(WIKI + new)} does not exist. Operation aborted.')
     if os.path.isdir(ROOT + old):
@@ -224,7 +242,8 @@ def plan(old, new):
             raise Failure(8, f'{path!r} has a quote, backslash, dollar sign or control character, unsafe in an nginx redirect.')
     listed = subprocess.run(['git', '--literal-pathspecs', '-C', ROOT, 'ls-files', '--error-unmatch', '--', old[1:]],
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if listed.returncode != 0:
+    if listed.returncode != 0 and not (ignored and subprocess.run(
+            ['git', '-C', ROOT, 'check-ignore', '--quiet', '--', old[1:]], stdin=subprocess.DEVNULL).returncode == 0):
         raise Failure(3, f'{old} is not tracked by git in {WIKI}, so `git mv` cannot move it.')
     if not (os.path.isfile(MOVE_CONF) and os.access(MOVE_CONF, os.W_OK)):
         raise Failure(1, f'{MOVE_CONF} is missing or not writable.')
@@ -243,25 +262,31 @@ def regex(path):
     return re.sub(r'[][\\.*^$+?(){}|]', r'\\\g<0>', path)
 
 
-def redirect(old, new, undo):
-    """nginx: point the existing redirects to OLD at NEW (tricky!), drop any from NEW, and redirect OLD itself."""
-    before, after = (os.fsencode(f'"{path}";') for path in (old, new))
+def redirect(moves, undo):
+    """nginx: point the existing redirects to each OLD at its NEW (tricky!), drop any from NEW, and redirect OLD itself."""
+    targets = {os.fsencode(old): os.fsencode(new) for old, new in moves}
     # A file moved back to a path it once left would be hidden by its own earlier rule, which is a loop once retargeted.
-    stale = tuple(os.fsencode(f'"~^{source}.*$" ') for source in (regex(new), new))
+    stale = {os.fsencode(f'"~^{source}') for _, new in moves for source in (regex(new), new)}
     for conf in sorted(glob.glob(os.path.join(glob.escape(REDIRECTS), '*.conf'))):
         data = Path(conf).read_bytes()
-        updated = b''.join(line for line in data.splitlines(keepends=True) if not line.startswith(stale)).replace(before, after)
+        kept = b''.join(line for line in data.splitlines(keepends=True)
+                        if not (b'.*$" ' in line and line.partition(b'.*$" ')[0] in stale))
+        updated = re.sub(rb'"(/[^"\n]*)";', lambda rule: b'"' + targets.get(rule[1], rule[1]) + b'";', kept)
         if updated != data:
-            step(f'retarget the redirects to {old}, and drop any from {new}, in {conf}')
+            step(f'retarget the redirects to {summary([old for old, _ in moves])}, and drop any from {summary([new for _, new in moves])}, in {conf}')
             undo.append((f'restore {conf}', lambda conf=conf, data=data: restore(conf, data)))
             Path(conf).write_bytes(updated)
-    rule = f'"~^{regex(old)}.*$" "{new}";'
+    rules = ''.join(f'"~^{regex(old)}.*$" "{new}";\n' for old, new in moves)
     data = Path(MOVE_CONF).read_bytes()
     step(f'append to {MOVE_CONF}:')
-    print(rule, flush=True)
-    undo.append((f'remove the rule from {MOVE_CONF}', lambda: restore(MOVE_CONF, data)))
+    print(rules if len(moves) == 1 else f'{len(moves)} redirects\n', end='', flush=True)
+    undo.append((f'remove the new rules from {MOVE_CONF}', lambda: restore(MOVE_CONF, data)))
     with open(MOVE_CONF, 'ab') as conf:
-        conf.write((b'' if not data or data.endswith(b'\n') else b'\n') + os.fsencode(rule) + b'\n')
+        conf.write((b'' if not data or data.endswith(b'\n') else b'\n') + os.fsencode(rules))
+
+
+def summary(paths):
+    return paths[0] if len(paths) == 1 else f'{len(paths)} paths'
 
 
 def restore(path, data):
@@ -312,7 +337,7 @@ def move(old, new):
             step(f'overwrite {new} with the JPG')
             undo.append((f'restore the PNG data of {new}', lambda: restore(ROOT + new, png)))
             Path(ROOT + new).write_bytes(jpg)  # in place: the file keeps the mode of the PNG
-        redirect(old, new, undo)
+        redirect([(old, new)], undo)
     except BaseException:
         rollback(undo)
         raise
@@ -335,6 +360,99 @@ def move(old, new):
     delete_annotations(old)
 
 
+def read_batch(tsv):
+    """The moves of a list, longer paths before their prefixes, & those of them which git ignores; or a report of every problem."""
+    moves, problems = [], []
+    for number, line in enumerate(Path(tsv).read_text(errors='surrogateescape').split('\n'), 1):
+        if not line:
+            continue
+        pair = line.split('\t')
+        try:
+            if len(pair) != 2 or any(not path.startswith('/') or site_path(path) != path for path in pair):
+                raise Failure(8, 'not `/doc/old.pdf<TAB>/doc/new.pdf` (2 full site paths)')
+            if os.path.isdir(ROOT + pair[1]):
+                raise Failure(5, f'{pair[1]} is a directory: give the full new path')
+            if recoded(*pair):
+                raise Failure(6, '--batch does not convert PNGs: use `gwmv OLD.png NEW.jpg`')
+            plan(*pair, ignored=True)
+            moves.append(tuple(pair))
+        except Failure as failure:
+            problems.append(f'line {number}: {failure}')
+    olds, news = {old for old, _ in moves}, [new for _, new in moves]
+    problems += [f'{path} is moved twice' for path, count in Counter(old for old, _ in moves).items() if count > 1]
+    problems += [f'{path} is the target of {count} files' for path, count in Counter(news).items() if count > 1]
+    names = {folder: os.listdir(ROOT + folder) for folder in {os.path.dirname(old) for old in olds}}
+    for old in sorted(olds):
+        folder, name = os.path.split(old)
+        problems += [f'{folder}/{other} must be moved along with {old}, whose name it extends' for other in sorted(names[folder])
+                     if other.startswith(name) and other != name and f'{folder}/{other}' not in olds]
+        problems += [f'{new} contains {old}, so its links would be rewritten twice' for new in news if old in new]
+    if problems or not moves:
+        raise Failure(1, '\n  '.join([f'{tsv}: nothing moved.'] + (problems or ['The list is empty.'])))
+    tracked = subprocess.run(['git', '-C', ROOT, 'ls-files', '-z'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=True).stdout
+    tracked = set(os.fsdecode(tracked).split('\0'))
+    return sorted(moves, reverse=True), {old for old in olds if old[1:] not in tracked}
+
+
+def move_files(moves, ignored, undo):
+    """`git mv` (or rename, if ignored) each pair: 1 `git mv` takes ~0.1s in ~/wiki, so files keeping their name go together."""
+    groups = {}
+    for old, new in moves:
+        if old in ignored:
+            step(f'mv {shlex.quote(old[1:])} {shlex.quote(new[1:])}')
+            os.rename(ROOT + old, ROOT + new)
+            undo.append((f'mv {new} {old}', lambda old=old, new=new: os.rename(ROOT + new, ROOT + old)))
+        elif os.path.basename(old) == os.path.basename(new):
+            groups.setdefault(os.path.dirname(new), []).append((old, new))
+        else:
+            git_mv(old, new)
+            undo.append((f'git mv {new} {old}', lambda old=old, new=new: git_mv(new, old)))
+    for folder, group in groups.items():
+        for start in range(0, len(group), 200):
+            part = group[start:start + 200]
+            if git('mv', '--', *[old[1:] for old, _ in part], folder[1:] + '/') != 0:
+                raise Failure(3, f'`git mv` of {len(part)} files to {folder} failed.')
+            undo.append((f'git mv {len(part)} files back from {folder}',
+                         lambda part=part: move_files([(new, old) for old, new in part], set(), [])))
+
+
+def move_batch(tsv):
+    """`move` for a list of pairs, with 1 pass over the redirects & the site; see the module documentation."""
+    moves, ignored = read_batch(tsv)
+    if run('gwsed', '--wait') != 0:
+        raise Failure(1, '`gwsed --wait` reported failed earlier rewrites; nothing moved.')
+    undo = []
+    try:
+        move_files(moves, ignored, undo)
+        redirect(moves, undo)
+    except BaseException:
+        rollback(undo)
+        raise
+
+    batches, size = [[]], 0
+    for pair in moves:
+        length = sum(len(os.fsencode(path)) + 1 for path in pair)
+        if size + length > RULES_SIZE:
+            batches.append([])
+            size = 0
+        batches[-1] += pair
+        size += length
+    for batch in batches:
+        step(f'gwsed --batch ({len(batch) // 2} pairs)')
+        try:
+            rewritten = subprocess.run(['gwsed', '--batch', *batch]).returncode
+        except KeyboardInterrupt:
+            rewritten = 130
+        if rewritten != 0:
+            raise Failure(1, f"""gwmv: gwsed failed (exit {rewritten}) & may have rewritten only some files, so nothing was undone.
+  Done:     {len(moves)} files moved, with their redirects.
+  Not done: references to the old paths may remain (they redirect meanwhile); the old annotation fragments were not deleted.
+  To finish the rewrite (repeating it is harmless): grep . {shlex.quote(os.path.abspath(tsv))} | LC_ALL=C sort --reverse | tr '\\t\\n' '\\0\\0' | xargs -0 --max-args=200 gwsed --batch""")
+    for old, _ in moves:
+        delete_annotations(old)
+    print(f'Moved {len(moves)} files. They will be uploaded by the next sync.')
+
+
 def move_directory(old, new):
     if not os.path.isdir(ROOT + old) or new == old or new.startswith(old + '/'):
         raise Failure(1, f'{old} is not a directory, or {new} is inside it.')
@@ -353,16 +471,32 @@ def move_directory(old, new):
     os.rmdir(ROOT + old)
 
 
+def lock():
+    """Wait for any other move to finish; held until this process exits (child processes do not inherit it)."""
+    directory = os.open(REDIRECTS, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        step('waiting for another gwmv to finish')
+        fcntl.flock(directory, fcntl.LOCK_EX)
+
+
 def main(arguments):
     command, arguments = (arguments or [''])[0], arguments[1:]
     if command == 'png-check':
         return png_check(arguments)
+    if command == 'mv' and arguments[:1] == ['--batch']:
+        if len(arguments) != 2:
+            raise Failure(2, 'Usage: gwmv --batch MOVES.tsv (lines of OLD<TAB>NEW)')
+        lock()
+        return move_batch(arguments[1])
     if command == 'mv' and len(arguments) == 1 and arguments[0].endswith('.png'):
         arguments.append(arguments[0][:-len('.png')] + '.jpg')
     if command not in ('mv', 'dir') or len(arguments) != 2:
         raise Failure(2, f"Need two arguments: OLD file and NEW file! Only got: {' '.join(arguments)}")
     refuse_ambiguous(arguments[0])
     old, new = map(site_path, arguments)
+    lock()
     if command == 'dir':
         return move_directory(old, new)
     move(old, plan(old, new))

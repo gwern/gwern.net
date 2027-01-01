@@ -208,6 +208,93 @@ class GwmvTest(unittest.TestCase):
     def test_upload_failure(self):
         self.assertIn('rsync failed? (The next sync will upload it.):\033[0m "/doc/b.pdf"', self.gwmv("doc/a.pdf", "doc/b.pdf", RSYNC_STATUS="1").stderr)
 
+    def batch(self, *lines, status=0, **env):
+        tsv = self.home / "moves.tsv"
+        tsv.write_text("".join(line + "\n" for line in lines))
+        return self.gwmv("--batch", str(tsv), status=status, cwd=self.home, **env)
+
+    def batch_fixture(self):
+        (self.wiki / ".gitignore").write_text("*-poster.jpg\n")
+        for name in ["b.pdf", "v.mp4", "v.mp4-poster.jpg"]:
+            (self.wiki / "doc" / name).write_text(name)
+        self.git("add", ".gitignore", "doc/b.pdf", "doc/v.mp4")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "--message=batch")
+        return ["/doc/a.pdf\t/doc/sub/a.pdf", "", "/doc/b.pdf\t/doc/sub/c.pdf", "/doc/v.mp4\t/doc/sub/v.mp4",
+                "/doc/v.mp4-poster.jpg\t/doc/sub/v.mp4-poster.jpg"]
+
+    def test_batch(self):
+        moves = self.batch_fixture()
+        (self.fragments / "%2Fdoc%2Fb.pdf.html").touch()
+        with (self.conf / "move.conf").open("a") as conf:
+            conf.write('"~^/doc/sub/c\\.pdf.*$" "/doc/b.pdf";\n')  # left by an earlier move away: would now loop
+        self.batch(*moves)
+        self.assertEqual({f.name: f.read_text() for f in (self.wiki / "doc/sub").iterdir()},
+                         {"a.pdf": "pdf", "c.pdf": "b.pdf", "v.mp4": "v.mp4", "v.mp4-poster.jpg": "v.mp4-poster.jpg"})
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no").splitlines(),
+                         ["R  doc/a.pdf -> doc/sub/a.pdf", "R  doc/b.pdf -> doc/sub/c.pdf", "R  doc/v.mp4 -> doc/sub/v.mp4"])
+        # the poster precedes the video whose name it extends: nginx takes the first match, gwsed goes in order
+        self.assertEqual((self.conf / "move.conf").read_text().splitlines(), [
+            '"~^/doc/z\\.pdf.*$" "/doc/sub/a.pdf";',
+            '"~^/doc/v\\.mp4-poster\\.jpg.*$" "/doc/sub/v.mp4-poster.jpg";', '"~^/doc/v\\.mp4.*$" "/doc/sub/v.mp4";',
+            '"~^/doc/b\\.pdf.*$" "/doc/sub/c.pdf";', '"~^/doc/a\\.pdf.*$" "/doc/sub/a.pdf";'])
+        self.assertEqual((self.conf / "broken.conf").read_text(), '"~^/x$" "/doc/sub/a.pdf";\n"~^/y$" "/doc/a.pdf.html";\n')
+        self.assertEqual(self.log(), ["gwsed 0 --wait", "gwsed 0 --batch /doc/v.mp4-poster.jpg /doc/sub/v.mp4-poster.jpg "
+                                      "/doc/v.mp4 /doc/sub/v.mp4 /doc/b.pdf /doc/sub/c.pdf /doc/a.pdf /doc/sub/a.pdf"])
+        self.assertEqual(list(self.fragments.iterdir()), [])
+
+    def test_batch_refusals(self):
+        moves = self.batch_fixture()
+        before = self.state()
+        bad = {"/doc/none.pdf\t/doc/sub/none.pdf": "not found", "/doc/b.pdf\t/doc/v.mp4": "exists!", "doc/b.pdf\t/doc/sub/b.pdf": "2 full site paths",
+               "/doc/b.pdf": "2 full site paths", "/doc/b.pdf\t/doc/sub": "is a directory", "/doc/b.pdf\t/doc/nowhere/b.pdf": "does not exist",
+               "/doc/photo.png\t/doc/photo.jpg": "does not convert", "/doc/untracked.pdf\t/doc/sub/u.pdf": "not tracked",
+               "/doc/b.pdf\t/doc/sub/a.pdf": "target of 2 files", "/doc/a.pdf\t/doc/sub/x.pdf": "moved twice",
+               "/doc/v.mp4\t/doc/sub/v.mp4": "v.mp4-poster.jpg must be moved along"}
+        for line, message in bad.items():
+            with self.subTest(line=line):
+                self.assertIn(message, self.batch(moves[0], line, status=1).stderr)
+        report = self.batch(*bad, status=1).stderr  # all of the problems at once
+        for message in ["line 1:", "line 2:", "line 8:", "must be moved along"]:
+            self.assertIn(message, report)
+        self.batch(status=1)
+        self.gwmv("--batch", status=2)
+        self.assertEqual(self.log(), [])
+        self.assertEqual(self.state(), before)
+
+    def test_batch_failures(self):
+        moves = self.batch_fixture()
+        before = self.state()
+        for env, status in [(dict(WAIT_STATUS="1"), 1), (dict(GIT_MV_FAILS="1"), 3), (dict(LOCK_CONF="1"), 1)]:
+            with self.subTest(env=env):
+                self.batch(*moves, status=status, **env)
+                (self.conf / "move.conf").chmod(0o600)
+                self.assertEqual(self.state(), before)
+        (self.home / "log").unlink()
+        p = self.batch(*moves, status=1, REWRITE_STATUS="1")
+        self.assertIn("4 files moved", p.stderr)
+        # the suggested command repeats the same rewrite
+        command = p.stderr.split("harmless): ")[1].split("\x1b")[0].strip()
+        subprocess.run(["bash", "-c", command], env=self.env, check=True)
+        self.assertEqual(self.log()[1], self.log()[2])
+
+    def test_simultaneous(self):
+        # Without the lock, moves which overlap lose each other's redirects.
+        names = [f"p{i}.pdf" for i in range(8)]
+        for name in names:
+            (self.wiki / "doc" / name).write_text(name)
+        self.git("add", "doc")
+        # As large as the real files, so that reading, editing & writing them back takes long enough to overlap.
+        with (self.conf / "move.conf").open("a") as conf:
+            conf.writelines(f'"~^/old{i}\\.pdf.*$" "/doc/p{i % 8}.pdf";\n' for i in range(20_000))
+        runs = [subprocess.Popen(["/usr/bin/python3", "-I", "-B", BUILD / "gwmv.py", "mv", f"/doc/{name}", "/doc/sub"], cwd=self.wiki,
+                                 env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True) for name in names]
+        errors = [run.communicate(timeout=60)[1] for run in runs]
+        self.assertEqual([run.returncode for run in runs], [0] * len(names), errors)
+        self.assertIn("waiting for another gwmv", "".join(errors))
+        conf = (self.conf / "move.conf").read_text()
+        for name in names:
+            self.assertEqual(conf.count(f'"/doc/sub/{name}";'), 20_000 // 8 + 1)
+
     def test_directory(self):
         old = self.wiki / "doc/old"
         old.mkdir()
