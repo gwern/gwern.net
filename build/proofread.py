@@ -109,6 +109,9 @@
 # items, attributive-noun number, restrictive 'which'). Those are worth collecting and asking about once, in bulk, rather than per-flag: each
 # answer decides hundreds of items, and several became new MoS rules.
 #
+# Normalize the punctuation of any fix before applying it: the models return ASCII, so 52 of 1,068 possessive fixes in the 2nd tranche came
+# back with a straight `'`, which the pre-commit `gtx-quote-checker` caught. Likewise `--`, `...`, and straight double quotes.
+#
 # Also: deliberately non-standard text must be whitelisted, or it produces pure noise. /fiction/perished-paradise-graveyard alone drew 243
 # flags, being LLM output reproduced verbatim, which is never silently corrected.
 
