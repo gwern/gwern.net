@@ -6,7 +6,7 @@
 #   --date DATE    run the tests (not the build) as if at a later date, eg. '+1 year' or '2028-02-29 12:00:00' (see `faketime`)
 #                  Haskell only: file timestamps stay real, so Python tests which wait for a file to be a few seconds old hang, & many
 #                  run their script in a clean environment, ie. at the real date. `test-all` skips its Wikipedia requests.
-#   -- …           options for test/run-tests.sh, eg. `-- --no-testall`
+#   -- …           options for test/run-tests.sh, eg. `-- --no-testall`; with `-- --quiet`, nothing is printed unless something fails
 # Exit status: that of run-tests.sh; 2 = bad arguments, or the changes do not apply to HEAD.
 #
 # Why this exists: several sessions edit this checkout at once, so a build or test of it can fail (or pass!) because of somebody
@@ -78,6 +78,7 @@ def main():
     parser.add_argument('files', nargs='*')
     options = parser.parse_args(arguments[:split])
     runner = ['--dev', *arguments[split + 1:]]
+    quiet = '--quiet' in runner
     environment = dict(os.environ, GWERNNET_DEV_BUILDDIR=str(ISOLATED / 'dist'))
     if options.date:
         if not shutil.which('faketime'):
@@ -90,7 +91,8 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            log_info('waiting for another isolated test run')
+            if not quiet:
+                log_info('waiting for another isolated test run')
             fcntl.flock(lock, fcntl.LOCK_EX)
         head = git('rev-parse', 'HEAD', text=True).strip()
         try:
@@ -101,8 +103,13 @@ def main():
         except (OSError, subprocess.CalledProcessError) as error:
             log_error('file', 'could not prepare the isolated copy', error)
             return 2
-        log_info('testing HEAD + these changes', head, git('diff', '--cached', '--stat', cwd=clone, text=True) or '(none)')
-        return subprocess.run([clone / 'build/test/run-tests.sh', *runner], cwd=clone, env=environment).returncode
+        tested = head, git('diff', '--cached', '--stat', cwd=clone, text=True) or '(none)', f'date: {options.date or "today"}'
+        if not quiet:
+            log_info('testing HEAD + these changes', *tested)
+        status = subprocess.run([clone / 'build/test/run-tests.sh', *runner], cwd=clone, env=environment).returncode
+        if quiet and status:
+            log_error('test', 'tests failed on HEAD + these changes', *tested)
+        return status
 
 
 if __name__ == '__main__':

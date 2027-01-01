@@ -18,6 +18,7 @@ working-tree files, if any of them is shared.
 
 `build/test-isolated.py --date '+1 year'` runs the Haskell tests as if at a
 later date, to find tests & code which will break by themselves.
+Cron runs it monthly with `-- --quiet`, which prints nothing on success.
 
 ## Before a commit or a build
 

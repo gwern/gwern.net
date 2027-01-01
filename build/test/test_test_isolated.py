@@ -76,6 +76,12 @@ class TestIsolated(unittest.TestCase):
                 self.assertEqual(out, "")
                 self.assertIn("could not prepare the isolated copy", err)
 
+    def test_quiet(self):
+        """Cron mails any output, so there may be none on success; a failure must say what was tested."""
+        self.assertIn("tests failed on HEAD", self.run_tool("--", "--quiet")[1])
+        (self.build / "test/run-tests.sh").write_text("#!/bin/bash\n")
+        self.assertEqual(self.run_tool("test/run-tests.sh", "--", "--quiet", status=0), ("", ""))
+
     def test_date(self):
         fake = self.home / "faketime"
         fake.write_text("")
