@@ -8,7 +8,7 @@ module Metadata.Format (badUrlRegex, balanced, checkURL, cleanAbstractsHTML, cle
 import Data.Char (isAlpha, isAlphaNum, isMark, isSpace)
 import Data.List (intercalate, partition, sortOn)
 import Data.Maybe (fromMaybe)
-import qualified Data.Text as T (breakOnAll, breakOnEnd, drop, dropEnd, elem, head, isInfixOf, isPrefixOf, isSuffixOf, last, length, null, pack, replace, span,
+import qualified Data.Text as T (any, breakOn, breakOnAll, breakOnEnd, drop, dropEnd, elem, head, isInfixOf, isPrefixOf, isSuffixOf, last, length, null, pack, replace, span,
                                  splitAt, strip, stripPrefix, stripSuffix, takeWhile, takeWhileEnd, uncons, unsnoc, Text)
 import Numeric (showFFloat)
 import Numeric.Natural (Natural)
@@ -39,8 +39,16 @@ import qualified Config.Metadata.Format as C (filterMetaBadSubstrings, filterMet
 --
 -- Returns: Empty string if balanced, substring from first unbalanced bracket otherwise.
 balanced :: T.Text -> T.Text
-balanced str = go str [] str
+balanced str = let visible = dropProseComments str in go visible [] visible
   where
+    -- An HTML comment of prose is never seen by the reader, & may well quote half of a parenthetical: '<!-- TODO: "(foo" is a typo -->'.
+    -- But one of punctuation alone is a deliberate counterweight to a bracket which *should* be unbalanced, so it counts:
+    -- "Really bumming me out :( <!-- :) --> Sleep is difficult."
+    dropProseComments :: T.Text -> T.Text
+    dropProseComments t = case T.breakOn "<!--" t of
+      (before, "")   -> before
+      (before, rest) -> let (comment, after) = T.breakOn "-->" rest in
+                          before <> (if T.any isAlpha comment then "" else comment) <> dropProseComments (T.drop 3 after)
     -- (what is left to scan, the stack of open brackets, the text from the outermost open bracket on).
     -- Runs on every title & abstract of every metadata check, so it skips from one bracket or quote to the next
     -- on the `Text`, rather than unpacking megabytes of abstracts into `String`s.

@@ -76,7 +76,7 @@ import qualified Config.LinkLive (badDomainsSimple, badDomainsSub, goodDomainsSi
 import qualified Config.LinkLiveTestcases (badLinks, goodLinks)
 import Config.LinkMetadata (allowedNonHttpURLPrefixes, annotationClasses, badAuthorSubstrings, badDOIPrefixes, badDOISubstrings, codePreviewableExtensions,
                             documentPreviewableExtensions, duplicateAffiliationWhitelist, fileTranscludesTest, fileViewableExtensions,
-                            ignoredMalformedURLPrefixes, positiveAnnotationClasses, uriValidationExemptInfixes)
+                            ignoredMalformedURLPrefixes, positiveAnnotationClasses, unbalancedTitleWhitelist, uriValidationExemptInfixes)
 import qualified Config.LinkSuggester (badAnchorStrings, whiteList)
 import qualified Config.Metadata.Author (authorCollapseTestCases, authorHandleSites, authorLinkBlacklist, authorWhitelist, canonicals, canonicalsWithInitials,
                                          cleanAuthorsFixedRewrites, cleanAuthorsRegexps, cleanAuthorsTestCases, extractTwitterUsernameTestSuite)
@@ -318,6 +318,7 @@ testConfigs = sum $ [Config.GenerateSimilar.rankingLimits `seq` Config.GenerateS
               , length $ isUniqueList Config.LinkMetadata.ignoredMalformedURLPrefixes
               , length $ isUniqueList Config.LinkMetadata.badAuthorSubstrings
               , length $ isUniqueList Config.LinkMetadata.duplicateAffiliationWhitelist
+              , length $ isUniqueList Config.LinkMetadata.unbalancedTitleWhitelist
               , length $ ensure "Config.LinkMetadata.allowedNonHttpURLPrefixes" "looks like a URI scheme/prefix" (\p -> ":" `T.isInfixOf` p) Config.LinkMetadata.allowedNonHttpURLPrefixes
               , length $ isUniqueList Config.LinkMetadata.documentPreviewableExtensions
               , length $ isUniqueList Config.LinkMetadata.codePreviewableExtensions

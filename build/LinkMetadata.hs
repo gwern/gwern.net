@@ -103,8 +103,8 @@ import qualified Config.LinkMetadata as C (allowedNonHttpURLPrefixes, annotation
                                            codePreviewableExtensions, documentPreviewableExtensions, duplicateAffiliationWhitelist, fileViewableExtensions,
                                            futureYearSlack, ignoredMalformedURLPrefixes, maxPrefetchBytes, missingTitleAbstractMinLength,
                                            partialAnnotationBacklinkThreshold, partialAnnotationIgnoredTagCount, partialAnnotationSimilarThreshold,
-                                           positiveAnnotationClasses, twitterHostPrefix, twitterStatusInfix, uriValidationExemptInfixes, wikipediaArticleInfix,
-                                           youtubeWatchPrefix)
+                                           positiveAnnotationClasses, twitterHostPrefix, twitterStatusInfix, unbalancedTitleWhitelist, uriValidationExemptInfixes,
+                                           wikipediaArticleInfix, youtubeWatchPrefix)
 import qualified Config.Metadata.Author as CA (authorHandleSites, authorWhitelist)
 import qualified Config.Metadata.AuthorLink as CL (authorLinkDB)
 import qualified Config.Misc as CM (cd, currentMonthAgo, currentYear, fileExtensionToEnglish, minFileSizeWarning, minimumAnnotationLength, root)
@@ -471,7 +471,7 @@ readLinkMetadataAndCheck = do
              unless (null balancedQuotes) $ error $ "LinkMetadata.readLinkMetadataAndCheck: unbalanced double quotes! " ++ show balancedQuotes
 
              let balancedBrackets = filter (\(_, badTitle, badAbstract) -> not (T.null badTitle && T.null badAbstract)) $
-                                     map (\(p,(title',_,_,_,_,_,abst) ) -> (p, balanced title', balanced abst)) finalL
+                                     map (\(p,(title',_,_,_,_,_,abst) ) -> (p, if p `elem` C.unbalancedTitleWhitelist then "" else balanced title', balanced abst)) finalL
              unless (null balancedBrackets) $ logError Markup "readLinkMetadataAndCheck" "unbalanced brackets in annotation" (map tshow balancedBrackets)
 
              -- check validity of all external links:

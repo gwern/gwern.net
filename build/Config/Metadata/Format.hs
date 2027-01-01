@@ -31,6 +31,11 @@ balancedBracketTestCases = setLike
   , ("frown :( unclosed", "( unclosed")
   , ("not an emoticon:) here", ") here")
   , ("(abc [de] {fg} \"hi\")", "")
+  -- comments: prose is skipped (even if it would balance the text), but punctuation alone is a counterweight
+  , ("tests (1,378<!-- TODO: proofread flags “tests (1,378”: suggested “tests (1,386” --> panels) ordered", "")
+  , ("unclosed (paren <!-- TODO: close this) --> here", "(paren  here")
+  , ("bumming me out :( <!-- :) --> Sleep is difficult.", "")
+  , ("<!-- ( -->\na)s w(e loo)k", "")
     , ("((abc)", "((abc)")
     , ("[abc]]", "]")
     , ("{[(abc)]}", "")

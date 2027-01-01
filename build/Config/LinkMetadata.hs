@@ -13,7 +13,7 @@ module Config.LinkMetadata (allowedNonHttpURLPrefixes, annotationClasses, annota
                             fileTranscludesTest, fileViewableExtensions, futureYearSlack, ignoredMalformedURLPrefixes, maxPrefetchBytes,
                             missingTitleAbstractMinLength, partialAnnotationBacklinkThreshold, partialAnnotationIgnoredTagCount,
                             partialAnnotationSimilarThreshold, positiveAnnotationClasses, twitterHostPrefix, twitterStatusInfix,
-                            uriValidationExemptInfixes, wikipediaArticleInfix, youtubeWatchPrefix) where
+                            unbalancedTitleWhitelist, uriValidationExemptInfixes, wikipediaArticleInfix, youtubeWatchPrefix) where
 
 import qualified Data.Map.Strict as M (lookup, singleton)
 import Data.Maybe (fromMaybe)
@@ -100,6 +100,11 @@ ignoredMalformedURLPrefixes = ["ttps://", "ttp://", "/wiki", "wiki/", "/http"]
 
 duplicateAffiliationWhitelist :: [T.Text]
 duplicateAffiliationWhitelist = ["page=", "lilianweng.github.io"]
+
+-- URLs whose titles are right as they are, despite an unmatched bracket (an abstract can instead use a counterweight comment, like '<!-- ) -->'):
+unbalancedTitleWhitelist :: [T.Text]
+unbalancedTitleWhitelist = ["https://dgl.cx/2023/09/ansi-terminal-security" -- '[31m', an ANSI escape code
+                           , "https://x.com/NerdyRodent/status/1456735116651335680"] -- a smiley with a tear
 
 -- config testing: none? too many overlaps
 fileTranscludesTest :: (ArchiveMetadata -> Path -> Maybe T.Text -> [Block]) -> Metadata -> ArchiveMetadata -> [([Block], [Block])]
