@@ -211,7 +211,7 @@ def main():
                 sys.dont_write_bytecode = True
                 from redirect_targets import lint
                 targets_failed = lint(tables, args.site_root, server.request, args.known_missing)
-            return int(bool(failures) or targets_failed)
+            return 1 if failures else 3 if targets_failed else 0  # 3: only missing local targets
         finally:
             server.close()
 

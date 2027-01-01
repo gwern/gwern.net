@@ -60,8 +60,8 @@ source it in a shell which has `stringReplace`. Its test serves a scripted site 
 ## Missing local files
 
 In a wiki checkout, `build/nginx-check.sh` checks literal local destinations in
-both tables against the wiki source tree. A new missing file fails the check
-before sync. The error names the table, line, rule and missing path. To list
+both tables against the wiki source tree. A new missing file makes it exit 3,
+which `sync.sh` reports as a warning (other failures abort the sync). The error names the table, line, rule and missing path. To list
 **all** unresolved rules, including older ones, run this from the static repo:
 
 ```bash

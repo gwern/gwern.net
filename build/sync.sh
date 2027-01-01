@@ -1601,9 +1601,14 @@ cleanClasses () {
     sync_logged check-build python3 ./static/build/site_access.py check-build
     ## Create any missing `/TAG` shortcuts (appended to move.conf). Before the check & upload, so that a new tag's shortcut goes live with it, not 1 sync later:
     [ "$SLOW" ] && { python3 ./static/build/site_live.py tags || true; }
-    ## silent on success (test tallies & `nginx -t` chatter are noise); on failure, print the full log & abort the sync:
-    if ! NGINX_CHECK_LOG="$(sync_logged nginx bash ./static/build/nginx-check.sh 2>&1)"; then
-        printf '%s\n' "$NGINX_CHECK_LOG"
+    ## silent on success (test tallies & `nginx -t` chatter are noise); on failure, print the full log & abort the sync,
+    ## unless the only problem is redirects to missing files (exit 3): those are just 404s, not worth discarding hours of building:
+    NGINX_CHECK_STATUS=0
+    NGINX_CHECK_LOG="$(sync_logged nginx bash ./static/build/nginx-check.sh 2>&1)" || NGINX_CHECK_STATUS=$?
+    if (( NGINX_CHECK_STATUS != 0 )); then printf '%s\n' "$NGINX_CHECK_LOG"; fi
+    if (( NGINX_CHECK_STATUS == 3 )); then
+        logWarning "Some redirects point to missing files (see 'FAIL' above); syncing anyway"
+    elif (( NGINX_CHECK_STATUS != 0 )); then
         logError "Nginx redirect/configuration checks failed; not syncing"
         exit 1
     fi

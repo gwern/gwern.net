@@ -17,7 +17,10 @@ if [[ -f ../../index.md || ( -d ../../doc && -d ../../metadata ) ]]; then
 else
     echo "No wiki checkout detected. Skipping local redirect target checks." >&2
 fi
-python3 redirect/test-redirects.py "${target_args[@]}"
+# Exit 3 if the only failures are redirects to missing local files (an ordinary 404, so sync.sh just warns):
+status=0
+python3 redirect/test-redirects.py "${target_args[@]}" || status=$?
+(( status == 0 || status == 3 )) || exit "$status"
 python3 redirect/test-redirects.py --fallback
 
 NGINX_TEST_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/gwern-nginx-test"
@@ -39,4 +42,5 @@ sed --regexp-extended \
     -e 's/listen[[:space:]]+80([[:space:];])/listen 127.0.0.1:18080\1/g' \
     -e 's/listen[[:space:]]+443([[:space:];])/listen 127.0.0.1:18443\1/g' \
     gwern.net.conf > "$NGINX_TEST_DIR/site.conf"
-exec nginx -t -e stderr -p "$NGINX_TEST_DIR/" -c nginx.conf
+nginx -t -e stderr -p "$NGINX_TEST_DIR/" -c nginx.conf
+exit "$status"
