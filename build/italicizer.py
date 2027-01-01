@@ -1686,7 +1686,7 @@ Note: The following examples show how metadata resolves titles which would be am
 "" # NOTE: a doctoral dissertation
 - <metadata>file: /doc/cs/hardware/2007-drepper.pdf; author: Ulrich Drepper; date: 2007-11-12; pages: 114</metadata> <text>What Every Programmer Should Know About Memory</text>
 "" # NOTE: a long technical paper
-- <metadata>file: /doc/genetics/heritable/1962-mcclearn.pdf; author: Gerald E. McClearn; date: 1962; pages: 109</metadata> <text>The Inheritance of Behavior</text>
+- <metadata>file: /doc/genetics/heritable/animal/1962-mcclearn.pdf; author: Gerald E. McClearn; date: 1962; pages: 109</metadata> <text>The Inheritance of Behavior</text>
 "" # NOTE: a long book chapter; a filename of just 'year-surname' is usually an article or chapter, while books usually have the title in the filename
 - <metadata>file: /doc/cat/psychology/1960-guthrie-thepsychologyoflearning.pdf; author: E. R. Guthrie; date: 1960-01-01; pages: 320</metadata> <text>The Psychology of Learning, Revised Edition</text>
 <em>The Psychology of Learning, Revised Edition</em>

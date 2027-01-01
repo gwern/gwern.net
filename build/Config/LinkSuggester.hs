@@ -304,7 +304,7 @@ whiteList = setLike [ ( "/crop#hands"
       , "Pellegrino et al 2014"
       ]
     )
-  , ( "/doc/genetics/heritable/correlation/2014-mosing.pdf"
+  , ( "/doc/genetics/heritable/correlation/causal/2014-mosing.pdf"
     , [ "Practice Does Not Make Perfect: No Causal Effect of Music Practice on Music Ability"
       ]
     )
@@ -313,7 +313,7 @@ whiteList = setLike [ ( "/crop#hands"
       , "Phenome-wide analysis of genome-wide polygenic scores"
       ]
     )
-  , ( "/doc/genetics/heritable/correlation/2015-pettersson.pdf"
+  , ( "/doc/genetics/heritable/correlation/psychiatric/2015-pettersson.pdf"
     , [ "Common psychiatric disorders [and violent crime] share the same genetic origin: a multivariate sibling study of the Swedish population"
       ]
     )

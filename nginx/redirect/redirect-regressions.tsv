@@ -25,7 +25,7 @@ request_uri	status	location	reason
 /doc/iq/1980-lynn-2.pdf	301	https://libgen.li/edition.php?id=30894903	link to the edition record
 /images/gan/2019-aydao-stylegan-transferlearning-westernportraitfaces-1.png-768px.png	301	/doc/ai/nn/gan/stylegan/anime/2019-aydao-stylegan-transferlearning-westernportraitfaces-1.png	repair whitespace-corrupted destination
 /images/gan/2019-aydao-stylegan-transferlearning-westernportraitfaces-2.png-768px.png	301	/doc/ai/nn/gan/stylegan/anime/2019-aydao-stylegan-transferlearning-westernportraitfaces-2.png	repair whitespace-corrupted destination
-/images/genetics/2018-wray-figure1-betweenindividualpolygenicdifferences.jpg-768px.jpg	301	/doc/genetics/heritable/2018-wray-figure1-betweenindividualpolygenicdifferences.jpg	repair whitespace-corrupted destination
+/images/genetics/2018-wray-figure1-betweenindividualpolygenicdifferences.jpg-768px.jpg	301	/doc/genetics/heritable/polygenic-score/2018-wray-figure1-betweenindividualpolygenicdifferences.jpg	repair whitespace-corrupted destination
 /static/font/jetbrains-mono/JetBrainsMono-BoldItalic	301	https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono/web/woff2/JetBrainsMono-BoldItalic.woff2	longer specific name before shorter prefix
 /static/font/jetbrains-mono/jetbrainsmono-bolditalic	301	https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono/web/woff2/JetBrainsMono-BoldItalic.woff2	longer specific name before shorter prefix
 /doc/genetics/selection/natural/human/dysgenics/1996-lynn-dysgenics.pdf?download=1	301	https://archive.org/download/1996-lynn-dysgenics/1996-lynn-dysgenics.pdf	return does not append query parameters
@@ -82,7 +82,7 @@ request_uri	status	location	reason
 /Complement/docs/www/marco.org/381401a36ae1095ca984e69df7cd9b4a5cc1c514.html	301	/doc/www/marco.org/381401a36ae1095ca984e69df7cd9b4a5cc1c514.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/minimaxir.com/14b608b16be1af0e9280f2cd7cd9a378abd55c49.html	301	/doc/www/minimaxir.com/14b608b16be1af0e9280f2cd7cd9a378abd55c49.html	specific content repair before broad article/prefix fallback
 /doc/iq/1961-garrett.pdf?download=1	301	https://libgen.li/edition.php?id=81980195	keep the edition ID and discard the incoming query
-/Conscientiousness-and-online-education/docs/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdfx	301	/doc/genetics/heritable/2000-turkheimer.pdf	specific content repair before broad article/prefix fallback
+/Conscientiousness-and-online-education/docs/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdfx	301	/doc/genetics/heritable/nurture/2000-turkheimer.pdf	specific content repair before broad article/prefix fallback
 /Complement/docs/www/queue.acm.org/88e5fe2fa2952006e62641204b8481b3c3c4dad0.html	301	/doc/www/queue.acm.org/88e5fe2fa2952006e62641204b8481b3c3c4dad0.html	specific content repair before broad article/prefix fallback
 /Complement/docs/www/scholarship.law.upenn.edu/346cc027a8c2896eb7348ebab19c09cd0464f921.pdfx	301	/doc/www/scholarship.law.upenn.edu/346cc027a8c2896eb7348ebab19c09cd0464f921.pdf	specific content repair before broad article/prefix fallback
 /doc/iq/high/1970-weyl.pdf	301	https://libgen.li/edition.php?id=71164812	link to the edition record
@@ -225,9 +225,9 @@ request_uri	status	location	reason
 /doc/anime/eva/tv/1997-anno-english	204		canonical path must not redirect
 /doc/anime/eva/1996-newtype-anno-interview	301	/doc/anime/eva/tv/1996-newtype-anno-interview	extensionless page moved by gwmv (2026-12-12)
 /doc/anime/eva/2003-rahxephoncomplete-anno-izubuchi	301	/doc/anime/hideaki-anno/2003-rahxephoncomplete-anno-izubuchi	extensionless page moved by gwmv (2026-12-12)
-/doc/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdf?download=1	301	/doc/genetics/heritable/2000-turkheimer.pdf	retired archive PDF goes directly to the paper
+/doc/www/people.virginia.edu/e30f1dab8c47fbe2e7bdf870c5f95de080717c5c.pdf?download=1	301	/doc/genetics/heritable/nurture/2000-turkheimer.pdf	retired archive PDF goes directly to the paper
 /doc/genetics/heritable/1980-shockley.pdf?download=1	301	https://archive.org/download/playboy-1980/Playboy%201980/8%20-%20August%201980_text.pdf#page=71	keep the page fragment when dropping the query
-/doc/genetics/heritable/2000-turkheimer.pdf	204		local paper remains canonical
+/doc/genetics/heritable/nurture/2000-turkheimer.pdf	204		local paper remains canonical
 /doc/www/www.bbc.co.uk/324d68a6e2bb4fa6239732a0dcda142d00b37572.html	301	/doc/www/www.bbc.co.uk/ab778d469fe542379e9eb47562110921349c2a22.html	moved BBC feature has a surviving local copy
 /doc/www/www.bbc.co.uk/324d68a6e2bb4fa6239732a0dcda142d00b37572.html.other	204		similar filename is not the retired BBC copy
 /doc/iq/group/race/1972-shockley-2.pdf	204		canonical path must not redirect
