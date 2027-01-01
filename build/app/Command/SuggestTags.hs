@@ -6,6 +6,7 @@ module Command.SuggestTags (main) where
 import Control.Monad (forM_, unless)
 import qualified Data.ByteString.Lazy.Char8 as BL (putStrLn)
 import qualified Data.Map.Strict as M (keys, lookup)
+import Data.Maybe (mapMaybe)
 import qualified Data.Text as T (isPrefixOf)
 import System.Directory (doesFileExist)
 import System.Environment (getArgs)
@@ -17,6 +18,7 @@ import Boundary (fileT)
 import GenerateSimilar (readEmbeddingsPath)
 import GenerateSimilar.TagSuggestions (preparePool, queries, suggest, Evidence(Evidence))
 import LinkMetadata (readLinkMetadata)
+import Path (parsePath)
 
 import Config.GenerateSimilar (embeddingsPath)
 
@@ -31,7 +33,7 @@ main = do
     let eligible = queries pool
         evidence (Evidence tag hits) = object ["tag" .= tag, "support" .=
           [object ["url" .= path, "distance" .= distance] | (path,distance) <- hits]]
-    forM_ (if null args then M.keys eligible else args) $ \p -> do
+    forM_ (if null args then M.keys eligible else mapMaybe parsePath args) $ \p -> do
       let report = case M.lookup p eligible of
             Nothing -> ["eligible" .= False]
             Just q -> ["eligible" .= True, "suggestions" .= map evidence (suggest pool q)]

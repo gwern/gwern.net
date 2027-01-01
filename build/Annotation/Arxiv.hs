@@ -21,21 +21,22 @@ import Text.Pandoc (def, defaultMathJaxURL, pandocExtensions, readerExtensions, 
                     HTMLMathMethod(MathJax), WrapOption(WrapNone))
 import Text.Pandoc.Walk (walk)
 
-import LinkMetadataTypes (Failure(Temporary), Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Failure(Temporary), Metadata, MetadataItem)
 import Metadata.Arxiv (checkArxivDOI, parseArxiv, ArxivId)
 import Metadata.Author (cleanAuthors)
 import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML, processDOI, processDOIArxiv, trimTitle)
 import qualified Metadata.Misc as Misc (entry)
 import Paragraph (processParagraphizer)
+import Path (pathText, toPath, Path)
 import Utils (delete, errorT, inlineMath2Text, logError, logInfo, outputText, replaceMany, safeHtmlWriterOptions, sedMany, showT, tshow, tshowPretty, Topic(Web))
 
 import qualified Config.Misc as C (arxivAbstractFixedRewrites, arxivAbstractRegexps, cd, cleanArxivAbstracts)
 
 arxiv :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 arxiv md original = do
-  let url = T.replace "https://www.arxiv.org" "https://arxiv.org" $ T.replace "http://" "https://" original
+  let url = T.replace "https://www.arxiv.org" "https://arxiv.org" $ T.replace "http://" "https://" (pathText original)
   checkURL url
-  response <- arxivDownloadWith fetch (threadDelay 3000000) url
+  response <- arxivDownloadWith fetch (threadDelay 3000000) (toPath url)
   case response of
     Left problem -> do
       logError Web "arxiv" "scrape failed" [showT url <> ": " <> tshow problem]
@@ -50,7 +51,7 @@ arxiv md original = do
       abst <- processParagraphizer md $ cleanAbstractsHTML $ cleanAbstractsHTML $ processArxivAbstract summary
       if any (T.null . T.strip) [title,authors,abst] || authors == "arXiv api core" || title == "Error"
         then pure (Left Temporary)
-        else pure $ Right (url,(title,authors,published,"",[("doi",doi)],[],abst))
+        else pure $ Right (toPath url,(title,authors,published,"",[("doi",doi)],[],abst))
 
 fetch :: T.Text -> IO (ExitCode, T.Text)
 fetch u = do
@@ -67,14 +68,14 @@ arxivFields (ArxivEntry title authors day doi summary _) = (title,NE.toList auth
 
 -- The abstract page is consulted on malformed API success responses too.
 arxivDownloadWith :: (T.Text -> IO (ExitCode,T.Text)) -> IO () -> Path -> IO (Either EntryError ArxivEntry)
-arxivDownloadWith get pause url = case parseArxiv url of
+arxivDownloadWith get pause url = case parseArxiv (pathText url) of
   Nothing -> pure (Left WrongPaper)
   Just (paper,request) -> do
     let readResponse parser endpoint = do
           (status,raw) <- get ("https://export.arxiv.org/" <> endpoint <> request)
           pure $ if status /= ExitSuccess then Left (FetchFailed status) else do
             entry@(ArxivEntry _ _ _ doi _ identity) <- parser raw
-            unless (maybe True (==paper) identity && checkArxivDOI url (if T.null doi then Nothing else Just (processDOI doi)) == Right ()) $
+            unless (maybe True (==paper) identity && checkArxivDOI (pathText url) (if T.null doi then Nothing else Just (processDOI doi)) == Right ()) $
               Left WrongPaper
             pure entry
     api <- readResponse arxivEntry "api/query?id_list="

@@ -46,10 +46,11 @@ import LinkBacklink (fragmentHref, getLinkBibLinkCheck, Fragment)
 import LinkID (authorsToCite)
 import LinkMetadata as LM (annotateLink, generateAnnotationTransclusionBlock, hasAnnotation, lookupFallback, readLinkMetadataSlow, sortByDateModified,
                            sortByDatePublished, sortItemDateModified, sortItemPathDateCreated)
-import LinkMetadataTypes (hasAbstract, metadataMap, metadataRows, Metadata, MetadataItem, Path)
+import LinkMetadataTypes (hasAbstract, metadataMap, metadataRows, Metadata, MetadataItem)
 import Metadata.Author (authorCollapse, extractTwitterUsername)
-import Metadata.LinkKey (keyText, toKey, LinkKey)
+import Metadata.LinkKey (keyText, LinkKey)
 import Metadata.YAML (dateScalar, plainAfter, quoted, singleQuoted)
+import Path (keyPath, mapPath, pathKey, pathText, toPath, Path)
 import Query (extractImages, AnnotationLink(AnnotationLink))
 import Tags (abbreviateTag, listTagDirectories, listTagDirectoriesAll)
 import Typography (identUniquefy, titleWrap)
@@ -155,10 +156,11 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
   -- We allow tags to be cross-listed, not just children.
   -- So '/doc/exercise/index' can be tagged with 'longevity', and it'll show up in the Directory section (not the Files/me section!) of '/doc/longevity/index'.
   -- This allows cross-references without requiring deep nesting—'longevity/exercise' might seem OK enough (although it runs roughshod over a lot of the links in there...), but what about if there was a third? Or fourth?
-  let taggedDirs = sort $ filter (\f -> "/doc/"`T.isPrefixOf`f && "/index"`T.isSuffixOf`f && f `notElem` direntries') $ map (\(f,_,_) -> f) tagged -- O(n) OK: 1 directory listing
+  let isTagIndex f = "/doc/" `T.isPrefixOf` f && "/index" `T.isSuffixOf` f
+  let taggedDirs = sort $ filter (\f -> isTagIndex f && f `notElem` direntries') $ map (\(f,_,_) -> pathText f) tagged -- O(n) OK: 1 directory listing
 
   -- we suppress what would be duplicate entries in the File/me section
-  let taggedAll  = filter (\(f,_,_) -> not ("/doc/"`T.isPrefixOf`f && "/index"`T.isSuffixOf`f)) tagged
+  let taggedAll  = filter (\(f,_,_) -> not (isTagIndex (pathText f))) tagged
 
   dirsChildren   <- listTagDirectoriesAll [dir'']
   dirsSeeAlsos   <- fmap (filter (`notElem` dirsChildren)) $ listTagDirectories False taggedDirs
@@ -173,12 +175,12 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
   let sorter = if newestp then sortByDateModified else sortByDatePublished
   let linksAll  = sorter others
   -- split into WP vs non-WP:
-  let (linksWP,links) = partition (\(f,_,_) -> "wikipedia.org/wiki/" `T.isInfixOf` f) linksAll
+  let (linksWP,links) = partition (\(f,_,_) -> "wikipedia.org/wiki/" `T.isInfixOf` pathText f) linksAll
 
   when (not newestp && 0 == sum [length dirsChildren, length dirsSeeAlsos, length triplets, length linksAll, length linksSelf]) $ error $ "GenerateDirectory.generateDirectoryIndexed: non-'newest' tag contained no directory children, see-also tags, files, annotations, or links? This would appear to be a meaningless tag; remove or populate it! : " ++ " : " ++ show dir''
 
   -- walk the list of observed links and if they do not have an entry in the annotation database, try to create one now before doing any more work:
-  Prelude.mapM_ (\(l,_,_) -> case M.lookup (toKey l) md' of
+  Prelude.mapM_ (\(l,_,_) -> case M.lookup (pathKey l) md' of
                          Nothing -> void $ annotateLink md' (AnnotationLink l "")
                          _ -> return ()
         ) links
@@ -202,7 +204,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
   -- take the first image as the 'thumbnail', and preserve any caption/alt text and use as 'thumbnail-text'
   let imageFirst = take 1 $ filter safeSVGNot $ -- SVGs break as page thumbnails in many previews, so we exclude them
         concatMap (\(p,(_,_,_,_,_,_,abstract),_) ->
-                     if isImagePath p then [Image nullAttr [] (p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
+                     if isImagePath (pathText p) then [Image nullAttr [] (pathText p,"")] else extractImages $ toPandoc abstract) $ sortByDateModified $ linksSelf ++ links
 
   thumbnail <- case imageFirst of
     [] -> pure Nothing
@@ -210,7 +212,7 @@ generateDirectoryIndexed linkBibLookup newestp am md ldb sortDB index (Directory
       let path = safeImageExtractURL img
       unless ("/" `T.isPrefixOf` path) $
         fail ("Invalid directory thumbnail " ++ show path ++ " in " ++ show dir'')
-      pure $ Just $ DirectoryThumbnail path (T.replace "fig:" "" $ safeImageExtractCaption img)
+      pure $ Just $ DirectoryThumbnail (toPath path) (T.replace "fig:" "" $ safeImageExtractCaption img)
 
   let dates = getDatesModified (linksSelf ++ linksAll)
       header = generateYAMLHeader DirectoryHeader
@@ -296,7 +298,7 @@ filterDbNewest limits md =
   let
       mdEligible = M.filterWithKey (\key _ -> let p = keyText key in not ("/index" `T.isSuffixOf` p || "/newsletter/" `T.isPrefixOf` p || "/lorem" `T.isPrefixOf` p || "/style-guide-" `T.isPrefixOf` p || "/changelog" `T.isPrefixOf` p)) md
       mdAnnotated = M.filter (\(_,_,_,_,_,_,abst) -> hasAbstract abst) mdEligible
-      selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ filter (\(p,(t,aut,_,_,_,_,_)) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (hasFragment p)) $ metadataRows mdEligible
+      selfs      = take (naturalLimit $ newestSelf limits) $ sortItemDateModified $ filter (\(p,(t,aut,_,_,_,_,_)) -> t /= "" && aut `anyInfixT` ["Gwern", "gwern"] && not (hasFragment (pathText p))) $ metadataRows mdEligible
 
       annotations = take (naturalLimit $ newestAnnotations limits) $ sortItemPathDateCreated $ metadataRows $
                     M.filter (\(_,aut,_,_,_,_,_) -> not (aut `anyInfixT` ["Gwern", "gwern"])) mdAnnotated
@@ -310,19 +312,19 @@ generateLinkBibliographyItems items = [OrderedList (1, DefaultStyle, DefaultDeli
 generateLinkBibliographyItem :: (Path,MetadataItem,Fragment) -> [Block]
 generateLinkBibliographyItem (f,(t,aut,_,_,_,_,_),lb)  =
   let f'
-        | "http" `T.isPrefixOf` f = f
-        | "index" `T.isSuffixOf` f = pathDirectory f
-        | otherwise = pathFileName f
-      authorSpan  = authorCollapse f aut
-      author = if aut=="" || aut=="N/A" then []
+        | "http" `T.isPrefixOf` pathText f = pathText f
+        | "index" `T.isSuffixOf` pathText f = pathDirectory (pathText f)
+        | otherwise = pathFileName (pathText f)
+      authorSpan  = authorCollapse (pathText f) aut
+      author = if aut=="" then []
                else
                  [Str ",", Space] ++ authorSpan -- NOTE: no ':' as usual after the author in an annotation transclusion, because the link-bibliography will be its own section header with a ':' in it so would be redundant here.
       -- I skip date because files don't usually have anything better than year, and that's already encoded in the filename which is shown
   in
     let
-        link = if t=="" then Link nullAttr [Code nullAttr f'] (f, "") : author
-               else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (f, "") : author
-    in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (fragmentHref lb,"Directory-tag link-bibliography for link " `T.append` f)]]]
+        link = if t=="" then Link nullAttr [Code nullAttr f'] (pathText f, "") : author
+               else Code nullAttr f' : Str ":" : Space : Link nullAttr [RawInline (Format "html") (Typography.titleWrap t)] (pathText f, "") : author
+    in [Para link, Para [Span ("", ["collapse", "tag-index-link-bibliography-block"], []) [Link ("",["id-not", "include-even-when-collapsed"],[]) [Str "link-bibliography"] (pathText (fragmentHref lb),"Directory-tag link-bibliography for link " `T.append` pathText f)]]]
 
 -- Order only the final links, after annotation and ID assignment.
 directoryMarkdown :: Pandoc -> Either PandocError T.Text
@@ -331,7 +333,7 @@ directoryMarkdown = runPure . writeMarkdown def{writerExtensions = markdownExten
 -- DirectoryJob supplies the normalized directory with its trailing slash.
 -- The display tag can be abbreviated or empty and is never a route.
 indexPath :: T.Text -> Path
-indexPath d = "/" <> T.dropWhile (=='/') d <> "index"
+indexPath d = toPath ("/" <> T.dropWhile (=='/') d <> "index")
 
 data CountSection = RelatedTags | Annotations | Miscellaneous
 
@@ -362,8 +364,8 @@ generateYAMLHeader h = T.unlines $
   [ "created: " <> dateScalar (firstDate h)
   , "modified: " <> dateScalar (lastDate h)
   , "status: in progress"
-  ] ++ ["previous: " <> pathScalar p | Just p <- [previousPage h]]
-    ++ ["next: " <> pathScalar p | Just p <- [nextPage h]] ++
+  ] ++ ["previous: " <> pathScalar (pathText p) | Just p <- [previousPage h]]
+    ++ ["next: " <> pathScalar (pathText p) | Just p <- [nextPage h]] ++
   [ "confidence: log", "importance: 0", "css-extension: dropcaps-not"
   , "index: True", "backlink: False", "...\n" ]
   where
@@ -374,12 +376,12 @@ generateYAMLHeader h = T.unlines $
     image = case directoryThumbnail h of
       Nothing -> []
       Just (DirectoryThumbnail path caption) ->
-        ["thumbnail: " <> pathScalar path, "thumbnail-text: " <> singleQuoted caption, "thumbnail-css: \"outline\""]
+        ["thumbnail: " <> pathScalar (pathText path), "thumbnail-text: " <> singleQuoted caption, "thumbnail-css: \"outline\""]
     counts = directoryCounts h
     sections = [(n,section,noun) | (n,section,noun) <-
                  [(relatedCount counts,RelatedTags,"related tag"), (annotationCount counts,Annotations,"annotation"),
                   (linkCount counts,Miscellaneous,"link")], n /= 0]
-    base = indexPath (directoryName h) <> "#"
+    base = pathText (indexPath (directoryName h)) <> "#"
     item (n,section,noun) = tshow n <> " <a class='icon-not' href='" <> base <> sectionAnchor section <> "'>" <>
                             noun <> (if n == 1 then "" else "s") <> "</a>"
     -- Preserve the existing list punctuation when both the related tags
@@ -398,9 +400,9 @@ listFiles :: (LinkKey -> IO (Maybe Fragment)) -> Metadata -> [T.Text] -> IO [(Pa
 listFiles linkBibLookup m direntries' = do
                    files <- filterM (doesFileExistT . T.tail) direntries'
                    let files'          = (sort . filter (\f -> not $ anySuffixT f ["index", ".tar", ".webm-poster.jpg", ".mp4-poster.jpg", "-poster-large.jpg"]) . map (\f -> fromMaybe f (T.stripSuffix ".md" f)) . filter (not . T.elem '#')) files
-                   let fileAnnotationsMi = map (lookupFallback m) files'
+                   let fileAnnotationsMi = map (lookupFallback m . toPath) files'
                    -- NOTE: files may be annotated only under a hash, eg. '/doc/ai/scaling/hardware/2021-norrie.pdf#google'; so we can't look for their backlinks/similar-links under '/doc/ai/scaling/hardware/2021-norrie.pdf', but we ask 'lookupFallback' for the best reference; 'lookupFallback' will tell us that '/doc/ai/scaling/hardware/2021-norrie.pdf' → `('/doc/ai/scaling/hardware/2021-norrie.pdf#google',_)`. This is also true of PDF page-anchors.
-                   linkbiblios  <- mapM (linkBibLookup . toKey . fst) fileAnnotationsMi
+                   linkbiblios  <- mapM (linkBibLookup . pathKey . fst) fileAnnotationsMi
 
                    return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
 
@@ -415,14 +417,14 @@ listTagged linkBibLookup newestp m dir = if not ("doc/" `T.isPrefixOf` dir) then
                        ownDirectory = "/" <> dir in
                      -- (the tag is tested first: nearly every record fails it, and so never has its key unpacked & split into a directory)
                      let tagged = if newestp then m else M.filterWithKey (\u (_,_,_,_,_,tgs,_) -> dirTag `elem` tgs && pathDirectory (dropFragment (keyText u)) /= ownDirectory) m in -- O(n) OK: 1 item's tags
-                       do let files = nubOrd $ map (truncateAnchors . keyText) $ M.keys tagged
+                       do let files = nubOrd $ map (truncateAnchors . keyPath) $ M.keys tagged
                           let fileAnnotationsMi = map (lookupFallback m) files
-                          linkbiblios <- mapM (linkBibLookup . toKey . fst) fileAnnotationsMi
+                          linkbiblios <- mapM (linkBibLookup . pathKey . fst) fileAnnotationsMi
                           return $ zipWith (\(a,b) c -> (a,b,c)) fileAnnotationsMi linkbiblios
   where
     -- for essays, not files/links, drop section anchors to look up/link:
     truncateAnchors :: Path -> Path
-    truncateAnchors str = if T.any (=='.') str then str else dropFragment str
+    truncateAnchors str = if T.any (=='.') (pathText str) then str else mapPath dropFragment str
 
 getDatesModified :: [(Path,MetadataItem,Maybe Fragment)] -> [T.Text]
 getDatesModified [] = ["N/A"]
@@ -508,7 +510,7 @@ generateSections' sectionIDs am headerLevel = concatMap (\(f,a@(t,aut,dt,_,_,_,_
                                 let sectionID = sectionIDFor sectionIDs f
                                     authorShort = authorsToCite f aut dt
                                     -- for tag-directory purposes (but nowhere else), we simplify tweet titles to just 'USER @ DATE' if possible.
-                                    sectionTitle = if "https://x.com/" `T.isPrefixOf` f then twitterTitle f dt else
+                                    sectionTitle = if "https://x.com/" `T.isPrefixOf` pathText f then twitterTitle (pathText f) dt else
                                                      Typography.titleWrap t <>
                                                      (if authorShort=="" then "" else ", " <> authorShort)
                                 in

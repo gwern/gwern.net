@@ -48,7 +48,7 @@ input	isLocal	isPagePath	invalidURL	canonicalURL	preferredSource	page	canonicalI
 "https://www.gwern.net/gpt-3"	False	False	False	https://www.gwern.net/gpt-3	https://www.gwern.net/gpt-3	https://www.gwern.net/gpt-3	https://www.gwern.net/gpt-3	!	!	!	gpt-3.md
 "https://gwern.net.example.com/x"	False	False	False	https://gwern.net.example.com/x	https://gwern.net.example.com/x	https://gwern.net.example.com/x	https://gwern.net.example.com/x	!	!	!	x.md
 "#top"	False	False	False	#top	#top			!	!	!	!
-""	!	False	False					!	!	!	!
+""	!	False	False					!	-	!	!
 "/doc/a b.pdf"	True	False	True	/doc/a b.pdf	/doc/a b.pdf	/doc/a b.pdf	/doc/a b.pdf	doc/a b.pdf	file:doc/a b.pdf	doc/a b.pdf	doc/a b.pdf.md
 "/ref/smith-2020"	True	True	False	/ref/smith-2020	/ref/smith-2020	/ref/smith-2020	/ref/smith-2020	ref/smith-2020	essay:ref/smith-2020.md	ref/smith-2020	ref/smith-2020.md
 "/blog/2025/good-ai-samples"	True	True	False	/blog/2025/good-ai-samples	/blog/2025/good-ai-samples	/blog/2025/good-ai-samples	/blog/2025/good-ai-samples	blog/2025/good-ai-samples	essay:blog/2025/good-ai-samples.md	blog/2025/good-ai-samples	blog/2025/good-ai-samples.md

@@ -23,6 +23,7 @@ import LinkPrioritize (linkPrioritize)
 import Metadata.Author (authorsUnlinked)
 import MissingFiles (missingFiles)
 import Paragraph (warnParagraphizeGTX)
+import Path (pathText)
 import Utils (tshow)
 import XOfTheDay (aotd, qotd, sitePrioritize, sotd)
 
@@ -55,7 +56,7 @@ counts = mapM_ (\(n,x) -> TIO.putStrLn (tshow n <> " " <> x))
 
 titles :: IO ()
 titles = do md <- readLinkMetadata
-            mapM_ (\(url,(title,authors,_,_,_,_,_)) -> TIO.putStrLn (url <> " : " <> title <> " : " <> authors)) $ metadataRows md
+            mapM_ (\(url,(title,authors,_,_,_,_,_)) -> TIO.putStrLn (pathText url <> " : " <> title <> " : " <> authors)) $ metadataRows md
 
 main :: IO ()
 main = do

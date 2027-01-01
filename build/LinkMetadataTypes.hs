@@ -3,7 +3,7 @@ module LinkMetadataTypes (checkedMetadataFields, hasAbstract, hasHTMLSubstitute,
                           metadataFields, metadataItem, metadataMap, metadataRecency, metadataRows, visibleAbstract, ArchiveMetadata,
                           ArchiveMetadataItem, ArchiveMetadataList, Failure(..), Metadata,
                           MetadataFields(addedOrModifiedOn, itemAbstract, itemAuthor, itemKVs, itemTitle, publishedOn, MetadataFields), MetadataItem,
-                          MetadataList, Path, Recency(EssayModified), SizeDB) where
+                          MetadataList, Recency(EssayModified), SizeDB) where
 
 import Data.Bifunctor (first)
 import qualified Data.Map.Strict as M (fromList, toList, Map)
@@ -14,8 +14,9 @@ import System.FilePath (dropExtension)
 
 import LinkArchive.Ref (ArchiveRef)
 import qualified Metadata.Calendar as Calendar (dateYear, optionalDate, PartialDate)
-import Metadata.LinkKey (keyText, toKey, LinkKey)
+import Metadata.LinkKey (LinkKey)
 import qualified Metadata.Misc as Misc (fromPairs, Misc)
+import Path (keyPath, pathKey, pathText, toPath, Path)
 import Percentile (Percentile)
 import URLParts (dropSuffix, splitSuffix)
 import Utils (isLocal, pathExtension)
@@ -91,7 +92,7 @@ data Recency = AnnotationAdded Calendar.PartialDate | EssayModified Calendar.Par
 metadataRecency :: Path -> MetadataItem -> Maybe Recency
 metadataRecency target item = do
   Right (Just day) <- pure (Calendar.optionalDate (addedOrModifiedOn (metadataFields item)))
-  let local = fromMaybe target (T.stripPrefix "https://gwern.net" target)
+  let local = fromMaybe (pathText target) (T.stripPrefix "https://gwern.net" (pathText target))
       page = dropSuffix local
       essay = isPagePath page && not (any (`T.isPrefixOf` page)
                 ["//","/metadata/","/blog/","/ref/","/doc/www/"])
@@ -101,14 +102,11 @@ type MetadataList = [(Path, MetadataItem)]
 
 -- | The records in key order. Their URLs are only text again: to look one up needs `toKey`.
 metadataRows :: Metadata -> MetadataList
-metadataRows = map (first keyText) . M.toList
+metadataRows = map (first keyPath) . M.toList
 
 -- | Of 2 rows for 1 page, however each spells its URL, the last wins.
 metadataMap :: MetadataList -> Metadata
-metadataMap = M.fromList . map (first toKey)
-
--- A URL or a site-relative path ('/doc/foo.pdf'): an identifier, *not* something to hand to the filesystem (`RepoFile` converts it; the `Utils.path*` functions take its components as `Text`).
-type Path = T.Text
+metadataMap = M.fromList . map (first pathKey)
 
 -- the size of each URL if known, in bytes and as a percentile; percentiles are normalized within 3 classes:
 -- essays (Markdown), local file sizes (PDFs, HTML files etc.), and local-archive snapshots of external URLs (taking into account the split-HTML archives as well).
@@ -150,6 +148,6 @@ hasHTMLSubstitute = isJust . htmlSubstitute
 -- LibreOffice produces $FILE.html. Keep the query and fragment on the new URL.
 htmlSubstitute :: Path -> Maybe Path
 htmlSubstitute u
-  | isLocal u && pathExtension path `elem` htmlSubstituteExtensions = Just (path <> ".html" <> suffix)
+  | isLocal (pathText u) && pathExtension path `elem` htmlSubstituteExtensions = Just (toPath (path <> ".html" <> suffix))
   | otherwise = Nothing
-  where (path, suffix) = splitSuffix u
+  where (path, suffix) = splitSuffix (pathText u)

@@ -41,6 +41,7 @@ import Metadata.LinkKey (toKey, LinkKey)
 import PageHeader (checkFields)
 import PageMetadata (importanceValid, literalEscaped, parsePageFlags, plainEscaped, tagsPlainEscaped, unicodeEscaped,
                      PageFlags(pageError404, pageMode, pagePlaceholder), PageMode(IndexPage))
+import Path (pathKey)
 import Query (extractAnnotationLinks, AnnotationLink(annotationTarget))
 import RepoFile (existingFile, siteImageFile)
 import Tags (tagsToLinksDiv)
@@ -340,7 +341,7 @@ pandocTransformWith create md adb mode p =
            = if indexp then convertInterwikiLinks p else
                walk footnoteAnchorChecker $ convertInterwikiLinks p
      let links = extractAnnotationLinks pw
-     create $ if indexp then filter ((`M.notMember` md) . toKey . annotationTarget) links else links
+     create $ if indexp then filter ((`M.notMember` md) . pathKey . annotationTarget) links else links
      pandocTransformTail md adb pw
 
 -- | The second half of `pandocTransform`, after the annotations have been created: annotate & localize links, clean up headers,

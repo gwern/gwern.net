@@ -181,6 +181,7 @@ library
       PageMetadata
       PageHeader
       Paragraph
+      Path
       Percentile
       Query
       RepoFile
@@ -301,6 +302,7 @@ test-suite tests
       MetadataEditTest
       MetadataFormatTest
       PageRenderingTest
+      PathLiteral
       PositiveLengthTest
       RawInlineBlockTest
       ShowParserTest

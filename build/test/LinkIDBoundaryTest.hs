@@ -15,6 +15,8 @@ import Blog (blogPostPaths)
 import LinkID (authorsToCite, generateID, generateURL, id2URLdb, isValidID, referenceIndex, referenceIndexWithMirrors, referenceShards, writeOutID2URLdb)
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey)
+import Path (pathKey, pathText, toPath)
+import PathLiteral ()
 
 import qualified Config.Misc as Site (currentYear)
 
@@ -62,20 +64,20 @@ main = do
                    ("https://gwern.net/blog/2025/example#section", "gwern-2025-example--section")]
   forM_ roots $ \url -> do
     let ident = generateID M.empty url "" ""
-    assert ("homepage keeps its existing valid ID: " ++ T.unpack url) $ ident == "gwern" && isValidID ident
-    assert ("homepage /ref URL is usable: " ++ T.unpack url) $
+    assert ("homepage keeps its existing valid ID: " ++ T.unpack (pathText url)) $ ident == "gwern" && isValidID ident
+    assert ("homepage /ref URL is usable: " ++ T.unpack (pathText url)) $
       generateURL M.empty url metadata == "https://gwern.net/ref/" <> ident
   forM_ fragments $ \(url, expected) -> do
     let ident = generateID M.empty url "Gwern" "2025"
-    assert ("blog section ID matches essay convention: " ++ T.unpack url) $ ident == expected && isValidID ident
-    assert ("blog section /ref URL is usable: " ++ T.unpack url) $
+    assert ("blog section ID matches essay convention: " ++ T.unpack (pathText url)) $ ident == expected && isValidID ident
+    assert ("blog section /ref URL is usable: " ++ T.unpack (pathText url)) $
       generateURL M.empty url metadata == "https://gwern.net/ref/" <> expected
   assert "published ID database accepts root and blog section" $
     all (isValidID . fst) $ id2URLdb $ metadataMap [("/", metadata), ("/blog/2025/example#section", metadata)]
   forM_ [("/blog/2025/example", "Gwern", "2025", "gwern-2025-example"),
          ("/essay#section", "Gwern", "2020", "gwern-essay--section"),
          ("https://example.org/paper", "Jane Doe", "2020", "doe-2020")] $ \(url, author, date, expected) ->
-    assert ("ordinary ID unchanged: " ++ T.unpack url) $ generateID M.empty url author date == expected
+    assert ("ordinary ID unchanged: " ++ T.unpack url) $ generateID M.empty (toPath url) author date == expected
   -- organizations cite by their short name from `Config.LinkID.authorCiteNames`, not their last word ('Research 2026');
   -- names merely *shaped* like organizations ('Ofir Press') still cite by their last word:
   forM_ [("Blue Rose Research", "2026-03-17", "brr-2026"),
@@ -90,7 +92,7 @@ main = do
   let comic = "/doc/ai/2026-01-30-gwern-nanobananapro-comic-foo.jpg"
       annotated = metadataMap [(comic, ("Foo", "Gwern, Google Nano Banana Pro", "2026-01-30", "", [("id","gwern-2026-foo")], [], ""))]
   forM_ [comic, "https://gwern.net" <> comic] $ \url ->
-    assert ("absolute & local URLs share the annotation's explicit ID: " ++ T.unpack url) $
+    assert ("absolute & local URLs share the annotation's explicit ID: " ++ T.unpack (pathText url)) $
       generateID annotated url "Gwern, Google Nano Banana Pro" "2026-01-30" == "gwern-2026-foo"
   empty <- try $ evaluate $ generateID M.empty "" "" ""
   assert "empty input is still rejected" $ isLeft (empty :: Either ErrorCall T.Text)
@@ -102,14 +104,14 @@ checkIndex = do
       manual = same [("id","duplicate")]
       ident c = "_" <> T.singleton c <> "1234567"
       allIDs = "ecole" : map ident "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
-      unique = metadataMap [("/" <> i,item [("id",i)]) | i <- allIDs]
+      unique = metadataMap [("/" <> toPath i,item [("id",i)]) | i <- allIDs]
   assert "generated ID collision" $ isLeft (referenceIndex (same []))
   assert "manual ID collision" $ isLeft (referenceIndex manual)
   assert "malformed ID" $ isLeft (referenceIndex (metadataMap [("/a", item [("id","bad/id")])]))
   index <- either (fail . show) pure (referenceIndex unique)
   let shards = referenceShards index
   assert "all 64 shards, and a structured ID under its first letter" $
-    length shards == 64 && all (\(c,rows) -> lookup (ident c) rows == Just ("/" <> ident c)) shards &&
+    length shards == 64 && all (\(c,rows) -> lookup (ident c) rows == Just (toPath ("/" <> ident c))) shards &&
     (lookup 'e' shards >>= lookup "ecole") == Just "/ecole"
   -- IDs are ASCII `[a-z0-9-]` only (`Metadata.ID.isValidID`): a Unicode or underscored one is an invalid reference.
   assert "non-ASCII or underscored ID rejected" $
@@ -139,7 +141,7 @@ checkIndex = do
   assert "no unrelated owner may join a mirror" $
     isLeft (declared (M.insert (toKey "/third") (mirror "10.1234/a") owners))
   assert "different paper at known URL" $
-    isLeft (declared (M.insert (toKey remote) (mirror "10.1234/b") owners))
+    isLeft (declared (M.insert (pathKey remote) (mirror "10.1234/b") owners))
   withSystemTempDirectory "reference-rejection" $ \home -> do
     setEnv "HOME" home
     let wiki = home ++ "/wiki"

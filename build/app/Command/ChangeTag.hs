@@ -34,6 +34,7 @@ import Boundary (doesFileExistT, getArgsT)
 import LinkMetadata (annotateLink, readLinkMetadata)
 import Metadata.Format (preferredSource)
 import Metadata.TagEdit (planTagEdits, resolveTagEdit, runTagEdits, tagName, Annotator)
+import Path (toPath)
 import Query (AnnotationLink(AnnotationLink))
 import Tags (listTagsAll, validateTagSyntax)
 import Utils (anyInfixT, errorT, sed)
@@ -57,7 +58,7 @@ main = do
           choices <- mapM (directTag . T.replace "=" "-" . clean . untagged) raw
           allTags <- maybe listTagsAll pure (sequence choices)
           tags <- either errorT pure $ traverse (resolveTagEdit allTags . clean) raw
-          edits <- either errorT pure $ planTagEdits links tags
+          edits <- either errorT pure $ planTagEdits (map toPath links) tags
           mapM_ (\tag -> do filep <- doesDirectoryExist ("doc/" ++ T.unpack (tagName tag)) -- OK: a directory
                             unless filep $ errorT ("Command.ChangeTag.main: Specified tag not defined? '" <> tagName tag <> "'")) tags
           runTagEdits annotate edits

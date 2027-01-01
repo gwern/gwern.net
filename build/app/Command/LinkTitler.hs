@@ -41,8 +41,9 @@ import Control.Monad.Parallel as Par (mapM_)
 
 import LinkID (authorsToCite)
 import LinkMetadata (readLinkMetadataSlow, walkAndUpdateLinkMetadata)
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem)
 import Metadata.LinkKey (toKey)
+import Path (toPath, Path)
 import Query (extractURLsAndAnchorTooltips, parseMarkdownOrHTML)
 import Utils (deleteMany, logInfo, writeUpdatedFile)
 
@@ -79,7 +80,7 @@ addTitlesToFile md filepath = do
                              if t == t' ||
                                 textSimplifier t == textSimplifier t'
                              then ("","") else
-                               let authorCite = authorsToCite u aut dt in
+                               let authorCite = authorsToCite (toPath u) aut dt in
                                  (u, if textSimplifier t' == textSimplifier authorCite then t
                                      else "‘" <> T.replace "\"" "'" (T.replace "’’" "’" t) <> "’, " <> authorCite)
                       ) untitled :: [(T.Text, T.Text)]
@@ -110,7 +111,7 @@ addTitlesToHTML md (path,(title,author,date,dc,kvs,tags,abstract))
                          Just (t, aut,dt,_,_,_,_) -> if t == t' ||
                                                      textSimplifier t == textSimplifier t'
                                                   then ("","") else
-                                                    let authorCite = authorsToCite u aut dt in
+                                                    let authorCite = authorsToCite (toPath u) aut dt in
                                                       (u, if textSimplifier t' == textSimplifier authorCite then ""
                                                         else "‘" <> T.replace "\"" "'" t <> "’, " <> authorCite)
                          ) untitled :: [(T.Text, T.Text)]

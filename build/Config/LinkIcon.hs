@@ -117,7 +117,6 @@ linkIconRules u = let result = filter (/=("","","")) $ map (\f -> f u) [linkIcon
                                                                 linkIconRulesTriple, linkIconRulesQuad, linkIconRulesSVG, linkIconRulesFiletypes, linkIconRulesColors]
                                in if null result then ("","","") else head result
 
-linkIconRulesOverrides "" = error "Config.LinkIcon.linkIconRulesOverrides: passed empty string as the URL; this should never happen!"
 -- organizational mentions or affiliations take precedence over domain or filetypes; typically matches anywhere in the URL. This must be matched first.
 linkIconRulesOverrides u
  | u' u "deepmind"  = ("deepmind", "svg", blueDM) -- DeepMind; match articles or anchors about DM too. Primary user: <deepmind.com>, <deepmind.google>, DM papers on Arxiv (`#deepmind` & `org=deepmind`)
@@ -144,7 +143,6 @@ linkIconRulesOverrides u
  | u' u "harvard.edu" = ("H", "text", "#a51c30") -- Harvard catch-all; <https://en.wikipedia.org/wiki/File:Harvard_University_coat_of_arms.svg> is too complex without a custom shield-H icon?
  | otherwise = ("","", "")
 
-linkIconRulesSingle "" = error "Config.LinkIcon.linkIconRulesSingle: passed empty string as the URL; this should never happen!"
 linkIconRulesSingle u
  | aU'' u ["psyarxiv.com", "files.osf.io", "osf.io"] = ("ψ", "text", "#cf1d35") -- Unicode trickery icons: GREEK SMALL LETTER Ψ. Color: red. TODO: color SVG icon?
  | u'' u "unsongbook.com" = ("ℵ", "text", "#b47810") -- SSC’s book: (ℵ) ALEF SYMBOL (We use the math symbol instead of the Hebrew deliberately, to avoid triggering bizarre Hebrew bidirectional text-related layout bugs on Mac Firefox.); color: mustard yellow background; TODO: color SVG icon?
@@ -236,7 +234,6 @@ linkIconRulesSingle u
  | u'' u "theonion.com" = ("the-onion", "svg", "#006b3a") -- The Onion humor magazine; hunter green; from <https://theonion.com/wp-content/uploads/2024/07/site-logo.svg>
  | otherwise = ("", "", "")
 
-linkIconRulesDouble "" = error "Config.LinkIcon.linkIconRulesDouble: passed empty string as the URL; this should never happen!"
 linkIconRulesDouble u
  | aU'' u ["marginalrevolution.com", "conversationswithtyler.com"] = ("M𝐑", "text", "#00c79f") -- MR: cheaper to abuse Unicode (𝐑) MATHEMATICAL BOLD CAPITAL R; color: light green; TODO: color SVG icon for background?
  | u'' u "www.frontiersin.org" = ("FS", "text,sans", "") -- <https://en.wikipedia.org/wiki/Frontiers_Media> multiple-cubes logo too busy for an icon, no Unicode equivalent; color: none, too busy
@@ -342,7 +339,6 @@ linkIconRulesDouble u
  | otherwise = ("", "", "")
 
 -- Tri/triple TLAs
-linkIconRulesTriple "" = error "Config.LinkIcon.linkIconRulesTriple: passed empty string as the URL; this should never happen!"
 linkIconRulesTriple u
  | u'' u "andrewgelman.com" || u'' u "statmodeling.stat.columbia.edu" = ("▅▇▃", "text,tri", "") -- Favicon is a little normal distribution/histogram (▅▇▃) LOWER FIVE EIGHTHS BLOCK, LOWER SEVEN EIGHTHS BLOCK, LOWER THREE EIGHTHS BLOCK
  | u' u "animenewsnetwork.com" = ("ANN", "text,tri", "#006598") -- color: blue; TODO: color SVG icon for the three-circle green-blue logo
@@ -420,7 +416,6 @@ linkIconRulesTriple u
 
 -- Quad-letter (square) icons.
 -- NOTE: quad icons have a tendency to line-break badly when typeset by browsers in their tiny box, and take up 3 lines, ruining the 'square' look, or to look weirdly spaced-out. We used to try to fix this manually with WORD JOINER and THIN/HAIR SPACE (respectively), but this was constant ad hoc toil. As of February 2025, we now render quad icons with a more robust but complicated approach: they are turned into tiny *SVGs*, with each letter positioned at a fixed coordinate, and the SVG is rendered instead. This looks similar, but guarantees the intended look. (Albeit at the cost of looking a bit oddly 'grid'-like, which can be improved by fiddling with the exact layout of the letters in the SVG, but at this point you're kinda re-inventing a font engine from scratch...)
-linkIconRulesQuad "" = error "Config.LinkIcon.linkIconRulesQuad: passed empty string as the URL; this should never happen!"
 linkIconRulesQuad u
  | aU'' u ["jamanetwork.com", "archinte.jamanetwork.com"]  = ("JAMA", "text,sans,quad", "#d71635") -- The Journal of the American Medical Association (JAMA); color: bright red; TODO: white-on-red text background
  | u'' u "www.cell.com" = ("CELL", "text,quad,sans", "#007dbc") -- Cell: their logo is unrecognizable (and dumb); color: blue; TODO: white-on-blue text background
@@ -495,7 +490,6 @@ linkIconRulesQuad u
  | otherwise = ("", "", "")
 
 -- SVG icons (remember the link-icon name is substituted in as part of the URL to the SVG icon)
-linkIconRulesSVG "" = error "Config.LinkIcon.linkIconRulesSVG: passed empty string as the URL; this should never happen!"
 linkIconRulesSVG u
  | aU'' u ["texample.net", "ctan.org", "www.tug.org", "tug.org"] = ("tex", "svg", "") -- Properly turning the 'TeX' logotype in a link icon is hard. You can't use the official logo: <https://commons.wikimedia.org/wiki/File:TeX_logo.svg> is unworkable as a tiny icon, Computer Modern's thinness issues are massively exacerbated & it's unreadable (it's not great on computer screens to begin with, and shrunk down to a link-icon, even worse); you can cheat in pure Unicode with 'TₑX' (LATIN SUBSCRIPT SMALL LETTER E U+2091;, there is no 'LARGE LETTER E' unfortunately) but this took winds up looking pretty bad in practice. So what I did was create my own SVG TeX link-icon in Inkscape, using Source Serif Pro bold letters, arranged by hand like the logotype, and then rescaled horizontally ~120% to make the strokes thick enough that they'd survive downscaling. *That* works.
  | aU'' u ["www.amazon.com", "aws.amazon.com", "amazon.com", "smile.amazon.com", "aboutamazon.com"] || u' u "amazon.co." = ("amazon", "svg", "#ffce53") -- icon: 'a'+swoosh-underline; color: yellow; TODO: color SVG icon with just the underline swoosh yellow
@@ -578,7 +572,6 @@ linkIconRulesSVG u
 -- Every local URL with a file extension must match an icon rule. For HTML, the
 -- directory distinguishes archives under /doc/ from code previews under /static/.
 -- Match the parsed extension because short extensions occur elsewhere in URLs.
-linkIconRulesFiletypes "" = error "Config.LinkIcon.linkIconRulesFiletypes: passed empty string as the URL; this should never happen!"
 linkIconRulesFiletypes u
  | iE ["tar", "zip", "xz", "img", "bin", "pkl", "npz", "onnx", "pt", "h5", "weights", "t7", "par2", "sqlite3", "dat"] = ("archive", "svg", "")
  | iE ["maff"] = ("archive", "svg", "#e66000") -- Mozilla Archive File Format; color: Firefox orange
@@ -623,7 +616,6 @@ linkIconRulesFiletypes u
        iE         = (ext `elem`) -- 'is extension one of'
 
 -- lowest priority: color-only hover links
-linkIconRulesColors "" = error "Config.LinkIcon.linkIconRulesColors: passed empty string as the URL; this should never happen!"
 linkIconRulesColors u
  | u'' u "danluu.com" = ("", "", "#0000ee") -- Dan Luu: no icon, but color: default link blue is iconic at this point!
  | u'' u "www.thedailybeast.com" = ("","", "#ea0606") -- red

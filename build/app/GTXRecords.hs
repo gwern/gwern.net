@@ -20,6 +20,7 @@ import GTX (parseGTXForReview, validateGTXPaths)
 import LinkMetadataTypes (MetadataItem)
 import Metadata.GTXFormat (detectEnding, LineEnding)
 import Metadata.GTXLock (withGTXReadLock)
+import Path (pathText)
 
 data Record = Record { source :: FilePath, number, firstLine, lastLine :: !Int
                      , key :: (T.Text, Int), item :: MetadataItem, raw :: T.Text }
@@ -50,7 +51,7 @@ parse path bytes = do
             let body = if n == total && lf then T.dropEnd 1 chunk else chunk
                 end = line + 1 + T.count "\n" body
                 occurrence = 1 + M.findWithDefault 0 url counts
-                r = Record path n line end (url, occurrence) fields body
+                r = Record path n line end (pathText url, occurrence) fields body
             in ((end + 1, M.insert url occurrence counts), r)
     pure $ Snapshot path (snd $ mapAccumL locate (1, M.empty) (zip [1..] parsed)) (detectEnding bytes) lf
 

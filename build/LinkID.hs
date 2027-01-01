@@ -4,6 +4,7 @@ module LinkID (authorsToCite, describeReferenceProblems, generateID, generateIDW
                metadataItem2ID, referenceIndex, referenceIndexWithMirrors, referenceShards, url2ID, writeOutID2URLdb, IDOrigin(..)) where
 
 import Data.Array (accumArray, assocs, Array)
+import Data.Bifunctor (second)
 import qualified Data.ByteString.Char8 as BS (take)
 import qualified Data.ByteString.Lazy.Char8 as LBS (toStrict)
 import Data.Char (chr, isAlpha, isAlphaNum, isAsciiLower, isDigit, isPunctuation, ord, toLower)
@@ -21,9 +22,9 @@ import qualified Data.ByteString.Base64.URL as B64URL (encode)
 import Data.Aeson (encode, object, (.=)) -- serializing the JSON maps for client-side JS browser use
 import qualified Data.Aeson.Key as Key (fromText)
 
-import LinkMetadataTypes (metadataRows, Metadata, MetadataItem, Path)
+import LinkMetadataTypes (metadataRows, Metadata, MetadataItem)
 import Metadata.ID (asciiID, isValidID)
-import Metadata.LinkKey (toKey)
+import Path (parsePath, pathKey, pathText, toPath, Path)
 import URLParts (hasFragment, splitURL, URLParts(URLParts))
 import Utils (delete, deleteMany, kvDOI, pathExtension, readMaybeT, replaceMany, sedMany, simplifiedHtmlToString, trim, tshow, writeUpdatedFile)
 
@@ -47,7 +48,6 @@ url2ID url = T.append "_" $ T.take 8 $ TE.decodeUtf8 $ B64URL.encode $ BS.take 6
 
 -- convenience wrapper around `generateID`:
 metadataItem2ID :: Metadata -> Path -> MetadataItem -> T.Text
-metadataItem2ID _ "" mi = error $ "LinkID.metadataItem2ID: passed an empty URL for an ID; metadata item was: " ++ show mi
 -- we choose to not require non-empty author/dates, to allow convenient application to the entire metadata database, like to look for colliding IDs:
 metadataItem2ID md u (_,author,date,_,_,_,_) = generateID md u author date
 
@@ -77,12 +77,12 @@ data IDOrigin = FallbackID | NonFallbackID deriving (Eq, Show)
 -- Off-site newsletters use absolute URLs for local annotations. Look
 -- up the exact key first, then the local spelling, for each source.
 localIDPath :: Path -> Path
-localIDPath url = let local = delete "https://gwern.net" url in if T.null local then "/" else local
+localIDPath = fromMaybe (toPath "/") . parsePath . delete "https://gwern.net" . pathText
 
 idOverride :: Metadata -> Path -> Maybe (T.Text,T.Text)
 idOverride md url
-  | Just ident <- firstJust (`lookup` C.linkIDOverrides) = Just (ident,"Config.LinkID")
-  | Just (_,_,_,_,kv,_,_) <- firstJust ((`M.lookup` md) . toKey)
+  | Just ident <- firstJust ((`lookup` C.linkIDOverrides) . pathText) = Just (ident,"Config.LinkID")
+  | Just (_,_,_,_,kv,_,_) <- firstJust ((`M.lookup` md) . pathKey)
   , Just ident <- lookup "id" kv = Just (ident,"GTX id")
   | otherwise = Nothing
  where
@@ -91,17 +91,16 @@ idOverride md url
 
 generateIDWithOrigin :: Metadata -> Path -> T.Text -> T.Text -> (T.Text, IDOrigin)
 generateIDWithOrigin md url author date
-  | T.null url = error $ "LinkID.generateID: passed an empty URL; author/date were: " ++ show [author, date]
   | Just (ident,_) <- idOverride md url = blacklistIDs (ident, NonFallbackID)
   | otherwise = blacklistIDs generateID'
  where
   url' = localIDPath url
-  blacklistIDs result@(i,_) = if i `notElem` (["9jvwHKDX","CgaXg9w7","CrWYuUGd","J4QE_Ni0","NOJxosKS","Nt-HgfVu","TdyKOIAM","YffqVj7A","abojh9Co","dF10QFII","jJtPk-Ln","kM7gdAh1","krywxZcd","vpFpfPxe","zVk76M9i"]::[T.Text]) then result else error ("LinkID.generateID.blacklistIDs: forbidden ID generated! Inputs were: " ++ show [url, author, date]) -- indicate interwiki or inflation gone wrong
+  blacklistIDs result@(i,_) = if i `notElem` (["9jvwHKDX","CgaXg9w7","CrWYuUGd","J4QE_Ni0","NOJxosKS","Nt-HgfVu","TdyKOIAM","YffqVj7A","abojh9Co","dF10QFII","jJtPk-Ln","kM7gdAh1","krywxZcd","vpFpfPxe","zVk76M9i"]::[T.Text]) then result else error ("LinkID.generateID.blacklistIDs: forbidden ID generated! Inputs were: " ++ show [pathText url, author, date]) -- indicate interwiki or inflation gone wrong
   generateID' :: (T.Text, IDOrigin)
   generateID'
-    | T.head url' `elem` ['!', '$', '₿'] = error $ "LinkID.generateID.generateID': invalid pseudo-URL passed in. Inputs were: "  ++ show [url, author, date]
+    | T.head (pathText url') `elem` ['!', '$', '₿'] = error $ "LinkID.generateID.generateID': invalid pseudo-URL passed in. Inputs were: "  ++ show [pathText url, author, date]
     -- is it a /blog/ self-post? If so, we can infer the ID immediately from the slug, avoiding needing to add a manual ID to its annotation, reducing friction; eg. '/blog/2025/large-files' → 'gwern-2025-large-files'
-    | "/blog/2" `T.isPrefixOf` url' = (CM.authorL <> "-" <> replaceMany [("/", "-"), ("#", "--")] (delete "/blog/" url'), NonFallbackID)
+    | "/blog/2" `T.isPrefixOf` pathText url' = (CM.authorL <> "-" <> replaceMany [("/", "-"), ("#", "--")] (delete "/blog/" (pathText url')), NonFallbackID)
     -- my own files: a series (comic panels, samples from each image generator, model checkpoints, datasets) shares 1 author & usually 1 year, so the
     -- citation ID 'gwern-2026' collides for every member; take the ID from the filename instead, which is already unique & descriptive:
     -- '/doc/ai/nn/diffusion/midjourney/2026-05-11-gwern-midjourneyv81-jackyrabbit-14-repairthepipeposter.png' → 'gwern-2026-midjourneyv81-jackyrabbit-14-repairthepipeposter'
@@ -111,13 +110,13 @@ generateIDWithOrigin md url author date
   -- eg. '/face' = '#gwern-face'; `generateID "https://gwern.net/font" "Gwern Branwen" "2021-01-01"` → "gwern-font" (since we are using the short URL/slug, we don't need a year/date to disambiguate, and those are often meaningless on Gwern.net anyway).
   -- NOTE: we have hitherto not set IDs on *section* or *anchor* links like '/improvement#microsoft'. Those got no ID, because no authorship metadata is available (unless metadata had been manually added via an annotation for that URL specifically). If we *assume*, no contrary metadata being available, that they were written by me, then they would get an ID like 'gwern-improvement-microsoft'. (Tacking on the hash to the baseline ID of '/improvement' → 'gwern-improvement'.)
     | ("Gwern Branwen" == author || "gwern" == author || "Gwern" == author || "" == author) &&
-      (("/" `T.isPrefixOf` url') && T.all (/= '.') url' && not ("/index" `T.isInfixOf` url'))
-    = (trim $ replaceMany [(".", "-"), ("/", "-"), ("#", "--"), ("'", ""), ("https://", "")] $ T.map toLower $ "gwern-" <> T.tail url', NonFallbackID)
+      (("/" `T.isPrefixOf` pathText url') && T.all (/= '.') (pathText url') && not ("/index" `T.isInfixOf` pathText url'))
+    = (trim $ replaceMany [(".", "-"), ("/", "-"), ("#", "--"), ("'", ""), ("https://", "")] $ T.map toLower $ "gwern-" <> T.tail (pathText url'), NonFallbackID)
     -- skip the ubiquitous WP links: I don't repeat WP refs, and the identical author/dates impedes easy cites/links anyway (forcing use of hashes).
     -- | "https://en.wikipedia.org/wiki/" `isPrefixOf` url = ""
-    | "#" `T.isPrefixOf` url = ("", NonFallbackID) -- HACK (2024-11-04)/TODO: skip self-links: often there's a bunch of them because we may repeatedly refer to a particular section on a page (is this safe? do we actually need self-links to have unique IDs per use?)
+    | "#" `T.isPrefixOf` pathText url = ("", NonFallbackID) -- HACK (2024-11-04)/TODO: skip self-links: often there's a bunch of them because we may repeatedly refer to a particular section on a page (is this safe? do we actually need self-links to have unique IDs per use?)
     -- _shikata ga nai_, not enough metadata; we use the hash ID fallback:
-    | author == "" || date == "" = (url2ID url, FallbackID)
+    | author == "" || date == "" = (url2ID (pathText url), FallbackID)
     -- 'Foo 2020' → '#foo-2020'; 'Foo & Bar 2020' → '#foo-bar-2020'; 'foo et al 2020' → 'foo-et-al-2020'
     | otherwise = (citeToID $ authorsToCite url author date, NonFallbackID)
 
@@ -127,10 +126,10 @@ generateIDWithOrigin md url author date
 ownFileID :: Path -> T.Text -> T.Text -> Maybe T.Text
 ownFileID url author date
   | author `elem` ["Gwern", "Gwern Branwen", "gwern"], T.length date >= 4, T.all isDigit (T.take 4 date)
-  , "/doc/" `T.isPrefixOf` url, not (hasFragment url), pathExtension url `notElem` ["", ".pdf", ".html", ".htm"]
+  , "/doc/" `T.isPrefixOf` pathText url, not (hasFragment (pathText url)), pathExtension (pathText url) `notElem` ["", ".pdf", ".html", ".htm"]
   , let slug = T.toLower $ deletePrefix "gwern-" $ sedMany [("^[0-9]{4}(-[0-9]{2}){0,2}-", "")] $ dropTar $ T.dropEnd 1 (T.dropWhileEnd (/= '.') file) -- (checked above to have an extension)
         dropTar f = fromMaybe f (T.stripSuffix ".tar" f)
-        file = T.takeWhileEnd (/= '/') url
+        file = T.takeWhileEnd (/= '/') (pathText url)
         slug' = T.dropWhileEnd (== '-') $ T.map (\c -> if isAsciiLower c || isDigit c then c else '-') slug
   , not (T.null slug') = Just (CM.authorL <> "-" <> T.take 4 date <> "-" <> slug')
   | otherwise = Nothing
@@ -143,7 +142,7 @@ data CitationLocator = CitationLocator (Maybe T.Text) (Maybe T.Text)
 citationLocator :: Path -> CitationLocator
 citationLocator url = CitationLocator suffix (T.stripPrefix "#page=" fragment)
   where
-    URLParts path _ fragment = splitURL url
+    URLParts path _ fragment = splitURL (pathText url)
     suffix
       | "/doc/" `T.isPrefixOf` path
       , let digits = docSuffix path, digits /= path
@@ -202,7 +201,7 @@ citeToID = asciiID . T.filter (\c -> c/='.' && c/='\'' && c/='’'&& c/='('&&c/=
 getDisambiguatedPairs :: Metadata -> [(Path, T.Text)]
 getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easier to see what URLs are disambiguated from each other
     concatMap processDuplicates $
-    filter (\(ident, urls) -> length urls > 1 && isNothing (mirrorOwner C.referenceMirrors md ident urls)) $
+    filter (\(ident, urls) -> length urls > 1 && isNothing (mirrorOwner referenceMirrors md ident urls)) $
     M.toList $
     M.fromListWith (++) $
     mapMaybe (\(url, item) ->
@@ -214,7 +213,7 @@ getDisambiguatedPairs md = sortOn snd $ -- sort by the new IDs, to make it easie
     processDuplicates :: (T.Text, [Path]) -> [(Path, T.Text)]
     processDuplicates (ident, urls) =
         let padding = length (show (length urls))
-            sortedUrls = sortOn (metadataItem2ID md ident . (md M.!) . toKey) urls
+            sortedUrls = sortOn (\url -> metadataItem2ID md url (md M.! pathKey url)) urls
         in zipWith (\url (n :: Int) -> (url, ident <> "-" <> T.justifyRight padding '0' (tshow n))) sortedUrls [1..]
 
 -- create a mapping of ID → URL for easier search.
@@ -242,11 +241,14 @@ mirrorOwner mirrors md ident urls = case
              sort urls == sort [local,remote], let d = doi local, not (T.null d), d == doi remote] of
   [owner] -> Just owner
   _ -> Nothing
-  where doi u = maybe "" (\(_,_,_,_,kv,_,_) -> T.toCaseFold (kvDOI kv)) (M.lookup (toKey u) md)
+  where doi u = maybe "" (\(_,_,_,_,kv,_,_) -> T.toCaseFold (kvDOI kv)) (M.lookup (pathKey u) md)
 
 -- Validate both directions before any JSON object can discard a duplicate key.
+referenceMirrors :: [(T.Text,Path,Path)]
+referenceMirrors = [(ident, toPath local, toPath remote) | (ident, local, remote) <- C.referenceMirrors]
+
 referenceIndex :: Metadata -> Either [ReferenceProblem] ReferenceIndex
-referenceIndex = referenceIndexWithMirrors C.referenceMirrors
+referenceIndex = referenceIndexWithMirrors referenceMirrors
 
 -- Test the ownership checks even when no live citation needs a mirror.
 referenceIndexWithMirrors :: [(T.Text,Path,Path)] -> Metadata -> Either [ReferenceProblem] ReferenceIndex
@@ -262,8 +264,8 @@ referenceIndexWithMirrors mirrors md = case partitionEithers (map check (M.toLis
       | Just owner <- mirrorOwner mirrors md i urls = accept owner
       | otherwise = Left (ConflictingOwners i urls)
       where accept url = Right (ReferenceID i, url)
-    legacy i u = (i,u) `elem` C.legacyReferences &&
-      maybe False (\(_,_,_,_,kv,_,_) -> isNothing (lookup "id" kv)) (M.lookup (toKey u) md)
+    legacy i u = (i, pathText u) `elem` C.legacyReferences &&
+      maybe False (\(_,_,_,_,kv,_,_) -> isNothing (lookup "id" kv)) (M.lookup (pathKey u) md)
 
 -- The caller supplies the winning row's location from the same snapshot.
 describeReferenceProblems :: Metadata -> (Path -> T.Text) -> [ReferenceProblem] -> T.Text
@@ -271,10 +273,10 @@ describeReferenceProblems md location = T.unlines . concatMap describe
   where
     describe (InvalidReference i us) = ("Invalid reference ID " <> i) : map entry us
     describe (ConflictingOwners i us) = ("Conflicting reference ID " <> i) : map entry us
-    entry u = "  " <> location u <> " [" <> origin u <> "] " <> u
+    entry u = "  " <> location u <> " [" <> origin u <> "] " <> pathText u
     origin u
       | Just (_,label) <- idOverride md u = label
-      | Just (_,author,date,_,_,_,_) <- M.lookup (toKey u) md
+      | Just (_,author,date,_,_,_,_) <- M.lookup (pathKey u) md
       , (_,FallbackID) <- generateIDWithOrigin md u author date = "URL hash"
       | otherwise = "generated"
 
@@ -307,8 +309,8 @@ writeOutID2URLdb md = case referenceIndex md of
   Left problems -> fail ("Cannot publish reference IDs: " ++ show problems)
   Right index@(ReferenceIndex byURL _) -> do
     CM.cd
-    writeUpdatedFile "id-all" "metadata/annotation/id/all.json" (tupleList2JSONString byURL)
-    mapM_ (\(char,shard) -> writeUpdatedFile "id-shard" ("metadata/annotation/id/" ++ [char] ++ ".json") (tupleList2JSONString shard)) (referenceShards index)
+    writeUpdatedFile "id-all" "metadata/annotation/id/all.json" (tupleList2JSONString [(pathText url, ident) | (url, ident) <- byURL])
+    mapM_ (\(char,shard) -> writeUpdatedFile "id-shard" ("metadata/annotation/id/" ++ [char] ++ ".json") (tupleList2JSONString (map (second pathText) shard))) (referenceShards index)
 
 -- return the /ref/ URL for a specific annotation somewhere for easier linking (used in `gwa` dumps)
 generateURL :: Metadata -> Path -> MetadataItem -> T.Text

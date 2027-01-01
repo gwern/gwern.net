@@ -21,6 +21,7 @@ import LinkLive (linkLiveP, wikipediaLiveP)
 import LinkMetadataTypes (htmlSubstitute, ArchiveMetadata)
 import Metadata.LinkKey (toKey)
 import Metadata.URLEscape (canonicalEscapes)
+import Path (pathText, toPath)
 import Utils (anyInfixOfList, anyInfixT, anyPrefixT, anySuffixT, sed)
 
 -- | Days from first seeing a URL to archiving it, for pages to settle. Tweets change only by gaining replies, but are often deleted, usually soon.
@@ -105,7 +106,7 @@ transformURLsForLiveLinking u =
         $ transformWPtoMobileWP
         $ sed "^(https://web\\.archive\\.org/web/[12][0-9]+)/http(.*)$" "\\1if_/http\\2"
         -- have HTML substitutes (not syntax-highlighted versions); see LinkMetadata.isDocumentViewable filetypes
-        $ fromMaybe u (htmlSubstitute u)
+        $ maybe u pathText (htmlSubstitute (toPath u))
  in if u == urlFinal || T.head urlFinal == '/' || linkLiveP urlFinal then urlFinal
      else error $ "Config.LinkArchive.transformURLsForLiveLinking: link-live testing of a changed URL failed! 'data-url-iframe' URLs are required to be valid live links or else they don't work. Input/output was: " ++ show (u, urlFinal) -- only check the rare modified URL, to avoid the performance hit.
   where archiveTheater u' = if u' `anyPrefixT` ["https://archive.org/details/"]    && T.all (/= '#') u' && not (u' `anyInfixT` ["?view=theater"]) then u' <> "?view=theater" else u'

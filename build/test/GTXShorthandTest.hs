@@ -18,6 +18,8 @@ import Metadata.Arxiv (checkArxivDOI, parseArxiv)
 import Metadata.Edit (parseDocument, planEdits, renderDocument, validateEdit, Edit(Edit))
 import Metadata.Format (processDOIArxiv)
 import qualified Metadata.Misc as Misc (doiValue, fromPairs, invertValue, keys, pairs, parseMisc, render)
+import Path (toPath)
+import PathLiteral ()
 import Utils (errorT)
 
 -- Demand the dictionary from an actual record. Forcing only the outer tuple would
@@ -63,7 +65,7 @@ main = do
     error "arXiv identity or edit validation"
   let oldRow = T.unlines ["---",legacy,"Title","A","2006","2020",wrong,"tag"]
   oldDoc <- either errorT pure (parseDocument oldRow)
-  unless (map fst (parseGTX oldRow) == [legacy]) $ error "historical arXiv row unreadable"
+  unless (map fst (parseGTX oldRow) == [toPath legacy]) $ error "historical arXiv row unreadable"
   repaired <- either errorT pure $ planEdits "2026-12-13" [Edit legacy "doi" (Just legacyDOI)] (oldDoc:tail emptyDocs)
   unless (legacyDOI `T.isInfixOf` renderDocument (head repaired)) $ error "cannot repair arXiv DOI"
   forM_ ["/a b", "/tab\there", "/space\xA0", "/control\x7f", "/quote\"", "/doc/a<b", "/a>b",
@@ -77,7 +79,7 @@ main = do
     case planEdits "2026-12-13" [edit] emptyDocs of
       Right docs -> do -- what the editor would write to half.gtx is readable, & valid, for the normalizing reader:
                        let stored = parseGTX (renderDocument (docs !! 2))
-                       unless (map fst stored == [key]) $ error $ "The editor's new record does not read back: " ++ show key
+                       unless (map fst stored == [toPath key]) $ error $ "The editor's new record does not read back: " ++ show key
                        validateGTXPaths "half.gtx" stored
       Left e -> error $ "The editor refused a valid URL key: " ++ show key ++ ": " ++ show e
 
@@ -202,8 +204,8 @@ main = do
             _ -> error $ "failed to reject invalid " ++ field ++ " before writing"
     let badID = ("Title","","2020","2021",[("id","valid"),("id","bad/id")],[],"")
     let conflict = ("Title","","2020","2021",[("doi",wrong)],[],"")
-    rejected "arXiv DOI" $ writeGTX db [(legacy,conflict)]
-    rejected "arXiv DOI" $ appendLinkMetadata legacy conflict
+    rejected "arXiv DOI" $ writeGTX db [(toPath legacy,conflict)]
+    rejected "arXiv DOI" $ appendLinkMetadata (toPath legacy) conflict
     rejected "id" $ writeGTX db [("/first",entry),("/bad",badID)]
     rejected "id" $ appendLinkMetadata "/bad" badID
     forM_ ["---"," --- ","\n---\r\n"] $ \separator -> do

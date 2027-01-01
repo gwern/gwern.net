@@ -31,7 +31,7 @@ import Text.Show.Pretty (ppShow)
 import Count (countToInt, countValue, mkCount, one, queryLimit)
 import GenerateSimilar (generateMatches, generateSimilarTestFailures, readSeriationCache, similarFragmentWorthWriting, storeSeriation, toyEmbedding, toyModel,
                         CorpusStamp, Neighbors)
-import qualified GenerateSimilar as GS (corpusStamp, decodeEmbeddings, embeddingInput, embeddings2Index, embedWith, emptyTopK, encodeEmbeddings, findN,
+import qualified GenerateSimilar as GS (corpusStamp, decodeEmbeddings, draft, embeddingInput, embeddings2Index, embedWith, emptyTopK, encodeEmbeddings, findN,
                                         incrementalLookups, insertTopK, lookupEmbeddingK, lookupPathK, missingEmbeddings, pairwiseDistance, prepareSeriation,
                                         pruneEmbeddings, readEmbeddingsPath, seriationInputs, sortNewestPrepared, sortPreparedWith, topKBy, toyA, toyB,
                                         toyIndex, validateEmbeddings, validEmbedding, writeEmbeddings, EmbeddingInput(EmbeddingInput))
@@ -41,10 +41,11 @@ import qualified GenerateSimilar.TagSuggestions as Tags (preparePool, queries, s
 import LinkBacklink (countSimilarLinks, fragmentFile, fragmentFor, keyBacklinks, FragmentKind(Similar))
 import LinkMetadataTypes (metadataMap, metadataRows, Metadata)
 import Metadata.LinkKey (toKey)
+import Path (pathKey, pathText, toPath, Path)
 
 -- An annotated fixture item: a path, its title, and a fixed abstract.
 fixture :: [(FilePath, String)] -> Metadata
-fixture items = metadataMap [(T.pack p, (T.pack t, e, e, e, [], [], T.pack "Example abstract.")) | (p,t) <- items]
+fixture items = metadataMap [(url p, (T.pack t, e, e, e, [], [], T.pack "Example abstract.")) | (p,t) <- items]
   where e = T.empty
 
 check :: String -> Bool -> IO ()
@@ -70,16 +71,19 @@ main = quietStdout $ do
   testCollisions
   testRankings
 
+url :: String -> Path
+url = toPath . T.pack
+
 limits :: Integer -> Integer -> RankingLimits
 limits m k = either (error . show) id (mkRankingLimits m k)
 
 -- No network. Only the exact request to the same model can reuse a row.
 testReuse :: IO ()
 testReuse = do
-  let a = T.pack "/doc/alpha/report.pdf"
-      b = T.pack "/doc/beta/report.pdf"
-      md = fixture [(T.unpack a,"First"),(T.unpack b,"Second")]
-      item = md M.! toKey b
+  let a = url "/doc/alpha/report.pdf"
+      b = url "/doc/beta/report.pdf"
+      md = fixture [("/doc/alpha/report.pdf","First"),("/doc/beta/report.pdf","Second")]
+      item = md M.! pathKey b
       model = T.pack "text-embedding-3-large"
       vector = replicate 512 0.25
       fresh _ _ = pure (model,vector)
@@ -89,7 +93,7 @@ testReuse = do
   let old = (a,1,doc,model,vector)
   let empty = (b,1,T.empty,model,[])
       good = (b,1,doc,model,vector)
-      single = M.singleton (toKey b) item
+      single = M.singleton (pathKey b) item
   check "placeholder schedules retry" (GS.missingEmbeddings single [empty] == [(b,item)])
   check "placeholder survives legacy round trip" (GS.pruneEmbeddings single [empty] == [empty])
   forM_ [[empty,good],[good,empty]] $ \rows -> do
@@ -101,48 +105,48 @@ testReuse = do
   check "orphan pruned" (null (GS.pruneEmbeddings single [old]))
   reused <- run never [old]
   check "same effective input at moved key" (reused == (b,1,doc,model,vector))
-  first <- GS.embedWith fresh [] md M.empty (a,md M.! toKey a)
+  first <- GS.embedWith fresh [] md M.empty (a,md M.! pathKey a)
   forM_ [first, (a,1,doc,T.pack "other",vector), (a,1,doc,model,[1])] $ \stale -> do
     (_,_,text,_,xs) <- run (\_ _ -> pure (model,map negate vector)) [stale]
     check "namesake, model or dimension changed" (text == doc && xs == map negate vector)
-  let citations = keyBacklinks $ M.singleton b [(b,[a])]
+  let citations = keyBacklinks $ M.singleton (pathText b) [(pathText b,[pathText a])]
   (_,_,withRefs,_,_) <- GS.embedWith fresh [old] md citations (b,item)
   check "reverse citations affect reuse" (withRefs /= doc)
-  let paper = T.pack "/paper"
-      section = T.pack "/paper#s"
+  let paper = url "/paper"
+      section = url "/paper#s"
       context = fixture [("/caller","Parent"),("/caller#known","Exact"),("/other","Other"),
                          ("/file.pdf","File"),("https://example.org/","Site"),("/blank","")]
-      refs = keyBacklinks $ M.singleton paper [(paper,[T.pack "/other"]),(section,map T.pack
+      refs = keyBacklinks $ M.singleton (pathText paper) [(pathText paper,[T.pack "/other"]),(pathText section,map T.pack
                 ["/caller#known","/caller#one","/caller#two","/missing","/blank","/file.pdf#page=1","https://example.org/#a"])]
       html = T.pack "<a href='/paper'>A</a> <a href='/paper#s'>B</a> <a href='/paper#second'>C</a> <a href='/paper-other'>D</a>"
       content = (T.empty,T.empty,T.empty,T.empty,[],[],html)
       input path = let GS.EmbeddingInput _ _ docText = GS.embeddingInput context refs (path,content) in docText
       has part text = T.pack part `T.isInfixOf` text
   let dated modified = (T.pack "Title",T.empty,T.pack "1998",T.pack modified,[],[],T.pack "Text.")
-      formatted url modified = let GS.EmbeddingInput _ _ txt = GS.embeddingInput M.empty M.empty (T.pack url,dated modified) in txt
-  forM_ ["/essay","/essay#part","https://gwern.net/essay#part"] $ \url -> do
-    check "genuine partial essay revision" (has "updated 2025-06" (formatted url "2025-06"))
+      formatted page modified = let GS.EmbeddingInput _ _ txt = GS.embeddingInput M.empty M.empty (url page,dated modified) in txt
+  forM_ ["/essay","/essay#part","https://gwern.net/essay#part"] $ \page -> do
+    check "genuine partial essay revision" (has "updated 2025-06" (formatted page "2025-06"))
     forM_ ["","1998","1997","2025-02-29"] $ \dt ->
-      check "no missing, fallback or invalid revision" (not (has "updated" (formatted url dt)))
-  forM_ ["","/blog/foo","/doc/www/example.org/x","https://example.org/post","/doc/a.pdf#page=2"] $ \url ->
-    check "addition date described as an update" (not (has "updated" (formatted url "2025-06-03")))
+      check "no missing, fallback or invalid revision" (not (has "updated" (formatted page dt)))
+  forM_ ["/blog/foo","/doc/www/example.org/x","https://example.org/post","/doc/a.pdf#page=2"] $ \page ->
+    check "addition date described as an update" (not (has "updated" (formatted page "2025-06-03")))
   let cached = (b,1,T.pack "Title (1998; updated 2025-06-03)",model,vector)
-      external = M.singleton (toKey b) (dated "2025-06-03")
+      external = M.singleton (pathKey b) (dated "2025-06-03")
   check "wording change must not enqueue or discard existing vectors"
     (null (GS.missingEmbeddings external [cached]) && GS.pruneEmbeddings external [cached] == [cached])
   check "anonymous drafts retain all references without backlinks" $
-    all (`has` input T.empty) ["/paper#s ","/paper#second ","/paper-other "] && not (has "Reverse citations" (input T.empty))
+    all (`has` input GS.draft) ["/paper#s ","/paper#second ","/paper-other "] && not (has "Reverse citations" (input GS.draft))
   check "whole page omits its own fragments and retains siblings" $
     has "/paper-other " (input paper) && not (has "/paper#" (input paper)) && has "Other" (input paper)
   check "section uses exact target, then exact or parent callers, once each" $
     T.pack "Reverse citations:\n\n- \"Exact\"\n- \"Parent\"" `T.isSuffixOf` input section &&
     has "/paper#second " (input section) && not (has "/paper#s " (input section))
-  let missing = keyBacklinks $ M.singleton paper [(section,[T.pack "/missing"])]
+  let missing = keyBacklinks $ M.singleton (pathText paper) [(pathText section,[T.pack "/missing"])]
       GS.EmbeddingInput _ _ nothingResolved = GS.embeddingInput context missing (section,content)
   check "never append empty citations" (not (has "Reverse citations" nothingResolved))
   (_,_,retrieved,_,_) <- GS.embedWith fresh [] context refs (section,content)
   check "offline request uses the section document" (retrieved == input section)
-  let modified = fixture [(T.unpack b,"Changed")] M.! toKey b
+  let modified = fixture [("/doc/beta/report.pdf","Changed")] M.! pathKey b
   (_,_,changed,_,_) <- GS.embedWith fresh [old] md M.empty (b,modified)
   check "title affects reuse" (changed /= doc)
 
@@ -160,8 +164,8 @@ testCounts = do
     check "exact conversion" (countToInt count == if n > b then Nothing else Just (fromInteger n))
     when (n >= b) $ do
       check "large query wrapped" (GS.lookupPathK GS.toyIndex count GS.toyA == hits)
-      let es = [toyEmbedding (T.pack (show i)) toyModel [1,0] | i <- [1..23 :: Int]]
-          (_, found) = GS.findN (GS.embeddings2Index es) count one Nothing (toyEmbedding T.empty toyModel [1,0])
+      let es = [toyEmbedding (url (show i)) toyModel [1,0] | i <- [1..23 :: Int]]
+          (_, found) = GS.findN (GS.embeddings2Index es) count one Nothing (toyEmbedding GS.draft toyModel [1,0])
       check "findN lost its independent cap" (length found == 20)
   forM_ [(1,1), (b,b), (3,20)] $ \(m,k) -> do
     let pair = limits m k
@@ -170,17 +174,17 @@ testCounts = do
   forM_ [(0,3), (-1,20), (4,3), (22,21), (1,0), (1,-1), (1,b+1), (b+1,b+1)] $ \pair ->
     check ("invalid settings " ++ show pair) (isLeft (uncurry mkRankingLimits pair))
   -- A previously eligible winner is blacklisted in the new corpus.
-  let blocked = T.pack "/index"
+  let blocked = url "/index"
       ix = GS.embeddings2Index [toyEmbedding p toyModel [1,0] | p <- [blocked, GS.toyA, GS.toyB]]
       now = GS.corpusStamp ix
       before = M.insert blocked T.empty now
       update = GS.incrementalLookups one ix before now
   check "eligibility change" (update GS.toyA (Just [(blocked,0)]) == [(GS.toyB,0)])
-  check "global tie order" (map fst (GS.lookupEmbeddingK ix (neighborCount (limits 1 2)) (toyEmbedding T.empty toyModel [1,0])) == [GS.toyA, GS.toyB])
+  check "global tie order" (map fst (GS.lookupEmbeddingK ix (neighborCount (limits 1 2)) (toyEmbedding GS.draft toyModel [1,0])) == [GS.toyA, GS.toyB])
   let invalid label action = do
         result <- try (void action) :: IO (Either ErrorCall ())
         check label (isLeft result)
-      query xs = evaluate $ length $ GS.lookupEmbeddingK GS.toyIndex one (toyEmbedding T.empty toyModel xs)
+      query xs = evaluate $ length $ GS.lookupEmbeddingK GS.toyIndex one (toyEmbedding GS.draft toyModel xs)
   invalid "empty index accepted" (evaluate $ GS.embeddings2Index [])
   invalid "dimension mismatch accepted" (query [1])
   invalid "zero vector accepted" (query [0,0])
@@ -210,7 +214,7 @@ testCounts = do
 testBinaryRecords :: IO ()
 testBinaryRecords = withSystemTempDirectory "gwern-binary" $ \tmp -> do
   let legacy = [("/café",1,"text","m",[1,2])] :: [(String,Integer,String,String,[Double])]
-      rows = [(T.pack p,n,T.pack t,T.pack m,xs) | (p,n,t,m,xs) <- legacy]
+      rows = [(url p,n,T.pack t,T.pack m,xs) | (p,n,t,m,xs) <- legacy]
       path = tmp </> "embeddings.bin"
   forM_ [DB.encode legacy, GS.encodeEmbeddings rows] $ \bytes -> do
     check "valid embedding encoding rejected" (GS.decodeEmbeddings bytes == Right rows)
@@ -227,7 +231,7 @@ testEmbeddingDimensions :: IO ()
 testEmbeddingDimensions = withSystemTempDirectory "gwern-dimensions" $ \tmp -> withCurrentDirectory tmp $ do
   let file = "metadata/embeddings.bin"
       row = toyEmbedding GS.toyA toyModel [1,0]
-      legacy = toyEmbedding (T.pack "/legacy") toyModel []
+      legacy = toyEmbedding (url "/legacy") toyModel []
       other = toyEmbedding GS.toyB (T.pack "another-model") [1]
       mixed = [row, toyEmbedding GS.toyB toyModel [1]]
       valid = [legacy,row,other]
@@ -248,7 +252,7 @@ testInvalidDistances = withSystemTempDirectory "gwern-scores" $ \tmp -> withCurr
       corpus = [toyEmbedding a toyModel [1,0], toyEmbedding b toyModel [0,1]]
       run force = refreshRankings force M.empty M.empty corpus [a]
       file = ".similar-rankings/rankings.bin"
-      decode = DB.decodeFile file :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+      decode = DB.decodeFile file :: IO (Int, Int, CorpusStamp, M.Map Path (Neighbors, T.Text))
       ix = GS.embeddings2Index corpus
       stamps = GS.corpusStamp ix
       reuse d = GS.incrementalLookups one ix stamps stamps a (Just [(b,d)])
@@ -269,19 +273,19 @@ testInvalidNeighbors :: IO ()
 testInvalidNeighbors = withSystemTempDirectory "gwern-neighbors" $ \tmp -> withCurrentDirectory tmp $ do
   let a = GS.toyA
       b = GS.toyB
-      c = T.pack "/c"
-      d = T.pack "/d"
-      blocked = T.pack "/index"
-      foreignModel = T.pack "/other"
+      c = url "/c"
+      d = url "/d"
+      blocked = url "/index"
+      foreignModel = url "/other"
       corpus = [toyEmbedding p toyModel [1,0] | p <- [a,b,c,d,blocked]] ++
                [toyEmbedding foreignModel (T.pack "elsewhere") [1]]
       file = ".similar-rankings/rankings.bin"
-      decode = DB.decodeFile file :: IO (Int,Int,CorpusStamp,M.Map T.Text (Neighbors,T.Text))
+      decode = DB.decodeFile file :: IO (Int,Int,CorpusStamp,M.Map Path (Neighbors,T.Text))
       run force = refreshRankingsWith (limits 1 2) force M.empty M.empty corpus [a,b]
       malformed = [ [], [(b,0)], [(b,0),(c,0.2),(d,0.3)]
                   , [(b,0),(b,0)]
                   , [(a,0)]
-                  , [(T.pack "/missing",0)]
+                  , [(url "/missing",0)]
                   , [(blocked,0)]
                   , [(foreignModel,0)] ]
   run True
@@ -312,8 +316,8 @@ testSeriationRepair = withSystemTempDirectory "gwern-orders" $ \tmp -> withCurre
   createDirectory "metadata"
   let a = GS.toyA
       b = GS.toyB
-      c = T.pack "/c"
-      outsider = T.pack "/alien"
+      c = url "/c"
+      outsider = url "/alien"
       row p = toyEmbedding p toyModel
       good = [row a [1,0],row b [0,1],row c [-1,0]]
       index = GS.prepareSeriation (good ++ [row a []])
@@ -336,18 +340,18 @@ testSeriationRepair = withSystemTempDirectory "gwern-orders" $ \tmp -> withCurre
     check "repair lost to existing bad row under lock" (M.lookup key disk == Just request)
     check "bad row was appended to rather than replaced" . (== 2) . length . lines =<< readFile file
     check "second read differed" . (== request) =<< order index disk
-  let md = fixture [(T.unpack p,"Title") | p <- request]
+  let md = fixture [(T.unpack (pathText p),"Title") | p <- request]
   noSeeds <- GS.sortNewestPrepared M.empty md M.empty (metadataRows md)
   check "a directory without usable seeds tried to sort" (null noSeeds)
 
 -- Vary both settings against a single snapshot. A suppressed fragment still owns its raw ranking.
 testCapacityChanges :: IO ()
 testCapacityChanges = withSystemTempDirectory "gwern-similar-limits" $ \tmp -> withCurrentDirectory tmp $ do
-  let ps = [T.pack ("/check/" ++ show i) | i <- [1..23 :: Int]]
+  let ps = [url ("/check/" ++ show i) | i <- [1..23 :: Int]]
       target = head ps
-      md = metadataMap [(p, (p, T.empty, T.empty, T.empty, [], [], T.pack "Abstract.")) | p <- ps]
+      md = metadataMap [(p, (pathText p, T.empty, T.empty, T.empty, [], [], T.pack "Abstract.")) | p <- ps]
       corpus = [toyEmbedding p toyModel [1,0] | p <- ps]
-      file = fragmentFile $ fragmentFor Similar $ toKey target
+      file = fragmentFile $ fragmentFor Similar $ pathKey target
       snap = ".similar-rankings/rankings.bin"
       capture = (,) <$> BS.readFile snap <*> readIfExists file
       order = [(3,20), (21,21), (3,21), (21,22), (22,22), (23,23), (1,1), (3,3), (20,20), (3,20)]
@@ -362,7 +366,7 @@ testCapacityChanges = withSystemTempDirectory "gwern-similar-limits" $ \tmp -> w
         publish = n >= minimumInt pair
         files = snap : [file | publish]
     first@(_,html) <- run False
-    (v,capacity,_,rows) <- DB.decodeFile snap :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+    (v,capacity,_,rows) <- DB.decodeFile snap :: IO (Int, Int, CorpusStamp, M.Map Path (Neighbors, T.Text))
     let (hits,stamp) = rows M.! target
     check "snapshot header" (v == 2 && capacity == neighborInt pair)
     check "raw winners" (hits == [(p,0) | p <- take n (sort $ tail ps)])
@@ -407,7 +411,7 @@ testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> wi
       aliasSentinel = BSC.pack "Existing legacy alias fragment"
       md suffix ps = fixture [(p, p ++ suffix) | p <- ps]
       build suffix ps = refreshRankings False (md suffix ps) M.empty
-        [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
+        [toyEmbedding (url p) toyModel [1,0] | p <- ps] (map url ps)
       preserved = do
         actual <- BS.readFile shared
         actualAlias <- BS.readFile alias
@@ -428,9 +432,9 @@ testCollisions = withSystemTempDirectory "gwern-similar-collisions" $ \tmp -> wi
   newUnique <- BS.readFile (file $ head ordinary)
   check "collision prevented an unrelated refresh" (newUnique /= oldUnique)
   (_,_,_,rows) <- DB.decodeFile ".similar-rankings/rankings.bin" ::
-    IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
-  check "colliding owners retained ranking rows" (all ((`M.notMember` rows) . T.pack) colliders)
-  check "unique owners lost ranking rows" (all ((`M.member` rows) . T.pack) ordinary)
+    IO (Int, Int, CorpusStamp, M.Map Path (Neighbors, T.Text))
+  check "colliding owners retained ranking rows" (all ((`M.notMember` rows) . url) colliders)
+  check "unique owners lost ranking rows" (all ((`M.member` rows) . url) ordinary)
   withCollision (colliders ++ take 3 ordinary)
   preserved
   retired <- doesFileExist (file $ last ordinary)
@@ -471,9 +475,9 @@ testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> wi
       kept = take 4 paths
       file = fragmentFile . fragmentFor Similar . toKey . T.pack
       snapshotFile = ".similar-rankings/rankings.bin"
-      build full ps = refreshRankings full (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
+      build full ps = refreshRankings full (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (url p) toyModel [1,0] | p <- ps] (map url ps)
       fragments = mapM (readIfExists . file)
-      decode = DB.decodeFile snapshotFile :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+      decode = DB.decodeFile snapshotFile :: IO (Int, Int, CorpusStamp, M.Map Path (Neighbors, T.Text))
   build False paths
   written <- fragments paths
   check "k fixture: every target has a fragment" (all isJust written)
@@ -484,7 +488,7 @@ testNeighborCountChange = withSystemTempDirectory "gwern-similar-k" $ \tmp -> wi
   build False kept
   (_, k', _, rows') <- decode
   check "snapshot not rebuilt for the configured k" (k' == k)
-  check "snapshot rows are not exactly the current targets" (M.keys rows' == map T.pack kept)
+  check "snapshot rows are not exactly the current targets" (M.keys rows' == map url kept)
   orphan <- doesFileExist (file removed)
   check "a target removed together with a change of k kept its fragment" (not orphan)
   protected <- doesFileExist (file guarded)
@@ -535,8 +539,8 @@ testDiscardedSnapshotIsReplaced = withSystemTempDirectory "gwern-similar-discard
   let paths = ["/discarded/" ++ show i | i <- [0..4 :: Int]]
       file = fragmentFile . fragmentFor Similar . toKey . T.pack
       snapshotFile = ".similar-rankings/rankings.bin"
-      refresh k ps = refreshRankingsWith (limits 3 k) False (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (T.pack p) toyModel [1,0] | p <- ps] (map T.pack ps)
-      decode = DB.decodeFile snapshotFile :: IO (Int, Int, CorpusStamp, M.Map T.Text (Neighbors, T.Text))
+      refresh k ps = refreshRankingsWith (limits 3 k) False (fixture [(p,p) | p <- ps]) M.empty [toyEmbedding (url p) toyModel [1,0] | p <- ps] (map url ps)
+      decode = DB.decodeFile snapshotFile :: IO (Int, Int, CorpusStamp, M.Map Path (Neighbors, T.Text))
   refresh 20 paths
   written <- mapM (doesFileExist . file) paths
   check "discarded-snapshot fixture: every target has a fragment" (and written)
@@ -564,7 +568,7 @@ testMinimumIsADependency :: IO ()
 testMinimumIsADependency = withSystemTempDirectory "gwern-similar-minimum" $ \tmp -> withCurrentDirectory tmp $ do
   let target = "/minimum/target"
       paths = target : ["/minimum/" ++ [c] | c <- "abc"] -- 3 suggestions survive
-      pathsT = map T.pack paths
+      pathsT = map url paths
       md = fixture [(p,p) | p <- paths]
       corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
       file = fragmentFile $ fragmentFor Similar $ toKey $ T.pack target
@@ -586,13 +590,13 @@ testCustomCapacity :: IO ()
 testCustomCapacity = do
   let target = "/capacity/target"
       paths = target : ["/capacity/" ++ show i | i <- [1..22 :: Int]] -- 22 suggestions survive: ≥21, so the writer runs
-      pathsT = map T.pack paths
+      pathsT = map url paths
       md = fixture [(p,p) | p <- paths]
       corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
       file = fragmentFile $ fragmentFor Similar $ toKey $ T.pack target
       pendingFile = ".similar-rankings/rankings.bin.pending"
       inFresh label action = withSystemTempDirectory "gwern-similar-capacity" $ \tmp -> withCurrentDirectory tmp (action (\what -> label ++ ": " ++ what))
-      refresh full pair = refreshRankingsWith (uncurry limits pair) full md M.empty corpus [T.pack target]
+      refresh full pair = refreshRankingsWith (uncurry limits pair) full md M.empty corpus [url target]
   results <- forM [(1,1), (3,3), (3,20), (20,20), (3,21), (21,21), (21,22)] $ \pair -> inFresh (show pair) $ \label -> do
     refresh False pair
     warm <- readIfExists file
@@ -622,7 +626,7 @@ testPublishDecision = forM_ [False, True] $ \full ->
     let target = "/publish/target#s"
         others = ["/publish/" ++ [c] | c <- "abc"]
         paths = target : others
-        pathsT = map T.pack paths
+        pathsT = map url paths
         md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
         file = fragmentFile $ fragmentFor Similar $ toKey $ T.pack target
@@ -645,9 +649,9 @@ testPublishDecision = forM_ [False, True] $ \full ->
     refreshRankings full stub M.empty corpus pathsT
     unlisted <- doesFileExist file
     check (label "an unlistable candidate was counted as a suggestion") (not unlisted)
-    check (label "direct & cached writers disagree") (not (similarFragmentWorthWriting stub (const False) (T.pack target) pathsT)
-                                                     && similarFragmentWorthWriting md (const False) (T.pack target) pathsT
-                                                     && not (similarFragmentWorthWriting md (== T.pack (head others)) (T.pack target) pathsT))
+    check (label "direct & cached writers disagree") (not (similarFragmentWorthWriting stub (const False) (url target) pathsT)
+                                                     && similarFragmentWorthWriting md (const False) (url target) pathsT
+                                                     && not (similarFragmentWorthWriting md (== url (head others)) (url target) pathsT))
 
 testBacklinkIdentities :: IO ()
 testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
@@ -661,10 +665,10 @@ testBacklinkIdentities = forM_ cases $ \(label, caller, owner, ownerLinked) ->
         paths = [base, target, sibling, caller, owner, "/unrelated-a", "/unrelated-b", "/unrelated-c"] -- 3 unrelated: the minimum which survive every exclusion
         md = fixture [(p,p) | p <- paths]
         corpus = [toyEmbedding p toyModel [1,0] | p <- pathsT]
-        pathsT = map T.pack paths
+        pathsT = map url paths
         bdb = keyBacklinks $ M.singleton (T.pack base) [(T.pack target, [T.pack caller])]
         hasLink candidate = T.isInfixOf (T.pack $ "href=\"" ++ candidate ++ "\"")
-        direct p = generateMatches md bdb True (T.pack p) (T.pack "Example abstract.") pathsT
+        direct p = generateMatches md bdb True (url p) (T.pack "Example abstract.") pathsT
         checks = [(target, owner, not ownerLinked), (owner, target, not ownerLinked),
                   (target, caller, False), (caller, target, False),
                   (base,caller,False), (caller,base,False),
@@ -699,18 +703,18 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   createDirectory "metadata"
   -- Independent processes populate an initially absent cache concurrently.
   let keys = map show [1..12 :: Int]
-  workers <- forM keys $ \k -> forkProcess (void (storeSeriation (T.pack k) [T.pack k]))
+  workers <- forM keys $ \k -> forkProcess (void (storeSeriation (T.pack k) [url k]))
   statuses <- mapM (getProcessStatus True False) workers
   check "concurrent seriation worker failed" (all (== Just (Exited ExitSuccess)) statuses)
   cache <- readSeriationCache
-  check "lost a concurrent seriation update" (cache == M.fromList [(T.pack k,[T.pack k]) | k <- keys])
-  let store k ps = storeSeriation (T.pack k) (map T.pack ps)
-      rows = M.fromList . map (\(k,ps) -> (T.pack k, map T.pack ps))
+  check "lost a concurrent seriation update" (cache == M.fromList [(T.pack k,[url k]) | k <- keys])
+  let store k ps = storeSeriation (T.pack k) (map url ps)
+      rows = M.fromList . map (\(k,ps) -> (T.pack k, map url ps))
   -- This process then appends twice more (the 2nd time without the file having changed under it), & never replaces an entry:
   _ <- store "13" ["a \"quoted\"\npath"]
   _ <- store "14" []
   kept <- store "13" ["replacement"]
-  check "an existing seriation was replaced" (kept == [T.pack "a \"quoted\"\npath"])
+  check "an existing seriation was replaced" (kept == [url "a \"quoted\"\npath"])
   cache' <- readSeriationCache
   check "lost an appended seriation" (cache' == rows ([(k,[k]) | k <- keys] ++ [("13",["a \"quoted\"\npath"]), ("14",[])]))
   onDisk <- readFile "metadata/listsortedmagic.hs"
@@ -733,9 +737,9 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
       -- More than k candidates. The newcomer becomes /test/0's first hit.
       vec p | p == new = [1,0.00001]
             | otherwise = [1, read (drop 6 p) / 100]
-      es ps = [toyEmbedding (T.pack p) toyModel (vec p) | p <- ps]
+      es ps = [toyEmbedding (url p) toyModel (vec p) | p <- ps]
       md ps = fixture [(p,p) | p <- ps]
-      build full ps = refreshRankings full (md ps) M.empty (es ps) (map T.pack ps)
+      build full ps = refreshRankings full (md ps) M.empty (es ps) (map url ps)
       files = do
         names <- sort <$> listDirectory directory
         forM names $ \n -> (,) n <$> BS.readFile (directory </> n)
@@ -756,7 +760,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   -- Explicit per-link IDs in a local page still suppress its forward links.
   -- Updating only backlink state must update the file, even on a ranking hit.
   let bdb = keyBacklinks $ M.singleton (T.pack new) [(T.pack new,[T.pack $ head base ++ "#citation"])]
-  refreshRankings False (md allPaths) bdb (es allPaths) (map T.pack allPaths)
+  refreshRankings False (md allPaths) bdb (es allPaths) (map url allPaths)
   suppressed <- BS.readFile sample
   check "explicit-ID backlink edit left a stale recommendation"
         (not $ BSC.pack ("href=\"" ++ new ++ "\"") `BS.isInfixOf` suppressed)
@@ -765,7 +769,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   recovered <- BS.readFile sample
   check "removed backlink failed to restore the recommendation" (recovered == inserted)
   let titles = M.adjust (\(_,a,b,c,d,e,f) -> (T.pack "Changed candidate title",a,b,c,d,e,f)) (toKey (T.pack new)) (md allPaths)
-  refreshRankings False titles M.empty (es allPaths) (map T.pack allPaths)
+  refreshRankings False titles M.empty (es allPaths) (map url allPaths)
   updated <- BS.readFile sample
   check "candidate title edit failed to invalidate renderer" (BSC.pack "Changed candidate title" `BS.isInfixOf` updated)
   build False allPaths
@@ -774,7 +778,7 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
   after <- getModificationTime sample
   check "warm no-change altered the fragment" (after == before)
   writeFile sample "unfinished rewrite"
-  DB.encodeFile ".similar-rankings/rankings.bin.pending" (map T.pack allPaths)
+  DB.encodeFile ".similar-rankings/rankings.bin.pending" (map url allPaths)
   build False allPaths
   equalToFull allPaths
   let surviving = take 2 base
@@ -789,9 +793,9 @@ testRankings = withSystemTempDirectory "gwern-similar-test" $ \tmp -> withCurren
 testTagSuggestions :: IO ()
 testTagSuggestions = do
   let row p doc x tags doi =
-        ((p,(p,T.empty,T.empty,T.empty,[(T.pack "doi",doi) | not (T.null doi)],map T.pack tags,T.empty)),
+        ((p,(pathText p,T.empty,T.empty,T.empty,[(T.pack "doi",doi) | not (T.null doi)],map T.pack tags,T.empty)),
          (p,0,T.pack doc,toyModel,[1,x]))
-      rows = [row (T.pack p) doc x tags (T.pack doi) | (p,doc,x,tags,doi) <-
+      rows = [row (url p) doc x tags (T.pack doi) | (p,doc,x,tags,doi) <-
         [("/q","plain",0,[],"10.1000/Q"),("/empty","",0,[],""),
          ("/old","Title. Keywords: cs.",0,[],""),("/bad","title\nKEYWORDS: tag",0,[],""),
          ("/a","first",0.1,["cs","cs","math"],"10.1000/a"),
@@ -800,15 +804,15 @@ testTagSuggestions = do
          ("/same","plain",0.01,["skip"],"")]]
       es = map snd rows
       md = metadataMap (map fst rows)
-      legacy = DB.encode [(T.unpack p,age,T.unpack doc,T.unpack m,xs) | (p,age,doc,m,xs) <- es]
+      legacy = DB.encode [(T.unpack (pathText p),age,T.unpack doc,T.unpack m,xs) | (p,age,doc,m,xs) <- es]
       checkPool input = do
         let pool = Tags.preparePool md input
-        check "query labels or no saved input" (M.keys (Tags.queries pool) == [T.pack "/q"])
-        let q = Tags.queries pool M.! T.pack "/q"
+        check "query labels or no saved input" (M.keys (Tags.queries pool) == [url "/q"])
+        let q = Tags.queries pool M.! url "/q"
         check "duplicate or mirror votes" $
-          [(T.unpack tag,map (T.unpack . fst) hits) | Tags.Evidence tag hits <- Tags.suggest pool q] ==
+          [(T.unpack tag,map (T.unpack . pathText . fst) hits) | Tags.Evidence tag hits <- Tags.suggest pool q] ==
           [("cs",["/a","/b"]),("math",["/a"])]
   checkPool (es ++ reverse es)
   either fail checkPool (GS.decodeEmbeddings legacy)
   let empty = Tags.preparePool md (take 1 es)
-  check "no supported tags" (null $ Tags.suggest empty (Tags.queries empty M.! T.pack "/q"))
+  check "no supported tags" (null $ Tags.suggest empty (Tags.queries empty M.! url "/q"))

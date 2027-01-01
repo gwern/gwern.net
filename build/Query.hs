@@ -9,13 +9,14 @@ License: CC-0
 module Query (extractAnnotationLinks, extractImages, extractLinkIDsWith, extractLinks, extractURL, extractURLs, extractURLsAndAnchorTooltips,
               parseMarkdownOrHTML, AnnotationLink(annotationTarget, AnnotationLink)) where
 
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as T (drop, head, init, last, Text)
 
 import Text.Pandoc (def, nullMeta, pandocExtensions, queryWith, readerExtensions, readHtml, readMarkdown, runPure, Inline(Image, Link), Pandoc(..))
 
 import Inflation (isInflationURL)
 import Interwiki (convertInterwikiLinks)
-import LinkMetadataTypes (Path)
+import Path (parsePath, Path)
 import Utils (inlinesToText, markdownExtensions)
 
 parseMarkdownOrHTML :: Bool -> T.Text -> Pandoc
@@ -119,5 +120,6 @@ data AnnotationLink = AnnotationLink
 extractAnnotationLinks :: Pandoc -> [AnnotationLink]
 extractAnnotationLinks (Pandoc _ blocks) = queryWith collect (Pandoc nullMeta blocks)
   where
-    collect (Link _ _ (target, tooltip)) = [AnnotationLink target tooltip]
+    collect x@(Link _ _ (target, tooltip)) = [AnnotationLink url tooltip]
+      where url = fromMaybe (error ("Query.extractAnnotationLinks: a link without a target: " ++ show x)) (parsePath target)
     collect _ = []

@@ -12,8 +12,9 @@ import qualified Data.Text as T (isInfixOf, null, strip, toCaseFold, Text)
 import qualified GenerateSimilar as G (embeddings2Index, embeddingToRow, nearestRowKWith, sha256, validateEmbeddings, EmbeddingIndex, EmbeddingRow, Embeddings,
                                        Neighbors)
 import qualified GenerateSimilar.Checked as Checked (embedding, usableByPath)
-import LinkMetadataTypes (Metadata, Path)
-import Metadata.LinkKey (toKey, LinkKey)
+import LinkMetadataTypes (Metadata)
+import Metadata.LinkKey (LinkKey)
+import Path (pathKey, pathText, Path)
 import Utils (kvDOI)
 
 import qualified Config.GenerateSimilar as C (bestNEmbeddings, blackList, maxDistance)
@@ -33,10 +34,10 @@ preparePool md es = Pool unlabelled labels index
   where
     usable = Checked.usableByPath (G.validateEmbeddings "tag suggestions" es)
     entries = [(p,e,doc,model,ids,tags) | (p,cached) <- M.toAscList usable
-              , Just (_,_,_,_,kv,tags,_) <- [M.lookup (toKey p) md]
+              , Just (_,_,_,_,kv,tags,_) <- [M.lookup (pathKey p) md]
               , let e@(_,_,doc,model,_) = Checked.embedding cached
                     doi = T.toCaseFold (T.strip $ kvDOI kv)
-                    ids = S.fromList $ URL (toKey p) :
+                    ids = S.fromList $ URL (pathKey p) :
                           [DOI doi | not (T.null doi)] ++
                           [Document (G.sha256 doc) | not (T.null $ T.strip doc)]]
     unlabelled = M.fromList
@@ -46,7 +47,7 @@ preparePool md es = Pool unlabelled labels index
     -- independent works out of the top k. Keep model spaces separate.
     (_,kept) = foldl' add (M.empty,[]) entries
     add acc@(seen,rows) (p,e,_,model,ids,tags)
-      | null tags || C.blackList p || not (S.disjoint ids known) = acc
+      | null tags || C.blackList (pathText p) || not (S.disjoint ids known) = acc
       | otherwise = (M.insert model (S.union ids known) seen,
                      (p,Labelled ids (nubOrd tags),e):rows)
       where known = M.findWithDefault S.empty model seen

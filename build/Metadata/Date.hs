@@ -79,7 +79,6 @@ tweetDate url = case TR.decimal $ T.drop (T.length "/status/") $ snd $ T.breakOn
 -- LinkMetadata.walkAndUpdateLinkMetadata True (\x@(a,(_,_,d,_,_,_,_)) -> if d == "" && (not (null (intersect "0123456789" a))) then let date = System.IO.Unsafe.unsafePerformIO (guessDateFromString a) in if null date then return x else putStrLn (a ++ " : " ++ System.IO.Unsafe.unsafePerformIO (guessDateFromString a)) >> return x else return x)
 -- `guessDateFromString` is called by `Annotation.linkDispatcher` & `GTX.fixDate` for slow reads.
 guessDateFromString :: T.Text -> IO T.Text
-guessDateFromString "" = error "Metadata.Date.guessDateFromString: passed an empty string argument, which should never happen!"
 guessDateFromString u  =
         do CD.cd
            (status,stderr,mb) <- runShell "static/build/date-guesser.py" [u]

@@ -10,11 +10,12 @@ import Data.Aeson (eitherDecode, withObject, FromJSON(parseJSON), Object, (.!=),
 import Data.Aeson.Types (Parser)
 
 import Annotation.Probe (asScraper, combine, runProbe, ProbeResult(Found))
-import LinkMetadataTypes (Failure, Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Failure, Metadata, MetadataItem)
 import Metadata.Author (cleanAuthors, isAuthor)
 import Metadata.Format (cleanAbstractsHTML, cleanTitleHTML, filterMeta, pageNumberParse, processDOI, trimTitle)
 import Metadata.Title (normalizeTitle)
 import Paragraph (processParagraphizer)
+import Path (pathText, Path)
 import RepoFile (existingFile, repoFilePath, sitePathToFile)
 import Utils (errorT, logError, logInfo, outputText, runShell, showT, trim, Topic(Web))
 
@@ -24,12 +25,11 @@ pdf :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 pdf md p = asScraper <$> pdfProbe md p
 
 pdfProbe :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
-pdfProbe _ "" = error "Annotation.PDF.pdfProbe: called on empty string argument; this should never happen."
 pdfProbe md p = do
               C.cd
-              p' <- maybe (errorT $ "Annotation.PDF.pdfProbe: PDF file doesn't exist? Tried to query " <> p) (pure . repoFilePath) =<< existingFile (sitePathToFile p)
-              let pageNumber = pageNumberParse p
-              let pageNumber' = if pageNumber == p then "" else pageNumber
+              p' <- maybe (errorT $ "Annotation.PDF.pdfProbe: PDF file doesn't exist? Tried to query " <> pathText p) (pure . repoFilePath) =<< existingFile (sitePathToFile (pathText p))
+              let pageNumber = pageNumberParse (pathText p)
+              let pageNumber' = if pageNumber == pathText p then "" else pageNumber
 
               let probe args = runProbe "exiftool" (args ++ [T.pack p']) -- OK: exiftool takes a filename
                   output (Found bytes) = bytes
@@ -56,9 +56,9 @@ pdfProbe md p = do
               let author = cleanAbstractsHTML $ cleanAuthors $ trim $ if T.length eauthor' > T.length ecreator || isPDFSoftware ecreator then eauthor' else ecreator
               let author' = if isPDFSoftwareAuthor author || isPDFAccount author then "" else author -- (the 'Author' field can be software too: "Xerox WorkCentre 5645")
               let ts = [] -- TODO (<=2023-02-12): replace with ML call to infer tags
-              logInfo "pdfProbe" "PDF & DOI" [showT p <> " " <> showT edoi']
+              logInfo "pdfProbe" "PDF & DOI" [showT (pathText p) <> " " <> showT edoi']
               (people, abstrct) <- doi2Crossref md edoi'
-              draft <- if isJust abstrct || "#" `T.isInfixOf` p then return emptyDraft else metadataFinder p'
+              draft <- if isJust abstrct || "#" `T.isInfixOf` pathText p then return emptyDraft else metadataFinder p'
               abstractDraft <- cleanAbstractsHTML <$> processParagraphizer md (cleanAbstractsHTML (draftAbstract draft))
               let at = fromMaybe abstractDraft abstrct
               let author'' = crossrefByline author' people `orElse` cleanAuthors (draftAuthors draft)

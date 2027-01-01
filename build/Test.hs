@@ -51,6 +51,7 @@ import Metadata.LinkKey (keyText)
 import Metadata.Title (titleUnfetchable, tooltipToMetadata)
 import Metadata.URLCruft (canonicalURL, canonicalURLTestCases, stripTracking, stripTrackingTestCases)
 import Metadata.URLEscape (canonicalEscapes, canonicalEscapesTestCases, invisibleCharacters, invisibleCharactersTestCases, undecodable, undecodableTestCases)
+import Path (pathText)
 import RedirectGuesser (redirectGuesserTest)
 import SourceScan (backendSources, messageFunctionsTest, messageFunctionsUnknown, originGrowth, stringConversions, stringConversionsTest, stringGrowth, suffixGrowth)
 import Tags (testTags)
@@ -604,17 +605,17 @@ testAll = do Config.Misc.cd
                    when (not (null localKeys) && not (any isPagePath localKeys)) $ logError Test "testAll" "No local metadata key is an essay?" []
                    -- every key, in all 4 databases, has the one spelling of its URL (#26): any other spelling is a second record for 1 page
                    urls <- readMetadataURLs
-                   let uncanonical = [(k, canonicalURL k) | k <- urls, canonicalURL k /= k]
+                   let uncanonical = [(k, canonicalURL (pathText k)) | k <- urls, canonicalURL (pathText k) /= pathText k]
                    unless (null uncanonical) $ logError Url "testAll" ("Metadata keys not in their canonical spelling (" <> tshow (length uncanonical) <> "); `(key, canonical)`") (map tshow (take 20 uncanonical))
-                   let invisible = [(k, invisibleCharacters k) | k <- urls, not (null (invisibleCharacters k))]
+                   let invisible = [(k, invisibleCharacters (pathText k)) | k <- urls, not (null (invisibleCharacters (pathText k)))]
                    unless (null invisible) $ logError Url "testAll" "Metadata keys with invisible characters; `(key, characters)`" (map tshow invisible)
                    -- no field holds a control character, bidirectional control, byte-order mark or U+FFFD: damage from a scrape or bad decoding
-                   let corrupt = [(k, bad) | (k, (title, author, _, _, _, _, abstract)) <- metadataRows md, let bad = concatMap corruptCharacters [k, title, author, abstract], not (null bad)]
+                   let corrupt = [(k, bad) | (k, (title, author, _, _, _, _, abstract)) <- metadataRows md, let bad = concatMap corruptCharacters [pathText k, title, author, abstract], not (null bad)]
                    unless (null corrupt) $ logError Metadata "testAll" ("Metadata records with corrupt characters (" <> tshow (length corrupt) <> "); `(key, characters)`") (map tshow (take 30 corrupt))
                    -- Inspect all stored keys before filtering. Compiled links have already lost tracking parameters.
                    rawArchives <- readArchiveMetadata
                    archiveKeys <- map fst <$> readArchiveRows
-                   let archiveUncanonical = [(k, clean) | k <- archiveKeys, let clean = canonicalURL k, clean /= k]
+                   let archiveUncanonical = [(k, clean) | k <- archiveKeys, let clean = canonicalURL (pathText k), clean /= pathText k]
                    unless (null archiveUncanonical) $ logError Url "testAll" ("Archive keys with tracking parameters or noncanonical escapes (" <> tshow (length archiveUncanonical) <> "); `(key, canonical)`") (map tshow (take 20 archiveUncanonical))
                    am <- checkArchiveMetadata rawArchives
                    concurrently_

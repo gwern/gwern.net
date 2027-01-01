@@ -14,6 +14,7 @@ import Text.Pandoc.Walk (query, walk)
 import LinkID (generateID, generateIDWithOrigin, url2ID, IDOrigin(FallbackID, NonFallbackID))
 import LinkMetadata (hasAnnotation, hasAnnotationPage, hasAnnotationPageWith, Metadata)
 import Metadata.LinkKey (toKey)
+import Path (toPath)
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual = unless (expected == actual) $
@@ -23,12 +24,12 @@ main :: IO ()
 main = do
     assertEqual "stable fallback URL hash" "_Mnw_2ofO" base
     assertEqual "fallback provenance" (base, FallbackID) $
-        generateIDWithOrigin M.empty url "" ""
+        generateIDWithOrigin M.empty (toPath url) "" ""
     assertEqual "readable provenance" ("smith-2020", NonFallbackID) $
-        generateIDWithOrigin M.empty url "Alice Smith" "2020"
+        generateIDWithOrigin M.empty (toPath url) "Alice Smith" "2020"
     assertEqual "metadata hash override is not a fallback" (base, NonFallbackID) $
-        generateIDWithOrigin hashOverride url "" ""
-    assertEqual "existing generateID API" base $ generateID M.empty url "" ""
+        generateIDWithOrigin hashOverride (toPath url) "" ""
+    assertEqual "existing generateID API" base $ generateID M.empty (toPath url) "" ""
 
     forM_ cases $ \(label, md, doc, expected) -> do
         let annotated = hasAnnotationPage md doc

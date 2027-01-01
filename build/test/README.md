@@ -973,8 +973,9 @@ its diff:
 site-path-tests --print > build/test/fixtures/site-paths.tsv
 ```
 
-`test_path_types.py` checks that the mistakes which `RepoFile`, `ArchiveRef` &
-`LinkKey` exist to prevent do not compile.
+`test_path_types.py` checks that the mistakes which `RepoFile`, `ArchiveRef`,
+`LinkKey` & `Path` exist to prevent do not compile. (In tests, `import PathLiteral ()`
+allows a literal URL as a `Path`.)
 
 ## Running the site generator off the live tree
 

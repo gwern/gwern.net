@@ -9,9 +9,10 @@ import Data.Aeson (eitherDecode, withObject, FromJSON(parseJSON), (.!=), (.:), (
 
 import Annotation.Arxiv (parseArxivAbstract)
 import Annotation.Probe (runProbe, ProbeError(Malformed), ProbeResult(..))
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem)
 import Metadata.Author (cleanAuthors)
 import Metadata.Format (checkURL, trimTitle)
+import Path (pathText, Path)
 import Utils (sed, tshow)
 
 data Note = Note T.Text T.Text Day T.Text T.Text
@@ -41,8 +42,8 @@ renderNote (Note title byline day short body) = do
 
 openreview :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
 openreview _ path = do
-  checkURL path
-  result <- runProbe "openReviewAbstract.sh" ["--json", T.replace "/pdf?id=" "/forum?id=" path]
+  checkURL (pathText path)
+  result <- runProbe "openReviewAbstract.sh" ["--json", T.replace "/pdf?id=" "/forum?id=" (pathText path)]
   pure $ case result of
     ProbeFailed e -> ProbeFailed e
     NoMetadata -> NoMetadata

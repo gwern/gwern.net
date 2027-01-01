@@ -22,8 +22,9 @@ import Numeric.Natural (Natural)
 
 import Text.Pandoc (Block(Div, Para), Format(Format), Inline(Code, Link, RawInline, Str, Strong))
 
-import LinkMetadataTypes (ArchiveMetadata, Metadata, Path)
+import LinkMetadataTypes (ArchiveMetadata, Metadata)
 import Metadata.LinkKey (toKey)
+import Path (toPath, Path)
 
 import qualified Config.Metadata.Misc as Fields (badDOIPrefixes, badDOISubstrings)
 
@@ -110,7 +111,7 @@ unbalancedTitleWhitelist = ["https://dgl.cx/2023/09/ansi-terminal-security" -- '
 fileTranscludesTest :: (ArchiveMetadata -> Path -> Maybe T.Text -> [Block]) -> Metadata -> ArchiveMetadata -> [([Block], [Block])]
 fileTranscludesTest f md am =
   let testFileTransclude md' am' path = let (title,_,_,_,_,_,_) = fromJustWithError path $ M.lookup (toKey path) md'
-                                             in f am' path (if title == "" then Nothing else Just title)
+                                             in f am' (toPath path) (if title == "" then Nothing else Just title)
       -- 'No local archive': the URL must be *in* the database as unarchivable (`Right Nothing`), not merely missing from an empty
       -- one, because `LinkArchive.rewriteLink` records a missing URL as first seen today: with `M.empty`, every run of this test
       -- inserted these URLs into the live metadata/archive.hs with today's date & rewrote the whole file (~6s each), which also

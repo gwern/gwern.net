@@ -6,6 +6,9 @@
 module ShowParserTest (main) where
 
 import Control.Monad (forM_, unless, when)
+import Data.Binary (decode, decodeOrFail, encode)
+import qualified Data.ByteString.Lazy as BL (ByteString)
+import Data.Int (Int64)
 import Data.List (sort)
 import qualified Data.Map.Strict as M (fromList, mapKeys, size, toAscList, Map)
 import Data.Maybe (isJust, isNothing)
@@ -22,6 +25,8 @@ import LinkArchive.Ref (knownArchiveRef)
 import LinkBacklink (backlinksText, mergeBacklinkRows, parseBacklinksText)
 import LinkMetadataTypes (ArchiveMetadataList)
 import Metadata.LinkKey (toKey)
+import Path (parsePath, pathText, toPath, Path)
+import PathLiteral ()
 
 type BacklinkRows = [(T.Text,[(T.Text,[T.Text])])]
 
@@ -30,6 +35,12 @@ check label ok = unless ok $ error ("ShowParserTest: " ++ label)
 
 main :: IO ()
 main = do
+  -- a `Path` is stored as its text alone, & is never empty, in any cache:
+  let item = ("/é \"q\"", 1) :: (T.Text, Int)
+      stored = (toPath (fst item), snd item)
+  check "Path: show & binary formats" (show stored == show item && encode stored == encode item && readMaybe (show item) == Just stored && decode (encode item) == stored)
+  check "Path: empty" (isNothing (parsePath "") && isNothing (readMaybe "\"\"" :: Maybe Path) &&
+                       either (const True) (const False) (decodeOrFail (encode ("" :: T.Text)) :: Either (BL.ByteString, Int64, String) (BL.ByteString, Int64, Path)))
   -- values → text (both `show` & the pretty-printer the writers use) → the same values, including every kind of escape:
   let backlinks = [ [], [("/a", [])], [("/a", [("/a#b", ["/c", "/d"]), ("/a", [])]), ("", [("x", [""])])]
                   , [("quote \" backslash \\ newline \n tab \t unicode λ\1234 nul \0 del \DEL", [("\\", ["\"", "\\\""])])] ] :: [BacklinkRows] -- O(n) OK: a string escape, not a list difference
@@ -54,7 +65,7 @@ main = do
       typed = M.mapKeys toKey . fmap (fmap (fmap knownArchiveRef))
   check "backlinks writer == ppShow" (backlinksText bl == T.pack (ppShow [(T.unpack b, [(T.unpack t, sort (map T.unpack cs)) | (t, cs) <- gs]) | (b, gs) <- M.toAscList bl]))
   check "archive writer == ppShow"   (archiveMetadataText (typed ar) == T.pack (ppShow (M.toAscList ar)))
-  let names1 = [(["/a", "/z"], "nick"), (["/é", wide], "x \"q\" \\ \n")] :: [([T.Text], T.Text)]
+  let names1 = [(["/a", "/z"], "nick"), (["/é", toPath wide], "x \"q\" \\ \n")] :: [([Path], T.Text)]
       names2 = "ListNameV2\n" <> T.unlines (map (T.pack . show) names1)
   check "list names: old format" (decodeListName (T.pack (ppShow names1)) == M.fromList names1)
   check "list names: a key left unsorted by a rename is still found" (decodeListName "ListNameV2\n([\"/b\",\"/a\"],\"x\")\n" == M.fromList [(["/a","/b"],"x")])
@@ -74,5 +85,5 @@ main = do
     -- (against the rows the old `writeBacklinksDB` built from the database; the file itself may predate the merge of repeated targets)
     let oldRows db = [(T.unpack base, [(T.unpack t, sort (map T.unpack cs)) | (t, cs) <- gs]) | (base, gs) <- M.toAscList db]
     check "live backlinks.hs: writer == ppShow" (fmap (backlinksText . mergeBacklinkRows) (parseBacklinksText b) == fmap (T.pack . ppShow . oldRows . mergeBacklinkRows) (parseBacklinksText b))
-    check "live archive.hs: writer == ppShow"   (fmap (archiveMetadataText . typed . M.fromList) (parseArchiveMetadataText a) == fmap (T.pack . ppShow . M.toAscList . M.fromList) (parseArchiveMetadataText a))
+    check "live archive.hs: writer == ppShow"   (fmap (archiveMetadataText . typed . M.mapKeys pathText . M.fromList) (parseArchiveMetadataText a) == fmap (T.pack . ppShow . M.toAscList . M.fromList) (parseArchiveMetadataText a))
     putStrLn ("live databases agree: " ++ show (fmap length (parseBacklinksText b), fmap length (parseArchiveMetadataText a), M.size names))

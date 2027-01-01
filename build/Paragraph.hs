@@ -16,6 +16,7 @@ import GTX (readGTXFast)
 import LinkMetadataTypes (hasAbstract, lintOverridden, visibleAbstract, Metadata)
 import Metadata.Format (cleanAbstractsHTML)
 import Metadata.LinkKey (toKey)
+import Path (pathText)
 import Query (extractURLs)
 import Utils (anyInfixT, delete, errorT, isLocal, logError, logWarning, markdownExtensions, outputText, runShell, runShellEnv, safeHtmlWriterOptions, showT,
               toMarkdownFromHTML, trim, tshow, tshowPretty, visibleText, Topic(Prose, System))
@@ -110,4 +111,4 @@ warnParagraphizeGTX :: FilePath -> IO ()
 warnParagraphizeGTX path = do CD.cd
                               gtx <- readGTXFast path
                               let unparagraphized = filter (\(_,(_,_,_,_,_,_,abst)) -> hasAbstract abst && not (tooShort abst || paragraphized abst)) gtx
-                              unless (null unparagraphized) $ logWarning Prose "warnParagraphizeGTX" "annotations which need paragraph breaks (or, if there is no good place for one, a comment `<!-- NOTE: lint override: paragraphs, REASON -->`)" (map (showT . fst) unparagraphized)
+                              unless (null unparagraphized) $ logWarning Prose "warnParagraphizeGTX" "annotations which need paragraph breaks (or, if there is no good place for one, a comment `<!-- NOTE: lint override: paragraphs, REASON -->`)" (map (showT . pathText . fst) unparagraphized)

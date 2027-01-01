@@ -111,7 +111,7 @@ import qualified Data.Map.Strict as M (delete, empty, fromList, fromListWith, in
                                        toList, union, withoutKeys, Map, (!))
 import Data.Maybe (fromMaybe, isNothing)
 import qualified Data.Set as S (filter, union)
-import qualified Data.Text as T (append, isInfixOf, isPrefixOf, null, take, unpack, Text)
+import qualified Data.Text as T (append, isInfixOf, isPrefixOf, take, unpack, Text)
 import qualified Data.Text.Encoding as TE (encodeUtf8)
 import qualified Data.Text.IO as TIO (readFile)
 import Data.Time.Calendar (Day(toModifiedJulianDay, ModifiedJulianDay))
@@ -140,11 +140,12 @@ import Count (mkMachineCount, queryLimit, Count)
 import LinkArchive.Ref (archiveFile, archiveHref, archiveText, knownArchiveRef, parseArchiveRef, ArchiveRef)
 import LinkArchive.Schedule (additionItem, classifyFailure, finish, persist, restore, schedule, Addition(..), Attempt(Captured, Retryable), Retry,
                              RetryReason(NoOutput))
-import LinkMetadataTypes (ArchiveMetadata, ArchiveMetadataItem, ArchiveMetadataList, Path, SizeDB)
+import LinkMetadataTypes (ArchiveMetadata, ArchiveMetadataItem, ArchiveMetadataList, SizeDB)
 import Metadata.GTXLock (withGTXLock, withGTXReadLock)
 import Metadata.LinkKey (keyText, toKey, LinkKey)
+import Path (keyPath, pathKey, pathText, toPath, Path)
 import RepoFile (existingFile, repoFilePath, RepoFile)
-import ShowParser (list, natural, pair, parseAll, ppValue, string, symbol, vText, word, Value(Con, Integer, List, Neg, Tuple))
+import ShowParser (list, natural, pair, parseAll, pathLit, ppValue, string, symbol, vText, word, Value(Con, Integer, List, Neg, Tuple))
 import URLParts (dropFragment)
 import Utils (calculateSizeToPercentileMap, errorT, getDirectoryContentsSizeRecursive, logError, logInfo, logWarning, outputText, safeGetFileSize,
               safeHtmlWriterOptions, showT, toPandoc, tshow, writeUpdatedFile, Topic(File, Url, Web))
@@ -215,11 +216,10 @@ localizeLink _ x = return x
 
 -- simplified `localizeLink`: simply return the value of `data-url-archive` if it would exist when a Link with a given URL is rewritten by `localizeLink`.
 localizeLinkURL :: ArchiveMetadata -> Path -> IO Path
-localizeLinkURL _   ""  = error "LinkArchive.localizeLinkURL: called on an empty URL! This should never happen."
-localizeLinkURL adb url = do (Link (_,_,kvs) _ _) <- localizeLink adb (Link nullAttr [] (url,""))
+localizeLinkURL adb url = do (Link (_,_,kvs) _ _) <- localizeLink adb (Link nullAttr [] (pathText url,""))
                              case lookup "data-url-archive" kvs of
                                Nothing   -> return url
-                               Just url' -> return url'
+                               Just url' -> return (toPath url')
 
 testLinkRewrites :: IO [(Inline, Inline)]
 testLinkRewrites = filterNotEqual $ mapM (\(u, results) -> do
@@ -347,7 +347,7 @@ archiveDue quota = do
   slots <- newQSem 8
   internetArchive <- newQSem 1 -- its own queue, so that waiting for it does not hold up everything else
   let slot url = if C.isInternetArchive (keyText url) then internetArchive else slots
-      attempt url = finish (snd (jobs M.! url)) <$> archiveURL (C.transformURLsForArchiving (keyText url))
+      attempt url = finish (snd (jobs M.! url)) <$> archiveURL (toPath (C.transformURLsForArchiving (keyText url)))
   results <- mapConcurrently (\url -> bracket_ (waitQSem (slot url)) (signalQSem (slot url)) (attempt url)) urlsToArchive
   let updated = fmap persist (M.union (M.fromList $ zip urlsToArchive results) states)
       saved = M.mapMaybe snd updated
@@ -371,13 +371,13 @@ archiveItemDue url today item = case schedule (C.archiveDelay url) (ModifiedJuli
 -- An import is already named for the supplied URL. Reject a mismatch before
 -- mvuri moves the saved file, and also guard direct imports.
 checkArchiveImport :: Path -> IO ()
-checkArchiveImport url = unless (url == clean) $ fail ("Import the clean URL instead: " ++ show clean)
-  where clean = keyText (toKey url)
+checkArchiveImport url = unless (url == toPath clean) $ fail ("Import the clean URL instead: " ++ show clean)
+  where clean = keyText (pathKey url)
 
 insertLinkIntoDB :: Addition -> Path -> IO ()
 insertLinkIntoDB entry url = case entry of
-  Discovered _ -> void $ recordAddition entry (toKey url)
-  Imported _   -> checkArchiveImport url >> void (recordAddition entry (toKey url))
+  Discovered _ -> void $ recordAddition entry (pathKey url)
+  Imported _   -> checkArchiveImport url >> void (recordAddition entry (pathKey url))
 
 -- Discovery can race with another process or even a later page of this
 -- build. Only an explicit import may replace an existing entry.
@@ -386,7 +386,6 @@ insertLinkIntoDB entry url = case entry of
 -- 5--10 links a day, so it would save seconds per build, which is not worth the complexity of a pending state to flush, merge
 -- with other processes' writes & lose in a crash. Only a rare bulk update (~1,000+ new links) would notice.
 recordAddition :: Addition -> LinkKey -> IO ArchiveMetadataItem
-recordAddition _ url | T.null (keyText url) = error "LinkArchive.insertLinkIntoDB: empty URL"
 recordAddition entry url = do
   CM.cd
   withGTXLock "metadata" $ do
@@ -453,12 +452,12 @@ readArchiveMetadata = do text <- readArchiveText
   where -- 2 spellings of 1 page: the later row, unless only the earlier has an archive
         saved _ old@(Right (Just _)) = old
         saved new _                  = new
-        checked (url, row) = (,) (toKey url) <$> either (const $ Left $ "bad row for " <> url <> ": " <> tshow row) Right (traverse (traverse parseArchiveRef) row)
+        checked (url, row) = (,) (pathKey url) <$> either (const $ Left $ "bad row for " <> pathText url <> ": " <> tshow row) Right (traverse (traverse parseArchiveRef) row)
 
 -- | Parse the text of metadata/archive.hs: a `show`n `ArchiveMetadataList`, ie. `[(url, Left day | Right Nothing | Right (Just "path"))]`
 -- as pretty-printed by `writeArchiveMetadata`. See `ShowParser`; `Nothing` if the input is not exactly such a value.
 parseArchiveMetadataText :: T.Text -> Maybe ArchiveMetadataList
-parseArchiveMetadataText = parseAll (list (pair string item))
+parseArchiveMetadataText = parseAll (list (pair pathLit item))
   where item t = case word "Left" t of
                    Just t' -> do (day, rest) <- natural t'
                                  Just (Left day, rest)
@@ -494,7 +493,7 @@ checkArchiveMetadata pdl = do
          $ M.toList pdl
     let pdl'' = filter (\(key,_) -> let p = keyText key in "http" `T.isPrefixOf` p && not (C.whiteList p)) pdl'
     -- for mismatches, we know they were archived before, so we should archive them ASAP:
-    let pdl''' = map (\(p,ami) ->  if checksumIsValid (keyText p) ami then (p,ami) else (p, Left 0)) pdl''
+    let pdl''' = map (\(p,ami) ->  if checksumIsValid (keyPath p) ami then (p,ami) else (p, Left 0)) pdl''
     return $ M.fromList pdl'''
 
 -- Match archiveDue and linkArchive.py: rewrite first, then drop the remaining fragment.
@@ -504,7 +503,7 @@ checksumIsValid :: Path -> ArchiveMetadataItem -> Bool
 checksumIsValid _ (Left _) = True
 checksumIsValid _ (Right Nothing) = True
 checksumIsValid url (Right (Just file)) = let derivedChecksum = Data.ByteString.Base16.encode $ Crypto.Hash.SHA1.hash $
-                                                TE.encodeUtf8 (dropFragment (C.transformURLsForArchiving url) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
+                                                TE.encodeUtf8 (dropFragment (C.transformURLsForArchiving (pathText url)) <> "\n") -- as UTF-8, like `linkArchive.py`: must stay byte-identical to its hash of the URL, which names the snapshot (`Char8.pack` truncated non-ASCII, so no such URL ever matched)
                                               storedChecksum = TE.encodeUtf8 $ fileT $ takeWhile (/= '.') $ takeFileName $ repoFilePath $ archiveFile file
                                           in derivedChecksum == storedChecksum
 
@@ -527,18 +526,18 @@ rewriteLink adb url
 -- take a URL, archive it, and if successful return the hashed path
 archiveURL :: Path -> IO Attempt
 archiveURL url = do
-                  let l = T.unpack url -- OK: a process argument
-                  let args = if C.isCheapArchive url then ["--no-preview", l] else [l]
+                  let l = T.unpack (pathText url) -- OK: a process argument
+                  let args = if C.isCheapArchive (pathText url) then ["--no-preview", l] else [l]
                   (exit,stderr',stdout) <- runShellCommand "./" Nothing "linkArchive.py" args
                   case exit of
                      ExitSuccess -> do let result = outputText stdout
-                                       logInfo "archiveURL" "archived" [showT url <> " → " <> showT (outputText stdout)]
+                                       logInfo "archiveURL" "archived" [showT (pathText url) <> " → " <> showT (outputText stdout)]
                                        if result == "" then return (Retryable NoOutput) else
-                                         do ref <- either (\message -> errorT ("LinkArchive.archiveURL: linkArchive.py returned " <> message <> " for URL: " <> url)) pure (parseArchiveRef result)
+                                         do ref <- either (\message -> errorT ("LinkArchive.archiveURL: linkArchive.py returned " <> message <> " for URL: " <> pathText url)) pure (parseArchiveRef result)
                                             found <- existingFile (Just (archiveFile ref))
-                                            when (isNothing found) $ errorT ("LinkArchive.archiveURL: Archived file not found: " <> tshow ref <> " (for URL: " <> url <> "); this should never happen.")
+                                            when (isNothing found) $ errorT ("LinkArchive.archiveURL: Archived file not found: " <> tshow ref <> " (for URL: " <> pathText url <> "); this should never happen.")
                                             return $ Captured ref
                      ExitFailure status -> do
                        let failure = classifyFailure status
-                       logError Web "archiveURL" "archive attempt failed" [showT url <> ": " <> tshow failure, outputText stderr']
+                       logError Web "archiveURL" "archive attempt failed" [showT (pathText url) <> ": " <> tshow failure, outputText stderr']
                        return failure

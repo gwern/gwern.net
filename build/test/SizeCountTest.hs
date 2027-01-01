@@ -32,6 +32,8 @@ import LinkMetadata (addCanPrefetch, addRecentlyChanged, annotationSizeDB, annot
 import LinkMetadataTypes (isPagePath, metadataMap, visibleAbstract, ArchiveMetadata, Metadata, MetadataItem)
 import Metadata.Author (authorProfile)
 import Metadata.LinkKey (keyText, toKey)
+import Path (pathKey, pathText, toPath)
+import PathLiteral ()
 import Percentile (mkPercentile, percentileValue)
 import RepoFile (repoFilePath, sitePathToFile)
 import Utils (calculatePercentilesFromWholeNumbers, calculateSizeToPercentileMap, isHostOrArchive, isLocal, visibleText)
@@ -147,7 +149,7 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   let documents = ["/missing.pdf", "/empty.pdf", "/one.pdf", "/missing", "/short", "/short#x.y"]
   small <- annotationSizeDB (metadataMap [(u,item) | u <- documents]) M.empty
   equal "independent local histograms include ties at zero"
-        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (fmap percentileValue . (small M.!) . toKey) documents)
+        [(0,50),(0,50),(1,100),(0,0),(3,100),(3,100)] (map (fmap percentileValue . (small M.!) . pathKey) documents)
 
   -- A missing PDF still gets an annotation. Both prefetch and its caption inspect the file.
   let pdf u classes = Link ("id", classes, []) [Str "Paper"] (u, "Title")
@@ -167,7 +169,7 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   forM_ [(threshold*1000000 - 500001, ""), (threshold*1000000 - 499999, mb threshold), (even'*1000000 - 500000, mb even'), (even'*1000000 + 500000, mb even')] $ \(size,label) -> do
     let name = "warning-" ++ show size ++ ".pdf"
     withBinaryFile name WriteMode (`hSetFileSize` size)
-    let caption = stringify (generateFileTransclusionBlock M.empty ("/" <> T.pack name) Nothing) -- OK: a local filename
+    let caption = stringify (generateFileTransclusionBlock M.empty ("/" <> toPath (T.pack name)) Nothing) -- OK: a local filename
     check ("rounded MB warning " ++ show size) $
       if T.null label then not ("MB" `T.isInfixOf` caption) else label `T.isInfixOf` caption
 
@@ -244,19 +246,19 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   forM_ ["/a#section","/doc/café.pdf#page=7","/a,b?x=1&y=2","/a%20b"] $ \u ->
     forM_ [getBackLink,getSimilarLink] $ \locate -> do
       let (path,href) = (fragmentFile (locate (toKey u)), fragmentHref (locate (toKey u)))
-      equal "href decodes to the disk filename" (T.pack ('/':path)) (unEscapeT href) -- OK: a file name
+      equal "href decodes to the disk filename" (T.pack ('/':path)) (unEscapeT (pathText href)) -- OK: a file name
   equal "essay anchors share a backlink" (getBackLink (toKey "/a")) (getBackLink (toKey "/a#section"))
   forM_ [239..249] $ \n -> do
     let u = "/" <> T.replicate n "x" <> "é"
         (file,href) = (fragmentFile (getBackLink (toKey u)), fragmentHref (getBackLink (toKey u)))
-    equal "truncation also applies to href" (T.pack ('/':file)) (unEscapeT href) -- OK: a file name
+    equal "truncation also applies to href" (T.pack ('/':file)) (unEscapeT (pathText href)) -- OK: a file name
   let long = "/" <> T.replicate 260 "x"
   case fragmentFiles Backlink long of
     [current,old] -> do
       TIO.writeFile (wiki </> old) "[backlink context]"
       legacy <- getBackLinkCheck (toKey long)
       equal "old name remains readable" (Just old) (fragmentFile <$> legacy)
-      equal "legacy href points to legacy file" (Just (T.pack ('/':old))) (unEscapeT . fragmentHref <$> legacy) -- OK: a file name
+      equal "legacy href points to legacy file" (Just (T.pack ('/':old))) (unEscapeT . pathText . fragmentHref <$> legacy) -- OK: a file name
       TIO.writeFile (wiki </> current) ""
       equal "prefer current spelling" 0 =<< getBackLinkCount (toKey long)
     _ -> fail "lost historical backlink spelling"

@@ -24,6 +24,8 @@ import Annotation.Probe (AnnotationOutcome(..), ProbeResult(Found, NoMetadata, P
 import LinkMetadata (annotateLink, readGTXFast, rescrapeGTX)
 import LinkMetadataTypes (metadataMap, Failure(Permanent, Temporary), MetadataFields(itemAbstract))
 import Metadata.Date (tweetDate)
+import Path (toPath)
+import PathLiteral ()
 import Query (extractAnnotationLinks, AnnotationLink(AnnotationLink))
 
 import Config.FileExtension (fileExtensions)
@@ -35,7 +37,7 @@ script name body = do
   setFileMode name 0o700
 
 probe :: T.Text -> T.Text -> IO AnnotationOutcome
-probe path title = annotateLink M.empty (AnnotationLink path title)
+probe path title = annotateLink M.empty (AnnotationLink (toPath path) title)
 
 assert :: String -> Bool -> IO ()
 assert label ok = unless ok (fail label)
@@ -127,7 +129,7 @@ main = do
           assert ("Crossref byline: " ++ T.unpack byline) (crossrefByline byline listed == expected)
         -- every whitelisted file type but PDF (which has its own scraper) must be skipped, not fetched as an essay
         forM_ (filter (/= ".pdf") fileExtensions) $ \ext -> do
-          result <- Essay.gwernWith (\_ -> fail ("fetched a file as an essay: " ++ T.unpack ext)) M.empty ("/doc/test" <> ext)
+          result <- Essay.gwernWith (\_ -> fail ("fetched a file as an essay: " ++ T.unpack ext)) M.empty (toPath ("/doc/test" <> ext))
           assert ("file not skipped: " ++ T.unpack ext) (case result of { Left Permanent -> True; _ -> False })
         section <- Essay.gwernWith (\_ -> pure (ExitSuccess, titleTag <> other <>
           "<body><section id='part'><h2><a href='#part'>Part</a></h2><div class='abstract'><p>Local section.</p></div></section></body>")) M.empty "/demo#part"

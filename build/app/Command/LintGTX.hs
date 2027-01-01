@@ -24,6 +24,7 @@ import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
 import Metadata.DOI (doiFromURL)
+import Path (pathText, Path)
 import Utils (logError, logWarning, showT, Topic(Markup, Metadata))
 
 databases :: [FilePath]
@@ -42,7 +43,7 @@ main = do
             dated   = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksDated a ]
             scraped = [ (u, a) | (u, (_,a,_,_,_,_,_)) <- ml, authorLooksScraped (name == "metadata/auto.gtx") u a ]
             single  = [ (u, T.intercalate ", " as) | (u, (_,a,_,_,_,_,_)) <- ml, let as = authorsSingleWord u a, not (null as) ]
-            noDOI   = [ (u, doi) | (u, (_,_,_,_,kvs,_,_)) <- ml, Nothing <- [lookup "doi" kvs], Just doi <- [doiFromURL u] ] -- new entries get it automatically, so this was added by hand
+            noDOI   = [ (u, doi) | (u, (_,_,_,_,kvs,_,_)) <- ml, Nothing <- [lookup "doi" kvs], Just doi <- [doiFromURL (pathText u)] ] -- new entries get it automatically, so this was added by hand
             -- `created` is machine-filled ISO; anything else means the record's lines have shifted (eg. a line break in a title
             -- written by some external tool), so every field after it is wrong too:
             shifted = [ (u, "title: " <> t <> " / author: " <> a <> " / date: " <> d <> " / created: " <> dc)
@@ -58,5 +59,5 @@ main = do
         unless (null noDOI) $ logWarning Metadata "main" (name <> ": missing DOI, which is evident from the URL") (showPairs noDOI)
         return (null shifted)
   unless (and results) exitFailure
-  where showPairs :: [(T.Text, T.Text)] -> [T.Text]
-        showPairs = map (\(u, x) -> showT u <> " : " <> x)
+  where showPairs :: [(Path, T.Text)] -> [T.Text]
+        showPairs = map (\(u, x) -> showT (pathText u) <> " : " <> x)

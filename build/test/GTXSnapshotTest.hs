@@ -2,7 +2,9 @@
 module GTXSnapshotTest (main) where
 
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar, threadDelay)
+import Control.Exception (evaluate, try, ErrorCall)
 import Control.Monad (forM_, unless)
+import Data.List (isInfixOf)
 import qualified Data.Map.Strict as M (lookup, member)
 import Data.Maybe (isNothing)
 import qualified Data.Text as T (unlines)
@@ -22,6 +24,7 @@ import LinkMetadataTypes (metadataRows)
 import Metadata.GTXLock (withGTXLock)
 import Metadata.LinkKey (toKey)
 import Metadata.Stores (Stores(full, Stores))
+import PathLiteral ()
 
 main :: IO ()
 main = withSystemTempDirectory "snapshot" $ \home -> withCurrentDirectory home $ do
@@ -58,6 +61,9 @@ main = withSystemTempDirectory "snapshot" $ \home -> withCurrentDirectory home $
       case snapshotRows <$> captured of
         Just (Stores _ _ [] [("/moving",_)]) -> pure ()
         _ -> fail "transaction relocked or delayed its byte reads"
+
+    unnamed <- try (evaluate (length (show (parseGTX (row "" "No URL"))))) :: IO (Either ErrorCall Int)
+    unless (either (("without a URL" `isInfixOf`) . show) (const False) unnamed) (fail "a record without a URL")
 
     -- A short form by itself is evidence for neither a second author nor a new
     -- alias. Add a competing byline to each store, without rebuilding the program.

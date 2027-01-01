@@ -18,6 +18,7 @@ import Text.Pandoc (Inline(Image, Link, Str))
 import Image (addImgDimensions, applyImageInversion, applyImageInversionHTML, invertGlobalOverride, invertImageInline)
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey)
+import PathLiteral ()
 
 assert :: T.Text -> Bool -> IO ()
 assert label ok = unless ok $ TIO.putStrLn ("FAIL: " <> label) >> exitFailure

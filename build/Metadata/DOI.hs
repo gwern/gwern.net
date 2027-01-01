@@ -17,16 +17,17 @@ import qualified Data.Text as T (all, any, breakOn, breakOnEnd, concat, drop, el
                                  stripSuffix, takeWhile, toLower, Text)
 
 import Boundary (unEscapeT)
-import LinkMetadataTypes (MetadataItem, Path)
+import LinkMetadataTypes (MetadataItem)
 import Metadata.Arxiv (arxivDOI, parseArxiv)
 import qualified Metadata.Misc as Misc (entry)
+import Path (pathText, Path)
 import URLParts (splitURL, URLParts(URLParts))
 
 -- | Fill in the DOI of an entry which has none. An existing DOI always wins: it may be that of the journal version of a preprint.
 addURLDOI :: Path -> MetadataItem -> MetadataItem
 addURLDOI url item@(t,a,d,dc,kvs,tags,abst)
   | isJust (lookup "doi" kvs) = item
-  | otherwise = maybe item (\doi -> (t,a,d,dc,("doi",doi):kvs,tags,abst)) (doiFromURL url)
+  | otherwise = maybe item (\doi -> (t,a,d,dc,("doi",doi):kvs,tags,abst)) (doiFromURL (pathText url))
 
 doiFromURL :: T.Text -> Maybe T.Text
 doiFromURL url = do

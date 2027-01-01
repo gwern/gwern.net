@@ -16,18 +16,19 @@ import Data.Aeson.Types (parseEither, Parser)
 import Text.HTML.TagSoup (parseTags, renderTags, Tag(TagClose, TagOpen, TagText))
 
 import Annotation.PDF (crossrefDownload)
-import LinkMetadataTypes (Failure(Temporary), Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Failure(Temporary), Metadata, MetadataItem)
 import Metadata.Author (cleanAuthors)
 import qualified Metadata.Calendar as Calendar (parseDate, renderDate, PartialDate)
 import Metadata.Format (checkURL, cleanAbstractsHTML, cleanTitleHTML)
 import Paragraph (processParagraphizer)
+import Path (pathText, Path)
 import URLParts (dropSuffix)
 import Utils (logError, showT, tshow, Topic(Metadata, Web))
 
 -- handles medRxiv too (same DOI prefixes & URL scheme)
 biorxiv  :: Metadata -> Path -> IO (Either Failure (Path, MetadataItem))
 biorxiv md p =
-  do checkURL p
+  do checkURL (pathText p)
      case preprintTarget p of
        Asset -> return $ Right (p, ("", "", "", "", [], [], "")) -- PDFs, supplements etc.
        Unsupported -> return (Left Temporary)
@@ -35,10 +36,10 @@ biorxiv md p =
          bs <- crossrefDownload doi
          case checkedFields (Just doi) bs of
            -- Always `Temporary`: rate-limiting, or a new preprint not deposited yet. `Permanent` would write a blank annotation, never to be retried.
-           Left err -> logError Web "biorxiv" "Crossref lookup failed" [showT p, T.pack err, tshow bs] >> return (Left Temporary) -- OK: Aeson's error message
+           Left err -> logError Web "biorxiv" "Crossref lookup failed" [showT (pathText p), T.pack err, tshow bs] >> return (Left Temporary) -- OK: Aeson's error message
            Right (PreprintFields title posted authors abstract) -> do
              abstrct <- processParagraphizer md $ cleanAbstractsHTML abstract
-             if T.null abstrct then logError Metadata "biorxiv" "no abstract" [showT p] >> return (Left Temporary)
+             if T.null abstrct then logError Metadata "biorxiv" "no abstract" [showT (pathText p)] >> return (Left Temporary)
                else return $ Right (p, (cleanTitleHTML title, cleanAuthors authors, Calendar.renderDate posted, "", [("doi",doi)], [], abstrct))
 
 -- "https://www.biorxiv.org/content/10.64898/2026.11.30.770408.full" → "10.64898/2026.11.30.770408": the DOI has no version.
@@ -56,7 +57,7 @@ preprintTarget url
   , validSuffix (T.splitOn "." suffix) = Preprint (prefix <> "/" <> suffix)
   | otherwise = Unsupported
   where
-    path = T.drop (T.length "/content/") $ snd $ T.breakOn "/content/" $ dropSuffix url
+    path = T.drop (T.length "/content/") $ snd $ T.breakOn "/content/" $ dropSuffix (pathText url)
     digits t = not (T.null t) && T.all isDigit t
     validSuffix [serial] = digits serial
     validSuffix [y,m,d,serial] = map T.length [y,m,d] == [4,2,2] && all digits [y,m,d,serial]

@@ -92,7 +92,7 @@ def check(root):
     mains = ['tests.hs', 'tests-threaded.hs']
     listed = [module + '.hs' for name in mains
               for module in re.findall(r'^  [\[,] \("[^"]+", +(\w+)\.main\)', (root / 'build/test' / name).read_text(), re.MULTILINE)]
-    files = {path.name for path in (root / 'build/test').glob('*.hs')} - set(mains)
+    files = {path.name for path in (root / 'build/test').glob('*.hs')} - set(mains) - {'PathLiteral.hs'} # (an instance, which tests import)
     require(sorted(listed) == sorted(files), 'build/test/*.hs & the suites listed in tests.hs & tests-threaded.hs differ (an unlisted '
             f'test is never run): only files {sorted(files - set(listed))!r}, only listed {sorted(set(listed) - files)!r}')
     for name in sorted(files):

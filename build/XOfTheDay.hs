@@ -40,6 +40,7 @@ import LinkBacklink (callerPage, readBacklinksDB, Backlinks)
 import LinkIcon (linkIcon)
 import LinkMetadataTypes (itemAbstract, itemAuthor, metadataFields, metadataRows, Metadata)
 import Metadata.LinkKey (pageText)
+import Path (pathText)
 import Typography (typesetHtmlField)
 import Utils (anyInfixT, host, safeHtmlWriterOptions, visibleText)
 
@@ -140,12 +141,12 @@ writeAnnotDayDB path = TIO.writeFile path . tshowPretty
 selectAnnotation :: Metadata -> AotD -> Selection T.Text AotD
 selectAnnotation md = selectNext (map snd $ reverse $ sort eligible)
   where
-    eligible = [(n,url) | (url,item) <- metadataRows md,
+    eligible = [(n,pathText url) | (url,item) <- metadataRows md,
                 let fields = metadataFields item,
                 let n = T.length (visibleText (itemAbstract fields)),
                 fromIntegral n > C.minAnnotationAbstractLength,
                 itemAuthor fields `notElem` ["Gwern Branwen","gwern","Gwern"],
-                not ("/blog/" `T.isPrefixOf` url || "/index" `T.isSuffixOf` url)]
+                not ("/blog/" `T.isPrefixOf` pathText url || "/index" `T.isSuffixOf` pathText url)]
 
 generateAnnotationOfTheDay :: Metadata -> FilePath -> FilePath -> (T.Text -> IO T.Text) -> IO ()
 generateAnnotationOfTheDay md dbpath annotpath formatter = do

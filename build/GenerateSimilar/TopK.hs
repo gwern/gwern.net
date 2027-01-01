@@ -8,7 +8,7 @@ import Numeric.Natural (Natural)
 import qualified Data.Vector as V (foldl', Vector)
 
 import Count (queryLimit, Count)
-import LinkMetadataTypes (Path)
+import Path (Path)
 import Utils (isFinite)
 
 type Hit = (Path, Double)

@@ -40,8 +40,9 @@ import System.IO.Temp (withTempFile)
 import Network.HTTP (urlEncode)
 import Text.HTML.TagSoup (parseTags, Tag(TagOpen))
 
-import LinkMetadataTypes (isPagePath, Path)
+import LinkMetadataTypes (isPagePath)
 import Metadata.LinkKey (keyText, pageKey, pageOf, pageText, toKey, LinkKey, PageKey)
+import Path (keyPath, pathText, toPath, Path)
 import ShowParser (list, pair, parseAll, ppValue, string, vString, vText, Value(List, Tuple))
 import URLParts (hasFragment, pagePart)
 import Utils (readMaybeT, tshow)
@@ -179,16 +180,15 @@ fragmentJSONFile :: Fragment -> FilePath
 fragmentJSONFile (Fragment dir name) = dir ++ take (length name - extensionLength) name ++ ".json"
 
 fragmentHref :: Fragment -> Path
-fragmentHref (Fragment dir name) = T.pack ('/' : dir ++ urlEncode name) -- OK: a file name → its URL
+fragmentHref (Fragment dir name) = toPath (T.pack ('/' : dir ++ urlEncode name)) -- OK: a file name → its URL
 
 -- | Named by the key of the record, which is how compiled links are spelled, & so what the browser requests.
 fragmentFor :: FragmentKind -> LinkKey -> Fragment
-fragmentFor kind = fst . destinations kind . keyText
+fragmentFor kind = fst . destinations kind . keyPath
 
 -- Pre-migration writers truncated the whole path, sometimes losing .html.
 -- Keep the alias for reads, ownership checks and retirement.
 destinations :: FragmentKind -> Path -> (Fragment, [Fragment])
-destinations _ "" = error "LinkBacklink.destinations: Empty fragment target"
 destinations kind target = (current, [old | kind == Backlink || kind == Similar, old /= current])
   where
     dir = "metadata/annotation/" ++ case kind of
@@ -196,7 +196,7 @@ destinations kind target = (current, [old | kind == Backlink || kind == Similar,
       Backlink -> "backlink/"
       Bibliography -> "link-bibliography/"
       Similar -> "similar/"
-    key = if kind == Backlink && isPagePath target then pagePart target else target
+    key = if kind == Backlink && isPagePath (pathText target) then pagePart (pathText target) else pathText target
     encoded = urlEncode (T.unpack key) -- OK: a file name
     current = Fragment dir (take fragmentLimit encoded ++ ".html")
     old = Fragment dir (take (274 - length dir) (encoded ++ ".html"))
@@ -204,12 +204,12 @@ destinations kind target = (current, [old | kind == Backlink || kind == Similar,
 -- | Every file which may have been written for a name, to find what to delete or protect: it takes text & not a `LinkKey` because
 -- an old database may have named a file by another spelling.
 fragmentFiles :: FragmentKind -> T.Text -> [FilePath]
-fragmentFiles kind target = let (current, old) = destinations kind target in map fragmentFile (current:old)
+fragmentFiles kind target = let (current, old) = destinations kind (toPath target) in map fragmentFile (current:old)
 
 getXLinkExists :: FragmentKind -> LinkKey -> IO (Maybe Fragment)
 getXLinkExists kind target = do
   C.cd
-  let (current, old) = destinations kind (keyText target)
+  let (current, old) = destinations kind (keyPath target)
   firstExisting (current:old)
   where
     firstExisting [] = pure Nothing

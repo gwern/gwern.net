@@ -28,6 +28,8 @@ import Metadata.LinkKey (toKey)
 import qualified Page (pandocTransformWith, postCtx, validatePageMetadata, validateYAMLMetadata)
 import PageHeader (checkSourceHeader)
 import PageMetadata (pageMode)
+import Path (pathText)
+import PathLiteral ()
 import Query (AnnotationLink(annotationTarget))
 
 main :: IO ()
@@ -84,7 +86,7 @@ main = withSystemTempDirectory "page-rendering" $ \home -> do
                   db = M.singleton (toKey known) ("Existing","","","",[],[],"")
                   link url = P.Link P.nullAttr [P.Str "source"] (url,"")
                   doc = P.Pandoc P.nullMeta [P.Para [link known,link fresh,P.Link P.nullAttr [P.Str "$100"] ("$1990","")]]
-              output <- Page.pandocTransformWith (writeIORef called . map annotationTarget) db (M.fromList [(toKey u, Right Nothing) | u <- [known,fresh]]) (pageMode flags) doc
+              output <- Page.pandocTransformWith (writeIORef called . map (pathText . annotationTarget)) db (M.fromList [(toKey u, Right Nothing) | u <- [known,fresh]]) (pageMode flags) doc
               requested <- readIORef called
               let unchanged = "$1990" `elem` P.queryWith (\case
                     P.Link _ _ (url,_) -> [url]

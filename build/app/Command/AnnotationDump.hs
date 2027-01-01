@@ -15,10 +15,11 @@ import Data.Text.IO as TIO (getContents, putStrLn)
 import GTX (metadataChunkSize, parChunksDeep, readSnapshot, snapshotRows)
 import LinkID (authorsToCite, generateURL)
 import LinkMetadata (sortItemPathDate)
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem)
 import Metadata.Author (authorsTruncateString)
-import Metadata.LinkKey (keyText, toKey)
+import Metadata.LinkKey (toKey)
 import Metadata.Stores (enumerate, Owner(..))
+import Path (keyPath, pathKey, pathText, toPath, Path)
 import Tags (validateTagsSyntax)
 import Utils (anyInfixT, tshow)
 
@@ -36,29 +37,28 @@ main = do
   -- choose the last row per store and the highest-priority store before
   -- filtering the search view. An exact lookup sees even a hidden winner.
   stores <- snapshotRows <$> readSnapshot (C.root ++ "metadata")
-  let owned (owner,rows) = M.fromList [(toKey p,(item,owner)) | (p,item) <- rows]
+  let owned (owner,rows) = M.fromList [(pathKey p,(item,owner)) | (p,item) <- rows]
       winners = foldr (M.union . owned) M.empty (enumerate stores)
       db = M.map fst winners
       visible (f, ((title,_,_,_,_,_,_),_)) =
-        not (T.null title || "en.wikipedia.org" `T.isInfixOf` f ||
-             ("/doc/" `T.isPrefixOf` f && "/index" `T.isSuffixOf` f))
-      ordered = sortItemPathDate $ filter visible $ map (first keyText) $ M.toList winners
+        not (T.null title || "en.wikipedia.org" `T.isInfixOf` pathText f ||
+             ("/doc/" `T.isPrefixOf` pathText f && "/index" `T.isSuffixOf` pathText f))
+      ordered = sortItemPathDate $ filter visible $ map (first keyPath) $ M.toList winners
       lines' = parChunksDeep metadataChunkSize $ map (toSingleLine db) ordered
       exact "" = ""
-      exact p = maybe (p <> " []") (\row -> toSingleLine db (p,row)) (M.lookup (toKey p) winners)
+      exact p = maybe (p <> " []") (\row -> toSingleLine db (toPath p,row)) (M.lookup (toKey p) winners)
   stdin <- nubOrd . T.lines <$> TIO.getContents
   TIO.putStrLn $ T.unlines $ if null stdin then lines'
     else filter (`anyInfixT` stdin) lines' ++ map exact stdin
 
 toSingleLine :: Metadata -> (Path,(MetadataItem,Owner)) -> T.Text
-toSingleLine _ ("",_) = ""
-toSingleLine _ (f,(("",_,_,_,_,[],_),_)) = f <> " []" -- we insert '[]' to parallel links with barebones auto-metadata but lacking even a tag; this lets us grep output for all untagged links (as opposed to only being able to grep for the smaller & much more arbitrary subset, 'untagged but has an auto-title')
+toSingleLine _ (f,(("",_,_,_,_,[],_),_)) = pathText f <> " []" -- we insert '[]' to parallel links with barebones auto-metadata but lacking even a tag; this lets us grep output for all untagged links (as opposed to only being able to grep for the smaller & much more arbitrary subset, 'untagged but has an auto-title')
 toSingleLine md x@(f,(mi@(b,c,d,_,_,tags,abst),label)) = T.intercalate "; "
   ([ ownerLabel label,
      authorsToCite f c d,
      T.take 4 d,
      c,
-     urlPrefix <> "\x1b[32m" <> T.drop (T.length urlPrefix) f <> " \x1b[0m",
+     urlPrefix <> "\x1b[32m" <> T.drop (T.length urlPrefix) (pathText f) <> " \x1b[0m",
      tshow tags',
      "\x1b[35m\""<>b<>"\"\x1b[0m",
      " (" <> authors <> ")",
@@ -69,8 +69,8 @@ toSingleLine md x@(f,(mi@(b,c,d,_,_,tags,abst),label)) = T.intercalate "; "
   where authorsShort = authorsTruncateString c
         authors = if authorsShort == c then authorsShort else authorsShort <> "…"
         tags' = if validateTagsSyntax tags then tags else error $ "Command.AnnotationDump.toSingleLine: syntactically-invalid tags in item: " ++ show x
-        urlPrefix | T.head f == '/' = "/"
-                  | "https://" `T.isPrefixOf` f = "https"
+        urlPrefix | T.head (pathText f) == '/' = "/"
+                  | "https://" `T.isPrefixOf` pathText f = "https"
                   | otherwise = "http"
 
 -- Put an abstract on 1 line: newlines become spaces, and every run of spaces becomes 1 space.

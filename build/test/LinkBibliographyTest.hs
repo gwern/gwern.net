@@ -24,6 +24,7 @@ import LinkBacklink (fragmentFile, fragmentFor, FragmentKind(Bibliography))
 import qualified LinkBibliography as Bib (checkEssayAnchors, essayReference, essaySourcePath, isEssaySelfLink, writeBibliographies, writeBibliographiesWith)
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey)
+import Path (toPath)
 import RepoFile (repoFilePath)
 
 main :: IO ()
@@ -168,7 +169,7 @@ main = withSystemTempDirectory "bibliography" $ \dir -> withCurrentDirectory dir
       markerA = "/marker-a"
       markerB = "/marker-b"
       bibliography marker = item ("<p><a href='/x/b'>b</a> <a href='/x/c'>c</a> <a href='" ++ marker ++ "'>marker</a></p>")
-      both = metadataMap [(T.pack keyA, bibliography markerA), (T.pack keyB, bibliography markerB)]
+      both = metadataMap [(toPath (T.pack keyA), bibliography markerA), (toPath (T.pack keyB), bibliography markerB)]
   writeFile legacy "ambiguous historical fragment"
   assert (fileA == legacy && fileB == legacy) "Expected the unchanged shared filename protocol"
   warns "ambiguous bibliography file" (run both)

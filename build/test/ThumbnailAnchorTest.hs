@@ -22,6 +22,8 @@ import Image (imageMagickDimensionsInt, isImageFilename, pixelHeight, pixelWidth
 import LinkMetadata (lookupFallback)
 import Metadata.LinkKey (toKey)
 import Page (imageDimensionWidth, validateYAMLMetadata)
+import Path (pathText, toPath)
+import PathLiteral ()
 import RepoFile (repoFile)
 
 check :: String -> Bool -> IO ()
@@ -38,7 +40,7 @@ run validate dimensions = do
   let original = "/doc/ai/nn/fully-connected/2021-power-poster.png"
       item = ("Poster", "OpenAI", "2021", "", [], [], "")
       metadata = M.singleton (toKey (T.pack (original ++ "#openai"))) item
-      selected = T.unpack $ fst $ lookupFallback metadata (T.pack original)
+      selected = T.unpack $ pathText $ fst $ lookupFallback metadata (toPath (T.pack original))
       cases = [("plain", original, "2", "3"),
                ("affiliation", selected, "2", "3"),
                ("arbitrary", original ++ "#figure-1", "2", "3"),

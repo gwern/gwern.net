@@ -21,6 +21,8 @@ import LinkMetadata (auxiliaryControls, generateAnnotationTransclusionBlock, sta
                      AuxLinks(AuxLinks))
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey)
+import Path (pathText, toPath)
+import PathLiteral ()
 import qualified Utils (parseRawAllClean, safeHtmlWriterOptions, wrapInlineHTMLInParagraph)
 
 assert :: String -> Bool -> IO ()
@@ -41,7 +43,7 @@ main = do
   forM_ [(hasTags,b,s,l) | hasTags <- [True,False], b <- opt Backlink, s <- opt Similar, l <- opt Bibliography] $
     \(hasTags,b,s,l) -> do
       let slots = auxiliaryControls hasTags (AuxLinks b s l)
-          present = [fragmentHref f | Just f <- [b,s,l]]
+          present = [pathText (fragmentHref f) | Just f <- [b,s,l]]
           actual = [href | xs <- slots, Span _ [Link _ _ (href,_)] <- xs]
           startsWithSeparator (Str semi:Space:_) = semi == T.pack ";"
           startsWithSeparator _ = False
@@ -50,7 +52,7 @@ main = do
       assert "only visible predecessors require separators" $
         map startsWithSeparator (filter (not . null) slots) == zipWith (\i _ -> hasTags || i > (0::Int)) [0..] present
   -- An untitled link displays its URL through a raw HTML inline, so it must be escaped by us:
-  let untitled = render $ generateAnnotationTransclusionBlock M.empty (T.pack "https://example.com/?v=foo&t=1s", (mempty,mempty,mempty,mempty,[],[],mempty))
+  let untitled = render $ generateAnnotationTransclusionBlock M.empty (toPath (T.pack "https://example.com/?v=foo&t=1s"), (mempty,mempty,mempty,mempty,[],[],mempty))
   assert "URL used as a title is HTML-escaped" (T.pack "<code>https://example.com/?v=foo&amp;t=1s</code>" `T.isInfixOf` untitled)
   -- Highlighted code which has already been through Pandoc must not accumulate wrappers with duplicate IDs:
   let code  = "<pre class=\"sourceCode haskell\"><code class=\"sourceCode haskell\">x = 1</code></pre>"
@@ -150,7 +152,7 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
         trees u = concat [[f,"./_site/" ++ f] | f <- [file u, jsonFile u]]
         unknown = T.pack "/unknown"
         protected = concatMap trees [long "1",unknown]
-        run targets = writeAnnotationFragments M.empty (metadataMap [(u,titleOnly) | u <- targets]) M.empty
+        run targets = writeAnnotationFragments M.empty (metadataMap [(toPath u,titleOnly) | u <- targets]) M.empty
         keys = [key,long "1",long "2"]
     assert "fixture collides" (file (long "1") == file (long "2"))
     forM_ (trees key ++ protected) $ \f -> do
@@ -168,24 +170,24 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
         tagged = (T.pack "Test",empty,T.pack "2014-03-29",empty,[],[T.pack "cs"],empty)
     createDirectoryIfMissing True "metadata"
     writeFile "metadata/archive.hs" "[]\n"
-    writeAnnotationFragments M.empty (metadataMap [(u,tagged) | u <- pair]) M.empty True
+    writeAnnotationFragments M.empty (metadataMap [(toPath u,tagged) | u <- pair]) M.empty True
     forM_ (concatMap trees pair) $ assert "a mirror's annotation has its own file" <=< doesFileExist
     forM_ pair $ (assert "JSON has the full date" . T.isInfixOf (T.pack "\"date\":\"2014-03-29\"") . T.pack) <=< readFile . jsonFile
 
     let u = T.pack "/doc/control,test.pdf"
-        md = metadataMap [(u,(T.pack "Test",empty,empty,empty,[],[T.pack "cs"],empty))]
+        md = metadataMap [(toPath u,(T.pack "Test",empty,empty,empty,[],[T.pack "cs"],empty))]
         check = writeWithControlChecks M.empty md M.empty
         audit expected = staleAnnotationControls md >>= assert "control audit" . (== expected)
         verify f expected = forM_ (trees u) $ \tree -> do
           html <- T.pack <$> readFile tree
-          assert "both trees reflect actual destination" (T.isInfixOf (fragmentHref f) html == expected)
+          assert "both trees reflect actual destination" (T.isInfixOf (pathText (fragmentHref f)) html == expected)
     check
     audit []
     forM_ [Backlink,Similar,Bibliography] $ \kind -> do
       let f = fragmentFor kind (toKey u)
       createDirectoryIfMissing True (takeDirectory $ fragmentFile f)
       writeFile (fragmentFile f) "present"
-      audit [u]
+      audit [toPath u]
       verify f False
       check
       verify f True
@@ -197,11 +199,11 @@ retirement = withSystemTempDirectory "retire-annotation" $ \home -> withCurrentD
       check
       forM_ (trees u) $ assert "a missing JSON version is written" <=< doesFileExist
       writeFile (file u) "<a class=\"aux-links\" href=\"wrong\">outdated</a>"
-      audit [u]
+      audit [toPath u]
       check
       verify f True
       removeFile (fragmentFile f)
-      audit [u]
+      audit [toPath u]
       check
       verify f False
     forM_ protected $ (assert "unknown owners untouched" . (== "stale")) <=< readFile

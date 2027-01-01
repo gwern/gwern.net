@@ -39,13 +39,14 @@ import Count (lengthRange, mkCount, naturalLimit, queryLimit)
 import LinkID (metadataItem2ID)
 import LinkMetadata (sortByDatePublished)
 import LinkMetadataTypes (checkedMetadataFields, metadataRows, visibleAbstract, Metadata,
-                          MetadataFields(addedOrModifiedOn, itemAbstract, itemAuthor, itemKVs, itemTitle, publishedOn), MetadataItem, MetadataList, Path)
+                          MetadataFields(addedOrModifiedOn, itemAbstract, itemAuthor, itemKVs, itemTitle, publishedOn), MetadataItem, MetadataList)
 import Metadata.Date (isYear)
 import qualified Metadata.Misc as Misc (pairs, Misc)
 import Metadata.YAML (dateScalar, plainAfter, quoted, singleQuoted)
+import Path (pathText, toPath, Path)
 import Typography (titlecase')
 import Unique (getDuplicates)
-import Utils (balancedHTMLFragment, delete, errorT, escapeBareAmpersands, isHTMLVoidTag, logError, logInfo, logWarning, markdownExtensions, toMarkdownFromHTML, truncateString, tshow, visibleText, writeUpdatedFile, Topic(Markup, Metadata, Prose))
+import Utils (balancedHTMLFragment, delete, errorT, isLocal, escapeBareAmpersands, isHTMLVoidTag, logError, logInfo, logWarning, markdownExtensions, toMarkdownFromHTML, truncateString, tshow, visibleText, writeUpdatedFile, Topic(Markup, Metadata, Prose))
 
 import qualified Config.Misc as C (author, authorL, cd, currentYear, currentYearS, lastYearS)
 
@@ -114,8 +115,8 @@ blogPostPaths raw = do
 filterForAuthoredAnnotations :: Metadata -> MetadataList
 filterForAuthoredAnnotations md =
   filter (\(url, (_,aut,_,_,_,_,abst)) ->
-                                 (T.head url /= '/' || "/blog/" `T.isPrefixOf` url) &&
-                                 not ("/index" `T.isSuffixOf` url) &&
+                                 (T.head (pathText url) /= '/' || "/blog/" `T.isPrefixOf` pathText url) &&
+                                 not ("/index" `T.isSuffixOf` pathText url) &&
                                   authorU `T.isPrefixOf` aut &&
                                   T.compareLength (visibleAbstract abst) (naturalLimit lengthMin) == GT) $
   metadataRows md
@@ -159,7 +160,7 @@ renderFrontMatter front =
 annotation2Markdown :: Path -> MetadataItem -> T.Text
 annotation2Markdown url item =
   let fields = either errorT id (checkedMetadataFields item)
-      front = BlogFrontMatter fields ("/" `T.isPrefixOf` url)
+      front = BlogFrontMatter fields ("/" `T.isPrefixOf` pathText url)
       abst = itemAbstract fields
   in T.unlines $ renderFrontMatter front ++
        -- GTX abstracts are HTML. Reading them as Markdown first treats indented
@@ -173,7 +174,7 @@ annotation2Markdown url item =
 generateDirectoryBlog :: [(T.Text, Path, MetadataItem)] -> IO ()
 generateDirectoryBlog targets = do
   when (null targets) $ error "Blog.generateDirectoryBlog: no blog entries found! This should be impossible."
-  let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> ("/" <> delete ".md" fp, mi, origPath)) targets
+  let sortedPosts = sortByDatePublished $ map (\(fp, origPath, mi) -> (toPath ("/" <> delete ".md" fp), mi, origPath)) targets
   when (null sortedPosts) $ error "Blog.generateDirectoryBlog: sortedPosts is empty, processing failed."
 
   let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head sortedPosts
@@ -218,7 +219,7 @@ generateBlogLinksByYears sortedPosts = let years = nubOrd $ map (\(_, (_,_,dc,_,
 generateBlogLink :: (Path, MetadataItem, Path) -> [Block]
 generateBlogLink (urlPath, (tle,_,dc,_,_,_,_), _) =
   let link = Link (dc, ["icon-not"], [("data-include-selector-not", "#return-to-blog-index-link")]) -- "link-annotated-not",
-                                      [RawInline (Format "html") (escapeBareAmpersands $ truncateBlogTitle $ titlecase' tle)] (urlPath,"")
+                                      [RawInline (Format "html") (escapeBareAmpersands $ truncateBlogTitle $ titlecase' tle)] (pathText urlPath,"")
       mm = T.take 2 $ T.drop 5 dc --- "YYYY-MM-DD" → "MM-DD" → "MM"
       dd = T.drop 8 dc --- "YYYY-MM-DD" → "DD"
   in [Para [Strong [link],
@@ -292,13 +293,13 @@ generateBlogTransclude (firstp, (urlPath, (tle,_,_,_,_,_,_), _)) =
   let link = Link (""
                   , ["id-not", "link-annotated-not", "icon-not", "include-content"]++ (if firstp then ["include-even-when-collapsed"] else [])
                   , [("data-include-selector-not", "#return-to-blog-index-link")])
-                                      [RawInline (Format "html") (escapeBareAmpersands $ titlecase' tle)] (urlPath,"")
+                                      [RawInline (Format "html") (escapeBareAmpersands $ titlecase' tle)] (pathText urlPath,"")
   in [Para [Strong [link]]]
 
 generateDirectoryBlogSimplified :: [(T.Text, Path, MetadataItem)] -> IO ()
 generateDirectoryBlogSimplified [] = error "Blog.generateDirectoryBlogSimplified: passed no blog posts, which is impossible!"
 generateDirectoryBlogSimplified items =
-  do let items' = take 29 $ sortByDatePublished $ map (\(fp, u, mi) -> (fp,mi,u)) items
+  do let items' = take 29 $ sortByDatePublished $ map (\(fp, u, mi) -> (toPath ("/" <> delete ".md" fp), mi, u)) items
      when (null items') $ error "Blog.generateDirectoryBlogSimplified: items' list is empty after sorting/taking."
 
      let lastEntryDate = (\(_,(_,_,date,_,_,_,_),_) -> date) $ head items'
@@ -313,7 +314,7 @@ generateDirectoryBlogSimplified items =
                map (\(f, (tle, _, _, _, _, _, _), u) ->
                    [Para [Link ("",["link-modified-recently-not", "icon-not"],[]) -- "link-annotated-not",
                         [RawInline (Format "html") (escapeBareAmpersands $ titlecase' tle)]
-                        ("/" <> delete ".md" f, if T.head u == '/' then "" else "Original URL: <" <> u <> ">")]]) items' ++
+                        (pathText f, if isLocal (pathText u) then "" else "Original URL: <" <> pathText u <> ">")]]) items' ++
                 [ [Para [Link ("",["link-modified-recently-not", "link-annotated-not", "icon-not"],[]) [Str "[…]"] ("/blog/index", "Full index of blog entries.")]] ]
                )
              ]

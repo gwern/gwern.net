@@ -17,7 +17,8 @@ import qualified GenerateSimilar as GS (embed, missingEmbeddings, pruneEmbedding
 import GenerateSimilar.Rankings (refreshRankings)
 import LinkBacklink (readBacklinksDB, Backlinks)
 import LinkMetadata (readLinkMetadata, sortItemPathDateModified)
-import LinkMetadataTypes (hasAbstract, metadataRows, Metadata, MetadataItem, Path)
+import LinkMetadataTypes (hasAbstract, metadataRows, Metadata, MetadataItem)
+import Path (pathText, Path)
 import Utils (logInfo, tshow)
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, maxDistance, maxEmbedAtOnce, rankingLimits)
@@ -66,7 +67,7 @@ run mode = do
     EmbedOnly -> logInfo "run" "updated embeddings only" []
     _ -> do
       let corpus = map GS.stripEmbedding $ GS.pruneEmbeddings md edbUpdated
-          embedded = S.fromList [p | (p,_,_,_,xs) <- corpus, p /= "", not (null xs)]
+          embedded = S.fromList [p | (p,_,_,_,xs) <- corpus, not (null xs)]
           targets = filter (`S.member` embedded) annotatedPaths
       refreshRankings (mode == RewriteAll) md bdb corpus targets
 
@@ -80,7 +81,7 @@ annotatedMetadataPaths md =
   M.filter (\(_, _, _, _, _, _, abst) -> hasAbstract abst) md
  where
   indexPath :: Path -> Bool
-  indexPath f = "/" `T.isPrefixOf` f && "/index" `T.isSuffixOf` f
+  indexPath f = "/" `T.isPrefixOf` pathText f && "/index" `T.isSuffixOf` pathText f
 
 missingEmbeddingsByRecency :: Metadata -> GS.Embeddings -> [Path] -> [(Path, MetadataItem)]
 missingEmbeddingsByRecency md edb annotatedPaths =

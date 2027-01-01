@@ -21,11 +21,13 @@ import System.IO.Temp (withSystemTempDirectory)
 
 import Annotation.Probe (AnnotationOutcome(Available, NegativeRecorded, RetryLater))
 import GTX (appendLinkMetadata, readGTXFast, runGTXTransaction, writeGTXIn)
-import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList, Path)
+import LinkMetadataTypes (Failure(..), MetadataItem, MetadataList)
 import Metadata.Edit (parseDocument, renderDocument)
 import Metadata.GTXLock (tryGTXLock)
 import Metadata.Stores (Owner(Me))
 import Metadata.TagEdit (editKnown, hasEdits, parseTagEdit, planTagEdits, readDatabases, resolveTagEdit, runTagEdits, Annotator, TagEdit)
+import Path (mapPath, pathText, Path)
+import PathLiteral ()
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
 equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
@@ -126,7 +128,7 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   let pastedScraper = scraper pastedCalls [(https, Right https)] []
   run pastedScraper [("https://gwern.net/mehttps://gwern.net/me", "b")]
   equal "double-pasted site URL finds the curated record" (Just ["a","b"]) . tagsOf "/me" =<< readGTXFast "metadata/me.gtx"
-  run pastedScraper [(https <> https, "x"), (https, "y")]
+  run pastedScraper [(mapPath (<> pathText https) https, "x"), (https, "y")]
   equal "only the repaired URL reaches the scraper" [https] =<< readIORef pastedCalls
   equal "both tags use the repaired key" (Just ["x","y"]) . tagsOf https =<< readGTXFast "metadata/half.gtx"
 
@@ -178,7 +180,7 @@ main = withSystemTempDirectory "gwernnet-tag-edit" $ \root -> withCurrentDirecto
   calls4 <- newIORef []
   missing <- try (run (scraper calls4 [(http, Right https)] [http]) [(http, "x"), (http, "y")])
   case missing of
-    Left (ErrorCall message) -> unless (T.unpack http `isInfixOf` message && T.unpack https `isInfixOf` message) $ error ("FAIL: the error does not name both keys: " ++ message)
+    Left (ErrorCall message) -> unless (T.unpack (pathText http) `isInfixOf` message && T.unpack (pathText https) `isInfixOf` message) $ error ("FAIL: the error does not name both keys: " ++ message)
     Right () -> error "FAIL: a success which stored nothing was accepted"
   equal "no retry after a success which stored nothing" [http] =<< readIORef calls4
 

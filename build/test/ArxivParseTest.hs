@@ -17,6 +17,8 @@ import Text.HTML.TagSoup (isTagCloseName, isTagOpenName, parseTags, renderTags, 
 
 import Annotation.Arxiv (arxivDownloadWith, arxivEntry, arxivEntryFromAbstractPage, arxivFields, EntryError(IncompleteEntry, NoEntry, WrongPaper))
 import Annotation.Biorxiv (biorxivDOI, biorxivFields, checkedFields, jatsAbstract)
+import Path (mapPath, toPath)
+import PathLiteral ()
 import Utils (outputText)
 
 equal :: (Eq a, Show a) => String -> a -> a -> IO ()
@@ -124,12 +126,12 @@ main = do
         , ("https://www.biorxiv.org/content/10.1101/013896", Just "10.1101/013896")
         , ("https://www.biorxiv.org/content/10.1101/2021.11.26.470088v2.full.pdf", Nothing)
         , ("https://www.biorxiv.org/content/biorxiv/suppl/2020/01/01/123456.DC1/123456-1.xlsx", Nothing) ] $ \(url, doi) ->
-    equal ("BioRxiv DOI of " ++ T.unpack url) doi (biorxivDOI url)
+    equal ("BioRxiv DOI of " ++ T.unpack url) doi (biorxivDOI (toPath url))
   let article = "https://www.biorxiv.org/content/10.1101/2024.01.02.123456"
       response = outputText (crossrefResponse "Abstract.")
       responseBytes = BL.fromStrict . TE.encodeUtf8
       alter from to = responseBytes (T.replace from to response)
-  equal "PDF query is not a PDF" (Just "10.1101/2024.01.02.123456") (biorxivDOI (article <> "v1.full?ref=other.pdf"))
+  equal "PDF query is not a PDF" (Just "10.1101/2024.01.02.123456") (biorxivDOI (mapPath (<> "v1.full?ref=other.pdf") article))
   forM_ ["garbage","v2x","..","v",".full/extra"] $ \bad ->
     equal "invalid preprint suffix" Nothing (biorxivDOI (article <> bad))
   forM_ ["[]", "[[2023,2,29]]", "[[2024,13]]", "[[2024,1,2,3]]","[[2024],[2025]]"] $ \bad ->

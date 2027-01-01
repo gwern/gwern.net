@@ -16,6 +16,7 @@ import XOfTheDay (generateAnnotationOfTheDay, generateSnippetAndWriteTTDB, rankS
                   TargetCount(TargetCount))
 
 import Config.XOfTheDay (minAnnotationAbstractLength)
+import PathLiteral ()
 
 main :: IO ()
 main = withSystemTempDirectory "annotation-of-the-day" $ \dir -> do

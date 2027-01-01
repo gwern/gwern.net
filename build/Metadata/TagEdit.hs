@@ -26,11 +26,12 @@ import System.IO.Temp (withTempFile)
 import Annotation.Probe (AnnotationOutcome(..))
 import Boundary (doesFileExistT, tshow)
 import GTX (parseGTX, runGTXTransaction, snapshotIn, snapshotRows, writeGTXIn, GTXTransaction)
-import LinkMetadataTypes (MetadataList, Path)
+import LinkMetadataTypes (MetadataList)
 import Metadata.Stores (at, enumerate, filename, update, Owner(..), Stores)
 import Metadata.URLCruft (deduplicateURL)
+import Path (mapPath, pathText, toPath, Path)
 import Tags (resolvedTag, resolveTag, validateTagSyntax)
-import Utils (errorT, logInfo, showT)
+import Utils (anyPrefixT, errorT, logInfo, showT)
 
 -- Create an annotation for a link which is in none of the 4 files (appending it to auto.gtx), returning the key
 -- it was stored under: which need not be the key asked for (eg. the Arxiv scraper stores `http://arxiv.org/…` as `https://arxiv.org/…`).
@@ -70,7 +71,7 @@ displayEdit op@Remove{} = "-" <> tagName op
 
 planTagEdits :: [Path] -> [TagEdit] -> Either T.Text [(Path, TagEdit)]
 planTagEdits _ [] = Left "Missing tags"
-planTagEdits [] [Add a, Add b] = Right [(index a, Add b), (index b, Add a)]
+planTagEdits [] [Add a, Add b] = Right [(toPath (index a), Add b), (toPath (index b), Add a)]
   where index (Tag name) = "/doc/" <> name <> "/index"
 planTagEdits [] [_,_] = Left "Reciprocal tagging requires two unsigned tags. Specify a link to remove a tag."
 planTagEdits [] _ = Left "Missing links"
@@ -140,13 +141,13 @@ data BatchStep = Finished | NeedsAnnotation !(M.Map Path Path) Path TagEdit [(Pa
 runTagEdits :: Annotator -> [(Path, TagEdit)] -> IO ()
 runTagEdits annotate inputs = runGTXTransaction "metadata" start >>= continue
   where
-    edits = [(deduplicateURL link, tag) | (link,tag) <- inputs]
+    edits = [(mapPath deduplicateURL link, tag) | (link,tag) <- inputs]
     start = do
       -- A single curated link can be edited without parsing the other records.
       handled <- case edits of
-        ((link,_):_) | T.words link == [link], all ((== link) . fst) edits,
-                       "/" `T.isPrefixOf` link || "http" `T.isPrefixOf` link ->
-            singleLink (T.replace "https://gwern.net/" "/" link) (map snd edits)
+        ((link,_):_) | T.words (pathText link) == [pathText link], all ((== link) . fst) edits,
+                       anyPrefixT (pathText link) ["/", "http"] ->
+            singleLink (mapPath (T.replace "https://gwern.net/" "/") link) (map snd edits)
                        (map storePath [Me,Full,Half])
         _ -> pure False
       if handled then pure Finished else readDatabases >>= applyBatch edits
@@ -176,7 +177,7 @@ singleLink link tags (path:rest) = do
     initial <- liftIO $ getFileStatus path
     bytes <- liftIO $ B.readFile path
     let text = TE.decodeUtf8 bytes
-        marker = "---\n" <> link <> "\n"
+        marker = "---\n" <> pathText link <> "\n"
         matches = [(before, body) | (before, body) <- T.breakOnAll marker text,
                                     T.null before || "\n" `T.isSuffixOf` before]
     case matches of
@@ -184,11 +185,11 @@ singleLink link tags (path:rest) = do
         [(before,body)] -> do
           let (entry, after) = T.breakOn "\n---\n" body
           case T.splitOn "\n" entry of
-            (sep:key:title:author:date:added:kv:old:more) | key == link -> do
+            (sep:key:title:author:date:added:kv:old:more) | key == pathText link -> do
                 let orig = nubOrd (T.words old)
                     new = foldl editTags orig tags
                     changed = before <> T.intercalate "\n" (sep:key:title:author:date:added:kv:T.unwords new:more) <> after
-                liftIO $ mapM_ (\tag -> logInfo "singleLink" "executing tag on link" [showT (displayEdit tag) <> " " <> showT link]) tags
+                liftIO $ mapM_ (\tag -> logInfo "singleLink" "executing tag on link" [showT (displayEdit tag) <> " " <> showT (pathText link)]) tags
                 when (orig /= new) $ do
                     let updated = TE.encodeUtf8 changed
                     cached <- liftIO $ normalized path initial
@@ -254,9 +255,8 @@ remember path expected = void $ tryIOError $ do
             renameFile tmp file
 
 resolveKey :: Databases -> Path -> TagEdit -> IO Path
-resolveKey _ "" tag  = errorT $ "Metadata.TagEdit.resolveKey: empty string; other was: " <> displayEdit tag
 resolveKey db link tag = do
-    let link' = T.replace "https://gwern.net/" "/" link
+    let link' = T.replace "https://gwern.net/" "/" (pathText link)
     -- allow shortcut additions like 'changeTag.hs doc/foo.pdf psychology'
     link'' <- if "/" `T.isPrefixOf` link' || T.take 4 link' == "http" then return link' else
                do existP <- doesFileExistT link'
@@ -264,7 +264,7 @@ resolveKey db link tag = do
                     errorT $ "Metadata.TagEdit.resolveKey: File does not exist? : '" <> link' <> "'"
     logInfo "resolveKey" "executing tag on link" [showT (displayEdit tag) <> " " <> showT link'']
     -- a link annotated earlier in this run is edited under the key it was stored as, not scraped a second time:
-    pure (M.findWithDefault link'' link'' (storedKeys db))
+    pure (M.findWithDefault (toPath link'') (toPath link'') (storedKeys db))
 
 -- Edit a link which is already in one of the files; `Nothing` if it is in none.
 --

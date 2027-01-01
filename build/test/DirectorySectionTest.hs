@@ -34,8 +34,10 @@ import qualified GenerateSimilar as Similar (clusterName, nameClustersWith, proc
 import LinkAttributes (canonicalDirectoryLink, linkAttributeWarnings)
 import LinkID (generateID)
 import LinkMetadata (directoryMatch, lookupFallback, DirectoryMatch(AmbiguousFragments, ExactItem, MissingItem, UniqueFragment))
-import LinkMetadataTypes (metadataMap, MetadataItem, Path)
+import LinkMetadataTypes (metadataMap, MetadataItem)
 import Metadata.LinkKey (keyText, toKey)
+import Path (pathKey, pathText, Path)
+import PathLiteral ()
 import Utils (frequency, markdownExtensions, safeHtmlWriterOptions)
 
 assert :: String -> Bool -> IO ()
@@ -103,7 +105,7 @@ linkOrder = do
 clusterNames :: IO ()
 clusterNames = withSystemTempDirectory "cluster-names" $ \dir -> withCurrentDirectory dir $ do
   createDirectoryIfMissing True "metadata"
-  let groups = [[(p,(p,"","","",[],[],""))] | p <- ["/a","/b","/c","/d"]]
+  let groups = [[(p,(pathText p,"","","",[],[],""))] | p <- ["/a","/b","/c","/d"]]
       noCall _ _ = fail "unexpected naming call"
       guess _ titles = pure $ case titles of
         ["/a"] -> Similar.clusterName "Two words"
@@ -202,7 +204,7 @@ main = withSystemTempDirectory "directory-sections" $ \directory -> do
     assert ("directory argument " ++ show argument ++ " → " ++ show (Directory.directoryArgument argument) ++ ", expected " ++ show expected)
            (Directory.directoryArgument argument == expected)
   forM_ [law, wiki] $ \document -> do
-    let file = directory </> drop 1 (T.unpack document)
+    let file = directory </> drop 1 (T.unpack (pathText document))
     createDirectoryIfMissing True (takeDirectory file)
     writeFile file "Fixture document.\n"
   withCurrentDirectory directory test
@@ -215,7 +217,7 @@ test = do
       metadata = metadataMap items
       sections = allocateSectionIDs metadata items
       expected = ["gpt-62-et-al-2026-section", "gpt-62-et-al-2026-3-section", "gpt-62-et-al-2026-2-section"]
-      archives = M.fromList [(toKey url, Right Nothing) | (url, _) <- items]
+      archives = M.fromList [(pathKey url, Right Nothing) | (url, _) <- items]
       blocks = Directory.generateSections' sections archives 2 items
       references = Directory.generateReferenceToPreviousSection sections ("Fixture", reverse items)
   forM_ [2,3,4] $ \n -> do
@@ -247,7 +249,7 @@ test = do
   assert "rendered section wrappers are unique and unchanged by Markdown roundtrip" (sectionIDs == expected)
   assert "rendered TOC targets each generated section exactly once"
     (sort tocTargets == sort (map ("#" <>) expected))
-  let fixed = allocateSectionIDs (M.singleton (toKey later) (item "Collision" "Author" "2026" [("id","link-bibliography")] []))
+  let fixed = allocateSectionIDs (M.singleton (pathKey later) (item "Collision" "Author" "2026" [("id","link-bibliography")] []))
         [(later,item "Collision" "Author" "2026" [("id","link-bibliography")] [])]
   assert "fixed bibliography heading remains reserved" (sectionIDFor fixed later == "link-bibliography-2-section")
   -- The real Baker duplicate is an empty tagged base URL that resolves to the
@@ -264,10 +266,10 @@ test = do
       org = bare <> "#org"
       noisy = metadataMap [(bare,empty),(bare <> "-other",baker),(bare <> "?x",baker),
                           (bare <> "#empty",empty),("https://deepmind.google/about/",baker)]
-      one = M.insert (toKey org) baker noisy
-      excerpts = M.insert (toKey (bare <> "#org&page=4")) lawItem $ M.insert (toKey (bare <> "#page=2")) lawItem noisy
+      one = M.insert (pathKey org) baker noisy
+      excerpts = M.insert (toKey (pathText bare <> "#org&page=4")) lawItem $ M.insert (toKey (pathText bare <> "#page=2")) lawItem noisy
       paged = M.union excerpts one
-      many = M.insert (toKey (bare <> "#org2")) lawItem one
+      many = M.insert (toKey (pathText bare <> "#org2")) lawItem one
   assert "no prefix or hostname guesses" $
     directoryMatch noisy bare == MissingItem && lookupFallback noisy bare == (bare,empty)
     && directoryMatch noisy "https://deepmind.google/" == MissingItem
@@ -277,20 +279,20 @@ test = do
   assert "a whole-file fragment outranks page excerpts, which are ambiguous alone" $
     directoryMatch paged bare == UniqueFragment org baker && lookupFallback paged bare == (org,baker)
     && directoryMatch excerpts bare == AmbiguousFragments
-    && directoryMatch (M.insert (toKey (bare <> "#org2")) lawItem paged) bare == AmbiguousFragments
+    && directoryMatch (M.insert (toKey (pathText bare <> "#org2")) lawItem paged) bare == AmbiguousFragments
   assert "preserve ambiguous original and exact matches" $
     directoryMatch many bare == AmbiguousFragments && lookupFallback many bare == (bare,empty)
-    && directoryMatch (M.insert (toKey bare) wikiItem many) bare == ExactItem wikiItem
+    && directoryMatch (M.insert (pathKey bare) wikiItem many) bare == ExactItem wikiItem
   retained <- Directory.listTagged (const $ pure Nothing) False noisy ("doc/" <> tag)
   assert "cross-tagged empty record is not replaced by a sibling" ((bare,empty,Nothing) `elem` retained)
-  let checkBib url = if url == toKey full then pure Nothing else fail "bibliography key differs from selected annotation"
+  let checkBib url = if url == pathKey full then pure Nothing else fail "bibliography key differs from selected annotation"
   tagged <- Directory.listTagged checkBib False bakerMetadata ("doc/" <> tag)
   assert "actual fallback lookup reproduces two entries for the same resolved URL"
     (map (\(url,_,_) -> url) tagged == [full,full])
   let unique = uniqueDirectoryEntries tagged
       bakerItems = [(url,metadataItem) | (url,metadataItem,_) <- unique]
       bakerSections = allocateSectionIDs bakerMetadata bakerItems
-      bakerBlocks = Directory.generateSections' bakerSections (M.singleton (toKey full) $ Right Nothing) 2 bakerItems
+      bakerBlocks = Directory.generateSections' bakerSections (M.singleton (pathKey full) $ Right Nothing) 2 bakerItems
   assert "resolved annotation appears once with its existing ID"
     (length unique == 1 && concatMap headers bakerBlocks == ["baker-et-al-2019-1-section"])
   assert "stable URL deduplication retains the first bibliography value"

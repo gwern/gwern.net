@@ -18,11 +18,13 @@ import LinkArchive.Ref
 import LinkBacklink
 import LinkMetadataTypes
 import Metadata.LinkKey
+import Path
 import RepoFile
 '''
 VALID = {
     "a site path's file": "f :: T.Text -> IO (Maybe RepoFile)\nf = existingFile . sitePathToFile",
     "a lookup by key": "f :: Metadata -> T.Text -> Maybe MetadataItem\nf md url = M.lookup (toKey url) md",
+    "a URL from outside": "f :: T.Text -> Maybe Path\nf = parsePath",
     "an archive's file": "f :: ArchiveRef -> IO (Maybe RepoFile)\nf = existingFile . Just . archiveFile",
 }
 INVALID = {
@@ -34,6 +36,9 @@ INVALID = {
     "a lookup by the text of a link": "f :: Metadata -> T.Text -> Maybe MetadataItem\nf md url = M.lookup url md",
     "a lookup of an archive by text": "f :: ArchiveMetadata -> T.Text -> Maybe ArchiveMetadataItem\nf am url = M.lookup url am",
     "a lookup of backlinks by text": "f :: Backlinks -> T.Text -> Maybe [(LinkKey, [LinkKey])]\nf db url = M.lookup url db",
+    "a URL made without a check": "f :: T.Text -> Path\nf = Path",
+    "a literal as a URL (a pattern `\"\"` would crash)": 'f :: Path -> Bool\nf "" = True\nf _ = False',
+    "a title for a URL": "f :: (Path, MetadataItem) -> Path\nf (_,(title,_,_,_,_,_,_)) = title",
     "a key made without respelling": "f :: T.Text -> LinkKey\nf = LinkKey",
 }
 

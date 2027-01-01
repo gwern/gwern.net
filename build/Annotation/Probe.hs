@@ -8,7 +8,8 @@ import qualified Data.Text as T (Text)
 import System.Exit (ExitCode(ExitSuccess))
 
 import Boundary (runShell)
-import LinkMetadataTypes (Failure(..), MetadataItem, Path)
+import LinkMetadataTypes (Failure(..), MetadataItem)
+import Path (Path)
 
 data ProbeError = CommandFailed FilePath ExitCode | CouldNotRun FilePath
                 | Malformed FilePath | ServiceUnavailable deriving (Eq, Show)

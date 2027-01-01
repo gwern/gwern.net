@@ -15,11 +15,12 @@ import Annotation.OpenReview (openreview)
 import Annotation.PDF (pdfProbe)
 import Annotation.Probe (fromScraper, ProbeError(ServiceUnavailable), ProbeResult(..))
 import Annotation.Video (isMediaPath, mediaProbe)
-import LinkMetadataTypes (Failure(..), Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Failure(..), Metadata, MetadataItem)
 import Metadata.Author (authorsCanonicalize, authorsUnknownPrint, cleanAuthors, extractTwitterUsername, isAuthor, manualAuthorDB)
 import Metadata.Date (guessDateFromString, isDate, tweetDate)
 import Metadata.Format as MF (cleanTitleHTML, preferredSource)
 import Metadata.Title (checkTitleForCache, fixMojibake, htmlDownloadAndParseTitleClean, normalizeTitle, tooltipToMetadata, wikipediaURLToTitle)
+import Path (mapPath, pathText, toPath, Path)
 import Query (AnnotationLink(AnnotationLink))
 import Typography (typesetHtmlFieldPermanent)
 import Utils (anyPrefixT, delete, logError, logInfo, outputText, runShell, setLike, showT, trim, tshow, Topic(System, Web))
@@ -41,8 +42,8 @@ linkDispatcher md (AnnotationLink target tooltip) =
 data ProbedLink = ProbedLink Path (ProbeResult (Path, MetadataItem))
 
 probeLink :: Metadata -> Path -> IO ProbedLink
-probeLink md target = ProbedLink key <$> linkDispatcherURL md key
-  where key = MF.preferredSource target
+probeLink md target = ProbedLink (toPath key) <$> linkDispatcherURL md (toPath key)
+  where key = MF.preferredSource (pathText target)
 
 storedTarget :: ProbedLink -> Path
 storedTarget (ProbedLink _ (Found (key,_))) = key
@@ -57,28 +58,28 @@ resolveProbe tooltip (ProbedLink l' mi) = do
       -- apply global per-field rewrites here
       Found (l'',(title,authorRaw,dateRaw,dc,kvs,tags,abstract)) ->
         do let author = fixMojibake authorRaw
-           date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title <> " : " <> l'')
-           title' <- checkTitleForCache l'' =<< reformatTitle l'' author date title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
+           date <- if dateRaw /= "" then return dateRaw else guessDateFromString (title <> " : " <> pathText l'')
+           title' <- checkTitleForCache (pathText l'') =<< reformatTitle l'' author date title -- every source is checked here, as any of them (eg. PDF metadata) may supply a misencoded title
            let guess@(path, (t,a,d,created,k,ts,abst)) = guessAuthorDateFromPath (l'',(title',author,date,defaultCreatedToToday dc,kvs,tags,abstract))
            -- log the author as `GTX` will store it, with aliases resolved ('stevenkaas' → 'Steven Kaas'), so a raw handle here is a real gap:
            logInfo "resolveProbe" "new annotation" [tshow (path, (t,authorsCanonicalize manualAuthorDB (cleanAuthors a),d,created,k,ts,abst))]
-           authorsUnknownPrint path author
+           authorsUnknownPrint (pathText path) author
            return $ Right guess
       ProbeFailed ServiceUnavailable -> return (Left Temporary)
       ProbeFailed reason -> do
-        logError Web "resolveProbe" "metadata probe failed" [showT l' <> ": " <> tshow reason]
+        logError Web "resolveProbe" "metadata probe failed" [showT (pathText l') <> ": " <> tshow reason]
         -- A real tooltip can rescue a failed tool. Filename guesses alone
         -- must not suppress a retry on the next build.
-        case tooltipToMetadata l' tooltip of
+        case tooltipToMetadata (pathText l') tooltip of
           ("","","") -> return (Left Temporary)
-          fields -> fallback Temporary l' fields
-      NoMetadata -> fallback Permanent l' (tooltipToMetadata l' tooltip)
+          fields -> fallback Temporary (pathText l') fields
+      NoMetadata -> fallback Permanent (pathText l') (tooltipToMetadata (pathText l') tooltip)
  where
   fallback failure target (title,author,date') = do
     date <- if date' /= "" then return date' else guessDateFromString (title <> " : " <> target)
-    title' <- reformatTitle target author date title
+    title' <- reformatTitle (toPath target) author date title
     today <- C.todayDayString
-    let guess@(_, (t,a,d,_,_,_,_)) = guessAuthorDateFromPath (target,(title',author,date,today,[],[],""))
+    let guess@(_, (t,a,d,_,_,_,_)) = guessAuthorDateFromPath (toPath target,(title',author,date,today,[],[],""))
     authorsUnknownPrint target author
     pure $ if T.null (t <> a <> d) then Left failure else Right guess
 
@@ -90,24 +91,23 @@ reformatTitle path author date t = do
 
 linkDispatcherURL :: Metadata -> Path -> IO (ProbeResult (Path, MetadataItem))
 linkDispatcherURL md l
-  | anyPrefixT l ["/metadata/annotation/backlink/", "/metadata/annotation/similar/", "/doc/www/", "/ref/", "/blog/", "irc://", "mailto:"] =
+  | anyPrefixT (pathText l) ["/metadata/annotation/backlink/", "/metadata/annotation/similar/", "/doc/www/", "/ref/", "/blog/", "irc://", "mailto:"] =
       return NoMetadata
   -- WP is now handled by annotations.js calling the Mobile WP API; we pretty up the title for tags.
-  | "https://en.wikipedia.org/wiki/" `T.isPrefixOf` l = return $ Found (T.replace "https://en.m.wikipedia.org/" "https://en.wikipedia.org/" l,
-                                                                       (wikipediaURLToTitle l, "", "", "", [], [], ""))
-  | "arxiv.org/abs/" `T.isInfixOf` l = fromScraper <$> arxiv md l
-  | "https://openreview.net/forum?id=" `T.isPrefixOf` l || "https://openreview.net/pdf?id=" `T.isPrefixOf` l =
+  | "https://en.wikipedia.org/wiki/" `T.isPrefixOf` pathText l = return $ Found (mapPath (T.replace "https://en.m.wikipedia.org/" "https://en.wikipedia.org/") l,
+                                                                       (wikipediaURLToTitle (pathText l), "", "", "", [], [], ""))
+  | "arxiv.org/abs/" `T.isInfixOf` pathText l = fromScraper <$> arxiv md l
+  | "https://openreview.net/forum?id=" `T.isPrefixOf` pathText l || "https://openreview.net/pdf?id=" `T.isPrefixOf` pathText l =
       openreview md l
-  | anyPrefixT l ["https://www.biorxiv.org/content/", "https://www.medrxiv.org/content/"] = fromScraper <$> biorxiv md l
-  | "https://x.com/" `T.isPrefixOf` l = fromScraper <$> twitter l
-  | T.null l = return NoMetadata
+  | anyPrefixT (pathText l) ["https://www.biorxiv.org/content/", "https://www.medrxiv.org/content/"] = fromScraper <$> biorxiv md l
+  | "https://x.com/" `T.isPrefixOf` pathText l = fromScraper <$> twitter l
   -- locally-hosted PDF?
-  | ".pdf" `T.isInfixOf` l = let l' = MF.preferredSource l in if T.head l' == '/' then pdfProbe md l' else return NoMetadata
+  | ".pdf" `T.isInfixOf` pathText l = let l' = MF.preferredSource (pathText l) in if T.head l' == '/' then pdfProbe md (toPath l') else return NoMetadata
   -- locally-hosted audio/video? (embedded title/author/date tags, if any; else falls back to the tooltip & filename guesses like any other file)
   | isMediaPath l = mediaProbe md l
-  | otherwise = let l' = MF.preferredSource l in if T.head l' == '/' then fromScraper <$> gwern md l
+  | otherwise = let l' = MF.preferredSource (pathText l) in if T.head l' == '/' then fromScraper <$> gwern md l
   -- And everything else is unhandled:
-     else do title <- htmlDownloadAndParseTitleClean l
+     else do title <- htmlDownloadAndParseTitleClean (pathText l)
              return $ case title of
                         Nothing -> ProbeFailed ServiceUnavailable -- eg. rate-limited, or the title cleaner's API was down: retry next build
                         Just "" -> NoMetadata
@@ -115,7 +115,7 @@ linkDispatcherURL md l
 
 --- currently can only extract Twitter username & date (both from the URL) due to difficulty scraping/parsing Twitter
 twitter :: Path -> IO (Either Failure (Path, MetadataItem))
-twitter u = return $ Right (u, ("", extractTwitterUsername u, tweetDate u, "", [], [], ""))
+twitter u = return $ Right (u, ("", extractTwitterUsername (pathText u), tweetDate (pathText u), "", [], [], ""))
 
 -- The path/author/date (any of which may be empty) are passed as separate metadata, because a bare title is often ambiguous:
 -- "Human Accomplishment" could be an essay, but by 'Charles Murray' in a 692-page PDF (`italicizer.py` looks up the page count), it must be a book.
@@ -134,7 +134,7 @@ processItalicizer path author date t =
                   || delete "<em>" (delete "</em>" t') /= t then return t
                   else return t'
   where whitelist = setLike ["Guys and Dolls", "A critique of pure reason"] :: [T.Text]
-        fields   = [k <> ": " <> v | (k,v) <- [("file", path), ("author", T.take 200 author), ("date", date)], not (T.null v)]
+        fields   = [k <> ": " <> v | (k,v) <- [("file", pathText path), ("author", T.take 200 author), ("date", date)], not (T.null v)]
         metadata = T.intercalate "; " fields
 
 guessAuthorDateFromPath :: (Path, MetadataItem) -> (Path, MetadataItem)
@@ -172,11 +172,10 @@ guessAuthorDateFromPath x@(l, (title,author,dateRaw,dc,kvs,tags,abstract))
 --
 -- TODO (2025-03-13): once this has been used for a while and shaken out, run it on all existing annotations to look at what annotations they change, as a final check, and if it's good, commit the changes.
 guessAuthorDateFromString :: Path -> (T.Text, T.Text)
-guessAuthorDateFromString "" = error "Annotation.guessAuthorDateFromString: called on empty string!"
 guessAuthorDateFromString fp
-  | T.head fp /= '/' = ("","") -- only local files follow the naming schema
+  | T.head (pathText fp) /= '/' = ("","") -- only local files follow the naming schema
   | otherwise =
-  let tokens         = T.splitOn "-" (baseName (T.takeWhileEnd (/= '/') fp)) -- tokenized once
+  let tokens         = T.splitOn "-" (baseName (T.takeWhileEnd (/= '/') (pathText fp))) -- tokenized once
       dateCandidates = allDateCandidates tokens
       validDates     = filter (\d -> isDate d && d >= "1900" && d <= C.todayDayStringUnsafe) dateCandidates
       chosenDate     = if null validDates || length validDates < length dateCandidates
@@ -300,8 +299,8 @@ testGuessAuthorDate =
         , ("https://example.com/doc/traffic/2012-01-2012-07-gwern.png", ("", ""))
         , ("/doc/ai/dataset/2019-02-24-skylion-myanimelist-animescrape.json.xz", ( "skylion", "2019-02-24"))
         ]
-  in [ (fp, expected, actual)
+  in [ (toPath fp, expected, actual)
      | (fp, expected) <- examples
-     , let actual = guessAuthorDateFromString fp
+     , let actual = guessAuthorDateFromString (toPath fp)
      , actual /= expected
      ]

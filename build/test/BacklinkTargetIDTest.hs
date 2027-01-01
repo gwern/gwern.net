@@ -13,6 +13,8 @@ import LinkID (url2ID)
 import LinkMetadata (hasAnnotationOrIDInline, Metadata)
 import LinkMetadataTypes (metadataMap)
 import Metadata.LinkKey (toKey, LinkKey)
+import Path (pathKey, pathText)
+import PathLiteral ()
 
 -- Tests the actual `GenerateBacklinks.generateCaller`; no copy of the renderer or its ID-selection logic is tested.
 -- Run by `run-tests.sh` as `backlink-target-id-tests`, or interpreted via test_backlink_target_id.py.
@@ -21,10 +23,10 @@ main = testBacklinkTargetIDs generateCaller
 
 testBacklinkTargetIDs :: (Metadata -> (LinkKey, [LinkKey]) -> [[Block]]) -> IO ()
 testBacklinkTargetIDs render = forM_ cases $ \(label, md, rowTarget, expected) -> do
-    let output = render md (toKey rowTarget, [toKey "/essay"])
+    let output = render md (pathKey rowTarget, [toKey "/essay"])
         full = if expected == "" then "/essay" else "/essay#" <> expected
         attrs = if expected == "" then [] else [("target-id", expected)]
-        citation = hasAnnotationOrIDInline md $ Link ("", [], []) [Str "citation"] (rowTarget, "")
+        citation = hasAnnotationOrIDInline md $ Link ("", [], []) [Str "citation"] (pathText rowTarget, "")
     check label [full] $ query fullContext output
     check (label ++ ": target-id") [attrs] $ query targetAttrs output
     case citation of
@@ -47,15 +49,15 @@ testBacklinkTargetIDs render = forM_ cases $ \(label, md, rowTarget, expected) -
     cases =
       [ ("fragment metadata overrides base authorship", metadataMap [alpha, beta], exact, "beta-2002")
       , ("fragment metadata without a base record", metadataMap [beta], exact, "beta-2002")
-      , ("base metadata is not inherited by an unannotated fragment", metadataMap [alpha], exact, url2ID exact)
-      , ("missing metadata uses fallback", M.empty, exact, url2ID exact)
+      , ("base metadata is not inherited by an unannotated fragment", metadataMap [alpha], exact, url2ID (pathText exact))
+      , ("missing metadata uses fallback", M.empty, exact, url2ID (pathText exact))
       , ("fragment ID override without base record",
-         M.singleton (toKey exact) $ item "" "" [("id", "section-override")], exact, "section-override")
+         M.singleton (pathKey exact) $ item "" "" [("id", "section-override")], exact, "section-override")
       , ("fragment and base ID overrides differ",
          metadataMap [(base, item "" "" [("id", "base-override")]),
                      (exact, item "" "" [("id", "section-override")])], exact, "section-override")
       , ("canonical target lookup", metadataMap [beta],
-         "https://gwern.net" <> exact, "beta-2002")
+         "https://gwern.net/paper.pdf#section", "beta-2002")
       , ("annotator deliberately omits blog IDs",
          M.singleton (toKey "/blog/2025/example") $ item "Gwern Branwen" "2025" [],
          "/blog/2025/example", "")

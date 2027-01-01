@@ -327,7 +327,7 @@ retention where sorting all candidates would be wasteful, and complete local
 distance caches where correctness requires all local pairwise distances.
 -}
 
-module GenerateSimilar (citationIndex, clusterName, corpusStamp, decodeEmbeddings, decodeListName, directlyLinked, embed, embeddingInput,
+module GenerateSimilar (citationIndex, clusterName, corpusStamp, decodeEmbeddings, decodeListName, directlyLinked, draft, embed, embeddingInput,
                         embeddings2Index, embeddingToRow, embedWith, emptyTopK, encodeEmbeddings, findN, generateMatches, generateSimilarTestFailures,
                         generateSimilarTestSuite, incrementalLookups, insertTopK, lookupEmbeddingK, lookupPathK, missingEmbeddings, nameClustersWith,
                         nearestRowKWith, pairwiseDistance, prepareSeriation, processTitles, pruneEmbeddings, readEmbeddings, readEmbeddingsPath,
@@ -389,12 +389,13 @@ import qualified GenerateSimilar.TopK as TK (scanTopK)
 import LinkBacklink (callersOf, forwardCallerKeys, fragmentFile, fragmentFor, Backlinks, FragmentKind(Similar))
 import LinkMetadata (readLinkMetadata)
 import qualified LinkMetadata (sortItemPathDate)
-import LinkMetadataTypes (hasAbstract, metadataRecency, metadataRows, Metadata, MetadataItem, Path, Recency(EssayModified))
+import LinkMetadataTypes (hasAbstract, metadataRecency, metadataRows, Metadata, MetadataItem, Recency(EssayModified))
 import Metadata.Author (authorsTruncateString)
 import qualified Metadata.Calendar as Calendar (parseDate, renderDate, startOfPeriod)
 import Metadata.LinkKey (pageKey, toKey, LinkKey)
+import Path (mapPath, parsePath, pathKey, pathText, toPath, Path)
 import Query (extractLinks, extractURLsAndAnchorTooltips)
-import qualified ShowParser as SP (list, pair, parseAll, string, symbol, word)
+import qualified ShowParser as SP (list, pair, parseAll, pathLit, string, symbol, word)
 import Typography (typographyTransformTemporary)
 import URLParts (dropFragment, splitFragment)
 import Utils (anyPrefixT, deleteMany, errorT, escapeBareAmpersands, kvDOI, logError, logInfo, outputText, publishFile, readMaybeT, runShell,
@@ -454,7 +455,7 @@ decodeEmbeddings bs = case BL.stripPrefix embeddingsMagic bs of
           | otherwise -> map fromLegacy <$> decodeExact bs
  where
   fromLegacy :: (String, Integer, String, String, [Double]) -> Embedding
-  fromLegacy (p, age, doc, model, vec) = (T.pack p, age, T.pack doc, T.pack model, vec) -- OK: the legacy on-disk format is `String`
+  fromLegacy (p, age, doc, model, vec) = (toPath (T.pack p), age, T.pack doc, T.pack model, vec) -- OK: the legacy on-disk format is `String`
 
 validateEmbeddings :: FilePath -> Embeddings -> Embeddings
 validateEmbeddings source es =
@@ -471,7 +472,6 @@ validateEmbeddings source es =
   bad = check M.empty (0 :: Int) es
   check _ _ [] = []
   check dims !i ((p, _, _, model, xs):rest)
-    | T.null p = problem "empty path"
     | null xs = next dims
     | not (validEmbedding xs) = problem "invalid squared norm"
     | otherwise = case M.lookup model dims of
@@ -506,12 +506,12 @@ writeEmbeddings es = do
 -- This generally means that it is a 'stale' embedding, corresponding to an outdated
 -- URL, and so is a false positive or bloating the embeddings database.
 pruneEmbeddings :: Metadata -> Embeddings -> Embeddings
-pruneEmbeddings md edb = M.elems (M.filterWithKey (\p _ -> toKey p `M.member` md) (Checked.mergedByPath edb))
+pruneEmbeddings md edb = M.elems (M.filterWithKey (\p _ -> pathKey p `M.member` md) (Checked.mergedByPath edb))
 
 missingEmbeddings :: Metadata -> Embeddings -> [(Path, MetadataItem)]
 missingEmbeddings md edb =
   metadataRows $ M.withoutKeys (M.filter (\(_, _, _, _, _, _, abst) -> hasAbstract abst) md) embedded
-  where embedded = S.map toKey $ M.keysSet $ Checked.usableByPath edb
+  where embedded = S.map pathKey $ M.keysSet $ Checked.usableByPath edb
 
 --------------------------------------------------------------------------------
 -- Embedding text generation and OpenAI API shell-out
@@ -557,40 +557,42 @@ missingEmbeddings md edb =
 -- > - "On Seeing Through and Unseeing: The Hacker Mindset", Gwern Branwen (2012)
 -- > - "Lizardman Constant in Surveys", Gwern Branwen (2013)
 -- > - "Book Reviews", Gwern Branwen (2013)
--- Classify once at the metadata boundary. An empty key represents an
--- anonymous draft and must never act as a prefix matching every link.
+-- Classify once at the metadata boundary.
+-- | Stands for an unpublished text, which has no URL: a fragment of no page.
+draft :: Path
+draft = toPath "#draft"
+
 data EmbeddingSubject = AnonymousDraft | WholeDocument Path | SectionTarget Path T.Text
 
 embeddingSubject :: Path -> EmbeddingSubject
-embeddingSubject "" = AnonymousDraft
-embeddingSubject url = case splitFragment url of
-  (base,"") -> WholeDocument base
-  (base,fragment) -> SectionTarget base fragment
+embeddingSubject url = if url == draft then AnonymousDraft else case splitFragment (pathText url) of
+  (base,"") -> WholeDocument (toPath base)
+  (base,fragment) -> SectionTarget (toPath base) fragment
 
 selfReference :: EmbeddingSubject -> Path -> Bool
 selfReference AnonymousDraft _ = False
-selfReference (WholeDocument base) u = dropFragment u == base
-selfReference (SectionTarget base fragment) u = u == base <> fragment
+selfReference (WholeDocument base) u = dropFragment (pathText u) == pathText base
+selfReference (SectionTarget base fragment) u = pathText u == pathText base <> fragment
 
 -- Whole documents aggregate their target groups. A section receives only
 -- citations to that exact fragment, even when other sections share its base.
 subjectCallers :: Backlinks -> EmbeddingSubject -> [LinkKey]
 subjectCallers _ AnonymousDraft = []
-subjectCallers db (WholeDocument base) = callersOf db (toKey base)
-subjectCallers db (SectionTarget base fragment) = callersOf db (toKey (base <> fragment))
+subjectCallers db (WholeDocument base) = callersOf db (pathKey base)
+subjectCallers db (SectionTarget base fragment) = callersOf db (toKey (pathText base <> fragment))
 
 formatDoc :: (Path, MetadataItem) -> T.Text
 formatDoc (path,mi) = formatSubject (embeddingSubject path) mi
 
 formatSubject :: EmbeddingSubject -> MetadataItem -> T.Text
 formatSubject subject mi@(t, aut, dt, _, _, tags, abst) =
-  let path = case subject of
-        AnonymousDraft -> ""
+  let url = case subject of
+        AnonymousDraft -> draft
         WholeDocument base -> base
-        SectionTarget base fragment -> base <> fragment
+        SectionTarget base fragment -> mapPath (<> fragment) base
       -- A missing modification date falls back to the issued date on
       -- scraped pages. Do not describe that fallback as an update.
-      dateModified = case metadataRecency path mi of
+      dateModified = case metadataRecency url mi of
         Just (EssayModified day) | Right issued <- Calendar.parseDate dt
                                  , Calendar.startOfPeriod day > Calendar.startOfPeriod issued ->
           "; updated " <> Calendar.renderDate day
@@ -599,9 +601,9 @@ formatSubject subject mi@(t, aut, dt, _, _, tags, abst) =
         [ (if t == "" then "" else "'" <> t <> "'" <>
              case subject of
                AnonymousDraft -> ""
-               _ | "/" `T.isPrefixOf` path -> " (https://gwern.net" <> path <> ")"
-                 | otherwise -> " (" <> path <> ")") <>
-          (if aut == "" || aut == "N/A" then "" else ", by " <> authorsTruncateString aut) <>
+               _ | "/" `T.isPrefixOf` pathText url -> " (https://gwern.net" <> pathText url <> ")"
+                 | otherwise -> " (" <> pathText url <> ")") <>
+          (if aut == "" then "" else ", by " <> authorsTruncateString aut) <>
           (if dt == "" then "." else " (" <> T.take 4 dt <> dateModified <> ").")
         , if null tags then "" else "Keywords: " <> T.intercalate ", " tags <> "."
         , deleteMany ["\n[]\n", "<hr>"] abst
@@ -613,15 +615,15 @@ formatSubject subject mi@(t, aut, dt, _, _, tags, abst) =
                                " : " <> tshow mi <> " : " <> document
              Right p -> p
       documentURLs = filter
-        (\(u, _) -> not (selfReference subject u) && anyPrefixT u ["/", "http"])
+        (\(u, _) -> maybe False (not . selfReference subject) (parsePath u) && anyPrefixT u ["/", "http"])
         $ extractURLsAndAnchorTooltips parsedEither
       documentURLsText =
         if null documentURLs
           then ""
           else "\nReferences:\n\n" `T.append` T.unlines
             (map
-              (\(n, (url, titles)) ->
-                 tshow (countValue n) `T.append` ". " `T.append` url `T.append` " " `T.append` T.intercalate ", " titles)
+              (\(n, (target, titles)) ->
+                 tshow (countValue n) `T.append` ". " `T.append` target `T.append` " " `T.append` T.intercalate ", " titles)
               $ zip (iterate nextCount one) documentURLs)
       plainText = simplifiedDoc parsedEither `T.append` documentURLsText
       gptPlainText = T.take (queryLimit C.maximumLength) $ T.strip plainText
@@ -658,7 +660,7 @@ embedWith fetch edb mdb bdb i@(path, _) =
     [] -> do
       (actual, vector) <- fetch path doc
       if actual /= model || not (usable vector)
-        then errorT $ "GenerateSimilar.embedWith: unexpected model or vector for " <> path
+        then errorT $ "GenerateSimilar.embedWith: unexpected model or vector for " <> pathText path
         else do
           today <- CM.todayDay
           pure (path, today, doc, model, vector)
@@ -683,7 +685,7 @@ oaAPIEmbed p doc = do
     _ -> do
       let results = T.lines $ outputText mb
       case results of
-        [] -> errorT $ "GenerateSimilar.oaAPIEmbed: Failed to read any embed.py output at all for the path: " <> p <>
+        [] -> errorT $ "GenerateSimilar.oaAPIEmbed: Failed to read any embed.py output at all for the path: " <> pathText p <>
                       "\n" <> tshow (T.length doc) <> "\n" <> doc <>
                       "\n" <> outputText mb <> "\n" <> tshow stderr
         (modelType:latents) ->
@@ -693,7 +695,7 @@ oaAPIEmbed p doc = do
                                "\n" <> outputText mb <> "\n" <> tshow stderr
             Just embedding
               | validEmbedding embedding -> return (modelType, embedding)
-              | otherwise -> errorT $ "GenerateSimilar.oaAPIEmbed: invalid embedding norm for " <> p
+              | otherwise -> errorT $ "GenerateSimilar.oaAPIEmbed: invalid embedding norm for " <> pathText p
 
 --------------------------------------------------------------------------------
 -- Exact vector index and distance primitive
@@ -715,8 +717,8 @@ type Forest = EmbeddingIndex
 
 -- | Build the normalized in-memory vector index used by all exact lookup code.
 --
--- Duplicate paths are collapsed by 'Map' insertion. Empty paths and empty
--- vectors are ignored. Each retained vector is normalized exactly once.
+-- Duplicate paths are collapsed by 'Map' insertion. Empty vectors are
+-- ignored. Each retained vector is normalized exactly once.
 embeddings2Index :: Embeddings -> EmbeddingIndex
 embeddings2Index es =
   let deduped = map Checked.embedding (M.elems (Checked.usableByPath es))
@@ -744,8 +746,8 @@ rowDistance :: EmbeddingRow -> EmbeddingRow -> Maybe Double
 rowDistance a b
   | erModel a /= erModel b = Nothing
   | VU.length (erVec a) /= VU.length (erVec b) =
-      errorT $ "GenerateSimilar.rowDistance: dimension mismatch for " <> erPath a <>
-              " and " <> erPath b <> ": " <> tshow (VU.length $ erVec a) <>
+      errorT $ "GenerateSimilar.rowDistance: dimension mismatch for " <> pathText (erPath a) <>
+              " and " <> pathText (erPath b) <> ": " <> tshow (VU.length $ erVec a) <>
               " /= " <> tshow (VU.length $ erVec b)
   | otherwise =
       let !d = cosineDistance (erVec a) (erVec b)
@@ -758,7 +760,7 @@ rowDistance a b
 lookupPathK :: EmbeddingIndex -> Count -> Path -> [(Path, Double)]
 lookupPathK ix k p = case rowByPath ix p of
   Nothing -> []
-  Just q  -> nearestRowKWith (not . C.blackList) ix k q
+  Just q  -> nearestRowKWith (not . C.blackList . pathText) ix k q
 
 embeddingQueryVector :: Embedding -> (Path, T.Text, VU.Vector Double)
 embeddingQueryVector (p, _, _, model, xs) = (p, model, normalizeVector p $ VU.fromList xs)
@@ -799,9 +801,8 @@ lookupEmbeddingK ix k e = TK.scanTopK k scoreRow (eiRows ix)
   (qPath, qModel, qVec) = embeddingQueryVector e
 
   scoreRow r
-    | erPath r == "" = Nothing
     | erPath r == qPath = Nothing
-    | C.blackList (erPath r) = Nothing
+    | C.blackList (pathText (erPath r)) = Nothing
     | erModel r /= qModel = Nothing
     | VU.length (erVec r) /= VU.length qVec =
         error $ "GenerateSimilar.lookupEmbeddingK: dimension mismatch for query " ++ show qPath ++
@@ -826,7 +827,7 @@ type CorpusStamp = M.Map Path T.Text
 -- in scoring. An embedding edited by a separate --only-embed run is visible.
 corpusStamp :: EmbeddingIndex -> CorpusStamp
 corpusStamp ix = M.fromList
-  [(erPath r, sha256 (erModel r, C.blackList (erPath r), map castDoubleToWord64 (VU.toList $ erVec r)))
+  [(erPath r, sha256 (erModel r, C.blackList (pathText (erPath r)), map castDoubleToWord64 (VU.toList $ erVec r)))
   | r <- V.toList $ eiRows ix]
 
 -- Prepare the changes once for the whole batch. A changed winner may reveal
@@ -848,7 +849,7 @@ incrementalLookups k ix old new = lookupOne
     | S.notMember p affected
     , Just q <- rowByPath ix p
     , reusable q limit S.empty prev =
-        let added = mapMaybe (scoreNeighbor (not . C.blackList) q) candidates
+        let added = mapMaybe (scoreNeighbor (not . C.blackList . pathText) q) candidates
         in take limit (sortNeighbors $ prev ++ added)
   lookupOne p _ = lookupPathK ix k p
 
@@ -858,12 +859,12 @@ incrementalLookups k ix old new = lookupOne
   -- Additions are scored separately. This table is shared by the batch
   -- and never forced when all reusable rows are full.
   eligible = M.fromListWith (+)
-    [(erModel r, 1 :: Int) | r <- V.toList (eiRows ix), S.notMember (erPath r) affected, not (C.blackList (erPath r))]
+    [(erModel r, 1 :: Int) | r <- V.toList (eiRows ix), S.notMember (erPath r) affected, not (C.blackList (pathText (erPath r)))]
   reusable q remaining _ [] = remaining == 0 ||
-    limit - remaining == M.findWithDefault 0 (erModel q) eligible - fromEnum (not (C.blackList (erPath q)))
+    limit - remaining == M.findWithDefault 0 (erModel q) eligible - fromEnum (not (C.blackList (pathText (erPath q))))
   reusable q !remaining seen ((p,d):rest)
     | remaining > 0, validDistance d, S.notMember p affected
-    , p /= erPath q, S.notMember p seen, not (C.blackList p)
+    , p /= erPath q, S.notMember p seen, not (C.blackList (pathText p))
     , Just r <- rowByPath ix p, erModel r == erModel q
     = reusable q (remaining-1) (S.insert p seen) rest
     | otherwise = False
@@ -891,12 +892,10 @@ findN ix k _iter cutoff e@(p1, _, _, _, _) =
 -- greedy seriation still performs O(n^2) dot products, but it only retains the
 -- current remaining list, not all pairwise distances.
 seriateGreedy :: EmbeddingIndex -> [Path] -> Path -> [Path]
-seriateGreedy ix paths seed
-  | seed == "" = error "GenerateSimilar.seriateGreedy: empty seed."
-  | otherwise =
+seriateGreedy ix paths seed =
       case rowByPath ix seed of
         Nothing ->
-          errorT $ "GenerateSimilar.seriateGreedy: seed has no embedding: " <> seed
+          errorT $ "GenerateSimilar.seriateGreedy: seed has no embedding: " <> pathText seed
 
         Just seedRow ->
           let requested = nubOrd (seed : filter (/= seed) paths)
@@ -975,7 +974,7 @@ singleShotRecommendations html = C.rankingLimits `seq` do
 
   -- This is an anonymous query, not a corpus item.
   -- It does not need Metadata or Backlinks context.
-  newEmbedding <- embed [] emptyMetadata emptyBacklinks ("", ("", "", "", "", [], [], html))
+  newEmbedding <- embed [] emptyMetadata emptyBacklinks (draft, ("", "", "", "", [], [], html))
 
   edb <- readEmbeddings
 
@@ -997,7 +996,7 @@ singleShotRecommendations html = C.rankingLimits `seq` do
     then return ""
     else do
       md <- readLinkMetadata
-      return (generateMatches md emptyBacklinks True "" html hitsSorted)
+      return (generateMatches md emptyBacklinks True draft html hitsSorted)
 
 -- | Render and write the on-disk similar-link fragment for one annotated item.
 --
@@ -1006,17 +1005,17 @@ singleShotRecommendations html = C.rankingLimits `seq` do
 -- A custom minimum may exceed the default capacity.
 writeOutMatchWithLinksWith :: RankingLimits -> Metadata -> (Path -> Bool) -> (Path, [Path]) -> IO ()
 writeOutMatchWithLinksWith limits md linked (p, matches) = limits `seq`
-  case M.lookup (toKey p) md of
+  case M.lookup (pathKey p) md of
       Nothing                  -> return ()
       Just (_, _, _, _, _, _, "") -> return ()
       Just ("", _, _, _, _, _, _) -> return ()
       Just (_, _, _, _, _, _, abst)
-        | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> logInfo "writeOutMatchWithLinksWith" "skipping" [showT p]
+        | not (similarFragmentWorthWritingWith (minimumCount limits) md linked p matches) -> logInfo "writeOutMatchWithLinksWith" "skipping" [showT (pathText p)]
         | otherwise -> do
         let similarLinksHtmlFragment = generateMatchesWithLinks md linked False p abst matches
-            f = fragmentFile (fragmentFor Similar (toKey p))
+            f = fragmentFile (fragmentFor Similar (pathKey p))
         writeUpdatedFile "similar" f similarLinksHtmlFragment
-        logInfo "writeOutMatchWithLinksWith" "wrote" [showT p <> " (" <> fileT f <> ")"]
+        logInfo "writeOutMatchWithLinksWith" "wrote" [showT (pathText p) <> " (" <> fileT f <> ")"]
 
 -- The candidates which will actually be listed for `p`: not itself, not something it links or is linked by, not something its
 -- abstract already links, and only annotations with a title & an abstract (the others render as nothing; cf. `generateItem`).
@@ -1025,7 +1024,7 @@ displayedMatches :: Metadata -> (Path -> Bool) -> Path -> T.Text -> [Path] -> [P
 displayedMatches md linked p abst matches = filter (not . null . generateItem md) (prunedMatches linked p abst matches)
 
 prunedMatches :: (Path -> Bool) -> Path -> T.Text -> [Path] -> [Path]
-prunedMatches linked p abst matches = let inAbstract = S.fromList $ extractLinks False abst
+prunedMatches linked p abst matches = let inAbstract = S.fromList $ mapMaybe parsePath $ extractLinks False abst
                                       in [h | h <- matches, h /= p, not (linked h), S.notMember h inAbstract]
 
 -- Is a 'Similar Links' fragment worth publishing for `p`? The 1 decision shared by the cached writer (`GenerateSimilar.Rankings`)
@@ -1036,7 +1035,7 @@ similarFragmentWorthWriting :: Metadata -> (Path -> Bool) -> Path -> [Path] -> B
 similarFragmentWorthWriting = similarFragmentWorthWritingWith C.minimumSuggestions
 
 similarFragmentWorthWritingWith :: Count -> Metadata -> (Path -> Bool) -> Path -> [Path] -> Bool
-similarFragmentWorthWritingWith minimumSuggestions md linked p matches = case M.lookup (toKey p) md of
+similarFragmentWorthWritingWith minimumSuggestions md linked p matches = case M.lookup (pathKey p) md of
   Just (title, _, _, _, _, _, abst) | not (T.null title) && hasAbstract abst ->
     fromIntegral (length (displayedMatches md linked p abst matches)) >= countValue minimumSuggestions
   _ -> False
@@ -1055,7 +1054,7 @@ citationIndex db = CitationIndex $ M.fromListWith S.union
                  , key <- pageKey base : [target | target /= pageKey base]]
 
 directlyLinked :: CitationIndex -> Path -> Path -> Bool
-directlyLinked (CitationIndex index) a = let from = toKey a in \b -> let to = toKey b in cites from to || cites to from
+directlyLinked (CitationIndex index) a = let from = pathKey a in \b -> let to = pathKey b in cites from to || cites to from
   where cites source target = maybe False (S.member source) (M.lookup target index)
 
 linkedCandidate :: Backlinks -> Path -> Path -> Bool
@@ -1067,7 +1066,7 @@ generateMatchesWithLinks md linked singleShot p abst matches =
   let matchesPruned = prunedMatches linked p abst matches
 
       similarItems = filter (not . null) $ map (generateItem md) matchesPruned
-      googleScholar = case M.lookup (toKey p) md of
+      googleScholar = case M.lookup (pathKey p) md of
         Nothing -> []
         Just ("", _, _, _, _, _, _) -> []
         Just (_, _, _, _, _, _, "") -> []
@@ -1120,14 +1119,14 @@ generateMatchesWithLinks md linked singleShot p abst matches =
   in similarLinksHtmlFragment
 
 generateItem :: Metadata -> Path -> [Block]
-generateItem md p2 = case M.lookup (toKey p2) md of
+generateItem md p2 = case M.lookup (pathKey p2) md of
   Nothing -> []
   Just ("", _, _, _, _, _, _) -> []
   Just (_, _, _, _, _, _, "") -> []
   Just (t, _, _, _, _, _, _) ->
     [Para
       [Link ("", ["link-annotated", "id-not", "backlink-not"], [])
-        [RawInline (Format "html") (escapeBareAmpersands t)] (p2, "")]
+        [RawInline (Format "html") (escapeBareAmpersands t)] (pathText p2, "")]
     ]
 
 --------------------------------------------------------------------------------
@@ -1157,9 +1156,9 @@ decodeListName ls
   -- (`ShowParser`: `read` took minutes & gigabytes on this ~60MB file; it remains the fallback for any other layout)
   | otherwise = M.fromList $ map checked $ fromMaybe (readT ls) (SP.parseAll (SP.list row) ls)
  where
-  row = SP.pair (SP.list SP.string) SP.string
+  row = SP.pair (SP.list SP.pathLit) SP.string
   checked :: ([Path], T.Text) -> ([Path], T.Text)
-  checked entry@(paths, name) | T.null name || null paths || any T.null paths = error ("GenerateSimilar.decodeListName: read file failed sanity check: " ++ show entry)
+  checked entry@(paths, name) | T.null name || null paths = error ("GenerateSimilar.decodeListName: read file failed sanity check: " ++ show entry)
                               -- lookups are by the sorted paths, but renaming a file in this database can leave a key unsorted:
                               | otherwise = (sort paths, name)
 
@@ -1273,7 +1272,7 @@ decodeListSortedMagic ls
   | otherwise = case readMaybeT ls :: Maybe [(S.Set Path, [Path])] of
       Just _  -> M.empty
       Nothing -> error "GenerateSimilar.readListSortedMagic: unrecognized cache format"
-  where seriationRow = SP.pair SP.string (SP.list SP.string)
+  where seriationRow = SP.pair SP.string (SP.list SP.pathLit)
 
 seriationCache :: RowCache T.Text [Path]
 seriationCache = RowCache { rowCachePath = "metadata/listsortedmagic.hs", rowCacheLock = "seriation.lock", rowCacheHeader = seriationVersion
@@ -1346,7 +1345,7 @@ sortNewestPrepared index md sortDB items = concat <$> mapM sortModel (M.elems gr
     [(model,[p]) | (p,_) <- items, Just (row,_) <- [M.lookup p index],
                   let (_,_,_,model,_) = Checked.embedding row]
   sortModel paths = do
-    let entries = metadataRows $ M.restrictKeys md (S.fromList (map toKey paths))
+    let entries = metadataRows $ M.restrictKeys md (S.fromList (map pathKey paths))
         dated = LinkMetadata.sortItemPathDate [(p,(item,())) | (p,item) <- entries]
     case dated of
       [] -> pure []
@@ -1397,7 +1396,7 @@ sortPreparedWith enter index sortDB requested paths = case filter (`M.member` in
           enter >> storeRow seriationCache validate key ordered
       _ -> pure unique -- no comparable metric for a mixed-model request
  where
-  unique = nubOrd ([requested | not (T.null requested)] ++ paths)
+  unique = nubOrd ([requested | not (T.null (pathText requested))] ++ paths)
 
 --------------------------------------------------------------------------------
 -- Adjacent-distance clustering of already-seriated lists
@@ -1405,8 +1404,8 @@ sortPreparedWith enter index sortDB requested paths = case filter (`M.member` in
 pairwiseDistance :: [Double] -> [Double] -> Double
 pairwiseDistance [] _ = error "GenerateSimilar.pairwiseDistance: passed an empty list"
 pairwiseDistance _ [] = error "GenerateSimilar.pairwiseDistance: passed an empty list"
-pairwiseDistance a b = cosineDistance (normalizeVector "pairwiseDistance/a" $ VU.fromList a)
-                                      (normalizeVector "pairwiseDistance/b" $ VU.fromList b)
+pairwiseDistance a b = cosineDistance (normalizeVector (toPath "pairwiseDistance/a") $ VU.fromList a)
+                                      (normalizeVector (toPath "pairwiseDistance/b") $ VU.fromList b)
 
 -- | Adjacent distances in a seriated list. The Int is the split position after
 -- the left item of the adjacent pair.
@@ -1477,10 +1476,10 @@ generateSimilarTestFailures =
 generateSimilarTest :: [(String, Bool)]
 generateSimilarTest =
   [ ("toy test paths are not blacklisted",
-      all (not . C.blackList) [toyA, toyB, toyC, toyD, toyOtherModel])
+      all (not . C.blackList . pathText) [toyA, toyB, toyC, toyD, toyOtherModel])
 
   , ("'formatDoc' numbers only eligible references, starting at one and keeping titles",
-      let doc html = formatDoc ("/self", ("", "", "", "", [], [], html))
+      let doc html = formatDoc (toPath "/self", ("", "", "", "", [], [], html))
           link p = "<a href=\"" <> p <> "\" title=\"Tooltip\">Example</a>"
           urls = ["/other-" <> tshow i | i <- [1..10 :: Int]]
           rendered = doc (T.unwords $ map link ("/self#top" : urls))
@@ -1488,7 +1487,7 @@ generateSimilarTest =
          rendered == ". " <> T.unwords (replicate 11 "Example") <> "\n\nReferences:\n\n" <>
            T.intercalate "\n" [tshow i <> ". " <> u <> " Example, Tooltip" | (i,u) <- zip [1 :: Int ..] urls])
 
-  , ("'embeddings2Index' drops empty paths and empty vectors",
+  , ("'embeddings2Index' drops empty vectors",
       indexSize toyIndex == 4)
 
   , ("'lookupPathK' excludes self and returns ascending cosine distances",
@@ -1502,7 +1501,7 @@ generateSimilarTest =
         [(toyB, 0.2), (toyC, 1.0)])
 
   , ("a positive request can have no eligible neighbors",
-      let ix = embeddings2Index [toyEmbedding toyA toyModel [1,0], toyEmbedding "/index" toyModel [1,0]]
+      let ix = embeddings2Index [toyEmbedding toyA toyModel [1,0], toyEmbedding (toPath "/index") toyModel [1,0]]
       in null (lookupPathK ix one toyA) && null (lookupEmbeddingK ix one (toyEmbedding toyA toyModel [1,0])))
 
   , ("an empty vector index has no distances",
@@ -1577,8 +1576,8 @@ generateSimilarTest =
         == M.fromList [("abc", [toyB,toyA]), ("d\"e\n", [toyA])])
 
   , ("embeddings database round-trips, and the pre-#24 `String` encoding is still read (non-ASCII included)",
-      let es = toyEmbedding "https://example.com/Erdős–Rényi" "modèle" [0.5, -1] : toyEmbeddings
-          legacy = [(T.unpack p, age, T.unpack doc, T.unpack model, xs) | (p, age, doc, model, xs) <- es] -- OK: the legacy on-disk format is `String`
+      let es = toyEmbedding (toPath "https://example.com/Erdős–Rényi") "modèle" [0.5, -1] : toyEmbeddings
+          legacy = [(T.unpack (pathText p), age, T.unpack doc, T.unpack model, xs) | (p, age, doc, model, xs) <- es] -- OK: the legacy on-disk format is `String`
       in decodeEmbeddings (encodeEmbeddings es) == Right es
          && decodeEmbeddings (DB.encode legacy) == Right es
          && decodeEmbeddings (encodeEmbeddings []) == Right [])
@@ -1614,16 +1613,16 @@ toyModel          = "generate-similar-test-model"
 toyOtherModelName = "generate-similar-test-other-model"
 
 toyA, toyB, toyC, toyD :: Path
-toyA = "/doc/unit-test/generate-similar/a"
-toyB = "/doc/unit-test/generate-similar/b"
-toyC = "/doc/unit-test/generate-similar/c"
-toyD = "/doc/unit-test/generate-similar/d"
+toyA = toPath "/doc/unit-test/generate-similar/a"
+toyB = toPath "/doc/unit-test/generate-similar/b"
+toyC = toPath "/doc/unit-test/generate-similar/c"
+toyD = toPath "/doc/unit-test/generate-similar/d"
 
 toyOtherModel, toyMissing, toyQuery, toyEmptyVector :: Path
-toyOtherModel = "/doc/unit-test/generate-similar/other-model"
-toyMissing    = "/doc/unit-test/generate-similar/missing"
-toyQuery       = "/doc/unit-test/generate-similar/query"
-toyEmptyVector = "/doc/unit-test/generate-similar/empty-vector"
+toyOtherModel = toPath "/doc/unit-test/generate-similar/other-model"
+toyMissing    = toPath "/doc/unit-test/generate-similar/missing"
+toyQuery       = toPath "/doc/unit-test/generate-similar/query"
+toyEmptyVector = toPath "/doc/unit-test/generate-similar/empty-vector"
 
 toyEmbedding :: Path -> T.Text -> [Double] -> Embedding
 toyEmbedding p model xs = (p, 0, "", model, xs)
@@ -1649,8 +1648,7 @@ toyEmbeddings =
   ]
 toyEmbeddingsWithInvalid =
   toyEmbeddings ++
-  [ toyEmbedding "" toyModel [1.0, 0.0]
-  , toyEmbedding toyEmptyVector toyModel []
+  [ toyEmbedding toyEmptyVector toyModel []
   ]
 
 toyIndex, toyMixedModelIndex :: EmbeddingIndex

@@ -56,8 +56,8 @@ import LinkArchive (ArchiveMetadata)
 import LinkBacklink (fragmentFile, fragmentFor, FragmentKind(Bibliography))
 import LinkID (metadataItem2ID)
 import LinkMetadata (generateAnnotationTransclusionBlock, hasAnnotation, isPagePath)
-import LinkMetadataTypes (metadataRows, Metadata, MetadataItem, Path)
-import Metadata.LinkKey (toKey)
+import LinkMetadataTypes (metadataRows, Metadata, MetadataItem)
+import Path (parsePath, pathKey, pathText, toPath, Path)
 import Query (extractLinkIDsWith)
 import RepoFile (appendToFile, existingFile, repoFilePath, sitePathToFile, RepoFile)
 import Typography (titlecase', typographyTransformTemporary)
@@ -77,7 +77,7 @@ type Render = Pandoc -> Either PandocError T.Text
 writeBibliographiesWith :: Render -> Bool -> ArchiveMetadata -> Metadata -> IO ()
 writeBibliographiesWith render rebuild am md = do
   forM_ [(file,urls) | (file,urls) <- M.toList owners, length urls > 1] $ \(file,urls) ->
-    logError Url "writeBibliographiesWith" "ambiguous bibliography file; its URLs" (showT (fileT file) : map showT urls)
+    logError Url "writeBibliographiesWith" "ambiguous bibliography file; its URLs" (showT (fileT file) : map (showT . pathText) urls)
   parallel writeBody annotations
   -- Parse each physical essay once, including its named sections.
   parallel writeGroup (M.toList $ M.fromListWith (++) essays)
@@ -86,21 +86,21 @@ writeBibliographiesWith render rebuild am md = do
   -- round-robin rather than starting a thread for every GTX record.
   parallel f = mapConcurrently_ (mapM_ f) . transpose .
                chunksOfCount (positiveSetting "bibliography workers" 8)
-  owners = M.fromListWith (++) [(fragmentFile (fragmentFor Bibliography (toKey url)), [url]) | (url,_) <- metadataRows md]
+  owners = M.fromListWith (++) [(fragmentFile (fragmentFor Bibliography (pathKey url)), [url]) | (url,_) <- metadataRows md]
   (annotations,essays) = partitionEithers
     [classify url file body | (file,[url]) <- M.toList owners,
-                              Just (_,_,_,_,_,_,body) <- [M.lookup (toKey url) md]]
-  classify url file body = case essayReference url of
+                              Just (_,_,_,_,_,_,body) <- [M.lookup (pathKey url) md]]
+  classify url file body = case essayReference (pathText url) of
     Nothing -> Left (url,file,body)
-    Just base -> case splitFragment url of
+    Just base -> case splitFragment (pathText url) of
       (_,"") -> edition base WholeEssay
       (_,suffix) | T.null body -> Left (url,file,body)
                  | otherwise -> edition base (EssaySection $ unEscapeT $ T.drop 1 suffix)
-    where edition base scope = Right (essaySourcePath url,[(url,file,base,scope)])
+    where edition base scope = Right (essaySourcePath (pathText url),[(url,file,base,scope)])
   retire file = doesFileExist file >>= \exists -> when exists (removeFile file)
   writeBody (url,file,body)
     | T.null body = retire file
-    | otherwise = write Nothing url file (nubOrd $ extractLinkIDsWith (const True) url $ toPandoc body)
+    | otherwise = write Nothing url file (nubOrd [(link, ident) | (raw, ident) <- extractLinkIDsWith (const True) (pathText url) (toPandoc body), Just link <- [parsePath raw]])
   writeGroup (sourceFile,jobs) = do
     let source = repoFilePath sourceFile
     parsed <- readEssay sourceFile
@@ -111,11 +111,11 @@ writeBibliographiesWith render rebuild am md = do
               select WholeEssay = Right doc
               select (EssaySection key) = sectionDocument anchors key doc
           forM_ jobs $ \(url,file,base,scope) -> case select scope of
-            Left reason -> logError Url "writeBibliographiesWith" reason [showT url] >> retire file
+            Left reason -> logError Url "writeBibliographiesWith" reason [showT (pathText url)] >> retire file
             Right selected -> write (Just base) url file (extractLinksFromPage base source selected)
   write essay path file linksRaw = do
-    let links = filter (\(l,_) -> not (isEssaySelfLink essay l || isInflationURL l)) linksRaw
-        qualifies = fromIntegral (length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . fst) links))
+    let links = filter (\(l,_) -> not (isEssaySelfLink essay (pathText l) || isInflationURL (pathText l))) linksRaw
+        qualifies = fromIntegral (length (filter (not . T.isPrefixOf "https://en.wikipedia.org/wiki/" . pathText . fst) links))
                     >= C.mininumLinkBibliographyFragment
     if qualifies then renderBibliography render rebuild am md path file links else retire file
 
@@ -155,12 +155,12 @@ checkEssayAnchors cache md = do
   _ <- tryIOError $ publishFile "essay-anchors" cache (\h -> BS.hPut h (TE.encodeUtf8 clean)) (const $ pure ())
   unless (all null problems) $ fail $ T.unpack $ T.unlines $ -- OK: IO diagnostic
     "Annotations of page sections which cannot be found; fix the URL, or add the ID to the page:" :
-    ["  " <> reason <> ": " <> url | (url,reason) <- concat problems]
+    ["  " <> reason <> ": " <> pathText url | (url,reason) <- concat problems]
  where
   targets = M.fromListWith (++)
-    [(essaySourcePath url, [(url, unEscapeT (T.drop 1 suffix))])
-      | (url,(_,_,_,_,_,_,body)) <- metadataRows md, not (T.null body), isJust (essayReference url)
-      , let (_,suffix) = splitFragment url, not (T.null suffix)]
+    [(essaySourcePath (pathText url), [(url, unEscapeT (T.drop 1 suffix))])
+      | (url,(_,_,_,_,_,_,body)) <- metadataRows md, not (T.null body), isJust (essayReference (pathText url))
+      , let (_,suffix) = splitFragment (pathText url), not (T.null suffix)]
 
 -- What part of a page an anchor denotes:
 -- * a heading: its section. A child heading belongs to its parent, but a sibling, the next parent and the next Div do not.
@@ -271,7 +271,7 @@ renderBibliography render rebuild am md path path' links = do
 generateLinkBibliographyItems :: ArchiveMetadata -> Path -> [(Path,T.Text,MetadataItem)] -> Block
 generateLinkBibliographyItems _ _ [] = Para []
 generateLinkBibliographyItems am pathParent items =
- let itemsWP      = filter (\(u,_,_) -> "https://en.wikipedia.org/wiki/" `T.isPrefixOf` u) items
+ let itemsWP      = filter (\(u,_,_) -> "https://en.wikipedia.org/wiki/" `T.isPrefixOf` pathText u) items
      itemsPrimary =  items `differenceOrd` itemsWP
  in OrderedList (1, DefaultStyle, DefaultDelim) (map (generateLinkBibliographyItem am pathParent False) itemsPrimary ++
        -- because WP links are so numerous, and so bulky, stick them into a collapsed sub-list at the end:
@@ -284,29 +284,29 @@ generateLinkBibliographyItems am pathParent items =
 generateLinkBibliographyItem  :: ArchiveMetadata -> Path -> Bool -> (Path,T.Text,MetadataItem) -> [Block]
 generateLinkBibliographyItem _ pathParent False (f,ident,(t,_,_,_,_,_,""))  = -- short:
  let f'
-       | "http" `T.isPrefixOf` f = f
-       | "index" `T.isSuffixOf` f = pathDirectory f
-       | otherwise = pathFileName f
+       | "http" `T.isPrefixOf` pathText f = pathText f
+       | "index" `T.isSuffixOf` pathText f = pathDirectory (pathText f)
+       | otherwise = pathFileName (pathText f)
        -- NOTE: this must include the parent URL, like '/design#gwern-sidenote' instead of just '#gwern-sidenote', otherwise it will be rewritten incorrectly when transcluded. Like in the link-bib for '/design', a href='#gwern-sidenote' would be rewritten by the transclude JS to point to the 'original within-page anchor', in this case, '/metadata/annotation/link-bibliography/%2fdesign.html', which is of course completely incorrect - we want it to point to the ID anchor in */design*.
-     prefix = if T.null ident || not (isPagePath f) then [] else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (withFragment pathParent ident, "Original context in page."), Space] -- ZERO WIDTH SPACE to make clear that 'this link intentionally left blank';
+     prefix = if T.null ident || not (isPagePath (pathText f)) then [] else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (withFragment (pathText pathParent) ident, "Original context in page."), Space] -- ZERO WIDTH SPACE to make clear that 'this link intentionally left blank';
      -- Imagine we link to a target on another Gwern.net page like </question#feynman>. It has no full annotation and never will, not even a title.
      -- So it would show up in the link-bib as merely eg. '55. `/question#feynman`'. Not very useful! Why can't it simply transclude that snippet instead?
      -- So, we do that here: if it is a local page path, has an anchor `#` in it, and does not have an annotation ("" pattern-match guarantees that),'
      -- we try to append a blockquote with the `.include-block-context` class, to make it look like the backlinks approach to transcluding the context
      -- at a glance:
-     transcludeTarget = if not (isPagePath f && hasFragment f) then [] else
+     transcludeTarget = if not (isPagePath (pathText f) && hasFragment (pathText f)) then [] else
                           [BlockQuote [Para [Link ("", ["backlink-not", "include-block-context", "link-annotated-not", "collapsible"], []) -- TODO: do we need .link-annotated-not if we are explicitly transcluding .include-block-context?
-                                              [Span ("",["abstract-collapse"],[]) [Str "[Transclude the forward-link's context]"]] (f,"")]]]
+                                              [Span ("",["abstract-collapse"],[]) [Str "[Transclude the forward-link's context]"]] (pathText f,"")]]]
      -- I skip date because files don't usually have anything better than year, and that's already encoded in the filename which is shown
  in
     if t=="" then
-      Para (prefix ++ [Link ("",["id-not"],[]) [Code nullAttr f'] (f, "")]) : transcludeTarget
+      Para (prefix ++ [Link ("",["id-not"],[]) [Code nullAttr f'] (pathText f, "")]) : transcludeTarget
     else
-      Para (prefix ++ [Link ("",["id-not"],[]) [RawInline (Format "HTML") (escapeBareAmpersands $ titlecase' t)] (f, "")]) : transcludeTarget
+      Para (prefix ++ [Link ("",["id-not"],[]) [RawInline (Format "HTML") (escapeBareAmpersands $ titlecase' t)] (pathText f, "")]) : transcludeTarget
 -- long items:
 generateLinkBibliographyItem am pathParent _ (f,ident,mi) =
-  let prefix = if T.null ident || not (isPagePath f) then []
-               else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (withFragment pathParent ident, "Original context in page."), Space]
+  let prefix = if T.null ident || not (isPagePath (pathText f)) then []
+               else [Link ("",["id-not", "link-bibliography-context"],[]) [Str "\8203"] (withFragment (pathText pathParent) ident, "Original context in page."), Space]
   in
     wrapWith prefix $ generateAnnotationTransclusionBlock am (f,mi)
    where wrapWith p ((Para x) : xs) = Para (p++x) : xs -- inject the prefix into the first Paragraph which is the regular link generated by the transclusion block
@@ -325,7 +325,7 @@ essaySourcePath path = maybe (errorT ("LinkBibliography.essaySourcePath: Expecte
 
 extractLinksFromPage :: URI -> FilePath -> Pandoc -> [(Path,T.Text)]
 extractLinksFromPage base path doc = nubOrd
-      [(localize raw, ident) | (raw,ident) <- extractLinkIDsWith (const True) (T.pack path) doc, -- OK: a file name, as the page's path
+      [(toPath (localize raw), ident) | (raw,ident) <- extractLinkIDsWith (const True) (T.pack path) doc, -- OK: a file name, as the page's path
                                not (T.null raw || "#" `T.isPrefixOf` raw)]
  where
   -- A relative link must retain the essay's base when transcluded elsewhere.
@@ -339,8 +339,7 @@ linksToAnnotations :: Metadata -> Path -> [(Path,T.Text)] -- (URL, hash)
 linksToAnnotations _  _    [] = []
 linksToAnnotations m pt items = map (linkToAnnotation m pt) items
 linkToAnnotation :: Metadata -> Path -> (Path,T.Text) -> (Path,T.Text,MetadataItem)
-linkToAnnotation _ pt ("",ident) = errorT $ "LinkBibliography.linkToAnnotation: empty URL input; identifier: " <> ident <> "; parent: " <> pt
-linkToAnnotation m _ (u,ident) = case M.lookup (toKey u) m of
+linkToAnnotation m _ (u,ident) = case M.lookup (pathKey u) m of
                                  Just mi  ->
                                    let ident' = if ident /= "" then ident else LinkID.metadataItem2ID m u mi in
                                      (u,ident',mi)

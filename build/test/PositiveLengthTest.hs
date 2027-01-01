@@ -23,6 +23,7 @@ import Utils (truncateString)
 
 import Config.LinkArchive (internetArchiveMax)
 import Config.Typography (cycleCount)
+import PathLiteral ()
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)

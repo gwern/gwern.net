@@ -20,11 +20,12 @@ import Text.HTML.TagSoup (isTagOpenName, parseTags, renderTags, Tag(TagClose, Ta
 import Annotation.PDF (pdf)
 import Annotation.Probe (fromScraper, runProbe, ProbeError(Malformed, ServiceUnavailable), ProbeResult(..))
 import Image (imageInversionClasses, imageMagickDimensionsInt, pixelHeight, pixelWidth)
-import LinkMetadataTypes (metadataItem, Failure(..), Metadata, MetadataFields(addedOrModifiedOn, publishedOn, MetadataFields), MetadataItem, Path)
+import LinkMetadataTypes (metadataItem, Failure(..), Metadata, MetadataFields(addedOrModifiedOn, publishedOn, MetadataFields), MetadataItem)
 import Metadata.Author (cleanAuthors)
 import Metadata.Calendar (parseDate, renderDate, PartialDate)
 import Metadata.Format (checkURL, cleanTitleHTML, footnoteRegex, sectionAnonymousRegex)
 import Metadata.HTMLStructure (balancedHTMLFragment)
+import Path (pathText, toPath, Path)
 import RepoFile (siteImageFile)
 import Tags (abbreviateTag, listTagDirectoriesAll)
 import URLParts (dropFragment, dropSuffix, fragmentOf, hasFragment)
@@ -72,7 +73,7 @@ mergeRefresh old@(p,(t,a,d,m,kv,tags,_)) update = case update of
     | not (T.null body) -> pure (p,(title,author,issued,modified,kv,tags,body))
   Scraped _ (MetadataFields title author issued modified _ _ body)
     | not (T.null body) -> do
-      let warn field raw = logWarning Metadata "mergeRefresh" ("keeping stored " <> field <> "; received an invalid one") [showT p <> ": " <> showT raw]
+      let warn field raw = logWarning Metadata "mergeRefresh" ("keeping stored " <> field <> "; received an invalid one") [showT (pathText p) <> ": " <> showT raw]
           observed field previous value = case value of
             Invalid raw -> warn field raw >> pure previous
             _ -> pure (dateOr previous value)
@@ -123,31 +124,31 @@ legacyResult = fromScraper . fmap OtherSource
 
 scrapeWith :: (T.Text -> IO (ProbeResult BL.ByteString)) -> Metadata -> Path -> IO (ProbeResult EssayUpdate)
 scrapeWith fetch md p
-        | p == "/doc/index" || p == "doc/index" = legacyResult <$> gwerntoplevelDocAbstract
-        | p == "/" || p == "" = return NoMetadata
+        | pathText p `elem` ["/doc/index", "doc/index"] = legacyResult <$> gwerntoplevelDocAbstract
+        | pathText p == "/" = return NoMetadata
         | ext == "pdf" = legacyResult <$> pdf md p
         -- skip potentially very large archives or files which cannot be parsed as HTML later on
         -- (a new kind of file is added in `Config.FileExtension`, not here)
         | T.cons '.' ext `elem` map T.toLower fileExtensions = return NoMetadata
-        | anyPrefixT p ["metadata", "/metadata", "/blog/2", "blog/2"] ||
-          anySuffixT p ["#external-links", "#see-also", "#see-also", "#see-alsos", "#see-also-1"
+        | anyPrefixT (pathText p) ["metadata", "/metadata", "/blog/2", "blog/2"] ||
+          anySuffixT (pathText p) ["#external-links", "#see-also", "#see-also", "#see-alsos", "#see-also-1"
                        , "#see-also-2", "#footnotes", "#links", "#misc", "#miscellaneous", "#appendix"
                        , "#appendices", "#conclusion", "#conclusion-1", "#conclusion-2", "#media"
                        , "#writings", "#filmtv", "#music", "#books"] ||
-          anyInfixT p ["index.html", "/index#"] ||
-          ("/index#" `T.isInfixOf` p && "-section" `T.isSuffixOf` p)  = return NoMetadata
-        | "/newsletter/" `T.isPrefixOf` p && hasFragment p = return NoMetadata -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
-        | p =~ sectionAnonymousRegex = return NoMetadata -- unnamed sections are unstable, and also will never have abstracts because they would've gotten a name as part of writing it.
-        | p =~ footnoteRegex= return NoMetadata -- shortcut optimization: footnotes will never have abstracts (right? that would just be crazy hahaha ・・；)
-        | T.any (== '.') p = errorT $ "Annotation.Gwernnet.scrapeWith: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " <> p
+          anyInfixT (pathText p) ["index.html", "/index#"] ||
+          ("/index#" `T.isInfixOf` pathText p && "-section" `T.isSuffixOf` pathText p)  = return NoMetadata
+        | "/newsletter/" `T.isPrefixOf` pathText p && hasFragment (pathText p) = return NoMetadata -- newsletter sections like '/newsletter/2022/01#fiction' do not have abstracts
+        | pathText p =~ sectionAnonymousRegex = return NoMetadata -- unnamed sections are unstable, and also will never have abstracts because they would've gotten a name as part of writing it.
+        | pathText p =~ footnoteRegex = return NoMetadata -- shortcut optimization: footnotes will never have abstracts (right? that would just be crazy hahaha ・・；)
+        | T.any (== '.') (pathText p) = errorT $ "Annotation.Gwernnet.scrapeWith: attempted to scrape a file, as indicated by a period in its URL? This should be impossible as all file-types should be excluded, and essays aren't allowed to have periods in their name. Look into this. Path was: " <> pathText p
         | otherwise =
-            do let p' = sed "^/" "" $ delete "https://gwern.net/" p
+            do let p' = sed "^/" "" $ delete "https://gwern.net/" (pathText p)
                let indexP = "doc/" `T.isPrefixOf` p' && "/index" `T.isInfixOf` p'
                logInfo "scrapeWith" "scraping" [showT p']
-               checkURL p
+               checkURL (pathText p)
                result <- fetch p'
                case result of
-                 ProbeFailed err -> logError Web "scrapeWith" "download failed" [showT p] >> pure (ProbeFailed err)
+                 ProbeFailed err -> logError Web "scrapeWith" "download failed" [showT (pathText p)] >> pure (ProbeFailed err)
                  NoMetadata -> pure NoMetadata
                  Found bs
                    | Char8.length bs > 100000000 -> pure (ProbeFailed (Malformed "oversized essay"))
@@ -163,7 +164,7 @@ scrapeWith fetch md p
                     -- Field 5 records page modification for Gwern.net essays.
                     dateModified = dateField (essayModified essay)
                     description = descriptionHTML (essayDescription essay)
-                    keywordTags = if hasFragment p then [] else essayKeywords essay
+                    keywordTags = if hasFragment (pathText p) then [] else essayKeywords essay
                     author' = if indexP then "" else cleanAuthors (essayAuthor essay)
                     thumbnail = fromMaybe "" (essayThumbnail essay)
                     thumbnail' = if "https://gwern.net/static/img/logo/logo-whitebg-large-border.png" `T.isPrefixOf` thumbnail
@@ -171,7 +172,7 @@ scrapeWith fetch md p
                     thumbnailText = fromMaybe "" (essayThumbnailAlt essay)
                     thumbnailCSS = essayThumbnailClasses essay
                 when (not (T.null thumbnail') && T.null thumbnailText) $
-                  logWarning Media "scrapeWith" "no thumbnail-text alt text defined for URL" [showT p]
+                  logWarning Media "scrapeWith" "no thumbnail-text alt text defined for URL" [showT (pathText p)]
 
                 dimensions <- if T.null thumbnail' then return Nothing else traverse imageMagickDimensionsInt (siteImageFile (T.cons '/' thumbnail'))
                 -- Do not turn an unreviewed color heuristic into a manual
@@ -211,7 +212,7 @@ scrapeWith fetch md p
                 pure (essay,title,abstract,toc)
 
           ext :: T.Text
-          ext =  T.map toLower $ delete "." $ pathExtension $ dropSuffix p
+          ext =  T.map toLower $ delete "." $ pathExtension $ dropSuffix (pathText p)
 
 -- The HTML adapter and a future local-source reader can share the fields
 -- that drive annotation generation. A missing optional tag differs from a
@@ -269,7 +270,7 @@ parseEssayMetadata tags = do
 gwerntoplevelDocAbstract :: IO (Either Failure (Path, MetadataItem))
 gwerntoplevelDocAbstract = do allDirs <- listTagDirectoriesAll ["doc/"]
                               let allDirLinks = T.unlines $ map (\d -> "<li><a class='link-page link-tag directory-indexes-downwards link-annotated' data-link-icon='arrow-down' data-link-icon-type='svg' rel='tag' href=\"" <> d <> "\">" <> abbreviateTag (delete "/doc/" $ pathDirectory d) <> "</a></li>") allDirs
-                              return $ Right ("/doc/index", ("doc tag","N/A","","",[],[], "<p>Bibliography for tag <em>doc</em>, most recent first: " <> tshow (length allDirs) <> " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" <> allDirLinks <> "</ul> </div>"))
+                              return $ Right (toPath "/doc/index", ("doc tag","","","",[],[], "<p>Bibliography for tag <em>doc</em>, most recent first: " <> tshow (length allDirs) <> " tags (<a href='/index' class='link-page link-tag directory-indexes-upwards link-annotated' data-link-icon='arrow-up-left' data-link-icon-type='svg' rel='tag' title='Link to parent directory'>parent</a>).</p> <div class=\"columns TOC\"> <ul>" <> allDirLinks <> "</ul> </div>"))
 
 data Scope = WholePage | NamedSection T.Text deriving (Eq, Show)
 data Abstract = Absent | OptOut | Present [Tag T.Text] deriving (Eq, Show)

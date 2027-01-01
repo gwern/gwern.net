@@ -20,6 +20,7 @@ import Text.Pandoc (Inline(Image))
 import Boundary (doesDirectoryExistT, doesFileExistT, fileT, unEscapeT)
 import LinkMetadata (readLinkMetadata)
 import LinkMetadataTypes (metadataRows)
+import Path (pathText)
 import Query (extractImages, extractURLs, parseMarkdownOrHTML)
 import URLParts (dropSuffix)
 import Utils (anyPrefixT)
@@ -30,10 +31,10 @@ missingFiles :: [FilePath] -> IO ()
 missingFiles pages = do
   md <- readLinkMetadata
   sources <- mapM (\page -> (,) (fileT page) <$> TIO.readFile page) pages
-  let keys        = [ (path, ["(annotation)"]) | (url,_) <- metadataRows md, Just path <- [localPath url] ]
+  let keys        = [ (path, ["(annotation)"]) | (url,_) <- metadataRows md, Just path <- [localPath (pathText url)] ]
       pageTargets = withStrategy (parList rdeepseq) [ (page, targets (pageURLs source)) | (page, source) <- sources ]
       inPages     = [ (path, [page]) | (page, paths) <- pageTargets, path <- paths ]
-      inAbstracts = [ (path, [url])  | (url, (_,_,_,_,_,_,abstract)) <- metadataRows md, path <- targets (abstractURLs abstract) ]
+      inAbstracts = [ (path, [pathText url])  | (url, (_,_,_,_,_,_,abstract)) <- metadataRows md, path <- targets (abstractURLs abstract) ]
       uses = M.fromListWith (flip (++)) $ keys ++ inPages ++ inAbstracts
   missing <- filterM (fmap not . exists . fst) $ M.toList uses
   mapM_ (\(path, users) -> TIO.putStrLn ("/" <> path <> " : " <> T.intercalate " " (nubOrd users))) missing

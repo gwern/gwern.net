@@ -4,7 +4,7 @@
 -- ~2s on the archive database, on every run of every tool which uses them; these parsers take ~0.3s & ~0.1s.
 -- They accept exactly the layout we write (any whitespace between tokens); on anything else they return `Nothing`, & callers
 -- fall back to `readMaybe`, so nothing which `Read` accepted is ever rejected.
-module ShowParser (list, natural, pair, parseAll, ppValue, string, symbol, vString, vText, word, Value(Con, Integer, List, Neg, Tuple)) where
+module ShowParser (list, natural, pair, parseAll, pathLit, ppValue, string, symbol, vString, vText, word, Value(Con, Integer, List, Neg, Tuple)) where
 
 import Data.Char (isAlphaNum)
 import qualified Data.Text as T (break, drop, null, pack, stripPrefix, stripStart, take, uncons, unpack, Text)
@@ -12,6 +12,8 @@ import qualified Data.Text.Read as TR (decimal)
 import Text.Read (readMaybe)
 
 import Text.Show.Pretty (valToStr, Value(Con, Integer, List, Neg, String, Tuple))
+
+import Path (parsePath, Path)
 
 -- * Writing
 --
@@ -70,6 +72,12 @@ string t = do afterQuote <- symbol '"' t
                               Just ('"', _)   -> Just n
                               Just ('\\', u') -> literalLength (n+2) (T.drop 1 u')
                               Just (_, u')    -> literalLength (n+1) u'
+
+-- | The literal of a URL, which is never empty.
+pathLit :: Parser Path
+pathLit t = do (text, rest) <- string t
+               target <- parsePath text
+               Just (target, rest)
 
 -- | A non-negative integer literal. (A negative one is `show`n in parentheses, & is left to the `readMaybe` fallback.)
 natural :: Parser Integer

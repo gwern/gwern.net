@@ -61,7 +61,7 @@ import Interwiki (isWPArticle, toWikipediaEnURL)
 import qualified LinkBacklink as BL (callersOf, Backlinks)
 import LinkMetadataTypes (metadataRows, Metadata)
 import Metadata.Format (filterMeta)
-import Metadata.LinkKey (toKey)
+import Path (pathKey)
 import Query (extractURLs)
 import Utils (errorT, fixedPoint, host, logInfo, logWarning, replaceMany, sed, sedMany, showT, trim, Topic(Metadata))
 
@@ -382,5 +382,5 @@ authorsUnlinked md backlinks =
   totals :: M.Map T.Text Natural
   totals = M.fromListWith (+)
     [(author, weight) | (url, (_,names,_,_,_,_,_)) <- metadataRows md
-                      , let weight = 1 + fromIntegral (length (BL.callersOf backlinks (toKey url)))
+                      , let weight = 1 + fromIntegral (length (BL.callersOf backlinks (pathKey url)))
                       , author <- T.splitOn ", " names]

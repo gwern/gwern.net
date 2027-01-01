@@ -109,6 +109,7 @@ import Control.DeepSeq (force, NFData)
 import Control.Monad (unless, void)
 import Control.Monad.IO.Class (liftIO, MonadIO)
 import Control.Monad.Reader (ask, runReaderT, ReaderT)
+import Data.Bifunctor (first)
 import qualified Data.ByteString as B (hGet, null, readFile, ByteString)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (toList)
@@ -129,7 +130,7 @@ import Text.Show.Pretty (ppShow)
 
 import Boundary (fileT)
 import Count (chunksOfCount, positiveSetting, Count)
-import LinkMetadataTypes (checkedMetadataFields, metadataMap, metadataRows, MetadataFields(MetadataFields), MetadataItem, MetadataList, Path)
+import LinkMetadataTypes (checkedMetadataFields, metadataMap, metadataRows, MetadataFields(MetadataFields), MetadataItem, MetadataList)
 import Metadata.Arxiv (checkArxivDOI)
 import Metadata.Author (authorDB, authorsCanonicalize, cleanAuthors, manualAuthorDB, needsBylines, AuthorDB)
 import Metadata.Date (guessDateFromLocalSchema, guessDateFromString, isDate)
@@ -141,6 +142,7 @@ import Metadata.Stores (enumerate, filename, owners, Stores)
 import Metadata.Title (normalizeTitle)
 import Metadata.URLCruft (canonicalURL)
 import Metadata.URLKey (invalidGTXKey)
+import Path (mapPath, pathText, toPath, Path)
 import Tags (guessTagFromShort, listTagsAll, pages2Tags, tag2Default, tag2TagsWithDefault, uniqTags)
 import Utils (errorT, logError, logInfo, sed, showT, trimNbsp, tshow, tshowPretty, writeUpdatedFile, writeUpdatedFileOrEmpty, Topic(File))
 
@@ -272,16 +274,16 @@ postprocessGTX allTags path db raw = do
   -- Keep historical rows readable for review and repair. Check paper
   -- identity in the full audit as well as before a rewrite.
   mapM_ (\(u,(_,_,_,_,fields,_,_)) ->
-    either (\problem -> error (path ++ ": " ++ T.unpack problem)) pure (checkArxivDOI u (lookup "doi" fields))) raw -- OK: diagnostic
+    either (\problem -> error (path ++ ": " ++ T.unpack problem)) pure (checkArxivDOI (pathText u) (lookup "doi" fields))) raw -- OK: diagnostic
   let results = parChunksDeep metadataChunkSize $ map (postprocessing allTagsSet allTags) raw
   results' <- mapM fixDate results
   validateGTXPaths path results'
   return results'
      where postprocessing :: S.Set T.Text -> [T.Text] -> ((Path, MetadataItem) -> (Path, MetadataItem))
            postprocessing allTagsSet' allTags' (u, (t, a, d, dc, kvs, ts, s)) =
-                (T.replace "⁄" "/" u,
-                  (reformatTitle (trimNbsp t), authorsCanonicalize db (cleanAuthors a), guessDateFromLocalSchema u d, dc, sort kvs,
-                   uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts allTags' tg) $ pages2Tags u $ tag2TagsWithDefault u (T.unwords ts), s))
+                (mapPath (T.replace "⁄" "/") u,
+                  (reformatTitle (trimNbsp t), authorsCanonicalize db (cleanAuthors a), guessDateFromLocalSchema (pathText u) d, dc, sort kvs,
+                   uniqTags $ map (\tg -> if tg `S.member` allTagsSet' then tg else guessTagFromShort ts allTags' tg) $ pages2Tags (pathText u) $ tag2TagsWithDefault (pathText u) (T.unwords ts), s))
            reformatTitle :: T.Text -> T.Text
            reformatTitle = sed "“(.*)”" "‘\\1’"-- we avoid double-quotes in titles because they are usually being substituted into double-quote wrappers blindly, so you wind up with problems like `““Foo” Bar Baz”`. We do not substitute anything but double-curly quotes, because there are way too many edge-cases and other ways to use quotes (eg. citation HTML fragments in titles).
 
@@ -290,7 +292,7 @@ validateGTXPaths source xs =
   let badEntries =
         [ (i, p)
         | (i, (p, _)) <- zip [(1 :: Int)..] xs
-        , invalidGTXKey p
+        , invalidGTXKey (pathText p)
         ]
   in if null badEntries
        then return ()
@@ -301,7 +303,7 @@ validateGTXPaths source xs =
 fixDate :: (Path, MetadataItem) -> IO (Path, MetadataItem)
 fixDate x@(_,(_,_,"",_,_,_,_))             = return x
 fixDate x@(p,(t,a,d,dd,doi,tags,abstract)) = if isDate d then return x else
-              do d' <- guessDateFromString (d <> ", " <> p <> ", \"" <> t <> "\" by " <> a)
+              do d' <- guessDateFromString (d <> ", " <> pathText p <> ", \"" <> t <> "\" by " <> a)
                  if d' == "" then return x else
                    if isDate d' then return (p,(t,a,d',dd,doi,tags,abstract))
                    else errorT $ "GTX.readGTXSlow.fixDate: attempted to parse a malformed date but the result was also malformed; original 'date': " <> d <> "; parsed 'date': " <> d' <> "; original metadata item: " <> tshow x
@@ -357,7 +359,8 @@ tupleize :: (T.Text -> T.Text) -> [T.Text] -> (Path, MetadataItem)
 tupleize cleanAuthor = tupleizeWith cleanAuthor doiOrIDorKV
 
 tupleizeWith :: (T.Text -> T.Text) -> ([T.Text] -> T.Text -> [(T.Text,T.Text)]) -> [T.Text] -> (Path, MetadataItem)
-tupleizeWith cleanAuthor parseField x@(f:t:a:d:dc:kvs:tags:abstract) = (f,
+tupleizeWith _ _ x@("":_) = error $ "GTX.tupleizeWith: a record without a URL: " ++ show x
+tupleizeWith cleanAuthor parseField x@(f:t:a:d:dc:kvs:tags:abstract) = (toPath f,
                                         (t,
                                          cleanAuthor a,
                                          d,
@@ -404,7 +407,7 @@ refreshGTXIn = writeWithDefault ""
 
 writeWithDefault :: T.Text -> FilePath -> MetadataList -> GTXTransaction ()
 writeWithDefault today f m0 = inDirectory f $ do
-  let ml = map (\(k, v) -> (canonicalURL k, v)) m0
+  let ml = map (first (mapPath canonicalURL)) m0
   validateGTXPaths f ml
   db <- aliasesForFile f (bylines ml)
   records <- either error pure $ traverse (encodeRecord f today . canonicalAuthors db) ml
@@ -445,10 +448,10 @@ encodeRecord source today (key, item) = do
   MetadataFields t aut d dc misc tags abstract <- case checkedMetadataFields item of
     Left problem -> Left ("GTX: " ++ show key ++ " in " ++ source ++ ": " ++ T.unpack problem) -- OK: diagnostic
     Right checked -> Right checked
-  case checkArxivDOI (T.strip key) (Misc.doiValue misc) of
+  case checkArxivDOI (T.strip (pathText key)) (Misc.doiValue misc) of
     Left problem -> Left ("GTX: " ++ source ++ ": " ++ T.unpack problem) -- OK: diagnostic
     Right () -> pure ()
-  let fields = [ ("key", T.strip key)
+  let fields = [ ("key", T.strip (pathText key))
                , ("title", line t)
                , ("author", line aut)
                , ("publication date", line d)
@@ -501,7 +504,7 @@ rewriteLinkMetadataIn half full gtx
        let betterURLs = S.fromList (halfURLs ++ fullURLs)
        let old' = filter (\(p,_) -> p `S.notMember` betterURLs) old
        let new = metadataMap old' -- NOTE: constructing a Map data structure automatically sorts/dedupes
-       let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default a in (a, addURLDOI a (normalizeTitle b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
+       let newGTX = map (\(a,(b,c,d,dc,kvs,ts,f)) -> let defTag = tag2Default (pathText a) in (a, addURLDOI a (normalizeTitle b,c,d,dc,kvs, filter (/=defTag) ts, f))) $ -- flatten [(Path, (String, String, String, String, String))]
                      metadataRows new
        writeGTXIn gtx newGTX
 
@@ -509,9 +512,9 @@ rewriteLinkMetadataIn half full gtx
 -- (Every new entry passes through here, even the blank one of a failed scrape, so this is where a DOI is read off the URL. Curated entries are never changed.)
 appendLinkMetadata :: Path -> MetadataItem -> IO ()
 appendLinkMetadata k item = do
-  let l = canonicalURL k
-      i = addURLDOI l item
-  validateGTXPaths "metadata/auto.gtx" [(l, i)]
+  let l = canonicalURL (pathText k)
+      i = addURLDOI (toPath l) item
+  validateGTXPaths "metadata/auto.gtx" [(toPath l, i)]
   logInfo "appendLinkMetadata" "new metadata item" [showT l <> " : " <> tshowPretty i]
   overnight <- C.lateNight
   -- in comparison to `writeGTX`, entries generated using `appendLinkMetadata` have usually been found by compiling the site, which means, given slowness of compilation, they may well have been added the previous day, or day before that;
@@ -520,8 +523,8 @@ appendLinkMetadata k item = do
 
   -- GTX removes as much delimiting as possible for easier editing/generation. This lack of explicit closing becomes a problem in one case: hand-editing 'auto.gtx' if the final entry lacks a tag and our text editor removes all but the final blank line (which then truncates the GTX entry). We solve this by simply tagging the last entry by hand, so there is exactly one trailing newline but that's the 'abstract' line and so it's fine.
   withGTXLock "metadata" $ do
-    db <- aliasesIn "metadata" Nothing (bylines [(l,i)])
-    record <- either error pure (encodeRecord "metadata/auto.gtx" today (canonicalAuthors db (l,i)))
+    db <- aliasesIn "metadata" Nothing (bylines [(toPath l,i)])
+    record <- either error pure (encodeRecord "metadata/auto.gtx" today (canonicalAuthors db (toPath l,i)))
     void $ GL.lock $ do
       (ending, needsTerminator) <- fileLayout "metadata/auto.gtx"
       let prefix = if needsTerminator then TE.decodeUtf8 (newline ending) else ""
@@ -536,7 +539,7 @@ appendNegative key = do
   today <- C.todayDayString
   let blank = ("","","",today,[],[],"")
   appendLinkMetadata key blank
-  pure (RecordedNegative (canonicalURL key) today)
+  pure (RecordedNegative (mapPath canonicalURL key) today)
 
 -- Preserve every other byte, including unrelated hand edits. A promotion,
 -- duplicate key or change since our append makes the receipt unusable.
@@ -546,7 +549,7 @@ upgradeNegative (RecordedNegative key today) item = runGTXTransaction "metadata"
   old <- either error pure $ encodeRecord path today (key, addURLDOI key ("","","",today,[],[],"")) -- as `appendLinkMetadata` stored it
   let ending = if "---\r\n" `T.isPrefixOf` content then CRLF else LF
       nl = TE.decodeUtf8 (newline ending)
-      start = "---" <> nl <> key <> nl
+      start = "---" <> nl <> pathText key <> nl
       expected = renderRecords ending [old]
       (before, rest) = T.breakOn start content
   case T.stripPrefix expected rest of

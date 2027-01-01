@@ -24,8 +24,10 @@ import LinkArchive (archiveItemDue, insertLinkIntoDB, localizeLink, localizeLink
                     Addition(Discovered, Imported))
 import LinkArchive.Ref (knownArchiveRef)
 import LinkArchive.Schedule (classifyFailure, finish, persist, restore, schedule, Attempt(Captured))
-import LinkMetadataTypes (ArchiveMetadataItem, Path)
-import Metadata.LinkKey (toKey, LinkKey)
+import LinkMetadataTypes (ArchiveMetadataItem)
+import Metadata.LinkKey (LinkKey)
+import Path (pathKey, pathText, Path)
+import PathLiteral ()
 
 import Config.LinkArchive (archiveDelay, isCheapArchive, transformURLsForArchiving, transformURLsForLiveLinking, transformURLsForMobile, whiteList)
 import qualified Config.Misc as CM (root)
@@ -131,7 +133,7 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     let url = "https://example.org/audit/synthetic-01"
     insertLinkIntoDB (Discovered (ModifiedJulianDay 99)) url
     pendingDB <- readArchiveMetadata
-    unless (M.lookup (toKey url) pendingDB == Just (Left 1)) $ fail "reset discovery"
+    unless (M.lookup (pathKey url) pendingDB == Just (Left 1)) $ fail "reset discovery"
     insertLinkIntoDB (Imported (knownArchiveRef "doc/www/saved.html")) url
     localized <- localizeLinkURL M.empty url
     unless (localized == "/doc/www/saved.html") $ fail "stale discovery replaced an import"
@@ -143,12 +145,12 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
     rejected <- tryIOError (insertLinkIntoDB (Imported (knownArchiveRef "doc/www/tracked.html")) (url <> "?utm_source=test"))
     unless (isLeft rejected) $ fail "tracking import would have a mismatched filename"
     stored <- readArchiveMetadata
-    unless (M.keys stored == [toKey url]) $ fail "tracking variants created archive rows"
+    unless (M.keys stored == [pathKey url]) $ fail "tracking variants created archive rows"
 
     -- `.archive-not` must prevent archiving, not merely hide the archive.
     _ <- localizeLink M.empty (Link ("", ["archive-not"], []) [] ("https://example.org/audit/profile", ""))
     unqueued <- readArchiveMetadata
-    unless (M.keys unqueued == [toKey url]) $ fail "an .archive-not link was queued for archiving"
+    unless (M.keys unqueued == [pathKey url]) $ fail "an .archive-not link was queued for archiving"
 
     -- Simulate another writer between scheduling and publication. Include
     -- both a replacement and a new row, while a third row is unchanged.
@@ -196,8 +198,8 @@ checkRestart = withSystemTempDirectory "archive-retry" $ \home -> do
       writeFile db damaged
       result <- try (insertLinkIntoDB (Discovered (ModifiedJulianDay 99)) other)
       kept <- readFile db
-      unless (either (\e -> T.unpack url `isInfixOf` show (e :: ErrorCall)) (const False) result && kept == damaged) $
+      unless (either (\e -> T.unpack (pathText url) `isInfixOf` show (e :: ErrorCall)) (const False) result && kept == damaged) $
         fail ("accepted a bad archive row: " ++ show bad)
  where
   typed :: [(Path, Either Integer (Maybe FilePath))] -> [(LinkKey, ArchiveMetadataItem)]
-  typed = map (bimap toKey (fmap (fmap (knownArchiveRef . T.pack))))
+  typed = map (bimap pathKey (fmap (fmap (knownArchiveRef . T.pack))))

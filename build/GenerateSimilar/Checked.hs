@@ -6,9 +6,9 @@ module GenerateSimilar.Checked (checkOrder, embedding, mergedByPath, orderPaths,
 import Data.List (foldl')
 import qualified Data.Map.Strict as M (fromListWith, map, mapMaybe, Map)
 import qualified Data.Set as S (fromList, size)
-import qualified Data.Text as T (null, Text)
+import qualified Data.Text as T (Text)
 
-import LinkMetadataTypes (Path)
+import Path (Path)
 import Utils (isFinite)
 
 type Embedding = (Path, Integer, T.Text, T.Text, [Double])
@@ -22,7 +22,7 @@ embedding (Usable e) = e
 data EmbeddingState = Placeholder Embedding | Ready UsableEmbedding
 
 indexRows :: [Embedding] -> M.Map Path EmbeddingState
-indexRows es = M.fromListWith prefer [(p,classify p e xs) | e@(p,_,_,_,xs) <- es, not (T.null p)]
+indexRows es = M.fromListWith prefer [(p,classify p e xs) | e@(p,_,_,_,xs) <- es]
   where
     prefer (Placeholder _) old@Ready{} = old
     prefer new _ = new

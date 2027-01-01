@@ -5,11 +5,12 @@ module DOITest (main) where
 import Control.Monad (forM_, unless)
 import Data.Either (isRight)
 import Data.Maybe (isJust)
-import qualified Data.Text as T (drop, inits, length, pack, replace, take, unpack, Text)
+import qualified Data.Text as T (drop, inits, length, null, pack, replace, take, unpack, Text)
 
 import LinkMetadataTypes (MetadataItem)
 import Metadata.DOI (addURLDOI, doiFromURL)
 import qualified Metadata.Misc as Misc (entry)
+import Path (toPath)
 
 equal :: (Eq a, Show a) => T.Text -> a -> a -> IO ()
 equal label expected actual = unless (expected == actual) $ error ("FAIL: " ++ T.unpack label ++ ": expected " ++ show expected ++ ", got " ++ show actual)
@@ -94,11 +95,11 @@ main = do
       let serial = T.pack (show n) in equal (site <> serial) (Just (prefix <> serial)) (doiFromURL (site <> serial))
 
   -- 5. `addURLDOI` only ever adds a DOI: never over an existing one (eg. of the journal version), & doing it twice changes nothing.
-  forM_ (map fst known ++ unknown) $ \url -> do
+  forM_ (filter (not . T.null) (map fst known ++ unknown)) $ \url -> do
     let journal = item [("doi","10.1000/journal"), ("id","smith-2020")]
         other   = item [("id","smith-2020")]
-        added   = addURLDOI url other
-    equal ("existing DOI of " <> url) journal (addURLDOI url journal)
-    equal ("twice " <> url) added (addURLDOI url added)
+        added   = addURLDOI (toPath url) other
+    equal ("existing DOI of " <> url) journal (addURLDOI (toPath url) journal)
+    equal ("twice " <> url) added (addURLDOI (toPath url) added)
     equal ("the rest of " <> url) (item (maybe [] (\doi -> [("doi",doi)]) (doiFromURL url) ++ [("id","smith-2020")])) added
   unless (all (isJust . doiFromURL . fst) known) $ error "FAIL: known URL without a DOI"

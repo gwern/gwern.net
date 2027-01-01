@@ -20,6 +20,7 @@ import Text.Pandoc.Walk (query)
 import Blog (annotation2Markdown)
 import Metadata.HTMLStructure (invalidURLAttributes)
 import Page (woptions)
+import PathLiteral ()
 import Utils (balancedHTMLFragment, isHTMLVoidTag, markdownExtensions, parseRawAllClean, parseRawAllCleanAndInline, safeHtmlWriterOptions, toMarkdownFromHTML,
               wrapInParagraphs)
 

@@ -8,7 +8,8 @@ import qualified Data.Set as S (fromList, insert, member, singleton, union)
 import qualified Data.Text as T (null, Text)
 
 import LinkID (generateID)
-import LinkMetadataTypes (Metadata, MetadataItem, Path)
+import LinkMetadataTypes (Metadata, MetadataItem)
+import Path (pathText, Path)
 import Utils (errorT, tshow)
 
 type SectionIDs = M.Map Path T.Text
@@ -37,7 +38,7 @@ allocateSectionIDs metadata items = allocate fixedIDs M.empty bases
     reserved = S.union fixedIDs $ S.fromList [base <> "-section" | (_, base) <- bases]
     allocate _ assigned [] = assigned
     allocate used assigned ((url, base) : remaining)
-      | T.null base = errorT ("GenerateDirectory.Section.allocateSectionIDs: empty generated ID for " <> url)
+      | T.null base = errorT ("GenerateDirectory.Section.allocateSectionIDs: empty generated ID for " <> pathText url)
       | otherwise =
           let natural = base <> "-section"
               available n = let candidate = base <> "-" <> tshow n <> "-section"
@@ -49,4 +50,4 @@ allocateSectionIDs metadata items = allocate fixedIDs M.empty bases
 sectionIDFor :: SectionIDs -> Path -> T.Text
 sectionIDFor sectionIDs url = case M.lookup url sectionIDs of
   Just ident -> ident
-  Nothing -> errorT ("GenerateDirectory.Section.sectionIDFor: no generated section for " <> url)
+  Nothing -> errorT ("GenerateDirectory.Section.sectionIDFor: no generated section for " <> pathText url)

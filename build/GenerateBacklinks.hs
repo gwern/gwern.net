@@ -40,6 +40,7 @@ import LinkMetadataTypes (markdownRoute, metadataRows, Metadata, MetadataItem)
 import Metadata.Author (authorsLinkify, authorsLinkifyAndExtractURLs)
 import Metadata.LinkKey (keyText, pageKey, pageOf, pageText, toKey, LinkKey, PageKey)
 import PageMetadata (parseFlag)
+import Path (pathText)
 import Query (extractLinkIDsWith, extractURL, parseMarkdownOrHTML)
 import RepoFile (repoFilePath, sitePathToFile)
 import Typography (typographyTransformTemporary)
@@ -147,7 +148,7 @@ rebuild sources cache old pending interrupted untrusted = do
   -- An existing file with no outgoing links still owns its public route. Only
   -- a missing file should lose its entry in the source manifest.
   let files = M.union (M.fromList $ catMaybes changes) (M.withoutKeys previous $ S.fromList fs)
-      annotations = concat [parseAnnotationForLinks url item | (url,item) <- metadataRows md]
+      annotations = concat [parseAnnotationForLinks (pathText url) item | (url,item) <- metadataRows md]
       exact = full || isJust cache || M.null old
       touched = S.fromList [url | file <- fs, url <- [sourcePath (T.pack file), fileSourcePath file]] -- OK: a file name → its URL
       -- The old reverse DB doesn't identify whether a local page/HTML edge was

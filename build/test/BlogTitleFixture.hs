@@ -12,6 +12,7 @@ import Text.Pandoc (def, nullMeta, readerExtensions, readMarkdown, runPure, writ
 import Text.Pandoc.Walk (query)
 
 import Blog (generateBlogLink)
+import PathLiteral ()
 import Typography (titlecase')
 import Utils (markdownExtensions)
 

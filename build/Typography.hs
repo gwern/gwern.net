@@ -590,7 +590,6 @@ figureCaptionLinebreak x = x
 -- Supported completion ranges: essay completion status; subjective confidence calibration
 -- If the string input is not found in the `completionMap` and it parses as an integer, it will be used as-is.
 completionProgressHTML :: T.Text -> T.Text
-completionProgressHTML "" = error "Typography.completionProgressHTML: passed an empty string, that should never happen!"
 completionProgressHTML status = toHTML $ completionProgressInline status
 completionProgressInline :: T.Text -> Inline
 completionProgressInline "" = error "Typography.completionProgressInline: passed an empty string, that should never happen!"

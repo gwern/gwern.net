@@ -45,14 +45,12 @@ tooltipToMetadata path s = case T.uncons s of
                           minLength n x = if T.length x < n then "" else x
 
 wikipediaURLToTitle :: T.Text -> T.Text
-wikipediaURLToTitle "" = error "Metadata.Title.wikipediaURLToTitle: passed an empty string argument, which should never happen!"
 wikipediaURLToTitle u  = trimTitle $ cleanTitleHTML $ T.replace "#" " § " $ unEscapeT $ T.replace "% " "%25 " $ T.replace "_" " " $ -- not `Network.HTTP.urlDecode`, which corrupts raw Latin-1 characters ("Studio_4°C" → "Studio 4\xFFFD\&C")
                           delete "https://en.wikipedia.org/wiki/" u
 
 -- `Nothing` means a *transient* failure, which must not be cached as 'this URL has no title' (`Annotation.linkDispatcherURL`
 -- turns it into a `Temporary` failure, to be retried next build); `Just ""` means there is no usable title.
 htmlDownloadAndParseTitle :: T.Text -> IO (Maybe T.Text)
-htmlDownloadAndParseTitle ""  = error "Metadata.Title.htmlDownloadAndParseTitle: passed an empty string argument, which should never happen!"
 htmlDownloadAndParseTitle url
  | not (isURL url) = error $ "Metadata.Title.htmlDownloadAndParseTitle: passed a non-URL argument, which should never happen: " ++ show url
  | titleUnfetchable url = return (Just "")
@@ -79,7 +77,6 @@ titleUnfetchable url = hostname `elem` C.titleSkipHosts || ".onion" `T.isSuffixO
         hostname = fromMaybe h (T.stripPrefix "www." h)
 
 htmlDownloadAndParseTitleClean :: T.Text -> IO (Maybe T.Text)
-htmlDownloadAndParseTitleClean "" = error "Metadata.Title.htmlDownloadAndParseTitleClean: passed an empty string argument, which should never happen!"
 htmlDownloadAndParseTitleClean u  = if not (isURL u) then error $ "Metadata.Title.htmlDownloadAndParseTitleClean: passed a non-URL argument, which should never happen: " ++ show u else
  do
   download <- htmlDownloadAndParseTitle u

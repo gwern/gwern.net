@@ -14,8 +14,8 @@ import qualified GenerateSimilar as GS (citationIndex, corpusStamp, directlyLink
                                         similarFragmentWorthWritingWith, writeOutMatchWithLinksWith, CorpusStamp, Embeddings, Neighbors)
 import GenerateSimilar.Limits (minimumCount, minimumInt, neighborCount, neighborInt, RankingLimits)
 import LinkBacklink (fragmentFile, fragmentFiles, fragmentFor, Backlinks, FragmentKind(Similar))
-import LinkMetadataTypes (Metadata, Path)
-import Metadata.LinkKey (toKey)
+import LinkMetadataTypes (Metadata)
+import Path (pathKey, pathText, Path)
 import Utils (logError, logInfo, tshow, Topic(Url))
 
 import qualified Config.GenerateSimilar as C (cacheDirectory, maxDistance, rankingLimits)
@@ -91,10 +91,10 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
       ix = GS.embeddings2Index corpus
       current = if null uniqueTargets then M.empty else GS.corpusStamp ix
       lookupOne = GS.incrementalLookups k ix old current
-      outputPath = fragmentFile . fragmentFor Similar . toKey
+      outputPath = fragmentFile . fragmentFor Similar . pathKey
       -- Old writers truncated after appending .html. Both spellings can share
       -- an existing file with another owner, even across the two schemes.
-      aliases = S.fromList . fragmentFiles Similar
+      aliases = S.fromList . fragmentFiles Similar . pathText
       claims = M.fromListWith S.union
         [(file, S.singleton p) | p <- targets, file <- S.toList (aliases p)]
       collisions = M.filter ((> 1) . S.size) claims
@@ -103,7 +103,7 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
       protected = S.union protectedBefore (S.unions $ map aliases $ S.toList skipped)
       currentFiles = S.fromList (map outputPath targets)
       linked = GS.directlyLinked (GS.citationIndex bdb)
-      title p = case M.lookup (toKey p) md of
+      title p = case M.lookup (pathKey p) md of
         Just (t,_,_,_,_,_,a) | not (T.null a) -> t
         _ -> T.empty
   unless (M.null collisions) $
@@ -127,7 +127,7 @@ refreshRankingsWith limits rewriteAll md bdb corpus targets = limits `seq` C.max
         -- Everything the fragment, & the decision to publish one, depend on. The decision itself is the stamp's last
         -- character, so that a warm refresh need not re-derive it (it parses the target's abstract for its links).
         -- The minimum is an input of the decision: without it, a change of that setting left every cached decision stale.
-        inputs = GS.sha256 (minimumInt limits, CM.currentYear, p, M.lookup (toKey p) md,
+        inputs = GS.sha256 (minimumInt limits, CM.currentYear, p, M.lookup (pathKey p) md,
                   [(h, M.lookup h current, title h, linkedToP h) | h <- candidates])
         cached = if full then Nothing else prev >>= decodeDecision inputs . snd
         decide = if GS.similarFragmentWorthWritingWith (minimumCount limits) md linkedToP p candidates

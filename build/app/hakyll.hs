@@ -49,6 +49,7 @@ import LinkMetadataTypes (markdownRoute, SizeDB)
 import Page (imgUrls, pandocTransform, postCtx, validatePageMetadata, woptions)
 import PageHeader (checkSourceHeader)
 import PageMetadata (pageMode)
+import Path (pathText)
 import Test (testAll)
 import Utils (getMostRecentlyModifiedDir, logInfo, markdownExtensions, tshow)
 
@@ -68,7 +69,7 @@ main =
     C.cd
     -- This audit must precede blog writes, archive checks and page builds.
     when (args' == ["--annotation-controls"]) $ do
-      readLinkMetadata >>= staleAnnotationControls >>= mapM_ TIO.putStrLn
+      readLinkMetadata >>= staleAnnotationControls >>= mapM_ (TIO.putStrLn . pathText)
       exitSuccess
 
     logInfo "main" "local archives parsing…" []

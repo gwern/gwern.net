@@ -21,6 +21,8 @@ import Metadata.Format (preferredSource)
 import Metadata.LinkKey (pageOf, pageText, toKey)
 import Metadata.URLCruft (canonicalURL)
 import Metadata.URLKey (invalidURL)
+import Path (parsePath)
+import PathLiteral ()
 import RepoFile (repoFilePath, siteImageFile, sitePathToFile, RepoFile)
 import URLParts (joinURL, splitURL, urlPartsTestCases)
 import Utils (isLocal, tshow)
@@ -35,7 +37,7 @@ columns =
   , ("page",           pageText . pageOf . toKey)
   , ("canonicalImagePath", canonicalImagePath)
   , ("file",           maybe "-" file . sitePathToFile)
-  , ("sizeFile",       maybe "-" (either (("essay:" <>) . file) (("file:" <>) . file)) . localSizeFile)
+  , ("sizeFile",       maybe "-" (either (("essay:" <>) . file) (("file:" <>) . file)) . (localSizeFile =<<) . parsePath)
   , ("imageFile",      maybe "-" file . siteImageFile)
   , ("essaySource",    file . essaySourcePath) ]
   where file = T.pack . repoFilePath :: RepoFile -> T.Text
