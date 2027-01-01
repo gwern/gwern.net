@@ -5,12 +5,14 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import struct
 import subprocess
 import tempfile
 import time
 import unittest
+import zlib
 
-from PIL import Image
+from PIL import Image, ImageCms
 
 
 BUILD = Path(__file__).resolve().parents[1]
@@ -121,6 +123,44 @@ class ConvertToJPGTest(unittest.TestCase):
                 else:
                     self.assertIn("has transparency", result.stdout)
                     self.assert_untouched(original, before)
+
+    def add_chunks(self, path, *chunks):
+        """Insert chunks straight after IHDR."""
+        blocks = b"".join(struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+                          for tag, data in chunks)
+        old = path.read_bytes()
+        path.write_bytes(old[:33] + blocks + old[33:])
+
+    def test_harmless_bad_chunks_are_dropped(self):
+        profile = (b"iCCP", b"x\0\0" + zlib.compress(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()))
+        year0, p3, pq = (b"tIME", bytes.fromhex("00000101000000")), (b"cICP", b"\x0c\x0d\0\1"), (b"cICP", b"\x09\x10\0\1")
+        for name, chunks, fixed in [("year0", [year0], True), ("p3", [profile, p3], True),
+                                    ("p3-alone", [p3], False), ("hdr", [profile, pq], False)]:
+            with self.subTest(name):
+                original = self.still(name + ".png")
+                magick(original, "-strip", "-colorspace", "sRGB", "-type", "TrueColor", "-define", "png:exclude-chunks=all", original)
+                self.add_chunks(original, *chunks)
+                before = original.read_bytes()
+                result = run("--dry-run", original)
+                self.assertEqual(result.returncode, 0 if fixed else 6, result.stderr)
+                self.assert_untouched(original, before)
+                result = run(original)
+                self.assertEqual(result.returncode, 0 if fixed else 6, result.stderr)
+                if fixed:
+                    self.assert_converted(original)
+                else:
+                    self.assert_untouched(original, before)
+
+    def test_repaired_png_which_stays_a_png(self):
+        clean = self.still("clear.png")
+        magick(clean, "-strip", "-alpha", "set", "-channel", "A", "-evaluate", "set", "50%", "-define", "png:exclude-chunks=all", clean)
+        before = clean.read_bytes()
+        self.add_chunks(clean, (b"tIME", bytes.fromhex("00000101000000")))
+        os.utime(clean, (10**9, 10**9))
+        self.assertEqual(run(clean).returncode, 0)
+        self.assert_untouched(clean, before)
+        self.assertEqual(clean.stat().st_mtime, 10**9)
+        self.assertEqual(list(self.dir.iterdir()), [clean])
 
     def test_inadequate_savings_keep_the_original(self):
         flat, photo = self.flat("flat.png"), self.still("photo.png")

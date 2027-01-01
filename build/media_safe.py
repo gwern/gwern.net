@@ -5,6 +5,7 @@ JPEG/PNG checks require djpeg, pngcheck and Pillow. fix-xmp shares check_image_s
 """
 import argparse
 import contextlib
+import datetime
 import fcntl
 import hashlib
 import json
@@ -325,7 +326,50 @@ def jpeg_candidate(path, raster, tmp):
     return ''
 
 
+def harmless_png_chunk(tag, data, has_profile):
+    """Is this a metadata chunk which pngcheck rejects, but which can be dropped without changing the image?"""
+    if tag == b'tIME' and len(data) == 7:  # eg. year 0, from some image editors
+        year, month, day, hour, minute, second = struct.unpack('>H5B', data)
+        try:
+            datetime.datetime(year, month, day, hour, minute, min(second, 59))  # PNG allows leap seconds
+        except ValueError:
+            return True
+    # WORKAROUND (2027-01-01, pngcheck 3.0.3): it does not know `cICP`, the color space chunk of PNG 3rd edition (2025).
+    # Redundant only beside an ICC profile, & not for HDR (transfer functions 16 & 18: PQ & HLG). Expires: when pngcheck accepts it.
+    return tag == b'cICP' and len(data) == 4 and has_profile and data[1] not in (16, 18)
+
+
+def repair_png(path, dry):
+    """Drop such chunks in place. Everything else is kept byte for byte, & is still checked strictly.
+    Returns the names of the chunks dropped (or, if `dry`, which would be)."""
+    before = identity(path)
+    data = path.read_bytes()
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return []
+    chunks, pos = [], 8
+    while pos < len(data):
+        if pos + 12 > len(data):
+            return []  # malformed: left for the strict check to report
+        size, tag = struct.unpack_from('>I4s', data, pos)
+        chunks.append((tag, data[pos:pos+12+size]))
+        pos += 12 + size
+    has_profile = any(tag == b'iCCP' for tag, _ in chunks)
+    bad = [harmless_png_chunk(tag, chunk[8:-4], has_profile) for tag, chunk in chunks]
+    dropped = [tag.decode() for (tag, _), b in zip(chunks, bad) if b]
+    if dropped:
+        with tempfile.TemporaryDirectory(prefix='.png-', dir=path.parent) as d:
+            tmp = Path(d)/'image.png'
+            tmp.write_bytes(data[:8] + b''.join(chunk for (_, chunk), b in zip(chunks, bad) if not b))
+            check_image_stream(tmp, 'png')
+            if not dry:
+                install(tmp, path, path, before, replace=True)
+    return dropped
+
+
 def to_jpeg(path, dry):
+    dropped = repair_png(path, dry)
+    if dropped and dry:
+        return 'repair PNG, dropping ' + ' '.join(dropped)
     before = identity(path)
     r = image(path,True)
     require(r.fmt in ('jpeg','png','webp','gif'),'unsupported conversion')
