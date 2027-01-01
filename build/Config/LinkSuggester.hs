@@ -356,7 +356,7 @@ whiteList = setLike [ ( "/crop#hands"
       , "Lithium in drinking water and suicide mortality: interplay with lithium prescriptions"
       ]
     )
-  , ( "/doc/psychology/writing/2009-sio.pdf"
+  , ( "/doc/psychology/creativity/2009-sio.pdf"
     , [ "Does incubation enhance problem-solving? A meta-analytic review"
       , "Sio & Ormerod 2009"
       ]
