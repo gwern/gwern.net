@@ -112,6 +112,23 @@
 # Normalize the punctuation of any fix before applying it: the models return ASCII, so 52 of 1,068 possessive fixes in the 2nd tranche came
 # back with a straight `'`, which the pre-commit `gtx-quote-checker` caught. Likewise `--`, `...`, and straight double quotes.
 #
+# The 'maybe' verdicts are worth working, but at a higher bar: they are defined as "a careful copyeditor would at least query it", and querying is
+# the author's job. Of 28,796, ~2,275 were applied --- those where the reason asserts a requirement ("X requires Y", "the abbreviation should
+# match") and the edit touches only function words, inflections or punctuation. The rest divide into hedged reasons ("appears to", "seems",
+# "unclear": ~6,900) and content-word substitutions or rewrites (~16,000), neither of which a reviewer can apply without becoming the author.
+#
+# 2 filter traps cost real work here, both worth checking for in any successor:
+#
+# - `\be\.g\.\b` never matches: `\b` after a period needs a word character next to it. A whole class of house-style inversions (`eg.` → `e.g.`)
+#   slipped past a filter written that way, and was only caught when a later pass re-counted them. Anchor abbreviations without the trailing `\b`.
+# - the models answer in ASCII, so fixes arrive with straight quotes and `--`. Normalize a fix's punctuation to house style in the applier, as a
+#   step it cannot skip. Documenting it in a comment (as this file did, 1 tranche earlier) does not stop it recurring, and `gtx-quote-checker`
+#   then refuses the commit after the edits are already in the worktree.
+#
+# Finally, the verifier's own labels are not a substitute for reading: of the flags it called 'error', hand-checking found published titles
+# "corrected" into ungrammaticality, substantive claims altered ("between-family" → "within-family"), and arithmetic "fixes" which were wrong
+# where the page was right. Sampling each class of ~20 before applying it, and recomputing every number, is what the run actually costs.
+#
 # Also: deliberately non-standard text must be whitelisted, or it produces pure noise. /fiction/perished-paradise-graveyard alone drew 243
 # flags, being LLM output reproduced verbatim, which is never silently corrected.
 
