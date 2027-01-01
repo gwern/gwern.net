@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gtx-precommit.py: a reference-ID conflict refuses a commit of a GTX file, but is not checked for other commits."""
+"""gtx-precommit.py: a reference-ID conflict refuses a commit of a GTX file, but is not checked for other commits; quotation marks are checked as staged."""
 import os
 from pathlib import Path
 import subprocess
@@ -47,6 +47,21 @@ class PrecommitTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('Conflicting reference ID lee-et-al-2026', result.stderr)
         self.assertIn('failed: reference IDs & page anchors.', result.stderr)
+
+    def test_quotes_as_staged(self):
+        # stands in for the real checker: prints the files which contain 'bad'
+        (self.root / 'static/build/gtx-quote-checker.py').write_text(
+            'import sys\nfor p in sys.argv[1:]:\n    if "bad" in open(p).read(): print(p + ": unbalanced")\n')
+        gtx = self.root / 'metadata/half.gtx'
+        def staged_then_edited(staged, edited):
+            gtx.write_text(staged)
+            subprocess.run(['git', 'add', 'metadata/half.gtx'], cwd=self.root, env=self.env, check=True)
+            gtx.write_text(edited)
+            return subprocess.run(['python3', '-B', str(HOOK)], cwd=self.root, env=self.env, capture_output=True, text=True)
+        result = staged_then_edited('bad\n', 'good\n')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('metadata/half.gtx: unbalanced', result.stderr)
+        self.assertEqual(staged_then_edited('good\n', 'bad\n').returncode, 0)
 
     def test_not_checked(self):
         (self.root / 'conflict').touch()

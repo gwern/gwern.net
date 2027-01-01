@@ -5,12 +5,14 @@ When me/full/half.gtx are staged, run the checks which are fast & have a definit
 hearing about it from the next sync: `checkMetadata` (blank fields, duplicate abstracts, tags), reference IDs
 (2 papers by a 'Lee et al' in 1 year get the same ID, until 1 is given an `id`) & anchors of our own pages
 ('/page#anchor' must exist), curly-quote parity, and PDF '#page='
-anchors, also for staged Markdown. They read the working tree. Skip with GTX_OK=1.
+anchors, also for staged Markdown. The quotation marks are checked in the staged files; the other checks read the
+working tree, which may differ while several sessions edit it. Skip with GTX_OK=1.
 Written after 2026-12-30, when 17 commits of moved excerpts had passed no such check & a sync failed on them.
 """
 import os
 import subprocess
 import sys
+import tempfile
 
 GTX = ['metadata/me.gtx', 'metadata/full.gtx', 'metadata/half.gtx']
 
@@ -25,17 +27,22 @@ def main():
     gtx = [path for path in staged if path in GTX]
     sources = [path for path in staged if (path in GTX or path.endswith('.md')) and os.path.isfile(path)]
     checks = []
+    index = tempfile.TemporaryDirectory()  # the staged versions, under the same relative paths
+    for path in gtx:
+        os.makedirs(os.path.dirname(os.path.join(index.name, path)), exist_ok=True)
+        with open(os.path.join(index.name, path), 'wb') as out:
+            subprocess.run(['git', 'show', ':' + path], check=True, stdout=out)
     if gtx:
-        checks += [('checkMetadata', ['checkMetadata'], False),
-                   ('reference IDs & page anchors', ['checkMetadata', '--reference-ids'], False),
-                   ('quotation marks', ['python3', '-B', 'static/build/gtx-quote-checker.py', *gtx], True)]
+        checks += [('checkMetadata', ['checkMetadata'], False, root),
+                   ('reference IDs & page anchors', ['checkMetadata', '--reference-ids'], False, root),
+                   ('quotation marks', ['python3', '-B', os.path.join(root, 'static/build/gtx-quote-checker.py'), *gtx], True, index.name)]
     if sources:
-        checks += [('PDF anchors', ['python3', '-B', 'static/build/pdf_fragments.py', '--sources', *sources], False)]
+        checks += [('PDF anchors', ['python3', '-B', 'static/build/pdf_fragments.py', '--sources', *sources], False, root)]
     failed = []
-    for name, command, silent in checks:  # silent: the check reports by printing, not by its exit status
+    for name, command, silent, cwd in checks:  # silent: the check reports by printing, not by its exit status
         # GIT_* set by `git commit` would mislead any git call inside a check
         env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-        result = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+        result = subprocess.run(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         if result.returncode or (silent and result.stdout.strip()):
             failed.append(name)
             print('\n'.join(result.stdout.strip().splitlines()[-15:]), file=sys.stderr)

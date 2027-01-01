@@ -12,6 +12,7 @@ Cabal, use the `ghc … -e main` commands below.
 The wiki's `.git/hooks/pre-commit` (untracked) runs `spellcheck-staged.py`, which only warns, then
 `gtx-precommit.py`, which refuses the commit if a staged GTX file fails `checkMetadata`, `checkMetadata --reference-ids`,
 the quotation-mark check, or the PDF anchor check (`pdf_fragments.py --sources`). `GTX_OK=1` skips it.
+The quotation marks are checked in the staged files; the other checks read the working tree.
 `git commit-tree` runs no hooks, so a script which uses it (as `git commit` with a private index
 rehashes the whole wiki) must run `gtx-precommit.py` itself first, with `GIT_INDEX_FILE` set. sync.sh repeats the anchor check before building,
 after `prune-annotations.py` has deleted the fragments of files which no longer exist.
