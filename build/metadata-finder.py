@@ -24,7 +24,8 @@ confirmed because the PDF's text is bad. (2027-01-01, backfilling 841 PDFs: revi
 Exit status: 0 success; 1 no title was found, or an API failed; 2 bad arguments.
 
 TODO (2027-01-01): ~2,300 hosted PDFs still have no abstract: ~2,190 in `auto.gtx`, & ~120 in `half.gtx` (mostly supplements, or nothing usable was found). Not worth doing now.
-Backfilling them would cost ~$140 (~$0.06 each), plus a review. What worked on 2,400 PDFs in December 2026: run `--no-llm` over them all first (free; it found a third);
+Only some are worth it: 1,000 have a DOI, so `--no-llm` may find an abstract for free; in a sample of 200, 65 had the word "abstract" in their first 3 pages, so ~750 may have
+one for `--json` to copy (<$45). The rest are mostly court filings, tax forms, books, comics, etc., which would need excerpts, & so a review each: leave them. What worked on 2,400 PDFs in December 2026: run `--no-llm` over them all first (free; it found a third);
 then the LLM; re-OCR at 300dpi any PDF whose text matches <80% of its draft, & compare again; have a 2nd LLM call classify each passage of an excerpt as "ok", "dangling"
 (depends on something not quoted), or "useless"; read the start & end of every passage; spellcheck; then `gtx-quote-checker.py`. Of the excerpts, ~5% were rejected & most edited (see the MoS:
 /style-guide-annotations). Files move during a long run, so map the old paths to the new by Git's renames before writing. An OA content filter refused 4 (eg. Borges), which were done by hand.
