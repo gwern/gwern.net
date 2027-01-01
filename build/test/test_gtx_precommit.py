@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gtx-precommit.py: a reference-ID conflict refuses a commit of a GTX file, but is not checked for other commits; quotation marks are checked as staged."""
+"""gtx-precommit.py: a reference-ID conflict or logged error refuses a commit of a GTX file, but is not checked for other commits; quotation marks are checked as staged."""
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +11,7 @@ HOOK = Path(__file__).resolve().parents[1] / 'gtx-precommit.py'
 STUB = '''#!/bin/sh
 echo "checkMetadata $*" >> calls
 if [ "$1" = --reference-ids ] && [ -e conflict ]; then echo "Conflicting reference ID lee-et-al-2026"; exit 1; fi
+[ $# != 0 ] || [ ! -e logged ] || cat logged >&2
 '''
 
 
@@ -47,6 +48,17 @@ class PrecommitTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('Conflicting reference ID lee-et-al-2026', result.stderr)
         self.assertIn('failed: reference IDs & page anchors.', result.stderr)
+
+    def test_logged_errors(self):
+        warning = '📚 \033[33mWarning (A.b:511): single-word author:\033[0m\n  "/doc/odd.pdf"\n'
+        (self.root / 'logged').write_text(warning)
+        self.assertEqual(self.hook('metadata/half.gtx').returncode, 0)
+        (self.root / 'logged').write_text('💔 \033[41;97mError (A.b:475): unbalanced brackets:\033[0m\n  "/doc/bad.pdf"\n' + warning * 20)
+        result = self.hook('metadata/half.gtx')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('/doc/bad.pdf', result.stderr)
+        self.assertNotIn('/doc/odd.pdf', result.stderr)
+        self.assertIn('GTX_OK=1', result.stderr)
 
     def test_quotes_as_staged(self):
         # stands in for the real checker: prints the files which contain 'bad'

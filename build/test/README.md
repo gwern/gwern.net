@@ -36,8 +36,12 @@ nothing on success.
 errors: `checkMetadata` & `ghci … -e testAll` do. A caller which needs to
 know must search the output for `Error (`, or for a test, use
 `Test.exitIfRed`. 2 cron jobs & the wiki's pre-commit hook once relied on
-the exit status; the hook still does, so it lets through what
-`checkMetadata` only logs, such as unbalanced brackets.
+the exit status.
+
+That the hook now refuses a GTX commit when `checkMetadata` only logged an
+error is an experiment (2027-01-01), & possibly too dangerous to keep: 1 bad
+annotation in the working tree blocks every session's GTX commits. To undo
+it, set `BLOCK_LOGGED_ERRORS = False` in `gtx-precommit.py`.
 
 ## Before a commit or a build
 

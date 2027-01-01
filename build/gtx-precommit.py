@@ -10,11 +10,17 @@ working tree, which may differ while several sessions edit it. Skip with GTX_OK=
 Written after 2026-12-30, when 17 commits of moved excerpts had passed no such check & a sync failed on them.
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
 
 GTX = ['metadata/me.gtx', 'metadata/full.gtx', 'metadata/half.gtx']
+# EXPERIMENTAL (2027-01-01), & possibly too dangerous to keep: also refuse a commit if `checkMetadata` logged an error (eg. unbalanced
+# brackets) but exited with 0. As it reads the working tree, 1 bad annotation blocks every session's GTX commits until it is fixed,
+# whoever wrote it. If that gets in the way, set this to False: the twice-daily cron job reports the same errors.
+BLOCK_LOGGED_ERRORS = True
+LOGGED_ERROR = re.compile(r'^.*Error \([^ ()]+:[0-9]+\): .*(?:\n  .*)*', re.MULTILINE)  # `Utils.logError`: a heading & indented values
 
 
 def main():
@@ -46,6 +52,9 @@ def main():
         if result.returncode or (silent and result.stdout.strip()):
             failed.append(name)
             print('\n'.join(result.stdout.strip().splitlines()[-15:]), file=sys.stderr)
+        elif BLOCK_LOGGED_ERRORS and command == ['checkMetadata'] and (errors := LOGGED_ERROR.findall(result.stdout)):
+            failed.append('errors logged by checkMetadata (an experimental check; they may be in another session\'s edits)')
+            print('\n'.join(line[:300] for line in '\n'.join(errors).splitlines()[:15]), file=sys.stderr)
     if failed:
         print(f'pre-commit: commit refused, failed: {", ".join(failed)}. Fix, or skip with GTX_OK=1.', file=sys.stderr)
     return int(bool(failed))
