@@ -6,8 +6,9 @@ import Data.Either (isLeft)
 import qualified Data.Text as T (intercalate, isPrefixOf, isSuffixOf, length, null, replace, take, unpack, Text)
 import System.Exit (exitFailure)
 
-import Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, parseDocument, parseKV, planEdits, renderDocument, setKV, validateEdit, Document,
-                      Edit(Edit))
+import Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, parseDocument, parseGTXEdits, parseKV, planChecked, planEdits, renderDocument, setKV, validateEdit,
+                      Document, Edit(Edit))
+import Metadata.Stores (at, owners, Owner(Half), Stores(Stores))
 
 assert :: String -> Bool -> IO ()
 assert label result = unless result $ putStrLn ("FAIL: " ++ label) >> exitFailure
@@ -104,6 +105,35 @@ main = do
     localInvertFiles "/site" (Edit "/doc/100%.png" "invert" (Just "True")) == Right ["/site/doc/100%.png"]
   assert "decoded traversal never leaves root" $
     localInvertFiles "/site" (Edit "/doc/%2e%2e/other.png" "invert" (Just "True")) == Right ["/site/doc/%2e%2e/other.png"]
+  -- the abstract, which is a field of its own rather than a key of the miscellaneous field
+  let abstractEdit url = Edit url "abstract"
+      replaced = right $ planEdits "2026-12-05" [abstractEdit "/doc/a.png" (Just "<p>New.</p>\n<p>Second.</p>\n")] docs
+  assert "only the abstract changes" $ renderDocument (replaced !! 2) ==
+    T.replace "<p>First paragraph.</p>\n<p>Second paragraph.</p>\n---" "<p>New.</p>\n<p>Second.</p>\n---"
+      (T.replace "</p>\n\n---" "</p>\n---" (raw <> untouched))
+  assert "abstract edit is idempotent" $ right (planEdits "2026-12-06" [abstractEdit "/doc/a.png" (Just "<p>New.</p>\n<p>Second.</p>")] replaced) == replaced
+  assert "abstract stays CRLF" $ "\r\n<p>New.</p>\r\n<p>B.</p>\r\n" `T.isSuffixOf`
+    renderDocument (right (planEdits "2026-12-05" [abstractEdit "/doc/a.png" (Just "<p>New.</p>\n<p>B.</p>")] crlfDocs) !! 2)
+  assert "abstract deleted" $ "\ntag/two tag/one\n" `T.isSuffixOf`
+    renderDocument (right (planEdits "2026-12-05" [abstractEdit "/doc/b.jpg" Nothing] docs) !! 2)
+  let bare url = T.intercalate "\n" ["---",url,"T","A","1999","2001-02-03","",""] -- no tag & no abstract
+      autos = right $ parseDocument $ bare "/doc/one.pdf" <> "\n" <> bare "/doc/two.pdf" <> "\n"
+      filled = right $ planEdits "2026-12-05" [abstractEdit "/doc/one.pdf" (Just "<p>X.</p>")] [head emptyDocs,head emptyDocs,half,autos]
+  assert "filled automatic entry is promoted, & ends with a newline" $ (bare "/doc/one.pdf" <> "\n<p>X.</p>\n") `T.isSuffixOf` renderDocument (filled !! 2)
+  assert "the other automatic entry is kept" $ renderDocument (filled !! 3) == bare "/doc/two.pdf" <> "\n"
+  mapM_ (\bad -> assert ("invalid abstract rejected: " ++ T.unpack bad) $ isLeft $ validateEdit $ abstractEdit "/doc/a.png" (Just bad))
+    ["", " \n", "<p>open", "<p>a</p>\n---\n<p>b</p>", "<p>a\tb</p>", "<p>a\rb</p>"]
+
+  -- whole drafts
+  let draft = "---\nhttps://gwern.net/doc/one.pdf\nNew <em>title</em>\n\n1999-05\n2027-01-01\n[(\"doi\",\"10.1000/foo\")]\n\n<p>X.</p>\n"
+      merged = right (parseGTXEdits "" draft >>= \es -> planChecked "2026-12-05" es (Stores (head docs) (head docs) half autos))
+  assert "a draft's non-empty fields replace the old; the rest, & the addition date, are kept" $
+    "---\n/doc/one.pdf\nNew <em>title</em>\nA\n1999-05\n2001-02-03\n[(\"doi\",\"10.1000/foo\")]\n\n<p>X.</p>\n" `T.isSuffixOf` renderDocument (at Half merged)
+  assert "a draft for a new URL" $ fmap (renderDocument . at Half) (parseGTXEdits "" draft >>= \es -> planChecked "2026-12-05" es (fmap (const (head emptyDocs)) owners)) ==
+    Right "---\n/doc/one.pdf\nNew <em>title</em>\n\n1999-05\n2026-12-05\n[(\"doi\",\"10.1000/foo\")]\n\n<p>X.</p>\n"
+  assert "a draft with an invalid date or title is rejected" $ all (isLeft . parseGTXEdits "")
+    [T.replace "1999-05" "1999-13" draft, T.replace "</em>" "" draft]
+  assert "2 drafts of 1 URL conflict" $ isLeft $ parseGTXEdits "" (draft <> T.replace "X." "Y." draft) >>= \es -> planChecked "2026-12-05" es (fmap (const (head emptyDocs)) owners)
   mapM_ (\path -> assert ("invalid local path rejected: " ++ T.unpack path) $
     isLeft $ localInvertFiles "/site" (Edit path "invert" (Just "True")))
     ["/doc/../other.png", "/doc/control\0.png"]

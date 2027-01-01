@@ -18,7 +18,7 @@
 If the document already has an entry in `full.gtx` or `half.gtx`, that is trusted: only its missing abstract is looked for, & the month or day of a
 date like "1991" or "1991-01-01"; the rest is kept as it is. (To test this script on an annotated PDF, copy it out of the wiki first.)
 
-The result is a draft to be reviewed, never written to `metadata/*.gtx` directly. The entry goes to stdout; the source of each field & all warnings to stderr.
+The result is a draft to be reviewed, never written to `metadata/*.gtx` directly: after the review, `changeMetadata --gtx FILE` does that. The entry goes to stdout; the source of each field & all warnings to stderr.
 The exception is `--json`, by which `Annotation.PDF` annotates new PDFs in `auto.gtx`. As nobody reviews that first, it omits excerpts, & abstracts which cannot be
 confirmed because the PDF's text is bad. (2027-01-01, backfilling 841 PDFs: review rejected 6 of 395 confirmed abstracts, but 19 of 413 excerpts, & most other excerpts needed edits.)
 Exit status: 0 success; 1 no title was found, or an API failed; 2 bad arguments.

@@ -318,6 +318,23 @@ class ChangeMetadataTest(unittest.TestCase):
                 self.assertIn(path, result.stderr)
                 self.assertEqual(before, self.snapshot())
 
+    def test_abstract_and_drafts(self):
+        before = self.snapshot()
+        self.run_cli('abstract=<p>open', '/doc/curated.png', succeeds=False)
+        self.assertEqual(before, self.snapshot())
+        self.run_cli('abstract=<p>A = 1.</p>\n<p>B.</p>', '/doc/curated.png')
+        self.assertEqual(self.read('me'), before['me.gtx'].replace(b'<p>Original abstract.</p>', b'<p>A = 1.</p>\n<p>B.</p>'))
+        drafts = self.root / 'drafts.gtx'
+        drafts.write_text('---\n/doc/auto.svg\n\n\n1999-05-06\n2027-01-01\n\n\n<p>Draft.</p>\n')
+        self.run_cli('--dry-run', '--gtx', str(drafts))
+        self.assertEqual(self.read('auto'), before['auto.gtx'])
+        self.run_cli('--gtx', str(drafts))
+        self.assertEqual(self.read('auto'), b'')
+        self.assertTrue(self.read('half').endswith(b'<p>Draft.</p>\n'))
+        self.assertIn(b'/doc/auto.svg\nOriginal title\nUnnormalized_Author\n1999-05-06\n2000-01-02\n', self.read('half'))
+        self.run_cli('--delete', 'abstract', '/doc/curated.png')
+        self.assertNotIn(b'<p>', self.read('me'))
+
 
 if __name__ == '__main__':
     unittest.main()

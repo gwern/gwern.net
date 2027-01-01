@@ -1,28 +1,31 @@
 {-# LANGUAGE OverloadedStrings #-}
--- Exact, batched edits of the GTX miscellaneous key-value field. This module is
+-- Exact, batched edits of GTX records: of a key in the miscellaneous field, or of a whole field (such as the abstract). This module is
 -- deliberately independent of the scraper and GTX's normalizing writer: changing
 -- inversion must not rewrite authors, dates, tags, abstracts, or other records.
-module Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, parseDocument, parseKV, planEdits, planEditsBytes, renderDocument, setKV,
-                      validateEdit, Document, Edit(Edit)) where
+module Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, parseDocument, parseGTXEdits, parseKV, planChecked, planEdits, planEditsBytes,
+                      renderDocument, setKV, validateEdit, Document, Edit(Edit)) where
 
 import Control.Monad (foldM, unless, when)
 import qualified Data.ByteString as B (breakSubstring, concat, length, null, pack, take, unpack, ByteString)
 import qualified Data.ByteString.Char8 as C (any)
 import Data.Char (chr, digitToInt, isControl, isHexDigit, isSpace, toLower)
 import Data.Containers.ListUtils (nubOrd)
+import Data.Either (isLeft)
 import Data.Foldable (toList)
-import Data.List (intersperse)
-import qualified Data.Map.Strict as M (elems, empty, fromListWith, insert, lookup, member, toList, traverseWithKey)
-import Data.Maybe (isJust, mapMaybe)
+import Data.List (dropWhileEnd, intersperse)
+import qualified Data.Map.Strict as M (elems, empty, findWithDefault, fromListWith, insert, lookup, member, toList, traverseWithKey)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import qualified Data.Set as S (fromList, member, toList)
-import qualified Data.Text as T (any, cons, drop, dropWhileEnd, intercalate, isPrefixOf, lines, null, pack, splitOn, strip, stripPrefix, unpack, Text)
+import qualified Data.Text as T (any, cons, drop, dropWhileEnd, intercalate, isPrefixOf, lines, null, pack, replace, splitOn, strip, stripEnd, stripPrefix, unpack,
+                                 Text)
 import qualified Data.Text.Encoding as TE (decodeUtf8, decodeUtf8', encodeUtf8)
 import System.FilePath (isAbsolute, splitDirectories, takeExtension, (</>))
 
 import Boundary (tshow) -- (not `Utils`: this module & the `changeMetadata` tool built on it stay free of it & its package dependencies)
 import Metadata.Arxiv (checkArxivDOI)
+import Metadata.Calendar (optionalDate)
 import Metadata.GTXFormat (newline, nextRecord, startDocument, LineEnding, Slice(Slice))
-import qualified Metadata.Misc as Misc (doiValue, entry, fromPairs, pair, pairs, parseMisc, parseRaw, render, Entry)
+import qualified Metadata.Misc as Misc (doiValue, entry, fromPairs, pair, pairs, parseMisc, parseRaw, render, validHTML, Entry)
 import Metadata.Stores (at, enumerate, filename, Owner(Auto), Stores(auto, half, Stores))
 import Metadata.URLCruft (canonicalURL, deduplicateURL)
 import Metadata.URLKey (invalidGTXKey)
@@ -36,12 +39,53 @@ data Edit = Edit { editURL :: T.Text, editKey :: T.Text, editValue :: Maybe T.Te
 -- Only validateEdit can construct these. Deleting a malformed value never
 -- requires validating it. Assignments share the writer's checked vocabulary.
 data CheckedEdit = CheckedEdit T.Text Assignment deriving (Eq, Show)
-data Assignment = Delete T.Text | Set Misc.Entry deriving (Eq, Show)
+data Assignment = Delete T.Text | Set Misc.Entry | Replace Column T.Text deriving (Eq, Show)
+
+-- A field of a record other than the miscellaneous one. Only the abstract can be named as a KEY, as 'title' is already a key of
+-- the miscellaneous field; the others are replaced by `parseGTXEdits`.
+data Column = Title | Author | Date | Tags | Abstract deriving (Eq, Ord, Show)
+
+columnName :: Column -> T.Text
+columnName column = case column of
+  Abstract -> "abstract"
+  _        -> "GTX " <> tshow column
+
+-- | Split a record's lines at a column: before, its own, & after.
+atColumn :: Column -> [T.Text] -> ([T.Text], [T.Text], [T.Text])
+atColumn column ls = case column of
+  Title    -> line 1
+  Author   -> line 2
+  Date     -> line 3
+  Tags     -> line 6
+  Abstract -> let (fields, abstract) = splitAt 7 ls in (fields, abstract, [])
+  where line n = let (before, rest) = splitAt n ls in (before, take 1 rest, drop 1 rest)
+
+-- | An empty value empties the field. The blank line which may end an abstract is no difference, so that re-applying an edit changes nothing.
+setColumn :: [T.Text] -> (Column, T.Text) -> [T.Text]
+setColumn ls (column, value)
+  | trim old == trim new = ls
+  | otherwise            = before ++ new ++ after
+  where (before, old, after) = atColumn column ls
+        new = T.splitOn "\n" value
+        trim = dropWhileEnd T.null
+
+replacement :: Column -> T.Text -> Either T.Text Assignment
+replacement column value
+  | column == Abstract = if T.any (\c -> isControl c && c /= '\n') value || any separator (T.lines trimmed) || not (Misc.validHTML trimmed)
+                         then invalid else Right (Replace column trimmed)
+  | T.any isControl value = invalid
+  | column == Date, isLeft (optionalDate value) = invalid
+  | column == Title, not (Misc.validHTML value) = invalid
+  | otherwise = Right (Replace column value)
+  where trimmed = T.strip value
+        separator = (== "---") . T.stripEnd
+        invalid = Left $ "Invalid " <> columnName column <> " (a bad date, unbalanced HTML, a bad link, a control character, or a '---' line): " <> tshow value
 
 asEdit :: CheckedEdit -> Edit
 asEdit (CheckedEdit u op) = case op of
   Delete k -> Edit u k Nothing
   Set e -> let (k,v) = Misc.pair e in Edit u k (Just v)
+  Replace column v -> Edit u (columnName column) (if T.null v then Nothing else Just v)
 
 -- In a one-shot edit, keep each run of unrelated records as a single
 -- slice, including the separators within it. Only targets need URL keys.
@@ -139,9 +183,11 @@ validateEdit (Edit url key value) = do
   when (T.null key || T.any (\c -> isSpace c || isControl c || c == '=') key) $
     Left $ "Invalid metadata key: " <> tshow key
   CheckedEdit url <$> case value of
-    Nothing -> Right (Delete key)
-    Just "" -> Left "Empty metadata values are invalid; use --delete KEY instead"
-    Just v -> Set <$> Misc.entry key v
+    Nothing | key == columnName Abstract -> Right (Replace Abstract "")
+            | otherwise -> Right (Delete key)
+    Just v | T.null (T.strip v) -> Left "Empty metadata values are invalid; use --delete KEY instead"
+           | key == columnName Abstract -> replacement Abstract v
+           | otherwise -> Set <$> Misc.entry key v
 
 canonicalizeURL :: FilePath -> T.Text -> Either T.Text T.Text
 canonicalizeURL root raw = do
@@ -201,6 +247,20 @@ parseBatch root raw = mapM parseLine $ filter significant $ zip [(1 :: Int)..] $
         validateEdit $ Edit canonical key (Just value)
       _ -> Left $ "Batch line " <> tshow n <> ": expected URL<TAB>KEY<TAB>VALUE"
 
+-- | The edits which copy GTX records (such as the drafts of `metadata-finder.py`) over the existing ones: every field which is not
+-- empty replaces the old, & every key of the miscellaneous field that key. The addition date is not copied.
+parseGTXEdits :: FilePath -> T.Text -> Either T.Text [CheckedEdit]
+parseGTXEdits root raw = do
+  Document _ records <- parseDocument (T.replace "\r\n" "\n" raw)
+  concat <$> sequence [recordEdits url ls | Record url ls <- records]
+  where
+    recordEdits raw' ls = do
+      url <- canonicalizeURL root raw'
+      misc <- Misc.parseRaw (ls !! 5) >>= mapM (uncurry Misc.entry)
+      columns <- sequence [replacement column value | column <- [Title, Author, Date, Tags, Abstract]
+                                                    , let (_, old, _) = atColumn column ls; value = T.strip (T.intercalate "\n" old), not (T.null value)]
+      pure $ map (CheckedEdit url) (map Set misc ++ columns)
+
 -- Adapter for callers with complete documents in precedence order.
 planEdits :: T.Text -> [Edit] -> [Document] -> Either T.Text [Document]
 planEdits today edits [a,b,c,d] = do
@@ -214,7 +274,7 @@ data EditPlan = NoChange | Rewrite Owner Record | PromoteAuto Record | CreateHal
 -- duplicates in lower-precedence files must be left untouched.
 planChecked :: T.Text -> [CheckedEdit] -> Stores Document -> Either T.Text (Stores Document)
 planChecked today edits docs = do
-  editMap <- foldM insertEdit M.empty (map asEdit edits)
+  editMap <- foldM insertEdit M.empty [(u, field op) | CheckedEdit u op <- edits]
   let byURL = M.fromListWith (++) [(u,[(k,v)]) | ((u,k),v) <- M.toList editMap]
       matches doc = M.fromListWith (++) [(u,[ls]) | Record u ls <- documentRecords doc, M.member u byURL]
       indexes = enumerate (fmap matches docs)
@@ -230,29 +290,41 @@ planChecked today edits docs = do
       promoted = [r | Record u _ <- documentRecords (auto docs), Just (PromoteAuto r) <- [M.lookup u plans]]
       created = [r | CreateHalf r <- M.elems plans]
       dest = half changed
-  pure changed { half = dest { documentRecords = documentRecords dest ++ promoted ++ created } }
+  pure $ fmap (\doc -> doc { documentRecords = terminate byURL plans (documentRecords doc) })
+              changed { half = dest { documentRecords = documentRecords dest ++ promoted ++ created } }
   where
-    insertEdit m (Edit u k v) = case M.lookup (u,k) m of
-      Just old | old /= v -> Left $ "Conflicting batch values for " <> u <> " / " <> k
+    -- which field is set (a column, or a key of the miscellaneous field), & to what
+    field op = case op of
+      Delete k    -> (Right k, Nothing)
+      Set e       -> let (k,v) = Misc.pair e in (Right k, Just v)
+      Replace c v -> (Left c, if T.null v then Nothing else Just v)
+    insertEdit m (u, (k,v)) = case M.lookup (u,k) m of
+      Just old | old /= v -> Left $ "Conflicting batch values for " <> u <> " / " <> either columnName id k
       _ -> Right $ M.insert (u,k) v m
     checkedField u kvs = do
       misc <- either (Left . ((u <> ": ") <>)) Right (Misc.fromPairs kvs)
       checkArxivDOI u (Misc.doiValue misc)
       pure (Misc.render misc)
-    plan u [] kvs
-      | any (isJust . snd) kvs = do
-          field <- checkedField u [(k,v) | (k,Just v) <- kvs]
-          pure $ CreateHalf $ Record u [u,"","","",today,field,"",""]
+    plan u [] changes
+      | any (isJust . snd) changes = do
+          kvs <- checkedField u [(k,v) | (Right k,Just v) <- changes]
+          pure $ CreateHalf $ Record u $ setColumns changes [u,"","","",today,kvs,"",""]
       | otherwise = Right NoChange
-    plan u ((owner,[ls]):_) kvs = do
+    plan u ((owner,[ls]):_) changes = do
       -- Parse the old spelling without validating values. Only the final
       -- state after the entire batch must pass cross-field checks.
       old <- Misc.parseRaw (ls !! 5)
-      let new = foldl (\xs (k,v) -> setKV k v xs) old kvs
-      if new == old then pure NoChange else do
-        field <- checkedField u new
-        let record = Record u (take 5 ls ++ [field] ++ drop 6 ls)
-        pure $ case owner of
-          Auto -> PromoteAuto record
-          _ -> Rewrite owner record
+      let new = foldl (\xs (k,v) -> setKV k v xs) old [(k,v) | (Right k,v) <- changes]
+      kvs <- if new == old then pure (ls !! 5) else checkedField u new
+      let record = setColumns changes (take 5 ls ++ [kvs] ++ drop 6 ls)
+      pure $ if record == ls then NoChange else case owner of
+        Auto -> PromoteAuto (Record u record)
+        _ -> Rewrite owner (Record u record)
     plan u ((owner,_):_) _ = Left $ "Duplicate targeted URL in " <> T.pack (filename owner) <> ": " <> u -- OK: filename returns a FilePath
+    setColumns changes ls = foldl setColumn ls [(c, fromMaybe "" v) | (Left c,v) <- changes]
+    -- A replaced abstract lost the blank line which stands for a file's final newline. (An edit of only the KV line keeps the bytes around it.)
+    terminate byURL plans records = case reverse records of
+      Record u ls : rest | edited (M.lookup u plans), any (isLeft . fst) (M.findWithDefault [] u byURL), last ls /= "" -> reverse (Record u (ls ++ [""]) : rest)
+      _ -> records
+    edited (Just NoChange) = False
+    edited found           = isJust found

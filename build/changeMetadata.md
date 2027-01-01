@@ -1,9 +1,9 @@
-# Editing miscellaneous GTX metadata
+# Editing GTX metadata
 
 Use [gtx-inspect and gtx-diff](gtx-review.md) to locate the winning record,
 review shadowed entries and verify which fields an edit touched.
 
-`changeMetadata` sets or deletes keys in the miscellaneous field (GTX line 6).
+`changeMetadata` sets or deletes keys in the miscellaneous field (GTX line 6), or the abstract; or it copies whole drafts over the existing entries.
 Install it with the other commands by running `static/build/build-tools.sh`, then run it from the wiki root or pass `--root /home/gwern/wiki`.
 
 ```bash
@@ -13,6 +13,10 @@ changeMetadata invert=false /doc/example-photo.jpg
 changeMetadata --delete invert /doc/example-photo.jpg
 changeMetadata --dry-run --batch inversion.tsv
 changeMetadata --batch inversion.tsv
+changeMetadata abstract="$(cat abstract.html)" /doc/paper.pdf
+changeMetadata --delete abstract /doc/paper.pdf
+metadata-finder.py --output drafts.gtx /doc/a.pdf /doc/b.pdf # then review drafts.gtx
+changeMetadata --gtx drafts.gtx
 ```
 
 `--batch` accepts UTF-8, headerless TSV, with one `URL<TAB>KEY<TAB>VALUE` edit per
@@ -37,6 +41,15 @@ validation as a whole, including any keys that the edit leaves in place.
 - `title`, `description` and `thumbnail-text` accept balanced HTML. The reader
   checks URL attributes and preserves Markdown autolinks. `note` is plain text.
 
+- `abstract` is not such a key, but replaces the whole abstract. It must be balanced HTML
+  without control characters or a `---` line; line breaks are kept. In a TSV it has to be 1 line, so use `--gtx` for several.
+  It is stored as given: house style is applied by the next tool which rewrites the file.
+
+`--gtx FILE` reads GTX records (`-` for standard input). Each field which is not empty replaces
+that of the existing entry, & each key of the miscellaneous field that key. Everything else is kept, including the
+addition date. This is the way to change a title, author, or date, as `title` is a miscellaneous key.
+Tags are replaced as well, not added to: use `changeTag` for those.
+
 Unknown keys and empty values fail. Use `--delete` to remove a key.
 
 Setting `invert` for a local path requires the image to exist under `--root`,
@@ -54,10 +67,10 @@ its winning file causes an error rather than a lossy merge. Lower-precedence
 copies are left alone. An automatic entry whose values change is promoted intact to
 `half.gtx`; a previously unknown URL gets a metadata-only `half.gtx` entry with
 the current addition date. No annotation scraper runs. Deleting from an absent
-URL does not create an entry. Existing records keep their dates, tags, titles,
-authors, abstracts and record order. Replacing a key retains its
+URL does not create an entry. Existing records keep every field which was not
+edited, and their order. Replacing a key retains its
 first position and removes other occurrences of that same key. The writer edits
-only that KV line, preserving other bytes and LF/CRLF line endings; naked DOI/ID
+only the KV line or the fields given, preserving other bytes and LF/CRLF line endings; naked DOI/ID
 fields expand to equivalent KV lists on change. The updated line uses canonical
 values and retains the first occurrence of each identical pair.
 

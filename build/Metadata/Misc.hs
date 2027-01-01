@@ -2,7 +2,7 @@
 -- The on-disk representation is still an ordered association list. Only
 -- checked fields can be serialized. Raw parsing is separate so the exact
 -- editor can replace or remove a bad entry without losing its neighbours.
-module Metadata.Misc (doiValue, entry, fromPairs, importanceValid, invertValue, keys, pair, pairs, parseMisc, parseRaw, render, Entry, Misc) where
+module Metadata.Misc (doiValue, entry, fromPairs, importanceValid, invertValue, keys, pair, pairs, parseMisc, parseRaw, render, validHTML, Entry, Misc) where
 
 import Control.Monad (unless, when)
 import Data.Char (isAlphaNum, isControl, isDigit, isSpace)

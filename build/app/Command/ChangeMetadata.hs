@@ -1,6 +1,7 @@
--- Set miscellaneous GTX metadata without scraping or normalizing unrelated fields.
+-- Set GTX metadata (a key of the miscellaneous field, the abstract, or all fields of a draft) without scraping or normalizing unrelated fields.
 -- From ~/wiki: changeMetadata invert=true /doc/example.png
 --             changeMetadata --batch inversion.tsv
+--             changeMetadata --gtx drafts.gtx
 -- TSV rows are URL<TAB>KEY<TAB>VALUE (no header). See changeMetadata.md.
 {-# LANGUAGE OverloadedStrings #-}
 module Command.ChangeMetadata (main) where
@@ -12,7 +13,7 @@ import Data.Foldable (toList)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as S (fromList, toList)
-import qualified Data.Text as T (intercalate, pack, unpack, Text)
+import qualified Data.Text as T (intercalate, pack, replace, unpack, Text)
 import qualified Data.Text.IO as TIO (getContents, putStrLn, readFile)
 import Data.Time (defaultTimeLocale, formatTime, getCurrentTime)
 import System.Directory (copyPermissions, createDirectory, doesDirectoryExist, doesFileExist, getCurrentDirectory, getHomeDirectory, getPermissions,
@@ -25,12 +26,12 @@ import System.Posix.IO (closeFd, handleToFd)
 import System.Posix.Unistd (fileSynchronise)
 
 import Boundary (formatDayT)
-import Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, planEditsBytes, validateEdit, Edit(Edit))
+import Metadata.Edit (asEdit, canonicalizeURL, localInvertFiles, parseBatch, parseGTXEdits, planEditsBytes, validateEdit, Edit(Edit))
 import Metadata.GTXLock (syncDirectory, tryGTXLock)
 import Metadata.Stores (at, enumerate, filename, owners)
 
 data Options = Options { optRoot :: Maybe FilePath, optDryRun :: Bool,
-                         optBatch :: Maybe FilePath, optDelete :: Maybe String,
+                         optBatch :: Maybe FilePath, optGTX :: Maybe FilePath, optDelete :: Maybe String,
                          optArgs :: [String] }
 
 usage :: String
@@ -38,19 +39,24 @@ usage = unlines
   [ "Usage: changeMetadata [--root WIKI] [--dry-run] KEY=VALUE URL..."
   , "       changeMetadata [--root WIKI] [--dry-run] --batch FILE"
   , "       changeMetadata [--root WIKI] [--dry-run] --delete KEY URL..."
-  , "FILE is headerless TSV: URL<TAB>KEY<TAB>VALUE; use - for stdin."
+  , "       changeMetadata [--root WIKI] [--dry-run] --gtx FILE"
+  , "--batch's FILE is headerless TSV: URL<TAB>KEY<TAB>VALUE; use - for stdin."
+  , "--gtx's FILE is GTX records (eg. from metadata-finder.py --output): their non-empty fields replace those of the existing entries."
+  , "KEY is a key of the miscellaneous field, or 'abstract'."
   , "Run from the wiki root, or supply --root. Falls back to ~/wiki."
   , "Examples: changeMetadata invert=true /doc/diagram.png"
   , "          changeMetadata invert=false https://gwern.net/doc/photo.jpg"
+  , "          changeMetadata abstract='<p>We show…</p>' /doc/paper.pdf"
   ]
 
 parseOptions :: [String] -> Either String Options
-parseOptions = go $ Options Nothing False Nothing Nothing []
+parseOptions = go $ Options Nothing False Nothing Nothing Nothing []
   where
     go o [] = Right o
     go o ("--root":p:xs) = go o { optRoot = Just p } xs
     go o ("--dry-run":xs) = go o { optDryRun = True } xs
     go o ("--batch":p:xs) = go o { optBatch = Just p } xs
+    go o ("--gtx":p:xs) = go o { optGTX = Just p } xs
     go o ("--delete":k:xs) = go o { optDelete = Just k } xs
     go o ("--":xs) = Right o { optArgs = optArgs o ++ xs }
     go o (x:xs)
@@ -69,12 +75,11 @@ run args = do
   home <- getHomeDirectory
   local <- doesDirectoryExist (cwd </> "metadata")
   root <- fmap dropTrailingPathSeparator $ makeAbsolute $ fromMaybe (if local then cwd else home </> "wiki") $ optRoot o
-  edits <- case (optBatch o, optDelete o) of
-    (Just file, Nothing) | null (optArgs o) -> do
-      raw <- if file == "-" then TIO.getContents else TIO.readFile file
-      either dieT pure $ parseBatch root raw
-    (Nothing, Just key) -> either dieT pure $ mapM (urlEdit root key Nothing) (optArgs o)
-    (Nothing, Nothing) -> do
+  edits <- case (optBatch o, optGTX o, optDelete o) of
+    (Just file, Nothing, Nothing) | null (optArgs o) -> either dieT pure . parseBatch root =<< readInput file
+    (Nothing, Just file, Nothing) | null (optArgs o) -> either dieT pure . parseGTXEdits root =<< readInput file
+    (Nothing, Nothing, Just key) -> either dieT pure $ mapM (urlEdit root key Nothing) (optArgs o)
+    (Nothing, Nothing, Nothing) -> do
       let assignments = [a | a <- optArgs o, '=' `elem` a, not (isURL a)]
           urls = filter (`notElem` assignments) $ optArgs o
       when (null assignments || null urls) $ die usage
@@ -83,7 +88,7 @@ run args = do
             _ -> Left $ "Invalid assignment: " ++ a
       kvs <- either die pure $ mapM parseAssignment assignments
       either dieT pure $ sequence [urlEdit root key (Just value) u | u <- urls, (key,value) <- kvs]
-    _ -> die $ "--batch, --delete and positional assignments cannot be combined.\n" ++ usage
+    _ -> die $ "--batch, --gtx, --delete and positional assignments cannot be combined.\n" ++ usage
   when (null edits) $ die "No metadata edits supplied"
   localFiles <- either dieT (pure . S.toList . S.fromList . filter (not . null)) $ mapM (localInvertFiles root . asEdit) edits
   missing <- filterM (\candidates -> not . or <$> mapM doesFileExist candidates) localFiles
@@ -106,7 +111,7 @@ run args = do
     -- documents, a dry run needs only the count, never the rendered bytes.
     let backup = directory </> ("changeMetadata-backup-" ++ formatTime defaultTimeLocale "%Y%m%dT%H%M%S%q" now)
         updates = [(at owner paths,at owner originals,new) | (owner,Just new) <- toList (enumerate changed)]
-    forM_ (map asEdit edits) $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, fromMaybe "<delete>" v]
+    forM_ (map asEdit edits) $ \(Edit u k v) -> TIO.putStrLn $ T.intercalate "\t" [u, k, maybe "<delete>" (T.replace "\n" " ") v]
     unless (optDryRun o || null updates) $ do
       -- A writable directory permits replacing a read-only file by rename.
       -- Direct staging writes through an already open handle, so check each
@@ -136,6 +141,7 @@ run args = do
     putStrLn $ show (length updates) ++ " GTX file(s) changed" ++ if optDryRun o then " (dry run)" else ""
     unless (optDryRun o || null updates) $ putStrLn $ "Originals: " ++ backup
   where
+    readInput file = if file == "-" then TIO.getContents else TIO.readFile file
     dieT :: T.Text -> IO a
     dieT = die . T.unpack -- OK: an exit message is a `String`
     isURL s = any (`isPrefixOf` s) ["/", "./", "doc/", "static/", "http://", "https://"]
