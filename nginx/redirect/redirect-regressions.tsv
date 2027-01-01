@@ -410,3 +410,4 @@ request_uri	status	location	reason
 /interface	301	/doc/design/interface/index	shortcut for a new `design` sub-tag
 /programming	301	/doc/cs/software/index	shortcut: mostly humans programming, so not `ai/coding`
 /doc/cs/algorithm/2014-yuan.pdf	301	/doc/cs/software/2014-yuan.pdf	tag split: a moved PDF
+/neuroscience	301	/doc/psychology/neuroscience/index	shortcut went to the bird-brains sub-tag
