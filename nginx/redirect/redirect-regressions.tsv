@@ -291,11 +291,11 @@ request_uri	status	location	reason
 /doc/ai/nn/diffusion/midjourney/black-sun/2023-10-29-gwern-midjourneyv5-blacksun-samples-10.jpg	204		canonical image
 /ref/gwern-2023h-7	301	/ref/gwern-2023j-4	preserve annotation link for retired image
 /ref/gwern-2023j-4	204		canonical annotation
-/doc/anime/eva/rebuild/2/2010-crc/eva01-protosahaq.jpg	301	/doc/anime/eva/tv/proposal-07-apostolos-large.jpg	retired duplicate image
-/image/anime/eva/rebuild/2/2010-crc/Eva01,protosahaq.jpg	301	/doc/anime/eva/tv/proposal-07-apostolos-large.jpg	older alias skips retired image
-/image/eva/2010-crc/Eva01,protosahaq.jpg	301	/doc/anime/eva/tv/proposal-07-apostolos-large.jpg	older alias skips retired image
-/doc/anime/eva/rebuild/2/2010-crc/Eva01,protosahaq.jpg	301	/doc/anime/eva/tv/proposal-07-apostolos-large.jpg	older alias skips retired image
-/doc/anime/eva/tv/proposal-07-apostolos-large.jpg	204		canonical image
+/doc/anime/eva/rebuild/2/2010-crc/eva01-protosahaq.jpg	301	/doc/anime/eva/tv/production/script/proposal-07-apostolos-large.jpg	retired duplicate image
+/image/anime/eva/rebuild/2/2010-crc/Eva01,protosahaq.jpg	301	/doc/anime/eva/tv/production/script/proposal-07-apostolos-large.jpg	older alias skips retired image
+/image/eva/2010-crc/Eva01,protosahaq.jpg	301	/doc/anime/eva/tv/production/script/proposal-07-apostolos-large.jpg	older alias skips retired image
+/doc/anime/eva/rebuild/2/2010-crc/Eva01,protosahaq.jpg	301	/doc/anime/eva/tv/production/script/proposal-07-apostolos-large.jpg	older alias skips retired image
+/doc/anime/eva/tv/production/script/proposal-07-apostolos-large.jpg	204		canonical image
 /ref/_viPjcZam	301	/ref/_0Ztb8r6-	preserve annotation link for retired image
 /ref/_0Ztb8r6-	204		canonical annotation
 /doc/anime/eva/rebuild/2/2010-crc/72066859.jpg	301	/doc/anime/eva/tv/ep23-instrumentality-reiunit01.jpg	retired duplicate image

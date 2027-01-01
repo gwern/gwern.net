@@ -12,7 +12,7 @@ redirect	https://gwern.net/doc/sr/2013-06-07-premiumdutch-profile.htm	https://gw
 redirect	https://gwern.net/doc/elections/2012-gwern-notes.txt	https://gwern.net/doc/statistics/prediction/election/2012-gwern-notes.md.txt
 redirect	https://gwern.net/doc/statistics/peerreview/1976-rosenthal-experimenterexpectancyeffects-ch3.pdf	https://gwern.net/doc/statistics/peer-review/1976-rosenthal-experimenterexpectancyeffects-ch3.pdf
 redirect	https://gwern.net/doc/longnow/form990-longnowfoundation-2001-12.pdf	https://gwern.net/doc/long-now/form990-longnowfoundation-2001-12.pdf
-redirect	https://gwern.net/doc/eva/2011-house	https://gwern.net/doc/anime/eva/2011-house
+redirect	https://gwern.net/doc/eva/2011-house	https://gwern.net/doc/anime/eva/tv/production/2011-house
 redirect	https://gwern.net/doc/cs/1955-nash	https://gwern.net/doc/cs/cryptography/nash/1955-nash
 # check www.gwern.net → gwern.net redirect
 redirect	https://gwern.net/doc/cs/cryptography/nash/1955-nash	https://gwern.net/doc/cs/cryptography/nash/1955-nash
@@ -32,7 +32,7 @@ mime	https://gwern.net/doc/iq/environment/dual-n-back/2012-05-30-kundu-dnbrapm.x
 mime	https://gwern.net/doc/iq/genetics/twin/1980-osborne-twinsblackandwhite-appendix.ods	application/vnd.oasis.opendocument.spreadsheet
 mime	https://gwern.net/doc/cs/hardware/2010-nordhaus-nordhaus2007twocenturiesofproductivitygrowthincomputing-appendix.xlsx	application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 mime	https://gwern.net/doc/genetics/heritable/family/twin/behavior/2015-mosing-supplement.docx	application/vnd.openxmlformats-officedocument.wordprocessingml.document
-mime	https://gwern.net/doc/anime/eva/2001-pulpmag-hernandez-2.html.maff	application/x-maff
+mime	https://gwern.net/doc/anime/gainax/2001-pulpmag-hernandez-2.html.maff	application/x-maff
 mime	https://gwern.net/doc/rotten.com/library/bio/entertainers/comic/patton-oswalt/patton.swf	application/x-shockwave-flash
 mime	https://gwern.net/doc/iq/environment/dual-n-back/2011-zhong.tar	application/x-tar
 mime	https://gwern.net/doc/personal/2013-09-25-gwern-googlealertsemails.tar.xz	application/x-xz

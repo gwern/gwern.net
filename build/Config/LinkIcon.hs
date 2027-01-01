@@ -1091,7 +1091,7 @@ linkIconTestUnitsText = setLike
          , ("/doc/personal/businesscard-front-draft.xcf",  "image","svg", "")
          , ("/doc/rotten.com/library/sex/sexual-ethics-in-psychology/55403_m.gif",  "image","svg", "")
          , ("/doc/iq/ses/job/2011-gensowski-figure7-totaleffectofiqandpersonalityonlifetimeearnings.png",  "image","svg", "")
-         , ("/doc/anime/eva/2010-1000enpark-tokyo-oota-heiwajimakoen.jpg",  "image","svg", "")
+         , ("/doc/anime/eva/rebuild/2/2010-1000enpark-tokyo-oota-heiwajimakoen.jpg",  "image","svg", "")
          , ("/static/img/favicon.ico",  "image","svg", "")
          , ("/doc/rotten.com/library/bio/hackers/robert-morris/morris.bmp",  "image","svg", "")
          , ("https://apps.apple.com/us/app/better-brain-lite/id307920888", "apple", "svg", "")

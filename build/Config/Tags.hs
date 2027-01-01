@@ -25,7 +25,6 @@ tagListBlacklist = setLike ["2000-iapac-norvir", "rotten.com", "personal/2011-gw
 urlTagDB :: [(T.Text -> Bool, T.Text)]
 urlTagDB = map (\(s, t) -> ((s `T.isPrefixOf`), t)) prefixMatches
            ++ map (\(s, t) -> ((s `T.isInfixOf`), t)) infixMatches
-           ++ specialCases
   where
     prefixMatches, infixMatches :: [(T.Text,T.Text)]
     prefixMatches = setLike [("https://publicdomainreview.org/", "history/public-domain-review")
@@ -37,9 +36,6 @@ urlTagDB = map (\(s, t) -> ((s `T.isPrefixOf`), t)) prefixMatches
 
     infixMatches = setLike [("r-project.org", "cs/r"),
                     ("haskell.org", "cs/haskell")]
-
-    specialCases :: [(T.Text -> Bool, T.Text)]
-    specialCases = [(\u -> anyInfixT u ["evageeks.org","eva.onegeek.org", "evamonkey.com"], "anime/eva")]
 
 -- Testing: unique keys, regex validation; order-independence on all tags (`Tags.testTags`: this is a `setLike`, so it is applied in a random order each run)
 wholeTagRewritesRegexes  :: [(T.Text,T.Text)]
@@ -282,6 +278,28 @@ tagsShort2LongRewrites =
    , ("vitamin-b1", "nootropic/sulbutiamine"), ("vitamin-b-1", "nootropic/sulbutiamine"), ("b1", "nootropic/sulbutiamine"), ("thiamin", "nootropic/sulbutiamine")
    , ("thiamine", "nootropic/sulbutiamine"), ("benfotiamine", "nootropic/sulbutiamine")
    , ("b-vitamin", "nootropic/sulbutiamine"), ("b-vitamins", "nootropic/sulbutiamine"), ("vitamin-b", "nootropic/sulbutiamine"), ("ttfd", "nootropic/sulbutiamine"), ("fursultiamine", "nootropic/sulbutiamine"), ("niacin", "nootropic/sulbutiamine"), ("folate", "nootropic/sulbutiamine"), ("vitamin-b12", "nootropic/sulbutiamine")
+   -- `anime/eva` sub-tags (2027-01-01 split), & the people, studios, & topics directly under `anime`: synonyms; the first lines pin short names which are now ambiguous
+   , ("angel", "reinforcement-learning/preference-learning/guardian-angel") , ("criticism", "fiction/criticism") , ("video-game", "sociology/technology/video-game")
+   , ("eva-production", "anime/eva/tv/production") , ("eva-script", "anime/eva/tv/production/script") , ("nge-script", "anime/eva/tv/production/script")
+   , ("eva-proposal", "anime/eva/tv/production/script") , ("kimochi-warui", "anime/eva/end-of-evangelion/final-scene")
+   , ("eoe-ending", "anime/eva/end-of-evangelion/final-scene") , ("red-cross-book", "anime/eva/end-of-evangelion/pamphlet")
+   , ("redcrossbook", "anime/eva/end-of-evangelion/pamphlet") , ("eoe-script", "anime/eva/end-of-evangelion/script")
+   , ("rebuild-speculation", "anime/eva/rebuild/speculation") , ("eva-lore", "anime/eva/lore") , ("instrumentality", "anime/eva/lore")
+   , ("eva-religion", "anime/eva/lore/religion") , ("dead-sea-scrolls", "anime/eva/lore/religion") , ("eva-angel", "anime/eva/lore/angel")
+   , ("eva-angels", "anime/eva/lore/angel") , ("lilith", "anime/eva/lore/angel") , ("eva-character", "anime/eva/character") , ("shinji", "anime/eva/character")
+   , ("shinji-ikari", "anime/eva/character") , ("misato", "anime/eva/character") , ("gendo", "anime/eva/character") , ("kaji", "anime/eva/character")
+   , ("asuka-langley", "anime/eva/character/asuka") , ("asuka-langley-soryu", "anime/eva/character/asuka") , ("rei-ayanami", "anime/eva/character/rei")
+   , ("ayanami", "anime/eva/character/rei") , ("kaworu-nagisa", "anime/eva/character/kaworu") , ("eva-criticism", "anime/eva/criticism")
+   , ("eva-design", "anime/eva/design") , ("eva-allusion", "anime/eva/allusion") , ("eva-allusions", "anime/eva/allusion") , ("eva-fandom", "anime/eva/fandom")
+   , ("evageeks", "anime/eva/fandom") , ("eva-music", "anime/eva/music") , ("fly-me-to-the-moon", "anime/eva/music") , ("eva-game", "anime/eva/video-game")
+   , ("eva-video-game", "anime/eva/video-game") , ("evangelion-anima", "anime/eva/anima") , ("schizoprano", "anime/hideaki-anno/schizo-prano")
+   , ("anno-film", "anime/hideaki-anno/film") , ("love-and-pop", "anime/hideaki-anno/film") , ("shiki-jitsu", "anime/hideaki-anno/film")
+   , ("cutie-honey", "anime/hideaki-anno/film") , ("please-listen-to-me-mr-anno", "anime/hideaki-anno/please-listen") , ("kare-kano", "anime/gainax/karekano")
+   , ("studio-khara", "anime/gainax/khara") , ("okada", "anime/toshio-okada") , ("otaking", "anime/toshio-okada") , ("tsurumaki", "anime/kazuya-tsurumaki")
+   , ("flcl", "anime/kazuya-tsurumaki") , ("seiyuu", "anime/voice-acting") , ("seiyu", "anime/voice-acting") , ("voice-actor", "anime/voice-acting")
+   , ("dubbing", "anime/voice-acting") , ("otaku-culture", "anime/otaku") , ("miyazaki", "anime/hayao-miyazaki") , ("ghibli", "anime/hayao-miyazaki")
+   , ("studio-ghibli", "anime/hayao-miyazaki") , ("isao-takahata", "anime/hayao-miyazaki") , ("mobile-suit-gundam", "anime/gundam") , ("tomino", "anime/gundam")
+   , ("yoshiyuki-tomino", "anime/gundam") , ("izubuchi", "anime/rahxephon")
    -- `reinforcement-learning/safe` sub-tags (2027-01-01 split), `ai/nn/interpretability`, & `robot/vehicle`: synonyms; the first lines pin short names which are now ambiguous
    , ("exploration", "reinforcement-learning/exploration") , ("psychosis", "reinforcement-learning/safe/psychosis") , ("agent", "ai/coding/agent")
    , ("ai-risk", "reinforcement-learning/safe/risk") , ("p-doom", "reinforcement-learning/safe/risk") , ("takeoff", "reinforcement-learning/safe/risk")
@@ -1053,6 +1071,38 @@ tagsLong2Short = reverse [ -- priority: first one wins. so sub-directories shoul
   , ("anime/my-little-pony", "<em>My Little Pony</em>")
   , ("anime/hafu", "<em>hafu</em> (anime)")
   , ("anime/nadia", "<em>Nadia</em> (anime)")
+  , ("anime/eva/tv/production/script", "<em>NGE</em> scripts & planning")
+  , ("anime/eva/character/asuka", "Asuka")
+  , ("anime/eva/character/kaworu", "Kaworu")
+  , ("anime/eva/character/rei", "Rei Ayanami")
+  , ("anime/eva/end-of-evangelion/final-scene", "<em>EoE</em> ending")
+  , ("anime/eva/end-of-evangelion/pamphlet", "<em>EoE</em> pamphlets")
+  , ("anime/eva/end-of-evangelion/script", "<em>EoE</em> scripts")
+  , ("anime/eva/lore/angel", "<em>NGE</em> Angels")
+  , ("anime/eva/lore/religion", "<em>NGE</em> religious symbolism")
+  , ("anime/eva/rebuild/speculation", "<em>Rebuild</em> speculation")
+  , ("anime/eva/tv/production", "<em>NGE</em> production")
+  , ("anime/eva/allusion", "<em>NGE</em> allusions")
+  , ("anime/eva/anima", "<em>Evangelion ANIMA</em>")
+  , ("anime/eva/character", "<em>NGE</em> characters")
+  , ("anime/eva/criticism", "<em>NGE</em> criticism")
+  , ("anime/eva/design", "<em>NGE</em> design")
+  , ("anime/eva/fandom", "<em>NGE</em> fandom")
+  , ("anime/eva/lore", "<em>NGE</em> lore")
+  , ("anime/eva/music", "<em>NGE</em> music")
+  , ("anime/eva/video-game", "<em>NGE</em> video games")
+  , ("anime/gainax/karekano", "<em>Kare Kano</em>")
+  , ("anime/gainax/khara", "Studio Khara")
+  , ("anime/hideaki-anno/film", "Hideaki Anno films")
+  , ("anime/hideaki-anno/please-listen", "<em>Please Listen to Me, Mr. Anno!</em>")
+  , ("anime/hideaki-anno/schizo-prano", "<em>Schizo/Prano</em>")
+  , ("anime/gundam", "<em>Gundam</em>")
+  , ("anime/hayao-miyazaki", "Hayao Miyazaki & Ghibli")
+  , ("anime/kazuya-tsurumaki", "Kazuya Tsurumaki")
+  , ("anime/otaku", "otaku")
+  , ("anime/rahxephon", "<em>RahXephon</em>")
+  , ("anime/toshio-okada", "Toshio Okada")
+  , ("anime/voice-acting", "voice acting")
   , ("anime/eva/tv/1997-june-interview", "Anno <em>JUNE</em> interview")
   , ("anime/eva/tv/adv-platinum", "ADV <em>Platinum</em> scripts")
   , ("anime/eva/tv/literal-translation", "<em>NGE</em> literal translation")

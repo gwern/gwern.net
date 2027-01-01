@@ -256,7 +256,7 @@ authorLinkBlacklist = setLike ["a","b","c","d","e","f","g","h","i","j","k","l","
 -- Odd author names which look like a typo or error, but are real or the best that can be done. Used in `LinkMetadata.readLinkMetadataAndCheck`.
 -- Config tests: unique list
 authorWhitelist :: [T.Text]
-authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatment Resistance & Therapeutic Advances (STRATA) Consortium", "K. U.", "6510#HN", "N. K.", "0xType", "3D_DLW", "___mlm___", "belcher_", "megamaz_"
+authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatment Resistance & Therapeutic Advances (STRATA) Consortium", "K. U.", "6510#HN", "N. K.", "0xType", "3D_DLW", "___mlm___", "belcher_", "megamaz_", "Mega64"
                          , "1owroller", "Aristophanes", "copy.ai", "Dalliard", "gurren-lagann.livejournal.com", "MDWigs", "Smitop", "4xCaliban", "6ixxtar", "_JohnnyJones", "cocoloba_", "hugo_edwards_", "1317"
                          , "S. Yu. Shtrygol’"] -- final apostrophe in the printed byline of /doc/nootropic/2014-tovchiga.pdf
 
@@ -264,7 +264,7 @@ authorWhitelist = setLike ["the Genetics Workstream of the Schizophrenia Treatme
 -- so a single-word author there is not a truncated byline. Matched anywhere in the URL, as most are linked in the Internet Archive.
 -- Config tests: unique list
 authorHandleSites :: [T.Text]
-authorHandleSites = setLike ["//eva.onegeek.org/pipermail/", "//forum.evageeks.org/", "//forums.reiliberationparade.com.ar/", "//www.neogaf.com/forum/", "//www.toonzone.net/forums/"]
+authorHandleSites = setLike ["//eva.onegeek.org/pipermail/", "/evamonkey.com/reichu/", "//forum.evageeks.org/", "//forums.reiliberationparade.com.ar/", "//www.neogaf.com/forum/", "//www.toonzone.net/forums/"]
 
 -- list of rewrites for 'alternative name' → 'canonical name'. This is a simple mapping which doesn't attempt to handle variants like initializations. For that, see `canonicalsWithInitials`.
 -- Config tests: unique keys, no loops; none are URLs
