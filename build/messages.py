@@ -54,6 +54,7 @@ def log_info(description, *values):
     _log(32, 'Log', 'progress', description, values)
 
 
+# TODO (2027-01-01): only tested on made-up logs: after the next real sync, compare its last lines with its `lints.log`.
 def lint_summary(path):
     """`💔 12  🔗 3`, most first. `wrap` (bash.sh) heads the findings of each lint with `## ICON Warning (FILE:LINE): …`."""
     with open(path, encoding='utf-8', errors='replace') as file:
