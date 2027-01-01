@@ -325,6 +325,7 @@ whiteListMatches = anyInfixOfList whiteListMatchesFixed
 whiteListMatchesFixed :: [T.Text]
 whiteListMatchesFixed = [
       "archive.org/details/", "archive.org/download/", "scholar.archive.org"
+      , "web.archive.org/save" -- the "Save Page Now" form: archiving it always fails
       , "example.com"
       , ".txt" -- TODO (2020-10-31): generalize the PDF download to handle all non-HTML filetypes
       , ".xlsx"
