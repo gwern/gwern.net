@@ -23,6 +23,12 @@ The exception is `--json`, by which `Annotation.PDF` annotates new PDFs in `auto
 confirmed because the PDF's text is bad. (2027-01-01, backfilling 841 PDFs: review rejected 6 of 395 confirmed abstracts, but 19 of 413 excerpts, & most other excerpts needed edits.)
 Exit status: 0 success; 1 no title was found, or an API failed; 2 bad arguments.
 
+TODO (2027-01-01): ~2,300 hosted PDFs still have no abstract: ~2,190 in `auto.gtx`, & ~120 in `half.gtx` (mostly supplements, or nothing usable was found). Not worth doing now.
+Backfilling them would cost ~$140 (~$0.06 each), plus a review. What worked on 2,400 PDFs in December 2026: run `--no-llm` over them all first (free; it found a third);
+then the LLM; re-OCR at 300dpi any PDF whose text matches <80% of its draft, & compare again; have a 2nd LLM call classify each passage of an excerpt as "ok", "dangling"
+(depends on something not quoted), or "useless"; read the start & end of every passage; spellcheck; then `gtx-quote-checker.py`. Of the excerpts, ~5% were rejected & most edited (see the MoS:
+/style-guide-annotations). Files move during a long run, so map the old paths to the new by Git's renames before writing. An OA content filter refused 4 (eg. Borges), which were done by hand.
+
 Requires: $OPENAI_API_KEY (unless `--no-llm`), exiftool, pdftotext, pdftoppm. $OPENAI_MODEL overrides the model.
 Author: Gwern Branwen, Claude
 Date: 2026-12-30
