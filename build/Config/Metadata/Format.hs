@@ -195,6 +195,11 @@ htmlRewriteTestCases = setLike [("a highly-cited, randomly-selected statisticall
                                 , ("given as a once-weekly injection", "given as a once-weekly injection")
                                 , ("often a euphemism for it", "often a euphemism for it")
                                 , ("only twenty-four passengers, a twenty-five-year-old, & the twenty-fourth section", "only 24 passengers, a 25-year-old, & the 24<sup>th</sup> section")
+                                -- a tens word + a unit word is 1 number, hyphenated or spaced, & must not be half-converted ('Eighty 5'):
+                                , ("the ‘Eighty Five Percent Rule’ beat the eighty-five trials & the Ninety Ninth percentile", "the ‘85 Percent Rule’ beat the 85 trials & the 99<sup>th</sup> percentile")
+                                , ("it was fifty-five years after the forty second and the seventy-three", "it was 55 years after the 42<sup>nd</sup> and the 73")
+                                -- …but a hyphenated compound must not be rewritten inside a path or slug, nor the novel's name anywhere:
+                                , ("<p>see <a href=\"https://en.wikipedia.org/wiki/Nineteen_Eighty-Four\">Nineteen Eighty-Four</a>, x_forty-two_y</p>", "<p>see <a href=\"https://en.wikipedia.org/wiki/Nineteen_Eighty-Four\">Nineteen Eighty-Four</a>, x_forty-two_y</p>")
                                 , ("a oneness & a one-time fee, but a onerous rule & a oneiric scene", "a oneness & a one-time fee, but an onerous rule & an oneiric scene")
                                 , ("such a oncology ward is a open area with a ion source, a element, and a axis", "such an oncology ward is an open area with an ion source, an element, and an axis")
                                 , ("the model of 2019-02-11 was retrained", "the model of 2019-02-11 was retrained")
@@ -2205,13 +2210,13 @@ htmlRewriteRegexpAfter = [
       , ("Fr’echet", "Fréchet")
       , ("Frechet", "Fréchet")
       , ("Frechette", "Frechette") -- exception: the surname
+      -- exception: the novel's title is a name, not 2 numbers ("19 84"): " Nineteen" → " 19" & the tens-compound rules both hit it
+      , ("Nineteen Eighty-Four", "Nineteen Eighty-Four")
       ]
-    -- spelled-out numbers → numerals (41 rules)
+    -- spelled-out numbers → numerals (38 + 864 generated rules)
     numberWords :: [(T.Text, T.Text)]
     numberWords =
       [ ("five times", "5×")
-      , ("fifty-five years", "55 years")
-      , ("Fifty-five years", "55 years")
       , ("three and a half", "3.5")
       , (" three ", " 3 ")
       , (" Three ", " 3 ")
@@ -2249,13 +2254,32 @@ htmlRewriteRegexpAfter = [
       , (" Nineteen", " 19")
       , (" twenty", " 20")
       , (" Twenty", " 20")
-      , ("twenty six", "26")
       ] ++
-      -- longer than " twenty", so these win: otherwise "twenty-four" → "20-four"
-      [ (twenty <> "-" <> unit, " 2" <> digit) | twenty <- [" twenty", " Twenty"],
-        (unit, digit) <- [ ("one", "1"), ("two", "2"), ("three", "3"), ("four", "4"), ("five", "5"), ("six", "6"), ("seven", "7"), ("eight", "8"), ("nine", "9")
-                         , ("first", "1<sup>st</sup>"), ("second", "2<sup>nd</sup>"), ("third", "3<sup>rd</sup>"), ("fourth", "4<sup>th</sup>"), ("fifth", "5<sup>th</sup>")
-                         , ("sixth", "6<sup>th</sup>"), ("seventh", "7<sup>th</sup>"), ("eighth", "8<sup>th</sup>"), ("ninth", "9<sup>th</sup>") ] ]
+      -- A tens word + a unit word is 1 number, so it must be rewritten as 1 number. Only the unit words below 'twenty' are
+      -- rewritten on their own, so a compound was half-converted into nonsense: " twenty" → " 20" left 'twenty-four' as
+      -- '20-four' (fixed 2026-12-31 in the abstract cleaner, for the hyphenated 'twenty' case only), & " Five " → " 5 "
+      -- left "the ‘Eighty Five Percent Rule’" as "the ‘Eighty 5 Percent Rule’". These keys are longer than " five"/
+      -- " twenty", so they win (`htmlFixedRewrites` applies longest-key-first). Case: both lower ("eighty five"), both
+      -- title ("Eighty Five", a quoted title), & title+lower ("Twenty six", opening a sentence); "eighty Five" is not
+      -- English, so it is not generated. Bare 'thirty'…'ninety' are deliberately *not* rewritten: that is a wider change
+      -- than fixing the mangling, & a lone tens word is often a name ("the Thirty Years' War").
+      -- The 2 separators are anchored differently, because these are substring matches, not regexps:
+      -- - spaced: no leading anchor is needed, because the key's own space cannot occur inside a word or a URL. This also
+      --   catches a compound opening an abstract ("<p>Twenty six of the 30 patients"), where " six " still fired.
+      -- - hyphenated: a leading space is REQUIRED. Without it the key matches inside a path or slug, which is how an
+      --   earlier version of this rule rewrote `/wiki/Nineteen_Eighty-Four` to `/wiki/Nineteen_84` (test-case below).
+      --   So a hyphenated compound opening an abstract is left alone: not numeralized, but not mangled either.
+      [ (anchor <> tens <> sep <> unit, anchor <> tensDigit <> unitDigit)
+      | (tensLower, tensUpper, tensDigit) <- [ ("twenty", "Twenty", "2"), ("thirty", "Thirty", "3"), ("forty", "Forty", "4")
+                                             , ("fifty", "Fifty", "5"), ("sixty", "Sixty", "6"), ("seventy", "Seventy", "7")
+                                             , ("eighty", "Eighty", "8"), ("ninety", "Ninety", "9") ]
+      , (sep, anchor) <- [(" ", ""), ("-", " ")]
+      , (unitLower, unitUpper, unitDigit) <- [ ("one", "One", "1"), ("two", "Two", "2"), ("three", "Three", "3"), ("four", "Four", "4"), ("five", "Five", "5")
+                                             , ("six", "Six", "6"), ("seven", "Seven", "7"), ("eight", "Eight", "8"), ("nine", "Nine", "9")
+                                             , ("first", "First", "1<sup>st</sup>"), ("second", "Second", "2<sup>nd</sup>"), ("third", "Third", "3<sup>rd</sup>")
+                                             , ("fourth", "Fourth", "4<sup>th</sup>"), ("fifth", "Fifth", "5<sup>th</sup>"), ("sixth", "Sixth", "6<sup>th</sup>")
+                                             , ("seventh", "Seventh", "7<sup>th</sup>"), ("eighth", "Eighth", "8<sup>th</sup>"), ("ninth", "Ninth", "9<sup>th</sup>") ]
+      , (tens, unit) <- [(tensLower, unitLower), (tensUpper, unitUpper), (tensUpper, unitLower)] ]
     -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (60 rules)
     houseStyle :: [(T.Text, T.Text)]
     houseStyle =
