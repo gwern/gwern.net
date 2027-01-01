@@ -286,6 +286,18 @@ class UploadTest(unittest.TestCase):
             self.assertIn(line, log)
         self.assertEqual(self.git("status", "--porcelain"), "".join(f"A  doc/ai/{n}\n" for n in ["drawing.png", "photo.jpg", "picture.png", "sound.mp3"]))
 
+    def test_ogg_keeps_tags(self):
+        (self.home / "bin/ffmpeg").unlink()  # the real one
+        tags = dict(title="Song & Dance", artist="鷺巣詩郎", album="Album", genre="Jazz", date="2014-12-24")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "-codec:a", "libvorbis",
+                        *(x for k, v in tags.items() for x in ("-metadata:s:a:0", f"{k}={v}")), self.dl / "sound.ogg"], check=True)
+        self.upload("sound.ogg", "ai")
+        mp3 = self.wiki / "doc/ai/sound.mp3"
+        lines = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "default=noprint_wrappers=1", mp3],
+                               check=True, capture_output=True, text=True).stdout.splitlines()
+        for key, value in tags.items():
+            self.assertIn(f"TAG:{key}={value}", lines)
+
     def test_verification(self):
         # the remote path reaches the server's `sha256sum` intact, whatever is in it
         for name in ["o'brien 1.pdf", 'copy "2" $5.pdf', "line\nbreak\\file.pdf"]:

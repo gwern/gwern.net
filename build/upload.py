@@ -32,7 +32,7 @@ Each file is handled in 3 phases:
      is common, eg. Twitter & Signal, but forbidden for consistency) & `.yml` → `.yaml`.
    - `.ogg` → `.mp3`: Apple still does not consistently support Ogg/Vorbis, which is why OGG is banned from
      Gwern.net. This comes before the extension check, which a first-ever `.ogg` would fail simply because the
-     source extension is intentionally transient.
+     source extension is intentionally transient. Its tags & cover art are kept.
    - the extension must already be in use somewhere in ~/wiki (`.git` & `metadata/annotation` aside); if not,
      it is likely erroneous in some way and we bail out to the user, who adds the first such file by hand to
      verify that it is a new but valid extension.
@@ -323,8 +323,9 @@ def converted(job, scratch):
     """The OGG as an MP3, or the WebP as a PNG, in the scratch directory; the original is left alone."""
     result = os.path.join(scratch, job.name)
     if job.convert == 'ogg':
-        status = run('ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', job.source, '-map_metadata', '-1', '-vn',
-                     '-codec:a', 'libmp3lame', '-q:a', '2', '-id3v2_version', '3', result)
+        status = run('ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', job.source, '-map_metadata', '0:s:a:0',  # (an OGG's tags are on its audio stream)
+                     '-codec:a', 'libmp3lame', '-q:a', '2', '-codec:v', 'copy', '-metadata:s:v', 'comment=Cover (front)',
+                     '-id3v2_version', '3', result)
     else:
         status = run('convert', job.source, result)
     if status != 0 or not os.path.isfile(result) or not os.path.getsize(result):  # (an animated WebP yields several PNGs, none of this name)
