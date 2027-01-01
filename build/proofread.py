@@ -179,7 +179,7 @@ def paragraphs(path, lua):
             body = re.sub(r'<(blockquote|table|pre|figure|math|script|style)\b.*?</\1>', '', '\n'.join(r[7:]), flags=re.S)
             for p in re.findall(r'<(?:p|li)\b[^>]*>(.*?)(?=</p>|</li>|<p\b|<li\b)', body, re.S):
                 p = re.sub(r'<code\b.*?</code>|<span class="math.*?</span>', '␣', p, flags=re.S)
-                p = re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', '', p))).strip()
+                p = re.sub(r'\s+', ' ', html.unescape(re.sub(r'<(?:"[^"]*"|[^">])+>', '', p))).strip()  # link titles can contain tags
                 if worth(p):
                     yield r[0], p
         return
