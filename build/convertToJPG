@@ -55,6 +55,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from messages import log_error  # noqa: E402
 
 EXTENSIONS = (".png", ".gif", ".webp")
 COMMANDS = ("convert", "file", "djpeg", "pngcheck", "ionice")
@@ -76,10 +77,6 @@ Environment:
   MIN_JPEG_SAVINGS    Minimum reduction in percent, 0–99 (default 10)
 """
 DIED = "worker process died (crashed or killed) while converting"
-
-
-def red(message):
-    print(f"\033[41;97m{message}\033[0m", file=sys.stderr, flush=True)
 
 
 def green(message):
@@ -216,19 +213,19 @@ def main(argv):
             args += argv
             break
         elif arg.startswith("-"):
-            red(f"Error: unknown option: {arg}")
+            log_error('system', "unknown option", arg)
             return 2
         else:
             args.append(arg)
 
     jobs = os.environ.get("N") or str(len(os.sched_getaffinity(0)))  # permissible parallelism; cron etc. do not define it
     if not re.fullmatch(r"[1-9][0-9]*", jobs):
-        red(f"Error: $N must be a positive integer number of parallel jobs, not '{jobs}'.")
+        log_error('system', "$N must be a positive integer number of parallel jobs", jobs)
         return 3
     for variable, (default, low, high, span) in SETTINGS.items():
         value = os.environ.get(variable) or default
         if not re.fullmatch(r"[0-9]+", value) or not low <= int(value) <= high:
-            red(f"Error: ${variable} must be an integer {span}, not '{value}'.")
+            log_error('system', f"${variable} must be an integer {span}", value)
             return 4
         os.environ[variable] = value  # `media_safe.py` reads them in the workers
 
@@ -239,7 +236,7 @@ def main(argv):
     except ImportError:
         missing.append("Pillow (Python)")
     if missing:
-        red(f"Error: missing required commands: {' '.join(missing)}")
+        log_error('system', "missing required commands", ' '.join(missing))
         return 2
 
     files, errors = [], []
@@ -254,10 +251,10 @@ def main(argv):
         elif os.path.lexists(item):
             files.append(item)  # explicitly-named files are attempted whatever their extension; `to_jpeg` vets them
         else:
-            red(f"Error: no such file or directory: {item}")
+            log_error('file', "no such file or directory", item)
             return 5
     for error in errors:
-        red(f"Error: cannot search {error}")
+        log_error('file', "cannot search", error)
     unique = {}  # 2 jobs on 1 file would race
     for name in files:
         unique.setdefault(identity(name), name)
@@ -272,7 +269,7 @@ def main(argv):
     os.nice(19)
     idle = subprocess.run(["ionice", "--class", "3", "--pid", str(os.getpid())], capture_output=True, text=True)
     if idle.returncode:
-        red(f"Error: could not set idle I/O priority: {idle.stderr.strip()}")
+        log_error('system', "could not set idle I/O priority", idle.stderr.strip())
         return 2
     signal.signal(signal.SIGTERM, interrupted)
     failed = 0
@@ -286,7 +283,7 @@ def main(argv):
     except KeyboardInterrupt:
         return 130
     if failed:
-        red(f"Error: {failed} of {len(files)} file(s) could not be converted (see above).")
+        log_error('media', f"{failed} of {len(files)} file(s) could not be converted (see above)")
         return 6
     if verbose and not errors:
         green(f"Done: {len(files)} file(s) processed.")
@@ -299,6 +296,6 @@ if __name__ == "__main__":
     try:
         import media_safe
     except ImportError:
-        red(f"Missing {Path(__file__).resolve().parent / 'media_safe.py'}")
+        log_error('system', "missing", str(Path(__file__).resolve().parent / 'media_safe.py'))
         sys.exit(1)
     sys.exit(main(sys.argv[1:]))

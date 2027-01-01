@@ -74,7 +74,8 @@ class SyncStatus(unittest.TestCase):
         build = self.wiki / "static/build"
         tests = build / "test"
         tests.mkdir(parents=True)
-        shutil.copy(BUILD / "sync-status.sh", build)
+        for name in ("sync-status.sh", "messages.py"):
+            shutil.copy(BUILD / name, build)
         shutil.copy(BUILD / "test/run-tests.sh", tests)
         # Each fake program contains 1 suite, which passes.
         (root / "cabal").write_text('''#!/bin/bash
@@ -260,6 +261,16 @@ everyNDays 14 && ! everyNDays 14 1 || exit 4
         self.assertEqual(result.returncode, 23)
         self.assertIn("Continuing without it", result.stderr)
         self.assertFalse((self.wiki / "gwernnet").exists())
+
+    def test_lint_summary(self):
+        lints = "".join(f"λ() {{ echo '## 💾 Warning: quoted'; }}; wrap λ {topic} lint\n" for topic in ("url", "markup", "markup", "prose"))
+        code = PRELUDE + lints + "λ() { :; }; wrap λ file silent\nexit "
+        for rc in (0, 5):  # an abort has a summary, too, before its last line
+            result = subprocess.run(["bash", "-c", code + str(rc)], cwd=self.wiki, env=self.env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, rc, result)
+            self.assertRegex(result.stderr, r'⏩ \S+Log \(messages.lint_summary:\d+\): lints with findings:\S*\n  "💔 2  💬 1  🔗 1"\n  ".*/lints.log"\n')
+            self.assertRegex(result.stderr.splitlines()[-1], "sync failed")
+        self.assertNotIn("lints with findings", subprocess.run(["bash", "-c", PRELUDE], cwd=self.wiki, env=self.env, capture_output=True, text=True, timeout=20).stderr)
 
     def test_early_exit(self):
         for cmd, rc, expected in [("exit 5", 5, "failed"), ("kill -TERM $$", 143, "interrupted"),

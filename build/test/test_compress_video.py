@@ -122,12 +122,12 @@ class CompressVideo(unittest.TestCase):
         for bad, why in (("missing.mp4", "no such file"), ("junk.mp4", "not MP4 data"), ("movie.mkv", "not named '.mp4'")):
             out = self.run_tool("h264.mp4", bad, status=1)
             self.assertIn(why, out)
-            self.assertIn("No files changed.", out)
+            self.assertIn("no files changed", out)
         self.assertEqual((good.read_bytes(), self.encodes()), (before, []))
         # Without arguments, the same junk is only skipped; non-MP4 names are not considered at all.
         out = self.run_tool()
         self.assertIn("implied arguments: ./h264.mp4 ./junk.mp4", out)
-        self.assertIn("Warning: compressVideo: skipping ./junk.mp4: not MP4 data", out)
+        self.assertRegex(out, r'Warning \(compressVideo.main:\d+\): skipping: not MP4 data .*"./junk.mp4"')
         self.assertEqual(video(good), ("hevc", "hvc1"))
         self.assertEqual(video(self.dir / "movie.mkv"), ("h264", "avc1"))
         junk.unlink()
@@ -140,7 +140,8 @@ class CompressVideo(unittest.TestCase):
         before = path.read_bytes()
         for name, value in (("CRF", "high"), ("CRF", "24.5"), ("CRF", "52"), ("SIZE_REDUCTION_THRESHOLD", "20%"),
                             ("MIN_SSIM", "97"), ("MIN_SSIM", "nan"), ("MAX_DURATION_DRIFT", "-1"), ("AUDIO_BITRATE", "loud")):
-            self.assertIn(f"invalid {name}='{value}'", self.run_tool("h264.mp4", status=2, **{name: value}))
+            out = self.run_tool("h264.mp4", status=2, **{name: value})
+            self.assertRegex(out, rf'invalid {name}; no files changed.*"{value}"')
         self.assertEqual((path.read_bytes(), self.encodes()), (before, []))
         self.run_tool("h264.mp4", CRF="", SIZE_REDUCTION_THRESHOLD="10.5", MIN_SSIM="0", MAX_DURATION_DRIFT="1e-1")
         self.assertEqual(self.encodes(), ["26"])  # empty means the default, as in Bash
@@ -169,12 +170,12 @@ class CompressVideo(unittest.TestCase):
         self.assertIn("below threshold 60%", self.run_tool("h264.mp4", SIZE_REDUCTION_THRESHOLD="60"))
         out = self.run_tool("h264.mp4", MIN_SSIM="0.99999", SIZE_REDUCTION_THRESHOLD="-1000")
         self.assertIn("at CRF 18 is below 0.99999", out)
-        self.assertIn("Not recompressed: h264.mp4", out)
+        self.assertRegex(out, r'not recompressed:\S* "h264.mp4"')
         self.assertEqual(self.encodes(), ["26", "26", "22", "18"])
-        self.assertIn("Not recompressed", self.run_tool("h264.mp4", CRF="3", MIN_SSIM="0.99999", SIZE_REDUCTION_THRESHOLD="-1000"))
+        self.assertIn("not recompressed", self.run_tool("h264.mp4", CRF="3", MIN_SSIM="0.99999", SIZE_REDUCTION_THRESHOLD="-1000"))
         self.assertEqual(self.encodes()[4:], ["3"])  # no negative CRF
-        self.assertIn("Frame count changed (10 → 5); keeping original", self.run_tool("h264.mp4", FEWER="1"))
-        self.assertIn("ffmpeg failed for h264.mp4; keeping original", self.run_tool("h264.mp4", status=1, FAIL="1"))
+        self.assertIn("frame count changed (10 → 5); keeping original", self.run_tool("h264.mp4", FEWER="1"))
+        self.assertIn("ffmpeg failed; keeping original", self.run_tool("h264.mp4", status=1, FAIL="1"))
         self.assertEqual((path.read_bytes(), self.files()), (before, ["h264.mp4"]))
 
     def test_completion_record(self):
@@ -198,7 +199,7 @@ class CompressVideo(unittest.TestCase):
         for name, what in (("audio2.mp4", "2 audio"), ("subtitle.mp4", "1 subtitle")):
             path = self.clip(name)
             before = path.read_bytes()
-            self.assertIn(f"Streams which would be lost ({what}); keeping original", self.run_tool(name))
+            self.assertIn(f"streams which would be lost ({what}); keeping original", self.run_tool(name))
             self.assertEqual(path.read_bytes(), before)
         self.assertEqual(self.encodes(), [])
         # The import helper's mode maps every stream, so nothing is lost there.
@@ -228,7 +229,7 @@ class CompressVideo(unittest.TestCase):
         self.assertIn("Normalized extension: Movie.mp4", self.run_tool("Movie.MP4"))
         self.assertEqual((self.files(), video(self.dir / "Movie.mp4")), (["Movie.mp4"], ("hevc", "hvc1")))
         upper = self.clip("h264.mp4", "Movie.MP4")
-        self.assertIn("destination already exists: Movie.mp4", self.run_tool("Movie.MP4", status=1))
+        self.assertRegex(self.run_tool("Movie.MP4", status=1), r'destination already exists:\S* "Movie.mp4"')
         self.assertEqual(video(upper), ("h264", "avc1"))
         # `path2File`: wiki-relative paths & Gwern.net URLs name files under ~/wiki/ (here a temporary $HOME).
         doc = self.home / "wiki" / "doc" / "x"
@@ -238,13 +239,13 @@ class CompressVideo(unittest.TestCase):
             shutil.copy(self.clips / "h264.mp4", doc / name)
             self.run_tool(arg, cwd=doc if arg == name else self.home)
             self.assertEqual(video(doc / name), ("hevc", "hvc1"))
-        self.assertIn(f"'{self.home}/wiki/doc/x/e.mp4': no such file", self.run_tool("/doc/x/e.mp4", status=1))
+        self.assertRegex(self.run_tool("/doc/x/e.mp4", status=1), rf'no such file:\S* "{self.home}/wiki/doc/x/e.mp4"')
 
     def test_source_changed(self):  # fix 4
         path = self.clip("h264.mp4")
         before = path.read_bytes()
         out = self.run_tool("h264.mp4", status=1, MODIFY=str(path))
-        self.assertIn("Source changed during encoding; not replacing it: h264.mp4", out)
+        self.assertRegex(out, r'source changed during encoding; not replacing it:\S* "h264.mp4"')
         self.assertEqual((path.read_bytes(), self.files()), (before + b"x", ["h264.mp4"]))
 
     def test_interrupt(self):

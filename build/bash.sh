@@ -113,7 +113,7 @@ wrap () {
         echo -n "$_icon End: "; yellow "$_wrap_warn"
         # During a sync, keep the findings in its record, too, without the colors. (Locked, as many checks run in the background.)
         if [[ -n ${SYNC_DIR:-} ]]; then
-            (umask 077; printf '%s\n%s\n\n' "## $_wrap_warn" "$_wrap_output" | sed -e 's/\x1b\[[0-9;]*[mK]//g' |
+            (umask 077; printf '%s\n%s\n\n' "## $_icon $_wrap_warn" "$_wrap_output" | sed -e 's/\x1b\[[0-9;]*[mK]//g' |
                  flock "$SYNC_DIR" tee --append -- "$SYNC_DIR/lints.log" > /dev/null) || logWarning file "cannot save lint output" "$SYNC_DIR/lints.log"
         fi
 

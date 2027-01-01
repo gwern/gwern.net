@@ -7,10 +7,13 @@
 
 Error: something failed or was skipped. Warning: it was done, but needs a look. The caller's name & line are filled in.
 The 1st argument is the topic, a key of `ICONS`. 1 value is printed on the same line, several on a line each.
+`messages.py FILE` (run by sync-status.sh) counts, by topic, the lints which had findings in a sync's `lints.log`.
 Each message is 1 write, so concurrent ones do not interleave.
 """
+from collections import Counter
 import json
 import os
+import re
 import sys
 
 
@@ -45,3 +48,18 @@ def log_error(topic, description, *values):
 
 def log_warning(topic, description, *values):
     _log(33, 'Warning', topic, description, values)
+
+
+def log_info(description, *values):
+    _log(32, 'Log', 'progress', description, values)
+
+
+def lint_summary(path):
+    """`💔 12  🔗 3`, most first. `wrap` (bash.sh) heads the findings of each lint with `## ICON Warning (FILE:LINE): …`."""
+    with open(path, encoding='utf-8', errors='replace') as file:
+        counts = Counter(re.findall(r'^## (\S+) Warning \([^ ]+:[0-9]+\): ', file.read(), re.MULTILINE))
+    log_info('lints with findings', '  '.join(f'{icon} {n}' for icon, n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))), path)
+
+
+if __name__ == '__main__':
+    lint_summary(sys.argv[1])

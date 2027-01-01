@@ -124,6 +124,9 @@ import threading
 import time
 import unicodedata
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from messages import log_error, log_warning  # noqa: E402
+
 WIKI = os.path.join(os.path.expanduser('~'), 'wiki')
 BUILD = os.path.join(WIKI, 'static/build')
 HOST = 'gwern@176.9.41.242'
@@ -144,17 +147,13 @@ class Failure(Exception):
         self.code = code
 
 
-def say(text='', file=sys.stdout):
+def say(text=''):
     with LOCK:
-        print(text, file=file, flush=True)
+        print(text, flush=True)
 
 
 def bold(message):
     say(f'\033[1m{message}\033[0m')
-
-
-def red(message):
-    say(f'\033[41;97m{message}\033[0m', sys.stderr)
 
 
 def run(*argv, **options):
@@ -282,16 +281,16 @@ def plan(argument, folder, today):
         name, convert = name[:-len('.ogg')] + '.mp3', 'ogg'
     extension = name.rpartition('.')[2] if '.' in name else ''
     if not extension or not extension_used(extension):
-        raise Failure(3, f"Error: Unsupported file extension '.{extension}' in file '{argument}'?\nThis extension has never been "
+        raise Failure(3, f"Unsupported file extension '.{extension}' in file '{argument}'?\nThis extension has never been "
                          'used before. Please manually add it, to verify that this is a new but valid extension.')
     if name.endswith('.md'):
         name += '.txt'
     elif name.endswith('.webp'):
         name, convert = name[:-len('.webp')] + '.png', 'webp'
     if name.endswith('.pdf') and run('pdfinfo', '--', source, stdout=subprocess.DEVNULL) != 0:
-        raise Failure(16, f"Error: '{argument}' cannot be opened by `pdfinfo` (corrupt, not a PDF, or password-protected?); refusing to upload!")
+        raise Failure(16, f"'{argument}' cannot be opened by `pdfinfo` (corrupt, not a PDF, or password-protected?); refusing to upload!")
     if name.endswith('.xz') and run('xz', '--test', '--', source) != 0:
-        raise Failure(13, f"Error: '{argument}' failed `xz --test` integrity check; refusing to upload corrupt archive!")
+        raise Failure(13, f"'{argument}' failed `xz --test` integrity check; refusing to upload corrupt archive!")
     if folder is None:
         name = stamped(sanitized(name), today)
         # A temporary file uploaded again the same day (usually a corrected version) replaces the earlier one, with a warning.
@@ -302,8 +301,8 @@ def plan(argument, folder, today):
         return Job(source, unique(name, source, TEMPORARY), TEMPORARY, convert)
     name = swapped(name)
     if os.path.lexists(os.path.join(WIKI, folder, name)):
-        red(f'Error: ~/wiki/{folder}/{name} already exists at this exact path & filename! Will not try to automatically rename & '
-            'upload, as this may be a duplicate: the user must check & rename manually to override.')
+        log_error('file', 'this exact path & filename already exists! Will not try to automatically rename & upload, as this may be a duplicate: '
+                  'the user must check & rename manually to override', f'~/wiki/{folder}/{name}')
         say()
         run('crossref', f'{folder}/{name}', cwd=WIKI)  # print out the metadata for the user to sanity-check & modify
         raise Failure(10, f"'{argument}' was not uploaded or changed.")
@@ -311,7 +310,7 @@ def plan(argument, folder, today):
     if job.name.endswith('.pdf') and not os.environ.get('UPLOAD_ALLOW_DUPLICATE'):
         status, duplicates = output(os.path.join(BUILD, 'gtx-duplicate-check.py'), source, '/' + job.target)
         if status == 3:
-            raise Failure(17, f"Error: '{argument}' looks like a document which is already annotated; not uploading:\n{duplicates.rstrip()}\n"
+            raise Failure(17, f"'{argument}' looks like a document which is already annotated; not uploading:\n{duplicates.rstrip()}\n"
                               "If it is already hosted, delete this copy; if it is an external link, upload with "
                               "'UPLOAD_ALLOW_DUPLICATE=1' & then 'gwsed' the URL to the new path.")
     return job
@@ -386,7 +385,7 @@ def scrub(path):
         try:
             changed = flatten(path, flat)
         except Exception as error:  # Pillow raises a wide variety of exceptions
-            red(f"Warning: could not build the rotation & color profile of '{path}' into its pixels ({error}); keeping any such tags instead.")
+            log_warning('media', 'could not build the rotation & color profile into the pixels; keeping any such tags instead', path, error)
             changed, keep = False, ['--ICC_Profile:All', '-TagsFromFile', '@', '-EXIF:Orientation']
         if run('exiftool', '-overwrite_original', '-All=', *keep, flat if changed else path) != 0:
             raise Failure(18, f"`exiftool` could not strip the metadata of '{path}'; it was not uploaded or changed.")
@@ -408,7 +407,7 @@ def install(job, scratch):
     destination = os.path.join(WIKI, job.target)
     if not (os.path.lexists(destination) and os.path.samefile(destination, work)):
         if job.overwrite and os.path.isfile(destination) and not os.path.islink(destination):
-            red(f"Warning: overwriting today's earlier temporary upload ~/wiki/{job.target} (& its copy on the server; a cached copy may be served for a while).")
+            log_warning('file', "overwriting today's earlier temporary upload (& its copy on the server; a cached copy may be served for a while)", f'~/wiki/{job.target}')
         elif os.path.lexists(destination):
             raise Failure(10, f"~/wiki/{job.target} has appeared meanwhile; '{job.source}' was not uploaded or renamed.")
         try:
@@ -439,21 +438,21 @@ def process(job, background):
     readable = lambda: os.chmod(path(), os.stat(path()).st_mode | 0o444)
     if target.endswith('.png') and job.name != PNG_EXEMPT and recent(path(), 3):
         if run('compressPNG', target, cwd=WIKI, env=new) != 0:
-            red(f"Warning: compressPNG failed on '{target}'.")
+            log_warning('media', 'compressPNG failed', target)
     elif (target.endswith('.jpg') and recent(path(), 31)
           and re.fullmatch('6[6-9]|[7-9][0-9]|100', output('identify', '-ping', '-format', '%Q', target, cwd=WIKI, stderr=subprocess.DEVNULL)[1])):
         if run('compressJPG', target, cwd=WIKI, env=new) != 0:
-            red(f"Warning: compressJPG failed on '{target}'.")
+            log_warning('media', 'compressJPG failed', target)
     readable()
     if target.endswith('.pdf'):
         if run(os.path.join(BUILD, 'pdf-proquest.py'), '--fix', target, cwd=WIKI) != 0:
-            red(f"Warning: '{target}' has ProQuest cover pages or stamps (above), which must be removed by hand.")
+            log_warning('media', 'ProQuest cover pages or stamps (above), which must be removed by hand', target)
         if run(os.path.join(BUILD, 'pdf-metadata-checker.py'), '--fix', '--missing', target, cwd=WIKI) != 0:
-            red(f"Warning: '{target}' has missing or misencoded metadata (above), which must be fixed by hand "
-                f"(eg. `e -Title='…' -Author='…' -XMP-dc:Date='YYYY-MM-DD' '{target}'`) & the file uploaded again.")
+            log_warning('media', "missing or misencoded metadata (above), which must be fixed by hand & the file uploaded again, eg.",
+                        f"e -Title='…' -Author='…' -XMP-dc:Date='YYYY-MM-DD' '{target}'")
         background(lambda: crossref(target))
         if (status := run('compressPDF', target, cwd=WIKI)) != 0:
-            red(f"Warning: `compressPDF` failed on '{target}' (exit {status}); uploading it uncompressed.")
+            log_warning('media', f'`compressPDF` failed (exit {status}); uploading it uncompressed', target)
         readable()
     if target.endswith('.mp4'):
         bold('Possibly recompressing video file…')
@@ -463,7 +462,7 @@ def process(job, background):
                 shutil.move(path(), job.source)
                 os.chmod(job.source, job.mode)
                 job.at, where = job.source, f"moved it back to '{job.source}'"
-            raise Failure(14, f"Error: `compressVideo` failed on '{target}' (exit {status}); not uploading: {where}.")
+            raise Failure(14, f"`compressVideo` failed on '{target}' (exit {status}); not uploading: {where}.")
         readable()
     if target.endswith('.html') and os.path.getsize(path()) >= GWTAR:
         bold(f'Large HTML ({size(os.path.getsize(path()))}), converting to gwtar...')
@@ -474,7 +473,7 @@ def process(job, background):
             job.name, job.at = gwtar, os.path.join(WIKI, job.folder, gwtar)
             bold(f'Created: /{job.target}')
         else:
-            red('Gwtar creation failed, keeping original HTML')
+            log_warning('file', 'Gwtar creation failed; keeping original HTML', target)
     target, job.bytes = job.target, os.path.getsize(path())
     ignored = run('git', 'check-ignore', '--quiet', '--', target, cwd=WIKI) == 0
     if job.bytes > LARGE:
@@ -492,7 +491,7 @@ def process(job, background):
     elif ignored:
         bold(f"Not adding to git, as it is covered by '.gitignore': /{target}")
     elif (status := run('git', 'add', '--', target, cwd=WIKI)) != 0:
-        red(f'Error: `git add` failed (exit {status}); uploading anyway, but must be added by hand: {target}')
+        log_error('file', f'`git add` failed (exit {status}); uploading anyway, but must be added by hand', target)
         job.status = 15
 
 
@@ -537,7 +536,7 @@ def transfer(job, browser):
     rsync = ['rsync', '--chmod=a+r'] + ([] if job.temporary else ['--mkpath'])
     remote = [target, f'{HOST}:{REMOTE}/{job.folder}/']
     if run(*rsync, '--quiet', *remote, cwd=WIKI) != 0 and (status := run(*rsync, '--verbose', *remote, cwd=WIKI)) != 0:
-        raise Failure(19, f'Error: `rsync` of /{target} failed (exit {status}); it is in ~/wiki/{job.folder}/ but NOT on the server.')
+        raise Failure(19, f'`rsync` of /{target} failed (exit {status}); it is in ~/wiki/{job.folder}/ but NOT on the server.')
     verify(os.path.join(WIKI, target), f'{REMOTE}/{target}')
     if job.temporary:
         say(url)
@@ -546,11 +545,11 @@ def transfer(job, browser):
     # expire any possible 404s from previous failure or similar cache staleness, before checking the URL:
     if small and run('bash', '-c', '. "$1"; shift; cloudflare-expire "$@"', '_', os.path.join(BUILD, 'bash.sh'), target,
                      cwd=WIKI, stdout=subprocess.DEVNULL) != 0:
-        red(f"Warning: Cloudflare cache expiration failed for '{target}'.")
+        log_warning('web', 'Cloudflare cache expiration failed', target)
     # verify it's downloadable (retrying, as cache expiration is not instant):
     if run('curl', '--head', '--fail', '--silent', '--show-error', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', url,
            stdout=subprocess.DEVNULL) != 0:
-        raise Failure(17, f'Error: uploaded, but not downloadable: {url}')
+        raise Failure(17, f'uploaded, but not downloadable: {url}')
     say(f'\n/{target} {url}')
     if not small:
         return bold(f'File is too large to preview in browser ({size(job.bytes)}). Access directly at {url}')
@@ -564,12 +563,12 @@ def guarded(job, action):
     try:
         action()
     except Exception as failure:
-        red(str(failure) if isinstance(failure, (Failure, OSError)) else f'upload: internal error: {failure!r}')
+        log_error('file', 'failed' if isinstance(failure, (Failure, OSError)) else 'internal error', failure if isinstance(failure, (Failure, OSError)) else repr(failure))
         code = getattr(failure, 'code', 1)
         if job.at != job.source and code not in (12, 14, 17, 19):
-            red(f"'{job.source}' is now at '{job.at}'.")
+            log_warning('file', f"'{job.source}' is now at", job.at)
         if job.at != job.source and code != 14:
-            red(f"Error: upload of '/{job.target}' FAILED (exit {code})!")
+            log_error('web', f'upload FAILED (exit {code})', f'/{job.target}')
         job.status = job.status or code
 
 
@@ -584,7 +583,7 @@ def upload(argument, folder, browser, scratch, threads):
     try:
         job = plan(argument, folder, datetime.date.today())
     except (Failure, OSError) as failure:
-        red(str(failure))
+        log_error('file', 'failed', failure)
         return getattr(failure, 'code', 1)
     finally:
         if locate:
@@ -630,7 +629,7 @@ def main(arguments):
             for i, argument in enumerate(arguments):
                 results.append((argument, result := upload(argument, folder, browser, scratch, threads)))
                 if (result if isinstance(result, int) else result.status) and arguments[i + 1:]:
-                    red(f"Stopping at the first failure; not uploaded or changed: {', '.join(arguments[i + 1:])}")
+                    log_error('file', 'stopping at the first failure; not uploaded or changed', ', '.join(arguments[i + 1:]))
                     break
         except KeyboardInterrupt:
             interrupted = True
@@ -640,7 +639,7 @@ def main(arguments):
     statuses = [(argument, result if isinstance(result, int) else result.status) for argument, result in results]
     failed = [f'{argument} (exit {status})' for argument, status in statuses if status]
     if failed and len(arguments) > 1:
-        red(f"{len(failed)} of {len(results)} attempted uploads failed: {', '.join(failed)}")
+        log_error('file', f'{len(failed)} of {len(results)} attempted uploads failed', ', '.join(failed))
     return 130 if interrupted else next((status for _, status in statuses if status), 0)
 
 
@@ -648,7 +647,7 @@ if __name__ == '__main__':
     try:
         sys.exit(main(sys.argv[1:]))
     except Failure as failure:
-        red(str(failure))
+        log_error('file', 'failed', failure)
         sys.exit(failure.code)
     except KeyboardInterrupt:
         sys.exit(130)

@@ -98,6 +98,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compression_cache  # noqa: E402
 import media_safe  # noqa: E402
+from messages import log_error, log_warning  # noqa: E402
 
 # HDR → SDR tone-mapping chain (Hable operator, no desaturation, output Rec. 709 limited-range yuv420p):
 HDR_TONEMAP = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
@@ -113,11 +114,6 @@ def bold(message):
     print(f"\033[1m{message}\033[0m", flush=True)
 
 
-def red(message):
-    print(f"\033[41;97m{message}\033[0m", file=sys.stderr, flush=True)
-    return False
-
-
 def setting(name, default, kind=float, low=-math.inf, high=math.inf):
     """A numeric environment setting. Exported with its default: the completion record's fingerprint reads the environment."""
     raw = os.environ[name] = os.environ.get(name) or default
@@ -127,8 +123,7 @@ def setting(name, default, kind=float, low=-math.inf, high=math.inf):
             return value
     except ValueError:
         pass
-    red(f"Error: compressVideo: invalid {name}='{raw}' (expected {'an integer' if kind is int else 'a number'} "
-        f"from {low} to {high}). No files changed.")
+    log_error('system', f"invalid {name}; no files changed. Expected {'an integer' if kind is int else 'a number'} from {low} to {high}", raw)
     sys.exit(2)
 
 
@@ -222,11 +217,13 @@ def install(tmp, path, final, before, token):
     folder = os.path.dirname(os.path.realpath(final))
     with media_safe.locked(folder):
         if identity(path) != before:
-            return red(f"  Source changed during encoding; not replacing it: {path}")
+            log_error('file', "source changed during encoding; not replacing it", path)
+            return False
         os.replace(tmp, final)
         media_safe.sync(folder)
         if media_safe.digest(Path(final)) != expected:
-            return red(f"  Installed file differs from the checked encode (concurrent write?): {final}")
+            log_error('file', "installed file differs from the checked encode (concurrent write?)", final)
+            return False
         if final != path:
             # On case-sensitive filesystems, foo.MP4 and foo.mp4 are distinct: after writing foo.mp4, remove the old uppercase
             # path. On case-insensitive filesystems, they may be the same file; do not remove it.
@@ -234,7 +231,7 @@ def install(tmp, path, final, before, token):
                 if os.path.exists(path) and not os.path.samefile(path, final):
                     os.unlink(path)
             except OSError:
-                red(f"  Warning: wrote {final} but could not remove old path {path}")
+                log_warning('file', f"wrote '{final}', but could not remove the old path", path)
             bold(f"  Normalized extension: {final}")
     return True
 
@@ -242,11 +239,13 @@ def install(tmp, path, final, before, token):
 def compress(path, s):
     """Recompress 1 preflighted file with settings `s`. False if anything actually failed; True if replaced or deliberately kept."""
     if not os.path.isfile(path):
-        return red(f"File does not exist: {path}")
+        log_error('file', "file does not exist", path)
+        return False
     final = path[:-4] + ".mp4"
     if final != path:
         if os.path.exists(final) and not os.path.samefile(path, final):
-            return red(f"Refusing to normalize extension: destination already exists: {final}")
+            log_error('file', "refusing to normalize extension: destination already exists", final)
+            return False
         bold(f"  Note: may normalize extension: {path} → {final}")
 
     before = identity(path)
@@ -254,7 +253,8 @@ def compress(path, s):
     info = probe(path)
     video = video_stream(info)
     if not video.get("codec_name"):
-        return red(f"  No readable video stream (corrupt or not a video?): {path}")
+        log_error('media', "no readable video stream (corrupt or not a video?)", path)
+        return False
     transfer = video.get("color_transfer")
     hdr, hevc = transfer in HDR, video["codec_name"] == "hevc"
     audio = next((t["codec_name"] for t in info["streams"] if t.get("codec_type") == "audio"), "")
@@ -277,7 +277,7 @@ def compress(path, s):
         kinds = Counter(t.get("codec_type") for t in info["streams"] if not t.get("disposition", {}).get("attached_pic"))
         extra = [f"{kinds[kind]} {kind}" for kind, usual in (("video", 1), ("audio", 1), ("subtitle", 0)) if kinds[kind] > usual]
         if extra:
-            red(f"  Streams which would be lost ({', '.join(extra)}); keeping original: {path} (Convert it by hand.)")
+            log_warning('media', f"streams which would be lost ({', '.join(extra)}); keeping original (convert it by hand)", path)
             return True
 
     # Local imports compare the retained file byte-for-byte. Leave their copies
@@ -299,11 +299,13 @@ def compress(path, s):
             bold(f"  HEVC SDR tagged '{tag}'; fast-remuxing to hvc1 to avoid generation loss.")
         with temporary(path) as tmp:
             if not ffmpeg(path, *FIRST_STREAMS, "-c:v", "copy", *audio_args, "-tag:v:0", "hvc1", tmp):
-                return red(f"  ffmpeg remux failed for {path}; keeping original.")
+                log_error('media', "ffmpeg remux failed; keeping original", path)
+                return False
             out = video_stream(probe(tmp))
             result = f"{out.get('codec_name')}/{out.get('codec_tag_string')}"
             if result != "hevc/hvc1":
-                return red(f"  Remux sanity-check failed: output is {result}, not hevc/hvc1; keeping original.")
+                log_error('media', f"remux sanity-check failed: output is {result}, not hevc/hvc1; keeping original", path)
+                return False
             percent, sizes = reduction(os.path.getsize(tmp))
             if not install(tmp, path, final, before, token):
                 return False
@@ -325,7 +327,8 @@ def compress(path, s):
 
     in_frames = frame_count(path)
     if not re.fullmatch(r"[1-9][0-9]*", in_frames):
-        return red(f"  No decodable video frames (corrupt?): {path}")
+        log_error('media', "no decodable video frames (corrupt?)", path)
+        return False
     in_duration = info.get("format", {}).get("duration")
     ladder = [crf for crf in (s.crf, s.crf - 4, s.crf - 8) if crf >= 0]
 
@@ -335,18 +338,17 @@ def compress(path, s):
         # to force a constant rate, which damages variable-rate sources (eg. legacy FLV/AVI with millisecond timestamps).
         if not ffmpeg(path, *filters, "-fps_mode", "passthrough", "-c:v", "libx265", "-preset", "slow", "-crf", str(crf),
                       "-tag:v", "hvc1", "-pix_fmt", "yuv420p", *options, tmp):
-            red(f"  ffmpeg failed for {path}; keeping original.")
+            log_error('media', "ffmpeg failed; keeping original", path)
             return "failed"
         out = probe(tmp)
         if video_stream(out).get("codec_name") != "hevc":
-            red("  Output sanity-check failed: no HEVC video stream in temp file; keeping original.")
+            log_error('media', "output sanity-check failed: no HEVC video stream in temp file; keeping original", path)
             return "failed"
 
         # Quality checks. Structural (always): every frame kept, same duration. A CRF retry cannot fix these.
         out_frames = frame_count(tmp)
         if out_frames != in_frames:
-            red(f"  Frame count changed ({in_frames} → {out_frames}); keeping original. "
-                "(Check the source's timestamps; see the style guide.)")
+            log_warning('media', f"frame count changed ({in_frames} → {out_frames}); keeping original (check the source's timestamps; see the style guide)", path)
             return "kept"
         out_duration = out.get("format", {}).get("duration")
         try:
@@ -354,12 +356,12 @@ def compress(path, s):
         except (TypeError, ValueError):
             same = False
         if not same:
-            red(f"  Duration changed ({in_duration}s → {out_duration}s); keeping original. (Truncated source?)")
+            log_error('media', f"duration changed ({in_duration}s → {out_duration}s); keeping original (truncated source?)", path)
             return "failed"
 
         percent, sizes = reduction(os.path.getsize(tmp))
         if not hdr and percent < s.size_reduction_threshold:
-            red(f"  {sizes} ({percent:.2f}% reduction; CRF {crf}): below threshold {s.size_reduction_threshold:g}%; keeping original.")
+            log_warning('media', f"reduction below threshold {s.size_reduction_threshold:g}%; keeping original", f"{sizes} ({percent:.2f}% reduction; CRF {crf})")
             if token:
                 compression_cache.quietly("record", path, token)
             return "kept"
@@ -369,10 +371,10 @@ def compress(path, s):
         if not hdr and s.min_ssim > 0:
             ssim = ssim_score(path, tmp)
             if ssim is None:
-                red("  SSIM comparison crashed; keeping original.")
+                log_error('media', "SSIM comparison crashed; keeping original", path)
                 return "failed"
             if ssim < s.min_ssim:
-                red(f"  SSIM {ssim:.6f} at CRF {crf} is below {s.min_ssim:g} ({sizes}; {percent:.2f}% reduction); retrying at a lower CRF.")
+                log_warning('media', f"SSIM at CRF {crf} is below {s.min_ssim:g}", f"{ssim:.6f} ({sizes}; {percent:.2f}% reduction)")
                 if token and crf == ladder[-1]:
                     compression_cache.quietly("record", path, token)
                 return "retry"
@@ -391,7 +393,7 @@ def compress(path, s):
         if outcome != "retry":
             break
     if outcome != "done":
-        red(f"  Not recompressed: {path}")
+        log_warning('media', "not recompressed", path)
     return outcome != "failed"
 
 
@@ -409,7 +411,7 @@ def main(arguments):
         force = bool(os.environ.get("FORCE"))
         local = os.environ.get("COMPRESS_VIDEO_LOCAL") == "1"
     if not re.fullmatch(r"[0-9]+(\.[0-9]+)?[kKM]?", s.audio_bitrate):
-        red(f"Error: compressVideo: invalid AUDIO_BITRATE='{s.audio_bitrate}' (expected eg. 128k). No files changed.")
+        log_error('system', "invalid AUDIO_BITRATE; no files changed. Expected eg. 128k", s.audio_bitrate)
         return 2
     if s.force:
         os.environ["COMPRESS_RETRY"] = "1"
@@ -420,7 +422,7 @@ def main(arguments):
                             if name.lower().endswith(".mp4") and os.path.isfile(name) and not os.path.islink(name)),
                            key=lambda name: [int(part) if part.isdigit() else part for part in re.split(r"([0-9]+)", name)])
         if not arguments:
-            red("Error: no arguments, and no MP4s in the current directory. Usage: compressVideo [<video-file.mp4> ...]")
+            log_error('file', "no arguments, and no MP4s in the current directory. Usage: compressVideo [<video-file.mp4> ...]")
             return 2
         bold(f"Attempting to use implied arguments: {' '.join(arguments)}")
 
@@ -441,12 +443,12 @@ def main(arguments):
         if not problem:
             valid.append(path)
         elif implicit:
-            red(f"Warning: compressVideo: skipping {path}: {problem}.")
+            log_warning('media', f"skipping: {problem}", path)
         else:
             bad = True
-            red(f"Error: compressVideo: '{path}': {problem}.")
+            log_error('media', problem, path)
     if bad:
-        red("No files changed.")
+        log_error('media', "no files changed")
         return 1
 
     failed = False
@@ -455,7 +457,7 @@ def main(arguments):
             failed |= not compress(path, s)
         except OSError as error:  # eg. the file vanished meanwhile
             failed = True
-            red(f"  {error}; keeping original: {path}")
+            log_error('file', "could not process; keeping original", path, error)
     return int(failed)
 
 

@@ -142,7 +142,7 @@ class CombineTest(unittest.TestCase):
         before = small.read_bytes()
         for command in ["dsl", "v", "2", "v2", "v4"]:
             result = self.run_combine(command, "--small-only", small.name, big.name)
-            self.assertIn("'big.png' is 1200×1080 (1296000px ≥ 1296000px); skipping combine.", result.stdout)
+            self.assertRegex(result.stderr, r'an image is ≥1296000px; skipping combine:\S*\n  "big.png"\n  "1200×1080 \(1296000px\)"')
             self.assertEqual(small.read_bytes(), before)
         nearly = self.image("nearly.png", "lime", (1200, 1079))
         self.run_combine("dsl", "--small-only", small.name, nearly.name)

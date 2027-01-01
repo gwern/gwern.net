@@ -53,6 +53,7 @@ sync_finish() {
         result=interrupted
     fi
     sync_write_status "$result" "$rc" || logWarning file "cannot finalize $SYNC_DIR/status.json"
+    [[ ! -s $SYNC_DIR/lints.log ]] || python3 -B ./static/build/messages.py "$SYNC_DIR/lints.log" || logWarning system "cannot summarize the lints"
     # Last line of the output: an abort is otherwise buried under hours of advisory lints & looks like a finished sync.
     [[ $result != failed && $result != interrupted ]] || logError system "sync $result" "phase: $SYNC_PHASE" "exit: $rc" "deployment: ${SYNC_DEPLOYMENT//_/ }" "$SYNC_DIR"
 }
@@ -60,10 +61,9 @@ sync_finish() {
 sync_start() {
     local root arg wiki
     SYNC_DIR='' SYNC_STARTED=$EPOCHSECONDS SYNC_PHASE=preflight SYNC_DEPLOYMENT=not_started
-    SYNC_METADATA=null SYNC_BACKEND=null SYNC_CONTENT=null SYNC_FAILURES=''
+    SYNC_METADATA=null SYNC_BACKEND=null SYNC_CONTENT=null SYNC_FAILURES='' SYNC_MODE=full SYNC_SKIP_DIRECTORIES=false
     # shellcheck disable=SC2034 # used by `everyNDays` in bash.sh
     printf -v SYNC_DAY '%(%-j)T' "$SYNC_STARTED" # `everyNDays` goes by when the sync started, as most run past midnight
-    SYNC_MODE=full SYNC_SKIP_DIRECTORIES=false
     for arg in "$@"; do
         case $arg in
             --fast) SYNC_MODE=fast ;;

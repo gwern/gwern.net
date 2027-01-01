@@ -6,6 +6,7 @@ import datetime
 import hashlib
 import importlib.util
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -314,8 +315,8 @@ class UploadTest(unittest.TestCase):
         self.file("fine.pdf")
         p = self.upload("changed.pdf", "fine.pdf", "ai", status=12, CORRUPT="changed")
         for text in ["SHA-256 MISMATCH after upload", "  local:  " + hashlib.sha256(b"data").hexdigest(),
-                     "  remote: " + hashlib.sha256(b"datachanged\n").hexdigest(), "upload of '/doc/ai/changed.pdf' FAILED (exit 12)",
-                     "1 of 2 attempted uploads failed: changed.pdf (exit 12)"]:
+                     "  remote: " + hashlib.sha256(b"datachanged\n").hexdigest(), "upload FAILED (exit 12)",
+                     "1 of 2 attempted uploads failed", "changed.pdf (exit 12)"]:
             self.assertIn(text, p.stderr)
         self.assertNotIn("fine.pdf", p.stderr)
         self.assertNotIn("https://gwern.net/doc/ai/changed.pdf", p.stdout + " ".join(self.log(wait="chromium https://gwern.net/doc/ai/fine.pdf")))
@@ -328,10 +329,10 @@ class UploadTest(unittest.TestCase):
         self.file("bad.pdf", "CORRUPT")
         p = self.upload("a.pdf", "b.pdf", "bad.pdf", "c.pdf", "ai", status=19, RSYNC_FAILS="b.pdf")
         self.assertEqual(sorted(f.name for f in (self.server / "doc/ai").iterdir()), ["a.pdf"])
-        self.assertIn("Stopping at the first failure; not uploaded or changed: c.pdf", p.stderr)
-        self.assertEqual(p.stderr.count("upload of '/doc/ai/b.pdf' FAILED (exit 19)"), 1)
-        self.assertNotIn("a.pdf' FAILED", p.stderr)
-        self.assertIn("2 of 3 attempted uploads failed: b.pdf (exit 19), bad.pdf (exit 16)", p.stderr)
+        self.assertRegex(p.stderr, r'stopping at the first failure; not uploaded or changed:\S* "c.pdf"')
+        self.assertEqual(len(re.findall(r'upload FAILED \(exit 19\):\S* "/doc/ai/b.pdf"', p.stderr)), 1)
+        self.assertNotIn("a.pdf", p.stderr)
+        self.assertRegex(p.stderr, r'2 of 3 attempted uploads failed:\S* "b.pdf \(exit 19\), bad.pdf \(exit 16\)"')
         self.assertEqual(sorted(f.name for f in self.dl.iterdir()), ["bad.pdf", "c.pdf"])
         self.assertEqual(sum(line.startswith("rsync") and "b.pdf" in line for line in self.log()), 2)  # retried once, verbosely
         self.assertTrue((self.wiki / "doc/ai/b.pdf").exists())  # left for the next sync, and said so
@@ -355,7 +356,7 @@ class UploadTest(unittest.TestCase):
         self.assertIn("not downloadable", self.upload("f.pdf", "ai", status=17, CURL_STATUS="22").stderr)
         self.file("g.pdf")
         p = self.upload("g.pdf", "ai", status=15, GIT_ADD_FAILS="1", CLOUDFLARE_STATUS="1", COMPRESS_STATUS="1")
-        for text in ["`git add` failed", "Cloudflare cache expiration failed", "`compressPDF` failed on 'doc/ai/g.pdf' (exit 1)"]:
+        for text in ["`git add` failed", "Cloudflare cache expiration failed", "`compressPDF` failed (exit 1)"]:
             self.assertIn(text, p.stderr)
         self.same(self.wiki / "doc/ai/g.pdf", "doc/ai/g.pdf")
         self.assertIn("?? doc/ai/g.pdf", self.git("status", "--porcelain"))

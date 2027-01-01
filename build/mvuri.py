@@ -63,6 +63,9 @@ import time
 import urllib.parse
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from messages import log_error, log_warning  # noqa: E402
+
 HOME = Path.home()
 WIKI = HOME / 'wiki'
 BUILD = Path(__file__).resolve().parent
@@ -76,10 +79,6 @@ class Failure(Exception):
     def __init__(self, code, message):
         super().__init__(message)
         self.code = code
-
-
-def red(message):
-    print(f'\033[41;97m{message}\033[0m', file=sys.stderr, flush=True)
 
 
 def oldest():
@@ -161,7 +160,7 @@ def remove_assets(target):
     try:
         assets.rmdir()
     except OSError:
-        red(f'WARNING: {assets} has files other than the assets of the old snapshot; not deleted.')
+        log_warning('file', 'directory has files other than the assets of the old snapshot; not deleted', str(assets))
 
 
 def strip_login(page):
@@ -198,7 +197,7 @@ def replace(argument):
     if target.is_dir() or not target.parent.is_dir():
         raise Failure(1, f'Destination {target} is a directory, or is in a directory which does not exist.')
     if not target.is_file():
-        red(f'WARNING: destination target {target} does not exist!')
+        log_warning('file', 'destination does not exist', str(target))
     while not (saved := oldest()):
         if subprocess.run(['inotifywait', '--quiet', '--event', 'create', '--event', 'moved_to', '--timeout', '2', HOME],
                           stdout=subprocess.DEVNULL).returncode not in (0, 2):
@@ -242,10 +241,10 @@ def main(arguments):
             return insert(arguments[0])
         replace(arguments[0])
     except Failure as failure:
-        red(failure)
+        log_error('file', 'failed', failure)
         return failure.code
     except OSError as error:
-        red(f'mvuri: {error}')
+        log_error('file', 'failed', error)
         return 1
     except KeyboardInterrupt:
         print(file=sys.stderr)

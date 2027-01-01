@@ -50,15 +50,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compress  # noqa: E402  (`is_signed_pdf`, `replace`)
 import media_safe  # noqa: E402  (`identity`)
+from messages import log_error  # noqa: E402
 import pdf_append  # noqa: E402  (`resolve`, ie. `path2File`; `pages`)
 
 
 class Failure(Exception):
     pass
-
-
-def red(message):
-    print(f'\033[41;97m{message}\033[0m', file=sys.stderr, flush=True)
 
 
 def run(*argv, **options):
@@ -157,7 +154,7 @@ if __name__ == '__main__':
     try:
         sys.exit(main(sys.argv[1:]))
     except (Failure, ValueError, OSError) as failure:
-        red(failure)
+        log_error('media', 'failed', failure)
         sys.exit(1)
     except KeyboardInterrupt:
         sys.exit(130)

@@ -194,7 +194,7 @@ class EditMetadataTest(unittest.TestCase):
                            ([], ""), (["-Title=x"], f"{self.home}/wiki/-Title=x")]:
             with self.subTest(args=args):
                 p = self.assert_refused(*args)
-                self.assertEqual(p.stderr, f"\033[41;97mFile does not exist? {name}\033[0m\n")
+                self.assertRegex(p.stderr, rf"\A📷 \S+Error \(edit_metadata.module:\d+\): failed:\S+ File does not exist\? {name}\n\Z")
         self.assertEqual(self.log(), [])
 
     def test_failed_edit_is_an_error(self):

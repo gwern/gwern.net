@@ -74,10 +74,6 @@ class Failure(Exception):
         self.status = status
 
 
-def red(message):
-    print(f"\033[41;97m{message}\033[0m", file=sys.stderr, flush=True)
-
-
 def green(message):
     print(f"\033[32m{message}\033[0m", flush=True)
 
@@ -652,7 +648,7 @@ def preflight(kind, files, lenient):
             log_error('media', f"{tool.name}: {problem}", str(file))
             bad = True
     if bad:
-        red("No files changed.")
+        log_error('media', "no files changed")
         sys.exit(1)
     return keep
 
@@ -715,8 +711,7 @@ def main(kind, arguments):
             log_error('system', f"could not complete GPS check ({error}); install 'exiftool', or pass '--force' to skip the check. No files changed.")
             return 3
         if located:
-            log_error('media', "embedded GPS coordinates found; refusing to compress anything", located)
-            red("Strip them with `exiftool -overwrite_original '-gps*=' FILE`, or pass '--force' to keep them.")
+            log_error('media', "embedded GPS coordinates found; refusing to compress anything. Strip them with `exiftool -overwrite_original '-gps*=' FILE`, or pass '--force' to keep them", located)
             return 3
 
     work = []

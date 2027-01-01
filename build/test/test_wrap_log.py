@@ -31,7 +31,7 @@ class WrapLogTest(unittest.TestCase):
             self.assertEqual(log.stat().st_mode & 0o777, 0o600)
             blocks = log.read_text().strip("\n").split("\n\n")
             self.assertEqual(len(blocks), 21)
-            self.assertRegex(blocks[0], r"\A## Warning \([^)]*\): First\nbad line\Z")
+            self.assertRegex(blocks[0], r"\A## 💾 Warning \([^)]*\): First\nbad line\Z")
             for block in blocks[1:]:  # not interleaved
                 self.assertEqual(len(set(block.split("\n")[1:])), 1)
                 self.assertEqual(block.count("\n"), 2000)

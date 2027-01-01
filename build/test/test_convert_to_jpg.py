@@ -303,7 +303,7 @@ class ConvertToJPGTest(unittest.TestCase):
         self.addCleanup((self.dir / "tree" / "locked").chmod, 0o755)
         result = run("--verbose", self.dir / "tree")
         self.assertEqual(result.returncode, 5)
-        self.assertIn(f"cannot search {self.dir / 'tree' / 'locked'}: Permission denied", result.stderr)
+        self.assertRegex(result.stderr, rf'cannot search:\S* "{self.dir / "tree" / "locked"}: Permission denied"')
         self.assertNotIn("Done", result.stdout)
         self.assert_converted(good)
         (self.dir / "tree" / "locked").chmod(0o755)
@@ -358,11 +358,11 @@ class ConvertToJPGTest(unittest.TestCase):
             (tools / name).symlink_to(shutil.which(name))
         result = run(original, env={"PATH": str(tools)})
         self.assertEqual(result.returncode, 2)
-        self.assertIn("missing required commands: djpeg pngcheck", result.stderr)
+        self.assertRegex(result.stderr, r'missing required commands:\S* "djpeg pngcheck"')
         self.assert_untouched(original, before)
         result = run(original, env=self.stub("ionice", "echo denied >&2; exit 1"))
         self.assertEqual(result.returncode, 2)
-        self.assertIn("could not set idle I/O priority: denied", result.stderr)
+        self.assertRegex(result.stderr, r'could not set idle I/O priority:\S* "denied"')
         self.assert_untouched(original, before)
 
     def test_interruption_finishes_the_files_in_hand_and_starts_no_more(self):

@@ -40,6 +40,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from messages import log_error, log_warning  # noqa: E402
+
 EXTENSIONS = ('.jpg', '.jpeg', '.png', '.webp', '.avif')
 SMALL_ONLY_THRESHOLD = 2880 * 1800 // 4
 WAIT_TIMEOUT = 50  # seconds, per file
@@ -229,8 +232,7 @@ def main(argv):
         for path in files:
             width, height = size(path)
             if width * height >= SMALL_ONLY_THRESHOLD:
-                print(f"\033[33mcombine: --small-only: '{path}' is {width}×{height} ({width * height}px ≥ "
-                      f"{SMALL_ONLY_THRESHOLD}px); skipping combine.\033[0m")
+                log_warning('media', f'--small-only: an image is ≥{SMALL_ONLY_THRESHOLD}px; skipping combine', path, f'{width}×{height} ({width * height}px)')
                 return
     for batch in v4_batches(files) if command == 'v4' else [files]:
         tile(v4_rows(batch) if command == 'v4' else rows, batch)
@@ -241,5 +243,5 @@ if __name__ == '__main__':
         main(sys.argv[1:])
     except (Failure, OSError) as failure:
         if str(failure):
-            print(f'\033[41;97mcombine: {failure}\033[0m', file=sys.stderr)
+            log_error('media', 'failed', failure)
         sys.exit(getattr(failure, 'code', 3))

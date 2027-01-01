@@ -34,7 +34,10 @@ class MessageIcons(unittest.TestCase):
         self.check(BUILD.glob("*.sh"), r'\b(?:logError|logWarning|wrap (?:λ|\w+)) (?=\w* ?")', r'(\w+) "')
 
     def test_python(self):
-        self.check((path for path in BUILD.glob("*.py") if path.name != "messages.py"), r"\blog_(?:error|warning)\(", r"'(\w+)', ")
+        scripts = [path for path in [*BUILD.glob("*.py"), BUILD / "compressVideo", BUILD / "convertToJPG"] if path.name != "messages.py"]
+        self.check(scripts, r"\blog_(?:error|warning)\(", r"'(\w+)', ")
+        for path in scripts:  # errors are printed by `log_error`, so that they all have a topic, line number, & legible colors
+            self.assertNotIn(r"\033[41", path.read_text(), path.name)
 
 
 if __name__ == "__main__":

@@ -617,7 +617,7 @@ isHostOrArchive domain url = let h = host url in
 -- > logWarning Metadata "writeOutBlogEntries" "entry title awkwardly long" [quoted title]
 -- 📚 Warning (Blog.writeOutBlogEntries:77): entry title awkwardly long: "…"
 --
--- - Error (white on red; `run-tests.sh` greps for the code): something failed or was skipped. Warning (yellow): it was done, but needs a look. Log (green): progress.
+-- - Error (white on red): something failed or was skipped. Warning (yellow): it was done, but needs a look. Log (green): progress.
 -- - The 1st argument is the `Topic`, which sets the icon. (`logInfo` takes none: it is always `Progress`.)
 -- - The 2nd is the calling top-level function (`SourceScan.messageFunctionsUnknown` checks that it exists); the module & line are filled in.
 --   (The line tells apart the messages of 1 function. It is that of the source as compiled, so it may lag behind an edited file.)

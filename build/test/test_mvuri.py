@@ -143,7 +143,7 @@ class MvuriTest(unittest.TestCase):
         # the next one, by the path as archive.hs has it, to a snapshot which does not exist yet: warned about, & created as saved
         new = self.site / "new one.html"
         out, err = self.mvuri("doc/www/www.patterns.app/new%20one.html")
-        self.assertIn(f"WARNING: destination target {new} does not exist!", err)
+        self.assertRegex(err, rf'destination does not exist:\S* "{new}"')
         self.assertTrue(out.endswith("\a"))
         self.assertEqual((new.read_bytes()[:10], stat.S_IMODE(new.stat().st_mode)), (b"<html>nnnn", 0o600))
         self.assertFalse(newer.exists())
