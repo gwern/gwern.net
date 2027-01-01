@@ -13,6 +13,8 @@
 #   --slow        include tests which only repeat what this script already does (test_backlinks_cli_build compiles
 #                 generateBacklinks by hand, ~90s; here Cabal has just built it & test_generate_backlinks_cli runs against that)
 #   -j N          run N tests at a time (default: number of cores)
+# $GWERNNET_TEST_PREFIX goes before the command of each test (`test-isolated.py --date` uses it). To test only your own changes in a
+# working tree which others are editing too, use `build/test-isolated.py`.
 # Exit status: 0 if everything passed; 1 otherwise. Output of each failing test is printed; logs are kept in $LOGS.
 #
 # Why this exists: run 1-by-1 through the interpreter (`ghc -ibuild build/test/FooTest.hs -e main`), the Haskell tests took
@@ -66,7 +68,7 @@ done
 JOBLIST="$LOGS/jobs.tsv"; : > "$JOBLIST"
 # (The 2 `*-fixture` suites run inside Python tests below.)
 for SUITE in "$NAMED"/*-tests; do printf '%s\t%s\t%q\n' "${SUITE##*/}" "$STATIC" "$SUITE" >> "$JOBLIST"; done
-[ "$TESTALL" = 1 ] && printf 'test-all\t%s\t%s\n' "${STATIC%/*}" "$QUOTED/test-all +RTS -N8 -A64m -RTS" >> "$JOBLIST"
+[ "$TESTALL" = 1 ] && printf 'test-all\t%s\tenv HOME=%q %s\n' "${STATIC%/*}" "${STATIC%/*/*}" "$QUOTED/test-all +RTS -N8 -A64m -RTS" >> "$JOBLIST"
 if [ "$PYTHON" = 1 ]; then
     for T in "$STATIC"/build/test/*.py; do
         NAME="$(basename "$T" .py)"
@@ -96,7 +98,7 @@ run_one () {
     local NAME DIR CMD T0 RC
     IFS=$'\t' read -r NAME DIR CMD <<< "$1"
     T0=$(date +%s.%N)
-    ( cd "$DIR" && eval "$CMD" ) > "$LOGS/$NAME.log" 2>&1 < /dev/null; RC=$?
+    ( cd "$DIR" && eval "${GWERNNET_TEST_PREFIX:-} $CMD" ) > "$LOGS/$NAME.log" 2>&1 < /dev/null; RC=$?
     printf '%s\t%d\t%.1f\n' "$NAME" "$RC" "$(echo "$(date +%s.%N) - $T0" | bc)" >> "$LOGS/results.tsv"
 }
 export -f run_one; export LOGS; export PYTHONDONTWRITEBYTECODE=1 # no __pycache__ litter from modules the tests import in subprocesses
@@ -121,10 +123,11 @@ while IFS=$'\t' read -r NAME RC SECONDS_TAKEN; do
         FAILED=$((FAILED+1)); echo; echo "=== FAILED (exit $RC, ${SECONDS_TAKEN}s): $NAME ==="; tail -n 40 "$LOGS/$NAME.log"
     fi
 done < <(sort "$LOGS/results.tsv")
-# `test-all` exits with status 1 if any check printed an error (`Test.exitIfRed`); as a second line of defence, look for the red lines too:
+# `test-all` exits with status 1 if any check printed an error (`Test.exitIfRed`); as a second line of defence, look for its error messages too:
+ERRORS='Error \([^ ()]+:[0-9]+\): ' # as printed by `logError`, whatever its color
 if [ "$TESTALL" = 1 ] && [ -f "$LOGS/test-all.log" ]; then
-    if grep -q $'\033\\[41;97m' "$LOGS/test-all.log" && grep -q $'^test-all\t0\t' "$LOGS/results.tsv"; then
-        FAILED=$((FAILED+1)); echo; echo "=== FAILED: test-all printed errors ==="; grep $'\033\\[41;97m' "$LOGS/test-all.log" | cut -c1-2000
+    if grep -qE "$ERRORS" "$LOGS/test-all.log" && grep -q $'^test-all\t0\t' "$LOGS/results.tsv"; then
+        FAILED=$((FAILED+1)); echo; echo "=== FAILED: test-all printed errors ==="; grep -E "$ERRORS" "$LOGS/test-all.log" | cut -c1-2000
     fi
 fi
 if [ "$QUIET" = 0 ]; then

@@ -7,6 +7,18 @@ and list it in `test/tests.hs` and gwernnet.cabal. To run 1 compiled suite,
 use `cabal run tests -- title-controls-tests` in `build/`; to run 1 without
 Cabal, use the `ghc … -e main` commands below.
 
+## When others are editing the same checkout
+
+`build/test-isolated.py FILE…` runs the same suite on HEAD plus only the
+named files, in a clone, so another session's unfinished edits can neither
+break the result nor hide a failure. For a file which both of you have
+edited, save your own hunks as a patch & pass `--patch FILE`. Check that the
+list of changes which it prints is yours. Commit the same changes, not the
+working-tree files, if any of them is shared.
+
+`build/test-isolated.py --date '+1 year'` runs the Haskell tests as if at a
+later date, to find tests & code which will break by themselves.
+
 ## Before a commit or a build
 
 The wiki's `.git/hooks/pre-commit` (untracked) runs `spellcheck-staged.py`, which only warns, then
@@ -545,7 +557,9 @@ find "$run" -name '*.log'
 ```
 
 `lints.log` holds everything the lints printed (all `wrap` findings, without
-colors), each under a `## Warning (FILE:LINE): MESSAGE` line.
+colors), each under a `## ICON Warning (FILE:LINE): MESSAGE` line, where the icon is that of
+its topic (eg. `grep '^## 💔'` lists the markup ones). A sync ends by printing how
+many lints of each topic had findings.
 
 `results.tsv` lists suite name, exit code and elapsed seconds. A failed
 backend build or test leaves the runner's `gwernnet-tests.*` directory

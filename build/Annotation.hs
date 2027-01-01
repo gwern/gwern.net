@@ -24,7 +24,7 @@ import Query (AnnotationLink(AnnotationLink))
 import Typography (typesetHtmlFieldPermanent)
 import Utils (anyPrefixT, delete, logError, logInfo, outputText, runShell, setLike, showT, trim, tshow, Topic(System, Web))
 
-import qualified Config.Misc as C (cd, todayDayString, todayDayStringUnsafe)
+import qualified Config.Misc as C (cd, currentYear, todayDayString, todayDayStringUnsafe)
 
 -- 'new link' handler: if we have never seen a URL before (because it's not in the metadata database), we attempt to parse it or call out to external sources to get metadata on it, and hopefully a complete annotation.
 --
@@ -269,8 +269,8 @@ testGuessAuthorDate =
         , ("/doc/1900-gwern.pdf", ("gwern", "1900"))
           -- Single year below lower bound => discard
         , ("/doc/1899-whoever.pdf", ("", ""))
-          -- Year above the future bound => discard
-        , ("/doc/2030-hippke.mht", ("", ""))
+          -- Year in the future => discard
+        , ("/doc/" <> tshow (C.currentYear + 1) <> "-hippke.mht", ("", ""))
           -- Month out of range => discard
         , ("/doc/2023-13-huh.jpg", ("", "2023"))
           -- Day out of range => discard

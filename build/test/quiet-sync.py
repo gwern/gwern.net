@@ -131,6 +131,7 @@ def check(root):
             (suites / name).write_text(f'''#!/bin/sh
 if [ "$1" = --list ]; then printf '%s\\n' {names}; exit; fi
 if [ "$QUIET_SYNC_MODE" = haskell ] && [ "${{0##*/}}" = beta-tests ]; then echo diagnostic-haskell; exit 7; fi
+if [ "$QUIET_SYNC_MODE" = printed ] && [ "${{0##*/}}" = test-all ]; then echo 'Error (Test.testAll:1): diagnostic-printed'; fi
 ''')
             (suites / name).chmod(0o755)
 
@@ -162,11 +163,14 @@ if [ "$QUIET_SYNC_MODE" = haskell ] && [ "${{0##*/}}" = beta-tests ]; then echo 
 
         # mode → what the output must name when that part fails (nothing at all on success):
         runner_modes = {'success': [], 'haskell': ['beta-tests', 'diagnostic-haskell'],
+                        'printed': ['test-all printed errors', 'diagnostic-printed'], # although it exited with 0
                         'python': ['py:test_gamma', 'diagnostic-python'], 'build': ['cabal build', 'diagnostic-build']}
 
         def runner_case(arguments):
             number, mode, wrapped = arguments
-            result, _ = shell(number, runner_command, runner_label, mode, wrapped)
+            # (sync.sh leaves out `test-all`, whose output is what 'printed' is about)
+            command = runner_command.replace(' --no-testall', '') if mode == 'printed' else runner_command
+            result, _ = shell(number, command, runner_label, mode, wrapped)
             where = f'{runner_label} ({mode}, wrapped={wrapped}): exit={result.returncode}, stdout={result.stdout!r}, stderr={result.stderr!r}'
             output = result.stdout + result.stderr
             if mode == 'success':

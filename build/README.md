@@ -115,6 +115,7 @@ The table is generated from those headers by `script-index.py`; `test/test_scrip
 | `sync-status.sh` | Sourced by sync.sh from the wiki root |
 | `sync.sh` | Sync-gwern.net.sh: shell script which automates a full build and sync of Gwern.net |
 | `tagguesser.py` | Suggest a tag for links/annotations based on a list of titles fed into the OA API |
+| `test-isolated.py` | Run the test suite on HEAD plus only your own changes, whatever else is being edited in the working tree |
 | `title-cleaner.py` | Remove cruft from titles of web pages like website name/domain or error messages |
 | `tweetArchive.py` | Render a tweet (& its thread) to a static HTML snapshot, for `linkArchive.py` |
 | `upload.py` | Convenience script for uploading PDFs, images, and other files to gwern.net |

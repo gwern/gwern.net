@@ -9,10 +9,12 @@ import Data.Char (isAlpha, isAlphaNum, isAsciiLower, isDigit, isLower)
 import Data.Either (lefts)
 import Data.List (isPrefixOf, partition)
 import qualified Data.Map.Strict as M (elems, keys, lookup, toList)
+import Data.Maybe (isJust)
 import qualified Data.Set as S (toList)
 import qualified Data.Text as T (all, any, drop, dropEnd, dropWhileEnd, elem, filter, head, intersperse, isInfixOf, isPrefixOf, length, lines, map, null,
                                  replace, replicate, tail, takeWhileEnd, toLower, unlines, unpack, words, Text)
 import qualified Data.Text.IO as TIO (readFile)
+import System.Environment (lookupEnv)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
 
@@ -684,7 +686,8 @@ testAll = do Config.Misc.cd
                    unless (null fileGuessResults) $ logError Test "testAll" "File metadata-guessing unit-tests have errors" (map tshow fileGuessResults)
                    unless (null videoTest) $ logError Test "testAll" "Video metadata-parsing unit-tests have errors" (map tshow videoTest)
 
-                   interwikiUnitTests <- do
+                   fakeDate <- lookupEnv "FAKETIME" -- set by `test-isolated.py --date`: at a later date, Wikipedia's TLS certificate has expired
+                   interwikiUnitTests <- if isJust fakeDate then pure True else do
                      a <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington_XYZ"
                      b <- Interwiki.isWPArticle False "https://en.wikipedia.org/wiki/George_Washington"
                      c <- Interwiki.isWPDisambig "Mercury"
