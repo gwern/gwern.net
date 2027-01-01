@@ -26,8 +26,18 @@ This needs [`faketime`](https://github.com/wolfcw/libfaketime) (`sudo apt-get in
 to a program about the clock but not about when files were written.
 `run-tests.sh` therefore skips the 3 Python tests which compare the two.
 
-Cron runs this monthly, & `test-isolated.py -- --quiet --no-python` twice a
-day: `--quiet` prints nothing on success.
+Cron runs this monthly, the whole suite at today's date weekly, &
+`test-isolated.py -- --quiet --no-python` twice a day: `--quiet` prints
+nothing on success.
+
+## Exit statuses of Haskell commands
+
+`logError` prints & carries on, so a command exits with 0 even if it logged
+errors: `checkMetadata` & `ghci … -e testAll` do. A caller which needs to
+know must search the output for `Error (`, or for a test, use
+`Test.exitIfRed`. 2 cron jobs & the wiki's pre-commit hook once relied on
+the exit status; the hook still does, so it lets through what
+`checkMetadata` only logs, such as unbalanced brackets.
 
 ## Before a commit or a build
 
