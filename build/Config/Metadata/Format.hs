@@ -197,6 +197,7 @@ htmlRewriteTestCases = setLike [("a highly-cited, randomly-selected statisticall
                                 , ("only twenty-four passengers, a twenty-five-year-old, & the twenty-fourth section", "only 24 passengers, a 25-year-old, & the 24<sup>th</sup> section")
                                 -- a tens word + a unit word is 1 number, hyphenated or spaced, & must not be half-converted ('Eighty 5'):
                                 , ("the ‘Eighty Five Percent Rule’ beat the eighty-five trials & the Ninety Ninth percentile", "the ‘85 Percent Rule’ beat the 85 trials & the 99<sup>th</sup> percentile")
+                                , ("by two hundred eight subjects, one hundred and twenty four men, & two thousand five hundred twenty-six women", "by two hundred eight subjects, one hundred and twenty four men, & two thousand five hundred twenty-six women")
                                 , ("it was fifty-five years after the forty second and the seventy-three", "it was 55 years after the 42<sup>nd</sup> and the 73")
                                 -- …but a hyphenated compound must not be rewritten inside a path or slug, nor the novel's name anywhere:
                                 , ("<p>see <a href=\"https://en.wikipedia.org/wiki/Nineteen_Eighty-Four\">Nineteen Eighty-Four</a>, x_forty-two_y</p>", "<p>see <a href=\"https://en.wikipedia.org/wiki/Nineteen_Eighty-Four\">Nineteen Eighty-Four</a>, x_forty-two_y</p>")
@@ -2213,7 +2214,7 @@ htmlRewriteRegexpAfter = [
       -- exception: the novel's title is a name, not 2 numbers ("19 84"): " Nineteen" → " 19" & the tens-compound rules both hit it
       , ("Nineteen Eighty-Four", "Nineteen Eighty-Four")
       ]
-    -- spelled-out numbers → numerals (38 + 864 generated rules)
+    -- spelled-out numbers → numerals (38 + 864 generated rules + 396 exceptions)
     numberWords :: [(T.Text, T.Text)]
     numberWords =
       [ ("five times", "5×")
@@ -2255,6 +2256,10 @@ htmlRewriteRegexpAfter = [
       , (" twenty", " 20")
       , (" Twenty", " 20")
       ] ++
+      -- Exceptions: a number after 'hundred' or 'thousand' is the end of a bigger number, so leave it all in words ("two hundred eight", not "two hundred 8"):
+      [ (phrase, phrase) | scale <- [" hundred ", " thousand "], conjunction <- ["", "and "]
+                         , rest <- units ++ teens ++ tensWords ++ [t <> " " <> u | t <- tensWords, u <- units]
+                         , let phrase = scale <> conjunction <> rest ] ++
       -- A tens word + a unit word is 1 number, so it must be rewritten as 1 number. Only the unit words below 'twenty' are
       -- rewritten on their own, so a compound was half-converted into nonsense: " twenty" → " 20" left 'twenty-four' as
       -- '20-four' (fixed 2026-12-31 in the abstract cleaner, for the hyphenated 'twenty' case only), & " Five " → " 5 "
@@ -2280,6 +2285,9 @@ htmlRewriteRegexpAfter = [
                                              , ("fourth", "Fourth", "4<sup>th</sup>"), ("fifth", "Fifth", "5<sup>th</sup>"), ("sixth", "Sixth", "6<sup>th</sup>")
                                              , ("seventh", "Seventh", "7<sup>th</sup>"), ("eighth", "Eighth", "8<sup>th</sup>"), ("ninth", "Ninth", "9<sup>th</sup>") ]
       , (tens, unit) <- [(tensLower, unitLower), (tensUpper, unitUpper), (tensUpper, unitLower)] ]
+      where units     = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+            teens     = ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+            tensWords = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
     -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (60 rules)
     houseStyle :: [(T.Text, T.Text)]
     houseStyle =
