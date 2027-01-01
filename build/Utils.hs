@@ -617,7 +617,7 @@ isHostOrArchive domain url = let h = host url in
 -- > logWarning Metadata "writeOutBlogEntries" "entry title awkwardly long" [quoted title]
 -- 📚 Warning (Blog.writeOutBlogEntries:77): entry title awkwardly long: "…"
 --
--- - Error (red): something failed or was skipped. Warning (yellow): it was done, but needs a look. Log (green): progress.
+-- - Error (white on red; `run-tests.sh` greps for the code): something failed or was skipped. Warning (yellow): it was done, but needs a look. Log (green): progress.
 -- - The 1st argument is the `Topic`, which sets the icon. (`logInfo` takes none: it is always `Progress`.)
 -- - The 2nd is the calling top-level function (`SourceScan.messageFunctionsUnknown` checks that it exists); the module & line are filled in.
 --   (The line tells apart the messages of 1 function. It is that of the source as compiled, so it may lag behind an edited file.)
@@ -625,7 +625,7 @@ isHostOrArchive domain url = let h = host url in
 --   if not `Text`), so an empty string or stray whitespace is visible.
 -- - Fatal `error`s are formatted by GHC, so begin those with "Module.function: " by hand.
 logError, logWarning :: HasCallStack => Topic -> T.Text -> T.Text -> [T.Text] -> IO ()
-logError   topic function description values = countProblem >> putStrStdErr (formatMessage callStack "Error"   "41" topic function description values)
+logError   topic function description values = countProblem >> putStrStdErr (formatMessage callStack "Error"   "41;97" topic function description values)
 logWarning topic function description values = countProblem >> putStrStdErr (formatMessage callStack "Warning" "33" topic function description values)
 logInfo :: HasCallStack => T.Text -> T.Text -> [T.Text] -> IO ()
 logInfo          function description values =                 putStrStdErr (formatMessage callStack "Log"     "32" Progress function description values)

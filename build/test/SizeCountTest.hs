@@ -38,6 +38,7 @@ import Utils (calculatePercentilesFromWholeNumbers, calculateSizeToPercentileMap
 
 import Config.FileExtension (fileExtensions)
 import Config.LinkMetadata (maxPrefetchBytes)
+import Config.Misc (minFileSizeWarning)
 
 check :: String -> Bool -> IO ()
 check label ok = unless ok $ error ("FAIL: " ++ label)
@@ -159,7 +160,11 @@ main = withSystemTempDirectory "gwernnet-size-count" $ \root -> do
   forM_ [(limit-1, []), (limit, ["prefetch-not"]), (limit+1, ["prefetch-not"])] $ \(size,classes) -> do
     withBinaryFile "limit.pdf" WriteMode (`hSetFileSize` size)
     equal "PDF prefetch boundary" (pdf "/limit.pdf" classes) =<< addCanPrefetch (pdf "/limit.pdf" [])
-  forM_ [(16500000, ""), (16500001, "17MB"), (17500000, "18MB"), (18500000, "18MB")] $ \(size,label) -> do
+  -- The threshold rises every year, so the sizes are relative to it. Exact halves round to the even MB, from below & from above.
+  let threshold = toInteger minFileSizeWarning
+      even' = if even threshold then threshold + 2 else threshold + 1
+      mb n = T.pack (show n) <> "MB" -- OK: a number
+  forM_ [(threshold*1000000 - 500001, ""), (threshold*1000000 - 499999, mb threshold), (even'*1000000 - 500000, mb even'), (even'*1000000 + 500000, mb even')] $ \(size,label) -> do
     let name = "warning-" ++ show size ++ ".pdf"
     withBinaryFile name WriteMode (`hSetFileSize` size)
     let caption = stringify (generateFileTransclusionBlock M.empty ("/" <> T.pack name) Nothing) -- OK: a local filename

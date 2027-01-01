@@ -40,7 +40,7 @@ def _log(color, level, topic, description, values):
 
 
 def log_error(topic, description, *values):
-    _log(41, 'Error', topic, description, values)
+    _log('41;97', 'Error', topic, description, values)
 
 
 def log_warning(topic, description, *values):

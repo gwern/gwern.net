@@ -21,7 +21,7 @@ from urllib.parse import unquote, urlsplit
 
 def plain(stderr):
     """Drop the icon & location from the script's error messages, leaving the red failure."""
-    return re.sub(r'^\S+ \033\[41mError \(source-code-markdown\.main:\d+\): no preview published:\033\[0m (.*)$', '\033[41m\\1\033[0m',
+    return re.sub(r'^\S+ \033\[41;97mError \(source-code-markdown\.main:\d+\): no preview published:\033\[0m (.*)$', '\033[41;97m\\1\033[0m',
                   stderr, flags=re.MULTILINE)
 
 
@@ -103,7 +103,7 @@ def check(root):
                                   cwd=cwd, env=env or base, capture_output=True, text=True, check=False)
 
         def red(message):
-            return f'\033[41m{message}\033[0m\n'
+            return f'\033[41;97m{message}\033[0m\n'
 
         def leftovers():
             return [p for p in here.parent.rglob('*') if p.name.startswith('.source-preview.')] + \
@@ -224,7 +224,7 @@ def check(root):
                                      'el parallel --jobs "$N" --max-args 8 python3 ./static/build/source-code-markdown.py --publish --',
                                      'sync', *names], cwd=here, env=base, capture_output=True, text=True, check=False)
             assert result.returncode == 1 and not result.stdout, result  # (parallel: the number of failed runs)
-            assert plain(result.stderr).startswith('\033[41mNon-UTF-8 or unreadable input: _site/doc/missing.py (') and \
+            assert plain(result.stderr).startswith('\033[41;97mNon-UTF-8 or unreadable input: _site/doc/missing.py (') and \
                 plain(result.stderr).count('\n') == 1, result
             assert all((here / (name + '.html')).exists() == ('missing' not in name) for name in names)
             checks += 1
@@ -357,7 +357,7 @@ def check(root):
                 (here / name).write_bytes(contents)
             result = run(name)
             assert result.returncode == 1 and not result.stdout, result
-            assert plain(result.stderr).startswith(f'\033[41mNon-UTF-8 or unreadable input: {name} (') and \
+            assert plain(result.stderr).startswith(f'\033[41;97mNon-UTF-8 or unreadable input: {name} (') and \
                 kind in plain(result.stderr) and plain(result.stderr).count('\n') == 1, result
             assert output.read_text() == 'previous complete preview'
             assert not leftovers()

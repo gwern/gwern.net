@@ -241,5 +241,5 @@ if __name__ == '__main__':
         main(sys.argv[1:])
     except (Failure, OSError) as failure:
         if str(failure):
-            print(f'\033[41mcombine: {failure}\033[0m', file=sys.stderr)
+            print(f'\033[41;97mcombine: {failure}\033[0m', file=sys.stderr)
         sys.exit(getattr(failure, 'code', 3))

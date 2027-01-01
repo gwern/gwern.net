@@ -32,7 +32,7 @@ set -e
 # The color helpers use "$*" (one string; SC2145) and pin IFS to a space locally, so the output is
 # identical to the old `echo "...$@..."` even when a caller has changed IFS.
 bold () { local IFS=' '; echo -e "\033[1m$*\033[0m"; }
-red  () { local IFS=' '; echo -e "\e[41m$*\e[0m"; }
+red  () { local IFS=' '; echo -e "\e[41;97m$*\e[0m"; }
 # Green text (uses foreground color for success messages)
 green () {
   # \e[32m sets foreground to green
@@ -78,7 +78,7 @@ _logIcon () {
         *)        _icon=❓ ;;
     esac
 }
-logError   () { _logMessage 41 Error   "$@"; }
+logError   () { _logMessage "41;97" Error "$@"; }
 logWarning () { _logMessage 33 Warning "$@"; }
 logInfo    () { _logMessage 32 Log     progress "$@"; }
 

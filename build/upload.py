@@ -154,7 +154,7 @@ def bold(message):
 
 
 def red(message):
-    say(f'\033[41m{message}\033[0m', sys.stderr)
+    say(f'\033[41;97m{message}\033[0m', sys.stderr)
 
 
 def run(*argv, **options):

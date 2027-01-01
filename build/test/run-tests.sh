@@ -123,8 +123,8 @@ while IFS=$'\t' read -r NAME RC SECONDS_TAKEN; do
 done < <(sort "$LOGS/results.tsv")
 # `test-all` exits with status 1 if any check printed an error (`Test.exitIfRed`); as a second line of defence, look for the red lines too:
 if [ "$TESTALL" = 1 ] && [ -f "$LOGS/test-all.log" ]; then
-    if grep -q $'\033\\[41m' "$LOGS/test-all.log" && grep -q $'^test-all\t0\t' "$LOGS/results.tsv"; then
-        FAILED=$((FAILED+1)); echo; echo "=== FAILED: test-all printed errors ==="; grep $'\033\\[41m' "$LOGS/test-all.log" | cut -c1-2000
+    if grep -q $'\033\\[41;97m' "$LOGS/test-all.log" && grep -q $'^test-all\t0\t' "$LOGS/results.tsv"; then
+        FAILED=$((FAILED+1)); echo; echo "=== FAILED: test-all printed errors ==="; grep $'\033\\[41;97m' "$LOGS/test-all.log" | cut -c1-2000
     fi
 fi
 if [ "$QUIET" = 0 ]; then

@@ -78,7 +78,7 @@ class Failure(Exception):
 
 
 def red(message):
-    print(f'\033[41m{message}\033[0m', file=sys.stderr, flush=True)
+    print(f'\033[41;97m{message}\033[0m', file=sys.stderr, flush=True)
 
 
 def oldest():
