@@ -74,6 +74,43 @@
 #
 # Mistakes made along the way: the 1st attempt at pilot 2 kept its results only in memory, so when it had to be killed for running over budget, ~$5 of
 # results were lost. Hence, everything here is written to disk as soon as it arrives, and nothing is submitted unless its estimated cost fits in the budget.
+#
+# ## The full run, 2026-12-31--2027-01-01
+#
+# The whole wiki, as 7.92M words of chunked Pandoc text (pages first, then `full`/`half`/`auto`/`me.gtx`), in 132 batches:
+#
+#     stage    batches   requests   input tokens   output tokens      cost   $/million words
+#     find        66       54,794     36,279,919      25,839,389    $82.74       $10.44
+#     verify      66        8,039      8,453,690         845,032    $50.72        $6.40
+#     total      132       62,833     44,733,609      26,684,421   $133.45       $16.84
+#
+# 2 requests failed out of 62,833. The finder returned 162,471 flags; the verifier ranked 75,597 of them (the rest were in paragraphs whose
+# flags it had already seen): 22,791 'error', 28,796 'maybe', 24,010 'fine'.
+#
+# - It overran a $130 budget by $3.45, because admission control compares the budget against `ESTIMATE` $/1,000 words, and the verify estimate
+#   was low. The estimate is now replaced by the measured average after the first batches, but a budget is still a target, not a ceiling: to
+#   cap it hard, set a budget a few percent under the real limit.
+# - Batches are slow and bursty, not gradual: 21 of the 132 sat at `in_progress` with 0 of N requests complete for ~10 hours, then finished
+#   within the 24h window. A batch which has reported no progress for hours is normal and must not be resubmitted; budget a full day of
+#   wall-clock for a run this size, and rely on the resume path rather than waiting.
+#
+# What the reviewer (Claude) found when reading the 'error' flags, which is the number that matters, since reviewing is the bottleneck:
+# roughly half are actionable, as in the pilots, but 3 large classes are false by construction and should be filtered BEFORE any are read:
+#
+# - house style inverted (~4%): the models 'fix' `ie.`/`eg.` to `i.e.`/`e.g.` and add periods to acronyms, both of which /style-guide#writing
+#   forbids. Reject wholesale.
+# - lost markup (~2%): `10^120^` and `<sup>` reach the model as plain text, so it reports a 'lost exponent' which is correct in the source.
+#   These are artifacts of the extraction, not errors.
+# - missing articles in quoted abstracts (~10%): non-native scientific English, where the source is being quoted. Whether to fix is a policy
+#   question, not a proofreading one (Gwern's 2027-01-01 ruling: fix silently where the abstract has a few such slips, leave it alone where
+#   fixing would amount to rewriting; the cut used was 3 per abstract, which split 964 abstracts from 38).
+#
+# A further ~14% of 'error' flags turn on a question the MoS does not settle at all (comma splices, semicolons, sentence-final periods on list
+# items, attributive-noun number, restrictive 'which'). Those are worth collecting and asking about once, in bulk, rather than per-flag: each
+# answer decides hundreds of items, and several became new MoS rules.
+#
+# Also: deliberately non-standard text must be whitelisted, or it produces pure noise. /fiction/perished-paradise-graveyard alone drew 243
+# flags, being LLM output reproduced verbatim, which is never silently corrected.
 
 import argparse
 import concurrent.futures as cf
