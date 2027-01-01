@@ -18,7 +18,7 @@ this file; `compressVideo` is separate). All 4 do the same thing with a differen
    records during ingestion, otherwise they are only read; `COMPRESS_RETRY=1` ignores them).
 4. Encode a private *snapshot* of the file into a candidate, in a temporary directory.
 5. *Gate*: the candidate must be a valid file of the same type, dimensions & frame count, and enough smaller. (A PDF must
-   have the same number of pages, and each page must look the same: see `changed_page`.)
+   keep its page count, page appearance, link destinations and clickable areas.)
 6. *Replace* the original atomically, keeping its permissions, and only if it is still the file which was read:
    a file edited meanwhile (eg. an `exiftool` metadata fix during a long OCR run) is left alone, not overwritten.
 
@@ -515,18 +515,19 @@ def compress_pdf(path):
         # Ghostscript's PDF/A conversion can fail on tagged Oxford articles and
         # discard named destinations. Keep ordinary PDF output in those cases.
         import pdf_fragments
+        tagged_oup = info.get("Creator") == "OUP" and info.get("Tagged") == "yes"
         try:
             protected = pdf_fragments.referenced_names(path, source)
+            links, prepared, pdfa = pdf_fragments.prepare_links(source, not (protected or tagged_oup))
         except pdf_fragments.PDF_ERRORS as error:
             raise Failure(f"{path}: cannot check PDF destinations: {error}") from error
-        tagged_oup = info.get("Creator") == "OUP" and info.get("Tagged") == "yes"
-        options = ["--output-type", "pdf"] if protected or tagged_oup else []
+        options = [] if pdfa else ["--output-type", "pdf"]
         # The timeout scales with length: a flat 10 minutes silently failed on book-length scans (OCR runs ~1–5s/page/core).
         timeout = f"{600 + 10 * pages}s"
 
         def ocrmypdf(mode):
             return subprocess.run(["nice", "-n", "20", "timeout", timeout, "ocrmypdf", mode, *options, "--optimize", "3",
-                                   "--jbig2-lossy", str(source), str(candidate)], stdin=subprocess.DEVNULL,
+                                   "--jbig2-lossy", str(source if options else prepared), str(candidate)], stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
 
         def install():
@@ -539,6 +540,7 @@ def compress_pdf(path):
             run("exiftool", "-overwrite_original", "-TagsFromFile", source, candidate)
             try:
                 pdf_fragments.check_replacement(candidate, protected)
+                pdf_fragments.check_links(candidate, links)
             except pdf_fragments.PDF_ERRORS as error:
                 raise Failure(f"{path}: {error}; leaving original unchanged") from error
             if token:

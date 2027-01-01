@@ -29,7 +29,7 @@ PNG = b"GwernCompressionCheck\0"
 GIF = b"\x21\xff\x0bGWERNCOM001\x20"  # GIF89a Application Extension, one 32-byte sub-block
 PNG_END = bytes.fromhex("0000000049454e44ae426082")
 # Bump the relevant version when changing an encoder or acceptance policy.
-VERSIONS = {".jpg": "jpg1", ".png": "png1", ".mp4": "mp4-1", ".pdf": "pdf1"}
+VERSIONS = {".jpg": "jpg1", ".png": "png1", ".mp4": "mp4-1", ".pdf": "pdf2"}
 VIDEO_OPTIONS = ("CRF", "AUDIO_BITRATE", "SIZE_REDUCTION_THRESHOLD", "MIN_SSIM",
                  "MAX_DURATION_DRIFT", "COMPRESS_VIDEO_LOCAL")
 

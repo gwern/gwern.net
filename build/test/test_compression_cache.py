@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 
+import pikepdf
 from PIL import Image, ImageChops, ImageDraw
 
 BUILD = Path(__file__).resolve().parents[1]
@@ -157,7 +158,13 @@ cp -- "$3" "${3%.png}-nq8.png"
 
         # PDF cache is independent of the embedded-marker opt-in.
         pdf = here/"scan.pdf"
-        pdf.write_bytes(b"%PDF-1.4\n" + b"x"*5000)
+        with pikepdf.new() as doc:
+            doc.add_blank_page()
+            doc.docinfo["/Subject"] = "x" * 4400
+            doc.save(pdf)
+            doc.docinfo["/Subject"] = "x" * 54000
+            doc.save(here / "big.pdf")
+        shutil.copyfile(pdf, here / "small.pdf")
         try:
             os.setxattr(pdf, "user.test", b"supported")
         except (AttributeError, OSError):
@@ -179,7 +186,7 @@ exit "${OCR_STATUS:-0}"''')
         run(BUILD/"compressPDF", pdf)
         run(BUILD/"compressPDF", pdf)
         assert calls("pdf.log") == 5 and pdf.read_bytes() == untouched and cache.matches(pdf)
-        pdf.write_bytes(untouched[:-1] + b"z")
+        pdf.write_bytes(untouched.replace(b"xxx", b"xxz", 1))
         run(BUILD/"compressPDF", pdf)
         assert calls("pdf.log") == 6
         os.removexattr(pdf, cache.XATTR)
@@ -198,13 +205,13 @@ head -c "$GROWTH" /dev/zero >> "${@: -1}"''')
             assert (pdf.stat().st_size == len(untouched) + growth) == kept, growth
 
         # A PDF which shrinks but still has no text is also redone; if that fails, the smaller one is kept.
-        stub("ocrmypdf", '''head -c 5000 "${@: -2:1}" > "${@: -1}"
+        stub("ocrmypdf", '''cp small.pdf "${@: -1}"
 if [[ "$1" == --redo-ocr ]]; then echo redone >> "${@: -1}"; touch redone; exit "$REDO"; fi''')
         stub("pdftotext", 'if [[ "$1" == *candidate* && -e redone ]]; then printf "%s" "'+'a'*6000+'"; fi')
-        for redo, tail in [("0", b"redone\n"), ("1", b"x")]:
-            pdf.write_bytes(untouched + b"x"*50000)
+        for redo, tail in [("0", b"redone\n"), ("1", b"")]:
+            shutil.copyfile(here / "big.pdf", pdf)
             run(BUILD/"compressPDF", pdf, REDO=redo, COMPRESS_RETRY="1")
-            assert (here/"redone").exists() and pdf.stat().st_size < 5100 and pdf.read_bytes().endswith(tail)
+            assert (here/"redone").exists() and pdf.read_bytes() == untouched + tail
             (here/"redone").unlink()
 
         # If PDF/A conversion bloats the OCRed PDF, ordinary PDF output is tried.

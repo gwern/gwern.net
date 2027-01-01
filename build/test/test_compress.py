@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
+import pikepdf
 from PIL import Image
 
 BUILD = Path(__file__).resolve().parents[1]
@@ -146,13 +147,96 @@ class CompressTest(unittest.TestCase):
         self.run_tool("compressPNG", "--skip-invalid", "big.png", "text.png", "missing.png", CANDIDATE=str(self.root / "small.png"))
         self.assertEqual((self.root / "big.png").read_bytes(), (self.root / "small.png").read_bytes())
 
+    def test_pdf_links(self):
+        # A smaller file with pixel-identical pages can have no working links.
+        source, candidate = self.root / "links.pdf", self.root / "out.pdf"
+        with pikepdf.new() as doc:
+            first, last = doc.add_blank_page(), doc.add_blank_page()
+            tree = pikepdf.NameTree.new(doc)
+            tree["end"] = pikepdf.Array([last.obj, pikepdf.Name.Fit])
+            doc.Root.Names = pikepdf.Dictionary(Dests=tree.obj)
+            links = first.obj.Annots = pikepdf.Array()
+            for y in (80, 120):
+                action = pikepdf.Dictionary(S=pikepdf.Name.URI, URI="https://example.org/#a")
+                links.append(pikepdf.Dictionary(Subtype=pikepdf.Name.Link, Rect=[10, y, 90, y + 20], A=action))
+            links.append(pikepdf.Dictionary(Subtype=pikepdf.Name.Link, Rect=[10, 200, 90, 220], F=8,
+                                           Dest=[last.obj, pikepdf.Name.XYZ, 0, 100, None]))
+            links.append(pikepdf.Dictionary(Subtype=pikepdf.Name.Link, Rect=[10, 240, 90, 260], F=4,
+                                           A=pikepdf.Dictionary(S=pikepdf.Name.GoTo, D="end")))
+            for link in links:
+                link.Border = [0, 0, 0]
+            doc.Root.Padding = doc.make_stream(os.urandom(25000))
+            doc.save(source, object_stream_mode=pikepdf.ObjectStreamMode.generate)
+        before = source.read_bytes()
+        self.stub("ocrmypdf", 'echo "$*" > options; cp "${@: -2:1}" input.pdf; cp out.pdf "${@: -1}"')
+        self.stub("exiftool", "exit 0")
+        self.stub("pdftotext", 'printf "%0600d" 0')
+        for change in ("deleted", "uri", "swapped", "page", "position", "named", "malformed", "intact"):
+            with self.subTest(change=change):
+                source.write_bytes(before)
+                with pikepdf.open(source) as doc:
+                    doc.Root.Padding = doc.make_stream(os.urandom(5000))
+                    links = doc.pages[0].Annots
+                    if change == "deleted":
+                        del links[0]
+                    elif change == "uri":
+                        links[0].A.URI = "https://example.org/#b"
+                    elif change == "swapped":
+                        links[0].Rect, links[2].Rect = links[2].Rect, links[0].Rect
+                    elif change == "page":
+                        links[2].Dest[0] = doc.pages[0].obj
+                    elif change == "position":
+                        links[2].Dest[3] = 40
+                    elif change == "malformed":
+                        del links[0].A["/URI"]
+                    elif change == "named":
+                        pikepdf.NameTree(doc.Root.Names.Dests)["end"] = pikepdf.Array([doc.pages[0].obj, pikepdf.Name.Fit])
+                    else:
+                        # Harmless reordering, renumbered objects and sub-pixel rounding by pdfwrite.
+                        links[0].Rect[0] = 10.0004
+                        doc.pages[0].Annots = pikepdf.Array(reversed(list(links)))
+                    doc.save(candidate)
+                if change == "intact":
+                    self.run_tool("compressPDF", source)
+                    self.assertEqual(source.read_bytes(), candidate.read_bytes())
+                else:
+                    output = self.run_tool("compressPDF", source, status=1)
+                    self.assertIn("PDF link", output)
+                    self.assertEqual(source.read_bytes(), before)
+        self.assertNotIn("--output-type pdf ", (self.root / "options").read_text())
+        with pikepdf.open(self.root / "input.pdf") as doc:
+            self.assertEqual([link.get("/F") for link in doc.pages[0].Annots], [4, 4, 12, 4])
+
+    def test_hidden_link(self):
+        # A deliberately hidden link must never be made printable or visible.
+        source = self.root / "hidden.pdf"
+        with pikepdf.new() as doc:
+            page = doc.add_blank_page()
+            page.obj.Annots = [pikepdf.Dictionary(Subtype=pikepdf.Name.Link, Rect=[1, 2, 3, 4], F=2,
+                                                  Dest=[page.obj, pikepdf.Name.Fit])]
+            doc.docinfo["/Subject"] = "x" * 5000
+            doc.save(source)
+        before = source.read_bytes()
+        self.stub("pdftotext", 'printf "%0600d" 0')
+        self.stub("ocrmypdf", 'echo "$*" > options; cp "${@: -2:1}" "${@: -1}"')
+        self.run_tool("compressPDF", source)
+        self.assertIn("--output-type pdf ", (self.root / "options").read_text())
+        self.assertEqual(source.read_bytes(), before)
+
     def test_pdf(self):
         self.stub("pdfsig", "exit 0")
         self.stub("pdfinfo", "echo 'Pages:          2'")
-        self.stub("ocrmypdf", 'printf "%%PDF-1.4\\n%05000d" 0 > "${@: -1}"')
+        self.stub("ocrmypdf", 'cp small.pdf "${@: -1}"')
         self.stub("exiftool", '[[ ! -e "$HOME/broken" ]]')
         pdf = self.root / "Scan.PDF"
-        pdf.write_bytes(b"%PDF-1.4\n" + b"x" * 20000)
+        candidate = self.root / "small.pdf"
+        with pikepdf.new() as doc:
+            doc.add_blank_page()
+            doc.add_blank_page()
+            doc.docinfo["/Subject"] = "x" * 5000
+            doc.save(candidate)
+            doc.docinfo["/Subject"] = "x" * 20000
+            doc.save(pdf)
         pdf.chmod(0o604)
         original = pdf.read_bytes()
         (self.root / "broken").touch()
@@ -163,7 +247,7 @@ class CompressTest(unittest.TestCase):
         self.assertEqual(normalized.read_bytes(), original)
         (self.root / "broken").unlink()
         self.run_tool("compressPDF", normalized)
-        self.assertEqual((normalized.stat().st_size, normalized.stat().st_mode & 0o777), (5009, 0o604))
+        self.assertEqual((normalized.stat().st_size, normalized.stat().st_mode & 0o777), (candidate.stat().st_size, 0o604))
         signed = self.root / "signed.pdf"
         signed.write_bytes(original + b"/ByteRange [0 1 2 3]")
         self.assertIn("digitally-signed", self.run_tool("compressPDF", signed, self.root / "missing.pdf", status=1))

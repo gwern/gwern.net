@@ -395,6 +395,13 @@ captures and checks any previously resolved names before replacing the PDF. The
 offline `test_pdf_fragments.py` exercises real PDFs, an archive and a mock OCR conversion
 which preserves page count but strips destinations.
 
+For links *inside* PDFs, `compressPDF` sets the Print flag on ordinary link annotations in a
+temporary PDF/A input. Ghostscript can otherwise discard them while reporting success.
+Hidden links or non-printing custom appearances select ordinary PDF output.
+Before replacement, compare the link targets and clickable areas on every page.
+`test_compress.py` covers missing and retargeted links, including duplicate URLs,
+swapped rectangles, named destinations, and harmless rounding and reordering.
+
 `test_link_archive_check.py` checks `linkArchiveCheck.py` offline. Fixtures cover the
 breakage classes of the 2026-12 `/doc/www/` audit: error pages and bot walls saved
 with HTTP 200, redirects to a site root, client-side crashes, and empty pages, while

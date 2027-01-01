@@ -55,16 +55,29 @@ def selector(fragment, affiliations=()):
     return next(iter(explicit or targets), None)
 
 
+def named_destination(doc, name):
+    # A PDF name refers to the legacy dictionary, a PDF string to the name tree.
+    # A URL fragment (plain Python str) may mean either.
+    obj = None
+    if not isinstance(name, pdf.Name):
+        tree = doc.Root.get("/Names", {}).get("/Dests")
+        if tree is not None:
+            obj = pdf.NameTree(tree, auto_repair=False).get(str(name))
+    if obj is None and not isinstance(name, pdf.String):
+        key = str(name) if isinstance(name, pdf.Name) else "/" + name
+        obj = doc.Root.get("/Dests", {}).get(key)
+    if isinstance(obj, pdf.Dictionary):
+        if "/D" not in obj:
+            raise ValueError(f"invalid page reference for {name!r}")
+        return obj["/D"]
+    return obj
+
+
 def destination(doc, name):
     """Return the physical page. A destination may be an array or a dictionary with /D."""
-    tree = doc.Root.get("/Names", {}).get("/Dests")
-    obj = pdf.NameTree(tree, auto_repair=False).get(name) if tree is not None else None
-    if obj is None:
-        obj = doc.Root.get("/Dests", {}).get("/" + name)
+    obj = named_destination(doc, name)
     if obj is None:
         return None
-    if isinstance(obj, pdf.Dictionary):
-        obj = obj.get("/D")
     if isinstance(obj, pdf.Array) and len(obj) >= 2:
         ref = getattr(obj[0], "objgen", None)
         if ref and ref != (0, 0):
@@ -144,6 +157,98 @@ def check_replacement(path, expected):
             for name, page in expected.items():
                 if destination(doc, name) != page:
                     raise ValueError(f"PDF conversion removed or moved {name!r} from page {page}")
+
+
+# PDF/A-2 §6.3.2 requires Print and forbids Invisible, Hidden, NoView and ToggleNoView.
+# Ghostscript with -dPDFACompatibilityPolicy=1 drops non-printing links and exits
+# successfully. Comparing rendered pages misses borderless links.
+PRINT = 4
+HIDDEN = 1 | 2 | 32 | 256
+
+
+def link_target(doc, pages, note):
+    """Compare destinations across object renumbering and /Dest ↔ /GoTo rewrites."""
+    action = note.get("/A", {})
+    if not isinstance(action, (dict, pdf.Dictionary)):
+        raise ValueError("invalid PDF link action")
+    if "/AA" in note or "/Next" in action or ("/Dest" in note and "/A" in note):
+        raise ValueError("cannot verify multiple PDF link actions")
+    if action.get("/S") == pdf.Name.URI:
+        catalog_uri = doc.Root.get("/URI", {})
+        if not isinstance(catalog_uri, (dict, pdf.Dictionary)):
+            raise ValueError("invalid PDF link base")
+        base = catalog_uri.get("/Base")
+        uri = action.get("/URI")
+        if not isinstance(uri, pdf.String) or (base is not None and not isinstance(base, pdf.String)):
+            raise ValueError("invalid PDF link URI")
+        return ("uri", bytes(base) if base is not None else None, bytes(uri), bool(action.get("/IsMap")))
+    if action.get("/S") == pdf.Name.Named:
+        if not isinstance(action.get("/N"), pdf.Name):
+            raise ValueError("invalid named PDF link action")
+        return ("named", str(action.N))
+    target = action.get("/D") if action.get("/S") == pdf.Name.GoTo else note.get("/Dest")
+    if isinstance(target, (pdf.Name, pdf.String)):
+        target = named_destination(doc, target)
+    if not isinstance(target, pdf.Array) or len(target) < 2 or getattr(target[0], "objgen", None) not in pages:
+        raise ValueError("cannot verify PDF link destination")
+    return ("page", pages[target[0].objgen], str(target[1]), tuple(list(target)[2:]))
+
+
+def page_links(doc):
+    """Group click regions by page, visibility and target, retaining repeated links."""
+    pages = {page.objgen: n for n, page in enumerate(doc.pages, 1)}
+    regions = defaultdict(list)
+    notes = []
+    for n, page in enumerate(doc.pages, 1):
+        for note in page.obj.get("/Annots", []):
+            if not isinstance(note, pdf.Dictionary) or note.get("/Subtype") != pdf.Name.Link:
+                continue
+            if len(note.get("/Rect", [])) != 4:
+                raise ValueError(f"invalid PDF link rectangle on page {n}")
+            flags = note.get("/F", 0) & HIDDEN
+            area = tuple(map(float, note.Rect)) + tuple(map(float, note.get("/QuadPoints", [])))
+            regions[n, flags, link_target(doc, pages, note)].append(area)
+            notes.append(note)
+    return regions, notes
+
+
+def prepare_links(source, pdfa):
+    """Only repair the temporary OCR input. Keep the snapshot intact for comparison and metadata."""
+    with pdf.open(source) as doc:
+        regions, notes = page_links(doc)
+        missing = [note for note in notes if not note.get("/F", 0) & PRINT]
+        # Never expose a hidden link or make a custom appearance print.
+        if not pdfa or any(note.get("/F", 0) & HIDDEN for note in notes) or any("/AP" in note for note in missing):
+            return regions, source, False
+        if not missing:
+            return regions, source, True
+        for note in missing:
+            note.F = note.get("/F", 0) | PRINT
+        prepared = source.with_name("printable.pdf")
+        doc.save(prepared)
+        return regions, prepared, True
+
+
+def check_links(candidate, expected):
+    if not expected:
+        return
+    with pdf.open(candidate, attempt_recovery=False) as doc:
+        actual, _ = page_links(doc)
+    if actual.keys() != expected.keys():
+        raise ValueError("PDF link missing, added, hidden or retargeted")
+    for key, areas in expected.items():
+        # pdfwrite rounds coordinates. Sorting rectangles can swap a column
+        # of links if just one left edge moves. Match within 0.01 pt instead.
+        remaining = actual[key]
+        for area in areas:
+            for i, other in enumerate(remaining):
+                if len(area) == len(other) and all(abs(x - y) <= 0.01 for x, y in zip(area, other)):
+                    remaining.pop(i)
+                    break
+            else:
+                raise ValueError(f"PDF link removed or moved on page {key[0]}")
+        if remaining:
+            raise ValueError(f"PDF link added on page {key[0]}")
 
 
 def rendered_links(file):
