@@ -3,7 +3,7 @@
 #
 # Format: 1 day per line: the date of death as `MM-DD`, 1 tab, and the names of those who died on that day of the year, separated by ", "
 # (so ", " cannot appear within a name). Blank lines & lines starting with `#` are ignored. A day appears once; a name appears once.
-# Check after editing: `python3 static/nginx/memoriam.py --check`.
+# Check after editing: `python3 static/build/test/test_memoriam.py`.
 #
 # Default configuration is for Gwern Branwen, listing major influences on him.
 #
