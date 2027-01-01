@@ -832,7 +832,7 @@ linkIconTestUnitsText = setLike
          , ("https://dl.acm.org/doi/10.1145/3266037.3266090", "acm", "text,tri,sans", "#3795c4")
          , ("https://cacm.acm.org/research/the-science-of-brute-force/", "acm", "text,tri,sans", "#3795c4")
          , ("/doc/iq/genetics/twin/2014-tenijenhuis-supplement.doc",  "word-doc","svg", "#277dd4")
-         , ("/doc/genetics/heritable/twin/behavior/2015-mosing-supplement.docx",  "word-doc","svg", "#277dd4")
+         , ("/doc/genetics/heritable/family/twin/behavior/2015-mosing-supplement.docx",  "word-doc","svg", "#277dd4")
          , ("/doc/psychology/neuroscience/2006-cdc-tbibluebook.odt",  "word-doc","svg", "#277dd4")
          , ("https://www.psychologytoday.com/us/blog/life-bilingual/201906/the-bilingual-advantage-three-years-later", "PT", "text,sans", "#477be4")
          , ("/static/img/icon/deepmind.svg",  "deepmind","svg", blueDM)
