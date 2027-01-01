@@ -74,6 +74,7 @@ if [ "$PYTHON" = 1 ]; then
         NAME="$(basename "$T" .py)"
         case "$NAME" in
             test_backlinks_cli_build)    [ "$SLOW" = 1 ] || continue; ARG="" ;;
+            test_combine|test_mvuri|test_upload) [ -z "${GWERNNET_TEST_PREFIX:-}" ] || continue; ARG="" ;; # they compare the clock with file timestamps
             content-fixtures)            continue ;; # needs the wiki root as an argument & checks live content: run by hand
             # the same test as a Haskell suite above; the script only runs it through the interpreter instead:
             test_backlink_target_id|test_directory_sections|test_fallback_link_id_pipeline) continue ;;
@@ -125,10 +126,9 @@ while IFS=$'\t' read -r NAME RC SECONDS_TAKEN; do
 done < <(sort "$LOGS/results.tsv")
 # `test-all` exits with status 1 if any check printed an error (`Test.exitIfRed`); as a second line of defence, look for its error messages too:
 ERRORS='Error \([^ ()]+:[0-9]+\): ' # as printed by `logError`, whatever its color
-if [ "$TESTALL" = 1 ] && [ -f "$LOGS/test-all.log" ]; then
-    if grep -qE "$ERRORS" "$LOGS/test-all.log" && grep -q $'^test-all\t0\t' "$LOGS/results.tsv"; then
-        FAILED=$((FAILED+1)); echo; echo "=== FAILED: test-all printed errors ==="; grep -E "$ERRORS" "$LOGS/test-all.log" | cut -c1-2000
-    fi
+if grep -qsE "$ERRORS" "$LOGS/test-all.log"; then # (the end of the log, printed above, may have left them out)
+    if grep -q $'^test-all\t0\t' "$LOGS/results.tsv"; then FAILED=$((FAILED+1)); fi
+    echo; echo "=== test-all printed errors ==="; grep -E "$ERRORS" "$LOGS/test-all.log" | cut -c1-2000
 fi
 if [ "$QUIET" = 0 ]; then
     echo; echo "Slowest:"; sort -t$'\t' -k3 -n -r "$LOGS/results.tsv" | head -n 5 | awk -F'\t' '{printf "  %6.1fs  %s\n", $3, $1}'

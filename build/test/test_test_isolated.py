@@ -10,7 +10,7 @@ import unittest
 BUILD = Path(__file__).resolve().parents[1]
 RUNNER = """#!/bin/bash
 echo "options: $*"; echo "builddir: $GWERNNET_DEV_BUILDDIR"; echo "prefix: $GWERNNET_TEST_PREFIX"
-cat ../page.md; cd build; for f in mine.txt shared.txt theirs.txt new.txt gone.txt junk.txt; do echo "$f: $(tr '\\n' ' ' 2>/dev/null < $f)"; done
+cat ../page.md; (cd ..; echo "wiki: $(find doc metadata | sort | tr '\\n' ' ')"; cat doc/a/moved.pdf); cd build; for f in mine.txt shared.txt theirs.txt new.txt gone.txt junk.txt; do echo "$f: $(tr '\\n' ' ' 2>/dev/null < $f)"; done
 touch junk.txt; exit 7
 """
 
@@ -31,6 +31,21 @@ class TestIsolated(unittest.TestCase):
             self.write(name, "1\n2\n3\n4\n5\n6\n7\n8\n9\n")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GWERNNET_"))}
         self.env.update(HOME=tmp.name, XDG_CACHE_HOME=str(self.home / "cache"), GIT_CONFIG_GLOBAL="/dev/null")
+        wiki = self.home / "wiki"
+        for name in ("doc/a/moved.pdf", "doc/a/same.pdf", "doc/a/index.md", "doc/a/old/index.md", "doc/www/x/1.html", "metadata/me.gtx", "metadata/auto.gtx", "metadata/annotation/1.html"):
+            (wiki / name).parent.mkdir(parents=True, exist_ok=True)
+            (wiki / name).write_text(name + "\n")
+        (wiki / "metadata/me.gtx").write_text("a/old\n")
+        (wiki / ".gitignore").write_text("doc/**/index.md\ndoc/www/*\nmetadata/auto.gtx\nmetadata/annotation/*\nstatic\n")
+        for args in (["init", "--quiet"], ["add", "."], ["-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "--quiet", "-m", "x"]):
+            subprocess.run(["git", *args], cwd=wiki, env=self.env, check=True)
+        # another session is in the middle of splitting a tag:
+        (wiki / "page.md").write_text("edited page\n")
+        (wiki / "doc/a/new").mkdir()
+        (wiki / "doc/a/new/index.md").write_text("")
+        (wiki / "doc/a/moved.pdf").rename(wiki / "doc/a/new/moved.pdf")
+        (self.build / "Config").mkdir()
+        (self.build / "Config/Tags.hs").write_text("")
         self.git("init", "--quiet")
         self.git("add", ".")
         self.git("-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "--quiet", "-m", "x")
@@ -89,7 +104,19 @@ class TestIsolated(unittest.TestCase):
         self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
         out = self.run_tool("--date", "+1 year")[0]
         self.assertIn("prefix: faketime '+1 year'", out)
-        self.assertIn("options: --dev --no-python", out)
+        self.assertIn("options: --dev", out.splitlines())
+
+    def test_wiki(self):
+        files = "wiki: doc doc/a doc/a/index.md doc/a/moved.pdf doc/a/old doc/a/same.pdf doc/www metadata metadata/annotation metadata/auto.gtx metadata/me.gtx "
+        for _ in range(2):
+            out = self.run_tool()[0].splitlines()
+            for line in ("live page", files, "doc/a/moved.pdf"):
+                self.assertIn(line, out)
+        out = self.run_tool("--live-wiki")[0].splitlines()
+        self.assertIn("edited page", out)
+        self.assertIn("wiki: doc metadata ", out)  # 2 links
+        self.assertIn(files, self.run_tool()[0].splitlines())
+        self.assertTrue((self.home / "wiki/doc/a/new/moved.pdf").is_file())
 
 
 if __name__ == "__main__":

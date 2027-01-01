@@ -16,9 +16,18 @@ edited, save your own hunks as a patch & pass `--patch FILE`. Check that the
 list of changes which it prints is yours. Commit the same changes, not the
 working-tree files, if any of them is shared.
 
-`build/test-isolated.py --date '+1 year'` runs the Haskell tests as if at a
+`test-all` then also reads the wiki's metadata, pages & tags as last
+committed. For code which goes with metadata or a tag which is not committed
+yet, add `--live-wiki`.
+
+`build/test-isolated.py --date '+1 year'` runs the tests as if at a
 later date, to find tests & code which will break by themselves.
-Cron runs it monthly with `-- --quiet`, which prints nothing on success.
+This needs [`faketime`](https://github.com/wolfcw/libfaketime) (`sudo apt-get install faketime`), which lies
+to a program about the clock but not about when files were written.
+`run-tests.sh` therefore skips the 3 Python tests which compare the two.
+
+Cron runs this monthly, & `test-isolated.py -- --quiet --no-python` twice a
+day: `--quiet` prints nothing on success.
 
 ## Before a commit or a build
 

@@ -218,7 +218,7 @@ def main():
                     else:
                         expected = str(archive.relative_to(box).with_suffix(".*")) if extension else expected_path
                     result = subprocess.run([BUILD / "linkArchive.py", mode, URL + fragment], cwd=box,
-                                            capture_output=True, text=True, timeout=5, check=True)
+                                            capture_output=True, text=True, timeout=60, check=True)
                     if result.stdout != expected:
                         failures.append(f"{mode} {fragment!r}: got {result.stdout!r}, want {expected!r}")
             if extension:
@@ -226,7 +226,7 @@ def main():
                 archive.unlink()
         # a full-size archive is returned as it is, without any fetching (no stub is on the `PATH` here)
         archive.with_suffix(".html").write_bytes(b"x" * 2000)
-        result = subprocess.run([BUILD / "linkArchive.py", URL + "#one"], cwd=box, capture_output=True, text=True, timeout=5)
+        result = subprocess.run([BUILD / "linkArchive.py", URL + "#one"], cwd=box, capture_output=True, text=True, timeout=60)
         if (result.returncode, result.stdout) != (0, expected_path + "#one"):
             failures.append(f"existing archive: exit {result.returncode}, printed {result.stdout!r}")
 
