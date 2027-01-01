@@ -352,6 +352,10 @@ archiveDue quota = do
   let updated = fmap persist (M.union (M.fromList $ zip urlsToArchive results) states)
       saved = M.mapMaybe snd updated
   commitSnapshot cache original (Snapshot (fmap fst updated) saved)
+  -- A cron job writes ~/ARCHIVE-PROBLEM.txt if this file is over a week old. (For 9 days in 2026-12, archiving silently did not run.)
+  -- The dates of the snapshots themselves do not show that, as other tools rewrite & import them.
+  when (or [True | (Right (Just _), _) <- map persist results]) $
+    getXdgDirectory XdgCache "gwernnet/archive-last-success" >>= \stamp -> writeFile stamp (show today ++ "\n")
 
 -- Include all cheap items (but only the oldest few from the Internet Archive) and the oldest N due items. They can overlap.
 archiveSelections :: Count -> [(LinkKey, Integer)] -> ([(LinkKey, Integer)], [(LinkKey, Integer)])

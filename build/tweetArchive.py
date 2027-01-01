@@ -31,6 +31,25 @@ The API's JSON is kept in an inert `<script type="application/json">`, so that a
 `linkArchiveCheck.py` is not run on these pages: it rejects pages of <12 words, and phrases like 'access denied', both of
 which are normal in tweets. `snapshot()` instead fails unless it got the tweet which was asked for.
 
+If FxTwitter dies too, in order of preference (researched & tested 2027-01-01 on 30 tweets which FxTwitter had archived):
+
+1. vxTwitter, `https://api.vxtwitter.com/i/status/$ID`: a separate free service (<https://github.com/dylanpdx/BetterTwitFix>, active);
+   no login. 29 of 30 texts were identical, long ones included, & the 30th was cut (2,852 of 3,626 characters). It has all photos &
+   videos, polls, & 1 level of quoted tweet. It lacks the rest of the thread, & the body of 'articles' (only title, preview & image).
+   Its fields differ (`mediaURLs`, `qrt`, `user_screen_name`…), so `get_tweet()` would have to convert them to FxTwitter's.
+   WARNING: for a deleted tweet it returns HTTP 200 & an HTML page, not a 404; so 'not JSON' means 'ask oEmbed', as now.
+   It lists a link card's image among the media.
+2. Our own FxTwitter: FxEmbed is MIT-licensed & active, & its Docker image serves the same API at `http://localhost:8787`, so only `API`
+   would change (<https://docs.fxembed.com/deployment/>). Not tried. Its docs say that it works without an X account, but with lower
+   rate limits & no NSFW tweets; an account would risk a ban. It helps if their server is shut down, not if X blocks the method.
+3. The official X API: $0.005 per tweet read, no minimum (<https://docs.x.com/x-api/getting-started/pricing>), so all ~2,800 tweets would
+   cost ~$14, & the usual few a week, cents. It needs a developer account & a new parser, but is the only one which X cannot object to.
+4. For videos only: `yt-dlp` (worked on the 1 tried). For a few important tweets: save the page from a logged-in browser with `mvuri`.
+
+Not usable: `cdn.syndication.twimg.com/tweet-result` (HTTP 403 for all 30); oEmbed (text only, no media; but it is X's own, so it is what
+confirms deletions); the Internet Archive (had none of the 3 checked, under `/i/status/` URLs).
+X's cease-and-desists of 2026-08 named Nitter & XCancel; no report was found of any against FxTwitter or vxTwitter.
+
 Usage: normally through `linkArchive.py`; to preview a rendering, `tweetArchive.py 1495821544370708486 > tweet.html`
 """
 import base64
