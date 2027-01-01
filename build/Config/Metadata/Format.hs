@@ -189,6 +189,7 @@ htmlRewriteTestCases = setLike [("a highly-cited, randomly-selected statisticall
                        , ("when moving from 8 to 256 GPUs", "when moving 8 → 256 GPUs")
                                 , ("given as a once-weekly injection", "given as a once-weekly injection")
                                 , ("often a euphemism for it", "often a euphemism for it")
+                                , ("only twenty-four passengers, a twenty-five-year-old, & the twenty-fourth section", "only 24 passengers, a 25-year-old, & the 24<sup>th</sup> section")
                                 , ("a oneness & a one-time fee, but a onerous rule & a oneiric scene", "a oneness & a one-time fee, but an onerous rule & an oneiric scene")
                                 , ("such a oncology ward is a open area with a ion source, a element, and a axis", "such an oncology ward is an open area with an ion source, an element, and an axis")
                                 , ("the model of 2019-02-11 was retrained", "the model of 2019-02-11 was retrained")
@@ -2244,7 +2245,12 @@ htmlRewriteRegexpAfter = [
       , (" twenty", " 20")
       , (" Twenty", " 20")
       , ("twenty six", "26")
-      ]
+      ] ++
+      -- longer than " twenty", so these win: otherwise "twenty-four" → "20-four"
+      [ (twenty <> "-" <> unit, " 2" <> digit) | twenty <- [" twenty", " Twenty"],
+        (unit, digit) <- [ ("one", "1"), ("two", "2"), ("three", "3"), ("four", "4"), ("five", "5"), ("six", "6"), ("seven", "7"), ("eight", "8"), ("nine", "9")
+                         , ("first", "1<sup>st</sup>"), ("second", "2<sup>nd</sup>"), ("third", "3<sup>rd</sup>"), ("fourth", "4<sup>th</sup>"), ("fifth", "5<sup>th</sup>")
+                         , ("sixth", "6<sup>th</sup>"), ("seventh", "7<sup>th</sup>"), ("eighth", "8<sup>th</sup>"), ("ninth", "9<sup>th</sup>") ] ]
     -- everything else: abbreviations (ie./eg./et al), `approximately` → `~`, `X- and Y-` → `X & Y`, wordiness (60 rules)
     houseStyle :: [(T.Text, T.Text)]
     houseStyle =
