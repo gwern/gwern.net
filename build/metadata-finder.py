@@ -23,12 +23,12 @@ The exception is `--json`, by which `Annotation.PDF` annotates new PDFs in `auto
 confirmed because the PDF's text is bad. (2027-01-01, backfilling 841 PDFs: review rejected 6 of 395 confirmed abstracts, but 19 of 413 excerpts, & most other excerpts needed edits.)
 Exit status: 0 success; 1 no title was found, or an API failed; 2 bad arguments.
 
-TODO (2027-01-01): ~2,300 hosted PDFs still have no abstract: ~2,190 in `auto.gtx`, & ~120 in `half.gtx` (mostly supplements, or nothing usable was found). Not worth doing now.
-Only some are worth it: 1,000 have a DOI, so `--no-llm` may find an abstract for free; in a sample of 200, 65 had the word "abstract" in their first 3 pages, so ~750 may have
-one for `--json` to copy (<$45). The rest are mostly court filings, tax forms, books, comics, etc., which would need excerpts, & so a review each: leave them. What worked on 2,400 PDFs in December 2026: run `--no-llm` over them all first (free; it found a third);
-then the LLM; re-OCR at 300dpi any PDF whose text matches <80% of its draft, & compare again; have a 2nd LLM call classify each passage of an excerpt as "ok", "dangling"
-(depends on something not quoted), or "useless"; read the start & end of every passage; spellcheck; then `gtx-quote-checker.py`. Of the excerpts, ~5% were rejected & most edited (see the MoS:
-/style-guide-annotations). Files move during a long run, so map the old paths to the new by Git's renames before writing. An OA content filter refused 4 (eg. Borges), which were done by hand.
+Backfilling: done in December 2026 for ~4,700 old PDFs; those still without an abstract (court exhibits, tax forms, analytics, bad scans) are not worth it. The last 2,313 were the worst: 256 drafts for free,
+then ~$65 (half-price `service_tier: flex`, 12 pages each), for 1,800 abstracts or excerpts & 490 titles after review. What worked: run `--no-llm` over them all first; then the LLM; re-OCR at 300dpi any PDF whose text
+matches <80% of its draft (1 page at a time, through pipes & with a timeout: images of whole books fill the disk, & tesseract can hang), & compare again; have a 2nd LLM call classify each passage of an excerpt as "ok",
+"dangling" (depends on something not quoted), or "useless"; read the start & end of every passage; compare each author with the surname in the filename (a mismatch is often another paper's DOI); spellcheck. Then
+`changeMetadata --gtx`, `checkMetadata`, `checkMetadata --reference-ids` (new bylines collide: several chapters or issues by the same author & year need an `id`), & `gtx-quote-checker.py`. Files move during a long run,
+so map the old paths to the new by Git's renames before writing. An OA content filter refuses a few.
 
 Requires: $OPENAI_API_KEY (unless `--no-llm`), exiftool, pdftotext, pdftoppm. $OPENAI_MODEL overrides the model.
 Author: Gwern Branwen, Claude
@@ -47,6 +47,7 @@ PAGES = 20              # of a PDF to send: 13 test PDFs did as well with 5 page
 MAX_PDF = 30_000_000    # bytes of PDF to send; the API's limit is 50MB
 MAX_TEXT = 30_000       # characters of a web page to send
 MAX_END = 15_000        # characters of the end of a longer PDF to send, for its conclusions
+MAX_START = 5_000       # characters of a PDF in which its own title should be
 MAX_SEARCHES = 8        # $0.01 each, plus tokens
 TIMEOUT = 15 * 60       # seconds to wait for the LLM
 FIELDS = ('title', 'authors', 'date', 'abstract')
@@ -370,11 +371,11 @@ def find(target, llm=True, pages=PAGES, strict=False):
     doi = doi.rstrip('.,;:)]}') if doi.count('(') < doi.count(')') else doi.rstrip('.,;:]}')
     if doi:
         record, sources = from_databases(doi)
-        # The first DOI in a PDF may be that of a *cited* paper, so its title must be in the PDF (or its metadata):
+        # The first DOI in a PDF may be that of a *cited* paper, so its title must be at the start of the PDF (not just in a reference), or in its metadata:
         if record.get('title') and entry and not same_title(record['title'], html.unescape(entry[1])):
             warn(f'the DOI of the existing entry, {doi}, has a different title, so its databases were ignored: {record["title"]!r}')
             record, sources = {}, {}
-        elif record.get('title') and not entry and path and quoted(record['title'], evidence + text[:MAX_TEXT]) < 0.5:
+        elif record.get('title') and not entry and path and quoted(record['title'], evidence.partition('\nAttached:')[0] + text[:MAX_START]) < 0.5:
             warn(f'ignored {doi}, which is another paper: {record["title"]!r}')
             record, sources, doi = {}, {}, ''
         elif not record.get('title'):

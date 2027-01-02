@@ -43,9 +43,9 @@ class Text(unittest.TestCase):
 
 
 class Find(unittest.TestCase):
-    def find(self, databases=({}, {}), registered='', better='', entry=None, strict=False, **answer):
-        text = ANSWER['title'] + ' ' + ABSTRACT
-        with mock.patch.multiple(mf, local_file=lambda _: Path('/x/2022-smith.pdf'), read_pdf=lambda *_: (text + ' doi:10.1000/xyz', text, b'', False), warn=mock.DEFAULT,
+    def find(self, databases=({}, {}), registered='', better='', entry=None, strict=False, references='', **answer):
+        text = ANSWER['title'] + ' ' + ABSTRACT + references
+        with mock.patch.multiple(mf, local_file=lambda _: Path('/x/2022-smith.pdf'), read_pdf=lambda *_: ('doi:10.1000/xyz\nAttached: pages 1--2 of 2. ' + text, text, b'', False), warn=mock.DEFAULT,
                                  from_databases=lambda _: tuple(map(dict, databases)), registered_title=lambda _: registered, better_doi=lambda *_: better,
                                  research=lambda *_: {**ANSWER, **answer}, existing=lambda _: entry) as mocks:
             return mf.find('x', strict=strict)[1], str(mocks['warn'].call_args_list)
@@ -84,6 +84,9 @@ class Find(unittest.TestCase):
         """The first DOI in a PDF may be that of a paper which it cites."""
         record, warnings = self.find(databases=({'title': 'Unrelated zebra genomics handbook'}, {'title': 'crossref'}))
         self.assertEqual(record['title'], ANSWER['title'])
+        self.assertIn('another paper', warnings)
+        title = 'Unrelated zebra genomics handbook'  # its title is in the PDF, but only in the references
+        record, warnings = self.find(references=' filler' * 1000 + title, databases=({'title': title}, {'title': 'crossref'}))
         self.assertIn('another paper', warnings)
 
     def test_databases_win(self):
