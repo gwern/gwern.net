@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """metadata-finder.py: draft the GTX annotation (title, authors, date, DOI, abstract) of a PDF, DOI, or URL.
 
-    $ metadata-finder.py /doc/zeo/2004-roenneberg.pdf       # a hosted (or any local) PDF
+    $ metadata-finder.py /doc/psychology/neuroscience/sleep/circadian/school/2004-roenneberg.pdf       # a hosted (or any local) PDF
     $ metadata-finder.py 10.1007/BF00238058                 # a DOI
     $ metadata-finder.py https://example.com/report         # any page
     $ metadata-finder.py --no-llm …                         # free databases only
