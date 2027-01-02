@@ -16,6 +16,9 @@
 # - `published`: preprints (bioRxiv/medRxiv, OSF & PsyArXiv/SocArXiv, SSRN) with a journal version. bioRxiv & OSF tell Crossref
 #   (`is-preprint-of`); SSRN does not, so its papers are searched for by title & author. (arXiv is omitted: it is always free, & stays the canonical link.)
 #   Also: whether the paywalled ones, marked by a `<!-- TODO (…): replace this preprint… https://doi.org/DOI -->` comment, are now free, using OpenAlex.
+#
+# There is no lint for a DOI which is another paper's. Comparing every title with Crossref's (2027-01-01: 13,726 non-arXiv DOIs, 8 minutes, free) found
+# 51 which differ, but only 1 wrong DOI: the rest are retitled preprints, translations, & DOIs shared by a whole column, issue, or book.
 import datetime, difflib, html, json, os, re, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 

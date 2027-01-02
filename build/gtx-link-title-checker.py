@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# gtx-link-title-checker.py: compare a page's quoted link text against the canonical title in the GTX annotation databases.
+# gtx-link-title-checker.py: audit a page's quoted link text against the canonical title the GTX databases hold for that URL (an audit, not a gate: a finding shows the 2 disagree, not which is wrong).
 # Usage: gtx-link-title-checker.py [--content] FILE.md…   (from the wiki root, which must hold metadata/*.gtx)
 #
 # House style writes a citation as ["Title"](URL) with the title in quotes, so quoted link text claims to *be* what the work is
