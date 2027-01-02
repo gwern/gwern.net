@@ -3,7 +3,7 @@
 # or `mime  URL  CONTENT-TYPE` (the exact Content-Type header). `#` starts a comment line.
 
 redirect	https://gwern.net/DNM-archives	https://gwern.net/dnm-archive
-redirect	https://gwern.net/doc/dnb/1978-zimmer.pdf	https://gwern.net/doc/psychology/music/distraction/1978-zimmer.pdf
+redirect	https://gwern.net/doc/dnb/1978-zimmer.pdf	https://gwern.net/doc/psychology/perception/music/distraction/1978-zimmer.pdf
 redirect	https://gwern.net/AB%20testing	https://gwern.net/ab-test
 redirect	https://gwern.net/Archiving%20URLs.html	https://gwern.net/archiving
 redirect	https://gwern.net/Book-reviews	https://gwern.net/review/book
@@ -46,7 +46,7 @@ mime	https://gwern.net/doc/rotten.com/library/bio/pornographers/al-goldstein/gol
 mime	https://gwern.net/doc/rotten.com/library/religion/heresy/circumcellions/circumcellions-augustine.jpg	image/jpeg
 mime	https://gwern.net/doc/statistics/order/beanmachine-multistage/beanmachine-demo.png	image/png
 mime	https://gwern.net/static/img/logo/logo.png	image/png
-mime	https://gwern.net/doc/psychology/spaced-repetition/gwern-forgetting-curves.svg	image/svg+xml
+mime	https://gwern.net/doc/psychology/learning/spaced-repetition/gwern-forgetting-curves.svg	image/svg+xml
 mime	https://gwern.net/static/img/logo/logo-smooth.svg	image/svg+xml
 mime	https://gwern.net/static/img/icon/alcor.svg	image/svg+xml
 mime	https://gwern.net/doc/genetics/selection/www.mountimprobable.com/assets/images/verm_darkeryellow.svg	image/svg+xml

@@ -1091,7 +1091,7 @@ linkIconTestUnitsText = setLike
          , ("/doc/darknet-market/usareshipper-profile.maff", "archive","svg", "#e66000")
          , ("/doc/zeo/firmware-v2.6.3R-zeo.img",  "archive","svg", "")
          , ("/doc/ai/anime/danbooru/2019-02-10-stylegan-holo-handselectedsamples.zip",  "archive","svg", "")
-         , ("/doc/psychology/spaced-repetition/michaellee-memoryretentionexperiments-data.tar",  "archive","svg", "")
+         , ("/doc/psychology/learning/spaced-repetition/michaellee-memoryretentionexperiments-data.tar",  "archive","svg", "")
          , ("https://babel.hathitrust.org/cgi/pt?id=uc1.c101988734&view=1up&seq=1", "internet-archive","svg", "")
          , ("https://www.webcitation.org/6Qj7v6mqd",  "internet-archive","svg", "")
          , ("https://timetravel.mementoweb.org/",  "internet-archive","svg", "")

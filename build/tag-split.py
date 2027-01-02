@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Split an overloaded tag: retag & retitle its items, add the new tags, & move the files, from a directory of decisions
 
-    tag-split.py check PLAN                check the decisions, count each tag, & write PLAN/moves.tsv & PLAN/affected.txt
+    tag-split.py check PLAN                check the decisions, count each tag, & write PLAN/{moves,pages}.tsv & PLAN/affected.txt
     tag-split.py apply PLAN                `check`, then do it all
     tag-split.py verify PLAN               compare the result with the decisions & with the backup
     tag-split.py metadata PLAN SRC DST     edit only the GTX files of the directory SRC, writing them to DST
@@ -16,6 +16,8 @@ half. PLAN is a private scratch directory, of tab-separated files (only `tags.ts
   directory of its 1st `+` tag. Ancestors of a tag are dropped, so `+a/b` implies `-a`.
 - `fields.tsv`: `URL  TITLE  AUTHOR  DATE`; empty fields are left alone. An item whose metadata was only automatic
   (`auto.gtx`, untracked) moves to `half.gtx`. If its surname & year are now those of another item, it gets an explicit ID.
+- `renames.tsv`: `OLD TAG  NEW TAG`: a tag which moves with all its sub-tags, items & files, like `a/b  a/c/b`. Its names &
+  aliases follow it, & the old path remains as an alias & a redirect. Edits in `items.tsv` use the new path, except `-`.
 - `crosstags.tsv`: `TAG  TAG`: the page of each is tagged with the other.
 - `files.tsv`: `OLD  NEW`, for a file which should be renamed, or go elsewhere than to its 1st new tag.
 
@@ -27,6 +29,7 @@ What is easy to get wrong by hand, & is therefore done or checked here:
 - Moves are by `gwmv --batch`, which wants every file whose name extends that of a moved one (video posters).
 - `gwsed` does not rewrite the lists of expected redirects (`redirect-regressions.tsv`, `site_live.tsv`), nor that of the
   items whose DOI was checked (`crossref-checked.txt`).
+  Nor does it search hosted HTML (`doc/**/*.html`): links there are left to the redirects.
 - Nothing is changed while `sync.sh` runs, or if any check fails. The GTX files are first copied to PLAN/backup/.
 
 It neither builds, nor tests, nor commits. Afterwards: build & run the tests, regenerate the directories of
@@ -150,18 +153,30 @@ class Plan:
         self.fields = {row[0]: row[1:] for row in table(self.path / 'fields.tsv', 4)}
         self.crosstags = [tuple(row) for row in table(self.path / 'crosstags.tsv', 2)]
         self.files = {old: new for old, new in table(self.path / 'files.tsv', 2)}
+        self.renames = dict(table(self.path / 'renames.tsv', 2))
         self.repeated = [url for url, n in collections.Counter(row[0] for row in rows).items() if n > 1]
         # The metadata as it was before `apply`, so that every command says the same after it as before it.
         source = self.backup if self.backup.exists() else METADATA
         self.before = {name: read(source / f'{name}.gtx') for name in (*TRACKED, 'auto')}
         self.old = records(self.before)
-        self.names = dict(NAME.findall(read(TAGS))) | {tag: self.tags[tag][0] for tag in self.new}
+        pages = [url[5:-6] for url in self.old if re.fullmatch(r'/doc/.+/index', url)]
+        pages += [str(page.parent.relative_to(WIKI / 'doc')) for old in self.renames for page in (WIKI / 'doc' / old).rglob('index.md')]
+        self.pages = {f'/doc/{tag}/index': f'/doc/{self.renamed(tag)}/index' for tag in pages if self.renamed(tag) != tag}
+        for url, (_, line) in self.old.items():
+            if any(self.renamed(tag) != tag for tag in all_tags(url, line)):
+                self.items.setdefault(url, [])
+        self.names = {self.renamed(tag): name for tag, name in NAME.findall(read(TAGS))} | {tag: self.tags[tag][0] for tag in self.new}
         self.moves = {}
+
+    def renamed(self, tag):
+        old = next((old for old in self.renames if (tag + '/').startswith(old + '/')), None)
+        return self.renames[old] + tag[len(old):] if old else tag
 
     def new_tags(self, url, current):
         edits = self.items.get(url, [])
         tags = current - {edit[1:] for edit in edits if edit[0] == '-'} | {edit[1:] for edit in edits if edit[0] == '+'}
-        return prune(tags) if edits else tags
+        new = {self.renamed(tag) for tag in tags}
+        return prune(new) if edits or new != tags else tags
 
     def plan_moves(self):
         """Every file whose directory is no longer one of its tags, with the files whose names extend its own."""
@@ -173,12 +188,21 @@ class Plan:
             tags = self.new_tags(url, all_tags(url, self.old[url][1]))
             if folder in tags:
                 continue
-            target = next((edit[1:] for edit in edits if edit[0] == '+'), None)
+            target = self.renamed(folder) if self.renamed(folder) in tags else next((edit[1:] for edit in edits if edit[0] == '+'), None)
             if not target:
                 problems.append(f'{old} loses the tag of its directory, & has no new one: say in files.tsv where it goes')
                 continue
             moves[old] = f'/doc/{target}/{os.path.basename(old)}'
-        for old, new in list(moves.items()):
+        for old, new in list(moves.items()):  # a transcript: the URL of `/doc/a/x.md` is `/doc/a/x`
+            if not re.search(r'\.[a-z0-9]+$', old) and any(os.path.isfile(f'{WIKI}{path}.md') for path in (old, new)):
+                self.pages[old] = new
+                moves[f'{old}.md'] = f'{moves.pop(old)}.md'
+        for tag in self.renames:  # including files without metadata
+            for path in sorted((WIKI / 'doc' / tag).rglob('*')):
+                if path.is_file() and path.name != 'index.md':
+                    old = '/' + str(path.relative_to(WIKI))
+                    moves.setdefault(old, f'/doc/{self.renamed(directory(old))}/{path.name}')
+        for old, new in list(moves.items()):  # video posters, etc.
             folder, name = os.path.split(old)
             if os.path.isdir(f'{WIKI}{folder}'):
                 for other in os.listdir(f'{WIKI}{folder}'):
@@ -189,13 +213,15 @@ class Plan:
 
     def moved(self, url):
         path, hash_, fragment = url.partition('#')
-        return self.moves.get(path, path) + hash_ + fragment
+        return self.moves.get(path, self.pages.get(path, path)) + hash_ + fragment
 
     def check(self):
         """Every problem, as a list."""
         problems = [f'{url} is in items.tsv twice' for url in self.repeated]
         known = {str(path.parent.relative_to(WIKI / 'doc')) for path in (WIKI / 'doc').rglob('index.md')} if (WIKI / 'doc').exists() else set()
-        known |= set(self.new)
+        problems += [f'{old} (renames.tsv) is not a tag' for old in self.renames if not self.backup.exists() and old not in known]
+        problems += [f'{new} (renames.tsv) exists already' for new in self.renames.values() if not self.backup.exists() and new in known]
+        known = {self.renamed(tag) for tag in known} | set(self.new)
         used = {edit[1:] for edits in self.items.values() for edit in edits if edit[0] == '+'}
         used |= {tag for pair in self.crosstags for tag in pair} | set(self.tags)
         problems += [f'the tag {tag} does not exist, & is not named in tags.tsv' for tag in sorted(used - known)]
@@ -223,7 +249,7 @@ class Plan:
 
     def check_names(self):
         source, problems = read(TAGS), []
-        existing = dict(NAME.findall(source))
+        existing = {self.renamed(tag): name for tag, name in NAME.findall(source)}
         problems += [f'{tag} has a display name already' for tag in self.new if tag in existing]
         shown = collections.Counter([*existing.values(), *(self.tags[tag][0] for tag in self.new)])
         problems += [f'the display name {self.tags[tag][0]!r} is used twice' for tag in self.new if shown[self.tags[tag][0]] > 1]
@@ -232,7 +258,7 @@ class Plan:
         for tag in self.new:
             last = tag.split('/')[-1]
             rivals = [other for other in self.names if other != tag and other.split('/')[-1] == last]
-            if rivals and last not in aliases and not re.search(rf'\("{re.escape(last)}" *, *"', source):
+            if rivals and last not in aliases and not (WIKI / 'doc' / last / 'index.md').exists() and not re.search(rf'\("{re.escape(last)}" *, *"', source):
                 problems.append(f'`{last}` could now mean {tag} or {" or ".join(rivals)}: pin it, as an alias of one of them')
         rules = self.rules()
         for _, _, shortcuts in self.tags.values():
@@ -318,9 +344,10 @@ class Plan:
 
     def crosstag(self, output):
         """Tag pages have records too, usually automatic; those become hand-made, keeping their text (a table of contents)."""
+        before = {new: old for old, new in self.pages.items()}
         for pair in self.crosstags:
             for tag, other in (pair, pair[::-1]):
-                url = f'/doc/{tag}/index'
+                url = before.get(f'/doc/{tag}/index', f'/doc/{tag}/index')
                 found = next(((name, i) for name in TRACKED for i, record in enumerate(output.get(name, [])) if fields(record)[URL] == url), None)
                 if not found:
                     line = list(self.old[url][1]) if url in self.old else [url, '', '', '', time.strftime('%Y-%m-%d'), '', '', '']
@@ -336,13 +363,15 @@ class Plan:
 
     def name_tags(self, source):
         """Tags.hs with the display names (a tag must come before its ancestors, or last if they have none) & aliases."""
+        tags = sorted({tag for old in self.renames for tag in re.findall(rf'"({re.escape(old)}(?:/[a-z0-9/-]+)?)"', source)})
+        source = re.sub(r'"([a-z0-9/-]+)"', lambda match: f'"{self.renamed(match[1])}"', source)
         for tag in sorted(self.new, key=lambda tag: (tag.count('/'), tag)):
             named = list(NAME.finditer(source))
             ancestors = [match for match in named if tag.startswith(match[1] + '/')]
             position = max(ancestors, key=lambda match: len(match[1])).start() if ancestors else named[-1].end()
             source = f'{source[:position]}\n  , ("{tag}", "{self.tags[tag][0]}"){source[position:]}'
         lines, skipped = [f'   -- synonyms & pinned short names from the {time.strftime("%Y-%m-%d")} split of {self.root()}'], []
-        for tag, (_, aliases, _) in self.tags.items():
+        for tag, aliases in [(tag, aliases) for tag, (_, aliases, _) in self.tags.items()] + [(self.renamed(tag), [tag]) for tag in tags]:
             for alias in aliases:
                 if re.search(rf'\("{re.escape(alias)}" *, *"', source):
                     skipped.append(alias)
@@ -365,6 +394,8 @@ class Plan:
     def shortcuts(self, conf):
         """move.conf with the shortcuts, above its 1st rule: nginx uses the 1st which matches."""
         lines = [f'"~^/{re.escape(name)}$" "/doc/{tag}/index";\n' for tag, (_, _, names) in self.tags.items() for name in names]
+        lines += [f'"~^{re.escape(url.removesuffix("/index"))}{"(/(index.*)?)?" if url.endswith("/index") else "([?#].*)?"}$" "{new}";\n'
+                  for url, new in self.pages.items()]
         first = re.search(r'^"~\^', conf, re.MULTILINE)
         position = first.start() if first else len(conf)
         return conf[:position] + ''.join(lines).replace('\\-', '-') + conf[position:]
@@ -377,10 +408,10 @@ class Plan:
                 cells = line.split('\t')
                 if line.startswith('#') or len(cells) <= target:
                     continue
-                for column in [target] + ([0] if cells[1] == '204' else []):
+                for column in [target] + ([0] if cells[1] == '204' else []) + ([1] if cells[0] == 'mime' else []):
                     for prefix in ('', 'https://gwern.net'):
-                        if cells[column].startswith(prefix + '/') and cells[column][len(prefix):] in self.moves:
-                            cells[column] = prefix + self.moves[cells[column][len(prefix):]]
+                        if cells[column].startswith(prefix + '/'):
+                            cells[column] = prefix + self.moved(cells[column][len(prefix):])
                 lines[i] = '\t'.join(cells)
             if path.exists() and '\n'.join(lines) != read(path):
                 write(path, '\n'.join(lines))
@@ -392,7 +423,7 @@ class Plan:
             old = all_tags(url, self.old[url][1])
             tags |= old if url in self.fields or self.moved(url) != url else old ^ self.new_tags(url, old)
             tags |= self.new_tags(url, old) if url in self.fields else set()
-        return sorted(tags)
+        return sorted({self.renamed(tag) for tag in tags} | {new[5:-6] for new in self.pages.values() if new.endswith('/index')})
 
     def report(self):
         counts = collections.Counter(tag for url, (_, line) in self.old.items() if not url.endswith('/index')
@@ -418,7 +449,8 @@ class Plan:
             self.backup.mkdir()
             for name in result:
                 shutil.copy2(METADATA / f'{name}.gtx', self.backup)
-            for tag in self.new:
+            renamed = [self.renamed(str(page.parent.relative_to(WIKI / 'doc'))) for old in self.renames for page in (WIKI / 'doc' / old).rglob('index.md')]
+            for tag in [*self.new, *renamed]:
                 page = WIKI / 'doc' / tag / 'index.md'
                 page.parent.mkdir(parents=True, exist_ok=True)
                 page.touch()
@@ -432,7 +464,29 @@ class Plan:
             moved = subprocess.run([sys.executable, '-I', '-B', str(BUILD / 'gwmv.py'), 'mv', '--batch', str(self.path / 'moves.tsv')]).returncode
             if moved != 0:
                 raise SystemExit(f'Everything is retagged, but `gwmv --batch {self.path}/moves.tsv` failed ({moved}): see above, fix it & rerun that.')
-            self.path_lists()
+        self.path_lists()
+        if self.pages:
+            self.rename_pages()
+
+    def rename_pages(self):
+        """What gwmv does not do: point the links & redirects to tag pages & transcripts at the new ones, & delete the old tags."""
+        for conf in (REDIRECTS / 'move.conf', REDIRECTS / 'broken.conf'):
+            text = re.sub(r'(?<=" ")(/doc/[^"#]+)(?=[#"])', lambda match: self.pages.get(match[1], match[1]), read(conf))
+            # Targets like `/doc/a/` or `/doc/a/$1`:
+            write(conf, re.sub(r'(?<=" "/doc/)([a-z0-9/-]+)(?=/[^/"]*")', lambda match: self.renamed(match[1]), text))
+        conf = WIKI / 'static/nginx/gwern.net.conf'
+        if conf.exists():
+            write(conf, re.sub(r'(?<= /doc/)([a-z0-9/-]+)(?=/\$old )', lambda match: self.renamed(match[1]), read(conf)))
+        pairs = [path for pair in sorted(self.pages.items(), reverse=True) for path in pair]
+        if subprocess.run(['gwsed', '--batch', *pairs]).returncode != 0:
+            raise SystemExit('Everything is moved, but `gwsed` failed to rewrite the links to the pages.')
+        for old in self.renames:
+            folder = WIKI / 'doc' / old
+            for path in sorted(folder.rglob('index.md')):
+                path.unlink()
+            for path in sorted([folder, *folder.rglob('*')], reverse=True):
+                if path.is_dir():
+                    path.rmdir()
 
     def verify(self):
         now, problems = records({name: read(METADATA / f'{name}.gtx') for name in (*TRACKED, 'auto')}), []
@@ -441,11 +495,13 @@ class Plan:
             if new not in now:
                 problems.append(f'{new} has lost its metadata')
             elif url in self.items:
-                want, have = self.new_tags(url, all_tags(url, line)), all_tags(new, now[new][1])
+                # An excerpt (`x.pdf#page=2`) also gets the tag of its file's new directory.
+                want, have = self.new_tags(url, all_tags(url, line)) | ({directory(new)} - {None} if '#' in url else set()), all_tags(new, now[new][1])
                 if want != have:
                     problems.append(f'{new}: has {sorted(have)}, not {sorted(want)}')
         problems += [f'{new} does not exist' for new in self.moves.values() if not os.path.isfile(f'{WIKI}{new}')]
-        return problems + [f'{old} still has metadata' for old in self.moves if old in now]
+        problems += [f'doc/{old} still exists' for old in self.renames if (WIKI / 'doc' / old).exists()]
+        return problems + [f'{old} still has metadata' for old in (*self.moves, *self.pages) if old in now]
 
 
 def main(arguments):
@@ -468,6 +524,7 @@ def main(arguments):
     if command != 'verify':
         if not plan.backup.exists():
             write(plan.path / 'moves.tsv', ''.join(f'{old}\t{new}\n' for old, new in plan.moves.items()))
+            write(plan.path / 'pages.tsv', ''.join(f'{old}\t{new}\n' for old, new in sorted(plan.pages.items(), reverse=True)))
             write(plan.path / 'affected.txt', ''.join(f'doc/{tag}/\n' for tag in plan.affected()))
         plan.report()
     if command == 'apply':

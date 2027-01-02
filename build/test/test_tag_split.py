@@ -53,7 +53,7 @@ class TagSplitTest(unittest.TestCase):
             shutil.copy(BUILD / name, self.build)
         (self.build / 'gwmv.py').write_text(GWMV)
         (self.build / 'Config/Tags.hs').write_text(TAGS)
-        (self.build / 'site_live.tsv').write_text('redirect\thttps://gwern.net/old\thttps://gwern.net/doc/a/1.pdf\n')
+        (self.build / 'site_live.tsv').write_text('mime\thttps://gwern.net/doc/a/1.pdf\tapplication/pdf\nredirect\thttps://gwern.net/old\thttps://gwern.net/doc/a/1.pdf\n')
         (self.wiki / 'metadata/crossref-checked.txt').write_text('bylines\t/doc/a/1.pdf\t10.1/2\n')
         (self.redirects / 'move.conf').write_text('# header\n"~^/b$" "/doc/b/index";\n')
         (self.redirects / 'broken.conf').write_text('"~^/taken.*$" "/b";\n"~^/ne.*$" "/404#1";\n')
@@ -78,7 +78,7 @@ class TagSplitTest(unittest.TestCase):
 
     def run_tool(self, command, *arguments, status=0):
         result = subprocess.run(['/usr/bin/python3', '-I', '-B', self.build / 'tag-split.py', command, self.plan, *arguments],
-                                env={'HOME': str(self.home), 'PATH': '/usr/bin:/bin'}, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                                env={'HOME': str(self.home), 'PATH': f'{self.home}:/usr/bin:/bin'}, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         self.assertEqual(result.returncode, status, result)
         self.assertNotIn('Traceback', result.stderr)
         return result.stderr
@@ -112,6 +112,7 @@ class TagSplitTest(unittest.TestCase):
         self.assertEqual(tags.count('"old-alias"'), 1)
         self.assertEqual((self.redirects / 'move.conf').read_text(), '# header\n"~^/new$" "/doc/a/new/index";\n"~^/b$" "/doc/b/index";\n')
         self.assertIn('\n/doc/a/new/sub/1.pdf\t204', (self.redirects / 'redirect-regressions.tsv').read_text())
+        self.assertIn('mime\thttps://gwern.net/doc/a/new/sub/1.pdf\t', (self.build / 'site_live.tsv').read_text())
         self.assertIn('\thttps://gwern.net/doc/a/new/sub/1.pdf\n', (self.build / 'site_live.tsv').read_text())
         self.assertEqual((self.wiki / 'metadata/crossref-checked.txt').read_text(), 'bylines\t/doc/a/new/sub/1.pdf\t10.1/2\n')
         self.run_tool('verify')
@@ -136,6 +137,60 @@ class TagSplitTest(unittest.TestCase):
         problems = self.run_tool('verify', status=1)
         self.assertIn('/essay: has', problems)
         self.assertIn('/doc/a/new/sub/1.pdf has lost its metadata', problems)
+
+    def test_rename(self):
+        """A tag moves with its sub-tags, files (even those without metadata), names, page & redirects."""
+        (self.wiki / 'doc/a/k/5.pdf').touch()
+        (self.wiki / 'doc/a/k/j/6.pdf').touch()
+        (self.wiki / 'doc/a/k/5.md').touch()  # the page /doc/a/k/5
+        half = self.wiki / 'metadata/half.gtx'
+        half.write_text('---\n' + record('/doc/a/k/5.pdf', 'b', text='<a href="/doc/a/k/index">k</a>') + '\n---\n' + record('/doc/a/k/index', 'b', '‘kay’ tag')
+                        + '\n---\n' + record('/essay-2', 'a/k/j b') + '\n---\n' + record('/doc/a/k/5', 'b') + '\n')
+        (self.redirects / 'move.conf').write_text('"~^/k$" "/doc/a/k/index";\n"~^/kk/(?<x>.*)$" "/doc/a/k/$x";\n"~^/kkk$" "/doc/a/k/j/";\n')
+        (self.wiki / 'static/nginx/gwern.net.conf').write_text('rewrite ^/doc/kk/(?<old>.*)$ /doc/a/k/$old permanent;\n')
+        gwsed = self.home / 'gwsed'
+        gwsed.write_text('''#!/usr/bin/python3
+import pathlib, sys
+pairs = sys.argv[2:]
+for path in (pathlib.Path.home() / "wiki/metadata").glob("*.gtx"):
+    text = path.read_text()
+    for old, new in zip(pairs[::2], pairs[1::2]):
+        text = text.replace(old, new)
+    path.write_text(text)
+''')
+        gwsed.chmod(0o755)
+        for name in ('fields.tsv', 'crosstags.tsv'):
+            (self.plan / name).unlink()
+        self.write('tags.tsv', 'a/new\tnew things')
+        self.write('items.tsv', '/doc/a/1.pdf\t-a +a/new', '/essay\t-b +a/new/k', '/doc/a/3.pdf\t-a +b', '/doc/a/3.pdf#page=2\t-a')
+        with open(self.wiki / 'metadata/full.gtx', 'a') as full:
+            full.write('---\n' + record('/doc/a/3.pdf#page=2', 'zzz') + '\n')
+        self.write('renames.tsv', 'a/k\ta/new/k')
+        self.run_tool('check')
+        self.assertEqual((self.plan / 'affected.txt').read_text().split(), ['doc/a/', 'doc/a/new/', 'doc/a/new/k/', 'doc/a/new/k/j/', 'doc/b/', 'doc/zzz/'])
+        self.run_tool('apply')
+        self.run_tool('verify')
+        self.assertTrue((self.wiki / 'doc/a/new/k/5.pdf').exists() and (self.wiki / 'doc/a/new/k/j/6.pdf').exists())
+        self.assertTrue((self.wiki / 'doc/a/new/k/j/index.md').exists())
+        self.assertFalse((self.wiki / 'doc/a/k').exists())
+        self.assertEqual(half.read_text(), '---\n' + record('/doc/a/new/k/5.pdf', 'b', text='<a href="/doc/a/new/k/index">k</a>') + '\n---\n'
+                         + record('/doc/a/new/k/index', 'b', '‘kay’ tag') + '\n---\n' + record('/essay-2', 'a/new/k/j b') + '\n---\n' + record('/doc/a/new/k/5', 'b') + '\n')
+        self.assertIn('a/new/k\n', self.metadata('me'))
+        tags = (self.build / 'Config/Tags.hs').read_text()
+        self.assertIn('\n  , ("a/new/k/j", "jay")\n  , ("a/new/k", "kay")\n  , ("a/new", "new things")\n  , ("a", "aye")', tags)
+        self.assertIn(', ("a/k", "a/new/k") , ("a/k/j", "a/new/k/j")\n   ]\n', tags)
+        rules = (self.redirects / 'move.conf').read_text()
+        self.assertIn('"~^/k$" "/doc/a/new/k/index";\n', rules)
+        self.assertIn('"~^/doc/a/k(/(index.*)?)?$" "/doc/a/new/k/index";\n', rules)
+        self.assertIn(' "/doc/a/new/k/$x";\n"~^/kkk$" "/doc/a/new/k/j/";\n', rules)
+        self.assertIn('"~^/doc/a/k/5([?#].*)?$" "/doc/a/new/k/5";\n', rules)
+        self.assertTrue((self.wiki / 'doc/a/new/k/5.md').exists())
+        self.assertIn(' /doc/a/new/k/$old ', (self.wiki / 'static/nginx/gwern.net.conf').read_text())
+        self.write('renames.tsv', 'a/none\tb/one')
+        shutil.rmtree(self.plan / 'backup')
+        problems = self.run_tool('check', status=1)
+        self.assertIn('a/none (renames.tsv) is not a tag', problems)
+        self.assertIn('b/one (renames.tsv) exists already', problems)
 
     def test_refusals(self):
         """Each mistake is reported, all at once, & nothing changes."""

@@ -61,7 +61,7 @@ request_uri	status	location	reason
 /doc/2011-june-mulberry-full-side.jpg	301	/doc/personal/mulberry-tree/2011-gwern-june-full-side.jpg	specific content repair before broad article/prefix fallback
 /doc/-1989-lewis.pdfx	301	/doc/philosophy/ethics/1989-lewis.pdf	specific content repair before broad article/prefix fallback
 /doc/iq/ses/2015-lynn.pdf	301	https://libgen.li/edition.php?id=44098740	link to the edition record
-/doc/iq/1992-jensen-3.pdfx	301	/doc/psychology/1992-jensen-3.pdf	repair whitespace-corrupted destination
+/doc/iq/1992-jensen-3.pdfx	301	/doc/psychology/perception/1992-jensen-3.pdf	repair whitespace-corrupted destination
 /doc/science/1986-hamming/science/2009-kaiser-2.pdfx	301	/doc/science/2009-kaiser-2.pdf	specific content repair before broad article/prefix fallback
 /doc/genetics/selection/natural/human/1971-shockley-2.pdf?download=1	301	https://pmc.ncbi.nlm.nih.gov/articles/PMC389201/?page=6	keep the reader page parameter
 /doc/science/1986-hamming/science/1975-bowden.pdfx	301	/doc/science/physics/1975-bowden.pdf	specific content repair before broad article/prefix fallback
@@ -366,7 +366,7 @@ request_uri	status	location	reason
 /doc/statistics/decision/2021-silver.pdf	301	/doc/statistics/prediction/2021-silver.pdf	the 2021 Silver in statistics
 /doc/psychology/2018-klein.pdf	301	https://osf.io/preprints/psyarxiv/9654g	Many Labs 2
 /doc/reinforcement-learning/2021-silver.pdf	301	https://www.sciencedirect.com/science/article/pii/S0004370221000862	Reward is enough, not the 2021 Silver in statistics
-/doc/psychology/1983-gick.pdf(Gick	301	/doc/psychology/1983-gick.pdf	citation text pasted onto a PDF
+/doc/psychology/1983-gick.pdf(Gick	301	/doc/psychology/learning/1983-gick.pdf	citation text pasted onto a PDF
 /doc/fiction/science-fi	301	/doc/fiction/science-fiction/index	clipped tag
 /speedrun	301	/speedrunning	clipped essay slug
 /dnm-ar?utm_source=chatgpt.comhive?utm_source=chatgpt.com	301	/dnm-archive	tracking query inserted mid-slug
