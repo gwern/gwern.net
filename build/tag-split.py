@@ -305,7 +305,7 @@ class Plan:
             if value:
                 line[index] = value
         if url in self.fields and line[CREATED] and line[DATE] and line[CREATED] < line[DATE]:
-            line[CREATED] = ''
+            line[CREATED] = line[DATE] # never blank it: the next sync would stamp the old item with today's date, as new
         return line
 
     def retag(self, texts):

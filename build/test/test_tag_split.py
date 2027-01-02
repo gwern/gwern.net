@@ -99,7 +99,7 @@ class TagSplitTest(unittest.TestCase):
         self.assertEqual(self.metadata('full'), self.gtx['full'].replace('/doc/a/1.pdf', '/doc/a/new/sub/1.pdf'))  # the directory was implicit
         half = self.metadata('half').split('\n---\n')
         self.assertEqual(half[0], '---\n/doc/a/new/2.mp4\nTwo\n\n\n\n\na/new b\n')  # it was explicit
-        self.assertIn('/doc/a/new/3.pdf\nThe Third <em>Thing</em>\nC Smith\n2001-02-03\n\n[("id","smith-2001-third-thing")]\n\n', half)
+        self.assertIn('/doc/a/new/3.pdf\nThe Third <em>Thing</em>\nC Smith\n2001-02-03\n2001-02-03\n[("id","smith-2001-third-thing")]\n\n', half)
         self.assertIn('‘new things’ tag', self.metadata('half'))
         self.assertEqual(half[-1], '/doc/b/index\n‘bee’ tag\n\n\n\n\na/new\n\n')
         self.assertNotIn('3.pdf', self.metadata('auto'))

@@ -287,7 +287,7 @@ else
           s ' ”' ' “';
           s '[("doi","")]' ''; s '>/a>' '</a>'; s 'href="W!"' 'href="!W"'; s 'class="Logotype-Tex"' 'class="logotype-tex"'; s 'Class="Logotype-Tex"' 'class="logotype-tex"'; s '<span Class="' '<span class="';
           s 'thumbnailText: ' 'thumbnail-text: '; s '_n_=' '_n_ = ';
-          s '< a href' '<a href'; s 'modifed: 20' 'modified: 20'; s 'linklive-not' 'link-live-not'; s '<hr></hr>' '<hr>'; s 'confidence: highly-likely' 'confidence: highly likely'; s 'drop-caps-de-zs' 'dropcaps-de-zs'; s 'drop-caps-kanzlei' 'dropcaps-kanzlei'; s '฿' '₿'; s 'mL/kg/day' 'mL⧸kg⧸day'; s 'μg/day' 'μg⧸day'; s 'kg/day' 'kg⧸day'; s 'mg/day' 'mg⧸day'; s 'g/day' 'g⧸day'; s 'kcal/day' 'kcal⧸day'; s 'tokens/sec' 'tokens⧸sec'; s 'kg/m<sup>2</sup>' 'kg⧸m<sup>2</sup>'; s 'ng/mL' 'ng⧸mL'; s ' g/L' ' g⧸L'; s ' mg/L' ' mg⧸L';s ' mg/L' ' mg⧸L'; s 'μg/L' 'μg⧸L'; s ' g/d' ' g⧸d'; s 'kV/m' 'kV⧸m'; s 'μg/mL' 'μg⧸mL'; s 'muons/second' 'muons⧸second'; s 'mmol/L' 'mmol⧸L'; s 'mmol/l' 'mmol⧸L'; s 'kJ/min' 'kJ⧸min';  s 'kcal/kg' 'kcal⧸kg';  s ' g/kg' ' g⧸kg';  s 'L/kg' 'L⧸kg';  s 'kcal/hour' 'kcal⧸hour';  s 'kJ/kg' 'kJ⧸kg';  s 'L/day' 'L⧸day'; s 'nmol/kg' 'nmol⧸kg'; s 'ml/kgBW/min' 'ml⧸kgBW⧸min'; s 'ml/kg/min' 'ml⧸kg⧸min'; s 'g/kg' 'g⧸kg'; s 'water/kg' 'water⧸kg'; s 'kg/h' 'kg⧸h'; s 'mg/USD' 'mg⧸USD'; s 'performance/Watt' 'performance⧸Watt'; s 'bits/character' 'bits⧸character'; s 'GB/s' 'GB⧸s'; s 'Gb/s' 'GB⧸s';
+          s '< a href' '<a href'; s 'modifed: 20' 'modified: 20'; s 'linklive-not' 'link-live-not'; s '<hr></hr>' '<hr>'; s 'confidence: highly-likely' 'confidence: highly likely'; s 'drop-caps-de-zs' 'dropcaps-de-zs'; s 'drop-caps-kanzlei' 'dropcaps-kanzlei'; s '฿' '₿'; s 'mL/kg/day' 'mL⧸kg⧸day'; s 'μg/day' 'μg⧸day'; s 'kg/day' 'kg⧸day'; s 'mg/day' 'mg⧸day'; s 'g/day' 'g⧸day'; s 'kcal/day' 'kcal⧸day'; s 'tokens/sec' 'tokens⧸sec'; s 'kg/m<sup>2</sup>' 'kg⧸m<sup>2</sup>'; s 'ng/mL' 'ng⧸mL'; s ' g/L' ' g⧸L'; s ' mg/L' ' mg⧸L';s ' mg/L' ' mg⧸L'; s 'μg/L' 'μg⧸L'; s ' g/d' ' g⧸d'; s 'kV/m' 'kV⧸m'; s 'μg/mL' 'μg⧸mL'; s 'muons/second' 'muons⧸second'; s 'mmol/L' 'mmol⧸L'; s 'mmol/l' 'mmol⧸L'; s 'kJ/min' 'kJ⧸min';  s 'kcal/kg' 'kcal⧸kg';  s ' g/kg' ' g⧸kg';  s 'L/kg' 'L⧸kg';  s 'kcal/hour' 'kcal⧸hour';  s 'kJ/kg' 'kJ⧸kg';  s 'L/day' 'L⧸day'; s 'nmol/kg' 'nmol⧸kg'; s 'ml/kgBW/min' 'ml⧸kgBW⧸min'; s 'ml/kg/min' 'ml⧸kg⧸min'; s 'g/kg' 'g⧸kg'; s 'water/kg' 'water⧸kg'; s 'kg/h' 'kg⧸h'; s 'mg/USD' 'mg⧸USD'; s 'performance/Watt' 'performance⧸Watt'; s 'bits/character' 'bits⧸character';
           s 'src="doc/' 'src="/doc/'; s 'href="doc/' 'href="/doc/';
           s 'link-icon-not' 'icon-not'; s '<!--<p>' '<!-- <p>'; s '</p>-->' '</p> -->';
           s '](W!' '](!W'; s '<em>𝛽</em>' '<em>β</em>'; s 'class="table-simple' 'class="table-small';
@@ -1092,6 +1092,20 @@ cleanClasses () {
     # NOTE: skip 'a eu-' (always a /j/ sound: 'a eulogy', 'a euphemism') & 'a is' (the letter/variable 'a').
     λ(){ ge -e ' a (a|i[^s]|is[^ ]|e[^u])' "${PAGE_FILES[@]}" | gfv -e 'static/build/' -e '/gpt-3' -e '/gpt-2-preference-learning' -e 'sicp/' | gec -e ' a (a|i[^s]|is[^ ]|e[^u])'; }
     wrap λ prose "Grammar: 'a' → 'an'?"
+
+    # 'a onerous', 'a event'; 'an unique', 'an once-a-day', 'an one'. (Lints rather than `Sitewide.hs` rewrites: a fixed string cannot tell 'an one' from 'an onerous', & old quotes keep 'an universal'.)
+    # shellcheck disable=SC1112 # the curly quotes are literal
+    λ(){ ge -e '(^|[ (>“‘])a (one[ri]|on[abdf-z]|o[abcdghjlmpqstvx-z][a-z]|eve[nr]|ele|emp|exp)' \
+            -e '(^|[ (>“‘])[Aa]n (one([^a-z]|$)|once([^a-z]|$)|uni([cqtv]|f[aoi]|mod|son)|us(e|ua|ur)|eu[a-z]|ewe|ubiq|util)' -- "${PAGE_FILES[@]}" ./metadata/{me,full,half}.gtx |
+            gfv -e './sicp/' -e 'an universal law' -e 'an universal Scripture' -e 'harbor of an eucalyptus'; }
+    wrap λ prose "Grammar: 'a' ↔ 'an' by sound? ('an onerous', 'a unique'; whitelist period quotes.)"
+
+    λ(){ ge -e '[0-9] ?[GMTkt]b(ps|[/⧸⁄]s)' -e '[ (][GMT]bps' -e '([Gg]iga|[Mm]ega|[Tt]era)bits?([/⧸⁄]| per )s' -- "${PAGE_FILES[@]}" ./metadata/{me,full,half}.gtx |
+            gfv -e './style-guide' -e 'SATA 6 Gb' -e 'Gbps NICs' -e 'Gbps Ethernet' -e 'NVIDIA Quantum 200 Gb' -e './lifelogging.md' -e './wifi.md' -e 'deletions >1 kbps' -e 'no less than 1 gigabit/s'; }
+    wrap λ prose "Data rate in bits: convert to bytes by hand (÷8) & spell out, '400 Gb/s' → '50 gigabyte/s'; whitelist product names (see /style-guide-writing#byte-units)."
+
+    λ(){ ge -e 'https?://[^] "<>)]*⧸' -e '(\]\(|href=")/[^] ")]*⧸' -- "${PAGE_FILES[@]}" ./metadata/{me,full,half}.gtx; }
+    wrap λ url "BIG SOLIDUS '⧸' inside a URL: a unit rewrite ('g/kg' → 'g⧸kg') broke the link; restore the '/'."
 
     λ(){ ge -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog' -- "${PAGE_FILES[@]}" ./metadata/me.gtx ./metadata/full.gtx ./metadata/half.gtx | gfv -e 'Archeology Program' | gec -e '[Aa]rch[ae]olog' -e '[Aa]rchaelog'; }
     wrap λ prose "Spelling: use 'archaeology', not 'archeology'/'archaelogy' (except in proper names)."
