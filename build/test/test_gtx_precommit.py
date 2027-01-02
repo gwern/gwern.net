@@ -20,11 +20,12 @@ class PrecommitTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        for path, text in {'bin/checkMetadata': STUB, 'metadata/half.gtx': 'x\n', 'notes.txt': 'x\n',
+        for path, text in {'bin/checkMetadata': STUB, 'bin/lintGTX': '#!/bin/sh\n[ ! -e amount ] || { echo "malformed amount"; exit 1; }\n', 'metadata/half.gtx': 'x\n', 'notes.txt': 'x\n',
                            'static/build/gtx-quote-checker.py': '', 'static/build/pdf_fragments.py': ''}.items():
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
             (self.root / path).write_text(text)
-        (self.root / 'bin/checkMetadata').chmod(0o755)
+        for tool in ['checkMetadata', 'lintGTX']:
+            (self.root / 'bin' / tool).chmod(0o755)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_') and k != 'GTX_OK'}
         self.env['PATH'] = f"{self.root / 'bin'}:{self.env['PATH']}"
         subprocess.run(['git', 'init', '-q'], cwd=self.root, env=self.env, check=True)
@@ -48,6 +49,13 @@ class PrecommitTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('Conflicting reference ID lee-et-al-2026', result.stderr)
         self.assertIn('failed: reference IDs & page anchors.', result.stderr)
+
+    def test_lint(self):
+        (self.root / 'amount').touch()
+        result = self.hook('metadata/half.gtx')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('malformed amount', result.stderr)
+        self.assertIn('failed: lintGTX.', result.stderr)
 
     def test_logged_errors(self):
         warning = '📚 \033[33mWarning (A.b:511): single-word author:\033[0m\n  "/doc/odd.pdf"\n'

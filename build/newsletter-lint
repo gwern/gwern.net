@@ -2,7 +2,7 @@
 
 set -e
 
-# check latest edition of gwern.net newsletter for Markdown errors, local URLs which will break when used in the email, any dead links, and view in browser for any issues:
+# check latest edition of Gwern.net newsletter for Markdown errors, local URLs which will break when used in the email, any dead links, and view in browser for any issues:
 # use: $ newsletter-lint 2016/10
 
 NEWSLETTER="$HOME/wiki/newsletter/${1:?Usage: newsletter-lint YYYY/MM}.md"

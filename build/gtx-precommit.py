@@ -4,7 +4,8 @@
 When me/full/half.gtx are staged, run the checks which are fast & have a definite pass/fail, instead of first
 hearing about it from the next sync: `checkMetadata` (blank fields, duplicate abstracts, tags), reference IDs
 (2 papers by a 'Lee et al' in 1 year get the same ID, until 1 is given an `id`) & anchors of our own pages
-('/page#anchor' must exist), curly-quote parity, and PDF '#page='
+('/page#anchor' must exist), curly-quote parity, `lintGTX`
+(shifted records, malformed inflation-adjusted amounts), and PDF '#page='
 anchors, also for staged Markdown. The quotation marks are checked in the staged files; the other checks read the
 working tree, which may differ while several sessions edit it. Skip with GTX_OK=1.
 Written after 2026-12-30, when 17 commits of moved excerpts had passed no such check & a sync failed on them.
@@ -40,6 +41,7 @@ def main():
             subprocess.run(['git', 'show', ':' + path], check=True, stdout=out)
     if gtx:
         checks += [('checkMetadata', ['checkMetadata'], False, root),
+                   ('lintGTX', ['lintGTX'], False, root),
                    ('reference IDs & page anchors', ['checkMetadata', '--reference-ids'], False, root),
                    ('quotation marks', ['python3', '-B', os.path.join(root, 'static/build/gtx-quote-checker.py'), *gtx], True, index.name)]
     if sources:

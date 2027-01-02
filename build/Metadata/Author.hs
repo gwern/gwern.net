@@ -324,6 +324,7 @@ authorProfile target sole aut
   | site == "x.com" = if sole then account "https://x.com/" else named "https://x.com/"
   | site `elem` ["github.com", "gist.github.com"] = if sole && not discussion then account "https://github.com/" else named "https://github.com/"
   | site == "www.tumblr.com" = if sole then account "https://www.tumblr.com/" else named "https://www.tumblr.com/"
+  | site `elem` ["huggingface.co", "soundcloud.com"] && aut `elem` take 1 path = named ("https://" <> site <> "/") -- (only the account in the URL, as both also host blogs & organizations)
   | ".tumblr.com" `T.isSuffixOf` site && sole = home
   | squash aut `elem` siteNames = home
   | otherwise = Nothing

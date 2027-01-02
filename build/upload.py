@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""upload: convenience script for uploading PDFs, images, and other files to gwern.net. Handles naming & reformatting.
+"""upload: convenience script for uploading PDFs, images, and other files to Gwern.net. Handles naming & reformatting.
 Author: Gwern Branwen
 Date: 2021-01-01
 License: CC-0

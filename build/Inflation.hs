@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Inflation (isInflationURL, nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, testInflation) where
+module Inflation (inflationMalformed, isInflationURL, nominalToRealInflationAdjuster, nominalToRealInflationAdjusterHTML, testInflation) where
 
 -- InflationAdjuster
 -- Author: gwern
@@ -52,7 +52,7 @@ import Data.Maybe (isNothing)
 import qualified Data.Text as T (any, concat, filter, head, isInfixOf, length, replace, stripPrefix, tail, take, takeWhile, unsnoc, Text)
 import Data.Time (diffDays, toGregorian, Day)
 
-import Text.Pandoc (nullAttr, Inline(Link, Span, Str, Subscript, Superscript))
+import Text.Pandoc (nullAttr, Format(Format), Inline(Link, RawInline, Span, Str, Subscript, Superscript))
 
 import Boundary (parseDayT)
 import Metadata.Date (isDate, isYear, readYear)
@@ -84,6 +84,16 @@ nominalToRealInflationAdjusterHTML date s
                -- A title can contain arbitrary prose or TeX. Only adjust a complete price.
                in if isNothing (dollarAmount amount) then s else
                   if amount == inflatedString then s else replaceCheckedT amount inflatedString s -- NOTE: `replace`/`replaceChecked` requires the arguments to be different to avoid bugs, so we must guarantee that we do not attempt to run an identity transform; and we ensure that the replacement happened.
+
+-- | Would `nominalToRealInflationAdjuster` throw an error on this? For lints to report it before a build dies of it: an amount must be only a
+-- number, so even an HTML comment inside the link is fatal: '<a href="$1979">$22,652<!-- TODO --></a>' (which stopped the sync of 2027-01-02).
+inflationMalformed :: Inline -> Bool
+inflationMalformed (Span (a, b, [("inflation", v)]) inlines) = inflationMalformed (Link (a,b,[]) inlines (v,""))
+inflationMalformed (Link _ text (url, _))
+  | Just year <- T.stripPrefix "$" url = T.length year /= 4 || not (isYear year) || isNothing (dollarAmount amount)
+  | Just date <- T.stripPrefix "₿" url = (tshow <$> parseDayT "%F" date) /= Just date || isNothing (T.stripPrefix "₿" amount >>= decimalAmount)
+  where amount = inlinesToText text
+inflationMalformed _ = False
 
 nominalToRealInflationAdjuster :: Inline -> Inline
 nominalToRealInflationAdjuster x@(Span (a, b, [(k, v)]) inlines) = if  k /= "inflation" then x
@@ -133,6 +143,11 @@ testInflation = do
   let math = "Pro Tip: Get Expressions like <span class=\"math inline\">$\\frac{\\Xi}{\\overline{\\Xi}}$</span>."
   unless (nominalToRealInflationAdjusterHTML "2021-06-04" math == math) $
     error "Inflation: a title with a dollar sign but no amount (TeX math) must be left alone"
+  let malformed = [inflationMalformed (Link nullAttr text (date, "")) | (text, date) <-
+        [ ([Str "$22,652"], "$1979"), ([Str "₿10,000"], "₿2010-05-22"), ([Str "foo"], "https://example.com/")
+        , ([Str "$22,652", RawInline (Format "html") "<!-- TODO -->"], "$1979"), ([Str "$1–10"], "$2000"), ([Str "$5"], "$200"), ([Str "₿1"], "₿2010-02-30") ]]
+  unless (malformed == [False, False, False, True, True, True, True] && inflationMalformed (Span ("",[],[("inflation","$2000")]) [Str "5"])) $
+    error $ "Inflation.inflationMalformed: " ++ show malformed
   -- ₿10,000 × $0.003 × (120.505 / 90.514) = $39.94 in 2023 dollars.
   let rendered = bitcoinAdjuster 2023 (Link nullAttr [Str "₿10,000"] ("₿2010-05-22", ""))
   case rendered of

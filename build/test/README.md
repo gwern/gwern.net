@@ -46,7 +46,7 @@ it, set `BLOCK_LOGGED_ERRORS = False` in `gtx-precommit.py`.
 ## Before a commit or a build
 
 The wiki's `.git/hooks/pre-commit` (untracked) runs `spellcheck-staged.py`, which only warns, then
-`gtx-precommit.py`, which refuses the commit if a staged GTX file fails `checkMetadata`, `checkMetadata --reference-ids`,
+`gtx-precommit.py`, which refuses the commit if a staged GTX file fails `checkMetadata`, `checkMetadata --reference-ids`, `lintGTX`,
 the quotation-mark check, or the PDF anchor check (`pdf_fragments.py --sources`). `GTX_OK=1` skips it.
 The quotation marks are checked in the staged files; the other checks read the working tree.
 `git commit-tree` runs no hooks, so a script which uses it (as `git commit` with a private index

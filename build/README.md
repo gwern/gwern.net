@@ -88,7 +88,7 @@ The table is generated from those headers by `script-index.py`; `test/test_scrip
 | `mp4_check_faststart.py` | Report which MP4s lack the faststart optimization |
 | `mvuri.py` | Move the web page which the browser has just saved into ~/ into the local archive |
 | `nested-class-checker.py` | Find an element nested in another of the same class, for classes where that is meaningless |
-| `newsletter-lint` | Check latest edition of gwern.net newsletter for Markdown errors, local URLs which will break when used in the email, any dead links, and view in browser for any issues: use: $ newsletter-lint 2016/10 |
+| `newsletter-lint` | Check latest edition of Gwern.net newsletter for Markdown errors, local URLs which will break when used in the email, any dead links, and view in browser for any issues: use: $ newsletter-lint 2016/10 |
 | `nginx-check.sh` | Local syntax/regex and redirect-behavior checks |
 | `openReviewAbstract.sh` | Scrape paper metadata from OpenReview |
 | `paragraphizer.py` | Reformat a single paragraph into multiple paragraphs using LLM API |
@@ -120,7 +120,7 @@ The table is generated from those headers by `script-index.py`; `test/test_scrip
 | `test-isolated.py` | Run the test suite on HEAD plus only your own changes, whatever else is being edited in the working tree |
 | `title-cleaner.py` | Remove cruft from titles of web pages like website name/domain or error messages |
 | `tweetArchive.py` | Render a tweet (& its thread) to a static HTML snapshot, for `linkArchive.py` |
-| `upload.py` | Convenience script for uploading PDFs, images, and other files to gwern.net |
+| `upload.py` | Convenience script for uploading PDFs, images, and other files to Gwern.net |
 | `version_asset_links.php` | Asset pipeline: add versions to the asset links in generated files. |
 | `video-poster.py` | Make sure every video has its 2 filmstrip 'poster' preview images |
 | `wikipedia_redirects.py` | Prepare a batch of new Wikipedia redirects, each as a prefilled edit page, to be reviewed & saved by hand |

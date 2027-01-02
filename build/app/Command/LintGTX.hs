@@ -5,8 +5,8 @@ The full `checkMetadata` takes ~20 minutes & a site build longer, so a GTX file 
 external script (eg. an explicit `id` key containing a '/', which `isValidID` rejects) was only discovered when the build
 died. This only parses the 4 databases with the real `GTX` reader, forcing every record (which runs the format checks:
 record structure, checked misc entries including IDs and DOIs), plus a few cheap per-record checks (a `created` which is not a date,
-the sign of a record whose lines were shifted by a line break inside a field), so it
-takes seconds. Errors exit non-zero; suspicious-but-legal fields (authors which look mangled, or are a date or PDF software; a missing DOI) are printed as warnings.
+the sign of a record whose lines were shifted by a line break inside a field; an inflation-adjusted amount which is not a
+number), so it takes seconds. Errors exit non-zero; suspicious-but-legal fields (authors which look mangled, or are a date or PDF software; a missing DOI) are printed as warnings.
 
 Usage (from the wiki root): `lintGTX` -}
 module Command.LintGTX (main) where
@@ -14,18 +14,21 @@ module Command.LintGTX (main) where
 import Control.DeepSeq (force)
 import Control.Exception (evaluate, try, ErrorCall(ErrorCall))
 import Control.Monad (forM, unless)
-import qualified Data.Text as T (intercalate, null, pack, Text)
+import qualified Data.Text as T (intercalate, isInfixOf, null, pack, Text)
 import System.Exit (exitFailure)
+
+import Text.Pandoc.Walk (query)
 
 import Boundary (fileT)
 import GTX (readGTX)
+import Inflation (inflationMalformed)
 import LinkMetadata (authorLooksDated, authorLooksMangled, authorLooksScraped, authorsSingleWord)
 import LinkMetadataTypes (MetadataList)
 import Metadata.Author (cleanAuthors)
 import Metadata.Date (isDate)
 import Metadata.DOI (doiFromURL)
 import Path (pathText, Path)
-import Utils (logError, logWarning, showT, Topic(Markup, Metadata))
+import Utils (inlinesToText, logError, logWarning, showT, toPandoc, Topic(Markup, Metadata))
 
 databases :: [FilePath]
 databases = ["metadata/me.gtx", "metadata/full.gtx", "metadata/half.gtx", "metadata/auto.gtx"]
@@ -50,6 +53,10 @@ main = do
                       | (u, (t,a,d,dc,_,_,_)) <- ml, not (T.null dc || isDate dc) ]
             -- non-ISO publication dates are legal (`readGTXSlow` parses them), but usually also a sign of shifting:
             oddDates = [ (u, d) | (u, (_,_,d,_,_,_,_)) <- ml, not (T.null d || isDate d) ]
+            -- (only parses the few thousand fields with an amount, as parsing every abstract takes minutes)
+            amounts = [ (u, inlinesToText [x]) | (u, (t,_,_,_,_,_,abst)) <- ml, field <- [t, abst], any (`T.isInfixOf` field) ["=\"$", "=\"₿"]
+                      , x <- query (\i -> [i | inflationMalformed i]) (toPandoc field) ]
+        unless (null amounts) $ logError Markup "main" (name <> ": malformed inflation-adjusted amount (only a number is allowed inside the link: no range, text, or HTML comment)") (showPairs amounts)
         unless (null shifted) $ logError Metadata "main" (name <> ": shifted records (`created` is not a date)") (showPairs shifted)
         unless (null oddDates) $ logWarning Metadata "main" (name <> ": non-ISO dates") (showPairs oddDates)
         unless (null mangled) $ logWarning Metadata "main" (name <> ": mangled-looking authors") (showPairs mangled)
@@ -57,7 +64,7 @@ main = do
         unless (null scraped) $ logWarning Metadata "main" (name <> ": PDF author is the software or account which made the file") (showPairs scraped)
         unless (null single) $ logWarning Metadata "main" (name <> ": single-word author (truncated byline or PDF account name? else link or blacklist it)") (showPairs single)
         unless (null noDOI) $ logWarning Metadata "main" (name <> ": missing DOI, which is evident from the URL") (showPairs noDOI)
-        return (null shifted)
+        return (null shifted && null amounts)
   unless (and results) exitFailure
   where showPairs :: [(Path, T.Text)] -> [T.Text]
         showPairs = map (\(u, x) -> showT (pathText u) <> " : " <> x)
