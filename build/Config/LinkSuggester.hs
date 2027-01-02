@@ -291,7 +291,7 @@ whiteList = setLike [ ( "/crop#hands"
   , ( "/doc/anime/gainax/notenki-memoirs/2002-takeda-notenkimemoirs#the-daicon-3-decision"
     , [ "DAICON III" ]
     )
-  , ( "/doc/statistics/bias/2010-zhang.pdf"
+  , ( "/doc/statistics/bias/fraud/2010-zhang.pdf"
     , [ "'Chinese journal finds 31% of submissions plagiarized', Zhang 2010"
       ]
     )

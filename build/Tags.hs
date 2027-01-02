@@ -257,6 +257,11 @@ testTags = do
   unless (null results) $
     error ("Tags.testTags: shortTagTest test suite errored out with some rewrites going awry; results `[(input, current output, intended output)]`: " ++ show results)
 
+  -- Automatic tags bypass the checks of tags entered by hand, so a renamed tag would go unnoticed here (as `humor/comics` did until 2027-01-01):
+  let urlTagsMissing = filter (`notElem` tags) $ map snd C.urlTagDB
+  unless (null urlTagsMissing) $
+    error ("Tags.testTags: `Config.Tags.urlTagDB` assigns tags which do not exist: " ++ show urlTagsMissing)
+
   -- Should be genuinely acyclic.
   assertCycleLess "explicit tag aliases" C.tagsShort2LongRewrites
 

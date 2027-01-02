@@ -115,6 +115,7 @@ The table is generated from those headers by `script-index.py`; `test/test_scrip
 | `svg_strip_background.php` | Remove the background of SVG files. |
 | `sync-status.sh` | Sourced by sync.sh from the wiki root |
 | `sync.sh` | Sync-gwern.net.sh: shell script which automates a full build and sync of Gwern.net |
+| `tag-split.py` | Split an overloaded tag: retag & retitle its items, add the new tags, & move the files, from a directory of decisions |
 | `tagguesser.py` | Suggest a tag for links/annotations based on a list of titles fed into the OA API |
 | `test-isolated.py` | Run the test suite on HEAD plus only your own changes, whatever else is being edited in the working tree |
 | `title-cleaner.py` | Remove cruft from titles of web pages like website name/domain or error messages |
