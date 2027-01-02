@@ -248,6 +248,13 @@ class CompressTest(unittest.TestCase):
         (self.root / "broken").unlink()
         self.run_tool("compressPDF", normalized)
         self.assertEqual((normalized.stat().st_size, normalized.stat().st_mode & 0o777), (candidate.stat().st_size, 0o604))
+        # A smaller version whose text layer has lost letters (eg. broken ligatures) is not a replacement either.
+        damaged = self.root / "damaged.pdf"
+        damaged.write_bytes(original)
+        self.stub("pdftotext", 'if [[ ${1##*/} == candidate.pdf ]]; then echo "the efÏcacy was afÏrmed"; else echo "the efﬁcacy was affirmed"; fi')
+        self.assertIn("lost 4 letters", self.run_tool("compressPDF", damaged))
+        self.assertEqual(damaged.read_bytes(), original)
+        (self.tools / "pdftotext").unlink()
         signed = self.root / "signed.pdf"
         signed.write_bytes(original + b"/ByteRange [0 1 2 3]")
         self.assertIn("digitally-signed", self.run_tool("compressPDF", signed, self.root / "missing.pdf", status=1))

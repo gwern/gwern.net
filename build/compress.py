@@ -40,6 +40,7 @@ which for a failed `ocrmypdf` is its own exit status.
 Requires: Python 3 with Pillow, file, exiftool; jpegtran & ImageMagick; pngnq & optipng; gifsicle; ocrmypdf (with
 JBIG2), Poppler (pdfinfo, pdftotext, pdftoppm, pdfsig); pikepdf & NumPy (`deskew-pdf.py`, `strip-pdf-stamp.py`).
 """
+import collections
 import concurrent.futures
 import contextlib
 import mmap
@@ -51,6 +52,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -425,6 +427,18 @@ def pdf_words(path):
     return len("".join(text.split())) // 5
 
 
+def lost_text(old, new):
+    """How many of the letters & digits in the original's text layer the rewritten PDF lacks. The rewrite can break a
+    font's ligatures (2026-maltese.pdf: 'efficacy' → 'efÏcacy', 'affirm' → 'afÏrm'), which neither the page count nor
+    the rendered pages show, and which spoils search & copy-paste. Counted as a multiset after NFKC (so 'ﬁ' = 'fi'),
+    because reordered lines & changed whitespace are harmless, and `--skip-text` OCR only ever adds text."""
+    def letters(pdf):
+        text = subprocess.run(["pdftotext", str(pdf), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL).stdout.decode(errors="replace")
+        return collections.Counter(c for c in unicodedata.normalize("NFKC", text) if c.isalnum())
+    return sum((letters(old) - letters(new)).values())
+
+
 def worth_text(words, new_words, old, new):
     """Has OCR added enough text to justify the bytes? Any gain justifies ≤10%; >1,000 words (a scan, or a run of scanned
     pages, which was not searchable before) justify ≤30% or ≤100KB. (OCR costs ~13 bytes a word, however small the PDF.)"""
@@ -530,11 +544,13 @@ def compress_pdf(path):
                                    "--jbig2-lossy", str(source if options else prepared), str(candidate)], stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
 
-        def install():
+        def install(kept_text=True):
             if pdf_info(candidate).get("Pages") != str(pages):
                 raise Failure(f"the compressed {path} does not have the original's {pages} pages; leaving it unchanged.")
             if page := changed_page(source, candidate):
                 raise Failure(f"page {page} of the compressed {path} does not look like the original's; leaving it unchanged.")
+            if kept_text and (lost := lost_text(source, candidate)):  # (`--redo-ocr` replaces a bad text layer on purpose)
+                raise Skip(f"Not replacing {path}: the compressed version has lost {lost} letters of its text layer (broken ligatures?)")
             # copy over all the metadata that ocrmypdf/Ghostscript erases by default
             # <https://ocrmypdf.readthedocs.io/en/latest/introduction.html#limitations>; without it, do not replace:
             run("exiftool", "-overwrite_original", "-TagsFromFile", source, candidate)
@@ -588,7 +604,7 @@ def compress_pdf(path):
             sample = subprocess.run(["pdftotext", str(candidate), "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL).stdout.decode(errors="replace").splitlines()[:10]
             print("\n".join(["----", *sample, "----"]), flush=True)
-            install()
+            install(kept_text=False)
         elif keep:  # smaller, at least
             first.replace(candidate)
             install()
