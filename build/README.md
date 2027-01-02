@@ -59,7 +59,8 @@ The table is generated from those headers by `script-index.py`; `test/test_scrip
 | `embed.py` | Get a neural net summary (embedding) of a text string (usually an annotation) |
 | `git-when` | Find the commit which added TEXT to FILE (& the one which removed it, if it is gone), by bisecting the file's history |
 | `gtx-duplicate-check.py` | Before a PDF is uploaded, check whether the same document is already annotated |
-| `gtx-metadata-checker.py` | Check the metadata fields of GTX annotation databases for impossible or needlessly missing dates |
+| `gtx-link-title-checker.py` | Audit a page's quoted link text against the canonical title the GTX databases hold for that URL (an audit, not a gate: a finding shows the 2 disagree, not which is wrong) |
+| `gtx-metadata-checker.py` | Check the metadata fields of GTX annotation databases for impossible or needlessly missing dates, & for a record whose `---` prefix went missing |
 | `gtx-precommit.py` | Block a wiki commit which would break the metadata databases |
 | `gtx-quote-checker.py` | Lint GTX annotation titles & abstracts for quotation-mark problems in *text* (not attributes, code, or math) |
 | `gtx-tag-checker.py` | Lint GTX annotation titles & abstracts for malformed HTML, of any kind rather than a list of previously-seen typos |
