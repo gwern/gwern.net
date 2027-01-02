@@ -12,9 +12,10 @@ Upload files to Gwern.net conveniently, either temporary working files or perman
     $ upload benter1994.pdf decision # uploads as `/doc/statistics/decision/1994-benter.pdf`
 
 If the last argument is not a file, it is the directory, and every other argument is uploaded to it; if it is a
-file (or empty), they are all temporary uploads. A batch stops at the first file which is refused or fails: the
-files after it are not touched (and are listed), and that failure is the exit status. (Permanent files are
-transferred in the background, so a failed *transfer* is only known at the end & does not stop the files after it.)
+file (or empty), they are all temporary uploads. A batch stops at the first file which is refused: the files
+after it are not touched (and are listed), and that failure is the exit status. (Permanent files are processed &
+transferred in the background, in parallel, so a failure there is only known at the end & does not stop the files
+after it.)
 
 Files receive standard optimization, reformatting, compression, metadata-scrubbing etc. This will rename to be
 globally-unique (and verify pre-existing extension usage), reformat, run PDFs through `ocrmypdf` (via the
@@ -26,7 +27,8 @@ Each file is handled in 3 phases:
 
 1. Checks & naming, which change nothing. The final name is computed from the original one in one go, instead of
    by a chain of renames in the source directory, and the file keeps its original name & place until it moves
-   into the wiki, so a refusal here leaves everything as it was:
+   into the wiki, so a refusal here leaves everything as it was. This phase is serial, in the order given,
+   because each name must be unique among the files already in the wiki, including the ones just before it:
 
    - the name is lowercased (ASCII letters of the filename, never of its directory); `.jpeg` → `.jpg` ('.jpeg'
      is common, eg. Twitter & Signal, but forbidden for consistency) & `.yml` → `.yaml`.
@@ -68,7 +70,11 @@ Each file is handled in 3 phases:
    (`exiftool`) after building any rotation or non-sRGB color profile into the pixels, and text is folded at 80 columns to avoid unreadably-long lines ('prettier' is not installed and
    I don't like Pandoc's default formatting choices), both in place, before the move. The file then moves to its
    final name in `doc/www/misc/` or `doc/DIR/`, never over an existing file. Permanent uploads are then
-   processed there:
+   processed there, each in its own thread, so a batch takes about as long as its slowest file instead of the sum
+   (OCRing a 500-page PDF takes minutes, while the files queued behind it used to wait). At most `$UPLOAD_JOBS`
+   files (default: half the cores, as `ocrmypdf` itself uses several) are processed at once; `git add` &
+   `.gitignore` edits take turns, as git has 1 index lock. The tools' output is not buffered, so the lines of
+   concurrent files interleave:
 
    - new PNGs & high-quality JPGs get the image pass normally scheduled by sync.sh (`COMPRESS_NEW=1 compressPNG`
      or `compressJPG`) before the first `git add`, so even an unsuccessful trial needs only one Git blob.
@@ -91,7 +97,7 @@ Each file is handled in 3 phases:
      (date, size, SHA-1, HEAD) to look at usage later & make it easy to roll back or switch to an alternative.
      (TODO: maybe lower this to 100MB to mirror Github's longstanding, and much copied, blob-filesize limit?)
 
-3. The transfer, which for permanent uploads runs in the background, so a batch uploads in parallel: `rsync`
+3. The transfer, which for permanent uploads follows processing in the same background thread: `rsync`
    (retried verbosely); the SHA-256 of the local file is compared with the server's, computed over SSH, to rule
    out corruption in transit (the path is sent as one NUL-terminated argument on stdin, so the remote shell only
    sees a fixed command, even for apostrophes and newlines); the CloudFlare cache is expired (any possible 404s
@@ -139,6 +145,8 @@ TOOLS = ['firefox', 'chromium', 'exiftool', 'fold', 'rsync', 'curl', 'git', 'com
          'pdfinfo', 'ssh', 'xz', 'rg', 'bash']
 PNG_EXEMPT = '2025-05-03-gwern-gpto3-demotivationalposter-heraclitus-youcanneverreproducethesamebugtwice.png'
 LOCK = threading.Lock()
+GIT = threading.Lock()  # 1 `git add` or `.gitignore` edit at a time: concurrent ones fail on `index.lock`
+JOBS = threading.BoundedSemaphore(max(1, int(os.environ.get('UPLOAD_JOBS') or (os.cpu_count() or 2) // 2)))  # files processed at once
 
 
 class Failure(Exception):
@@ -263,6 +271,7 @@ class Job:
         self.name, self.folder, self.convert = name, folder, convert
         self.temporary = folder == TEMPORARY
         self.status, self.mode, self.overwrite = 0, os.stat(source).st_mode & 0o7777, False
+        self.stop = True  # whether its failure stops the batch: not once it is being processed in the background
 
     @property
     def target(self):
@@ -475,24 +484,25 @@ def process(job, background):
         else:
             log_warning('file', 'Gwtar creation failed; keeping original HTML', target)
     target, job.bytes = job.target, os.path.getsize(path())
-    ignored = run('git', 'check-ignore', '--quiet', '--', target, cwd=WIKI) == 0
-    if job.bytes > LARGE:
-        if not ignored:  # document every file ignored this way
-            sha1 = hashlib.sha1()
-            with open(path(), 'rb') as file:
-                while block := file.read(1 << 20):
-                    sha1.update(block)
-            head = output('git', 'rev-parse', 'HEAD', cwd=WIKI)[1].strip()
-            with open(os.path.join(WIKI, '.gitignore'), 'a+b') as gitignore:
-                gitignore.seek(0)
-                gitignore.write(os.fsencode(('' if gitignore.read()[-1:] in (b'', b'\n') else '\n') + f'# {datetime.date.today()} Large-file '
-                                            f'ignored: {size(job.bytes)} {sha1.hexdigest()}  {target} ({head}):\n{target}\n'))
-        bold(f"{'Large file is already covered by' if ignored else 'Added large file to'} '.gitignore': /{target} (size: {size(job.bytes)})")
-    elif ignored:
-        bold(f"Not adding to git, as it is covered by '.gitignore': /{target}")
-    elif (status := run('git', 'add', '--', target, cwd=WIKI)) != 0:
-        log_error('file', f'`git add` failed (exit {status}); uploading anyway, but must be added by hand', target)
-        job.status = 15
+    with GIT:
+        ignored = run('git', 'check-ignore', '--quiet', '--', target, cwd=WIKI) == 0
+        if job.bytes > LARGE:
+            if not ignored:  # document every file ignored this way
+                sha1 = hashlib.sha1()
+                with open(path(), 'rb') as file:
+                    while block := file.read(1 << 20):
+                        sha1.update(block)
+                head = output('git', 'rev-parse', 'HEAD', cwd=WIKI)[1].strip()
+                with open(os.path.join(WIKI, '.gitignore'), 'a+b') as gitignore:
+                    gitignore.seek(0)
+                    gitignore.write(os.fsencode(('' if gitignore.read()[-1:] in (b'', b'\n') else '\n') + f'# {datetime.date.today()} Large-file '
+                                                f'ignored: {size(job.bytes)} {sha1.hexdigest()}  {target} ({head}):\n{target}\n'))
+            bold(f"{'Large file is already covered by' if ignored else 'Added large file to'} '.gitignore': /{target} (size: {size(job.bytes)})")
+        elif ignored:
+            bold(f"Not adding to git, as it is covered by '.gitignore': /{target}")
+        elif (status := run('git', 'add', '--', target, cwd=WIKI)) != 0:
+            log_error('file', f'`git add` failed (exit {status}); uploading anyway, but must be added by hand', target)
+            job.status = 15
 
 
 # Phase 3: the transfer
@@ -573,7 +583,8 @@ def guarded(job, action):
 
 
 def upload(argument, folder, browser, scratch, threads):
-    """Phases 1 & 2 of a file, and its transfer (in the background if permanent); returns its job, or a status."""
+    """Phase 1 of a file & its move into the wiki, then (in the background if permanent) its processing & transfer;
+    returns its job, or a status."""
     locate = None
     try:  # show similarly-named files, as 1 block instead of at random moments
         locate = subprocess.Popen(['locate', '--', lowered(os.path.basename(argument))], stdin=subprocess.DEVNULL,
@@ -595,18 +606,25 @@ def upload(argument, folder, browser, scratch, threads):
             if found:
                 say(found)
 
-    def background(action):
-        threads.append(threading.Thread(target=action))
-        threads[-1].start()
+    def background(action):  # (also called from the background threads themselves: start before listing, as
+        thread = threading.Thread(target=action)  # `threads[-1]` could be another's, and an unstarted thread cannot be joined)
+        thread.start()
+        threads.append(thread)
 
     def steps():
         install(job, scratch)
         if job.temporary:
             bold(f'Uploading: {job.name} ({size(os.path.getsize(job.at))})')
             return transfer(job, browser)
-        process(job, background)
-        bold(f'Uploading: /{job.target} ({size(job.bytes)})')
-        background(lambda: guarded(job, lambda: transfer(job, browser)))
+
+        job.stop = False  # from here on, a failure is only known at the end, and must not stop the batch at random
+
+        def rest():
+            with JOBS:
+                process(job, background)
+            bold(f'Uploading: /{job.target} ({size(job.bytes)})')
+            transfer(job, browser)
+        background(lambda: guarded(job, rest))
     guarded(job, steps)
     return job
 
@@ -628,12 +646,13 @@ def main(arguments):
         try:
             for i, argument in enumerate(arguments):
                 results.append((argument, result := upload(argument, folder, browser, scratch, threads)))
-                if (result if isinstance(result, int) else result.status) and arguments[i + 1:]:
+                if (result if isinstance(result, int) else result.stop and result.status) and arguments[i + 1:]:
                     log_error('file', 'stopping at the first failure; not uploaded or changed', ', '.join(arguments[i + 1:]))
                     break
         except KeyboardInterrupt:
             interrupted = True
-        # Wait for the background transfers & metadata, but not for a freshly-launched browser, which would block until closed.
+        # Wait for the background processing, transfers & metadata, but not for a freshly-launched browser, which would
+        # block until closed. (Threads started meanwhile by the ones waited for are appended, and so waited for too.)
         for thread in threads:
             thread.join()
     statuses = [(argument, result if isinstance(result, int) else result.status) for argument, result in results]

@@ -42,7 +42,7 @@ STUBS = {
     "exiftool": LOG + 'exit "${EXIFTOOL_STATUS:-0}"',
     "pdfinfo": 'if grep --quiet CORRUPT -- "${!#}"; then exit 1; fi',
     "xz": 'if grep --quiet CORRUPT -- "${!#}"; then exit 1; fi',
-    "compressPDF": LOG + 'exit "${COMPRESS_STATUS:-0}"',
+    "compressPDF": LOG + 'if [[ -n ${COMPRESS_SLEEP:-} ]]; then sleep "$COMPRESS_SLEEP"; echo "compressed $*" >> "$HOME/log"; fi; exit "${COMPRESS_STATUS:-0}"',
     "compressPNG": 'echo "compressPNG ${COMPRESS_NEW:-0} $*" >> "$HOME/log"',
     "compressJPG": 'echo "compressJPG ${COMPRESS_NEW:-0} $*" >> "$HOME/log"',
     "compressVideo": 'echo "compressVideo ${COMPRESS_NEW:-0} $*" >> "$HOME/log"; exit "${VIDEO_STATUS:-0}"',
@@ -412,6 +412,31 @@ class UploadTest(unittest.TestCase):
         self.assertEqual(self.log(), ["compressVideo 1 doc/ai/clip.mp4"])
         self.upload("Clip.MP4", "fine.mp4", "ai")
         self.assertEqual(sorted(f.name for f in (self.server / "doc/ai").iterdir()), ["clip.mp4", "fine.mp4"])
+
+    def test_parallel(self):
+        # permanent files are processed at the same time, not one after another; `git add` still gets every one of them
+        names = [f"{letter}.pdf" for letter in "abcdef"]
+        for name in names:
+            self.file(name)
+        self.upload(*names, "ai", COMPRESS_SLEEP="1", UPLOAD_JOBS="6")
+        steps = [line.split()[0] for line in self.log() if line.startswith("compress")]
+        self.assertEqual(steps, ["compressPDF"] * 6 + ["compressed"] * 6)
+        self.assertEqual(self.git("status", "--porcelain"), "".join(f"A  doc/ai/{name}\n" for name in names))
+        for name in names:
+            self.same(self.wiki / "doc/ai" / name, f"doc/ai/{name}")
+        # `$UPLOAD_JOBS` limits how many at once
+        (self.home / "log").unlink()
+        for name in ["g.pdf", "h.pdf"]:
+            self.file(name)
+        self.upload("g.pdf", "h.pdf", "ai", COMPRESS_SLEEP="0.3", UPLOAD_JOBS="1")
+        self.assertEqual([line.split()[0] for line in self.log() if line.startswith("compress")], ["compressPDF", "compressed"] * 2)
+        # a failure while processing is known only at the end, so it does not stop the files after it
+        self.file("Clip.MP4")
+        self.file("i.pdf")
+        p = self.upload("Clip.MP4", "i.pdf", "ai", status=14, VIDEO_STATUS="1")
+        self.assertNotIn("stopping at the first failure", p.stderr)
+        self.assertTrue((self.dl / "Clip.MP4").exists())
+        self.same(self.wiki / "doc/ai/i.pdf", "doc/ai/i.pdf")
 
     def test_helpers(self):
         spec = importlib.util.spec_from_file_location("upload", BUILD / "upload.py")
